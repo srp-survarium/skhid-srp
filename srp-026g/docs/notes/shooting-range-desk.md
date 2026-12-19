@@ -1,7 +1,15 @@
 # The shooting range's weapon desk (0.26g)
 
-**Status: designed (2026-12-19). Nothing built, nothing tested, nothing played.** (Updated below as
-the parts are built.)
+**Status (2026-12-19): in part built, compiled, not played; not usable yet.** Built and compiled
+(the crates under `cargo check`, the exe linked with `tools/test-build`): the world's desk state and
+its parser (2.2, 2.11), the desk recipe (2.3), the request and the server's check and commit (2.4),
+the commit played at the place tick (2.5), the cook (2.6), the switch, the spawn and the load (2.7),
+the registry's order and pool (2.8). Tested: the two round-trip proofs of the world's bytes
+(`range_desk`'s `a_commit_is_played_and_its_state_survives_the_world`, srp-validate's
+`a_range_world_has_its_desk_before_the_tdm_rule`, weapon-pickup's
+`a_desk_build_round_trips_in_slot_7_only`). **Not built**: the menus over the match (2.9), the desk
+in the map and its prompt (2.10), the player told of a refusal, the texts. Nothing of it was run in a
+game; no `tools/check` row was run.
 
 A player at the range walks up to a table, presses Use, chooses any gun with any modules, parts and
 ammunition in the menus the game already has, and gets it in his hands in the running match, through
@@ -220,7 +228,7 @@ it has the rung:
 - **The world check**: the server's count of a range world is the match's kits' and its listed
   builds' guns' pairs; the game's own (patch 87) is its registry's after `before_world_load`.
 
-### 2.9 The menus
+### 2.9 The menus (read in the exe; not built)
 
 The owner's "through already existing menus": the lobby movie's weapon lists (inventory, shop) and
 the workshop's sandbox (`shooting-range-menu.md`), shown over the running match. What the exe has for
@@ -274,9 +282,24 @@ it (read in the exe, 2026-12-19):
   `memory-profile.md`'s snapshot can measure them); its timers and tweens after hours without an
   advance (they jump once, as the HUD's did after a hide, client_patch.md around line 1670).
 
-### 2.10 The desk in the map and the prompt
+### 2.10 The desk in the map and the prompt (not built)
 
-To be filled.
+- **Its place** (mine): the edit list `range-desk-1.json` (made by a `range-069` script, its own row
+  in `release/content.tsv` after `range-069-1.json`) gives the range's project a root key
+  `srp_range_desk`: the table's top centre, its half sizes and its facing, from a table model of the
+  0.69d range near the team-0 respawn point. Not chosen yet: the pack's built project (`build.sh`'s
+  output, `SKHID_PACKS_DIR`) is not in this tree, and the model's place is to be read there. The
+  project's other `srp_*` keys are read by patches that refuse an empty one (`built.py`): this key's
+  reader takes it only in a range match and refuses (logged) a table it cannot read.
+- **The prompt**: artefact_carry's `on_hud` after patch 85's own targets, as a pickup's: the eye's
+  2.2 m segment into the desk's box (padded 15 cm), patch 78's ray clear up to it, the player alive
+  with slot 7's gun or nothing in hands; what the game's own Use takes there first (`use_scan`). The
+  text `st_srp_desk_change` "Change weapon ({USE})" in every `localization/*.tsv`, mapped into
+  `hud_strings` by the same edit list.
+- **Use**: opens the menus (2.9) with the build in hand (`root.srp_desk_open`); the press stays the
+  desk's until Use is let go (as a pickup's press).
+- **Told**: a `REFUSED` value of the local place (2.5) shows `st_srp_desk_refused` in the open
+  sandbox; the server's log has the reason.
 
 ### 2.11 srp-validate and the server's world reader
 
@@ -339,3 +362,35 @@ refused. Decided: no `simulation_changes.tsv` row. (Revisit if range matches are
   `weapon_pickup.md`): a hitch at the desk, for everyone in the match.
 - A pick takes about 1.2 s from Go (24 relays at one a wire tick) plus the holster and draw.
 - 32 builds a match; past them the server refuses with its reason.
+
+## 5. As built (2026-12-19)
+
+| part | where |
+|---|---|
+| the build, the desk's state, the one step, the commit's values | `crates/range-desk` |
+| the desk recipe in the record (slot 7's pick and pending only) | `crates/weapon-pickup` (`Recipe::Desk`, `DeskBuild`) |
+| the options' tag 13, the rules' desk, the walk's desk pick, the relation of a pick to the listed builds, report kind 9 | `crates/srp-validate` (`messages::options`, `world::Range`, `world::desk`, `desk_request`) |
+| the tag written for a range map's match; the lobby's range-build rule shared (`desk_fits`, `build_records`, `usual_round`); the desk shapes; the clip count of the guns past the kits; the registry's pool | `crates/survarium` (`static_info`, `shooting_range`, `animation_registry`) |
+| the request checked, the commit relayed to every game, the mirror; a client's own desk value discarded; uploads checked with the listed builds | `servers/match-server` (`game/desk.rs`, `game.rs`, `world_validation.rs`) |
+| the state saved and loaded with the world, the place tick, the listing's cook and registration, the switch and the spawn, a sent world's builds before its load, the request at the next frame | the exe: `range_desk.rs`/`.toml`, `weapon_pickup.rs` (`desk_arm`, `desk_spawn`, `desk_listed`), `vostok/gun_cook.rs` (`start_desk`), `vostok/technical_dead_man.rs` (`desk_tick`), `world_check.rs` |
+
+What a release or a check may object to:
+
+- An older exe refuses a range match's options with tag 13 (srp-validate's options check): the
+  range's local host (`srp_offline.exe`) and the exe ship in one release, and the offline server too.
+- `check_arms_race_026g.py` and `check_weapon_pickup_026g.py` run the refactored slot-7 paths
+  (`start_slot_7`, `spawn_slot_7`, `idle_copy`); the ladder's log lines are kept. Not run here.
+- `world-check` / `world-drift`: no recorded world has the desk (no range match is recorded); a
+  local range match's worlds would be the first.
+- The server panics on a fault of its own commit (`game/desk.rs`): it steps its mirror with the
+  values it made from that mirror, so a fault there is a bug of this code.
+
+## 6. To finish
+
+1. The menus over the match (2.9): the exe's input handler and the lobby movie shown into the game
+   world's scene, advanced each frame, taken out at the match's end; the movie's desk mode
+   (`survarium.range.DeskMode`: the weapon lists and the sandbox alone, no workbench, Go calling
+   `srp_desk_pick(gun, scope, muzzle, grip, second sight, side, parts mask, round)`).
+2. The desk's place and prompt (2.10), its texts in every `localization/*.tsv`, the refusal told.
+3. A played local range match, its worlds checked (`world-check`), and the Unicorn checks of the
+   pickup and Arms Race paths.

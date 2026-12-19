@@ -1797,6 +1797,40 @@ mod tests {
         assert_eq!(SpawnPoint::new(255), None);
     }
 
+    /// The proof of the range desk's bytes (`shooting-range-desk.md`): a desk with a build listed
+    /// and chosen, as the exe's `respawn.save` writes it (`State::encode`), reads back whole
+    /// before the tdm rule in a range match; a range world without it, and the same bytes in
+    /// another match (they are no respawn points of its map), are refused.
+    #[test]
+    fn a_range_world_has_its_desk_before_the_tdm_rule() {
+        let build = range_desk::Build {
+            gun: range_desk::Item::new(2296).unwrap(),
+            scope: range_desk::Item::new(640),
+            muzzle: None,
+            grip: None,
+            second_sight: None,
+            parts: range_desk::Parts(0b1),
+            round: range_desk::Item::new(7).unwrap(),
+        };
+        let mut desk = range_desk::State::EMPTY;
+        for value in range_desk::Commit::New(build).values() {
+            desk.step(range_desk::Place::new(1).unwrap(), value);
+        }
+        let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
+        let bytes = bytes(&[&desk.encode()[..], &tdm].concat());
+        let section = Section { at: 0, bytes: &bytes };
+        let range = Context { desk: crate::world::Desk::Range, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
+        let read = Rules::read(&section, &range).unwrap();
+        let ModeRule::Range(read_range) = read.mode_rule() else { panic!("no range rule") };
+        assert_eq!(read_range.desk(), &desk);
+        assert_eq!(read_range.tdm().team_tickets(), [97, 100]);
+        assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
+        assert_eq!(rules(&section, &range), Ok(()));
+        let plain = bytes(&tdm);
+        assert_eq!(reason(rules(&Section { at: 0, bytes: &plain }, &range)), Some(Reason::NoRangeDesk));
+        assert!(rules(&section, &context(mode::TEAM_DEATHMATCH, Some(3))).is_err(), "the desk in another match");
+    }
+
     #[test]
     fn every_field_reads_by_name() {
         let bytes = bytes(&[97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0]);
