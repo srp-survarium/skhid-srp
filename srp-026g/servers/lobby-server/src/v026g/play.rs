@@ -58,7 +58,7 @@ const PREDICTION_EVERY: Duration = Duration::from_secs(60);
 /// The seconds a step of the client's search screen takes (0x85 "in the
 /// queue"; the game draws nothing of it with 0). Only a clan team's wait
 /// shows that screen now.
-const SEARCH_STEP: std::num::NonZeroU16 = std::num::NonZeroU16::new(4).unwrap();
+pub(super) const SEARCH_STEP: std::num::NonZeroU16 = std::num::NonZeroU16::new(4).unwrap();
 
 /// The game's text for a Play with a kit that is none of the account's, or
 /// one it may not use.
@@ -865,6 +865,8 @@ impl Core<'_> {
             player.in_match = None;
             player.connect = None;
         }
+        // Back from the shooting range, if it was there (`range`).
+        self.range_left(who);
         if !left_match {
             // A clan team it waited with does not wait any more.
             self.clan_left_queue(who.account_id);
@@ -1410,6 +1412,8 @@ impl Core<'_> {
         match self.running_id(ticket_match_id) {
             Some(id) if finished.not_made => self.finish_not_made(id),
             Some(id) => self.finish(id),
+            // An offline shooting range's match (`range`): no seat, no result.
+            None if self.range_match_finished(ticket_match_id) => {}
             None => log::debug!("Match {ticket_match_id:#x} is over; the lobby had freed it"),
         }
     }

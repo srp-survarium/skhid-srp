@@ -2935,6 +2935,7 @@ mod patch_check_tests;
 mod prediction_tests;
 mod presets_tests;
 mod pvb_tests;
+mod range_tests;
 mod reconnect_tests;
 mod replay_tests;
 mod room_chat_tests;

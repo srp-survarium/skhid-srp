@@ -134,6 +134,9 @@ pub struct Game {
     /// takes (`session::v026g::replays`); `None`: every such request is
     /// "not found".
     pub replays: Option<Arc<session::v026g::replays::Replays>>,
+    /// The shooting range's tokens the lobby gives, which `/range/<token>` takes
+    /// (`session::v026g::range_desk`, [`crate::range`]); `None`: every such request is "not found".
+    pub ranges: Option<Arc<session::v026g::range_desk::RangeDesk>>,
     /// The admin's Bots tab: the bots' tuning of the match server (`crate::bots`); `None`: the tab says it is not
     /// on this server.
     pub bots: Option<Arc<dyn session::v026g::bot_desk::BotDesk>>,

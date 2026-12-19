@@ -553,6 +553,7 @@ impl Core<'_> {
         if player.in_match.is_some()
             || player.connect.is_some()
             || player.queued_since.is_some()
+            || self.at_range(player.session_id)
             || self
                 .store
                 .matchmaking()
@@ -2414,8 +2415,11 @@ impl Core<'_> {
         }
         let addr = *self.by_account.get(&account_id)?;
         let player = self.player(addr)?;
-        (player.in_match.is_none() && player.connect.is_none() && player.queued_since.is_none())
-            .then_some(addr)
+        (player.in_match.is_none()
+            && player.connect.is_none()
+            && player.queued_since.is_none()
+            && !self.at_range(player.session_id))
+        .then_some(addr)
     }
 
     /// The member as its room's match takes it as a new place: free in the
