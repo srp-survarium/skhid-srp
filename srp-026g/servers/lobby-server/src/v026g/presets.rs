@@ -22,7 +22,6 @@ use survarium::v026g::lobby::presets::{
     self as wire, BuildRow, PresetDone, PresetList, PresetRequest, PresetRow, SetPool,
 };
 use survarium::v026g::armour_sets::SkillPoints;
-use survarium::v026g::set_skill_points;
 use survarium::v026g::skills::{BuildId, SkillsTree};
 
 use super::core::{Core, Who};
@@ -120,12 +119,13 @@ impl Core<'_> {
                     build: account.skill_builds.pick(number),
                 })
                 .collect();
-            let held = SlotPerk::ALL.map(|perk| account.has_perk(perk));
+            // A kit's perks are its ranks' in effect: a set's ranks may hold one (`set-skill-points.md`).
             let perks: Vec<(u32, [Option<PerkSlot>; 2])> = account
                 .kits
                 .iter()
-                .map(|kit| {
-                    let choice = |perk: SlotPerk| held[perk.index()].then_some(kit.perks.get(perk));
+                .enumerate()
+                .map(|(index, kit)| {
+                    let choice = |perk: SlotPerk| account.kit_has_perk(index, perk).then_some(kit.perks.get(perk));
                     (kit.id, SlotPerk::ALL.map(choice))
                 })
                 .collect();
@@ -141,23 +141,14 @@ impl Core<'_> {
                 })
                 .collect();
             // The active loadout's set skill points (`set-skill-points.md`): a tree each, the kits
-            // that wear such a set whole, the first one's set name, the skills its points do not buy.
-            let tree = SkillsTree::shared();
-            let mut pools: Vec<(SkillPoints, u8, &'static str, Vec<u16>)> = Vec::new();
+            // that wear such a set whole, the first one's set name.
+            let mut pools: Vec<(SkillPoints, u8, &'static str)> = Vec::new();
             for kit in 0..account.kits.len() {
                 let Some(set) = account.kit_points_set(kit) else { continue };
                 let Some(points) = set.skill_points() else { continue };
                 match pools.iter_mut().find(|(pool, ..)| pool.tree == points.tree) {
-                    Some((_, kits, ..)) => *kits |= 1 << kit,
-                    None => {
-                        let excluded = tree
-                            .skills
-                            .iter()
-                            .filter(|skill| skill.branch() == points.tree && !set_skill_points::buyable(tree, skill.id))
-                            .map(|skill| skill.id)
-                            .collect();
-                        pools.push((points, 1 << kit, set.name_key(), excluded));
-                    }
+                    Some((_, kits, _)) => *kits |= 1 << kit,
+                    None => pools.push((points, 1 << kit, set.name_key())),
                 }
             }
             (rows, account.active_preset, uses, perks, quick_keys, builds, pools)
@@ -168,14 +159,7 @@ impl Core<'_> {
             .collect();
         let set_points: Vec<SetPool<'_>> = pools
             .iter()
-            .map(|(points, kits, set, excluded)| SetPool {
-                tree: points.tree,
-                points: points.points,
-                kits: *kits,
-                set,
-                icon: points.icon(),
-                excluded,
-            })
+            .map(|&(points, kits, set)| SetPool { tree: points.tree, points: points.points, kits, set, icon: points.icon() })
             .collect();
         let list = PresetList {
             done,

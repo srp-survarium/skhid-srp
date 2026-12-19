@@ -837,7 +837,7 @@ package survarium.char
          return !this._others && SkillBuilds.pool(tab + 1) != null ? int(SkillBuilds.setRanks(build)[String(id)]) : 0;
       }
 
-      // The open tab's set skill points ({points, kits, set, excluded}); null for none.
+      // The open tab's set skill points ({points, kits, set, icon}); null for none.
       private function openPool() : Object
       {
          return this._others || this._activeSkillBranch < 0 ? null : SkillBuilds.pool(this._activeSkillBranch + 1);
@@ -860,12 +860,12 @@ package survarium.char
       }
 
       // Whether a point taken now in `skillData`'s skill is the set's: the open tab has set points
-      // left, they buy the skill, and own and set points above reach its row (`unlocked`). Set points
-      // go first, as they go nowhere else (set-skill-points.md).
+      // left, and own and set points above reach its row (`unlocked`). Set points go first, as they go
+      // nowhere else (set-skill-points.md).
       private function takesSetPoint(skillData:Object, unlocked:uint) : Boolean
       {
          var pool:Object = this.openPool();
-         return pool != null && this.setPointsLeft() > 0 && pool.excluded[String(skillData.id)] != true && skillData.branch_points <= unlocked;
+         return pool != null && this.setPointsLeft() > 0 && skillData.branch_points <= unlocked;
       }
 
       // A renderer changed its rank by a point (`newValue`): the point is the set's or the own (taken

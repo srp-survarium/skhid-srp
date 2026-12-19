@@ -275,6 +275,16 @@ fn tree_points(tree: u16) -> Option<u8> {
     ArmourSets::shared().tree_points(tree)
 }
 
+/// The ranks in effect of a kit of a build of own ranks `own` and set ranks `set` that wears the
+/// items `worn` (their dict ids): `own`, and on top of them the set ranks of the tree of the set
+/// `worn` wears whole ([`ArmourSets::whole`]), if it gives skill points (`set-skill-points.md`).
+fn ranks_in_effect(own: &[(u16, u8)], set: &[(u16, u8)], worn: impl IntoIterator<Item = u16>) -> Ranks {
+    match ArmourSets::shared().whole(worn).and_then(ArmourSet::skill_points) {
+        Some(points) => set_skill_points::merged(own, &set_skill_points::in_tree(set, points.tree)),
+        None => own.to_vec(),
+    }
+}
+
 /// The ids of the items `slots` hold.
 fn worn_ids(slots: &[Option<KitSlot>; KIT_SLOTS]) -> Vec<u32> {
     slots.iter().flatten().map(|held| held.item_id).collect()
@@ -784,13 +794,13 @@ impl Account {
     /// points `set`, settled on them ([`set_skill_points::settle`]: what the new own ranks no
     /// longer hold up goes), for every loadout that carries it. Their kits carry the skills'
     /// modifiers, so each of the active loadout's gets a new revision, and every kit of those
-    /// loadouts is held to its layout with them ([`Self::follow_skills`]; set ranks change no
-    /// layout, `loadouts::same_layout`).
+    /// loadouts is held to its layout with its ranks in effect ([`Self::follow_skills`]).
     pub fn change_build(&mut self, build: BuildId, ranks: Ranks, set: Ranks, tree: &SkillsTree) {
-        *self.skill_builds.set_ranks_mut(build) = set_skill_points::settle(tree, &ranks, &set, tree_points);
+        let settled = set_skill_points::settle(tree, &ranks, &set, tree_points);
+        let set_before = std::mem::replace(self.skill_builds.set_ranks_mut(build), settled);
         let before = std::mem::replace(self.skill_builds.build_mut(build), ranks);
         let loadouts: Vec<u8> = self.skill_builds.loadouts_of(build).collect();
-        self.follow_skills(&loadouts, &before, tree);
+        self.follow_skills(&loadouts, (&before, &set_before), tree);
     }
 
     /// The active loadout carries skill build `build` from now on (the skills window's build
@@ -800,33 +810,35 @@ impl Account {
         if build == self.active_build() {
             return false;
         }
-        let before = self.skills().to_vec();
+        let before = (self.skills().to_vec(), self.set_ranks().to_vec());
         self.skill_builds.set_pick(self.active_preset, build);
-        self.follow_skills(&[self.active_preset], &before, tree);
+        self.follow_skills(&[self.active_preset], (&before.0, &before.1), tree);
         true
     }
 
     /// The kits of `loadouts` (1 to 5: the active one's are the kits, another's its snapshot)
-    /// after the skills they carried were `before`, now their build's: each kit is held to its
-    /// layout with them ([`KitLayout::followed`]): the pocket Deep Pockets opened, Additional
+    /// after the skills they carried were `before` (own and set ranks), now their build's: each kit
+    /// is held to its layout with its ranks in effect ([`ranks_in_effect`]: a set's ranks in a kit
+    /// that wears the set whole; [`KitLayout::followed`]): the pocket Deep Pockets opened, Additional
     /// Medicine's extra medicine, a second weapon beside Deep Pockets, a second double-handed one
     /// without Terminator, a perk's slot the skills lack taken again. A slot names units of the
     /// inventory's stack, so nothing leaves the inventory. A skill that makes a pocket larger
     /// fills it, as far as the units owned go. The kits get a new revision.
-    fn follow_skills(&mut self, loadouts: &[u8], before: &[(u16, u8)], tree: &SkillsTree) {
+    fn follow_skills(&mut self, loadouts: &[u8], before: (&[(u16, u8)], &[(u16, u8)]), tree: &SkillsTree) {
         let kits_before: Vec<KitPerks> = self.kits.iter().map(|kit| kit.perks).collect();
         let presets_before = self.presets.each_ref().map(|preset| preset.as_ref().map(|preset| preset.perks));
         self.forget_perk_slots(loadouts);
         let modifiers_of = |skills: &[(u16, u8)], perks: KitPerks| tree.modifiers(&perks.skills_taken(skills));
         if loadouts.contains(&self.active_preset) {
-            let now = self.skills().to_vec();
             for (index, &perks_before) in kits_before.iter().enumerate() {
                 let found = self.kits[index].slots;
-                let modifiers_before = modifiers_of(before, perks_before);
+                let ranks_before = ranks_in_effect(before.0, before.1, self.worn_dicts(&found));
+                let now = self.kit_ranks(index);
+                let modifiers_before = modifiers_of(&ranks_before, perks_before);
                 let modifiers = modifiers_of(&now, self.kits[index].perks);
                 let worn = || found.iter().flatten().map(|held| held.item_id);
                 let mut slots = found;
-                self.pockets_of(worn(), before, perks_before, tree)
+                self.pockets_of(worn(), &ranks_before, perks_before, tree)
                     .moved(
                         &self.pockets_of(worn(), &now, self.kits[index].perks, tree),
                         &mut slots,
@@ -842,14 +854,18 @@ impl Account {
             let (true, Some(preset), Some(perks_before)) = (loadouts.contains(&number), preset, perks_before) else {
                 continue;
             };
-            let now = self.skill_builds.build(self.skill_builds.pick(number));
+            let build = self.skill_builds.pick(number);
+            let (own, set) = (self.skill_builds.build(build), self.skill_builds.set_ranks(build));
             for ((kit, perks), perks_before) in preset.kits.iter_mut().zip(preset.perks).zip(perks_before) {
-                let modifiers_before = modifiers_of(before, perks_before);
-                let modifiers = modifiers_of(now, perks);
                 let found = *kit;
+                let dicts = || found.iter().flatten().map(|saved| saved.dict_id);
+                let ranks_before = ranks_in_effect(before.0, before.1, dicts());
+                let now = ranks_in_effect(own, set, dicts());
+                let modifiers_before = modifiers_of(&ranks_before, perks_before);
+                let modifiers = modifiers_of(&now, perks);
                 let worn = || found.iter().flatten().map(|saved| saved.item_id);
-                self.pockets_of(worn(), before, perks_before, tree)
-                    .moved(&self.pockets_of(worn(), now, perks, tree), kit);
+                self.pockets_of(worn(), &ranks_before, perks_before, tree)
+                    .moved(&self.pockets_of(worn(), &now, perks, tree), kit);
                 let held = kit.map(|slot| slot.map(|saved| (saved.dict_id, saved.count)));
                 let layout = self.layout_of(worn(), &modifiers);
                 // A preset is put on with at most the units owned (`fill_kit`).
@@ -860,9 +876,10 @@ impl Account {
         self.presets = presets;
     }
 
-    /// Whether the account has `perk` (one of its skills), whose slot each kit may decline.
-    pub fn has_perk(&self, perk: SlotPerk) -> bool {
-        perk_owned(self.skills(), perk)
+    /// Whether the kit at `kit_index` has `perk` (one of its ranks in effect, [`Self::kit_ranks`]:
+    /// a set's ranks may give it), whose slot the kit may decline.
+    pub fn kit_has_perk(&self, kit_index: usize, perk: SlotPerk) -> bool {
+        perk_owned(&self.kit_ranks(kit_index), perk)
     }
 
     /// The quick slots by role ([`KitPockets`]) of a kit wearing `item_ids` of these `perks`,
@@ -890,33 +907,45 @@ impl Account {
     pub fn kit_pockets(&self, kit_index: usize, tree: &SkillsTree) -> Option<KitPockets> {
         let kit = self.kits.get(kit_index)?;
         let worn = kit.slots.iter().flatten().map(|held| held.item_id);
-        Some(self.pockets_of(worn, self.skills(), kit.perks, tree))
+        Some(self.pockets_of(worn, &self.kit_ranks(kit_index), kit.perks, tree))
     }
 
-    /// Every perk a loadout of `loadouts` (1 to 5) lacks in its build is taken again in its kits (the
-    /// active loadout's are the kits, another's its snapshot), so the skill learned again starts as
-    /// at first. Whether anything changed.
+    /// Every perk a kit of `loadouts` (1 to 5) lacks in its ranks in effect is taken again in it (the
+    /// active loadout's kits, another's snapshot; [`ranks_in_effect`]: a set's ranks give a perk only
+    /// to a kit that wears the set whole), so the skill learned again starts as at first. Whether
+    /// anything changed.
     fn forget_perk_slots(&mut self, loadouts: &[u8]) -> bool {
-        let lacking_in = |builds: &SkillBuilds, number: u8| -> Vec<SlotPerk> {
-            let skills = builds.build(builds.pick(number));
-            SlotPerk::ALL.into_iter().filter(|&perk| !perk_owned(skills, perk)).collect()
+        let lacking = |ranks: &[(u16, u8)]| -> Vec<SlotPerk> {
+            SlotPerk::ALL.into_iter().filter(|&perk| !perk_owned(ranks, perk)).collect()
         };
         let active = self.active_preset;
-        let builds = &self.skill_builds;
-        let kits = loadouts
-            .contains(&active)
-            .then(|| (lacking_in(builds, active), self.kits.iter_mut().map(|kit| &mut kit.perks).collect::<Vec<_>>()));
-        let presets = (1..).zip(self.presets.iter_mut()).filter_map(|(number, preset)| {
-            let preset = preset.as_mut().filter(|_| number != active && loadouts.contains(&number))?;
-            Some((lacking_in(builds, number), preset.perks.iter_mut().collect::<Vec<_>>()))
-        });
-        let mut changed = false;
-        for (lacking, kits) in kits.into_iter().chain(presets) {
-            for perks in kits {
-                let taken = lacking.iter().fold(*perks, |perks, &perk| perks.with(perk, PerkSlot::Taken));
-                changed |= taken != *perks;
-                *perks = taken;
+        let mut takes: Vec<(Option<u8>, usize, Vec<SlotPerk>)> = Vec::new();
+        if loadouts.contains(&active) {
+            takes.extend((0..self.kits.len()).map(|index| (None, index, lacking(&self.kit_ranks(index)))));
+        }
+        for (number, preset) in (1..).zip(&self.presets) {
+            let Some(preset) = preset.as_ref().filter(|_| number != active && loadouts.contains(&number)) else {
+                continue;
+            };
+            let build = self.skill_builds.pick(number);
+            let (own, set) = (self.skill_builds.build(build), self.skill_builds.set_ranks(build));
+            for (index, kit) in preset.kits.iter().enumerate() {
+                let ranks = ranks_in_effect(own, set, kit.iter().flatten().map(|saved| saved.dict_id));
+                takes.push((Some(number), index, lacking(&ranks)));
             }
+        }
+        let mut changed = false;
+        for (number, index, lacking) in takes {
+            let perks = match number {
+                None => &mut self.kits[index].perks,
+                Some(number) => match self.presets[usize::from(number) - 1].as_mut() {
+                    Some(preset) => &mut preset.perks[index],
+                    None => continue,
+                },
+            };
+            let taken = lacking.iter().fold(*perks, |perks, &perk| perks.with(perk, PerkSlot::Taken));
+            changed |= taken != *perks;
+            *perks = taken;
         }
         changed
     }
@@ -944,25 +973,36 @@ impl Account {
     /// The skills of [`Self::kit_modifiers`]: its ranks in effect ([`Self::kit_ranks`]) but the
     /// perks' it declines and Tank Container's without a tank.
     fn kit_skills(&self, kit_index: usize) -> Vec<(u16, u8)> {
-        let ranks = self.kit_ranks(kit_index);
-        let Some(kit) = self.kits.get(kit_index) else {
-            return loadouts::kit_skills(&ranks, KitPerks::ALL_TAKEN, false);
-        };
-        let worn = kit.slots.iter().flatten().map(|held| held.item_id);
-        loadouts::kit_skills(&ranks, kit.perks, self.wears_oxygen_tank(worn))
+        match self.kits.get(kit_index) {
+            Some(kit) => self.skills_of(&kit.slots, kit.perks),
+            None => loadouts::kit_skills(self.skills(), KitPerks::ALL_TAKEN, false),
+        }
+    }
+
+    /// The skills a kit of the active loadout holding `slots`, of these `perks`, carries: its ranks
+    /// in effect with that gear ([`ranks_in_effect`]) but the perks' it declines and Tank
+    /// Container's without a tank. A request's kit before and after it ([`Self::keep_to_layout_after`]).
+    fn skills_of(&self, slots: &[Option<KitSlot>; KIT_SLOTS], perks: KitPerks) -> Vec<(u16, u8)> {
+        let ranks = ranks_in_effect(self.skills(), self.set_ranks(), self.worn_dicts(slots));
+        loadouts::kit_skills(&ranks, perks, self.wears_oxygen_tank(worn_ids(slots)))
+    }
+
+    /// The dict ids of the owned items `slots` hold.
+    fn worn_dicts<'a>(&'a self, slots: &'a [Option<KitSlot>; KIT_SLOTS]) -> impl Iterator<Item = u16> + 'a {
+        slots.iter().flatten().filter_map(|held| self.item(held.item_id)).map(|item| item.dict_id)
     }
 
     /// The skill ranks in effect of the kit at `kit_index` (`set-skill-points.md`): the build's
     /// own, and on top of them its set ranks of the tree of the set the kit wears whole
-    /// ([`ArmourSets::whole`]), if that set gives skill points. The one source of a kit's ranks:
-    /// its block ([`Self::kit_modifiers`]: the lobby, a match's static info, a late join and a
-    /// resync) and its layout ([`Self::kit_layout`], the same as the build's own by
-    /// `set_skill_points::validate`) read it.
+    /// ([`ranks_in_effect`]). The one answer to what a kit's skills are: its block
+    /// ([`Self::kit_modifiers`]: the lobby, a match's static info, a late join and a resync), its
+    /// layout ([`Self::kit_layout`], [`Self::keep_to_layout_after`], [`Self::change_item`]), its
+    /// pockets' roles and perks ([`Self::kit_pockets`], [`Self::kit_has_perk`]) read it, a saved
+    /// loadout's kits the same of their own gear ([`Self::follow_skills`]).
     pub fn kit_ranks(&self, kit_index: usize) -> Ranks {
-        let own = self.skills();
-        match self.kit_points_set(kit_index).and_then(ArmourSet::skill_points) {
-            Some(points) => set_skill_points::merged(own, &set_skill_points::in_tree(self.set_ranks(), points.tree)),
-            None => own.to_vec(),
+        match self.kits.get(kit_index) {
+            Some(kit) => ranks_in_effect(self.skills(), self.set_ranks(), self.worn_dicts(&kit.slots)),
+            None => self.skills().to_vec(),
         }
     }
 
@@ -970,9 +1010,8 @@ impl Account {
     /// points: whose tree's set ranks the kit has ([`Self::kit_ranks`]; the skills window's points,
     /// srp's presets list).
     pub fn kit_points_set(&self, kit_index: usize) -> Option<&'static ArmourSet> {
-        let worn = self.kits.get(kit_index).into_iter().flat_map(|kit| worn_ids(&kit.slots));
-        let worn = worn.filter_map(|item_id| self.item(item_id)).map(|item| item.dict_id);
-        ArmourSets::shared().whole(worn).filter(|set| set.skill_points().is_some())
+        let kit = self.kits.get(kit_index)?;
+        ArmourSets::shared().whole(self.worn_dicts(&kit.slots)).filter(|set| set.skill_points().is_some())
     }
 
     /// The kit at `kit_index` takes or declines `perk`'s slot (the lobby's click, `presets.md`):
@@ -990,23 +1029,24 @@ impl Account {
         if kit_index >= self.kits.len() {
             return Err(PerkError::NoSuchKit);
         }
-        if !self.has_perk(perk) {
+        if !self.kit_has_perk(kit_index, perk) {
             return Err(PerkError::NoSkill);
         }
+        let ranks = self.kit_ranks(kit_index);
         let perks_before = self.kits[kit_index].perks;
         let perks = perks_before.with(perk, slot);
         if perks == perks_before {
             return Ok(false);
         }
         self.kits[kit_index].perks = perks;
-        let modifiers = tree.modifiers(&perks.skills_taken(self.skills()));
+        let modifiers = tree.modifiers(&perks.skills_taken(&ranks));
         let found = self.kits[kit_index].slots;
         let worn = || found.iter().flatten().map(|held| held.item_id);
         let mut slots = found;
         // Only the switched perk's slot comes or goes: the others keep their roles and items.
-        self.pockets_of(worn(), self.skills(), perks_before, tree)
+        self.pockets_of(worn(), &ranks, perks_before, tree)
             .moved(
-                &self.pockets_of(worn(), self.skills(), perks, tree),
+                &self.pockets_of(worn(), &ranks, perks, tree),
                 &mut slots,
             );
         self.follow_layout(&found, &modifiers, &mut slots, &modifiers);
@@ -1039,18 +1079,24 @@ impl Account {
     /// leaves makes larger (a vest with larger pockets put on) fills to it,
     /// as the ammunition fills bags added (a pocket as far as the units owned go). A
     /// pocket the request itself set keeps what it asked for. Each layout has
-    /// the bonus of the armour set its own gear wears whole: a piece taken off
-    /// takes the set's pocket depth with it as a backpack takes its own (a
-    /// pocket comes down to the units the smaller one holds, the rest stays
-    /// owned), and the last piece put on fills the pocket to it.
+    /// the bonus of the armour set its own gear wears whole, and the skill
+    /// ranks in effect with that gear ([`Self::skills_of`]: a set's ranks in a
+    /// kit that wears it whole): a piece taken off takes the set's pocket depth
+    /// and the pockets its ranks open with it as a backpack takes its own (a
+    /// pocket comes down to the units the smaller one holds, a pocket gone is
+    /// emptied, the rest stays owned), and the last piece put on fills the
+    /// pocket to it.
     pub fn keep_to_layout_after(
         &self,
         kit_index: usize,
         before: &[Option<KitSlot>; KIT_SLOTS],
         slots: &mut [Option<KitSlot>; KIT_SLOTS],
     ) {
-        let modifiers = self.kit_skill_modifiers(kit_index);
-        self.follow_layout(before, &modifiers, slots, &modifiers);
+        let tree = SkillsTree::shared();
+        let perks = self.kits.get(kit_index).map_or(KitPerks::ALL_TAKEN, |kit| kit.perks);
+        let modifiers_before = tree.modifiers(&self.skills_of(before, perks));
+        let modifiers = tree.modifiers(&self.skills_of(slots, perks));
+        self.follow_layout(before, &modifiers_before, slots, &modifiers);
     }
 
     /// `slots` held to the layout of their own gear with `modifiers`, the
@@ -2032,32 +2078,47 @@ mod tests {
         assert_eq!(account.kit_modifiers(0), skills);
     }
 
-    /// A set's skill points (`set-skill-points.md`; the test data's Survivor gives 5 in the second
-    /// tree): the ranks bought with them are in the block of the kit that wears the set whole, not
-    /// in that of the same build's kit beside it, and go with a piece taken off.
+    /// A set's skill points (`set-skill-points.md`; the test data's Survivor gives 5 in the first
+    /// tree): the ranks bought with them are in the block and the layout of the kit that wears the
+    /// set whole, not in those of the same build's kit beside it; a piece taken off takes the pocket
+    /// they opened and trims what it held, as any gear taken off does, the units staying owned.
     #[test]
     fn set_ranks_count_only_in_the_kit_that_wears_the_set() {
         let dictionary = Dictionary::shared();
         let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
         let mut account = Account::new("Alice");
-        account.exp_total = level_start(10);
-        // Endurance's five points open row II, where the set's points buy Athlete (209).
-        crate::v026g::rules::set_skills(&mut account, &[(201, 5)], &[(209, 3)]).unwrap();
+        account.exp_total = level_start(25);
+        // Rows I to IV's twenty own points open row V, where the set's point buys Terminator (113):
+        // a pocket more.
+        let own = [(101, 5), (102, 5), (103, 3), (104, 2), (106, 5)];
+        crate::v026g::rules::set_skills(&mut account, &own, &[(113, 1)]).unwrap();
         let tree = SkillsTree::shared();
-        let own = tree.modifiers(&[(201, 5)]);
-        let with_set = tree.modifiers(&[(201, 5), (209, 3)]);
-        assert_eq!(account.kit_modifiers(0), own);
+        let with_set: Vec<(u16, u8)> = own.iter().copied().chain([(113, 1)]).collect();
+        assert_eq!(account.kit_modifiers(0), tree.modifiers(&own));
         for (slot, name) in [(2, "scav_torso_4"), (4, "scav_legs_4")] {
             let item_id = account.add_item(dict(name), FULL_CONDITION);
             account.kits[0].slots[slot] = Some(KitSlot { item_id, count: 1 });
         }
-        assert_eq!(account.kit_modifiers(0), with_set);
-        assert_eq!(account.kit_modifiers(1), own);
+        assert_eq!(account.kit_modifiers(0), tree.modifiers(&with_set));
+        assert_eq!(account.kit_modifiers(1), tree.modifiers(&own));
+        let kit_id = account.kits[0].id;
+        let without = account.layout_of(worn_ids(&account.kits[0].slots), &tree.modifiers(&own)).pockets();
+        let open = account.open_pockets(kit_id);
+        assert_eq!(open, without + 1);
+        // Grenades in the pocket the set's rank opened; the trousers off: the pocket goes, emptied.
+        let grenades = account.add_item(dict("rgd-5"), 4);
+        let pocket = 13 + open as usize - 1;
+        in_pocket(&mut account, 0, pocket, grenades, 2);
+        let inventory = account.inventory.clone();
         account.kits[0].slots[4] = None;
-        assert_eq!(account.kit_modifiers(0), own);
+        account.sync_kits();
+        assert_eq!(account.kit_modifiers(0), tree.modifiers(&own));
+        assert_eq!(account.open_pockets(kit_id), without);
+        assert_eq!(account.kits[0].slots[pocket], None);
+        assert_eq!(account.inventory, inventory);
         // More than the set gives, and ranks no row of the own and set points reaches, are refused.
-        assert!(crate::v026g::rules::set_skills(&mut account, &[(201, 5)], &[(209, 6)]).is_err());
-        assert!(crate::v026g::rules::set_skills(&mut account, &[(201, 4)], &[(209, 3)]).is_err());
+        assert!(crate::v026g::rules::set_skills(&mut account, &own, &[(113, 6)]).is_err());
+        assert!(crate::v026g::rules::set_skills(&mut account, &own[..4], &[(113, 1)]).is_err());
     }
 
     /// The skill refunded: every kit and preset kit has the container again, so the skill

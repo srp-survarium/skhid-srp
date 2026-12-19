@@ -7,13 +7,14 @@
 //! ([`SkillsTree::validate`] against the level), when:
 //! - each tree's set ranks spend at most the points its sets give;
 //! - own and set ranks together keep the tree's rules (rows open by both, a skill's ranks at most
-//!   its levels, exclusive pairs);
-//! - no set rank changes a kit's layout ([`loadouts::same_layout`]): a piece taken off would drop
-//!   what a pocket it opened holds, so a kit's layout stays its build's alone.
+//!   its levels, exclusive pairs).
+//!
+//! They buy any skill of the tree (the owner, 2026-12-19: "considering those are just normal
+//! points"): one that opens a pocket opens it in the kit wearing the set, and a piece taken off
+//! trims the kit to its layout without it as any gear taken off does (`Account::kit_ranks`).
 //!
 //! Own ranks never hang on set points: a row opens for them by their own points.
 
-use super::loadouts;
 use super::skills::{SkillError, SkillsTree};
 
 /// `(skill id, points)`, only skills with points, sorted by id.
@@ -32,8 +33,6 @@ pub enum SetRankError {
     Repeated(u16),
     /// More set ranks in `tree` than its sets give.
     OverPoints { tree: u16, spent: u32, points: u8 },
-    /// A rank that changes a kit's layout.
-    Layout { skill: u16 },
     /// Own and set ranks together break the tree's rules.
     Tree(SkillError),
 }
@@ -46,7 +45,6 @@ impl std::fmt::Display for SetRankError {
             Self::OverPoints { tree, spent, points } => {
                 write!(f, "{spent} set points spent in tree {tree}, its sets give {points}")
             }
-            Self::Layout { skill } => write!(f, "skill {skill} changes a kit's layout"),
             Self::Tree(error) => write!(f, "with the set ranks: {error}"),
         }
     }
@@ -57,17 +55,6 @@ impl std::error::Error for SetRankError {}
 /// The tree of skill `id`: its branch.
 fn tree_of(id: u16) -> u16 {
     id / 100
-}
-
-/// Whether sets' skill points may buy ranks of skill `id`: it is of `tree`, and none of its ranks
-/// changes what a kit's layout reads of its block ([`loadouts::same_layout`]; its levels' values
-/// add to the block, so whatever else a kit has: Tank Pocket, Tank Depth, Toxic Smoke, Bear Trap,
-/// Additional Medicine and Artifact Container do).
-pub fn buyable(tree: &SkillsTree, id: u16) -> bool {
-    tree.skill(id).is_some_and(|skill| {
-        let none = [0.0; super::skills::MODIFIERS];
-        loadouts::same_layout(&none, &tree.modifiers(&[(id, skill.levels_amount)]))
-    })
 }
 
 /// `own` and `set` merged rank by rank, sorted by id: the ranks in effect of a kit that wears the
@@ -120,16 +107,12 @@ pub fn validate(
     let all = merged(own, set);
     let spent: u32 = all.iter().map(|&(_, points)| u32::from(points)).sum();
     tree.validate(u8::try_from(spent).unwrap_or(u8::MAX), &all)
-        .map_err(SetRankError::Tree)?;
-    match set.iter().find(|&&(id, _)| !buyable(tree, id)) {
-        Some(&(skill, _)) => Err(SetRankError::Layout { skill }),
-        None => Ok(()),
-    }
+        .map_err(SetRankError::Tree)
 }
 
 /// `set` made valid again beside `own` (valid alone) after either changed, or the tree or the sets'
 /// table did ([`validate`]), by taking set ranks back and never adding any: a rank of a tree no set
-/// gives points in goes, as one that changes a layout; a tree's ranks over its points come back
+/// gives points in goes, as one of a skill the tree lacks; a tree's ranks over its points come back
 /// from its deepest row first (then the higher id); then a skill whose row is no longer reached,
 /// over its levels or beside its exclusive skill loses its set ranks, until all is valid.
 pub fn settle(
@@ -143,7 +126,7 @@ pub fn settle(
         let fits = points > 0
             && points_of(tree_of(id)).is_some()
             && !kept.iter().any(|&(other, _)| other == id)
-            && buyable(tree, id);
+            && tree.skill(id).is_some();
         if fits {
             kept.push((id, points));
         }

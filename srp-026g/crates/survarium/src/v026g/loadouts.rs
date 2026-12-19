@@ -2837,52 +2837,7 @@ pub struct KitLayout {
     ammo_bags: u32,
     extra_medicine: bool,
     carry: CarryRule,
-    /// What a unit of a grenade stack and of a trap stack takes of a pocket ([`BlockLayout`]).
-    stacks: [technical_skills::StackUnits; 2],
-}
-
-/// The stacks of [`KitLayout`]'s `stacks`, in order.
-const STACKS: [technical_skills::Stack; 2] = [technical_skills::Stack::Grenades, technical_skills::Stack::Traps];
-
-/// What a kit's layout reads of its block ([`KitLayout::of_block`]), as the block holds it: what
-/// the skills add to the pockets, their size and the ammo bags, Additional Medicine's bit, the
-/// carry rule, Tank Pocket's or Tank Depth's ranks and the pocket units of a grenade and a trap.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct BlockLayout {
-    pockets: f32,
-    pocket_size: f32,
-    ammo_bags: f32,
-    extra_medicine: bool,
-    carry: CarryRule,
-    harness: technical_skills::TankHarness,
-    stacks: [technical_skills::StackUnits; 2],
-}
-
-impl BlockLayout {
-    fn of(modifiers: &[f32; skills::MODIFIERS]) -> Self {
-        use skills::slot_modifier::*;
-        let technical =
-            technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
-        let ranks = modifiers[MEDICAL_RANKS];
-        let ranks = (ranks >= 0.0 && ranks < (1 << 24) as f32 && ranks.fract() == 0.0).then_some(ranks as u32);
-        BlockLayout {
-            pockets: modifiers[POCKET_SLOTS],
-            pocket_size: modifiers[POCKET_SLOT_SIZE],
-            ammo_bags: modifiers[AMMO_BAGS],
-            extra_medicine: ranks.is_some_and(|ranks| ranks >> ADDITIONAL_MEDICINE_BIT & 1 == 1),
-            carry: CarryRule::from_modifiers(modifiers[DISABLE_SECOND_WEAPON], modifiers[USE_TWO_DOUBLE_HANDED_WEAPONS]),
-            harness: technical.tank_harness(),
-            stacks: STACKS.map(|stack| technical.stack_units(stack)),
-        }
-    }
-}
-
-/// Whether a kit lays out alike with the blocks `a` and `b`, whatever it wears and whichever perk
-/// slots it takes: what [`KitLayout::of_block`] reads of them is the same (a perk's skill opens or
-/// closes a pocket, so it is read too). A set's skill points buy no rank that changes it
-/// (`docs/notes/set-skill-points.md`), so a kit's layout is its build's alone.
-pub fn same_layout(a: &[f32; skills::MODIFIERS], b: &[f32; skills::MODIFIERS]) -> bool {
-    BlockLayout::of(a) == BlockLayout::of(b)
+    technical: technical_skills::Skills,
 }
 
 /// What a kit holds, `held` of a capacity (a pocket's units of its item, the ammo bags) that was
@@ -2971,21 +2926,40 @@ impl KitLayout {
         modifiers: &[f32; skills::MODIFIERS],
         oxygen_tank: Option<TankTier>,
     ) -> KitLayout {
-        let block = BlockLayout::of(modifiers);
-        let (harness_pockets, harness_size) = block.harness.pockets(oxygen_tank);
-        let total = |base: u32, parameter, skill: f32, harness: u8| {
-            (base as f32 + added_by(modifications, parameter) + skill + f32::from(harness)).max(0.0) as u32
+        use skills::slot_modifier::*;
+        let technical =
+            technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
+        let (harness_pockets, harness_size) = technical.tank_harness().pockets(oxygen_tank);
+        let total = |base: u32, parameter, skill: usize, harness: u8| {
+            (base as f32 + added_by(modifications, parameter) + modifiers[skill] + f32::from(harness))
+                .max(0.0) as u32
         };
+        let ranks = modifiers[MEDICAL_RANKS];
+        let ranks = (ranks >= 0.0 && ranks < (1 << 24) as f32 && ranks.fract() == 0.0)
+            .then_some(ranks as u32);
         let player = item_params::player();
         KitLayout {
-            pockets: total(player.pocket_slots_count, "pocket_slots_modifier", block.pockets, harness_pockets)
-                .min(MAX_POCKETS as u32),
-            pocket_size: total(player.pocket_slot_size, "pocket_slot_size_modifier", block.pocket_size, harness_size)
-                .min(MAX_POCKET_UNITS),
-            ammo_bags: total(player.ammo_bags_count, "ammo_bags_modifier", block.ammo_bags, 0),
-            extra_medicine: block.extra_medicine,
-            carry: block.carry,
-            stacks: block.stacks,
+            pockets: total(
+                player.pocket_slots_count,
+                "pocket_slots_modifier",
+                POCKET_SLOTS,
+                harness_pockets,
+            )
+            .min(MAX_POCKETS as u32),
+            pocket_size: total(
+                player.pocket_slot_size,
+                "pocket_slot_size_modifier",
+                POCKET_SLOT_SIZE,
+                harness_size,
+            )
+            .min(MAX_POCKET_UNITS),
+            ammo_bags: total(player.ammo_bags_count, "ammo_bags_modifier", AMMO_BAGS, 0),
+            extra_medicine: ranks.is_some_and(|ranks| ranks >> ADDITIONAL_MEDICINE_BIT & 1 == 1),
+            carry: CarryRule::from_modifiers(
+                modifiers[DISABLE_SECOND_WEAPON],
+                modifiers[USE_TWO_DOUBLE_HANDED_WEAPONS],
+            ),
+            technical,
         }
     }
 
@@ -3133,8 +3107,7 @@ impl KitLayout {
             _ => None,
         };
         use technical_skills::StackUnits;
-        let units = stack.and_then(|stack| STACKS.iter().position(|&of| of == stack)).map(|at| self.stacks[at]);
-        match (pocket_share(dict_id), units) {
+        match (pocket_share(dict_id), stack.map(|stack| self.technical.stack_units(stack))) {
             (PocketShare::Unit, Some(StackUnits::OneAndHalf)) => PocketShare::ThreeHalves,
             (share, _) => share,
         }
