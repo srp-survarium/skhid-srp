@@ -76,6 +76,13 @@ data has stations. That belongs to the lobby's side of the feature.
 
 ## Still to do
 
+- The converter (resource-porter `v0.10b`, cce9496) stops on this donor: "the donor environment's
+  ssao_intensity". 0.69d's shooting range has no `ssao_intensity` or `ssao_radius` in its environment
+  (every other key the converter reads is there), and `later.rs` `ao_fields` requires both for a
+  donor-lit scene. It needs 0.69d's own values for an environment without them (0.69d's defaults: to
+  be read in its exe), a fix of the converter before the pack can be built.
+- The release build is `build.sh` as it is, with the shared 0.69d packs; `--local-unshared` (every
+  texture the range's own, a bigger pack) is for a local test only.
 - Build the pack (`build.sh`) and add its row, `pack range-069@2 <sha256 of pack.json> ...`, after
   `cologne-069d`'s in `release/content.tsv`, and its `built` and `shares` rows in
   `release/pack-sources.tsv`. Until then a content build of this tree stops at the range's rows.
