@@ -1,0 +1,65 @@
+////////////////////////////////////////////////////////////////////////////
+//	A texture projected on a forward surface in sequence frames, tinted by the
+//	sphere's colour; on the skinned meshes the bone weights fade it in toward
+//	sphere_blend_up and sphere_blend_down (written from the blobs)
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+#include "psf_tc_modifiers.h"
+#include "distortion_common.h"
+#include "forward_material_fixes.h"
+
+float3		sphere_position;
+float4		sphere_color;
+float		sphere_radius;
+float		sphere_blend_up;
+float		sphere_blend_down;
+
+float4		uv_distortion_movement;
+float		uv_distortion_multiplier;
+float		uv_distortion_tile;
+
+float		solid_transparency;
+
+// the bone weights' fade exponent: 0.01 to 1 over the lower half of the blend, 1 to 32 over the upper
+float blend_exponent( float blend )
+{
+	float b						= 1.f - blend;
+	return						b < 0.5f ? b*1.98f + 0.01f : ( b - 0.5f )*62.f + 1.f;
+}
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	parameters.tc				*= constant_tile_uv;
+	parameters.tc				*= 3.f;
+
+#if CONFIG_SEQUENCE
+	parameters.tc				= psf_calculate_sequence_tc( parameters.tc, sequence_parameters.x, sequence_parameters.y, 0,
+									sequence_parameters.w * scene_time, sequence_parameters.z );
+#endif // #if CONFIG_SEQUENCE
+
+	float4 final_color			= 0;
+	final_color.rgb				= solid_color_specular.rgb;
+	if( CONFIG_EMISSIVE==2)
+		final_color.rgb			*= t_base.Sample( s_base, parameters.tc ).rgb;
+	final_color.a				= solid_transparency;
+	if (CONFIG_TTRANSPARENCY)
+		final_color.a			*= t_transparency.Sample( s_linear, parameters.tc ).a;
+	final_color					*= parameters.color;
+	final_color.rgb				*= sphere_color.rgb;
+	final_color.a				*= sphere_color.a;
+
+#if CONFIG_VERTEX_INPUT_TYPE>=SKELETON_4_BONES_VERTEX_INPUT_TYPE && CONFIG_VERTEX_INPUT_TYPE<=SKELETON_1_BONES_VERTEX_INPUT_TYPE
+	float2 weights				= min( pow( abs( input.bone_weights ), float2( blend_exponent( sphere_blend_up ), blend_exponent( sphere_blend_down ) ) + 0.00001f ), 1.f );
+	final_color.a				*= min( weights.x + weights.y, 1.f );
+#endif // #if CONFIG_VERTEX_INPUT_TYPE>=SKELETON_4_BONES_VERTEX_INPUT_TYPE && CONFIG_VERTEX_INPUT_TYPE<=SKELETON_1_BONES_VERTEX_INPUT_TYPE
+
+	return final_color;
+}

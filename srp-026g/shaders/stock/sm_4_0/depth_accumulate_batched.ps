@@ -1,0 +1,25 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 29.03.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_ALPHA_TEST,
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_WIND_MOTION,
+		CONFIG_USE_SUBUV,
+*/
+//	The batched shadow casters' depth pass: 0.26g writes 0, the alpha test
+//	included (no shipped permutation reads its map)
+
+#define STATIC_MESH_VERTEX_INPUT_SHADOW_BATCHED	1
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "psf_alpha_test.h"
+
+float4 	main			(in vertex_output_struct input): SV_Target0
+{
+	return float4(0.f, 0.f, 0.f, 0.f);
+}

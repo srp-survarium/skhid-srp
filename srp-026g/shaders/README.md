@@ -200,8 +200,8 @@ near                  54          698
 far                   58        1,747
 error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
 no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
-recovered (stock/)   252        7,826      every family of `stock/` but `terrain_gbuffer_pass.ps` and
-                                           `offscreen_particle_lighting.ps` (the tables say which)
+recovered (stock/)   273       10,013      every family of `stock/` but `terrain_gbuffer_pass.ps` and
+                                           `offscreen_particle_lighting.ps` (14,146 permutations identical in all)
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
@@ -511,8 +511,8 @@ Close, not identical (their files are in `close/sm_4_0/`):
 The blur pair (`blur_horizontally.ps`, `blur_vertically.ps`, close before) is identical now: next section.
 
 The vertex-input families of the group (`motion_vectors_accumulation.ps`, `fill_view_space_depth.ps`,
-`particle_selected.ps`, `tracer.ps`, `forward_sky`) are the vertex inputs' work; the rest of the group is
-in the next section.
+`tracer.ps`, `forward_sky`) are in the forward section below, `particle_selected.ps` in the particles'; the
+rest of the group is in the next section.
 
 ### The small rest: reflections, rain, the debug views, decals, particles' resolve
 
@@ -612,3 +612,33 @@ What differs (the rest of the 4,320):
   `parameters.normal` now is; it was `normalize(input.normal)`, an input no 0.26g family reads. That made 48
   more of this family identical, and `gbuffer_pass.ps`'s grass 54 of 54.)
 
+
+### The forward passes, the distortion, the depth and motion passes
+
+The forward surfaces (renderer-026g.md 6.2, 7, 8 and 9.2) and the small passes over the vertex inputs. All
+over 0.26g's `material.h` and `vertex_input.h` (the records list them, no family keeps 0.10b's inline
+dispatch):
+
+| Family | Permutations | Source | What it took |
+|---|---|---|---|
+| `forward_base.ps` | 495 | 0.10b's reworked | the fog of `fog_common.h` over every surface but the forward decals (`CONFIG_DECAL_TYPE` 1: the decal rejected as `(1, 1, 1, 0)` where it lies 0.3 off the depth beyond 30 m, a select); `CONFIG_TNORMAL` is the uv distortion (`distortion_common.h`'s `distort_uv`, the family declaring its constants); the sequence with a border; soft edges with a near fade `pow(1 - exp(-z), 3)`; `CONFIG_REFLECTION` fades by `min(|n.v|, 1)^p`, applied after the decal's select; no particle lighting; the distortion before the sequence |
+| `forward_lighting.ps` | 900 | 0.10b's structure over the light headers | one light a draw: `point_light_impl`, `spot_light_impl`, the parallel light with its roughness saturated after the view direction (fxc then turns the geometry's saturate into `min`); the sun's four cascades in four maps (`t_cascaded_shadow_map0..3`, the inside test and the taps each projecting again), four taps 0.9/1280 (q0) or 0.45/1280 (q1) apart, one turned Poisson tap at q2 and q3; the alpha's `saturate(color.a - F*1e-6)` toward the light; the fog. The shadow's place `position + normal/64`. The spot arm sets the shadow to 1 again (its value already): every other spelling of the light factors' and the shadow's state tried flips one register allocation somewhere in the 900 (`recover.py vary` over 32, then 8 over a sample) |
+| `forward_probe_lighting.ps` | 225 | 0.10b's | without the distance attenuation; the normal to world space; the probes' RGBM (`c*c`, over `w`, a quarter); the diffuse cube at mip 0; the albedo's alpha on the diffuse; `light_dot_normal*view_dot_normal` |
+| `forward_water.ps` | 120 | written from the blobs | three scrolled reads of the wave map (one lerped to flat by two sines of the time); the probe's and the local reflections (by `pow(1 - a, 12)`); the refracted frame fogged toward the water's colour by `exp2(-15 fade w + 2)`; the fresnel times `saturate(soft (n.v + 5))`; the foam lit by `sqrt(t_diffuse_lighting)`; at shading quality 3 the rain (a four-tap shadow 1/256 apart, the puddle rings bending the normal by `(0.5, 2.5)`) and the sun's GGX specular (f0 0.02, roughness toward 0.1 at the soft edge, at most 1) under the product of all four cascades. The schedule fixed the order: the depth fade first, the fresnel before the probe read, the lighting and foam after the sun |
+| `forward_water_local_reflections.ps` | 30 | written from the blob | the reflected view ray marched over 50 m (10 steps, 20 at shading quality 3), the frame colour where it hits or at the end, nothing where the doubled ray leaves the screen or the surface faces the eye, faded toward the screen's sides and bottom |
+| `distortion_base.ps` | 60 | 0.10b's | the particles' map turned into view space, the vertex alpha; `CONFIG_TNORMAL` fades by the angle to the view: the `(1, -1)` flip named before the fade's `if` (both arms share it) keeps the blob's vector multiply |
+| `distortion_panner.ps` | 30 | 0.10b's | the flat map (within 1/64) zeroed in a select before the flip (its zero arm is the blob's `(0, -0)`); the fade uses the face-signed normal |
+| `forward_base_subuv.ps`, `forward_base_fire_subuv.ps` | 30 + 45 | 0.10b's | no particle lighting in the first; the fire's colour times its alpha, `pow(min(|n.v|, 1), 3)`, the soft edges, the uv distortion |
+| `forward_volume_cone_base.ps`, `forward_volume_sphere_base.ps` | 30 + 15 | 0.10b's | the cone's falloff less 0.1, a tenth of the colour's alpha named first; the sphere's alpha times `clamp(solid_transparency, 0, 0.00001)`, ten over the depth |
+| `forward_sphere_projection.ps`, `forward_view_angle_dependent.ps`, `forward_fake_translucency.ps` | 15 + 15 + 7 | from the blobs; 0.10b's; from the blobs | the projection's bone-weight fade (an exponent helper per weight); `t_emissive_color`; the translucency's ramp colour a `float4` |
+| `forward_sky.ps`, `.vs`, `tracer.ps`, `motion_vectors_accumulation.ps`, `depth_accumulate_batched.ps`, `geometry_depth_pass.ps`, `fill_view_space_depth.ps` | 15 + 15 + 1 + 51 + 73 + 14 + 1 | 0.10b's, `vertex_base.vs` | the velocity no longer doubled, 1 in `.z`; the batched depth writes 0 even alpha-tested; the shadow-batched layout |
+
+Headers: `forward_material_fixes.h` (new, ours: no record names it) holds what `psf_tc_modifiers.h` lacks:
+`psf_calculate_sequence_tc` with a border (the uv inset by `sequence_parameters.z/1024`, no `frac`, computed
+after the frame's size: with a constant uv fxc keeps that order), for the five forward families with
+`CONFIG_SEQUENCE`; the grass normal they read is `grassmesh_vertex_input.h`'s now. `forward_lighting.ps` alone
+still calls `fix_material_normal` there (the grass normal set again, a no-op elsewhere): without that call
+fxc allocates the registers of 4 of its 900 permutations otherwise, and no spelling of the light state tried
+(32 by `recover.py vary`, then 3 over all 900) gives the 900 without it. `common_samplers.h` declares `t_roughness`, `t_fresnel` after `t_base` and
+`t_translucency` before `t_diffuse` (with the particle group's `t_transparency`): the forward families' slots.
+0.10b's `psf_alpha_test.h` and `psf_detail.h` as they are (the records list them). No light header changed.
