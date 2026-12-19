@@ -55,8 +55,6 @@ USAGE (this script never touches the source exe):
     (checked in; STATE is 0x800 of the late join's state page, checked).
     The forward effect's UV scrolling comes from forward_scroll_026g.asm:
         nasm -f bin -DCAVE=0xA425B00 forward_scroll_026g.asm -o forward_scroll_026g.section.bin
-    (checked in). "Watch replay"'s link code comes from replay_link_026g.asm:
-        nasm -f bin -DCAVE=0xA425220 replay_link_026g.asm -o replay_link_026g.section.bin
     (checked in). One upgrade on several items comes from shared_upgrades_026g.asm:
         nasm -f bin -DCAVE=0xA425700 shared_upgrades_026g.asm -o shared_upgrades_026g.section.bin
     (checked in). A kit chosen before the start comes from kit_change_026g.asm:
@@ -310,10 +308,10 @@ Patches:
   section 3.27). The lobby's video_tutorial_link_clicked (0x28CDA0) opened
   whatever text the server's 9E put into the lobby client's link buffer with
   ShellExecuteA. A jump at 0x28CDB6 goes to replay_link
-  (replay_link_026g.asm, .srp+220h, after the upload code and the default
-  server, before the patches' mount): only `replay <8 hex> <32 hex> <64 hex>
-  <1..10 digits>` starts updater_skhid.exe of this exe's folder with the
-  command line `updater_skhid.exe <link>`; anything else does nothing;
+  (replay_link_026g.asm, in the arena): only `replay <8 hex> <32 hex> <64 hex>
+  <1..10 digits>` or `range <32 hex>` starts updater_skhid.exe of this exe's
+  folder with the command line `updater_skhid.exe <link>`; anything else does
+  nothing;
 - one upgrade (a camouflage, a decal) on several items at once (patch 30,
   with the late join, client_patch.md section 3.28). Taking an upgrade off
   named no item: the lobby's `46 02 <kit> <upgrade>` and the server's
@@ -1920,19 +1918,18 @@ KICK_TO_LOBBY = (0x27A968, struct.pack("<I", 0x27A94C), struct.pack("<I", 0x27A9
 # is what the server's 9E sent, UTF-8 with its zero (0x271426..0x271444):
 # any text the server sent was opened as a file, a program or a URL. `push 1`
 # / `push 0` / `push 0` at 0x28CDB6 becomes a jump to replay_link
-# (replay_link_026g.asm at REPLAY_LINK_VA: in the first page of `.srp`,
-# after the upload code, the default server's stub and its address, 0x21D
-# at the most, and before the patches' mount at MOUNT_PATCHES_OFFSET; the
-# page has no other room for it; build() checks that they do not overlap):
-# only a link `replay <8 hex> <32 hex> <64 hex> <1..10 digits>` (lower-case
-# hex) starts <this exe's folder>\updater_skhid.exe with the command line
-# `updater_skhid.exe <link>` (CreateProcessW); anything else does nothing,
-# and the element is not enabled. The rest of the original's body stays,
-# never reached. No base relocation is under the hook.
-REPLAY_LINK_OFFSET = 0x220
-REPLAY_LINK_VA = SECTION_VA + REPLAY_LINK_OFFSET
+# (replay_link_026g.asm, the arena's block replay_link.code; until the
+# shooting range's link it was at `.srp`+220h, whose first page had no room
+# for the second shape): only a link `replay <8 hex> <32 hex> <64 hex>
+# <1..10 digits>` or `range <32 hex>` (lower-case hex) starts <this exe's
+# folder>\updater_skhid.exe with the command line `updater_skhid.exe <link>`
+# (CreateProcessW); anything else does nothing, and the element is not
+# enabled. The rest of the original's body stays, never reached. No base
+# relocation is under the hook.
 REPLAY_LINK_HANDLER = 0x28CDA0
-REPLAY_LINK_HOOK = (0x28CDB6, bytes.fromhex("6a016a006a00"), 0, 0xE9)
+REPLAY_LINK_HOOKS = (
+    (0x28CDB6, bytes.fromhex("6a016a006a00"), "replay_link", 0xE9),
+)
 REPLAY_LINK_BUFFER = 0x1E6144                 # in the lobby client
 
 # The Knowledge database callback (0x28CAB0) copies this fixed prefix to
@@ -4025,6 +4022,8 @@ ARENA = (
     ArenaBlock("vorbis_words.code", "code", 0x10, ("vorbis_words_026g.asm",)),
     ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 348
     ArenaBlock("thread_stacks.code", "code", 0x10, ("thread_stacks_026g.asm",)), # patch 128, #3617
+    # patch 29: the lobby's link starts the updater (a replay, the shooting range)
+    ArenaBlock("replay_link.code", "code", 0x10, ("replay_link_026g.asm",)),
 )
 
 
@@ -4629,7 +4628,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
     its sign-in says whether %TEMP%\\shell_32.dll exists
     (stale_dll_026g.section.bin), and its transparent effects scroll as in
     0.29 (forward_scroll_026g.section.bin), and the lobby's link starts the
-    updater for a replay link alone (replay_link_026g.section.bin), and an
+    updater for a replay or a shooting range link alone (the arena's
+    replay_link_026g.asm), and an
     upgrade taken off names the item it comes off
     (shared_upgrades_026g.section.bin).
     revision: what the build with the late join says instead of REVISION
@@ -5064,14 +5064,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      "shared upgrades' code")
         if MOUNT_STATE_OFFSET + MOUNT_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the patches' mount keeps more state than the late join's page has")
-        replay_link = open(replay_link_bin(), "rb").read()
-        if len(cave) > REPLAY_LINK_OFFSET or REPLAY_LINK_OFFSET + len(replay_link) > MOUNT_PATCHES_OFFSET:
-            sys.exit("the upload code (and the default server), the replay link code and the patches' mount "
-                     "do not fit before the shared upgrades' code")
-        va, expected, offset, opcode = REPLAY_LINK_HOOK
-        patch(data, va, expected, hook_bytes(REPLAY_LINK_VA, va, expected, offset, opcode))
-        if neutralize_relocs(data, [(va, va + len(expected))]):
-            sys.exit("a base relocation under the replay link's hook")
         shared_upgrades = open(shared_upgrades_bin(), "rb").read()
         if MOUNT_PATCHES_OFFSET + len(mount_patches) > SHARED_UPGRADES_OFFSET \
                 or SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET:
@@ -5211,7 +5203,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
 
     if mode == "section":
         if late_join is not None:
-            cave = cave + b"\xCC" * (REPLAY_LINK_OFFSET - len(cave)) + replay_link
             cave = cave + b"\xCC" * (MOUNT_PATCHES_OFFSET - len(cave)) + mount_patches
             cave = cave + b"\xCC" * (SHARED_UPGRADES_OFFSET - len(cave)) + shared_upgrades
             cave = cave + b"\xCC" * (SPOT_OFFSET - len(cave)) + spot
@@ -5246,7 +5237,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + RATTLE_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
-                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS + rust_hooks(original):
+                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS \
+                        + REPLAY_LINK_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
@@ -5440,10 +5432,6 @@ def default_bin(mode):
 
 def default_server_bin(mode):
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), f"default_server_026g.{mode}.bin")
-
-
-def replay_link_bin():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "replay_link_026g.section.bin")
 
 
 def shared_upgrades_bin():
