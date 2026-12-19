@@ -198,6 +198,33 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   polls the mouse on the main thread, whose pump takes the messages of every window of its own
   (PeekMessageA with no window, 0x18AC0), the packets among them, before a poll could: the mouse
   stays DirectInput's there, with a line saying so.
+- **With the frame warp's switch on** (`SKHID_FRAME_WARP=on`, read once; patch 419,
+  `frame-warp.md`, "Mouse stream"): the window is the mouse stream's, not the polling thread's.
+  One enum of the patch says which (`Feed`), chosen at the mouse's first hook; off, everything
+  above is as it was.
+  - A thread of its own (time-critical) owns the "Message" window, waits in GetMessageW and puts
+    each packet in a ring as it comes, stamped with the performance counter. Every registration of
+    the mouse above (flags 0 at the start, the two flags of "The mouse alone" and back, the one
+    made again after a silence) is for that window, told from the logic thread or the main
+    thread as before.
+  - The poll takes the stream's newest mark where it took the inbox's packets and hands the game
+    the totals' difference since its last poll: the same move, wheel and buttons held, exact after
+    a stall of any length. A press and its release between two polls, which the packets' sum lost,
+    is held at the first poll and let go at the next. Letting go (set_exclusive, on_activate, the
+    focus messages, another window in front) is as above.
+  - The stream not starting (a function missing, no thread, no pages, no window, the
+    registration refused) leaves the mouse DirectInput's: `mouse stream: not started: <why>`, then
+    `raw_mouse: the mouse stream did not start: the mouse is DirectInput's`. Its thread's wait
+    ending makes it DirectInput's at the next poll (`raw_mouse: the mouse stream's thread ended
+    its wait: ...`).
+  - **The revisions 85 and 86 rule.** The logic thread owns no window then, as in the stock game
+    (whose polling thread typed capitals); the stream's thread, which owns the window, reads its
+    whole queue and runs no text input. So "That read of the queue must stay" has no thread to hold
+    for. Inferred, **not shown: it needs Shift and Caps Lock tried on Windows** (Wine never showed
+    the fault).
+  - On one core the stream works (the main thread's pump takes only its own windows' messages):
+    there the mouse is raw input's with the switch on, DirectInput's without it.
+  - None of it run: not under Wine, not on Windows.
 - **The log** (`srp_patches.<date>.log`), for a report of a mouse that does nothing:
   - `raw_mouse: the mouse is read from raw input`, once a run, at the mouse's first hook;
   - `raw_mouse: the game in front` and `raw_mouse: another window in front (class <its class>,
