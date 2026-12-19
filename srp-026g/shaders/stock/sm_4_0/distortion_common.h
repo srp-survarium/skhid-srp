@@ -10,8 +10,9 @@
 
 float2 distort_uv	( Texture2D distortion, float2 tc, float4 movement, float multiplier, float tile )
 {
-	float4 distortion_tc	= ( tc.xyxy + movement*scene_time )*tile;
-	float2 offset			= psf_tnormal( distortion, distortion_tc.xy ).xy + psf_tnormal( distortion, distortion_tc.zw ).xy;
+	float2 tc0				= ( tc + movement.xy*scene_time )*tile;
+	float2 tc1				= ( tc + movement.zw*scene_time )*tile;
+	float2 offset			= psf_tnormal( distortion, tc0 ).xy + psf_tnormal( distortion, tc1 ).xy;
 	return					offset*multiplier*0.5f + tc;
 }
 
