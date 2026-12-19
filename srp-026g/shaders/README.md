@@ -25,6 +25,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 | `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
+| `stock/sm_4_0/bloom_combine.ps`, `bloom_combine_pack.py`, `bloom_combine_proof.py` | the bloom combine (renderer-026g.md 10, step 3), the game's own source: it rebuilds the 2 shipped programs byte for byte. With `/D SRP_BLOOM_NO_ARRAY=1` the six-level program picks its levels by comparison, without indexable temps: the pack `bloom-combine` (below). |
 
 ## The compiler
 
@@ -127,6 +128,47 @@ compiles the source as stock, stops unless all 12 programs are the shipped bytec
 pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
 operations name the lighting pack's programs by hash: a lighting pack version that changes them
 stops `release/build-content` until this pack is built again over it, as a new version.
+
+## The bloom combine (`stock/sm_4_0/bloom_combine.ps`, `bloom_combine_pack.py`)
+
+The six-level program (`CONFIG_TDIFFUSE=1`) reads the lens dirt as a position over the six bloom
+levels and averages three blends of neighbouring levels (at the position, one below, one above). It
+keeps the levels in a local array read at computed indices, through a helper that takes the array by
+value: the shipped bytecode stores the six texture reads into three indexable temps (18 stores) and
+reads them back six times, 24 of its 53 instructions on every pixel.
+
+With `/D SRP_BLOOM_NO_ARRAY=1` a level is picked by comparison: one `ieq` of the index with 1 to 4 and
+five `movc` for each of the four indices. The bytecode has no indexable temp: 53 instructions still
+(24 `ieq` and `movc` for the 24 array ones), 11 temps for 6. The picture is the same:
+
+- the seven texture reads are the shipped ones: the same texture, sampler and coordinates, the levels
+  at level 0, the lens dirt with the pixel's gradients; neither program has flow control;
+- the position, the four indices (`round_ni`, `max` 0, `min` 5, `ftoi`), the fraction, the three
+  blends (`add`, `mad`), the two sums and the `mul` by 1/3 are the same instructions on the same
+  operands in the same order (the define also swaps the sum's first two terms in the source: fxc then
+  gives each `add` its operands as the shipped program has them);
+- an index is `ftoi(min(max(x, 0), 5))`: 0 to 5 whatever the lens dirt holds (`max` gives 0 for a
+  NaN), so the shipped program never reads outside its arrays, and the comparison picks the element
+  the indexed read picks.
+
+`bloom_combine_proof.py <old blob> <new blob>` shows it from the two bytecodes: it runs both
+symbolically and, for each of the 6^4 values of the four indices, needs the outputs to be the same
+expressions. The builder writes no program it cannot show.
+
+| Permutation | Live program | In the pack |
+|---|---|---|
+| six levels and the lens dirt (`_____1...`), the one the captured frames draw | the stock one | the stock include records with the DXBC compiled with the define |
+| three fixed levels (`_____0...`) | the stock one | no: it has no array, and the define does not change its bytecode |
+
+Vostok Radar Station (v0.11)'s weathers draw 0.11e's combine instead (`v011w/bloom_combine.ps`, exe
+patch 350): five levels added, no array, not changed here.
+
+```
+tools/dev python3 srp-026g/shaders/bloom_combine_pack.py <stock resources.db> <new pack folder>
+```
+
+compiles the source as stock, stops unless both programs are the shipped bytecode, then builds the
+pack `bloom-combine` (`tools/check bloom-combine` does both and compares with the listed pack).
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 
