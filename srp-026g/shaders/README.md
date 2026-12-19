@@ -200,8 +200,8 @@ near                  54          698
 far                   58        1,747
 error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
 no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
-recovered (stock/)   252        7,826      every family of `stock/` but `terrain_gbuffer_pass.ps` and
-                                           `offscreen_particle_lighting.ps` (the tables say which)
+recovered (stock/)   273       10,013      every family of `stock/` but `terrain_gbuffer_pass.ps` and
+                                           `offscreen_particle_lighting.ps` (14,146 permutations identical in all)
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
