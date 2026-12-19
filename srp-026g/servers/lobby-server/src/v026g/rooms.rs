@@ -266,7 +266,8 @@ fn parse_extra(value: &str) -> Option<Vec<maps::MapId>> {
     Some(
         ids.into_iter()
             .filter(|&id| {
-                let playable = maps::map_mode(id).is_some_and(|map| map.is_playable());
+                // `maps::playable`: never a shooting range's map.
+                let playable = maps::playable().any(|map| map.id == id);
                 if !playable {
                     log::warn!("SRP_ROOMS_EXTRA_MAPS: map {id} cannot be played with this game data: left out");
                 }
