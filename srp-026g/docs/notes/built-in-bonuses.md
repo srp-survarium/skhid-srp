@@ -176,14 +176,21 @@ The five oxygen tanks (back/edge_back_3, ren_back_3, ren_back_5, scavenger_oxyge
   tooltip's sum (+2 or +3) green. Trousers do not roll it, with or without bags of their own (16
   pairs come with some).
 - **Ammo bags on backpacks** (the owner, 2026-12-19: "backpacks should be able to roll +1 ammo if
-  they don't have ammo"): the 14 backpacks with no ammo bag built in roll 1050 (+1), their `armor.tsv`
+  they don't have ammo"): the 18 backpacks with no ammo bag built in roll 1050 (+1), their `armor.tsv`
   masks with the type (character 17): 4.2 % of a roll on those of 7 kinds, 5.0 % on the three of 6
   (`bm_back_1`, `scavenger_back_8`, `eq069_leagues_back_2`), 3.6 % on the Pilgrim container's 8; each
   other kind 16.7 → 16.0 %, 20 → 19.0 %, 14.3 → 13.8 %. The five with bags of their own
   (`eq046_bm_back_10`, `eq046_edge_back_6`, `eq069_leagues_back_5`, `ren_back_1`,
-  `stk2_novice_026_back`) do not, nor do the five oxygen tanks and the Duty exoskeleton's back, as
-  with the other backpack rolls. A rolled bag on a backpack counts, grows and is trimmed as on body
+  `stk2_novice_026_back`) do not, nor the Zarya tank (`ren_back_3`) and the Duty exoskeleton's back,
+  which have one built in too. The four oxygen tanks without a bag (`edge_back_3`, `ren_back_5`,
+  `scavenger_oxygen_1`, `scavenger_oxygen_2`) roll it as well (the owner, 2026-12-19: "sure"); the
+  shares above are the 14 others'. A rolled bag on a backpack counts, grows and is trimmed as on body
   armour (above): `KitLayout` sums every worn item's bags whatever its slot.
+- **The Backpack for ammo** (`eq046_bm_back_10`, level 15; the owner, 2026-12-19: "backpack for ammo
+  should be buffed", not by more bags; the kind his "your pick"): pocket depth +1 built in (1170).
+  It had a pocket and two bags at 4 kg; the Soldier's backpack (`eq069_leagues_back_5`, level 14) has
+  the same with depth +2 at 8 kg. With the whole Heavy armour set (depth +1) it reaches the
+  Soldier's +2.
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
