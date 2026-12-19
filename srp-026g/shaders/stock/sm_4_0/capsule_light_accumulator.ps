@@ -1,0 +1,20 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 20.04.2011
+//	Author		: Dmitriy Iassenev
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_SHADOWED_LIGHT,
+*/
+
+#include "common_functions.h"
+#include "light_ps_helper.h"
+#include "capsule_light.h"
+
+uniform float3					s_eye_ray_corner;
+
+light_accumulator main			( pixel_shader_input input ) : SV_TARGET
+{
+	float2 tc				= input.position.xy*screen_res.zw;
+	return					get_light_accumulator( light_color, capsule_light( get_light_surface( tc, s_eye_ray_corner ) ) );
+}
