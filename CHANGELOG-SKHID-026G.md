@@ -9,6 +9,21 @@ release that made it what it is now.
 
 ---
 
+## 19 Dec, 11:31 — Shooting range (update required)
+
+<!-- Revision 109 (026g-rev109), released 2026-12-19 11:31 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 370 MB).
+
+- **New: a shooting range.** Try any weapon before you buy it, or check how your own gun shoots. You are alone on the range with eight targets that stand, crouch and walk. They never shoot back.
+- **How to get there.** Right-click a weapon in your inventory, your kit or the shop (locked ones too) and choose **Go to shooting range**. The window of an owned weapon's attachments has the same button.
+- **Try attachments you don't own.** Before you go, fit any attachment that suits the weapon and pick the ammunition. The weapon at the workbench shows each change. Nothing is bought, and your own weapon stays as it is. **Reset** goes back to the start.
+- **The targets wear real armour**, the same as bots of your weapon's level, so you see how many shots it takes. A target you kill is back in about 3 seconds.
+- The range runs on your own computer, so nobody else's connection matters. It gives no experience or silver and does not count in your statistics. It works in offline mode too.
+- Leave your room, the queue or your squad first: the range does not open from there. To come back to the lobby, leave the match from the menu.
+
+Replays recorded before update 109 won’t play on this version.
+
 ## 19 Dec, 01:56 — Game update 108 (update required)
 
 <!-- Revision 108 (026g-rev108), released 2026-12-19 01:56 UTC. -->
