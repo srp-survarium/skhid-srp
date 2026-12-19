@@ -1,0 +1,8 @@
+# set	outputs	FNV-1a 64 of their bytes: written by check_frame_warp_look_026g.py from the original exe
+float_to_half_structured	4194304	8834484019ca79a5
+float_to_half_random	1048576	54dd5fbacd24fdc6
+half_to_float_all	65536	b0659868ec053145
+half_add_structured	8388608	b927f895d31d5275
+half_add_random	4194304	4ebcaa477fab2266
+on_mouse_move_locked	16384	9f3e8a47b16a64a9
+on_mouse_move_split	16384	b4494dee3e400b37

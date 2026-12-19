@@ -8808,3 +8808,7 @@ va	name	location	role	basis
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	ESI at 0x297D31	the effect after choosing variant +39h and before binding it into the queued sound	observed
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	EDI at 0x297D31	animation_callback_params still live, +10h event time and +8 event id	observed
 0x0023b820	survarium::game_world_ui::update_current_object	entry ESP+4	game_world_ui in EBX, +2E4h the ammunition info, +330h the ammo type, +324h the queue size copied at 0x23BB04..0x23BB4A to the third argument of the HUD call	observed
+0x000f64c0	vostok::math::uint32_cntlz	ECX	the value	observed
+0x000f6520	vostok::math::uint16_cntlz	AX	the value	observed
+0x002e0fb0	survarium::weapon_core::apply_look_pitch	ECX	the weapon core (vtable +0Ch of the player's +128h, base_player::apply_rotation 0x2D8B9F)	observed
+0x002e0fb0	survarium::weapon_core::apply_look_pitch	entry ESP+4	the turn's pitch, look-pitch units	observed
