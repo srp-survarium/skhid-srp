@@ -256,7 +256,7 @@ fn range_targets_never_send_a_bit_outside_the_mask_in_a_long_session() {
     let mut kills = 0;
     while game.clock < 40 * 60 * 1000 {
         // Each target dies about every 40 s.
-        if game.clock % 100 == 0 {
+        if game.clock.is_multiple_of(100) {
             for place in 1..game.bodies.len() {
                 if game.body(place).alive && game.rng.below(400) == 0 {
                     game.kill(place);
