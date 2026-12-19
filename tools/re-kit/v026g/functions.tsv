@@ -3271,3 +3271,4 @@ va	status	ref_021d	name
 0x002441d0	observed		survarium::weapon::queue_weapon_shoot_pfx [descriptive]
 0x002442b0	observed		survarium::weapon::on_shoot_pfx_event [descriptive]
 0x0023b820	reviewed	0x001839aa	survarium::game_world_ui::update_current_object
+0x0031ba00	reviewed		survarium::generic_anomaly_core::artefact_respawn_delay
