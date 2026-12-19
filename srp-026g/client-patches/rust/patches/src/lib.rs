@@ -304,6 +304,8 @@ pub mod tank_autostart;
 pub mod frame_limit;
 // patch 349: "Reduce input lag" with either renderer: the logic ticks no frame ahead of the render (0.69d0's option)
 pub mod low_latency;
+// patch 422: the age of the mouse reading on screen (SKHID_FRAME_WARP_STATS=1), for the frame warp
+pub mod frame_warp_stats;
 // patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
 pub mod quick_keys;
 // patch 257: a replay's controls advanced only while they are shown

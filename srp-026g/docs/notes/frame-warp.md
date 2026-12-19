@@ -45,7 +45,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Turn at the present stage | 420 | `frame_warp.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
 | Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs`, `vostok/context.rs` (our device context) | turn at present |
 | Click split | 421 | `frame_warp/split.rs` | stream, show records |
-| Measure | 422 | `frame_warp_stats.rs` | - |
+| Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
 | Margin, effects, markers | 420 | - | show thread |
 | Gun layer | 420 | - | show thread |
 
@@ -139,9 +139,99 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 
 ### Measure (patch 422)
 
-- With `SKHID_FRAME_WARP_STATS=1` (alone it changes nothing): per thousand frames, in
-  `srp_patches.log`, the time from the mouse poll to the Present of the frame that used it
-  (mean, worst), and with the warp on the age of the mouse reading each picture used.
+Status: implemented (the exe builds and links; the statistics' unit tests pass: `cargo test -p
+patches frame_warp_stats`). Not tested in the game, not played, not released.
+
+How old the mouse reading is when its frame reaches the screen, measured in this game for the first
+time. A diagnostic, never players': only measures.
+
+**The switch.** `SKHID_FRAME_WARP_STATS=1` in the game's environment, read once at the process's start
+(`memory.arenas_ready`, order 6: only the main thread runs the game's code then). Any other value, or
+none: its three sites keep the game's bytes (installed on demand, as patch 292's), its member of the
+Present's chain is gated off (that chain's entry is there for patches 83 to 285 anyway; it skips this
+member on one byte), nothing is logged. With it, nothing about the game's timing or input changes:
+each stamp is a QueryPerformanceCounter and one short lock (the measure's own; the poll's is taken
+while the game holds the mouse's spin lock, for well under a microsecond), and every 1000 frames the
+render thread sums 4 histograms of 2048 bins and writes one line. Nothing a match computes changes.
+
+**Running it.**
+
+- Windows, in a `cmd` in the game's folder: `set SKHID_FRAME_WARP_STATS=1`, then `Skhid.bat` in the
+  same window.
+- Linux: `SKHID_FRAME_WARP_STATS=1 ./Skhid.sh launcher` (Wine passes the variable to the game). Local
+  clients: `run.py` passes its own environment on, so `SKHID_FRAME_WARP_STATS=1 nix shell
+  nixpkgs#python3 -c python3 srp-026g/scripts/local-clients/run.py ...`.
+- The run's `game\logs\srp_patches.<date>.log` says `frame warp stats: on (SKHID_FRAME_WARP_STATS=1)`
+  first (or `nothing measured:` and why: its sites refused), then a line every 1000 frames, in the
+  lobby and in matches alike.
+
+**What is stamped.** The performance counter at four places:
+
+| Stamp | Site | Thread | The instant |
+|---|---|---|---|
+| poll | `mouse.polled` 0x3B96E9 | logic | mouse::execute with the state read and copied into the mouse (0x3B9610 returned), before its lock's release: after patch 271's read of the raw input (`mouse.poll`) and patches 202's and 316's handlers (`mouse.read`, orders 0 and 1). Reached only by a poll that read (DirectInput's GetDeviceState, its retry after an Acquire, or patch 271's read). Also the buttons: the mouse's +10h (held now, a bit each) against +20h (the poll before's, copied aside at the poll's start) |
+| Present called | `render_output.present` 0x3CF8FF, order 6 | render | the last of that chain, after patch 255's frame-limit wait (order 4), patch 152's screenshot (3) and patch 285's stamp (5); then only `mov esi,[esi+0CCh]` and the swap chain's Present (or, borderless, patch 275's flip Present at 0x3CF905). Every Present of the game's swap chain, the loading screen's too |
+| Present returned | `renderer.present_ok` 0x13DD52 | render | renderer::render after its res_render_output::present returned anything but DXGI_ERROR_DEVICE_REMOVED; after patch 285's `renderer.presented` (0x13DD4B) |
+| GPU waited | `renderer.gpu_waited` 0x13DE24 | render | renderer::render with r_gpu_sync (1 by default) right after event_query::wait returned: the query ended after the frame before's Present is done, so the GPU has done that frame. Not reached with r_gpu_sync 0 |
+
+**The pairing** is pace.rs's (patch 349): the frame the logic ticks as n is the one the render ends as
+n. The poll runs inside game::tick, before logic_tick adds one to the engine world's frames ticked
+(+2ECh, 0x1A104), so a poll is for frame ticked + 1. The render runs a frame's commands in order, its
+draw (renderer::render, its Present) before end_frame_logic counts the frame ended (0x1F1B3), so a
+Present is for the frame after the render's last ended one, which patch 349 records at
+`render.frame_ended` (`low_latency::last_ended`). The logic is at most two frames past the render's
+count, so the polls wait in four slots by their number; a Present takes its frame's poll and checks
+its number. A frame counts when renderer::render's Present returned (a loading screen's Present,
+called elsewhere, is replaced by the next one called before any returned).
+
+**The line**, every 1000 frames, in microseconds (median and 99th percentile: the upper edge of their
+0.1 ms bin, at most the worst):
+
+```
+frame warp stats: 1000 frames; poll to Present called <mean> us (median <m>, p99 <p>, worst <w>),
+to Present returned <...>, to the GPU done (at most; <n> frames) <...>; a picture up <...>;
+clicks <n>, poll to Present called <mean> us (worst <w>); frames with no poll <n>
+```
+
+(one line in the log; wrapped here. `none` for a number with nothing measured, `no click` for no
+click.)
+
+- **poll to Present called:** from the poll's stamp to its frame's Present called. It holds the rest
+  of the logic's tick after the poll, the logic's wait for the render (the lead of one frame: the tick
+  may end a whole render frame before the render takes its commands; patch 349's setting or
+  `SKHID_LOGIC_JUST_IN_TIME` shorten it), the render's wait for the commands, its draw, and patch 255's
+  frame-limit wait.
+- **poll to Present returned:** the same and the time in Present: the vertical sync, a full queue
+  (on native DirectX 11 Present blocks once 3 frames are queued), DXVK's frame latency of 1 (it waits
+  for the frame before on the GPU), a driver's or an overlay's limiter.
+- **poll to the GPU done (at most):** from the poll to the next frame's GPU wait returning
+  (renderer::render waits after its own Present for the query it ended after the frame before's):
+  the GPU had drawn the frame, its Present's work included, by then, or earlier when the wait found
+  the query done.
+  Counted only with r_gpu_sync on, and only for a frame followed by renderer::render's next Present.
+  The sync's join (`renderer.frame_synced`, 0x13DE5F) is not a stamp: after a frame's own Present
+  it ends the wait for the frame before's GPU work, so it says nothing of this frame's.
+- **a picture up:** from a Present called to the next renderer::render Present called: how long that
+  picture stays the newest one handed to the display, so how long a mouse move drawn in it is on
+  screen (shifted by the queue). A gap of a second or more (a load, the game put away) is left out.
+  Its mean is the frame time.
+- **clicks:** a poll at which a button went down (held now, up at the poll before: the game's own two
+  states of them), from that poll to its frame's Present called. A press and release between two polls
+  is not seen (as the game does not see it).
+- **frames with no poll:** frames presented whose tick polled no mouse (a tick without game::tick, an
+  inactive input world).
+
+**What none of them include:**
+
+- The age of the movement inside a poll: a poll hands the sum of the moves since the poll before
+  (patch 271's raw input, or DirectInput's state), so its oldest count is up to one more frame older;
+  the mouse's own report interval (1 ms at 1000 Hz).
+- On native DirectX 11, the frames queued ahead of this one after its Present returned (DXGI's maximum
+  frame latency, 3: a Present that returns at once leaves its frame behind up to two others), but for
+  what the GPU number sees of it.
+- The GPU after the last stamp it is seen by (without r_gpu_sync: all of it), the composition
+  (DWM in a window), the wait for the vertical blank, the scan-out and the display's own processing.
+- With the warp on (not built), the age of the reading each picture used: patch 420's records.
 
 ## What a player gets, and does not
 
@@ -155,4 +245,6 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 
 ## Status
 
-Nothing built yet.
+- Measure (patch 422): implemented on `feat/frame-warp-measure`; builds and links, unit-tested; not
+  run in the game.
+- Everything else: nothing built yet.
