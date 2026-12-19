@@ -66,7 +66,7 @@
   - Only up: H while it is still rising, going down or switching does
     nothing (the press is not kept).
   - H's press with a quick-use key already down is the chord, not a drop.
-    So H+key with an artefact up drops it, then raises that key's artefact
+    H first, then a key, with an artefact up drops it, then raises that key's artefact
     (the same key's: nothing more, it is gone).
   - The same artefact's key again, alone or with H still held from the take,
     still puts it away, or, while it goes down, brings it back up. H pressed
