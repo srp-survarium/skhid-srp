@@ -16,6 +16,13 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Half(u16);
 
+/// A float's mantissa, its implicit one, its exponent's bits.
+const MANTISSA: u32 = (1 << 23) - 1;
+const HIDDEN: u32 = 1 << 23;
+const EXPONENT: u32 = 0xFF << 23;
+/// The exponent's bits and the quiet bit.
+const QUIET_NAN: u32 = 0x1FF << 22;
+
 /// All ones when the 32-bit value's top bit is set (`sar r,1Fh`).
 fn ext32(x: u32) -> u32 {
     ((x as i32) >> 31) as u32
@@ -50,11 +57,11 @@ impl Half {
     pub fn from_f32(value: f32) -> Half {
         let f = value.to_bits();
         let e = (f >> 23) & 0xFF;
-        let m = f & 0x7F_FFFF;
+        let m = f & MANTISSA;
         let bias = e.wrapping_sub(0x70);
         let rounded = m + ((m & 0x1000) << 1);
         let m_nan = m >> 13;
-        let overflow = ext32((rounded & 0x80_0000).wrapping_neg());
+        let overflow = ext32((rounded & HIDDEN).wrapping_neg());
         let flagged = 0x8Fu32.wrapping_sub(bias);
         let nan_underflow = ext32(m_nan.wrapping_sub(1)) & ext32(flagged);
         let infinite = ext32((m.wrapping_sub(1) & flagged) | 0x1Fu32.wrapping_sub(bias));
@@ -65,9 +72,9 @@ impl Half {
         h = sels32(nan_underflow, 0x7C01, h);
         h = sels32(infinite, 0x7C00, h);
         // the shift's count is CL, of which the CPU takes five bits
-        let shifted = (rounded | 0x80_0000).wrapping_shr(1u32.wrapping_sub(bias)) >> 13;
+        let shifted = (rounded | HIDDEN).wrapping_shr(1u32.wrapping_sub(bias)) >> 13;
         h = sels32(denormal, shifted, h);
-        let signalling = ext32(!(f & 0x7FC0_0000).wrapping_sub(0x7F80_0001));
+        let signalling = ext32(!(f & QUIET_NAN).wrapping_sub(EXPONENT + 1));
         h = sels32(signalling, 0x7E00, h);
         Half((h | ((f >> 16) & 0x8000)) as u16)
     }
@@ -88,11 +95,11 @@ impl Half {
         let nan = e_flagged & m_nonzero;
         let infinite = e_flagged & m_zero;
         let zero = m_zero & e_zero;
-        let normal = (((h_e + 0x1C000) << 13) | f_m) & !zero;
-        let unpacked = (h_m.wrapping_shl(shift) & 0x7F_FFFF) | (0x7Eu32.wrapping_sub(shift) << 23);
+        let normal = (((h_e + (0x70 << 10)) << 13) | f_m) & !zero;
+        let unpacked = (h_m.wrapping_shl(shift) & MANTISSA) | (0x7Eu32.wrapping_sub(shift) << 23);
         let mut f = sels32(denormal, unpacked, normal);
-        f = sels32(infinite, 0x7F80_0000, f);
-        f = sels32(nan, 0x7F80_0000 | f_m, f);
+        f = sels32(infinite, EXPONENT, f);
+        f = sels32(nan, EXPONENT | f_m, f);
         f32::from_bits(f | ((h & 0x8000) << 16))
     }
 

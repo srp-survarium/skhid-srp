@@ -28,11 +28,12 @@ use super::half::Half;
 use crate::mouse_pitch::Pitch;
 use crate::vostok::mouse::View;
 
-/// The constants of on_mouse_move, by their bits in the exe.
-const TENTH: f32 = f32::from_bits(0x3DCC_CCCD); // 0x921948
-const DEGREE: f32 = f32::from_bits(0x3BB6_0B61); // 0xA2D7E8, 1/180
-const PI: f32 = f32::from_bits(0x4049_0FDB); // 0x9CC970
-const THREE_OVER_PI: f32 = f32::from_bits(0x3F74_7645); // 0xA2DAC4
+/// The constants of on_mouse_move (the tests check their bits: 0x921948,
+/// 0xA2D7E8, 0x9CC970, 0xA2DAC4).
+const TENTH: f32 = 0.1;
+const DEGREE: f32 = 1.0 / 180.0;
+const PI: f32 = core::f32::consts::PI;
+const THREE_OVER_PI: f32 = 0.95492965;
 
 /// A run of the mouse's counts as a poll hands them to on_mouse_move (its
 /// two ints: DIMOUSESTATE2's lX, right, and lY, toward the player).
@@ -214,6 +215,13 @@ mod tests {
 
     fn factors(pitch: Pitch, view: View) -> Factors {
         Factors { sensitivity: 1.0, fov_factor: 1.0, invert: Invert::Off, pitch, view }
+    }
+
+    /// The exe's constants: 0.1 (0x921948), 1/180 (0xA2D7E8), pi (0x9CC970), 3/pi (0xA2DAC4).
+    #[test]
+    fn the_constants_are_the_exes() {
+        let exe = [0x3DCC_CCCD, 0x3BB6_0B61, 0x4049_0FDB, 0x3F74_7645];
+        assert_eq!([TENTH, DEGREE, PI, THREE_OVER_PI].map(f32::to_bits), exe);
     }
 
     #[test]
