@@ -36,6 +36,9 @@ SamplerComparisonState		s_shmap;	//	Special comare sampler
 
 // Textures
 Texture2D 			t_base;
+// 0.26g: the forward materials' maps between t_base and the G-buffer targets (their slots)
+Texture2D 			t_roughness;
+Texture2D 			t_fresnel;
 
 #ifdef USE_MSAA
 Texture2DMS<half4, MSAA_SAMPLES>	
@@ -77,7 +80,9 @@ Texture2DMS<half4, MSAA_SAMPLES>	t_parameters;
 Texture2DMS<half4, MSAA_SAMPLES>	t_position;	
 #else
 Texture2D	t_normal;	
+Texture2D	t_translucency;
 Texture2D	t_diffuse;	// rgb.a = diffuse.gloss
+Texture2D	t_transparency;
 Texture2D	t_parameters;
 Texture2D	t_position;	
 #endif

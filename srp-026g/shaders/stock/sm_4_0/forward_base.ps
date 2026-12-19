@@ -1,0 +1,80 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "atmospheric_scattering_common.h"
+#include "fog_common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+#include "psf_tc_modifiers.h"
+
+Texture2D	t_rayleigh_scattering;
+
+#include "distortion_common.h"
+#include "forward_material_fixes.h"
+
+float		solid_transparency;
+float		attenuation_power;
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fix_material_normal(parameters, input);
+	fill_material_parameters(parameters);
+
+	parameters.tc				*= constant_tile_uv;
+
+#if CONFIG_TNORMAL
+	parameters.tc				= apply_uv_distortion( parameters.tc );
+#endif // #if CONFIG_TNORMAL
+
+#if CONFIG_SEQUENCE
+	parameters.tc				= psf_calculate_sequence_tc( parameters.tc, sequence_parameters.x, sequence_parameters.y, 0,
+									sequence_parameters.w * scene_time, sequence_parameters.z );
+#endif // #if CONFIG_SEQUENCE
+
+	float4 final_color			= 0;
+	final_color.rgb				= solid_color_specular.rgb;
+
+	if( CONFIG_EMISSIVE==2)
+		final_color.rgb  	    *= t_base.Sample( s_linear, parameters.tc ).rgb;
+
+	final_color.a				= solid_transparency;
+	if (CONFIG_TTRANSPARENCY)
+		final_color.a 			*= t_transparency.Sample( s_linear, parameters.tc ).a;
+
+	final_color					*= parameters.color;
+
+	if (CONFIG_USE_SOFT_EDGES)
+	{
+		float pixel_depth 		= parameters.world_view_position.z;
+		float frame_depth		= gbuffer_read_frame_depth(input.homogeneous_position.xy * screen_res.zw);
+		final_color.a			*= saturate((frame_depth - pixel_depth) * 3.99f);
+		float near_fade			= 1.f - exp( -pixel_depth );
+		final_color.a			*= pow( near_fade, 3.f );
+	}
+
+#if CONFIG_DECAL_TYPE==FORWARD_DECAL_TYPE
+	float pixel_depth			= parameters.world_view_position.z;
+	float frame_depth			= gbuffer_read_frame_depth(input.homogeneous_position.xy * screen_res.zw);
+	final_color					= ( pixel_depth > 30.f && abs( pixel_depth - frame_depth ) > 0.3f ) ? float4( 1.f, 1.f, 1.f, 0.f ) : final_color;
+#endif // #if CONFIG_DECAL_TYPE==FORWARD_DECAL_TYPE
+
+	if (CONFIG_REFLECTION)
+	{
+		float3 view				= normalize( parameters.world_view_position.xyz - mul( m_V, float4( eye_position, 1.f ) ) );
+		final_color.a			*= pow( min( abs( dot( -parameters.normal, view ) ), 1.f ), attenuation_power );
+	}
+
+#if CONFIG_DECAL_TYPE!=FORWARD_DECAL_TYPE
+	float4 fog					= calculate_fog( parameters.world_position - eye_position, to_sun_direction, t_rayleigh_scattering );
+	final_color.rgb				= lerp( final_color.rgb, fog.rgb, fog.a );
+	final_color.a				*= 1.f - fog.a;
+#endif // #if CONFIG_DECAL_TYPE!=FORWARD_DECAL_TYPE
+	return final_color;
+}
