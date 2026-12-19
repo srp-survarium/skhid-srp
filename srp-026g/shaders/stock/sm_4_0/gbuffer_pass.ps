@@ -82,13 +82,13 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	color.rgb						= lerp( t_vertex_blended_diffuse.Sample( s_anisotropic, vertex_blend_tc ).rgb, color.rgb, vertex_blend );
 #endif // #if CONFIG_VERTEX_BLENDED_TECHNIQUE == 1
 #if CONFIG_TDETAIL
-	color.rgb						*= t_detail.Sample( s_anisotropic, parameters.detail_tc ).x * 2.f;
+	color.rgb						*= t_detail.Sample( s_anisotropic, parameters.detail_tc * ditail_texture_tile ).x * 2.f;
 #endif // #if CONFIG_TDETAIL
 
 #if CONFIG_VERTEX_BLENDED_TECHNIQUE == 2 && !CONFIG_ALPHA_TEST
 	clip							( vertex_blend - 0.4f );
 #endif
-#if CONFIG_TDIFFUSE && CONFIG_ALPHA_TEST
+#if CONFIG_ALPHA_TEST
 #	if CONFIG_VERTEX_BLENDED_TECHNIQUE == 2
 	float alpha_test				= vertex_blend * color.a;
 #	elif CONFIG_VERTEX_BLENDED_TECHNIQUE == 1 && CONFIG_ALPHA_TEST_CONSIDER_VERTEX_BLEND
@@ -97,7 +97,7 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	float alpha_test				= color.a;
 #	endif
 	clip							( alpha_test - alpha_ref_parameter );
-#endif // #if CONFIG_TDIFFUSE && CONFIG_ALPHA_TEST
+#endif // #if CONFIG_ALPHA_TEST
 
 	float specular					= specular_color_parameter.x;
 #if CONFIG_TSPECULAR_COLOR
