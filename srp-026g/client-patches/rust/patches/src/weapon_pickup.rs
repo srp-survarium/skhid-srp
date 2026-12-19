@@ -1732,6 +1732,18 @@ pub fn desk_listed(player: &Player<'_>, thread: &Thread, build: DeskBuild, regis
     native::register_ladder_clips(player, cook).map(Some).map_err(native::Refusal::text)
 }
 
+/// A listed build whose clips a listing could not register (its cook not made within the wait):
+/// registered now if a copy of it is made, with no wait. The registry's ids after it; None while
+/// no copy is made.
+pub fn desk_register_made(player: &Player<'_>, thread: &Thread, build: DeskBuild) -> Option<Result<u32, &'static str>> {
+    let recipe = Recipe::Desk(build);
+    let made = CACHE.with(thread, |cache| cache.iter().flatten()
+        .find(|e| e.recipe == recipe && !native::stray(thread, e.gun.id(), WeaponSlot::First)
+            && matches!(gun_cook::cooked(thread, e.gun.id()), Cooked::Made { .. }))
+        .map(|e| e.gun.id()))?;
+    Some(native::register_ladder_clips(player, made).map_err(native::Refusal::text))
+}
+
 /// What Arms Race's copies ahead are kept for at a place: the ladder gun its
 /// rung puts in slot 7 (`rung`: None for the kit's own, or the battery), and
 /// the one it may reach soon (`next`: one kill to go on its rung).

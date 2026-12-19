@@ -188,12 +188,31 @@ fn listed(thread: &Thread, player: &crate::vostok::world::Player<'_>, index: Des
     }
 }
 
+/// A listed build whose clips its listing could not register (its cook not made within the wait):
+/// registered once a copy of it is made, the next in the list's order first. The registry's order
+/// is then the other games' unless a late joiner's kits were registered in between (accepted).
+fn catch_up(thread: &Thread, player: &crate::vostok::world::Player<'_>) {
+    let Desk::Range { state, registered } = DESK.get(thread) else { return };
+    let Some(index) = DeskBuild::new(registered).filter(|index| index.get() < state.count()) else { return };
+    match crate::weapon_pickup::desk_register_made(player, thread, index) {
+        None => {}
+        Some(Ok(ids)) => {
+            DESK.set(thread, Desk::Range { state, registered: registered + 1 });
+            log::line(&[Text("range desk: build "), Dec(u32::from(index.get())), Text(" registered late: "), Dec(ids),
+                        Text(" clips")]);
+        }
+        Some(Err(why)) => log::refusal(thread, &[Text("range desk: build "), Dec(u32::from(index.get())),
+                                                 Text(" NOT registered: "), Text(why)]),
+    }
+}
+
 /// base_player::tick's entry (`freeze.player_tick`): a living player of a range match has slot 7
 /// made its chosen build.
 pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Desk::Range { state, .. } = DESK.get(thread) else { return Flow::Continue };
     let Some(player) = crate::vostok::arms_race::ticked(ctx) else { return Flow::Continue };
+    catch_up(thread, &player);
     if !player.alive() {
         return Flow::Continue;
     }
