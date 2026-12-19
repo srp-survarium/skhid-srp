@@ -631,7 +631,7 @@ and resource-porter's notes say; each V entry that rests on a 0.69d program says
 Numbered V1.. in the order of 3.4. Each entry: what the player sees, what it needs, its cost, the risks
 against the rules, what it depends on that is missing here, and how sure I am it would look better.
 
-**V1. Specular antialiasing: roughness from the normal's variation on the screen.** *The player sees:*
+**V1. Specular antialiasing: roughness from the normal's variation on the screen.** (#4288) *The player sees:*
 highlights on bumpy and glossy surfaces seen far or at a slant stay steady while moving: wet ground in
 rain, metal, polished floors, weapon metal at a distance. Today these sparkle and crawl pixel by pixel.
 The geometry stays sharp.
@@ -651,7 +651,7 @@ over 2x2 and clamp the cap so that a flat surface is left alone.
 *How sure:* LIKELY better. The technique exists to remove exactly this flicker. It was not seen here,
 and the gain depends on how glossy the maps' materials are.
 
-**V2. A wide bloom built down and back up.** *The player sees:* the glow round lamps, fires, muzzle
+**V2. A wide bloom built down and back up.** (#4289) *The player sees:* the glow round lamps, fires, muzzle
 flashes, the sun's glints on metal and windows stays steady as they move across the screen, instead of
 pulsing. The falloff is wider and softer.
 *Why:* today `gather_bloom.ps` takes 4 taps into a quarter-resolution target. A highlight smaller than
@@ -666,7 +666,7 @@ and our programs.
 *Rules:* rule 2 is the point.
 *How sure:* LIKELY better in motion. Standing still it looks wider, which a tune can bring back.
 
-**V3. Contact shadows for the sun.** *The player sees:* small objects, character's feet and hands, the gun
+**V3. Contact shadows for the sun.** (#4290) *The player sees:* small objects, character's feet and hands, the gun
 on a table, fence posts and grass bases get a short dark contact on the side away from the sun. The
 cascades miss these past a few metres: a cascade texel is 1 to 23 cm (renderer 4.6).
 *Needs:*
@@ -686,7 +686,7 @@ cascades miss these past a few metres: a cascade texel is 1 to 23 cm (renderer 4
 *Depends on:* nothing missing.
 *How sure:* LIKELY better where it is short; uncertain on foliage.
 
-**V4. Ambient occlusion by horizons, with bent normals (GTAO class), filtered in space only.** *The
+**V4. Ambient occlusion by horizons, with bent normals (GTAO class), filtered in space only.** (#4291) *The
 player sees:* corners, contact under objects and the inside of doorways darkened by how much sky the
 point sees, without the stock HDAO's self-occlusion stripes on flat walls (renderer 5.6). The bent
 normal also gives local lights and the sun a directional occlusion, in place of SSDO's 650-slot pass.
@@ -707,7 +707,7 @@ normal also gives local lights and the sun a directional occlusion, in place of 
 *How sure:* LIKELY better than the stock HDAO and SSDO. Against `ao-contact` the gain is the bent
 normal and the cosine weighting, smaller; needs a look.
 
-**V5. Screen-space reflections for every glossy surface, cast against the depth pyramid.** *The player
+**V5. Screen-space reflections for every glossy surface, cast against the depth pyramid.** (#4292) *The player
 sees:* wet streets in rain, puddles, polished floors and glass reflect what is on the screen. Today
 only water materials do (renderer 7, 9.2).
 *Needs:*
@@ -726,7 +726,7 @@ only water materials do (renderer 7, 9.2).
 
 *How sure:* better on rain maps if limited to smooth surfaces. The moving holes need the owner's look.
 
-**V6. Shader Model 5 programs where the device has feature level 11_0.** *An enabler, not a picture of
+**V6. Shader Model 5 programs where the device has feature level 11_0.** (#4287) *An enabler, not a picture of
 its own.*
 - `res_xs_hw<ps_data>::create_hw_shader` (0x3DF1B0) hands the blob straight to
   `ID3D11Device::CreatePixelShader` (device +3Ch, the call at 0x3DF20E) and reflects it with
@@ -751,7 +751,7 @@ June 2010 fxc compiles ps_5_0 and cs_5_0.
 *Risks:* two programs per family to keep in step. Rule 4: both renderers support SM5.
 *How sure:* PROVEN for the load path (read in the exe); not tried.
 
-**V7. Temporal upscaling below 100 % render scale.** *The player sees:* more frames on a weak GPU, at a
+**V7. Temporal upscaling below 100 % render scale.** (#4293) *The player sees:* more frames on a weak GPU, at a
 picture close to native. This is the one candidate that helps the players with the weakest PCs.
 *Needs:* the render scale's lower steps (67 to 85 %), with `temporal-aa`'s history doing the upscale
 (FSR 2's design: jitter, motion vectors, a lanczos-like gather of the history), our programs, and an
@@ -774,7 +774,7 @@ renderer 10.1).
 *How sure:* uncertain at 67 %; plausible at 85 %. DLSS (#4191) is the same idea for RTX on DXVK; this
 one would run on any GPU without the helper process.
 
-**V8. SMAA in place of the stock MLAA.** *The player sees:* edges smoothed without FXAA's blur of the
+**V8. SMAA in place of the stock MLAA.** (#4294) *The player sees:* edges smoothed without FXAA's blur of the
 texture detail, for players who keep TAA off.
 *Needs:* stock 0.26g has MLAA (`mlaa_color_edge_detection`, `mlaa_blending_weight_calculation` with
 `t_area`, `mlaa_neighborhood_blending`). SMAA 1x (Jimenez et al., 2012) is MLAA's three passes made
@@ -787,7 +787,7 @@ change.
 (graphics-options.md). Rule 2 is no worse than FXAA, and no better.
 *How sure:* LIKELY better than FXAA standing still; not a fix for crawling.
 
-**V9. A filmic tone curve and a histogram exposure.** *The player sees:* bright colours keep their hue
+**V9. A filmic tone curve and a histogram exposure.** (#4295) *The player sees:* bright colours keep their hue
 (fire, lamps, a red flag in the sun) instead of going toward white along each channel. The exposure no
 longer swings when a lamp or a patch of sky enters the view.
 *Needs:*
@@ -808,7 +808,7 @@ longer swings when a lamp or a patch of sky enters the view.
 *How sure:* different rather than surely better. An option to look at with the owner on several maps;
 lowest of the shader-only ones.
 
-**V10. HDR output.** *The player sees*, on an HDR monitor: highlights (the sun, lamps, fire, muzzle
+**V10. HDR output.** (#4296) *The player sees*, on an HDR monitor: highlights (the sun, lamps, fire, muzzle
 flashes) brighter than paper white while the scene keeps its exposure; deep shade keeps its detail.
 *Needs:*
 - an exe patch: the swap chain in RGBA16F (scRGB) or R10G10B10A2 with the HDR10 colour space, the
@@ -827,7 +827,7 @@ flashes) brighter than paper white while the scene keeps its exposure; deep shad
 *How sure:* better on HDR screens when the paper white is right; a large piece of work for the share of
 players with such screens.
 
-**V11. Glass lit in the forward pass instead of the one-row stipple.** *The player sees:* windows,
+**V11. Glass lit in the forward pass instead of the one-row stipple.** (#4297) *The player sees:* windows,
 lamp glass and flasks at full resolution, two panes in a row both visible. Today OLTA halves the
 vertical resolution of glass and what is behind it, and keeps one layer (renderer 9.3).
 *Needs:* the OLTA materials (renderer 9.3, "Live OLTA materials", about 20) moved to a forward effect
@@ -853,18 +853,18 @@ Rule 7: glass hides nothing more.
 
 ### 3.4 Which to try first
 
-1. **V1** (specular antialiasing): it serves the project's own rule against shimmer, costs one small
+1. **V1** (#4288) (specular antialiasing): it serves the project's own rule against shimmer, costs one small
    pass, needs no recovered family, and is the standard fix for the flicker players see most in rain.
-2. **V2** (bloom chain): blinking lights in motion are the same kind of fault, and 0.69d already went
+2. **V2** (#4289) (bloom chain): blinking lights in motion are the same kind of fault, and 0.69d already went
    this way.
-3. **V3** (sun contact shadows): visible on every outdoor map, cheap, no history needed.
-4. **V4** (horizon AO with bent normals): improves both AO and SSDO at High and Ultra, in patch 240's
+3. **V3** (#4290) (sun contact shadows): visible on every outdoor map, cheap, no history needed.
+4. **V4** (#4291) (horizon AO with bent normals): improves both AO and SSDO at High and Ultra, in patch 240's
    existing way.
-5. **V6** (SM5 path): small, opens cheaper filters for V2 to V4 and the sun's shadows; nothing to see by
+5. **V6** (#4287) (SM5 path): small, opens cheaper filters for V2 to V4 and the sun's shadows; nothing to see by
    itself.
-6. **V7** (upscaling below 100 %): the only one for the weakest players; risky on moving characters.
-7. **V5** (SSR): best on rain maps, costly, with the gun's moving hole.
-8. **V8** (SMAA), **V9** (tone curve), **V10** (HDR), **V11** (glass): narrower or a matter of taste.
+6. **V7** (#4293) (upscaling below 100 %): the only one for the weakest players; risky on moving characters.
+7. **V5** (#4292) (SSR): best on rain maps, costly, with the gun's moving hole.
+8. **V8** (#4294) (SMAA), **V9** (#4295) (tone curve), **V10** (#4296) (HDR), **V11** (#4297) (glass): narrower or a matter of taste.
 
 ### 3.5 Not judged without seeing it in the game
 
