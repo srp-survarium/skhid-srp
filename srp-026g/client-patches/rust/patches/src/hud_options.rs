@@ -1108,9 +1108,9 @@ fn drive(thread: &Thread, event: Event) {
                 // before DXVK's DLLs: DXVK reads it when the game makes its first device
                 let given = options.given(frame_warp(thread));
                 if given != options {
-                    line(&[Text("dxvk: SKHID_FRAME_WARP=on: DXVK paces no Present (no dxvk.maxFrameRate, no \
-                                 dxvk.latencySleep): patch 255 limits the game's frames, the pictures between them \
-                                 are the display's")]);
+                    line(&[Text("dxvk: SKHID_FRAME_WARP=on: DXVK paces no Present (no dxvk.maxFrameRate, "),
+                           Text("no dxvk.latencySleep): patch 255 limits the game's frames, the pictures between "),
+                           Text("them are the display's")]);
                 }
                 let mut config = given.config();
                 let players = config.as_str().len();

@@ -667,8 +667,8 @@ pub fn start(thread: &Thread) {
     let mut room = [0u8; 4];
     let len = get_environment(thread, c"SKHID_FRAME_WARP_PICTURES", &mut room);
     if room.get(..len) == Some(&b"off"[..]) {
-        line(&[Text("frame warp: SKHID_FRAME_WARP_PICTURES=off: no pictures between frames, each frame's own turn \
-                     alone")]);
+        line(&[Text("frame warp: SKHID_FRAME_WARP_PICTURES=off: no pictures between frames, "),
+               Text("each frame's own turn alone")]);
         return;
     }
     drive(thread, Event::Started);
@@ -751,8 +751,8 @@ pub fn presented(thread: &Thread) {
             Ok(kit) => {
                 drive(thread, Event::Made { kit: ThreadBound::new(thread, kit), interval: Interval::of(Rate::Unknown, second),
                                             second });
-                line(&[Text("frame warp: pictures between frames: ready (present.ps compiled again, its turn and the \
-                             layers of the newest frame, presented with no sync interval)")]);
+                line(&[Text("frame warp: pictures between frames: ready (present.ps compiled again, its turn and "),
+                       Text("the layers of the newest frame, presented with no sync interval)")]);
             }
             Err(why) => {
                 drive(thread, Event::Refused(why));
@@ -787,7 +787,7 @@ pub fn presented(thread: &Thread) {
             Rate::Hz(_) => "",
             Rate::Unknown => " (its rate not told: 60)",
         };
-        let micros = divide(interval.ticks().saturating_mul(1_000_000), second.max(1)) as u32;
+        let micros = divide(interval.ticks().saturating_mul(1000 * 1000), second.max(1)) as u32;
         line(&[Text("frame warp: pictures paced to the display's "), Dec(rate.hz()), Text(" Hz"), Text(told),
                Text(", "), Text(name), Text(": at most one each "), Dec(micros), Text(" us")]);
     }
