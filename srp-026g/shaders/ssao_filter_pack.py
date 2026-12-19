@@ -3,7 +3,7 @@
 
     tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>
 
-Both programs keep the stock blob's include records. The permutation without SSDO stays stock.
+Every program keeps the stock blob's include records.
 """
 import argparse
 import hashlib
@@ -16,9 +16,11 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '2'
+VERSION = '3'
 # File, permutation, original blob SHA-256, preprocessor arguments.
 PROGRAMS = [
+    ('ssao_filter_upsample.ps', '_' * 6 + '0' + '_' * 60,
+     'afe2849475f38cdf5433f89c678473aacc9019f899d4c190db739560d348db2d', ['/D', 'SSDO=0']),
     ('ssao_filter_upsample.ps', '_' * 6 + '1' + '_' * 60,
      'db4189e6368912ccec53730461fbd6544aac987b475afddf901381c2c527aced', ['/D', 'SSDO=1']),
     ('ssdo.ps', '_' * 67, 'f1b3d19fbaed31d472dae3f0ffff07219259be9f0dcf2261ba4ed274fcc1d96b', []),
@@ -59,14 +61,16 @@ def main():
     pack = {
         'format_version': 1, 'id': 'ssao-filter', 'version': VERSION, 'target_build': '0.26g',
         'description': 'Directional occlusion from full-precision depth and the SSDO filter that keeps the centre '
-                       'tap when all neighbours are nearer. Built by srp-026g/shaders/ssao_filter_pack.py. SHA-256 '
+                       'tap when all neighbours are nearer. A sky pixel takes no taps in the first and the centre '
+                       'tap alone in the second, with and without SSDO. Built by '
+                       'srp-026g/shaders/ssao_filter_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,
         'operations': operations,
     }
     for resource, blob in blobs.items():
         target = args.out / 'files' / resource
-        target.parent.mkdir(parents=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(blob)
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')

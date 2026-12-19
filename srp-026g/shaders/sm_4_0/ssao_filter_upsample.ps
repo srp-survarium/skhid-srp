@@ -3,10 +3,13 @@
 // below High or r_ssao_use_temporal_filtering off, 0x17D908; renderer-026g.md 5.6).
 // Permutation ______S_..._ : S = CONFIG_TNORMAL, the SSDO filtered with it (AO quality 3 and r_ssdo).
 // Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D SSDO=S
-// SSDO 0 is the stock program, byte for byte. SSDO 1 differs from it where no tap counts: the stock
-// one wrote the SSDO 0 / 0.001 there, a direction (-1,-1,-1) that the SSDO factor of the sun and
-// lights, (0.5 + saturate(0.5 - 0.5 (dot(to_light, s.xyz) + s.w)))^6, makes 1/64 to 11.4 times their
-// light.
+// Without the sky test below, SSDO 0 is the stock program, byte for byte. SSDO 1 differs from it where
+// no tap counts: the stock one wrote the SSDO 0 / 0.001 there, a direction (-1,-1,-1) that the SSDO
+// factor of the sun and lights, (0.5 + saturate(0.5 - 0.5 (dot(to_light, s.xyz) + s.w)))^6, makes
+// 1/64 to 11.4 times their light.
+// A sky pixel takes the centre tap alone (#4278). Its depth is the far plane's, to two parts in a
+// thousand (copy_depth_rt.ps at the cleared depth), and nothing reads the result there: the
+// composition draws under stencil != 0.
 #ifndef SSDO
 #define SSDO 1
 #endif
@@ -67,6 +70,15 @@ struct filtered
 filtered main( pixel_shader_input I )
 {
 	float	z			= t_position.SampleLevel( s_position, I.uv, 0 ).x;
+	[branch] if ( z >= 0.9f * near_far_invn_invf.y )
+	{
+		filtered sky;
+		sky.ssao	= t_ssao_accumulator.SampleLevel( s_linear, I.uv, 0 );
+#if SSDO
+		sky.ssdo	= t_ssdo_accumulator.SampleLevel( s_linear, I.uv, 0 );
+#endif
+		return sky;
+	}
 	float2	half_size	= screen_res.xy * 0.5f;
 #if SSDO
 	float4	ssdo		= 0;
