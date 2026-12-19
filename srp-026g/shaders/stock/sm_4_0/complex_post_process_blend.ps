@@ -179,6 +179,9 @@ half4 main( vertex_output_struct input ) : SV_TARGET
 #if GLOBAL_POST_PROCESS_QUALITY > 1
 	// vignette
 	const half vignette_power			= image_grain_parameters.w;
+#ifdef SRP_VIGNETTE_BRANCH	// Skhid's pack post-blend: the block is jumped over while the power is 0
+	[branch]
+#endif
 	if (vignette_power > 0.1h)
 	{
 		half2 to_center					= uv - 0.5h;
