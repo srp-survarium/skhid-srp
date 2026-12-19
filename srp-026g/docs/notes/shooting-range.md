@@ -225,6 +225,39 @@ to the range is the newest `resources.db` patch the server's game data was made 
 newest_patch_revision`): the release that ships the range carries its map and the game's link hook in that patch, so
 from then on every game let in has both. No revision number is written in code.
 
+## 10a. The artefacts
+
+The owner, 2026-12-19: "all the artefacts lying somewhere, respawning quickly". Content edit
+`range-artefacts-1.json` (`scripts/range-069/artefacts.py`), map 251 only. *(pick)* marks a choice the owner
+has not made.
+
+- **What**: one of each artefact kind in the game data, the dictionary's six (category 12, Keeper's table):
+  Larkspur, Onyx, Spring, Sponge, Rattle, Coil *(pick: all of them, none left out)*.
+- **Where**: a row on the floor 2 m behind the player's respawn point, 1.2 m apart, in that order along +z:
+  x -35.4, z -2.56, -1.36, -0.16, 1.04, 2.24, 3.44 (the respawn point is at -37.41, 1.13, 0.44, facing the
+  targets at x below -53) *(pick: the place, the row, the order)*. Each kind always at its own spot
+  *(pick)*. `artefacts.py --prove` checks each against the range's collision: on the floor, not
+  embedded, taken by the use ray (2 m) from a stand near it.
+- **When**: from the match's first tick (first spawn 0 s), visible and takeable once it has appeared
+  (its item's `spawn_sec`: 1 s, Larkspur and Sponge 2 s). After a take the next one of that kind starts to
+  appear 4 s later, so it is takeable 5 s (6 s) after the take *(pick: about 5 s)*. One lies at a time
+  at each spot.
+- **Who**: the player, as anywhere: the stock container's take (look at it, hold Use for its 6 s search,
+  4.5 s with the Artifact-master), with an artefact container in his kit; every container held, the
+  take replaces the first one's *(pick: the game's own take, untouched)*.
+- **How**: one anomaly a kind as Keeper's hidden one (energy off, one empty state, no zone, nothing
+  drawn or heard, under the map), with one stock artefact container (cooldown 0, so the anomaly's 4 s
+  alone decide) whose use sphere (0.4 m) lies on the spot, `max_artefacts_count` 1, chance 1, no
+  variation, and a pool of 7 of its kind (`spawn_artefact` draws from the anomaly's own pool, so one kind
+  an anomaly keeps each kind at its spot). No exe change; srp-validate reads the range's anomalies from
+  the map data as on any map (162 artefacts with Keeper's 120, the registry holds 255).
+- **Edge cases**: a kit has six artefact slots, so a pool of 7 always leaves one to lie; a copy lying
+  on the ground (a Sponge II throw, a carrier's death with it in the hand) is out of its pool until
+  taken again, and with seven of a kind on the ground its spot stays empty (accepted).
+- **Release**: the edit list's row in `release/content.tsv`, the range's project in the content patch;
+  no `simulation_changes.tsv` row: only map 251 changes and a range match is never recorded
+  (`Game::start_recording` keeps nothing of it), so no replay plays otherwise.
+
 ## 11. Not proven
 
 - Nothing here was played against a game: the hand-off to 127.0.0.1, the link hook and the local host are the first
