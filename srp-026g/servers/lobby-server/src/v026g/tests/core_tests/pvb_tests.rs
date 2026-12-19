@@ -464,7 +464,7 @@ fn every_refusal_says_its_code() {
         .expect("an unoffered map")
         .id
         .get();
-    for (size, map_id) in [(8, 181), (8, unoffered), (7, 61), (12, 61)] {
+    for (size, map_id) in [(8, 999), (8, unoffered), (7, 61), (12, 61)] {
         assert_eq!(
             choose(&mut world, carol, size, MapId::new(map_id)),
             "B2;no;10;0;15;0;5",
