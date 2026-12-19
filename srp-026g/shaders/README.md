@@ -407,22 +407,23 @@ and `fog_common.h` as its records list them.
 | the SSR masks (`ssr_mask`, `_stencil_mask`, `_mask_env_probes_apply`, `_compose_result`), the particles' resolves (`_copy`, `_mask`, `_mask2`, `_4x_to_2x`), `wet_surface_copy.ps`, `wet_surface_write_normal.ps`, the block compression filters | 12 | written from the blobs | the stencil's `[branch]`ed discard; the 4x-to-2x offsets in a local table; the wet normal through `gbuffer_pack_normal` |
 | 8 pass-through vertex shaders (`blur`, `copy_image`, `gather_bloom`, `downsample`, `ssr`, `wet_surface`, `block_compression`, `bake_decal_border_padding`) | 8 | `post_process_downsample_frame.vs` | |
 
-Close, not identical (the files are not here; the branch's last report has them):
+Close, not identical (their files are in `close/sm_4_0/`):
 
 - `ssao_hemisphere_stable_radius.ps` (1): the last of its 32 iterations schedules its three samples'
-  coordinates in another order (16 lines). Tried: the samples' order, a `float3` constructor, the radii
-  as a table or a loop, the expected depth as its own statement before or after the samples, six endings.
-- `blur_horizontally.ps`, `blur_vertically.ps` (16 + 16): the 8 without `CONFIG_TNORMAL` are identical;
-  the 8 with it (a blur along the surface, its direction from the derivatives' normal and
-  `t_parameters.y`, in `blur_common.h`) lay the position's lanes out otherwise (the blob's horizontal
-  pass keeps them `xyz`, ours duplicates `z` for the cross products). Tried: four eye-ray spellings, the
-  derivatives as locals, the view toward and from the eye, the cross written out, the helper inlined.
+  coordinates in another order (16 lines): ours computes the expected depth `1 + z*(0.005, 0.01, 0.02)`
+  first and frees the ray's `z`, the blob keeps it until after the 0.02 tap. Tried: the samples' order, a
+  `float3` constructor, the radii as a table or a loop, the expected depth as its own statement before or
+  after the samples, six endings; then 31 iterations and the last written apart, the body as a helper
+  called 32 times, `[unroll(32)]`, a `while`, the 0.02 tap first, the expected depth and the accumulation
+  in other operand orders.
 - `filter_fog_ambient_occlusion.ps` (1): the inner loop's break test in `r1.w` where the blob has `r2.x`
-  (10 lines). Tried the loops' counters, attributes and order, the offset's spelling, the depth read
-  after the loops.
-- `resolve_particles.ps` (1, the particles' bilateral upsample): differs; its tables are local arrays
-  (indexable temps), the tap indices relative to `corner*4`; the corner's `3 - (y + x)` is folded
-  otherwise by fxc in every spelling tried.
+  (10 lines; the blob never uses `r1.w`). Tried the loops' counters, attributes and order, the offset's
+  spelling, the depth read after the loops; then `< 2` bounds, `[loop]` on one or both loops,
+  `squared_length`, the sample inline in it, `2*sample`.
+- `resolve_particles.ps` (1, the particles' bilateral upsample): differs by 8 listing lines; the corner's
+  `3 - (y + x)` is folded otherwise by fxc in every spelling tried (`close/README.md` lists them).
+
+The blur pair (`blur_horizontally.ps`, `blur_vertically.ps`, close before) is identical now: next section.
 
 The vertex-input families of the group (`motion_vectors_accumulation.ps`, `fill_view_space_depth.ps`,
 `particle_selected.ps`, `tracer.ps`, `forward_sky`) are the vertex inputs' work; the rest of the group is
@@ -445,10 +446,11 @@ Families of 1 to 8 permutations that build on no material header. Byte-identical
 | `resolve_particles3.ps` | 1 | written from the blob | the quarter-resolution upsample: four taps 8 texels apart about the pixel's quadrant, weighed by its bilinear row and `1/(abs(dz) + 0.1)`; the tables as local arrays, the steps one `float4` (`res.zwzw*(4, 4, -4, -4)`), the colours an initializer list, the alpha's `1 - a` in a loop of its own |
 | `instance_test.ps`, `instance_test2.ps` | 2 + 2 | 0.10b's | the first without the normal's z flip (0.26g's decode has it); the second over 0.26g's `brdf()` with `t_parameters`' fresnel and roughness, the light's colour linear |
 | `deferred_decal.vs`, `debug_modify_gbuffer.vs`, `debug_modify_gbuffer.ps` | 3 | | first try; the decal's vertex shader declares its own `dynamic_transforms` (the records list no header) |
+| `blur_horizontally.ps`, `blur_vertically.ps` | 16 + 16 | `close/`'s, the surface half respelled | the blur along the surface (`CONFIG_TNORMAL`) spelled as `ssr_apply.ps` is: the eye ray's divide after the depth read, the view ray from the eye, the tangent `cross(normal, -view)` before the facing, the parameter read after the facing's square, `reach*normalize(direction)`; `blur_common.h`'s helper returns the tangent |
+| `block_compression_bc1.ps`, `_bc3.ps`, `_bc3nm.ps` | 3 | written from the blobs | the runtime block compressors over `block_compression_common.h` (new, the records' name): BC1 end points from the colour box (`c0 = swap ? min : max` as floats: the blob's in-place `itof`), each texel's index from its projection on the diagonal (thresholds 1/6, 1/2, 5/6); BC3's alpha by van Waveren's integer thresholds ("Real-Time DXT Compression", 2006; `[unroll]` reads, an `int` index); BC3nm after van Waveren and Castaño's "Real-Time Normal Map DXT Compression" (2008), green and alpha in the inset box, first try |
 
-Not identical: `fill_environment_probe_face_diffuse.ps` (1, the diffuse cube's bake) is close: the
-same instructions, the registers of its three nested loops allocated otherwise (the shipped blob keeps
-the middle loop's count in `r3.w`, every spelling tried puts it in `r2.w`). Tried: the step vector built
-per loop level, as one `float3` or three floats, inside or outside `normalize`; the count before the sum,
-the sum and count as one `float4`; the count's increment before the sample. Not taken: the SSAO filters
-(`filters.h`), `filter_fog_ambient_occlusion.ps` (`fog_common.h`) and the reflective shadow maps.
+Close, not identical (`close/sm_4_0/`, `close/README.md` says what differs and what was tried):
+`rain_sprite_drops.vs` (the fall's two products), `deferred_decal.ps` (4 of 8: one cross product's lanes;
+it needs `t_fresnel` in `common_samplers.h`), `fill_environment_probe_face_diffuse.ps` (the lights' bake
+residual: the middle loop's count in `r2.w` where the blob has `r3.w`; tried again: the direction's
+components per loop level as floats, a `float3` or a `float4`, the count before or after the sum).
