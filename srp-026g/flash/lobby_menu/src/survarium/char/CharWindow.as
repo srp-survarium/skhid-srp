@@ -892,8 +892,9 @@ package survarium.char
          }
       }
 
-      // The kits of the active loadout a tree's set points work in (`pool.kits`, bit k for the k-th of
-      // the account's three kits), as the kit tabs are titled: "Profile 1, 3", or all of them.
+      // The kits of the active loadout that give a tree's set points, wearing a set of it whole
+      // (`pool.kits`, bit k for the k-th of the account's three kits), as the kit tabs are titled:
+      // "from Profile 2", or all of them. The points are every kit's (set-skill-points.md).
       private static function kitsText(pool:Object) : String
       {
          var kits:int = int(pool.kits);
@@ -912,7 +913,7 @@ package survarium.char
          return LocalizationData.getName("st_srp_set_points_kits").split("%s").join(numbers.join(", "));
       }
 
-      // The open tab's set points beside the points to spend, and the kits they work in.
+      // The open tab's set points beside the points to spend, and the kits that give them.
       private function drawSetPoints() : void
       {
          if(this._setLabel == null)

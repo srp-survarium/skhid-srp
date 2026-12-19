@@ -3,8 +3,8 @@
 Status (2026-12-19): built on `feat/set-skill-points`: the table's nine rows (chosen by the rule
 below) and reader, the set ranks (state, database, `48 00`, settle at load), the kits' blocks, the
 presets list's rows, the skills window, the set card's line, the wiki's and the site's line with
-an icon a tree (modifiers cells 46-48), the texts; set points buy any skill of the tree, and every
-reader of a kit's skills (its block, layout, pockets, perks) reads its ranks in effect. Compiled (`cargo check` of `survarium`, `session`,
+an icon a tree (modifiers cells 46-48), the texts; set points buy any skill of the tree and are the
+equipment's (a tree's points while any kit of the loadout wears its set, in every kit, a tree once). Compiled (`cargo check` of `survarium`, `session`,
 `lobby-server`, `web-server` with their tests; the lobby movie, 15 atlas cells); one unit case
 written, not run. Nothing played, no check run.
 
@@ -18,12 +18,20 @@ the owner's words leave open.
 
 ## What a player gets
 
-- A kit that wears a whole set whose row in `sets.tsv` names a tree has 5 more skill points, to
-  spend in that tree only. The three trees: technical (the fourth tab, 401..445), survival (the
-  third, "Survival and first aid", the medical tree 301..342: the owner confirmed it, 2026-12-19) and
-  anomalies (the fifth, "Knowledge of the Forest", the artefact tree 501..543).
-- They are spent in the skills window as the account's own points are, shown apart from them: the
-  ranks bought with them hang on the set. In a kit without the whole set they are not there.
+- **The equipment's points** (the owner, 2026-12-19, on the first build's points of a kit: "maybe we
+  can even make it give the points for the whole equipment, I kinda like that", then "though the
+  same bonus shouldn't stack, so you have to have 3 different types of equipment"). An equipment, a
+  loadout (its three kits and its skill build), has a tree's 5 set points while at least one of its
+  kits wears a whole set of that tree. The ranks bought with them count in all its kits, as the
+  build's own ranks do. A tree's points do not stack: two kits in sets of one tree give them once;
+  three kits in sets of the three trees give the three pools, 15 points, 5 a tree.
+- The three trees: technical (the fourth tab, 401..445), survival (the third, "Survival and first
+  aid", the medical tree 301..342: the owner confirmed it, 2026-12-19) and anomalies (the fifth,
+  "Knowledge of the Forest", the artefact tree 501..543).
+- They are spent in the skills window as the account's own points are, only in their tree, and
+  shown apart from them (green, their own pool): the ranks bought with them hang on the set.
+- Any kit gives them, a kit that can not play too (an empty kit wearing the set; no "loaded" rule:
+  the owner's "you have to have 3 different types of equipment").
 - Bots, new accounts and accounts without such a set are untouched.
 
 ## The table (rule 1)
@@ -134,24 +142,27 @@ the owner's words leave open.
 - They buy any skill of the set's tree (the owner, 2026-12-19, asked why six skills that change a
   kit's layout were left out: "considering those are just normal points"; first built without
   Tank Pocket, Tank Depth, Toxic Smoke, Bear Trap, Additional Medicine and Artifact Container). A
-  pocket, a depth, a trap's or grenade's pocket units or a perk they give is the kit's while it
-  wears the set whole, and goes as any gear's does when it stops (below, "Order of events").
-- **The ranks in effect of a kit**: `Account::kit_ranks(kit)` (`ranks_in_effect`): the build's own
-  ranks, and its set ranks of the tree of the set the kit wears whole (`ArmourSets::whole`), merged
-  rank by rank. Every reader of a kit's skills reads it: the kit's block (`kit_modifiers`: the
-  lobby, the match's static info, a late join and a resync read the block), its layout
-  (`kit_layout`, `keep_to_layout_after` with the ranks of the gear before and after a request,
-  `change_item`, `sync_kits`), its pockets' roles and perks (`kit_pockets`, `kit_has_perk`,
-  `set_perk_slot`, `forget_perk_slots`, the presets list's `K;` row), and a saved loadout's kits
-  the same of their own saved gear and their loadout's build (`follow_skills`, `forget_perk_slots`).
-  `KitLayout::of_block` is main's: the layout reads the block it is given.
+  pocket, a depth, a trap's or grenade's pocket units or a perk they give is every kit's while the
+  equipment has the tree's points, and goes as any gear's does when it stops (below, "Order of
+  events").
+- **The ranks in effect of an equipment**: `Account::loadout_ranks` (`set_trees`, `ranks_in_effect`):
+  the build's own ranks, and its set ranks of each tree a set one of its kits wears whole gives
+  points in (`ArmourSets::whole`, a tree once), merged rank by rank; one value for all its kits.
+  Every reader of a kit's skills reads it: the kit's block (`kit_modifiers`: the lobby, the match's
+  static info, a late join and a resync read the block), its layout (`kit_layout`, `change_item`,
+  `sync_kits`, `keep_to_layout_after` with the equipment's ranks of the request's kit's gear
+  before and after, `loadout_ranks_with`), its pockets' roles and perks (`kit_pockets`, `has_perk`,
+  `set_perk_slot`, `forget_perk_slots`, the presets list's `K;` row). A saved loadout's the same of
+  its build and its three saved kits' gear (`loadout_ranks_of`: `follow_skills`,
+  `forget_perk_slots`). `KitLayout::of_block` is main's: the layout reads the block it is given.
 - Packed ranks (modifiers 40, 43, 45, 47) are sums of levels: merged ranks within each skill's
   levels make the same digits a build of those ranks makes.
 
 ## Rules (2, 3, 8)
 
-- Whole set only. A piece off: the set ranks are gone from that kit's block at once (the block is
-  made again with the account); put back, they are back as spent. They stay in the build.
+- Whole set only. The last piece off of the equipment's last set of a tree: the tree's set ranks
+  are gone from every kit's block at once (the blocks are made again with the account); a set of
+  the tree whole again in any kit, they are back as spent. They stay in the build.
 - `48 00` carries the whole: the own ranks, and the set ranks as ids `1000 + skill` (the exe copies
   the movie's `{id, value}` pairs as they are, `apply_skills` 0x2A5580). One request, one check.
 - A reset of a tree (`48 01`) takes back its own and set ranks.
@@ -166,37 +177,44 @@ the owner's words leave open.
 What a kit holds follows its layout as for any gear that gives slots (a backpack's pockets, the
 Heavy armour set's depth; `one-pocket-a-type.md`): the layout is computed from the kit's block
 (`KitLayout::of_block`), `KitLayout::followed` brings what the kit holds to the room left, the
-units stay owned in the stash. No second mechanism:
-- **A piece taken off** (or swapped for another item, or its slot covered): `rules::relocate` ends
-  in `keep_to_layout_after` with the ranks in effect of the gear before and after. The player sees
-  the pocket the set's ranks opened go, its items back in the stash, a deeper pocket come down to
-  the units the smaller one holds, the kit's totals without the ranks, and the window's set points
-  gone when no other kit of the loadout wears such a set.
-- **The piece put back**: the pocket is back, empty; a deeper pocket fills as far as the units owned
-  go (`followed`'s rule for gear that makes a pocket larger); the ranks are back as spent.
-- **A worn piece sold**: `sync_kits` holds the kit to its layout without it: the same trim.
-- **Loadouts swapped** (`presets::choose`): the new kits are filled through `fill_kit` and
-  `relocate` by their own layout with their ranks in effect (the loadout's build, its set ranks,
-  their gear): a saved pocket a set's rank opens is filled when its kit wears the set whole.
+units stay owned in the stash. A change of one kit's gear that gives or ends a tree's points
+changes every kit's ranks, so all three kits follow, through the path a change of the build takes
+(`follow_skills`); another change of gear stays the kit's own. No second mechanism:
+- **A piece taken off** (or swapped, or its slot covered): `rules::relocate` holds the kit to its
+  layout with the equipment's ranks of its gear before and after (`keep_to_layout_after`), then
+  `Account::follow_gear`: when the equipment's ranks changed, `follow_skills` holds all three kits
+  from the ranks before to after. The player takes the gloves off kit 2, the last set of the tree in
+  the equipment: a pocket the set's ranks opened disappears in kit 1 and kit 3 as in kit 2, its
+  items back in the stash; a deeper pocket comes down to the units the smaller one holds; every
+  kit's totals lose the ranks; the window's set points go. With another kit still in a set of the
+  tree, nothing changes but kit 2's own gear.
+- **The piece put back**: every kit has the ranks again; a pocket they open is back, empty; a deeper
+  pocket fills as far as the units owned go (`followed`'s rule for a pocket made larger).
+- **A worn piece sold** (or gone otherwise): `sync_kits` holds every kit to its layout with the
+  equipment's ranks without it (the same trim in all three), and gives every kit a new revision
+  (each one's block may have changed).
+- **Loadouts swapped** (`presets::choose`): each new kit is filled through `fill_kit` and
+  `relocate` (the same follow as a piece put on), then `sync_kits`: a saved pocket a set's rank
+  opens is filled when one of the loadout's kits wears the set whole.
 - **The build's set ranks changed** (`48 00`, a reset `48 01`): `change_build` → `follow_skills`:
   every kit of the loadouts that carry the build, the active kits and the saved ones, goes from its
-  ranks in effect before to after: a pocket gone is emptied, one added comes empty.
+  equipment's ranks before to after: a pocket gone is emptied, one added comes empty.
 - **A set's row changed between releases** (points, tree, pieces): at load `settle_skills` refunds
   the set ranks no longer valid (`change_build`, the same follow), then `sync_kits` holds every kit
-  to its layout with its gear (a set no longer whole: its ranks' pockets go).
+  to its layout (a set no longer whole: its tree's pockets go).
 - **Artifact Container bought with set points**: a kit holds nothing in a container outside a match,
-  so the container leaves nothing to trim; the pocket it takes the place of is trimmed when the set
-  becomes whole (as when the skill is learned) and comes back empty when it breaks. The kit's choice
-  of its slot (container or pocket) is kept and applies again with the set.
+  so the container leaves nothing to trim; the pocket it takes the place of is trimmed when the
+  equipment gets the tree's points (as when the skill is learned) and comes back empty when it loses
+  them. A kit's choice of its slot (container or pocket) is taken again as for a skill unlearned.
 
 ## The window
 
 - In a tree with set points in effect (a kit of the active loadout wears such a set whole), the
   points band shows the set's points beside the own ones, after the icon below: "Set points: 3 / 5 ·
-  Profile 1, 3" in green, naming the active loadout's kits that wear such a set (`P;`'s `kits`, as the
-  kit tabs are titled; "All profiles" when all three do: `st_srp_set_points_kits`,
-  `st_srp_set_points_all_kits`). A skill's tip says, under its ranks bought with them, the set and
-  the kits they work in (`st_srp_set_points_tip`).
+  from Profile 2" in green, naming the kits that give them (`P;`'s `kits`, as the kit tabs are
+  titled; "from all profiles" when all three do: `st_srp_set_points_kits`,
+  `st_srp_set_points_all_kits`). A skill's tip says, under its ranks bought with them, that they hold
+  in every profile of the loadout while the set is worn, and where (`st_srp_set_points_tip`).
 - A click in that tree spends a set point while the set has points left there, then own points
   (set points can go nowhere else: mine). A row opens for a set point by own and set points above
   it, for an own point by own points above it. A right click takes back the skill's set rank
@@ -217,8 +235,9 @@ units stay owned in the stash. No second mechanism:
 ## Shown
 
 - The kit panel's set badge counts a set with skill points as a set with a bonus; its card has the
-  line "Skill points: <tree>  +5" (`st_srp_set_skill_points` and the tree's tab name).
-- The wiki's Sets table and the site's set card name the points beside the lines, with the icon.
+  line "Skill points, whole loadout: <tree>  +5" (`st_srp_set_skill_points` and the tree's tab name).
+- The wiki's Sets table and the site's set card name the points beside the lines, with the icon, in
+  the same words.
 - **The icons**, one a tree (the owner, 2026-12-19: "also draw good icon", then on one icon for all
   "almost but it needs to be different for each skill tree?"): the tree's emblem of the skills
   window's tab (`lobby_menu.swf` sprite 2033, bitmaps) redrawn in the stock cells' look (the grey
@@ -258,20 +277,4 @@ treats them otherwise, and nothing strips or derives them again.
 
 - Between Confirm and the next presets list the window may draw the set ranks as they were (a
   list asked before the request answers first); the list after the account push draws them right.
-- Two sets of one tree in two kits of a loadout share the tree's one spending.
-- A skill whose effect outlasts the kit that caused it (Rearm, Bear Trap, Toxic Smoke, Dense Smoke,
-  Scavenger, Return to Sender, Resonance, Cascade) is read from the player's current kit, so a
-  set-bought rank of it stops counting after a respawn in a kit without the set; before this feature
-  a loadout's kits always had the same skills, so the case could not arise. Read so from the client
-  patches' reading of the current kit (`vostok::medical::kit_modifiers`), not verified in the exe for
-  each skill.
 
-## Per kit, not per loadout (open)
-
-The owner, 2026-12-19: "the only worry is that it gives skill per kit, not per whole equipment, this
-needs to be thought out" (equipment: a loadout, its three kits and one build). As built, the points
-are a kit's: only a kit that wears the set whole has the ranks; the window shows a tree's points
-when any kit of the active loadout does (`P;`'s `kits`, which the window does not show). The
-build's own ranks are what the exe's skills window (`8C`), the site's Skills tab, the wiki's counts
-and another player's information window read. In a match a kit's skills are its block, read from the
-current kit at each spawn.
