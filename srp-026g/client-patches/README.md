@@ -275,7 +275,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `patch_026g.py` (`SWEEP_CACHE_STEPS`), `check_sweep_cache_026g.py` | Patch 409: the character controllers' sweep caches (rings of 257 slots; find 0x85310, 0x86E80, 0x87640, 0x87D50, 0x88830, 0x88F20) step from slot to slot with inc / cmp / jne instead of a div, 36 steps rewritten in place in their six find_ifs ("The controllers' sweep caches without a division" below); the same slots, compares and answer; its check runs the six finds in both exes (Unicorn; `tools/check sweep-cache`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
-| `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch), `ssao.decode_position` (0x17D92B) leaves out the stage's first pass (the half-resolution position, render target 1) without SSDO, whose program alone reads it; rendering only; its check runs the three pass steps in both exes (Unicorn; `tools/check ao-contact`) |
+| `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch), `ssao.decode_position` (0x17D92B) leaves out the stage's first pass (the half-resolution position, render target 1) unless a shader of an SSAO technique, or of the SSDO pass in a frame with SSDO, declares its texture (the game's own use_texture, asked of the compiled passes: with the players' programs, none); rendering only; its check runs the three pass steps in both exes (Unicorn; `tools/check ao-contact`) |
 | `rust/patches/src/frame_limit.rs`, `src/frame_limit.toml`, `src/vostok/clock.rs` | Patch 255: the Graphics tab's frame rate limit with DirectX 11 (`../docs/notes/dxvk-option.md`, "Frame rate limit"): without DXVK, right before each Present of the game's swap chain (`render_output.present`, last of its chain), a wait until the frame is due on the limit's schedule (one period after the last frame's due moment: no drift; a late frame goes at once, one a period late starts the schedule again), by a high-resolution waitable timer (or Sleep at 1 ms) and a spin on QueryPerformanceCounter for the last 1-2 ms; the limit is patch 83's saved `srp_dxvk_frame_limit`, at once; with DXVK nothing (DXVK's own limiter); the render's Present only, no simulation change |
 | `rust/patches/src/tank_autostart.rs`, `src/tank_autostart.toml`, `check_tank_autostart_026g.py` | Patch 252: the oxygen tank on at respawn (`../docs/notes/tank-autostart.md`): with Settings, Gameplay, "Start oxygen tank on respawn" ticked (`srp_tank_autostart`, patch 83's settings), the player's own game presses the quick key of the oxygen tank's quick slot for him at the first input of each life (`input_builder.end`, before patches 206, 149 and 78) while the tank is off with air, held until his game shows it on; once a life (its spawn time), never on a rollback or a loaded world; only the input a key makes, no simulation change; its check runs the builder in both exes (needs Unicorn; `tools/check tank-autostart`) |
 | `rust/patches/src/srp_modifiers.rs`, `src/srp_modifiers.toml`, `src/vostok/srp_modifiers.rs`, `check_srp_modifiers_026g.py` | Patch 229: srp's own player modifiers beside the game's 68 (`../docs/notes/srp-modifiers.md`): eleven lohooks keep one table (a twelfth, at `medical.hit`, cuts a blast's damage by body armour's blast protection), an armour piece's or a booster's srp modifiers read from its cooked config at its constructor's entry (0x33EAA0, 0x33F690) and dropped at its destructor's (0x33EFE0, 0x33F850), counted for the kit armor/booster::add_modifiers links it into (0x33F3B4, 0x33F9A4) until the game empties that kit's lists (initialize 0x2DACD7, deserialize 0x2DB753, reset_kit 0x2DBEEE, the kit record's constructor 0x2F7BE1, copy_kit 0x284EF4); `vostok::srp_modifiers::of` the one getter (patches 228, 109, 76); its check runs a kit's life in both exes (Unicorn; `tools/check srp-modifiers`) |
@@ -8563,7 +8563,7 @@ A match computes it (every game moves every player alike): the `next` row of
 `simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
 movement-bonuses`). Not run in a game.
 
-## The ambient occlusion's contact program (patch 240, unreleased)
+## The ambient occlusion's contact program (patch 240; revision 76 shipped it)
 
 The owner, School (v0.69), 2026-11-29: "r_ambient_occlusion is broken again the same way it was on other
 maps", "might even be engine fault"; then "fix all". 0.26g's two SSAO programs offset their samples in
@@ -8638,30 +8638,66 @@ ports retain their existing selection. The stage still skips accumulation at qua
 At `ssao.clear_full` the neutral red for these scenes is 102/255, since the 0.11e programs
 decode visibility as 2.5 times the sample. See `../docs/notes/v011-weather.md`.
 
-The stage's first pass is drawn only for a frame that reads it (#3651). execute starts with
-decode_position.ps (the stage's +18h effect) into `$user$frame_position_downsampled` (render target 1,
-RGBA16F at half resolution; 0x17D92B..0x17D987), whatever runs after. Three techniques bind the
-target, by name, as `t_frame_position_downsampled`: 0.26g's two SSAO techniques (0x1CE6F3, 0x1CE88C)
-and the SSDO pass (0x1CEA3A); effect_compiler::set_texture (0x3D98B0) binds a texture only to a
-program that declares it (use_texture 0x3E31E0, else it returns at 0x3D9A1B). The contact programs
-declare `t_normal`, `t_position` (`$user$position`, full resolution), `t_random_rotates` and
-`t_frame_depth_downsampled` (target 0, the depth downsample's; the same four in `ao-contact@4`'s
-blobs), so techniques 2 and 3 bind no target 1. Neither do 0.26g's own techniques: the stock
-ssao_hemisphere_optimized.ps and ssao_hemisphere_stable_radius.ps and the 0.21 lighting pack's copy
-of the first declare the contact programs' four, so of the players' programs only ssdo.ps declares
-the texture. No other code reads the target (every renderer_context::get_rt 0x11C1D0 and get_t
-0x1392E0 call and every inline read of the target table, context +119Ch, has another index; the
-name's fourth reference, rt_index_to_name 0x162567, names the target when it is made).
-`ssao.decode_position` (0x17D92B) goes on to the depth downsample (0x17D987) unless
-options::use_ssdo (0x3CD440: quality 3 with r_ssdo, the stage's own test at 0x17D9B6) is true, on
-every map, one switched off (ao_radius below 0) too; with SSDO the pass is drawn as before. (#3651
-scoped it to the contact program's maps, taking 0.26g's techniques for readers.) What the pass leaves
-in the backend the downsample sets itself: its effect and its constant (a constant is written into
-its own program's buffer, set_ps_constant 0x132A90), and fill_surface 0x11D950 sets the viewport and
-the targets of each pass; the SSAO pass sets s_eye_ray_corner again (0x17DA9A). One full-screen pass
-at half resolution less (0.05 ms of an 11.3 ms GPU frame, RTX 3060 Ti, 1080p High). The check runs the
-step in both exes at each quality, with and without r_ssdo, on a map switched off and with a radius
-that is no number. Not run in a game.
+The stage's first pass is drawn only for a frame that can read it (#3651 in revision 94, #4277).
+execute starts with decode_position.ps (the stage's +18h effect) into
+`$user$frame_position_downsampled` (render target 1, RGBA16F at half resolution;
+0x17D92B..0x17D987), whatever runs after.
+
+Who can read the target. By its index, nothing: of the 93 calls of renderer_context::get_rt
+(0x11C1D0) and the 43 of get_t (0x1392E0) only the pass's own (0x17D973) asks for entry 1 (123 pass
+a constant, 13 a register holding a count or a constant plus 2 or more), and none of the 109 reads
+of the target table (context +119Ch) has entry 1's offsets (138h, 13Ch); the two loops over the
+table are measure_per_pixel_luminance (0x1B12A0, entries 3Eh to 46h) and set_target_context
+(0x149CBB, which gives each named texture its target's device texture, res_texture::clone
+0x3D1000). Our patches take entries 0Dh, 20h, 28h, 2Eh, 34h, 36h and 37h. By its name, three
+passes: the image holds `$user$frame_position_downsampled` once (0x9F1D8C), referenced by
+rt_index_to_name (0x162567, when the target is made) and by three set_texture calls that offer it
+as `t_frame_position_downsampled` (0x9F7354, referenced there alone): each of
+effect_ssao_accumulation's two techniques (0x1CE6F3, 0x1CE88C: with this patch's rounds the contact
+pair and 0.11e's too, the same code) and effect_ssdo's one (0x1CEA3A). effect_compiler::set_texture
+(0x3D98B0) binds a texture to a pass only when the pass's vertex, geometry or pixel shader declares
+the name (use_texture 0x3E31E0 on each, 0x3D99A5..0x3D9A17; else it returns at 0x3D9A1B).
+
+`ssao.decode_position` (0x17D92B) asks the compiled passes the same question, each frame: it
+goes on to the depth downsample (0x17D987) unless use_texture finds the name in a shader of a
+technique of the SSAO effect (stage +14h; any of them: the frame's is chosen after the pass,
+0x17DA44) or, in a frame with options::use_ssdo (0x3CD440: quality 3 with r_ssdo, the stage's
+own test at 0x17D9B6), of the SSDO effect's technique 0 (stage +1Ch). It asks the pass's own
+hardware shaders (res_effect +5624h, the technique's first pass as apply_pass takes it, the
+pass's res_xs at +8, +0Ch and +10h, each one's hardware shader at +4), whose texture records
+(+8F8h..+8FCh) are what set_texture read through the compiler's copy (0x3E3190, 0x3E3350) and
+are not written after the shader is made; behind execute's own is_effects_ready (0x17D230,
+0x17D8AC). So the pass is left out exactly when no pass that can follow has the target bound,
+whatever the files hold: a program that declares the texture again gets the pass drawn again,
+and a reader never meets a target that was not filled that frame. (#3651 left it out without
+SSDO, taking it that the SSDO program reads it.)
+
+What the players' files declare (the reflection of every blob under `shaders/`: 36,956 in the base,
+148 in `resources.db.patch_97` to `_109`, 26,133 in the folders of `release/content.tsv`'s packs;
+2026-12-19): one program has the texture, the stock ssdo.ps (`t_normal`, `t_random_rotates`,
+`t_frame_position_downsampled`), which revision 102's content replaced with `ssao-filter`'s
+(`t_normal`, `t_random_rotates`, `t_position`; @3 the same). 0.26g's two SSAO programs, the 0.21
+lighting pack's copy of the first and the contact programs declare `t_normal`, `t_position`,
+`t_random_rotates` and `t_frame_depth_downsampled` (target 0, the depth downsample's), 0.11e's
+`ssao_accumulation_hq_v011w` the first three; the passes' vertex shaders (post_process0.vs, the
+SSDO pass's post_process_fxaa.vs) declare none, and the passes have no geometry shader. No
+material, particle, project, game config or texture option of the base or a content patch holds
+either name. So with the players' files the pass is drawn in no frame. Until now it was drawn in
+every frame with SSDO (ambient occlusion quality 3 with r_ssdo: the Ultra preset), since
+`ssao-filter@2` for no reader.
+
+What the pass leaves in the backend the downsample sets itself: its effect and its constant (a
+constant is written into its own program's buffer, set_ps_constant 0x132A90), and fill_surface
+0x11D950 sets the viewport and the targets of each pass; the SSAO pass sets s_eye_ray_corner again
+(0x17DA9A). The SSDO pass, which now can follow a pass left out, takes nothing of it either: the
+one constant the pass sets is s_eye_ray_corner, and the SSDO pass's shaders (ssdo.ps, stock, @2 and
+@3, and post_process_fxaa.vs) use the frame's static_globals alone (screen_res, m_P,
+near_far_invn_invf). One full-screen pass at half resolution less (0.053 ms of an 11.3 ms GPU
+frame, RTX 3060 Ti, 1080p High; #3651). The check runs the step in both exes over made-up effects
+(their techniques, passes, shaders and texture records, read by the game's use_texture): six sets
+of programs (the players', the stock ssdo.ps, an SSAO technique's program, a vertex and a geometry
+shader declaring the texture) at each quality, with and without r_ssdo, on a map switched off and
+with a radius that is no number; the effects are only read. Not run in a game.
 
 ## A box moved by a transform without a branch per term (patch 235, unreleased)
 

@@ -920,7 +920,8 @@ the SSAO multiplies are neutral), ssao_accumulator (rt 20) and ssdo_result (rt 2
 ssdo_result clear colour (two clears at 0x17D78C and 0x17D846) was not resolved. Passes:
 
 ```
-downsample depth+normals    effect +18h -> rt 1 frame_position_downsampled (RGBA16F, half)
+downsample depth+normals    effect +18h -> rt 1 frame_position_downsampled (RGBA16F, half);
+                            patch 240: only for a frame with a pass that declares it (below)
                             renderer::downsample position -> rt 0 frame_depth_downsampled (R16F)
 SSDO (use_ssdo 0x3CD440:    ssdo.ps (25c645d7...e0db4b) -> rt 28 ssdo_accumulator (RGBA8, half)
  quality == 3 && r_ssdo)
@@ -946,9 +947,15 @@ Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral re
 changes. The 0.11e profiles use their authored AO radius and saturation.
 
 0.26g offers rt 1 as `t_frame_position_downsampled` to both SSAO techniques and the SSDO pass
-(0x1CE6F3, 0x1CE88C, 0x1CEA3A). Only the stock ssdo.ps declares it. Patch 240's contact programs and
-ssao-filter@2's ssdo.ps both reconstruct positions from full-resolution depth.
-Patch 240 still draws that first pass when SSDO is on (`ssao.decode_position` 0x17D92B).
+(0x1CE6F3, 0x1CE88C, 0x1CEA3A), and to nothing else: no other code takes entry 1 of the target
+table or names the target. `effect_compiler::set_texture` (0x3D98B0) binds it to a pass only when
+the pass's vertex, geometry or pixel shader declares that name (`use_texture` 0x3E31E0). Of the
+players' programs only the stock ssdo.ps declares it; patch 240's contact programs, 0.11e's and
+ssao-filter's ssdo.ps (@2, @3) reconstruct positions from full-resolution depth. Patch 240 asks
+the same `use_texture` of the compiled passes each frame (`ssao.decode_position` 0x17D92B): the
+first pass is drawn only when a shader of an SSAO technique declares the texture, or one of the
+SSDO pass in a frame with SSDO. With the players' files that is no frame (#4277; the client
+patches' README, patch 240, has the list). PROVEN (code, the blobs' reflection), not played.
 
 PROVEN (targets 0x17DB99..0x17DD88, formats 0x163460..0x16373D). SSAO multiplies: the ambient
 diffuse (5.5) and the probe specular (5.3); nothing else. `t_ssdo_result` (rt 29, full resolution
