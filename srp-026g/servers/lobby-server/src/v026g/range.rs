@@ -53,9 +53,9 @@ use session::v026g::match_kind::MatchKind;
 use super::core::{Core, Who};
 use super::play::{MatchPlayer, MatchSetup, MatchTicket, match_profile};
 
-/// How long the lobby waits for the local host's "ready" (CONTRACTS 2, code 7).
+/// How long the lobby waits for the local host's "ready" (docs/notes/shooting-range.md, code 7).
 pub const PREPARE_WAIT: Duration = Duration::from_secs(60);
-/// How long the mark stays, from "ready", while its session has no lobby link (CONTRACTS 2).
+/// How long the mark stays, from "ready", while its session has no lobby link (docs/notes/shooting-range.md).
 pub const MARK_WITHOUT_LINK: Duration = Duration::from_secs(600);
 
 /// The weapon slots and weapon 1's ammunition slot.

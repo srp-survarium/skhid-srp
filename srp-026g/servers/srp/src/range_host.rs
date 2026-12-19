@@ -27,7 +27,7 @@ use session::v026g::range_setup::RangeSetup;
 /// Where it listens, and the host its games are told: this PC only.
 pub const HOST: &str = "127.0.0.1";
 
-/// A range no game reached in this long after it was made is over (CONTRACTS 5: 120 s after `ready`; the match is made
+/// A range no game reached in this long after it was made is over (docs/notes/shooting-range.md: 120 s after `ready`; the match is made
 /// a moment before).
 pub const NO_GAME: Duration = Duration::from_secs(120);
 

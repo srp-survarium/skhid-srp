@@ -13,9 +13,9 @@ package survarium.range
    // While one is open (`isOpen`) nothing may change the account: `refuses` is the one guard, asked
    // by every door of the account in the movie (LocalPlayerProfile's item calls, its moves and
    // sales, LobbyMenu.try_buy_item), and the sandbox's own paths never knock. The game is told the
-   // build to show (`srp_range_preview`, CONTRACTS 8) when it opens and after each change, and
+   // build to show (`srp_range_preview`, docs/notes/client_patch.md 3.156) when it opens and after each change, and
    // `srp_range_preview_exit` when it closes; a game without that patch ignores both and the
-   // sandbox works the same in 2D. Go hands `text()`, the long SR1 form of CONTRACTS 1, to
+   // sandbox works the same in 2D. Go hands `text()`, the long SR1 form of docs/notes/shooting-range.md, to
    // RangeLaunch.
    public class RangeSandbox
    {
@@ -215,7 +215,7 @@ package survarium.range
          }
       }
 
-      // The long SR1 form (CONTRACTS 1): weapon, owned item, scope, muzzle device, grip, second
+      // The long SR1 form (docs/notes/shooting-range.md): weapon, owned item, scope, muzzle device, grip, second
       // sight, its side, the round, the parts' dict ids (the slots' order) joined by commas.
       public function text() : String
       {
@@ -231,7 +231,7 @@ package survarium.range
          return "SR1;" + [this._weapon,this._owned,this.dictIn(SCOPE),this.dictIn(CosmeticSlot.MUZZLE),this.dictIn(CosmeticSlot.GRIP),second,second != 0 ? this._side : 0,this._round,parts.join(",")].join(";");
       }
 
-      // The parts as the game's bench takes them (CONTRACTS 8): bit i is the i-th of the weapon's
+      // The parts as the game's bench takes them (client_patch.md 3.156): bit i is the i-th of the weapon's
       // parts in their dict ids' order (its PartMods rows, as srp writes them).
       public function partsMask() : uint
       {
@@ -257,7 +257,7 @@ package survarium.range
          return mask;
       }
 
-      // The build on the game's bench (CONTRACTS 8). Nothing without the game's patch.
+      // The build on the game's bench (client_patch.md 3.156). Nothing without the game's patch.
       public function preview() : void
       {
          if(_open != this)

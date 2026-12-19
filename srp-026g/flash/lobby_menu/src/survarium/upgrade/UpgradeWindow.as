@@ -1189,7 +1189,7 @@ package survarium.upgrade
                      this._attachmentSlots.push(slot);
                   }
                }
-               // the sandbox has no Appearance page (CONTRACTS 1: an owned weapon keeps its own)
+               // the sandbox has no Appearance page (docs/notes/shooting-range.md: an owned weapon keeps its own)
                this._hasAppearance = this._sandbox == null && (this.decalSlot.visible || this.decalSlot2.visible);
                // a new window opens on the attachments when the weapon takes any; the account's
                // update keeps the page

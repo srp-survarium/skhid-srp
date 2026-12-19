@@ -40,7 +40,7 @@ use survarium::v026g::skills::MODIFIERS;
 /// The encoding's version: the first byte. A setup of another version is refused.
 pub const VERSION: u8 = 1;
 
-/// The most bytes a setup may have (the web page serves at most this, CONTRACTS 4).
+/// The most bytes a setup may have (the web page serves at most this, docs/notes/shooting-range.md).
 pub const MAX_BYTES: usize = 65_536;
 
 /// The most items a profile may name (the client's account table, three kits of 23 slots).

@@ -2037,7 +2037,7 @@ range"); the replay's shape is unchanged. The code no longer fit at
 the block `replay_link.code`, the hook by symbol (`REPLAY_LINK_HOOKS`); the
 old place is int3. `check_replay_link_026g.py` also runs good and hostile
 range links and each refusal of Windows for both shapes
-(`../docs/notes/client_patch.md` section 3.27). **Not run:** a game.
+(`../docs/notes/client_patch.md` section 3.27). The range's link ran in local games.
 
 ### 30. One upgrade on several items (the next release's revision)
 

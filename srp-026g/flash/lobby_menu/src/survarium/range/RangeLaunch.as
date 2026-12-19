@@ -48,7 +48,7 @@ package survarium.range
 
       private static const SESSION_PLAYING:int = 2;
 
-      // The refusal codes' texts (CONTRACTS 2): 2 bad request, 3 busy, 4 old game, 5 the local
+      // The refusal codes' texts (docs/notes/shooting-range.md): 2 bad request, 3 busy, 4 old game, 5 the local
       // host did not start, 6 no range map, 7 timed out at the lobby, 8 switched off.
       private static const REFUSALS:Object = {
          "2":"st_srp_range_refused_bad",
@@ -90,7 +90,7 @@ package survarium.range
          super();
       }
 
-      // The short form: the account's own weapon as it is (CONTRACTS 1).
+      // The short form: the account's own weapon as it is (docs/notes/shooting-range.md).
       public static function ownedText(weaponDict:uint, itemId:uint) : String
       {
          return "SR1;" + weaponDict + ";" + itemId;

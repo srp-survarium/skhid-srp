@@ -1,6 +1,7 @@
 # The shooting range: the server side (0.26g)
 
-**Status: built and tested here (unit and lobby tests); not run against a game, not deployed.** The game side (the
+**Status: built, tested (unit, lobby and end-to-end tests) and played in local games online (2026-12-19); the offline mode's range is
+not played; not deployed.** The game side (the
 link hook, the updater's `range` verb, the local host `srp_offline range`, the lobby movie's entry and sandbox) is in
 their own pieces; the match itself (the kind `MatchKind::ShootingRange`, the stations, the targets' driver) is
 `match-server`'s `range_targets.rs` and `registry.rs`.
