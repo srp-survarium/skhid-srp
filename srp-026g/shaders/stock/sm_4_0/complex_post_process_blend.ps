@@ -1,0 +1,190 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 13.12.2012
+//	Author		: Nikolay Partas
+//	Copyright (C) Vostok Games - 2012
+////////////////////////////////////////////////////////////////////////////
+
+/*$DEFINES$:
+	GLOBAL_POST_PROCESS_QUALITY,
+	CONFIG_USE_BOKEH_DOF,
+	CONFIG_USE_BOKEH_IMAGE
+*/
+
+#include "common.h"
+#include "gbuffer.h"
+#include "dof_functions.h"
+#include "light_ps_helper.h"
+#include "gamma_correction.h"
+#include "log_luv_color_space.h"
+#include "luminance.h"
+#include "debug.h"
+
+float4		frame_height_lights_and_desaturation;
+
+float4 		bokeh_dof_parameters;
+static const float bokeh_dof_radius  = bokeh_dof_parameters.x;
+static const float bokeh_dof_density = bokeh_dof_parameters.y;
+
+float4  	frame_fade;
+
+float4 god_rays_parameters0;
+float4 god_rays_parameters1;
+
+// x - average frame luminance
+// y - min frame luminance
+// z - max frame luminance
+// w - middle gray
+float4 frame_luminance_parameter;
+
+// xy - random values 0..1
+// z  - image grain scale
+// w  - vignette power
+float4 	image_grain_parameters;
+
+float3		frame_mid_tones;
+float3		frame_shadows;
+
+float3 sun_direction_parameter;
+
+float		gamma_correction_factor;
+
+float4 	filmic_tonemap_packed_parameters_0;
+float4 	filmic_tonemap_packed_parameters_1;
+
+float		blueshift;
+
+float4		bloom_parameters;
+
+Texture2D 	t_frame_color;
+Texture3D	t_color_grading_lut;
+Texture2D 	t_frame_luminance;
+Texture2D 	t_light_scattering_result;
+Texture2D 	t_bokeh_image;
+Texture2D 	t_bloom_combine;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+half3 color_lookup_table(half3 color)
+{
+	return t_color_grading_lut.SampleLevel(s_material1, color.rgb * 15.0h / 16.0h + 0.5h / 16.0h, 0).rgb;
+}
+
+half get_average_frame_luminance	( )
+{
+	return							t_frame_luminance.Sample(s_accumulator, half2(0.5h, 0.5h)).r;
+}
+
+// Determines the color based on exposure settings.
+half3 calc_exposed_color(half3 color, half avg_luminance, half threshold, out half exposure)
+{
+    exposure 				= 0.0h;
+	avg_luminance 			= max(avg_luminance, 0.001h);
+
+	half key_value 		= 1.03h - (2.0h / ((2.0h + log10(avg_luminance + 1.0h))*20.0h));
+
+	half linearExposure 	= (key_value / avg_luminance);
+	exposure 				= 0.2*log2(max(linearExposure, 0.0001h));
+    exposure 				-= threshold;
+
+    return exp2(exposure) * color;
+}
+
+half3 tone_mapped_color			( half3 frame_color )
+{
+	half 		exposure				= 1.0h;
+	const half average_frame_luminance  = get_average_frame_luminance();
+	const half threshold				= 0.0h;
+
+	frame_color	= calc_exposed_color	( frame_color, average_frame_luminance, threshold, exposure);
+
+	// exponential curve, the brighter the frame the softer
+	half curve							= 4.5h/( min( max( average_frame_luminance, 0.05h), 2.0h)*10.0h + 1.000001h);
+	frame_color	= pow( ABS_TO_REMOVE_WARNING(frame_color), 1.2h);
+	frame_color	= 1.0h - exp2( -curve*frame_color);
+
+	// blueshift of the darks
+	half lum	= dot(half3(0.3h, 0.7h, 0.2h), frame_color);
+	half3 blue	= lum*half3(0.8h, 0.8h, 1.4h);
+	frame_color	= lerp(blue, frame_color, saturate(lum*blueshift + 0.21h));
+
+	return frame_color;
+}
+
+half3 graded_color					( half3 frame_color )
+{
+	return
+		convert_to_linear_space(
+			color_lookup_table(
+				convert_from_linear_space(
+					frame_color,
+					1.0h + 0*gamma_correction_factor
+				)
+			)
+		);
+}
+
+half4 main( vertex_output_struct input ) : SV_TARGET
+{
+	half2 uv							= 	input.uv;
+
+#if GLOBAL_POST_PROCESS_QUALITY > 2 && CONFIG_USE_BOKEH_DOF
+	static const int radius 			= min(max(bokeh_dof_radius, 0.0h), 12.0h);
+	half3 avg_blurred_color 			= half3(0.0h, 0.0h, 0.0h);
+	half  total_attenuation				= 0.0h;
+
+	LOOP for(int y = -radius; y <= radius; y++)
+	{
+		LOOP for(int x = -radius; x <= radius; x++)
+		{
+			half image_template			= 1.0h;
+
+#if CONFIG_USE_BOKEH_IMAGE
+			image_template				= t_bokeh_image.Sample(s_linear, 0.5h * half2(x, y) / radius + 0.5h).r;
+#endif // CONFIG_USE_BOKEH_IMAGE
+
+			half2 sample_uv 			= uv + bokeh_dof_density * half2(x, y) * screen_res.zw;
+
+			half3 sample_frame_color	= t_frame_color.SampleLevel(s_material1, sample_uv, 0).rgb;
+			half  sample_depth			= gbuffer_read_frame_depth(sample_uv);
+			half  sample_radius 		= saturate(get_blurriness(sample_depth)) * radius + 0.5h;
+
+			half to_current_center 		= length( half2(x, y) );
+			half attenuation 			= image_template * saturate( sample_radius - to_current_center ) / pow(sample_radius, 2);
+
+			total_attenuation			+= attenuation;
+			avg_blurred_color 			+= attenuation * sample_frame_color.rgb;
+		}
+	}
+
+	half3 frame_color					= avg_blurred_color.rgb / total_attenuation;
+#else // #if GLOBAL_POST_PROCESS_QUALITY > 2 && CONFIG_USE_BOKEH_DOF
+	half3 frame_color					= t_frame_color.SampleLevel(s_material1, uv, 0).rgb;
+#endif // #if GLOBAL_POST_PROCESS_QUALITY > 2 && CONFIG_USE_BOKEH_DOF
+
+	half3 bloom_color					= t_bloom_combine.SampleLevel(s_material1, uv, 0).rgb;
+
+	frame_color							= lerp(frame_color, bloom_color, bloom_parameters.x);
+	frame_color							+= t_light_scattering_result.Sample(s_linear, uv).rgb;
+
+	// tone mapping
+	frame_color							= tone_mapped_color( frame_color );
+
+	// color grading
+	frame_color							= graded_color( frame_color );
+
+#if GLOBAL_POST_PROCESS_QUALITY > 1
+	// vignette
+	const half vignette_power			= image_grain_parameters.w;
+	if (vignette_power > 0.1h)
+	{
+		half2 to_center					= uv - 0.5h;
+		frame_color						= min(pow(ABS_TO_REMOVE_WARNING(1.0h - dot(to_center, to_center)), vignette_power + 1.0h), 1.0h)*frame_color;
+	}
+#endif // #if GLOBAL_POST_PROCESS_QUALITY > 1
+
+	return half4(frame_color, 0.0h);
+}
