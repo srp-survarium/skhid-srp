@@ -2804,6 +2804,14 @@ vostok::render::res_pass	pixel_shader	0x10	ptr<vostok::render::res_ps>	its pixel
 vostok::render::res_ps	hardware	0x4	ptr<vostok::render::ps_hardware>	its hardware shader's holder (0x13C02B)
 vostok::render::res_ps	textures	0xC	ptr<vostok::render::res_texture_list>	its texture list (renderer-026g.md 3.1), what the predicate compares second (0x13C12F..0x13C137)
 vostok::render::ps_hardware	shader	0x8	u32	the hardware pixel shader, compared by its address alone: the entry's +0Ch, the predicate's first order (0x13C02E, 0x13C11F..0x13C129)
+vostok::render::vs_hardware	shader	0x8	u32	the hardware vertex shader (res_xs_hw<vs_data>, 5D20h bytes from the render's allocator, 0x3C27B9): its ID3D11VertexShader, 0 until create_hw_shader 0x3DE8A0 made it; the destructor 0x3C7D50 releases it
+vostok::render::create_shader_frame	source	0x40	ptr<vostok::render::shader_source_node>	resource_manager::create_xs_hw_impl's (0x3C24F0, 0x3C2B60, 0x3C31D0: one frame) node of the binaries' tree for the shader's name and configuration, by ESP in its body (mov [esp+40h],edi at 0x3C25BB, 0x3C329B; read again at 0x3C35C4)
+vostok::render::shader_source_node	source	0x138	ptr<vostok::render::binary_shader_source>	a node of an effect's binaries (effect_cook::on_binary_shaders' map by name, stage and configuration, the key at +10h): its binary_shader_source (create_xs_hw_impl's mov eax,[edi+138h], 0x3C3578)
+vostok::render::binary_shader_source	code	0x120	ptr<u8>	the shader's DXBC inside its file's bytes, past the include records (4 + 108h x their count; shader_binary_source_cook::converted_shader_loaded 0x3DCA83); the file is the managed resource it holds at +118h until its destructor (0x3DC790)
+vostok::render::binary_shader_source	other_code	0x124	ptr<u8>	what create_xs_hw_impl takes when +120h is 0 (0x3C3590); with both 0 it makes no hardware shader. Its writer was not read
+vostok::render::binary_shader_source	name	0x128	ptr<vostok::shared_string>	the shader's family name (converted_shader_loaded 0x3DCAD3, from the cook's data +14h)
+vostok::render::binary_shader_source	code_bytes	0x12C	u32	the DXBC's bytes: the file's less the records (0x3DCA8C); create_xs_hw_impl copies as many into a new blob (0x3C3634)
+vostok::shared_string	text	0x10	u8	its characters, NUL-terminated (create_xs_hw_impl's add eax,10h of the name it interned, 0x3C353F)
 vostok::render::res_texture_list	begin	0x4	ptr<vostok::render::texture_list_entry>	its textures, begin (res_texture_list::compare 0x3D8960)
 vostok::render::res_texture_list	end	0x8	ptr<vostok::render::texture_list_entry>	their end; compare takes (end - begin) >> 2 (sar) textures
 vostok::render::texture_list_entry	texture	0x0	u32	a texture of the list, compared by its address alone (unsigned, 0x3D89A7)

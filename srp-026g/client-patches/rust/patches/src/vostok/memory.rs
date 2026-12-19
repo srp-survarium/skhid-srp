@@ -606,7 +606,7 @@ impl Content {
 /// buffers are told the same by these bits, never byte by byte. Two inputs
 /// of one length that differ inside one 16-byte block never collide (a
 /// step is a bijection of the state for a given block).
-fn murmur3_x86_128(bytes: &[u8], seed: u32) -> [u32; 4] {
+pub(in crate::vostok) fn murmur3_x86_128(bytes: &[u8], seed: u32) -> [u32; 4] {
     // the reference's constants (as halves: a literal of 10000h or more reads as an address)
     const C1: u32 = 0x239B << 16 | 0x961B;
     const C2: u32 = 0xAB0E << 16 | 0x9789;

@@ -80,6 +80,7 @@ class Snapshot:
     scaleform: list = field(default_factory=list)   # Scaleform's heaps, a parent before its children: (depth, flags, footprint, used, name)
     scaleform_torn: bool = False                    # the heaps' walk stopped early: the list is a part
     pools: dict = field(default_factory=dict)       # "vertices"/"indices" -> (chunks, bytes, used, ranges, most ranges, unpooled), or "absent"/"torn"; "shared" -> (ranges, sharers, saved, peak saved, refused)
+    shaders: tuple = ()                             # patch 419: vertex (kept, requests answered), pixel (the same), refused
     complete: bool = False
 
 
@@ -125,6 +126,8 @@ def parse(text):
             snapshot.free, snapshot.largest_free, snapshot.video = number(rest[1]), number(rest[3]), number(rest[5])
         elif tag == "pool":
             snapshot.pools[rest[0]] = tuple(number(w) for w in rest[1:]) if len(rest) > 2 else rest[1]
+        elif tag == "shaders":
+            snapshot.shaders = tuple(number(w) for w in rest[:5])
         elif tag == "blocks":
             snapshot.blocks, snapshot.sites_count = number(rest[0]), number(rest[2])
         elif tag == "arena":
@@ -286,6 +289,10 @@ def print_snapshot(snapshot, run, names, top, only):
             chunks, bytes_, used, ranges, most, unpooled = pool
             print(f"  {name} pool: {size(used)} of {size(bytes_)} in {chunks} chunks, {ranges} buffers "
                   f"(a chunk's most {most} of 4096); outside it {size(unpooled)}")
+    if snapshot.shaders:
+        vertex, vertex_requests, pixel, pixel_requests, refused = snapshot.shaders
+        print(f"  shared shaders (patch 419): {vertex} vertex and {pixel} pixel shaders kept; {vertex_requests} and "
+              f"{pixel_requests} requests since the start got one of them, not a new one; {refused} not kept (the table full)")
     print(f"  tracked blocks {snapshot.blocks} of {run.slots[0] * 7 // 8 if run.slots else '?'}, "
           f"sites {snapshot.sites_count} of {run.slots[1] * 7 // 8 if run.slots else '?'}")
     held, free = budget(snapshot, run.rooms)

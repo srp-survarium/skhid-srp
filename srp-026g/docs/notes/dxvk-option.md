@@ -223,7 +223,8 @@ nothing else; every other setting is DXVK 3.1.1's default, each for the reason b
   `%LOCALAPPDATA%\dxvk` hold its translated shaders, named by the 64-bit FNV-1a of the exe's name with
   the slash before it (`DxvkShaderCache::getDefaultFilePaths`: the second `find_last_of` starts at
   the slash it found, so the folder is left out): `\survarium_skhid.exe` is `2e2077e43dd237bb`, the
-  report's file ("Cache: 960 shaders"). It outlives our updates (the exe's name stays) and is rebuilt
+  report's file ("Cache: 960 shaders"; a shader in it is named by its stage and its DXBC's own
+  checksum, so the count is the programs the game created: `renderer-026g.md` section 12). It outlives our updates (the exe's name stays) and is rebuilt
   for another DXVK version (its header has DXVK's version). The pipelines' own compiles are the
   driver's, in its cache. A cache shipped with the game would save only the translation of a shader
   the first time a PC meets it, would need a folder DXVK may write (`DXVK_SHADER_CACHE_PATH`; the game
