@@ -16,9 +16,12 @@ use match_server::v026g::test_client::Client as MatchClient;
 use match_server::v026g::{MatchEnd, static_id};
 use session::v026g::range_setup::RangeSetup;
 use srp::range_host::{Failed, Host};
-use survarium::v026g::dictionary::MapId;
+use survarium::v026g::dictionary::{Dictionary, MapId};
 use survarium::v026g::lobby::client_rules::{NO_STATIC_ID, connects_to_match};
-use survarium::v026g::shooting_range::{Stations, TARGETS, fixtures, target_profile};
+use survarium::v026g::loadouts;
+use survarium::v026g::match_msgs::static_info::MatchProfile;
+use survarium::v026g::shooting_range::{Stations, TARGETS, fixtures};
+use survarium::v026g::skills::MODIFIERS;
 
 /// Team Deathmatch on level_01 (`maps_dict` id 117).
 const MAP: MapId = MapId::new(117);
@@ -32,9 +35,8 @@ fn stations() -> &'static Stations {
 
 /// A setup as the real server hands it over: its bytes, read back.
 fn setup() -> RangeSetup {
-    let mut profile = target_profile(1);
-    profile.name = "Shooter".to_owned();
-    profile.team = 0;
+    // The stock account's kit: its pistol and a clip of its round.
+    let profile = MatchProfile::from_loadout("Shooter", 0, loadouts::starter(), [0.0; MODIFIERS], Dictionary::shared(), 1);
     let setup = RangeSetup {
         match_id: MATCH_ID,
         match_session: SESSION,

@@ -8,9 +8,13 @@
 //! plays a while against the eight targets, and leaves. Then the real server holds nothing of it: no match, no
 //! result, no mark, and the account's stored rows as they were.
 //!
-//! The owner's rule is checked on everything the host relayed to the game for the whole run: a target's input
-//! carries only `FORWARD`, `CROUCH` and a yaw turn (no fire, aim, melee, throw, reload, jump, use, no pitch), and no
-//! target sends a profile input.
+//! The targets wear what Player vs Bots' bots would wear against the player's kit (its gear level's tier, each target
+//! its role's first kit without pockets): checked on the static info the game gets, for the account's own gun in a
+//! kit that holds only it and its round, and for a shop gun with parts picked to put the targets in another tier.
+//!
+//! The rule that the targets never attack is checked on everything the host relayed to the game for the whole run: a
+//! target's input carries only `FORWARD`, `CROUCH` and a yaw turn (no fire, aim, melee, throw, reload, jump, use, no
+//! pitch), and no target sends a profile input.
 //!
 //! The data: the test archive has no range map. Without `SRP_TEST_RANGE_GAME_DATA` the lobby is given a Team
 //! Deathmatch map as its range map and the host's registry the 0.69d range's stations, as the lobby's and the host's
@@ -56,7 +60,10 @@ use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
-use survarium::v026g::shooting_range::{MapStations, Stance, Stations, TARGETS, fixtures, target_profile};
+use survarium::v026g::loadouts::{BotRole, BotTier, POCKET_SLOTS};
+use survarium::v026g::shooting_range::{
+    MapStations, Stance, Stations, TARGETS, fixtures, target_equipment, target_profile, target_role,
+};
 use survarium::v026g::weapon_modules::{Fitted, Kind, Modules};
 use survarium::v026g::{game_data, item_params, shop_offers};
 
@@ -596,7 +603,7 @@ enum Gun {
 /// Steps 2 to 8 of one range asked with `text` (step 1, by the caller), from its first poll's answer `first`: the
 /// polls, the updater's `GET`, the host, `ready`, the game sent to it and let in, play (with one death and return),
 /// the leave. `busy_ask`: while at the range, the same ask again (step 9).
-fn one_range(stack: &Stack, web: SocketAddr, game: &mut Game, text: &str, first: Poll, gun: &Gun, busy_ask: bool) {
+fn one_range(stack: &Stack, web: SocketAddr, game: &mut Game, text: &str, first: Poll, gun: &Gun, busy_ask: bool) -> BotTier {
     let range = range();
     // ---- 2. The polls: `prepare`, the link just before the first one, and only then.
     assert_eq!(first.row, "R1;prepare", "{text}");
@@ -708,15 +715,47 @@ fn one_range(stack: &Stack, web: SocketAddr, game: &mut Game, text: &str, first:
     };
     assert_eq!(held(player), tested.dict_id, "the tested gun in the player's hands");
     assert!(player.kits[0].slots[WEAPON_2].is_none(), "no weapon 2");
+    // The targets: Player vs Bots' outfit of the tier of the kit the setup carries, each its role's.
+    let equipment = target_equipment(&setup.profile);
+    let gear = survarium::v026g::bot_skills::profile_gear_level(&setup.profile);
+    let artefact_power = survarium::v026g::skills::modifier_index("artefact_power").expect("a modifier");
+    for (slot, held) in setup.profile.kits[0].slots.iter().enumerate() {
+        let Some((index, count)) = held else { continue };
+        let dict = setup.profile.items[usize::from(*index)].dict_id;
+        let name = Dictionary::shared().item(dict).map_or("?", |item| item.name.as_str());
+        let level = item_params::item_params(dict).map_or(0, |params| params.match_making_level);
+        println!("{text}: the player's slot {slot}: {name} ({dict}) x{count}, match making level {level}");
+    }
+    assert_eq!(equipment.tier, BotTier::of_gear(gear), "the tier of gear level {gear}");
+    println!("{text}: the player's gear level {gear}, the targets' tier {}", equipment.tier);
+    let mut roles = Vec::new();
     for n in 1..=TARGETS {
-        let (target, stock) = (&options.players[n], target_profile(n));
-        assert_eq!((target.name.as_str(), target.team), (stock.name.as_str(), 1), "place {n}");
+        let (target, outfit) = (&options.players[n], target_profile(n, equipment));
+        assert_eq!((target.name.as_str(), target.team, target.clan_tag.as_str()), (outfit.name.as_str(), 1, ""), "place {n}");
         let dicts = |profile: &survarium::v026g::match_msgs::static_info::MatchProfile| {
             profile.items.iter().map(|item| item.dict_id).collect::<Vec<_>>()
         };
-        assert_eq!(dicts(target), dicts(&stock), "target {n}'s items");
-        assert_eq!(target.kits[0].slots, stock.kits[0].slots, "target {n}'s kit");
+        assert_eq!(dicts(target), dicts(&outfit), "target {n}'s items");
+        assert_eq!(target.kits.len(), 1, "target {n}: one kit");
+        assert_eq!(target.kits[0].slots, outfit.kits[0].slots, "target {n}'s kit");
+        // Its skills: the outfit's, but the match's Keeper of the Artifacts draw, which the match writes into every
+        // kit of every place (`keeper::give`, modifier 40 bits 9 to 11).
+        let skills = |profile: &survarium::v026g::match_msgs::static_info::MatchProfile| {
+            let mut modifiers = profile.kits[0].modifiers;
+            modifiers[artefact_power] = (modifiers[artefact_power] as u32 & !(7 << 9)) as f32;
+            modifiers
+        };
+        assert_eq!(skills(target), skills(&outfit), "target {n}'s skills");
+        // Its role's gun of the tier, armour, nothing in a pocket.
+        let role = target_role(n);
+        roles.push(role);
+        let weapon = Dictionary::shared().item(held(target)).map(|item| item.name.clone());
+        assert_eq!(weapon.as_deref(), Some(equipment.tier.gear().of_kit(role, equipment.rusher).weapon), "target {n}'s gun");
+        let kit = &target.kits[0];
+        assert!((0..WEAPON_1).any(|slot| kit.slots[slot].is_some()), "target {n} wears armour");
+        assert!(POCKET_SLOTS.iter().all(|&slot| kit.slots[usize::from(slot)].is_none()), "target {n}: nothing in a pocket");
     }
+    assert!(BotRole::ALL.iter().all(|role| roles.contains(role)), "every role at the range: {roles:?}");
 
     // The game's world shows each target alive at one station each; then it loads, and all enter.
     let stations = stations_of(range.stations);
@@ -826,13 +865,15 @@ fn one_range(stack: &Stack, web: SocketAddr, game: &mut Game, text: &str, first:
     assert_eq!(stack.registry.match_count(), 0);
     assert!(stack.results.find(setup.match_id).is_none(), "no result settled");
     game.assert_clean();
+    equipment.tier
 }
 
 /// A shop gun the account does not own, with a visual part and, where one fits beside it, a scope: the movie's
-/// sandbox asks, the likeliest first. Data with no part sets: stock shop guns with nothing fitted.
-fn sandbox_asks(account: &Account) -> Vec<(u16, Option<u16>, String)> {
+/// sandbox asks, the guns of the highest `match_making_level` first when `highest`, else the lowest first. Data with no part sets: stock shop guns with nothing fitted.
+fn sandbox_asks(account: &Account, highest: bool) -> Vec<(u16, Option<u16>, String)> {
     let dictionary = Dictionary::shared();
     let modules = Modules::shared();
+    let level = |gun: u16| item_params::item_params(gun).map_or(0, |params| params.match_making_level);
     let mut seen = Vec::new();
     let mut asks = Vec::new();
     let mut bare = Vec::new();
@@ -865,6 +906,10 @@ fn sandbox_asks(account: &Account) -> Vec<(u16, Option<u16>, String)> {
             .map_or(0, |(module, _)| module);
         asks.push((gun, Some(part), format!("SR1;{gun};0;{scope};0;0;0;0;0;{part}")));
     }
+    // The highest guns first (`highest`), else the lowest: the targets' tier is then another than the owned gun's.
+    let order = |gun: u16| if highest { std::cmp::Reverse((level(gun), gun)) } else { std::cmp::Reverse((u8::MAX - level(gun), gun)) };
+    asks.sort_by_key(|&(gun, _, _)| order(gun));
+    bare.sort_by_key(|&(gun, _, _)| order(gun));
     if asks.is_empty() {
         // The test archive has no part sets: a stock shop gun with nothing fitted. The real data has them
         // (asserted by the caller).
@@ -884,6 +929,21 @@ fn a_range_online_from_the_ask_to_the_leave_with_an_owned_gun_then_a_sandbox_gun
     let (stack, web) = start(&dir);
     let mut game = Game::signed_in(&stack, "RangeShooter");
     game.run_for(Duration::from_millis(1500));
+    // The active kit holds only its gun and that gun's round (no armour, no pocket): the targets' tier is then the
+    // gun's, and the sandbox gun below is picked to put them in another.
+    {
+        let (id, _) = account(&stack, game.name);
+        let shared = stack.accounts.get(id).expect("the account");
+        let mut account = shared.locked();
+        let active = account.active().map(|kit| kit.id).expect("an active kit");
+        let at = account.kit_index(active).expect("its kit");
+        let kit = &mut account.kits[at];
+        for (slot, held) in kit.slots.iter_mut().enumerate() {
+            if slot != WEAPON_1 && slot != 8 {
+                *held = None;
+            }
+        }
+    }
     let (id, account) = account(&stack, game.name);
     let row = stored_row(&stack, &dir, id);
 
@@ -893,11 +953,11 @@ fn a_range_online_from_the_ask_to_the_leave_with_an_owned_gun_then_a_sandbox_gun
     let text = format!("SR1;{dict};{item}");
     game.ask_range(&text);
     let first = game.poll();
-    one_range(&stack, web, &mut game, &text, first, &Gun::Owned { dict, item }, true);
+    let owned_tier = one_range(&stack, web, &mut game, &text, first, &Gun::Owned { dict, item }, true);
 
     // ---- 1 again, and the second ask is taken: a shop gun with a part (and a scope where one fits), stock. The
     // candidates are picked by the game data's fitting rules; one the lobby refuses as no ask (2) is passed over.
-    let asks = sandbox_asks(&account);
+    let asks = sandbox_asks(&account, owned_tier != BotTier::High);
     assert!(!asks.is_empty(), "a shop gun with parts");
     let mut played = None;
     for (gun, part, text) in asks.iter().take(8) {
@@ -917,7 +977,8 @@ fn a_range_online_from_the_ask_to_the_leave_with_an_owned_gun_then_a_sandbox_gun
     if let Data::Real(_) = data() {
         assert!(part.is_some(), "on the real data the sandbox gun carries a part: {text}");
     }
-    one_range(&stack, web, &mut game, &text, first, &Gun::Sandbox { dict: gun, part }, false);
+    let sandbox_tier = one_range(&stack, web, &mut game, &text, first, &Gun::Sandbox { dict: gun, part }, false);
+    assert_ne!(sandbox_tier, owned_tier, "the shop's highest gun puts the targets in another tier");
 
     // Nothing of the account was charged, worn, saved or settled.
     let (_, after) = self::account(&stack, game.name);

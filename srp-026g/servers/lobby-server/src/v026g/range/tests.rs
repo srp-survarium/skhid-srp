@@ -10,6 +10,9 @@ use survarium::v026g::lobby::range::{AskBuild, AskGun, AskSide, RangeAsk};
 use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
 use survarium::v026g::weapon_modules::{Kind, Modules, fixtures};
 
+use survarium::v026g::loadouts::{BotRole, BotTier, POCKET_SLOTS};
+use survarium::v026g::shooting_range::{TARGETS, target_equipment, target_profile, target_role};
+
 use super::*;
 
 fn dict(name: &str) -> u16 {
@@ -332,13 +335,69 @@ fn the_range_match_is_the_player_and_eight_targets_on_its_map() {
     let player = &made.players[0];
     assert_eq!((player.session_id, player.account_id, player.driven, player.bot), (0x55, 7, false, false));
     assert_eq!(player.profile, profile);
+    // The stock kit is of the lowest tier, as Player vs Bots counts the account.
+    let equipment = target_equipment(&profile);
+    assert_eq!(equipment.tier, BotTier::of_gear(session::v026g::matchmaking::gear_level(&account, 0)));
+    assert_eq!(equipment.tier, BotTier::Low);
     for (n, target) in made.players[1..].iter().enumerate() {
         assert!(target.driven && !target.bot);
         assert_eq!((target.session_id, target.account_id, target.profile.team), (0, 0, 1));
         assert_eq!(target.profile.name, format!("Target {}", n + 1));
+        assert_eq!(target.profile, target_profile(n + 1, equipment), "target {} wears its tier's kit", n + 1);
     }
     // A map no match can be played on: none.
     let mut nowhere = setup;
     nowhere.map = maps::MapId::new(11);
     assert!(range_match(&nowhere, 7).is_err());
+}
+
+/// A stock account with a sandbox build of the shop's highest gun: the gun decides the level, as it
+/// would in the account's kit (the client's rule: the highest `match_making_level` of what the kit
+/// holds), and the targets wear the highest tier; with its own pistol the same account's targets
+/// wear the lowest. Every target holds its role's gun of the tier and armour, nothing in a pocket.
+#[test]
+fn the_targets_wear_the_tier_of_the_kit_the_player_enters_with() {
+    let account = Account::new("Alice");
+    let level = |dict_id: u16| item_params::item_params(dict_id).map_or(0, |params| params.match_making_level);
+    let owned: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
+    let gun = shop_offers::price_list()
+        .iter()
+        .map(|price| price.dict_id)
+        .filter(|&id| is_gun(id) && !owned.contains(&id) && default_ammo(id).is_some())
+        .max_by_key(|&id| (level(id), id))
+        .expect("a gun of the shop");
+    let ask = RangeAsk { weapon: gun, gun: AskGun::Build { item: None, build: bare() } };
+    let tested = tested_gun(&account, &ask, &Modules::NONE).unwrap();
+    let profile = range_profile(&account, &tested, 0).unwrap();
+    // The stock kit without its pistol and round, then the gun and its round: what the kit holds.
+    let stock = session::v026g::matchmaking::kit_level(&account, &account.kits[0]);
+    let gear = bot_skills::profile_gear_level(&profile);
+    assert_eq!(gear, stock.max(level(gun)).max(level(tested.ammo)), "the kit's level: stock {stock}, gun {}", level(gun));
+    assert!(gear > 10, "the shop's highest gun is of the highest tier: {gear}");
+    let high = target_equipment(&profile);
+    assert_eq!(high.tier, BotTier::High);
+
+    let map = maps::playable_in(maps::GameMode::TeamDeathmatch).next().unwrap().id;
+    let made = range_match(&RangeSetup { match_id: 0x4321, match_session: 0x56, map, profile }, 7).unwrap();
+    let dictionary = Dictionary::shared();
+    let mut roles = Vec::new();
+    for n in 1..=TARGETS {
+        let target = &made.players[n].profile;
+        assert_eq!(*target, target_profile(n, high));
+        let role = target_role(n);
+        roles.push(role);
+        let kit = &target.kits[0];
+        let (weapon, _) = kit.slots[7].expect("its gun");
+        let name = &dictionary.item(target.items[usize::from(weapon)].dict_id).unwrap().name;
+        assert_eq!(name, BotTier::High.gear().of_kit(role, high.rusher).weapon, "target {n}");
+        assert!((0..7).any(|slot| kit.slots[slot].is_some()), "target {n} wears armour");
+        assert!(POCKET_SLOTS.iter().all(|&slot| kit.slots[usize::from(slot)].is_none()), "target {n}: no pocket item");
+    }
+    assert!(BotRole::ALL.iter().all(|role| roles.contains(role)), "every role: {roles:?}");
+
+    // The same account with its own pistol: the lowest tier.
+    let pistol = account.kits[0].slots[7].unwrap().item_id;
+    let own = RangeAsk { weapon: account.item(pistol).unwrap().dict_id, gun: AskGun::Owned { item: pistol } };
+    let profile = range_profile(&account, &tested_gun(&account, &own, &Modules::NONE).unwrap(), 0).unwrap();
+    assert_eq!(target_equipment(&profile).tier, BotTier::Low);
 }

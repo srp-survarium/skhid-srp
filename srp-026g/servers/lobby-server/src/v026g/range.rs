@@ -519,16 +519,27 @@ pub(crate) fn relieve(profile: &mut MatchProfile) {
 /// moves it over to its registry as `servers/srp`'s `RegistryHost` does): kind
 /// [`MatchKind::ShootingRange`] on the setup's map, the player at place 0 on team 0 (its session
 /// the setup's, its account `account_id`: the offline lobby's account, any non-zero id on a local
-/// host, which has no accounts), then the eight targets on team 1
-/// (`shooting_range::target_profile`), driven by the match server. A game the range admits speaks
-/// the growing-roster dialect (`late_join::spoken_by`): the pool is that. `Err` when the setup's map
-/// is no map a match can be played on.
+/// host, which has no accounts), then the eight targets on team 1, driven by the match server, in
+/// the outfit Player vs Bots gives its bots against this player: the tier of the player's gear
+/// level in the kit it enters with (`shooting_range::target_equipment`), each target its role's
+/// first kit without its pockets (`shooting_range::target_profile`). The setup carries the player's
+/// profile, so the offline lobby and the local host make the same targets of it. A game the range
+/// admits speaks the growing-roster dialect (`late_join::spoken_by`): the pool is that. `Err` when
+/// the setup's map is no map a match can be played on.
 pub fn range_match(setup: &RangeSetup, account_id: u32) -> Result<MatchSetup, String> {
-    use survarium::v026g::shooting_range::{TARGETS, target_profile};
+    use survarium::v026g::shooting_range::{TARGETS, target_equipment, target_profile};
     let map = maps::MatchMap::of(setup.map).ok_or_else(|| format!("map {} cannot be played", setup.map))?;
     let mut profile = setup.profile.clone();
     profile.team = 0;
     profile.squad = 0;
+    let equipment = target_equipment(&profile);
+    log::info!(
+        "Range match {:#x}: targets in the equipment of level {} (the player's gear level is {}), their rusher in the `{}` kit",
+        setup.match_id,
+        equipment.tier,
+        survarium::v026g::bot_skills::profile_gear_level(&profile),
+        equipment.rusher.name()
+    );
     let player = MatchPlayer {
         session_id: setup.match_session,
         account_id,
@@ -539,7 +550,7 @@ pub fn range_match(setup: &RangeSetup, account_id: u32) -> Result<MatchSetup, St
     let targets = (1..=TARGETS).map(|n| MatchPlayer {
         session_id: 0,
         account_id: 0,
-        profile: target_profile(n),
+        profile: target_profile(n, equipment),
         bot: false,
         driven: true,
     });
