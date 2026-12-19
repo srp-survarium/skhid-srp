@@ -282,6 +282,13 @@ impl State {
         Some((index, self.build(index)?))
     }
 
+    /// Whether no place from `place` on has a build chosen or one coming (a match's places past
+    /// its roster never get a commit).
+    pub fn untouched_from(&self, place: u8) -> bool {
+        let from = usize::from(place).min(usize::from(PLACES));
+        self.chosen[from..].iter().all(Option::is_none) && self.incoming[from..].iter().all(|i| *i == Incoming::Idle)
+    }
+
     /// Whether a build is being sent to `place`.
     pub fn receiving(&self, place: Place) -> bool {
         matches!(self.incoming[usize::from(place.get())], Incoming::Receiving { .. })

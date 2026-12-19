@@ -8,11 +8,12 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params;
 use survarium::v026g::lobby::range::{AskBuild, AskGun, AskSide, RangeAsk};
 use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
-use survarium::v026g::weapon_modules::{Kind, Modules, fixtures};
+use survarium::v026g::weapon_modules::{Kind, Modules, Side, fixtures};
+use survarium::v026g::shop_offers;
 
 use survarium::v026g::loadouts::{BotRole, BotTier, POCKET_SLOTS};
 use survarium::v026g::shooting_range::{
-    TARGETS, target_equipment, target_profile, target_role, tested_gun as range_gun, tested_gun_level,
+    TARGETS, target_equipment, target_profile, target_role, tested_gun as range_gun, tested_gun_level, usual_round,
 };
 
 use super::*;
@@ -31,7 +32,7 @@ fn shop_gun(account: &Account, heaviest: bool) -> u16 {
     let mut guns: Vec<u16> = shop_offers::price_list()
         .iter()
         .map(|price| price.dict_id)
-        .filter(|&id| is_gun(id) && !owned.contains(&id) && default_ammo(id).is_some())
+        .filter(|&id| is_gun(id) && !owned.contains(&id) && usual_round(id).is_some())
         .collect();
     guns.dedup();
     if heaviest {
@@ -132,7 +133,7 @@ fn a_sandbox_build_on_a_shop_gun_is_stock_with_what_was_asked() {
     let mut logical: Vec<(u32, u8)> = weapon_kit::unpack(&wire).unwrap().iter().map(|u| (u.a, u.param)).collect();
     logical.sort_unstable();
     assert_eq!(logical, vec![(u32::from(scope), 3), (u32::from(grip), 5)]);
-    assert_eq!(Some(tested.ammo), default_ammo(gun));
+    assert_eq!(Some(tested.ammo), usual_round(gun));
     assert_one_gun(&profile, tested.ammo);
     // Every record's item id is new: none is one of the account's items.
     assert!(item.upgrades.iter().all(|u| account.item(u.id).is_none()));
@@ -145,7 +146,7 @@ fn a_sandbox_build_on_a_shop_gun_is_stock_with_what_was_asked() {
     assert!(refused(AskBuild { scope: Some(60_000), ..bare() }), "no such item");
     assert!(refused(AskBuild { second_sight: Some((scope, AskSide::Right)), ..bare() }), "no second sight on it");
     assert!(refused(AskBuild { ammo: Some(gun), ..bare() }), "no round");
-    let other_round = rounds::all().iter().map(|round| round.dict_id).find(|&ammo| !takes_round(gun, ammo)).unwrap();
+    let other_round = rounds::all().iter().map(|round| round.dict_id).find(|&ammo| !sandbox::takes_round(gun, ammo)).unwrap();
     assert!(refused(AskBuild { ammo: Some(other_round), ..bare() }), "another gun's round");
     assert!(refused(AskBuild { parts: vec![2682], ..bare() }), "a part of no set");
     // Another table: it takes nothing.
@@ -367,7 +368,7 @@ fn the_targets_wear_the_tier_of_the_tested_gun_alone() {
     let gun = shop_offers::price_list()
         .iter()
         .map(|price| price.dict_id)
-        .filter(|&id| is_gun(id) && !owned.contains(&id) && default_ammo(id).is_some())
+        .filter(|&id| is_gun(id) && !owned.contains(&id) && usual_round(id).is_some())
         .max_by_key(|&id| (level(id), id))
         .expect("a gun of the shop");
     let ask = RangeAsk { weapon: gun, gun: AskGun::Build { item: None, build: bare() } };

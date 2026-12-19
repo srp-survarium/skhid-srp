@@ -23,7 +23,8 @@
 //! Freeze Tag (patch 160), tag 7 each place's mode notice (patch 214,
 //! `mode_introductions.md`), tag 8 a private room's match (patch 156,
 //! the collision view: `collision-view.md`), tag 12 a match that plays from
-//! its first entry (patch 310, [`Start`]); tag 1 is kept for team damage (#370).
+//! its first entry (patch 310, [`Start`]), tag 13 a shooting range's (its weapon desk,
+//! `shooting-range-desk.md`); tag 1 is kept for team damage (#370).
 //!
 //! The client checks nothing of this: a string, a kit or an item too many
 //! writes over its memory, an item the dictionary lacks crashes it later.
@@ -802,6 +803,10 @@ pub const SRPX_ARMS_RACE: u8 = super::super::arms_race::Ladder::TAG;
 /// The entry of a match that plays from its first entry ([`Start::AtOnce`]), its one byte 1: exe
 /// patch 310 builds the time rule with a countdown of 0 s; none: the mode's countdown.
 pub const SRPX_START_AT_ONCE: u8 = 12;
+/// The entry of a shooting range's options (a range map's, [`maps::MapMode::is_range`]), its one
+/// byte 1: its rules carry the weapon desk and its players' records may name a desk build (exe
+/// patch 85's desk and srp-validate read it, `shooting-range-desk.md`).
+pub const SRPX_RANGE: u8 = 13;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
@@ -1499,6 +1504,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             }
             (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
             (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
+            (SRPX_RANGE, [1]) => block.replace(SrpBlock::Range).is_none(),
             (SRPX_ARMS_RACE, entry) => super::super::arms_race::Ladder::parse(entry)
                 .is_ok_and(|ladder| block.replace(SrpBlock::ArmsRace(ladder)).is_none()),
             (SRPX_FREE_FOR_ALL, &[low, high]) if (low, high) != (0, 0) => block
@@ -1575,6 +1581,7 @@ fn write_srp_block(
         SrpBlock::FactionWars { factions: Some([a, b]) } => entries.extend([SRPX_BLACKOUT, 3, 2, a, b]),
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
         SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
+        SrpBlock::Range => entries.extend([SRPX_RANGE, 1, 1]),
         SrpBlock::ArmsRace(ladder) => {
             entries.extend([SRPX_ARMS_RACE, super::super::arms_race::Ladder::LEN as u8]);
             entries.extend(ladder.bytes());
@@ -1628,6 +1635,8 @@ enum SrpBlock {
     CatchTheBattery,
     /// [`SRPX_ARMS_RACE`] with the ladder.
     ArmsRace(super::super::arms_race::Ladder),
+    /// [`SRPX_RANGE`].
+    Range,
 }
 
 impl SrpBlock {
@@ -1651,6 +1660,7 @@ impl SrpBlock {
             },
             maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
             maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
+            maps::GameMode::TeamDeathmatch if map.map().is_range() => Self::Range,
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch

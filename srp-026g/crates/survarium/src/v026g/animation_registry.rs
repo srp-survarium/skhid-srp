@@ -50,7 +50,6 @@ use binary_config_parser::tree::ConfigValue;
 
 use srp_validate::world::Clips;
 
-use super::arms_race::Ladder;
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError, GameFiles, config};
 use super::maps::{MapMode, RuleMode};
@@ -62,6 +61,11 @@ const VICTORY_ITEM: &str = super::bot_skills::VICTORY_ITEM;
 /// The kit slots whose guns a kit player registers (inventory +128h, +134h,
 /// 0x2D8106, 0x2D816E).
 const GUN_SLOTS: [usize; 2] = [7, 10];
+
+/// The pairs a registry holds at most: its entries come from a pool of 0x800 (0x1F9A60 gives it 0xE000
+/// bytes of 0x1C an entry), and the insert reads the empty pool's 0 unchecked (0x2EF764,
+/// `animation-ids.md`). The shooting range's desk refuses a build past it.
+pub const POOL: usize = 0x800;
 
 /// The first-view clips of the 0.21 movement pack (exe patch 219's `drawn_only`):
 /// a pair whose first clip is one is registered as its second clip twice.
@@ -354,18 +358,17 @@ impl Registry {
     /// What a world of a match on `map` names its clips among, for each count
     /// of its `places` (in roster order) a game has installed, none to all
     /// (item `k`: the first `k`): the pairs of its load, those places' kits
-    /// and every gun of the Arms Race `ladder` (exe patch 279 registers each
-    /// when a game reaches it: a world is of a game that reached any of them).
-    pub fn clips_by_places(&self, map: &MapMode, places: &[MatchProfile], ladder: Option<&Ladder>) -> Vec<Clips> {
-        let with_ladder = |registered: &Registered<'_>| match ladder {
-            None => registered.clips(),
-            Some(ladder) => {
-                let mut climbed = registered.clone();
-                for (_, rung) in ladder.guns() {
-                    climbed.gun(rung.gun);
-                }
-                climbed.clips()
+    /// and every gun registered past the kits, in their order (`past_kits`:
+    /// the Arms Race ladder's guns, exe patch 279, each registered when a game
+    /// reaches it; a shooting range's listed desk builds' guns, each when its
+    /// build is listed: a world is of a game that registered any of them).
+    pub fn clips_by_places(&self, map: &MapMode, places: &[MatchProfile], past_kits: &[u16]) -> Vec<Clips> {
+        let with_ladder = |registered: &Registered<'_>| {
+            let mut climbed = registered.clone();
+            for &gun in past_kits {
+                climbed.gun(gun);
             }
+            climbed.clips()
         };
         let mut registered = self.at_load(map);
         let mut clips = vec![with_ladder(&registered)];
@@ -521,7 +524,7 @@ mod tests {
         assert!(numbered.len() > first);
         assert!(numbered[first..].windows(2).all(|two| two[0] < two[1]));
         assert!(numbered[first..].iter().all(|pair| !both.contains(pair)));
-        assert_eq!(registry.clips_by_places(tdm, &[ak.clone(), ak.clone(), svd.clone()], None)[3], registered.clips());
+        assert_eq!(registry.clips_by_places(tdm, &[ak.clone(), ak.clone(), svd.clone()], &[])[3], registered.clips());
     }
 
     #[test]
@@ -530,8 +533,8 @@ mod tests {
         let batteries = maps::playable_in(GameMode::Batteries).find(|map| map.victory_items_count > 0).expect("a map");
         let tdm = maps::playable_in(GameMode::TeamDeathmatch).next().expect("a TDM map");
         let ak = profile(&[(7, "ak_74n"), (10, "pm")]);
-        let with = registry.clips_by_places(batteries, std::slice::from_ref(&ak), None)[1].count();
-        let without = registry.clips_by_places(tdm, std::slice::from_ref(&ak), None)[1].count();
+        let with = registry.clips_by_places(batteries, std::slice::from_ref(&ak), &[])[1].count();
+        let without = registry.clips_by_places(tdm, std::slice::from_ref(&ak), &[])[1].count();
         let battery = registry
             .battery
             .iter()
