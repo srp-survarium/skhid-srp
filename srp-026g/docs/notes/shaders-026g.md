@@ -31,31 +31,31 @@ rules that decide whether a change is admissible at all.
 
 1. **C1, probes that should not touch diffuse write the albedo into it.** A wrong picture inside such
    probes, fixed by a shader-only change of 16 blobs; first find which maps have such probes.
-2. **A1, the post blend computes the exposure per pixel.** 16 of its 58 instruction slots (one of six
+2. **A9, the SSDO's half-resolution position pass has no reader any more.** Patch 240 still draws it
+   whenever SSDO is on, but `ssao-filter@2`'s `ssdo.ps` reads the full-resolution depth; the same pass
+   was measured at 0.05 ms of an 11.3 ms frame. A one-condition change of an existing hook.
+3. **A1, the post blend computes the exposure per pixel.** 16 of its 58 instruction slots (one of six
    texture reads) are the same for every pixel of the frame; the pass runs on every pixel every frame at
    every setting.
-3. **A2, the vignette is computed on every pixel and thrown away.** 11 more of those 58 slots, on every
+4. **A2, the vignette is computed on every pixel and thrown away.** 11 more of those 58 slots, on every
    match map (their power is 0); a uniform branch, shader-only.
-4. **B1, ambient occlusion is computed for the sky.** The two most expensive full-screen programs (769
+5. **B1, ambient occlusion is computed for the sky.** The two most expensive full-screen programs (769
    and 650 slots, 99 and 39 reads a pixel) run on sky pixels too; the sky's share is free work and its
    value leaks into silhouettes.
-5. **A3, the AO directions are turned into view space per pixel.** 96 of the 769 slots of the AO quality
+6. **A3, the AO directions are turned into view space per pixel.** 96 of the 769 slots of the AO quality
    2/3 program are the same for the whole frame.
-6. **A4 + C2, the OLTA resolve runs every frame.** Two full-screen passes whose output equals their input
+7. **A4 + C2, the OLTA resolve runs every frame.** Two full-screen passes whose output equals their input
    wherever no OLTA glass is on the screen, and whose test reads stale alpha where nothing was drawn.
-7. **A5, the local lights take their shadow taps where the light cannot reach.** 4 or 16 compare reads
+8. **A5, the local lights take their shadow taps where the light cannot reach.** 4 or 16 compare reads
    on surfaces facing away from the light, where both outputs are 0; the lights are one of the two
    largest measured GPU costs (515 us of a 2.25 ms frame, renderer 11).
-8. **A6, two thirds of the shader bytes are duplicates and include records.** 258 MiB stored for 33 MiB
+9. **A6, two thirds of the shader bytes are duplicates and include records.** 258 MiB stored for 33 MiB
    of distinct programs; matters for the download and, if the engine creates one shader object per
    name, for the 32-bit address space (not measured).
-9. **B2, the exposure follows the arithmetic mean of luminance.** `gather_log_luminance` takes no log, so
-   a few bright pixels set the exposure of the whole frame; a design choice to look at, not a fix.
-10. **B3, albedo through a hardware sRGB view.** Removes a `pow` pair from every G-buffer write and every
-    reader; fixes the curve's crush of the darkest albedo; an exe change of formats, with a small picture
-    change.
+10. **B2, the exposure follows the arithmetic mean of luminance.** `gather_log_luminance` takes no log, so
+    a few bright pixels set the exposure of the whole frame; a design choice to look at, not a fix.
 
-Count: 8 entries of kind (a), 6 of kind (b), 3 of kind (c).
+Count: 9 entries of kind (a), 6 of kind (b), 3 of kind (c).
 
 ## 1. The map
 
@@ -94,7 +94,7 @@ that read them, README "Recovered") or named only by the records:
 | `debug.h` | 130 | `ABS_TO_REMOVE_WARNING` (abs unless `MASTER_GOLD`) | recovered |
 | `luminance.h`, `dof_functions.h`, `light.h`, `atmospheric_scattering_common.h` | 17, 9, 23, 15 | luminance weights 0.2125/0.7154/0.0721 and 256² pixels; DOF blurriness; the light PS input; the fog's Cornette-Shanks phase | recovered (as far as their families read them) |
 | `material.h`, `vertex_input.h`, `vsf_tangent_space_transform.h`, `*_vertex_input.h` (static, skeleton 1-4 bones, particle, beamtrail, decal, wires, grass, null, user, postprocess), `wind.h`, `bone_weights.h`, `psf_tc_modifiers.h` | 46-56 | the material pipeline: one vertex input per `CONFIG_VERTEX_INPUT_TYPE`, the material parameters struct | `material.h` and four vertex inputs recovered, the rest only named |
-| `light_accumulator.h`, `light_ps_helper.h`, `colored_light.h`, `brdf.h`, `ssdo_common.h`, `positional_light.h`, `point_light.h`, `spot_light.h`, `spot_shadow.h`, `shadow_quality.h`, `directional_light.h`, `parallel_light.h`, `light_functions.h`, the five other light shapes | 3-24 | the deferred and forward light code (the BRDF of renderer 4.4) | not recovered (rebuilt inline in `sm_4_0/point_light_accumulator.ps`) |
+| `light_accumulator.h`, `light_ps_helper.h`, `colored_light.h`, `brdf.h`, `ssdo_common.h`, `positional_light.h`, `point_light.h`, `spot_light.h`, `spot_shadow.h`, `shadow_quality.h`, `directional_light.h`, `parallel_light.h`, `light_functions.h`, the five other light shapes | 3-24 | the deferred and forward light code (the BRDF of renderer 4.4) | recovered on `feat/shader-sources-lights` (all but `directional_light.h`'s and `parallel_light.h`'s forward users; below) |
 | `psf_normal.h`, `psf_*` (alpha test, emissive, fresnel, translucent, specular, parallax, detail, reflection), `common_material.h`, `common_samplers_material.h` | 1-18 | material pixel functions of the G-buffer and forward families | not recovered |
 | `fog_common.h`, `shadow.h`, `distortion_common.h`, `filters.h`, `blur_common.h`, `sharpen_common.h`, `log_luv_color_space.h`, `offscreen_lighting_common.h`, `forward_probe_common.h`, `bake_decal_common.h`, `block_compression_common.h`, `fxaa.h`, `v2p_common.h`, `static_mesh_vertex_input_lpv.h`, `static_mesh_vertex_input_shadow_batched.h` | 1-11 | per subsystem | not recovered |
 
@@ -149,6 +149,15 @@ distinct programs, from STAT), the source state (`stock`: recovered byte-identic
 replacing it; `-`: none, bytecode only), and what it is. The renderer-026g.md section is given where one
 reads it. What the frame does not draw (editor, bakes, LPV) is listed for completeness. Rows with several
 families share one line.
+
+The source column is this branch's base (`feat/shader-sources`, 84 families). Recovered since on the
+recovery branches, byte-identical, not merged here (2026-12-19): on `feat/shader-sources-lights` the
+point, spot, plane spot, OBB and capsule light accumulators and `light.vs` (50 of 50 blobs), with
+`brdf.h`, `light_ps_helper.h`, `light_accumulator.h`, `colored_light.h`, `point_light.h`, `spot_light.h`,
+`plane_spot_light.h`, `obb_light.h`, `capsule_light.h`, `positional_light.h`, `directional_light.h`,
+`light_functions.h`, `spot_shadow.h`, `shadow_quality.h` and `ssdo_common.h`; on
+`feat/shader-sources-post` `decode_position.ps`, `ssao_downsample_depth.ps`,
+`ssao_downsample_depth_and_normals.ps` and `hiz_copy_scene_depth.ps` (4 of 4).
 
 #### Geometry and materials (slots 1, 15, depth passes)
 
@@ -368,12 +377,14 @@ test is right; where C2 acts (the sky, the row above it) the picture changes, wh
 measured. PROVEN (code as read in renderer 9.3, bytecode).
 
 **A5. Shadow taps where the light cannot reach.** `point_light_accumulator.ps` and
-`spot_light_accumulator.ps` (sm_4_0/, rebuilt from the blobs), the shadowed permutations: the diffuse
-term is `saturate(n_dot_l (1 - F))` and the specular term ends `* n_dot_l`, so both are 0 where `n_dot_l`
-is 0; the shadow lookup (normal offset, `m_V2W`, `view_to_light_matrix`, 4 or 16 `sample_c_lz`) and the
+`spot_light_accumulator.ps`, the shadowed permutations (the stock sources on `feat/shader-sources-lights`:
+`brdf.h` 49-50, the accumulators 48-56): the diffuse term is `saturate(n_dot_l (1 - F))` and the
+specular term ends `* n_dot_l`, so both are 0 where `n_dot_l` is 0; the BRDF is taken first and the
+shadow after it, unconditionally; the shadow lookup (normal offset, `m_V2W`, `view_to_light_matrix`, 4 or 16 `sample_c_lz`) and the
 SSDO read run there all the same. **Why:** the local lights are the largest measured part of the frame
 (515 us of 2.25 ms in the Basement capture; the 57 shadowed draws 182 us at shadow quality 1, 355 at 2,
-renderer 11). **The change:** `[branch] if (n_dot_l > 0)` around the SSDO and shadow work. **Cost/risk:**
+renderer 11). **The change:** `[branch] if (n_dot_l > 0)` around the SSDO and shadow work. The plane spot, OBB and capsule
+accumulators take the same path. **Cost/risk:**
 exact (the result is 0 on both sides of the branch; NaN inputs aside); divergence at the terminator costs
 some of the gain on a GPU; how much of a light's volume faces away from it was not counted. Gain not
 measured. PROVEN (source and bytecode).
@@ -399,18 +410,35 @@ copies): the Lambert azimuthal decode `(e sqrt(1 - f/4), f/2 - 1)` is a unit vec
 each program follows it with `dp3`, `rsq`, `mul` and a clamp to [-1, 1] (`max`, `min`): 5 slots a read.
 **Why:** small (3 % of a light accumulator, under 1 % of the HDAO program), but in every lighting
 pass.
-**The change:** drop the normalize and the clamp (in `gbuffer.h` and the rebuilt sources). **Cost/risk:**
+**The change:** drop the normalize and the clamp (in `gbuffer.h` and `light_ps_helper.h`'s
+`get_view_space_normal`, the one copy the light families share). **Cost/risk:**
 the values differ in the last bits (the encode is R16G16_FLOAT, so `f` is not exactly the encoded one);
 near-exact rather than exact. PROVEN (bytecode).
 
 **A8. Small per-draw and per-frame work in per-pixel code.** Each a few slots, listed so they are not
-found again: the light accumulators compute `light_color * light_intensity`, `light_range^2` and
-`24 / shadow_map_size` per pixel and normalize the light vector three times (`to_light / sqrt`, then
-`normalize(to_light)` for SSDO and for the offset; `sm_4_0/point_light_accumulator.ps` 196-241);
+found again: the light accumulators compute `light_color * light_intensity` (`light_ps_helper.h`
+`get_light_accumulator`), `light_range^2` and `24 / shadow_map_size` per pixel and normalize the light
+vector three times (`to_light / sqrt` in `point_light.h`, then `normalize(to_light)` for SSDO and for the
+shadow offset in the accumulator and `local_light_shadow_offset`);
 `atmospheric_scattering_on_geometry_add.ps` normalizes `to_sun_direction_parameter` twice per pixel
 (stock source lines 33 and 50) and reads the Mie table at the fixed point (0.92, 0.5) per pixel (one
 texture read the same for the frame); the sun composition normalizes the view vector inside the sun
 branch and again after it (listing of `___3010______0...`). (a), PROVEN, gains not measured.
+
+**A9. The SSDO's position pass has lost its reader.** The AO stage's first pass, `decode_position.ps`
+into `$user$frame_position_downsampled` (render target 1, RGBA16F, half resolution), is read only by a
+program that declares `t_frame_position_downsampled`: of the stock programs only `ssdo.ps` does
+(client-patches README, patch 240, "The stage's first pass is drawn only for a frame that reads it",
+#3651), so patch 240 skips the pass unless `options::use_ssdo` is true. Skhid's `ssdo.ps` in
+`ssao-filter@2` (`sm_4_0/ssdo.ps`, in `release/content.tsv`) declares `t_normal`, `t_random_rotates` and
+`t_position` (the full-resolution depth, patch 343) and not the downsampled position. With that pack no
+program reads target 1 in any frame, and the pass is still drawn whenever SSDO is on (AO quality 3 with
+`r_ssdo`, the Ultra preset). **The change:** `ssao.decode_position` (0x17D92B) skips the pass always.
+**Cost/risk:** exact; the pass was measured at 0.05 ms of an 11.3 ms GPU frame (RTX 3060 Ti, 1080p High,
+the patch's own note); patch 240's Unicorn check covers the step with and without `r_ssdo`. Risk: a
+program that declares the texture again would read a stale target; the check would have to say no
+program declares it. PROVEN (the declarations of the shipped and the pack's programs, the hook's
+condition as the README reads it).
 
 ### 2.3 (b) Changes of the picture
 
@@ -458,6 +486,7 @@ low frame rates only; which environments set a short T was not read. PROVEN (byt
 factor is dt / T, renderer 10).
 
 **B5. The local light's floor leaks past its range.** The light accumulators' attenuation
+(`point_light.h` `point_light_impl`, shared by every local light shape)
 `pow(max(1 - min(d^2 / R^2, 1), 0.001), p)` never reaches 0: past the range it is 0.001^p, until the
 volume ends at 1.05 R (point) where it stops at once. For p = 1 that is a step of 0.1 % of the light at
 the volume's edge, seen only for a strong light in the dark. **The change:** a floor of 0 with a guard
