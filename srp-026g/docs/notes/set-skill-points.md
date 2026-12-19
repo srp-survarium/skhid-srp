@@ -18,7 +18,7 @@ the owner's words leave open.
 
 - A kit that wears a whole set whose row in `sets.tsv` names a tree has 5 more skill points, to
   spend in that tree only. The three trees: technical (the fourth tab, 401..445), survival (the
-  third, "Survival and first aid", the medical tree 301..342: mine, by the tab's name) and
+  third, "Survival and first aid", the medical tree 301..342: the owner confirmed it, 2026-12-19) and
   anomalies (the fifth, "Knowledge of the Forest", the artefact tree 501..543).
 - They are spent in the skills window as the account's own points are, shown apart from them: the
   ranks bought with them hang on the set. In a kit without the whole set they are not there.
