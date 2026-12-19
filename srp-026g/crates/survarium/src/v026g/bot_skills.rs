@@ -535,22 +535,33 @@ impl BotSkillTier {
     }
 }
 
-/// A kit's gear level as the matchmaking counts a player's
-/// (`session::v026g::matchmaking::kit_level`): the highest
-/// `match_making_level` of what it wears times its slot's weight, rounded.
-pub fn kit_gear_level(kit: &Loadout) -> u8 {
+/// The one rule of a kit's gear level, the client's (PROVEN, 0x2F79A0; `session::v026g::matchmaking`, step 1): the
+/// highest `match_making_level` of the items `held` (each its kit slot and dict id) times its slot's `slots_weight`,
+/// plus a half, floored (0x2F7A9E). Which items count (a stack only while it has units) is the caller's: an account's
+/// kit (`matchmaking::kit_level`), a bot's loadout ([`kit_gear_level`]), the shooting range's tested gun alone
+/// (`shooting_range::tested_gun_level`).
+pub fn held_gear_level(held: impl IntoIterator<Item = (usize, u16)>) -> u8 {
     let weights = &Dictionary::shared().match_maker.slots_weight;
-    let highest = kit
-        .items
-        .iter()
-        .filter(|item| item.count > 0)
-        .filter_map(|item| {
-            let level = item_params::item_params(item.dict_id)?.match_making_level;
-            let weight = weights.get(usize::from(item.slot)).copied().unwrap_or(1.0);
-            Some(f32::from(level) * weight)
+    let highest = held
+        .into_iter()
+        .filter_map(|(slot, dict_id)| {
+            let level = item_params::item_params(dict_id)?.match_making_level;
+            Some(f32::from(level) * weights.get(slot).copied().unwrap_or(1.0))
         })
         .fold(0.0_f32, f32::max);
     (highest + 0.5).floor().clamp(0.0, 255.0) as u8
+}
+
+/// A kit's gear level as the matchmaking counts a player's
+/// (`session::v026g::matchmaking::kit_level`): [`held_gear_level`] of what it
+/// holds, an item of no units left out.
+pub fn kit_gear_level(kit: &Loadout) -> u8 {
+    held_gear_level(
+        kit.items
+            .iter()
+            .filter(|item| item.count > 0)
+            .map(|item| (usize::from(item.slot), item.dict_id)),
+    )
 }
 
 /// The highest gear level of `kits` ([`kit_gear_level`]).

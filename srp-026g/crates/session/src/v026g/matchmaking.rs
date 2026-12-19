@@ -21,8 +21,8 @@
 //! write the matching room cap so that old and new records agree.
 
 use survarium::v026g::equipment_level::EquipmentLevel;
+use survarium::v026g::bot_skills;
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::item_params::item_params;
 
 use super::account::{Account, Kit};
 use super::rules;
@@ -31,27 +31,18 @@ use crate::Level;
 /// The level of a kit: see the module, step 1.
 pub fn kit_level(account: &Account, kit: &Kit) -> u8 {
     let dictionary = Dictionary::shared();
-    let weights = &dictionary.match_maker.slots_weight;
-    let highest = kit
-        .slots
-        .iter()
-        .enumerate()
-        .filter_map(|(slot, held)| {
-            let held = held.as_ref()?;
-            let item = account.item(held.item_id)?;
-            // A stack with nothing in the slot or left of it is no gear
-            // (0x2F7A26..0x2F7A3A).
-            if dictionary.is_stack(item.dict_id)
-                && (held.count == 0 || item.condition_or_stack == 0)
-            {
-                return None;
-            }
-            let level = item_params(item.dict_id)?.match_making_level;
-            Some(f32::from(level) * weights.get(slot).copied().unwrap_or(1.0))
-        })
-        .fold(0.0_f32, f32::max);
-    // The client adds 0.5 and floors (0x2F7A9E).
-    (highest + 0.5).floor().clamp(0.0, 255.0) as u8
+    // The level of what the kit holds: one rule, the client's (it adds 0.5 and floors, 0x2F7A9E), shared with
+    // a bot's loadout's and the shooting range's tested gun's (`bot_skills::held_gear_level`).
+    bot_skills::held_gear_level(kit.slots.iter().enumerate().filter_map(|(slot, held)| {
+        let held = held.as_ref()?;
+        let item = account.item(held.item_id)?;
+        // A stack with nothing in the slot or left of it is no gear
+        // (0x2F7A26..0x2F7A3A).
+        if dictionary.is_stack(item.dict_id) && (held.count == 0 || item.condition_or_stack == 0) {
+            return None;
+        }
+        Some((slot, item.dict_id))
+    }))
 }
 
 /// The highest level of the account's kits that can be played at `now`
@@ -122,6 +113,7 @@ pub fn count_map_play(account: &mut Account, level: u8) {
 mod tests {
     use super::*;
     use crate::v026g::account::KitSlot;
+    use survarium::v026g::item_params::item_params;
 
     /// A dictionary item by its name.
     fn dict_id(name: &str) -> u16 {

@@ -20,6 +20,10 @@ pub enum MatchKind {
     /// human in it the match server holds its pay to the farm caps
     /// (`match-server` `reward_caps::Farming`).
     WithBots(BotsFrom),
+    /// The shooting range: one player on team 0 and server-driven targets
+    /// on team 1 that never fire. It plays at once, takes nobody else, pays
+    /// nothing and leaves no result to settle ([`Self::paid_as`] is `None`).
+    ShootingRange,
 }
 
 /// Where a match against the server's bots was made.
@@ -35,6 +39,7 @@ pub enum BotsFrom {
 }
 
 /// What a match pays ([`MatchKind::paid_as`]): all a result needs of its kind.
+/// A kind that settles nothing has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaidAs {
     Normal,
@@ -47,17 +52,21 @@ pub enum PaidAs {
 }
 
 impl MatchKind {
-    pub fn paid_as(self) -> PaidAs {
+    /// How its result is paid; `None` for a kind whose end settles nothing
+    /// (the shooting range): no result of it reaches the rewards.
+    pub fn paid_as(self) -> Option<PaidAs> {
         match self {
-            Self::Normal => PaidAs::Normal,
-            Self::PrivateRoom => PaidAs::PrivateRoom,
-            Self::WithBots(_) => PaidAs::WithBots,
+            Self::Normal => Some(PaidAs::Normal),
+            Self::PrivateRoom => Some(PaidAs::PrivateRoom),
+            Self::WithBots(_) => Some(PaidAs::WithBots),
+            Self::ShootingRange => None,
         }
     }
 
-    /// Whether it is against the server's bots.
+    /// Whether it is against the server's bots (the range's targets are
+    /// not those bots).
     pub fn vs_bots(self) -> bool {
-        self.paid_as() == PaidAs::WithBots
+        self.paid_as() == Some(PaidAs::WithBots)
     }
 
     /// Whether it is a room's with a PIN, with bots or without: its players'
@@ -66,7 +75,9 @@ impl MatchKind {
     pub fn pin_room(self) -> bool {
         match self {
             Self::PrivateRoom | Self::WithBots(BotsFrom::Room(Entry::Pin)) => true,
-            Self::Normal | Self::WithBots(BotsFrom::Play | BotsFrom::Room(Entry::Open) | BotsFrom::Standing) => false,
+            Self::Normal
+            | Self::WithBots(BotsFrom::Play | BotsFrom::Room(Entry::Open) | BotsFrom::Standing)
+            | Self::ShootingRange => false,
         }
     }
 }
@@ -78,14 +89,27 @@ mod tests {
     #[test]
     fn a_match_with_bots_pays_alike_from_play_or_a_room() {
         let of = |kind: MatchKind| (kind.paid_as(), kind.pin_room());
-        assert_eq!(of(MatchKind::Normal), (PaidAs::Normal, false));
-        assert_eq!(of(MatchKind::PrivateRoom), (PaidAs::PrivateRoom, true));
+        assert_eq!(of(MatchKind::Normal), (Some(PaidAs::Normal), false));
+        assert_eq!(of(MatchKind::PrivateRoom), (Some(PaidAs::PrivateRoom), true));
         assert_eq!(
             of(MatchKind::WithBots(BotsFrom::Standing)),
-            (PaidAs::WithBots, false)
+            (Some(PaidAs::WithBots), false)
         );
-        assert_eq!(of(MatchKind::WithBots(BotsFrom::Play)), (PaidAs::WithBots, false));
-        assert_eq!(of(MatchKind::WithBots(BotsFrom::Room(Entry::Pin))), (PaidAs::WithBots, true));
-        assert_eq!(of(MatchKind::WithBots(BotsFrom::Room(Entry::Open))), (PaidAs::WithBots, false));
+        assert_eq!(of(MatchKind::WithBots(BotsFrom::Play)), (Some(PaidAs::WithBots), false));
+        assert_eq!(of(MatchKind::WithBots(BotsFrom::Room(Entry::Pin))), (Some(PaidAs::WithBots), true));
+        assert_eq!(of(MatchKind::WithBots(BotsFrom::Room(Entry::Open))), (Some(PaidAs::WithBots), false));
+    }
+
+    /// The shooting range settles nothing, is no match against the server's
+    /// bots and no room with a PIN.
+    #[test]
+    fn the_shooting_range_pays_nothing_and_is_no_bot_match() {
+        let range = MatchKind::ShootingRange;
+        assert_eq!(range.paid_as(), None);
+        assert!(!range.vs_bots());
+        assert!(!range.pin_room());
+        // The others' answers are what they were.
+        assert!(MatchKind::WithBots(BotsFrom::Play).vs_bots());
+        assert!(!MatchKind::Normal.vs_bots() && !MatchKind::PrivateRoom.vs_bots());
     }
 }

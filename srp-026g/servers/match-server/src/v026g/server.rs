@@ -244,6 +244,46 @@ pub fn run_on_with_replays(
     )
 }
 
+/// A match server for the matches of `registry` alone, on `socket`, until `stop` is set: a shooting range's local host
+/// (`srp_offline range`, `docs/notes/shooting-range.md`), whose one match its caller made in `registry`. Nothing of the
+/// environment's folders: no bots' maps, no snapshot, no recording; the bots' tuning is the default (the range's
+/// targets read none), and its session store is its own, empty (no lobby signs a game in here). Its games are taken to
+/// be of `game_revision` (the patch revision of the one game that connects). A made match no game reached within
+/// `no_game` is given up (`MatchEnd::NoShow`); every match ends in `results` as any match does.
+pub fn run_alone(
+    socket: &UdpSocket,
+    registry: Arc<MatchRegistry>,
+    results: impl ResultsSink + 'static,
+    stop: &AtomicBool,
+    game_revision: u8,
+    no_game: Duration,
+) -> io::Result<()> {
+    let folders = super::Folders {
+        mapdata: None,
+        snapshots: None,
+        record: None,
+    };
+    let mut settings = Settings::with_folders(Arc::default(), folders);
+    settings.timing.unstarted = no_game;
+    settings.unknown_revision = game_revision;
+    log::info!(
+        "Match server (0.26g) alone on UDP {}, its games of patch revision {game_revision}; a match no game reached \
+         in {} s is given up",
+        socket.local_addr()?,
+        no_game.as_secs()
+    );
+    let port = registry.port();
+    serve(
+        listen(socket, udp_transport::relay::Relays::default())?,
+        port,
+        registry,
+        Arc::new(SessionStore::new()),
+        Box::new(results),
+        settings,
+        stop,
+    )
+}
+
 /// `socket` as [`serve`] reads it: by peer, `relays`' tunnel addresses
 /// saying their datagrams' own addresses, and a receive that returns in
 /// time for the loop's timers.
@@ -1297,7 +1337,9 @@ impl Server {
         if let Some(revision) = self.revisions.get(&session_id) {
             return *revision;
         }
-        self.store.client_revision(session_id).unwrap_or(0)
+        self.store
+            .client_revision(session_id)
+            .unwrap_or(self.settings.unknown_revision)
     }
 
     pub fn poll(&mut self, now: Instant) -> Vec<(Peer, Vec<u8>)> {

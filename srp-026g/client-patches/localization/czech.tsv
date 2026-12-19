@@ -2982,6 +2982,7 @@ st_level_11_name	Mamajova mohyla (v0.21)
 st_level_12_name	Chemička (v0.11)
 st_level_13_name	Radarová stanice Vostok (v0.11-skhid)
 st_level_14_name	Rudňa (v0.69)
+st_level_21_name	Střelnice
 st_level_25_name	Škola (v0.21)
 st_level_26_name	Tarakanovská pevnost (v0.21)
 st_level_27_name	Škola (v0.69)
@@ -4731,6 +4732,20 @@ st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Klávesa rychlého slotu
 st_srp_quiet_steps	Tiché kroky
+st_srp_range_ammo	Střelivo
+st_srp_range_failed	Střelnici se nepodařilo spustit.
+st_srp_range_go	Jít na střelnici
+st_srp_range_no_answer	Server neodpověděl. Zkus to později.
+st_srp_range_nothing_fits	K této zbrani nic nepasuje.
+st_srp_range_preparing	Připravuje se střelnice…
+st_srp_range_refused_bad	Tuto zbraň nelze vzít na střelnici.
+st_srp_range_refused_busy	Teď nemůžeš jít na střelnici. Nejdřív opusť místnost, frontu nebo četu.
+st_srp_range_refused_host	Střelnici se nepodařilo spustit na tvém počítači.
+st_srp_range_refused_no_map	Tento server nemá mapu střelnice.
+st_srp_range_refused_off	Střelnice je na tomto serveru vypnutá.
+st_srp_range_refused_old_game	Tvoje verze hry nemá střelnici. Aktualizuj hru opětovným spuštěním přes launcher.
+st_srp_range_refused_timed_out	Spuštění střelnice trvalo příliš dlouho. Zkus to znovu.
+st_srp_range_reset	Obnovit
 st_srp_regeneration_delay	Regenerace po
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova výdrže

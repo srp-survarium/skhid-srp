@@ -486,6 +486,7 @@ impl Core<'_> {
         };
         if player.in_match.is_some()
             || player.connect.is_some()
+            || self.at_range(who.session_id)
             || self
                 .store
                 .matchmaking()

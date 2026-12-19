@@ -791,6 +791,11 @@ impl Core<'_> {
                     );
                     return;
                 }
+                // A player at the shooting range is busy, as one in a match (`range`).
+                if kind == important::SQUAD_INVITE && self.account_at_range(target) {
+                    log::info!("{}: squad invite to {named} not sent: it is at the shooting range", who.name);
+                    return;
+                }
                 // A squad of two takes nobody more (the owner's of
                 // 2026-10-31): the invite goes nowhere. The movie offers
                 // none then; the game has no text for it (§9.2).
@@ -920,7 +925,7 @@ impl Core<'_> {
             .get(&account_id)
             .and_then(|addr| self.player(*addr))
         {
-            Some(player) if player.in_match.is_some() => status::IN_GAME,
+            Some(player) if player.in_match.is_some() || self.at_range(player.session_id) => status::IN_GAME,
             Some(_) => status::LOBBY,
             None => status::OFFLINE,
         }

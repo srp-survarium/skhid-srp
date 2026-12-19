@@ -93,7 +93,7 @@ fn planted(name: &str) -> Planted {
     Planted { root, replays }
 }
 
-fn web(replays: Option<Arc<Replays>>) -> Web {
+pub(crate) fn web(replays: Option<Arc<Replays>>) -> Web {
     Web {
         store: Arc::new(SessionStore::new()),
         token: Some("tok".into()),
@@ -124,6 +124,7 @@ pub(crate) fn quiet_game() -> Game {
         downloads: Arc::new(crate::Downloads::new(Vec::new(), None, None)),
         min_patch_revision: 0,
         replays: None,
+        ranges: None,
         bots: None,
         results: Arc::new(session::v026g::rewards::Results::new()),
         pools: crate::Pools::every_playable(),
@@ -155,7 +156,7 @@ fn exchange(web: &Web, raw: &[u8]) -> Vec<u8> {
     client.join().unwrap()
 }
 
-fn get(web: &Web, method: &str, target: &str) -> Vec<u8> {
+pub(crate) fn get(web: &Web, method: &str, target: &str) -> Vec<u8> {
     exchange(
         web,
         format!("{method} {target} HTTP/1.1\r\nHost: skhid.test\r\n\r\n").as_bytes(),

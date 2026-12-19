@@ -37,6 +37,7 @@ use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
 use match_server::v026g::{self as matches, MatchRegistry};
 use session::SessionStore;
+use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::{ReplaySettings, Replays};
 use session::v026g::rewards::{self, Results, Terms};
 use session::v026g::offline::{self, Journal};
@@ -151,29 +152,37 @@ impl web_server::MatchCounter for RegistryHost {
     }
 }
 
+/// The lobby's match as the match server takes it, and the pool (the dialect) it is made in: each
+/// field moved over. What [`RegistryHost`] makes, and what a shooting range's local host makes of
+/// `lobby_server::v026g::range_match` (`docs/notes/shooting-range.md`).
+pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::MatchSetup) {
+    let pool = setup.pool;
+    let setup = matches::MatchSetup {
+        played: setup.played,
+        match_level: setup.match_level,
+        players: setup
+            .players
+            .into_iter()
+            .map(|player| matches::MatchPlayer {
+                session_id: player.session_id,
+                account_id: player.account_id,
+                profile: player.profile,
+                bot: player.bot,
+                driven: player.driven,
+            })
+            .collect(),
+        // The game's own weights: the ones the rewards are counted
+        // with (`rewards::Terms::at`).
+        score_weights: None,
+        kind: setup.kind,
+        room_minimum: setup.room_minimum,
+    };
+    (pool, setup)
+}
+
 impl MatchHost for RegistryHost {
     fn create(&self, setup: lobby::MatchSetup) -> Result<lobby::MatchTicket, String> {
-        let pool = setup.pool;
-        let setup = matches::MatchSetup {
-            played: setup.played,
-            match_level: setup.match_level,
-            players: setup
-                .players
-                .into_iter()
-                .map(|player| matches::MatchPlayer {
-                    session_id: player.session_id,
-                    account_id: player.account_id,
-                    profile: player.profile,
-                    bot: player.bot,
-                    driven: player.driven,
-                })
-                .collect(),
-            // The game's own weights: the ones the rewards are counted
-            // with (`rewards::Terms::at`).
-            score_weights: None,
-            kind: setup.kind,
-            room_minimum: setup.room_minimum,
-        };
+        let (pool, setup) = match_setup(setup);
         let ticket = match pool {
             session::QueuePool::Standard => self.0.create(setup),
             session::QueuePool::GrowingRoster => self.0.create_growing(setup),
@@ -252,8 +261,11 @@ impl MatchHost for RegistryHost {
 }
 
 /// The match server's result as the rewards take it: the same fields.
-pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
-    rewards::MatchResult {
+/// `None` for a match whose kind settles nothing (the shooting range): no
+/// field of it reaches the rewards.
+pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult> {
+    let paid_as = result.kind.paid_as()?;
+    Some(rewards::MatchResult {
         match_id: result.match_id,
         replay_id: result.replay_id,
         map_id: result.map_id,
@@ -274,7 +286,7 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
         played_ms: result.played_ms,
         trusted_snapshot_ms: result.trusted_snapshot_ms,
         trusted_by: result.trusted_by,
-        paid_as: result.kind.paid_as(),
+        paid_as,
         players: result
             .players
             .into_iter()
@@ -303,7 +315,7 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
                 against_humans: player.against_humans,
             })
             .collect(),
-    }
+    })
 }
 
 /// Where the match server's finished matches go: the rewards, the
@@ -395,10 +407,20 @@ impl matches::ResultsSink for Settler {
     /// One finished match: called on the match server's thread, before its
     /// clients hear the end.
     fn match_ended(&mut self, result: matches::MatchResult) {
+        let match_id = result.match_id;
+        let not_made = result.end == matches::MatchEnd::NotMade;
+        // A kind that settles nothing (the shooting range): no rewards, no
+        // history; the lobby is still told the match is finished.
+        let Some(result) = match_result(result) else {
+            log::info!("Match {match_id:#x}: a shooting range; nothing to settle");
+            log::logger().flush();
+            self.accounts.flush();
+            self.inbox.match_finished(MatchFinished { match_id, not_made });
+            return;
+        };
         // Each account's latest place: one it left and came back from is
         // nobody's (the rewards take the same, `settle`).
-        let result = match_result(result).latest_places();
-        let match_id = result.match_id;
+        let result = result.latest_places();
         let terms = Terms::at(quests::now());
         match self
             .results
@@ -578,6 +600,8 @@ pub struct Stack {
     /// "Watch replay": what the match server's conversions, the lobby's
     /// asks and the web page's downloads share (off when not set).
     pub replays: Arc<Replays>,
+    /// The shooting range's tokens: what the lobby gives and the web page takes.
+    pub ranges: Arc<RangeDesk>,
     /// Where each server listens (the ports given, for a port of 0).
     pub login_addr: SocketAddr,
     pub lobby_addr: SocketAddr,
@@ -701,16 +725,19 @@ impl Stack {
         // One for the process: the match server converts, the lobby gives
         // tokens, the web page takes them.
         let replays = Arc::new(matches::replays_of(options.replays.clone()));
+        // The shooting range's tokens: the lobby gives them, the web page takes them.
+        let ranges = Arc::new(RangeDesk::new());
 
         let host: Arc<dyn MatchHost> = Arc::new(RegistryHost(registry.clone()));
         let bind_lobby = {
-            let (store, accounts, results, inbox, replays, relays) = (
+            let (store, accounts, results, inbox, replays, relays, ranges) = (
                 store.clone(),
                 accounts.clone(),
                 results.clone(),
                 inbox.clone(),
                 replays.clone(),
                 relays.clone(),
+                ranges.clone(),
             );
             move |settings: lobby::Settings| {
                 Lobby::bind(
@@ -722,7 +749,7 @@ impl Stack {
                     host.clone(),
                     inbox.clone(),
                 )
-                .map(|lobby| lobby.with_replays(replays.clone()))
+                .map(|lobby| lobby.with_replays(replays.clone()).with_range_desk(ranges.clone()))
             }
         };
         // The lobby runs as srp does (`Options::profile`, its one setting).
@@ -875,6 +902,7 @@ impl Stack {
             registry,
             inbox,
             replays,
+            ranges,
             login_addr,
             lobby_addr,
             match_addr,
@@ -908,6 +936,7 @@ impl Stack {
             )),
             min_patch_revision: self.min_patch_revision,
             replays: Some(self.replays.clone()),
+            ranges: Some(self.ranges.clone()),
             bots: Some(self.bot_tuning.clone()),
             results: self.results.clone(),
             pools: self.pools.clone(),

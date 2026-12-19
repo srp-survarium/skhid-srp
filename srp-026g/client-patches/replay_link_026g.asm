@@ -1,12 +1,14 @@
-; "Watch replay" from the lobby's History: the lobby's link callback starts
-; the updater, which fetches the replay and starts a second game to play it
-; (build 2777, patch revision 14, client_patch.md section 3.27). One entry,
-; at the start; patch_026g.py checks the hook's target. At .srp+220h, after
-; the upload code, the default server's stub and its address (0x21D at the
-; most), before the patches' mount (.srp+400h).
-;   nasm -f bin -DCAVE=0xA425220 replay_link_026g.asm -o replay_link_026g.section.bin
+; The lobby's link callback starts the updater for two links only: "Watch
+; replay" from the lobby's History (build 2777, patch revision 14,
+; client_patch.md section 3.27), which fetches the replay and starts a second
+; game to play it, and the shooting range, which fetches the range's setup and
+; starts the local host. One entry, at the start: the hook's target, taken
+; from the link by its symbol (REPLAY_LINK_HOOKS). In the arena since the
+; range's shape: the first page of `.srp`, where it was (+220h), had 8 bytes
+; left after it.
 BITS 32
-ORG CAVE
+section .text
+global replay_link
 
 ; The Flash callback video_tutorial_link_clicked (0x28CDA0, thiscall, one
 ; argument, `ret 4`, returns al = 1) gets the lobby client in eax through
@@ -15,14 +17,16 @@ ORG CAVE
 ; ShellExecuteA, whatever it held. The jump replaces `push 1 / push 0 /
 ; push 0` at 0x28CDB6; at that point [esp] is the handler's saved esi.
 ;
-; Here the link is only read. Exactly `replay ` + 8 + ` ` + 32 + ` ` + 64
-; lower-case hex digits + ` ` + 1 to 10 decimal digits, and its zero, starts
-; <folder of this exe>\updater_skhid.exe with the link as its arguments and
-; that folder as its working folder, the command line `updater_skhid.exe
-; <link>` (CreateProcessW: no shell, no file
-; association, no zone prompt). The program is always that fixed name; the
-; link is never a program, a path or a URL. Anything else does nothing. The
-; original's enable_element(videoTutorial) is not called.
+; Here the link is only read. Exactly one of
+;   `replay ` + 8 + ` ` + 32 + ` ` + 64 lower-case hex digits + ` ` + 1 to 10
+;   decimal digits, and its zero;
+;   `range ` + 32 lower-case hex digits, and its zero
+; starts <folder of this exe>\updater_skhid.exe with the link as its
+; arguments and that folder as its working folder, the command line
+; `updater_skhid.exe <link>` (CreateProcessW: no shell, no file association,
+; no zone prompt). The program is always that fixed name; the link is never
+; a program, a path or a URL. Anything else does nothing. The original's
+; enable_element(videoTutorial) is not called.
 
 PATH_UNITS  equ 0x208                   ; 520 UTF-16 units for a path
 APP         equ 0                       ; the updater's path
@@ -33,7 +37,9 @@ STARTUP     equ COMMAND + COMMAND_UNITS * 2   ; STARTUPINFOW, 44h bytes
 PROCESS     equ STARTUP + 0x44          ; PROCESS_INFORMATION, 10h bytes
 FRAME       equ PROCESS + 0x10          ; under one page: no probe needed
 NAME_UNITS  equ 18                      ; "updater_skhid.exe" and its zero
-HEX_RUN     equ 0x80                    ; in the pattern: 80h + n = n hex digits
+HEX_RUN     equ 0x80                    ; in a pattern: 80h + n = n hex digits
+TEXT_END    equ HEX_RUN                 ; 80h alone: the link's zero here
+LINK        equ 0x1e6144                ; the link buffer in the lobby client
 
 ; The game's imports (kernel32), read through their IAT slots.
 GetModuleHandleA    equ 0x87003c
@@ -43,11 +49,8 @@ GetProcAddress      equ 0x870084
 
 replay_link:
     pushad
-    call .pc
-.pc:
-    pop ebp                             ; addresses relative to the code
-    lea esi, [eax+0x1e6144]             ; the link
-    lea edi, [ebp+pattern-.pc]
+    lea esi, [eax+LINK]                 ; the link
+    mov edi, replay_pattern
 .fixed:
     movzx eax, byte [edi]
     inc edi
@@ -55,11 +58,12 @@ replay_link:
     jz .size
     js .run
     cmp [esi], al                       ; a literal: a zero matches none
-    jne .ignore
+    jne .next
     inc esi
     jmp .fixed
 .run:
     and eax, 0x7f
+    jz .end
     xchg ecx, eax                       ; n hex digits
 .hex:
     movzx edx, byte [esi]               ; a zero matches nothing: never read past it
@@ -68,11 +72,15 @@ replay_link:
     jbe .hex_next
     sub edx, 0x61                       ; a..f
     cmp edx, 5
-    ja .ignore
+    ja .next
 .hex_next:
     inc esi
     loop .hex
     jmp .fixed
+.end:
+    cmp byte [esi], 0                   ; the link ends here
+    je .start
+    jmp .next
 .size:
     xor ecx, ecx
 .digit:
@@ -81,24 +89,36 @@ replay_link:
     jz .digits_end
     sub edx, 0x30
     cmp edx, 9
-    ja .ignore
+    ja .next
     inc ecx
     cmp ecx, 10
-    ja .ignore
+    ja .next
     jmp .digit
 .digits_end:
     test ecx, ecx
-    jz .ignore
-
+    jnz .start
+; This shape does not match: the range's from the link's start, after the
+; replay's; after the range's, nothing. edi is in the replay's pattern, or
+; just past its zero (the range's first byte), until the range's first byte
+; is read.
+.next:
+    cmp edi, range_pattern
+    ja .ignore
+    mov edi, range_pattern
     mov esi, [esp+28]                   ; pushad's eax: the lobby client
-    add esi, 0x1e6144                   ; the link again, checked
+    add esi, LINK
+    jmp .fixed
+
+.start:
+    mov esi, [esp+28]                   ; pushad's eax: the lobby client
+    add esi, LINK                       ; the link again, checked
     sub esp, FRAME
     mov ebx, esp
     cld
     push PATH_UNITS
     push ebx
     push 0
-    call [ebp+GetModuleFileNameW-.pc]   ; this exe's full path
+    call [GetModuleFileNameW]           ; this exe's full path
     lea ecx, [eax-1]
     cmp ecx, PATH_UNITS - 1
     jae .free                           ; none, or cut short
@@ -120,11 +140,11 @@ replay_link:
     mov word [edi], 0                   ; FOLDER = the folder
     pop ecx
     lea edi, [ebx+ecx*2]
-    lea esi, [ebp+updater_name-.pc]
+    mov esi, updater_name
     mov ecx, NAME_UNITS
     rep movsw                           ; APP = the folder + updater_skhid.exe
     lea edi, [ebx+COMMAND]              ; the program's name, a space (the
-    lea esi, [ebp+updater_name-.pc]     ; updater reads no first argument)
+    mov esi, updater_name               ; updater reads no first argument)
     mov cl, NAME_UNITS - 1
     rep movsw
     push 0x20
@@ -138,15 +158,13 @@ replay_link:
     test eax, eax
     jnz .link                           ; the zero too
 
-    lea eax, [ebp+kernel32_name-.pc]
-    push eax
-    call [ebp+GetModuleHandleA-.pc]
+    push kernel32_name
+    call [GetModuleHandleA]
     test eax, eax
     jz .free
-    lea ecx, [ebp+create_process_name-.pc]
-    push ecx
+    push create_process_name
     push eax
-    call [ebp+GetProcAddress-.pc]       ; CreateProcessW (the game imports the A form only)
+    call [GetProcAddress]               ; CreateProcessW (the game imports the A form only)
     test eax, eax
     jz .free
     mov edx, eax
@@ -173,9 +191,9 @@ replay_link:
     test eax, eax
     jz .free
     push dword [ebx+PROCESS+4]          ; hThread
-    call [ebp+CloseHandle-.pc]
+    call [CloseHandle]
     push dword [ebx+PROCESS]            ; hProcess
-    call [ebp+CloseHandle-.pc]
+    call [CloseHandle]
 .free:
     add esp, FRAME
 .ignore:
@@ -184,11 +202,16 @@ replay_link:
     pop esi
     ret 4
 
-; The link's form: "replay ", 8 hex, " ", 32 hex, " ", 64 hex, " " (a byte
-; HEX_RUN + n is n lower-case hex digits, any other a literal), then the
-; zero; the size's digits and the link's zero follow it.
-pattern:
+section .rodata
+; The links' forms (a byte HEX_RUN + n is n lower-case hex digits, TEXT_END
+; the link's zero, any other a literal). The replay's: "replay ", 8 hex,
+; " ", 32 hex, " ", 64 hex, " ", then its zero: the size's 1 to 10 digits
+; and the link's zero follow. The range's, right after it (.next counts on
+; that): "range ", 32 hex, the link's zero.
+replay_pattern:
     db "replay ", HEX_RUN + 8, " ", HEX_RUN + 32, " ", HEX_RUN + 64, " ", 0
+range_pattern:
+    db "range ", HEX_RUN + 32, TEXT_END
 updater_name:
     dw __utf16__("updater_skhid.exe"), 0
 kernel32_name:

@@ -45,6 +45,7 @@ pub mod item_names;
 pub mod lobby_pick;
 pub mod presets;
 pub mod push;
+pub mod range;
 pub mod reticles;
 pub mod requests;
 pub mod results;

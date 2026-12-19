@@ -49,6 +49,7 @@ PROVEN from `projects/*` and `gameplay/game_modes/*.options` (`match_making_para
 | 27 | v069d_level_02 | School (v0.69) (skhid's pack `school-069d`, ids 257, 256, 299 and 116, Blackout 547, Free for All 548, `rudnya-069d.md` for the port) | day × _2 _3 _4 _5 | — |
 | 28 | v069d_level_03 | Vostok Radar Station (v0.69) (skhid's pack `vostok-069d`, ids 258 and 259, Blackout 551, Free for All 552, `vostok-069d.md`) | day × _2 _4 | — |
 | 30 | v069d_level_08 | Cologne (v0.69) (skhid's pack `cologne-069d`, ids 543-546, Blackout 549, Free for All 550, Freeze Tag 453, Artifact Hunt 353, `cologne-069d.md`) | day × _2 _3 _4 _5 | — |
+| 21 | v069d_shooting_range | Shooting Range (v0.69) (pack `range-069`, id 251, loading picture 37; for the shooting range alone; not to be offered in rooms, Play or votes, which offer every playable map of their modes today: `scripts/range-069/README.md`) | day × _4 | — |
 | 32 | v044a_level_09 | London (v0.42) (skhid's pack `london-v042`, ids 290-298, `london-v042.md`) | day, rain, evening × _2 _3 _4 | — |
 | 88 | test/tt5, test/tdm_test, test/artefact_testlevel | test maps | **no `projects/test/*` in the db** | — |
 

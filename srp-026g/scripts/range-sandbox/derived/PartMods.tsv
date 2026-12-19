@@ -1,0 +1,7 @@
+# The harness's own (check.sh --derived): the AK-74's four parts, as the modifications the account's
+# rifle carries name them (WeaponParts), in their dict ids' order (the bench's parts mask).
+list	gun:int	modification:int	part:int	capacity:int	reload_ms:int	reload_empty_ms:int
+mods	2296	101	2682	0	0	0
+mods	2296	102	2683	0	0	0
+mods	2296	103	2685	0	0	0
+mods	2296	104	2686	0	0	0

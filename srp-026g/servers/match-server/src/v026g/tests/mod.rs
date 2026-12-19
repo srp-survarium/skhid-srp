@@ -19,6 +19,7 @@ mod late_join_edge_cases;
 mod resync_gate;
 mod packet_safety;
 mod packet_input;
+mod range;
 mod refused_worlds;
 mod relay_routes;
 mod sockets;

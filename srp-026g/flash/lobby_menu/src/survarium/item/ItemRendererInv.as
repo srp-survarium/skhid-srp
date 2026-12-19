@@ -1,5 +1,6 @@
 package survarium.item
 {
+   import survarium.range.RangeSandbox;
    import flash.display.MovieClip;
    import flash.display.DisplayObject;
    import flash.display.Shape;
@@ -299,7 +300,8 @@ package survarium.item
             this.updateRename(false);
             this.damageIndicator.visible = false;
          }
-         if(isShopItem)
+         // the shooting range's sandbox tries a shop entry for nothing: no price
+         if(isShopItem && !RangeSandbox.isOpen)
          {
             this.labelCost.visible = true;
             this.labelCost.textField.textColor = Colors.PRICE_REG;

@@ -40,3 +40,7 @@ sha1 = { workspace = true }
 session = { workspace = true, features = ["test-support"] }
 socket2 = { workspace = true }
 ban-reason = { workspace = true }
+# The shooting range's local host in-process (`tests/v026g_range_host.rs`): the test data has no range map, so its
+# registry is given the donor's stations (`MatchRegistry::with_range_stations`, `shooting_range::fixtures`).
+match-server = { path = "../match-server", features = ["test-support"] }
+survarium = { workspace = true, features = ["fixtures"] }

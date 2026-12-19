@@ -767,6 +767,12 @@ The lobby's History asks the server for a replay; the server sends `9E` with the
 - **Builds:** without a server sha256 `df9e66463bd8cb4bc4fa2536d87bc39fd7bfa8b17a0ebd184cb18392264a60ae`, with `--server=skhid.link:1234` `0ad0132a767dc87c571065b1c9cbe7071f152ae5fc26cc1b5f0fbdc629ebcf49` (12 907 128 bytes each). Against revision 13 made the same way by the tool of `main` decacfa (`7929b863…d842`, `94c3b0fc…16ae9`) they differ in the PE checksum (file 0x170, 2 bytes), the hook (file 0x27C1B6, 6 bytes), the revision byte (file 0x36FC66, 0D to 0E) and the 472 bytes of code at file 0xC4AC20, and in nothing else (481 bytes; compared byte by byte). (Before the move, as revision 13 at +DA0h on the never-released signed revision 12: `4aee61b7…45f3`, `ab5dd99e…aebe`; at `.srp`+B00h on revision 11: `80fe17f7…e7fa`, `2de2f1bc…9af2`; that code was 597 bytes, its pattern one byte per character.) `--no-late-join` still gives the revision 4 exe byte for byte (`3bd35a20…39fd`).
 - **Checked:** `selftest_026g.py` check 29 (the hook in all three builds, the handler's instructions, the import and the strings, the name table entry and the one reference, every use of the buffer, no branch into and no relocation under the hook, `replay_link`'s IAT slots by the import table, its only exit, its pattern and fixed name) and check 15's layout of the first page (the code at [+220h, +3F8h), also with the longest default server, whose first page ends at +21Dh); 1114 checks in all pass. `check_replay_link_026g.py` (Unicorn 2.1.4) runs the handler from 0x28CDA0 on a made-up owner and lobby client, the Windows calls as stubs: the original opens every text with ShellExecuteA and enables the element; the build starts `<folder>\updater_skhid.exe` with `updater_skhid.exe <link>` and the folder for 16 good links (sizes 1 to 10 digits, all hex digits, folders with spaces, Cyrillic letters, a UNC path, the longest path that fits) and starts, opens or enables nothing for 83 other texts (other prefixes and case, every field one short, one long, upper-case, with `"`, `&`, `|`, `\`, `/`, `:`, `.`, `%`, `^`, a non-ASCII letter or a zero; extra and missing spaces, tabs, line ends; a signed, hex or 11-digit size; programs, paths, UNC, URLs; a 4000-byte text; an empty buffer) nor when Windows says no (a cut path, a folder too long for the name, no folder, no path, no kernel32, a failed start: nothing is closed that was not opened); the registers, the stack and `ret 4` as the original's. **Not run:** a game; Windows' own `CreateProcessW` from the game.
 
+#### The shooting range's link, and the move to the arena (2026-12-19) — PROVEN in the code, the handler run with Unicorn; the range link run in local games
+
+- **A second shape.** `range ` + 32 lower-case hex digits + the link's zero starts the updater as a replay link does: `<this exe's folder>\updater_skhid.exe` with the command line `updater_skhid.exe range <token>` (`client/updater/README.md`, "The shooting range"). The replay's shape is unchanged. The matcher tries the replay's pattern, then the range's from the link's start; a pattern byte 80h alone (HEX_RUN with no digits, which nothing used) is "the link's zero here". A zero still matches no literal and no digit, so nothing is read past it.
+- **Moved to the arena.** At `.srp`+220h the code ended at +3F8h, 8 bytes before the patches' mount; the second pattern and its retry did not fit. It is now the block `replay_link.code` (`ARENA` row, 0x10-aligned), hooked by symbol (`REPLAY_LINK_HOOKS`, the same `6A 01 6A 00 6A 00` at 0x28CDB6 becoming `jmp replay_link`), its patterns and the program's name in its `.rodata`, addressed absolutely (the link places them; the exe is never rebased). `replay_link_026g.section.bin`, `REPLAY_LINK_OFFSET` and `REPLAY_LINK_VA` are gone; `.srp`+1A4h..+400h is int3 (+21Dh with the longest default server). Revision 14's rules are unchanged: a server sends either link only to games it knows take it.
+- **Checked:** `check_replay_link_026g.py` runs the original and the build on the replay's links and on good and hostile range links (wrong lengths, upper case, a space or a line end after, more text after, other prefixes, the replay's fields after `range `, a zero inside), each refusal of Windows for both shapes; `selftest_026g.py` check 29 reads the block from the link (its entry is the hook's target, its only exit, its IAT slots, every address it holds in its own data, the two patterns adjacent) and check 15 the first page without it.
+
 #### The game's `-match_replay=` (read 2026-10-15) — PROVEN unless tagged
 
 - The command line is the ANSI one: `GetCommandLineA` at 0x12504 → 0xDE300, which drops the program's name (a quoted name up to its closing quote, else up to the first space or tab) and copies the rest into a 4 KiB buffer (0xA7DDDC, bounded by 0x12780).
@@ -6898,3 +6904,98 @@ observes the calls to the bullet manager and weapon listeners. It
 checks ten pellets per buckshot shell, one per slug, a single shell,
 a spent queue, the sound index, both particle transforms through a
 draw, the TOZ-66 pose and the unmodified paths on other guns.
+
+### 3.156 The shooting range's sandbox weapon on the workbench (patch 418, 2026-12-19) — read in the exe, run under Unicorn; the sandbox used in local games
+
+The lobby movie's shooting-range sandbox (a mode of its workshop window) lets a player build any
+weapon, owned or not, with any attachments. The exe shows that build on the lobby's workbench as it
+shows an owned weapon in a workshop window. Two movie calls (`range_bench.rs`, at `lobby.callback`,
+order 0: before every other handler of the movie's calls):
+
+    srp_range_preview(weapon, scope, muzzle, grip, second sight, side, parts mask, owned item)
+    srp_range_preview_exit()
+
+**The way it is shown: the stash's, for an item no inventory holds.** `start_item_upgrade`
+(0x265DE0; ESI the character, EDI the item, `ret`) needs the window's item in the account's
+inventory at one step only: its last call, `place_decal_markers(character, item)` (0x265F80,
+`ret 8`), finds the item in the inventory (lc+1EA978h, 0x265FC9) and reads its records with no test
+of the answer (`[esi+64h]` at 0x265FE4, ESI 0 on a miss). Everything before it reads the character's
+own copies (the camera's height at 0x265E12 compares ids of the shown kit), and the camera's call
+(0x265E73) goes through the stash's armour_start and patch 32's start_cam, which ask patch 48's find.
+So the sandbox weapon has an item id no item has, `SANDBOX_ITEM` = 0xFFFFFE00, and:
+
+- the markers' cave (`range_bench_026g.asm`, a `[[code]]` at `range_bench.markers`, 0x265EFE:
+  `push edi / push esi / call 0x265F80`, 7 bytes, nothing aims inside) makes that call for every
+  other item, and for the sandbox's only the markers' release the call makes first (0x2662E0,
+  `clear_decal_markers`, stdcall(character), `ret 4`: each of +D508h..+D510h taken out of the
+  render context and released), which is all the call does for an item with no records. +D520h
+  (the decal editor's item) is left as it was: only the editor reads it, and its calls are
+  swallowed while the sandbox is open;
+- patch 48's find (`upgrade_preview_026g.asm` `find`, the one both of patch 32's finds call, after
+  the stash's find_kit_or_show) asks patch 418 through a new dword after `kit_apply`, `bench_find`
+  at +27h (the build writes the generated entry `range_bench_on_find`, `patch_026g.py`
+  `UPGRADE_PREVIEW_BENCH_FIND`; 0 without an arena: no call), for an item no kit and no stash shows:
+  cdecl (the profile given, the item id, &{kit, profile}), the answer taken only when its kit is
+  not negative. The stash's own page had 11 bytes left before patch 45's code (0x6A5..0x6B0), too
+  few for the branch the exe read planned at the top of find_kit_or_show; patch 48's find is the
+  same chain's next link, and its page has room;
+- `on_find` answers only for `SANDBOX_ITEM`, while the sandbox is open, for the account's own
+  profile (the lobby client's +1E6344h: never a character's copy, a squad mate's or a profile of
+  patch 300's): patch 32's scratch (`weapon_preview` +0Ch, made once with the game's allocator and
+  never freed, as the stash makes it), the account's profile copied into it (0x284D10), the sandbox's
+  record after its last item, constructed (0x2F7C10) then the build written in it (or, with a full
+  table of 69, in place of the chosen kit's weapon 1's record), the chosen kit's weapon 1 that
+  record, and the kit's revision a new one of patch 32's serial (+10h, bit 31 set: never a revision
+  srp sends) at every find, as the stash's: a lobby refresh (the account received again) makes the
+  character again from what the account holds then. There is one scratch and one serial: the
+  stash's, patch 48's and this.
+
+**The record.** A stock gun: the weapon's dict id, condition 1 000 000, the parts' modifications
+(`part_sets`, state 0) and the attachments as srp packs a weapon's records (`weapon_kit`
+`Logical::pack`: at most three records, the kit's own the first of scope, camouflage, muzzle, grip,
+second sight; each attachment's record id `SANDBOX_ITEM + 10h + its slot`, an id no item has: the
+character's cook reads dict ids only). An owned gun (`owned item`, an item of the account of that
+dict id): its record copied (0x270390: its condition, rolled modifications, camouflage, decals), then
+its attachments and parts replaced by the request's.
+
+**Checked before anything is written** (`range_bench::build`): eight whole numbers; the weapon an
+item of the dictionary of a weapon's category (8, 13..17, the movie's isWeaponCategory); each
+attachment an item of the dictionary that the modules table fits on that weapon in that slot; the
+parts mask one of that weapon's parts (bit i the i-th of its parts in their dict ids' order, the
+lobby movie's PartMods rows of that weapon), no two of one slot, each modification in the
+dictionary's normal table (the cook reads a null row for one it lacks, 0x2F1972); the owned item the
+account's, of that weapon, its records a weapon kit; the rolls and parts at most eight; the packed
+records holding every attachment asked (a second sight the wide kit cannot name is refused) and
+expanding for the cook. A call that fails does nothing and writes one line to `srp_patches.log`.
+
+**The state** is one enum (closed, or open on a build)
+and one transition (`step`): a build with no window open starts one (the game's
+start_item_upgrade, `engine_lobby_character_start_item_upgrade`); with the sandbox's window open
+another build makes the character again (setup_profile of the account's profile: patch 32's
+setup_hook gives it the window's kit and patch 48's find the scratch, as patch 48 does after a
+drop), the same build nothing; a real item's window open: refused. `srp_range_preview_exit`
+closes it and, while the character's window is the sandbox's (+D515h set, patch 32's window item
+`SANDBOX_ITEM`), ends the window the game's way (exit_item_upgrade 0x265F10: the camera back, the
+character the account's). The movie's own `start_item_upgrade` and `exit_item_upgrade` and the
+lobby's deactivation (a match entered) close the sandbox and let the game do the rest; after a
+match, the sandbox's exit (or any stock end of a window) ends a window left open.
+
+**Swallowed while open** (al 1, no native dispatch): `start_decal_edit`, `cancel_decal_edit`,
+`relocate_upgrade_item`, `drop_upgrade_item` (the decal editor, patch 48's queue and the `46`
+requests), `srp_set_upgrade_value` (patch 207's `46 05`) and `srp_set_reticle` (patch 396's A9).
+
+**What it leaves as it was.** The account's profile and its inventory are only read. The stash's
+and patch 48's behaviour for owned items is unchanged: patch 48's find asks the entry only where it
+returned -1 before, and the entry answers -1 for every other item. Patch 300 (`lobby_dress`) treats
+the sandbox's window as any upgrade window (`Setup::Lent`): what it asks is the scratch's kit, its
+players made ahead are compared by what they draw, and a made-ahead player can be shown only when it
+draws exactly the build. The shown player's ammunition is the chosen kit's, as for a stash weapon of
+another calibre (the same profile shape, live since patch 32 grew).
+
+**Checked:** `check_range_bench_026g.py` (`tools/check range-bench`, Unicorn): the callback from its
+start to its return on a made-up lobby with the game's own start_item_upgrade, exit_item_upgrade,
+setup_profile's hook chain, the markers' release and the profile and record constructors and
+copies; stubs for item_by_id, the allocator, setup_profile's body, patch 45's camera,
+place_decal_markers and the virtual calls. The logic has cargo tests (`range_bench::tests`).
+The sandbox was used in local games (2026-12-19) without a fault; each attachment's look on the bench was not
+compared one by one.

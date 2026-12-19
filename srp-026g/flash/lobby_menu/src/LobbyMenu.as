@@ -56,6 +56,9 @@ package
    import survarium.ammo.AmmoShareControll;
    import survarium.ammo.AmmoShareElement;
    import survarium.ammo.AmmoShareLite;
+   import survarium.range.RangeLaunch;
+   import survarium.range.RangeEntry;
+   import survarium.range.RangeSandbox;
    import survarium.buttons.TabToggleButton;
    import survarium.char.CharWindow;
    import survarium.char.PlayerSkills;
@@ -1052,6 +1055,7 @@ package
          this.inventory_list.bundleList.list.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          this.inventory_list.addEventListener(Event.CLOSE,this.hideItemHint);
          this.inventory_list.addEventListener(Events.OPEN_MODIFIERS,this.openModifierWindow);
+         this.inventory_list.addEventListener(RangeEntry.CHOSEN,this.openRangeSandbox);
          this.inventory_list.addEventListener(MouseEvent.MOUSE_DOWN,this.onInventoryPress);
          this.inventory_list.addEventListener(Events.CRAFFT_ITEM,this.openCraftWindow);
          this.inventory_list.itemControlPanel.addEventListener(Events.CRAFFT_ITEM,this.openCraftWindow);
@@ -1718,7 +1722,7 @@ package
       {
          ExternalInterface.call("show_match_result",e.match_id);
          var reportData:Object = e;
-         this.show_victory_screen();
+         this.openResults();
          this.victory_screen.setData(reportData);
          if((reportData) && (reportData.statistics_money))
          {
@@ -1981,6 +1985,9 @@ package
          }
          this.modifierWindow.removeEventListener(Event.CLOSE,this.closeModifierWindow);
          this.inventory_list.removeEventListener(Event.CLOSE,this.closeModifierWindow);
+         // the shooting range's sandbox ends with its window, however it closed (its guard off,
+         // the game's bench back: srp_range_preview_exit)
+         this.modifierWindow.endSandbox();
          this.inventory_list.mainTabBar.enabled = true;
          this.inventory_list.inventoryTabPage.enabled = true;
          this.inventory_list.updateItemCard = true;
@@ -2267,6 +2274,45 @@ package
          trace("openModifierWindow",this.item_control.visible,this.player_profile.visible);
       }
       
+      // "Go to shooting range" on any weapon (RangeEntry.CHOSEN, InventoryList.goToRange): the
+      // workshop window in its sandbox mode (UpgradeWindow.openSandbox), opened as
+      // openModifierWindow opens it on an owned weapon, but for the weapon's data whatever it is (an
+      // owned item, a shop or locked entry) and with no start_item_upgrade: the sandbox tells the
+      // game the build to show itself (srp_range_preview), and nothing it does reaches the account.
+      private function openRangeSandbox(e:Event) : void
+      {
+         var chosen:RangeEntry = e as RangeEntry;
+         var itemData:ItemData = chosen != null ? chosen.item as ItemData : null;
+         if(itemData == null || this.modifierWindow.visible == true || !RangeLaunch.canGo())
+         {
+            return;
+         }
+         _upgradeFromShop = this.inventory_list.isShop;
+         if(this._upgradeFromShop)
+         {
+            this.inventory_list.toggleShopMode(false);
+         }
+         this.inventory_list.focusCategory(SuperCategory.UPGRADES);
+         this.inventory_list.mainTabBar.selectedIndex = InventoryTab.INVENTORY;
+         this.inventory_list.mainTabBar.enabled = false;
+         this.inventory_list.inventoryTabPage.enabled = false;
+         this.inventory_list.toggleUpgradeMode();
+         this.modifierWindow.visible = true;
+         this.dragRegion.mouseEnabled = false;
+         MainScene.activePop = this.modifierWindow;
+         addChild(this.modifierWindow);
+         this.modifierWindow.openSandbox(itemData);
+         this._upgradeShown = false;
+         this.modifierWindow.addEventListener(Event.CLOSE,this.closeModifierWindow);
+         this.inventory_list.addEventListener(Event.CLOSE,this.closeModifierWindow);
+         this.player_profile.visible = false;
+         if(this.item_control.visible)
+         {
+            this.item_control.visible = false;
+            this.item_control.mouseChildren = false;
+         }
+      }
+
       private function updateSelectedItem(e:Event) : void
       {
          var otherData:ItemData = this.item_control.getItemData();
@@ -2606,6 +2652,11 @@ package
       public function try_buy_item(profile:uint, uid:uint, dict_uid:uint, sourceSlot:uint, targetSlot:uint, count:int, price:uint, origin:BuyOrigin, seller:int = -1, onComplete:Function = null, onBought:Function = null) : Boolean
       {
          trace("Try_to_Buy_pr:" + profile + " uid:" + dict_uid + " src:" + sourceSlot + " tgt:" + targetSlot + " cnt:" + count + " price:" + price + " origin:" + origin + " seller:" + seller);
+         // nothing is bought from the shooting range's sandbox (its guard)
+         if(RangeSandbox.refuses("buy",[dict_uid,count,price]))
+         {
+            return false;
+         }
          var _obj:Object = new Object();
          var _descr:Object = this._itemDescriptor.getItemDescription(dict_uid);
          if(sourceSlot == ItemPlace.BUNDLE)
@@ -3555,7 +3606,19 @@ package
          this.victory_screen.setPlayerData(value,skills);
       }
       
+      // The game's results of the match just played; a shooting range's (RangeLaunch: the range makes
+      // no result, its spinner would stay) closed at once.
       public function show_victory_screen() : void
+      {
+         this.openResults();
+         if(RangeLaunch.takeResults())
+         {
+            this.victory_screen.closeWindow();
+         }
+      }
+
+      // The results screen: the game's (show_victory_screen), or a report of the History's.
+      private function openResults() : void
       {
          this.showInterface();
          this.showRoomUnderResults();
@@ -4282,6 +4345,8 @@ package
          else
          {
             this.lobbyGameLoad.releaseBackground();
+            // a match begins: a shooting range's launch is over, its match is the range's or not
+            RangeLaunch.lobbyGone();
          }
       }
       

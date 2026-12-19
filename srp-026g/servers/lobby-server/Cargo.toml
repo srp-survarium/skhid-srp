@@ -26,3 +26,5 @@ mapdata = { path = "../../crates/mapdata" }
 [dev-dependencies]
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
+# Made-up modules tables for the shooting range's tests (`weapon_modules::fixtures`).
+survarium = { workspace = true, features = ["fixtures"] }

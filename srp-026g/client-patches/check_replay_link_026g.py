@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the original and patch 29's lobby link callback
-(video_tutorial_link_clicked, 0x28CDA0) on made-up links.
+(video_tutorial_link_clicked, 0x28CDA0) on made-up links: replay links and
+the shooting range's.
 
     python check_replay_link_026g.py <original survarium.exe>
 
@@ -10,7 +11,7 @@ functions it reaches (GetModuleFileNameW, GetModuleHandleA, GetProcAddress,
 CreateProcessW, CloseHandle, ShellExecuteA) and enable_element (0x22A660)
 are stubs that write down how they were called. The default build of
 patch_026g.py must start `<the exe's folder>\\updater_skhid.exe`, the command
-line `updater_skhid.exe <link>`, for a well-formed replay link, and start, open or enable
+line `updater_skhid.exe <link>`, for a well-formed replay or range link, and start, open or enable
 nothing for any other text; the original opens every text. Says nothing
 about what Windows does with the start (the updater's own tests do).
 """
@@ -37,6 +38,8 @@ EXE = FOLDER + "\\survarium_skhid.exe"
 
 ID, TOKEN, SHA = "0a1b2c3d", "0123456789abcdef" * 2, "fedcba9876543210" * 4
 VALID = f"replay {ID} {TOKEN} {SHA} 1048576"
+RANGE_TOKEN = "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+RANGE = f"range {RANGE_TOKEN}"
 
 
 class Handler:
@@ -217,6 +220,49 @@ def hostile():
     yield VALID + "x" * 200, "a valid link with more after it"
     yield "replay", "the prefix alone"
     yield b"replay \xff", "a byte that is no UTF-8"
+    yield from hostile_range()
+
+
+def hostile_range():
+    """Range links that must start nothing."""
+    yield RANGE + " ", "range: a space after"
+    yield RANGE + "\n", "range: a line end after"
+    yield RANGE + "\r", "range: a carriage return after"
+    yield RANGE + "0", "range: 33 digits"
+    yield RANGE[:-1], "range: 31 digits"
+    yield "range " + RANGE_TOKEN[:16], "range: 16 digits"
+    yield "range " + RANGE_TOKEN * 2, "range: 64 digits"
+    yield RANGE + " 1", "range: a size after"
+    yield RANGE + " x", "range: a word after"
+    yield RANGE + "x" * 200, "range: more after it"
+    yield f"range {RANGE_TOKEN} & calc.exe", "range: a second command"
+    yield f'range {RANGE_TOKEN}" & calc.exe', "range: a quote and a command"
+    yield "range " + RANGE_TOKEN.upper(), "range: upper case"
+    yield "range " + RANGE_TOKEN[:-1] + "A", "range: an upper-case letter"
+    yield "range " + RANGE_TOKEN[:-1] + "g", "range: a non-hex letter"
+    yield "range " + RANGE_TOKEN[:-1] + "\0", "range: a zero inside"
+    yield "range " + RANGE_TOKEN[:-2] + "\u00e9", "range: non-ASCII"
+    for character in '"&|\\/:.%^ -+':
+        yield "range " + RANGE_TOKEN[:-1] + character, f"range: {character!r} for the last digit"
+    yield " " + RANGE, "range: a space before"
+    yield "x" + RANGE, "range: a character before"
+    yield "range  " + RANGE_TOKEN, "range: two spaces"
+    yield "range\t" + RANGE_TOKEN, "range: a tab"
+    yield "range" + RANGE_TOKEN, "range: no space"
+    yield "Range " + RANGE_TOKEN, "range: another prefix (case)"
+    yield "RANGE " + RANGE_TOKEN, "range: upper-case prefix"
+    yield "ranges " + RANGE_TOKEN, "range: another prefix"
+    yield "rang " + RANGE_TOKEN, "range: a short prefix"
+    yield "rang\u0435 " + RANGE_TOKEN, "range: a Cyrillic letter in the prefix"
+    yield "replay " + RANGE_TOKEN, "range: the replay's word with a range token"
+    yield "range " + ID, "range: the replay's id"
+    yield f"range {ID} {TOKEN} {SHA} 1", "range: a replay link's fields"
+    yield f"range {TOKEN} {SHA} 1", "range: a token, a SHA-256 and a size"
+    yield "range", "range: the prefix alone"
+    yield "range ", "range: the prefix and its space alone"
+    yield b"range \xff", "range: a byte that is no UTF-8"
+    yield f"updater_skhid.exe {RANGE}", "range: the program's name in front"
+    yield f"https://026g.skhid.link/range/{RANGE_TOKEN}", "range: the setup's URL"
 
 
 def main():
@@ -227,7 +273,7 @@ def main():
     checks = 0
 
     # The original opens any text: the link with ShellExecuteA, then the element.
-    for link in (VALID, "https://www.youtube.com/watch?v=x", "C:\\Windows\\System32\\calc.exe"):
+    for link in (VALID, RANGE, "https://www.youtube.com/watch?v=x", "C:\\Windows\\System32\\calc.exe"):
         calls = Handler(original, link).run()
         assert calls == [("ShellExecuteA", "open", link, 0, 0, 1),
                          ("enable_element", "root.statusPanel.videoTutorial", 1)], calls
@@ -243,18 +289,28 @@ def main():
         link = f"replay {digits[:8]} {digits * 2} {digits * 4} 5"
         assert started(Handler(patched, link).run(), link=link), digits
         checks += 1
+    # A range link starts the updater as a replay link does, with it.
+    assert started(Handler(patched, RANGE).run(), link=RANGE)
+    checks += 1
+    for digits in ("0123456789abcdef", "fedcba9876543210", "0000000000000000", "ffffffffffffffff",
+                   "a0b1c2d3e4f56789"):
+        link = f"range {digits * 2}"
+        assert started(Handler(patched, link).run(), link=link), digits
+        checks += 1
     # Folders with spaces, quotes cannot be in one; letters of any alphabet
     # (the path is read and given on as UTF-16).
     for folder in ("D:\\My Games\\Survarium 0.26g\\game\\binaries\\x86",
                    "C:\\\u0406\u0433\u0440\u0438\\\u0421\u0443\u0440\u0432\u0430\u0440\u0456\u0443\u043c\\game\\binaries\\x86",
                    "\\\\server\\share\\game\\binaries\\x86", "E:\\x86"):
         assert started(Handler(patched, VALID, folder + "\\survarium_skhid.exe").run(), folder), folder
-        checks += 1
+        assert started(Handler(patched, RANGE, folder + "\\survarium_skhid.exe").run(), folder, RANGE), folder
+        checks += 2
     # The longest path that fits: the folder and the name in 519 units.
     folder = "C:\\" + "d" * (0x208 - 1 - 18 - 3)
     assert len(folder + "\\updater_skhid.exe") == 0x208 - 1
     assert started(Handler(patched, VALID, folder + "\\x.exe").run(), folder)
-    checks += 1
+    assert started(Handler(patched, RANGE, folder + "\\x.exe").run(), folder, RANGE)
+    checks += 2
 
     # ... and nothing else, whatever the text.
     for link, label in hostile():
@@ -263,19 +319,22 @@ def main():
         checks += 1
 
     # Windows saying no: nothing is started, nothing is closed that was not opened.
-    for label, handler, upto in (
-            ("a path cut short", Handler(patched, VALID, "C:\\" + "p" * 0x300 + "\\s.exe"), 1),
-            ("a folder too long for the name", Handler(patched, VALID, "C:\\" + "d" * (0x208 - 21) + "\\s.exe"), 1),
-            ("no folder", Handler(patched, VALID, "survarium_skhid.exe"), 1),
-            ("no path", Handler(patched, VALID, "", units=0), 1),
-            ("no kernel32", Handler(patched, VALID, kernel32=False), 2),
-            ("the start fails", Handler(patched, VALID, create=False), 4)):
+    for label, handler, upto in [
+            (f"{label} ({link.split()[0]})", Handler(patched, link, *args, **kwargs), upto)
+            for link in (VALID, RANGE)
+            for label, args, kwargs, upto in (
+                ("a path cut short", ("C:\\" + "p" * 0x300 + "\\s.exe",), {}, 1),
+                ("a folder too long for the name", ("C:\\" + "d" * (0x208 - 21) + "\\s.exe",), {}, 1),
+                ("no folder", ("survarium_skhid.exe",), {}, 1),
+                ("no path", ("",), {"units": 0}, 1),
+                ("no kernel32", (), {"kernel32": False}, 2),
+                ("the start fails", (), {"create": False}, 4))]:
         calls = handler.run()
         assert len(calls) == upto and not [c for c in calls if c[0] in ("CloseHandle", "ShellExecuteA",
                                                                         "enable_element")], (label, calls)
         checks += 1
     print(f"patch 29: {checks} links as expected (the original opens all; the build starts the updater "
-          f"for a replay link only)")
+          f"for a replay or a range link only)")
 
 
 if __name__ == "__main__":

@@ -476,6 +476,31 @@ pub(super) unsafe fn parts_of(item: raw::ItemRecord) -> Option<Parts> {
     unsafe { split_parts(item) }.map(|(_, parts)| parts)
 }
 
+/// `item`'s rolled modifications (the modifier vector's prefix) and its visual parts (the
+/// suffix), None when the vector is not a gun's rolls followed by its parts.
+///
+/// # Safety
+/// `item` is a live inventory record.
+pub(super) unsafe fn rolls_and_parts(item: raw::ItemRecord) -> Option<(usize, Parts)> {
+    // SAFETY: the caller's live record.
+    unsafe { split_parts(item) }
+}
+
+/// Every modification `parts` gives `gun` is in `dictionary`'s normal table (translate_query
+/// looks each up there, 0x2F1802, and reads a null row for one it lacks); [`set_parts`]'s own
+/// test, before anything is written.
+///
+/// # Safety
+/// `dictionary` is the live items dictionary.
+pub(super) unsafe fn parts_known(dictionary: raw::ItemsDictionary, gun: u16, parts: Parts) -> bool {
+    // SAFETY: the caller's dictionary: its normal modifications and their count.
+    let (first, count) = unsafe { (dictionary.modifications(), *dictionary.modification_count() as usize) };
+    let Some(first) = first else { return parts.is_empty() };
+    let Some(ids) = super::part_sets::with(|sets| sets.ids(gun, parts)) else { return false };
+    // SAFETY: first..first+count are the live dictionary's normal modifications.
+    ids[..parts.len()].iter().all(|id| (0..count).any(|i| unsafe { *first.at(i).id() == *id }))
+}
+
 /// Rewrite only the scratch copy's modifier suffix, after verifying the
 /// complete replacement fits and the cook can resolve every ID.
 ///

@@ -3238,6 +3238,8 @@ va	status	ref_021d	name
 0x00264960	reviewed		survarium::lobby_character::pick_decal_place
 0x00265de0	reviewed		survarium::lobby_character::start_item_upgrade
 0x00265f80	reviewed		survarium::lobby_character::place_decal_markers
+0x00265f10	reviewed		survarium::lobby_character::exit_item_upgrade
+0x002662e0	reviewed		survarium::lobby_character::clear_decal_markers
 0x00265690	reviewed		survarium::lobby_character::on_decal_collision_loaded [descriptive]
 0x0026d130	reviewed		survarium::lobby_menu::mouse_ray [descriptive]
 0x002845c0	reviewed		survarium::lobby_camera::set_target [descriptive]
