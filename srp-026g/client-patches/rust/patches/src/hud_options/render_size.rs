@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread, ThreadBound};
+use crate::vostok::frame_warp::SceneDepth;
 use crate::vostok::log::{line, Piece::*};
 use crate::vostok::render_size::{self, DepthTarget, Size, TargetsSize};
 
@@ -95,6 +96,17 @@ pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
         render_size::remake_targets(ctx);
     }
     Flow::Continue
+}
+
+/// The depth the frame's scene drew into, for the frame warp's mask (patch
+/// 420, the render thread): render scale's own while it scales, else the
+/// render output's. None for a scaled frame whose target is another thread's
+/// (the render thread makes it: not met).
+pub fn scene_depth(thread: &Thread) -> Option<SceneDepth> {
+    OWNER.with(thread, |frame| match frame {
+        Frame::Scaled(_, target) => target.get(thread).and_then(DepthTarget::texture).map(SceneDepth::Scaled),
+        Frame::Native | Frame::Requested(_) | Frame::Unavailable(_) => Some(SceneDepth::Output),
+    })
 }
 
 /// The temporal projection and texture streamer use pixels of the rendered scene.

@@ -29,7 +29,7 @@ const WARMUP: u32 = 3;
 impl View {
     /// The handler's mode and, in the first person, the local player's look
     /// pitch (none: up, the clip's middle).
-    fn of(mode: u32, look_pitch: Option<f32>) -> View {
+    pub(in crate::vostok) fn of(mode: u32, look_pitch: Option<f32>) -> View {
         match (mode, look_pitch) {
             (WARMUP, _) => View::Orbit,
             (_, Some(pitch)) if pitch < 0.0 => View::Down,

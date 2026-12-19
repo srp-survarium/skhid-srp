@@ -458,6 +458,7 @@ va	name	source	ret_cleanup	result
 0x00140fe0	vostok::render::renderer::copy	manual	12	
 0x00141310	vostok::render::renderer::blur	manual	12	
 0x00141700	vostok::render::renderer::downsample	manual	16	
+0x001418c0	vostok::render::renderer::present [descriptive]	manual	4	none; EDX the renderer: its screen image stage (+1DCh) executed (vtable +28h, stage_screen_image::execute 0x1BD320, at 0x1418F0) on rt 52 of the context (+1D4h's +119Ch, +211Ch), a reference held for the call; renderer::render's one call, 0x13DB36
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	manual	4	
 0x00148570	vostok::render::renderer_context::renderer_context	manual	4	EAX: same context storage receiver
 0x00149a90	vostok::render::renderer_context::set_scene_view	manual	4	
@@ -1374,6 +1375,8 @@ va	name	source	ret_cleanup	result
 0x00300e50	survarium::victory_item_core::drop	manual	0	none; insert (vt+9Ch) at translate(+284h) x +204h: a battery drops at its last carried transform, the simulation's "Weapon" bone (0x344E40), not at the drawn bones
 0x00301c40	survarium::victory_item_core::set_spotted	manual	4	
 0x00301ca0	survarium::victory_item_core::can_be_spotted_by	manual	4	AL: always 1
+0x003035f0	survarium::active_object::look_pitch [descriptive]	manual	0	ST0 = [[ECX+8]+48Ch], the player's look pitch, no climb: the look methods' +8 of every held item but a weapon (vtables 0xA042AC, 0xA0B9D4, 0xA0BA6C, 0xA13CC4, 0xA13DBC; a weapon's is weapon_core::look_pitch 0x2E0F60)
+0x00303600	survarium::active_object::apply_look_pitch [descriptive]	manual	4	none; [[ECX+8]+48Ch] := clamp(it + the float at entry ESP+4, -1 (0xA2D778), 1 (0xA70884)) (0x30360B..0x30362E), no climb: the look methods' +0Ch, base_player::apply_rotation's call 0x2D8B9F for every held item but a weapon
 0x00303da0	survarium::grenade_core::serialize	manual	8	
 0x00303f80	survarium::grenade_core::deserialize	manual	12	
 0x003052e0	survarium::booby_trap_core::serialize	manual	8	

@@ -1,11 +1,11 @@
 //! Patch 422's measure (docs/notes/frame-warp.md, "Measure"): each logic
 //! frame's poll of the mouse paired with its frame's Present by the frame's
-//! number, as pace.rs pairs a tick with the render's end of its frame (the
-//! frame the logic ticked as n is the one the render ends as n; the render
-//! presents it before it ends it), and every WINDOW frames the spans'
-//! statistics.
+//! number (`by_frame`, the frame warp's one pairing: the frame the logic
+//! ticked as n is the one the render ends as n; the render presents it
+//! before it ends it), and every WINDOW frames the spans' statistics.
 
-use crate::low_latency::{Frame, Moment, Span};
+use crate::by_frame::{ByFrame, Frame};
+use crate::low_latency::{Moment, Span};
 use crate::vostok::clock::divide;
 
 /// The frames a report counts.
@@ -65,6 +65,9 @@ impl Buttons {
 pub enum Event {
     /// The logic thread's poll of the mouse during the tick of `frame`.
     Polled { frame: Frame, at: Moment, buttons: Buttons },
+    /// The frame warp (patch 420) drew the picture turned to the stream's
+    /// reading of this moment (its mark's stamp), before its Present.
+    Turned { reading: Moment },
     /// A Present of the game's swap chain called (the last of the Present's
     /// chain), for `frame`: the one after the render's last ended frame.
     PresentCalled { frame: Frame, at: Moment },
@@ -78,7 +81,6 @@ pub enum Event {
 /// A frame's poll of the mouse, until the render presents the frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Poll {
-    frame: Frame,
     /// The poll's moment (the newest, if the tick polled again).
     at: Moment,
     /// The moment of the poll that saw a button go down, if one did.
@@ -90,7 +92,9 @@ struct Poll {
 enum Picture {
     /// No Present called since renderer::render's last one returned.
     None,
-    Called { frame: Frame, at: Moment },
+    /// `reading`: the moment of the mouse reading the frame warp turned the
+    /// picture to, when it did.
+    Called { frame: Frame, at: Moment, reading: Option<Moment> },
 }
 
 /// renderer::render's last Present that returned.
@@ -195,6 +199,8 @@ struct Window {
     returned: Histogram,
     /// From the frame's poll to the next frame's wait for the GPU.
     drawn: Histogram,
+    /// From the mouse reading a turned picture showed to its Present called.
+    turned: Histogram,
     clicks: Clicks,
 }
 
@@ -206,6 +212,7 @@ impl Window {
         called: Histogram::EMPTY,
         returned: Histogram::EMPTY,
         drawn: Histogram::EMPTY,
+        turned: Histogram::EMPTY,
         clicks: Clicks { count: 0, sum: 0, worst: 0 },
     };
 
@@ -222,6 +229,7 @@ impl Window {
             called: self.called.summary(scale),
             returned: self.returned.summary(scale),
             drawn: self.drawn.summary(scale),
+            turned: self.turned.summary(scale),
             clicks,
         }
     }
@@ -240,6 +248,9 @@ pub struct Report {
     pub returned: Option<Summary>,
     /// Poll to the GPU done with the frame, at the latest.
     pub drawn: Option<Summary>,
+    /// The turned pictures' mouse reading to their Present called (the frame
+    /// warp's pictures; none while it is off or turned none).
+    pub turned: Option<Summary>,
     /// None with no click.
     pub clicks: Option<ClickSummary>,
 }
@@ -249,9 +260,11 @@ pub struct Report {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Collecting {
     scale: Scale,
-    /// The polls of frames not presented yet, by their number (the logic is
-    /// at most two frames past the render's frames ended).
-    polls: [Option<Poll>; 4],
+    /// The polls of frames not presented yet, by their number.
+    polls: ByFrame<Poll>,
+    /// The reading of the picture the frame warp drew, until its Present is
+    /// called.
+    turned: Option<Moment>,
     picture: Picture,
     last: Option<Presented>,
     /// The poll of the frame presented before the last: the next wait for
@@ -262,7 +275,15 @@ pub struct Collecting {
 
 impl Collecting {
     pub fn new(scale: Scale) -> Collecting {
-        Collecting { scale, polls: [None; 4], picture: Picture::None, last: None, drawing: None, window: Window::EMPTY }
+        Collecting {
+            scale,
+            polls: ByFrame::EMPTY,
+            turned: None,
+            picture: Picture::None,
+            last: None,
+            drawing: None,
+            window: Window::EMPTY,
+        }
     }
 
     /// The transition: the measure after `event`, and a full window's report.
@@ -273,18 +294,23 @@ impl Collecting {
                     Buttons::Pressed => Some(at),
                     Buttons::Same => None,
                 };
-                let slot = &mut self.polls[(frame.0 & 3) as usize];
-                let earlier = slot.filter(|poll| poll.frame == frame).and_then(|poll| poll.press);
-                *slot = Some(Poll { frame, at, press: earlier.or(press) });
+                self.polls.update(frame, |earlier| Poll { at, press: earlier.and_then(|poll| poll.press).or(press) });
+                None
+            }
+            Event::Turned { reading } => {
+                self.turned = Some(reading);
                 None
             }
             Event::PresentCalled { frame, at } => {
-                self.picture = Picture::Called { frame, at };
+                self.picture = Picture::Called { frame, at, reading: self.turned.take() };
                 None
             }
             Event::PresentReturned(returned) => {
-                let Picture::Called { frame, at: called } = self.picture else { return None };
+                let Picture::Called { frame, at: called, reading } = self.picture else { return None };
                 self.picture = Picture::None;
+                if let Some(reading) = reading {
+                    self.window.turned.add(called.since(reading), self.scale);
+                }
                 self.presented(frame, called, returned)
             }
             Event::GpuWaited(at) => {
@@ -306,7 +332,7 @@ impl Collecting {
                 window.shown.add(gap, scale);
             }
         }
-        let poll = self.polls[(frame.0 & 3) as usize].take_if(|poll| poll.frame == frame);
+        let poll = self.polls.take(frame);
         match poll {
             Some(poll) => {
                 window.called.add(called.since(poll.at), scale);
@@ -464,6 +490,23 @@ mod tests {
             }
         }
         assert_eq!((reports, c.window.frames), (2, 5));
+    }
+
+    /// A turned picture's reading is timed to its own Present called; an
+    /// unturned one (and a loading screen's Present) counts none.
+    #[test]
+    fn a_turned_pictures_reading_is_timed_to_its_present() {
+        let mut c = Collecting::new(scale());
+        c.step(polled(1, 0, Buttons::Same));
+        c.step(Event::Turned { reading: Moment(9 * MS) });
+        present(&mut c, 1, 10 * MS, MS, 11 * MS);
+        present(&mut c, 2, 26 * MS, MS, 27 * MS);
+        c.step(Event::Turned { reading: Moment(41 * MS + 500) });
+        present(&mut c, 3, 42 * MS, MS, 43 * MS);
+        let w = c.window;
+        assert_eq!((w.turned.count, w.turned.sum, w.turned.worst), (2, MS + MS / 2, MS));
+        assert_eq!(w.report(scale()).turned.map(|s| (s.count, s.mean)), Some((2, 750)));
+        assert_eq!(Window::EMPTY.report(scale()).turned, None);
     }
 
     #[test]

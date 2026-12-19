@@ -46,7 +46,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Mouse stream | 419 | `mouse_stream.rs`, `vostok/mouse_stream.rs` | - |
 | Turn and picture maths | - | `frame_warp/look.rs`, `frame_warp/homography.rs` | - |
 | Warp shader | - | `shaders/sm_4_0/present.ps` (pack `render-scale`) | - |
-| Turn at the present stage | 420 | `frame_warp.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
+| Turn at the present stage | 420 | `frame_warp.rs`, `frame_warp/shown.rs`, `by_frame.rs`, `vostok/frame_warp.rs` | stream, maths, shader |
 | Our device context | 423 | `device_context.rs`, `vostok/device_context.rs`, `d3d11_context_026g.tsv` | stream (its switch) |
 | Show thread | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs` | turn at present, our device context |
 | Click split | 421 | `frame_warp/split.rs` | stream, show records |
@@ -231,8 +231,8 @@ nothing calls it yet; not played, not released.
     halves; less yaw is to the right, more pitch is up); `Factors { sensitivity, fov_factor,
     invert: Invert, pitch: mouse_pitch::Pitch, view: vostok::mouse::View }` (what the poll reads:
     `mouse_sensitivity` 0xA74AEC, the handler's +94h, the byte 0x1F1D9D3, `Pitch::now`, the view
-    by the handler's mode and the look pitch's side; `View::of` is private in `vostok/mouse.rs`
-    today); `Look { yaw (+490h), pitch (+48Ch), climb: Climb }`, `Climb::Rested(+478h)` while the
+    by the handler's mode and the look pitch's side: `View::of` in `vostok/mouse.rs`, open to
+    `vostok` since patch 420); `Look { yaw (+490h), pitch (+48Ch), climb: Climb }`, `Climb::Rested(+478h)` while the
     recoil calculator's last shot (+470h) is -1, else `Climb::Kicked(+478h)`.
   - `turn(counts, &factors) -> Turn`; `Turn::moved` (the same from other halves than 0);
     `Turn::merge(first, second)` (two inputs in one node); `apply(look, turn) -> Look`;
@@ -340,33 +340,229 @@ inputs yet; not played, not released.
   `stage_screen_image::execute` clears the next flush's m_zb (+299Ch) at 0x1BD3B5. The linear
   depth (rt 9) has the first person too (copy_depth_rt runs after the G-buffer's foreground,
   0x177CFA) but in the world's near and far: its test would need the world's near; not used.
-- The hook (patch 420's, not built): register the host `srp_frame_warp` as patch 341 does
-  (`render_stage::register_host`), and each frame, after the screen image's `apply_pass`, set it
-  (`engine_set_ps_constant(host, backend, rows)`: the host is written only while its stamp is the
-  applied program's) and the depth (`engine_ps_texture_set(backend.ps_textures(),
-  "t_srp_frame_depth", texture)`, then `ps_textures_changed` 1, as 0x1BD3EE does for t_base).
-  The proposed site, not added:
-
-  ```
-  screen.warp	0x1BD3D4	lohook	-	6	-	backend=EAX:vostok::render::backend	stage_screen_image::execute after technique 0's apply_pass (call 0x3D7230 at 0x1BD3CA; mov eax,[2260490h] at 0x1BD3CF), before t_base is set by name (0x1BD3E5): mov ecx,[ebp+8] / push ecx / mov esi,eax (no relocation, no branch in: the relocations are 0x1BD3D0 and 0x1BD3DB); EAX the backend, EDI the stage, [EBP+8] the frame's texture
-  ```
-- Not known: that the game binds a constant buffer of a new name (read in the code, not run);
-  the depth view's format at the present stage (that copy_depth_rt samples the same texture);
-  whether Scaleform's binding of the output's depth-stencil after the pass leaves the engine's
-  texture cache naming an unbound view (the hook may set the name back after the draw); whether a
-  scope's glass and reticle, drawn forward in the first person, write depth (if not, they are
-  fetched as the world behind them: the gun layer's concern).
+- Patch 420 sets both (its section): the host `srp_frame_warp` registered as patch 341 does
+  (`render_stage::register_host`), set after the screen image's `apply_pass` at `screen.warp`
+  (0x1BD3D4, added), and the depth by name there. The depth view's format, the texture cache
+  after Scaleform and the scopes' reticles are settled in that section.
+- Not known: that the game binds a constant buffer of a new name (read in the code, not run).
 
 ### Turn at the present stage (patch 420)
 
-- The logic thread sends with each frame's draw command what the frame was drawn from: the stream
-  sequence number its poll read up to, the look, the factors `look.rs` needs, the projection's
-  vertical angle and aspect, and whether the view may be turned (the "only first person" rule).
-- The render thread, at the screen image's draw (0x1BD320, after its pass is applied), reads the
-  stream's newest totals, computes the shown look with `look.rs`, sets the matrix and binds the
-  depth. It records for the picture: the frame's sequence number, the sequence number used, the
-  shown look as halves, and after Present returns, the stream's sequence number then.
-- This alone removes the frame's own age from turning (one picture per frame).
+**Status: implemented, compiled and linked (the exe of this branch: `frame_warp` 5412 bytes of
+code; the arena at 99.4 % of its limit, 25,764 bytes left, 12,288 fewer than feat/frame-warp
+before it (38,052: patch 422's fifth histogram of 4 KiB is part of that); ARENA_LIMIT unchanged), unit-tested
+(`cargo test -p patches frame_warp`, 34 tests with the maths', and `by_frame`, 3: the pairing by
+the frame's number and its wrap, no move since the poll is the frame as drawn, the counts since
+the poll and only they turn it, the picture on screen at a press, a picture whose Present never
+returned, the ring's oldest going, a turned picture's reading timed to its own Present). Not run
+in a game: not under Wine, not on Windows; nothing of it seen on screen.**
+
+One picture a frame: the frame is shown turned by the mouse's movement since its own poll. This
+alone takes the frame's age out of turning (the game's lead of a frame and its draw); the
+display-rate pictures are the show thread's.
+
+**The switch and the sites.** At `memory.arenas_ready` (order 7, after patch 422's 6) the handler
+asks `mouse_stream::frame_warp`, which reads `SKHID_FRAME_WARP` there (the first ask: the same one
+GetEnvironmentVariableA patch 271's first hook made before). Off, that is all: the four sites
+below are installed on demand and keep the game's bytes. On, they are written there, where only
+the main thread runs the game's code (`vostok::memory_profile::at_start`, as patch 422's), and the
+log says `frame warp: on (SKHID_FRAME_WARP=on): each first-person picture turned at the present
+stage to the newest mouse reading` (or `frame warp: SKHID_FRAME_WARP=on, no picture turned:` and
+why). Sites (`sites_026g.tsv`; bytes read, relocations and branch targets checked in the exe):
+
+| Site | VA | Thread | What |
+|---|---|---|---|
+| `game.draw` | 0x1ECD22 | logic | game::tick before its one draw_scene (0x1ECD57): after the poll, the world's tick (its move, its players' mt_draw, update_camera, camera_director::apply) and the network client's. 6 bytes, `mov ecx,[ebx+539Ch]`, EBX the game |
+| `screen_image.constructed` | 0x1BD2AD | the renderer's constructor's | stage_screen_image's constructor at its end (from renderer::renderer 0x13AB51, which registers its own hosts): the host registered there |
+| `screen.warp` | 0x1BD3D4 | render | the shader piece's proposed row: after technique 0's apply_pass, EAX the backend |
+| `renderer.present_kept` | 0x13DD59 | render | renderer::render's Present returned neither DEVICE_REMOVED nor DEVICE_RESET (`cmp eax,887A0020h`): patch 422's `renderer.present_ok` (0x13DD52) is installed on demand, and such a site cannot be shared, so the next instruction is this site |
+
+**The logic thread: what a frame is drawn from** (`frame_warp::on_draw`,
+`vostok::frame_warp::Draw`). At `game.draw` the frame is the engine world's frames ticked (+2ECh)
+plus one (`by_frame::ticking`), and one `FrameView` is read from the game's memory, on the thread
+that writes all of it (the world's tick has returned): `Turnable(Sight { mark, look, factors,
+projection })` or `Fixed(why)`, the first that holds of:
+
+- `NotInMatch`: the game world (game +18h) not the active scene (+D4h), or no network client;
+- `Replay`: the client a replay_network_client (its vtable);
+- `NotFirstPerson`: the world's handler (+4D58h) absent or its mode (+358h) not 0;
+- `NoPlayer`, `Dead`: no local player (client +4), or not alive (+33Ch);
+- `NotOnPlayer`: the player's camera handler (+F470h) not the world's;
+- `Cursor`: `raw_mouse::MatchView` says a match cursor is shown (the hud's, the menu's);
+- `NoForeground`: `r_foreground_pass` (0xA71BC6) 0;
+- `HeldItem`: the held item's (+128h) look methods (its vtable's +8, +0Ch) neither
+  weapon_core's (0x2E0F60, 0x2E0FB0) nor active_object's (0x3035F0, 0x303600): the only two pairs
+  in the exe (every reference of the four functions: two weapon vtables, five others);
+- `Scoped`: a client weapon (vtable 0xA04174) with an optic (+1808h) and its aim (+5FCh) above 0
+  ("Scopes" below);
+- `Projection`: the world's projection (+4Ch, `camera_projection`) has no m00 and m11 a picture has;
+- `NoStream`: `raw_mouse::polled_to` none (the mouse is not the stream's).
+
+Then: the mark is `polled_to` (the poll of this tick read up to it); the look is the player's yaw
+(+490h), look pitch (+48Ch) and, for a weapon, the recoil calculator's climb (+478h) with its
+rested state (the last shot +470h -1), for any other held item `Climb::Rested(0)` (its look methods
+add no climb: active_object's `look_pitch` is `[[ecx+8]+48Ch]`, its `apply_look_pitch` the clamp
+alone); the projection m00 and m11 of +4Ch (what apply_camera copied from the director this
+frame, or the frame before when no world tick ran: the frame is drawn from it either way); the
+factors `mouse_sensitivity` (0xA74AEC), the handler's fov factor (+94h), `mouse_invertion`
+(0x1F1D9D3), patch 112's `Pitch::now`, `View::of(mode, look pitch)` (now visible in `vostok`).
+**Decision (the spec said "as the poll read them"):** they are read at the draw, after the world's
+tick, which is what the next poll reads: update_camera writes +94h during the tick (0x1F351B, the
+aim's zoom), after this frame's poll, and the counts the picture shows are the ones the next poll
+hands the game. They differ from the frame's poll's only while the aim zooms in or out.
+
+The look is the one the camera was built from: the poll runs at game::tick's start (0x1ECB67), the
+world's tick (0x1ECBE1) takes the local input (game_world::tick 0x1F7923 to change_input,
+client_patch.md's 0.26g change_input; `apply_rotation` in its move: turning_and_jumps.md, the yaw
+follows the input at once) and then draws its players (mt_draw in its loop, 0x1F7DCE: update_camera
+and camera_director::apply), all before `game.draw` on the same thread; read from the code and the
+notes, not traced through a frame. A frame under a millisecond after the last runs no world tick
+(client_patch.md, the jumpy weapon): its camera is the last tick's, and the picture is turned from
+that look by the counts after this frame's poll; whether the game drops that poll's turn or
+carries it to the next tick is not read (at worst a picture short by the counts of under a
+millisecond, at over 1000 frames a second).
+
+**The pairing** (`by_frame.rs`, the one mechanism for a value of frame n, shared with patch 422).
+`ByFrame<T>`: four slots by the frame's number, a value taken only by its own frame
+(`put`, `update`, `take`), with `ticking(frames ticked)` for the logic's frame and `drawing(thread)`
+for the render's (patch 349's last ended frame plus one). Patch 422's polls moved to it (their
+`Poll` lost its own frame field and slot arithmetic). The logic's views wait in a `vostok::Lock`
+until the render takes its frame's; a frame the logic never drew (no game::tick) finds none and is
+shown as drawn. The draw_scene command's spare bytes were not used (patch 161 uses +14h and the
+rest is not proven free).
+
+**The render thread: the turn** (`frame_warp::on_screen`, `vostok::frame_warp::Screen`). At
+`screen.warp`, for the frame `by_frame::drawing`, its view taken; with a turnable view the stream's
+`Reader` (taken once, kept) gives the newest mark, and the picture is `Sight::turned`:
+`turn(newest.moved_since(mark), factors)`, `apply(look, turn)` and `warp(projection,
+view_angles(look), view_angles(shown))`; its `constant()` goes to `srp_frame_warp`
+(`engine_set_ps_constant`, the screen image's program applied) and the scene's depth to
+`t_srp_frame_depth` (`engine_ps_texture_set` on the backend's pixel textures, then +6Dh, as the
+stage does for t_base). Every other frame (a fixed view, no view for the frame: the lobby, loading
+screens, the first frames; or no depth) gets `Warp::IDENTITY`, which present.ps draws as today. No
+lock on this path but the pairing's and the record's (spin locks of a few stores); the stream is
+read by its seqlock alone. The host is registered at `screen_image.constructed` (no host: the log
+says `frame warp: no host srp_frame_warp: every picture as drawn`, and nothing is set).
+
+**The depth.** With render scale off the render output's depth-stencil texture (backend +29A0h,
+its +D8h, `res_render_output.depth_texture`), with it on render scale's `DepthTarget::texture()`
+(`hud_options::scene_depth`, the render thread's; a scaled frame whose target were another
+thread's would get none and be shown as drawn). Both are R24G8_TYPELESS textures (the output's:
+update_depth_stencil_buffer 0x3D0040, bind flags depth-stencil and shader resource; render
+scale's: create_render_target with the depth-stencil usage), and their res_texture's view is made
+by create_shader_resource_view (0x3D0B80): R24_UNORM_X8_TYPELESS (2Eh for 2Ch, 0x3D0C5F), a
+Texture2D of its one mip, the view copy_depth_rt samples the same textures through (0x177CEE;
+render scale's `gbuffer.depth_texture`, patch 83). The flush of the screen image's draw binds the targets
+(OMSetRenderTargets, 0x3C8D93) before the pixel textures (0x3C91B0) and its depth-stencil is none
+(+299Ch cleared at 0x1BD3B5), so the view binds.
+
+**The texture cache after Scaleform** (read, not run). Nothing is unbound after the draw: none is
+needed. The pixel textures are a list per program; a set_overwrite puts the handler on a copy of
+its own (0x3D6A26), which is never a program's list, so the next apply of any program, the same
+one included, makes its own list current again (res_xs<ps_data>::apply 0x3DAFE6) and every slot of
+it is bound by the next flush (textures_handler<1>::apply 0x3D5C90: each view of the changed range
+bound with PSSetShaderResources, none compared with what the device holds). The game sets t_base
+on the same pass the same way every frame, so the screen image's list is always made current
+again, and `t_srp_frame_depth` is bound anew each frame whatever Scaleform did. When Scaleform binds
+the output's depth-stencil as its target after the draw (100 %), Direct3D 11 takes the view off
+the pixel slot itself (a debug-layer warning only), as it does today for every depth the game
+samples and binds as a target later (the engine never unbinds a pixel texture). At 125 and 150 %
+the view of render scale's depth stays on its slot until a stage binds another there or the next
+frame binds that depth as its target (the same forced unbinding).
+
+**Scopes: aimed through an optic is shown as drawn (`Fixed::Scoped`).** The optic's surround
+(the PSO-1's black tube) is an opaque first-person surface: depth below 0.12, kept. Its
+reticle is not: patch 386's marks (`weapons/modules/scopes/scope_aimgrid`, `weapons/loc2/scope_reddot`,
+the two `collimator_glowing_dot_red`) are surfaces render_forward_models draws (patch 386 selects
+them there, and draws them again after bloom through `execute_foreground` with the same states),
+and the forward family's compile (`effect_fstage_default_materials::compile` 0x1D8F40) sets depth
+test LESS_EQUAL and no depth write right after compile_begin (0x1D913E, whatever compile_begin set
+by the material's blend, 0x1CD1EB..0x1CD311; nothing in the compile writes it again; with the
+compiler's +61F4Ch set neither sets a state: not read). The collimators' dots are transparent
+(`constant_transparency` 0.3) with no other pass; whether the magnified grids' black material
+also has an opaque G-buffer pass is not read. So the depth under a dot is the world's behind the
+glass, and present.ps would turn it with the world: the dot would leave the point the shot goes
+to by the turn.
+A fix would give the marks a depth write in the first person's slice (a state of their own in
+patch 386's redraw, alpha-tested so a dot's quad does not mark a square of world as first person):
+not small, not done. So a client weapon with an optic (+1808h) and its aim above 0 is a fixed
+view; an optic not aimed (its reticle is the aimed model's) and iron sights (geometry, G-buffer)
+are turned. The lens tint, a muzzle flash, smoke and any other first-person forward surface write
+no depth either: they are fetched as the world behind them, turned with it (not seen; the gun
+layer's concern).
+
+**Screenshots and captures** (patch 152 at `render.flash_ui`, F12 without the interface, and at
+the Present, F11; `capture.rs` at `render.flash_ui`) read the back buffer after the screen image's
+draw: they save the turned picture, as it was shown. A headless capture moves no mouse: its
+pictures are turned by nothing.
+
+**The record of each picture** (`frame_warp/shown.rs`, `#![forbid(unsafe_code)]`, behind a lock in
+`frame_warp.rs`). A ring of the last 16 pictures: the frame, `Showing::Unturned` or
+`Showing::Turned { mark, turn, look }` (the mark used, the turn as the two halves, the shown look),
+and `Presented::Waiting` until `renderer.present_kept` fills `Returned { newest }`, the stream's
+newest event then. The click piece asks `frame_warp::on_screen_at(thread, press)`: the last picture
+whose Present had returned before the press's event (its `newest` older than the press). A picture
+whose Present never returned (the device lost) is never on screen; a frame number before the
+render's first ended frame draws no record.
+
+**The measure** (patch 422 with both switches). The screen image's draw tells the measure the stamp
+of the newest mark a picture showed when the stream has an event after the frame's poll (a still
+mouse sends no packets: its newest is as old as the stillness and says nothing of the warp), and
+the measure times it to that picture's Present called: one more line after each report, only with
+`SKHID_FRAME_WARP=on` (the report's line is near its 512 bytes):
+
+```
+frame warp stats: <n> pictures turned to a mouse event after their frame's poll; that reading to
+Present called <mean> us (median <m>, p99 <p>, worst <w>)
+```
+
+(one line in the log.) That number against the report's "poll to Present called" is the warp's
+gain: the reading's age at the Present, from a frame or more down to the present stage's draw and
+Scaleform's.
+
+**The log lines.** `frame warp: the pictures turned` and `frame warp: the pictures as drawn: <why>`
+when the frames' views change between the two (aiming through an optic makes two; at most 500 a
+run, then `frame warp: no more lines of the views`); `frame warp: the first turned picture, to the
+stream's event <n>; the depth the render output's|render scale's, taken` (or `not taken (no
+t_srp_frame_depth in present.ps: is the pack render-scale@4 in this game?)`: ps_texture_set found
+no such name in the screen image's program).
+
+**Input timing and the match.** Nothing of when a move or a click reaches the simulation changes:
+the poll, the input and the step are the game's; only the picture is turned. No
+`simulation_changes.tsv` row, no world format change.
+
+**Not known** (none of it run): that Direct3D and DXVK draw the screen image with the depth bound
+as planned and present.ps sees the first person below 0.12 there; that the stage's constructor is
+always reached after `memory.arenas_ready` (it is in renderer::renderer, made with the device, after
+the engine world); that patch 349's frame numbering pairs every frame (a render frame that draws a
+logic frame's commands with another's end); how the picture looks when turned (the edges, the gun's
+side: the margin and gun layer pieces); the forward surfaces above; the measure's numbers.
+
+**The first game run.**
+
+- The test build must have the pack `render-scale@4` (present.ps with the warp's inputs; built by
+  `srp-026g/shaders/present_pack.py`, its folder `$SKHID_PACKS_DIR/render-scale-4`): `tools/test-patch
+  <setup> $SKHID_PACKS_DIR/render-scale-4 --exe <name>` with this branch's tree, or a test build whose
+  content has it. Without it the log says `... not taken (no t_srp_frame_depth in present.ps ...)`
+  and nothing turns.
+- The game's environment: `SKHID_FRAME_WARP=on` (the warp and the mouse stream) and
+  `SKHID_FRAME_WARP_STATS=1` (the measure). Windows: `set SKHID_FRAME_WARP=on`, `set
+  SKHID_FRAME_WARP_STATS=1`, then `Skhid.bat` in the same window; local clients: `SKHID_FRAME_WARP=on
+  SKHID_FRAME_WARP_STATS=1 nix shell nixpkgs#python3 -c python3 srp-026g/scripts/local-clients/run.py
+  ...`.
+- `srp_patches.<date>.log`: `frame warp: on (SKHID_FRAME_WARP=on): ...`, `mouse stream: started`,
+  `raw_mouse: the mouse is read from raw input`, then in a match `frame warp: the pictures turned`,
+  `frame warp: the first turned picture, ...; the depth ..., taken`, and every 1000 frames patch
+  422's report and its `... pictures turned to a mouse event after their frame's poll; that reading
+  to Present called ...` (expected: well under a frame, against the report's poll to Present
+  called of one to three frames). Aiming through an optic: `the pictures as drawn: aimed through an
+  optic`, and back.
+- On screen: in the first person, a turn feels as if the frame rate were the same but the view
+  follows the hand sooner; the gun, hands and HUD stay as drawn; beside the gun and at the screen's
+  edges the turn uncovers world not drawn (stretched, the margin and gun layer pieces). Wrong
+  signs: the world moving against the mouse, a jump at every frame, the gun or the reticle swimming
+  with the world, a black or frozen picture. Compare render scale 100 % and 125 %; aim through an
+  optic (no warp there); `r_foreground_pass 0` in the console makes every picture as drawn.
 
 ### Show thread (patch 420, later stage)
 
@@ -672,7 +868,7 @@ draw (renderer::render, its Present) before end_frame_logic counts the frame end
 Present is for the frame after the render's last ended one, which patch 349 records at
 `render.frame_ended` (`low_latency::last_ended`). The logic is at most two frames past the render's
 count, so the polls wait in four slots by their number; a Present takes its frame's poll and checks
-its number. A frame counts when renderer::render's Present returned (a loading screen's Present,
+its number (`by_frame.rs`, since patch 420 the one pairing of both pieces). A frame counts when renderer::render's Present returned (a loading screen's Present,
 called elsewhere, is replaced by the next one called before any returned).
 
 **The line**, every 1000 frames, in microseconds (median and 99th percentile: the upper edge of their
@@ -722,7 +918,8 @@ click.)
   what the GPU number sees of it.
 - The GPU after the last stamp it is seen by (without r_gpu_sync: all of it), the composition
   (DWM in a window), the wait for the vertical blank, the scan-out and the display's own processing.
-- With the warp on (not built), the age of the reading each picture used: patch 420's records.
+- The age of the reading a turned picture used: with the warp on, its own line after the report
+  (patch 420's section, "The measure").
 
 ## What a player gets, and does not
 
@@ -738,13 +935,16 @@ click.)
 
 ## Status
 
-- Measure (patch 422): implemented; builds and links, unit-tested; not run in the game.
+- Measure (patch 422): implemented; builds and links, unit-tested; not run in the game. With the
+  warp on, a second line of the turned pictures' reading (patch 420).
+- Turn at the present stage (patch 420): implemented, compiled and linked, unit-tested; not run in
+  a game, not played, not released (its section). Aimed through an optic is shown as drawn.
 - Mouse stream (patch 419): implemented, compiled, unit-tested; not played, not run on Windows
   (its section).
 - Our device context (patch 423): implemented; the exe builds and links, unit-tested; not run
   in the game (its section says what a run must show).
-- Turn and picture maths, warp shader: implemented and tested (sections above); nothing calls
-  them yet; not played, not released.
+- Turn and picture maths, warp shader: implemented and tested (sections above); patch 420 calls
+  them; not played, not released.
 - Click split: not built. What a bullet reads is shown on recorded matches (`tools/check
   shot-eye`), and the cut's inputs are run under Unicorn (`tools/check click-split`); its
   section has the recipe.
