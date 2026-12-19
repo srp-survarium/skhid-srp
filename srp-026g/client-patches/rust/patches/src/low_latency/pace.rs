@@ -56,7 +56,7 @@ impl Moment {
 pub struct Frame(pub u32);
 
 impl Frame {
-    fn next(self) -> Frame {
+    pub fn next(self) -> Frame {
         Frame(self.0.wrapping_add(1))
     }
 

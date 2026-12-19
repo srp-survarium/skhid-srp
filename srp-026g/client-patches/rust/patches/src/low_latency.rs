@@ -58,7 +58,8 @@ use crate::vostok::log::{Piece::*, line};
 use crate::vostok::logic_pace::{self, Lead, LeadTest, Wake};
 use crate::vostok::renderer::get_environment;
 use crate::vostok::{Context, Flow, GameCell, Lock, LowLatencyOnWaitPollExit, NoExit, Thread};
-use pace::{Allows, Event, Frame, Lateness, Moment, Pacer, Path, Scale, Shown, Start, Step, Test, Verdict};
+use pace::{Allows, Event, Lateness, Pacer, Path, Scale, Start, Step, Test, Verdict};
+pub use pace::{Frame, Moment, Shown, Span};
 
 /// The logic frames a stats line counts.
 const WINDOW: u32 = 1000;
@@ -168,6 +169,13 @@ static PACE: GameCell<Pace> = GameCell::new(Pace { told: Lead::OneFrame, waking:
 /// The render's last end of a frame: written by the render thread, read by
 /// the logic's.
 static SHOWN: Lock<Option<Shown>> = Lock::new(None);
+
+/// The render's last end of a logic frame, its number and moment (patch 422
+/// pairs a Present with the frame after it: the render presents a frame
+/// before it ends it).
+pub fn last_ended(thread: &Thread) -> Option<Shown> {
+    SHOWN.with(thread, |shown| *shown)
+}
 
 /// The lead the setting allows now.
 fn lead(thread: &Thread) -> Lead {

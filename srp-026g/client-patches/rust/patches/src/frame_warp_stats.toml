@@ -1,0 +1,39 @@
+# Patch 422: how old the mouse reading is when its frame reaches the screen, SKHID_FRAME_WARP_STATS=1
+# (frame_warp_stats.rs, vostok/frame_warp_stats.rs; docs/notes/frame-warp.md, "Measure"). A
+# diagnostic that only measures: without the switch its sites keep the game's bytes (written at
+# the start only when it is set) and its member of the Present's chain is gated off.
+name = "frame_warp_stats"
+patch = 422
+uses = ["low_latency"]
+
+# the process's start, after the other patches' (orders 0 to 5): the switch read, the sites written
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 6
+
+# each poll of the mouse that read it, its state in the mouse (after patches 202's, 271's and 316's work there)
+[[hook]]
+site = "mouse.polled"
+handler = "on_poll"
+install = "on_demand"
+
+# each Present, last (after patches 83, 125, 152, 255 and 285: orders 1 to 5, so patch 255's wait
+# is before it): the moment Present is called
+[[hook]]
+gate = "Measure"
+site = "render_output.present"
+handler = "on_present"
+order = 6
+
+# renderer::render's Present returned
+[[hook]]
+site = "renderer.present_ok"
+handler = "on_presented"
+install = "on_demand"
+
+# renderer::render's wait for the GPU returned (r_gpu_sync): the frame before drawn
+[[hook]]
+site = "renderer.gpu_waited"
+handler = "on_gpu_waited"
+install = "on_demand"
