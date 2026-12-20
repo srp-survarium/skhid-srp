@@ -238,3 +238,22 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Grenade smoke in fog (#4328)
+
+The cloud's colour and the scene behind it both include fog. Blending them
+with the card's original coverage preserves the contrast loss from the fog
+itself. Multiplying coverage by `1 - fog.a` a second time lets more of the
+background through as fog thickens.
+
+`smoke_fog_pack.py <forward-effects-1> <new folder>` makes `smoke-fog@1` from
+the listed forward shader. All 18 imported weather branches and the native
+path share the alpha tail. Two instructions are removed there. The RGB lerp,
+vertex fade, depth intersection and near fade are unchanged.
+
+`smoke-fog-1.json` uses patch 221's `srp_pixel_shader` on the normal and Toxic
+Smoke cloud materials alone. Their new family has one key of 67 underscores.
+The forward family, its historical aliases, other effects with the same
+switches and the first puff keep their current programs. `tools/check smoke-fog`
+rebuilds the pack and applies the edit to both actual materials. Combine any
+other changes to those cards into this family before using them together.

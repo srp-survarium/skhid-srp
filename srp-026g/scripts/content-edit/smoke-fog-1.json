@@ -1,0 +1,14 @@
+{
+ "_about": "Preserve grenade smoke coverage in fog while still fogging its colour. Patch 221 redirects only the two grenade materials to the smoke-fog pack.",
+ "add_value": [
+  {
+   "files": [
+    "material_instances/fx/explosions/smoke_grenade_no_light.material",
+    "material_instances/fx/explosions/smoke_grenade_no_light_toxic.material"
+   ],
+   "table": "material/forward/effect",
+   "key": "srp_pixel_shader",
+   "value": {"from": "forward_base", "to": "grenade_smoke_fog"}
+  }
+ ]
+}
