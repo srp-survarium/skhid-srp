@@ -322,7 +322,7 @@ targets): seven textures and two constants, nothing else.
   `constant_tiles` (float4, one tiling per layer), `constant_detail_tiles` (x, y used).
 - A layer counts when its raw mask value is above 0.001; weights are the mask divided by the sum
   of all four channels.
-- colour = 0.5 * weighted diffuse + 0.5 * detail0 + 0.00001 * detail1.
+- colour = 0.5 * weighted diffuse + 0.5 * (detail0 + 0.00001 * detail1).
 - surface_parameters = (0.04, (1 - colour.g) * 1.4, 0,
   2 - pow(1.5 * pow((abs(colour.g) + 0.055) / 1.055, 2.4), 1.9)), before the UNORM target clamps.
 

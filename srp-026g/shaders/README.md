@@ -266,3 +266,21 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### Dropping the secondary terrain detail (#4320)
+
+`terrain_detail_pack.py <stock resources.db> <out>` builds
+`terrain-detail@1` from all 60 stock permutations with
+`SRP_TERRAIN_SINGLE_DETAIL=1`. Run `tools/check terrain-detail`. Each
+program loses exactly one sample. Height textures, when used, move down
+one slot. They still bind by name. When there are no heights the base
+sampler goes away as well.
+
+This can change stored bytes. The eleven stock material instances with
+`texture_detail_1` have an empty string. The terrain effect passes it to
+`set_texture` at 0x1E5159, where the empty name selects `editor/default`
+at 0x3D98F9. The contribution therefore need not be zero. The first map's
+green also sets smoothness and specular scale. Inspect both albedo and
+surface parameters when comparing. On the averaging blend, two texels
+can average to an exact half-step, so even a very small term can shift
+many pixels by one step.
