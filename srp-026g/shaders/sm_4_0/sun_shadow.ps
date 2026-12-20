@@ -203,15 +203,18 @@ float4 main( v2p I ) : SV_Target
 	float	weight	= rim( at.xy, view_to_shadow );
 
 #if CASCADE < LAST_CASCADE
-	float3	far		= place( view_to_shadow_next, P, N, depth, CASCADE + 1 );
-	// the next cascade starts where the view leaves this one, not at the eye: near its own edge this cascade
-	// keeps the place
-	float2	inside	= abs( far.xy - 0.5f );
-	weight			*= saturate( ( 0.5f - max( inside.x, inside.y ) ) / NEXT_EDGE );
+	// Only the rim can use the next cascade. Avoid projecting onto it in the interior.
 	[branch] if ( weight > 0.0f ) {
-		float2	next	= filter( t_cascaded_shadow_map_next, far, z_bias_next, CASCADE + 1 );
-		lit			= lerp( lit, next.x, weight );
-		thin		= lerp( thin, thin_of( view_to_shadow_next, P, next.y ), weight );
+		float3	far		= place( view_to_shadow_next, P, N, depth, CASCADE + 1 );
+		// the next cascade starts where the view leaves this one, not at the eye: near its own edge this cascade
+		// keeps the place
+		float2	inside	= abs( far.xy - 0.5f );
+		weight			*= saturate( ( 0.5f - max( inside.x, inside.y ) ) / NEXT_EDGE );
+		[branch] if ( weight > 0.0f ) {
+			float2	next	= filter( t_cascaded_shadow_map_next, far, z_bias_next, CASCADE + 1 );
+			lit			= lerp( lit, next.x, weight );
+			thin		= lerp( thin, thin_of( view_to_shadow_next, P, next.y ), weight );
+		}
 	}
 #else
 	// past the last cascade the target keeps its clear: lit, nothing through thin things (clear_surfaces 0x1A1850)
