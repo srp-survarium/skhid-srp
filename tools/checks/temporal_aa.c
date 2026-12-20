@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define OK(call) do { HRESULT hr = (call); if (FAILED(hr)) { \
     fprintf(stderr, "%s failed (%lx)\n", #call, (long)hr); exit(1); } } while (0)
@@ -128,6 +129,69 @@ static void check_detail(ID3D11Resource *src, ID3D11Resource *out, ID3D11Resourc
         (percent == 125 && residual > .39) || (percent == 150 && residual > .30)) exit(1);
 }
 
+typedef struct { float view[16], eye[3]; int frame; } Globals;
+
+/* Change just one lit texel on the first frame. When the mark disappears,
+ * every pixel must agree, including taps away from the old centre. */
+static void check_reticle_history(ID3D11Resource **src, ID3D11Resource *out,
+                                   ID3D11Resource *read, ID3D11Buffer *constants) {
+    Globals globals = {.view = {[0]=1, [5]=1, [10]=1, [15]=1}, .eye = {-1, 1, 1}};
+    static float depth[H][W], motion[H][W][4];
+    static Pixel image[H][W], history[2][H][W], after[2][H][W];
+    enum Scene { PAN, DIAGONAL, MESH, SECOND, BORDER, UNLIT };
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) depth[y][x] = 5;
+    ID3D11DeviceContext_UpdateSubresource(ctx, src[0], 0, NULL, depth, sizeof(depth[0]), 0);
+    for (int scene = PAN; scene <= UNLIT; ++scene) for (int phase = 0; phase < 8; ++phase) {
+        const int mx = scene == BORDER ? 0 : W / 2, my = H / 2;
+        const int mesh = scene == MESH || scene == SECOND;
+        const float dx = (phase - 3.5f) * .13f;
+        for (int pass = 0; pass < 2; ++pass) {
+            globals.view[3] = pass && !mesh ? 10 * dx / W : 0;
+            globals.view[7] = pass && scene == DIAGONAL ? 5 * .75f / H : 0;
+            for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+                motion[y][x][2] = mesh;
+                motion[y][x][0] = pass && mesh ? dx / W : 0;
+                motion[y][x][1] = pass && mesh ? .375f / H : 0;
+            }
+            ID3D11DeviceContext_UpdateSubresource(ctx, src[3], 0, NULL, motion, sizeof(motion[0]), 0);
+            for (int side = 0; side < 2; ++side) {
+                int bounds = (mx / 2 | 16 << 5 | 1 << 10) << 3;
+                if (scene == SECOND) bounds = (17 | 16 << 5 | 2 << 10) << 18;
+                if (scene == UNLIT && !side) bounds = 0;
+                globals.frame = pass ? phase : RESET | bounds | ((phase + 7) & 7);
+                for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+                    BYTE v = !pass ? 114 : scene == PAN ? ((x+y)%2 ? 92 : 164) : 65+(x%3)*55;
+                    image[y][x] = (Pixel){v, v, v, 255};
+                }
+                if (!pass && scene != UNLIT)
+                    image[my][mx] = side ? (Pixel){255,42,42,255} : (Pixel){42,255,42,255};
+                ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)constants, 0, NULL, &globals, 0, 0);
+                ID3D11DeviceContext_UpdateSubresource(ctx, src[1], 0, NULL, image, sizeof(image[0]), 0);
+                ID3D11DeviceContext_UpdateSubresource(ctx, src[2], 0, NULL, pass ? history[side] : image, sizeof(image[0]), 0);
+                ID3D11DeviceContext_Draw(ctx, 3, 0);
+                ID3D11DeviceContext_CopyResource(ctx, read, out);
+                D3D11_MAPPED_SUBRESOURCE map;
+                OK(ID3D11DeviceContext_Map(ctx, read, 0, D3D11_MAP_READ, 0, &map));
+                Pixel (*result)[W] = pass ? after[side] : history[side];
+                for (int y = 0; y < H; ++y)
+                    memcpy(result[y], (BYTE *)map.pData + y * map.RowPitch, sizeof(result[y]));
+                ID3D11DeviceContext_Unmap(ctx, read, 0);
+            }
+            for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+                Pixel a = pass ? after[0][y][x] : history[0][y][x];
+                Pixel b = pass ? after[1][y][x] : history[1][y][x];
+                const int mark = !pass && scene != UNLIT && x == mx && y == my;
+                if (mark ? (a.g != 255 || b.r != 255 || a.a != 64 || b.a != 64)
+                         : memcmp(&a, &b, sizeof(a)) != 0) {
+                    fprintf(stderr, "reticle scene %d phase %d pass %d at %d,%d\n", scene, phase, pass, x, y);
+                    exit(1);
+                }
+            }
+        }
+    }
+    puts("D3D11 reticle history: six scenes, eight phases OK");
+}
+
 int main(void) {
     OK(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION,
                          &device, NULL, &ctx));
@@ -149,7 +213,7 @@ int main(void) {
     OK(ID3D11Device_CreateSamplerState(device, &sampler, &linear));
     ID3D11DeviceContext_PSSetSamplers(ctx, 0, 1, &linear);
 
-    struct { float view[16], eye[3]; int frame; } globals = {
+    Globals globals = {
         .view = {[0]=1, [5]=1, [10]=1, [15]=1}, .eye = {-1, 1, 1},
     };
     float matrices[56] = {[0]=1, [5]=1, [10]=1, [14]=1, [44]=1, [49]=1, [54]=1};
@@ -175,6 +239,8 @@ int main(void) {
     OK(ID3D11Device_CreateRenderTargetView(device, out, NULL, &rt));
     ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &rt, NULL);
     ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 4, views);
+
+    check_reticle_history(src, out, read, cb[0]);
 
     /* A one-pixel strip travels four pixels per frame, then reverses.
      * Test velocity, a zero vector, two marked surfaces at different depths,

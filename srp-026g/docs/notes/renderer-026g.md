@@ -2382,6 +2382,25 @@ changed the first two temporal measures by at most 2%. Walking at
 to 3.55 and 5.70 to 5.36. The wall held its contrast through a turn.
 Foliage and the skyline softened, and wind varies between captures.
 
+**Sight marks in adjacent history taps** (`temporal-aa@22`, #4350).
+The old centre rejects stamp 64. On a moving surface, five bilinear reads
+also see texels up to two pixels away. The animation and thin-detail tests
+can see adjacent colours too. Those samples used to carry the old mark into
+the next frame even after the sight left the view.
+
+The mark retains stamp 64. Within two texels on either axis of a lit mark
+the resolve writes the current, unmixed colour with invalid depth (zero).
+The next frame rejects those centres before using a filter. The search
+runs only within three pixels of the two projected bounds. Inside them it
+can cost 25 current-frame reads and suspend smoothing on glass close to the
+mark. A bright background inside the bound can also meet the existing
+brightness threshold.
+
+`tools/check temporal-aa` changes the colour of one lit pixel before the
+mark disappears. It compares all pixels of the next frame over eight
+jitter phases with camera and mesh motion, a second sight, a mark at the
+viewport edge and an unlit control.
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
