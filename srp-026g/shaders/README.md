@@ -25,7 +25,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 | `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
-| `stock/sm_4_0/vertex_base.vs`, `vertex_base_z_shifted.vs`, `vertex_base_unwrap.vs`, `vertex_base_bake_decal_occlusion.vs`, `vertex_base_shadow_batched.vs` and the vertex input headers, `skinned_vertex_pack.py`, `skinned_vertex_proof.py` | the vertex programs of every mesh kind, the game's own source: they rebuild the 240 shipped programs byte for byte. With `/D SRP_CONST_BONE_TABLES=1` the skinned ones read their bone tables from a constant buffer: the pack `skinned-vertex` (below). |
+| `stock/sm_4_0/vertex_base.vs`, `vertex_base_z_shifted.vs`, `vertex_base_unwrap.vs`, `vertex_base_bake_decal_occlusion.vs`, `vertex_base_shadow_batched.vs`, `vertex_base_offscreen_particle_lighting.vs`, `forward_sky.vs` and the vertex input headers, `skinned_vertex_pack.py`, `skinned_vertex_proof.py` | the vertex programs of every mesh kind, the game's own source: they rebuild the 735 shipped programs byte for byte. With `/D SRP_CONST_BONE_TABLES=1` the skinned ones read their bone tables from a constant buffer: the pack `skinned-vertex` (below). |
 
 ## Reference build
 
@@ -170,9 +170,12 @@ quality 3 bokeh variants still use the stock programs.
 the same program with a change: `vertex_base_z_shifted.vs` (the clip depth past 50 pulled in by 0.0002),
 `vertex_base_unwrap.vs` (the mesh laid out on its uv, for bakes into its texture),
 `vertex_base_bake_decal_occlusion.vs` (seen from a decal's projection) and `vertex_base_shadow_batched.vs`
-(the static meshes in another layout: `STATIC_MESH_VERTEX_INPUT_SHADOW_BATCHED`). All 240 shipped
-permutations of the five rebuild byte for byte. `vertex_input.h` also names
-`static_mesh_vertex_input_lpv.h`, the layout of families whose sources are not here yet.
+(the static meshes in another layout: `STATIC_MESH_VERTEX_INPUT_SHADOW_BATCHED`). The offscreen particle
+lighting family adds 480 keys, with separate light and quality slots, and `forward_sky.vs`
+another 15. All 735 shipped permutations of the seven rebuild byte for byte. Only types 3 to 6
+change with the switch. In particular the 64 lighting overrides in `three-maps-021-lighting@29`
+are types 7 and 8. The 132 additional keys have just four distinct programs, shared with the
+skinned mesh path. No count of real draws using those keys is available.
 
 The skinned headers write `TEXCOORD7`: two values per bone, from `bone_weights.h`'s two 80-entry tables,
 blended by the vertex's bone weights. The tables are `static float`, not `const`, and fxc keeps them in
@@ -190,7 +193,7 @@ instruction that used it.
 
 (`vertex_base.vs`; the programs have no branch. The other families differ by a few instructions.)
 
-The outputs are the same, shown twice for each of the pack's 48 programs against the one it replaces:
+The outputs are the same, shown twice for each of the pack's 180 programs against the one it replaces:
 
 - `skinned_vertex_proof.py` runs both from their bytecode, symbolically. The reflection, both
   signatures and every declaration but the tables' are the same bytes, and every output component is
@@ -203,7 +206,7 @@ The outputs are the same, shown twice for each of the pack's 48 programs against
   with the same 4096 vertices and constants and captures every output with stream output: bone
   indices at both ends of the tables (0 and 79) and between, weights of one bone, even shares, shares
   that sum to 1 and weights that do not (some negative), vertices with and without `weapon-decal-uv`'s
-  tag. All 48 pairs write the same bits. A table value changed by one unit in the last place is found
+  tag. All 180 pairs write the same bits. A table value changed by one unit in the last place is found
   (tried by hand on entries 1 and 79).
 
 Immediate constant buffers are not new to the game (the stock `ssao_filter_upsample.ps`, `ao-contact`'s
@@ -220,14 +223,14 @@ Which program is live, and what the pack changes:
 | types 3 to 5 of the five families (36) and type 6 of `vertex_base_z_shifted`, `vertex_base_bake_decal_occlusion`, `vertex_base_shadow_batched` (4) | the stock ones | the stock include records with the DXBC compiled with the define |
 | type 6 of `vertex_base.vs` (7) and of `vertex_base_unwrap.vs` (1): the weapons | `weapon-decal-uv`'s: its splice of the stock program (`../scripts/weapon-decal-uv/shaders.py`: the atlas coordinates in `TEXCOORD15`, the unwrap in the atlas), which the builder checks | the same splice of the program compiled with the define |
 | `vertex_base_shadow.vs`, `vertex_base_lpv.vs`, the other vertex types | no table in them | no |
-| `vertex_base_offscreen_particle_lighting.vs` (128 skinned programs), `forward_sky.vs` (4) | the stock ones, with the tables | no, outside the five families in this pack |
+| `vertex_base_offscreen_particle_lighting.vs` (128 skinned programs), `forward_sky.vs` (4) | the stock ones, with the tables | the stock include records with the DXBC compiled with the define |
 | `vertex_base_z_shifted.vs` under the keys with displacement (4 skinned programs) | `forward-effects`' (0.44a5's bytecode) | no: no source |
 
 ```
 tools/dev python3 srp-026g/shaders/skinned_vertex_pack.py <stock resources.db> <weapon-decal-uv pack folder> <new pack folder>
 ```
 
-compiles the five sources as stock, stops unless all 240 programs are the shipped bytecode, then
+compiles the seven sources as stock, stops unless all 735 programs are the shipped bytecode, then
 builds the pack `skinned-vertex` (`tools/check skinned-vertex` does both, compares with the listed
 pack and runs the pairs). Its operations name `weapon-decal-uv`'s programs by hash: a version of that
 pack that changes them stops `release/build-content` until this pack is built again over it, as a new

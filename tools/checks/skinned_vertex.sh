@@ -9,10 +9,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 weapons=$(awk -F '\t' '$1 == "pack" && $2 ~ /^weapon-decal-uv@/ {print $2}' release/content.tsv)
 tools/dev python3 srp-026g/shaders/skinned_vertex_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR/${weapons/@/-}" \
-  "$tmp/skinned-vertex-1" --replaced "$tmp/replaced"
-diff -r "$tmp/skinned-vertex-1" "$SKHID_PACKS_DIR/skinned-vertex-1"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "skinned-vertex@1" {print $3}' release/content.tsv)
-echo "$expected  $tmp/skinned-vertex-1/pack.json" | sha256sum --check
+  "$tmp/skinned-vertex-2" --replaced "$tmp/replaced"
+diff -r "$tmp/skinned-vertex-2" "$SKHID_PACKS_DIR/skinned-vertex-2"
+expected=$(awk -F '\t' '$1 == "pack" && $2 == "skinned-vertex@2" {print $3}' release/content.tsv)
+echo "$expected  $tmp/skinned-vertex-2/pack.json" | sha256sum --check
 
 # Both programs of each pair on a software D3D11 device, the same vertices and constants: every
 # output captured with stream output and compared bit for bit.
@@ -22,8 +22,8 @@ xvfb=$(nix build --no-link --print-out-paths --inputs-from ./srp-026g nixpkgs#xv
 "$cc/bin/x86_64-w64-mingw32-gcc" -O2 -Wall tools/checks/skinned_vertex.c -o "$tmp/check.exe" -L"$threads/lib" -ld3d11
 cp "$threads/bin/libmcfgthread-2.dll" "$tmp/"
 cd "$tmp"
-(cd skinned-vertex-1/files && find shaders -type f | sort) | while read -r path; do
-  echo "replaced/$path skinned-vertex-1/files/$path"
+(cd skinned-vertex-2/files && find shaders -type f | sort) | while read -r path; do
+  echo "replaced/$path skinned-vertex-2/files/$path"
 done >pairs
 export WINEPREFIX="$tmp/wine" WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
 export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa

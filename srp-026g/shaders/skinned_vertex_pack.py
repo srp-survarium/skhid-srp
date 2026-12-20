@@ -5,8 +5,8 @@ resource-porter pack. Run under tools/dev.
 
     skinned_vertex_pack.py <stock resources.db> <weapon-decal-uv pack folder> <new pack folder>
 
-The sources are the game's own, stock/sm_4_0/vertex_base*.vs. Compiled as they are, every permutation
-of the five families must be the shipped bytecode (240 programs), or nothing is built.
+The sources are the game's own, stock/sm_4_0/*.vs. Compiled as they are, every permutation
+of the seven families must be the shipped bytecode (735 programs), or nothing is built.
 /D SRP_CONST_BONE_TABLES=1 makes bone_weights.h's tables `static const`; the pack holds the programs it
 changes: the skinned ones (vertex types 3 to 6), every level of detail. Each is written only when
 skinned_vertex_proof.py shows it equal to the program it replaces: the same expression in every
@@ -21,12 +21,9 @@ stock blob's include records with the DXBC compiled with the define.
 skinned-vertex draws both and compares what they write).
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
-import os
 from pathlib import Path
-import re
 import struct
 import subprocess
 import sys
@@ -35,40 +32,22 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import FAMILIES as SPLICES  # noqa: E402
+from recover import Db, Fxc  # noqa: E402
 from skinned_vertex_proof import same  # noqa: E402
 
 # The families whose source is here, and their shipped permutations.
 FAMILIES = {'vertex_base.vs': 153, 'vertex_base_z_shifted.vs': 15, 'vertex_base_unwrap.vs': 15,
-            'vertex_base_bake_decal_occlusion.vs': 15, 'vertex_base_shadow_batched.vs': 42}
-# A permutation's name: one slot a macro of the engine's list, a value where the family's mask lists it.
-NAME = re.compile(r'_{17}(\d)_{4}(\d+)_{8}(\d)_(\d)_{17}(\d)_(\d)_{13}')
-MACROS = ('CONFIG_USE_SUBUV', 'CONFIG_VERTEX_INPUT_TYPE', 'CONFIG_LOD_INDEX', 'CONFIG_USE_INSTANCING',
-          'CONFIG_USE_DISPLACEMENT', 'CONFIG_WIND_MOTION')
-SWITCH = 'SRP_CONST_BONE_TABLES=1'
+            'vertex_base_bake_decal_occlusion.vs': 15, 'vertex_base_shadow_batched.vs': 42,
+            'vertex_base_offscreen_particle_lighting.vs': 480, 'forward_sky.vs': 15}
+SWITCH = ('SRP_CONST_BONE_TABLES', '1')
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 WEAPONS = 'weapon-decal-uv'
-VERSION = '1'
-
-
-def windows(path):
-    return 'Z:' + str(path.resolve()).replace('/', '\\')
+VERSION = '2'
 
 
 def dxbc_at(blob):
     """Where a shipped blob's DXBC starts, after its include records."""
     return 4 + 264 * struct.unpack_from('<I', blob)[0]
-
-
-def compiled(out, family, permutation, *defines):
-    """The family's source as DXBC for a permutation's values."""
-    values = zip(MACROS, NAME.fullmatch(permutation).groups())
-    run = subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/T', 'vs_4_0', '/E', 'main',
-                          *(arg for name, value in values for arg in ('/D', f'{name}={value}')),
-                          *(arg for define in defines for arg in ('/D', define)),
-                          '/Fo', windows(out), windows(HERE / 'stock/sm_4_0' / family)], capture_output=True, text=True)
-    if run.returncode:
-        sys.exit(run.stdout + run.stderr)
-    return out.read_bytes()
 
 
 def instructions(blob):
@@ -90,34 +69,43 @@ def main():
     weapons = json.loads((args.weapons / 'pack.json').read_text())
     if weapons['id'] != WEAPONS:
         parser.error(f'{args.weapons} is not {WEAPONS}')
-    repo = Path(subprocess.check_output(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
-    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
-    if not os.environ.get('DXSDK_SHADER_COMPILER'):   # once, not at every fxc.sh
-        os.environ['DXSDK_SHADER_COMPILER'] = subprocess.check_output(
-            ['nix', 'build', '-f', HERE / 'fxc.nix', '--no-link', '--print-out-paths'], text=True).strip() + '/bin'
+    db = Db(args.stock_db)
+    compiler = Fxc(4)
     made, replaced, operations, counts = {}, {}, [], {}
     with tempfile.TemporaryDirectory() as work:
         tmp = Path(work)
         stocks = {}
         for family, count in FAMILIES.items():
-            subprocess.run([dbgrab, args.stock_db, 'get', f'shaders/sm_4_0/{family}/', tmp / family],
+            subprocess.run([db.dbgrab, args.stock_db, 'get', f'shaders/sm_4_0/{family}/', tmp / family],
                            check=True, stdout=subprocess.DEVNULL)
             prefix = f'shaders__sm_4_0__{family}__'
             blobs = {file.name[len(prefix):]: file.read_bytes() for file in sorted((tmp / family).iterdir())}
-            if len(blobs) != count or not all(NAME.fullmatch(permutation) for permutation in blobs):
-                parser.error(f'{len(blobs)} stock {family} programs, not {count} of the known names')
+            if len(blobs) != count or sorted(blobs) != db.families[family]:
+                parser.error(f'{len(blobs)} stock {family} programs, expected {count}')
             stocks.update({(family, permutation): blob for permutation, blob in blobs.items()})
-        jobs = [(*key, *defines) for key in stocks for defines in ((), (SWITCH,))]
-        with ThreadPoolExecutor(4) as pool:
-            built = dict(zip(jobs, pool.map(lambda job: compiled(tmp / f'{job[0]}.dxbc', *job[1]), enumerate(jobs))))
+        # The lighting vertex family has extra shadow and light slots. Decode
+        # each family's actual mask, including two-digit vertex types.
+        macros = {key: db.registry.defines(*key) for key in stocks}
+        jobs = {(family, key, opt): (HERE / 'stock/sm_4_0' / family, 'vs_4_0',
+                                     values + [SWITCH] if opt else values)
+                for (family, key), values in macros.items() for opt in (False, True)}
+        built = {}
+        for key, (program, error) in zip(jobs, compiler.map(jobs.values()), strict=True):
+            if error:
+                parser.error(f'{key}: {error}')
+            built[key] = program.data
         for (family, permutation), stock in stocks.items():
-            if built[family, permutation] != stock[dxbc_at(stock):]:
+            if built[family, permutation, False] != stock[dxbc_at(stock):]:
                 parser.error(f'{family} does not rebuild the shipped {permutation}')
         print(f'the {len(FAMILIES)} sources rebuild the {len(stocks)} shipped programs')
         for (family, permutation), stock in stocks.items():
-            constant = built[family, permutation, SWITCH]
-            if constant == built[family, permutation]:
+            constant = built[family, permutation, True]
+            values = dict(macros[family, permutation])
+            vertex_type, lod = values['CONFIG_VERTEX_INPUT_TYPE'], values['CONFIG_LOD_INDEX']
+            changed = constant != built[family, permutation, False]
+            if changed != (3 <= int(vertex_type) <= 6):
+                parser.error(f'{family}/{permutation}: unexpected bone table use for type {vertex_type}')
+            if not changed:
                 continue
             path = f'shaders/sm_4_0/{family}/{permutation}'
             base, blob = stock, stock[:dxbc_at(stock)] + constant
@@ -131,7 +119,6 @@ def main():
                 same(base, blob)
             made[path], replaced[path] = blob, base
             operations.append({'op': 'replace_file', 'path': path, 'base_sha256': hashlib.sha256(base).hexdigest()})
-            vertex_type, lod = NAME.fullmatch(permutation).group(2, 3)
             counts.setdefault((family, vertex_type, min(int(lod), 1), live.exists(), reads, len(tables)), []).append(
                 (instructions(base), instructions(blob)))
     for (family, vertex_type, lod, weapon, reads, tables), programs in counts.items():
