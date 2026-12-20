@@ -1,0 +1,72 @@
+// 0.21d's ssao_accumulation_hq.ps, written from its blob: 0.11e's hemisphere (v011w/) with loops (three
+// rings of eight directions), the frame of the normal's projection itself (its normalized axis swizzled),
+// the rotation from t_random_rotates - 0.5, the distance growing by 25/24 a sample from 0.005 radius,
+// the seen depth from t_frame_depth_downsampled, a sample occluded within a fifth of its depth, the
+// visibility raised to 3 ao_parameters.x then 0.7
+#include "common.h"
+#include "gbuffer.h"
+
+float4 ao_parameters;
+
+Texture2D t_random_rotates;
+Texture2D t_frame_depth_downsampled;
+
+static const float3 directions[8] =
+{
+	float3(  0.068099f, -0.029749f,  0.345655f ),
+	float3( -0.333219f, -0.031481f, -0.371448f ),
+	float3(  0.484993f, -0.106742f, -0.358312f ),
+	float3(  0.140918f,  0.672336f, -0.167649f ),
+	float3(  0.005538f, -0.785597f, -0.088357f ),
+	float3( -0.633421f,  0.527250f,  0.266055f ),
+	float3( -0.744960f, -0.458875f,  0.330861f ),
+	float3(  0.870996f,  0.392627f,  0.295312f ),
+};
+
+float4 main( v2p_post_process input ) : SV_TARGET
+{
+	float2 uv = input.uv;
+	float radius = ao_parameters.y;
+
+	float3 normal = gbuffer_read_frame_normal( uv );
+	float3 axis = float3( dot( m_P[0].xyz, normal ), dot( m_P[1].xyz, normal ), dot( m_P[2].xyz, normal ) );
+	axis.y = -axis.y;
+
+	float3 v = t_random_rotates.SampleLevel( s_base, uv*screen_res.xy*0.25f, 0 ).xyz - 0.5f;
+	float k = 1.f/( v.z + 1.f );
+	float2 squares = v.yx*v.yx;
+	float xy = ( -k*v.y )*v.x;
+	float2 diagonal = squares*k + v.z;
+	float3x3 rotation = float3x3(
+		diagonal.x, xy, -v.x,
+		xy, diagonal.y, -v.y,
+		v.x, v.y, v.z );
+
+	float3 tangent = normalize( axis.zxy );
+	float3 bitangent = normalize( axis.yzx );
+	float3 direction = normalize( axis );
+
+	float depth = gbuffer_read_frame_depth( uv );
+
+	float distance = radius*0.005f;
+	float visibility = 0.f;
+	[loop] for ( int j = 0; j < 3; ++j )
+	{
+		float scale = 1.f + radius*0.125f*j;
+		[loop] for ( int i = 0; i < 8; ++i )
+		{
+			float2 turned = normalize( mul( directions[i], rotation ) ).xy;
+			float3 offset = scale*( turned.x*tangent + turned.y*bitangent + direction );
+			distance *= 1.0416666f;
+			offset *= distance;
+			float seen = t_frame_depth_downsampled.SampleLevel( s_accumulator, offset.xy/depth*( depth*0.2f + 1.f )*5.f + uv, 0 ).x;
+			float expected = depth*2.f*offset.z + depth;
+			float occlusion = saturate( ( expected - seen )/( seen*0.2f ) );
+			float in_front = expected < seen;
+			visibility += in_front + ( expected < seen ? 0.f : occlusion );
+		}
+	}
+	visibility /= 24.f;
+
+	return float4( min( ( pow( pow( visibility, 3.f*ao_parameters.x ), 0.7f ) + 0.01f )*0.4f, 1.f ), depth, 0.f, 0.f );
+}
