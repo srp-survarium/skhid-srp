@@ -581,14 +581,22 @@ of code, 23,077 at the margin's build; `hud_options` 13,916, `borderless` 3,137,
 1,230; the arena at 96.5 % of its limit 0x440000, 156,612 bytes left), unit-tested (`cargo test -p
 patches frame_warp::show frame_limit borderless hud_options`: 60 tests, the simulated timelines of
 30 and 40 frames a second on 60, 75, 144 and 240 Hz, a late frame and no limit among them); not
-run in a game.**
+run in a game. Then the frames at their slot ("Frames at their slot"): implemented, compiled and
+linked (`frame_warp` 27,561 bytes of code, `borderless` 3,038, `frame_limit` 1,230; the arena at
+96.6 %, 152,516 bytes left), unit-tested (`cargo test -p patches frame_warp frame_limit borderless
+hud_options`: 131 tests, the timelines at once against at their slot, 60 on 75 and 144 too, a
+frame rate crossing the display's), patch 275's Unicorn check passed (`tools/check borderless`,
+the warp off); patch 83's (`tools/check hud-options`) stops at a failure older than this branch
+(its "configs.start opens no file" expectation against patch 389's read of `SKHID_OFFLINE` there,
+the same in runs of other trees on 2026-12-17 and 18) before it reaches the start; not run in a
+game.**
 
 Between two frames of the game, whenever the mouse has moved since the reading on screen and the
 display can show another picture, the newest published frame is shown again: its picture before
 the warp turned to the stream's newest reading by the frame's own maths (`Sight::turned`, the
 function the frame's own picture is turned by), the first person kept, the multiply and HUD layers
 laid over, Present at sync interval 0. A game of 30 frames a second on a 144 Hz display turns at
-120 pictures a second (each frame's own and three between: "The schedule"); the world, the gun and the HUD
+144 pictures a second, each frame's first showing one of them ("Frames at their slot"); the world, the gun and the HUD
 move at the game's rate. With Vertical sync on too: every Present goes at sync interval 0 while the
 pictures run, and Vertical sync is how it is shown ("How every Present is shown").
 
@@ -615,10 +623,13 @@ the last frames' tails ("The schedule"). In this order:
    tail): `Skip(Elsewhere)` until the next frame is published;
 5. the window minimised or resized: `Skip`;
 6. (a) the mouse not moved since the reading on screen (the totals' difference zero: a click alone
-   is no move): `Skip(Still)`;
+   is no move): `Skip(Still)`; not while a frame is held for its slot ("Frames at their slot"):
+   its first showing goes whatever the mouse does;
 7. (b) the schedule's moment not come (`Pace::next`): `NotYet { at, why }`, `why` an interval since
    the last Present's moment (`NotYet`) or the frame's own Present near (`FrameNear`);
-8. the GPU not done with every Present's commands (asked last: a GetData): `Skip(GpuBusy)`;
+8. the GPU not done with every Present's commands (asked last: a GetData): `Skip(GpuBusy)`, or
+   with a frame held `NotYet { at: now + 1 ms, why: GpuBusy }` (the schedule published again for
+   that moment: nothing else would show it);
 9. else `Draw { frame, sight, shown, due }`, `due` the moment the picture stands for.
 
 Vertical sync refuses nothing since the vsync piece (below): with it on, every Present goes at sync
@@ -630,7 +641,8 @@ of anything, and the frame's own Present came whenever its tail ended: at 30 fra
 Hz the frame, a picture 13.3 ms after it, another at 26.7 ms and the frame's next Present 6.7 ms
 after that, 90 Presents a second on a display of 75 (under mailbox one wasted picture a frame,
 under FIFO a queue). The rule now, no two Presents' moments nearer than an interval, the frame's own
-counted:
+counted (and, since "Frames at their slot", with the frames slower than the display, the frame's
+own first showing one of the slots, so only the first rule below holds there):
 
 - each picture stands for a moment (its slot): one interval after the last Present's moment (a
   frame's Present returned, or the last picture's moment), so the pictures keep the display's
@@ -656,11 +668,12 @@ counted:
   sync or a limit (the frames then have a schedule), or step two of the vsync limit (a presenting
   thread that owns the display's cadence).
 
-What it gives (`cargo test -p patches frame_warp::show`, the timelines of `show.rs`' tests: the
-stream's packets every millisecond, its armed wake in whole milliseconds, the frames held by
-`frame_limit::step` at their screen images, a tail of 1.5 ms, a picture 0.3 ms on the render
-thread; a short scene of 5 ms, the render thread in the limit's wait, and a long one, in its draw
-calls):
+What it gives with every frame presented at once (`cargo test -p patches frame_warp::show`, the
+timelines of `show.rs`' tests: the stream's packets every millisecond, its armed wake in whole
+milliseconds, the frames held by `frame_limit::step` at their screen images, a tail of 1.5 ms, a
+picture 0.3 ms on the render thread; a short scene of 5 ms, the render thread in the limit's wait,
+and a long one, in its draw calls; the rule still holds as it is for frames presented at once, and
+"Frames at their slot" gives the same timelines with the frames held):
 
 | Frames a second | Display | Presents a second | Pictures a frame | Shortest gap | Longest gap before a picture | Longest before a frame |
 |---|---|---|---|---|---|---|
@@ -691,10 +704,107 @@ the late frame was to take, then the pictures again from its screen image's mome
 (frames of 33.3 ms on 75 Hz): 88.4 Presents a second, two pictures a frame, the shortest gap 6.0 ms
 (the frame's Present after the second picture), as before the rule.
 
+**Frames at their slot** (`show::FrameShowing`, `Pace::finished`; what the spec's first draft meant
+by "the game's own Present is replaced by publishing the layers"). With every frame presented at
+once its Present lands off the display's grid and takes a slot on each side: 40 frames a second on
+60 or 75 Hz got no picture at all, 30 on 75 got 60 Presents of 75. Now, while the pictures run and
+the game draws slower than the display, a finished frame is published as before but not
+presented: its first showing is the schedule's next slot, a picture of it turned to the newest
+reading then, as any picture. So every Present, a frame's first showing included, is an interval
+after the last.
+
+- **Which frames** (one pure rule at each frame's tail end, `on_game_present`, `Pace::finished`):
+  the frames' interval, the median of the last eight tail ends (a slow frame or a pause among them
+  moves it not), against the display's interval (`FrameShowing::next`): at their slot once the
+  frames come 1/16 of an interval slower than the display, at once again at 1/64 of it (the
+  hysteresis: a game near the display's rate does not change at every frame). And only a frame a
+  picture can show: the pictures running, its own picture turned, the window at the layers' size,
+  the screen's last Present a turned one; any other frame goes at once, and the showing with it
+  (the next frame takes its slot again by the rate's rule). So at once, as before: a game at or
+  above the display's rate (Vertical sync's hold at its rate; a game faster than the display, tearing
+  allowed: every frame at once), the lobby, the menus and a fixed view, the loading screens'
+  Presents (never a frame's), the first frame after a resize (the layers made again, none
+  published), the layers lost, `SKHID_FRAME_WARP_PICTURES=off`, the first eight frames.
+- **How a frame is held**: the chain's member at `render_output.present` (order 7) decides; a member
+  of ours at `render_output.swap_present` (0x3CF905, order 0, before patch 275's, now order 1)
+  skips the swap chain's Present of a held frame: the real context flushed (ID3D11DeviceContext::Flush,
+  what the Present would have done: its commands reach the GPU, so the event query ended before it
+  completes and the picture that shows the frame is not refused for a busy GPU forever), EAX S_OK,
+  the exit `presented` 0x3CF910. renderer::render then goes on as after any Present.
+- **Everything that hangs on the game's Present** happens once a frame, at the frame's tail end (its
+  Present called) as before: patch 83's window check, 125's window report, 152's F11 screenshot
+  (the back buffer holds the whole composed frame then), 255's step (at the screen image with the
+  pictures), 285's stamps, 422's stamps (its "Present called" and "returned" are the held frame's
+  tail end), the GPU's query ended; `renderer.presented`, `present_ok`, `present_kept`; the
+  r_gpu_sync query's End after the Present, as before. The layers publish the frame at
+  `present_kept` (from then on the moment is "between frames": no picture of the frame before can
+  follow, every picture is of the new one, and the first one is its showing); `presented` takes it
+  as held (`PaceEvent::Held`): the schedule armed for its slot whatever the mouse
+  (`Armed::Frame { due }`: the stream's thread raises at `due` with or without a move, told at once
+  by the render thread's message), and its record in the shown ring left unreturned (never on
+  screen: the click split finds the picture that was on screen; the picture showing the frame has
+  its own record). Patch 349's pairing counts `end_frame_logic`, not the Present, and the render
+  thread does not wait (below): the logic's lead and the frames' numbers are as before.
+- **The render thread does not wait for the slot.** It returns at once and the next check point
+  shows the frame: a draw call of the next frame's scene, the wait for the logic or the limit's wait
+  (all woken by the stream's raise at the slot). A wait at the frame's end (a wakeable wait of at
+  most an interval) would add up to an interval to every render-thread-bound frame: at 30 frames a
+  second on 75 Hz a 33 ms frame up to 46.7 ms, 40 on the mean wait: 30 down to about 25 a second; the limiter's schedule
+  could absorb it only when the frames are held by it, and a game that is render-thread-bound is
+  exactly the one the pictures are for. So the showing's moment is the check point's: the stats'
+  "drawn after due" (a millisecond or two in the waits in the first feel test, up to the scene's
+  longest stretch without a draw call at draw calls) and the GPU's condition (a held frame is shown
+  once the GPU has done it: asked again each millisecond).
+- **A slot in the frame's tail.** No picture can be drawn from the limit's last spin before the
+  screen image (1 ms, 2 with Sleep) to the frame's publishing; a slot that falls there is the frame's
+  first showing at the publishing, and stands for its slot (the schedule kept): the gap before it up
+  to an interval, the spin and the tail, the next that much shorter. Path: the limiter placing the
+  screen images between two slots (with the frames at their slot the grid is known), or step two.
+- **A frame never shown**: one held and replaced before its slot came, by the next frame (held or
+  at once) or a loading screen's Present: only when the next frame ends within an interval of it (a
+  game speeding up past the display, before the median says so). Counted (the stats' seventh line);
+  nothing pairs on a held frame's own Present (its shown-ring record stays unreturned, patch 422
+  pairs by the frame's number at `present_ok`, which it reaches).
+- **The price**: the world's content (everything the frame drew: other players, animations, the
+  gun) reaches the screen up to an interval later than at once, plus the check point's lateness;
+  the turn none (the showing is turned at the slot to the newest reading). The most, by the display:
+  16.7 ms at 60 Hz, 13.3 at 75, 6.9 at 144, 4.2 at 240; the mean, about half of it where the
+  frames' and the display's rates are not whole multiples, and near nothing where they are (the
+  frame then ends just before a slot each time: 30 on 60 or 240, 40 on 240). The table below.
+
+The timelines again (the same simulation, 390 frames each after the first 10, a short scene and a
+long one), at once (the rule before) against at their slot, the world's age at its first showing
+from the frame's screen image (at once its tail, 1.5 ms):
+
+| Frames a second | Display | At once: Presents a second | At their slot: Presents a second | Longest gap | Held, never shown | Wait for the slot, mean / worst | World's age at its first showing, mean / worst |
+|---|---|---|---|---|---|---|---|
+| 30 | 60 Hz | 60.0 | 60.0 | 17.1-17.5 ms | 389, 0 | 0.34 / 0.35 ms | 1.8 / 1.9 ms |
+| 30 | 75 Hz | 60.0 | 75.0 | 14.3 ms | 389, 0 | 3.9 / 7.9 ms | 5.4 / 9.4 ms |
+| 30 | 144 Hz | 120.0 | 144.0 | 8.8-9.6 ms | 389, 0 | 1.6-2.1 / 4.6-5.5 ms | 3.1-3.6 / 6.1-7.0 ms |
+| 30 | 240 Hz | 240.0 | 240.0 | 6.1 ms | 389, 0 | 0.34 / 0.35 ms | 1.8 / 1.9 ms |
+| 40 | 60 Hz | 40.0 | 60.0 | 17.2 ms | 389, 0 | 4.6 / 8.8 ms | 6.1 / 10.3 ms |
+| 40 | 75 Hz | 40.0 | 75.0 | 14.6-16.6 ms | 389, 0 | 3.9-5.1 / 10.8 ms | 5.4-6.6 / 12.3 ms |
+| 40 | 144 Hz | 120.0 | 144.0 | 8.6-9.6 ms | 389, 0 | 1.2-2.1 / 3.8-4.8 ms | 2.7-3.6 / 5.3-6.3 ms |
+| 40 | 240 Hz | 240.0 | 240.0 | 5.6-5.8 ms | 389, 0 | 0.35 / 0.35 ms | 1.9 / 1.9 ms |
+| 60 | 75 Hz | 60.0 | 75.0 | 14.3 ms | 389, 0 | 5.9 / 11.4 ms | 7.4 / 12.9 ms |
+| 60 | 144 Hz | 120.0 | 144.0 | 8.5-9.9 ms | 389, 0 | 1.6-2.2 / 4.7-5.5 ms | 3.1-3.7 / 6.2-7.0 ms |
+
+The tests hold: the display's Presents a second within a hundredth whenever the mouse moves (it
+always does in the simulation), no gap longer than an interval, the render thread's lateness (a
+millisecond and 75 us), a picture's 0.3 ms and, where a slot fell in the limit's spin or the tail,
+those (1 ms and 1.5 ms); no frame never shown; every frame after the first ones at its slot; no
+wait over an interval and the lateness. 60 frames a second on 60 Hz (the frames at the display's
+rate) and 100 on 75: every frame at once. A frame rate crossing the display's (no limit, 50 frames a
+second, 100, 50 again, on 75 Hz): three changes of showing (at their slot, at once, at their slot),
+one frame never shown (the last of the 50, replaced 10 ms later by the first of the 100, before its
+slot), each frame's first showing after its tail's end and before the next frame's, none shown
+twice.
+
 **The trigger** (an event, no poll, no timer thread). The render thread publishes after each
 Present the schedule the stream's thread needs, `Armed::Closed` or `Armed::Open { shown, due }`
 (the reading on screen and the schedule's next moment, `Pace::next`, the frame's own Present
-counted: open only after a turned Present of a turnable frame), in three atomics (`ArmedCell`: no lock, no spin;
+counted: open only after a turned Present of a turnable frame), or `Armed::Frame { due }` (a frame
+held for its slot: due at `due` whatever the mouse does), in three atomics (`ArmedCell`: no lock, no spin;
 a read across a write makes one wrong hint, never a picture). The stream's thread (patch 419), after
 each read of its queue, asks `trigger(newest, now)`: a move since `shown` at or past `due`
 raises the device context's byte and sets the show's event (an auto-reset one) at once; before
@@ -949,6 +1059,8 @@ the frame limit's <n> (<ms> ms; woken <n>, <n>; <n> ended before a picture was d
 Present to its next screen image <...>, the limit's wait <...>, the screen image to its Present <...>
 frame warp pictures: presented <how>, every Present at sync interval 0; <n> Presents in all (<p> a
 second) on a display of <hz> Hz; the shortest gap between two <g> us, <u> under one interval (<i> us)
+frame warp pictures: frames shown <at their slot | at once> (their median <f> us apart, the display's
+interval <i> us); at once <n>, at their slot <n>, waited <...>, never shown <n>
 ```
 
 (one line each in the log; wrapped here.) "Due" is the later of the picture's moment (the schedule's
@@ -968,7 +1080,13 @@ frames held to the display's rate (Vertical sync)`, `tear-free (DXVK's Tear-free
 loading screen's) at its call, a second against the display's rate (three decimals when exact), the
 shortest gap from one Present's call to the next and how many gaps were under one interval (a late
 frame's pair; a picture asked within the schedule's millisecond of slack after its slot, or the
-1/16 of an interval a picture may come nearer the frame's Present, make gaps a little under one).
+1/16 of an interval a picture may come nearer the frame's Present, make gaps a little under one; with
+the frames at their slot, a slot in the limit's spin or the frame's tail the gap after it). Held
+frames' showings are pictures there, and a held frame's own Present is none. The seventh says how
+the game's own frames reached the screen: the showing now and the frames' interval it is decided
+from (`not yet measured` before eight), the window's frames presented at once, those shown at
+their slot with their wait (a held frame's tail end to the Present that first showed it), and those
+never shown (held and replaced before their slot).
 
 **The second step's number.** A device thread that plays the frame's recorded calls (the spec's
 step two) is needed if pictures come late where the render thread works without a draw call or a
@@ -987,9 +1105,12 @@ with `pool` and `running` (fields_026g.tsv); engine rows `engine_device_create_b
 `engine_query_display_config`, `engine_display_config_get_device_info` (dynamic), `engine_current_thread_index`
 0xE3BC0, `engine_pool_thread_locks` 0x10D250, `engine_pool_thread_unlocks` 0x10D300; re-kit ABI
 rows of the last two (abi.tsv, abi_inputs.tsv). frame_warp.toml: `on_logic_wait`
-(`render_channel.wait`'s chain, order 1 after patch 286's 0) and `on_game_present` (the Present's
-chain, order 7), both gated by `Pictures`: off until the switch's start, off again when the pictures
-stand down; patch 286's member returns the site's exit type now (it never takes the exit).
+(`render_channel.wait`'s chain, order 1 after patch 286's 0), `on_game_present` (the Present's
+chain, order 7) and `on_frame_swap` (`render_output.swap_present`, order 0 before patch 275's 1, its
+exit `presented`), all gated by `Pictures`: off until the switch's start, off again when the
+pictures stand down; patch 286's member returns the site's exit type now (it never takes the exit).
+`engine_context_flush` (ID3D11DeviceContext+0x1BC, already a row) for a held frame; `layers::presenting`
+the frame under way's record.
 
 **The log.** `frame warp: pictures between frames: ready (...)` at the first published frame (or
 `frame warp: no pictures between frames:` and why: a creation refused with its HRESULT, an export
@@ -1021,18 +1142,31 @@ game's own sync interval, the engine's swap chain in an exclusive run).
   without the warp, the game's own sync interval.
 - The log: `frame warp: on`, `frame layers: ready`, `frame warp: pictures between frames: ready`,
   `frame warp: pictures paced to the display's 144 Hz`, `frame limit: 30 a second ...
-  (SKHID_FRAME_WARP_LIMIT)`, then every 1000 frames (33 s at 30) the six `frame warp pictures:`
-  lines: expected while turning, frames 30 a second and the pictures the schedule allows (at 75 Hz
-  one a frame, 13.3 ms after its Present, 60 Presents a second; at 144 Hz three, 120; at 60 Hz
-  one, 60; `in the frame limit's` most of them if the limit holds the frames, `in the wait for the
-  logic` if the logic does), the reading to Present a
+  (SKHID_FRAME_WARP_LIMIT)`, then every 1000 frames (33 s at 30) the seven `frame warp pictures:`
+  lines: expected while turning, frames 30 a second and, the frames at their slot, the display's
+  Presents a second (75 at 75 Hz, 144 at 144: each frame's first showing one of them; `in the frame
+  limit's` most of the pictures if the limit holds the frames, `in the wait for the logic` if the
+  logic does), the reading to Present a
   millisecond or two, a picture's time on the render thread under a millisecond, `drawn after due`
   a millisecond or two, `the GPU busy` few; the fourth line's "not yet" of the order of the
   pictures (not 56 a frame), the stream's raises about the pictures' count; the fifth line's waits
   adding up with the frame's parts to the frame (33 ms), "ended before a picture was due" few;
-  the sixth line's Presents a second at or under the display's (60 at 30 on 75 Hz, not 90), the
-  shortest gap near an interval (13 ms at 75 Hz), few gaps under one. A picture's time on the
-  render thread far over a millisecond is a FIFO present mode holding it.
+  the sixth line's Presents a second the display's (75 at 30 on 75 Hz; 60 and 90 were the rules
+  before), the shortest gap near an interval (13 ms at 75 Hz), few gaps under one; the seventh's
+  `frames shown at their slot (their median 33333 us apart, the display's interval 13333 us)`, at
+  once a handful (the first frames after each loading screen), at their slot nearly a thousand,
+  waited a mean of about 4 ms and at most an interval and a millisecond or two, never shown none
+  (a few when the frame rate rises past the display's). A picture's time on the render thread far
+  over a millisecond is a FIFO present mode holding it.
+- **The frames at their slot, on screen**: at 30 or 40 frames a second the turn as smooth as with
+  pictures between every two frames (no refresh without a new picture while turning); walking,
+  other players and the gun's animations a little later than before (up to an interval: 13 ms at 75
+  Hz) and as even; nothing jumping back at a frame's first showing (it is turned to the newest
+  reading like the pictures around it). Wrong signs: a stutter once a frame (a frame's showing
+  late: the seventh line's "waited" worst far over an interval, or "drawn after due" large), the
+  world showing the frame before after a new one (a picture of an older frame), frames dropped
+  (never shown many while the frame rate is steady), a frozen picture with the mouse still (a held
+  frame not shown: its showing waits for no move).
 - **The two presentations** (one run each, Vertical sync set in Settings and the game restarted:
   the presentation is the start's):
   - Vertical sync off: the start's line `frame warp: every Present at sync interval 0 while the
@@ -1127,7 +1261,12 @@ game's wait for the logic thread's producer (read: an event; its reset kind not 
 GPU time; which present mode DXVK takes at interval 0 on the test's surface (its rule read, the
 mode not printed: "What DXVK did in the first feel test"); a flip-model Present at interval 0 in
 exclusive fullscreen ("How every Present is shown"); the exact refresh rate's source on Windows
-(QueryDisplayConfig, not run; Wine's is whole hertz by its source); what the game's frame
+(QueryDisplayConfig, not run; Wine's is whole hertz by its source); for the frames at their slot,
+that a frame's Present not made (the context flushed instead) leaves nothing behind in DXVK or DXGI
+(DXVK's frame latency counts its Presents, of which the pictures are; an overlay that draws at
+Present, Steam's or a capture's, sees the pictures' Presents only, every one a whole picture) and
+how late the check points show a held frame on a real machine (the seventh line's "waited");
+what the game's frame
 looks like when its Present follows the tail rather than the limit's moment (cadence, read only).
 
 ### Layers (patch 420)
@@ -2635,9 +2774,11 @@ the engine's views left bound (the same as the layers').
   zoom still step at the game's frame rate.
 - With Vertical sync on too: the pictures, each whole (tear-free), no Present waiting for the
   display; the frames held to the display's rate by a timer, not by the display's refresh.
-- Never more Presents than the display shows (with a frame limit or Vertical sync); where the
-  frame rate is not the display's over a whole number, the refresh before each frame's own picture
-  shows no new one.
+- A new picture at every refresh while turning, as many Presents as the display shows: a game
+  slower than its display has each frame first shown at the display's next slot (turned then), its
+  world's content up to an interval later than at once (16.7 ms at 60 Hz, 13.3 at 75, 6.9 at 144,
+  4.2 at 240 at the most; about half of it on the mean, near nothing where the rates are whole
+  multiples). A game at or above its display's rate presents each frame at once, as before.
 - Beside the gun, a turn uncovers world that was never drawn: stretched until the gun layer's step 2
   (beside the first person's glass and marks the world as the frame drew it, with step 1's switch).
 - At the screen's edges a turn shows the margin, drawn; past it (a turn of over about 6 degrees
@@ -2670,12 +2811,21 @@ cannot be done, or it can be done later by a clear path).
     preference at its device; path: on Windows' DXGI the flag per Present, under DXVK a restart).
   - Never more Presents than the display shows, built (not run: "The schedule"): no two Presents'
     moments nearer than an interval, the frame's own counted (patch 255's schedule says when it
-    comes). What is left: a phase of our own, not the display's, so a picture lands anywhere in a
-    refresh (mailbox shows it at the next, up to an interval later); where the frame rate is not
-    the display's over a whole number, the interval before each frame's Present has no new picture
-    (40 frames a second on 60 or 75 Hz: the frames alone; 30 on 75: one picture a frame, 60 of 75);
-    with no limit and Vertical sync off the frame's Present is not known and may come nearer than
-    an interval to a picture. Path for all three: step two.
+    comes). Its hole (where the frame rate is not the display's over a whole number, the interval
+    before each frame's Present had no new picture: 40 frames a second on 60 or 75 Hz the frames
+    alone, 30 on 75 60 Presents of 75) and the no-limit case (the frame's Present not known, nearer
+    than an interval to a picture) are done by slot-aligned frames, built (not run: "Frames at
+    their slot"): a game slower than its display shows each frame at the next slot, every Present
+    an interval after the last, the display's Presents a second. Its price stays by its nature:
+    the world's content up to an interval later at its first showing (16.7 ms at 60 Hz to 4.2 at
+    240, about half on the mean), the turn none. What is left of it: a phase of our own, not the
+    display's (a picture lands anywhere in a refresh; mailbox shows it at the next); a slot in a
+    frame's tail or the limit's last spin shown at the tail's end, up to 2.5 ms late (path: the
+    limiter placing the screen images between slots, the grid being known); a game at or above
+    its display's rate presents its frames at once as before (it needs no pictures to fill the
+    display). A presenting thread (step two) remains the path only for a blocking vsync (a surface
+    without a mailbox: every Present waits a refresh) and a busy render thread (no check point when
+    a slot comes: its lateness).
   - Step two (with the device thread of "Our device context", or the helper process): the
     thread that presents waits for the display itself, once a refresh, and turns the picture
     to the mouse a millisecond or two before each: one picture a refresh exactly, tear-free, and
@@ -2754,8 +2904,9 @@ cannot be done, or it can be done later by a clear path).
 - Pictures between frames (patch 420): implemented, compiled and linked, unit-tested; run once
   (the first feel test: the pictures did not run, the cause it showed fixed, see its section);
   not played, not released. With Vertical sync too (every Present at sync interval 0), never more
-  Presents than the display shows, the display's exact rate: implemented, compiled and linked,
-  unit-tested; not run (its section).
+  Presents than the display shows, the display's exact rate, the frames at their slot (each
+  frame's first showing the display's next slot): implemented, compiled and linked, unit-tested;
+  not run (its section).
 - Click split (patch 421): implemented, compiled and linked, unit-tested, its pieces run under
   Unicorn in the original and the build (`tools/check click-split`); not run in a game, not
   played, not released (its section). What a bullet reads is shown on recorded matches (`tools/check

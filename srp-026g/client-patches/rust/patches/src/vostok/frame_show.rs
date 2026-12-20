@@ -511,6 +511,14 @@ pub fn present_at_once(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, 0);
 }
 
+/// At `render_output.swap_present`, its exit taken: the swap chain's Present
+/// not made, its answer S_OK (EAX at the exit 0x3CF910, which
+/// res_render_output::present returns to renderer::render: none of its
+/// checks of a lost device or a failed Present fires).
+pub fn present_skipped(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Eax, 0);
+}
+
 /// The render output as a picture finds it.
 #[derive(Clone, Copy)]
 pub struct Screen {

@@ -45,6 +45,7 @@ handler = "on_resize_buffers"
 [[hook]]
 site = "render_output.swap_present"
 handler = "on_swap_present"
+order = 1                           # after the frame warp's (0): a frame held for its slot is not presented
 
 # the cursor and the window size the game asks, the back buffer's
 [[hook]]
