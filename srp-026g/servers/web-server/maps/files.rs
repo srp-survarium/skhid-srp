@@ -14,6 +14,7 @@ files! {
     "minimap/level_06.webp" => "image/webp",
     "minimap/level_07.webp" => "image/webp",
     "minimap/level_08.webp" => "image/webp",
+    "minimap/level_21.webp" => "image/webp",
     "minimap/soc_ug_station.webp" => "image/webp",
     "minimap/v011e_level_03.webp" => "image/webp",
     "minimap/v011e_level_04.webp" => "image/webp",
