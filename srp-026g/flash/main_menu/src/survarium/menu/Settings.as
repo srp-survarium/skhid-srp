@@ -95,6 +95,7 @@ package survarium.menu
       // column under its last quality row (placePerfReadout): kept in user.cfg as the HUD group's checkboxes are
       // (patch 83), a toggle a change of the tab saved by Apply; the exe shows it at once.
       protected var _perfReadout:SrpCheckOption;
+      protected var _specularAa:SrpCheckOption;
 
       // The HUD group's options that go with the map's controls, in order over Static minimap (layoutGameplay).
       private static const MAP_OPTIONS:Array = ["srp_map_names","srp_minimap_names"];
@@ -356,6 +357,10 @@ package survarium.menu
          {
             this._perfReadout.answer(values.slice(1,3));
          }
+         if(values.length > 0 && values[0] == this._specularAa.name)
+         {
+            this._specularAa.answer(values.slice(1,3));
+         }
          var option:SrpCheckOption = values.length > 0 ? this.checkNamed(values[0]) : null;
          if(option != null)
          {
@@ -451,7 +456,7 @@ package survarium.menu
          {
             SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
             SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
-            SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,values.slice(23));
+            SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,this._specularAa.box,values.slice(23));
          }
       }
       
@@ -809,6 +814,7 @@ package survarium.menu
          this._hudGroup = new SrpCheckGroup(this.settings_content,this.settings_content.s_friends,HUD_OPTIONS);
          this._tankAutostart = new SrpCheckOption(this.settings_content,"srp_tank_autostart",0,0);
          this._perfReadout = new SrpCheckOption(this.settings_content,"srp_perf_readout",0,0,SrpVideoTab.VIDEO_FRAME);
+         this._specularAa = new SrpCheckOption(this.settings_content,"srp_specular_aa",0,0,SrpVideoTab.VIDEO_FRAME);
          for each(var option:SrpCheckOption in this.checkOptions())
          {
             this._changed[option.box] = 0;
@@ -894,6 +900,7 @@ package survarium.menu
          this._hudGroup.place();
          this._tankAutostart.place();
          this._perfReadout.place();
+         this._specularAa.place();
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
@@ -1517,10 +1524,10 @@ package survarium.menu
       }
       
       // The exe-kept checkboxes: the gameplay tab's HUD group's and the tank's, the Graphics tab's
-      // performance readout.
+      // performance readout and Specular AA.
       protected function checkOptions() : Array
       {
-         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout]);
+         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout,this._specularAa]);
       }
 
       // The checkbox of the exe's setting `name`, or null.
@@ -1537,7 +1544,7 @@ package survarium.menu
       }
 
       // Occlusion culling is the last quality row, just below Distance detail.
-      // The render scale list and two checkboxes follow the quality rows.
+      // The render scale list and three checkboxes follow the quality rows.
       protected function placePerfReadout() : void
       {
          var c:Object = this.settings_content;
@@ -1555,7 +1562,11 @@ package survarium.menu
          this._renderer.renderScale.layout(last, picker.y + SrpDistanceDetail.ROW_STEP);
          this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
          this._renderer.lowLatency.box.x = last.x;
-         this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
+         // Use the quality rows' step for all three 26-pixel checkboxes.
+         var checkStep:Number = SrpDistanceDetail.ROW_STEP;
+         this._renderer.lowLatency.box.y = this._perfReadout.box.y + checkStep;
+         this._specularAa.box.x = last.x;
+         this._specularAa.box.y = this._renderer.lowLatency.box.y + checkStep;
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

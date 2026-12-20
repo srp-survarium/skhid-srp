@@ -293,6 +293,28 @@ the code; LIKELY that +2DCh is the weather's wetness.
 The G-buffer compiler (`effect_gstage_default_materials::compile` 0x1DDD50) also binds
 `uv_scrolling_parameters0/1` (0x1E10E1, 0x1E10F0): animated UVs exist; their use was not read.
 
+**Specular antialiasing (#4288, patch 421).** The name of the material
+constant is misleading if applied to the stored channel. The native sun
+and local light programs use the green byte directly as roughness r
+(after the sun's roughness multiplier). Their GGX alpha is 0.1 r + 0.5 r⁶.
+The probe program picks coarser cube levels for larger r as well. A
+front-facing sun test on the native composition shader at a multiplier
+of one widened the half-peak angle from 0.8° at 32/255 to 3.1° at 152/255.
+Thus the filter raises a **floor** on this value. A cap would sharpen the
+highlights.
+
+The material and terrain compilers both call compile_begin (0x1DE6E7,
+0x1E4A65). After material overrides, for both shader request and effect
+creation, patch 421 selects gbuffer_spec_aa or terrain_gbuffer_spec_aa
+when enabled at startup. The programs compute both derivatives of the
+Lambert-decoded normal before quantization, on a 2×2 pixel quad of the
+same primitive. The floor is min(0.55, 3.75 times the root sum of squares
+of the derivatives). A constant normal has no effect. The filter leaves
+coverage, position, albedo, normal and the other three material channels
+alone. It cannot cover changes made later by decals or the wet surface
+pass. It needs no new target or history. Test wet brick and moving weapon
+metal before selecting. See `shaders/specular_aa_pack.py`.
+
 ### 3.3 Emission (`gbuffer_emissive_pass.ps`)
 
 Drawn by forward mode 0 (slot 15) with **technique 6** of the G-buffer effect, only when the

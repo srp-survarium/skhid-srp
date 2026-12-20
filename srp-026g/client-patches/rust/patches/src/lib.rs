@@ -301,6 +301,7 @@ pub mod weapon_view_options;
 pub mod geometry_share;
 // patch 419: a shader whose DXBC a live one was made from is that one, whatever name asks
 pub mod shader_share;
+pub mod specular_aa;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
 pub mod model_culling;

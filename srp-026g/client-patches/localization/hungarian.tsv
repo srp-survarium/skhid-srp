@@ -5002,6 +5002,8 @@ st_srp_skill_points_anomalies	Erdőismereti pontok
 st_srp_skill_points_survival	Túlélési képességpontok
 st_srp_skill_points_technical	Műszaki képességpontok
 st_srp_skills	Képességek
+st_srp_specular_aa_hint	Szélesíti a fényfoltokat az érdes felületeken.\n+ Kevesebb villódzás mozgáskor.\n- Lágyabb tükröződés. Újraindítás kell.
+st_srp_specular_aa_option	Csillogás simítása
 st_srp_speed_label	Sebesség
 st_srp_speed_title	Mozgási sebesség: %1$s
 st_srp_stamina_hit_loss	Állóképesség-vesztés találatoktól

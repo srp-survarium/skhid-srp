@@ -238,3 +238,19 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Specular AA (#4288)
+
+`specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>`
+produces `specular-aa@1`. Its two new families use the original masks and
+the final programs of ten overlays. New files omit source include records.
+The ordinary families stay in place. Patch 421 selects their alternatives
+only when `srp_specular_aa on` was set before the game started.
+
+The compiler's final full-precision normal and material writes are each
+unconditional. Keep the normal and material y for the derivative filter.
+Every other output, input signature, constant and texture slot stays as
+it was. 1,888 constant-normal keys use their exact original DXBC. The
+other 7,230 have two extra temporaries and 16 extra instructions.
+`tools/check specular-aa` rebuilds all 9,118 keys and both mask entries.
+A change to either underlying family needs a rebuild of this pack too.

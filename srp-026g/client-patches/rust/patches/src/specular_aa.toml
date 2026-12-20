@@ -1,0 +1,8 @@
+# Patch 421. Use the filtered G-buffer writers when selected at startup.
+name = "specular_aa"
+patch = 421
+
+[[hook]]
+site = "material.begin_pass"
+handler = "on_material_pass"
+order = 4
