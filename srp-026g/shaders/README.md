@@ -200,12 +200,12 @@ near                  54          698
 far                   58        1,747
 error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
 no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
-recovered (stock/)   273       10,013      every family of `stock/` but `terrain_gbuffer_pass.ps` and
-                                           `offscreen_particle_lighting.ps` (14,146 permutations identical in all)
+recovered (stock/)   279       10,360      every family of `stock/` but `terrain_gbuffer_pass.ps` and
+                                           `offscreen_particle_lighting.ps` (14,505 permutations identical in all)
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
-0.21d (64 permutations at most; 80 families identical: shared sources need recovering once),
+0.21d (64 permutations at most; 134 families identical: shared sources need recovering once),
 `source_0.10b`, `same_bytecode_in` (the other builds but 0.26g), and `same_bytecode_in_0.26g`: 134 families ship the same bytecode in both builds for all their permutations,
 32 for some (4,237 permutations in all, 1,872 of them `offscreen_particle_lighting.ps`), 102 for none.
 
@@ -649,10 +649,12 @@ What differs (the rest of the 4,320):
   code), and no rule of the defines separates them (the statics fold with the diffuse, normal and fade
   maps, one light and the distortion, and not with any one of those changed). Tried on samples of 12 and
   61 lit permutations (`recover.py vary`): `min`, `saturate` or the two split by type, with and without
-  `fill_material_parameters`, an unread `psf_make_tangent_transform` of the basis: `min` everywhere was the
-  best (the 12 above), no combination folded where the blob does without unfolding elsewhere. What fixes it
-  is in the parts of the original this source does not have: code fxc reads and drops (unread results,
-  unused helpers called, `if` on constant defines), whose presence switches the fold program by program.
+  `fill_material_parameters`, an unread `psf_make_tangent_transform` of the basis, `if (CONFIG_...)` in
+  place of `#if` for the distortion, the albedo, the normal map and the fade (the same 61 programs: code
+  under a constant `if` is dropped before it counts): `min` everywhere was the best (the 12 above), no
+  combination folded where the blob does without unfolding elsewhere. What fixes it is in the parts of the
+  original this source does not have: code fxc compiles and drops later (results computed and not read, as
+  `fill_material_parameters`' projection), whose presence switches the fold program by program.
 - (Since identical: the grass (type 11) fade reads the normalized basis column, which the grass header's
   `parameters.normal` now is; it was `normalize(input.normal)`, an input no 0.26g family reads. That made 48
   more of this family identical, and `gbuffer_pass.ps`'s grass 54 of 54.)
