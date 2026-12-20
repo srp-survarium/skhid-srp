@@ -1,0 +1,50 @@
+// 0.26g, resolve_particles.ps. Match resolve_particles_copy when the
+// four depths agree. Each depth weights exactly the same colour texel.
+Texture2D t_position                  : register(t0);
+Texture2D t_particle_lighting         : register(t1);
+Texture2D t_particle_lighting_depth   : register(t2);
+SamplerState s_position               : register(s0);
+SamplerState s_material1              : register(s1);
+
+float4 main(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
+{
+    // create_targets makes 57 and 58 max(1, floor(fullSize / 2)).
+    // Half a full-resolution coordinate is exact for even dimensions.
+    // On an odd axis subtract half a UV to account for the dropped texel.
+    // Using UV only in that small correction keeps interpolation error
+    // independent of viewport size. Clamp before the integer loads.
+    uint2 full;
+    t_position.GetDimensions(full.x, full.y);
+    int2 last = max(int2(full >> 1) - 1, 0);
+    float2 centre = 0.5 * (position.xy - float2(full & 1) * uv);
+    float2 p = clamp(centre - 0.5, 0.0, float2(last));
+    int2 lo = int2(p);
+    int2 hi = min(lo + 1, last);
+    float2 f = p - lo;
+    float4 area = float4(1.0 - f.x, f.x, 1.0 - f.x, f.x)
+                * float4(1.0 - f.y, 1.0 - f.y, f.y, f.y);
+
+    int3 tl = int3(lo, 0);
+    int3 tr = int3(hi.x, lo.y, 0);
+    int3 bl = int3(lo.x, hi.y, 0);
+    int3 br = int3(hi, 0);
+    float4 depths = float4(t_particle_lighting_depth.Load(tl).x,
+                           t_particle_lighting_depth.Load(tr).x,
+                           t_particle_lighting_depth.Load(bl).x,
+                           t_particle_lighting_depth.Load(br).x);
+    float depth = t_position.SampleLevel(s_position, uv, 0).x;
+    float4 weights = area / (abs(depth - depths) + 0.5);
+    float total = dot(weights, 1.0);
+
+    // Keep the distant fallback. A flat depth footprint can take the
+    // ordinary hardware sample, exactly like the other side of the mask.
+    float4 result;
+    [branch] if (total <= 0.04 || all(depths.xyz == depths.www))
+        result = t_particle_lighting.SampleLevel(s_material1, uv, 0);
+    else
+        result = (t_particle_lighting.Load(tl) * weights.x
+                + t_particle_lighting.Load(tr) * weights.y
+                + t_particle_lighting.Load(bl) * weights.z
+                + t_particle_lighting.Load(br) * weights.w) / total;
+    return float4(result.rgb, 1.0 - result.a);
+}
