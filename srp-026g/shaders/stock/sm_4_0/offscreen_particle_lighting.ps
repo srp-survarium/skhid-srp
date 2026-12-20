@@ -62,15 +62,11 @@ float4		uv_distortion_movement;
 float		uv_distortion_multiplier;
 float		uv_distortion_tile;
 
-// the particles' attenuation saturates the distance's share of the range where the other vertex types
-// take its minimum with 1 (as the vertex shader's)
+// a pixel's attenuation: the vertex shader's, for every vertex type (fxc's fold of its min into div_sat is
+// the blob's in 130 lit permutations, decided by the whole program: README)
 float offscreen_pixel_attenuation	( offscreen_light light, float square_distance )
 {
-#if OFFSCREEN_PARTICLE
-	return	pow( max( 1.0f - saturate( square_distance/( light.range*light.range ) ), 0.001f ), light.attenuation_power );
-#else // #if OFFSCREEN_PARTICLE
 	return	offscreen_attenuation( light, square_distance );
-#endif // #if OFFSCREEN_PARTICLE
 }
 
 // the sun's shadow of a pixel: a single tap of the cascade it falls in
