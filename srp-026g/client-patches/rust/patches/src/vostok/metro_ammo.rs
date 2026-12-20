@@ -1873,7 +1873,8 @@ impl LiveAmmo {
                     } else {
                         *reload_age += dt;
                     }
-                    if !*reload_swapped && *reload_age >= 1.55 {
+                    let swap_t = if *reload_tactical { 1.55 } else { 1.30 };
+                    if !*reload_swapped && *reload_age >= swap_t {
                         *reload_swapped = true;
                         *drum_step = 0;
                         *angle_from = 0.0;
@@ -1895,8 +1896,8 @@ impl LiveAmmo {
                             }
                         }
                     }
-                    // On empty reload, chamber 0 feeds onto the rail during the final cocking-lever pull (~3.30 s).
-                    if *reload_swapped && !*reload_tactical && !*rail_loaded && *reload_age >= 3.30 && chambers[0] {
+                    // On empty reload, chamber 0 feeds onto the rail during the final cocking-lever pull (~3.15 s).
+                    if *reload_swapped && !*reload_tactical && !*rail_loaded && *reload_age >= 3.15 && chambers[0] {
                         chambers[0] = false;
                         *rail_loaded = true;
                     }
