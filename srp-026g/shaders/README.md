@@ -727,8 +727,10 @@ count too, but only those that set a constant: with k dead `float dead = 0.f;` a
 71, the toy is `div_sat` or `min` by k with no period (`min` at 6, 7, 19, 21, 24 to 28, 35, 36, …); the
 same k of `int dead = 0;` give the same row, `= 1.f` and `= 3.f` give one other row between them, a
 `float2` and a `float4` each another; renaming the variables changes nothing, and neither `float dead;`
-nor `float dead = p.x;` (a dead copy of an input) ever changes the choice. The toy with zeros in its
-result stays `min` for all k. So the choice is one decision for the whole program, taken from every
+nor `float dead = p.x;` (a dead copy of an input) ever changes the choice; the same dead statements in
+the middle of the function or after the `saturate` give two more rows. Over k from 0 to 399 the row has
+runs of up to 36 alike and no period (58 % `div_sat`). The toy with zeros in its result stays `min` for
+all k. So the choice is one decision for the whole program, taken from every
 constant the unoptimized program sets or folds, dead ones included, by their number, their width and
 whether they are zero: what the statements between them compute does not enter.
 
@@ -757,7 +759,9 @@ their `min` is fxc's rule B. In this family's pixel shader the three differ:
   loops unrolled (no loop left in the program).
 - What does not change it, in every case tried: comments and blank lines, a function that is never
   called, an unused struct or typedef, a renamed local, added parentheses, a declaration without a value
-  (`float dead;`), an empty statement, a statement just before the `return`, the length of the file's
+  (`float dead;`), an empty statement, a statement just before the `return`, dead statements without a
+  literal (0 to 11 of `float dead = position.x;` or of `float3 dead = position*parameters.tc.x;`, where
+  as many of `float dead = position.x*2.f;` do change it: only the literals count), the length of the file's
   path, extra `/D`, Wine's heap checking (`WINEDEBUG=warn+heap`). An unused `static` global does change
   it. `CONFIG_TDIFFUSE` (a live sample and a multiply in the place of a constant) usually does not, in
   the shipped set as in ours: the shipped folds come in pairs over it.
@@ -769,10 +773,11 @@ their `min` is fxc's rule B. In this family's pixel shader the three differ:
 - A program that folds cannot be cut down: line-wise delta reduction of a preprocessed folding program
   (1,240 lines) stops near 230, with `main` whole, because every removal redraws the choice.
 
-So the fold is not a spelling to find: it is a function of the whole unoptimized statement list of
-`main` and of everything inlined into it (every assignment and its literals, the copies of every struct
-passed by value, the dead `mul( m_P, … )` of `fill_material_parameters`, each vertex type's
-`get_material_parameters`), which the bytecode does not record. The source keeps `min` (1,490 of the
+So the fold is not a spelling to find: it is a function of every literal constant of the unoptimized
+`main` and of everything inlined into it, in their places (the zeros and ones a program sets and never
+reads among them: each vertex type's `clear_material_parameters` and `get_material_parameters`, the
+lights' `shadow = 1.f`, the sums' `= 0.f`), which the bytecode does not record; the code between the
+literals does not enter. The source keeps `min` (1,490 of the
 1,620 lit programs right; `saturate` or `clamp` lowers the count by 264 at quality 2). What would settle it:
 the original text of this family's `main` and of the headers it inlines; the shipped set of 130 is then
 the test, since a source that differs anywhere matches it no better than chance.
