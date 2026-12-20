@@ -29,6 +29,25 @@ ENDIF = 0x01000015
 RET = 0x0100003e
 
 
+def listed_pack(folder, ident):
+    """Read the exact input build-content will layer. A draft can have the same id and version."""
+    content = HERE.parents[1] / 'release/content.tsv'
+    rows = [line.split('\t', 3) for line in content.read_text().splitlines()
+            if line.startswith(f'pack\t{ident}@')]
+    if len(rows) != 1:
+        sys.exit(f'{content}: expected one pack row for {ident}, found {len(rows)}')
+    _, name, expected, _ = rows[0]
+    path = folder / 'pack.json'
+    data = path.read_bytes()
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != expected:
+        sys.exit(f'{path}: sha256 {actual}, release/content.tsv expects {expected} for {name}')
+    pack = json.loads(data)
+    if f'{pack["id"]}@{pack["version"]}' != name:
+        sys.exit(f'{path}: expected {name}')
+    return pack
+
+
 def windows(path):
     return 'Z:' + str(path.resolve()).replace('/', '\\')
 
@@ -110,9 +129,7 @@ def main():
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    base = json.loads((args.lighting / 'pack.json').read_text())
-    if base['id'] != LIGHTING or base['version'] != '28':
-        parser.error(f'expected {LIGHTING}@28')
+    base = listed_pack(args.lighting, LIGHTING)
     with tempfile.TemporaryDirectory() as work:
         guards = [compile_guard(ssdo, Path(work) / 'out.dxbc') for ssdo in (0, 1)]
     operations = []

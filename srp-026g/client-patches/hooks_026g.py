@@ -152,6 +152,14 @@ TYPES["ConsoleCommand"] = {
     "orig_type": "&mut ConsoleCommand", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
+# The shooting range desk's input handler (patch 85's range_desk_menu, vostok::desk_menu): our
+# game_options-shaped object, its vtable our copy of game_options'.
+TYPES["DeskHandler"] = {
+    "raw": "Option<DeskHandler>", "fallible": True,
+    "build": "DeskHandler::from_raw(&thread, {a})",
+    "orig_type": "&mut DeskHandler", "orig_raw": "Some({n}.raw())",
+    "pass": "&mut {n}", "null": "{a}",
+}
 TYPES["ConsoleArguments"] = {
     "raw": "*const u8",
     "binding": "let {n} = unsafe {{ ConsoleArguments::from_raw(&thread, {a}) }};",

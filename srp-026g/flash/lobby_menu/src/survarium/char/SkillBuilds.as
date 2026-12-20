@@ -15,6 +15,11 @@ package survarium.char
    {
       public static const COUNT:int = 5;
 
+      // The colour of what armour sets' skill points bought (set-skill-points.md): their pips, their
+      // pool's label, their tips (the `green` style). The lobby's own `green` text style
+      // (LobbyMenu's style sheet, #5c7d47), the green of the skills' values in their tips.
+      public static const SET_GREEN:uint = 0x5C7D47;
+
       // What the list's header says of a build request it answers: set, refused.
       public static const SET:int = 7;
 
@@ -39,6 +44,14 @@ package survarium.char
 
       // By build, the skill whose icon names it (0: none picked), from the list.
       private static var _icons:Array = [0,0,0,0,0];
+
+      // By build, the ranks it bought with armour sets' skill points (set-skill-points.md), {skill id:
+      // points}, from the list's `T;` rows.
+      private static var _setRanks:Array = [{},{},{},{},{}];
+
+      // The active loadout's set skill points, by tree (a skill id's hundreds): {points, kits, set},
+      // from the list's `P;` rows.
+      private static var _pools:Object = {};
 
       // An icon picked and not answered: {build, skill, at}; null for none.
       private static var _iconAsked:Object = null;
@@ -77,6 +90,20 @@ package survarium.char
       {
          return _ranks != null && _ranks[build] != null ? _ranks[build] : {};
       }
+
+      // The ranks `build` bought with sets' skill points, {skill id: points}.
+      public static function setRanks(build:int) : Object
+      {
+         return build >= 0 && build < COUNT && _setRanks[build] != null ? _setRanks[build] : {};
+      }
+
+      // The set skill points of tree `tree` (a skill id's hundreds) the active loadout's kits have:
+      // {points, kits, set}; null for none.
+      public static function pool(tree:int) : Object
+      {
+         return _pools[String(tree)] != undefined ? _pools[String(tree)] : null;
+      }
+
 
       // The skill whose icon names `build` (0: none picked): the one picked while unanswered.
       public static function icon(build:int) : int
@@ -207,40 +234,62 @@ package survarium.char
          return true;
       }
 
-      // `S;<build>;<icon>;<skill>.<points>,...` rows of a list, a long build in several rows:
-      // {ranks: by build {skill: points}, icons: by build the skill whose icon names it, 0 none}.
+      // `S;<build>;<icon>;<skill>.<points>,...` rows of a list, a long build in several rows, its
+      // `T;<build>;<skill>.<points>,...` rows (the ranks bought with sets' skill points) and its
+      // `P;` row (the active loadout's set skill points): {ranks: by build {skill: points}, setRanks:
+      // the same of the set ranks, pools: by tree, icons: by build the skill whose icon names it, 0 none}.
       public static function parseRows(rows:Array) : Object
       {
          var builds:Array = [];
+         var sets:Array = [];
          var icons:Array = [0,0,0,0,0];
+         var pools:Object = {};
          for(var b:int = 0; b < COUNT; b++)
          {
             builds.push({});
+            sets.push({});
          }
          for each(var row:String in rows)
          {
             var f:Array = row.split(";");
+            if(f[0] == "P")
+            {
+               // `P;<tree>:<points>:<kits>:<set>`
+               for each(var given:String in f.length > 1 && f[1] != "" ? String(f[1]).split(",") : [])
+               {
+                  var p:Array = given.split(":");
+                  pools[String(int(p[0]))] = {points:int(p[1]),kits:int(p[2]),set:String(p[3])};
+               }
+               continue;
+            }
             var at:int = int(f[1]) - 1;
-            if(f[0] != "S" || at < 0 || at >= COUNT || f.length < 4)
+            var set:Boolean = f[0] == "T";
+            if(f[0] != "S" && !set || at < 0 || at >= COUNT || f.length < (set ? 3 : 4))
             {
                continue;
             }
-            icons[at] = int(f[2]);
-            if(f[3] == "")
+            if(!set)
+            {
+               icons[at] = int(f[2]);
+            }
+            var held:String = set ? f[2] : f[3];
+            if(held == "")
             {
                continue;
             }
-            for each(var entry:String in String(f[3]).split(","))
+            for each(var entry:String in held.split(","))
             {
                var pair:Array = entry.split(".");
                if(pair.length == 2)
                {
-                  builds[at][String(int(pair[0]))] = int(pair[1]);
+                  (set ? sets : builds)[at][String(int(pair[0]))] = int(pair[1]);
                }
             }
          }
          return {
             "ranks":builds,
+            "setRanks":sets,
+            "pools":pools,
             "icons":icons
          };
       }
@@ -252,6 +301,8 @@ package survarium.char
          var redraw:Boolean = false;
          _ranks = builds.ranks;
          _icons = builds.icons;
+         _setRanks = builds.setRanks;
+         _pools = builds.pools;
          if(_iconAsked != null)
          {
             var iconAnswered:Boolean = (done == ICON_SET || done == ICON_REFUSED) && asked == int(_iconAsked.build);

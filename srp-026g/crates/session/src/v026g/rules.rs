@@ -30,6 +30,8 @@ use survarium::v026g::lobby::{
 };
 use survarium::v026g::prices;
 use survarium::v026g::quests::FACTIONS;
+use survarium::v026g::armour_sets::ArmourSets;
+use survarium::v026g::set_skill_points::{self, SetRankError};
 use survarium::v026g::skills::{SkillError, SkillsTree};
 
 use super::account::{Account, KIT_SLOTS, KitSlot, doubled_pockets};
@@ -83,6 +85,8 @@ pub enum ActionError {
     NotEnoughMoney,
     /// The skills asked for break the tree's rules.
     Skills(SkillError),
+    /// The ranks asked for with armour sets' skill points break their rules.
+    SetSkills(SetRankError),
     /// A reset of a branch that is none, or with a payment that is none.
     BadReset,
     /// Not one of the lobby's factions.
@@ -123,6 +127,8 @@ impl ActionError {
                 "st_wrong_skill_points_count"
             }
             Self::Skills(_) => "st_player_skills_check_failed",
+            Self::SetSkills(SetRankError::OverPoints { .. }) => "st_wrong_skill_points_count",
+            Self::SetSkills(_) => "st_player_skills_check_failed",
             Self::BadReset => "st_cannot_reroll_skills",
             Self::NoWeapon => "st_profile_check_failed_weapon",
             Self::NoAmmo => "st_profile_check_failed_weapon_ammo",
@@ -285,6 +291,9 @@ fn relocate_covering(
     covered: &dyn Fn(u16) -> &'static [u8],
 ) -> Result<(), ActionError> {
     let before = account.kits[kit_index].slots;
+    // The loadout's ranks in effect: a set's piece put on or taken off may give or end a tree's set
+    // points for all its kits (`set-skill-points.md`).
+    let ranks_before = account.loadout_ranks();
     let mut slots = before;
     // The item this request took out of each slot.
     let mut taken = [None; KIT_SLOTS];
@@ -385,6 +394,7 @@ fn relocate_covering(
         kit.slots = slots;
         kit.revision = kit.revision.wrapping_add(1);
     }
+    account.follow_gear(ranks_before, SkillsTree::shared());
     Ok(())
 }
 
@@ -579,18 +589,28 @@ pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, Act
 /// owner, 2026-11-27: a right click in the skills window takes a point back,
 /// confirmed or not). A set that leaves points in a row its branch no
 /// longer reaches is [`SkillError::Locked`], and nothing changes.
-pub fn set_skills(account: &mut Account, skills: &[(u16, u8)]) -> Result<(), ActionError> {
+///
+/// `set` is the ranks the build buys with armour sets' skill points (`set-skill-points.md`), the
+/// request's ids from `set_skill_points::REQUEST_ID_OFFSET`: the own and the set ranks in effect
+/// (the trees the loadout's kits give points in) are one build of the tree, the own within the
+/// level, each tree's set ranks within its points ([`set_skill_points::validate`]). Own and set
+/// ranks are the request's whole, changed together.
+pub fn set_skills(account: &mut Account, skills: &[(u16, u8)], set: &[(u16, u8)]) -> Result<(), ActionError> {
     let tree = SkillsTree::shared();
-    tree.validate(account.level(), skills)
-        .map_err(ActionError::Skills)?;
-    let mut kept: Vec<(u16, u8)> = skills
-        .iter()
-        .copied()
-        .filter(|&(_, points)| points > 0)
-        .collect();
-    kept.sort_unstable();
-    if kept != account.skills() {
-        account.change_skills(kept, tree);
+    let kept = |ranks: &[(u16, u8)]| {
+        let mut kept: Vec<(u16, u8)> = ranks.iter().copied().filter(|&(_, points)| points > 0).collect();
+        kept.sort_unstable();
+        kept
+    };
+    let (own, set) = (kept(skills), kept(set));
+    let trees = account.pool_trees();
+    set_skill_points::validate(tree, account.level(), &own, &set, &trees, |at| ArmourSets::shared().tree_points(at))
+        .map_err(|error| match error {
+            SetRankError::Tree(error) => ActionError::Skills(error),
+            error => ActionError::SetSkills(error),
+        })?;
+    if own != account.skills() || set != account.set_ranks() {
+        account.change_skills_with_set(own, set, tree);
     }
     Ok(())
 }
@@ -625,13 +645,9 @@ fn reset_skills_in_tree(
     if freed == 0 {
         return Err(ActionError::BadReset);
     }
-    let kept = account
-        .skills()
-        .iter()
-        .copied()
-        .filter(|&(id, _)| !in_branch(id))
-        .collect();
-    account.change_skills(kept, tree);
+    let outside = |ranks: &[(u16, u8)]| ranks.iter().copied().filter(|&(id, _)| !in_branch(id)).collect();
+    let (kept, set) = (outside(account.skills()), outside(account.set_ranks()));
+    account.change_skills_with_set(kept, set, tree);
     Ok(freed)
 }
 
@@ -2635,7 +2651,7 @@ mod tests {
     fn skill_points_are_spent_within_the_level() {
         let mut account = account();
         assert_eq!(
-            set_skills(&mut account, &[(101, 1)]),
+            set_skills(&mut account, &[(101, 1)], &[]),
             Err(ActionError::Skills(SkillError::OverLevel {
                 spent: 1,
                 level: 0
@@ -2645,7 +2661,7 @@ mod tests {
         let level = account.level();
         assert!(level >= 10);
         let revisions: Vec<u32> = account.kits.iter().map(|kit| kit.revision).collect();
-        set_skills(&mut account, &[(102, 3), (101, 2), (103, 0)]).unwrap();
+        set_skills(&mut account, &[(102, 3), (101, 2), (103, 0)], &[]).unwrap();
         // Kept sorted, without the skill with no points.
         assert_eq!(account.skills(), [(101, 2), (102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 5);
@@ -2654,15 +2670,15 @@ mod tests {
             assert_eq!(kit.revision, before + 1);
         }
         // The same set again changes nothing.
-        set_skills(&mut account, &[(101, 2), (102, 3)]).unwrap();
+        set_skills(&mut account, &[(101, 2), (102, 3)], &[]).unwrap();
         assert_eq!(account.kits[0].revision, revisions[0] + 1);
         // The tree's own rules.
         assert!(matches!(
-            set_skills(&mut account, &[(101, 2), (102, 3), (999, 1)]),
+            set_skills(&mut account, &[(101, 2), (102, 3), (999, 1)], &[]),
             Err(ActionError::Skills(SkillError::Unknown(999)))
         ));
         assert!(matches!(
-            set_skills(&mut account, &[(101, 6), (102, 3)]),
+            set_skills(&mut account, &[(101, 6), (102, 3)], &[]),
             Err(ActionError::Skills(SkillError::TooManyPoints { .. }))
         ));
         assert_eq!(account.skills(), [(101, 2), (102, 3)]);
@@ -2702,19 +2718,19 @@ mod tests {
         let mut account = account();
         account.add_experience(100_000);
         let level = account.level();
-        set_skills(&mut account, &[(101, 2), (102, 3)]).unwrap();
+        set_skills(&mut account, &[(101, 2), (102, 3)], &[]).unwrap();
         let revision = account.kits[0].revision;
-        set_skills(&mut account, &[(101, 1), (102, 3)]).unwrap();
+        set_skills(&mut account, &[(101, 1), (102, 3)], &[]).unwrap();
         assert_eq!(account.skills(), [(101, 1), (102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 4);
         assert_eq!(account.generic_money, 0);
         // The kits carry the new modifiers.
         assert_eq!(account.kits[0].revision, revision + 1);
-        set_skills(&mut account, &[(102, 3)]).unwrap();
+        set_skills(&mut account, &[(102, 3)], &[]).unwrap();
         assert_eq!(account.skills(), [(102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 3);
         // One taken back and another spent in one set.
-        set_skills(&mut account, &[(101, 1), (102, 2)]).unwrap();
+        set_skills(&mut account, &[(101, 1), (102, 2)], &[]).unwrap();
         assert_eq!(account.skills(), [(101, 1), (102, 2)]);
     }
 
@@ -2726,20 +2742,20 @@ mod tests {
         account.add_experience(10_000_000);
         let set = opening(113);
         assert!(u32::from(account.level()) >= set.iter().map(|&(_, n)| u32::from(n)).sum());
-        set_skills(&mut account, &set).unwrap();
+        set_skills(&mut account, &set, &[]).unwrap();
         let before = account.clone();
         // One point fewer under Deep Pockets' row.
         let mut lowered = set.clone();
         lowered[0].1 -= 1;
         assert!(matches!(
-            set_skills(&mut account, &lowered),
+            set_skills(&mut account, &lowered, &[]),
             Err(ActionError::Skills(SkillError::Locked { skill: 113, .. }))
         ));
         assert_eq!(account, before);
         // Deep Pockets itself first, then the point under it.
         let without: Vec<_> = lowered.iter().copied().filter(|&(id, _)| id != 113).collect();
-        set_skills(&mut account, &set[..set.len() - 1]).unwrap();
-        set_skills(&mut account, &without).unwrap();
+        set_skills(&mut account, &set[..set.len() - 1], &[]).unwrap();
+        set_skills(&mut account, &without, &[]).unwrap();
         assert!(account.skills().iter().all(|&(id, _)| id != 113));
     }
 
@@ -2760,19 +2776,19 @@ mod tests {
 
         // Deep Pockets (113): its second pocket goes with its point.
         let deep = opening(113);
-        set_skills(&mut account, &deep).unwrap();
+        set_skills(&mut account, &deep, &[]).unwrap();
         put(&mut account, 13, medkit);
         put(&mut account, 14, grenade);
-        set_skills(&mut account, &deep[..deep.len() - 1]).unwrap();
+        set_skills(&mut account, &deep[..deep.len() - 1], &[]).unwrap();
         assert_eq!(account.kits[0].slots[13].unwrap().item_id, medkit);
         assert_eq!(account.kits[0].slots[14], None);
 
         // Terminator (111): the second rifle goes with its point.
         let terminator = opening(111);
-        set_skills(&mut account, &terminator).unwrap();
+        set_skills(&mut account, &terminator, &[]).unwrap();
         put(&mut account, 7, ak);
         put(&mut account, 10, mosin);
-        set_skills(&mut account, &terminator[..terminator.len() - 1]).unwrap();
+        set_skills(&mut account, &terminator[..terminator.len() - 1], &[]).unwrap();
         assert_eq!(account.kits[0].slots[7].unwrap().item_id, ak);
         assert_eq!(account.kits[0].slots[10], None);
         assert_eq!(account.inventory, inventory);
@@ -2800,7 +2816,7 @@ mod tests {
         account.add_experience(100_000);
         // A new account has no money, and needs none for a reset.
         assert_eq!(account.generic_money, 0);
-        set_skills(&mut account, &[(101, 2), (102, 3), (201, 1)]).unwrap();
+        set_skills(&mut account, &[(101, 2), (102, 3), (201, 1)], &[]).unwrap();
         // The second tab: skills 201 and on.
         assert_eq!(reset_skills(&mut account, 1), Ok(1));
         assert_eq!(account.skills(), [(101, 2), (102, 3)]);
@@ -2811,7 +2827,7 @@ mod tests {
         assert!(account.skills().is_empty());
         assert_eq!(account.generic_money, 0);
 
-        set_skills(&mut account, &[(101, 1)]).unwrap();
+        set_skills(&mut account, &[(101, 1)], &[]).unwrap();
         let before = account.clone();
         assert_eq!(reset_skills(&mut account, 2), Err(ActionError::BadReset));
         assert_eq!(account.skills(), before.skills());

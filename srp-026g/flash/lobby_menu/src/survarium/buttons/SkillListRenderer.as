@@ -110,6 +110,11 @@ package survarium.buttons
             {
                _data.description_2_string = null;
             }
+            // Ranks bought with an armour set's skill points (set-skill-points.md): where they count.
+            if(int(_data.newSetValue) > 0 && _data.setTip != null)
+            {
+               _data.description_2_string = (_data.description_2_string != null ? _data.description_2_string + "\n\n" : "") + "<green>" + _data.setTip + "</green>";
+            }
          }
          invalidateData();
       }
@@ -232,6 +237,7 @@ package survarium.buttons
             }
             trace("slr_update_data",_data.name,_data.enabled,currentValue,maxValue,this._complete);
             this.skillProgressIndicator.maximum = maxValue;
+            this.skillProgressIndicator.setRanks = int(_data.newSetValue);
             this.skillProgressIndicator.value = currentValue;
             this.skillProgressIndicator.enabled = enabled;
             this.skillProgressIndicator.invalidateData();

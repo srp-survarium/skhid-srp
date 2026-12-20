@@ -27,6 +27,7 @@ extern crate std;
 pub mod arms_race_rule;
 pub mod carried;
 pub mod checks;
+pub mod desk_request;
 pub mod hit_report;
 pub mod input_report;
 pub mod memory;

@@ -100,6 +100,31 @@ package survarium.item
          return lacks;
       }
 
+      // The text of each tree's skill points, the set card's line ("Technical skill points"): srp's
+      // own, as the movie has srp's texts and not the skills tabs' names (the exe hands the tabs
+      // theirs). srp's copy: armour_sets.rs `SKILL_POINTS_TEXTS`.
+      private static const POINTS_TEXTS:Object = {
+         3:"st_srp_skill_points_survival",
+         4:"st_srp_skill_points_technical",
+         5:"st_srp_skill_points_anomalies"
+      };
+
+      // The skill points the whole set gives (set-skill-points.md), {tree, points, text}: `tree` its
+      // skills' branch, 3 to 5 (their line shows its tab's emblem, TreeEmblem), `text` their line's
+      // key; null for a set that gives none.
+      public function get skillPoints() : Object
+      {
+         var points:int = int(Sets.points[_key]);
+         var tree:int = int(Sets.tree[_key]);
+         return points > 0 ? {tree:tree,points:points,text:POINTS_TEXTS[tree]} : null;
+      }
+
+      // Whether the whole set gives anything: bonus lines, skill points or both.
+      public function get hasBonus() : Boolean
+      {
+         return this.lines.length > 0 || this.skillPoints != null;
+      }
+
       // Its bonus lines, {icon, prop, value, index, add}: the modification's card line (its icon,
       // property and printed value) and what it adds to the kit's player modifier `index`.
       public function get lines() : Array

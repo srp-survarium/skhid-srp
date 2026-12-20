@@ -158,7 +158,8 @@ impl Skills {
         self.has(Self::SPONGE_II)
     }
 
-    /// Rattle II (543) protects everyone receiving this holder's active Rattle.
+    /// Rattle II (543) protects the crouched holder of a passive Rattle and
+    /// everyone receiving this holder's active Rattle at any speed.
     pub fn rattle_ii(self) -> bool {
         self.has(Self::RATTLE_II)
     }

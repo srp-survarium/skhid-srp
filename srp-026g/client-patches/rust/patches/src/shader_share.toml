@@ -1,0 +1,36 @@
+# Patch 419: a vertex or pixel shader whose DXBC a live shader of its family
+# was made from is that shader, whatever name asks for it (shader_share.rs;
+# docs/notes/renderer-026g.md section 12). Only the decisions: the sites and
+# the handlers.
+name = "shader_share"
+patch = 419
+
+# create_xs_hw_impl<vs_data> about to make a shader: a kept one of the same
+# program is returned
+[[hook]]
+site = "shader_share.vertex_request"
+handler = "on_vertex_request"
+
+# it made one: kept with its program
+[[hook]]
+site = "shader_share.vertex_created"
+handler = "on_vertex_created"
+
+# res_xs_hw<vs_data>'s destructor: no longer kept
+[[hook]]
+site = "shader_share.vertex_destroyed"
+handler = "on_vertex_destroyed"
+
+# the same three of the pixel shaders
+[[hook]]
+site = "shader_share.pixel_request"
+handler = "on_pixel_request"
+
+[[hook]]
+site = "shader_share.pixel_created"
+handler = "on_pixel_created"
+
+# res_xs_hw<ps_data>'s destructor, the geometry shaders' too
+[[hook]]
+site = "shader_share.pixel_destroyed"
+handler = "on_pixel_destroyed"

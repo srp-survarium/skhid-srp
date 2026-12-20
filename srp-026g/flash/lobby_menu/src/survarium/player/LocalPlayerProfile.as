@@ -143,6 +143,12 @@ package survarium.player
 
       private static const SKILL_BUILD_ROW:String = "S;";
 
+      // A row of the ranks a build bought with armour sets' skill points, and the row of the active
+      // loadout's set skill points (set-skill-points.md): SkillBuilds reads them with the builds'.
+      private static const SET_RANKS_ROW:String = "T;";
+
+      private static const SET_POINTS_ROW:String = "P;";
+
       // A build named by a skill's icon (+ build x 1000 + skill, build 1 to 5; skill 0: none).
       private static const SKILL_ICON_BASE:int = 2090100000;
 
@@ -2756,7 +2762,7 @@ package survarium.player
                i++;
                continue;
             }
-            if(name.indexOf(SKILL_BUILD_ROW) == 0)
+            if(name.indexOf(SKILL_BUILD_ROW) == 0 || name.indexOf(SET_RANKS_ROW) == 0 || name.indexOf(SET_POINTS_ROW) == 0)
             {
                buildRows.push(name);
                i++;

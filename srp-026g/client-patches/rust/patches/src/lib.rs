@@ -135,6 +135,10 @@ pub mod forced_rollback;
 pub mod side_state;
 
 pub mod weapon_pickup;
+// the shooting range's weapon desk: its state in the world and the place's build in slot 7 (patch 85's switch)
+pub mod range_desk;
+// the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
+pub mod range_desk_menu;
 
 pub mod medical_skills;
 pub mod artefact_skills;
@@ -294,6 +298,8 @@ pub mod skin_models;
 // patch 219: the player's weapon view (the held gun's own angles, the world's projection, the sight distance)
 pub mod weapon_view_options;
 pub mod geometry_share;
+// patch 419: a shader whose DXBC a live one was made from is that one, whatever name asks
+pub mod shader_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
 pub mod model_culling;

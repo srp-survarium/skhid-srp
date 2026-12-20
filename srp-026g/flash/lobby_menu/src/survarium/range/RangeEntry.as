@@ -23,11 +23,12 @@ package survarium.range
       }
 
       // Whether the range is offered for this item now: a weapon that is no stack, while the
-      // player can go (RangeLaunch.canGo). The one gate of the inventory's entry
-      // (InventoryList.offersRange) and of the owned workshop's button (UpgradeWindow.rangeOffered).
+      // player can go (RangeLaunch.canGo) or is at the shooting range's desk (DeskMode, the entry's
+      // "Change weapon"). The one gate of the inventory's entry (InventoryList.offersRange) and of
+      // the owned workshop's button (UpgradeWindow.rangeOffered).
       public static function offered(item:Object) : Boolean
       {
-         return item != null && !item.isStack && UpgradeWindow.isWeaponCategory(int(item.category)) && RangeLaunch.canGo();
+         return item != null && !item.isStack && UpgradeWindow.isWeaponCategory(int(item.category)) && (DeskMode.on || RangeLaunch.canGo());
       }
 
       override public function clone() : Event

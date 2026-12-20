@@ -228,6 +228,45 @@ pub fn place_tick(ctx: &Context<'_>) -> Option<Played> {
     }
 }
 
+/// The shooting range desk's value a place's tick takes (`technical.place_tick`, every game;
+/// `shooting-range-desk.md`, 2.5): the place, the tick's time, the value and the place's current
+/// player. None when the tick takes none. The server sends at most one a wire tick.
+pub struct DeskTick<'t> {
+    pub place: u8,
+    pub now: u32,
+    pub value: range_desk::Value,
+    pub player: Option<super::world::Player<'t>>,
+}
+
+pub fn desk_tick<'t>(ctx: &'t Context<'_>) -> Option<DeskTick<'t>> {
+    use raw::site::technical_place_tick as site;
+    // SAFETY: the tick's live place, its world core, the core's lists (their nodes linked from the
+    // newest, live with the core) and the place's players.
+    unsafe {
+        let (slot, frame) = (site::place(ctx)?, site::frame(ctx)?);
+        let now = read(frame.time());
+        let core = slot.core()?;
+        let tick = Tick { now, length: read(core.tick_ms()) };
+        let mut node = core.kit_choices()?.at(usize::from(read(slot.place()))).newest();
+        let mut value = None;
+        for _ in 0..MOST_NODES {
+            let Some(at) = node else { break };
+            if let Some(desk) = range_desk::Value::parse(read(at.value())) && tick.takes(read(at.time())) {
+                value = Some(desk);
+                break;
+            }
+            node = at.older();
+        }
+        let player = match read(slot.kit_in_use()) {
+            0 => slot.kit0(),
+            1 => slot.kit1(),
+            2 => slot.kit2(),
+            _ => None,
+        };
+        Some(DeskTick { place: read(slot.place()), now, value: value?, player: super::world::Player::of(ctx, player) })
+    }
+}
+
 /// The local player's life when this game may send its switch now: dead, the skill, a smoke ready
 /// and the fuse ending before its respawn by this game's own clock. `game` is a live game.
 ///

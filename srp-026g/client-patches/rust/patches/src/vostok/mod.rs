@@ -79,6 +79,7 @@ pub mod key_text;
 pub mod language;
 pub mod lobby;
 pub mod lobby_camera;
+pub mod desk_menu;
 pub mod lobby_menu;
 mod lobby_call;
 pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, Loadout, NotGiven, NotSent, WireName};
@@ -135,6 +136,7 @@ pub mod occlusion;
 pub mod motion_vectors;
 pub mod emission;
 pub mod sun_cascades;
+pub mod shaders;
 pub mod shadow_cache;
 pub mod shadow_casters;
 pub mod sun_shadow_mask;
@@ -189,6 +191,8 @@ mod generated {
     use super::resources::{QueryResults, QueryTag};
     #[allow(unused_imports)]
     use super::console::{ConsoleArguments, ConsoleCommand};
+    #[allow(unused_imports)]
+    use super::desk_menu::DeskHandler;
     #[allow(unused_imports)]
     use super::battery::{BatteryState, PredicateBuffer};
     #[allow(unused_imports)]

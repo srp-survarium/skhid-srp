@@ -691,6 +691,7 @@ va	name	source	ret_cleanup	result
 0x0017c2f0	vostok::render::stage_pre_rain::render_rain_shadow_map	manual	8	
 0x0017ca20	vostok::render::stage_pre_rain::execute	manual	0	
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	manual	0	
+0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	manual	0	EAX: 1 when its six effect pointers (+14h, +18h, +1Ch, +20h, +24h, +28h) are all set, else 0
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	manual	0	
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	manual	0	
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	manual	12	
@@ -1944,9 +1945,9 @@ va	name	source	ret_cleanup	result
 0x003e3060	vostok::render::xs_descriptor<vostok::render::vs_data>::set_texture	manual	8	
 0x003e3060	vostok::render::xs_descriptor<vostok::render::gs_data>::set_texture	manual	8	
 0x003e3060	vostok::render::xs_descriptor<vostok::render::ps_data>::set_texture	manual	8	
-0x003e31e0	vostok::render::xs_descriptor<vostok::render::vs_data>::use_texture	manual	4	
-0x003e31e0	vostok::render::xs_descriptor<vostok::render::gs_data>::use_texture	manual	4	
-0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	manual	4	
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::vs_data>::use_texture	manual	4	AL: 1 when one of the receiver's texture records (the vector +8F8h..+8FCh, 54h a record, its name's pointer first) has the name (0x3E327D), else 0 (0x3E3274); the rest of EAX is not set
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::gs_data>::use_texture	manual	4	AL: 1 when one of the receiver's texture records (the vector +8F8h..+8FCh, 54h a record, its name's pointer first) has the name (0x3E327D), else 0 (0x3E3274); the rest of EAX is not set
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	manual	4	AL: 1 when one of the receiver's texture records (the vector +8F8h..+8FCh, 54h a record, its name's pointer first) has the name (0x3E327D), else 0 (0x3E3274); the rest of EAX is not set
 0x003e33e0	vostok::render::shader_constant_table::operator=	manual	4	EAX: EAX destination table pointer
 0x003f2590	vostok::network_core::udp_match_client::start_receiving	manual	0	
 0x003f2610	vostok::network_core::udp_match_client::connect_impl	manual	8	
@@ -3778,3 +3779,19 @@ va	name	source	ret_cleanup	result
 0x002441d0	survarium::weapon::queue_weapon_shoot_pfx [descriptive]	manual	16	binds 0x244120 to the weapon, adds the callback to its queue at +9FCh via 0x2454A0
 0x002442b0	survarium::weapon::on_shoot_pfx_event [descriptive]	manual	4	tests effect history with 0x245430 then queues the flash via 0x2441D0
 0x0023b820	survarium::game_world_ui::update_current_object	manual	4	updates root.update_current_player_weapon_stats in the HUD via Invoke at 0x23BCF6
+0x003b7d60	vostok::input::input_world::add_handler	manual	4	
+0x003b7e70	vostok::input::input_world::remove_handler	manual	4	
+0x00201080	survarium::game_options::tick	manual	0	
+0x002080c0	survarium::game_options::input_priority	manual	0	EAX: 5 (mov eax,5 / ret), the priority add_handler orders the input world's handlers by, lower first
+0x003c3840	vostok::render::resource_manager::release_impl<vostok::render::vs_data>	manual	4	none: with the shader registered (+5D1Ch) it takes its entry out of the vertex registry (+8803Ch, found by its value in a walk of the whole map), takes its DXBC's bytes (+5D18h) off the manager's count (+88198h), runs its destructor 0x3C7D50 and frees it to the render's allocator; not registered: nothing
+0x003c38f0	vostok::render::resource_manager::release_impl<vostok::render::gs_data>	manual	4	none: the same for a geometry shader (registry +88054h, registered +5D18h, bytes +5D14h, destructor 0x3C7DA0)
+0x003c39a0	vostok::render::resource_manager::release_impl<vostok::render::ps_data>	manual	4	none: the same for a pixel shader (registry +8806Ch, registered +5D18h, bytes +5D14h, destructor 0x3C7DA0)
+0x003c7700	vostok::render::resource_manager::find_xs_hw [descriptive]	manual	4	EAX: the registry's node whose key is the name (compared as text) and the 16-byte configuration, or the header when none; the shader is the node's +28h
+0x003c7d50	vostok::render::res_xs_hw<vostok::render::vs_data>::~res_xs_hw	manual	0	none: releases the ID3D11VertexShader (+8), drops the name (+5D14h) and destroys the shader's data (0x3D9620)
+0x003c7da0	vostok::render::res_xs_hw<vostok::render::gs_data>::~res_xs_hw	manual	0	none: releases the device's shader (+8), drops the name (+5D10h) and destroys the shader's data (0x3D96B0); the pixel shaders' destructor too
+0x003c7da0	vostok::render::res_xs_hw<vostok::render::ps_data>::~res_xs_hw	manual	0	none: one body with the geometry shaders'
+0x003def50	vostok::render::gs_data::gs_data	manual	0	none: instruction count and device shader 0, and five empty vectors with their room inline: constants (+0Ch, 300h bytes at +18h), +318h (80h at +324h), samplers (+3A8h, 540h at +3B4h), textures (+8F4h, 2A00h at +900h), buffers (+3300h, 2A00h at +330Ch); offsets from the data, the shader's +4
+0x003def50	vostok::render::ps_data::ps_data	manual	0	none: one body with the geometry shaders'
+0x00261510	survarium::options_item_float::fill_data	manual	4	none; the slider's Scaleform data: snapInterval its own +18h (the controls tab's sensitivity item 0.05, 0x9CC878 at 0x262CA1), minimum and maximum its console command's (+8h, a cc_float: +44h least, +48h most; mouse_sensitivity's 0.01 and 10)
+0x00261760	survarium::options_item_float::scaleform_call	manual	4	none; the movie's double stored as the pending float (+1Ch) and answered as it is: no snap, no range (the console command's setter keeps its range at apply, 0x2616E0)
+0x003b9d90	vostok::input::platform::mouse::process	manual	4	none; the poll's state to the input world's handlers in priority order: each changed button a press or a release, a held one, then the move to each handler's on_mouse_move (vtable+0Ch: the input world, x +4h, y +8h, the wheel +0Ch) until one answers 1, only when one of the three is not 0 (0x3B9EF8..0x3B9F08): input_world::tick runs it right after execute (0x3B7C72)

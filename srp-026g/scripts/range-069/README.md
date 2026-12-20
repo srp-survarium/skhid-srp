@@ -40,14 +40,19 @@ makes the map.
   `srp_lamps` without its version and rows with a panic: the game crashed while loading the range
   (2026-12-19). The sound zones' reader only leaves them off. The range has neither, so `build.sh`
   takes the empty ones out of the pack's project (`built.py strip`, a filled one is refused) and
-  the project must carry no `srp_*` root key (`built.py check`; `test_built.py` in the
-  `range-edits` check). An edit list cannot do it: `remove_key` refuses a key no file has, and the
+  the pack's project must carry no `srp_*` root key (`built.py check`; `test_built.py` in the
+  `range-edits` check). The edit lists come after it: `range-desk-1.json` (`make_desk.py`) gives
+  the project its `srp_range_desk`, which only the weapon desk reads. An edit list cannot do it: `remove_key` refuses a key no file has, and the
   release form, over the stock db, never has them.
 - `ui.py`: the HUD minimap (0.69d's frame, centre (-38, 4), half-extents 100 x 90 m, its height padded
   to 100 m for 0.26g's square frame; `Minimap.as`) and the loading picture; `flash/lobby_menu/map_tiles.py`
   makes its rooms tile.
 - `donor.json`: the donor project's `server_objects` that the range needs: its nine respawn points (the
   keys read here) and its eight patrol graphs whole, every number as the donor's type.
+- `make_desk.py` -> `content-edit/range-desk-1.json` (after `range-069-1.json`): the weapon desk
+  (`docs/notes/shooting-range-desk.md`), the empty office table in front of the spawn
+  (`render_visuals[229]`, `office_table_01`, top centre (-42.489, 1.966, -0.296)) as the project's
+  `srp_range_desk`, and its prompt's text in the hud's strings.
 - `make_edits.py` -> `content-edit/range-069-1.json` (after `artefact-keeper-1.json` in
   `release/content.tsv`):
   - the stations: six posts (a patrol vertex with an endless wait, two of them crouched) and two
@@ -71,6 +76,10 @@ makes the map.
   - Keeper of the Artifacts' hidden anomaly, as `artefact-keeper-1.json` gives every other map (its
     `make_edit.py`'s anomaly): that list pins each project's count of client objects, which only the
     pack's build gives; once the pack is listed the range can move into it.
+- `artefacts.py` -> `content-edit/range-artefacts-1.json` (after `range-069-1.json`): every artefact
+  kind lying in a row behind the player's respawn point, one anomaly and one stock container a kind
+  (`docs/notes/shooting-range.md` 10a). `--prove <mapdata>` checks the spots against the range's
+  collision (`mapdata-dump --project v069d_shooting_range/day_4`); `--check` is the `range-artefacts` check.
 - `RangeHarness.as`, `check.sh`: the `range-ui` check (Ruffle): the minimap and its frame in the hud
   movie, the loading picture, its tile and the name in every language in the lobby movie.
 

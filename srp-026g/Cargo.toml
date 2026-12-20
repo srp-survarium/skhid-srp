@@ -16,6 +16,7 @@ members = [
   "crates/artefact-carry",
   "crates/sponge",
   "crates/weapon-pickup",
+  "crates/range-desk",
   "crates/second-sight",
   "crates/recoil",
   "crates/technical-skills",

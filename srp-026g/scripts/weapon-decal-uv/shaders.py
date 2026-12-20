@@ -43,7 +43,8 @@ class Program:
         self.ops = []
         i = 2
         while i < len(tokens):
-            length = (tokens[i] >> 24) & 127
+            # Custom data (a program's immediate constant buffer) has its length in its second word.
+            length = tokens[i+1] if tokens[i] & 2047 == 53 else (tokens[i] >> 24) & 127
             if not length or i+length > len(tokens):
                 raise ValueError('invalid instruction length')
             self.ops.append(tokens[i:i+length])

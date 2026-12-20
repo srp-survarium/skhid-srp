@@ -679,7 +679,7 @@ mod tests {
             .unwrap();
 
         // Skills, a quest faction and a sale.
-        rules::set_skills(&mut account, &[(101, 5), (102, 5), (201, 1)]).unwrap();
+        rules::set_skills(&mut account, &[(101, 5), (102, 5), (201, 1)], &[]).unwrap();
         quest_rules::choose_faction(&mut account, 3).unwrap();
         quest_rules::refresh(&mut account, NOW, &mut Rng::new(9));
         let sold_id = account.inventory[0].item_id;

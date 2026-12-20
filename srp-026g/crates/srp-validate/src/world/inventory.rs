@@ -63,6 +63,11 @@ pub struct Inventory<'a> {
     /// ladder pick (`weapon_pickup::Recipe::Ladder`) puts in slot 7; empty in
     /// any other match, where such a pick is refused.
     pub ladder: &'a [Item<'a>],
+    /// A shooting range's desk builds (`shooting-range-desk.md`): each listed
+    /// build's gun by its index as a slot-7 gun, what a desk pick
+    /// (`weapon_pickup::Recipe::Desk`) puts in slot 7; empty in any other
+    /// match, where such a pick is refused.
+    pub desk: &'a [Item<'a>],
     /// The damage model's body parts: the entries of the character's
     /// `hit_params` (`gameplay/hit_params/human_hit_params.options`).
     pub body_parts: usize,

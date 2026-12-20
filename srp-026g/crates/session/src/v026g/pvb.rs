@@ -41,8 +41,8 @@ pub fn bot_project(map: &MapMode) -> &'static str {
 }
 
 /// Modes offered to players with bots. The match server also checks its objective rules (`bots::objective`), and
-/// `bots::tests::pvb_modes` that every mode offered here is played there. Timed batteries and Research are offered on
-/// their day projects only (`bot-projects.tsv`).
+/// `bots::tests::pvb_modes` that every mode offered here is played there. The project list selects the layouts and
+/// weathers available in each mode.
 pub fn bots_play(mode: GameMode) -> bool {
     matches!(
         mode,

@@ -33,12 +33,16 @@
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
 //! `$user$frame_position_downsampled`, render target 1) is drawn only for a
-//! frame that reads it: one with the SSDO pass. 0.26g's two SSAO techniques
-//! and the SSDO pass bind the target, as `t_frame_position_downsampled`, to a
-//! program that declares that texture, and of the AO programs only ssdo.ps
-//! does (0.26g's two and the contact ones read the depth), so without SSDO
-//! the pass is not drawn on any map: nothing reads the target that frame or
-//! a later one (#3651).
+//! frame that can read it. The target is offered, as
+//! `t_frame_position_downsampled`, to the SSAO techniques and to the SSDO
+//! pass and to nothing else, and the game binds it to a pass only when a
+//! shader of that pass declares the texture. So the pass is drawn when a
+//! shader of an SSAO technique declares it, or one of the SSDO pass in a
+//! frame that draws SSDO: the game's own test, asked of the compiled passes
+//! each frame. Of the players' programs only the stock ssdo.ps declares it,
+//! which the pack `ssao-filter` replaced (its ssdo.ps reads the depth, as
+//! 0.26g's two SSAO programs, the contact ones and 0.11e's do): with it the
+//! pass is drawn in no frame (#3651, #4277).
 
 #![forbid(unsafe_code)]
 
@@ -46,7 +50,7 @@ use core::ffi::CStr;
 
 use crate::vostok::effect_compile::{CompilerId, ROUNDS};
 use crate::vostok::render_stage::{self, StageSite};
-use crate::vostok::ssao::{self, CompileSite, Pass};
+use crate::vostok::ssao::{self, CompileSite, Pass, Reader};
 use crate::vostok::{self, Context, Flow, Lock, NoExit, Reg};
 
 /// Each extra compile appends one pair of techniques in quality order.
@@ -134,9 +138,12 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExi
 // The pass.
 
 /// `ssao.decode_position`: the stage's first pass, drawn only for a frame
-/// whose SSDO pass reads its target.
-pub fn on_decode_position(_ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
-    if ssao::ssdo_drawn() {
+/// with a pass that has its target bound. Every SSAO technique counts: the
+/// one the frame applies is chosen after this.
+pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
+    let read = ssao::reads_half_position(ctx, Reader::Ssao)
+        || (ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo));
+    if read {
         Flow::Continue
     } else {
         Flow::Exit(vostok::AoContactOnDecodePositionExit::Downsample)
