@@ -1,0 +1,252 @@
+// 0.26g: the particles lit into the offscreen target (renderer-026g.md 9.2): the probe's diffuse light and
+// up to CONFIG_LIGHT_TYPE lights (offscreen_lighting_common.h), per vertex at particle quality 0 (the
+// vertex shader's), per pixel above, through the particle's transparency; soft against the depth, faded
+// toward the particle's edge-on view by CONFIG_TALPHABLENDED_DIFFUSE, the uv distorted by
+// CONFIG_VARIATION_MASK; the particles' fog of their vertex shader over it. The other vertex
+// types: nothing at particle quality 0, lit without fog above.
+/*	$DEFINES$:
+		GLOBAL_PARTICLE_QUALITY,
+		GLOBAL_SHADOWMAP_QUALITY,
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_TDIFFUSE,
+		CONFIG_TNORMAL,
+		CONFIG_TTRANSPARENCY,
+		CONFIG_TALPHABLENDED_DIFFUSE,		// 0.26g: the fade toward an edge-on view
+		CONFIG_VARIATION_MASK,				// 0.26g: the uv distortion
+		CONFIG_USE_SUBUV,
+		CONFIG_LIGHT_TYPE,					// 0.26g: the number of lights
+		CONFIG_SHADOWED_LIGHT,
+		CONFIG_LOD_INDEX,
+		CONFIG_USE_INSTANCING,
+		CONFIG_USE_DISPLACEMENT,
+		CONFIG_WIND_MOTION,
+*/
+
+#include "common.h"
+#include "shadow.h"
+
+#include "psf_normal.h"
+#include "psf_translucent.h"
+#include "psf_tspecular_intensity.h"
+#include "psf_tspecular_power.h"
+#include "psf_tdiffuse_power.h"
+#include "psf_emissive.h"
+#include "psf_make_tangent_transform.h"
+#include "psf_fresnel.h"
+#include "distortion_common.h"
+
+float4x4  light_local_to_world;
+
+// the lights' constants are light_parameters_buffer's here: colored_light.h's two are not declared
+#define SHADERS_SM_4_0_COLORED_LIGHT_H_INCLUDED
+static float3	light_color;
+static float	light_intensity;
+
+#include "light_ps_helper.h"
+#include "point_light.h"
+#include "parallel_light.h"
+#include "plane_spot_light.h"
+#include "obb_light.h"
+#include "capsule_light.h"
+#include "sphere_light.h"
+
+#include "gamma_correction.h"
+#include "offscreen_lighting_common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "forward_probe_common.h"
+
+Texture2D	t_uv_distortion;
+float4		uv_distortion_movement;
+float		uv_distortion_multiplier;
+float		uv_distortion_tile;
+
+// a pixel's attenuation: the vertex shader's, for every vertex type (fxc's fold of its min into div_sat is
+// the blob's in 130 lit permutations, decided by the whole program: README)
+float offscreen_pixel_attenuation	( offscreen_light light, float square_distance )
+{
+	return	offscreen_attenuation( light, square_distance );
+}
+
+// the sun's shadow of a pixel: a single tap of the cascade it falls in
+float offscreen_pixel_sun_shadow	( float3 position )
+{
+	float4 shadow_position	= float4( position, 1.f );
+	float3 tc;
+	float shadow;
+	float4 projected0		= mul( m_shadow0, shadow_position );
+	tc						= projected0.xyz/projected0.w;
+	if ( inside_cascade( tc ) )
+		shadow				= t_cascaded_shadow_map0.SampleCmpLevelZero( s_shmap, tc.xy, tc.z - 0.0001f ).x;
+	else
+	{
+		float4 projected1	= mul( m_shadow1, shadow_position );
+		tc					= projected1.xyz/projected1.w;
+		if ( inside_cascade( tc ) )
+			shadow			= t_cascaded_shadow_map1.SampleCmpLevelZero( s_shmap, tc.xy, tc.z - 0.0001f ).x;
+		else
+		{
+			float4 projected2	= mul( m_shadow2, shadow_position );
+			tc					= projected2.xyz/projected2.w;
+			if ( inside_cascade( tc ) )
+				shadow			= t_cascaded_shadow_map2.SampleCmpLevelZero( s_shmap, tc.xy, tc.z - 0.0001f ).x;
+			else
+				shadow			= 1.f;
+		}
+	}
+	return					shadow;
+}
+
+#if GLOBAL_SHADOWMAP_QUALITY >= 2
+// 0.10b's rotated disc (forward_lighting.ps): 16 taps in the first cascade, 4 at twice the radius in the second
+float offscreen_particle_cascade_shadow	( Texture2D shadow_map, float4x4 m_shadow, float3 position, int tap_count, float kernel_scale )
+{
+	float4 projected		= mul( m_shadow, float4( position, 1.f ) );
+	float3 tc				= projected.xyz/projected.w;
+	float angle				= get_random_value( tc.xy );
+	float2x2 rotation		= float2x2( cos( angle ), sin( -angle ), sin( angle ), cos( angle ) );
+	float shadow			= 0.f;
+	[unroll]
+	for ( int i = 0; i < tap_count; ++i )
+		shadow				+= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + ( ( mul( poisson_disk[i], rotation )*kernel_scale + 1.f )*( 0.6f/OFFSCREEN_SHADOW_MAP_SIZE ) ), tc.z ).x;
+	return					shadow/tap_count;
+}
+#else // #if GLOBAL_SHADOWMAP_QUALITY >= 2
+// four taps around the point
+float offscreen_particle_cascade_shadow	( Texture2D shadow_map, float4x4 m_shadow, float3 position, int tap_count, float kernel_scale )
+{
+	float4 projected		= mul( m_shadow, float4( position, 1.f ) );
+	float3 tc				= projected.xyz/projected.w;
+	float s0				= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + kernel_offset_4[0]*kernel_scale, tc.z ).x;
+	float s1				= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + kernel_offset_4[1]*kernel_scale, tc.z ).x;
+	float s2				= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + kernel_offset_4[2]*kernel_scale, tc.z ).x;
+	float s3				= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + kernel_offset_4[3]*kernel_scale, tc.z ).x;
+	return					( s0 + s1 + s2 + s3 )/4.f;
+}
+#endif // #if GLOBAL_SHADOWMAP_QUALITY >= 2
+
+#if GLOBAL_SHADOWMAP_QUALITY >= 2
+#	define	OFFSCREEN_KERNEL0	16.f
+#	define	OFFSCREEN_KERNEL1	32.f
+#else
+#	define	OFFSCREEN_KERNEL0	( 1.44f/OFFSCREEN_SHADOW_MAP_SIZE )
+#	define	OFFSCREEN_KERNEL1	( 2.88f/OFFSCREEN_SHADOW_MAP_SIZE )
+#endif
+
+// the sun's shadow of a particle's pixel: its vertex's cascade, the point moved by up to a fiftieth of
+// the particle's size
+float offscreen_particle_sun_shadow	( float3 position, float size, float3 jitter, float cascade_index )
+{
+	float3 shadow_position	= size*0.02f*jitter + position;
+	float cascade			= floor( cascade_index );
+	float shadow;
+	if ( cascade == 0.f )
+		shadow				= offscreen_particle_cascade_shadow( t_cascaded_shadow_map0, m_shadow0, shadow_position, 16, OFFSCREEN_KERNEL0 );
+	else if ( cascade == 1.f )
+		shadow				= offscreen_particle_cascade_shadow( t_cascaded_shadow_map1, m_shadow1, shadow_position, 4, OFFSCREEN_KERNEL1 );
+	else if ( cascade == 2.f )
+	{
+		float4 projected	= mul( m_shadow2, float4( shadow_position, 1.f ) );
+		float3 tc2			= projected.xyz/projected.w;
+		shadow				= t_cascaded_shadow_map2.SampleCmpLevelZero( s_shmap, tc2.xy, tc2.z - 0.0001f ).x;
+	}
+	else
+		shadow				= 1.f;
+	return					shadow;
+}
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+#if GLOBAL_PARTICLE_QUALITY == 0 && !OFFSCREEN_PARTICLE
+	return				0.f;
+#else // #if GLOBAL_PARTICLE_QUALITY == 0 && !OFFSCREEN_PARTICLE
+	material_parameters parameters	= get_material_parameters( input );
+	fill_material_parameters( parameters );
+
+	float3 position		= parameters.world_view_position.xyz;
+	float2 tc			= parameters.tc;
+	float2 screen_tc	= input.homogeneous_position.xy*screen_res.zw*2.f;
+#if CONFIG_VARIATION_MASK
+	tc					= distort_uv( t_uv_distortion, tc, uv_distortion_movement, uv_distortion_multiplier, uv_distortion_tile );
+#endif // #if CONFIG_VARIATION_MASK
+
+	float3 diffuse_color	= solid_color_specular.rgb;
+#if CONFIG_TDIFFUSE
+	diffuse_color		= t_base.Sample( s_base, tc ).rgb*solid_color_specular.rgb;
+#endif // #if CONFIG_TDIFFUSE
+
+#if GLOBAL_PARTICLE_QUALITY == 0
+	float transparency	= solid_transparency*t_transparency.Sample( s_linear, tc ).a;
+	float3 color		= input.lighting.rgb*diffuse_color;
+	float alpha			= transparency*parameters.color.a;
+#else // #if GLOBAL_PARTICLE_QUALITY == 0
+	float3 normal;
+#	if CONFIG_TNORMAL
+	normal				= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, tc ) ) );
+#	else // #if CONFIG_TNORMAL
+	normal				= normalize( mul( parameters.tangent_to_viewspace, float3( 0.f, 0.f, 1.f ) ) );
+#	endif // #if CONFIG_TNORMAL
+	float transparency	= solid_transparency*t_transparency.Sample( s_linear, tc ).a;
+#	if OFFSCREEN_PARTICLE
+	// where the sun's shadow is read: moved by up to a fiftieth of the particle's size
+	float size			= max( input.size.x, input.size.y );
+	float3 jitter		= frac( float3( get_random_value( 1.f - tc ), get_random_value( tc*3.f ), get_random_value( -tc*2.f ) ) );
+#	endif // #if OFFSCREEN_PARTICLE
+
+	float3 lighting		= 0.f;
+	[unroll]
+	for ( int i = 0; i < CONFIG_LIGHT_TYPE; ++i )
+	{
+		offscreen_light light	= read_offscreen_light( i );
+		float attenuation;
+		float shadow;
+		if ( light.kind.y == OFFSCREEN_LIGHT_POINT )
+		{
+			float3 to_light		= light.position - position;
+			attenuation			= offscreen_pixel_attenuation( light, dot( to_light, to_light ) );
+			shadow				= 1.f;
+		}
+		else if ( light.kind.y == OFFSCREEN_LIGHT_SPOT )
+		{
+			float3 to_light		= light.position - position;
+			attenuation			= offscreen_pixel_attenuation( light, dot( to_light, to_light ) );
+			attenuation			= attenuation*offscreen_spot_factor( light, position );
+			shadow				= 1.f;
+		}
+		else
+		{
+			if ( light.kind.y == OFFSCREEN_LIGHT_SUN )
+#	if OFFSCREEN_PARTICLE
+				shadow			= offscreen_particle_sun_shadow( position, size, jitter, input.view_position_and_cascade.w );
+#	else // #if OFFSCREEN_PARTICLE
+				shadow			= offscreen_pixel_sun_shadow( position );
+#	endif // #if OFFSCREEN_PARTICLE
+			else
+				shadow			= 1.f;
+			attenuation			= 1.f;
+		}
+		float3 light_value		= max( dot( normal, normalize( position - light.position ) )*4.f, 0.5f )*light.color*light.intensity*attenuation;
+		lighting				+= shadow*( light_value*( 1.f - transparency ) );
+	}
+	float alpha			= saturate( transparency*parameters.color.a );
+	float3 color		= lighting*diffuse_color + offscreen_ambient( normal )*diffuse_color*0.25f;
+#endif // #if GLOBAL_PARTICLE_QUALITY == 0
+
+	float soft			= 0.f;
+	for ( int x = -1; x <= 1; ++x )
+		for ( int y = -1; y <= 1; ++y )
+			soft		+= saturate( ( t_position.SampleLevel( s_material1, screen_tc + float2( x, y )*screen_res.zw, 0 ).x - position.z )*3.99f );
+	alpha				*= soft/9.f;
+
+#if CONFIG_TALPHABLENDED_DIFFUSE
+	float3 view_direction	= normalize( position - mul( m_V, float4( eye_position, 1.f ) ) );
+	alpha				*= pow( min( abs( dot( -parameters.normal, view_direction ) ), 1.f ), 3.f );
+#endif // #if CONFIG_TALPHABLENDED_DIFFUSE
+
+#if OFFSCREEN_PARTICLE
+	color				= lerp( color, input.fog.rgb, input.fog.a );
+#endif // #if OFFSCREEN_PARTICLE
+	return				float4( color, alpha );
+#endif // #if GLOBAL_PARTICLE_QUALITY == 0 && !OFFSCREEN_PARTICLE
+}

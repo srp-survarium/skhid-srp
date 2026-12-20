@@ -23,7 +23,7 @@ by stage, the shared headers, the dead permutations and what could cost less or 
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
-| `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below), but `gbuffer_pass.ps` and `terrain_gbuffer_pass.ps`, not finished (the tables give their counts) |
+| `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below), but `terrain_gbuffer_pass.ps` and `offscreen_particle_lighting.ps`, not finished (the tables give their counts) |
 | `recover.py` | the recovery harness, for any build's `resources.db` (below) |
 | `families.tsv`, `families-021d.tsv` | every 0.26g and 0.21d family: what source exists for it and how close it compiles (below) |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
@@ -152,6 +152,9 @@ recover.py builds  <db> <other db> ...         per family, the permutations whos
 recover.py headers <db> [<other db> ...]       each included file's versions (mtimes) and families
 recover.py registry <db>                       the macro of every slot of the permutation names
 recover.py tables  <db> [--build 0.21d=<db> ...] [--vostok <dir>]
+recover.py vary    <db> <family> <template> [--tree <dir>] [--as <file>] [--perm P ...]
+                                               every combination of the template's //[[ a //|| b //]] blocks,
+                                               ranked: identical permutations, then listing lines apart
                                                rewrite families.tsv (and families-021d.tsv with 0.21d)
 ```
 
@@ -199,11 +202,12 @@ near                  54          698
 far                   58        1,747
 error                  3        6,819      gbuffer_pass and forward_lighting use 0.10b macros 0.26g dropped
 no 0.10b source       92        5,402      composition, ambient_light, sun_shadow, offscreen particles, ...
-recovered (stock/)   144        1,195      every family of `stock/` (the tables say which)
+recovered (stock/)   279       10,360      every family of `stock/` but `terrain_gbuffer_pass.ps` and
+                                           `offscreen_particle_lighting.ps` (14,505 permutations identical in all)
 ```
 
 **families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
-0.21d (64 permutations at most; 80 families identical: shared sources need recovering once),
+0.21d (64 permutations at most; 134 families identical: shared sources need recovering once),
 `source_0.10b`, `same_bytecode_in` (the other builds but 0.26g), and `same_bytecode_in_0.26g`: 134 families ship the same bytecode in both builds for all their permutations,
 32 for some (4,237 permutations in all, 1,872 of them `offscreen_particle_lighting.ps`), 102 for none.
 
@@ -254,8 +258,9 @@ families above read them.
 | `fill_reflective_shadow_map.ps` | 30 | 0.26g writes zeros to its three targets | minutes |
 | `editor_show_lpv_geometry.ps` | 1 | the LPV layout's colour, sRGB-encoded | minutes |
 | `gbuffer_nomaterial_pass.ps` | 30 | every target 0.5 | minutes |
-| `gbuffer_pass.ps` | 3,866 of 5,918 | the section below | hours |
-| `terrain_gbuffer_pass.ps` | 48 of 60 | the section below | an hour |
+| `gbuffer_pass.ps` | 5,918 | the section below | days |
+| `terrain_gbuffer_pass.ps` | 59 of 60 | the section below | hours |
+| `fill_reflective_shadow_map_backed.ps` | 15 | the light, normal and position of a baked light (the G-buffer section) | minutes |
 | `vertex_base_unwrap.vs`, `vertex_base_z_shifted.vs`, `vertex_base_bake_decal_occlusion.vs` | 15 each | `vertex_base.vs` then: the statics and skinned placed at their uv (`frac`, x twice, `* 2 - 1`, y flipped, z 0.1) with the uv kept; the clip depth past 50 pulled in by 0.0002; the statics and skinned through `local_to_occlusion` (after an unused `decal_transform`) | minutes |
 | `gbuffer_emissive_pass.ps` | 142 | the alpha test samples `t_base` through `s_anisotropic`; the flicker `(sin(f * t * 2 * 3.14159265) * 0.5 + 1) * amplitude` when `.z > 0.5` (`6.283185f` is not the shipped float); `CONFIG_EMISSIVE` 2 samples `t_emission` (`psf_emissive.h`) at the uv scrolled by `uv_scrolling_parameters1`; the emission times the vertex colour's alpha (`parameters.color.a`: particles, beam trails, grass, coloured statics) | 30 min |
 
@@ -269,7 +274,7 @@ which picks one header per `CONFIG_VERTEX_INPUT_TYPE` (the records show which): 
 vertex shader's `vertex_input_struct`, `vertex_output_struct` and `fill_output_vertex`, and the pixel shaders'
 `get_material_parameters`; `vertex_base.vs` is every vertex type's program (all 153 identical), so the
 output structures and the vertex code are proven; `get_material_parameters` only as far as the recovered
-pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
+pixel shaders read it (the G-buffer section lists what). What 0.26g changed from 0.10b's headers:
 
 - `static_mesh`: every element of the input and output is a `float4` (output: the basis rows with `w` 0,
   world and view position with `w` 1, the clip position twice, `tc` with `zw` 0, and for type 2 the colour and
@@ -297,7 +302,8 @@ pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
 - `particle`: the billboard is built on the CPU; the vertex carries position, colour, uv, size, the basis.
 - `grassmesh`: scale in `GrassColor.w * 10`, the instance rotation packed in `WorldTransform0..2` (`* 2 - 1`)
   with `WorldPosition`, a sway bent down by its own length; no column normalization; a loose
-  `patch_parameters` (`$Globals` shows it).
+  `patch_parameters` (`$Globals` shows it); the pixel shaders' normal is the basis' third column normalized
+  (no 0.26g family reads the `NORMAL` output).
 - `decal`: a distance fade in `TEXCOORD1` (`saturate(distance * near_far_invn_invf.w * 1.7)`);
   `particle_beamtrail` and `wires` transform by `m_VP` after `m_W`.
 - `common_cbuffers.h` gains `deferred_material_parameters` (22 members, between `dynamic_transforms` and
@@ -306,9 +312,10 @@ pixel shaders read it (so far `tc`). What 0.26g changed from 0.10b's headers:
 
 ### The G-buffer (`gbuffer_pass.ps`, `terrain_gbuffer_pass.ps`) and what the next workers need
 
-`gbuffer_pass.ps` (5,918 permutations: 3,866 identical, 544 close, 1,508 differ) is written over 0.26g's headers, as its records list
+`gbuffer_pass.ps` (5,918 permutations, all identical) is written over 0.26g's headers, as its records list
 them: `common_material.h` (`common.h` with `common_samplers_material.h`), `gamma_correction.h`,
-`psf_normal.h` (which opens `gbuffer.h`), `material.h`, `vertex_input.h`, `psf_parallax.h`.
+`psf_normal.h` (ours opens `gbuffer.h`; 0.26g's opens nothing, the program opens `gbuffer.h` next: no byte
+depends on it), `material.h`, `vertex_input.h`, `psf_parallax.h`.
 
 - `common_samplers_material.h` takes `common_samplers.h`'s place (its guard): the material passes bind
   their textures in one order (`recover.py`'s reflection over all 5,918: `t_height_map`, `t_normal_waves` <
@@ -318,54 +325,115 @@ them: `common_material.h` (`common.h` with `common_samplers_material.h`), `gamma
   `t_vertex_blended_normal`; samplers `s_linear` < `s_anisotropic` < `s_base`, `s_detail`). `$Globals`: the
   three `displacement_sequence_*` (the static header) < `constant_parallax_scale` (`psf_parallax.h`) <
   `apply_sequence_to_normals_only`.
-- The normal: `face * parameters.normal` without a map (the basis' third column, not normalized; the
-  wires' is `(0, 0, 1)`); with one, the basis' third column is flipped by the face, `psf_tnormal` (`.wy * 2
-  - 1`, `z = sqrt(max(1 - dot, 0))`, `y` negated, normalized, through `s_anisotropic`) goes through it and
-  the result is normalized; the detail normal adds `(d.x, -d.y, 0) * smoothness²` (`d` from
-  `t_detail_normal` at `tc * detail_normal_parameters.zw`, times `.xy`) before the basis; normal waves
-  (no map) sum three scrolled reads of `t_normal_waves`, normalized, times `normal_waves_parameters.y`;
-  the alpha-blended normal lerps from `t_alphablended_normal`'s by `t_alphablended_diffuse.a` (`s_detail`,
-  at `detail_tc`). `gbuffer.h`'s `gbuffer_pack_normal`: `xy / max(sqrt(8 - 8 z), 1e-7) + 0.5`.
-- The albedo is a `float4` (`solid_color_specular.rgb` with alpha 1, times `t_base`): the alpha test clips
-  its `.a` (this is what put the sample in `.wxyz`); `CONFIG_TDETAIL` multiplies by `t_detail.x * 2` at
-  `detail_tc`, which the static meshes leave at 0 (as shipped: the read is at uv 0); the masked colour
-  lerps to `colour * constant_diffuse_mask_color` (or the hue matrix) by `t_diffuse_color_mask.x`
-  (`s_linear`); fuzziness (velvet, a `[branch]` on `fuzziness_parameters.z <= 1`) is written out;
-  encoded `convert_from_linear_space`.
+- The program's order is what the shipped schedule needs (fxc keeps independent statement groups in source
+  order, and a `[branch]` cuts the program into blocks): the uv (scrolling, the frame sequence); the face; the
+  normal without a map; the basis' flips; the steep parallax; the albedo; the masked colour; the vertex
+  blend's mask, uv, blended colour and weight; the blend; the detail map; the alpha test; the specular; the
+  roughness, then the fresnel; the alpha-blended normal; the normal map or the normal waves; the alpha-blended
+  and the blended normals' lerps; the smoothness and the gloss; fuzziness; the translucency; OLTA's test last.
+  Surface parameters before the normal map are what the detail normal reads; the smoothness after it.
+- The normal: without a map `normal = parameters.normal; normal *= face;` (the basis' third column, not
+  normalized; the wires' `(0, 0, 1)`, the grass' normalized), before the flips: fxc then shares the flipped
+  third column with it (the steep parallax's statics need that). With a map, normal waves, the alpha-blended
+  normal, the blended normal or the steep parallax, the basis' third column is flipped by the face
+  (`tangent_to_viewspace[i].z *= face`, three statements); `psf_tnormal` (`.wy * 2 - 1`, `z = sqrt(max(1 -
+  dot, 0))`, `y` negated, normalized, through `s_anisotropic`) goes through it and the result is normalized;
+  the detail normal adds `(d.x, -d.y, 0) * (1 - roughness)²` (`d` from `t_detail_normal` at `tc *
+  detail_normal_parameters.zw`, times `.xy`) before the basis; normal waves (no map) sum three scrolled reads
+  of `t_normal_waves`, normalized, times `normal_waves_parameters.y`; the alpha-blended normal (with or without
+  a map) lerps from `t_alphablended_normal`'s by `t_alphablended_diffuse.a` (`s_detail`, at `detail_tc`).
+  `gbuffer.h`'s `gbuffer_pack_normal`: `xy / max(sqrt(8 - 8 z), 1e-7) + 0.5`. The face sign is
+  `front_face ? 1 : -1` (int literals: a float ternary or `face * normal` reverse the multiply's operands).
+- The albedo is a `float4` (`solid_color_specular.rgb` with alpha 1, times `t_base`); the alpha test clips its
+  `.a` (1 without a diffuse map); `CONFIG_TDETAIL` multiplies by `t_detail.x * 2` at `detail_tc *
+  ditail_texture_tile`: the static, skinned and null meshes leave `detail_tc` at 0 (their read is at uv 0, as
+  shipped: #4311), the wires carry their uv; the masked colour lerps to `colour * constant_diffuse_mask_color`
+  (or the hue matrix) by `t_diffuse_color_mask.x` (`s_linear`); fuzziness (velvet, a `[branch]` on
+  `fuzziness_parameters.z <= 1`) needs its `gloss` as a local before the rim term and the pulse's two factors
+  as locals multiplied `wave2 * wave` after the fuzz colour; encoded `convert_from_linear_space`.
 - Surface parameters: fresnel `sfrp.x + sfrp.y * t_fresnel.g`, smoothness `(1 - roughness) *
   smoothness_multiplier` (roughness `sfrp.z + sfrp.w * t_roughness.g`), translucency `t_translucency.x`
   (`s_linear`), specular `specular_color_parameter.x` (with `TSPECULAR_COLOR` times
   `specular_intensity_ranges.x + .y * t_specular_intensity.x`, through `s_base`).
 - Vertex blending: the weight `saturate(pow(|vertex_blend|, (1 - mask)² * vbp.x) * vbp.y)`, the mask the
-  tiled mask (`psf_rotate_tc` by `vertex_blend_tiled_mask_parameters.yz` as sine and cosine, times `.x`)
-  or the albedo's alpha (`ALPHA_TEST_CONSIDER_VERTEX_BLEND`); technique 1 lerps the albedo (and the normal
-  with `VERTEX_BLENDED_NORMAL`) from the blended material's (at `tc * vbp.z`), technique 2 clips at
-  `weight - 0.4`. Without vertex colours the weight is 0.
-- UV scrolling: the normal map by `uv_scrolling_parameters0.xy`, the other maps by `.zw`.
-- Not identical (2,052): OLTA (one-layer transparency: the half-transparent texels of even rows are
-  discarded in a `[branch]`; the shipped schedule writes the smoothness before the test and the albedo
-  after it, which no placement tried gave), fuzziness (close: the smoothness product is scheduled one
-  place later), the particle types 7 and 8 (close: `face * normal` comes out with its operands the other
-  way; moving the face before `get_material_parameters` breaks the others), `PARALLAX` at shading quality
-  3 (the steep parallax: 0.26g's numbers are in the listings: 40 to 10 steps, offset -0.026, a fade under
-  20 m; not written), `SEQUENCE` (24: `psf_calculate_sequence_tc` at `tc + sequence_parameters.z / 1024`,
-  the albedo's uv lerped back by `apply_sequence_to_normals_only`; not written).
-- `terrain_gbuffer_pass.ps` (60: 48 identical, 12 differ): the layers read only where the raw mask is above 0.001 (a
-  `[branch]` each, `SampleGrad` with the gradients taken before the first branch), the mask normalized by
-  its sum, the detail pair (`* 0.5 + colour * 0.5`, or the overlay with `TERRAIN_BLEND_MODE`), albedo
-  `abs(colour)` (no encode), surface parameters `(0.04, (1 - g) * 1.4, 0, 2 - pow(linear g * 1.5, 1.9))`
-  with the albedo and the smoothness written before the normal; normal maps per layer (`SampleGrad`,
+  tiled mask (`psf_rotate_tc` by `vertex_blend_tiled_mask_parameters.yz` as sine and cosine, times `.x`), else
+  the albedo's alpha. Technique 1 lerps the albedo from the blended material's colour (at `tc * vbp.z`, read
+  before the weight) and the normal with `VERTEX_BLENDED_NORMAL` (with or without a normal map), and with
+  `ALPHA_TEST_CONSIDER_VERTEX_BLEND` the alpha test reads `lerp(1, alpha, weight)`; technique 2 clips at
+  `weight - 0.4`, or with the alpha test clips `weight * alpha` alone. The statics without vertex colours take
+  their blend weight from the uv's x (`parameters.vertex_blend = input.tc.x`: the shipped blended materials
+  read `v7.x`).
+- UV scrolling: the normal map by `uv_scrolling_parameters0.xy`, the other maps by `.zw`. The frame
+  sequence: a frame of `sequence_parameters.xy` at time `sequence_parameters.w * scene_time`, its uv inset by
+  `sequence_parameters.z / 1024` inside the sequence's function, after the frame size's reciprocal (the decal
+  and post-process types, whose uv is 0, show the order); the normal map reads it, the other maps
+  `lerp(sequence, tc, apply_sequence_to_normals_only)`.
+- OLTA (one-layer transparency): the half-transparent texels (0.025 < `t_transparency.w` < 0.975) of even
+  rows are discarded by `[branch] if (...) clip(-1)` after everything else: an `if` with `discard` is the same
+  instruction, but fxc hoists its test above the independent work (vostok's `docs/shaders.md` records it).
+- The steep parallax at shading quality 3: the eye ray `normalize(mul(transpose(basis), -view position))`
+  (the flipped basis), `1 / lerp(40, 10, eye.z)` a step, the offset `eye.xy * -0.026` times `clamp(1 -
+  eye.z, 0.5, 1)`, at most 25 steps of `t_height_map.x * constant_parallax_scale` (`s_base`, an `[unroll(25)]`
+  loop stepping while the height is below the ray), the intersection of the last two in a `[branch]` nearer than 20 m (no
+  fade); it moves every map's uv, the normal map's too. At quality 0 the define reads nothing.
+- How the 1,848 permutations that were not identical at 4,070 fell (each counted once, in the first row
+  that matches its defines):
+
+| Waited on | close | differ | what it took |
+|---|---|---|---|
+| the steep parallax at quality 3 | 0 | 136 | written (above) |
+| OLTA | 274 | 80 | the stipple test last as `[branch] if (...) clip(-1)`; the roughness before the fresnel, the specular before both, the alpha test after the albedo |
+| the vertex blend with the alpha test | 0 | 548 | the alpha test's alpha: `lerp(1, a, weight)` with `ALPHA_TEST_CONSIDER_VERTEX_BLEND`, `weight * a` (no 0.4 clip) with technique 2; the mask is the base's alpha without a tiled mask |
+| the vertex blend with the masked colour | 0 | 196 | the masked colour before the blend weight |
+| the blended normal without a normal map | 0 | 112 | the basis flipped for it, its lerp outside the normal map's block; with the alpha-blended normal, that one too |
+| the vertex blend with fuzziness | 10 | 28 | the blended colour read before the weight |
+| fuzziness, no vertex blend | 224 | 136 | the order above: the surface parameters before the normal map, the smoothness after it, the plain normal first |
+| the alpha test without a diffuse map | 0 | 36 | it clips the albedo's alpha of 1 |
+| the grass (type 11) without a normal map | 0 | 26 | the grass header's normal: its basis' third column, normalized |
+| the beam trails (type 9) without a normal map | 0 | 10 | the beam-trail header's normal: `m_V` times the vertex normal (the particle-lighting worker's) |
+| the wires (type 13) with the detail map | 0 | 24 | the detail map's uv `detail_tc * ditail_texture_tile` |
+| the frame sequence on the decal and post-process types | 8 | 0 | the inset inside the sequence's function |
+
+- `terrain_gbuffer_pass.ps` (60: 59 identical, 1 differs): the layers read only where the raw mask is above
+  0.001 (a `[branch]` each, `SampleGrad` with the gradients taken before the first branch), the mask
+  normalized by its sum, the detail pair (`* 0.5 + colour * 0.5`, or the overlay with `TERRAIN_BLEND_MODE`),
+  albedo `abs(colour)` (no encode), surface parameters `(0.04, (1 - g) * 1.4, 0, 2 - pow(linear g * 1.5,
+  1.9))` with the albedo and the smoothness written before the normal; normal maps per layer (`SampleGrad`,
   normalized through the basis, the sum by the mask normalized); without, the normalized basis column
-  (`mul(tangent_to_viewspace, (0, 0, 1))`: the wires' basis, not their `(0, 0, 1)`). Not written: the
-  steep parallax at shading quality 3 (12 permutations).
+  (`mul(tangent_to_viewspace, (0, 0, 1))`: the wires' basis, not their `(0, 0, 1)`). The steep parallax at
+  shading quality 3 (`psf_parallax_terrain.h`'s `parallax_layer`, per layer after the uv's tiling): the uv's
+  own gradients, then in a `[branch]` nearer than 200 m the eye ray `normalize(mul(transpose(basis), -view
+  position))`, `1 / lerp(24, 10, eye.z)` a step, the offset `eye.xy * -0.039` times `clamp(1 - eye.z, 0.5,
+  1)`, a `[loop]` of `SampleGrad` heights (`s_base`, no scale) and the intersection, faded by
+  `smoothstep(200, 8, view z)`. Layer 0 always has it; `USED_TERRAIN_HEIGHT_MASK` has a bit for each other
+  layer with a height map, 4 the second, 2 the third, 1 the fourth (`effect_gstage_terrain_materials::compile`
+  0x1E49DF..0x1E4A04 sets it from `use_height_map_1..3`). What differs: the post-process vertex type with
+  mask 3 (`_3____1___1_0___10____12______430_0_____________1___0_0_____________`), whose program fxc folds to
+  NaN constants: the same instructions, the three layers' `1 - amount` in other lanes (`r0.y`, `r0.z`, `r0.x`
+  where ours has `r0.x`, `r0.y`, `r0.z`); tried the near test passed in or inside, `[branch]` or plain, the
+  gradients' statements, the fade's place and product order, `step * delta` against `delta * step`, the
+  intersection's two differences in either order, the result returned from the branch; then (`recover.py
+  vary`) seven spellings of the offset (`delta*((1 - amount)*fade)`, `(1 - amount)*fade*delta`, a named
+  offset, `lerp(0, delta, ...)`, per component): all compile to the same program on this vertex type; the
+  layers' calls in other orders (only the blob's order keeps its loops' order) and the parallax returning its
+  offset to `main`. With every input constant the three `1 - amount` are one vector multiply, and fxc puts
+  layer 0, 2 and 3 in lanes y, z, x in the blob where ours gets x, y, z: the order of that packing, decided
+  by something of the program other than these statements.
+- `fill_reflective_shadow_map_backed.ps` (15 of 15): the baked lights' reflective shadow map over
+  `material.h`, `vertex_input.h` (the LPV layout), `gamma_correction.h` and `light_ps_helper.h` (`$Globals`:
+  `colored_light.h`'s `light_color`, `light_intensity`, then its own two factors): the light `light_color *
+  colour * light_intensity` (the colour only the statics' LPV colour, 1 on every other type), the material
+  normal normalized, the position.
 - The lights worker's G-buffer reads (`light_ps_helper.h`) are the read side of the same encoding; they
   could move into `gbuffer.h` beside `gbuffer_pack_normal` once a family that needs both is recovered.
 - For the forward families and the particles (later workers): `get_material_parameters` is proven for
-  `tc`, `normal` (statics and skinned: the third basis column), `tangent_to_viewspace` (statics, skinned,
-  wires), `color` (coloured statics, particles), `vertex_blend` (coloured statics), `world_view_position`
-  (statics, for fuzziness); `detail_tc` is 0 for the statics, skinned and null meshes; the rest is 0.10b's
-  and unproven. `vertex_base_offscreen_particle_lighting.vs` needs the lights stack (`light_ps_helper.h`
-  and the light headers) over the particle header.
+  `tc`, `normal` (statics and skinned: the third basis column; grass: that normalized; beam trails: `m_V`
+  times the vertex normal), `tangent_to_viewspace` (statics, skinned, wires, grass), `color` (coloured
+  statics, particles, the LPV statics), `vertex_blend` (statics), `world_view_position` (statics for
+  fuzziness; the null, static, decal, post-process, wires and user types for the parallax), `detail_tc` (0 for
+  the statics, skinned and null meshes; the wires' uv); the rest is 0.10b's and unproven.
+  `vertex_base_offscreen_particle_lighting.vs` needs the lights stack (`light_ps_helper.h` and the light
+  headers) over the particle header.
 
 ### The lights, the ambient and the shadows
 
@@ -432,32 +500,194 @@ and `fog_common.h` as its records list them.
 | the SSR masks (`ssr_mask`, `_stencil_mask`, `_mask_env_probes_apply`, `_compose_result`), the particles' resolves (`_copy`, `_mask`, `_mask2`, `_4x_to_2x`), `wet_surface_copy.ps`, `wet_surface_write_normal.ps`, the block compression filters | 12 | written from the blobs | the stencil's `[branch]`ed discard; the 4x-to-2x offsets in a local table; the wet normal through `gbuffer_pack_normal` |
 | 8 pass-through vertex shaders (`blur`, `copy_image`, `gather_bloom`, `downsample`, `ssr`, `wet_surface`, `block_compression`, `bake_decal_border_padding`) | 8 | `post_process_downsample_frame.vs` | |
 
-Close, not identical (the files are not here; the branch's last report has them):
+Close, not identical (their files are in `close/sm_4_0/`):
 
 - `ssao_hemisphere_stable_radius.ps` (1): the last of its 32 iterations schedules its three samples'
-  coordinates in another order (16 lines). Tried: the samples' order, a `float3` constructor, the radii
-  as a table or a loop, the expected depth as its own statement before or after the samples, six endings.
-- `blur_horizontally.ps`, `blur_vertically.ps` (16 + 16): the 8 without `CONFIG_TNORMAL` are identical;
-  the 8 with it (a blur along the surface, its direction from the derivatives' normal and
-  `t_parameters.y`, in `blur_common.h`) lay the position's lanes out otherwise (the blob's horizontal
-  pass keeps them `xyz`, ours duplicates `z` for the cross products). Tried: four eye-ray spellings, the
-  derivatives as locals, the view toward and from the eye, the cross written out, the helper inlined.
+  coordinates in another order (16 lines): ours computes the expected depth `1 + z*(0.005, 0.01, 0.02)`
+  first and frees the ray's `z`, the blob keeps it until after the 0.02 tap. Tried: the samples' order, a
+  `float3` constructor, the radii as a table or a loop, the expected depth as its own statement before or
+  after the samples, six endings; then 31 iterations and the last written apart, the body as a helper
+  called 32 times, `[unroll(32)]`, a `while`, the 0.02 tap first, the expected depth and the accumulation
+  in other operand orders; a third round in `close/README.md`.
 - `filter_fog_ambient_occlusion.ps` (1): the inner loop's break test in `r1.w` where the blob has `r2.x`
-  (10 lines). Tried the loops' counters, attributes and order, the offset's spelling, the depth read
-  after the loops.
-- `resolve_particles.ps` (1, the particles' bilateral upsample): differs; its tables are local arrays
-  (indexable temps), the tap indices relative to `corner*4`; the corner's `3 - (y + x)` is folded
-  otherwise by fxc in every spelling tried.
+  (10 lines; the blob never uses `r1.w`). Tried the loops' counters, attributes and order, the offset's
+  spelling, the depth read after the loops; then `< 2` bounds, `[loop]` on one or both loops,
+  `squared_length`, the sample inline in it, `2*sample`; a third round in `close/README.md`.
+- `resolve_particles.ps` (1, the particles' bilateral upsample): differs by 8 listing lines; the corner's
+  `3 - (y + x)` is folded otherwise by fxc in every spelling tried (`close/README.md` lists them; of a
+  third round only `index ^ 3` keeps the blob's shape, with `xor` for its `iadd`).
 
-Not begun in this group: `ssr_apply.ps`, `ssr_mirror_reflection.ps`, `resolve_particles3.ps`,
-`view_mode.ps`, `wet_surface.ps`, `rain.ps`, `rain_sprite_drops.ps/.vs`, `block_compression_bc1/bc3/bc3nm.ps`,
-`bake_decal_border_padding.ps`, `olta_blend.ps`; the vertex-input families of the group
-(`motion_vectors_accumulation.ps`, `fill_view_space_depth.ps`, `particle_selected.ps`, `tracer.ps`,
-`forward_sky`) are the vertex inputs' work.
+The blur pair (`blur_horizontally.ps`, `blur_vertically.ps`, close before) is identical now: next section.
 
-Not identical: `fill_environment_probe_face_diffuse.ps` (1, the diffuse cube's bake) is close: the
-same instructions, the registers of its three nested loops allocated otherwise (the shipped blob keeps
-the middle loop's count in `r3.w`, every spelling tried puts it in `r2.w`). Tried: the step vector built
-per loop level, as one `float3` or three floats, inside or outside `normalize`; the count before the sum,
-the sum and count as one `float4`; the count's increment before the sample. Not taken: the SSAO filters
-(`filters.h`), `filter_fog_ambient_occlusion.ps` (`fog_common.h`) and the reflective shadow maps.
+The vertex-input families of the group (`motion_vectors_accumulation.ps`, `fill_view_space_depth.ps`,
+`tracer.ps`, `forward_sky`) are in the forward section below, `particle_selected.ps` in the particles'; the
+rest of the group is in the next section.
+
+### The small rest: reflections, rain, the debug views, decals, particles' resolve
+
+Families of 1 to 8 permutations that build on no material header. Byte-identical:
+
+| Family | Permutations | Source | What it took |
+|---|---|---|---|
+| `ssr_apply.ps` | 1 | written from the blob | the reflection blurred over the 16-tap Poisson disc, turned by `get_random_value`'s angle (`sincos`), along the surface's tangent (`cross` of the derivatives' normal and the eye ray), weighted `min(1/(abs(dz)/4 + 0.001), 1)`, times the probe BRDF's `A^2 (f0 - 0.04) + B^2`; the eye ray's divide after the depth read and `eye_ray*depth`, `direction*(r*r*10)*screen_res.zw`, `color/weights*specular` |
+| `ssr_mirror_reflection.ps` | 1 | written from the blob | the march's 24 steps at `(i + 1)*step + start` (a counter incremented first keeps another count of moves in `STAT`), returning `{uv, valid}` from a helper (valid on both returns: the end point's projection when nothing is hit), the facing test first in the branch |
+| `view_mode.ps` | 1 | 0.10b's `gbuffer_to_screen.ps` | first try: the surface parameters' channels of `t_parameters`, the accumulations no longer unpacked, the emissive view black |
+| `wet_surface.ps` | 1 | 0.10b's `wet_sufrace_normal_modify.ps` reworked | the rain shadow's four taps summed in one expression (1 outside the map); the mask inside the wetness; `pow(w, 4)*saturate(n.y)*0.25` with `to_up` after it; the puddle rings at the world's xz, their phase in z; `float2 ring_scale = slope*2` right after the slope and `rings = float3(ring_scale, 5)*rings` (the constant 5 is placed there); the second flow's normal named and the perturbation summed after the distance fade; the roughness written to its target before the strength's last factors |
+| `rain.ps` | 1 | 0.10b's | first try: four shadow taps without the average (its 1/4 in the 0.125), no rain outside the shadow map, and where 0.10b read `t_diffuse_lighting` constants: the colour `brightness/16 + (10.125, 13.5, 13.5)`, the alpha three times the drops' |
+| `rain_sprite_drops.ps` | 1 | written from the blob | first try (the shadow as in `rain.ps`, averaged) |
+| `bake_decal_border_padding.ps` | 1 | written from the blob | an empty texel of the selected target takes all four targets of the first filled texel of the 5 x 5 around it; the neighbours' alpha through a local with an `else 0`. `bake_decal_common.h` is new (the records' name): it holds only the targets' indices, and the decal bake's other families include it too |
+| `olta_blend.ps` | 2 | 0.10b's | the mask in `t_diffuse.w`; below shading quality 1 the blur is the frame itself (the texel, or the one below it) |
+| `resolve_particles3.ps` | 1 | written from the blob | the quarter-resolution upsample: four taps 8 texels apart about the pixel's quadrant, weighed by its bilinear row and `1/(abs(dz) + 0.1)`; the tables as local arrays, the steps one `float4` (`res.zwzw*(4, 4, -4, -4)`), the colours an initializer list, the alpha's `1 - a` in a loop of its own |
+| `instance_test.ps`, `instance_test2.ps` | 2 + 2 | 0.10b's | the first without the normal's z flip (0.26g's decode has it); the second over 0.26g's `brdf()` with `t_parameters`' fresnel and roughness, the light's colour linear |
+| `deferred_decal.vs`, `debug_modify_gbuffer.vs`, `debug_modify_gbuffer.ps` | 3 | | first try; the decal's vertex shader declares its own `dynamic_transforms` (the records list no header) |
+| `blur_horizontally.ps`, `blur_vertically.ps` | 16 + 16 | `close/`'s, the surface half respelled | the blur along the surface (`CONFIG_TNORMAL`) spelled as `ssr_apply.ps` is: the eye ray's divide after the depth read, the view ray from the eye, the tangent `cross(normal, -view)` before the facing, the parameter read after the facing's square, `reach*normalize(direction)`; `blur_common.h`'s helper returns the tangent |
+| `block_compression_bc1.ps`, `_bc3.ps`, `_bc3nm.ps` | 3 | written from the blobs | the runtime block compressors over `block_compression_common.h` (new, the records' name): BC1 end points from the colour box (`c0 = swap ? min : max` as floats: the blob's in-place `itof`), each texel's index from its projection on the diagonal (thresholds 1/6, 1/2, 5/6); BC3's alpha by van Waveren's integer thresholds ("Real-Time DXT Compression", 2006; `[unroll]` reads, an `int` index); BC3nm after van Waveren and Castaño's "Real-Time Normal Map DXT Compression" (2008), green and alpha in the inset box, first try |
+
+Close, not identical (`close/sm_4_0/`, `close/README.md` says what differs and what was tried, three
+rounds each now): `rain_sprite_drops.vs` (the fall's two products), `fill_environment_probe_face_diffuse.ps`
+(the lights' bake residual: the middle loop's count in `r2.w` where the blob has `r3.w`; tried again: the
+direction's components per loop level as floats, a `float3` or a `float4`, the count before or after the sum).
+`deferred_decal.ps` is identical now (next section).
+
+### The decals, their bake and the skin's scattering
+
+The decals laid over the G-buffer (renderer-026g.md 9.1), the bake that paints camouflage and decals into a
+surface's textures (`weapon-camo.md`), and the subsurface scattering of skin: 6 families, 347 permutations,
+all byte-identical.
+
+| Family | Permutations | Source | What it took |
+|---|---|---|---|
+| `decal_base.ps` | 135 | 0.10b's (vostok's, 30 of 30 there) | 0.26g's targets (normal, albedo, surface parameters in that order); the G-buffer normal as `gbuffer.h` decodes it (no `z` flip); the box's back face `z <= 0`; the maps `t_normal_map`, `t_smoothness` (`CONFIG_TROUGHNESS`), `t_specular_mask` (`CONFIG_TTRANSPARENCY`), `t_normal_mask` (`CONFIG_TDETAIL_NORMAL`) declared after the includes, `t_fresnel` `common_samplers.h`'s; the constants `constant_smoothness`, `constant_fresnel`, `constant_specular_mask` before `blend_with_geometry_normals`; the albedo's alpha `a*diffuse_alpha*scattered`; the normal packed `gbuffer_pack_normal(normal*alpha)` with the normal mask's alpha (else the scattered alpha alone, the coverage then the albedo's), the roughness read before the fresnel; `psf_reflection.h` 0.10b's as it is (the records list it, nothing calls it) |
+| `deferred_decal.ps` | 8 | `close/`'s, the basis respelled | the basis as `decal_base.ps` spells it, `binormal = -cross(tangent, normal)`, `tangent = cross(binormal, normal)`: with it fxc keeps the first cross product in the blob's rotated lanes |
+| `bake_decal_composition.ps` | 140 | written from the blobs | the surface's four maps at its uv (`get_material_parameters`), the camouflage by `_aoac` where any of `camouflage_texture_use_flags` is set and `use_ao_texture`: its smoothness and its weave (`psf_tnormal` of both, the weave's `x, y` and the surface normal times its `z`, back to `* (0.5, -0.5) + 0.5`) lerped by `1 - aoac.g`, the albedo too, then the decal's albedo, the overlay by `aoac.b`, `* aoac.r`; the decals' normal (half its alpha), fresnel and smoothness after; the targets `.bgra`, the albedo decoded unless `use_compression`, the normal's `x` 0 unless `use_compression == 1`. The flags one `bool4` (its lanes reused by the inner tests); the decal's albedo a helper called in the three arms; the normal map's `.wy` read into a `float2` and the target built after the decal's normal (built earlier, fxc copies the read on every path) |
+| `bake_decal_accumulate.ps` | 15 | written from the blobs | a decal's four maps where its projection (`decal_transform`) covers the uv (all 0 outside, a `return`), weighted by a 5 x 5 comparison of the occlusion bake (`[loop]`s, `0.6/width` apart, 0.01 nearer, nothing outside its depth range: an `if` per tap) times `decal_texture_use_flags` and the decal's alpha (`alpha*weight.x`); the albedo encoded right after its read |
+| `bake_decal_occlusion.ps` | 15 | | the occlusion bake's colour: 0 |
+| `subsurface_scattering.ps` | 34 | written from the blobs (0.10b's is another program) | over `parallel_light.h`: at the centre the sun's specular (`brdf()`, the roughness saturated after the view direction) times `t_sun_shadow_and_scattering.x`, plus `t_specular_lighting`; 16 Poisson directions (a `static float2` table: the blob's indexable temps) at radii 0.8, 0.16 and 0.08 over `max(view z * 0.333, 0.125)`, each tap the sun's diffuse at the tap's normal and fresnel (`brdf().diffuse`) times `sun_color` and the tap's shadow, plus `t_diffuse_lighting`, the tap 0.5 lit when more than 5 m off the centre's depth and pulled back to the centre beyond 0.01; the albedo times the sum over 16 (`scattered *= albedo`, the sixteenth late); `CONFIG_USE_THICKNESS_MAP` adds `pow(saturate(-v.l), 4) * thickness * sun_light_parameters.w * shadow * (0.2, 0.006, 0.002)`, `CONFIG_USE_SUBSURFACE_SCATTERING_MASK_MAP` the alpha `mask * 0.75`. The three radii as scalar chains written stage by stage (the three uv, the three diffuse terms, the three depth reads, each depth test, the three pulls, the three light reads): fxc keeps that order |
+
+Headers: `psf_reflection.h` (0.10b's). `common_samplers.h`'s `t_roughness` and `t_fresnel` after `t_base` (the
+forward group's lines) are the decals' slots too; `bake_decal_common.h` stays the four indices.
+
+### The particles' offscreen lighting (`offscreen_particle_lighting.ps`, its vertex shader)
+
+The particles drawn into the offscreen lighting target (renderer-026g.md 9.2), and `particle_selected.ps`:
+
+| Family | Permutations | Source |
+|---|---|---|
+| `vertex_base_offscreen_particle_lighting.vs` | 480 of 480 | every vertex type's `fill_output_vertex`; the particles' header adds the outputs below |
+| `offscreen_particle_lighting.ps` | 4,086 of 4,320 | not finished: what differs is below |
+| `particle_selected.ps` | 1 of 1 | 0.10b's |
+
+No 0.10b file has these names: the pixel shader is a fork of 0.26g's `forward_lighting.ps` (the same
+include records up to `psf_fresnel.h`, without `psf_alpha_test.h` and `psf_detail.h`, with
+`distortion_common.h`; `light_local_to_world` before `light_ps_helper.h` as in 0.10b's), the lighting written
+from the blobs. The define slots:
+
+- `GLOBAL_PARTICLE_QUALITY` 0 or 2: lit per vertex (the vertex shader's `TEXCOORD6`) or per pixel. At 0 the
+  other vertex types' pixel shader returns 0 (1,872 permutations).
+- `CONFIG_LIGHT_TYPE` 0 to 3: the number of lights, five `float4` each in `light_parameters_buffer`
+  (`Buffer<float4>`): position (view space) and range; direction and attenuation power; colour and the spot's
+  penumbra cosine; umbra cosine, `1/(umbra - penumbra)`, falloff, intensity; the kind in the fifth's `.y` (0
+  point, 1 spot, 4 the sun, any other: unshadowed, no attenuation). The pixel shader's loop is unrolled, the
+  vertex shader's is a loop from 2 lights.
+- `GLOBAL_SHADOWMAP_QUALITY` 0 to 3: the sun's cascade filter, the map 512, 1024, 1024, 2048 texels wide: per
+  vertex 3 x 3 taps `3/size` apart; per pixel four taps `1.44/size` (the second cascade `2.88/size`) at 0 and 1,
+  0.10b's turned Poisson disc (16 taps, 4 at twice the radius in the second cascade, `0.6/size`) at 2 and 3;
+  the third cascade one tap 0.0001 nearer, the fourth unshadowed. The vertex shader gives the cascade
+  (`nointerpolation TEXCOORD7.w`, the first test a `[branch]`, the rest flattened); the pixel's point moves by
+  `max(size)*0.02*frac(three get_random_value)` before its projection.
+- `CONFIG_TDIFFUSE` (`t_base`), `CONFIG_TNORMAL` (the normal map through the basis, else the basis' third
+  column normalized), `CONFIG_VARIATION_MASK` (0.26g: the uv distorted by `t_uv_distortion` read twice,
+  scrolled by `uv_distortion_movement`'s halves), `CONFIG_TALPHABLENDED_DIFFUSE` (0.26g: the alpha times
+  `min(|n.v|, 1)^3`, faded toward an edge-on view), `CONFIG_USE_SUBUV` (type 8 only; its `TEXCOORD8` unread),
+  `CONFIG_TTRANSPARENCY` always 1.
+
+The light: per vertex the wrapped diffuse `x(1 - (1 - x)^5)`, `x = saturate((l.n + 1)/4)`, times the
+attenuation, and the light through the particle `max(n.(c - l), 0)/4`; per pixel `max(4 n.(p - l), 0.5)` times
+the attenuation and `1 - transparency`; the probe's diffuse light (RGBM, `probe_parameters1.x`,
+`ambient_light_particle_multiplier`) times 0.25 on both. The alpha is soft against `t_position` (3 x 3 taps,
+`saturate((z_i - z)*3.99)`, a ninth). The fog is the vertex shader's `calculate_fog` of the particle's centre
+(`TEXCOORD5` of the vertex, named `view_direction` in the header), lerped over the colour.
+
+Headers: `offscreen_lighting_common.h` (new), `distortion_common.h` (new: a function; the family declares its
+texture and constants after `vertex_input.h`, as its `$Globals` order needs), `forward_probe_common.h` (new,
+only its includes: nothing of it is in the bytecode), `sphere_light.h` (0.26g declares no
+`light_sphere_radius`), 0.10b's `psf_translucent.h`, `psf_tspecular_intensity.h`, `psf_tspecular_power.h`
+(`min_roughness`, `max_roughness`), `psf_tdiffuse_power.h`, `psf_make_tangent_transform.h`, `psf_fresnel.h` as
+they are. Changed: `common_samplers.h` declares `t_transparency` before `t_position` (every family binding
+both has it there: `forward_lighting`, `forward_probe_lighting`, `forward_base`); `particle_vertex_input.h`
+has the offscreen outputs when `offscreen_lighting_common.h` came first, and assigns the clip position
+after the copies (the vertex shader's schedule); the beam trail's `parameters.normal` is `m_V` times its
+vertex normal (this family's fade reads it; `gbuffer_pass.ps`'s type 9 gains 10 identical). The pixel shader
+defines `colored_light.h`'s guard and declares `light_color`, `light_intensity` `static`: its `$Globals` lack
+them where the vertex shader's and `forward_lighting.ps`'s have them.
+
+What differs (the rest of the 4,320):
+
+- The uv distortion (`CONFIG_VARIATION_MASK`) of the particles (types 7 and 8), 104 permutations: the same
+  instructions, the first normal's length in another register (`dp3 r1.x` where ours keeps `r0.w`), then the
+  second sample's register. The two scrolled coordinates as two `float2` (not one `float4`) made the other
+  vertex types identical (`recover.py vary`, 72 combinations: the decode as `psf_tnormal`, inline with
+  `normalize` or `rsqrt`, the sum as one expression, locals or `+=`, four forms of the scale and add); also
+  tried by hand: the distortion before or after the screen coordinate, inline in `main`, through
+  `parameters.tc`. Which they are: 96 at particle quality 0 (every type 7 and 8 permutation with the
+  distortion and without `CONFIG_TALPHABLENDED_DIFFUSE`; with the fade all are identical) and 8 at quality 2.
+  The blob never computes the first normal's length and its `rsq` in one register (`dp3 r0.w` then `rsq
+  r1.x`, or `dp3 r1.x` then `rsq r0.w`), ours does (`r0.w` twice), as the blob does with the fade. Tried
+  since (`recover.py vary`): the normal computed before the quality split (read nowhere at quality 0), `if
+  (CONFIG_...)` in place of `#if` for the distortion, the albedo and the fade, `fill_material_parameters`
+  present or not, the distortion written back to `parameters.tc`, the screen coordinate before or after it:
+  none changes these registers.
+- fxc's late fold of `min(x, 1)` into `_sat` (`div_sat` in the attenuation, `mov_sat |x|` in the fade): in the
+  shipped blobs it fires in 130 of the 1,620 lit permutations and not in the rest, and the whole program
+  decides it, not the expression: comments do not change it, unread code does (`fill_material_parameters`
+  moved it), the attenuation's spelling (`saturate`, `min`, `clamp`, through `squared_length`) does not.
+  The source now spells the attenuation `min` for every vertex type (`offscreen_attenuation`, the vertex
+  shader's; the particles' `saturate` of before folded in 12 blobs that do not): fxc folds it in none, so the
+  130 that differ are exactly the blob's folds. Where they are (particle quality 2, lights 1 to 3; the blob
+  folds both minima of a program or neither): 44, 44, 42 of 540 by the number of lights; by vertex type 4 of
+  108 for the statics, skinned and wires, 16 the coloured statics, 17 each particle type, 20 the beam
+  trails, 8 the decal type, 16 the grass, 12 the post-process type, none for the null and user types; 106
+  with `CONFIG_TNORMAL`; at every shadow quality alike except on the particles (their only shadow-dependent
+  code), and no rule of the defines separates them (the statics fold with the diffuse, normal and fade
+  maps, one light and the distortion, and not with any one of those changed). Tried on samples of 12 and
+  61 lit permutations (`recover.py vary`): `min`, `saturate` or the two split by type, with and without
+  `fill_material_parameters`, an unread `psf_make_tangent_transform` of the basis, `if (CONFIG_...)` in
+  place of `#if` for the distortion, the albedo, the normal map and the fade (the same 61 programs: code
+  under a constant `if` is dropped before it counts): `min` everywhere was the best (the 12 above), no
+  combination folded where the blob does without unfolding elsewhere. What fixes it is in the parts of the
+  original this source does not have: code fxc compiles and drops later (results computed and not read, as
+  `fill_material_parameters`' projection), whose presence switches the fold program by program.
+- (Since identical: the grass (type 11) fade reads the normalized basis column, which the grass header's
+  `parameters.normal` now is; it was `normalize(input.normal)`, an input no 0.26g family reads. That made 48
+  more of this family identical, and `gbuffer_pass.ps`'s grass 54 of 54.)
+
+
+### The forward passes, the distortion, the depth and motion passes
+
+The forward surfaces (renderer-026g.md 6.2, 7, 8 and 9.2) and the small passes over the vertex inputs. All
+over 0.26g's `material.h` and `vertex_input.h` (the records list them, no family keeps 0.10b's inline
+dispatch):
+
+| Family | Permutations | Source | What it took |
+|---|---|---|---|
+| `forward_base.ps` | 495 | 0.10b's reworked | the fog of `fog_common.h` over every surface but the forward decals (`CONFIG_DECAL_TYPE` 1: the decal rejected as `(1, 1, 1, 0)` where it lies 0.3 off the depth beyond 30 m, a select); `CONFIG_TNORMAL` is the uv distortion (`distortion_common.h`'s `distort_uv`, the family declaring its constants); the sequence with a border; soft edges with a near fade `pow(1 - exp(-z), 3)`; `CONFIG_REFLECTION` fades by `min(|n.v|, 1)^p`, applied after the decal's select; no particle lighting; the distortion before the sequence |
+| `forward_lighting.ps` | 900 | 0.10b's structure over the light headers | one light a draw: `point_light_impl`, `spot_light_impl`, the parallel light with its roughness saturated after the view direction (fxc then turns the geometry's saturate into `min`); the sun's four cascades in four maps (`t_cascaded_shadow_map0..3`, the inside test and the taps each projecting again), four taps 0.9/1280 (q0) or 0.45/1280 (q1) apart, one turned Poisson tap at q2 and q3; the alpha's `saturate(color.a - F*1e-6)` toward the light; the fog. The shadow's place `position + normal/64`. The spot arm sets the shadow to 1 again (its value already): every other spelling of the light factors' and the shadow's state tried flips one register allocation somewhere in the 900 (`recover.py vary` over 32, then 8 over a sample) |
+| `forward_probe_lighting.ps` | 225 | 0.10b's | without the distance attenuation; the normal to world space; the probes' RGBM (`c*c`, over `w`, a quarter); the diffuse cube at mip 0; the albedo's alpha on the diffuse; `light_dot_normal*view_dot_normal` |
+| `forward_water.ps` | 120 | written from the blobs | three scrolled reads of the wave map (one lerped to flat by two sines of the time); the probe's and the local reflections (by `pow(1 - a, 12)`); the refracted frame fogged toward the water's colour by `exp2(-15 fade w + 2)`; the fresnel times `saturate(soft (n.v + 5))`; the foam lit by `sqrt(t_diffuse_lighting)`; at shading quality 3 the rain (a four-tap shadow 1/256 apart, the puddle rings bending the normal by `(0.5, 2.5)`) and the sun's GGX specular (f0 0.02, roughness toward 0.1 at the soft edge, at most 1) under the product of all four cascades. The schedule fixed the order: the depth fade first, the fresnel before the probe read, the lighting and foam after the sun |
+| `forward_water_local_reflections.ps` | 30 | written from the blob | the reflected view ray marched over 50 m (10 steps, 20 at shading quality 3), the frame colour where it hits or at the end, nothing where the doubled ray leaves the screen or the surface faces the eye, faded toward the screen's sides and bottom |
+| `distortion_base.ps` | 60 | 0.10b's | the particles' map turned into view space, the vertex alpha; `CONFIG_TNORMAL` fades by the angle to the view: the `(1, -1)` flip named before the fade's `if` (both arms share it) keeps the blob's vector multiply |
+| `distortion_panner.ps` | 30 | 0.10b's | the flat map (within 1/64) zeroed in a select before the flip (its zero arm is the blob's `(0, -0)`); the fade uses the face-signed normal |
+| `forward_base_subuv.ps`, `forward_base_fire_subuv.ps` | 30 + 45 | 0.10b's | no particle lighting in the first; the fire's colour times its alpha, `pow(min(|n.v|, 1), 3)`, the soft edges, the uv distortion |
+| `forward_volume_cone_base.ps`, `forward_volume_sphere_base.ps` | 30 + 15 | 0.10b's | the cone's falloff less 0.1, a tenth of the colour's alpha named first; the sphere's alpha times `clamp(solid_transparency, 0, 0.00001)`, ten over the depth |
+| `forward_sphere_projection.ps`, `forward_view_angle_dependent.ps`, `forward_fake_translucency.ps` | 15 + 15 + 7 | from the blobs; 0.10b's; from the blobs | the projection's bone-weight fade (an exponent helper per weight); `t_emissive_color`; the translucency's ramp colour a `float4` |
+| `forward_sky.ps`, `.vs`, `tracer.ps`, `motion_vectors_accumulation.ps`, `depth_accumulate_batched.ps`, `geometry_depth_pass.ps`, `fill_view_space_depth.ps` | 15 + 15 + 1 + 51 + 73 + 14 + 1 | 0.10b's, `vertex_base.vs` | the velocity no longer doubled, 1 in `.z`; the batched depth writes 0 even alpha-tested; the shadow-batched layout |
+
+Headers: `forward_material_fixes.h` (new, ours: no record names it) holds what `psf_tc_modifiers.h` lacks:
+`psf_calculate_sequence_tc` with a border (the uv inset by `sequence_parameters.z/1024`, no `frac`, computed
+after the frame's size: with a constant uv fxc keeps that order), for the five forward families with
+`CONFIG_SEQUENCE`; the grass normal they read is `grassmesh_vertex_input.h`'s now. `forward_lighting.ps` alone
+still calls `fix_material_normal` there (the grass normal set again, a no-op elsewhere): without that call
+fxc allocates the registers of 4 of its 900 permutations otherwise, and no spelling of the light state tried
+(32 by `recover.py vary`, then 3 over all 900) gives the 900 without it. `common_samplers.h` declares `t_roughness`, `t_fresnel` after `t_base` and
+`t_translucency` before `t_diffuse` (with the particle group's `t_transparency`): the forward families' slots.
+0.10b's `psf_alpha_test.h` and `psf_detail.h` as they are (the records list them). No light header changed.

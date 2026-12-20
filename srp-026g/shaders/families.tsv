@@ -1,5 +1,5 @@
 family	kind	permutations	bytes	stock	source_0.10b	source_repo	source_0.11e	closest_source	same_bytecode_in	frame	cost
-aberration.ps	ps	8	16016	none	far 0+0 instr 207%	replacement	far 0+0 instr 171%	0.11e	0.26e:8 0.23h:8 0.21d:2 0.20e:2	10.1 Motion vectors and TAA	-
+aberration.ps	ps	8	16016	identical 8	far 0+0 instr 207%	replacement	far 0+0 instr 171%	0.11e	0.26e:8 0.23h:8 0.21d:2 0.20e:2	10.1 Motion vectors and TAA	-
 aberration.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10.1 Motion vectors and TAA	-
 accum_mask.vs	vs	1	1672	identical 1	far 0+0 instr 38%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 accum_sun_mask.ps	ps	1	492	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
@@ -9,77 +9,77 @@ ambient_volume.ps	ps	1	1092	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:
 ambient_volume.vs	vs	1	924	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.2 Ambient volumes	-
 apply_ambient_lights.ps	ps	1	956	identical 1	none	none	none	-	0.26e:1 0.21d:1	-	-
 apply_ambient_lights.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-apply_distortion.ps	ps	1	924	none	far 0+0 instr 33%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	9.2 Other passes, one line each	-
+apply_distortion.ps	ps	1	924	identical 1	far 0+0 instr 33%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	9.2 Other passes, one line each	-
 apply_distortion.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	9.2 Other passes, one line each	-
 apply_distortion_copy_result.ps	ps	1	604	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 apply_ssao.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 apply_ssao_and_hba.ps	ps	2	3048	identical 2	none	none	none	-	0.26e:2	5.5 SSAO and height-based ambient applied	-
-atmosphere.ps	ps	1	2588	none	far 0+0 instr 14%	none	far 0+0 instr 14%	0.10b	0.26e:1	-	-
-atmosphere.vs	vs	1	1976	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-atmosphere_clouds.ps	ps	8	36632	none	none	none	none	-	0.26e:8	-	-
-atmosphere_clouds.vs	vs	1	3172	none	far 0+0 instr 40%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-atmosphere_clouds_lighting.ps	ps	2	9752	none	none	none	none	-	0.26e:2	-	-
+atmosphere.ps	ps	1	2588	identical 1	far 0+0 instr 14%	none	far 0+0 instr 14%	0.10b	0.26e:1	-	-
+atmosphere.vs	vs	1	1976	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+atmosphere_clouds.ps	ps	8	36632	identical 8	none	none	none	-	0.26e:8	-	-
+atmosphere_clouds.vs	vs	1	3172	identical 1	far 0+0 instr 40%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+atmosphere_clouds_lighting.ps	ps	2	9752	identical 2	none	none	none	-	0.26e:2	-	-
 atmosphere_sun_moon.ps	ps	1	876	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 atmosphere_sun_moon.vs	vs	1	920	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 atmospheric_scattering_on_geometry.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 atmospheric_scattering_on_geometry_add.ps	ps	1	4020	identical 1	near 0+0 instr 6%	none	near 0+0 instr 7%	0.10b	0.26e:1 0.23h:1	-	-
 atmospheric_scattering_on_geometry_mul.ps	ps	1	1868	identical 1	near 0+0 instr 0%	none	near 0+0 instr 0%	0.10b	0.26e:1 0.23h:1	-	-
-atmospheric_scattering_on_geometry_temporary.ps	ps	1	3608	none	none	none	none	-	0.26e:1	6.2 Emission	-
-bake_decal_accumulate.ps	ps	15	48524	none	none	none	none	-	0.26e:15	-	-
-bake_decal_border_padding.ps	ps	1	2840	none	none	none	none	-	0.26e:1	-	-
-bake_decal_border_padding.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-bake_decal_composition.ps	ps	140	596928	none	none	none	none	-	-	-	-
-bake_decal_occlusion.ps	ps	15	8728	none	none	none	none	-	0.26e:15 0.23h:15 0.21d:13 0.20e:13	-	-
-blend.ps	ps	1	604	none	none	none	none	-	0.26e:1	-	-
-block_compression.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-block_compression_bc1.ps	ps	1	7872	none	none	none	none	-	0.26e:1	-	-
-block_compression_bc3.ps	ps	1	23240	none	none	none	none	-	0.26e:1	-	-
-block_compression_bc3nm.ps	ps	1	8908	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-block_compression_box_filter.ps	ps	1	604	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-block_compression_kaiser_filter.ps	ps	1	604	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-bloom_combine.ps	ps	2	3472	none	none	none	far 0+0 instr 53%	0.11e	0.26e:2	10 Post-process	every one of 10,900 captured draws used the six-level permutation (performance-026g.md)
-blur.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1	-	-
-blur_horizontally.ps	ps	16	25952	none	far 0+0 instr 152%	none	none	0.10b	0.26e:16 0.23h:16	-	-
+atmospheric_scattering_on_geometry_temporary.ps	ps	1	3608	identical 1	none	none	none	-	0.26e:1	6.2 Emission	-
+bake_decal_accumulate.ps	ps	15	48524	identical 15	none	none	none	-	0.26e:15	-	-
+bake_decal_border_padding.ps	ps	1	2840	identical 1	none	none	none	-	0.26e:1	-	-
+bake_decal_border_padding.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+bake_decal_composition.ps	ps	140	596928	identical 140	none	none	none	-	-	-	-
+bake_decal_occlusion.ps	ps	15	8728	identical 15	none	none	none	-	0.26e:15 0.23h:15 0.21d:13 0.20e:13	-	-
+blend.ps	ps	1	604	identical 1	none	none	none	-	0.26e:1	-	-
+block_compression.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+block_compression_bc1.ps	ps	1	7872	identical 1	none	none	none	-	0.26e:1	-	-
+block_compression_bc3.ps	ps	1	23240	identical 1	none	none	none	-	0.26e:1	-	-
+block_compression_bc3nm.ps	ps	1	8908	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+block_compression_box_filter.ps	ps	1	604	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+block_compression_kaiser_filter.ps	ps	1	604	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+bloom_combine.ps	ps	2	3472	identical 2	none	none	far 0+0 instr 53%	0.11e	0.26e:2	10 Post-process	every one of 10,900 captured draws used the six-level permutation (performance-026g.md)
+blur.vs	vs	1	548	identical 1	far 0+0 instr 200%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1	-	-
+blur_horizontally.ps	ps	16	25952	identical 16	far 0+0 instr 152%	none	none	0.10b	0.26e:16 0.23h:16	-	-
 blur_irradiance_texture.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-blur_vertically.ps	ps	16	27104	none	far 0+0 instr 149%	none	none	0.10b	0.26e:16 0.23h:16	-	-
+blur_vertically.ps	ps	16	27104	identical 16	far 0+0 instr 149%	none	none	0.10b	0.26e:16 0.23h:16	-	-
 capsule_light_accumulator.ps	ps	1	5876	identical 1	far 0+0 instr 13%	none	none	0.10b	0.26e:1	-	-
-channel_blur.ps	ps	1	1376	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-channel_blur_desaturate.ps	ps	1	660	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+channel_blur.ps	ps	1	1376	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+channel_blur_desaturate.ps	ps	1	660	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 color.ps	ps	1	484	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.4 Ambient lights	-
-color.vs	vs	1	1656	none	near 0+0 instr 8%	none	none	0.10b	0.26e:1 0.23h:1	5.4 Ambient lights	-
-color_cover.ps	ps	1	2152	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-color_cover.vs	vs	1	1604	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+color.vs	vs	1	1656	identical 1	near 0+0 instr 8%	none	none	0.10b	0.26e:1 0.23h:1	5.4 Ambient lights	-
+color_cover.ps	ps	1	2152	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+color_cover.vs	vs	1	1604	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 color_doted.ps	ps	1	880	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 color_fixed.ps	ps	1	564	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-color_grading_lut_blending.gs	gs	1	812	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-color_grading_lut_blending.ps	ps	1	852	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-color_grading_lut_blending.vs	vs	1	540	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+color_grading_lut_blending.gs	gs	1	812	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+color_grading_lut_blending.ps	ps	1	852	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+color_grading_lut_blending.vs	vs	1	540	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 color_top.vs	vs	1	900	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 color_wireframe.ps	ps	1	484	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-complex_post_process_blend.ps	ps	12	49884	none	far 0+0 instr 49%	none	far 0+0 instr 15%	0.11e	0.26e:12	10 Post-process	-
+complex_post_process_blend.ps	ps	12	49884	identical 12	far 0+0 instr 49%	none	far 0+0 instr 15%	0.11e	0.26e:12	10 Post-process	-
 composition.ps	ps	64	418304	identical 64	none	none	none	-	0.26e:64	6.1 Composition	-
 composition.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	6.1 Composition	-
-copy.ps	ps	1	604	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-copy_depth_rt.ps	ps	1	1728	none	far 0+0 instr 11%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+copy.ps	ps	1	604	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+copy_depth_rt.ps	ps	1	1728	identical 1	far 0+0 instr 11%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 copy_image.ps	ps	1	976	identical 1	far 0+0 instr 11%	none	far 0+0 instr 11%	0.10b	0.26e:1	10.1 Motion vectors and TAA	two draws a frame, medians 0.138 and 0.048 ms, 1,720-frame high-settings trace (performance-026g.md)
-copy_image.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1	10.1 Motion vectors and TAA	-
-copy_image_simple.ps	ps	1	996	none	far 0+0 instr 11%	none	none	0.10b	0.26e:1	-	-
+copy_image.vs	vs	1	548	identical 1	far 0+0 instr 200%	none	none	0.10b	0.26e:1	10.1 Motion vectors and TAA	-
+copy_image_simple.ps	ps	1	996	identical 1	far 0+0 instr 11%	none	none	0.10b	0.26e:1	-	-
 copy_shadow_map.ps	ps	1	884	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.5 The sun's cascades and their cache	-
 copy_shadow_map.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.5 The sun's cascades and their cache	-
-debug_modify_gbuffer.ps	ps	1	596	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-debug_modify_gbuffer.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-decal_base.ps	ps	135	812580	none	near 0+0 instr 9% of 64	none	none	0.10b	0.26e:135	9.1 Decals	-
-decode_position.ps	ps	1	952	none	none	none	none	-	0.26e:1	-	-
-deferred_decal.ps	ps	8	37968	none	none	none	none	-	0.26e:8	9.1 Decals	-
-deferred_decal.vs	vs	1	808	none	none	none	none	-	0.26e:1	9.1 Decals	-
+debug_modify_gbuffer.ps	ps	1	596	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+debug_modify_gbuffer.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+decal_base.ps	ps	135	812580	identical 135	near 0+0 instr 9% of 64	none	none	0.10b	0.26e:135	9.1 Decals	-
+decode_position.ps	ps	1	952	identical 1	none	none	none	-	0.26e:1	-	-
+deferred_decal.ps	ps	8	37968	identical 8	none	none	none	-	0.26e:8	9.1 Decals	-
+deferred_decal.vs	vs	1	808	identical 1	none	none	none	-	0.26e:1	9.1 Decals	-
 depth_accumulate.ps	ps	144	195432	identical 144	near 12+0 instr 0% of 64	none	none	0.10b	0.26e:144 0.23h:144 0.21d:50 0.20e:50 0.1.1e:24 0.10b:24	-	-
-depth_accumulate_batched.ps	ps	73	39408	none	far 0+0 instr 615% of 64	none	none	0.10b	0.26e:73 0.23h:73 0.21d:69 0.20e:69	-	-
-distortion_base.ps	ps	60	166844	none	far 0+0 instr 58%	none	none	0.10b	0.26e:60 0.23h:15 0.21d:13 0.20e:13	9.2 Other passes, one line each	-
-distortion_panner.ps	ps	30	76400	none	far 0+0 instr 44%	none	none	0.10b	0.26e:30 0.23h:13	9.2 Other passes, one line each	-
-downsample.ps	ps	1	1048	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-downsample.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+depth_accumulate_batched.ps	ps	73	39408	identical 73	far 0+0 instr 615% of 64	none	none	0.10b	0.26e:73 0.23h:73 0.21d:69 0.20e:69	-	-
+distortion_base.ps	ps	60	166844	identical 60	far 0+0 instr 58%	none	none	0.10b	0.26e:60 0.23h:15 0.21d:13 0.20e:13	9.2 Other passes, one line each	-
+distortion_panner.ps	ps	30	76400	identical 30	far 0+0 instr 44%	none	none	0.10b	0.26e:30 0.23h:13	9.2 Other passes, one line each	-
+downsample.ps	ps	1	1048	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+downsample.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 downsample_irradiance_texture.ps	ps	1	640	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-downsample_no_filtration.ps	ps	1	600	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
+downsample_no_filtration.ps	ps	1	600	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
 dumb.ps	ps	1	432	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 dumb.vs	vs	1	808	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 editor_accumulate_overdraw.ps	ps	60	34912	identical 60	near 16+0 instr 0%	none	none	0.10b	0.26e:60 0.23h:60 0.21d:52 0.20e:52 0.1.1e:16 0.10b:16	-	-
@@ -110,53 +110,53 @@ fill_environment_probe_face_cone.ps	ps	1	3720	identical 1	none	none	none	-	0.26e
 fill_environment_probe_face_diffuse.ps	ps	1	2348	none	none	none	none	-	0.26e:1	-	-
 fill_environment_probe_face_mirror.ps	ps	1	852	identical 1	none	none	none	-	0.26e:1	-	-
 fill_reflective_shadow_map.ps	ps	30	21536	identical 30	far 0+0 instr 448%	none	none	0.10b	0.26e:30 0.23h:30 0.21d:26 0.20e:26	-	-
-fill_reflective_shadow_map_backed.ps	ps	15	19792	none	far 0+0 instr 35%	none	none	0.10b	0.26e:15 0.23h:13 0.21d:12 0.20e:12	-	-
+fill_reflective_shadow_map_backed.ps	ps	15	19792	identical 15	far 0+0 instr 35%	none	none	0.10b	0.26e:15 0.23h:13 0.21d:12 0.20e:12	-	-
 fill_reflective_shadow_map_position.ps	ps	1	536	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 fill_sky_ao_map.ps	ps	1	1160	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 fill_sky_ao_map.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-fill_vertex_color.ps	ps	3	2716	none	far 0+0 instr 24%	none	none	0.10b	0.26e:3	-	-
+fill_vertex_color.ps	ps	3	2716	identical 3	far 0+0 instr 24%	none	none	0.10b	0.26e:3	-	-
 fill_vertex_color.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-fill_view_space_depth.ps	ps	1	636	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+fill_view_space_depth.ps	ps	1	636	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 filter_fog_ambient_occlusion.ps	ps	1	2384	none	none	none	none	-	0.26e:1	-	-
 filter_fog_ambient_occlusion.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1	-	-
 fix_irradiance_texture.ps	ps	1	1252	identical 1	error 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-forward_base.ps	ps	495	2481168	none	far 0+0 instr 82% of 64	none	none	0.10b	0.26e:495 0.23h:39 0.21d:2 0.20e:2	-	-
-forward_base_fire_subuv.ps	ps	45	155552	none	far 0+0 instr 28%	none	none	0.10b	0.26e:45 0.23h:39	-	-
-forward_base_subuv.ps	ps	30	46948	none	far 0+0 instr 19%	none	none	0.10b	0.26e:30 0.23h:26 0.21d:26 0.20e:26	-	-
-forward_fake_translucency.ps	ps	7	20540	none	none	none	none	-	0.26e:7 0.23h:6	-	-
-forward_lighting.ps	ps	900	16239232	none	error 64 of 64	none	none	0.10b	0.26e:900	-	-
-forward_probe_lighting.ps	ps	225	2053928	none	far 0+0 instr 24% of 64	none	none	0.10b	0.26e:225	9.2 Other passes, one line each	-
-forward_sky.ps	ps	15	24140	none	near 0+0 instr 0%	none	none	0.10b	0.26e:15 0.23h:13 0.21d:13 0.20e:13	8 Sky and atmosphere; 9.2 Other passes, one line each	-
-forward_sky.vs	vs	15	68052	none	far 3+0 instr 77%	none	none	0.10b	0.26e:15 0.23h:10 0.21d:3 0.20e:3 0.1.1e:3 0.10b:3	8 Sky and atmosphere; 9.2 Other passes, one line each	-
-forward_sphere_projection.ps	ps	15	67920	none	none	none	none	-	0.26e:15 0.23h:9	-	-
-forward_view_angle_dependent.ps	ps	15	44144	none	near 0+0 instr 9%	none	none	0.10b	0.26e:15 0.23h:13	-	-
-forward_volume_cone_base.ps	ps	30	108548	none	near 0+0 instr 10%	none	near 0+0 instr 10%	0.10b	0.26e:30 0.23h:26	-	-
-forward_volume_sphere_base.ps	ps	15	50088	none	near 0+0 instr 8%	none	none	0.10b	0.26e:15 0.23h:1 0.21d:1 0.20e:1	-	-
-forward_water.ps	ps	120	1371056	none	none	none	none	-	0.26e:120	7 Water	-
-forward_water_local_reflections.ps	ps	30	129384	none	none	none	none	-	0.26e:30 0.23h:30	7 Water	-
-gather_bloom.ps	ps	1	1404	none	far 0+0 instr 738%	none	far 0+0 instr 738%	0.10b	0.26e:1	10 Post-process	-
-gather_bloom.vs	vs	1	548	none	far 0+0 instr 200%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1	10 Post-process	-
+forward_base.ps	ps	495	2481168	identical 495	far 0+0 instr 82% of 64	none	none	0.10b	0.26e:495 0.23h:39 0.21d:2 0.20e:2	-	-
+forward_base_fire_subuv.ps	ps	45	155552	identical 45	far 0+0 instr 28%	none	none	0.10b	0.26e:45 0.23h:39	-	-
+forward_base_subuv.ps	ps	30	46948	identical 30	far 0+0 instr 19%	none	none	0.10b	0.26e:30 0.23h:26 0.21d:26 0.20e:26	-	-
+forward_fake_translucency.ps	ps	7	20540	identical 7	none	none	none	-	0.26e:7 0.23h:6	-	-
+forward_lighting.ps	ps	900	16239232	identical 900	error 64 of 64	none	none	0.10b	0.26e:900	-	-
+forward_probe_lighting.ps	ps	225	2053928	identical 225	far 0+0 instr 24% of 64	none	none	0.10b	0.26e:225	9.2 Other passes, one line each	-
+forward_sky.ps	ps	15	24140	identical 15	near 0+0 instr 0%	none	none	0.10b	0.26e:15 0.23h:13 0.21d:13 0.20e:13	8 Sky and atmosphere; 9.2 Other passes, one line each	-
+forward_sky.vs	vs	15	68052	identical 15	far 3+0 instr 77%	none	none	0.10b	0.26e:15 0.23h:10 0.21d:3 0.20e:3 0.1.1e:3 0.10b:3	8 Sky and atmosphere; 9.2 Other passes, one line each	-
+forward_sphere_projection.ps	ps	15	67920	identical 15	none	none	none	-	0.26e:15 0.23h:9	-	-
+forward_view_angle_dependent.ps	ps	15	44144	identical 15	near 0+0 instr 9%	none	none	0.10b	0.26e:15 0.23h:13	-	-
+forward_volume_cone_base.ps	ps	30	108548	identical 30	near 0+0 instr 10%	none	near 0+0 instr 10%	0.10b	0.26e:30 0.23h:26	-	-
+forward_volume_sphere_base.ps	ps	15	50088	identical 15	near 0+0 instr 8%	none	none	0.10b	0.26e:15 0.23h:1 0.21d:1 0.20e:1	-	-
+forward_water.ps	ps	120	1371056	identical 120	none	none	none	-	0.26e:120	7 Water	-
+forward_water_local_reflections.ps	ps	30	129384	identical 30	none	none	none	-	0.26e:30 0.23h:30	7 Water	-
+gather_bloom.ps	ps	1	1404	identical 1	far 0+0 instr 738%	none	far 0+0 instr 738%	0.10b	0.26e:1	10 Post-process	-
+gather_bloom.vs	vs	1	548	identical 1	far 0+0 instr 200%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1	10 Post-process	-
 gather_exp_luminance.ps	ps	1	1088	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 gather_log_luminance.ps	ps	1	792	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10 Post-process	-
 gather_luminance.ps	ps	1	1060	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 gather_luminance.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 gather_luminance2.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-gather_luminance_count.ps	ps	1	848	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
+gather_luminance_count.ps	ps	1	848	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
 gather_luminance_histogram.ps	ps	1	632	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 gather_luminance_histogram_downsample_scene_color.ps	ps	1	1676	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-gather_luminance_in_range.ps	ps	1	1096	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
+gather_luminance_in_range.ps	ps	1	1096	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1	-	-
 gbuffer_emissive_pass.ps	ps	142	295936	identical 142	far 8+0 instr 23% of 64	none	none	0.10b	0.26e:142 0.23h:72 0.21d:36 0.20e:36 0.1.1e:16 0.10b:16	3.3 Emission; 11 The captured frame	-
 gbuffer_nomaterial_pass.ps	ps	30	21536	identical 30	far 0+0 instr 125%	none	none	0.10b	0.26e:30 0.23h:30 0.21d:26 0.20e:26	9.3 One-layer transparency	-
-gbuffer_pass.ps	ps	5918	23540752	near 3866+544 instr 6%	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
-geometry_depth_pass.ps	ps	14	21660	none	near 0+0 instr 3%	none	none	0.10b	0.26e:14 0.23h:14	-	-
+gbuffer_pass.ps	ps	5918	23540752	identical 5918	error 64 of 64	none	none	0.10b	0.26e:5918	3.2 G-buffer parameters; 3.5 G-buffer encoding; 9.3 One-layer transparency	G-buffer pixel shaders 0.75 / 0.98 ms (middle fifth of frames), 7.03 / 1.56 ms (slowest 1%), two high-settings captures, RTX 3060 Ti (performance-026g.md)
+geometry_depth_pass.ps	ps	14	21660	identical 14	near 0+0 instr 3%	none	none	0.10b	0.26e:14 0.23h:14	-	-
 ghost.ps	ps	1	432	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-god_rays.ps	ps	4	12420	none	far 0+0 instr 14%	none	error 4	0.10b	0.26e:4 0.23h:4	8 Sky and atmosphere	-
+god_rays.ps	ps	4	12420	identical 4	far 0+0 instr 14%	none	error 4	0.10b	0.26e:4 0.23h:4	8 Sky and atmosphere	-
 god_rays.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	8 Sky and atmosphere	-
-god_rays_apply.ps	ps	1	656	none	none	none	none	-	0.26e:1 0.23h:1	8 Sky and atmosphere	-
-god_rays_mask.ps	ps	1	2124	none	far 0+0 instr 19%	none	none	0.10b	0.26e:1 0.23h:1	8 Sky and atmosphere	-
+god_rays_apply.ps	ps	1	656	identical 1	none	none	none	-	0.26e:1 0.23h:1	8 Sky and atmosphere	-
+god_rays_mask.ps	ps	1	2124	identical 1	far 0+0 instr 19%	none	none	0.10b	0.26e:1 0.23h:1	8 Sky and atmosphere	-
 grass_trample.ps	ps	1	788	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 grass_trample.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-hiz_copy_scene_depth.ps	ps	1	2260	none	near 0+0 instr 0%	replacement	none	0.10b	0.26e:1 0.23h:1	5.7 The hi-Z occlusion answers	shadow-mask hi-Z copy 0.057 / 0.152 ms (middle fifth), 1.53 / 1.04 ms (slowest 1%) (performance-026g.md)
+hiz_copy_scene_depth.ps	ps	1	2260	identical 1	near 0+0 instr 0%	replacement	none	0.10b	0.26e:1 0.23h:1	5.7 The hi-Z occlusion answers	shadow-mask hi-Z copy 0.057 / 0.152 ms (middle fifth), 1.53 / 1.04 ms (slowest 1%) (performance-026g.md)
 hiz_copy_scene_depth.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.7 The hi-Z occlusion answers	-
 hiz_copy_to_lockable_rt.ps	ps	1	468	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 hiz_debug_color.ps	ps	1	560	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
@@ -164,124 +164,124 @@ hiz_depth.ps	ps	1	468	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.
 hiz_depth.vs	vs	1	888	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 hiz_downsample_depth.ps	ps	1	816	identical 1	identical 1	replacement	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.7 The hi-Z occlusion answers	-
 hiz_downsample_depth.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.7 The hi-Z occlusion answers	-
-hiz_fill_culling_results_buffer.ps	ps	1	6128	none	far 0+0 instr 49%	replacement	none	0.10b	0.26e:1	5.7 The hi-Z occlusion answers	-
+hiz_fill_culling_results_buffer.ps	ps	1	6128	identical 1	far 0+0 instr 49%	replacement	none	0.10b	0.26e:1	5.7 The hi-Z occlusion answers	-
 hiz_fill_culling_results_buffer.vs	vs	1	856	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.7 The hi-Z occlusion answers	-
 hiz_merge_mip.ps	ps	1	604	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 hiz_merge_mip.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-instance_test.ps	ps	2	7816	none	near 0+0 instr 4%	none	none	0.10b	0.26e:2 0.23h:2	-	-
+instance_test.ps	ps	2	7816	identical 2	near 0+0 instr 4%	none	none	0.10b	0.26e:2 0.23h:2	-	-
 instance_test.vs	vs	1	1172	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-instance_test2.ps	ps	2	10520	none	near 0+0 instr 9%	none	none	0.10b	0.26e:2	-	-
-instance_test2.vs	vs	1	716	none	far 0+0 instr 175%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-lens_flares.ps	ps	1	2408	none	far 0+0 instr 25%	none	far 0+0 instr 33%	0.10b	0.26e:1	-	-
+instance_test2.ps	ps	2	10520	identical 2	near 0+0 instr 9%	none	none	0.10b	0.26e:2	-	-
+instance_test2.vs	vs	1	716	identical 1	far 0+0 instr 175%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+lens_flares.ps	ps	1	2408	identical 1	far 0+0 instr 25%	none	far 0+0 instr 33%	0.10b	0.26e:1	-	-
 lens_flares.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 light.vs	vs	1	1828	identical 1	far 0+0 instr 25%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-make_mie_rayleigh_texture.ps	ps	1	3508	none	near 0+0 instr 0%	none	near 0+0 instr 0%	0.10b	0.26e:1	-	-
+make_mie_rayleigh_texture.ps	ps	1	3508	identical 1	near 0+0 instr 0%	none	near 0+0 instr 0%	0.10b	0.26e:1	-	-
 make_mie_rayleigh_texture.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 mask_far_plane.ps	ps	1	468	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 mask_far_plane.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-mlaa_blending_weight_calculation.ps	ps	1	4496	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+mlaa_blending_weight_calculation.ps	ps	1	4496	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 mlaa_color_edge_detection.ps	ps	1	1228	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-mlaa_neighborhood_blending.ps	ps	1	2700	none	near 0+0 instr 5%	none	none	0.10b	0.26e:1	-	-
-motion_blur.ps	ps	4	19468	none	far 0+0 instr 47%	none	far 0+0 instr 91%	0.10b	0.26e:4 0.23h:4	10.2 Motion blur	-
+mlaa_neighborhood_blending.ps	ps	1	2700	identical 1	near 0+0 instr 5%	none	none	0.10b	0.26e:1	-	-
+motion_blur.ps	ps	4	19468	identical 4	far 0+0 instr 47%	none	far 0+0 instr 91%	0.10b	0.26e:4 0.23h:4	10.2 Motion blur	-
 motion_blur.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10.2 Motion blur	-
-motion_blur_apply.ps	ps	1	612	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	10.2 Motion blur	-
-motion_vectors_accumulation.ps	ps	51	75776	none	near 0+12 instr 2%	none	none	0.10b	0.26e:51 0.23h:51 0.21d:21 0.20e:21	10.1 Motion vectors and TAA	-
+motion_blur_apply.ps	ps	1	612	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	10.2 Motion blur	-
+motion_vectors_accumulation.ps	ps	51	75776	identical 51	near 0+12 instr 2%	none	none	0.10b	0.26e:51 0.23h:51 0.21d:21 0.20e:21	10.1 Motion vectors and TAA	-
 obb_light_accumulator.ps	ps	8	54040	identical 8	far 0+0 instr 16%	none	none	0.10b	0.26e:8	-	-
-offscreen_particle_lighting.ps	ps	4320	27812016	none	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
+offscreen_particle_lighting.ps	ps	4320	27812016	near 4086+104 instr 0%	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
 olta.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-olta_blend.ps	ps	2	5916	none	far 0+0 instr 107%	none	none	0.10b	0.26e:2 0.23h:2	9.2 Other passes, one line each; 9.3 One-layer transparency	-
-particle_selected.ps	ps	1	620	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-pick_lighting_luminace.ps	ps	1	1188	none	far 0+0 instr 60%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+olta_blend.ps	ps	2	5916	identical 2	far 0+0 instr 107%	none	none	0.10b	0.26e:2 0.23h:2	9.2 Other passes, one line each; 9.3 One-layer transparency	-
+particle_selected.ps	ps	1	620	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+pick_lighting_luminace.ps	ps	1	1188	identical 1	far 0+0 instr 60%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 pick_lighting_luminace.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 plane_spot_light_accumulator.ps	ps	8	59848	identical 8	far 0+0 instr 15%	none	none	0.10b	0.26e:8	-	-
 point_light_accumulator.ps	ps	16	105552	identical 16	far 0+0 instr 11%	replacement	none	0.10b	0.26e:16	4.4 The light shaders; 12 Compiling replacement shaders	shadowed point and spot draws of a frame 182 us (r_shadow_quality 1) / 355 us (2), 21 unshadowed draws ~95 us, 1280x720 (renderer-026g.md 13)
-post_process0.vs	vs	1	1644	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+post_process0.vs	vs	1	1644	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 post_process_downsample_frame.ps	ps	1	608	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 post_process_downsample_frame.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 post_process_downsample_frame_blur.ps	ps	1	2504	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-post_process_fxaa.ps	ps	1	12748	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+post_process_fxaa.ps	ps	1	12748	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 post_process_fxaa.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 post_process_mlaa.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-post_process_post_sharpen.ps	ps	1	2832	none	near 0+0 instr 7%	none	none	0.10b	0.26e:1	10 Post-process	-
-post_process_pre_sharpen.ps	ps	1	3056	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+post_process_post_sharpen.ps	ps	1	2832	identical 1	near 0+0 instr 7%	none	none	0.10b	0.26e:1	10 Post-process	-
+post_process_pre_sharpen.ps	ps	1	3056	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 post_process_sharpen.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-post_process_sraa.ps	ps	1	6580	none	far 0+0 instr 97%	none	none	0.10b	0.26e:1	-	-
+post_process_sraa.ps	ps	1	6580	identical 1	far 0+0 instr 97%	none	none	0.10b	0.26e:1	-	-
 post_process_sraa.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 present.ps	ps	1	604	identical 1	identical 1	replacement	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10 Post-process; 10.1 Motion vectors and TAA	-
 present_2rt.ps	ps	1	628	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 probe_brdf.ps	ps	2	5192	identical 2	none	none	none	-	0.26e:2 0.23h:2 0.21d:2	-	-
 probe_brdf.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
-radial_motion_blur.ps	ps	1	2824	none	none	none	none	-	0.26e:1 0.23h:1	-	-
-radial_motion_blur_apply.ps	ps	1	620	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-rain.ps	ps	1	4176	none	far 0+0 instr 17%	none	none	0.10b	0.26e:1 0.23h:1	9.2 Other passes, one line each	-
-rain.vs	vs	1	2032	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	9.2 Other passes, one line each	-
-rain_sprite_drops.ps	ps	1	1752	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	9.2 Other passes, one line each	-
+radial_motion_blur.ps	ps	1	2824	identical 1	none	none	none	-	0.26e:1 0.23h:1	-	-
+radial_motion_blur_apply.ps	ps	1	620	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+rain.ps	ps	1	4176	identical 1	far 0+0 instr 17%	none	none	0.10b	0.26e:1 0.23h:1	9.2 Other passes, one line each	-
+rain.vs	vs	1	2032	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	9.2 Other passes, one line each	-
+rain_sprite_drops.ps	ps	1	1752	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	9.2 Other passes, one line each	-
 rain_sprite_drops.vs	vs	1	3292	none	none	none	none	-	0.26e:1 0.23h:1	9.2 Other passes, one line each	-
-reflection_mask.ps	ps	1	2584	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+reflection_mask.ps	ps	1	2584	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 reflection_mask.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 resolve_particles.ps	ps	1	2884	none	far 0+0 instr 94%	none	none	0.10b	0.26e:1	-	-
-resolve_particles3.ps	ps	1	4308	none	none	none	none	-	0.26e:1 0.23h:1	-	-
-resolve_particles_4x_to_2x.ps	ps	1	2336	none	none	none	none	-	0.26e:1	-	-
-resolve_particles_copy.ps	ps	1	684	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-resolve_particles_mask.ps	ps	1	1960	none	none	none	none	-	0.26e:1 0.23h:1	-	-
-resolve_particles_mask2.ps	ps	1	1132	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+resolve_particles3.ps	ps	1	4308	identical 1	none	none	none	-	0.26e:1 0.23h:1	-	-
+resolve_particles_4x_to_2x.ps	ps	1	2336	identical 1	none	none	none	-	0.26e:1	-	-
+resolve_particles_copy.ps	ps	1	684	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+resolve_particles_mask.ps	ps	1	1960	identical 1	none	none	none	-	0.26e:1 0.23h:1	-	-
+resolve_particles_mask2.ps	ps	1	1132	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 sa_quad.vs	vs	1	580	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 shadow_mask.ps	ps	1	432	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.6 The sun's shadow on the screen	-
 shadow_mask.vs	vs	1	1532	identical 1	none	none	none	-	0.26e:1 0.23h:1	4.6 The sun's shadow on the screen	-
 sky_ambient_occlusion.ps	ps	1	4544	identical 1	near 0+0 instr 1%	none	none	0.10b	0.26e:1 0.23h:1	5 Ambient and indirect light	-
 sky_ambient_occlusion.vs	vs	1	924	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5 Ambient and indirect light	-
-sky_sphere.ps	ps	1	536	none	far 0+0 instr 667%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	8 Sky and atmosphere	-
-sky_sphere.vs	vs	1	2752	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	8 Sky and atmosphere	-
+sky_sphere.ps	ps	1	536	identical 1	far 0+0 instr 667%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	8 Sky and atmosphere	-
+sky_sphere.vs	vs	1	2752	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	8 Sky and atmosphere	-
 sky_sphere_preview.ps	ps	1	748	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 skylight.ps	ps	1	1056	identical 1	far 0+0 instr 1767%	none	far 0+0 instr 1767%	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	5.1 Skylight	-
 skylight.vs	vs	1	1692	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	5.1 Skylight	-
 spot_light_accumulator.ps	ps	16	117984	identical 16	far 0+0 instr 11%	replacement	none	0.10b	0.26e:16	4.4 The light shaders; 12 Compiling replacement shaders	with point_light_accumulator.ps (renderer-026g.md 13)
-ssao_downsample_depth.ps	ps	1	1892	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-ssao_downsample_depth_and_normals.ps	ps	1	2476	none	near 0+0 instr 5%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+ssao_downsample_depth.ps	ps	1	1892	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+ssao_downsample_depth_and_normals.ps	ps	1	2476	identical 1	near 0+0 instr 5%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 ssao_downsample_depth_and_normals.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-ssao_filter4x4.ps	ps	2	1348	none	far 0+0 instr 25%	none	none	0.10b	0.26e:2	-	-
-ssao_filter_upsample.ps	ps	2	5344	none	near 0+0 instr 8%	replacement	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
-ssao_filter_upsample_temporal.ps	ps	2	11364	none	near 0+0 instr 4%	none	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
-ssao_hemisphere_optimized.ps	ps	1	15392	none	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
+ssao_filter4x4.ps	ps	2	1348	identical 2	far 0+0 instr 25%	none	none	0.10b	0.26e:2	-	-
+ssao_filter_upsample.ps	ps	2	5344	identical 2	near 0+0 instr 8%	replacement	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
+ssao_filter_upsample_temporal.ps	ps	2	11364	identical 2	near 0+0 instr 4%	none	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
+ssao_hemisphere_optimized.ps	ps	1	15392	identical 1	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
 ssao_hemisphere_stable_radius.ps	ps	1	30404	none	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
 ssdo.ps	ps	1	22432	identical 1	none	replacement	none	-	0.26e:1	5.6 SSAO and SSDO	-
-ssr.vs	vs	1	548	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
-ssr_apply.ps	ps	1	4488	none	none	none	none	-	0.26e:1	-	-
-ssr_compose_result.ps	ps	1	768	none	none	none	none	-	0.26e:1 0.23h:1	-	-
-ssr_mask.ps	ps	1	1680	none	none	none	none	-	0.26e:1 0.23h:1	-	-
-ssr_mask_env_probes_apply.ps	ps	1	756	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
-ssr_mirror_reflection.ps	ps	1	5252	none	none	none	none	-	0.26e:1	-	-
-ssr_stencil_mask.ps	ps	1	704	none	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
+ssr.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
+ssr_apply.ps	ps	1	4488	identical 1	none	none	none	-	0.26e:1	-	-
+ssr_compose_result.ps	ps	1	768	identical 1	none	none	none	-	0.26e:1 0.23h:1	-	-
+ssr_mask.ps	ps	1	1680	identical 1	none	none	none	-	0.26e:1 0.23h:1	-	-
+ssr_mask_env_probes_apply.ps	ps	1	756	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
+ssr_mirror_reflection.ps	ps	1	5252	identical 1	none	none	none	-	0.26e:1	-	-
+ssr_stencil_mask.ps	ps	1	704	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
 stub_notransform_2pos.vs	vs	1	956	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 stub_notransform_t.vs	vs	1	960	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-subsurface_scattering.ps	ps	34	336228	none	far 0+0 instr 170%	none	none	0.10b	0.26e:34	-	-
+subsurface_scattering.ps	ps	34	336228	identical 34	far 0+0 instr 170%	none	none	0.10b	0.26e:34	-	-
 sun_shadow.ps	ps	32	177456	identical 32	none	replacement	none	-	0.26e:32	4.6 The sun's shadow on the screen	-
 sun_shadow.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.6 The sun's shadow on the screen	-
-system_line.ps	ps	1	2880	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+system_line.ps	ps	1	2880	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 system_line.vs	vs	1	1272	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 system_line_top.vs	vs	1	1260	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 temporal_antialiasing.ps	ps	1	3800	identical 1	near 0+0 instr 2%	replacement	near 0+0 instr 2%	0.10b	0.26e:1 0.23h:1	10.1 Motion vectors and TAA	Skhid's resolve (pack temporal-aa, not stock) 0.995 ms median, static map, RTX 3060 Ti (renderer-026g.md 10.1)
 temporal_antialiasing.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10.1 Motion vectors and TAA	-
-temporal_mask.ps	ps	1	3304	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
-terrain_gbuffer_pass.ps	ps	60	353012	near 48+0 instr 10%	far 0+0 instr 32%	none	none	0.10b	0.26e:60	3.4 Terrain; 9.3 One-layer transparency	-
+temporal_mask.ps	ps	1	3304	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
+terrain_gbuffer_pass.ps	ps	60	353012	near 59+0 instr 0%	far 0+0 instr 32%	none	none	0.10b	0.26e:60	3.4 Terrain; 9.3 One-layer transparency	-
 test.vs	vs	1	1120	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-tracer.ps	ps	1	940	none	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
+tracer.ps	ps	1	940	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 ui.ps	ps	1	664	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 ui_fill.ps	ps	1	496	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 ui_font.ps	ps	1	692	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 vertex_base.vs	vs	153	582556	identical 153	far 24+0 instr 33% of 64	none	none	0.10b	0.26e:153 0.23h:112 0.21d:48 0.20e:48 0.1.1e:48 0.10b:48	2.2 Vertex layouts	-
 vertex_base_bake_decal_occlusion.vs	vs	15	69380	identical 15	none	none	none	-	0.26e:15 0.23h:6 0.21d:3 0.20e:3	-	-
 vertex_base_lpv.vs	vs	15	35244	identical 15	far 5+0 instr 52%	none	none	0.10b	0.26e:15 0.23h:12 0.21d:5 0.20e:5 0.1.1e:5 0.10b:5	-	-
-vertex_base_offscreen_particle_lighting.vs	vs	480	2611552	none	none	none	none	-	0.26e:480 0.23h:320 0.21d:96 0.20e:96	-	-
+vertex_base_offscreen_particle_lighting.vs	vs	480	2611552	identical 480	none	none	none	-	0.26e:480 0.23h:320 0.21d:96 0.20e:96	-	-
 vertex_base_shadow.vs	vs	80	216736	identical 80	far 24+0 instr 29% of 64	none	none	0.10b	0.26e:80 0.23h:58 0.21d:24 0.20e:24 0.1.1e:24 0.10b:24	-	-
 vertex_base_shadow_batched.vs	vs	42	145280	identical 42	far 19+0 instr 38%	none	none	0.10b	0.26e:42 0.23h:38 0.21d:19 0.20e:19 0.1.1e:19 0.10b:19	-	-
 vertex_base_unwrap.vs	vs	15	68220	identical 15	none	none	none	-	0.26e:15 0.23h:6 0.21d:3 0.20e:3	-	-
 vertex_base_z_shifted.vs	vs	15	69472	identical 15	none	none	none	-	0.26e:15 0.23h:10 0.21d:3 0.20e:3 0.1.1e:3	-	-
-view_mode.ps	ps	1	7400	none	none	none	none	-	0.26e:1	-	-
-volume_fog.ps	ps	1	4680	none	near 0+0 instr 4%	none	none	0.10b	0.26e:1 0.23h:1	6.2 Emission	-
+view_mode.ps	ps	1	7400	identical 1	none	none	none	-	0.26e:1	-	-
+volume_fog.ps	ps	1	4680	identical 1	near 0+0 instr 4%	none	none	0.10b	0.26e:1 0.23h:1	6.2 Emission	-
 volume_fog.vs	vs	1	1604	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	6.2 Emission	-
-wet_surface.ps	ps	1	7808	none	none	none	none	-	0.26e:1	-	-
-wet_surface.vs	vs	1	548	none	none	none	none	-	0.26e:1	-	-
-wet_surface_copy.ps	ps	1	748	none	none	none	none	-	0.26e:1	-	-
-wet_surface_write_normal.ps	ps	1	816	none	none	none	none	-	0.26e:1	-	-
+wet_surface.ps	ps	1	7808	identical 1	none	none	none	-	0.26e:1	-	-
+wet_surface.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1	-	-
+wet_surface_copy.ps	ps	1	748	identical 1	none	none	none	-	0.26e:1	-	-
+wet_surface_write_normal.ps	ps	1	816	identical 1	none	none	none	-	0.26e:1	-	-
 z_only.ps	ps	93	117016	identical 93	near 16+0 instr 0% of 64	none	none	0.10b	0.26e:93 0.23h:93 0.21d:44 0.20e:44 0.1.1e:16 0.10b:16	-	-

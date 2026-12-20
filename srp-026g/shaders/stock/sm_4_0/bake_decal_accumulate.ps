@@ -1,0 +1,81 @@
+////////////////////////////////////////////////////////////////////////////
+//	A decal laid over a surface's uv: its four maps where the decal's
+//	projection covers the surface, weighted by the occlusion seen from the
+//	decal (a 5 x 5 comparison of the occlusion bake) and the decal's alpha
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gamma_correction.h"
+#include "bake_decal_common.h"
+
+float4x4	decal_transform;
+float4x4	local_to_occlusion;
+float4		decal_texture_use_flags;
+
+Texture2D	t_decal_diffuse;
+Texture2D	t_decal_normal;
+Texture2D	t_decal_fresnel;
+Texture2D	t_decal_smoothness;
+Texture2D	t_occlusion;
+
+struct bake_decal_output
+{
+	float4	diffuse		: SV_Target0;
+	float4	normal		: SV_Target1;
+	float4	fresnel		: SV_Target2;
+	float4	smoothness	: SV_Target3;
+};
+
+bake_decal_output main( in vertex_output_struct input )
+{
+	material_parameters parameters	= get_material_parameters( input );
+	float4 position					= float4( parameters.world_position, 1 );
+
+	bake_decal_output output;
+	float2 decal_tc					= mul( decal_transform, position ).xy;
+	if ( any( decal_tc < 0 ) || any( decal_tc > 1 ) )
+	{
+		output.diffuse				= 0;
+		output.normal				= 0;
+		output.fresnel				= 0;
+		output.smoothness			= 0;
+		return output;
+	}
+
+	float4 diffuse					= t_decal_diffuse.SampleLevel( s_anisotropic, decal_tc, 0 );
+	output.diffuse.rgb				= convert_from_linear_space( diffuse.rgb );
+	float4 normal					= t_decal_normal.SampleLevel( s_anisotropic, decal_tc, 0 );
+	float4 fresnel					= t_decal_fresnel.SampleLevel( s_anisotropic, decal_tc, 0 );
+	float4 smoothness				= t_decal_smoothness.SampleLevel( s_anisotropic, decal_tc, 0 );
+
+	uint2 size;
+	uint levels;
+	t_occlusion.GetDimensions( 0, size.x, size.y, levels );
+
+	float4 occlusion_position		= mul( local_to_occlusion, position );
+	occlusion_position.xyz			/= occlusion_position.w;
+	float2 occlusion_tc				= occlusion_position.xy*float2( 0.5f, -0.5f ) + 0.5f;
+	float texture_size				= size.x;
+	bool outside					= occlusion_position.z < 0 || occlusion_position.z > 1;
+	float depth						= occlusion_position.z - 0.01f;
+
+	float occlusion					= 0;
+	[loop] for ( int i = -2; i <= 2; ++i )
+		[loop] for ( int j = -2; j <= 2; ++j )
+		{
+			float tap				= 0;
+			if ( !outside )
+				tap					= t_occlusion.SampleCmpLevelZero( s_shmap, occlusion_tc + float2( i, j )*0.6f/texture_size, depth );
+			occlusion				+= tap;
+		}
+	occlusion						/= 25;
+
+	float4 weight					= occlusion*decal_texture_use_flags;
+	output.diffuse.a				= diffuse.a*weight.x;
+	output.normal					= float4( normal.wy, 0, diffuse.a*weight.y );
+	output.fresnel					= float4( fresnel.rgb, diffuse.a*weight.z );
+	output.smoothness				= float4( smoothness.rgb, diffuse.a*weight.w );
+	return output;
+}
