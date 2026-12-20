@@ -92,8 +92,21 @@ float get_water_shadow( float3 position )
 	bool inside2	= inside_cascade( t2 );
 	bool inside3	= inside_cascade( t3 );
 
+#if SRP_FIRST_WATER_SHADOW
+	// Keep the first map covering the point. A second penumbra must not darken it again.
+	[branch] if ( inside0 )
+		return sample_cascade( t_cascaded_shadow_map0, t0 );
+	[branch] if ( inside1 )
+		return sample_cascade( t_cascaded_shadow_map1, t1 );
+	[branch] if ( inside2 )
+		return sample_cascade( t_cascaded_shadow_map2, t2 );
+	[branch] if ( inside3 )
+		return sample_cascade( t_cascaded_shadow_map3, t3 );
+	return 1.f;
+#else
 	return			( inside0 ? sample_cascade( t_cascaded_shadow_map0, t0 ) : 1.f )*( inside1 ? sample_cascade( t_cascaded_shadow_map1, t1 ) : 1.f )*
 					( inside2 ? sample_cascade( t_cascaded_shadow_map2, t2 ) : 1.f )*( inside3 ? sample_cascade( t_cascaded_shadow_map3, t3 ) : 1.f );
+#endif
 }
 
 //	the rain's shadow: four taps 1/256 apart, none outside the map
