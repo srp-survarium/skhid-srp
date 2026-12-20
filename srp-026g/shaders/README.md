@@ -266,3 +266,11 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Water shadows at cascade overlaps
+
+With `SRP_FIRST_WATER_SHADOW`, take the first map containing the projected receiver, testing all three coordinates after division. The near map wins an overlap, including a partial shadow. When no map covers the receiver, use 1. The old program multiplied all covering values, turning two half-shadow samples into a quarter. Each new lookup uses `SampleCmpLevelZero`, which needs no implicit derivatives.
+
+`water_shadow_pack.py <stock resources.db> <lighting pack> <new directory>` builds `water-cascade`. It first compares every quality-3 program with the shipped DXBC. Shading quality 0 and the separate water family for 0.69 scenes stay as installed.
+
+For the eight static-mesh programs, the lighting adapter replaces the final 56 instructions before the return. The builder checks the native prefix against the installed one and requires the new compile to have the identical 57-instruction suffix. Keep the four registers reserved by the adapter, the original weather selector and both fog paths, including the native fallback. Run `tools/check water-cascade` to rebuild and compare all 60 resources.
