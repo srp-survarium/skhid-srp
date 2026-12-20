@@ -714,6 +714,17 @@ map to its far edge the pixel is drawn from that cascade and the next one, mixed
 leaves the place to this one; the last cascade fades into the light. The game's 0.6-texel shift of
 the disc (a different distance in each cascade) is gone.
 
+**Optional sun contact shadows** (#4290). The stage already binds the full resolution linear
+depth, eye ray, normal and sun direction. Patch 341 sets `contact_shadow_parameters.x` on
+every cascade including the last. Zero (the default) bypasses the search. With 0.25 the shader
+projects a 25 cm ray towards the sun. It follows at most eight texels along its longer screen
+axis, interpolating reciprocal depth and blending two neighbouring hit tests at each step.
+The blocker must be above the tangent plane and close to the ray. A 6 to 12 cm thickness fade
+limits shadowing from unrelated foreground objects. Contacts fade out between 12 and 24 m.
+This takes at most a quarter of the remaining light after clouds and cascade blending. It
+leaves the second channel unchanged and needs no additional target or history. Off-screen
+blockers are unavailable. Check thin fences, steep slopes and moving grass in both renderers.
+
 **The casters** a cascade leaves out by size on the screen (`prepare_visibile_objects` 0x1750C0,
 `r_csm_cull_min_screen_factor`, on): a surface of a model whose +116h is set, its screen factor
 (+58h) under the cascade's `r_shadow_cascade_<i>_max_screen_factor` (options +68h..+74h: 3, one not read,

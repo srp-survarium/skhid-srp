@@ -25,10 +25,12 @@ use crate::raw;
 const MAP_NAME: &CStr = c"t_cascaded_shadow_map_next";
 const MATRIX_NAME: &CStr = c"view_to_shadow_next";
 const BIAS_NAME: &CStr = c"z_bias_next";
+const CONTACT_NAME: &CStr = c"contact_shadow_parameters";
 
 struct Hosts {
     matrix: raw::ConstantHost,
     bias: raw::ConstantHost,
+    contact: Option<raw::ConstantHost>,
 }
 
 // SAFETY: a constant host lives as long as the backend that made it, the
@@ -38,11 +40,11 @@ unsafe impl Send for Hosts {}
 
 static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
 
-/// Registers the next cascade's two constant hosts at
+/// Registers the next cascade and optional contact constant hosts at
 /// `shadow_mask.constructed`, as the stage registers its own.
 pub fn register_next_cascade(ctx: &Context<'_>) {
     let hosts = match (register_host(MATRIX_NAME), register_host(BIAS_NAME)) {
-        (Some(matrix), Some(bias)) => Some(Hosts { matrix, bias }),
+        (Some(matrix), Some(bias)) => Some(Hosts { matrix, bias, contact: register_host(CONTACT_NAME) }),
         _ => None,
     };
     HOSTS.with(ctx.thread(), |slot| *slot = hosts);
@@ -56,11 +58,12 @@ fn next_cascade(cascade: u32, set: u32) -> Option<usize> {
     (next < count).then_some(next as usize)
 }
 
-/// At `shadow_mask.cascade_constants`: the cascade after the pass's own, its
-/// map, matrix (transposed, as the stage sets view_to_shadow) and bias.
-/// Nothing for the last cascade, or before the hosts were registered.
-pub fn set_next_cascade(ctx: &Context<'_>) {
-    let Some((matrix, bias)) = HOSTS.with(ctx.thread(), |slot| slot.as_ref().map(|hosts| (hosts.matrix, hosts.bias)))
+/// At `shadow_mask.cascade_constants`, set the contact multiplier for this
+/// pass, then the next cascade's map, transposed matrix and bias if it exists.
+pub fn set_pass(ctx: &Context<'_>, contacts: bool) {
+    let Some((matrix, bias, contact)) = HOSTS.with(ctx.thread(), |slot| {
+        slot.as_ref().map(|hosts| (hosts.matrix, hosts.bias, hosts.contact))
+    })
     else {
         return;
     };
@@ -73,10 +76,16 @@ pub fn set_next_cascade(ctx: &Context<'_>) {
     // set_overwrite and set_ps_constant before and after this site.
     unsafe {
         let (Some(stage), Some(frame)) = (site::stage(ctx), site::frame(ctx)) else { return };
+        let Some(backend) = raw::image::backend_global().backend() else { return };
+        if let Some(host) = contact {
+            // SAFETY: this pass is bound, the host belongs to this backend
+            // and set_ps_constant copies the complete float4 during the call.
+            let value = [if contacts { 0.25 } else { 0.0 }, 0.0, 0.0, 0.0];
+            raw::engine_set_ps_constant(Some(host), Some(backend), value.as_ptr());
+        }
         let set = read(frame.cascade_set());
         let Some(next) = next_cascade(site::cascade(ctx), set) else { return };
         let Some(context) = stage.context() else { return };
-        let Some(backend) = raw::image::backend_global().backend() else { return };
         let cascades = if set == 0 { context.sun_cascades() } else { context.sun_cascades_low() };
         let Some(cascades) = cascades else { return };
 
