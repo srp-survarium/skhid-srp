@@ -1,0 +1,49 @@
+// 0.26g. The eye pass draws one pixel. Keep the ported scenes' exposure
+// profiles and their different times toward light and darkness.
+Texture2D t_previous_luminance : register(t0);
+Texture2D t_current_luminanace : register(t1);
+SamplerState s_accumulator : register(s0);
+
+float adaptation_factor;  // the engine's capped frame time divided by the environment time
+float elapsed_time;        // patch 420 supplies full / capped. Older clients supply at most 1/30.
+
+cbuffer static_globals : register(b1)
+{
+    float4 atmosphere_parameters3 : packoffset(c18);
+};
+
+// A profile adapts the reciprocal of the metered luminance. The two
+// exponents are -log2(e) divided by the respective time constants.
+float profile(float previous, float current, float dt, float low, float light, float dark)
+{
+    float2 L = clamp(float2(previous, current), low, 0.104167);
+    float keep = exp2((L.x < L.y ? light : dark) * dt);
+    float2 exposure = 1.0 / L;
+    return 1.0 / (exposure.x * keep + exposure.y * (1.0 - keep));
+}
+
+float4 main(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
+{
+    float3 c = t_current_luminanace.Sample(s_accumulator, uv).rgb;
+    float3 p = t_previous_luminance.Sample(s_accumulator, uv).rgb;
+    float dt = max(0.0, adaptation_factor * max(1.0, elapsed_time));
+    // 1 - exp(-dt), avoiding cancellation for a very small step.
+    float weight = dt < 0.001 ? dt * (1.0 - 0.5 * dt) : 1.0 - exp(-dt);
+    float3 adapted = weight == 1.0 ? c : lerp(p, c, weight);
+    float marker = atmosphere_parameters3.w;
+    // three-maps-021-lighting@29. The ported environments have a unit
+    // adaptation time. Their own curve already exponentiates the step.
+    [branch] if (marker == 33001.0)
+        adapted.x = profile(p.x, c.x, dt, 0.001151, -14.42695045, -2.88539004);
+    else if (marker == 33100.0)
+        adapted.x = 0.104167;
+    else if (marker == 33002.0)
+        adapted.x = profile(p.x, c.x, dt, 0.018414, -14.42695045, -1.44269502);
+    else if (marker == 33003.0)
+        adapted.x = profile(p.x, c.x, dt, 0.026042, -9.61796665, -1.44269502);
+    else if (marker == 33008.0)
+        adapted.x = profile(p.x, c.x, dt, 0.001628, -7.21347523, -1.44269502);
+    else if (marker == 33021.0)
+        adapted.x = profile(p.x, c.x, dt, 0.000234, -14.42695045, -2.88539004);
+    return float4(max(adapted, 0.0), 1.0);
+}
