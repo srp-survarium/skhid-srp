@@ -841,4 +841,16 @@ block in fresh registers behind the markers) is a splice, not one compile's outp
 Tried once each, no change: the wires' 4 `gbuffer_pass.ps` permutations (the blended normal's lerp as
 `lerp`, `a + (b - a)*w`, a `.xxx` weight, inline).
 
-**Where 0.21d stands** (`families-021d.tsv`): TABLESUMMARY
+**Where 0.21d stands** (`families-021d.tsv`): 221 families identical in all their permutations with the
+overlay (134 of them `stock/` as it is, 139 permutations), and 9,040 of the 19,236 permutations identical
+where the cell counts every permutation (`gbuffer_pass.ps` 5,954, `vertex_base_offscreen_particle_lighting.vs`
+832 of 960, the rest whole families). Left, largest first: `offscreen_particle_lighting.ps` (7,680: 0.21d adds
+`GLOBAL_SHADING_QUALITY` to the mask; 3,328 of its permutations are 0.26g's bytecode) and its vertex shader's
+128 particle permutations (the 0.21d particle header has no offscreen outputs yet: the lighting and
+cascade 0.26g's adds after the fog); 0.21d's own `forward_lighting.ps` (1,560, another program than
+0.26g's); `forward_water.ps` (120) and `atmosphere_clouds.ps` (4) over the two-argument fog; the 4 wires
+permutations of `gbuffer_pass.ps`; `depth_accumulate.ps`, `gbuffer_emissive_pass.ps`, `vertex_base_shadow.vs`
+and `bake_decal_composition.ps` (about 450 permutations, near); the small 1-permutation programs that
+0.10b's files nearly give (`apply_decal_diffuse_write.ps`, `blur_add.ps`, `blur_downsample.ps`,
+`image_space_reflections.ps`, `blur_accumulate.ps`: 0.21d's are constant stubs); and the 17 families with
+no file in either tree.
