@@ -84,3 +84,12 @@ gate = "Pictures"
 site = "render_output.present"
 handler = "on_game_present"
 order = 7
+
+# the swap chain's Present (render thread), before patch 275's member (order 1), while the pictures may run: a frame
+# held for its slot is not presented (its commands flushed, S_OK answered); it is published at its return as any and
+# shown by the schedule's next picture
+[[hook]]
+gate = "Pictures"
+site = "render_output.swap_present"
+handler = "on_frame_swap"
+order = 0

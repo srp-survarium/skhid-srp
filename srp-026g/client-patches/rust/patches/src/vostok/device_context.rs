@@ -708,6 +708,13 @@ impl<'t> Real<'t> {
         unsafe { raw::engine_context_draw(Some(self.context), vertices, start) }
     }
 
+    /// Every command given so far sent to the GPU (ID3D11DeviceContext::Flush),
+    /// as a Present sends them: a frame whose Present is not made.
+    pub fn flush(&self) {
+        // SAFETY: see the impl.
+        unsafe { raw::engine_context_flush(Some(self.context)) }
+    }
+
     /// The query's end, after every command given before it.
     pub fn end(&self, query: Child<'_, Query>) {
         // SAFETY: see the impl.

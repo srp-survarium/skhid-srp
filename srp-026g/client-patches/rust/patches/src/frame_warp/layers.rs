@@ -224,6 +224,14 @@ impl Frames {
         matches!(self.stage, Stage::Presenting(_))
     }
 
+    /// The frame laid over and kept, its Present under way: its record.
+    pub fn presenting(&self) -> Option<Record> {
+        match self.stage {
+            Stage::Presenting(kept) => Some(kept.record),
+            Stage::Between | Stage::Tail { .. } => None,
+        }
+    }
+
     /// The one transition: the frames after `event`, and what its site does.
     pub fn step(self, event: Event) -> (Frames, Action) {
         let mut next = self;
@@ -517,6 +525,12 @@ pub fn with_published<R>(thread: &Thread, f: impl FnOnce(Option<Published<'_>>) 
 /// without layers).
 pub fn moment(thread: &Thread) -> Option<Moment> {
     ready(thread, |_, frames| frames.moment())
+}
+
+/// The record of the frame whose Present is under way (laid over, kept, not
+/// yet published); None outside that, or without layers.
+pub fn presenting(thread: &Thread) -> Option<Record> {
+    ready(thread, |_, frames| frames.presenting()).flatten()
 }
 
 fn said_made(shape: Shape, again: bool) {

@@ -48,7 +48,8 @@ use crate::vostok::frame_warp_gate_Pictures as PICTURES;
 use crate::vostok::log::{Piece, Piece::*, line, parts};
 use crate::vostok::mouse_stream as stream;
 use crate::vostok::renderer::get_environment;
-use crate::vostok::{Context, Flow, FrameWarpOnLogicWaitExit, GameCell, Lock, NoExit, Thread, ThreadBound};
+use crate::vostok::{Context, Flow, FrameWarpOnFrameSwapExit, FrameWarpOnLogicWaitExit, GameCell, Lock, NoExit, Thread,
+                   ThreadBound};
 
 // ---- the display, and how a Present is shown ------------------------------------------
 
@@ -343,8 +344,42 @@ const TAILS: usize = 4;
 /// for frame rates within that of the display's over a whole number.
 const NEAR_SHIFT: u32 = 4;
 
+/// The frames' intervals the frames' showing is decided from.
+const FRAMES: usize = 8;
+
+/// How the game's own frames reach the screen while the pictures run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameShowing {
+    /// Presented at their tail's end, as the game presents them: the game
+    /// draws at the display's rate or above (or fewer than eight frames
+    /// measured).
+    AtOnce,
+    /// Published at their tail's end and shown at the schedule's next slot,
+    /// as a picture is (turned to the newest reading then): the game draws
+    /// slower than the display, so every Present, a frame's first showing
+    /// included, is an interval after the last.
+    AtSlot,
+}
+
+impl FrameShowing {
+    /// The showing after a frame whose frames' interval (the median of the
+    /// last eight, tail end to tail end) is `frames`, the display's
+    /// `interval`: at their slot once the frames come 1/16 of an interval
+    /// slower than the display, at once again at 1/64 (the hysteresis: a
+    /// game near the display's rate does not change at every frame).
+    pub fn next(self, frames: Option<u64>, interval: u64) -> FrameShowing {
+        let Some(frames) = frames else { return FrameShowing::AtOnce };
+        match self {
+            FrameShowing::AtOnce if frames >= interval + (interval >> 4) => FrameShowing::AtSlot,
+            FrameShowing::AtSlot if frames <= interval + (interval >> 6) => FrameShowing::AtOnce,
+            same => same,
+        }
+    }
+}
+
 /// The pictures' timing: the display's interval, the last Present, the
-/// moment the next picture is counted from, and the frames' tails.
+/// moment the next picture is counted from, the frames' tails and
+/// intervals, how the frames are shown and a frame waiting for its slot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pace {
     interval: Interval,
@@ -361,6 +396,21 @@ pub struct Pace {
     /// The last frames' tails, the screen image to the Present returned, in
     /// ticks (0: none yet).
     tails: [u64; TAILS],
+    /// The last frame's tail end, and the last frames' intervals (0: none yet).
+    finished: Option<Stamp>,
+    intervals: [u64; FRAMES],
+    showing: FrameShowing,
+    /// A frame published and not shown yet (held for its slot): its tail.
+    held: Option<Tail>,
+}
+
+/// A held frame's tail: from its screen image to its end (its Present
+/// called), and its publishing (the Present's return).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tail {
+    pub began: Stamp,
+    pub ended: Stamp,
+    pub published: Stamp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -372,8 +422,11 @@ pub enum PaceEvent {
     /// A Present of the game's: a frame's returned, or another's (a
     /// loading screen's) called.
     Presented(Presented),
+    /// A frame published with its Present held for its slot (`at` its tail
+    /// end), its publishing returned `returned`.
+    Held { at: Stamp, returned: Stamp },
     /// A picture drawn for its moment `due`, its Present returned `at`,
-    /// turned to `shown`.
+    /// turned to `shown` (a held frame's first showing, when one waited).
     Picture { due: Stamp, at: Stamp, shown: Mark },
 }
 
@@ -402,11 +455,22 @@ pub struct Next {
 impl Pace {
     /// `second`: the counter's ticks a second.
     pub fn new(interval: Interval, second: u64) -> Pace {
-        Pace { interval, slack: divide(second, 1000).max(1), last: None, anchor: None, began: None, tails: [0; TAILS] }
+        Pace { interval, slack: divide(second, 1000).max(1), last: None, anchor: None, began: None, tails: [0; TAILS],
+               finished: None, intervals: [0; FRAMES], showing: FrameShowing::AtOnce, held: None }
     }
 
     pub fn interval(&self) -> Interval {
         self.interval
+    }
+
+    /// How the frames are shown now.
+    pub fn showing(&self) -> FrameShowing {
+        self.showing
+    }
+
+    /// A frame published and not shown yet: its tail end.
+    pub fn held(&self) -> Option<Stamp> {
+        self.held.map(|tail| tail.ended)
     }
 
     pub fn step(self, event: PaceEvent) -> Pace {
@@ -414,22 +478,72 @@ impl Pace {
             PaceEvent::Display(interval) => Pace { interval, ..self },
             PaceEvent::TailBegan(at) => Pace { began: Some(at), ..self },
             PaceEvent::Presented(presented) => {
-                let mut tails = self.tails;
-                if let (Showed::Turned(_) | Showed::Unturned, Some(began)) = (presented.showed, self.began) {
-                    tails.copy_within(..TAILS - 1, 1);
-                    tails[0] = presented.at.since(began).ticks();
-                }
-                Pace { last: Some(presented), anchor: Some(presented.at), began: None, tails, ..self }
+                let tails = match presented.showed {
+                    Showed::Turned(_) | Showed::Unturned => self.tails_with(presented.at),
+                    Showed::Elsewhere => self.tails,
+                };
+                Pace { last: Some(presented), anchor: Some(presented.at), began: None, tails, held: None, ..self }
             }
-            PaceEvent::Picture { due, at, shown } => {
-                Pace { last: Some(Presented { at, showed: Showed::Turned(shown) }), anchor: Some(due), ..self }
+            PaceEvent::Held { at, returned } => {
+                let held = Tail { began: self.began.unwrap_or(at), ended: at, published: returned };
+                Pace { tails: self.tails_with(returned), began: None, held: Some(held), ..self }
             }
+            PaceEvent::Picture { due, at, shown } => Pace {
+                last: Some(Presented { at, showed: Showed::Turned(shown) }),
+                anchor: Some(due),
+                held: None,
+                ..self
+            },
         }
+    }
+
+    /// The tails with the frame's whose Present (or publishing) returned at `end`.
+    fn tails_with(&self, end: Stamp) -> [u64; TAILS] {
+        let mut tails = self.tails;
+        if let Some(began) = self.began {
+            tails.copy_within(..TAILS - 1, 1);
+            tails[0] = end.since(began).ticks();
+        }
+        tails
     }
 
     /// The frame's tail expected: the longest of the last frames'.
     fn tail(&self) -> u64 {
         self.tails.iter().copied().max().unwrap_or(0)
+    }
+
+    /// The frames' interval: the median of the last eight (a pause or a slow
+    /// frame among them moves it not); None before eight.
+    pub fn frames(&self) -> Option<u64> {
+        if self.intervals.contains(&0) {
+            return None;
+        }
+        let mut sorted = self.intervals;
+        sorted.sort_unstable();
+        Some(sorted[FRAMES / 2])
+    }
+
+    /// A frame's tail ended at `at` (its Present about to be called): the
+    /// frames' interval measured, the frames' showing decided from it
+    /// ([`FrameShowing::next`]), and how this frame goes: at its slot only
+    /// with the frames shown so, `holdable` (its own picture turned, the
+    /// window the layers' size, the pictures running) and the screen's last
+    /// Present a turned one (a picture can follow it); else at once.
+    pub fn finished(self, at: Stamp, holdable: bool) -> (Pace, FrameShowing) {
+        let mut intervals = self.intervals;
+        if let Some(before) = self.finished {
+            intervals.copy_within(..FRAMES - 1, 1);
+            intervals[0] = at.since(before).ticks().max(1);
+        }
+        let measured = Pace { finished: Some(at), intervals, ..self };
+        let follows = matches!(self.last, Some(Presented { showed: Showed::Turned(_), .. }));
+        // a frame no picture can show goes at once, and so the showing is (the next frame, holdable,
+        // takes the slot again by the rate's rule)
+        let showing = match (self.showing.next(measured.frames(), self.interval.0), holdable && follows) {
+            (FrameShowing::AtSlot, true) => FrameShowing::AtSlot,
+            (FrameShowing::AtSlot | FrameShowing::AtOnce, _) => FrameShowing::AtOnce,
+        };
+        (Pace { showing, ..measured }, showing)
     }
 
     /// The schedule's one rule: when the next picture may go, as of `now`,
@@ -440,11 +554,23 @@ impl Pace {
     /// than an interval (less 1/16) before the frame's expected Present (its
     /// screen image's moment and the tail) is not drawn; a frame late at its
     /// screen image takes nothing more, the pictures go on an interval apart.
+    /// With the frames shown at their slot ([`FrameShowing::AtSlot`]) the
+    /// frame's own showing is one of the slots: only the interval holds.
     pub fn next(&self, frame: Option<Stamp>, now: Stamp) -> Option<Next> {
         let interval = self.interval.0;
         let slot = Stamp::at(self.anchor?.ticks().saturating_add(interval));
-        let moment = if now.ticks() <= slot.ticks().saturating_add(self.slack) { slot } else { now };
+        // a slot that fell in a held frame's tail, or in the frame limit's last spin before it (1 ms with
+        // the high-resolution timer, 2 with Sleep: no picture can be drawn in either), is the frame's
+        // first showing at the tail's end: the schedule kept, as for a picture a little late
+        let in_tail = self.held.is_some_and(|tail| {
+            Stamp::at(tail.began.ticks().saturating_sub(2 * self.slack)) <= slot && slot <= tail.published
+        });
+        let moment = if in_tail || now.ticks() <= slot.ticks().saturating_add(self.slack) { slot } else { now };
         let nearer = interval - (interval >> NEAR_SHIFT);
+        let frame = match self.showing {
+            FrameShowing::AtOnce => frame,
+            FrameShowing::AtSlot => None,
+        };
         Some(match frame {
             Some(screen)
                 if now < screen && moment.ticks().saturating_add(nearer) > screen.ticks().saturating_add(self.tail()) =>
@@ -455,12 +581,14 @@ impl Pace {
         })
     }
 
-    /// What the mouse stream's thread is told: open while the last Present
-    /// was a turned picture of a turnable frame, with that picture's reading
-    /// and the moment the next may go.
+    /// What the mouse stream's thread is told: a held frame's slot (shown
+    /// whatever the mouse does); else open while the last Present was a
+    /// turned picture of a turnable frame, with that picture's reading and
+    /// the moment the next may go.
     pub fn armed(&self, turned: bool, frame: Option<Stamp>, now: Stamp) -> Armed {
-        match (self.last, self.next(frame, now), turned) {
-            (Some(Presented { showed: Showed::Turned(shown), .. }), Some(next), true) => {
+        match (self.last, self.next(frame, now), turned, self.held) {
+            (_, Some(next), true, Some(_)) => Armed::Frame { due: next.at },
+            (Some(Presented { showed: Showed::Turned(shown), .. }), Some(next), true, None) => {
                 Armed::Open { shown: shown.counts(), due: next.at }
             }
             _ => Armed::Closed,
@@ -586,7 +714,8 @@ pub fn decide(pace: &Pace, ask: &Ask, gpu: impl FnOnce() -> Gpu) -> Verdict {
         Some(Window::Resized) => return Verdict::Skip(Why::Resized),
         Some(Window::Shown) => {}
     }
-    if ask.newest.moved_since(shown) == Counts::ZERO {
+    // a frame held for its slot is shown at it whatever the mouse does
+    if pace.held.is_none() && ask.newest.moved_since(shown) == Counts::ZERO {
         return Verdict::Skip(Why::Still);
     }
     if ask.now < next.at {
@@ -596,9 +725,11 @@ pub fn decide(pace: &Pace, ask: &Ask, gpu: impl FnOnce() -> Gpu) -> Verdict {
         };
         return Verdict::NotYet { at: next.at, why };
     }
-    match gpu() {
-        Gpu::Busy => Verdict::Skip(Why::GpuBusy),
-        Gpu::Idle => Verdict::Draw { frame, sight, shown, due: next.moment },
+    match (gpu(), pace.held) {
+        (Gpu::Idle, _) => Verdict::Draw { frame, sight, shown, due: next.moment },
+        (Gpu::Busy, None) => Verdict::Skip(Why::GpuBusy),
+        // a held frame is asked for again a millisecond on: nothing else would show it
+        (Gpu::Busy, Some(_)) => Verdict::NotYet { at: Stamp::at(ask.now.ticks().saturating_add(pace.slack)), why: Why::GpuBusy },
     }
 }
 
@@ -619,6 +750,8 @@ pub enum Armed {
     /// One is due once the mouse's totals are not `shown`'s (the reading on
     /// screen) and the counter is at `due`.
     Open { shown: Counts, due: Stamp },
+    /// A frame held for its slot is due at `due`, whatever the mouse does.
+    Frame { due: Stamp },
 }
 
 /// What the stream's thread does after its packets.
@@ -636,8 +769,18 @@ impl Armed {
         match self {
             Armed::Closed => Trigger::Nothing,
             Armed::Open { shown, .. } if newest == shown => Trigger::Nothing,
-            Armed::Open { due, .. } if now >= due => Trigger::Raise,
-            Armed::Open { due, .. } => Trigger::Arm(due),
+            Armed::Open { due, .. } | Armed::Frame { due } if now >= due => Trigger::Raise,
+            Armed::Open { due, .. } | Armed::Frame { due } => Trigger::Arm(due),
+        }
+    }
+
+    /// The same schedule, due at `at` instead (a held frame the GPU was not
+    /// done for, asked again).
+    pub fn due_at(self, at: Stamp) -> Armed {
+        match self {
+            Armed::Closed => Armed::Closed,
+            Armed::Open { shown, .. } => Armed::Open { shown, due: at },
+            Armed::Frame { .. } => Armed::Frame { due: at },
         }
     }
 }
@@ -659,6 +802,7 @@ impl ArmedCell {
         ArmedCell { open: AtomicU32::new(0), shown: AtomicU64::new(0), due: AtomicU64::new(0) }
     }
 
+    /// `open`: 0 closed, 1 open (a move due), 2 a held frame due.
     pub fn set(&self, armed: Armed) {
         match armed {
             Armed::Closed => self.open.store(0, Ordering::Release),
@@ -668,17 +812,24 @@ impl ArmedCell {
                 self.due.store(due.ticks(), Ordering::Relaxed);
                 self.open.store(1, Ordering::Release);
             }
+            Armed::Frame { due } => {
+                self.open.store(0, Ordering::Release);
+                self.due.store(due.ticks(), Ordering::Relaxed);
+                self.open.store(2, Ordering::Release);
+            }
         }
     }
 
     pub fn get(&self) -> Armed {
-        if self.open.load(Ordering::Acquire) == 0 {
-            return Armed::Closed;
-        }
-        let shown = self.shown.load(Ordering::Relaxed);
-        Armed::Open {
-            shown: Counts { x: shown as u32 as i32, y: (shown >> 32) as u32 as i32 },
-            due: Stamp::at(self.due.load(Ordering::Relaxed)),
+        let open = self.open.load(Ordering::Acquire);
+        let due = Stamp::at(self.due.load(Ordering::Relaxed));
+        match open {
+            0 => Armed::Closed,
+            2 => Armed::Frame { due },
+            _ => {
+                let shown = self.shown.load(Ordering::Relaxed);
+                Armed::Open { shown: Counts { x: shown as u32 as i32, y: (shown >> 32) as u32 as i32 }, due }
+            }
         }
     }
 }
@@ -863,6 +1014,18 @@ pub struct Presents {
     pub under: u32,
 }
 
+/// How a window's frames reached the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FramesShown {
+    /// Their own Present at their tail's end.
+    pub at_once: u32,
+    /// Held, shown by the schedule's next picture.
+    pub at_slot: u32,
+    /// Held, and replaced by the next frame (or a loading screen) before a
+    /// picture showed them.
+    pub never: u32,
+}
+
 /// The pictures of a window of the game's frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tally {
@@ -882,6 +1045,8 @@ pub struct Tally {
     marks: Marks,
     stream: StreamCounts,
     presents: Presents,
+    frames_shown: FramesShown,
+    waited: Histogram<BINS>,
 }
 
 /// A window's lines.
@@ -902,6 +1067,9 @@ pub struct Report {
     pub tail: Option<Summary>,
     pub stream: StreamCounts,
     pub presents: Presents,
+    pub frames_shown: FramesShown,
+    /// A held frame's tail end to the Present that first showed it.
+    pub waited: Option<Summary>,
 }
 
 impl Report {
@@ -934,7 +1102,25 @@ impl Tally {
             marks: Marks { presented: None, tail: None, called: None },
             stream: StreamCounts::default(),
             presents: Presents::default(),
+            frames_shown: FramesShown::default(),
+            waited: Histogram::EMPTY,
         }
+    }
+
+    /// A frame of the game's presented at its tail's end.
+    pub fn shown_at_once(&mut self) {
+        self.frames_shown.at_once = self.frames_shown.at_once.saturating_add(1);
+    }
+
+    /// A held frame first shown by a picture `waited` after its tail's end.
+    pub fn shown_at_slot(&mut self, waited: Ticks) {
+        self.frames_shown.at_slot = self.frames_shown.at_slot.saturating_add(1);
+        self.waited.add(waited, self.scale);
+    }
+
+    /// A held frame replaced before a picture showed it.
+    pub fn never_shown(&mut self) {
+        self.frames_shown.never = self.frames_shown.never.saturating_add(1);
     }
 
     /// A Present of any kind called at `at`, `interval` the display's.
@@ -1029,6 +1215,8 @@ impl Tally {
             tail: self.parts.tail.summary(scale),
             stream: self.stream,
             presents: self.presents,
+            frames_shown: self.frames_shown,
+            waited: self.waited.summary(scale),
         };
         let marks = self.marks;
         *self = Tally { marks, ..Tally::new(self.second) };
@@ -1058,7 +1246,8 @@ fn micros(ticks: u64, second: u64) -> u32 {
     divide(ticks.saturating_mul(1000 * 1000), second.max(1)).min(u64::from(u32::MAX)) as u32
 }
 
-fn say(report: &Report, second: u64, presentation: Option<Presentation>, rate: Rate) {
+fn say(report: &Report, second: u64, presentation: Option<Presentation>, rate: Rate, showing: FrameShowing,
+       frames: Option<u64>) {
     let [draw, logic, limit] = report.drawn;
     let pictures = draw + logic + limit;
     parts(&[
@@ -1128,6 +1317,23 @@ fn say(report: &Report, second: u64, presentation: Option<Presentation>, rate: R
         &hertz(rate),
         &[Text(" Hz; the shortest gap between two "), shortest, Text(unit), Dec(p.under),
           Text(" under one interval ("), Dec(micros(interval.ticks(), second)), Text(" us)")],
+    ]);
+    // the game's own frames: at once, or at their slot
+    let f = report.frames_shown;
+    let how = match showing {
+        FrameShowing::AtOnce => "at once",
+        FrameShowing::AtSlot => "at their slot",
+    };
+    let (between, unit) = match frames {
+        Some(ticks) => (Dec(micros(ticks, second)), " us apart"),
+        None => (Text("not yet measured"), ""),
+    };
+    parts(&[
+        &[Text("frame warp pictures: frames shown "), Text(how), Text(" (their median "), between, Text(unit),
+          Text(", the display's interval "), Dec(micros(interval.ticks(), second)), Text(" us); at once "),
+          Dec(f.at_once), Text(", at their slot "), Dec(f.at_slot), Text(", waited ")],
+        &pieces(report.waited),
+        &[Text(", never shown "), Dec(f.never)],
     ]);
 }
 
@@ -1269,30 +1475,81 @@ pub fn on_game_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let real = device_context::real(thread);
     let at = Stamp::now(thread);
     let second = frequency(thread);
-    let display = d3d::screen(thread).and_then(|screen| d3d::display_changed(thread, &screen));
+    let screen = d3d::screen(thread);
+    let display = screen.as_ref().and_then(|screen| d3d::display_changed(thread, screen));
     if let Some(display) = &display {
         RATE.set(thread, Some(display.rate));
         tell_display(display, second);
     }
     let interval = Interval::of(rate(thread), second);
-    SHOW.with(thread, |show| {
-        let Show::Running { kit, pace, tally } = show else { return };
+    // a picture can show this frame: its own picture turned, the window at the layers' size
+    let size = layers::with_published(thread, |published| published.map(|published| published.made().shape().hud()));
+    let holdable = frame
+        && Frame::of(layers::presenting(thread)).turned()
+        && matches!((screen, size), (Some(screen), Some(size)) if screen.window(size) == Window::Shown);
+    let present = SHOW.with(thread, |show| {
+        let Show::Running { kit, pace, tally } = show else { return FramePresent::None };
         if display.is_some() {
             *pace = pace.step(PaceEvent::Display(interval));
         }
         if let (Some(kit), Some(real)) = (kit.get(thread), real.as_ref()) {
             kit.end(real);
         }
-        tally.present(at, interval);
-        match frame {
-            true => tally.game_present(at),
-            false => {
-                *pace = pace.step(PaceEvent::Presented(Presented { at, showed: Showed::Elsewhere }));
-                ARMED.set(Armed::Closed);
+        if !frame {
+            if pace.held().is_some() {
+                tally.never_shown();
             }
+            tally.present(at, interval);
+            *pace = pace.step(PaceEvent::Presented(Presented { at, showed: Showed::Elsewhere }));
+            ARMED.set(Armed::Closed);
+            return FramePresent::None;
+        }
+        tally.game_present(at);
+        let (finished, showing) = pace.finished(at, holdable);
+        *pace = finished;
+        match showing {
+            FrameShowing::AtOnce => {
+                tally.present(at, interval);
+                tally.shown_at_once();
+                FramePresent::AtOnce
+            }
+            FrameShowing::AtSlot => FramePresent::Held(at),
         }
     });
+    FRAME_PRESENT.set(thread, present);
     Flow::Continue
+}
+
+/// The game's frame Present under way (the render thread's), from its call
+/// (`render_output.present`) to its return (`renderer.present_kept`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FramePresent {
+    /// None under way, a loading screen's, or the pictures not running.
+    None,
+    AtOnce,
+    /// Held for its slot (the swap chain's Present not made): `at` its tail end.
+    Held(Stamp),
+}
+
+static FRAME_PRESENT: GameCell<FramePresent> = GameCell::new(FramePresent::None);
+
+/// `render_output.swap_present`, before patch 275's member (gated: while the
+/// pictures may run): a frame held for its slot is not presented. Its
+/// commands are flushed to the GPU, as its Present would have (the GPU's
+/// query ended before it completes, and the picture showing it waits for
+/// that), and the Present answers S_OK: renderer::render goes on as after any
+/// Present (patches 285, 422, the layers' publishing, `presented`, the
+/// r_gpu_sync query), and the frame is shown by the schedule's next picture.
+pub fn on_frame_swap(ctx: &mut Context<'_>) -> Flow<FrameWarpOnFrameSwapExit> {
+    let thread = ctx.thread();
+    let FramePresent::Held(_) = FRAME_PRESENT.get(thread) else { return Flow::Continue };
+    let Some(real) = device_context::real(thread) else {
+        FRAME_PRESENT.set(thread, FramePresent::AtOnce);
+        return Flow::Continue;
+    };
+    real.flush();
+    d3d::present_skipped(ctx);
+    Flow::Exit(FrameWarpOnFrameSwapExit::Presented)
 }
 
 /// The display's line, at each change of it.
@@ -1314,10 +1571,13 @@ fn tell_display(display: &Display, second: u64) {
 }
 
 /// `renderer.present_kept` (from patch 420's `on_presented`, the frame just
-/// published): the kit made at the first frame, the frame's Present and what
-/// it showed taken into the schedule (its tail measured), the stream's
-/// thread told.
-pub fn presented(thread: &Thread) {
+/// published): the kit made at the first frame, the frame's Present (or, held
+/// for its slot, its publishing) and what it showed taken into the schedule
+/// (its tail measured), the stream's thread told. Whether the frame's own
+/// Present went (false: held, its first showing the next picture).
+pub fn presented(thread: &Thread) -> bool {
+    let present = FRAME_PRESENT.get(thread);
+    FRAME_PRESENT.set(thread, FramePresent::None);
     let at = Stamp::now(thread);
     let record = layers::with_published(thread, |published| published.as_ref().map(Published::record));
     let frame = Frame::of(record);
@@ -1346,25 +1606,33 @@ pub fn presented(thread: &Thread) {
     let report = SHOW.with(thread, |show| {
         let Show::Running { kit, pace, tally } = show else { return None };
         let Some(kit) = kit.get(thread) else { return None };
-        *pace = pace.step(PaceEvent::Presented(Presented { at, showed }));
+        // a frame held before and not shown yet is replaced by this one
+        if pace.held().is_some() {
+            tally.never_shown();
+        }
+        *pace = match present {
+            FramePresent::Held(finished) => pace.step(PaceEvent::Held { at: finished, returned: at }),
+            FramePresent::AtOnce | FramePresent::None => pace.step(PaceEvent::Presented(Presented { at, showed })),
+        };
         let armed = pace.armed(frame.turned(), frame_due, at);
         // the schedule for the frames' next part (the tail closed it): the stream's thread looks
-        // again when a move came after the frame's own reading
+        // again when a move came after the frame's own reading, or for a held frame's slot
         ARMED.set(armed);
-        if let (Armed::Open { shown, .. }, Some(reader)) = (armed, reader)
-            && reader.newest().counts() != shown
-        {
-            kit.wake_stream(thread);
+        match (armed, reader) {
+            (Armed::Frame { .. }, _) => kit.wake_stream(thread),
+            (Armed::Open { shown, .. }, Some(reader)) if reader.newest().counts() != shown => kit.wake_stream(thread),
+            (Armed::Open { .. } | Armed::Closed, _) => {}
         }
         tally.refused(Why::Other, OTHER.swap(0, Ordering::Relaxed));
         tally.stream(d3d::stream_counts(thread));
-        tally.frame(at)
+        tally.frame(at).map(|report| (report, pace.showing(), pace.frames()))
     });
-    if let Some(report) = report
+    if let Some((report, showing, frames)) = report
         && measuring(thread)
     {
-        say(&report, second, presentation(thread), rate(thread));
+        say(&report, second, presentation(thread), rate(thread), showing, frames);
     }
+    !matches!(present, FramePresent::Held(_))
 }
 
 /// What a picture asked for came to.
@@ -1433,6 +1701,10 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
         drawn.map_err(|not| match not {
             Not::Yet(at, why) => {
                 tally.not_drawn(place, why);
+                // a held frame the GPU was not done for: the stream's thread raises it again then
+                if why == Why::GpuBusy {
+                    ARMED.set(ARMED.get().due_at(at));
+                }
                 Outcome::NotYet(at)
             }
             Not::Skip(why) => {
@@ -1461,6 +1733,10 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
             Some(presented) => return Some(presented.code),
             None => return Some(0),
         };
+        // a held frame's first showing
+        if let Some(finished) = pace.held() {
+            tally.shown_at_slot(Ticks(presented.called.since(finished).ticks()));
+        }
         *pace = pace.step(PaceEvent::Picture { due, at: presented.returned, shown: newest });
         tally.present(presented.called, pace.interval());
         tally.drew(Drawn {
@@ -1539,7 +1815,7 @@ const LOGIC_WAIT: u32 = 16;
 /// when no picture can be due (the schedule closed).
 fn next_due() -> Option<Stamp> {
     match ARMED.get() {
-        Armed::Open { due, .. } => Some(due),
+        Armed::Open { due, .. } | Armed::Frame { due } => Some(due),
         Armed::Closed => None,
     }
 }
@@ -1972,6 +2248,8 @@ mod tests {
     const TAIL: u64 = 1500;
     /// The simulation's step.
     const STEP: u64 = 25;
+    /// The frame limit's last spin before a screen image, where no picture is drawn.
+    const SPIN: u64 = 1000;
 
     /// The render thread's and the stream's thread's timeline, simulated in
     /// steps of 25 us with this module's rules (the decision, the schedule,
@@ -2008,6 +2286,23 @@ mod tests {
         presents: Vec<(u64, Source)>,
         drawn: [u32; Place::COUNT],
         near: u32,
+        /// Whether a frame may be held for its slot (false: every frame at
+        /// once, the rule before slot-aligned frames).
+        hold: bool,
+        /// Every frame: its screen image, its tail end, its first showing.
+        frames: Vec<Shown>,
+        /// The frame held for its slot, by its index in `frames`.
+        held: Option<usize>,
+    }
+
+    /// A simulated frame's moments.
+    #[derive(Clone, Copy, Debug)]
+    struct Shown {
+        screen_image: u64,
+        finished: u64,
+        /// Its first showing's Present returned; None never shown.
+        shown: Option<u64>,
+        at_slot: bool,
     }
 
     /// A run's Presents, after its first frames.
@@ -2022,19 +2317,36 @@ mod tests {
         /// The longest gap ending at a picture, and at a frame's Present.
         before_picture: u64,
         before_frame: u64,
+        /// The frames held for their slot, and never shown.
+        at_slot: usize,
+        never: usize,
+        /// A frame's world at its first showing: from its screen image, and
+        /// from its tail's end (the wait for its slot); mean and worst.
+        age: (u64, u64),
+        wait: (u64, u64),
         /// Every gap, and whose Present ends it.
         gaps: Vec<(u64, Source)>,
     }
 
     impl Timeline {
+        /// Every frame presented at once (the rule before slot-aligned frames).
         fn new(hz: u32) -> Timeline {
+            Timeline::with(hz, false)
+        }
+
+        /// Frames held for their slot when slower than the display.
+        fn holding(hz: u32) -> Timeline {
+            Timeline::with(hz, true)
+        }
+
+        fn with(hz: u32, hold: bool) -> Timeline {
             let stream = Stream::new();
             let frame = turned(0, stream.newest());
             Timeline {
                 stream, packets: 0, armed: Armed::Closed, wake: None, look: None, event: false, byte: false,
                 pace: Pace::new(Interval::of(Rate::Whole(hz), SECOND), SECOND), pacing: Pacing::Free,
                 stepped: Stepped::AtPresent, frame, asked: None, publish: None, busy_until: 0, presents: Vec::new(),
-                drawn: [0; Place::COUNT], near: 0,
+                drawn: [0; Place::COUNT], near: 0, hold, frames: Vec::new(), held: None,
             }
         }
 
@@ -2090,6 +2402,12 @@ mod tests {
                     self.drawn[place.index()] += 1;
                     let returned = now + COST;
                     self.busy_until = returned;
+                    // a held frame's first showing
+                    if self.pace.held().is_some()
+                        && let Some(held) = self.held.take()
+                    {
+                        self.frames[held].shown = Some(returned);
+                    }
                     self.pace = self.pace.step(PaceEvent::Picture { due, at: Stamp::at(returned), shown: newest });
                     self.presents.push((returned, Source::Picture));
                     // closed while it is presented, the new schedule published once its Present returned
@@ -2172,6 +2490,7 @@ mod tests {
                 // the tail: the schedule closed, the frame turned to the newest reading
                 self.armed = Armed::Closed;
                 self.pace = self.pace.step(PaceEvent::TailBegan(Stamp::at(now)));
+                let screen_image = now;
                 let mark = self.stream.newest();
                 let end = now + TAIL;
                 while now < end {
@@ -2181,14 +2500,32 @@ mod tests {
                     }
                     now += STEP;
                 }
-                // its Present returned: published, the schedule opened
+                // the tail's end (`on_game_present`): at once, or held for its slot
+                let (finished, showing) = self.pace.finished(Stamp::at(now), self.hold);
+                self.pace = finished;
+                // its Present returned, or its publishing (`presented`): the schedule opened
                 self.stepped = Stepped::AtPresent;
                 presented = now;
                 self.frame = turned(k as u32, mark);
-                self.pace = self.pace.step(PaceEvent::Presented(Presented { at: Stamp::at(now), showed: Showed::Turned(mark) }));
-                self.presents.push((now, Source::Frame));
+                // a frame held before and not shown yet is replaced
+                self.held = None;
+                let index = self.frames.len();
+                let (shown, at_slot) = match showing {
+                    FrameShowing::AtOnce => {
+                        let at = Stamp::at(now);
+                        self.pace = self.pace.step(PaceEvent::Presented(Presented { at, showed: Showed::Turned(mark) }));
+                        self.presents.push((now, Source::Frame));
+                        (Some(now), false)
+                    }
+                    FrameShowing::AtSlot => {
+                        self.pace = self.pace.step(PaceEvent::Held { at: Stamp::at(now), returned: Stamp::at(now) });
+                        self.held = Some(index);
+                        (None, true)
+                    }
+                };
+                self.frames.push(Shown { screen_image, finished: now, shown, at_slot });
                 self.armed = self.pace.armed(true, self.frame_due(), Stamp::at(now));
-                if self.stream.newest().counts() != mark.counts() {
+                if at_slot || self.stream.newest().counts() != mark.counts() {
                     self.look_again(now);
                 }
             }
@@ -2196,11 +2533,18 @@ mod tests {
 
         /// The Presents from the `skip`th frame's on.
         fn measure(&self, skip: usize) -> Measured {
-            let from = self.presents.iter().filter(|(_, source)| *source == Source::Frame).nth(skip).unwrap().0;
+            let from = self.frames[skip].finished;
             let presents: Vec<_> = self.presents.iter().copied().filter(|(at, _)| *at >= from).collect();
-            let span = presents.last().unwrap().0 - from;
+            let span = presents.last().unwrap().0 - presents[0].0;
             let gaps: Vec<(u64, Source)> = presents.windows(2).map(|w| (w[1].0 - w[0].0, w[1].1)).collect();
             let longest = |source| gaps.iter().filter(|(_, s)| *s == source).map(|(gap, _)| *gap).max().unwrap_or(0);
+            // the frames measured, the last one left out (its showing may be to come)
+            let frames = &self.frames[skip..self.frames.len() - 1];
+            let shown: Vec<_> = frames.iter().filter_map(|f| f.shown.map(|at| (at - f.screen_image, at - f.finished))).collect();
+            let mean = |values: &mut dyn Iterator<Item = u64>| {
+                let (sum, n) = values.fold((0, 0), |(sum, n), value| (sum + value, n + 1));
+                sum / n.max(1)
+            };
             Measured {
                 per_second_milli: (presents.len() as u64 - 1) * SECOND * 1000 / span,
                 frames: presents.iter().filter(|(_, s)| *s == Source::Frame).count(),
@@ -2208,6 +2552,10 @@ mod tests {
                 shortest: gaps.iter().map(|(gap, _)| *gap).min().unwrap(),
                 before_picture: longest(Source::Picture),
                 before_frame: longest(Source::Frame),
+                at_slot: frames.iter().filter(|f| f.at_slot).count(),
+                never: frames.iter().filter(|f| f.shown.is_none()).count(),
+                age: (mean(&mut shown.iter().map(|s| s.0)), shown.iter().map(|s| s.0).max().unwrap_or(0)),
+                wait: (mean(&mut shown.iter().map(|s| s.1)), shown.iter().map(|s| s.1).max().unwrap_or(0)),
                 gaps,
             }
         }
@@ -2297,5 +2645,184 @@ mod tests {
         assert!(nearest_picture + 1000 >= interval, "{m:?}");
         assert!(m.before_picture <= interval + LATE + COST, "{m:?}");
         assert!(m.pictures >= 2 * m.frames - 2, "{m:?}");
+    }
+
+    // ---- the frames at their slot ----
+
+    /// At their slot once the frames come 1/16 of an interval slower than the
+    /// display, at once again at 1/64: a game near the display's rate keeps
+    /// its showing.
+    #[test]
+    fn the_frames_showing_follows_the_frame_rate_with_hysteresis() {
+        use FrameShowing::*;
+        let interval = 16_000;
+        assert_eq!(AtOnce.next(None, interval), AtOnce);
+        assert_eq!(AtSlot.next(None, interval), AtOnce);
+        assert_eq!(AtOnce.next(Some(17_000), interval), AtSlot);
+        assert_eq!(AtOnce.next(Some(16_999), interval), AtOnce);
+        assert_eq!(AtSlot.next(Some(16_251), interval), AtSlot);
+        assert_eq!(AtSlot.next(Some(16_250), interval), AtOnce);
+        // frames at the display's rate (Vertical sync's hold), or faster: at once
+        assert_eq!(AtOnce.next(Some(16_000), interval), AtOnce);
+        assert_eq!(AtSlot.next(Some(8_000), interval), AtOnce);
+        // 60 on 75 Hz, 40 on 60 Hz: at their slot
+        assert_eq!(AtOnce.next(Some(16_667), 13_333), AtSlot);
+        assert_eq!(AtOnce.next(Some(25_000), 16_667), AtSlot);
+    }
+
+    /// The frames' interval is the median of the last eight: none before,
+    /// and a slow frame or a pause among them moves it not.
+    #[test]
+    fn the_frames_interval_is_the_median_of_eight() {
+        let mut stream = Stream::new();
+        stream.push(moved(1, 0));
+        let mut pace = pace_after(stream.newest(), 0);
+        let mut at = 0u64;
+        for (k, step) in [33_000u64, 33_000, 33_000, 500_000, 33_000, 33_000, 33_000, 34_000, 33_000].into_iter().enumerate() {
+            at += step;
+            pace = pace.finished(Stamp::at(at), true).0;
+            if k < 8 {
+                assert_eq!(pace.frames(), None, "{k}");
+            }
+        }
+        assert_eq!(pace.frames(), Some(33_000));
+        assert_eq!(pace.showing(), FrameShowing::AtSlot);
+    }
+
+    /// A frame held for its slot: shown at it whatever the mouse does (a
+    /// still mouse too), the stream's thread told to raise it then; with the
+    /// GPU not done asked for again a millisecond on; replaced by the next
+    /// frame's Present when that comes first.
+    #[test]
+    fn a_held_frame_is_shown_at_its_slot_whatever_the_mouse() {
+        let mut stream = Stream::new();
+        stream.push(moved(1, 0));
+        let shown = stream.newest();
+        let frame = turned(3, shown);
+        let pace = pace_after(shown, 1000).step(PaceEvent::Held { at: Stamp::at(4000), returned: Stamp::at(4100) });
+        assert_eq!(pace.held(), Some(Stamp::at(4000)));
+        // still since the reading on screen, and yet the held frame is due at its slot
+        assert_eq!(pace.armed(true, None, Stamp::at(4100)), Armed::Frame { due: Stamp::at(7944) });
+        assert_eq!(Armed::Frame { due: Stamp::at(7944) }.trigger(shown.counts(), Stamp::at(8000)), Trigger::Raise);
+        assert_eq!(Armed::Frame { due: Stamp::at(7944) }.trigger(shown.counts(), Stamp::at(5000)),
+                   Trigger::Arm(Stamp::at(7944)));
+        assert_eq!(decide(&pace, &ask(7000, frame, shown), || Gpu::Idle),
+                   Verdict::NotYet { at: Stamp::at(7944), why: Why::NotYet });
+        assert!(matches!(decide(&pace, &ask(7944, frame, shown), || Gpu::Idle), Verdict::Draw { .. }));
+        assert_eq!(decide(&pace, &ask(7944, frame, shown), || Gpu::Busy),
+                   Verdict::NotYet { at: Stamp::at(8944), why: Why::GpuBusy });
+        // the cell keeps a held frame's schedule
+        let cell = ArmedCell::new();
+        cell.set(Armed::Frame { due: Stamp::at(7944) });
+        assert_eq!(cell.get(), Armed::Frame { due: Stamp::at(7944) });
+        assert_eq!(cell.get().due_at(Stamp::at(8944)), Armed::Frame { due: Stamp::at(8944) });
+        // shown: the schedule goes on from its moment, nothing held
+        let after = pace.step(PaceEvent::Picture { due: Stamp::at(7944), at: Stamp::at(8300), shown });
+        assert_eq!((after.held(), after.next(None, Stamp::at(8300)).unwrap().at), (None, Stamp::at(14_888)));
+        // replaced by a frame presented at once, or a loading screen
+        let replaced = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(6000), showed: Showed::Turned(shown) }));
+        assert_eq!(replaced.held(), None);
+        // a slot that fell in the held frame's tail: its showing at the tail's end stands for the slot
+        let tailed = pace_after(shown, 1000).step(PaceEvent::TailBegan(Stamp::at(7000)))
+            .step(PaceEvent::Held { at: Stamp::at(9400), returned: Stamp::at(9500) });
+        assert_eq!(tailed.next(None, Stamp::at(9600)).unwrap().moment, Stamp::at(7944));
+        assert_eq!(pace.next(None, Stamp::at(9600)).unwrap().moment, Stamp::at(9600));
+        // with the frames at their slot the frame's own Present takes no slot of the pictures
+        let slotted = Pace { showing: FrameShowing::AtSlot, ..pace_after(shown, 1000) };
+        let near = Ask { frame_due: Some(Stamp::at(9000)), ..ask(7944, frame, stream.newest()) };
+        assert_eq!(slotted.next(near.frame_due, near.now).unwrap().hold, Hold::Interval);
+        // a frame is held only when a picture can follow it: the screen's last Present a turned one
+        let after_fixed = Pace { intervals: [20_000; FRAMES], finished: Some(Stamp::at(0)), ..Pace::new(at_144(), SECOND) }
+            .step(PaceEvent::Presented(Presented { at: Stamp::at(100), showed: Showed::Unturned }));
+        assert_eq!(after_fixed.finished(Stamp::at(20_000), true).1, FrameShowing::AtOnce);
+        let after_turned = Pace { intervals: [20_000; FRAMES], finished: Some(Stamp::at(0)), ..pace_after(shown, 100) };
+        assert_eq!(after_turned.finished(Stamp::at(20_000), true).1, FrameShowing::AtSlot);
+        assert_eq!(after_turned.finished(Stamp::at(20_000), false).1, FrameShowing::AtOnce);
+    }
+
+    /// A run held to `fps` on a display of `hz`, a scene of `scene` us, its
+    /// frames held for their slot when slower than the display.
+    fn slotted(fps: u64, hz: u32, scene: u64) -> (Timeline, Measured) {
+        let mut timeline = Timeline::holding(hz);
+        timeline.run(400, Some(SECOND / fps), |_| scene);
+        let measured = timeline.measure(10);
+        (timeline, measured)
+    }
+
+    /// The frames at their slot, against at once (the rule before): every
+    /// slot of the display a Present while the mouse moves (the display's
+    /// Presents a second), no gap without a new picture over an interval and
+    /// the render thread's lateness and a picture's time (and, where a slot
+    /// falls in the frame limit's last spin or a frame's tail, those: shown at
+    /// the tail's end, the schedule kept, the next gap that much shorter), no
+    /// frame never shown (frames held to a rate under the display's are never
+    /// replaced before their slot), a frame's wait for its slot at most an
+    /// interval and that; its world at its first showing that much older than
+    /// at once.
+    #[test]
+    fn frames_at_their_slot_fill_every_interval() {
+        std::eprintln!("fps  Hz  scene | at once: Presents/s  age mean/worst | at their slot: Presents/s  longest gap  \
+                        held  never  wait mean/worst  age mean/worst (us)");
+        let cases = [(30u64, [60u32, 75, 144, 240].as_slice()), (40, &[60, 75, 144, 240]), (60, &[75, 144])];
+        for (fps, displays) in cases {
+            for &hz in displays {
+                for scene in [5_000, SECOND / fps - 8_000] {
+                    let interval = SECOND / u64::from(hz);
+                    let (_, before) = held(fps, hz, scene);
+                    let (timeline, m) = slotted(fps, hz, scene);
+                    let longest = m.gaps.iter().map(|(gap, _)| *gap).max().unwrap();
+                    std::eprintln!("{fps:>3} {hz:>3} {scene:>6} | {:>7}.{:03} {:>6}/{:<6} | {:>7}.{:03} {:>6} {:>5} {:>4} \
+                                    {:>6}/{:<6} {:>6}/{:<6}",
+                                   before.per_second_milli / 1000, before.per_second_milli % 1000, before.age.0,
+                                   before.age.1, m.per_second_milli / 1000, m.per_second_milli % 1000, longest,
+                                   m.at_slot, m.never, m.wait.0, m.wait.1, m.age.0, m.age.1);
+                    let case = format!("{fps} a second on {hz} Hz, a scene of {scene} us: {m:?}");
+                    // the display's rate as the simulation's interval has it (a thousandth over it for the
+                    // render thread's lateness at the run's two ends), within a hundredth under it
+                    assert!(m.per_second_milli * interval <= SECOND * 1001, "more than the display shows: {case}");
+                    assert!(m.per_second_milli * interval * 100 >= SECOND * 1000 * 99, "fewer than the display shows: {case}");
+                    assert!(longest <= interval + SPIN + TAIL + LATE + COST, "an interval without a new picture: {case}");
+                    assert!(m.shortest + SPIN + TAIL + LATE + COST >= interval, "two Presents nearer than an interval: {case}");
+                    assert_eq!(m.never, 0, "{case}");
+                    assert_eq!(m.at_slot, timeline.frames.len() - 11, "every frame at its slot: {case}");
+                    assert!(m.wait.1 <= interval + LATE + COST, "{case}");
+                }
+            }
+        }
+        // at or above the display's rate the frames go at once: 60 on 60 Hz (Vertical sync's hold), 100 on 75
+        for (fps, hz) in [(60u64, 60u32), (100, 75)] {
+            let (timeline, m) = slotted(fps, hz, 3_000);
+            std::eprintln!("{fps} a second on {hz} Hz: {} Presents/s, held {}", m.per_second_milli as f64 / 1000.0, m.at_slot);
+            assert_eq!((m.at_slot, m.never), (0, 0), "{fps} on {hz}");
+            assert!(timeline.frames.iter().all(|f| !f.at_slot));
+        }
+    }
+
+    /// A game whose frame rate crosses the display's (no limit: 50 frames a
+    /// second, 100, 50 again, on 75 Hz): at their slot, at once, at their slot;
+    /// no frame shown twice (each frame's first showing is one Present), and a
+    /// frame never shown only when the next came within an interval of it.
+    #[test]
+    fn a_frame_rate_crossing_the_display_rate_drops_and_doubles_no_frame() {
+        let interval = SECOND / 75;
+        let mut timeline = Timeline::holding(75);
+        timeline.run(300, None, |k| if (100..200).contains(&k) { 10_000 - TAIL } else { 20_000 - TAIL });
+        let frames = &timeline.frames;
+        let modes: Vec<bool> = frames.iter().map(|f| f.at_slot).collect();
+        let changes = modes.windows(2).filter(|w| w[0] != w[1]).count();
+        let never: Vec<usize> = (0..frames.len() - 1).filter(|&i| frames[i].shown.is_none()).collect();
+        std::eprintln!("50, 100, 50 frames a second on 75 Hz: {changes} changes of showing, held {}, never shown {:?}",
+                       modes.iter().filter(|&&slot| slot).count(), never);
+        assert!(changes <= 4, "{modes:?}");
+        assert!(modes[50] && !modes[150] && modes[250], "{modes:?}");
+        for i in never {
+            assert!(frames[i + 1].finished - frames[i].finished < interval + LATE + COST, "frame {i}: {:?}", &frames[i..=i + 1]);
+        }
+        // a frame's first showing is after its tail's end and before the next frame's
+        for pair in frames.windows(2) {
+            if let Some(shown) = pair[0].shown {
+                assert!(shown >= pair[0].finished && shown <= pair[1].finished + COST, "{pair:?}");
+            }
+        }
     }
 }

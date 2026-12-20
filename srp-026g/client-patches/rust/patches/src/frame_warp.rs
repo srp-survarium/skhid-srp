@@ -45,7 +45,7 @@ pub mod split;
 
 pub use layers::{on_blend_mode, on_interface, on_lay_over, on_post_interface};
 pub(crate) use show::Pictures;
-pub use show::{on_game_present, on_logic_wait};
+pub use show::{on_frame_swap, on_game_present, on_logic_wait};
 
 use crate::by_frame::{self, ByFrame};
 use crate::mouse_stream::{FrameWarp, Mark, Reader, Seq, frame_warp};
@@ -359,11 +359,13 @@ pub fn on_presented(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     layers::presented(thread);
     let reader = PRESENT.with(thread, |present| present.reader);
-    if let Some(reader) = reader {
-        let newest = reader.newest().seq();
+    let newest = reader.map(|reader| reader.newest().seq());
+    // a frame held for its slot is not on screen: the picture that first shows it has its own record
+    if show::presented(thread)
+        && let Some(newest) = newest
+    {
         SHOWN.with(thread, |shown| shown.presented(newest));
     }
-    show::presented(thread);
     Flow::Continue
 }
 
