@@ -782,6 +782,15 @@ literals does not enter. The source keeps `min` (1,490 of the
 the original text of this family's `main` and of the headers it inlines; the shipped set of 130 is then
 the test, since a source that differs anywhere matches it no better than chance.
 
+Short of the text, what is left to search is small and can be tested a part at a time: only where the
+source sets constants (`saturate` in both places; then each choice of the kind `float shadow = 1.f`
+before the kinds' `if` or in each arm, the sums started at 0 or by their first term, the normal without
+a map as `mul( basis, float3( 0, 0, 1 ) )` or as the column, `fill_material_parameters` and each type's
+`clear_material_parameters`, which copy a struct whose members are constants). A vertex type is its own
+test, since its programs read no other type's header: the null and user types must fold in none of their
+27 programs each (a wrong candidate does so once in some 400 tries at a fifth folding), the plain
+statics, the skinned types and the wires in exactly one named program each.
+
 **Register choices: what the shipped allocation implies.** fxc's allocator, as the toys show it: an
 instruction's result takes the lowest free components (a vector's lanes all in one register, reserved
 as a unit when its first lane is written, even when the lanes are written at different loop levels); an
