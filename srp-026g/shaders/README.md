@@ -238,3 +238,17 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Lit particle shadows (#4321)
+
+`particle_shadow_pack.py <forward-effects-1> <out>` produces `particle-shadow@1`
+from the installed extended particle programs. At High and Ultra, keep
+the projection centred on the receiver in all three cascades. Use a
+fixed square of comparisons in the first two, with the corresponding
+lower-quality offsets in texels, and the original single comparison in
+the third. Leave local light sampling alone.
+
+`tools/check particle-shadow` rebuilds all 540 changed keys. In a moving
+view check the width of a shadow on translucent debris and the change
+between cascades. This pack also writes keys used by the lit SubUV trial.
+Rebuild the two together before selecting both.
