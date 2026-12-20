@@ -722,10 +722,15 @@ fixed by the expression. The same toy (`pow( max( 1 - saturate( d/( r*r ) ), 0.0
 also has, anywhere: a literal 0 in the result's constructor, a variable set to 0 and added to
 (`m = 0.f; m += x`), `x*0.f`, `lerp( 0.f, y, x )`, a dot product with a vector that has a 0 lane, or
 `SampleLevel( s, uv, 0 )` (with level 1: `div_sat`). It stays `div_sat` with `max( x, 0.f )`, a comparison
-with 0, another `saturate`, `x - 0.f`, `0.f + x`, or a loop's sum that starts at 0. And with 0 to 23 dead
-`float dead = 0.f;` at the top it is `div_sat` but for 6, 7, 19 and 21 of them, where it is `min`; the toy
-with zeros in its result stays `min` for all 24. So the choice is one decision for the whole program,
-taken from the program's constants and statements, dead ones included.
+with 0, another `saturate`, `x - 0.f`, `0.f + x`, or a loop's sum that starts at 0. Dead statements
+count too, but only those that set a constant: with k dead `float dead = 0.f;` at the top, k from 0 to
+71, the toy is `div_sat` or `min` by k with no period (`min` at 6, 7, 19, 21, 24 to 28, 35, 36, …); the
+same k of `int dead = 0;` give the same row, `= 1.f` and `= 3.f` give one other row between them, a
+`float2` and a `float4` each another; renaming the variables changes nothing, and neither `float dead;`
+nor `float dead = p.x;` (a dead copy of an input) ever changes the choice. The toy with zeros in its
+result stays `min` for all k. So the choice is one decision for the whole program, taken from every
+constant the unoptimized program sets or folds, dead ones included, by their number, their width and
+whether they are zero: what the statements between them compute does not enter.
 
 **The 130 folds (`offscreen_particle_lighting.ps`).** The shipped programs are rule A in 130 lit programs
 and rule B in the other 1,490, for the attenuation and for the edge-on fade together (a program has every
