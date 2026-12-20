@@ -28,8 +28,18 @@ after Alt+Tab", "Refresh rate and fullscreen exits").
 - **Resolution.** The back buffer keeps `r_resolution`; DXGI stretches it over the monitor. The game reads
   the system cursor and the window's size as the back buffer's while the window covers its monitor, as it
   does in a window and in the exclusive fullscreen.
-- **Nobody else.** Borderless unticked, the swap chain, the window and every call are the engine's, byte
-  for byte. Nothing a match computes: no `simulation_changes.tsv` row.
+- **Nobody else.** Borderless unticked (the frame warp off), the swap chain, the window and every call are
+  the engine's, byte for byte. Nothing a match computes: no `simulation_changes.tsv` row.
+- **The frame warp's pictures** (`SKHID_FRAME_WARP=on`, a diagnostic switch; frame-warp.md, "How every
+  Present is shown"): every Present goes at sync interval 0, so with Windows' own DXGI the flip model is
+  made in every run, Borderless or not: in a borderless run also when it starts in a window (tearing
+  allowed where the system has it, as above), in a run without Borderless with no tearing flag at all
+  (DXGI refuses DXGI_PRESENT_ALLOW_TEARING in exclusive fullscreen), the exclusive fullscreen itself
+  the engine's as before. With Vertical sync on (user.cfg at the start) no Present has the tearing
+  flag: the compositor shows whole pictures, the newest replacing a queued one. `srp_patches.log`:
+  `swap chain (the frame warp's pictures, an exclusive run): flip-model swap chain, 2 buffers,
+  FLIP_DISCARD, no tearing flag`. Not known: what exclusive fullscreen does with such a Present (a
+  Windows run; tearing there means the warp needs borderless on Direct3D 11).
 
 ## The Settings row
 

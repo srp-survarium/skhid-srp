@@ -176,6 +176,11 @@ exe patch 255's.
   a frame waits at most its share of the period, no queue grows.
 - `srp_patches.log`: `frame limit: <n> a second before each Present (a high-resolution timer)` (or
   `(Sleep at 1 ms)`) when a limit starts, `frame limit: off` when it ends.
+- With the frame warp's pictures (`SKHID_FRAME_WARP=on`) and Vertical sync on, every Present goes
+  at sync interval 0 and the limiter holds the frames to the display's interval (its exact rate
+  where Windows' display configuration gives it), or to the Settings' limit when that is the lower
+  rate (`frame_limit::Limit::of`): `frame limit: one frame each display interval, <us> us, before
+  each Present (...)`. Its step is taken at the frame's screen image then (frame-warp.md).
 
 ## Performance: what DXVK is given, and why
 
@@ -210,6 +215,17 @@ nothing else; every other setting is DXVK 3.1.1's default, each for the reason b
   as dynamic modes (the log's "Present mode: VK_PRESENT_MODE_FIFO_KHR (dynamic: yes)", so FIFO there
   does not say vsync was on). The Tear-free option (True) picks MAILBOX without a sync interval.
   `dxgi.syncInterval` is not set: the game's Vsync checkbox decides.
+- **With the frame warp's pictures** (`SKHID_FRAME_WARP=on`, a diagnostic switch; frame-warp.md,
+  "How every Present is shown"): every Present goes at sync interval 0, and the Vsync checkbox (as
+  user.cfg has it at the start) is how it is shown: with it on DXVK is given `dxvk.tearFree = True`
+  whatever the Tear-free option says (MAILBOX, FIFO where the surface has none), and patch 255
+  holds the frames to the display's rate; with it off the Tear-free option as above. The DXVK the
+  game loads gets it in `VulkanOptions::given`; a DXVK it did not load (a Wine prefix's) gets
+  `dxvk.tearFree = True` added to the process's `DXVK_CONFIG` at patch 83's start, the player's own
+  value kept before it. A change of the checkbox applies at the next start then. In the first test
+  of it (Wine, the prefix's DXVK 2.7.1, NVIDIA's driver with VK_EXT_swapchain_maintenance1) DXVK made
+  its Vulkan swap chain once in the run, FIFO with dynamic modes, and never again: a Present's change
+  of sync interval switches the mode per Present there, it does not make the swap chain again.
 - **Frame rate limit Off** is DXVK's 0, its own limiter only in the cases above. -1 would turn those
   off too, and with them the refresh rate the latency sleep aims at; not used.
 - **Pipelines:** `dxvk.enableGraphicsPipelineLibrary` Auto, used wherever the driver has
@@ -255,8 +271,9 @@ logs (`survarium_skhid_d3d11.log`, `_dxgi.log` beside the exe) would tell, none 
   SetFullscreenState. Windowed on Windows 10 the desktop compositor copies each frame; Windows 11
   turns such swap chains into flip model itself ("Optimizations for windowed games"). A flip-model
   swap chain of our own (FLIP_DISCARD, two buffers, tearing allowed) is made only for the opt-in
-  borderless fullscreen with Windows' own DXGI (`borderless.md`, patch 275); under DXVK it would raise
-  the frame latency to 2, so DXVK keeps the engine's one buffer.
+  borderless fullscreen with Windows' own DXGI (`borderless.md`, patch 275), and with the frame
+  warp's pictures in every run with Windows' own DXGI (without the tearing flag in an exclusive
+  run); under DXVK it would raise the frame latency to 2, so DXVK keeps the engine's one buffer.
 - At the start in fullscreen the engine's set_size places nothing: render_output_window::set_size
   (0x119AB0) returns before res_render_output::set_size when the size and the mode are those the
   constructor just read from the window, which translate_query placed at 0,0 at r_resolution
