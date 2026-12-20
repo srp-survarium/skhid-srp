@@ -27,7 +27,16 @@ Texture2D	t_thickness;
 Texture2D	t_sss_mask;
 Texture2D	t_sun_shadow_and_scattering;
 
-static float2 poisson_disk[16] = {
+// Shipped as `static float2`: read by the loop's counter, fxc keeps the table in an indexable temp
+// and every pixel stores the 16 directions before its loop. Skhid's pack skin-scattering compiles it
+// `static const` (/D SRP_CONST_SKIN_TABLE=1): the same values in the program's immediate constant buffer.
+#ifdef SRP_CONST_SKIN_TABLE
+#	define POISSON_DISK_TABLE	static const float2
+#else
+#	define POISSON_DISK_TABLE	static float2
+#endif
+
+POISSON_DISK_TABLE poisson_disk[16] = {
 	float2( -0.94201624, -0.39906216 ),
 	float2( 0.94558609, -0.76890725 ),
 	float2( -0.094184101, -0.92938870 ),
