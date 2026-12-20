@@ -789,3 +789,15 @@ scattering colour `atmosphere_parameters0.xyz`, no table, a linear distance fog 
 `gbuffer_pass.ps`'s particle types (the output layout); `vertex_base.vs`'s 8 particle permutations are close:
 fxc fuses the scattered colour's product into the last multiply-add where the blob fuses the fog's
 (every spelling of the sum tried, `mad()` included, gives the same).
+
+**Where 0.21d stands** (`families-021d.tsv`): 198 families identical in all their permutations with the
+overlay (134 of them `stock/` as it is, 139 permutations; 87 families are 0.10b's files as they are, 8 of
+those not yet in the overlay), and 8,056 of the 19,236 permutations identical where the cell counts
+every permutation (`gbuffer_pass.ps` 5,954, `vertex_base_offscreen_particle_lighting.vs` 832 of 960,
+`vertex_base.vs` 145). Left, largest first: `offscreen_particle_lighting.ps` (7,680: 0.21d adds
+`GLOBAL_SHADING_QUALITY` to the mask; 3,328 of its permutations are 0.26g's bytecode), `forward_lighting.ps`
+(1,560), `forward_base.ps` (435) and `forward_probe_lighting.ps` (390), which call 0.26g's
+`calculate_fog(view, to_sun, table)` and need their 0.21d programs over the 0.21d fog; the particle vertex
+types (one multiply-add, above); the composition, the post blend, the sun's shadow (0.21d's has no
+`cascaded_shadow_map_pixel_size`), the other local lights (capsule, obb, plane spot: their accumulators
+over the 0.21d light headers, as the point and spot ones); and the 23 families with no file in either tree.
