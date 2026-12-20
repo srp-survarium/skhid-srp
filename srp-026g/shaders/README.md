@@ -73,7 +73,9 @@ write `<out dir>/shaders/sm_4_0/<family>.ps/<permutation>`: the shipped blob's i
 the new DXBC. That folder is what `release/build-patch` packs into a resources patch for a local test.
 
 The point and spot variants above are local builds. The manifest's `point-light-faces` pack
-starts with the programs in `three-maps-021-lighting@28`. Rebuild it with
+starts with the programs in the `three-maps-021-lighting` version listed in `release/content.tsv`.
+The builders for `point-light-faces`, `light-skip` and `post-blend` check each input pack's
+`pack.json` against its listed SHA-256 before compiling. Rebuild `point-light-faces` with
 `tools/dev python3 srp-026g/shaders/point_light_pack.py <lighting pack folder> <new pack folder>`.
 The builder compiles the `SRP_POINT_FACE` test with and without SSDO and inserts it before the
 map selection in all eight shadowed point-light programs. This preserves the 0.21 lighting and
@@ -126,8 +128,10 @@ tools/dev python3 srp-026g/shaders/post_blend_pack.py <stock resources.db> <thre
 
 compiles the source as stock, stops unless all 12 programs are the shipped bytecode, then builds the
 pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
-operations name the lighting pack's programs by hash: a lighting pack version that changes them
-stops `release/build-content` until this pack is built again over it, as a new version.
+operations name the lighting pack's programs by hash. When those programs change, rebuild
+`post-blend` over the listed lighting pack as a new version. `post-blend@2` keeps the shooting
+range exposure profile (marker 33021) in all four variants that use the lighting pack. The two
+quality 3 bokeh variants still use the stock programs.
 
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)
 

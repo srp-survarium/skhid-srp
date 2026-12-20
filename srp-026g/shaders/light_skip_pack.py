@@ -35,7 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from dxbc_checksum import checksum  # noqa: E402
 from light_skip_proof import same  # noqa: E402
-from point_light_pack import DCL_TEMPS, ENDIF, instructions, program, windows  # noqa: E402
+from point_light_pack import DCL_TEMPS, ENDIF, LIGHTING, instructions, listed_pack, program, windows  # noqa: E402
 
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 VERSION = '1'
@@ -155,9 +155,7 @@ def main():
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    requires = [json.loads((folder / 'pack.json').read_text())['id'] for folder in (args.lighting, args.faces)]
-    if requires != ['three-maps-021-lighting', 'point-light-faces']:
-        parser.error(f'expected the lighting pack and point-light-faces, not {requires}')
+    requires = [listed_pack(args.lighting, LIGHTING)['id'], listed_pack(args.faces, 'point-light-faces')['id']]
     repo = Path(subprocess.check_output(
         ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
     dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')

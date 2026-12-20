@@ -7,7 +7,18 @@ load_env SKHID_STOCK_DB SKHID_PACKS_DIR
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 lighting=$(awk -F '\t' '$1 == "pack" && $2 ~ /^three-maps-021-lighting@/ {print $2}' release/content.tsv)
-tools/dev python3 srp-026g/shaders/post_blend_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR/${lighting/@/-}" "$tmp/post-blend-1"
-diff -r "$tmp/post-blend-1" "$SKHID_PACKS_DIR/post-blend-1"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "post-blend@1" {print $3}' release/content.tsv)
-echo "$expected  $tmp/post-blend-1/pack.json" | sha256sum --check
+input="$SKHID_PACKS_DIR/${lighting/@/-}"
+builder=srp-026g/shaders/post_blend_pack.py
+# A draft of @29 reused the version but lacked the shooting range's exposure.
+# Keep the same valid JSON and version, and change only the manifest's digest.
+mkdir "$tmp/draft"
+{ cat "$input/pack.json"; echo; } > "$tmp/draft/pack.json"
+if python3 "$builder" "$SKHID_STOCK_DB" "$tmp/draft" "$tmp/rejected" 2>"$tmp/error"; then
+    echo "accepted an unlisted lighting manifest" >&2
+    exit 1
+fi
+grep -qF 'release/content.tsv expects' "$tmp/error" || { cat "$tmp/error" >&2; exit 1; }
+tools/dev python3 "$builder" "$SKHID_STOCK_DB" "$input" "$tmp/post-blend-2"
+diff -r "$tmp/post-blend-2" "$SKHID_PACKS_DIR/post-blend-2"
+expected=$(awk -F '\t' '$1 == "pack" && $2 == "post-blend@2" {print $3}' release/content.tsv)
+echo "$expected  $tmp/post-blend-2/pack.json" | sha256sum --check
