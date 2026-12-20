@@ -56,13 +56,15 @@ and artefacts".
   of whatever match, since a replay is not live. **Nowhere else**: an open room's match (Play's), a
   clan match, Player vs Bots, a match of an older server, or before the game has had any match.
 - **The server says it**: the lobby knows a room's PIN when it makes the match
-  (`MatchKind::PrivateRoom`, `MatchKind::WithBots(BotsFrom::Room)`), and the match server writes it into the
+  (`MatchKind::PrivateRoom`, `MatchKind::WithBots(BotsFrom::Room(Entry::Pin))`), and the match server writes it into the
   match's options as srp's block's entry 8 (one byte, 1: `static_info::SRPX_PRIVATE_ROOM`;
   `static_info.md`), for its first players and for every late joiner. A game reads it where it reads
   the options (`static_info.options_read`). A replay's options (`replay.options_read`) allow the
   view whatever they say. The options last read decide until the next are read, as for Blackout's
   and Free for All's entries. Every patch steps over a tag it does not know, so an older game
-  ignores the entry; an older server sends none, so the view is refused.
+  ignores the entry. An older server sends none, so the view is refused.
+  The live permission read is shared with [`demorecord`](client_patch.md#3158-free-flight-in-a-pin-room-patch-420-2026-12-20).
+  A cut block or a duplicate or malformed PIN-room entry grants neither command.
 - **Spectating** a live match (a dead player's camera on another player, a spectator) is that
   match: the view only if it is a private room's.
 - **Elsewhere** `collision` with any filter prints `collision: only in private rooms and replays`

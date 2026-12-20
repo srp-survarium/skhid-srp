@@ -7024,3 +7024,43 @@ compared one by one.
 - **What it changes**: fewer `res_xs_hw` (23.8 KB each), fewer device shaders and creations. The picture: the device's object for the same bytes, the same reflection, the same family name at +5D10h / +5D14h. The order of draws that are sorted by the device shader's address (`renderer-026g.md` 3.1) differs as it differs from run to run. Nothing a match computes.
 - **Seen**: `SKHID_MEMORY_PROFILE=on` writes `shaders <vertex kept> <requests answered> <pixel kept> <requests answered> <not kept>` into each snapshot (`memory-profile.md`).
 - **Checked:** `cargo test shader_share` (the table: a program's shader until its destructor, other stages, families and code, the full table, and 40,000 random requests and releases against the game's reference counts). **Not run:** Unicorn over the six sites, a game, the measurement (`renderer-026g.md` section 12).
+
+### 3.158 Free flight in a PIN room (patch 420, 2026-12-20)
+
+After spawning in first person, enter `demorecord` or `demo_record` in the
+console and close it. The command toggles the camera. Either spelling accepts
+`on` or `1` and `off` or `0`. Esc returns to the player. See
+[Rooms](rooms.md) for the controls. This only changes the local view and
+input. It writes no demo, moves no character and grants no protection from
+damage or inactivity rules.
+
+- Patch 156 already reads the server's PIN-room entry in the static options.
+  The two views share that read. A live match needs a complete `SRPX` block
+  with exactly one tag 8 of length 1 and value 1. Bots make no difference.
+  Replays keep their collision view and have no flight permission. Each
+  options read, match finish, scene deactivation and match close ends a
+  previous flight or request.
+- The command and the game world's Esc handler request a switch. At
+  `demorecord.tick` (0x1F780C), the active camera has consumed its input
+  in `base_game_scene::tick` (0x23DCD1). Dispatch is over. A live local
+  player's first-person camera must still be current. The transition clears
+  turn, actions and wheel but leaves the last submitted mask at +344h for
+  `input_changed` (0x1F64C0). A held action then gets a release on the
+  ordinary input path at 0x1F7923.
+- Mode 1 and the mode change byte follow `switch_to_free_fly_camera` through
+  0x1F82C2. Call `camera_director::switch_to_camera` (0x243510) directly
+  because the following call at 0x1F82D4 clears the effects presenter's player.
+  The director transfers input to the world's own free camera (+4D50h).
+  Keep the original transform on activation so that looking up or down
+  still gives an orthogonal view before the first movement.
+- The camera uses physical keys. At `demorecord.binding` (0x249503) use the
+  held event even for a toggle binding or a key for which the binder wrote
+  no value. The game's tick (0x249A30) moves the camera. `where` and
+  `collision` use that camera's transform. The player's unused orbit never
+  gets a wall correction. Only return via `switch_to_player_camera`
+  (0x1F8200) while the same player still owns the free view. A native camera
+  change, such as a new round's warmup, takes precedence.
+- `tools/check demorecord` drives the console and both options paths, the
+  native handler list and dispatchers, the input handoff to simulation,
+  the view update, movement and teardown in the linked executable under
+  Unicorn. The host tests exercise the command and state transitions.

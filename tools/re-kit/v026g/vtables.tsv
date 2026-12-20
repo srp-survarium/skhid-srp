@@ -492,3 +492,12 @@ vtable	slot	va	class	base	basis
 0x00a045ac	0x3c	0x00304bd0	survarium::booby_trap	survarium::collision_sensor	observed: the armed trap queries at +10h (0x304E0A), notify_and_add_incoming_objects calls the sensor slot at 0x307E11. on_enter subtracts 10h to fire
 0x009fb35c	0x48	0x00246f10	survarium::player	survarium::base_player	observed: tick. The client constructor writes this vtable at 0x1F1AA8. The tick gives its time to base_player::tick at 0x246F19.
 0x009fb35c	0x4c	0x001f28e0	survarium::player	survarium::base_player	observed: on_player_death. base_player::tick calls this with the step time at 0x2DAA8D when pending_death is set.
+0x00a04808	0x00	0x002494d0	survarium::free_fly_camera	vostok::input::handler	observed: queues keys at camera+ECh, binder toggle at [esp+10h] after 0x2494FE
+0x00a04808	0x08	0x00249660	survarium::free_fly_camera	vostok::input::handler	observed: held buttons appended at camera+F8h
+0x00a04808	0x0c	0x002496a0	survarium::free_fly_camera	vostok::input::handler	observed: adds deltas at camera+104h/108h/10Ch
+0x00a047f0	0x0c	0x002498b0	survarium::free_fly_camera	survarium::game_camera	observed: director calls this on both cameras on a switch in the active scene (0x243536/0x24356A)
+0x00a047f0	0x04	0x00249920	survarium::free_fly_camera	survarium::game_camera	observed: called at 0x243557 with the director
+0x00a047f0	0x08	0x00249a10	survarium::free_fly_camera	survarium::game_camera	observed: called on the old camera at 0x243543
+0x00a047f0	0x10	0x00249a30	survarium::free_fly_camera	survarium::game_camera	observed: base_game_scene::tick calls the current camera at 0x23DCD1
+0x00a0406c	0x04	0x00242850	survarium::player_input_handler	survarium::game_camera	observed: director activates this camera with itself as the argument at 0x243557
+0x00a0406c	0x0c	0x00242500	survarium::player_input_handler	survarium::game_camera	observed: input registration on camera switch at 0x243536 and 0x24356A

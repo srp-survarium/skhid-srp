@@ -308,6 +308,16 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
+### Private match free camera (2026-12-20)
+
+Patch 420 implements `demorecord` in the Rust client. It shares the live
+PIN-room permission read with `collision` and gives camera input back to
+the game at a frame boundary. The client uses the existing native director
+and free camera. No transport, world, simulation or replay format changes.
+Host and native tests passed for the feature. Played locally under Wine
+on map 61 with 15 bots and again without bots. See the
+[work log](RUST-CLIENT-WORK.md) for evidence and validation limits. Unreleased.
+
 ### Faction Wars voting (2026-12-18)
 
 The room commits both factions and their sides when dealing a card. The

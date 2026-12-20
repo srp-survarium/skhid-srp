@@ -3312,7 +3312,7 @@ va	name	source	ret_cleanup	result
 0x0029a680	survarium::mouse_helper::set_cursor_position [descriptive]	manual	8	SetCursorPos's (a tail jump, 0x29A6E3) for its point plus the window's origin (0x29A6F0) and, windowed, the caption height
 0x0029a6f0	survarium::mouse_helper::window_origin [descriptive]	manual	0	EAX = ESI, the POINT it fills: GetWindowRect's corner of the output window ([[EAX+4]]+110h) when it is windowed (+114h), else 0,0
 0x0023da80	survarium::base_game_scene::exclusive_mouse [descriptive]	manual	0	AL: 1 when the output window is fullscreen (game +53B0h, its +114h 0), else 0: the mouse level the scene asks for (vtable +2Ch; base_game_scene's and lobby_menu's; game_world's is 0x372420, always 1)
-0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	0	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
+0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	12	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	cdecl	0	void; visits operands of the animation root and shifts its active event times, without ticking it (0x3916C3..0x3916D2)
 0x00395a90	vostok::animation::animation_player::serialize_state	manual	0	EAX = address of the output tree reference
 0x00392420	vostok::animation::animation_player::clone_tree	manual	0	EAX = address of the output tree reference
@@ -3797,3 +3797,15 @@ va	name	source	ret_cleanup	result
 0x00261510	survarium::options_item_float::fill_data	manual	4	none; the slider's Scaleform data: snapInterval its own +18h (the controls tab's sensitivity item 0.05, 0x9CC878 at 0x262CA1), minimum and maximum its console command's (+8h, a cc_float: +44h least, +48h most; mouse_sensitivity's 0.01 and 10)
 0x00261760	survarium::options_item_float::scaleform_call	manual	4	none; the movie's double stored as the pending float (+1Ch) and answered as it is: no snap, no range (the console command's setter keeps its range at apply, 0x2616E0)
 0x003b9d90	vostok::input::platform::mouse::process	manual	4	none; the poll's state to the input world's handlers in priority order: each changed button a press or a release, a held one, then the move to each handler's on_mouse_move (vtable+0Ch: the input world, x +4h, y +8h, the wheel +0Ch) until one answers 1, only when one of the three is not 0 (0x3B9EF8..0x3B9F08): input_world::tick runs it right after execute (0x3B7C72)
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	manual	8	EAX the 110h-byte camera stored at game_world+4D50h (0x1F6B62)
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	manual	12	AL 0, queues scan codes for tick
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	manual	12	AL 0, queues held buttons for tick
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	manual	16	AL 0, accumulates mouse deltas
+0x00249700	survarium::free_fly_camera::move [descriptive]	manual	20	updates the view at camera+44h from the director and local motion
+0x002498b0	survarium::free_fly_camera::set_input_active [descriptive]	manual	4	registers or unregisters the +94h handler
+0x00249920	survarium::free_fly_camera::on_activate [descriptive]	manual	4	seeds the clock and view
+0x00249a10	survarium::free_fly_camera::on_deactivate [descriptive]	manual	0	clears the camera effect clock at +98h
+0x00249a30	survarium::free_fly_camera::tick [descriptive]	manual	0	steps the free camera and clears the input queues
+0x00242500	survarium::player_input_handler::set_input_active [descriptive]	manual	4	registers or unregisters the enclosing input handler
+0x00242850	survarium::game_camera::on_activate [descriptive]	manual	4	copies the director's current view to the camera
+0x00243570	survarium::camera_director::set_input_active [descriptive]	manual	4	forwards to the current camera if present

@@ -3285,3 +3285,17 @@ va	status	ref_021d	name
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
 0x00283d30	verified		survarium::lobby_camera::on_mouse_move
+0x00249360	observed		survarium::free_fly_camera::free_fly_camera [descriptive]
+0x002494d0	observed		survarium::free_fly_camera::on_keyboard_action [descriptive]
+0x00249660	observed		survarium::free_fly_camera::on_mouse_key_action [descriptive]
+0x002496a0	observed		survarium::free_fly_camera::on_mouse_move [descriptive]
+0x00249700	observed		survarium::free_fly_camera::move [descriptive]
+0x002498b0	observed		survarium::free_fly_camera::set_input_active [descriptive]
+0x00249920	observed		survarium::free_fly_camera::on_activate [descriptive]
+0x00249a10	observed		survarium::free_fly_camera::on_deactivate [descriptive]
+0x00249a30	observed		survarium::free_fly_camera::tick [descriptive]
+0x001f64c0	observed		survarium::player_input_handler::input_changed [descriptive]
+0x001eede0	observed		survarium::game_world::change_local_input [descriptive]
+0x00242500	observed		survarium::player_input_handler::set_input_active [descriptive]
+0x00242850	observed		survarium::game_camera::on_activate [descriptive]
+0x00243570	observed		survarium::camera_director::set_input_active [descriptive]

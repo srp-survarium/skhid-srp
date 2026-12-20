@@ -260,6 +260,7 @@ pub mod replay_map;
 pub mod console_where;
 // patch 156: the console command `collision`
 pub mod collision_view;
+pub mod demorecord;
 // patch 157: Ctrl+V pastes into the console's line
 pub mod console_paste;
 // patch 158: the first-person eye stays out of the level's surfaces

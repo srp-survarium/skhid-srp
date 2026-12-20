@@ -1,0 +1,50 @@
+# Patch 420. The private-room entry already read by collision_view supplies
+# the permission. Switch cameras only between input dispatch and player input.
+name = "demorecord"
+patch = 420
+
+[[hook]]
+site = "configs.start"
+handler = "on_configs"
+order = 13
+
+[[vtable]]
+name = "methods"
+source = "cc_delegate_methods"
+check = "check_demorecord_026g.py"
+
+[[hook]]
+site = "cc_delegate.execute"
+handler = "on_execute"
+proof = "demorecord and demo_record through console_commands::execute"
+
+[[hook]]
+site = "demorecord.tick"
+handler = "on_tick"
+gate = "Flight"
+
+[[hook]]
+site = "demorecord.binding"
+handler = "on_binding"
+gate = "Flight"
+
+[[hook]]
+site = "tab_cursor.key"
+handler = "on_key"
+order = 3
+gate = "Flight"
+
+[[hook]]
+site = "game_world.finish"
+handler = "on_finish"
+order = 11
+
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 13
+
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 14
