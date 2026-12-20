@@ -1,7 +1,7 @@
 //! The wiki's icons, from the game's lobby (`lobby_menu.swf`): each item's,
 //! each modification's (`ui_desc.icon`), each item group's (the shop's
 //! filter buttons), each quest's (`ui.icon`, the quest list's) and each
-//! faction's (the quest window's faction tab), and each map's picture as the
+//! faction's (the quest window's faction tab), each skills tree's (the skills window's tab), and each map's picture as the
 //! rooms draw it (its configs' loading screen, whose picture the lobby's table
 //! `LoadingPictures.tsv` names: the rooms and the site read the one table), each mode's loading-screen icon, and the
 //! wiki index's tile pictures the other sets have too small, and each cell of
@@ -32,6 +32,9 @@ pub(crate) enum IconSet {
     Quest,
     /// By the faction's id.
     Faction,
+    /// By the skills tree (a skill id's hundreds): the skills window's tab emblem, which a set's
+    /// skill points show (`set-skill-points.md`).
+    Tree,
     /// By the map's level and weather, `<level>_<weather>`: the rooms'
     /// picture of it.
     Map,
@@ -60,6 +63,7 @@ impl IconSet {
             Self::Group => "groups",
             Self::Quest => "quests",
             Self::Faction => "factions",
+            Self::Tree => "trees",
             Self::Map => "maps",
             Self::Mode => "modes",
             Self::Tile => "tiles",

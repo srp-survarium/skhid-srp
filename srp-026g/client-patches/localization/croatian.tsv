@@ -4968,6 +4968,10 @@ st_srp_set_ozk_uv	OZK-UV
 st_srp_set_paratrooper	Padobranac
 st_srp_set_pathfinder	Tragač
 st_srp_set_pilgrim	Hodočasnik
+st_srp_set_points	Bodovi seta
+st_srp_set_points_all_kits	iz svih profila
+st_srp_set_points_kits	iz profila %s
+st_srp_set_points_tip	Samo za ovo stablo, u svim profilima kompleta. Razine kupljene njima (zelene) vrijede dok se set nosi: %s.
 st_srp_set_private	Ročnik
 st_srp_set_quilted	Prošivena jakna
 st_srp_set_reinforced	Ojačani
@@ -4994,6 +4998,9 @@ st_srp_sight_distance_note	+ dalje, - bliže
 st_srp_sight_distance_option	Udaljenost nišana
 st_srp_skill_build	Varijanta
 st_srp_skill_build_tip	Varijanta %1$s: bodova %2$s. Desni klik: njezina ikona
+st_srp_skill_points_anomalies	Bodovi poznavanja Šume
+st_srp_skill_points_survival	Bodovi vještina preživljavanja
+st_srp_skill_points_technical	Bodovi tehničkih vještina
 st_srp_skills	Vještine
 st_srp_speed_label	Brzina
 st_srp_speed_title	Brzina kretanja: %1$s

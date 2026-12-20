@@ -10,6 +10,8 @@
 
 use std::fmt;
 
+use super::super::set_skill_points;
+
 /// The client's lobby message ids.
 pub mod id {
     pub const SIGN_IN: u8 = 0x2E;
@@ -297,8 +299,10 @@ pub enum ClientMessage {
     // 2026-11-08: "we don't have repair in the game at all"); it is not read.
     // Nor are `47 05` and `47 06`, the answers to a premium offer (`A8`,
     // `A9`): there is no premium account (the owner, 2026-11-09).
-    /// `48 00`: the account's whole set of skills, `(skill id, points)`.
-    SetSkills { skills: Vec<(u16, u8)> },
+    /// `48 00`: the account's whole set of skills, `(skill id, points)`: its own ranks, and the
+    /// ranks it buys with armour sets' skill points, sent as ids from
+    /// [`set_skill_points::REQUEST_ID_OFFSET`] (`set-skill-points.md`).
+    SetSkills { skills: Vec<(u16, u8)>, set: Vec<(u16, u8)> },
     /// `48 01`: reset the skills of a branch (the window's tab: 0 for
     /// skills 101.., 1 for 201..). Its last byte, the payment (0 silver, 1
     /// gold: `MessageAskReroll`: `reroll_ok_clicked(branch, payment)`;
@@ -609,11 +613,15 @@ fn parse_body(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
         id::SKILLS => match r.u8()? {
             0 => {
                 let count = r.u8()?;
-                let mut skills = Vec::with_capacity(count.into());
+                let (mut skills, mut set) = (Vec::with_capacity(count.into()), Vec::new());
                 for _ in 0..count {
-                    skills.push((r.u16()?, r.u8()?));
+                    let (id, points) = (r.u16()?, r.u8()?);
+                    match id.checked_sub(set_skill_points::REQUEST_ID_OFFSET) {
+                        Some(skill) => set.push((skill, points)),
+                        None => skills.push((id, points)),
+                    }
                 }
-                M::SetSkills { skills }
+                M::SetSkills { skills, set }
             }
             1 => {
                 let branch = r.u8()?;

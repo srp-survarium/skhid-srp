@@ -1,0 +1,5 @@
+# Bitmaps of the original that no class binds, bound to a class of the tree (tools/actionscript/README.md).
+# class	character
+SkillTreeEmblem3	2027	# the skills tabs' icon (SkillBranchTabCh's, sprite 2033) frame 3: the survival tree's emblem, 33 x 31; a set's skill points show it (docs/notes/set-skill-points.md)
+SkillTreeEmblem4	2029	# frame 4: the technical tree's, 31 x 31
+SkillTreeEmblem5	2031	# frame 5: the anomalies tree's, 31 x 32

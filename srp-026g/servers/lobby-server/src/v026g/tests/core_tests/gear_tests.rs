@@ -191,7 +191,7 @@ fn a_players_skills_come_right_before_its_kits() {
         let account = world.accounts.get(900_000).unwrap();
         let mut account = account.locked();
         account.add_experience(500_000);
-        rules::set_skills(&mut account, &[(101, 5), (102, 5), (201, 1)]).unwrap();
+        rules::set_skills(&mut account, &[(101, 5), (102, 5), (201, 1)], &[]).unwrap();
     }
     let alice = world.connect("Alice");
     world.ask(alice, request::ranking(0, 10));
@@ -208,7 +208,7 @@ fn a_players_skills_come_right_before_its_kits() {
     // Taken back since: the next ask shows it.
     {
         let account = world.accounts.get(900_000).unwrap();
-        rules::set_skills(&mut account.locked(), &[(101, 5)]).unwrap();
+        rules::set_skills(&mut account.locked(), &[(101, 5)], &[]).unwrap();
     }
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
     assert_eq!(skills_before_gear(&world.take(alice)), Some((vec![(101, 5)], true)));

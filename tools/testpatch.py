@@ -139,8 +139,10 @@ def chosen(lines, laid_on):
     return packed, left
 
 
-def without_bitmaps(movie, names):
-    """`movie` without the bitmaps bound to `names`: their defining tags and their SymbolClass entries."""
+def without_bitmaps(movie, names, unbound=()):
+    """`movie` without the bitmaps bound to `names` (their defining tags and their SymbolClass
+    entries), and without the SymbolClass entries of `unbound` (their bitmaps kept: one may be the
+    original's, which a tree's bindings.tsv bound and its graphics still fill shapes with)."""
     import swf
     header, tags = swf.split(movie)
     gone = {cid for cid, name in swf.symbol_classes(tags) if name in names}
@@ -149,7 +151,8 @@ def without_bitmaps(movie, names):
         if kind in swf.BITMAPS and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
             continue
         if kind == swf.SYMBOL_CLASS:
-            left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)]) if name not in names]
+            left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)])
+                    if name not in names and name not in unbound]
             if not left:
                 continue
             raw = swf.symbol_class(left)
@@ -161,8 +164,9 @@ def code_into(current, built, tree=None, donor_tags=None):
     """The setup's movie `current` with the code of `built`: its graphics (the packs' icons) kept,
     and the bitmaps of `tree` (the movie tree built) put in: added where it lacks them, in place of
     its own where it has them (a tree's bitmaps/ are its source: an earlier test's stay otherwise),
-    and those an earlier test added that the tree no longer binds left out; its fonts given the
-    glyphs the tree's glyphs.tsv gives them (from `donor_tags`, flash_tree.donors())."""
+    and the classes an earlier test bound that the tree no longer binds unbound; the tree's bindings
+    (bindings.tsv) bound; its fonts given the glyphs the tree's glyphs.tsv gives them (from
+    `donor_tags`, flash_tree.donors())."""
     import glyphs
     import flash_tree
     import swf
@@ -172,13 +176,15 @@ def code_into(current, built, tree=None, donor_tags=None):
         # the tree's bitmaps in place of the setup's, and the setup's that a tree built before added but
         # this one no longer binds (bound there, not in this build) gone
         gone = bound(current) - bound(built)
-        current = without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree)} | gone)
+        current = without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree)}, gone)
     new = bound(built) - bound(current)
     added = [b for b in flash_tree.bitmaps(tree) if b.name in new] if tree else []
-    if new - {b.name for b in added}:
+    tied = [(cid, name) for cid, name in flash_tree.bindings(tree) if name in new] if tree else []
+    if new - {b.name for b in added} - {name for _, name in tied}:
         raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
-    movie = flash_tree.assemble(current, code_tags, added, (), (), glyphs.rows(tree) if tree else (), donor_tags)
+    movie = flash_tree.assemble(current, code_tags, added, (), (), glyphs.rows(tree) if tree else (), donor_tags,
+                                bound=tied)
     flash_tree.check(movie)
     return movie
 

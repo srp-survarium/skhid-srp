@@ -190,7 +190,7 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     parsed(drops::PATH, Drops::parse(needed(data, drops::PATH)?))?;
     parsed(super::faces::PATH, super::faces::Faces::of_data(data))?;
     parsed(quests::PATH, Quests::parse(needed(data, quests::PATH)?))?;
-    parsed(skills::PATH, SkillsTree::parse(needed(data, skills::PATH)?))?;
+    let tree = parsed(skills::PATH, SkillsTree::parse(needed(data, skills::PATH)?))?;
     parsed(
         super::awards::PATH,
         Awards::parse(needed(data, super::awards::PATH)?),
@@ -204,7 +204,9 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     NewAccount::parse(needed(data, new_account::PATH)?).map_err(GameDataError)?;
     let english = localization::of(data, localization::Language::English)?.unwrap_or_default();
     let sets = SetsTable::parse(needed(data, armour_sets::PATH)?).map_err(GameDataError)?;
-    ArmourSets::resolve(&sets, &dictionary, &params, &modifications, &english).map_err(armour_sets::refused)?;
+    ArmourSets::resolve(&sets, &dictionary, &params, &modifications, &english)
+        .and_then(|sets| sets.check_trees(&tree))
+        .map_err(armour_sets::refused)?;
     if let Some(pair) = dictionary
         .items
         .windows(2)

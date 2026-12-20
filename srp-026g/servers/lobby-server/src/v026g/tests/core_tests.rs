@@ -1038,7 +1038,7 @@ fn two_players_meet_in_a_room_and_go_to_one_match() {
 fn the_match_profile_carries_the_skills_modifiers() {
     let mut account = Account::new("Alice");
     account.add_experience(50_000);
-    rules::set_skills(&mut account, &[(101, 1)]).unwrap();
+    rules::set_skills(&mut account, &[(101, 1)], &[]).unwrap();
     let profile = crate::v026g::match_profile(&account, 1, 3, 1_000);
     assert_eq!((profile.team, profile.squad), (1, 3));
     assert_eq!(
@@ -2583,7 +2583,7 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
     assert_eq!(screens(&decoded), [(match_id, 1, 2)]);
     world.change(bob, |account| {
         account.add_experience(50_000);
-        rules::set_skills(account, &[(101, 1)]).unwrap();
+        rules::set_skills(account, &[(101, 1)], &[]).unwrap();
     });
     world.ask(alice, request::player_details(2, match_id));
     let decoded = world.take(alice);
