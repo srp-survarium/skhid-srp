@@ -238,3 +238,19 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Grenade smoke close to the camera (#4330)
+
+The soft intersection with solid geometry uses view depth difference. A separate
+near fade reduces opacity according to the depth of the card itself. This trial
+changes only that near fade from `(1 - exp(-z))³` to `(1 - exp(-4 z))³`. The
+factor at 0.25 m is now the previous one at 1 m. It goes to zero at the eye.
+Watch for obvious flat cards when entering a grenade cloud.
+
+`smoke_near_pack.py <forward-effects-1> <new folder>` makes `smoke-near@1` from
+the listed forward shader. All 18 imported weather branches and the native
+path share this instruction. The depth test, 25 cm intersection, RGB, fog and
+vertex fades are unchanged. `smoke-near-1.json` redirects just the normal and
+Toxic Smoke grenade cloud materials via patch 221. `tools/check smoke-near`
+applies that edit to both materials and verifies the new one-key family.
+Keep only one override when composing changes to these cards.
