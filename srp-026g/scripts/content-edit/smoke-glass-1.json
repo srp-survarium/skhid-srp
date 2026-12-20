@@ -1,0 +1,17 @@
+{
+ "_about": "Draw only regular and Toxic Smoke in slot 18. The OLTA glass resolve then sees the cloud on the rows behind a pane. Recheck distortion and later effects before shipping.",
+ "set_bool": [
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_no_light.material",
+   "path": "material/forward/force_pre_distortion/value",
+   "from": false,
+   "to": true
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_no_light_toxic.material",
+   "path": "material/forward/force_pre_distortion/value",
+   "from": false,
+   "to": true
+  }
+ ]
+}
