@@ -3,6 +3,38 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-21 — Carry ordinary smoke across a world load (#4333)
+
+Patch 180 now also saves a grey cloud's time and centre in the grenade. A single
+16-byte record follows the thrown fields for either kind. Bit 3 still means Toxic
+Smoke, bit 4 means ordinary smoke. Damage and Forest Protection see Toxic Smoke
+alone. Both readers use the same kind decoder. Marked the wire change for the
+next release. A new client and server must go together.
+
+The installed hooks passed `technical-smoke` bcbd123db8cd, `packet-recovery`
+7d68cb5d504a and `ffa-native` 6070befeb6fe including the world round trip. In a
+private offline 6v6 replay I changed the recorded thrower's kit to RDG-M, kept the
+first keyframe and let the game simulate the recorded throw. It detonated at
+48,950 ms. A second run loaded the first run's save at 50,000 ms. All 80 subsequent
+saves through 54,000 ms matched byte for byte. With that kit, the server accepted
+all 201 and 81 saves. The earlier reader accepted the 99 pre-blast saves and refused
+all 183 with the new tag. No live late join has been played.
+
+Using the compacted base fix from #4436, the two full corpus reports were identical
+on main and on this change. Of 5,506 local worlds, 3,316 passed, 1,902 were refused
+and 288 could not be checked. There were no live recordings here. `world-drift`
+27c33cf62c3c passed on all 5,506 and their mutations. The host and the game agreed
+even on refusals. A further recording arrived during the control run. Both server
+builds accepted all 25 uploads. Each game agreed with its server on all 450 checks
+of those uploads and their mutations. No rule was relaxed.
+
+The skills crate passed. The validator tests passed before Clippy stopped at the
+existing constant assertion in hit_report.rs. The session crate passed Clippy
+separately. Its tests passed 651 cases and failed the same three inventory tests
+as earlier runs. The client crate still has the metro ammo cosine test failure and
+the shader sharing lint. Before merge, verify a live local join under smoke and
+check that match in the corpus. Nothing released.
+
 ## 2026-12-20 — Show standing Toxic Smoke on the first world (#4333)
 
 Implemented in patch 180. After the first match world loads, the scene plays the particle

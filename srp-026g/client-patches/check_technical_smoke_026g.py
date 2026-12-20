@@ -10,11 +10,9 @@ victim (made-up memory, the game's own code around the sites):
   fx/explosions/smoke_grenade_toxic of class 3Dh, and goes past the native call; another
   grenade's is the native three; the callback (0x25E308) keeps the fourth result with a reference;
   the destructor (0x2483F0) releases it (0x0E0210 at the last reference);
-- the blast (0x248720): a smoke of a thrower with Toxic Smoke keeps the cloud (its explode time,
-  its centre); a thrower without the skill, or a grenade that damages, keeps none;
-- the saved state: grenade_core::serialize (0x303DA0) writes bit 3 and the cloud's 16 bytes after
-  the thrown fields; the load (0x30406C to 0x30419D) reads them back to the same cloud and the
-  reader's end; without bit 3 a load clears a cloud the grenade held (a rollback's);
+- the blast (0x248720) saves the smoke's kind, explode time and centre. A damaging blast clears it.
+- the saved state: grenade_core::serialize (0x303DA0) writes bit 3 or 4 and the cloud's 16 bytes.
+  deserialize (0x303F80) reads them back. A rollback to a world without it clears either kind.
 - the hits (battery.carrier_tick, 0x2DAAD3): a player whose eyes are in the cloud gets
   base_player::hit (stubbed) with the face, kind 4, the tick's dose, the thrower's place and no source
   item for either team. Outside, dead or before the cloud is full, there is no hit.
@@ -142,7 +140,7 @@ class Smoke(hide.Run):
     def cloud(self, grenade):
         word, blast = self.read(grenade + 0x258), self.read(grenade + 0x25C)
         centre = struct.unpack('<3f', self.emu.mem_read(grenade + 0x260, 12))
-        return (blast, centre) if word == 1 else None if word == 0 else ('bad', word)
+        return (word, blast, centre) if word else None
 
 
 def check_tail(data):
@@ -185,61 +183,66 @@ def check_tail(data):
 
 
 def check_blast_and_save(data):
-    for ranks, damage, keeps in ((2 * TOXIC, 0.0, True), (0, 0.0, False), (3 * TOXIC, 80.0, False),
-                                 (3 * DENSE, 0.0, False)):
+    for ranks, damage, tag in ((2 * TOXIC, 0.0, 1), (0, 0.0, 2), (3 * TOXIC, 80.0, 0), (3 * DENSE, 0.0, 2)):
         s = Smoke(data)
         thrower = s.player(1, 0, ranks)
         _, grenade = s.stack_of(thrower, damage)
+        s.word(grenade + 0x258, 1)
         s.word(grenade + 0x14C, 12_050)
         s.emu.mem_write(grenade + 0x1C0, struct.pack('<3f', 4.0, 1.25, -9.5))
         s.at(0x248720, 0x248726, {UC_X86_REG_ECX: grenade})
-        want = (12_050, (4.0, 1.25, -9.5)) if keeps else None
+        want = (tag, 12_050, (4.0, 1.25, -9.5)) if tag else None
         assert s.cloud(grenade) == want, (ranks, damage, s.cloud(grenade))
-    print('the blast: a smoke of a Toxic Smoke thrower keeps its cloud (time, centre); no skill, a damaging '
-          'grenade, Dense Smoke alone: none: PASS')
+        for thrown in (False, True):
+            s.word(grenade + 0x14C, 20_000 if thrown else 0xFFFFFFFF)
+            s.emu.mem_write(grenade + 0x154, bytes([int(not thrown)]))
+            s.word(grenade + 4, 77)
+            writer = s.block(0x40)
 
-    for thrown in (False, True):
-        s = Smoke(data)
-        thrower = s.player(1, 0, 2 * TOXIC)
-        _, grenade = s.stack_of(thrower)
-        s.word(grenade + 0x258, 1)
-        s.word(grenade + 0x25C, 12_050)
-        s.emu.mem_write(grenade + 0x260, struct.pack('<3f', 4.0, 1.25, -9.5))
-        s.word(grenade + 0x14C, 20_000 if thrown else 0xFFFFFFFF)
-        s.emu.mem_write(grenade + 0x154, b'\x00' if thrown else b'\x01')
-        s.word(grenade + 4, 77)
-        writer = s.block(0x40)
-        s.call(0x303DA0, [writer, 0], {UC_X86_REG_ECX: grenade + 0x10})
-        cloud = struct.pack('<I3f', 12_050, 4.0, 1.25, -9.5)
-        head = bytes([2 | 8]) + struct.pack('<II', 20_000, 77) if thrown else bytes([4 | 8])
-        assert bytes(s.written) == head + cloud, bytes(s.written).hex()
-        # the load, after the thrown fields: the same cloud, the reader at its end
-        loaded = s.player(1, 0)
-        _, other = s.stack_of(loaded)
-        stream = s.block(0x40)
-        s.emu.mem_write(stream, bytes(s.written))
-        reader = s.block(0x10)
-        s.word(reader, stream)
-        s.word(reader + 4, stream + len(head))
-        s.word(reader + 8, len(s.written))
-        stack = [0] * 4 + [s.written[0] << 24] + [0] * 0x20
-        s.at(0x30406C, 0x30419D, {UC_X86_REG_EBX: other + 0x10, UC_X86_REG_ESI: reader}, stack=stack)
-        assert s.cloud(other) == (12_050, (4.0, 1.25, -9.5)) and s.read(reader + 4) == stream + len(s.written)
-        # a world without the bit clears the grenade's cloud
-        s.word(reader + 4, stream + len(head))
-        s.at(0x30406C, 0x30419D, {UC_X86_REG_EBX: other + 0x10, UC_X86_REG_ESI: reader},
-             stack=[0] * 4 + [(s.written[0] & 7) << 24] + [0] * 0x20)
-        assert s.cloud(other) is None and s.read(reader + 4) == stream + len(head)
-    print('the saved cloud: bit 3 and 16 bytes after the thrown fields, read back to the same cloud; '
-          'a world without it clears it: PASS')
+            def save(g):
+                s.written.clear()
+                s.call(0x303DA0, [writer, 0], {UC_X86_REG_ECX: g + 0x10})
+                return bytes(s.written)
+
+            cloud = struct.pack('<I3f', 12_050, 4.0, 1.25, -9.5) if tag else b''
+            head = bytes([2]) + struct.pack('<II', 20_000, 77) if thrown else bytes([4])
+            expected = bytes([head[0] | tag << 3]) + head[1:] + cloud
+            assert save(grenade) == expected, bytes(s.written).hex()
+
+            # Drive the actual current_state read and the two native paths, including
+            # m_id and explode time on a grenade that is in flight again.
+            loaded = s.player(1, 0)
+            _, other = s.stack_of(loaded)
+            owner = s.block(0x40)
+            s.word(loaded + 0x108, owner)
+            s.word(owner + 0xC, owner + 0x20)
+            s.emu.mem_write(owner + 0x20, struct.pack('<BIB', 0xB8, loaded, 0xC3))
+            s.word(other + 0x14C, 1 if thrown else 0xFFFFFFFF)
+            stream, reader = s.block(0x40), s.block(0x10)
+
+            def load(payload):
+                s.emu.mem_write(stream, payload)
+                s.word(reader, stream)
+                s.word(reader + 4, stream)
+                s.word(reader + 8, len(payload))
+                s.call(0x303F80, [reader, 0, 0], {UC_X86_REG_ECX: other + 0x10})
+                assert s.read(reader + 4) == stream + len(payload)
+
+            load(expected)
+            assert s.cloud(other) == want
+            assert save(other) == expected
+            load(head)
+            assert s.cloud(other) is None
+            assert save(other) == head
+    print('blast, full serialize and deserialize, save again, rollback with no smoke, spent and thrown: PASS')
 
 
 def check_hits(data):
-    def match(victim_team=1, feet=(4.0, -0.2, -6.0), alive=1, now=15_000, elapsed=50):
+    def match(victim_team=1, feet=(4.0, -0.2, -6.0), alive=1, now=15_000, elapsed=50, tag=1):
         s = Smoke(data)
         thrower = s.player(1, 0, 2 * TOXIC)
         _, grenade = s.stack_of(thrower)
-        s.word(grenade + 0x258, 1)
+        s.word(grenade + 0x258, tag)
         s.word(grenade + 0x25C, 12_050)
         s.emu.mem_write(grenade + 0x260, struct.pack('<3f', 4.0, 0.0, -9.5))
         victim = s.player(2, victim_team, feet=feet, alive=alive)
@@ -264,7 +267,7 @@ def check_hits(data):
         assert (receiver, time, attacker, kind, piercing, initiator, source) == \
             (victim + 0x118, 15_000, thrower + 0x110, 4, 0, 0, 0), s.hits
         assert part == b'face' and abs(dose - 0.06 * 0.05) < 1e-7, (part, dose)
-    for case in (dict(feet=(13.0, 0.0, -9.5)), dict(alive=0), dict(now=13_900)):
+    for case in (dict(tag=2), dict(feet=(13.0, 0.0, -9.5)), dict(alive=0), dict(now=13_900)):
         s, *_ = match(**case)
         assert s.hits == [], (case, s.hits)
     print('the hits: a player on either team whose eyes are in the cloud takes the face, toxic, 0.06 a second x 50 ms, '
@@ -276,11 +279,11 @@ def check_forest_protection(data):
     a toxic cloud the hook leaves by its exit, where modifier 41 scales the damage."""
     SCALED, PLAIN = 0x33283C, 0x332874
 
-    def reached(victim_team=1, feet=(4.0, -0.2, -6.0), now=15_000, zones=0):
+    def reached(victim_team=1, feet=(4.0, -0.2, -6.0), now=15_000, zones=0, tag=1):
         s = Smoke(data)
         thrower = s.player(1, 0, 2 * TOXIC)
         _, grenade = s.stack_of(thrower)
-        s.word(grenade + 0x258, 1)
+        s.word(grenade + 0x258, tag)
         s.word(grenade + 0x25C, 12_050)
         s.emu.mem_write(grenade + 0x260, struct.pack('<3f', 4.0, 0.0, -9.5))
         victim = s.player(2, victim_team, feet=feet)
@@ -310,7 +313,7 @@ def check_forest_protection(data):
         return ends[0]
 
     assert reached() == SCALED and reached(victim_team=0) == SCALED
-    for case in (dict(feet=(13.0, 0.0, -9.5)), dict(now=13_900), dict(now=12_050 + 26_000)):
+    for case in (dict(tag=2), dict(feet=(13.0, 0.0, -9.5)), dict(now=13_900), dict(now=12_050 + 26_000)):
         assert reached(**case) == PLAIN, case
     assert reached(feet=(13.0, 0.0, -9.5), zones=1) == SCALED
     print('Forest Protection: a hit with an owner on a player in a toxic cloud (an enemy\'s or its team\'s) goes to '
@@ -408,7 +411,7 @@ class Join(Smoke):
     RENDERER = 0x35000000
     CENTRE = (3.25, 4.0, -11.5)
 
-    def __init__(self, data, age_ms, rank=0, green=True):
+    def __init__(self, data, age_ms, rank=0, green=True, tag=1):
         super().__init__(data)
         self.emu.mem_map(self.CLIENT, 0x200000)
         self.emu.mem_map(self.RENDERER, 0x201000)
@@ -417,7 +420,7 @@ class Join(Smoke):
         self.world, game = self.block(0x500), self.block(0x6000)
         self.s = self.block(0x400)
         self.grey = self.block(0x400)
-        self.instance = self.s if green else self.grey
+        self.instance = self.s if green and tag == 1 else self.grey
         arena, places = self.block(0x1A000), self.block(0x100)
         self.core = arena + 0x1F8
         self.word(self.CLIENT + 0x1F1C40, arena)
@@ -436,7 +439,7 @@ class Join(Smoke):
         self.word(self.grenade + 0x21C, self.grey)
         self.word(self.grenade + 0x26C, self.s if green else 0)
         self.word(self.grenade + 0x154, 1)
-        self.word(self.grenade + 0x258, 1)
+        self.word(self.grenade + 0x258, tag)
         self.word(self.grenade + 0x25C, 12050)
         self.emu.mem_write(self.grenade + 0x260, struct.pack('<3f', *self.CENTRE))
         self.word(self.instance + 0xD0, 1)
@@ -532,6 +535,19 @@ def check_join(data):
         s.load()
         s.load()
         assert s.plays == ([s.instance] if expected else []), (age, s.plays)
+    # Even a grenade with both resources and a thrower with Toxic Smoke
+    # must play the ordinary instance for an ordinary record.
+    for rank, age, alive in ((0, 20_000, True), (0, 29_200, False), (1, 30_000, True)):
+        s = Join(data, age, rank, tag=2)
+        s.load()
+        s.load()
+        assert s.plays == ([s.grey] if alive else [])
+        if alive:
+            outer = s.emitter(50, .2, 29.)
+            visual = 27.1 if rank else 20.
+            s.count(outer, 50)
+            s.update(outer, 50, visual - .2, visual)
+            s.finish(visual)
     for reason in ('resync', 'empty', 'combat', 'unspent', 'played', 'departed', 'countdown', 'scene', 'resource'):
         s = Join(data, 5000)
         address, value = {'resync': (s.CLIENT + 0x1F1C60, 3), 'empty': (s.grenade + 0x258, 0),

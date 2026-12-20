@@ -209,8 +209,8 @@ OWN_CHECKS = {
                    "check_free_for_all_026g.py (saved after the game's own bytes, loaded by a late joiner and in a "
                    "rollback, saved the same, the same choices after; another mode's bytes the game's alone)",
     (0x317038, 7): "respawn.load: as respawn.save",
-    (0x303DF8, 5): "smoke.save_state (patch 180, Toxic Smoke): grenade_core::serialize's current_state bit 3 when "
-                   "the grenade keeps a toxic cloud (the objects section, no decoder); check_technical_smoke_026g.py "
+    (0x303DF8, 5): "smoke.save_state (patch 180, smoke): current_state bit 3 or 4 when "
+                   "the grenade keeps smoke (objects, srp-validate GrenadeCore); check_technical_smoke_026g.py "
                    "(serialize, then the load: the same cloud, the reader at its end)",
     (0x303E40, 7): "smoke.save_cloud: the cloud's 16 bytes after the thrown fields, as smoke.save_state",
     (0x30406C, 7): "smoke.load_cloud: as smoke.save_state (a world without the bit clears the grenade's cloud)",

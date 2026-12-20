@@ -218,6 +218,8 @@
 //!     anomaly's spawn 0x31B764..0x31B77A (compare with the clock and the
 //!     earliest so far).
 
+use technical_skills::smoke::{Cloud, SavedSmoke, SmokeKind};
+
 use super::player_tail::QUICK_SLOTS;
 use super::{Context, Item, Profile, Section};
 use crate::reader::{Reader, Short};
@@ -592,7 +594,7 @@ impl UsableObject {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrenadeCore {
     thrown: Option<Thrown>,
-    cloud: Option<technical_skills::smoke::Cloud>,
+    smoke: Option<SavedSmoke>,
     motion: Option<Motion>,
     flag_144: bool,
 }
@@ -651,15 +653,17 @@ impl GrenadeCore {
     const IN_PHYSICS: u8 = 1;
     const THROWN: u8 = 2;
     const FLAG_144: u8 = 4;
-    /// Exe patch 180's: a toxic cloud follows the thrown fields.
-    const CLOUD: u8 = 8;
+    const NATIVE: u8 = Self::IN_PHYSICS | Self::THROWN | Self::FLAG_144;
 
     fn read(reader: &mut Reader) -> Result<Self, ObjectFault> {
-        let state = bits(
-            reader,
-            "grenade current_state",
-            Self::IN_PHYSICS | Self::THROWN | Self::FLAG_144 | Self::CLOUD,
-        )?;
+        let (state, kind) = byte(reader, "grenade current_state", |state| {
+            let kind = if state & !Self::NATIVE == 0 {
+                None
+            } else {
+                Some(SmokeKind::from_state(state)?)
+            };
+            Some((state, kind))
+        })?;
         let thrown = if state & Self::THROWN != 0 {
             Some(Thrown {
                 explode_time_ms: reader.u32()?,
@@ -668,17 +672,23 @@ impl GrenadeCore {
         } else {
             None
         };
-        let cloud = if state & Self::CLOUD != 0 {
+        let smoke = if let Some(kind) = kind {
             let at = reader.at();
-            let mut bytes = [0; technical_skills::smoke::Cloud::BYTES];
+            let mut bytes = [0; Cloud::BYTES];
             for byte in &mut bytes {
                 *byte = reader.u8()?;
             }
             let centre = ObjectFault::NotNumber {
                 at: at.saturating_add(4),
-                field: "toxic cloud centre",
+                field: match kind {
+                    SmokeKind::Toxic => "toxic cloud centre",
+                    SmokeKind::Ordinary => "ordinary smoke centre",
+                },
             };
-            Some(technical_skills::smoke::Cloud::parse(bytes).ok_or(centre)?)
+            Some(SavedSmoke {
+                kind,
+                cloud: Cloud::parse(bytes).ok_or(centre)?,
+            })
         } else {
             None
         };
@@ -689,7 +699,7 @@ impl GrenadeCore {
         };
         Ok(Self {
             thrown,
-            cloud,
+            smoke,
             motion,
             flag_144: state & Self::FLAG_144 != 0,
         })
@@ -701,8 +711,13 @@ impl GrenadeCore {
     }
 
     /// Exe patch 180's toxic cloud kept on it since its last blast (bit 3).
-    pub fn cloud(&self) -> Option<technical_skills::smoke::Cloud> {
-        self.cloud
+    pub fn cloud(&self) -> Option<Cloud> {
+        self.smoke.and_then(SavedSmoke::toxic)
+    }
+
+    /// The blast available to a joining client, including ordinary smoke.
+    pub fn saved_smoke(&self) -> Option<SavedSmoke> {
+        self.smoke
     }
 
     /// Set while it is in the physics world (bit 0).
@@ -710,8 +725,8 @@ impl GrenadeCore {
         self.motion
     }
 
-    /// Bit 2: the grenade core's bool at +0x144 (meaning unknown; no code
-    /// of `grenade_core` but its serializers reads it).
+    /// Bit 2 is the spent flag at serializable +144h (grenade +154h).
+    /// The blast sets it at 0x248758 and a new throw clears it.
     pub fn flag_144(&self) -> bool {
         self.flag_144
     }
@@ -2360,7 +2375,7 @@ mod tests {
         nan[9..13].copy_from_slice(&f32::NAN.to_le_bytes());
         assert_eq!(field(&list, &nan), Some("m_transform"));
         let mut flag = bytes.clone();
-        flag[0] |= 16;
+        flag[0] |= 32;
         assert_eq!(field(&list, &flag), Some("grenade current_state"));
         let mut trap = bytes.clone();
         trap[1 + 8 + 88] = 4;
@@ -2382,7 +2397,7 @@ mod tests {
             blast: technical_skills::Clock(12_050),
             centre: [3.0, 1.5, -7.25],
         };
-        let mut bytes = std::vec![GrenadeCore::FLAG_144 | GrenadeCore::CLOUD];
+        let mut bytes = std::vec![GrenadeCore::FLAG_144 | SmokeKind::Toxic.flag()];
         bytes.extend(cloud.to_bytes());
         assert_eq!(reason(&list, &bytes), None);
         let read = GameObjects::read(&section(&bytes), &list).unwrap();
@@ -2398,6 +2413,60 @@ mod tests {
         nan[9..13].copy_from_slice(&f32::NAN.to_le_bytes());
         assert_eq!(field(&list, &nan), Some("toxic cloud centre"));
         assert!(reason(&list, &bytes[..10]).is_some());
+    }
+
+    #[test]
+    fn ordinary_smoke_is_visual_only_and_has_one_complete_record() {
+        let empty = Map {
+            damage_zones: 0,
+            resupply_zones: 0,
+            anomalies: &[],
+        };
+        let list = Objects {
+            held: &[Held::Grenade],
+            map: &empty,
+        };
+        let saved = SavedSmoke {
+            kind: SmokeKind::Ordinary,
+            cloud: Cloud {
+                blast: technical_skills::Clock(12050),
+                centre: [3., 1.5, -7.25],
+            },
+        };
+        for native in 0..=7 {
+            let mut bytes = std::vec![native | saved.kind.flag()];
+            if native & 2 != 0 {
+                bytes.extend(17_u32.to_le_bytes());
+                bytes.extend(51_u32.to_le_bytes());
+            }
+            let at = bytes.len();
+            bytes.extend(saved.cloud.to_bytes());
+            if native & 1 != 0 {
+                bytes.extend([0; 88]);
+            }
+            let read = GameObjects::read(&section(&bytes), &list).unwrap();
+            let GameObject::Grenade(grenade) = read.objects().next().unwrap() else {
+                panic!("a grenade")
+            };
+            assert_eq!(grenade.saved_smoke(), Some(saved));
+            assert_eq!(grenade.cloud(), None);
+            assert_eq!(grenade.thrown().map(|t| t.id()), (native & 2 != 0).then_some(51));
+            assert_eq!(grenade.motion().is_some(), native & 1 != 0);
+            assert_eq!(grenade.flag_144(), native & 4 != 0);
+            for end in at..at + Cloud::BYTES {
+                assert!(reason(&list, &bytes[..end]).is_some());
+            }
+            for bad in [8, 32, 64, 128] {
+                let mut both = bytes.clone();
+                both[0] |= bad;
+                assert_eq!(field(&list, &both), Some("grenade current_state"));
+            }
+            for i in [4, 8, 12] {
+                let mut nan = bytes.clone();
+                nan[at + i..at + i + 4].copy_from_slice(&f32::NAN.to_le_bytes());
+                assert_eq!(field(&list, &nan), Some("ordinary smoke centre"));
+            }
+        }
     }
 
     #[test]

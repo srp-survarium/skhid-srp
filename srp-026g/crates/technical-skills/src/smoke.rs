@@ -49,9 +49,58 @@ impl Skills {
     }
 }
 
-/// A toxic cloud: the blast's simulation time and its centre (the grenade where it went off). What
-/// exe patch 180 keeps on the grenade object (saved with it) from the blast of a smoke grenade
-/// whose thrower has Toxic Smoke until that grenade object goes off again.
+/// The grenade's saved smoke tag. The original three low bits of current_state
+/// are independent. Of the high bits, 0 means no record and exactly one of
+/// bits 3 and 4 selects a single 16-byte record.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SmokeKind {
+    Toxic,
+    Ordinary,
+}
+
+impl SmokeKind {
+    /// The unshifted word in the grenade's tail. Zero means no record.
+    pub fn from_word(word: u32) -> Option<Self> {
+        match word {
+            1 => Some(Self::Toxic),
+            2 => Some(Self::Ordinary),
+            _ => None,
+        }
+    }
+
+    pub fn word(self) -> u32 {
+        match self {
+            Self::Toxic => 1,
+            Self::Ordinary => 2,
+        }
+    }
+
+    pub fn flag(self) -> u8 {
+        (self.word() as u8) << 3
+    }
+
+    /// The whole extension of current_state. A combined or unknown tag
+    /// is invalid even if the native part is a valid grenade state.
+    pub fn from_state(state: u8) -> Option<Self> {
+        Self::from_word(u32::from(state >> 3))
+    }
+}
+
+/// A spent grenade keeps its latest blast until another blast or a round reset.
+/// Either kind can restore its particles. Only Toxic Smoke can deal damage.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SavedSmoke {
+    pub kind: SmokeKind,
+    pub cloud: Cloud,
+}
+
+impl SavedSmoke {
+    pub fn toxic(self) -> Option<Cloud> {
+        (self.kind == SmokeKind::Toxic).then_some(self.cloud)
+    }
+}
+
+/// The blast's simulation time and centre (the grenade where it went off).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cloud {
     pub blast: Clock,
@@ -158,6 +207,25 @@ mod tests {
         assert!(!cloud.inside([10.0, 2.0 - 3.0, -4.0]));
         assert!(cloud.inside([10.0, 2.0 + 3.3, -4.0]));
         assert!(!cloud.inside([10.0, 2.0 + 3.5, -4.0]));
+    }
+
+    #[test]
+    fn only_one_cloud_can_follow_the_grenade() {
+        let cloud = Cloud { blast: Clock(7), centre: [1., 2., 3.] };
+        for state in 0..=u8::MAX {
+            let expected = match state {
+                8..=15 => Some(SmokeKind::Toxic),
+                16..=23 => Some(SmokeKind::Ordinary),
+                _ => None,
+            };
+            assert_eq!(SmokeKind::from_state(state), expected);
+            if let Some(kind) = expected {
+                assert_eq!(SmokeKind::from_word(kind.word()), Some(kind));
+                assert_eq!(kind.flag(), state & !7);
+                assert_eq!(SavedSmoke { kind, cloud }.toxic(), (state < 16).then_some(cloud));
+            }
+        }
+        assert_eq!(SmokeKind::from_word(257), None);
     }
 
     #[test]

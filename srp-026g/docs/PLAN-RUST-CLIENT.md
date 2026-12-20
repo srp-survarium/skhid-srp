@@ -15,9 +15,11 @@ released. No release is authorized by this plan.
 ## Decisions and evidence
 
 - [Joining under smoke](notes/technical-skills.md#joining-a-match-under-smoke-4333) uses
-  the first loaded match world and the existing Toxic Smoke record. The particle thread
-  applies visual age once. World ownership, serialization and recovery stay the same.
-  The native checks pass. A live join and release are outstanding.
+  the first loaded match world. A grenade records the blast time and centre once.
+  A separate state bit distinguishes ordinary smoke from Toxic Smoke. This changes
+  world bytes and requires a coordinated release. Native and offline replay checks
+  passed, including reloading a cloud from a real game save. See the work log for
+  the pre-existing corpus refusals. No live join or release yet.
 
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.

@@ -470,20 +470,22 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
 
 ## Dense Smoke and Toxic Smoke (402, 441)
 
-- The cloud is only the particle system `fx/explosions/smoke_grenade`: 55 still puffs, each living
-  29 s, full from 1.9 s and gone around 26 s. The grenade has no cloud object. The shared numbers
+- The cloud is the particle system `fx/explosions/smoke_grenade`. Five centre puffs live 25 s
+  and fifty more start at 0.2 s and live 29 s. It looks full from 1.9 s and gone around 26 s. The grenade has no cloud object. The shared numbers
   are in `technical_skills::smoke`.
 - The client grenade (vtable 0xA046A0) is made 270h bytes instead of 258h at its only factory
   (`smoke.grenade_size`, 0x1F6642). The ctor (`smoke.grenade_construct`, 0x2483BE) clears the extra
   bytes: +258h the cloud word, +25Ch the blast ms, +260h the centre, +26Ch the green instance.
-- Toxic Smoke, simulation:
-  - `smoke.explode` (0x248720): a smoke grenade (its stack's `splash_max_damage` is 0, my pick) of
-    a thrower with the skill keeps {explode time, centre +1C0h}. Any other blast of the object
-    clears it. The cloud lasts until the same object goes off again, as the stock particle does.
-  - The cloud is saved after the thrown fields: `current_state` bit 3 (native deserialize ignores
-    it) and 16 bytes (`smoke.save_state` 0x303DF8, `save_cloud` 0x303E40, `load_cloud` 0x30406C);
-    srp-validate's `GrenadeCore::cloud()` parses it. Every kit's grenade objects are always in the
-    objects section, so a kit switch at a respawn cannot drop a cloud.
+- At `smoke.explode` (0x248720) a smoke grenade (zero `splash_max_damage`) keeps the blast
+  time and the centre at +1C0h. The word at +258h is 1 for Toxic Smoke and 2 for ordinary smoke.
+  An unrelated blast or a round reset clears it. The next explosion replaces it. Every kit's
+  grenade objects are in the objects section, so changing kits keeps the cloud.
+- After any thrown fields, a single 16-byte record follows for either kind. Bit 3 of
+  `current_state` keeps the original Toxic Smoke format. Bit 4 adds ordinary smoke. Read and
+  write sites are `smoke.save_state` (0x303DF8), `save_cloud` (0x303E40) and `load_cloud`
+  (0x30406C). Both readers share `technical_skills::smoke`. The validator's
+  `GrenadeCore::saved_smoke()` exposes either kind and `cloud()` returns Toxic Smoke alone.
+- Toxic Smoke in the simulation
   - At each player's tick (`battery.carrier_tick`, order 6) a living player whose eyes (feet + 1.6 m)
     are within 8 m horizontally and -1.3..+5 m vertically of the centre takes `base_player::hit`
     0x2D9AE0: the face, kind 4, piercing 0, rate x the tick's ms inside [1.9 s, 26 s + Dense
@@ -526,13 +528,13 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
 
 ### Joining a match under smoke (#4333)
 
-A joining game has already loaded the blast time and centre of each Toxic Smoke cloud. At
+A joining game has already loaded the blast time and centre of each saved cloud. At
 `world_load.loaded` with the match client still in its initial state, patch 180 walks the three
 kits at each active place. A spent smoke grenade that still has a visible cloud plays its
 particle at that centre once. The presentation latch at +232h is the blast's own. The game
 keeps its existing damage schedule. A resync, a replay load, a countdown and a grenade already
 thrown again do not start a cloud. The grey particle substitutes for missing green resources.
-Ordinary smoke still has no saved blast time or centre after detonation.
+An ordinary record always selects the original grey particle, even if a green copy is present.
 
 The particle world's time setter (0x35B9F0 to 0x35D1C0) changes emitter cursors only. Setting
 them to the current age would skip the bursts that make a cloud. Instead the game thread
@@ -550,8 +552,9 @@ On the particle thread, three hooks share a gate for pending starts.
    transfer only the remainder of Dense Smoke's pause to the normal hold mechanism.
 
 The table holds 32 pending systems. A full table skips a new start. Destruction and a new play
-retire the old entry. The gate shuts after the last start. The simulation, world layout,
-sounds and blast damage are unchanged. The native test checks the first frame and a six-puff
+retire the old entry. The gate shuts after the last start. Sounds and blast damage are unchanged.
+Each ordinary grenade with a saved blast adds 16 bytes to the uncompressed world, including
+after expiry until replacement or a reset. Older readers cannot consume the new record. The native test checks the first frame and a six-puff
 allocation limit. A real join, random puff placement and first-frame motion still need a
 visual check.
 
