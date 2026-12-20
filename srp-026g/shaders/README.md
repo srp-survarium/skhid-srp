@@ -238,3 +238,19 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Forward opacity (#4323)
+
+`forward_alpha_pack.py <v021d-forward-fog folder> <out>` builds `forward-alpha`.
+`tools/check forward-alpha` rebuilds and compares it. In 840 programs of
+`forward_lighting.ps`, take the saturated vertex alpha directly. Leave the
+soft edge, transparency and fog factors as they are. Vertex input 12
+already had a constant term, so those 60 stock programs stay as they are.
+
+This removes the second Fresnel calculation weighted by 0.000001, after
+the light colour is complete. It saves 18 or 19 instructions. The builder
+matches the opacity multiply-add separately from the BRDF guards that use
+the same number. It marks all components written by the removed expression
+as undefined and checks the rest of each program through all 19 fog paths.
+The source RGB stays the same. Expect occasional rounding differences on
+an HDR target that uses source alpha in its blend.
