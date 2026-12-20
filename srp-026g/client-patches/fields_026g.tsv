@@ -3140,3 +3140,44 @@ vostok::render::stage_foreground	owner	0x8	ptr<vostok::render::stage_owner>	the 
 vostok::render::render_target_table	generic0	0x22FC	ptr<vostok::render::res_texture>	get_t(37h), $user$generic0, the frame's HDR colour: the composition's target, the forward and particle passes' (stage_forward::execute copies it into generic1 at 0x1ABA64..0x1ABAAD, 37h * A0h + 9Ch), the complex blend's t_frame_color, FXAA's target (0x1B2D0C)
 vostok::render::render_target_table	generic1	0x239C	ptr<vostok::render::res_texture>	get_t(38h), $user$generic1: the complex blend's target (0x1B2C6A), copy_rewrite's input without FXAA (0x1B2DF3)
 vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView (0 none): what textures_handler<>::fill_changes_buffer binds of it at each flush (0x3D6B5E; none: the default texture's, 0x3D6B76)
+vostok::render::gbuffer_execute_frame	draws	-0x4	u32	stage_gbuffer::execute's [ebp-4]: the count of draws render_models adds to through its pointer (0 at 0x177B5C, inc [eax] at 0x177808), the world's and the first person's call alike
+vostok::render::gbuffer_execute_frame	list_begin	-0x28	ptr<vostok::render::camera_surface>	the sorted list render_models walks (renderer::sort_models 0x13C160 into [ebp-28h]): its begin
+vostok::render::gbuffer_execute_frame	list_end	-0x24	ptr<vostok::render::camera_surface>	its end
+vostok::render::stage_gbuffer	owner	0x8	ptr<vostok::render::stage_owner>	the renderer (foreground_begin's argument at 0x177C9D)
+vostok::render::stage_gbuffer	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (0x177AA1)
+vostok::render::stage_gbuffer	copy_depth_effect	0x5C	ptr<vostok::render::res_effect>	copy_depth_rt's effect: technique 0 applied at 0x177CE4, then t_depth_render_target set by name and rt 9 filled (0x176940)
+vostok::render::stage_owner	context	0x1D4	ptr<vostok::render::renderer_context>	the renderer's context (foreground_begin 0x13E09B, perform_surfaces_clearing 0x13C697)
+vostok::render::stage_place	stage	0x0	u32	a place of the renderer's stage vector (+150h..+154h): the stage, or 0 (execute_stages 0x13BDC0)
+vostok::render::render_stages	decals	0x8	ptr<vostok::render::stage_decals_accumulate>	slot 2
+vostok::render::render_stages	pre_rain	0x10	ptr<vostok::render::stage_pre_rain>	slot 4
+vostok::render::render_stages	ambient	0x18	ptr<vostok::render::stage_ambient_lighting>	slot 6
+vostok::render::render_stages	lights	0x1C	ptr<vostok::render::stage_lights>	slot 7 (deferred lights)
+vostok::render::render_stages	shadow_mask	0x24	ptr<vostok::render::stage_shadow_mask>	slot 9
+vostok::render::render_stages	composition	0x2C	ptr<vostok::render::stage_composition>	slot 11
+vostok::render::render_target_table	position_target	0x638	ptr<vostok::render::render_target>	get_rt(9), $user$position: the linear depth copy_depth_rt fills (0x177D1D)
+vostok::render::render_target_table	position	0x63C	ptr<vostok::render::res_texture>	get_t(9): the linear depth as the stages sample it (t_position)
+vostok::render::render_target_table	normal_target	0x6D8	ptr<vostok::render::render_target>	get_rt(10), $user$normal: the G-buffer's slot 0 (0x177C2D)
+vostok::render::render_target_table	normal	0x6DC	ptr<vostok::render::res_texture>	get_t(10): the normals as the stages sample them (t_normal)
+vostok::render::render_target_table	albedo_target	0x8B8	ptr<vostok::render::render_target>	get_rt(13): the G-buffer's slot 1 (0x177C11)
+vostok::render::render_target_table	parameters_target	0x9F8	ptr<vostok::render::render_target>	get_rt(15): the G-buffer's slot 2 (0x177BF7)
+vostok::render::render_target_table	accum_local_specular	0x4F8	ptr<vostok::render::render_target>	get_rt(7): the local lights' specular with SSR (stage_lights::execute 0x193439; cleared at the frame's start, 0x13C6A3)
+vostok::render::render_target_table	accum_diffuse	0x13F8	ptr<vostok::render::render_target>	get_rt(31) (stage_lights::execute 0x19346E; cleared at the frame's start, 0x13C6F5)
+vostok::render::render_target_table	accum_specular	0x15D8	ptr<vostok::render::render_target>	get_rt(34) (stage_lights::execute 0x193456 without SSR; cleared at the frame's start, 0x13C6D8)
+vostok::render::render_target	width	0x20	u32	its width (fill_surface 0x176949)
+vostok::render::render_target	height	0x24	u32	its height (0x176962)
+vostok::render::scene_view	visible_lights	0x14CDC	ptr<vostok::render::light_slot>	the frame's visible lights (stage_visibility fills it), what stage_lights::execute walks (0x1933EA)
+vostok::render::scene_view	visible_lights_end	0x14CE0	ptr<vostok::render::light_slot>	its end
+vostok::render::light_slot	light	0x0	ptr<vostok::render::light>	a place of the visible lights (mov eax,[esi] at 0x1934EE)
+vostok::render::light_slot	size	0x4	size	a pointer (the loop steps 4, 0x193526)
+vostok::render::light	position	0x214	f32	its position, 3 f32, world (fill_light 0x1BD7F0)
+vostok::render::light	range	0x260	f32	its range
+vostok::render::light	penumbra	0x23C	f32	a spot's penumbra, its full cone angle in radians
+vostok::render::light	flags	0x35C	u32	low nibble its type (0 point, 1 spot); bit 5 casts shadows
+vostok::render::light	enabled	0x2A9	u8	0: not drawn (stage_lights::execute 0x193504)
+vostok::render::light	refresh	0x2A8	u8	a refresh waiting: drawn though hi-Z-occluded, cleared after its draw (0x19351F)
+vostok::render::stage_decals_accumulate	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage base +4)
+vostok::render::render_stages	gbuffer	0x4	ptr<vostok::render::stage_gbuffer>	slot 1
+vostok::render::render_options	use_ssr	0x134	u8	SSR on (options::use_ssr 0x3CD460: with a lighting quality of 2 or more)
+vostok::render::render_options	lighting_quality	0xD8	u32	r_lighting_quality (options::use_ssr 0x3CD469)
+vostok::render::stage_lights	enabled	0xC	u8	the stage on (its vtable +24h, 0x1BD6A0, returns it; stage_lights::execute 0x19338B draws nothing while 0)
+vostok::render::render_options	deferred_lights	0x110	u8	the deferred lights on (stage_lights::execute 0x1933B7 draws no light while 0; set_default_values stores 1, 0x3CD577)
