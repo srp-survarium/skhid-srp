@@ -12,10 +12,10 @@
 //! A copy of that vtable goes on the tree at its birth
 //! (`scene.models_tree_made`, before any object is in it): its insert,
 //! erase and move keep a [`Mirror`] of the tree's objects, their boxes four
-//! to a block of flat arrays; its two object queries answer from the blocks;
-//! its unmove_all clears the moved bytes from them; its destructor lets the
-//! mirror go. Anything else stays the game's own (the triangle query, the
-//! ray and box queries walk the nodes, which the game still keeps).
+//! to a block of flat arrays. Its two object queries answer from the blocks.
+//! A bit per object tracks movement for select_models and unmove_all. Its
+//! destructor lets the mirror go. The game's own triangle, ray and box
+//! queries still walk its nodes.
 //!
 //! An object is found when no plane has the far corner of its box behind it,
 //! as cuboid_object::query (0x3C92C) tests it: the box center +- extents of
@@ -33,9 +33,11 @@
 //! no game code runs while it is held (a callback's objects are gathered
 //! first and handed out after).
 
-use core::arch::x86::{__m128, _mm_add_ps, _mm_cmplt_ps, _mm_load_ps, _mm_movemask_ps, _mm_mul_ps, _mm_or_ps, _mm_set1_ps,
-                      _mm_setzero_ps};
+use core::arch::x86::{__m128, _mm_add_ps, _mm_cmplt_ps, _mm_cmpnle_ps, _mm_cvtss_f32, _mm_load_ps, _mm_max_ps,
+                      _mm_min_ps, _mm_movehl_ps, _mm_movemask_ps, _mm_mul_ps, _mm_or_ps, _mm_set1_ps, _mm_setzero_ps,
+                      _mm_shuffle_ps};
 use core::marker::PhantomData;
+use core::num::NonZeroUsize;
 
 use super::log::{Piece::{Hex, Text}, line};
 use super::memory_profile::{reserve, Room};
@@ -52,6 +54,8 @@ const FIRST_ROOM: usize = 4096;
 const HANDED: usize = 256;
 /// The blocks a group's box is around (32 objects).
 const GROUP: usize = 8;
+const GROUP_SLOTS: usize = GROUP * 4;
+const _: () = assert!(GROUP_SLOTS == u32::BITS as usize);
 /// 2^32 / the golden ratio: the slots' hash of an address.
 const FIBONACCI: u32 = 0x9E37 << 16 | 0x79B9;
 
@@ -108,13 +112,16 @@ impl TreeObject<'_> {
     /// Its box as a query tests it, and its type bits; None when it is not a
     /// render model's (whose cuboid_test, 0x301CA0, is always true).
     fn tested(&self) -> Option<Tested> {
-        // SAFETY: the object the tree's caller passed, alive while the
-        // method runs; its vtable word, its box's six floats and its type
-        // bits are its own.
-        let (vtable, aabb, kinds) = unsafe {
-            (*self.native.vtable(), self.native.aabb().cast::<[f32; 6]>().read_unaligned(), *self.native.kinds())
+        // SAFETY: the object the tree's caller passed is live and polymorphic.
+        if unsafe { *self.native.vtable() } != raw::image::MODEL_OBJECT_VTABLE {
+            return None;
+        }
+        // SAFETY: the render model owns these fields. Insert or move has
+        // finished, including any reinsertion.
+        let (aabb, kinds, moved) = unsafe {
+            (self.native.aabb().cast::<[f32; 6]>().read_unaligned(), *self.native.kinds(), *self.native.moved() != 0)
         };
-        (vtable == raw::image::MODEL_OBJECT_VTABLE).then(|| Tested { corners: tested_box(aabb), kinds })
+        Some(Tested { corners: tested_box(aabb), kinds, moved })
     }
 }
 
@@ -137,6 +144,7 @@ fn tested_box(aabb: [f32; 6]) -> [f32; 6] {
 struct Tested {
     corners: [f32; 6],
     kinds: u32,
+    moved: bool,
 }
 
 /// The transform insert and move are given (passed on as it is).
@@ -304,6 +312,21 @@ impl TreeCallback<'_> {
         self.native
     }
 
+    /// Only select_models' bound check_object (0x150607, 0x150797) is a
+    /// no-op on a stationary object. Other callbacks see the full query.
+    fn selection(&self) -> Selection {
+        // SAFETY: the live boost::function passed to this query.
+        if unsafe { *self.native.manager() } != (raw::image::TREE_MEMBER_MANAGER | 1) {
+            return Selection::All;
+        }
+        // SAFETY: this tagged manager from 0x1537B6 stores the member at +8.
+        if unsafe { *self.native.member() } == raw::image::MOVED_OBJECT_CHECK {
+            Selection::Moved
+        } else {
+            Selection::All
+        }
+    }
+
     fn call(&mut self, object: raw::TreeObject) {
         // SAFETY: the query's boost::function (0x10E2A0: EAX it, the object),
         // as cuboid_object::query calls it; the object is linked in the tree.
@@ -345,39 +368,131 @@ impl Block {
     }
 }
 
-/// A group's box: made again at the next query after one of its objects
-/// came, went or moved.
-#[derive(Clone, Copy, Default)]
-enum Group {
-    #[default]
-    Stale,
-    Bounded(Bounds),
-}
-
-/// The box around a group's objects' tested boxes (empty: lo above hi).
 #[derive(Clone, Copy)]
-struct Bounds {
-    lo: [f32; 3],
-    hi: [f32; 3],
+enum Selection {
+    All,
+    Moved,
 }
 
-impl Default for Bounds {
-    fn default() -> Self {
-        Bounds { lo: [f32::INFINITY; 3], hi: [f32::NEG_INFINITY; 3] }
+/// A position in this mirror's dense array. Never handed out to the game
+/// or kept across an erase or sort. Option<Slot> fits in one i686 word.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Slot(NonZeroUsize);
+
+impl Slot {
+    fn at(index: usize) -> Self {
+        Self(NonZeroUsize::new(index + 1).expect("a slot is inside an allocated block array"))
+    }
+
+    fn occupied(len: usize) -> impl Iterator<Item = Self> {
+        (0..len).map(Self::at)
+    }
+
+    fn index(self) -> usize {
+        self.0.get() - 1
+    }
+
+    fn block(self) -> usize {
+        self.index() / 4
+    }
+
+    fn lane(self) -> usize {
+        self.index() % 4
+    }
+
+    fn group(self) -> usize {
+        self.index() / GROUP_SLOTS
+    }
+
+    fn bit(self) -> u32 {
+        1 << (self.index() % GROUP_SLOTS)
     }
 }
 
+/// One bit per lane, in mirror order. The bounds can go stale many times
+/// between frame ends without losing which objects still need clearing.
+#[derive(Clone, Copy, Default)]
+struct Group {
+    bounds: Option<Bounds>,
+    moved: u32,
+}
+
+impl Group {
+    fn place(&mut self, slot: Slot, moved: bool) {
+        self.bounds = None;
+        self.moved = if moved { self.moved | slot.bit() } else { self.moved & !slot.bit() };
+    }
+}
+
+/// Only finite, ordered corners can prove that a plane takes or
+/// rejects the entire group. An unbounded group still has per-lane tests.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Bounds {
+    Finite([f32; 6]),
+    Unbounded,
+}
+
+enum Coverage {
+    Whole,
+    TestBlocks,
+}
+
 impl Bounds {
-    /// Every plane's far corner of the box in front of it (a box inside it
-    /// has no far corner farther out: the products and sums of its floats
-    /// are never more), or the box empty.
-    fn outside(&self, planes: &[Plane; 6]) -> bool {
-        let floats = [self.lo[0], self.lo[1], self.lo[2], self.hi[0], self.hi[1], self.hi[2]];
-        self.lo[0] > self.hi[0]
-            || planes.iter().any(|plane| {
-                let [x, y, z] = plane.far.map(|k| floats[k]);
-                ((plane.normal[0] * x + plane.normal[2] * z) + plane.normal[1] * y) + plane.d < 0.0
-            })
+    /// Reduce the same four-lane rows used by the plane test. Empty lanes
+    /// in the very last block have zero corners and type. Including the
+    /// origin can only widen that group's bounds.
+    #[target_feature(enable = "sse")]
+    fn around(blocks: &[Block]) -> Self {
+        let mut corners = [0.0; 6];
+        for axis in 0..3 {
+            let mut lo = _mm_set1_ps(f32::INFINITY);
+            let mut hi = _mm_set1_ps(f32::NEG_INFINITY);
+            let mut invalid = _mm_setzero_ps();
+            for block in blocks {
+                // SAFETY: Block is 16-aligned with its six rows of four
+                // floats first. Each of these whole rows is in the block.
+                let (min, max) = unsafe {
+                    (_mm_load_ps(block.corners[axis].as_ptr()), _mm_load_ps(block.corners[axis + 3].as_ptr()))
+                };
+                invalid = _mm_or_ps(invalid, _mm_cmpnle_ps(min, max));
+                lo = _mm_min_ps(lo, min);
+                hi = _mm_max_ps(hi, max);
+            }
+            if _mm_movemask_ps(invalid) != 0 {
+                return Self::Unbounded;
+            }
+            let lo = _mm_min_ps(lo, _mm_movehl_ps(lo, lo));
+            let hi = _mm_max_ps(hi, _mm_movehl_ps(hi, hi));
+            corners[axis] = _mm_cvtss_f32(_mm_min_ps(lo, _mm_shuffle_ps::<0x55>(lo, lo)));
+            corners[axis + 3] = _mm_cvtss_f32(_mm_max_ps(hi, _mm_shuffle_ps::<0x55>(hi, hi)));
+            // A zero normal component times an infinite coordinate is NaN.
+            if !corners[axis].is_finite() || !corners[axis + 3].is_finite() {
+                return Self::Unbounded;
+            }
+        }
+        Self::Finite(corners)
+    }
+
+    /// On each plane, the group's near and far corners bound every
+    /// object's far distance from below and above. Sum in the same order
+    /// as Block::inside so rounding preserves those inequalities. If all
+    /// six near distances are nonnegative, admit the whole group.
+    fn coverage(&self, planes: &[Plane; 6]) -> Option<Coverage> {
+        let Self::Finite(far) = self else { return Some(Coverage::TestBlocks) };
+        let near = [far[3], far[4], far[5], far[0], far[1], far[2]];
+        let mut whole = true;
+        for plane in planes {
+            let distance = |corner: &[f32; 6]| {
+                let [x, y, z] = plane.far.map(|k| corner[k]);
+                ((plane.normal[0] * x + plane.normal[2] * z) + plane.normal[1] * y) + plane.d
+            };
+            if distance(far) < 0.0 {
+                return None;
+            }
+            whole = whole && distance(&near) >= 0.0;
+        }
+        Some(if whole { Coverage::Whole } else { Coverage::TestBlocks })
     }
 }
 
@@ -387,8 +502,8 @@ struct Mirror {
     tree: raw::LooseOctTree,
     blocks: Room<Block>,
     groups: Room<Group>,
-    /// Open addressing by the object's address: its slot + 1, 0 empty.
-    slots: Room<u32>,
+    /// Open addressing from a native object to its current dense slot.
+    slots: Room<Option<Slot>>,
     len: usize,
     /// The slots added since the objects were last put in space order.
     added: usize,
@@ -408,26 +523,14 @@ impl Mirror {
 
     /// Rebuild the group's box on its first visit after its contents changed.
     fn bounds(&mut self, group: usize) -> Bounds {
-        if let Group::Bounded(bounds) = self.groups.items()[group] {
+        if let Some(bounds) = self.groups.items()[group].bounds {
             return bounds;
         }
-        let mut bounds = Bounds::default();
         let end = ((group + 1) * GROUP).min(self.len.div_ceil(4));
         let blocks = &self.blocks.items()[(group * GROUP).min(end)..end];
-        for block in blocks {
-            for lane in (0..4).filter(|&lane| block.objects[lane].is_some()) {
-                if (0..6).any(|k| block.corners[k][lane].is_nan()) {
-                    // a box no plane has outside: neither may the group's be
-                    bounds.lo = [f32::NEG_INFINITY; 3];
-                    bounds.hi = [f32::INFINITY; 3];
-                }
-                for axis in 0..3 {
-                    bounds.lo[axis] = bounds.lo[axis].min(block.corners[axis][lane]);
-                    bounds.hi[axis] = bounds.hi[axis].max(block.corners[axis + 3][lane]);
-                }
-            }
-        }
-        self.groups.items()[group] = Group::Bounded(bounds);
+        // SAFETY: the i686 arena and the game's own plane test require SSE.
+        let bounds = unsafe { Bounds::around(blocks) };
+        self.groups.items()[group].bounds = Some(bounds);
         bounds
     }
 
@@ -435,24 +538,26 @@ impl Mirror {
     /// cell grid's Morton curve), so a group's box is small; None when the
     /// room cannot be had.
     fn sorted(&mut self, thread: &Thread) -> Option<Mirror> {
-        let mut keys: Room<(u32, u32)> = reserve(thread, self.len.max(1))?;
+        let mut keys: Room<(u32, Option<Slot>)> = reserve(thread, self.len.max(1))?;
         let centre = |t: &Tested| [0, 1, 2].map(|k| (t.corners[k] + t.corners[k + 3]) * 0.5);
         let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-        for slot in 0..self.len {
+        for slot in Slot::occupied(self.len) {
             let c = centre(&self.tested(slot));
             for k in 0..3 {
                 (lo[k], hi[k]) = (lo[k].min(c[k]), hi[k].max(c[k]));
             }
         }
-        for slot in 0..self.len {
+        for slot in Slot::occupied(self.len) {
             let c = centre(&self.tested(slot));
             let cell = |k: usize| ((c[k] - lo[k]) / (hi[k] - lo[k]).max(f32::MIN_POSITIVE) * 1023.0) as u32;
-            keys.items()[slot] = (morton(cell(0)) | morton(cell(1)) << 1 | morton(cell(2)) << 2, slot as u32);
+            let key = morton(cell(0)) | morton(cell(1)) << 1 | morton(cell(2)) << 2;
+            keys.items()[slot.index()] = (key, Some(slot));
         }
         keys.items()[..self.len].sort_unstable();
         let mut sorted = Mirror::new(self.tree, thread, self.room())?;
         for &(_, slot) in &keys.items()[..self.len] {
-            let (tested, object) = (self.tested(slot as usize), self.object(slot as usize)?);
+            let slot = slot?;
+            let (tested, object) = (self.tested(slot), self.object(slot)?);
             sorted.insert(object, tested);
         }
         sorted.added = 0;
@@ -463,8 +568,8 @@ impl Mirror {
         self.blocks.items().len() * 4
     }
 
-    fn object(&mut self, slot: usize) -> Option<raw::TreeObject> {
-        self.blocks.items()[slot / 4].objects[slot % 4]
+    fn object(&mut self, slot: Slot) -> Option<raw::TreeObject> {
+        self.blocks.items()[slot.block()].objects[slot.lane()]
     }
 
     fn start(&mut self, object: raw::TreeObject) -> usize {
@@ -472,73 +577,86 @@ impl Mirror {
         (object.address().wrapping_mul(FIBONACCI) >> 7) as usize & mask
     }
 
-    /// Where in the slots the object is: (index, its slot).
-    fn find(&mut self, object: raw::TreeObject) -> Option<(usize, usize)> {
+    /// Stop at this object or the bucket for inserting it. A new object
+    /// (including every object during a sort or grow) needs only one lookup.
+    fn lookup(&mut self, object: raw::TreeObject) -> (usize, Option<Slot>) {
         let mask = self.slots.items().len() - 1;
         let mut at = self.start(object);
         loop {
-            let entry = self.slots.items()[at] as usize;
-            if entry == 0 {
-                return None;
-            }
-            if self.object(entry - 1) == Some(object) {
-                return Some((at, entry - 1));
+            let entry = self.slots.items()[at];
+            if entry.is_none_or(|slot| self.object(slot) == Some(object)) {
+                return (at, entry);
             }
             at = (at + 1) & mask;
         }
     }
 
-    fn put(&mut self, slot: usize, tested: Tested, object: Option<raw::TreeObject>) {
-        let block = &mut self.blocks.items()[slot / 4];
-        for (k, corner) in tested.corners.iter().enumerate() {
-            block.corners[k][slot % 4] = *corner;
+    /// Moving a lane for erasure, sorting or growth moves its pending bit
+    /// with it. An empty lane cannot leave a bit behind for its next owner.
+    fn put(&mut self, slot: Slot, entry: Option<(raw::TreeObject, Tested)>) {
+        let block = &mut self.blocks.items()[slot.block()];
+        let group = &mut self.groups.items()[slot.group()];
+        let lane = slot.lane();
+        if let Some((object, tested)) = entry {
+            for (row, corner) in block.corners.iter_mut().zip(tested.corners) {
+                row[lane] = corner;
+            }
+            block.kinds[lane] = tested.kinds;
+            block.objects[lane] = Some(object);
+            group.place(slot, tested.moved);
+        } else {
+            for row in &mut block.corners {
+                row[lane] = 0.0;
+            }
+            block.kinds[lane] = 0;
+            block.objects[lane] = None;
+            group.place(slot, false);
         }
-        block.kinds[slot % 4] = tested.kinds;
-        block.objects[slot % 4] = object;
-        self.groups.items()[slot / 4 / GROUP] = Group::Stale;
     }
 
-    fn tested(&mut self, slot: usize) -> Tested {
-        let block = &self.blocks.items()[slot / 4];
-        Tested { corners: core::array::from_fn(|k| block.corners[k][slot % 4]), kinds: block.kinds[slot % 4] }
+    fn moved(&mut self, slot: Slot) -> bool {
+        self.groups.items()[slot.group()].moved & slot.bit() != 0
+    }
+
+    fn tested(&mut self, slot: Slot) -> Tested {
+        let moved = self.moved(slot);
+        let block = &self.blocks.items()[slot.block()];
+        Tested { corners: core::array::from_fn(|k| block.corners[k][slot.lane()]), kinds: block.kinds[slot.lane()], moved }
     }
 
     /// Adds the object (or gives it its new box); false when it is full.
     fn insert(&mut self, object: raw::TreeObject, tested: Tested) -> bool {
-        if let Some((_, slot)) = self.find(object) {
-            self.put(slot, tested, Some(object));
-            return true;
-        }
-        if self.len == self.room() {
-            return false;
-        }
-        let slot = self.len;
-        self.len += 1;
-        self.added += 1;
-        self.put(slot, tested, Some(object));
-        let mask = self.slots.items().len() - 1;
-        let mut at = self.start(object);
-        while self.slots.items()[at] != 0 {
-            at = (at + 1) & mask;
-        }
-        self.slots.items()[at] = slot as u32 + 1;
+        let (at, previous) = self.lookup(object);
+        let slot = match previous {
+            Some(slot) => slot,
+            None if self.len == self.room() => return false,
+            None => {
+                let slot = Slot::at(self.len);
+                self.len += 1;
+                self.added += 1;
+                self.slots.items()[at] = Some(slot);
+                slot
+            }
+        };
+        self.put(slot, Some((object, tested)));
         true
     }
 
     /// Takes the object out: the last slot's moves into its place.
     fn remove(&mut self, object: raw::TreeObject) {
-        let Some((at, slot)) = self.find(object) else { return };
+        let (at, Some(slot)) = self.lookup(object) else { return };
         self.unlink(at);
-        let last = self.len - 1;
+        let last = Slot::at(self.len - 1);
         if slot != last {
             let moved = self.object(last).expect("a slot below len holds an object");
             let tested = self.tested(last);
-            self.put(slot, tested, Some(moved));
-            let (moved_at, _) = self.find(moved).expect("every object is in the slots");
-            self.slots.items()[moved_at] = slot as u32 + 1;
+            self.put(slot, Some((moved, tested)));
+            let (moved_at, previous) = self.lookup(moved);
+            debug_assert_eq!(previous, Some(last));
+            self.slots.items()[moved_at] = Some(slot);
         }
-        self.put(last, Tested { corners: [0.0; 6], kinds: 0 }, None);
-        self.len = last;
+        self.put(last, None);
+        self.len = last.index();
     }
 
     /// Empties the slot index `at` (linear probing's deletion: the entries
@@ -546,27 +664,23 @@ impl Mirror {
     fn unlink(&mut self, mut at: usize) {
         let mask = self.slots.items().len() - 1;
         let mut next = (at + 1) & mask;
-        loop {
-            let entry = self.slots.items()[next] as usize;
-            if entry == 0 {
-                break;
-            }
-            let object = self.object(entry - 1).expect("an entry names a held slot");
+        while let Some(entry) = self.slots.items()[next] {
+            let object = self.object(entry).expect("an entry names a held slot");
             let home = self.start(object);
             if (next.wrapping_sub(home) & mask) >= (next.wrapping_sub(at) & mask) {
-                self.slots.items()[at] = entry as u32;
+                self.slots.items()[at] = Some(entry);
                 at = next;
             }
             next = (next + 1) & mask;
         }
-        self.slots.items()[at] = 0;
+        self.slots.items()[at] = None;
     }
 
     /// The mirror with twice the room, the same objects; None when that
     /// room cannot be had.
     fn grown(&mut self, thread: &Thread) -> Option<Mirror> {
         let mut grown = Mirror::new(self.tree, thread, 2 * self.room())?;
-        for slot in 0..self.len {
+        for slot in Slot::occupied(self.len) {
             let tested = self.tested(slot);
             let object = self.object(slot)?;
             grown.insert(object, tested);
@@ -577,7 +691,7 @@ impl Mirror {
     /// How far inside the frustum the object at `address` is by its far
     /// corners (below 0: outside), when it is in the mirror (the check's).
     fn margin(&mut self, address: u32, planes: &[Plane; 6]) -> Option<f32> {
-        let slot = (0..self.len).find(|&slot| self.object(slot).is_some_and(|object| object.address() == address))?;
+        let slot = Slot::occupied(self.len).find(|&slot| self.object(slot).is_some_and(|object| object.address() == address))?;
         let corners = self.tested(slot).corners;
         let far = |plane: &Plane| {
             let [x, y, z] = plane.far.map(|k| corners[k]);
@@ -588,24 +702,42 @@ impl Mirror {
 
     /// Each object the frustum takes, from block `first` on, until `found`
     /// says no more; the block to go on from (None at the end). A group
-    /// whose box is outside is passed over: every box in it is.
-    fn visit(&mut self, mask: u32, planes: &[Plane; 6], first: usize, mut found: impl FnMut(raw::TreeObject) -> bool) -> Option<usize> {
+    /// whose box is outside is passed over. One entirely inside only
+    /// needs the selection and type masks.
+    fn visit(&mut self, mask: u32, planes: &[Plane; 6], selection: Selection, first: usize,
+             mut found: impl FnMut(raw::TreeObject) -> bool) -> Option<usize> {
         let blocks = self.len.div_ceil(4);
         // A callback can erase objects between batches and shrink the remaining range.
         if first >= blocks {
             return None;
         }
         for group in first / GROUP..blocks.div_ceil(GROUP) {
-            if self.bounds(group).outside(planes) {
+            let lanes = match selection {
+                Selection::All => u32::MAX,
+                Selection::Moved => self.groups.items()[group].moved,
+            };
+            if lanes == 0 {
                 continue;
             }
+            let Some(coverage) = self.bounds(group).coverage(planes) else { continue };
             let start = first.max(group * GROUP);
             let end = blocks.min((group + 1) * GROUP);
             for (offset, block) in self.blocks.items()[start..end].iter().enumerate() {
-                // SAFETY: SSE, which the game's own code uses everywhere (the
-                // arena is built for pentium4).
-                let inside = unsafe { block.inside(planes) };
-                let taken = inside & (0..4).filter(|&lane| block.kinds[lane] & mask != 0).fold(0, |bits, lane| bits | 1 << lane);
+                let eligible = match selection {
+                    Selection::All => 0xF,
+                    Selection::Moved => (lanes >> (((start + offset) % GROUP) * 4)) & 0xF,
+                };
+                if eligible == 0 {
+                    continue;
+                }
+                let visible = match coverage {
+                    Coverage::Whole => eligible,
+                    // SAFETY: SSE, which the game's own code uses everywhere
+                    // (the arena is built for pentium4).
+                    Coverage::TestBlocks => eligible & unsafe { block.inside(planes) },
+                };
+                let taken = visible & (0..4).filter(|&lane| block.kinds[lane] & mask != 0)
+                    .fold(0, |bits, lane| bits | 1 << lane);
                 let mut more = true;
                 for lane in (0..4).filter(|lane| taken & 1 << lane != 0) {
                     if let Some(object) = block.objects[lane] {
@@ -656,6 +788,14 @@ pub struct Compared {
     pub mirror: u32,
     pub differ: [u32; 2],
     pub margin: f32,
+}
+
+/// Native moved bytes compared with the mirror immediately before unmove_all.
+#[derive(Clone, Copy, Default)]
+pub struct Movement {
+    pub checked: u32,
+    pub moved: u32,
+    pub differ: u32,
 }
 
 /// What a query is answered with.
@@ -761,21 +901,37 @@ impl Mirrors {
         }
     }
 
-    /// unmove_all: every object's moved byte 0 (the game's tree walk writes 0
-    /// to each; here a byte already 0 is not written).
+    /// Only for SKHID_CULLING_CHECK. Include stationary and off-screen models
+    /// so the comparison catches a setter missing from the mirror's hooks.
+    pub fn compare_movement(&mut self, tree: &OctTree<'_>) -> Movement {
+        let mut result = Movement::default();
+        if let Some(mirror) = self.mirror(tree) {
+            for slot in Slot::occupied(mirror.len) {
+                let object = mirror.object(slot).expect("a slot below len holds an object");
+                // SAFETY: this object is linked in the render thread's tree.
+                let moved = unsafe { *object.moved() } != 0;
+                result.checked += 1;
+                result.moved += u32::from(moved);
+                result.differ += u32::from(mirror.moved(slot) != moved);
+            }
+        }
+        result
+    }
+
+    /// unmove_all: the tree's inserts and moves are the only setters while
+    /// linked. Clear those native bytes once, including off-screen objects.
     /// False when the tree is not mirrored (the game's walk does it).
     pub fn unmove(&mut self, tree: &OctTree<'_>) -> bool {
         let Some(mirror) = self.mirror(tree) else { return false };
-        for slot in 0..mirror.len {
-            if let Some(object) = mirror.object(slot) {
-                // SAFETY: an object linked in the tree (the mirror holds
-                // exactly those), its moved byte its own.
-                unsafe {
-                    let moved = object.moved();
-                    if *moved != 0 {
-                        *moved = 0;
-                    }
-                }
+        for group in 0..mirror.len.div_ceil(GROUP_SLOTS) {
+            let mut moved = core::mem::take(&mut mirror.groups.items()[group].moved);
+            while moved != 0 {
+                let slot = Slot::at(group * GROUP_SLOTS + moved.trailing_zeros() as usize);
+                moved &= moved - 1;
+                let object = mirror.object(slot).expect("a moved lane holds a linked object");
+                // SAFETY: only linked objects have a bit in the mirror.
+                // The render thread owns this tree through unmove_all.
+                unsafe { *object.moved() = 0 };
             }
         }
         true
@@ -785,7 +941,7 @@ impl Mirrors {
     pub fn fill(&mut self, tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>, results: &mut TreeResults<'_>) -> Answer {
         let (Some(mirror), Some(planes)) = (self.queried(tree), cuboid.planes()) else { return Answer::Game };
         let before = results.end();
-        mirror.visit(mask, &planes, 0, |object| {
+        mirror.visit(mask, &planes, Selection::All, 0, |object| {
             results.push(object);
             true
         });
@@ -805,7 +961,7 @@ impl Mirrors {
         let (Some(mirror), Some(planes)) = (self.queried(tree), cuboid.planes()) else { return (found, None) };
         let mut ours = Listed { objects: [0; LISTED], len: 0 };
         let mut mirrored = 0;
-        mirror.visit(mask, &planes, 0, |object| {
+        mirror.visit(mask, &planes, Selection::All, 0, |object| {
             if ours.len < LISTED {
                 ours.objects[ours.len] = object.address();
                 ours.len += 1;
@@ -834,11 +990,11 @@ impl Mirrors {
     /// cuboid_query for a callback, up to [`HANDED`] objects from block
     /// `first`: the objects and the block to go on from. The game's code
     /// runs for each only after the lock is let go ([`hand_out`]).
-    fn gather(&mut self, tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>, first: usize,
+    fn gather(&mut self, tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>, selection: Selection, first: usize,
               into: &mut [Option<raw::TreeObject>; HANDED]) -> Option<(usize, Option<usize>)> {
         let (mirror, planes) = (self.queried(tree)?, cuboid.planes()?);
         let mut count = 0;
-        let next = mirror.visit(mask, &planes, first, |object| {
+        let next = mirror.visit(mask, &planes, selection, first, |object| {
             into[count] = Some(object);
             count += 1;
             count + 4 <= HANDED
@@ -852,11 +1008,12 @@ impl Mirrors {
 pub fn hand_out(lock: &super::Lock<Mirrors>, tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>,
                 callback: &mut TreeCallback<'_>) -> Answer {
     let thread = tree.thread;
+    let selection = callback.selection();
     let mut batch = [None; HANDED];
     let mut first = Some(0);
     let mut mirrored = false;
     while let Some(from) = first {
-        let Some((count, next)) = lock.with(thread, |mirrors| mirrors.gather(tree, mask, cuboid, from, &mut batch)) else {
+        let Some((count, next)) = lock.with(thread, |mirrors| mirrors.gather(tree, mask, cuboid, selection, from, &mut batch)) else {
             return if mirrored { Answer::Mirrored(false) } else { Answer::Game };
         };
         mirrored = true;
@@ -866,4 +1023,33 @@ pub fn hand_out(lock: &super::Lock<Mirrors>, tree: &OctTree<'_>, mask: u32, cubo
         first = next;
     }
     Answer::Mirrored(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_lane_contributes_to_the_group_bounds() {
+        let reduce = |blocks: &[Block]| {
+            // SAFETY: i686 tests use the same SSE baseline as the game.
+            unsafe { Bounds::around(blocks) }
+        };
+        for slot in Slot::occupied(GROUP_SLOTS) {
+            let mut blocks = [Block::default(); GROUP];
+            let axis = slot.index() % 3;
+            let mut expected = [0.0; 6];
+            expected[axis] = -4.0;
+            expected[axis + 3] = 9.0;
+            for (row, value) in blocks[slot.block()].corners.iter_mut().zip(expected) {
+                row[slot.lane()] = value;
+            }
+            assert_eq!(reduce(&blocks), Bounds::Finite(expected));
+            for (lo, hi) in [(1.0, -1.0), (0.0, f32::NAN), (f32::NEG_INFINITY, 0.0), (0.0, f32::INFINITY)] {
+                blocks[slot.block()].corners[axis][slot.lane()] = lo;
+                blocks[slot.block()].corners[axis + 3][slot.lane()] = hi;
+                assert_eq!(reduce(&blocks), Bounds::Unbounded);
+            }
+        }
+    }
 }

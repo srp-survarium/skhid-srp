@@ -14,6 +14,11 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The [model mirror](notes/performance-026g.md#model-movement) owns the
+  render thread's dense slot index and pending movement bits. Native tree
+  methods still own object lifetimes. Particle lists and animation tracks
+  are borrowed only for the current tick or bone. The simulation and
+  networking ownership boundaries are unchanged.
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.
   The ordered host decision transfers the prepared gun to the pickup code.

@@ -209,6 +209,8 @@ va	name	source	ret_cleanup	result
 0x000b88b0	btPointCollector::addContactPoint	manual	12	none; keeps the point when its depth is under the collector's distance (1e18 when new): normal +10h, point +20h, distance +30h, has-result +34h
 0x000b8900	btContinuousConvexCollision::computeClosestPoints	manual	8	none; resets the simplex solver, runs a btGjkPairDetector of the two shapes with each shape's own getMargin() and m_maximumDistanceSquared 1e18 (getClosestPoints 0xD6CD0) into the btPointCollector
 0x000b9320	btContinuousConvexCollision::calcTimeOfImpact	manual	20	AL 1 with the result's +B0h fraction, +90h normal, +A0h point; 0 for no hit: nothing moves, no closest points, the move's part along the normal at most 1.1920929e-7 (at the start or on the way), lambda over 1, under 0 or not past the last, over 64 rounds. A hit as soon as the distance plus the allowed penetration is 0.001 (0x91A8F0) or less, at lambda 0 when it is so at the start
+0x000e01b0	vostok::resources::managed_intrusive_base::destroy	manual	0	unregister the resource, call its cook if present, free on the resources thread or queue and wake it
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	manual	8	AL true when unregistered and marked dying, false if reclaimed (0xE01BD)
 0x000e0ae0	vostok::shared_string::destroy	manual	4	
 0x000e0b50	vostok::shared_string::create	manual	4	EAX: the shared string of the text (its count at +0)
 0x000e45d0	vostok::buffer_string::appendf_va_list	manual	8	EAX the string; _vsnprintf_s (0x420EF7) into capacity - begin bytes of the stack (count the same), each byte written copied at the end, a NUL after them (a -1, an output that does not fit, copies towards the end of memory)
@@ -262,6 +264,9 @@ va	name	source	ret_cleanup	result
 0x000f6f70	vostok::memory::writer::write	manual	8	
 0x000f70e0	vostok::memory::writer::seek	manual	4	
 0x000f8480	vostok::resources::resources_manager::add_fs_task	manual	0	
+0x000fae40	vostok::resources::cook_base::call_destroy_resource	manual	0	managed resource destruction by the cook's flags and virtual methods (0xE01D2)
+0x000fb710	vostok::resources::resources_manager::free_managed_resource	manual	0	the resources thread frees the managed node and resource (0xE01E9)
+0x000fbf10	vostok::resources::managed_resource_list::push_back [descriptive]	manual	4	append under the list mutex, updating count, head and tail (0xE01F8)
 0x000fef60	vostok::render::renderer_cook::destroy_resource	manual		
 0x00106a00	vostok::timing::timer::elapsed_ms	manual	0	ST0: elapsed_ticks / the thread's ticks a ms (fs:[2Ch] TLS, its block +8, a 64-bit count)
 0x00109ed0	vostok::resources::make_save_descriptor	manual	0	EAX: the descriptor (allocate_save_descriptor), its data an MT copy of the bytes, +8 = 1
@@ -498,6 +503,7 @@ va	name	source	ret_cleanup	result
 0x0014faa0	vostok::render::scene::`scalar deleting destructor'	manual	4	
 0x0014fac0	vostok::render::scene::~scene	manual		
 0x0014ff60	vostok::render::scene::remove_model	manual	8	
+0x00150220	vostok::render::moved_object_predicate_helper::check_object	manual	4	void
 0x00150270	vostok::render::scene::calculate_screen_factors	manual	12	
 0x00150560	vostok::render::scene::select_models	manual	20	
 0x001508e0	vostok::render::scene::update_environment_probe	manual	12	
@@ -509,6 +515,7 @@ va	name	source	ret_cleanup	result
 0x001512d0	vostok::render::scene::remove_decal	manual	4	
 0x00151370	vostok::render::scene::add_volume_fog	manual	8	
 0x001514a0	vostok::render::scene::select_volume_fog_instances	manual	8	
+0x00153780	boost::function bind tree object member [descriptive]	manual	8	writes the function at ESI
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	manual	0	
 0x00153de0	vostok::render::scene::update_streaming_texture_parameters	manual	0	
 0x00154020	vostok::render::scene::process_streaming	manual	28	
@@ -1006,6 +1013,7 @@ va	name	source	ret_cleanup	result
 0x00209ff0	survarium::chat_handler::add_squad_tab	manual	0	
 0x0020a070	survarium::chat_handler::remove_squad_tab	manual	0	
 0x0020b410	vostok::fixed_string<32>::createf	manual	0	EAX the string: {+0 begin = +0Ch, +4 end, +8 begin + 20h, +0Ch 32 bytes}, empty, then appendf_va_list of the format and its arguments
+0x00218970	boost::function invoke tree object member [descriptive]	manual	0	void
 0x00219990	survarium::network_client::match_options	manual	0	EAX = [client+1F1C48h]+0Ch, the match options (+577B5h the places' count, u8); the network client's vtable 0x9FFB14 +34h
 0x0021c970	survarium::lobby_menu::input_handler	manual	0	EAX: Null-preserving input-handler subobject pointer adjustment
 0x0021d2e0	survarium::lobby_menu::on_activate	manual	0	
@@ -1651,6 +1659,10 @@ va	name	source	ret_cleanup	result
 0x00357f10	vostok::configs::apply_set_modifiers	manual	0	[EDX] = the last of the modifiers' values (type 0), incl node type and count
 0x00357f80	vostok::configs::apply_add_modifiers	manual	0	[ESI] = value + sum of the modifiers (type 1)
 0x00358010	vostok::configs::apply_multiply_modifiers	manual	0	[ESI] = value x max(0, 1 + sum of the modifiers) (type 2)
+0x00367e50	vostok::particle::color_matrix::evaluate	manual	12	EAX the output float4, from the color grid or the default at 0x367EF8 (0x36C5FB)
+0x003689f0	vostok::particle::particle_action_billboard::update	manual	12	none, 0x3689FD skips all work when sub-UVs are off, otherwise advances the particle's subimage
+0x0036b4b0	vostok::particle::particle_action_gravity::update	manual	12	none, force times the time delta added to the particle's gravity
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	manual	12	none, evaluate the color over the lifetime and write the four components (0x36C604, 0x36C60E)
 0x00376280	vostok::network::login_client::create_client	manual	0	
 0x003762d0	vostok::network::login_client::login_client	manual	0	EAX: receiver pointer explicitly moved intoEAX at normal return
 0x00376520	vostok::network::login_client::~login_client	manual	0	
@@ -1691,6 +1703,19 @@ va	name	source	ret_cleanup	result
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	manual	12	
 0x003b2aa0	vostok::animation::bone_matrices_computer::convert_skeleton_branch	manual	16	*m = multiply_affine(EDX = *m, ECX = parent), then each child at m + 40h * (child - bone)
 0x003b2c90	vostok::animation::bone_matrices_computer::convert_to_object_matrices	manual	8	matrices local-to-parent -> model space in place: each root's children with the identity as parent, down the tree (0x3B2AA0); bones whose +18h byte has none of BL's bits skipped
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	manual	8	write the named channel header and its u8 values followed by f32 knots (0x3A8682)
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	manual	8	put 44-byte headers followed by event data at the end of the animation (0x3B50BB)
+0x003aac80	vostok::animation::cubic_spline_skeleton_animation_cook::cubic_spline_skeleton_animation_cook	manual	0	EAX the static cook at 0x225FAC0. Sets class 0x30 at +8, vtable 0xA2470C and calls register_cook with EDI at 0x3AACDD
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	manual	12	EAX allocation size from 0x3B50D0. The cook itself is unused
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	manual	16	construct into the pinned storage, finish the query and release the pin and managed pointer
+0x003aad90	vostok::animation::cubic_spline_skeleton_animation_cook::destroy_resource	manual	4	pin the dying resource at 0x3AADC2 and drop the pin at 0x3AADCB
+0x003aade0	vostok::resources::pin_for_write<cubic_spline_skeleton_animation> [descriptive]	manual	4	EAX the typed pin. The animation cook uses it at 0x3AAD43 and 0x3AADC2
+0x003aae50	vostok::resources::pinned_ptr_mutable<cubic_spline_skeleton_animation> from byte pin [descriptive]	manual	0	EAX the destination pin. Increments the reference and the node pin before the temporary pin is dropped at 0x3AAE2C
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	manual	4	bake nine channel headers and their data from one bone's nine source slots (0x3B5044)
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	manual	0	write one span's four coefficients in increasing order of degree (0x3B32BB)
+0x003b4f40	vostok::animation::cubic_spline_skeleton_animation::cubic_spline_skeleton_animation	manual	4	EAX the prepared clip with bone index, tracks and event channels in place (0x3AAD55)
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	manual	4	set the relative offset and count, initialise each 72-byte entry (0x3B70D5)
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	manual	8	build the CRC-sorted names with original track indices at +44h, key bones_names at 0xA251C8 (0x3B4F99)
 0x003b9f40	vostok::render::device::device	manual	12	EAX: constructed device receiver
 0x003b9fe0	vostok::render::device::on_device_removed	manual	4	
 0x003ba320	vostok::render::device::get_max_supported_resolution	manual	0	
@@ -2863,7 +2888,7 @@ va	name	source	ret_cleanup	result
 0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	manual	0	AL: 0 (xor al,al / ret, folded): the take state's vtable +20h (0xA1BFA4); victory_item_core::is_ready_to_be_deactivated 0x301270 asks the current state
 0x0039ede0	vostok::animation::mixing::n_ary_tree::dump_animation_states	manual	8	EAX tree; [esp+4] dumper (vtable +4 begin(tree+2Ch), +0Ch dump_state(an animation_state_info record of 0x260 bytes at its own ESP+88h, refilled for each state of tree+10h, stride 0B0h), +8 end)
 0x00338e90	survarium::victory_item_core_carry_state::is_ready_to_be_deactivated [descriptive]	manual	0	AL: 1 when the battery's user ([[ECX+1Ch]+8]) is not alive (+33Ch 0): the carry's vtable +20h (0xA1BFD8); a living carrier leaves through carry -> put
-0x003b3050	vostok::animation::time_channel::domains_count	manual	0	EAX = 1 + the spans j in [3, n-2] of the track at EDI ({u32 n; n (knot, value) f32 pairs}) with knot[j+1] - knot[j] >= 1e-7: the baked channel's count (never 0)
+0x003b3050	vostok::animation::time_channel::domains_count	manual	0	EAX = 1 + the spans j in [3, n-2] of the track at EDI ({u32 n, n (knot, value) f32 pairs}) with knot[j+1] - knot[j] >= 1e-7 or unordered (comiss/ja at 0x3B3166..0x3B3169). Includes the terminal knot.
 0x003b3250	vostok::animation::bake_time_channel	manual	4	none; EAX the track, ESI the channel header {count, offset from the header}, ESP+4 its data's place: count-1 power-basis float4 domains of the B-spline's spans (any knot multiplicity), then the knots
 0x003b50d0	vostok::animation::baked_animation_size	manual	0	EAX = the baked animation's bytes from the clip's tracks' domains_count (20 per domain) and its event channels: create_baked_animation's buffer, never smaller than it writes
 0x002fa050	survarium::victory_item_core_cook::process_loading_victory_item_core	manual	16	none; its requests in a buffer_vector on its stack with room for 20 (esp+8Ch..12Ch at 0x2FA05D/0x2FA071): the user animations, the skeleton, per states[] entry 2 animations and 4 user animations; patch 143 gives it room for 64

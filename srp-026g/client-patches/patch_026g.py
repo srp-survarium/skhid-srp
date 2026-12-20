@@ -3523,7 +3523,10 @@ INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the s
 INSTALLS[0x177B6F] = (CALLEE, "stage_gbuffer::execute's renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 
-# Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
+# Patch 296 (animation_layers_026g.asm and animation_tracks_026g.asm)
+INSTALLS[0x3B3050] = (ENTRY, "time_channel::domains_count: size and prepare the same gaps four at a time", None, None)
+INSTALLS[0x3B503A] = (JUMP, "cubic_spline_skeleton_animation: prepare a track using each channel's stored count, "
+                           "then the next bone or event channels from 0x3B5075", None, None)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
                              "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
 
@@ -3553,12 +3556,15 @@ INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC see
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
 # Patch 406 (the Rust patch particle_actions's code hooks, particle_actions_026g.asm)
+INSTALLS[0x35EEB6] = (JUMP, "particle_emitter_instance::tick's frame: room for two action batches", None, None)
 INSTALLS[0x35F15B] = (JUMP, "particle_emitter_instance::tick before its particle loop: particle_actions_scan, "
-                            "whether an action has a second update, then the loop at 0x35F161", None, None)
-INSTALLS[0x35F1BE] = (JUMP, "particle_emitter_instance::tick's actions' updates: particle_actions_update, the same "
-                            "calls but 0x31AD50's, then the tick at 0x35F200", None, None)
+                            "build both ordered batches, then the loop at 0x35F161", None, None)
+INSTALLS[0x35F1BE] = (JUMP, "particle_emitter_instance::tick's first updates, position and rotation, "
+                            "then the tick at 0x35F371", None, None)
+INSTALLS[0x35FCC8] = (JUMP, "particle_emitter_instance::tick's previous render position, then 0x35FD87", None, None)
+INSTALLS[0x35FED1] = (JUMP, "particle_emitter_instance::tick's current render position, then 0x35FF71", None, None)
 INSTALLS[0x3606C5] = (JUMP, "particle_emitter_instance::tick's actions' second updates: particle_actions_ready, the "
-                            "same calls but 0x31AD50's, then the tick at 0x36070E", None, None)
+                            "same updates in order, then the tick at 0x36070E", None, None)
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)

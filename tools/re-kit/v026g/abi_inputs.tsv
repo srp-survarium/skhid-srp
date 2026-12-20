@@ -586,6 +586,11 @@ va	name	location	role	basis
 0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+4	btVector3* triangle (three corners, 16 bytes each)	observed
 0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+8	int partId	observed
 0x000b8670	btTriangleConvexcastCallback::processTriangle	entry ESP+12	int triangleIndex	observed
+0x000e01b0	vostok::resources::managed_intrusive_base::destroy	EAX	address of the intrusive reference count at resource +DCh (0x1146C)	observed
+0x000e01b0	vostok::resources::managed_intrusive_base::destroy	ECX	the managed resource whose last reference was released	observed
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	ESI	the managed resource, with VFS iterator at +A0h and optional registry entry at +B0h	observed
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	entry ESP+4	intrusive base, the count rechecked under the registry mutex at 0xE03BA	observed
+0x000e02a0	vostok::resources::base_of_intrusive_base::try_unregister_from_fat_or_from_name_registry<managed_resource>	entry ESP+8	largest reference count allowing removal (zero at 0xE01B3)	observed
 0x000e0ae0	vostok::shared_string::destroy	entry ESP+4	the string to destroy, its count 0 (push / call 0E0AE0h after lock xadd [string],-1 at 0x190158)	observed
 0x000e0b50	vostok::shared_string::create	entry ESP+4	the text, a C string (push 9F38F4h / call 0E0B50h in stage_lights::stage_lights 0x18FF3C)	observed
 0x000e45d0	vostok::buffer_string::appendf_va_list	EDI	the string {begin, end, capacity's end}	observed
@@ -706,6 +711,11 @@ va	name	location	role	basis
 0x000f70e0	vostok::memory::writer::seek	ECX	writer owner	observed
 0x000f70e0	vostok::memory::writer::seek	entry ESP+4	new position	observed
 0x000f8480	vostok::resources::resources_manager::add_fs_task	EAX	fs task	observed
+0x000fae40	vostok::resources::cook_base::call_destroy_resource	ECX	the cook for the resource's class	observed
+0x000fae40	vostok::resources::cook_base::call_destroy_resource	ESI	the managed resource being destroyed	observed
+0x000fb710	vostok::resources::resources_manager::free_managed_resource	EAX	the dying managed resource	observed
+0x000fbf10	vostok::resources::managed_resource_list::push_back [descriptive]	ESI	the list, 0x1B5A5C0 for delayed managed deletion	observed
+0x000fbf10	vostok::resources::managed_resource_list::push_back [descriptive]	entry ESP+4	the resource linked by its next field at +E8h	observed
 0x000fef60	vostok::render::renderer_cook::destroy_resource	entry ESP+4	resource pointer	observed
 0x00106a00	vostok::timing::timer::elapsed_ms	ESI	the timer (elapsed_ticks's): process_compression's [esp+50h] (0x12EFA6, 0x12F00B)	observed
 0x00109ed0	vostok::resources::make_save_descriptor	ECX	the physical path span (begin, end): the descriptor +0Ch (process_compression 0x12F2D1: &[esp+3C8h], 0x1051E0s output)	observed
@@ -1303,6 +1313,8 @@ va	name	location	role	basis
 0x0014fac0	vostok::render::scene::~scene	ECX	scene receiver	inferred
 0x0014ff60	vostok::render::scene::remove_model	entry ESP+4	scene receiver; searches the model vector +9B358Ch/+9B3590h (0x14FF6C..0x14FF88)	observed
 0x0014ff60	vostok::render::scene::remove_model	entry ESP+8	the model pointer by value; erased from the vector (0x15019C..0x1501B4) and released (0x1501F2..0x150210)	observed
+0x00150220	vostok::render::moved_object_predicate_helper::check_object	ECX	helper holding the output vector pointer (read on a moved object only, 0x15022B)	observed
+0x00150220	vostok::render::moved_object_predicate_helper::check_object	entry ESP+4	object, appended by 0x3C4E0 only if its moved byte (+2Ch) is set	observed
 0x00150270	vostok::render::scene::calculate_screen_factors	stack+4	scene receiver	inferred
 0x00150270	vostok::render::scene::calculate_screen_factors	stack+8	float4x4 pointer	inferred
 0x00150270	vostok::render::scene::calculate_screen_factors	stack+12	eye float3 pointer	inferred
@@ -1342,6 +1354,9 @@ va	name	location	role	basis
 0x001514a0	vostok::render::scene::select_volume_fog_instances	EAX	scene receiver	inferred
 0x001514a0	vostok::render::scene::select_volume_fog_instances	stack+4	frustum matrix pointer	inferred
 0x001514a0	vostok::render::scene::select_volume_fog_instances	stack+8	output fog parameter vector	inferred
+0x00153780	boost::function bind tree object member [descriptive]	ESI	boost::function destination, manager 0x9F07C8 | 1, inline arguments at +8 (0x15061E and 0x1507AE)	observed
+0x00153780	boost::function bind tree object member [descriptive]	entry ESP+4	member function (0x150220 from both select_models paths)	observed
+0x00153780	boost::function bind tree object member [descriptive]	entry ESP+8	receiver for that member	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	ECX	allocator	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	EAX	memory	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	entry ESP+4	pointer it clears	observed
@@ -2441,6 +2456,8 @@ va	name	location	role	basis
 0x0020a070	survarium::chat_handler::remove_squad_tab	EDX	chat handler	inferred
 0x0020b410	vostok::fixed_string<32>::createf	EAX	the string made (2Ch bytes)	observed
 0x0020b410	vostok::fixed_string<32>::createf	entry ESP+4	the format; its arguments after it (cdecl)	observed
+0x00218970	boost::function invoke tree object member [descriptive]	entry ESP+4	inline pair of member and receiver, receiver passed in ECX (invoker at 0x9F07CC, called by 0x10E2DA)	observed
+0x00218970	boost::function invoke tree object member [descriptive]	entry ESP+8	object passed on the stack to the member	observed
 0x00219990	survarium::network_client::match_options	ECX	the network client	observed
 0x0021c970	survarium::lobby_menu::input_handler	ECX	lobby receiver	inferred
 0x0021d2e0	survarium::lobby_menu::on_activate	ECX	lobby receiver	inferred
@@ -3778,6 +3795,24 @@ va	name	location	role	basis
 0x00358010	vostok::configs::apply_multiply_modifiers	ESI	the config value record (data +0, type +14h; an int becomes a float first)	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	ECX	the modifiers set (end at [ECX])	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	entry ESP+4	its first modifier node (value -20h, type -0Ch)	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ECX	this: points of 18h bytes at +0, rows at +8, columns at +0Ch, mode at +10h	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	EAX	random seed in mode 1 (0x367E9E), the particle's +174h at 0x36C5FB	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	XMM2	x (float), the particle's linear lifetime	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ESP+4	output float4 pointer	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ESP+8	y (float), the particle's target color position	observed
+0x00367e50	vostok::particle::color_matrix::evaluate	ESP+12	default float4 pointer	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ECX	this: the billboard action, +D0h enables sub-UVs and +D1h movie mode	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ESP+4	the emitter instance (unread)	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ESP+8	the particle, subimage at +160h	observed
+0x003689f0	vostok::particle::particle_action_billboard::update	ESP+12	the time delta (float)	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ECX	this: the gravity action, +18h force	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ESP+4	the emitter instance (unread)	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ESP+8	the particle, +158h accumulated gravity	observed
+0x0036b4b0	vostok::particle::particle_action_gravity::update	ESP+12	the time delta (float)	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ECX	this: the color action, gradient at +18h	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ESP+4	the emitter instance (unread)	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ESP+8	the particle, color at +0, age at +150h, duration at +154h	observed
+0x0036c550	vostok::particle::particle_action_color_over_lifetime::update	ESP+12	the time delta (float) (unread)	observed
 0x00376280	vostok::network::login_client::create_client	ECX	login-client receiver	observed
 0x003762d0	vostok::network::login_client::login_client	EAX	world pointer	observed
 0x003762d0	vostok::network::login_client::login_client	EDI	login-client receiver	observed
@@ -3874,6 +3909,43 @@ va	name	location	role	basis
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	entry ESP+4	the tree (animation player+E100h)	observed
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	entry ESP+8	out matrix	observed
 0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	entry ESP+0xC	the animated object	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	ESI	16-byte source slot with the knot count at +8	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	entry ESP+4	destination channel header	observed
+0x003a84a0	vostok::animation::event_channel::create_in_place_internals	entry ESP+8	storage for the values and knots	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	EDI	animation+8, event count already set	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+4	source slots after the bone table	observed
+0x003a8620	vostok::animation::animation_event_channels::create_in_place_internals	entry ESP+8	storage immediately following the last time channel	observed
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	entry ESP+4	file buffer address, forwarded to 0x3B50D0 at 0x3AACF5	observed
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	entry ESP+8	file buffer length, unused here	observed
+0x003aacf0	vostok::animation::cubic_spline_skeleton_animation_cook::calculate_resource_size	entry ESP+12	file exists flag, unused here	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+4	query_result_for_cook, passed to finish_query_impl at 0x3AAD65	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+8	source buffer address passed to the constructor at 0x3AAD55	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+12	source buffer length, unused here	observed
+0x003aad00	vostok::animation::cubic_spline_skeleton_animation_cook::create_resource	entry ESP+16	managed_resource_ptr by value, pinned at 0x3AAD43 and released at 0x3AAD77	observed
+0x003aad90	vostok::animation::cubic_spline_skeleton_animation_cook::destroy_resource	entry ESP+4	dying managed_resource pointer, made into a temporary managed_resource_ptr	observed
+0x003aade0	vostok::resources::pin_for_write<cubic_spline_skeleton_animation> [descriptive]	EAX	output for the 0Ch-byte pin, held in ESI	observed
+0x003aade0	vostok::resources::pin_for_write<cubic_spline_skeleton_animation> [descriptive]	entry ESP+4	managed_resource_ptr by value, copied for 0x3DD990 and released at 0x3AAE35	observed
+0x003aae50	vostok::resources::pinned_ptr_mutable<cubic_spline_skeleton_animation> from byte pin [descriptive]	EAX	source byte pin returned by 0x3DD990	observed
+0x003aae50	vostok::resources::pinned_ptr_mutable<cubic_spline_skeleton_animation> from byte pin [descriptive]	ESI	output pin, managed pointer at +0, pinned address at +4 and size at +8	observed
+0x003b3050	vostok::animation::time_channel::domains_count	EDI	source curve, u32 count then pairs of f32 knot and value (0x3B325C)	observed
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	EAX	the nine input slots, each eight bytes with a source pointer in its low dword	observed
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	ECX	the first output channel header	observed
+0x003b3200	vostok::animation::bone_animation::create_internals_in_place	entry ESP+4	first free byte for coefficient sets and knots	observed
+0x003b3250	vostok::animation::bake_time_channel	EAX	source curve (0x3B3229)	observed
+0x003b3250	vostok::animation::bake_time_channel	ESI	channel header to fill with the baked count and relative offset (0x3B3263, 0x3B3266)	observed
+0x003b3250	vostok::animation::bake_time_channel	entry ESP+4	channel data, room for count float4s then count knots (0x3B3257)	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	ECX	source curve	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	EDX	span starting knot index	observed
+0x003b33b0	vostok::animation::bspline_span_to_polynomial	entry ESP+4	output float4, on the builder's stack	observed
+0x003b4f40	vostok::animation::cubic_spline_skeleton_animation::cubic_spline_skeleton_animation	ESI	destination sized by 0x3B50D0	observed
+0x003b4f40	vostok::animation::cubic_spline_skeleton_animation::cubic_spline_skeleton_animation	entry ESP+4	source animation resource, header at +110h and bone slots at +114h	observed
+0x003b50d0	vostok::animation::baked_animation_size	entry ESP+4	source animation resource, +110h bone count and +112h event count	observed
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	EDX	bone_names header	observed
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	EAX	storage for the name entries	observed
+0x003b7050	vostok::animation::bone_names::create_internals_in_place(count, memory)	entry ESP+4	number of names	observed
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	EAX	binary_config_ptr by reference	observed
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	entry ESP+4	bone_names header, first member of the clip	observed
+0x003b7090	vostok::animation::bone_names::create_internals_in_place(config, memory)	entry ESP+8	storage for the name entries, clip+1Ch	observed
 0x003b9f40	vostok::render::device::device	ESI	device object receiver	observed
 0x003b9f40	vostok::render::device::device	entry ESP+4	DWORD stored at device+0x1B0: the video budget's low DWORD (allocate_arenas' u64 0x1B3A1F8; the render compares it with 640 MiB and 1 GiB for its automatic sizes, e.g. 0x1C96E0, 0x3CF260)	observed
 0x003b9f40	vostok::render::device::device	entry ESP+8	DWORD stored at device+0x1B4: the video budget's high DWORD	observed

@@ -501,3 +501,209 @@ match at 100 fps (within a factor of two; not counted in a game), makes about 0.
 on this processor, on the logic and render threads both. Not measured in a game: the
 Performance readout's logic- and render-thread times in the same replay, the build before
 against this one.
+
+## Render models, particle updates and animation tracks, 2026-12-20
+
+The client is 32-bit. A 32-bit ID costs the same space as a pointer. Use
+an index where it lets the next operation walk adjacent data. Leave the
+engine in charge of the lifetime of models, emitters and managed resources.
+
+### Model movement
+
+The render thread owns the model tree. `vostok/models_tree.rs` maps each
+native object to its current dense slot in a single lookup. The slot is
+private to that mirror. A move can reinsert the object, an erase fills
+the gap with the last object, and the next query can reorder everything
+along a Morton curve. The movement bit follows the object in each case.
+
+Each 32-slot group has one movement word. Only the bound member at
+`0x150220` can skip stationary lanes. Other callbacks still receive
+every matching object. Frame end visits the set bits to clear the
+native bytes, including objects outside the view. Bounds are rebuilt
+from the same four-lane rows used by the per-object tests. Reversed,
+infinite or unordered corners require those individual tests.
+
+In a local run with `SKHID_CULLING_CHECK=1` the object-list query
+returns the game's answer and compares the mirror. The callback query
+uses the mirror. At frame end the check reads all the native movement
+flags before the sparse clear. The totals cover complete 2,000-query
+batches in the lobby, on map 61 and back in the lobby.
+
+| Private match | Queries | Objects on each side | Frame ends | Set flags / checked | Differences |
+|---|---:|---:|---:|---:|---:|
+| Earlier build with scalar group bounds, solo | 24,000 | 4,123,357 | 2,765 | 14,732 / 1,159,835 | 0 |
+| Revision 111 candidate with SSE bounds, 6v6 | 20,000 | 3,457,399 | 2,303 | 32,243 / 973,032 | 0 |
+
+In the 6v6 sample 3.31% of flags were set. With diagnostics off, the
+frame-end clear would touch 32,243 native objects for those 973,032
+slots. It still reads one contiguous movement word per group.
+
+The second run used the released content patch, local server data and
+11 bots. The client entered play after the countdown, received movement,
+fire, reload and grenade controls, then left the match early and returned
+to the lobby. The server recorded 45 complete world uploads. The headless
+client reported polling delays on this shared host. These runs check
+behaviour and give no measure of frame time.
+
+### Particle actions
+
+The installed archives contained 405 effects with 2,902 enabled emitter
+configurations. Of these, 1,044 cap the particle count at one. 1,244
+use a trail, initial size, animated source and colour over lifetime.
+The 1,658 enabled billboard emitters split between 835 with sub-UVs and
+823 without. These counts describe the files. How many times each runs
+depends on the scene.
+
+The action list is fixed while an emitter runs. Two short lists on the
+tick's stack preserve the order of update and light callbacks. Check
+visibility on each call. The billboard's `UseSubUV` comes from the
+template. When zero, its update jumps straight to the return at
+`0x368C5F`. The test executes that path in the original game and
+checks the same action address with the setting off, on and off again.
+Keep the game's walks for an emitter that overflows either list.
+
+The Unicorn check exercised 20,000 emitters. All 129,600 active updates
+had the same order, arguments and final state. The original also made
+370,885 empty calls and 3,297 disabled billboard calls. The check covers
+visibility changes between calls and independent overflows in both walks.
+
+### Animation and loading
+
+In `vostok-rs` at `f12e15b`, `crates/assets/src/animation.rs` separates
+`Rig::tracks` from mixing and evaluates each span as a cubic in `Curve::at`.
+0.26g already resolves names into a bone-to-track table. Patch 296 uses
+that table and packs the track, layer, frame and weight of each contributing
+state into a 16-byte record for the current bone. The records die with
+the call. They require no cache invalidation when a clip is released.
+
+`vostok-rs` change `918c8bc` also builds object transforms in one pass
+when parents precede their children. That saves a second pose buffer
+there. The native callers at `0x3B27B7`, `0x3B2906` and `0x3B29BB`
+include a branch walk, a single chain and local transforms. They can
+request just part of the rig. Keep those walks and share the sampling
+code at their common local-matrix call.
+
+Keep the native mixer and branch traversal. The Rust viewer's `Clip` keeps
+six channels and its mixer can supply the local rest pose for a missing
+base layer. The game also samples scale, uses the identity for an empty
+layer, sets an overweight flag and shares this math with hit models. For
+a two-knot channel the interval is known, but its value can still vary.
+Use the original frame minus the first knot even outside the interval.
+The game's rounding points and operand order matter.
+
+The still-curve shortcut in `Clip::filtered` (`03a8a7b`) saves a filtering
+pass. The native clip constructor at `0x3B4F40` has no such pass. It does
+count the same spans three times during construction. The channel builder
+at `0x3B3250` writes the first count in the channel header. Advancing by
+20 bytes per stored domain also gives the start of the next bone and,
+finally, the event data. Sizing and construction share the counter at
+`0x3B3050`. Five source knots need one comparison. Longer curves use
+four lanes for adjacent knot differences, followed by up to three
+scalar comparisons. Both count gaps equal to the threshold and unordered
+comparisons, as the coefficient builder does at `0x3B32B2`.
+
+The cubic-spline cook registers for resource class `0x30` at
+`0x3AACDD`. Its vtable at `0xA2470C` leads to the size pass at
+`0x3AACF0`, creation at `0x3AAD00` and destruction at `0x3AAD90`.
+Creation pins the storage, builds the CRC-sorted name table while
+retaining the original track indices, then writes tracks and events.
+It calls `finish_query_impl` while the pin is live. The Unicorn test
+observes that call in place of the resource manager, then checks the
+pin and reference counts after returning and after the destroy method.
+Across eight clips with 84 bones the size pass counted 756 channels
+on each side. The constructors made 2,268 and 756 calls respectively.
+The output matched to the end of the last track or event.
+
+The local revision 110 archives (base 96 and patches 97 through 110)
+contained 2,546 B-spline clips, 130,218 bone tracks and 1,171,962 channels.
+1,016,466 channels had five source knots and two baked knots. All nine
+had two baked knots on 64,975 tracks. The released patch 111 changed
+no B-spline clip or particle effect.
+Over one load of this set, including sizing, the number of domain
+counts drops from 4,687,848 to 2,343,924.
+
+The native i386 comparison loaded both linked executables and ran the
+cook on every clip. The inputs combined the original curves, bone names
+and events with test resource nodes, binary config tables and a stand-in
+for query completion. 2,112 clips have events, 7,161 channels in all.
+Both builds produced the same sizes, sorted names, indices, channel data
+and events, and the same MXCSR, pins and reference counts. Of 255,271,849
+output bytes the comparison excluded 6,959,621 bytes of uninitialised
+padding after the NULs in the 64-byte bone names. Guard bytes beyond
+the allocation were unchanged.
+
+The sampler test compared six- and nine-channel samples at nine times
+per track, alternating MXCSR 0x1F80 and 0x9FC0. All 2,343,924 samples
+matched, including the SSE status flags.
+
+The same tracks drove 781,308 complete local bone transforms. Six
+combinations of state counts, layers, masks and scale used synthetic
+bone indices and weights, with more than one distinct clip contributing
+to 488,122 of the transforms. The 76 output bytes, overweight flag and
+MXCSR matched each time. The separate Unicorn test covers non-identity
+bone mappings and cases where no state contributes.
+
+### Test builds
+
+The local control is tag `026g-rev111` (`1c4791de25`). Both sides used
+`tools/test-build 111` with the exe target. The control's arena matches
+the tag. Reinstating just its required content bits 97–111 in memory
+and updating the PE checksum reproduces the recorded without-server
+executable hash. Neither test build requires those files to start.
+The installed data and native fixtures stay in the private setup at
+`private/dense-client-dec20/`.
+
+The i386 scene test used 4,000 models over 300 metres. Visible counts
+and ordered callback hashes matched in four cameras and four shadow
+views with 0, 32, 256 and 4,000 models moved. The emitter tests compared
+40-tick particle snapshots with both stub updates and a mix of real
+and stub updates. The in-game comparison is separate.
+
+### Replay check
+
+The private 6v6 recording on map 61 (mode 2) converted to 87.3 s with
+34 input events and nine keyframes. The comparison takes the last
+`-dump_hashes` value of each 50 ms tick, excluding the keyframes the
+game loads. The initial pair had 1,737 such ticks on both sides. All
+1,530 after the 10,450 ms keyframe agreed. The 207 at 100–10,400 ms
+differed, before play began at 20,450 ms.
+
+The unmodified client reproduced **both** opening sequences. Five
+fresh `SKHID_WORLD_DUMP` runs (three control, two candidate) saved 228
+worlds each through 11,500 ms. For each of the two sequences, a
+control and candidate produced all 228 worlds byte for byte. Across
+sequences the only difference was one byte at statistics offset 1,067.
+This is the low byte of [`m_active_in_match_players_mask`](snapshot_rules.md#3-the-statistics-blob)
+after 20 player records of 40 bytes, 10 battery records of 26 and
+seven tail bytes. It was 0 or 31 in **both** builds. Mode 2 leaves
+that field uninitialised. This work leaves the field, its writer and
+the world parser unchanged.
+
+A second full replay pair swapped the starting values. Each build
+reproduced the other build's entire first sequence of 1,737 non-keyframe
+hashes. These runs also saved the world bodies. Among 1,738 ticks saved
+by both, including the 52,900 ms keyframe, 1,531 were byte-identical.
+The 207 opening worlds again differed only in that one byte. Six other
+keyframes were saved by the candidate alone.
+
+### Texture ownership
+
+Between connection and first synchronisation in the 6v6 run the game
+logged 102 camouflage/decal cook completions in 704 ms. The median
+reported bake was 2,680.552 ms. These are overlapping requests. Adding
+the times would overstate the delay. Patch 121 can have several bakes
+waiting for readback when a dispatch completes them.
+
+The earlier FIFO experiment (`0fd05fcd46`, this note on
+`perf/ready-texture-fifo`) removed all 8,128 successor moves when draining
+128 entries. Neither replay pair improved warm p99. In the two instrumented
+FIFO runs the managed release at `0x153746` accounted for 97.8% and 99.7%
+of warm removal time, including any waits.
+
+At `0x11450` the last reference can enter `0xE01B0`. Unregistering at
+`0xE02A0` can still find the resource reclaimed. On success destruction
+can run the cook at `0xFAE40`. The resources thread frees directly at
+`0xFB710`, while another thread queues the resource at `0xFBF10` and
+signals the resources thread. The clip change leaves this protocol and
+the texture queue intact. Distinguishing unregister time, cook time and
+queue contention would need timers within that last release.

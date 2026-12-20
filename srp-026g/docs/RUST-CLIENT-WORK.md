@@ -3,6 +3,31 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-20 — Render model movement, particle batches and animation tracks
+
+Implemented on `perf/dense-client` after revision 111. The Rust mirror
+uses local slot IDs and movement masks through insert, erase, move,
+growth, sorting and frame end. Engine pointers stay at the tree boundary.
+The native loops borrow actions and clip channels for one call. Loading
+reuses the counts written by the channel builder. There is no new owner
+of a managed resource or change to a world field.
+
+Tested with `model-culling`, `particle-actions`, `particle-bounds`,
+`animation-layers` and `animation-math`. The native fixture compared all
+2,546 clips and 781,308 transforms with revision 111. In `patches-crate`
+1,078 tests passed, five were ignored and the existing `metro_ammo`
+cosine test failed at −645°. The remaining tests and library Clippy
+passed separately. All-target Clippy stopped at the existing
+`manual_is_multiple_of` in `shader_share.rs:254`.
+
+Played locally on map 61, 6v6 with 11 bots, then left for the lobby.
+The [diagnostic run](notes/performance-026g.md#model-movement) found no
+differences in 20,000 queries or 973,032 movement flags. Across two
+[replay pairs](notes/performance-026g.md#replay-check), each build
+reproduced both sequences of 1,737 non-keyframe hashes. The 207 opening
+ticks can differ by one uninitialised mode 2 statistics byte in either
+build. Unreleased.
+
 ## 2026-12-20 — Inspect and take a weapon at the shooting range
 
 Implemented after revision 110. The range uses the lobby's weapon list and attachment

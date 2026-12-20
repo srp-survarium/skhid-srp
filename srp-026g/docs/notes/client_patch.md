@@ -6052,6 +6052,11 @@ bound world and tail together (the server keeps to it: `carrying_snapshot_payloa
 
 ### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played
 
+This section records the original layer change. The later
+[track preparation and sampling work](performance-026g.md#animation-and-loading)
+uses the same mixer and join. Its clip and pose comparisons are separate from
+the replay timings below.
+
 **The mix** (PROVEN, read in the exe; 0.10b's `bone_matrices_computer.cpp` for the names).
 bone_matrices_computer::computed_local_bone_matrix (0x3B23A0, stdcall: the computer, the out
 matrix, the bone, its mask, the flag; `ret 14h`) is called for every bone of every pose by

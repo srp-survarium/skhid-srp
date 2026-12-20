@@ -17,10 +17,11 @@
 ; still runs the three mixes. With L layers and N animations a bone takes L
 ; walks of N.
 ;
-; Here the walk is made once a bone, keeping the animations of the object,
-; weighted and of the mask in their order; each layer then takes its own
-; from them, in that order, and is made as computed_local_bone_transform
-; makes it: evaluate_frame (0x3B3180) at the animation's time x 30 (the
+; Here the walk is made once a bone. Resolve the bone's track index once
+; per contributing state and keep {layer, channels, time, weight} together.
+; Nothing survives this pose or needs invalidation on a resource reload.
+; Each layer takes its own in order and is made as computed_local_bone_transform
+; makes it: sample the bone's track at the animation's time x 30 (the
 ; factor at 0x91A7EC) with the current domains 0, its translation, rotation
 ; and scale each with the weight (the weight copied through the x87 as the
 ; game's push_back copies it), layer 0's weights of the translations
@@ -38,7 +39,7 @@
 bits 32
 section .text
 
-extern engine_evaluate_frame        ; (values, channels, time, current domains, count)
+extern animation_sample_track       ; six or nine channels of the prepared track
 extern engine_mix_rotations         ; (list, out, normalized)
 extern engine_mix_translations      ; (list, out)
 extern engine_mix_scales            ; (list, out)
@@ -59,17 +60,15 @@ extern engine_mix_scales            ; (list, out)
 %define RECORDS_END dword [ebp - 0Ch]
 %define RECORDS_CAP dword [ebp - 8]
 ; this code's own, in the game's frame below them (its join writes over them)
-%define LIST        dword [ebp - 14h]   ; the animations that reach the bone
+%define LIST        dword [ebp - 14h]   ; ordered entries of 10h bytes
 %define LIST_END    dword [ebp - 18h]
 %define LAYER       dword [ebp - 1Ch]
 %define ARRAYS      dword [ebp - 20h]   ; translations, rotations, scales: SPAN each
 %define SPAN        dword [ebp - 24h]
-%define STATE       dword [ebp - 28h]
-%define TEMP        dword [ebp - 2Ch]
+%define TEMP        dword [ebp - 28h]
 %define TRANSLATIONS (ebp - 38h)        ; {begin, end, capacity end}
 %define ROTATIONS   (ebp - 44h)
 %define SCALES      (ebp - 50h)
-%define CURRENT     (ebp - 78h)         ; 9 current domains
 %define VALUES      (ebp - 0A0h)        ; 9 floats
 %define MIXED_T     (ebp - 0B0h)
 %define MIXED_R     (ebp - 0C0h)
@@ -89,14 +88,15 @@ extern engine_mix_scales            ; (list, out)
     test [esp], esp
 %endmacro
 
-; the next entry of a list (%1 its {begin, end, cap}): the values at %2, the state's weight
+; The next entry of a list (%1 its {begin, end, cap}) takes xyz at %2
+; and the weight from the entry just consumed.
 %macro append 2
     mov edx, [%1 + 4]
     movq xmm0, [%2]
     movq [edx], xmm0
     mov ecx, [%2 + 8]
     mov [edx + 8], ecx
-    fld dword [eax + 68h]
+    fld dword [esi - 4]
     fstp dword [edx + 0Ch]
     add dword [%1 + 4], 10h
 %endmacro
@@ -119,7 +119,7 @@ animation_layers_local_bone_matrix:     ; the jump from 0x3B23A0, the stack as a
     mov RECORDS_END, esi
     mov RECORDS_CAP, esi
     mov eax, [ebx + 0Ch]        ; a place for each animation
-    shl eax, 2
+    shl eax, 4
     allocate eax
     mov LIST, esp
 
@@ -145,8 +145,24 @@ animation_layers_local_bone_matrix:     ; the jump from 0x3B23A0, the stack as a
 .weighted:
     test [eax + 58h], edx
     jz .next
-    mov [edi], esi
-    add edi, 4
+    mov eax, [eax + 54h]        ; layer
+    cmp eax, [ebx + 10h]
+    jae .next                   ; an unused layer need not even have a clip
+    mov [edi], eax
+    mov eax, [esi + 54h]        ; the clip already has a bone -> track table
+    mov ecx, BONE               ; neither input is read for an inactive state
+    imul ecx, [ecx + 14h], 48h
+    add ecx, [eax]
+    imul ecx, [eax + ecx + 44h], 48h
+    add ecx, [eax + 14h]        ; track = nine consecutive channel headers
+    add ecx, eax
+    mov [edi + 4], ecx
+    movss xmm1, [esi + 6Ch]
+    mulss xmm1, [FPS]
+    movss [edi + 8], xmm1
+    movss [edi + 0Ch], xmm0
+    add edi, 10h
+    mov ecx, [ebx]
 .next:
     add esi, 0B0h
     jmp .walk
@@ -154,9 +170,12 @@ animation_layers_local_bone_matrix:     ; the jump from 0x3B23A0, the stack as a
     mov LIST_END, edi
     mov eax, edi
     sub eax, LIST
-    shl eax, 2                  ; 16 bytes an entry
-    mov SPAN, eax
-    lea eax, [eax + eax*2]
+    mov SPAN, eax               ; both the list and each mix use 16 bytes per entry
+    add eax, eax                ; translation and rotation
+    cmp FLAG, 0
+    je .room
+    add eax, SPAN               ; scale only for a nine-channel request
+.room:
     allocate eax
     mov ARRAYS, esp
     and esp, -16
@@ -176,62 +195,34 @@ animation_layers_local_bone_matrix:     ; the jump from 0x3B23A0, the stack as a
     mov [ROTATIONS + 4], eax
     add eax, ecx
     mov [ROTATIONS + 8], eax
+    cmp FLAG, 0
+    je .lists
     mov [SCALES], eax
     mov [SCALES + 4], eax
     add eax, ecx
     mov [SCALES + 8], eax
+.lists:
     mov esi, LIST
 .animation:
     cmp esi, LIST_END
     je .mix
-    mov eax, [esi]
-    add esi, 4
-    mov ecx, [eax + 0A8h]
-    mov edx, LAYER
-    cmp [ecx + 54h], edx
+    mov eax, LAYER
+    add esi, 10h
+    cmp [esi - 10h], eax
     jne .animation
-    mov STATE, eax
-    xor ecx, ecx                ; the current domains, 0
-    mov [CURRENT], ecx
-    mov [CURRENT + 4], ecx
-    mov [CURRENT + 8], ecx
-    mov [CURRENT + 0Ch], ecx
-    mov [CURRENT + 10h], ecx
-    mov [CURRENT + 14h], ecx
-    mov [CURRENT + 18h], ecx
-    mov [CURRENT + 1Ch], ecx
-    mov [CURRENT + 20h], ecx
-    movzx ecx, FLAG             ; 9 channels with the scales, else 6
-    neg ecx
-    sbb ecx, ecx
-    and ecx, 3
-    add ecx, 6
-    push ecx
-    lea ecx, [CURRENT]
-    push ecx
-    movss xmm0, [eax + 6Ch]     ; the time x 30
-    mulss xmm0, [FPS]
-    sub esp, 4
-    movss [esp], xmm0
-    mov edx, [eax + 54h]        ; the animation: its bone's channels
-    mov ecx, BONE
-    mov ecx, [ecx + 14h]
-    lea ecx, [ecx + ecx*8]
-    mov eax, [edx]
-    lea ecx, [eax + ecx*8]
-    mov ecx, [ecx + edx + 44h]
-    lea ecx, [ecx + ecx*8]
-    mov eax, [edx + 14h]
-    lea ecx, [eax + ecx*8]
-    add ecx, edx
-    push ecx
-    lea ecx, [VALUES]
-    push ecx
-    call engine_evaluate_frame
-    add esp, 14h
-    mov eax, STATE
+    mov edx, 6
+    cmp FLAG, 0
+    je .sample
+    mov edx, 9
+.sample:
+    lea eax, [VALUES]
+    mov ecx, [esi - 0Ch]
+    movss xmm0, [esi - 8]
+    call animation_sample_track
     append TRANSLATIONS, VALUES
     append ROTATIONS, VALUES + 0Ch
+    cmp FLAG, 0
+    je .animation
     append SCALES, VALUES + 18h
     jmp .animation
 
