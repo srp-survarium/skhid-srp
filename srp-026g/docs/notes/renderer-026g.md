@@ -2846,3 +2846,29 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+## Deferred light energy (#4276, patch 434)
+
+After the stage registers its hosts at 0x19015D, bind a separate float4
+`srp_light_energy`. It occupies bytes 0–15 of `$Globals` in the 49 deferred programs.
+The existing setters for light_color, light_intensity and light_range run as before.
+The replacement programs have no binding for the first two. No other program has a
+binding for the new host. Nothing changes in the positional light buffer.
+
+The draw reads RGB at light+204h and intensity at +210h. Both are still live when the
+stage sets the range at stage+134h. Supply the new value immediately after that setter,
+before any temporary is reused. The bound range can differ from the light's authored one.
+
+| Draw | Where the range was read | Hook after the write |
+|---|---|---|
+| render_light, types 0, 2, 3 and 5 | ESP+24h | 0x194EA8, 0x195288, 0x195404, 0x195534 |
+| type 1, spot | ESP+1Ch after x87 division | 0x1950BC |
+| type 6, plane | ESP+28h after x87 division | 0x195726 |
+| render_shadowed_light, two face paths | ESP+30h after the clamp | 0x194037, 0x194239 |
+| point faces, inlined setter | light+260h directly | 0x1946CB |
+
+The `forward-effects` test runs all nine sites with real set_ps_constant and set_memory,
+checking the binding stamp, slot, byte count, adjacent row and registers before registration,
+when active, when stale or absent and after re-registration. The pack's arithmetic can
+change rounding through the reciprocal. It also adds a CPU call per draw. Use an area
+with several active lights to judge the trade.

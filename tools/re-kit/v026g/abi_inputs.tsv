@@ -8847,3 +8847,7 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x001949b0	vostok::render::stage_lights::render_light	light+0x204, light+0x210	RGB for light_color via ESP+38h (0x194A21..0x194A68), scalar light_intensity by address (0x194EEE); stage+120h and +124h	observed
+0x001949b0	vostok::render::stage_lights::render_light	light+0x260	light_range via ESP+24h, except types 1 and 6 bind corrected ranges from ESP+1Ch and ESP+28h (0x1950A1..0x1950B7, 0x19570B..0x195721)	observed
+0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x204, light+0x210	RGB via ESP+94h (0x19367D..0x1936BE), intensity by address (0x194095, 0x1942E8 and 0x1948D3)	observed
+0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x260	stage+134h light_range from the clamped local ESP+30h (0x194032, 0x194234) or directly (0x194678)	observed

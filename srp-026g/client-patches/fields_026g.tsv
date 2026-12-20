@@ -3143,3 +3143,12 @@ survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_metho
 survarium::game	input_world	0x5358	ptr<vostok::input::input_world>	the input world: game::tick ticks it (0x1ECB56, [+5358h] vtable+0: the frame's keys, buttons and moves dispatched to its handlers); add_handler 0x3B7D60 and remove_handler 0x3B7E70 take handlers in and out of it
 survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movie's holder: update_ui advances it every call (0x220A00: [[+68Ch]+108h]+4)
 vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100
+vostok::render::light	color	0x204	f32	three floats copied for light_color (render_light 0x194A21..0x194A68, render_shadowed_light 0x19367D..0x1936BE)
+vostok::render::light	intensity	0x210	f32	light_intensity (0x194EEE, 0x1948D3)
+vostok::render::light	range	0x260	f32	the raw range bound by render_shadowed_light's inlined point draw (0x194669..0x194680)
+vostok::render::local_draw_frame	range	0x24	f32	render_light's range local from 0x194A3F, still the pass's at 0x194EA8, 0x195288, 0x195404 and 0x195534
+vostok::render::local_draw_frame	spot_range	0x1C	f32	after the cone correction at 0x1950A1..0x1950B7, before the next cosine reuses the slot
+vostok::render::local_draw_frame	plane_range	0x28	f32	after the cone correction at 0x19570B..0x195721
+vostok::render::shadow_light_args	light	0xC	ptr<vostok::render::light>	render_shadowed_light's EBP frame, second argument (0x193642, 0x194037, 0x194239 and 0x194669)
+vostok::render::face_draw_frame	range	0x30	f32	render_shadowed_light's clamped bound range (0x19366F or 0x193677, 0x19402D and 0x19422F)
+vostok::render::backend	pixel_program_stamp	0x2A3C	u32	matched against the host's +28h before setting a pixel constant (0x19463B and 0x132A90)

@@ -238,3 +238,20 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Per-draw local light energy (#4276)
+
+`light_products_pack.py <stock> <three-maps-021-lighting-29> <light-skip-1> <new directory>`
+builds `light-products@1` for patch 434. The first row of the deferred light's globals
+becomes a float4, `srp_light_energy`. RGB holds the light color multiplied by intensity.
+W holds the reciprocal squared range as supplied to this draw. The shader multiplies
+distance squared by W and uses RGB for both the diffuse and specular results.
+
+The input includes the current map profiles, light skips and point face mask. Each of the
+32 point and spot programs changes in 19 places. The 17 other programs change once each.
+The same calculations stay in the forward, probe and particle passes. The range floor and
+shadow offsets also stay the same. Rebuild together with other edits to the accumulators.
+
+Run `tools/check light-products` for the file and manifest comparison and
+`tools/check forward-effects` for the installed constant writes. Keep the executable and
+this pack together. An earlier client cannot set the new host.
