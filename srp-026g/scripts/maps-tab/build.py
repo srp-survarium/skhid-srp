@@ -85,7 +85,7 @@ RENDERS = SRP / "servers" / "web-server" / "damage" / "maps"
 # Maps released before their top-down render is made: the tab shows their minimap
 # only, said in the build's output (Vostok (v0.69) shipped so in rev75, its render a day
 # later). Take a map out once its render is in.
-RENDER_PENDING: set[str] = set()
+RENDER_PENDING: set[str] = {"v069d_shooting_range"}
 RENDER_TABLE = SRP / "scripts" / "damage-calc" / "assets" / "maps" / "maps.json"
 # The rooms' pictures of the maps, `<level>_<weather>.webp` (the calculator's build makes them, first:
 # scripts/wiki/build_icons.py), served at /wiki/icons/maps/. A map's is its level's day one.
