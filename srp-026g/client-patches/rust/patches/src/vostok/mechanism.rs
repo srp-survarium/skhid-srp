@@ -716,32 +716,40 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
         let src_slice = core::slice::from_raw_parts(src.cast::<[f32; 16]>(), count);
         pose[..count].copy_from_slice(src_slice);
 
-        // Gatling custom 22-bone skeleton (`metro_gatling.skeleton`) exact manifest indices:
-        //   4: center_shaft, 5: eccentric_gear, 6: gear01, 7: gear02 (4:1 step-up), 8: gear03,
-        //   9: spring_drive, 10: torsion_spring (0..45 deg from pressure),
-        //   11: bolt_left (61.7 mm stroke), 12: bolt_right (61.4 mm 180 deg out of phase),
-        //   13: distribution (18.4 mm cam shuttle), 17: tension_indicator (0..149.2 deg from pressure).
+        // Gatling custom 22-bone skeleton (`metro_gatling.skeleton`) canonical BFS CRC32 indices
+        // (matching Vostok `skeleton_cook` runtime bone order):
+        const BONE_TENSION_INDICATOR: usize = 2;
+        const BONE_SPRING_DRIVE: usize = 3;
+        const BONE_CENTER_SHAFT: usize = 4;
+        const BONE_GEAR02: usize = 6;
+        const BONE_GEAR03: usize = 8;
+        const BONE_ECCENTRIC_GEAR: usize = 12;
+        const BONE_BOLT_LEFT: usize = 13;
+        const BONE_DISTRIBUTION: usize = 14;
+        const BONE_BOLT_RIGHT: usize = 15;
+        const BONE_GEAR01: usize = 16;
+        const BONE_TORSION_SPRING: usize = 17;
+
         let (s0, _) = sin_cos(phase);
-        if count > 9 {
-            rotate_bone_local_z(&mut pose[4], phase);
-            rotate_bone_local_z(&mut pose[5], phase);
-            rotate_bone_local_z(&mut pose[6], phase);
-            rotate_bone_local_z(&mut pose[7], phase * 4.0);
-            rotate_bone_local_z(&mut pose[8], -phase);
-            rotate_bone_local_z(&mut pose[9], phase);
-        }
-        if count > 10 {
-            let spring_rad = (f32::from(snap.state.pressure) / 255.0) * (45.0 * core::f32::consts::PI / 180.0);
-            rotate_bone_local_z(&mut pose[10], spring_rad);
-        }
-        if count > 13 {
-            translate_bone_local_z(&mut pose[11], 0.03085 * (1.0 - s0));
-            translate_bone_local_z(&mut pose[12], 0.03070 * (1.0 + s0));
-            translate_bone_local_z(&mut pose[13], 0.00920 * (1.0 - s0));
-        }
-        if count > 17 {
-            let needle_rad = (f32::from(snap.state.pressure) / 255.0) * (149.2 * core::f32::consts::PI / 180.0);
-            rotate_bone_local_z(&mut pose[17], -needle_rad);
+        if count > BONE_TORSION_SPRING {
+            rotate_bone_local_z(&mut pose[BONE_CENTER_SHAFT], phase);
+            rotate_bone_local_z(&mut pose[BONE_ECCENTRIC_GEAR], phase);
+            rotate_bone_local_z(&mut pose[BONE_GEAR01], phase);
+            rotate_bone_local_z(&mut pose[BONE_GEAR02], phase * 4.0);
+            rotate_bone_local_z(&mut pose[BONE_GEAR03], -phase);
+            rotate_bone_local_z(&mut pose[BONE_SPRING_DRIVE], phase);
+
+            let spring_rad =
+                (f32::from(snap.state.pressure) / 255.0) * (45.0 * core::f32::consts::PI / 180.0);
+            rotate_bone_local_z(&mut pose[BONE_TORSION_SPRING], spring_rad);
+
+            translate_bone_local_z(&mut pose[BONE_BOLT_LEFT], 0.03085 * (1.0 - s0));
+            translate_bone_local_z(&mut pose[BONE_BOLT_RIGHT], 0.03070 * (1.0 + s0));
+            translate_bone_local_z(&mut pose[BONE_DISTRIBUTION], 0.00920 * (1.0 - s0));
+
+            let needle_rad =
+                (f32::from(snap.state.pressure) / 255.0) * (149.2 * core::f32::consts::PI / 180.0);
+            rotate_bone_local_z(&mut pose[BONE_TENSION_INDICATOR], -needle_rad);
         }
         let Some(scene_renderer) = renderer.scene_renderer() else { return false };
         raw::engine_update_skeleton(
