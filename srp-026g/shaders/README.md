@@ -10,7 +10,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/point_light_accumulator.ps` | the point light's deferred accumulator, all 16 permutations |
 | `sm_4_0/spot_light_accumulator.ps` | the spot light's, all 16 permutations |
 | `sm_4_0/obb_light_accumulator.ps`, `sm_4_0/plane_spot_light_accumulator.ps` | the box light's and the plane spot's, all 8 permutations of each (shadow quality, shadowed) |
-| `light_skip_pack.py`, `light_skip_proof.py` | the pack `light-skip`: the four families' programs with `/D SRP_SKIP_UNLIT=1`, each shown from its bytecode to draw what the installed one draws (below) |
+| `light_skip_pack.py`, `light_skip_proof.py` | the lighting pack’s skip for the four families' programs with `/D SRP_SKIP_UNLIT=1`, each shown from its bytecode to draw what the installed one draws (below) |
 | `sm_4_0/pcss.h` | soft shadows (PCSS) for both, compiled in only with `/D PCSS=1` |
 | `fxc.sh` | the compiler, fxc under Wine |
 | `fxc.nix` | fetches and unpacks that compiler from Microsoft's installer |
@@ -24,7 +24,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
-| `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
+| `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the lighting pack’s post step (below). |
 | `stock/sm_4_0/vertex_base.vs`, `vertex_base_z_shifted.vs`, `vertex_base_unwrap.vs`, `vertex_base_bake_decal_occlusion.vs`, `vertex_base_shadow_batched.vs` and the vertex input headers, `skinned_vertex_pack.py`, `skinned_vertex_proof.py` | the vertex programs of every mesh kind, the game's own source: they rebuild the 240 shipped programs byte for byte. With `/D SRP_CONST_BONE_TABLES=1` the skinned ones read their bone tables from a constant buffer: the pack `skinned-vertex` (below). |
 
 ## Reference build
@@ -101,23 +101,45 @@ lights.sh build ... --pcss /D PCSS_LIGHT_RADIUS=0.15f       # with an option of 
 write `<out dir>/shaders/sm_4_0/<family>.ps/<permutation>`: the shipped blob's include records with
 the new DXBC. That folder is what `release/build-patch` packs into a resources patch for a local test.
 
-The point and spot variants above are local builds. The manifest's `point-light-faces` pack
-starts with the programs in the `three-maps-021-lighting` version listed in `release/content.tsv`.
-The builders for `point-light-faces`, `light-skip` and `post-blend` check each input pack's
-`pack.json` against its listed SHA-256 before compiling. Rebuild `point-light-faces` with
-`tools/dev python3 srp-026g/shaders/point_light_pack.py <lighting pack folder> <new pack folder>`.
+## One lighting pack for 0.26g
+
+The point and spot variants above are local builds. For the installed lighting, use the
+[adapter build](recovery-notes.md#source-inputs-to-the-026g-lighting-and-forward-fog-adapters) to produce
+the resource-porter intermediate with the @29 profiles. It has 194 shader files.
+Give that directory to the finishing step. A cached output of the same generator is
+also accepted. The builder checks the manifest and a digest over all the programs,
+including their paths and include records. A draft with a reused version or altered
+program fails before compilation.
+
+```sh
+tools/dev python3 srp-026g/shaders/lighting_pack.py "$stock" "$adapter" "$new_pack"
+tools/check lighting-pack
+```
+
+`three-maps-021-lighting@30` contains the receiver guard, read skip and post blend
+in one pack. The builder edits programs in memory. An operation on a shader keeps
+the first replacement’s base digest, even when two steps edit it. The eight extra
+area-light keys and the two bokeh keys name their original stock inputs. The shader
+masks, probe additions, required maps and all other lighting files stay in place.
+The check compares the complete pack and pins the 204 final files and 205 effective
+operations of the former four packs in order. The old three overlay folders are
+unnecessary. When changing a program, update its source, build the lighting pack
+with a new version and record that version with its adapter commit in
+`release/pack-sources.tsv`.
+
+### Local lights
+
 The builder compiles the `SRP_POINT_FACE` test with and without SSDO and inserts it before the
 map selection in all eight shadowed point-light programs. This preserves the 0.21 lighting and
 the native fallback. See [the stencil measurements](../docs/notes/renderer-026g.md#point-light-face-overlap).
 
-`light-skip` goes over both. With `/D SRP_SKIP_UNLIT=1` the four sources take the SSDO read and the
+The read skip follows that guard. With `/D SRP_SKIP_UNLIT=1` the four sources take the SSDO read and the
 shadow lookup inside `[branch] if ( diffuse != 0.0f || specular != 0.0f )`: the SSDO factor
 (0.5^6 to 1.5^6) and the shadow (0 to 1) leave a term that is exactly 0 as it is, so the picture is
 the same and a surface facing away from the light, or outside a spot's cone, costs no shadow taps.
-Rebuild it with `tools/dev python3 srp-026g/shaders/light_skip_pack.py <stock resources.db>
-<lighting pack folder> <point-light-faces pack folder> <new pack folder>`: 32 programs (12 point and
-12 spot, shadowed or with SSDO; 4 obb and 4 plane spot, shadowed). In an installed point or spot
-program the 0.26g body, which must be the source's without the switch, is replaced by the one with
+This affects 32 programs, 12 point and 12 spot (shadowed or with SSDO) and four each
+of shadowed obb and plane spot. In an installed point or spot
+program the 0.26g body, which must match the source without the switch, is replaced by the one with
 it, and each shadowed 0.21 body (currently edited as 0.21d bytecode) gets the same test around its shadow
 lookup, at the instructions the builder pins by the body's hash. The builder writes a program only
 when `light_skip_proof.py` shows it equal to the installed one: both run symbolically, every path;
@@ -139,9 +161,9 @@ among them; no texture read), the `movc` a `mov`. The picture is the same for ev
 below 0.1 the `movc` took the colour without the vignette; above it the same nine instructions run
 on the same values, after one `if_nz` more (the lobby, whose power is 3).
 
-Which program draws the blend, and what the pack changes:
+The final pack includes all 12 programs.
 
-| Permutation | Live program | In the pack |
+| Permutation | Input program | Vignette change |
 |---|---|---|
 | quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | no |
 | quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define |
@@ -150,16 +172,9 @@ Which program draws the blend, and what the pack changes:
 Vostok Radar Station (v0.11)'s weathers draw 0.11e's blend instead (`v011w/`, exe patch 350): another
 family with a vignette of its own, not changed here.
 
-```
-tools/dev python3 srp-026g/shaders/post_blend_pack.py <stock resources.db> <three-maps-021-lighting pack folder> <new pack folder>
-```
-
-compiles the source as stock, stops unless all 12 programs are the shipped bytecode, then builds the
-pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
-operations name the lighting pack's programs by hash. When those programs change, rebuild
-`post-blend` over the listed lighting pack as a new version. `post-blend@2` keeps the shooting
-range exposure profile (marker 33021) in all four variants that use the lighting pack. The two
-quality 3 bokeh variants still use the stock programs.
+The post step requires an exact stock rebuild of all 12 programs. Four of the six
+changed variants keep the shooting range exposure profile (marker 33021). The two
+quality 3 bokeh variants still use the stock tone curves.
 
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)
 

@@ -1,8 +1,4 @@
-#!/usr/bin/env python3
-"""Build light-skip: the local lights without their SSDO and shadow reads where they add nothing.
-
-    tools/dev python3 srp-026g/shaders/light_skip_pack.py <stock resources.db> <lighting pack folder> \\
-        <point-light-faces pack folder> <new pack folder>
+"""Skip SSDO and shadow reads where a local light adds nothing.
 
 A pixel whose diffuse and specular terms are both exactly 0 before the SSDO factor and the shadow
 (the surface faces away from the light, or lies outside a spot's cone) keeps them through both, so
@@ -10,7 +6,7 @@ the reads are taken only where one of the terms is not 0 (`SRP_SKIP_UNLIT` in th
 32 programs that take such reads:
 
   point, spot       12 each (shadowed, or SSDO): the installed program is three-maps-021-lighting's
-                    (point-light-faces' for a shadowed point): a 0.21 body for each weather marker,
+                    (guarded for a shadowed point): a 0.21 body for each weather marker,
                     then the 0.26g body. The 0.26g body, which must be the stock one, is replaced
                     by the source's with the skip; a shadowed 0.21 body (0.21d's bytecode, pinned
                     below) gets the same test around its shadow lookup.
@@ -20,25 +16,19 @@ Everything else of the installed programs (reflection, declarations, the receive
 tests) stays as it is. No program is written that light_skip_proof.py cannot show to draw what the
 installed one draws.
 """
-import argparse
 import hashlib
 import itertools
-import json
-import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
-import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from dxbc_checksum import checksum  # noqa: E402
 from light_skip_proof import same  # noqa: E402
-from point_light_pack import DCL_TEMPS, ENDIF, LIGHTING, instructions, listed_pack, program, windows  # noqa: E402
+from point_light_pack import DCL_TEMPS, ENDIF, instructions, program, windows  # noqa: E402
 
-STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '1'
 IF, IF_NZ, SAMPLE_C_LZ = 0x1f, 0x0304001f, 0x47
 # The shadow lookup of each shadowed 0.21 body, by the SHA-256 of the body's words: its first and its
 # last instruction. Before the first, r0.y is the diffuse term and r0.x the specular one; the last
@@ -146,70 +136,33 @@ def layered(installed, stock, off, on, shadowed):
     return installed[:start] + result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('stock_db', type=Path)
-    parser.add_argument('lighting', type=Path)
-    parser.add_argument('faces', type=Path)
-    parser.add_argument('out', type=Path)
-    args = parser.parse_args()
-    if args.out.exists():
-        parser.error(f'{args.out} already exists')
-    requires = [listed_pack(args.lighting, LIGHTING)['id'], listed_pack(args.faces, 'point-light-faces')['id']]
-    repo = Path(subprocess.check_output(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
-    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
-    operations = []
-    blobs = hashlib.sha256()
-    taken = skipped = 0
-    with tempfile.TemporaryDirectory() as work:
-        work = Path(work)
-        subprocess.run([dbgrab, args.stock_db, 'get', 'light_accumulator.ps/', work / 'stock'],
-                       check=True, stdout=subprocess.DEVNULL)
-        for family in ('point', 'spot', 'obb', 'plane_spot'):
-            source = HERE / f'sm_4_0/{family}_light_accumulator.ps'
-            folder = f'shaders/sm_4_0/{family}_light_accumulator.ps/'
-            positional = family in POSITIONAL
-            for quality, ssdo, shadowed in itertools.product(range(4), range(2) if positional else '_', range(2)):
-                if not shadowed and ssdo != 1:
-                    continue
-                path = folder + permutation(quality, ssdo, shadowed)
-                stock = (work / 'stock' / path.replace('/', '__')).read_bytes()
-                defines = [f'SHADOW_QUALITY={quality}', f'SHADOWED={shadowed}'] + [f'USE_SSDO={ssdo}'] * positional
-                off, on = (compiled(work, source, defines + [f'SRP_SKIP_UNLIT={skip}']) for skip in (0, 1))
-                try:
-                    if positional:
-                        installed = ((args.faces if family == 'point' and shadowed else args.lighting) / 'files' / path).read_bytes()
-                        blob = layered(installed, stock, off, on, shadowed)
-                    else:
-                        installed = stock
-                        if off != stock[records(stock):]:
-                            raise ValueError('the source without the skip is not the stock program')
-                        blob = stock[:records(stock)] + on
-                    paths = same(installed, blob)
-                except ValueError as error:
-                    parser.error(f'{path}: {error}')
-                taken, skipped = taken + paths[0], skipped + paths[1]
-                target = args.out / 'files' / path
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(blob)
-                blobs.update(blob)
-                operations.append({'op': 'replace_file', 'path': path,
-                                   'base_sha256': hashlib.sha256(installed).hexdigest()})
-    pack = {
-        'format_version': 1, 'id': 'light-skip', 'version': VERSION, 'target_build': '0.26g',
-        'description': 'The local lights without their SSDO and shadow reads where they add nothing. Built by '
-                       f'srp-026g/shaders/light_skip_pack.py. SHA-256 of the {len(operations)} blobs in order '
-                       + blobs.hexdigest(),
-        'requires': requires,
-        'base_db_sha256': STOCK_DB,
-        'operations': operations,
-    }
-    manifest = args.out / 'pack.json'
-    manifest.write_text(json.dumps(pack, indent=2) + '\n')
-    print(f'{len(operations)} programs: {taken} paths the same with the reads taken, {skipped} the same where both terms are 0')
-    print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
-
-
-if __name__ == '__main__':
-    main()
+def update(work, stock, programs):
+    """Modify joined point and spot lights and add the two stock-only families."""
+    taken = skipped = count = 0
+    for family in ('point', 'spot', 'obb', 'plane_spot'):
+        source = HERE / f'sm_4_0/{family}_light_accumulator.ps'
+        folder = f'shaders/sm_4_0/{family}_light_accumulator.ps/'
+        positional = family in POSITIONAL
+        for quality, ssdo, shadowed in itertools.product(range(4), range(2) if positional else '_', range(2)):
+            if not shadowed and ssdo != 1:
+                continue
+            path = folder + permutation(quality, ssdo, shadowed)
+            original = stock[path]
+            defines = [f'SHADOW_QUALITY={quality}', f'SHADOWED={shadowed}'] + [f'USE_SSDO={ssdo}'] * positional
+            off, on = (compiled(work, source, defines + [f'SRP_SKIP_UNLIT={skip}']) for skip in (0, 1))
+            try:
+                if positional:
+                    before = programs[path]
+                    after = layered(before, original, off, on, shadowed)
+                else:
+                    if path in programs or off != original[records(original):]:
+                        raise ValueError('expected an unmodified stock program')
+                    before = original
+                    after = original[:records(original)] + on
+                paths = same(before, after)
+            except ValueError as error:
+                raise ValueError(f'{path}: {error}') from error
+            taken, skipped = taken + paths[0], skipped + paths[1]
+            programs[path] = after
+            count += 1
+    print(f'{count} programs: {taken} paths the same with the reads taken, {skipped} the same where both terms are 0')

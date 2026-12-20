@@ -1,13 +1,9 @@
-#!/usr/bin/env python3
-"""Build point-light-faces from three-maps-021-lighting and the HLSL receiver test.
-
-    tools/dev python3 srp-026g/shaders/point_light_pack.py <lighting pack folder> <new pack folder>
+"""Apply the HLSL receiver test to the 0.26g lighting pack.
 
 The installed programs have a 0.21 body for each weather marker and the 0.26
 fallback. Insert the same early return before their dispatch in all eight
 shadowed permutations. Retain the reflection, declarations and bodies verbatim.
 """
-import argparse
 import hashlib
 import itertools
 import json
@@ -15,7 +11,6 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
-import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
@@ -122,39 +117,9 @@ def guarded(blob, declarations, guard):
     return blob[:start] + dxbc
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('lighting', type=Path)
-    parser.add_argument('out', type=Path)
-    args = parser.parse_args()
-    if args.out.exists():
-        parser.error(f'{args.out} already exists')
-    base = listed_pack(args.lighting, LIGHTING)
-    with tempfile.TemporaryDirectory() as work:
-        guards = [compile_guard(ssdo, Path(work) / 'out.dxbc') for ssdo in (0, 1)]
-    operations = []
-    blobs = hashlib.sha256()
+def update(work, programs):
+    """Guard the joined program before adding the per-body read skips."""
+    guards = [compile_guard(ssdo, work / 'face.dxbc') for ssdo in (0, 1)]
     for quality, ssdo in itertools.product(range(4), range(2)):
         path = FAMILY + f'____{quality}_{ssdo}' + '_' * 19 + '1' + '_' * 40
-        original = (args.lighting / 'files' / path).read_bytes()
-        blob = guarded(original, *guards[ssdo])
-        target = args.out / 'files' / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blob)
-        blobs.update(blob)
-        operations.append({'op': 'replace_file', 'path': path, 'base_sha256': hashlib.sha256(original).hexdigest()})
-    pack = {
-        'format_version': 1, 'id': 'point-light-faces', 'version': '1', 'target_build': '0.26g',
-        'description': 'Keep each shadowed point light face inside its pyramid. Built by '
-                       'srp-026g/shaders/point_light_pack.py. SHA-256 of the eight blobs in order ' + blobs.hexdigest(),
-        'requires': [LIGHTING],
-        'base_db_sha256': base['base_db_sha256'],
-        'operations': operations,
-    }
-    manifest = args.out / 'pack.json'
-    manifest.write_text(json.dumps(pack, indent=2) + '\n')
-    print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
-
-
-if __name__ == '__main__':
-    main()
+        programs[path] = guarded(programs[path], *guards[ssdo])
