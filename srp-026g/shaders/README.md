@@ -133,6 +133,21 @@ operations name the lighting pack's programs by hash. When those programs change
 range exposure profile (marker 33021) in all four variants that use the lighting pack. The two
 quality 3 bokeh variants still use the stock programs.
 
+### A single luminance read
+
+`luminance_load_pack.py <lighting pack> <post-blend pack> <output>` builds
+`luminance-load` over the two listed inputs. The renderer creates target 60 as a
+1×1 RGBA32F texture (0x163ad7..0x163ae8). Read the one texel at mip zero with
+`ld` before testing the marker in `cb1[18].w`. The same value used to come
+from a filtered centre sample in each of 7 or 28 alternatives. Only one
+alternative runs for a given pixel. The two bokeh programs have a single
+sample and keep its location.
+
+The marker tests use `r2.x` and the four local vignettes use `r1.zw` as
+scratch. The mean in `r1.x` survives both until the original `max` reads it.
+The builder checks those paths and keeps every curve, binding and signature.
+Run `tools/check luminance-load` to rebuild and compare all twelve resources.
+
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)
 
 `vertex_base.vs` is the vertex program of every mesh kind: `vertex_input.h` picks one header by
