@@ -2846,3 +2846,30 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+## Unlit particle order (patch 429, #4326)
+
+`stage_visibility::filter_and_sort_particles` at 0x1B6F60 hands its
+eight-byte entries to 0x1B9000 and 0x1B90D0. The latter's insertion
+pass (0x1B95D0) places the larger squared distances first. The list
+passed on to the particle stage contains the pointers in that order.
+`stage_particles::execute` keeps the order while making 12-byte entries,
+then walks them **backwards** from 0x14C547. It appends each unlit
+emitter to one of two temporary vectors split by the nearest lit emitter.
+0x14BFD0 visits either vector from its beginning. That lets an additive
+flash behind a cloud contribute at full strength.
+
+The hook at 0x14C58C reverses each temporary vector in place. It keeps
+the split, the order of the three resolve techniques, and the original
+list for distortion. No new draws. The work is linear in unlit emitter
+count, at most 512 entry swaps. The scope is a whole emitter. Intersecting
+cards, the single lit composite (#4327), and distance ties still have
+limits. Both particle stages use the same code.
+
+`tools/check particle-order` exercises both sorts, the original split,
+three draw loops and lit composite order in the original and patched exe
+in Unicorn. All lit/unlit patterns through five entries, plus five
+1,024-entry patterns, on both stages. The test records the emitter visit
+and returns zero primitives before drawing. Try muzzle flashes behind two
+smokes, reversed camera direction, different smoke colours and a foreground
+flash in a game before picking this change.

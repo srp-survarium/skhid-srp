@@ -3143,3 +3143,10 @@ survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_metho
 survarium::game	input_world	0x5358	ptr<vostok::input::input_world>	the input world: game::tick ticks it (0x1ECB56, [+5358h] vtable+0: the frame's keys, buttons and moves dispatched to its handlers); add_handler 0x3B7D60 and remove_handler 0x3B7E70 take handlers in and out of it
 survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movie's holder: update_ui advances it every call (0x220A00: [[+68Ch]+108h]+4)
 vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100
+vostok::render::particle_draw_frame	all	0x2040	obj<vostok::render::particle_draw_list>	All entries in visibility order (0x14C31A..0x14C348, appended at 0x14C4D7), later the separate distortion draw at 0x14C817
+vostok::render::particle_draw_frame	near	0x5050	obj<vostok::render::particle_draw_list>	Unlit entries drawn after the lit resolve (push at 0x14C57B, draw 0x14C808)
+vostok::render::particle_draw_frame	far	0x8060	obj<vostok::render::particle_draw_list>	Unlit entries drawn before the lit resolve (push at 0x14C561, draw 0x14C639)
+vostok::render::particle_draw_stage	pass	0x30	u32	0 before distortion or 1 for the ordinary pass, which resolves lit particles (0x14C64E)
+vostok::render::particle_draw_list	begin	0x0	ptr<u8>	First entry, the inline storage at header +0Ch (0x14C4F7..0x14C538)
+vostok::render::particle_draw_list	end	0x4	ptr<u8>	One past the last entry, advanced by 0Ch at 0x14CA33
+vostok::render::particle_draw_list	limit	0x8	ptr<u8>	One past the room for 1024 entries (0x14C31A, 0x14C50C, 0x14C52F)

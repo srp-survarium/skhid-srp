@@ -1,0 +1,7 @@
+name = "particle_order"
+patch = 429
+
+[[hook]]
+site = "particles.partitioned"
+handler = "on_partition"
+order = 2
