@@ -1053,6 +1053,7 @@ va	status	ref_021d	name
 0x0026cff0	reviewed	0x001a55c0	survarium::lobby_menu::on_mouse_key_action
 0x0026d090	reviewed	0x001a5606	survarium::lobby_menu::on_mouse_move
 0x0026daa0	reviewed	0x0019c24e	survarium::base_game_statistics_handler::on_victory_item_event
+0x0026df70	observed		survarium::base_local_network_client::follow_place_first_person
 0x0026e4e0	reviewed	0x0019c69c	survarium::player_result_brief::deserialize
 0x0026e610	reviewed	0x0019c790	survarium::match_stats::deserialize
 0x0026f060	reviewed	0x0019cc81	survarium::lobby_client::lobby_client

@@ -1,7 +1,7 @@
-//! Keep reticle light out of the image that feeds bloom. The scene and
-//! glass go through their normal passes. Draw the marks once on the same
-//! frame, after bloom and before tone mapping, or before the plain copy.
-//! Keep the mark on a steady projection through the temporal sample cycle.
+//! Keep reticle light out of the image that feeds bloom. Draw the marks
+//! once on the same frame, after bloom and before tone mapping, or before
+//! the plain copy. Keep the mark on a steady projection through the
+//! temporal sample cycle. The Walther keeps its ordinary late pass.
 
 #![forbid(unsafe_code)]
 
@@ -109,6 +109,13 @@ impl Pass {
 pub fn on_surface(ctx: &mut Context<'_>) -> Flow<ScopeReticleOnSurfaceExit> {
     let Some((pass, name)) = render_stage::foreground(ctx) else { return Flow::Continue };
     let mark = match name {
+        // Both Walther surfaces blend twice into the same scene target.
+        // Keep the ordinary late draw, projection and bloom contribution.
+        Some(b"weapons/attach/walther_comp2/walther_comp2_emissive" | b"weapons/attach/walther_comp2/walther_comp2_glass")
+            if matches!(pass, Foreground::Early) =>
+        {
+            return Flow::Exit(ScopeReticleOnSurfaceExit::Skipped);
+        }
         Some(b"weapons/reticles_069/reticle") if !pattern::submitted(ctx) => {
             return Flow::Exit(ScopeReticleOnSurfaceExit::Skipped);
         }

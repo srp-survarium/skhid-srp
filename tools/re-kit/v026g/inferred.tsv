@@ -1579,7 +1579,6 @@ va	status	ref_021d	name
 0x0026d420	inferred-medium	0x0019bca7	survarium::base_local_network_client::~base_local_network_client
 0x0026d880	inferred-medium	0x0019c0d7	survarium::base_game_statistics_handler::clear
 0x0026deb0	inferred-medium		survarium::base_local_network_client::switch_to_first_person_view
-0x0026df70	inferred-medium		survarium::base_local_network_client::follow_place_first_person
 0x0026e010	inferred-medium		survarium::base_local_network_client::switch_to_third_person_view
 0x0026e0d0	inferred-medium		survarium::base_local_network_client::follow_place_third_person
 0x0026e1d0	inferred-medium	0x0019c628	vostok::network_core::buffer_reader::r_string

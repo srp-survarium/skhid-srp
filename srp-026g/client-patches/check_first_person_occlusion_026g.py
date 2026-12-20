@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Also check patch 386: which forward calls select an aimed reticle (check_reticle).
+"""Also check patch 386: which forward calls select a reticle and the Walther lens.
 
 Run patch 213, the first person out of the hi-Z occlusion
 (hiz_answers_026g.asm, also the two constant answers of patch 190,
@@ -10,7 +10,7 @@ Run patch 213, the first person out of the hi-Z occlusion
 Requires Python `unicorn`. stage_visibility::get_results_and_prepare_bounds_models
 (0x1B7A70, the function of the site `hiz.model_answer` 0x1B7AB7) runs whole, from
 its entry to its `ret 8`, in both exes, over a made-up visibility stage, scene
-view and camera list of seven surfaces (each with its render surface's box, an
+view and camera list of eight surfaces (each with its render surface's box, an
 identity world matrix and a model instance), the last query's answers, the
 query's counter and its bounds buffer; every import a failure, GetCurrentThreadId
 1.
@@ -55,6 +55,7 @@ CASES = (
     ("a first-person model's surface answered visible", 1, 0, 4, 1),
     ("a first-person surface never queried", 1, 0, NEVER, None),
     ("a world surface never queried", 0, 0, NEVER, None),
+    ("a surface and its model both first person", 1, 1, 5, 0),
 )
 KEPT = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
 
@@ -182,15 +183,22 @@ def check_reticle(stock, build, case):
     callers = (0x1ABB13, 0x1ABD8D, 0x1ABB2C, 0x1ABDA5, 0x1AB88F, 0x1AB89D)
     markings = (b"weapons/reticles_069/reticle", b"weapons/modules_069/collimator_glowing_dot_red", b"weapons/loc2/collimator_glowing_dot_red",
                 b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_reddot")
-    others = (None, b"weapons/loc2/scope_lense_1p", b"weapons/loc2/scope_reddot_extra", b"weapons/other/paint")
+    walther = (b"weapons/attach/walther_comp2/walther_comp2_glass", b"weapons/attach/walther_comp2/walther_comp2_emissive")
+    others = (None, b"weapons/loc2/scope_lense_1p", b"weapons/loc2/scope_reddot_extra", b"weapons/other/paint",
+              b"weapons/pso_1_lens", walther[0] + b"_extra", walther[1][:-1])
     for model, surface in ((0, 0), (1, 0), (0, 1), (1, 1)):
         foreground = bool(model or surface)
-        for name in markings + others:
+        for name in markings + walther + others:
             before, after = ([visit(run, caller, model, surface, name) for caller in callers] for run in (stock, build))
             expected = [not foreground, foreground, foreground]
+            selected = before
+            if foreground and name in walther:
+                selected = [False] * 4 + [True, True]
+            elif foreground and name in markings:
+                selected = [False] * 6
             case(f"forward model={model}, surface={surface}, {name!r}",
                  before == [v for v in expected for _ in range(2)]
-                 and after == ([False] * 6 if foreground and name in markings else before),
+                 and after == selected,
                  f"{before} -> {after}")
 
 
@@ -233,7 +241,8 @@ def check_bloom(run, case):
     for address in (0x13E0C2, 0x13E0C9):
         emu.hook_add(UC_HOOK_CODE, projection, begin=address, end=address)
     names = [b"weapons/reticles_069/reticle", b"weapons/loc2/scope_reddot",
-             b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_lense_1p", None, b"paint"]
+             b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_lense_1p", None, b"paint",
+             b"weapons/attach/walther_comp2/walther_comp2_glass", b"weapons/attach/walther_comp2/walther_comp2_emissive"]
     for i, name in enumerate(names):
         material = DATA + 0x28000 + 0x300 * i
         run.word(RENDER_SURFACES + 0x100 * i + 0x1C, material if name else 0)
@@ -271,7 +280,7 @@ def check_bloom(run, case):
         case(f"{label}: both use scene colour, only the mark drops jitter",
              projections == [(55, original), (55, centred)], projections)
         case(f"{label}: only stock marks, stale custom model excluded from both selectors",
-             scene == [3, 4, 5] * 2 and marks == [1, 2] * 2 and not again, (scene, marks, again))
+             scene == [3, 4, 5, 6, 7] * 2 and marks == [1, 2] * 2 and not again, (scene, marks, again))
 
 
 def check_stores(run):
