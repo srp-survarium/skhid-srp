@@ -1350,12 +1350,19 @@ fi
 # The torrent's signing key (build-torrent signs every torrent with it; its
 # public key in the commit to build: below).
 signing_hex=''
+# A machine without it takes the jump host's (root only, mode 600 here too).
+# shellcheck disable=SC2029 # the name is this side's, of plain characters
+if [[ ! -e $signing ]] && (umask 077 && ssh "$SKHID_JUMP" "cat /root/skhid-signing/${signing##*/}" </dev/null >"$signing.part") &&
+    mv "$signing.part" "$signing"; then
+    okay "the signing key: copied from the jump host's /root/skhid-signing to $signing"
+fi
+rm -f "$signing.part"
 if [[ -f $signing && $(stat -c %a "$signing") == 600 ]]; then
     okay "the signing key: there, mode 600"
     signing_hex=$(public_hex "$(openssl_program)" "$signing" 2>/dev/null) || signing_hex=''
     [[ $signing_hex =~ ^[0-9a-f]{64}$ ]] || { problem "the signing key $signing: openssl reads no Ed25519 key in it"; signing_hex=''; }
 else
-    problem "the signing key $signing: missing or not mode 600 (release/make-signing-key$([[ $signing_which == test ]] && printf ' --test'), once)"
+    problem "the signing key $signing: missing or not mode 600 (when missing, it is copied from the jump host's /root/skhid-signing: this machine must ssh there as root, SKHID_JUMP)"
 fi
 need=${SKHID_MIN_FREE_MB:-4096}
 have=$(free_mb "$work")
@@ -1572,6 +1579,8 @@ fi
 if [[ -n $resources ]]; then
     name=${resources##*/}
     if ((!test_server)); then
+        # Here, not in dropbox_setting's subshell: an account read from the jump host stays for the steps below.
+        [[ ${SKHID_DROPBOX:-} == off ]] || dropbox_account || true
         case $(dropbox_setting) in
         on) okay "the new patch goes to Dropbox too (release/dropbox-upload)" ;;
         off) say "  note     the new patch does NOT go to Dropbox: SKHID_DROPBOX=off in release.env" ;;
@@ -2056,6 +2065,13 @@ if [[ -n $resources ]]; then
         [[ -n $new_row ]] || die "upload-patch added no row of ${resources##*/} to $PATCH_LIST"
         OFFERED=$(offered_of_list "$new_row")
         say "${resources##*/} will be offered at: ${new_row#* * * }"
+    fi
+    # The release's packs for the other developers' builds; never a reason to stop.
+    if [[ $(dropbox_setting) == on ]] && ((DRY_RUN)); then
+        say "[dry run] 2. then: release/packs push (the pinned packs here that are not on Dropbox yet)"
+    elif [[ $(dropbox_setting) == on ]]; then
+        "$here/packs" push </dev/null ||
+            say "  note     not every pinned pack here is on Dropbox: release/packs push after the release"
     fi
 fi
 build_zip=("$BUILD_ZIP" --ref "$main_commit" --revision "$rev" --patches "$PATCH_LIST" --work "$work/zip" "${step_flags[@]}")

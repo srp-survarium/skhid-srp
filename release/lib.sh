@@ -180,22 +180,42 @@ http_get() {
     curl -sS --max-time "${HTTP_TIMEOUT:-600}" -o "$2" -w '%{http_code}' "$1" || true
 }
 
-# Whether a new patch also goes to Dropbox (release/dropbox-upload), by
-# release.env (load_env first): `on` with the account there (or an access
-# token given), `off` with SKHID_DROPBOX=off, said on purpose. Neither: it
-# was forgotten, nothing is printed, and upload-patch and release.sh stop
-# with DROPBOX_FORGOTTEN: a patch without its Dropbox address leaves the
-# players whose providers cut the patches server without the content.
+# Whether the Dropbox account of release/dropbox-upload is there (load_env
+# first): its three settings in release.env or the environment (or an access
+# token). A machine with none of them reads them from the jump host, whose
+# /root/skhid-release/dropbox.env (root only) keeps them for whoever
+# releases: into this process's environment, exported for the scripts it
+# runs, never into a file and never printed.
+dropbox_account() {
+    local - name value
+    set +x
+    if [[ -z ${SKHID_DROPBOX_TOKEN:-}${SKHID_DROPBOX_APP_KEY:-}${SKHID_DROPBOX_APP_SECRET:-}${SKHID_DROPBOX_REFRESH_TOKEN:-} && -n ${SKHID_JUMP:-} ]]; then
+        while IFS='=' read -r name value; do
+            if [[ $name =~ ^SKHID_DROPBOX_(APP_KEY|APP_SECRET|REFRESH_TOKEN)$ && $value =~ ^[A-Za-z0-9_-]+$ ]]; then
+                export "$name=$value"
+            fi
+        done < <(ssh "$SKHID_JUMP" "cat /root/skhid-release/dropbox.env" </dev/null || true)
+    fi
+    [[ -n ${SKHID_DROPBOX_TOKEN:-} ]] ||
+        [[ -n ${SKHID_DROPBOX_APP_KEY:-} && -n ${SKHID_DROPBOX_APP_SECRET:-} && -n ${SKHID_DROPBOX_REFRESH_TOKEN:-} ]]
+}
+# shellcheck disable=SC2034 # used by the scripts that source this
+DROPBOX_ACCOUNT_HOW="put SKHID_DROPBOX_APP_KEY, SKHID_DROPBOX_APP_SECRET and SKHID_DROPBOX_REFRESH_TOKEN into release.env, or let this machine ssh as root to the jump host (SKHID_JUMP), which keeps them in /root/skhid-release/dropbox.env"
+# Whether a new patch also goes to Dropbox (release/dropbox-upload): `on`
+# with the account (dropbox_account), `off` with SKHID_DROPBOX=off in
+# release.env, said on purpose. Neither: it was forgotten, nothing is
+# printed, and upload-patch and release.sh stop with DROPBOX_FORGOTTEN: a
+# patch without its Dropbox address leaves the players whose providers cut
+# the patches server without the content.
 dropbox_setting() {
     if [[ ${SKHID_DROPBOX:-} == off ]]; then
         echo off
-    elif [[ -n ${SKHID_DROPBOX_TOKEN:-} ]] ||
-        [[ -n ${SKHID_DROPBOX_APP_KEY:-} && -n ${SKHID_DROPBOX_APP_SECRET:-} && -n ${SKHID_DROPBOX_REFRESH_TOKEN:-} ]]; then
+    elif dropbox_account; then
         echo on
     fi
 }
 # shellcheck disable=SC2034 # used by the scripts that source this
-DROPBOX_FORGOTTEN="no Dropbox account in release.env: a new patch must go to Dropbox too. Set SKHID_DROPBOX_APP_KEY and SKHID_DROPBOX_APP_SECRET there and run release/dropbox-upload --login (once); or say SKHID_DROPBOX=off there to release without, on purpose"
+DROPBOX_FORGOTTEN="no Dropbox account: a new patch must go to Dropbox too. To release with it, $DROPBOX_ACCOUNT_HOW; to release without, on purpose, say SKHID_DROPBOX=off in release.env"
 
 # The most URLs a patch may have (the players' updater takes up to 8).
 MAX_PATCH_URLS=8

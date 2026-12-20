@@ -25,6 +25,52 @@ a `.env`; read a single setting with `grep -nE '^(NAME)=' .env`. One release
 at a time per target: `release.sh` and `deploy` take a lock on the jump
 host and refuse while another run holds it.
 
+## What a developer needs to release
+
+Either developer releases from his own machine (the owner, 2026-12-20). He
+needs three things:
+- a checkout of this repo;
+- his own `release.env`, filled in from the owner's settings (above);
+- an ssh key that logs him in to the jump host as root.
+
+Everything else is reached through the jump host. Nothing is copied by hand.
+
+**The hop.** The jump host (`$SKHID_JUMP`, `root@<host>`) is the one host a
+release logs in to directly. From there the scripts reach the live host
+(`$SKHID_LIVE`, with the key the jump host holds) and the patches server,
+and they take the release lock there. A developer's machine never needs the
+live host's key.
+
+**The keys, on the jump host.** They are root only: folders 700, files 600.
+`/root/skhid-release/README.txt` beside them says what each one is and
+gives the rules. Whoever has root there may use them, and no one copies
+them anywhere else.
+- `/root/skhid-release/dropbox.env` holds the Dropbox account
+  (`SKHID_DROPBOX_APP_KEY`, `SKHID_DROPBOX_APP_SECRET`,
+  `SKHID_DROPBOX_REFRESH_TOKEN`). New patches go to that account, and so do
+  the pinned content packs. The scripts take the account from `release.env`
+  when it is there. On a machine without it, they read this file over ssh at
+  that moment, into their own environment only, never into a file (lib.sh
+  `dropbox_account`).
+- `/root/skhid-signing/torrent-signing.pem` and `torrent-signing-test.pem`
+  are the torrents' signing keys. Their public halves are
+  `release/signing.pub` and `release/signing-test.pub`. The local copy sits
+  beside `release.env` with mode 600. When it is missing, `release.sh`'s
+  preflight copies it from here and says so. Never make a new key with
+  `make-signing-key`: players' games trust only the committed public key.
+
+**The pinned content packs.** A pack's folder
+(`$SKHID_PACKS_DIR/<id>-<version>`) is private and exists only on the
+machine that built it. `release/packs` keeps every pinned version on the
+Dropbox account: one tar a pin in `/packs`, with no link.
+- A PR that pins a pack version runs `release/packs push`.
+- A build that lacks a pack (no folder, or one with another pack.json) runs
+  the `release/packs pull <id>@<version>` that its message ends with.
+- `release/packs status` lists the pinned packs that are not both here and on
+  Dropbox.
+- `release.sh` runs `release/packs push` after `upload-patch`. A failure
+  there is a note, never a stop.
+
 ## When the owner says "make a release"
 
 First, in a fresh worktree of `origin/main`: **`release/precheck`** (minutes;
@@ -143,7 +189,7 @@ committed mirror URLs unless the owner asks to remove them.
 Russia, Dropbox is the address for those players). With the account in
 `release.env` (`SKHID_DROPBOX_APP_KEY`, `SKHID_DROPBOX_APP_SECRET`,
 `SKHID_DROPBOX_REFRESH_TOKEN`, made once with `release/dropbox-upload
---login`), `upload-patch` also puts a new patch on Dropbox. It cannot be
+--login`), or read from the jump host ("What a developer needs to release"), `upload-patch` also puts a new patch on Dropbox. It cannot be
 forgotten: without the account `release.sh --resources` stops in its
 preflight and `upload-patch` publishes nothing (`SKHID_DROPBOX=off` in
 `release.env` releases without, on purpose: only on the owner's word).

@@ -1116,20 +1116,26 @@ def compose_packs(rows, base, base_shas, vostok, packs_dir, work, world, cache, 
     if not packs_dir:
         raise Problem('the manifest has packs to compose: SKHID_PACKS_DIR must name the folder of the packs')
     reason = 'pack ' + ', '.join(name for name, _, _ in applied)
-    folders, specs = [], []
+    folders, specs, absent = [], [], []
     for name, source, at in applied:
         ident, version = name.split('@')
         folder = Path(packs_dir) / f'{ident}-{version}'
         manifest = folder / 'pack.json'
         if not manifest.is_file():
-            raise Problem(f'{at}: pack {name}: no {manifest}')
+            absent.append((name, f'{at}: pack {name}: no {manifest}'))
+            continue
         if sha256(manifest.read_bytes()) != source:
-            raise Problem(f'{at}: pack {name}: {manifest} has sha256 {sha256(manifest.read_bytes())}, not {source}')
+            absent.append((name, f'{at}: pack {name}: {manifest} has sha256 {sha256(manifest.read_bytes())}, '
+                                 f'not {source}: rename {folder} aside (pack folders are never deleted)'))
+            continue
         spec = json.loads(manifest.read_text())
         if (spec.get('id'), str(spec.get('version'))) != (ident, version):
             raise Problem(f'{at}: pack {name}: {manifest} says {spec.get("id")}@{spec.get("version")}')
         folders.append(folder)
         specs.append(spec)
+    if absent:
+        raise Problem('\n'.join(why for _, why in absent) + '\nFrom the owner\'s Dropbox: release/packs pull '
+                      + ' '.join(name for name, _ in absent))
     # What vostok-port reads: the base archives (their sha256: it reads them itself, not through
     # srp-game-data), each pack's folder (its files by size and time: a folder is one version, made
     # once) and operations, the bytes of the movies they edit (their graphics, Drawn, given as

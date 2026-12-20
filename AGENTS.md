@@ -26,6 +26,11 @@
 - Releases go through `release/release.sh` and the `skhid-release` skill
   (`.claude/skills/skhid-release/SKILL.md`). Starting a real run is the owner's go for that release.
   The script stages and checks the candidate, then runs maintenance, the swap, verification and any required rollback automatically.
+- Besides the repo, a release needs the Dropbox account, the torrents' signing key and the pinned
+  content packs. Whoever has root on the jump host reaches all three: `/root/skhid-release` holds the
+  account, `/root/skhid-signing` the key, and the account's Dropbox the packs. The scripts read them
+  from there when a machine lacks them, so nothing is copied by hand (the release skill, "What a
+  developer needs to release").
 - A PR that changes what a match computes (replays of older games would play out otherwise) adds the
   row `next<TAB><what>` to `srp-026g/crates/session/src/v026g/simulation_changes.tsv`; the release
   that ships it makes `next` its own revision, and replays recorded before it are refused.
@@ -59,6 +64,10 @@ base patches made outside this repo (maps, ported weapons and items), the Flash 
   tables, `QUICK-BUILD` in its folder), which `release.sh` refuses.
 - Never assemble a patch folder by hand, and never build a patch from the server game data or from
   one release's files: a file left out, or taken from the wrong revision, reverts what players have.
+- A pack's folder is private and only on the machine that built it; `release/packs` keeps every
+  pinned version on the owner's Dropbox for the other developer. A PR that pins a pack version runs
+  `release/packs push`; a build that lacks a pack runs the `release/packs pull <id>@<version>` its
+  message ends with. `release/packs status` lists the pinned packs not both here and on Dropbox.
 
 ## Game symbols
 
