@@ -1,0 +1,131 @@
+// 0.21d: the sun's shadow on the screen, a pass a cascade over its own pixels (renderer-026g.md 4.6):
+// x the lit part, y how thin the shade is. stock/sm_4_0/sun_shadow.ps is 0.26g's: 0.21d has no filter
+// radius, no depth bias uniform and no normal blend; the receiver moves 16 texels of the map along the
+// normal, the four taps are 0.6 texels out, the Poisson disc turns by the world position projected by
+// sun_fixed_matrix.
+/*	$DEFINES$:
+		GLOBAL_SHADOWMAP_QUALITY,
+		CONFIG_TDIFFUSE,			// the sky's (clouds') shadows
+		CONFIG_LOD_INDEX,			// the cascade the pass draws, 0 the nearest
+*/
+
+#include "common.h"
+#include "shadow.h"
+#include "gbuffer.h"
+
+uniform float4x4	view_to_shadow;
+uniform float4x4	sun_fixed_matrix;
+uniform float4		sky_shadow_parameters;
+uniform float3		eye_ray_corner;
+uniform float3		sun_direction_parameter;
+
+Texture2D			t_cascaded_shadow_map;
+Texture2D			sky_shadows_texture;
+
+// The cascade's share of the nearest cascade's kernel (a kernel of about the same size in the world).
+#if CONFIG_LOD_INDEX == 0
+#define KERNEL_SCALE 4.0f
+#elif CONFIG_LOD_INDEX == 1
+#define KERNEL_SCALE 2.0f
+#else
+#define KERNEL_SCALE 1.0f
+#endif
+
+// The sun cascade map's side by quality (sun_shadow_map_size 0x3CF260).
+// (0.21d's quality -1, shading quality 3 with the shadows off, is quality 0's; fxc's preprocessor reads
+// the -1 as unsigned, so the tests name the qualities)
+#if GLOBAL_SHADOWMAP_QUALITY == 3
+#define MAP_SIZE 2048.0f
+#elif GLOBAL_SHADOWMAP_QUALITY == 1 || GLOBAL_SHADOWMAP_QUALITY == 2
+#define MAP_SIZE 1024.0f
+#else
+#define MAP_SIZE 512.0f
+#endif
+
+#if GLOBAL_SHADOWMAP_QUALITY == 2 || GLOBAL_SHADOWMAP_QUALITY == 3
+#if CONFIG_LOD_INDEX == 0
+#define TAPS 16
+#elif CONFIG_LOD_INDEX == 1
+#define TAPS 8
+#elif CONFIG_LOD_INDEX == 2
+#define TAPS 2
+#else
+#define TAPS 1
+#endif
+static const float2 poisson[16] = {
+	float2( -0.94201624f, -0.39906216f ), float2(  0.94558609f, -0.76890725f ),
+	float2( -0.094184101f, -0.92938870f ), float2(  0.34495938f,  0.29387760f ),
+	float2( -0.91588581f,  0.45771432f ), float2( -0.81544232f, -0.87912464f ),
+	float2( -0.38277543f,  0.27676845f ), float2(  0.97484398f,  0.75648379f ),
+	float2(  0.44323325f, -0.97511554f ), float2(  0.53742981f, -0.47373420f ),
+	float2( -0.26496911f, -0.41893023f ), float2(  0.79197514f,  0.19090188f ),
+	float2( -0.24188840f,  0.99706507f ), float2( -0.81409955f,  0.91437590f ),
+	float2(  0.19984126f,  0.78641367f ), float2(  0.14383161f, -0.14100790f )
+};
+#else
+#define TAPS 4
+#endif
+
+
+
+struct v2p
+{
+	float4	hpos	: SV_Position;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p I ) : SV_Target
+{
+	float4	packed	= t_normal.SampleLevel( s_normal, I.tc, 0 );
+	float2	e		= packed.xy * 4.0f - 2.0f;
+	float	f		= dot( e, e );
+	float3	N;
+	N.xy			= e * sqrt( abs( 1.0f - f * 0.25f ) );
+	N.z				= -( 1.0f - f * 0.5f );
+	N				= clamp( normalize( N ), -1.0f, 1.0f );
+	float	depth	= t_position.SampleLevel( s_position, I.tc, 0 ).x;
+	float	slope	= ( 1.5f - abs( dot( N, -sun_direction_parameter ) ) ) * 6.0f + 2.0f;
+	float	reach	= slope * max( depth * 0.02f, 0.25f );
+	float3	offset	= reach * N * ( 1.0f/MAP_SIZE );
+
+	float3	P		= depth * float3( ( 1.0f - I.tc * 2.0f ) * eye_ray_corner.xy / eye_ray_corner.z, 1.0f );
+	float4	shadow	= mul( view_to_shadow, float4( offset * 16.0f + P, 1.0f ) );
+	shadow.xyz		/= shadow.w;
+
+	float	lit		= 0.0f;
+	float	blocker	= 0.0f;
+#if GLOBAL_SHADOWMAP_QUALITY == 2 || GLOBAL_SHADOWMAP_QUALITY == 3
+	float4	fixed	= mul( sun_fixed_matrix, float4( mul( m_V2W, float4( P, 1.0f ) ), 1.0f ) );
+	float2	seed	= exp2( ( fmod( fixed.xy/fixed.w, 0.25f ) + 3.0f ) * float2( 3.203671f, 2.832576f ) );
+	float	angle	= frac( seed.x * seed.y ) - 0.5f;
+	float2x2	turn	= { cos( angle ), sin( -angle ), sin( angle ), cos( angle ) };
+	[unroll] for ( int i = 0; i < TAPS; ++i ) {
+		float2	tap	= mul( poisson[i], turn );
+		float2	uv	= shadow.xy + ( 1.0f + KERNEL_SCALE * tap ) * ( 0.6f / MAP_SIZE );
+		blocker		+= t_cascaded_shadow_map.SampleLevel( s_rtlinear, uv, 0 ).x;
+		lit			+= t_cascaded_shadow_map.SampleCmpLevelZero( s_shmap, uv, shadow.z - 0.0001f );
+	}
+#else
+	static const float2 kernel[4] = { float2( -1, -1 ), float2( +1, -1 ), float2( -1, +1 ), float2( +1, +1 ) };
+	[unroll] for ( int i = 0; i < 4; ++i ) {
+		float2	uv	= shadow.xy + kernel[i] * ( 0.6f / MAP_SIZE );
+		blocker		+= t_cascaded_shadow_map.SampleLevel( s_rtlinear, uv, 0 ).x;
+		lit			+= t_cascaded_shadow_map.SampleCmpLevelZero( s_shmap, uv, shadow.z - 0.0001f );
+	}
+#endif
+	lit				/= TAPS;
+	blocker			/= TAPS;
+
+	// How deep in the shade the surface is, for the light through thin things (composition's translucency).
+	float4	plain	= mul( view_to_shadow, float4( P, 1.0f ) );
+	float	depth_in_shade = plain.z / plain.w - blocker;
+	float	thin	= 1.0f - pow( saturate( ( depth_in_shade - 0.001f ) * 666.666687f ), 0.11f );
+
+#if CONFIG_TDIFFUSE
+	float2	world	= float2( dot( m_V2W[0], float4( P, 1.0f ) ), dot( m_V2W[2], float4( P, 1.0f ) ) );
+	float2	cloud	= ( scene_time * sky_shadow_parameters.xy + world * 0.01f ) * sky_shadow_parameters.z;
+	lit				= min( sky_shadows_texture.Sample( s_linear, cloud ).x, lit );
+#endif
+	return float4( lit, thin, 0.0f, 0.0f );
+}
+

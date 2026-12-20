@@ -5,7 +5,8 @@
 ////////////////////////////////////////////////////////////////////////////
 // 0.21d: the GGX distribution of 0.26g (alpha = roughness^6/2 + roughness/10) with Schlick's fresnel on
 // v.h for both terms, the geometry of the view only, its k Beckmann's (the roughness as a Blinn-Phong
-// power 255 (1 - roughness) + 2), the specular 1.2 times over 4 v.h.
+// power 255 (1 - roughness) + 2), the specular 1.2 times over 4 v.h; its 1/pi and 2/pi are 3.1415926f's
+// (one ulp off pi's, which forward_probe_lighting.ps multiplies by).
 
 #ifndef SHADERS_SM_4_0_BRDF_H_INCLUDED
 #define SHADERS_SM_4_0_BRDF_H_INCLUDED
@@ -14,7 +15,7 @@
 #include "common_functions.h"
 #include "debug.h"
 
-static const float	pi		= 3.1415926f;
+static const float	pi		= 3.14159265f;
 
 uniform int	lighting_model;
 
@@ -42,8 +43,8 @@ light_factors brdf	( float3 light_direction, float3 view_direction, float3 norma
 	float r2				= roughness*roughness;
 	float alpha				= r2*( r2*r2 )*0.5f + roughness*0.1f;
 	float d					= alpha/( n_dot_h2*( alpha*alpha + ( 1.0f - n_dot_h2 )/n_dot_h2 ) );
-	float distribution		= d*d/pi;
-	float k					= sqrt( m2*( 2.0f/pi ) );
+	float distribution		= d*d/3.1415926f;
+	float k					= sqrt( m2*( 2.0f/3.1415926f ) );
 	float g_v				= n_dot_v/( n_dot_v*( 1.0f - k ) + k );
 	result.specular			= saturate( ( ( n_dot_l*fresnel )*g_v )*distribution*1.2f/( 4.0f*v_dot_h ) );
 	return					result;

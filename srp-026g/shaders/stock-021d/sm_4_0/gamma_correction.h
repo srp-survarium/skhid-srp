@@ -9,13 +9,13 @@
 
 #include "debug.h"
 
-// 0.21d: the encode raises the colour as it is (no abs)
+// 0.21d: the curve raises the colour as it is (no abs)
 
 static const float  gamma_value				= 2.4h;
 
 half3 convert_to_linear_space( in half3 color )
 {
-	return	pow( ( ABS_TO_REMOVE_WARNING(color) + 0.055h ) / 1.055h, gamma_value );
+	return	pow( ( color + 0.055h ) / 1.055h, gamma_value );
 }
 
 half3 convert_from_linear_space( in half3 color )

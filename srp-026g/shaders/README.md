@@ -746,9 +746,16 @@ when those 64 are identical: `identical` is every permutation.
 | Family | Permutations | Overlay files | What it took |
 |---|---|---|---|
 | the families `stock/` gives as it is (the table's `stock_0.26g`) | 1 to 8 each | none | nothing: their 0.21d bytecode is 0.26g's, or the same source compiles to both |
-| `vertex_base.vs` | 145 of 153 | `common_cbuffers.h`, `static_mesh_vertex_input.h`, `grassmesh_vertex_input.h` | the cbuffers' 0.21d layout; the statics pass the whole `TEXCOORD0` and the blend weight in every lane; the grass gust (below). The particles' 8 are close (below) |
+| `vertex_base.vs` | 153 of 153 | `common_cbuffers.h`, `static_mesh_vertex_input.h`, `grassmesh_vertex_input.h` | the cbuffers' 0.21d layout; the statics pass the whole `TEXCOORD0` and the blend weight in every lane; the grass gust (below). The particles' 8 are close (below) |
 | `gbuffer_pass.ps` | 5,954 of 5,958 | `gbuffer_pass.ps`, `gbuffer.h`, `gamma_correction.h`, `common_samplers_material.h`, `particle_vertex_input.h`, `fog_common.h` | 0.21d's vertex blend and vertex alpha test (below), the velvet's view vector `normalize(-view position)`, the normal packed without the `max(…, 1e-7)`, the colour encoded without the `abs`, the statics' detail uv their uv |
 | `point_light_accumulator.ps`, `spot_light_accumulator.ps` | 18 + 18 | `brdf.h`, `point_light.h`, `light_ps_helper.h`, `shadow_quality.h`, the two programs | **the 0.21 light bodies** (below) |
+| `capsule_light_accumulator.ps`, `obb_light_accumulator.ps`, `plane_spot_light_accumulator.ps` | 2 + 18 + 18 | the three programs | 0.26g's with 0.21d's uv `TEXCOORD0.xy/.w`, over the light headers above |
+| `sun_shadow.ps` | 40 | the program | below |
+| `composition.ps` | 34 | the program, `gamma_correction.h` (the decode without the abs too) | below |
+| `complex_post_process_blend.ps` | 15 | the program | below |
+| `apply_decal.vs`, `gather_luminance_count.ps`, `image_space_reflections.vs`, `rain_resolve.ps`, `.vs`, `ssao_filter4x4.ps`, `ssao_filter4x4_1.ps`, `wet_sufrace.vs` | 1 each | vostok's 0.10b files as they are | identical in the merged tree too |
+| `atmospheric_scattering_on_geometry_temporary.ps` | 1 | the program | the two-argument fog, the uv `SV_POSITION.xy*screen_res.zw`, `s_eye_ray_corner` a `float4` |
+| `forward_base.ps`, `forward_probe_lighting.ps` | 435 + 390 | the programs (0.26g's calling the two-argument fog; the probe's Beckmann roughness without the abs), `fog_common.h` | the fog below |
 
 **The 0.21 light bodies** (`point_light_accumulator.ps`, `spot_light_accumulator.ps`, all 36 0.21d
 permutations byte-identical): the programs the `three-maps-021-lighting` pack carries as 0.21d bytecode,
@@ -788,21 +795,68 @@ basis of the particle's direction, the camera-facing case from `eye_position`), 
 carries its centre's fog in `TEXCOORD5` (`fog_common.h`'s 0.21d `calculate_fog(view, to_sun)`: the
 scattering colour `atmosphere_parameters0.xyz`, no table, a linear distance fog `(d - atm2.w)/atm3.x` with
 `exp(-atm3.y*eye y)` and the height term `(1 - exp(-k))/k`, the colour times 0.2). Proven by
-`gbuffer_pass.ps`'s particle types (the output layout); `vertex_base.vs`'s 8 particle permutations are close:
-fxc fuses the scattered colour's product into the last multiply-add where the blob fuses the fog's
-(every spelling of the sum tried, `mad()` included, gives the same).
+`gbuffer_pass.ps`'s particle types (the output layout) and `vertex_base.vs`'s 8 particle permutations (the
+billboard and the fog).
 
-**Where 0.21d stands** (`families-021d.tsv`): 198 families identical in all their permutations with the
-overlay (134 of them `stock/` as it is, 139 permutations; 87 families are 0.10b's files as they are, 8 of
-those not yet in the overlay), and 8,056 of the 19,236 permutations identical where the cell counts
-every permutation (`gbuffer_pass.ps` 5,954, `vertex_base_offscreen_particle_lighting.vs` 832 of 960,
-`vertex_base.vs` 145). Left, largest first: `offscreen_particle_lighting.ps` (7,680: 0.21d adds
-`GLOBAL_SHADING_QUALITY` to the mask; 3,328 of its permutations are 0.26g's bytecode), `forward_lighting.ps`
-(1,560), `forward_base.ps` (435) and `forward_probe_lighting.ps` (390), which call 0.26g's
-`calculate_fog(view, to_sun, table)` and need their 0.21d programs over the 0.21d fog; the particle vertex
-types (one multiply-add, above); the composition, the post blend, the sun's shadow (0.21d's has no
-`cascaded_shadow_map_pixel_size`), the other local lights (capsule, obb, plane spot: their accumulators
-over the 0.21d light headers, as the point and spot ones); and the 23 families with no file in either tree.
+The sun's shadow (`sun_shadow.ps`, 40 of 40): 0.26g's program without the filter radius, the depth bias
+uniform and the normal blend; the receiver moves `N*reach*16/map size`, the four taps 0.6 texels out (a
+loop over the kernel: written out tap by tap fxc puts the depth in another lane) against `z - 0.0001`, the
+Poisson disc turned by the world position projected by `sun_fixed_matrix` (not the shadow position), the
+clouds without the 0.2; quality -1 is quality 0 (four taps, the 512 map). The two versions the records
+show (2014-04-18 and -21) compile to the same programs.
+
+The composition (`composition.ps`, 34 of 34): 0.26g's resolve with 0.21d's `brdf()` (the roughness
+unscaled, the view `-normalize(position)`), the light through thin surfaces `light*max(n.l, 0)*thin*t +
+light*t*0.005` in a `[branch]`, without the light from above; no rain, no reflections' target, no SSDO; the
+specular tint at lighting quality 3 is off at shadow quality -1; the light sum `translucency +
+sun_diffuse + accumulated`.
+
+The post blend (`complex_post_process_blend.ps`, 15 of 15): the bloom `(a*a)*(c*c*4)` lerped in, the
+lens flares added after the light scattering, the curve `1 - exp(-c^1.2*3/(10 min(max(L, 0), 0.9) +
+1.000001))`, the vignette unclamped, the bokeh's samples no blurrier than the pixel where they are
+nearer (`lerp(r, r_pixel, (half)(z_pixel < z && r_pixel < r))`), the input the post-process passes'
+`v2p_TL` (with `COLOR`); quality -1 is quality 0.
+
+**The 0.21d fog** (`fog_common.h`'s `calculate_fog(view, to_sun)`, the same in the particles' vertex
+shader and the forward passes' pixel shaders): the height term and its test read the view vector's `y`
+(not the direction's); the scattered amount `atm0.w*s` is named after the scattering and the colour is
+built in three statements, `color = fog*lerp(atm2.xyz, sun_color*atm1.z, sun); color +=
+atm0.xyz*amount; color *= 0.2` (written as one sum, in any order or grouping, `mad()` included, fxc fuses
+the scattered product into the multiply-add where the blobs fuse the fog's). `brdf.h`'s `pi` is
+3.14159265f (the probe lighting multiplies by it); 0.21d's `brdf()` divides by 3.1415926f, whose 1/pi and
+2/pi the lights' blobs carry.
+
+**The live forward fog pack** (`v021d-forward-fog@5`: 840 `forward_lighting.ps` programs and some of
+`forward_base.ps` and `forward_probe_lighting.ps`), built by resource-porter's
+`weather_fog_021/forward_glass.rs` and `examples/forward-fog-021-pack.rs`: it keeps each native 0.26g program
+(lighting and transparency) and transplants the fog block (its instructions 10 to 55) of one pinned 0.21d
+program, `forward_base.ps/______0________2__010__3...`, into fresh registers behind the 18 scene markers;
+three pinned pairs for vehicle glass take theirs from 0.21d `forward_base.ps`, `forward_probe_lighting.ps`
+and `forward_lighting.ps` programs. Every input of the transplant is now compiled from source here: the
+fog donor and the base and probe glass donors are among the 0.21d permutations identical above (the
+pinned files are the shipped 0.21d blobs, whose DXBC these sources rebuild byte for byte), and the native programs are `stock/`'s (`forward_lighting.ps` 900 of 900,
+`forward_base.ps` 495 of 495, `forward_probe_lighting.ps` 225 of 225). The one input not recovered is the
+direct-light glass donor: 0.21d's own `forward_lighting.ps` is another program than 0.26g's (no
+`CONFIG_LIGHT_TYPE`, about 400 instructions at its simplest). As for the lights, the transplant itself (the
+block in fresh registers behind the markers) is a splice, not one compile's output.
+
+Tried once each, no change: the wires' 4 `gbuffer_pass.ps` permutations (the blended normal's lerp as
+`lerp`, `a + (b - a)*w`, a `.xxx` weight, inline).
+
+**Where 0.21d stands** (`families-021d.tsv`): 221 families identical in all their permutations with the
+overlay (134 of them `stock/` as it is, 139 permutations), and 9,040 of the 19,236 permutations identical
+where the cell counts every permutation (`gbuffer_pass.ps` 5,954, `vertex_base_offscreen_particle_lighting.vs`
+832 of 960, the rest whole families). Left, largest first: `offscreen_particle_lighting.ps` (7,680: 0.21d adds
+`GLOBAL_SHADING_QUALITY` to the mask; 3,328 of its permutations are 0.26g's bytecode) and its vertex shader's
+128 particle permutations (the 0.21d particle header has no offscreen outputs yet: the lighting and
+cascade 0.26g's adds after the fog); 0.21d's own `forward_lighting.ps` (1,560, another program than
+0.26g's); `forward_water.ps` (120) and `atmosphere_clouds.ps` (4) over the two-argument fog; the 4 wires
+permutations of `gbuffer_pass.ps`; `depth_accumulate.ps`, `gbuffer_emissive_pass.ps`, `vertex_base_shadow.vs`
+and `bake_decal_composition.ps` (about 450 permutations, near); the small 1-permutation programs that
+0.10b's files nearly give (`apply_decal_diffuse_write.ps`, `blur_add.ps`, `blur_downsample.ps`,
+`image_space_reflections.ps`, `blur_accumulate.ps`: some are constant stubs in 0.21d); and the 17 families with
+no file in either tree.
+
 ### The residue: what the compiler does with the 240 that are left
 
 The 240 permutations that are not identical (234 of `offscreen_particle_lighting.ps`, 1 of
