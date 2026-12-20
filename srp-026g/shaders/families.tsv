@@ -25,11 +25,11 @@ atmospheric_scattering_on_geometry.vs	vs	1	548	identical 1	identical 1	none	none
 atmospheric_scattering_on_geometry_add.ps	ps	1	4020	identical 1	near 0+0 instr 6%	none	near 0+0 instr 7%	0.10b	0.26e:1 0.23h:1	-	-
 atmospheric_scattering_on_geometry_mul.ps	ps	1	1868	identical 1	near 0+0 instr 0%	none	near 0+0 instr 0%	0.10b	0.26e:1 0.23h:1	-	-
 atmospheric_scattering_on_geometry_temporary.ps	ps	1	3608	identical 1	none	none	none	-	0.26e:1	6.2 Emission	-
-bake_decal_accumulate.ps	ps	15	48524	none	none	none	none	-	0.26e:15	-	-
+bake_decal_accumulate.ps	ps	15	48524	identical 15	none	none	none	-	0.26e:15	-	-
 bake_decal_border_padding.ps	ps	1	2840	identical 1	none	none	none	-	0.26e:1	-	-
 bake_decal_border_padding.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-bake_decal_composition.ps	ps	140	596928	none	none	none	none	-	-	-	-
-bake_decal_occlusion.ps	ps	15	8728	none	none	none	none	-	0.26e:15 0.23h:15 0.21d:13 0.20e:13	-	-
+bake_decal_composition.ps	ps	140	596928	identical 140	none	none	none	-	-	-	-
+bake_decal_occlusion.ps	ps	15	8728	identical 15	none	none	none	-	0.26e:15 0.23h:15 0.21d:13 0.20e:13	-	-
 blend.ps	ps	1	604	identical 1	none	none	none	-	0.26e:1	-	-
 block_compression.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 block_compression_bc1.ps	ps	1	7872	identical 1	none	none	none	-	0.26e:1	-	-
@@ -68,9 +68,9 @@ copy_shadow_map.ps	ps	1	884	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1
 copy_shadow_map.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.5 The sun's cascades and their cache	-
 debug_modify_gbuffer.ps	ps	1	596	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
 debug_modify_gbuffer.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
-decal_base.ps	ps	135	812580	none	near 0+0 instr 9% of 64	none	none	0.10b	0.26e:135	9.1 Decals	-
+decal_base.ps	ps	135	812580	identical 135	near 0+0 instr 9% of 64	none	none	0.10b	0.26e:135	9.1 Decals	-
 decode_position.ps	ps	1	952	identical 1	none	none	none	-	0.26e:1	-	-
-deferred_decal.ps	ps	8	37968	none	none	none	none	-	0.26e:8	9.1 Decals	-
+deferred_decal.ps	ps	8	37968	identical 8	none	none	none	-	0.26e:8	9.1 Decals	-
 deferred_decal.vs	vs	1	808	identical 1	none	none	none	-	0.26e:1	9.1 Decals	-
 depth_accumulate.ps	ps	144	195432	identical 144	near 12+0 instr 0% of 64	none	none	0.10b	0.26e:144 0.23h:144 0.21d:50 0.20e:50 0.1.1e:24 0.10b:24	-	-
 depth_accumulate_batched.ps	ps	73	39408	identical 73	far 0+0 instr 615% of 64	none	none	0.10b	0.26e:73 0.23h:73 0.21d:69 0.20e:69	-	-
@@ -187,7 +187,7 @@ motion_blur.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 
 motion_blur_apply.ps	ps	1	612	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	10.2 Motion blur	-
 motion_vectors_accumulation.ps	ps	51	75776	identical 51	near 0+12 instr 2%	none	none	0.10b	0.26e:51 0.23h:51 0.21d:21 0.20e:21	10.1 Motion vectors and TAA	-
 obb_light_accumulator.ps	ps	8	54040	identical 8	far 0+0 instr 16%	none	none	0.10b	0.26e:8	-	-
-offscreen_particle_lighting.ps	ps	4320	27812016	near 4074+104 instr 0%	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
+offscreen_particle_lighting.ps	ps	4320	27812016	near 4086+104 instr 0%	none	none	none	-	0.26e:4320 0.23h:2288 0.21d:1872	9.2 Other passes, one line each	-
 olta.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 olta_blend.ps	ps	2	5916	identical 2	far 0+0 instr 107%	none	none	0.10b	0.26e:2 0.23h:2	9.2 Other passes, one line each; 9.3 One-layer transparency	-
 particle_selected.ps	ps	1	620	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1	-	-
@@ -254,7 +254,7 @@ ssr_mirror_reflection.ps	ps	1	5252	identical 1	none	none	none	-	0.26e:1	-	-
 ssr_stencil_mask.ps	ps	1	704	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
 stub_notransform_2pos.vs	vs	1	956	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 stub_notransform_t.vs	vs	1	960	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-subsurface_scattering.ps	ps	34	336228	none	far 0+0 instr 170%	none	none	0.10b	0.26e:34	-	-
+subsurface_scattering.ps	ps	34	336228	identical 34	far 0+0 instr 170%	none	none	0.10b	0.26e:34	-	-
 sun_shadow.ps	ps	32	177456	identical 32	none	replacement	none	-	0.26e:32	4.6 The sun's shadow on the screen	-
 sun_shadow.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20e:1	4.6 The sun's shadow on the screen	-
 system_line.ps	ps	1	2880	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-

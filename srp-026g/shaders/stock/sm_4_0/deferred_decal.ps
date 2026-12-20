@@ -1,5 +1,9 @@
-// Needs `Texture2D t_fresnel;` in common_samplers.h between t_base and the G-buffer targets (its slot
-// is 1: t_base, t_fresnel, t_normal, t_position, t_normal_map, t_smoothness); stock's has none.
+////////////////////////////////////////////////////////////////////////////
+//	A deferred decal (renderer-026g.md 9.1): its box over the G-buffer, the
+//	basis spelled as decal_base.ps spells it (the blob keeps the first cross
+//	product in rotated lanes only with this form)
+////////////////////////////////////////////////////////////////////////////
+
 #include "common.h"
 #include "gbuffer.h"
 #include "psf_normal.h"
@@ -45,9 +49,10 @@ deferred_decal_output main( vertex_output_struct input )
 	if ( dot( world_normal, decal_normal ) <= 0 )
 		discard;
 
-	float3	binormal			= cross( decal_tangent_to_view_space_matrix[0].xyz, decal_normal );
-	float3	tangent				= cross( binormal, decal_tangent_to_view_space_matrix[2].xyz );
-	float3x3	tangent_to_view	= mul( (float3x3)m_V, transpose( float3x3( tangent, -binormal, decal_normal ) ) );
+	const float3 decal_tangent	= decal_tangent_to_view_space_matrix[0].xyz;
+	const float3 binormal		= -cross( decal_tangent, decal_normal );
+	const float3 tangent		= cross( binormal, decal_normal );
+	float3x3	tangent_to_view	= mul( (float3x3)m_V, transpose( float3x3( tangent, binormal, decal_normal ) ) );
 
 	float4	projected			= mul( world_to_decal, float4( world_position, 1.0f ) );
 	float2	uv					= ( projected.xy*float2( 1, -1 ) + projected.w )*0.5f/projected.w;
