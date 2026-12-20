@@ -175,10 +175,13 @@ float2 depth_steps(float depth, float2 sides)
 
 // How far a neighbour's surface and this pixel's have moved apart, 0 to 1. A
 // neighbour of this pixel's depth and motion has this pixel's past.
-float apart_of(Ray ray, Past here, float depth, float3 object, float sideDepth, float3 sideObject, float2 size)
+float apart_of(Ray ray, Past here, float depth, float3 object, float sideDepth, float3 sideObject,
+               float2 size, bool weighted)
 {
+    // With no depth step between two unmarked world samples, both weights
+    // are zero. The same shortcut is safe even if their depths differ.
     float apart;
-    [branch] if (sideDepth == depth && all(sideObject == object))
+    [branch] if (!weighted || (sideDepth == depth && all(sideObject == object)))
         apart = here.unsure;
     else
     {
@@ -431,8 +434,8 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         // Only a nearer surface can cover or uncover this one. A farther one
         // moving apart leaves this pixel's history its own.
         float2 nearer = sides < depth ? steps : 0;
-        float a = apart_of(ray, here, depth, object, sides.x, o0, size);
-        float b = apart_of(ray, here, depth, object, sides.y, o1, size);
+        float a = apart_of(ray, here, depth, object, sides.x, o0, size, marked || o0.z > 0 || steps.x > 0);
+        float b = apart_of(ray, here, depth, object, sides.y, o1, size, marked || o1.z > 0 || steps.y > 0);
         // Sharing coverage requires motion agreement in both directions.
         // Keep the nearer-only test for uncovering a surface.
         parallax = max(parallax, max(steps.x * a, steps.y * b));
