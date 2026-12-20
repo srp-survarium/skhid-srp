@@ -238,3 +238,19 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### Local lights at the edge of their range (#4282)
+
+`light_range_pack.py <stock resources.db> <three-maps-021-lighting folder> <light-skip folder> <out>`
+builds `light-range@1`. Run `tools/check light-range`. The point, spot,
+plane spot, box and capsule programs compute
+`x = 1 - min(distance² / range², 1)` from the closest point on the
+shape. Where x is zero, keep that zero. Where x is positive, compute
+`x^light_attenuation_power` without the 0.001 floor. Branch before
+the logarithm so a zero power is well-defined at the boundary too.
+
+The builder matches just that SM4 expression in every installed body.
+There are 19 per point and spot program including the native fallback
+and one per program for the other three shapes. The cone, face test,
+shadow and SSDO code stay in place. Now that fully attenuated light
+contributes exactly zero, the existing skip can bypass more samples.
