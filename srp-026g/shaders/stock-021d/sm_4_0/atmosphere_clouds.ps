@@ -1,0 +1,45 @@
+// 0.21d's clouds: the three mips of the clouds' map tinted, faded toward the horizon colour
+// (sky_clouds_parameters3) by the height band, and with CONFIG_TNORMAL the sun's forward scattering
+// (no normal map, no fog, no ambient: those came after 0.21d)
+
+#include "common.h"
+#include "atmospheric_scattering_common.h"
+
+uniform float4	sky_clouds_parameters0;
+uniform float4	sky_clouds_parameters1;
+uniform float4	sky_clouds_parameters3;
+uniform float4	to_sun_direction_parameter;
+
+Texture2D		sky_clouds_texture;
+
+struct v2p_atmosphere_clouds
+{
+	float4	hpos			: SV_Position;
+	float3	world_position	: TEXCOORD0;
+	float3	object_position	: TEXCOORD1;
+	float3	view_direction	: TEXCOORD2;
+	float2	tc				: TEXCOORD3;
+};
+
+float4 main( v2p_atmosphere_clouds I ) : SV_Target
+{
+	if ( I.tc.y >= 0.5208333f)
+		return	float4( sky_clouds_parameters3.xyz, 1.0f);
+
+	float	fade			= min( pow( 1.0f - saturate( ( 1.0f - I.tc.y*2.0f)/sky_clouds_parameters1.y), sky_clouds_parameters1.x), 1.0f);
+
+	float2	tc				= I.tc*float2( 1.0f, 2.0f);
+
+	float4	clouds			= sky_clouds_texture.SampleLevel( s_linear, tc, 2) + sky_clouds_texture.SampleLevel( s_linear, tc, 1) + sky_clouds_texture.SampleLevel( s_linear, tc, 0);
+	float3	color			= clouds.xyz*sky_clouds_parameters0.xyz/3.0f;
+	float	alpha			= clouds.w/3.0f;
+
+	color					= lerp( color, sky_clouds_parameters3.xyz, fade);
+
+#if CONFIG_TNORMAL
+	float	view_to_sun		= saturate( dot( normalize( I.view_direction), to_sun_direction_parameter.xyz));
+	color					+= pow( view_to_sun, 2)*5.0f*pow( 1.0f - alpha, 3);
+#endif // #if CONFIG_TNORMAL
+
+	return	float4( color, alpha);
+}
