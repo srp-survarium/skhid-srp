@@ -572,7 +572,7 @@ The particles drawn into the offscreen lighting target (renderer-026g.md 9.2), a
 | Family | Permutations | Source |
 |---|---|---|
 | `vertex_base_offscreen_particle_lighting.vs` | 480 of 480 | every vertex type's `fill_output_vertex`; the particles' header adds the outputs below |
-| `offscreen_particle_lighting.ps` | 4,074 of 4,320 | not finished: what differs is below |
+| `offscreen_particle_lighting.ps` | 4,086 of 4,320 | not finished: what differs is below |
 | `particle_selected.ps` | 1 of 1 | 0.10b's |
 
 No 0.10b file has these names: the pixel shader is a fork of 0.26g's `forward_lighting.ps` (the same
@@ -627,12 +627,32 @@ What differs (the rest of the 4,320):
   vertex types identical (`recover.py vary`, 72 combinations: the decode as `psf_tnormal`, inline with
   `normalize` or `rsqrt`, the sum as one expression, locals or `+=`, four forms of the scale and add); also
   tried by hand: the distortion before or after the screen coordinate, inline in `main`, through
-  `parameters.tc`.
+  `parameters.tc`. Which they are: 96 at particle quality 0 (every type 7 and 8 permutation with the
+  distortion and without `CONFIG_TALPHABLENDED_DIFFUSE`; with the fade all are identical) and 8 at quality 2.
+  The blob never computes the first normal's length and its `rsq` in one register (`dp3 r0.w` then `rsq
+  r1.x`, or `dp3 r1.x` then `rsq r0.w`), ours does (`r0.w` twice), as the blob does with the fade. Tried
+  since (`recover.py vary`): the normal computed before the quality split (read nowhere at quality 0), `if
+  (CONFIG_...)` in place of `#if` for the distortion, the albedo and the fade, `fill_material_parameters`
+  present or not, the distortion written back to `parameters.tc`, the screen coordinate before or after it:
+  none changes these registers.
 - fxc's late fold of `min(x, 1)` into `_sat` (`div_sat` in the attenuation, `mov_sat |x|` in the fade): in the
   shipped blobs it fires in 130 of the 1,620 lit permutations and not in the rest, and the whole program
   decides it, not the expression: comments do not change it, unread code does (`fill_material_parameters`
   moved it), the attenuation's spelling (`saturate`, `min`, `clamp`, through `squared_length`) does not.
-  This source matches it in all but 142 permutations.
+  The source now spells the attenuation `min` for every vertex type (`offscreen_attenuation`, the vertex
+  shader's; the particles' `saturate` of before folded in 12 blobs that do not): fxc folds it in none, so the
+  130 that differ are exactly the blob's folds. Where they are (particle quality 2, lights 1 to 3; the blob
+  folds both minima of a program or neither): 44, 44, 42 of 540 by the number of lights; by vertex type 4 of
+  108 for the statics, skinned and wires, 16 the coloured statics, 17 each particle type, 20 the beam
+  trails, 8 the decal type, 16 the grass, 12 the post-process type, none for the null and user types; 106
+  with `CONFIG_TNORMAL`; at every shadow quality alike except on the particles (their only shadow-dependent
+  code), and no rule of the defines separates them (the statics fold with the diffuse, normal and fade
+  maps, one light and the distortion, and not with any one of those changed). Tried on samples of 12 and
+  61 lit permutations (`recover.py vary`): `min`, `saturate` or the two split by type, with and without
+  `fill_material_parameters`, an unread `psf_make_tangent_transform` of the basis: `min` everywhere was the
+  best (the 12 above), no combination folded where the blob does without unfolding elsewhere. What fixes it
+  is in the parts of the original this source does not have: code fxc reads and drops (unread results,
+  unused helpers called, `if` on constant defines), whose presence switches the fold program by program.
 - (Since identical: the grass (type 11) fade reads the normalized basis column, which the grass header's
   `parameters.normal` now is; it was `normalize(input.normal)`, an input no 0.26g family reads. That made 48
   more of this family identical, and `gbuffer_pass.ps`'s grass 54 of 54.)
