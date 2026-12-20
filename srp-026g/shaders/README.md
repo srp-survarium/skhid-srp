@@ -789,7 +789,11 @@ a map as `mul( basis, float3( 0, 0, 1 ) )` or as the column, `fill_material_para
 `clear_material_parameters`, which copy a struct whose members are constants). A vertex type is its own
 test, since its programs read no other type's header: the null and user types must fold in none of their
 27 programs each (a wrong candidate does so once in some 400 tries at a fifth folding), the plain
-statics, the skinned types and the wires in exactly one named program each.
+statics, the skinned types and the wires in exactly one named program each. A first pass of that
+search, 32 candidates over `saturate` (with or without `fill_material_parameters`; `attenuation` and
+`shadow` set to 1 before the kinds' `if` or in its arms; the normal by `mul` or as the column; the
+attenuation as above or as 0.10b's expression with `abs` and `square()`; the kinds compared with `int`
+or `float` literals), gives the null type 2 to 13 folds of its 27: none is the original.
 
 **Register choices: what the shipped allocation implies.** fxc's allocator, as the toys show it: an
 instruction's result takes the lowest free components (a vector's lanes all in one register, reserved
