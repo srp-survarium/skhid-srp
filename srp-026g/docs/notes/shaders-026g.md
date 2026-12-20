@@ -75,6 +75,9 @@ the forward families, decals, skin scattering): **one new entry qualifies, #4324
   surfaces' shading-3 programs are `three-maps-021-lighting@29`'s.
 - What reaches stock programs is near-exact, not bit-identical: #4319 (the parallax march beyond
   20 m: derivatives at the 20 m line), #4320 (the terrain's 0.00001 texture read: a byte can move).
+- #4322's branch per cascade is exact, but the water surfaces' live programs are the lighting pack's.
+- #4323 (the forward Fresnel term) is near-exact and mostly in the fog pack's programs.
+- #4321 changes the picture.
 
 Not on the list, and why:
 - #4270 (the exposure per pixel): the live blend programs are `three-maps-021-lighting@29`'s, whose
