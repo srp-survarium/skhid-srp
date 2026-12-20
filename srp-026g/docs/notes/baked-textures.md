@@ -414,3 +414,52 @@ issue's time by 32 %.
   LIKELY the stall's.
 - The replay viewer (a second game sharing the folder) no longer deletes the running game's folder at
   its start. Both games trim the folder past 3 GiB (each by its own list).
+
+### Which thread calls the immediate context (#4342)
+
+**Measured on 2026-12-20, 0.26g revision 111, Wine and DXVK, offline 6 vs 6
+bot replay.** One Windows thread created the device and issued every call
+observed on its immediate context. That includes the two bake flushes, the
+map and copy helpers, texture uploads and the scene draws. There were no
+overlapping calls from different threads and no lost call sites. In the
+720p run `SKHID_BAKE_LOG=on` also counted all 18 starts (7, 5 and 6) and
+18 completions in the frame log.
+
+| Replay run | Thread ID | Context calls | Draws | Fresh bakes | Texture uploads |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1080p Ultra, empty bake cache | 220 | 14,622,241 | 2,928,661 | 36 | 18,892 |
+| 720p Medium, empty bake cache | 224 | 20,443,083 | 4,112,865 | 18 | 18,037 |
+| 1080p Ultra, warm cache | 220 | 19,721,036 | 3,947,744 | 0 | 17,830 |
+
+**How to repeat the measurement.** Record the Windows thread ID at
+`D3D11CreateDevice` (0x3BB289) and on entry to each method of the immediate
+context it returns (device +180h). For this experiment a local test build
+of the interface forwarded the 115 slots to the real context. It counted
+calls by thread, vtable slot and return address, setting a per-thread bit
+in an atomic mask immediately before the call and clearing it on return.
+An entry with another bit set would record both threads and sites. The
+device flags were 0, feature level 0xB000. The context exposed
+`ID3D11Multithread` and reported multithread protection off. No context
+`QueryInterface` call was observed from the game.
+
+Cross-check `camouflage/decal cook` against `Flush` (+1BCh) returning
+to 0x12E989 in `on_textures_loaded` and 0x131A18 in `render_bake`.
+Each site had 36, 18 and 0 calls respectively. These are the starts at
+load, where both flushes still run. The two calls at 0x12E96E and 0x13164D
+go to 0x11B740, before the flushes. For transfers look at
+`CopySubresourceRegion` returning to 0x3C0E58 and `Map` to 0x3D0FE1.
+The upload column counts every `UpdateSubresource`, including those outside
+the main image. The three returns inside `on_texture_loaded_res_impl`
+were 0x3BD77B, 0x3BDAE3 and 0x3BDC6D. In all runs the first still ran
+several seconds after the scene's `DrawIndexed` at return 0x1ACE34 started.
+The upload and draw periods overlap on the clock, with the calls serialized
+on that one thread.
+
+The older 19-bot result above inferred ownership from when the last bakes
+drained. This measures the calling thread directly for a smaller load on a
+later build. Dispatching some resource callbacks on another thread does
+not by itself show that thread drawing a bake. A live join, a large burst
+of kit changes and the Windows runtime still need checking. The trace
+covers calls through the returned context, not a second interface obtained
+directly from the device. Leave scheduling and context protection alone
+on this evidence.

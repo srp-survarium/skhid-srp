@@ -8847,3 +8847,10 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	EAX	&{width, height} from on_textures_loaded esp+3Ch at 0x12E9B6, kept in ESI at 0x1315A1 and read at 0x1315BE, 0x1315E1	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+4	the type baker cook, on_textures_loaded esp+44h (0x12E9CA), EBP here (0x131599)	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+8	the surface texture, reference taken at 0x12E9C7 and released at 0x131A45..0x131A5E	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+12	&result_struct, on_textures_loaded esp+48h (0x12E9A5), output of the draw (0x131A28) and process_compression argument 3	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+16	the render_surface_instance from on_textures_loaded entry ESP+24 (0x12E909, 0x12E9A4), loaded at 0x1315C0	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+20	the cook parameters copy, on_textures_loaded esp+80h (0x12E99C), EBX here at 0x131594	observed
+0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	entry ESP+24	the decal texture type from on_textures_loaded esp+38h (0x12E997), EDI here (0x1315BA), also process_compression argument 9	observed
