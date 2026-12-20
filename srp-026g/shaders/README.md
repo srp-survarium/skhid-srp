@@ -655,6 +655,8 @@ What differs (the rest of the 4,320):
   combination folded where the blob does without unfolding elsewhere. What fixes it is in the parts of the
   original this source does not have: code fxc compiles and drops later (results computed and not read, as
   `fill_material_parameters`' projection), whose presence switches the fold program by program.
+  ("The residue" below has the rule: the original has a `saturate` or a clamp there, and fxc decides
+  between `_sat` and `min` once for a program from all its unoptimized statements.)
 - (Since identical: the grass (type 11) fade reads the normalized basis column, which the grass header's
   `parameters.normal` now is; it was `normalize(input.normal)`, an input no 0.26g family reads. That made 48
   more of this family identical, and `gbuffer_pass.ps`'s grass 54 of 54.)
@@ -689,3 +691,150 @@ fxc allocates the registers of 4 of its 900 permutations otherwise, and no spell
 (32 by `recover.py vary`, then 3 over all 900) gives the 900 without it. `common_samplers.h` declares `t_roughness`, `t_fresnel` after `t_base` and
 `t_translucency` before `t_diffuse` (with the particle group's `t_transparency`): the forward families' slots.
 0.10b's `psf_alpha_test.h` and `psf_detail.h` as they are (the records list them). No light header changed.
+
+### The residue: what the compiler does with the 240 that are left
+
+The 240 permutations that are not identical (234 of `offscreen_particle_lighting.ps`, 1 of
+`terrain_gbuffer_pass.ps`, the five files of `close/`) were taken from the compiler's side on 2026-12-20:
+what fxc 9.29 must have seen to emit the shipped bytes. None of them fell. What is below is what is now
+known of fxc's rule for each, so the next attempt starts there. Every statement is a harness result; the
+toys are a dozen lines compiled with the same flags.
+
+**How fxc turns a clamp to [0, 1] into `_sat` or `min` (toys).** With `d = dot( v, v )`, `r` a loaded
+float and nothing else in the program:
+
+| Source | Emitted |
+|---|---|
+| `saturate( d/( r*r ) )`, `saturate( d*d )`, `saturate( d )`, `saturate( sqrt( d ) )` | `div_sat`, `mul_sat`, `dp3_sat`, `sqrt_sat` |
+| `saturate( abs( x ) )`, `min( abs( x ), 1 )` | `min r, \|x\|, l(1)` |
+| `saturate( exp( x ) )`, `clamp( exp( x ), 0, 1 )` | `exp`, `min r, r, l(1)` |
+| `min( d/( r*r ), 1 )`, `min( 1, d/( r*r ) )`, `min( d*d, 1 )`, `min( sqrt( d ), 1 )` | the instruction, then `min`: never `_sat` |
+| `clamp( d/( r*r ), 0, 1 )` | `div`, `min r, r, l(1)` |
+| `clamp( x, 0, 1 )`, `min( max( x, 0 ), 1 )`, `max( min( x, 1 ), 0 )`, `min( saturate( x ), 1 )` with `x` of unknown sign | `mov_sat` |
+| `abs( d )`, `abs( d/( r*r ) )`, `abs( 1 - saturate( … ) )` | the `abs` is dropped |
+
+A `saturate` or a clamp is a lower bound and an upper bound, and two rules meet on them: A, the pair
+becomes `_sat` on the instruction that makes the value; B, the lower bound is dropped where fxc knows the
+value is not negative (a self dot product, a square, their quotient, `abs`, `exp`), which leaves `min`. A
+written `min( x, 1 )` never becomes `_sat`. Which of A and B a `saturate` of such a quotient gets is not
+fixed by the expression. The same toy (`pow( max( 1 - saturate( d/( r*r ) ), 0.001 ), p )`, with
+`sqrt( d )` and two inputs in the result) gives `div_sat`; it gives `div` and `min` once the program
+also has, anywhere: a literal 0 in the result's constructor, a variable set to 0 and added to
+(`m = 0.f; m += x`), `x*0.f`, `lerp( 0.f, y, x )`, a dot product with a vector that has a 0 lane, or
+`SampleLevel( s, uv, 0 )` (with level 1: `div_sat`). It stays `div_sat` with `max( x, 0.f )`, a comparison
+with 0, another `saturate`, `x - 0.f`, `0.f + x`, or a loop's sum that starts at 0. And with 0 to 23 dead
+`float dead = 0.f;` at the top it is `div_sat` but for 6, 7, 19 and 21 of them, where it is `min`; the toy
+with zeros in its result stays `min` for all 24. So the choice is one decision for the whole program,
+taken from the program's constants and statements, dead ones included.
+
+**The 130 folds (`offscreen_particle_lighting.ps`).** The shipped programs are rule A in 130 lit programs
+and rule B in the other 1,490, for the attenuation and for the edge-on fade together (a program has every
+one of them as `_sat`, the fade's as `mov_sat |x|`, or every one as `min`): the original has a `saturate`
+or a clamp there, as 0.10b's text has (`pow( max( abs( 1.f - saturate( square_distance/square(
+light_range ) ) ), 0.001f ), light_attenuation_power )`, `point_light.h`), not `min`. The deferred point
+and spot lights (16 + 16) are identical with `min`, with `saturate` and with `clamp` in `point_light.h`:
+their `min` is fxc's rule B. In this family's pixel shader the three differ:
+
+- `min` in `offscreen_attenuation` and in the fade (the source as it is): `min` in every program, the
+  1,490 right.
+- `saturate` in both, or `clamp( …, 0.f, 1.f )` in both: the mixture. Of the 2,160 quality-2
+  permutations 1,766 have the shipped choice with `saturate` (44 of the 130 folds, 308 folds that are
+  not shipped) and 1,766 with `clamp` and `fill_material_parameters` left out (40 and 304); 0.10b's
+  whole expression (`abs`, `square()`) gives 50 of the 130 on a sample with twice the false folds. A
+  fifth of the lit programs fold where a twelfth are shipped folded, and the ones in common are no more
+  than chance gives. The vertex shader stays identical with `clamp` in the shared header (72 of 72 lit
+  ones sampled).
+- Which rule wins is decided once for a whole program, by its statements before optimization. With
+  `clamp`, 0 to 71 dead `float dead = 0.f;` at the top of `main` give three watched programs 22, 18 and 12
+  folds of the 72 cases, scattered, with no period; `= 0.f` and `= 1.f` differ; a `float4`, an `int`, a
+  statement inside `offscreen_attenuation`, a constant added to a live expression, another literal in
+  one: each changes the choice in some program. It is the same with `saturate`, and with both soft-edge
+  loops unrolled (no loop left in the program).
+- What does not change it, in every case tried: comments and blank lines, a function that is never
+  called, an unused struct or typedef, a renamed local, added parentheses, a declaration without a value
+  (`float dead;`), an empty statement, a statement just before the `return`, the length of the file's
+  path, extra `/D`, Wine's heap checking (`WINEDEBUG=warn+heap`). An unused `static` global does change
+  it. `CONFIG_TDIFFUSE` (a live sample and a multiply in the place of a constant) usually does not, in
+  the shipped set as in ours: the shipped folds come in pairs over it.
+- The shipped set is regular where the programs are the same: the four skinned types and the wires fold
+  in one program each, the same one (2 lights with the diffuse and normal maps, the distortion and the
+  fade), the plain statics in one (the same with 1 light), the null and user types in none, the two
+  particle types in the same 17. Ours is as regular (the skinned types alike, the null and user types
+  alike) with other programs, and more of them: 3 to 11 of a type's 27 where the shipped have 0 to 5.
+- A program that folds cannot be cut down: line-wise delta reduction of a preprocessed folding program
+  (1,240 lines) stops near 230, with `main` whole, because every removal redraws the choice.
+
+So the fold is not a spelling to find: it is a function of the whole unoptimized statement list of
+`main` and of everything inlined into it (every assignment and its literals, the copies of every struct
+passed by value, the dead `mul( m_P, … )` of `fill_material_parameters`, each vertex type's
+`get_material_parameters`), which the bytecode does not record. The source keeps `min` (1,490 of the
+1,620 lit programs right; `saturate` or `clamp` lowers the count by 264 at quality 2). What would settle it:
+the original text of this family's `main` and of the headers it inlines; the shipped set of 130 is then
+the test, since a source that differs anywhere matches it no better than chance.
+
+**Register choices: what the shipped allocation implies.** fxc's allocator, as the toys show it: an
+instruction's result takes the lowest free components (a vector's lanes all in one register, reserved
+as a unit when its first lane is written, even when the lanes are written at different loop levels); an
+operand that is read for the last time frees its components for that same instruction's result. A
+shipped program that passes over a free component therefore had something in it when the registers
+were given out. Dead statements do not do that: 40 variants with dead assignments change nothing in
+`filter_fog_ambient_occlusion.ps`, 32 in `rain_sprite_drops.vs` and in
+`fill_environment_probe_face_diffuse.ps`, 24 in `ssao_hemisphere_stable_radius.ps` (unlike the fold
+above, these choices do not move with the unoptimized text).
+
+- The 104 (`offscreen_particle_lighting.ps`, types 7 and 8 with the distortion and without the fade). Two
+  shapes. Without a diffuse map at quality 0 (`dp3 r0.w` then `rsq r1.x`, the second sample in `r3`, the
+  second normal's scratch in `r0.w` again): this is, register for register on those instructions, what
+  fxc gives when the first normal's squared length is read once more before the second sample (a toy
+  edit: `tc1 += d1`); read at the end of the function instead, the second normal's scratch moves to
+  `r1.y`. So the length is held from its `rsq` to just before the second normal's `dp2`. With a diffuse
+  map, and in the 8 at quality 2 (`dp3` into the register the first coordinates left, `r1.x` or `r4.x`,
+  then `rsq r0.w`): there `r0.w` is taken while the `dp3` is placed and free one instruction later; the
+  toy edit does not give this shape. With the fade the shipped programs reuse the register as ours do,
+  so what holds it is not in the distortion's own text, which is the same there. STAT is equal in all
+  104 (no instruction or move more in the shipped ones).
+- `terrain_gbuffer_pass.ps`, the post-process type with height mask 3. The shipped lanes y, z, x follow
+  from one held component: `r0.x` is taken from the instruction after layer 0's last height sample
+  until layer 3's loop ends (layer 2's coordinates go to `r0.zw` and layer 3's whole state to `r1`, its
+  last coordinates then to `r0.xw`), and each result takes the lowest component free at its time. The
+  loop's coordinates are one two-lane unit and (height, bound) another. STAT differs here: the shipped
+  program has 185 instructions and a move count of 65, ours 186 and 70, and five other shapes of
+  `parallax_layer` (an `inout` coordinate, the loop run on the coordinate itself, the offset returned,
+  height and bound as one `float2`, the fade computed first) all give 186 and 70.
+- `fill_environment_probe_face_diffuse.ps`. The shipped program reserves `r2.w` beside the direction's
+  three lanes from the outer loop on (the count's copy goes to `r3.w`, everything after it one
+  component later), and adds the count after the sum's `mad`. STAT's move count is 38 against our 39
+  (14 listed in both): the original has one copy fewer. 72 structures (the direction's lanes as floats,
+  as a `float3` filled per level or built in the inner loop; the flip as a reassignment, a second
+  variable or an `if`; the weight named or not; the count before or after; the sample named or not)
+  all give 39; a four-lane direction (`float4( x*0.1f, dy, dz, 0 )` normalized whole, its `w` as the
+  level of detail, or assigned outside the loops) is narrowed to three before the registers are given
+  out; with the sum a `float4` whose `w` counts, fxc holds the constant 1 in a register for the loop.
+- `filter_fog_ambient_occlusion.ps`. `r1.w` is never used by the shipped program: something held it over
+  the inner loop, after the row counter's start (`r1.z`). Not a dead counter or accumulator carried by
+  the loop (six forms), not a constant held in a variable (the step, the radius, the count: eight), not
+  `color`, the sum's term or the coordinate declared outside the loops (eight), not a wider coordinate
+  (`float3`, `float4` with the level of detail: six): fxc removes each before the registers are given.
+- `ssao_hemisphere_stable_radius.ps`. In the shipped program the last iteration is scheduled like the
+  other 31; ours frees the registers of the normal, the random vector and the radius there and fxc
+  reorders. If any one of the three is read once more after the loop (written to `o0.y` in a test) the
+  last iteration comes out as shipped: with the radius the listing is the shipped one but for the
+  result's two `mov`. No form found keeps one of them needed without leaving an instruction: a product
+  with 0 or an unread value (nine forms), an output written and overwritten (six), the next ray computed at the end of
+  the body with one trip cut (three), the loop counted down, as a `while`, with a `break`, or to 33
+  with the body under `i < 32`, the radius multiplied into `xy` and `z` apart (six). STAT is equal.
+- `resolve_particles.ps`. fxc knows the range of the index: `abs( index - 3 )` becomes `3 - index` (as,
+  by their distance, `( 3 - index ) & 3` and `( 3 - index ) % 4` do), which is then pushed into the select
+  (`movc -2`, `ine`) whenever the index has no other reader; with a second live reader the select stays but the shift is
+  still distributed (`ineg`, `ishl`, `+ 12`). The shipped `iadd l(3), -x` followed by `ishl` is neither:
+  the corner reached the table's index as a value fxc did not see through. A table `{ 3, 2, 1, 0 }`
+  read at the index stays a table (as `resolve_particles3.ps` has its `{ 0, 1, 2, 3 }`); the offsets as
+  `int4x2[4]` or as a struct of four behave as the array does; the quadrant from two `if`s is the
+  select again; 80 variants with dead assignments change registers at most.
+- `rain_sprite_drops.vs`: nothing new but that dead assignments do not move the constant (32 variants).
+
+**STAT as a second reading of a blob.** The STAT chunk's move count is larger than the `mov` lines of
+the listing (`resolve_particles.ps`: 14 counted, 13 listed; the probe bake: 38 counted, 14 listed): it
+counts moves the listing no longer shows. Where a `close` program's STAT differs from the shipped one
+(the terrain permutation, the probe bake) the two sources differ by such a move, not only by a
+register; where it is equal (the 104, the SSAO, the fog filter, the rain) they do not.
