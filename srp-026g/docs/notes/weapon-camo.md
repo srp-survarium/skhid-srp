@@ -305,11 +305,11 @@ would have been there", "that would allow you to rotate it", "with weapon in the
 - **Where.** In the air above the workbench by the lobby's right wall (0.4 m over its top, between
   the drill press and the vice); the camera flies there from the character in about a second and
   back at the close, to the turn it had.
-- **Turning.** A drag turns the weapon (sideways: about the vertical; up and down: tilted, within
-  about 70 degrees), not the camera; the wheel brings the camera nearer or further (0.6 to 4.6 m).
-  Each window starts with the weapon level and side on. It turns about its middle along its length
-  (and across), which sits at the bench point: the middle of the gun itself, not of parts the model
-  keeps beside it (the VSS's spare magazine), within 1 cm for every weapon.
+- **Turning.** A sideways drag spins the weapon about the vertical. A vertical drag tilts
+  it up to 1.2 radians each way. The wheel zooms. Both the lobby and the shooting range
+  use the same mouse handler, axes and estimated balance point. The visible geometry,
+  weights and fitted parts determine that point. See [the desk](shooting-range-desk.md)
+  for how the measurements and per-part weights are combined.
 - **Changing it.** Putting a scope or a camouflage on keeps the weapon at the bench until the new
   one replaces it (no empty bench); the new one may show plain for a moment while its camouflage
   bakes.

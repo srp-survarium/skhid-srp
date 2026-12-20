@@ -298,6 +298,7 @@ pub fn on_hud(ctx: &Context<'_>) {
     };
     let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return };
     if let Some(movie) = ui.hud_movie() {
+        crate::range_desk::notify(ctx.thread(), &movie);
         // Told when it changes: the movie keeps it, and shows or hides it
         // itself as the chat and the kits come and go. A movie never told
         // shows none.

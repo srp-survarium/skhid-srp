@@ -2418,6 +2418,11 @@ va	name	location	role	basis
 0x00207ad0	survarium::key_binder::action_name_to_ptr	stack+4	action_name	inferred
 0x00207bf0	survarium::key_binder::keycode_to_ptr	EDX	key code; returns EAX the key table entry (0xA74FA0, 88h each: +0 name, +4 code) or NULL; expand_text {USE}; native Unicorn check_match_stat_map_026g	observed
 0x00207c30	survarium::key_binder::keyname_to_ptr	EDI	keyboard_key_name	inferred
+0x002080d0	survarium::chat_handler::chat_handler	ESI	the 48h-byte handler at 0x1EAB5F, vtable 0x9FE5BC, movie reference +14h initially empty	observed
+0x002080d0	survarium::chat_handler::chat_handler	stack+4	the game stored at +10h (0x20811E), receives this object at +5398h	observed
+0x00208170	survarium::chat_handler::initialize_movie	stack+4	chat handler from game+5398h (0x23445D), ECX to initialize_tabs at 0x208326	observed
+0x00208170	survarium::chat_handler::initialize_movie	stack+8	movie reference pointer in EBX (0x208174) and first argument of initialize_tabs	observed
+0x00208170	survarium::chat_handler::initialize_movie	stack+12	suppress general tab flag (1 in the match at 0x234463), second argument of initialize_tabs	observed
 0x002093a0	survarium::chat_handler::initialize_tabs	ECX	whole chat handler	inferred
 0x002093a0	survarium::chat_handler::initialize_tabs	stack+4	movie reference pointer	inferred
 0x002093a0	survarium::chat_handler::initialize_tabs	stack+8	suppress general tab flag	inferred
@@ -8838,3 +8843,7 @@ va	name	location	role	basis
 0x00261760	survarium::options_item_float::scaleform_call	ECX	the float options item: +1Ch its pending value	observed
 0x003b9d90	vostok::input::platform::mouse::process	ECX	the platform mouse (vtable 0xA25518 slot +24h): +4h..+0Ch the poll's x, y and wheel, +10h the buttons held, +20h the last poll's, +2Ch the input world each handler is given	observed
 0x003b9d90	vostok::input::platform::mouse::process	entry ESP+4	the input world's handlers (input_world +0Ch: a begin and an end pointer)	observed
+0x002017a0	survarium::game_options::on_mouse_move	entry ESP+4	input world passed through to the scene (0x20183A)	observed
+0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
+0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
+0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed

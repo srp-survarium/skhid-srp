@@ -1650,7 +1650,6 @@ va	status	ref_021d	name
 0x0027f780	inferred-medium	0x001a3c98	survarium::network_client::draw_match_stats
 0x00280f70	inferred-medium		survarium::lobby_menu_logic::state_by_name
 0x00283bc0	inferred-medium	0x001a421e	survarium::lobby_camera::lobby_camera
-0x00283d30	inferred-high		survarium::lobby_camera::on_mouse_move
 0x00283eb0	inferred-high		survarium::lobby_camera::on_input_frame_end
 0x00283ef0	inferred-medium	0x001a4482	survarium::lobby_camera::tick
 0x002844d0	inferred-medium		survarium::lobby_camera::process_collision

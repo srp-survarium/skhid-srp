@@ -228,12 +228,13 @@ package survarium.item
       override protected function updateData() : void
       {
          var nameColor:uint = 0;
-         var isShopRow:Boolean = false;
          var item:ItemData = _data as ItemData;
          super.updateData();
          var isStack:Boolean = item.isStack;
          var isShopItem:Boolean = item.descriptor == ItemPlace.SHOP || item.descriptor == ItemPlace.BUNDLE;
          var isOwnedItem:Boolean = !isStack && !isShopItem;
+         var trying:Boolean = RangeSandbox.tryingItems;
+         var showPrice:Boolean = isShopItem && !trying;
          // Above the name, opposite the loadout numerals. Shop offers have no saved choice.
          ReticlePreview.badge(this,isOwnedItem ? item.reticle : null,155,76,36);
          this.bundleBackground.visible = item.fromBundle;
@@ -259,13 +260,13 @@ package survarium.item
          }
          this.textName.textField.textColor = nameColor;
          this.textLevel.text = item.equipmentLevel.toString();
-         this.textLevel.visible = item.equipmentLevel > 0 && item.superCategory != SuperCategory.UPGRADES;
-         this.sellerIcon.visible = Boolean(item.sellerIcon);
+         this.textLevel.visible = !trying && item.equipmentLevel > 0 && item.superCategory != SuperCategory.UPGRADES;
+         this.sellerIcon.visible = !trying && Boolean(item.sellerIcon);
          if(Boolean(this.sellerIcon.numChildren))
          {
             this.sellerIcon.removeChildAt(0);
          }
-         if(Boolean(item.sellerIcon))
+         if(this.sellerIcon.visible)
          {
             this.sellerIcon.addChild(item.sellerIcon);
          }
@@ -284,7 +285,7 @@ package survarium.item
             this.paintedIcon.visible = item.hasUpgrades;
             this.updateScopeBadge(item,true);
             this.updateLoadoutBadge(item.itemId,true,this.textFieldCount,this.textFieldInfo);
-            this.updateRename(ItemNames.renamable(item) && item.descriptor == ItemPlace.INVENTORY && item.itemId > 0);
+            this.updateRename(!trying && ItemNames.renamable(item) && item.descriptor == ItemPlace.INVENTORY && item.itemId > 0);
             // No damage bar or broken icon: items never wear (no repair, the owner 2026-11-08).
             this.damageIndicator.visible = false;
          }
@@ -300,8 +301,7 @@ package survarium.item
             this.updateRename(false);
             this.damageIndicator.visible = false;
          }
-         // the shooting range's sandbox tries a shop entry for nothing: no price
-         if(isShopItem && !RangeSandbox.isOpen)
+         if(showPrice)
          {
             this.labelCost.visible = true;
             this.labelCost.textField.textColor = Colors.PRICE_REG;
@@ -312,7 +312,7 @@ package survarium.item
             this.labelCost.visible = false;
          }
          // A bundle's id is not an item's: only the shop's items.
-         this.updateOwnedMark(item.descriptor == ItemPlace.SHOP && InventoryList.owned(item.dictId));
+         this.updateOwnedMark(showPrice && item.descriptor == ItemPlace.SHOP && InventoryList.owned(item.dictId));
          if(isStack && !isShopItem)
          {
             this.textFieldCount.visible = true;
@@ -324,9 +324,8 @@ package survarium.item
          }
          if(Boolean(this.bottomBackground))
          {
-            isShopRow = _data.descriptor == ItemPlace.SHOP || _data.descriptor == ItemPlace.BUNDLE;
-            this.bottomBackground.height = isShopRow ? 54 : 34;
-            this.bottomBackground.y = isShopRow ? 75 : 95;
+            this.bottomBackground.height = showPrice ? 54 : 34;
+            this.bottomBackground.y = showPrice ? 75 : 95;
          }
       }
    }

@@ -7,6 +7,12 @@
 //! gun is. Every other match: nothing.
 #![forbid(unsafe_code)]
 
+mod assembly;
+mod placement;
+mod showcase;
+
+pub use showcase::{notify, on_after_move, on_camera, on_frame, position, preview, take, turn, zoom};
+
 use range_desk::{Build, DeskBuild, Played, State};
 use world_frame::Frame;
 
@@ -50,6 +56,7 @@ fn of_match(mut rest: Reader<'_>) -> Desk {
 }
 
 fn options_read(ctx: &Context<'_>, read: Option<OptionsRead<'_>>) -> Flow<NoExit> {
+    showcase::clear(ctx.thread());
     DESK.set(ctx.thread(), read.map_or(Desk::Off, |read| of_match(read.rest())));
     Flow::Continue
 }
@@ -67,6 +74,14 @@ pub fn on_replay_options(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Whether the match is a shooting range's.
 pub fn running(thread: &Thread) -> bool {
     matches!(DESK.get(thread), Desk::Range { .. })
+}
+
+/// A drop taken into slot 7 supersedes the last desk order at the pickup command. Waiting
+/// for the holster here would also erase a newer order received during that switch.
+pub fn picked_primary(thread: &Thread, place: range_desk::Place) {
+    let Desk::Range { mut state, registered } = DESK.get(thread) else { return };
+    state.picked_primary(place);
+    DESK.set(thread, Desk::Range { state, registered });
 }
 
 /// The world check's view of the match (patch 87).
@@ -148,12 +163,12 @@ pub fn on_place_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match played {
         Played::Started { dropped: false } | Played::Received => {}
         Played::Started { dropped: true } => log::line_of(&[&at, &[Text("a build began before the one coming ended (dropped)")]]),
-        Played::Chosen(index, _) => {
-            crate::range_desk_menu::answered(thread, tick.place, true);
+        Played::Chosen(index, build) => {
+            showcase::answered(thread, tick.player.as_ref(), tick.place, Some((index, build)));
             log::line_of(&[&at, &[Text("chose build "), Dec(u32::from(index.get()))]]);
         }
         Played::Refused => {
-            crate::range_desk_menu::answered(thread, tick.place, false);
+            showcase::answered(thread, tick.player.as_ref(), tick.place, None);
             log::line_of(&[&at, &[Text("the server refused its build (its log says why)")]]);
         }
         Played::Fault(fault) => log::line_of(&[&at, &[Text("a value the server never sends: "), Text(match fault {
@@ -163,8 +178,8 @@ pub fn on_place_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             range_desk::Fault::Full => "a build past the 32",
             range_desk::Fault::NoSuchBuild(_) => "a build not listed chosen",
         })]]),
-        Played::Listed(index, _) => {
-            crate::range_desk_menu::answered(thread, tick.place, true);
+        Played::Listed(index, build) => {
+            showcase::answered(thread, tick.player.as_ref(), tick.place, Some((index, build)));
             let Some(player) = tick.player else {
                 log::line_of(&[&at, &[Text("build listed, NOT cooked: the place has no player")]]);
                 return Flow::Continue;
@@ -273,6 +288,24 @@ pub fn before_world_load(load: &WorldLoad<'_>, frame: &Frame<'_>, rules: &srp_va
 struct Place {
     project: crate::vostok::project::ProjectId,
     pose: crate::vostok::pickup::GunPose,
+    display: Option<[Build; 2]>,
+}
+
+/// The two prop weapons in the project's `srp_range_desk.display`. A project without
+/// decorations still offers the desk, including older range projects.
+fn display_of(root: &crate::vostok::config::ConfigTable<'_>) -> Option<[Build; 2]> {
+    let desk = root.required(c"srp_range_desk").ok()?.table().ok()?;
+    let list = desk.required(c"display").ok()?.entries().ok()?;
+    if list.len() != 2 {
+        return None;
+    }
+    let mut builds = list.iter().map(|value| {
+        let row = value.ok()?.table().ok()?;
+        let item = |name| range_desk::Item::new(u16::try_from(row.required(name).ok()?.integer().ok()?).ok()?);
+        Some(Build { gun: item(c"gun")?, round: item(c"round")?, scope: None, muzzle: None, grip: None,
+                     second_sight: None, parts: range_desk::Parts(0) })
+    });
+    Some([builds.next()??, builds.next()??])
 }
 
 static PLACE: GameCell<Option<Place>> = GameCell::new(None);
@@ -304,7 +337,10 @@ pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Ok(root) = project.root().and_then(|root| Ok(root.table()?)) else { return Flow::Continue };
     match place_of(&root) {
         Ok(None) => {}
-        Ok(Some(pose)) => PLACE.set(thread, Some(Place { project: project.id(), pose })),
+        Ok(Some(pose)) => {
+            showcase::clear(thread);
+            PLACE.set(thread, Some(Place { project: project.id(), pose, display: display_of(&root) }));
+        }
         Err(why) => log::refusal(thread, &[Text("range desk: the map's desk is not read: "), Text(why)]),
     }
     Flow::Continue
@@ -315,6 +351,7 @@ pub fn on_project_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if let (Some(place), Some(removed)) = (PLACE.get(thread), crate::vostok::project::ProjectId::removed(ctx))
         && place.project == removed {
+        showcase::clear(thread);
         PLACE.set(thread, None);
     }
     Flow::Continue
@@ -324,7 +361,7 @@ pub fn on_project_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// prompt, after the gun's): "Change weapon (E)".
 pub fn aims(thread: &Thread, viewer: Option<&crate::vostok::world::Player<'_>>) -> Option<u8> {
     let (Some(viewer), Some(place)) = (viewer, PLACE.get(thread)) else { return None };
-    (running(thread) && viewer.alive() && crate::weapon_pickup::aims_at(viewer, &place.pose)).then(|| viewer.place())
+    (running(thread) && showcase::offered(thread) && viewer.alive() && crate::weapon_pickup::aims_at(viewer, &place.pose)).then(|| viewer.place())
 }
 
 /// Use's press at the desk: down while the desk is the prompt's opens the menus; the press stays
@@ -348,6 +385,7 @@ pub fn aimed(thread: &Thread, at_desk: Option<u8>) {
 
 /// The desk's menus closed (`range_desk_menu`): Use is the desk's until it is let go.
 pub fn menu_closed(thread: &Thread) {
+    showcase::closed(thread);
     PRESS.set(thread, Press::Desk);
 }
 
@@ -378,15 +416,6 @@ pub fn on_input_end(handler: &mut crate::vostok::InputHandler<'_>, thread: &Thre
 
 // ---- the request: the sandbox's Go at the desk (shooting-range-desk.md, 2.4 and 2.9) ----------
 
-/// This game's requests: the next one's number, and the one the next frame sends.
-#[derive(Clone, Copy)]
-struct Requests {
-    next: u16,
-    due: Option<Build>,
-}
-
-static REQUESTS: GameCell<Requests> = GameCell::new(Requests { next: 0, due: None });
-
 /// `srp_desk_pick(gun, scope, muzzle, grip, second sight, side, parts mask, round)`'s eight whole
 /// numbers as a build (0 none for a module; the side 0 left, 1 right; the parts mask patch 418's):
 /// the structural rule of `range_desk::Build`. What fits is the server's check.
@@ -403,37 +432,13 @@ pub fn requested(arguments: [Option<u32>; 8]) -> Option<Build> {
     Build::decode(&bytes)
 }
 
-/// The sandbox's Go at the desk (`range_desk_menu`): `build` asked for at the next frame. Only in a
-/// range match (the menus come up in no other).
-pub fn ask(thread: &Thread, build: Build) {
-    if !running(thread) {
-        log::refusal(thread, &[Text("range desk: a pick outside a shooting range: refused")]);
-        return;
-    }
-    let requests = REQUESTS.get(thread);
-    REQUESTS.set(thread, Requests { due: Some(build), ..requests });
-}
-
-/// Each frame (`game.tick`): a request due goes to the match server as a client report (kind 9,
-/// `srp_validate::desk_request`); one the transport has no room for now goes at a next frame.
-pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let requests = REQUESTS.get(thread);
-    let Some(build) = requests.due else { return Flow::Continue };
-    let Some(connection) = crate::vostok::packet_recovery::Connection::at_game_tick(ctx) else { return Flow::Continue };
-    let request = srp_validate::desk_request::Request { number: requests.next, build };
-    if connection.tell(&srp_validate::report::Report::Desk(request)) {
-        REQUESTS.set(thread, Requests { next: requests.next.wrapping_add(1), due: None });
-        log::line(&[Text("range desk: build of gun "), Dec(u32::from(build.gun.get())), Text(" asked for (request "),
-                    Dec(u32::from(request.number)), Text(")")]);
-    }
-    Flow::Continue
-}
-
 /// The match's end (`game_world.deactivate`): the registry is emptied with the game world, so is
 /// what this game registered of the desk.
 pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Desk::Range { .. } = DESK.get(ctx.thread()) {
+        showcase::clear(ctx.thread());
+        AIMED.set(ctx.thread(), None);
+        PRESS.set(ctx.thread(), Press::Up);
         DESK.set(ctx.thread(), Desk::Range { state: State::EMPTY, registered: 0 });
     }
     Flow::Continue

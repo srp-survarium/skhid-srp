@@ -1241,7 +1241,9 @@ mod tests {
     /// BAKE_CODE's hash (its bytes but '\r') as BAKE_FORMAT was set.
     // The weapon_camo.toml filter only affects drawing existing bakes. The files remain format 2.
     // Patch 121's starts in turn (#3601) change when a bake starts and its Flushes, not its bytes.
-    const BAKE_CODE_HASH: u64 = 0xf6ee_d46d_968c_9df1;
+    // The table grew into the old decal press slot. Only the PRESS address in
+    // the assembly command moved. The decal instructions and bake format are unchanged.
+    const BAKE_CODE_HASH: u64 = 0xdbb6_a6f7_8da6_afae;
 
     #[test]
     fn the_bake_code_is_this_format() {

@@ -629,4 +629,6 @@ engine_input_add_handler	0x3b7d60	ECX:world ESP+4:handler	void engine_input_add_
 engine_input_remove_handler	0x3b7e70	ECX:world ESP+4:handler	void engine_input_remove_handler(struct input_world *world, struct desk_handler *handler)	thiscall	
 engine_options_advance	0x201080	EAX:dt ESI:options	void engine_options_advance(unsigned int dt, struct desk_handler *options)	thunk	
 engine_options_on_keyboard	0x2015e0	ECX:menu ESP+4:world ESP+8:key ESP+12:action	unsigned char engine_options_on_keyboard(struct desk_handler *handler, unsigned int world, unsigned int key, unsigned int kind)	thiscall	handler: DeskHandler, world: u32, key: u32, kind: u32 -> bool
+engine_options_on_mouse_move	0x2017a0	ECX:menu ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_options_on_mouse_move(struct desk_handler *handler, unsigned int world, unsigned int x, unsigned int y, unsigned int wheel)	thiscall	handler: DeskHandler, world: u32, x: u32, y: u32, wheel: u32 -> bool
+engine_bench_mouse_move	0x283d30	ECX:camera ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_bench_mouse_move(struct bench_mouse *camera, struct input_world *world, unsigned int dx, unsigned int dy, unsigned int wheel)	thiscall
 engine_input_priority_5	0x2080c0	ECX:handler	unsigned int engine_input_priority_5(struct desk_handler *handler)	thiscall	handler: DeskHandler -> u32

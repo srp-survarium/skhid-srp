@@ -50,9 +50,9 @@ makes the map.
 - `donor.json`: the donor project's `server_objects` that the range needs: its nine respawn points (the
   keys read here) and its eight patrol graphs whole, every number as the donor's type.
 - `make_desk.py` -> `content-edit/range-desk-1.json` (after `range-069-1.json`): the weapon desk
-  (`docs/notes/shooting-range-desk.md`), the empty office table in front of the spawn
+  (`docs/notes/shooting-range-desk.md`), the middle office table in front of the spawn
   (`render_visuals[229]`, `office_table_01`, top centre (-42.489, 1.966, -0.296)) as the project's
-  `srp_range_desk`, and its prompt's text in the hud's strings.
+  `srp_range_desk`, with two display guns (AK-74M and Remington 870), and its prompt's text in the hud's strings.
 - `make_edits.py` -> `content-edit/range-069-1.json` (after `artefact-keeper-1.json` in
   `release/content.tsv`):
   - the stations: six posts (a patrol vertex with an endless wait, two of them crouched) and two
@@ -77,7 +77,10 @@ makes the map.
     `make_edit.py`'s anomaly): that list pins each project's count of client objects, which only the
     pack's build gives; once the pack is listed the range can move into it.
 - `artefacts.py` -> `content-edit/range-artefacts-1.json` (after `range-069-1.json`): every artefact
-  kind lying in a row behind the player's respawn point, one anomaly and one stock container a kind
+  kind on the two adjacent office tables, three per table, with a separate use sphere for each.
+  This clears the old boxes, their collision and the ammunition on top. The steel box over Coil
+  shares a render cluster with three boxes elsewhere. The edit keeps those three as individual
+  stock props at the original transforms and leaves both working resupply boxes alone
   (`docs/notes/shooting-range.md` 10a). `--prove <mapdata>` checks the spots against the range's
   collision (`mapdata-dump --project v069d_shooting_range/day_4`); `--check` is the `range-artefacts` check.
 - `RangeHarness.as`, `check.sh`: the `range-ui` check (Ruffle): the minimap and its frame in the hud

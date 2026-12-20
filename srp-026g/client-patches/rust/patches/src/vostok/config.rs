@@ -7,6 +7,23 @@ use super::Thread;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigError { Missing, WrongType, MissingChildren }
 
+/// The items dictionary on its configuration callback, borrowed for this hook.
+pub fn dictionary<'t>(ctx: &'t super::Context<'_>) -> Option<ConfigTable<'t>> {
+    // SAFETY: the site's ESP, on_configs_loaded's entry: [esp+4] its
+    // queries_result, alive while the callback runs on this thread; the
+    // results' count, which the callback reads too (0x2C8AF5); the first,
+    // the static dictionary, a binary config (class 1Fh) whose root its
+    // loader relocated; the views of it do not outlive this call.
+    unsafe {
+        let results = raw::site::attachments_dictionary_configs::frame(ctx)?.results()?;
+        if super::world::read(results.count()) == 0 {
+            return None;
+        }
+        let root = results.results().binary_config()?.root()?;
+        ConfigValue::read(root).and_then(ConfigValue::table).ok()
+    }
+}
+
 pub enum ConfigValue<'t> {
     /// A boolean (type 0): its u32 not 0 (0.10b binary_config_value::operator bool).
     Boolean(bool),

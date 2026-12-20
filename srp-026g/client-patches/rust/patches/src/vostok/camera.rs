@@ -105,6 +105,12 @@ impl<'t> Director<'t> {
         Some(Director { this, _thread: ctx.thread() })
     }
 
+    /// Camera to world, with the right, up and forward axes and the eye in its rows.
+    pub fn view(&self) -> [f32; 16] {
+        // SAFETY: the live director's view, copied by apply_camera immediately after the hook.
+        unsafe { floats(self.this.view()) }
+    }
+
     /// The projection the game gave it, a row-vector 4x4.
     pub fn projection(&self) -> [f32; 16] {
         // SAFETY: the director's 16 floats at +44h, alive for the hook.

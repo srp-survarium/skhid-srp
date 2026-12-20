@@ -15,6 +15,7 @@
 use core::cell::UnsafeCell;
 
 use super::context::Context;
+use super::GameCell;
 use super::hook::{Handle, Thread};
 use super::project::NativeVtable;
 use super::ui::{Movie, movie_of};
@@ -153,6 +154,7 @@ impl<'t> DeskScene<'t> {
     /// movie's draw order back: what [`DeskScene::show`] did, undone once (the scene's remove
     /// erases what it finds, so a movie taken out twice walks off the list's end, exe+0x14EE8D).
     pub fn hide(&self, shown: Shown) {
+        PRESS.set(self.thread, Press::FREE);
         // SAFETY: `shown` is the one show's, which put both movies in this game's world's scene
         // and the handler in its input world; the remove and the hides are game_options::
         // deactivate's own calls, made at the frame's end or the game world's deactivate.
@@ -190,6 +192,37 @@ pub enum DeskKey {
 /// How a key came to a handler (the input world's 1 down, 2 up, 3 held each frame).
 pub fn key_kind(raw: u32) -> Option<super::keyboard::KeyKind> {
     super::keyboard::KeyKind::of(raw)
+}
+
+/// The native camera's left-button latch persists until the button comes
+/// up. A right-button drag can also start while the left is over the UI.
+#[derive(Clone, Copy, Default)]
+#[repr(u32)]
+enum Left {
+    #[default]
+    Up,
+    Drag,
+    Control,
+}
+
+#[derive(Clone, Copy)]
+struct Press {
+    left: Left,
+    captured: Option<[u32; 2]>,
+}
+
+impl Press {
+    const FREE: Self = Self { left: Left::Up, captured: None };
+}
+
+static PRESS: GameCell<Press> = GameCell::new(Press::FREE);
+
+/// Exactly what lobby_camera::on_mouse_move gave the camera this poll.
+pub struct BenchMove {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub wheel: f32,
+    pub taken: bool,
 }
 
 /// The desk's handler as the input world calls it (its vtable's slots).
@@ -233,6 +266,52 @@ impl<'t> DeskHandler<'t> {
             }
         }
         DeskKey::Other
+    }
+
+    /// Call the lobby camera's actual input method. Its near/far, pose, ray,
+    /// scene and ticker never enter this call. The drag is ours, so even an
+    /// abrupt close cannot leave the next lobby with its mouse captured.
+    pub fn bench_move(&self, x: u32, y: u32, wheel: u32) -> Option<BenchMove> {
+        let press = PRESS.get(self.thread);
+        let mut storage = raw::BenchMouseStorage::zeroed();
+        let mouse = storage.handle();
+        // SAFETY: the handler belongs to this game's live input dispatch.
+        // 0x225220 asks the lobby and chat movies for get_mouse_over. The
+        // chat handler is shared with the HUD (0x25CF18). 0x283E0C obtains
+        // the render size from this game's window.
+        let (menu, input) = unsafe {
+            let game = self.native.game()?;
+            let menu = game.lobby_menu()?;
+            menu.movie()?.view()?.movie()?;
+            game.chat_handler()?.movie()?.view()?.movie()?;
+            game.window()?;
+            (menu, game.input_world()?)
+        };
+        // SAFETY: stack storage covers the camera fields read by 0x283D30
+        // through +DCh. Both menu fields name the lobby movie's live owner
+        // as in its constructor. The null vtable selects its private LEFT
+        // latch in patch 45. The direct method never retains the camera.
+        let taken = unsafe {
+            mouse.set_menu(Some(menu));
+            mouse.set_cursor(Some(menu));
+            *mouse.left() = press.left as u32;
+            if let Some([cx, cy]) = press.captured {
+                *mouse.dragging() = 1;
+                *mouse.x() = cx;
+                *mouse.y() = cy;
+            }
+            raw::engine_bench_mouse_move(Some(mouse), Some(input), x, y, wheel) != 0
+        };
+        // SAFETY: the result and cursor coordinates are in our own storage.
+        let (next, movement) = unsafe {
+            let left = match *mouse.left() { 1 => Left::Drag, 2 => Left::Control, _ => Left::Up };
+            let captured = (*mouse.dragging() != 0).then(|| [*mouse.x(), *mouse.y()]);
+            (Press { left, captured }, BenchMove {
+                yaw: *mouse.yaw(), pitch: *mouse.pitch(), wheel: *mouse.wheel(), taken,
+            })
+        };
+        PRESS.set(self.thread, next);
+        Some(movement)
     }
 
     /// The lobby movie (the handler's +0Ch holder's).

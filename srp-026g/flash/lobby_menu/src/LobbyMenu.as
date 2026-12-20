@@ -2868,7 +2868,7 @@ package
          var topMost:* = Extensions.getTopMostEntity(mouseX * scaleX,mouseY * scaleY,true);
          // The reticle page's bare canvas takes wheel and reset events.
          // Like DragRegion, it leaves native button drags to the game.
-         if((topMost) && !(topMost is ReticlePanel) && (!(topMost is DragRegion)) && !(topMost is Stage) && topMost != this._sceneFade)
+         if((topMost) && !(topMost is ReticlePanel) && (!(topMost is DragRegion)) && !(topMost is Stage) && topMost != this._sceneFade && !DeskMode.background(topMost))
          {
             return true;
          }
@@ -3155,6 +3155,7 @@ package
       // box has the keys.
       public function has_active_window() : Boolean
       {
+         if(DeskMode.on) return this.is_typing() || DeskMode.fitting;
          // the hidden interface is the top: Esc shows it (close_active_window)
          if(this.interface_hidden())
          {
@@ -3176,6 +3177,12 @@ package
       // menu...) enters Modals as it opens and leaves it as it closes.
       public function close_active_window() : void
       {
+         if(DeskMode.on)
+         {
+            if(this.is_typing()) stage.focus = this;
+            else DeskMode.back();
+            return;
+         }
          _escapeHandled = true;
          trace("close_active_window");
          if(this.showInterface())
@@ -4916,33 +4923,15 @@ package
          }
       }
 
-      // The shooting range's weapon desk (exe patch 85, docs/notes/shooting-range-desk.md 2.9): the
-      // exe shows this movie over the running range match and tells it the build in hand, as the
-      // sandbox's long form's numbers (all 0: the kit's own gun, whose modules the exe does not
-      // read). On the stage only the inventory window, its weapons, and the workshop's sandbox on
-      // that build (DeskMode); the inventory's menu gives a weapon's sandbox ("Change weapon").
+      // In a running match show the lobby list in weapon mode. The lobby character, shopping
+      // and the paper doll stay closed.
       public function srp_desk_open(gun:uint, scope:uint, muzzle:uint, grip:uint, second:uint, side:uint, parts:uint, round:uint) : void
       {
-         if(DeskMode.on)
-         {
-            return;
-         }
-         if(SrvContextMenu.visisble)
-         {
-            SrvContextMenu.hide();
-         }
+         if(DeskMode.on) return;
+         if(SrvContextMenu.visisble) SrvContextMenu.hide();
          this.hideItemHint(null);
-         DeskMode.begin(this,[this.inventory_list,this.modifierWindow,this._stageLayer],this.closeDeskWindows);
-         // the inventory window opened afresh, whatever the lobby left chosen
-         this.topMenu.selectActiveWindow(-1,false);
-         this.topMenu.selectActiveWindow(this.topMenu.INV_INDEX,false);
-         this.inventory_list.focusCategory(SuperCategory.WEAPONS);
-         this.topMenu.tabPage.addEventListener(IndexEvent.INDEX_CHANGE,this.onDeskWindow);
-         var weapon:ItemData = gun != 0 ? this.inventory_list.listedByDictId(gun) : null;
-         if(weapon != null)
-         {
-            this.openSandboxOn(weapon,this.deskStart(gun,[scope,muzzle,grip,second],side,parts,round));
-         }
+         var start:Object = gun ? this.deskStart(gun,[scope,muzzle,grip,second],side,parts,round) : null;
+         DeskMode.begin(this,this.inventory_list,this.modifierWindow,gun,start);
       }
 
       // The exe closed the desk's menus (Esc or Use with nothing open, a pick the server took, the
@@ -4956,28 +4945,6 @@ package
       public function srp_desk_refused() : void
       {
          DeskMode.refused();
-      }
-
-      // The inventory window closed, or another top window chosen, at the desk: the player closed
-      // the desk (the exe told).
-      private function onDeskWindow(e:Event) : void
-      {
-         var shown:int = this.topMenu.getActiveWindow();
-         if(shown != this.topMenu.INV_INDEX && shown != this.topMenu.SHOP_INDEX)
-         {
-            DeskMode.end(true);
-         }
-      }
-
-      // The desk's windows closed as their own closes do, at its end.
-      private function closeDeskWindows() : void
-      {
-         this.topMenu.tabPage.removeEventListener(IndexEvent.INDEX_CHANGE,this.onDeskWindow);
-         this.closeModifierWindow(null);
-         if(MainScene.activeWindow == this.inventory_list)
-         {
-            this.topMenu.selectActiveWindow(-1);
-         }
       }
 
       // The desk's build in hand as the sandbox's start: its modules (scope, muzzle device, grip,
@@ -4995,17 +4962,17 @@ package
                held[slots[i]] = item;
             }
          }
-         var picked:Array = [];
          var known:Array = RangeSandbox.partSet(int(gun));
          for(var bit:int = 0; bit < known.length && bit < 32; bit++)
          {
             var part:ItemData = (parts >> bit & 1) != 0 ? this.inventory_list.listedByDictId(uint(known[bit])) : null;
             if(part != null)
             {
-               picked.push(part);
+               var slot:int = UpgradeWindow.attachmentSlot(int(part.dictId));
+               if(slot >= RangeSandbox.PART_FIRST && slot <= RangeSandbox.PART_LAST) held[slot] = part;
             }
          }
-         return {"held":held,"side":int(side),"round":int(round),"parts":picked};
+         return {"held":held,"side":int(side),"round":int(round)};
       }
 
       // The game plays offline: signed in to the server on the player's own computer (exe patch
@@ -5207,6 +5174,7 @@ package
       //   press. Up, Down and Enter in the rooms list are RoomsList.onKey's.
       private function lobbyKey(e:KeyboardEvent) : void
       {
+         if(DeskMode.on) return;
          var repeat:Boolean = this._lobbyKeyDown == e.keyCode;
          _lobbyKeyDown = e.keyCode;
          if(repeat || e.ctrlKey || e.altKey || stage.focus is TextField || this.has_active_message() || SrvContextMenu.visisble)
@@ -5258,7 +5226,7 @@ package
          {
             _lobbyKeyDown = 0;
          }
-         if(e.isDefaultPrevented())
+         if(DeskMode.on || e.isDefaultPrevented())
          {
             return;
          }

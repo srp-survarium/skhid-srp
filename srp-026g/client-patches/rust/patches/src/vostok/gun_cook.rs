@@ -704,7 +704,7 @@ pub fn dispatch_callbacks(_: &Thread) {
 /// 4 and Rust's i686 code assumes 16, so it aligns the stack and calls
 /// [`cooked_shim`] as rust_hook_026g.inc's RUST_THISCALL does.
 #[unsafe(naked)]
-unsafe extern "thiscall" fn cooked_entry(_ticket: u32, _result: u32) {
+pub(super) unsafe extern "thiscall" fn cooked_entry(_ticket: u32, _result: u32) {
     core::arch::naked_asm!(
         "push ebp",
         "mov ebp, esp",
@@ -727,6 +727,12 @@ extern "C" fn cooked_shim(ticket: u32, result: Option<raw::QueriesResult>) {
     // SAFETY: only cooked_entry calls this, from the boost invoker 0x202300
     // run by dispatch_callbacks on the game's thread that queried.
     let thread = unsafe { Thread::new() };
+    if ticket > TICKETS as u32 {
+        // SAFETY: only the desk's model requests use this slice of the ticket space.
+        // Consume them before interpreting any result as an inventory.
+        unsafe { super::attachments::preview::delivered(&thread, ticket, result) };
+        return;
+    }
     // SAFETY: the live queries_result, alive through the callback; one
     // result asked, its count checked before it is read.
     let made = result.and_then(|result| unsafe {

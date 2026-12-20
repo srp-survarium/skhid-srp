@@ -18,6 +18,7 @@ package survarium.item
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IInventoryItemRenderer;
+   import survarium.range.RangeSandbox;
    import survarium.upgrade.UpgradeWindow;
    import survarium.constants.ItemPlace;
    import survarium.constants.RendererState;
@@ -287,13 +288,18 @@ package survarium.item
          }
       }
       
+      private static function shopLocked(item:ItemData) : Boolean
+      {
+         return item.descriptor == ItemPlace.SHOP && !item.canBuy && !RangeSandbox.tryingItems;
+      }
+
       override protected function updateSlot() : void
       {
          var locked:Boolean = false;
          var _itemData:ItemData = this._data as ItemData;
          if(Boolean(_itemData))
          {
-            locked = _itemData.descriptor == ItemPlace.SHOP && !_itemData.canBuy;
+            locked = shopLocked(_itemData);
             this.lockedText.visible = locked;
             if(locked)
             {
@@ -329,7 +335,7 @@ package survarium.item
          if(Boolean(this.itemRenderer) && Boolean(_data))
          {
             _itemData = this._data as ItemData;
-            locked = _itemData.descriptor == ItemPlace.SHOP && !_itemData.canBuy || UpgradeWindow.greyed(_itemData);
+            locked = shopLocked(_itemData) || UpgradeWindow.greyed(_itemData);
             this.itemRenderer.alpha = UpgradeWindow.greyed(_itemData) ? 0.35 : 1;
             if(locked)
             {
@@ -386,7 +392,7 @@ package survarium.item
                dragEnabled = false;
                return;
             }
-            locked = _itemData.descriptor == ItemPlace.SHOP && !_itemData.canBuy && (!_itemData.isStack || _itemData.isStack && _itemData.value == 0);
+            locked = shopLocked(_itemData) && (!_itemData.isStack || _itemData.isStack && _itemData.value == 0);
             dragEnabled = !locked && _itemData.descriptor != ItemPlace.NONE && !UpgradeWindow.greyed(_itemData);
          }
       }

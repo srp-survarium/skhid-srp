@@ -367,11 +367,44 @@ skhid::weapon_table	target_yaw	0x10	f32	TARGET_YAW: the bench's view, the neares
 skhid::weapon_table	target_pitch	0x14	f32	TARGET_PITCH: -0.25 at the bench; the pitch kept, back
 skhid::weapon_table	spin	0x20	f32	SPIN of patch 45, accumulated by its native drag handler
 skhid::weapon_table	tilt	0x24	f32	TILT of patch 45, clamped by the same handler
+skhid::weapon_table	ready	0x28	u32	Patch 45 READY while the lobby weapon has reached the bench (weapon_table_026g.asm matrix)
 skhid::weapon_table	request	0x2C	u32	REQUEST: +1 at every request of patch 45's camera (the table on, again, or off): the flight starts at a change
 skhid::weapon_table	length	0x30	f32	LENGTH of patch 45, framing and wheel limit retained while inspecting a single item
 skhid::weapon_table	target_zoom	0x4C	f32	TARGET_ZOOM: the bench's zoom (the original's 65 degrees whatever uro_fov), 1 back
-skhid::weapon_table	bench_matrix	0x50	obj<vostok::float4x4>	Patch 45 rotation at the view hook and the held model transform at draw.
+skhid::weapon_table	bench_xx	0x50	f32	Patch 45 BENCH_MATRIX, row x component x
+skhid::weapon_table	bench_xy	0x54	f32	Patch 45 BENCH_MATRIX, row x component y
+skhid::weapon_table	bench_xz	0x58	f32	Patch 45 BENCH_MATRIX, row x component z
+skhid::weapon_table	bench_xw	0x5C	f32	Patch 45 BENCH_MATRIX, row x component w
+skhid::weapon_table	bench_yx	0x60	f32	Patch 45 BENCH_MATRIX, row y component x
+skhid::weapon_table	bench_yy	0x64	f32	Patch 45 BENCH_MATRIX, row y component y
+skhid::weapon_table	bench_yz	0x68	f32	Patch 45 BENCH_MATRIX, row y component z
+skhid::weapon_table	bench_yw	0x6C	f32	Patch 45 BENCH_MATRIX, row y component w
+skhid::weapon_table	bench_zx	0x70	f32	Patch 45 BENCH_MATRIX, row z component x
+skhid::weapon_table	bench_zy	0x74	f32	Patch 45 BENCH_MATRIX, row z component y
+skhid::weapon_table	bench_zz	0x78	f32	Patch 45 BENCH_MATRIX, row z component z
+skhid::weapon_table	bench_zw	0x7C	f32	Patch 45 BENCH_MATRIX, row z component w
+skhid::weapon_table	bench_tx	0x80	f32	Patch 45 BENCH_MATRIX, row t component x
+skhid::weapon_table	bench_ty	0x84	f32	Patch 45 BENCH_MATRIX, row t component y
+skhid::weapon_table	bench_tz	0x88	f32	Patch 45 BENCH_MATRIX, row t component z
+skhid::weapon_table	bench_tw	0x8C	f32	Patch 45 BENCH_MATRIX, row t component w
+skhid::weapon_table	spot	0xA0	f32	Patch 45 SPOT, the three floats of the weapon pivot in world space (weapon_table_026g.asm matrix)
 skhid::weapon_table	spot_height	0xA4	f32	SPOT.y of patch 45 (weapon_table_026g.asm). The item editor parks the weapon below the scene for the duration of its own preview.
+skhid::weapon_table	turn_cos	0xB4	f32	Patch 45 TURN_COS: the cosine of the lobby project's weapon_view + pi/2
+skhid::weapon_table	turn_sin	0xB8	f32	Patch 45 TURN_SIN: the sine of the same turn
+skhid::weapon_table	move_yaw	0xBC	f32	Frame yaw from the camera, before patch 45 clears the camera's move
+skhid::weapon_table	move_pitch	0xC0	f32	Frame pitch from the camera, before patch 45 clears the camera's move
+skhid::weapon_table	axes_xx	0xC4	f32	Patch 45 AXES, row x component x
+skhid::weapon_table	axes_xy	0xC8	f32	Patch 45 AXES, row x component y
+skhid::weapon_table	axes_xz	0xCC	f32	Patch 45 AXES, row x component z
+skhid::weapon_table	axes_xw	0xD0	f32	Patch 45 AXES, row x component w
+skhid::weapon_table	axes_yx	0xD4	f32	Patch 45 AXES, row y component x
+skhid::weapon_table	axes_yy	0xD8	f32	Patch 45 AXES, row y component y
+skhid::weapon_table	axes_yz	0xDC	f32	Patch 45 AXES, row y component z
+skhid::weapon_table	axes_yw	0xE0	f32	Patch 45 AXES, row y component w
+skhid::weapon_table	axes_zx	0xE4	f32	Patch 45 AXES, row z component x
+skhid::weapon_table	axes_zy	0xE8	f32	Patch 45 AXES, row z component y
+skhid::weapon_table	axes_zz	0xEC	f32	Patch 45 AXES, row z component z
+skhid::weapon_table	axes_zw	0xF0	f32	Patch 45 AXES, row z component w
 survarium::image	upgrade_preview	0xA428D60	obj<skhid::upgrade_preview>	patch 48's preview state (upgrade_preview_026g.asm, STATE)
 skhid::upgrade_preview	last_kit	0xC	u16	LAST_KIT, FFFFh invalidates the last preview when the parts change
 survarium::image	weapon_preview	0xA428E00	obj<skhid::weapon_preview>	patch 32's state (weapon_preview_026g.asm's STATE, .srpd+WEAPON_PREVIEW_STATE_OFFSET; weapon_stash_026g.asm's after it)
@@ -3091,6 +3124,19 @@ survarium::desk_handler	cursor	0x10	obj<survarium::movie_slot>	the lobby cursor 
 survarium::desk_handler	scene	0x30	ptr<survarium::game_world>	the game world, the scene the movies are shown in: game_options' handlers read its pointer (+8Ch, +90h: 0x201733, 0x201845), its game (+9Ch, 0x2016A8) and its input handler's move (0x201823)
 survarium::desk_handler	game	0x34	ptr<survarium::game>	the game: game_options::on_keyboard_action reads its binder (+5344h, 0x20161F) and its time (+5854h, 0x201690)
 survarium::desk_handler	awaited	0x3C	u32	48h, no key awaited: only then do game_options' handlers pass keys, buttons and moves to the movies (0x2015E3, 0x2016DD, 0x2017AD)
+survarium::bench_mouse	size	0xE0	size	Input portion of lobby_camera used by 0x283D30. The desk calls it directly, no vtable or collision scene.
+survarium::bench_mouse	left	0x34	u32	Patch 45 left press (0 up, 1 capture, 2 UI), in this input object's unused camera matrix
+survarium::bench_mouse	menu	0x88	ptr<survarium::lobby_menu>	lobby_camera::on_mouse_move 0x283D3C, 0x283E00: hit test and render window
+survarium::bench_mouse	cursor	0xB4	ptr<survarium::lobby_menu>	0x283D95, 0x283DD3: lobby menu again, cursor helper at +100h
+survarium::bench_mouse	wheel	0xC8	f32	0x283D67 wheel move in metres off controls
+survarium::bench_mouse	yaw	0xCC	f32	0x283E91 sensitivity-scaled spin move
+survarium::bench_mouse	pitch	0xD0	f32	0x283E99 sensitivity and render-aspect-scaled tilt move
+survarium::bench_mouse	dragging	0xD4	u8	0x283D8C..0x283DE8 capture and release
+survarium::bench_mouse	x	0xD8	u32	0x283DB3 cursor x at capture
+survarium::bench_mouse	y	0xDC	u32	0x283DA1 cursor y at capture
+survarium::game	chat_handler	0x5398	ptr<survarium::chat_handler>	Created at 0x1EAB61, used by the lobby hit test (0x225265) and match chat (0x25CF18)
+survarium::chat_handler	movie	0x14	ptr<vostok::ui::movie_holder>	chat_handler::set_mode (0x209448) and the second get_mouse_over (0x225278..0x225289)
+survarium::game	window	0x5348	ptr<vostok::render_window>	lobby_camera::on_mouse_move 0x283E0C, render window size from vtable+1Ch
 survarium::game_options_methods	rtti	-4	u32	native complete object locator (0xA46D10)
 survarium::game_options_methods	size	0x24	size	nine slots: on_keyboard_action 0x2015E0, on_gamepad_action 0x28DCB0, on_mouse_key_action 0x2016D0, on_mouse_move 0x2017A0, input_priority 0x2080C0, two empty ones 0x75AF0 (ret 4), the deleting destructor 0x1FFAD0, 0x246380 (mov eax,ecx)
 survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_methods>	game_options' input handler vtable including RTTI at -4 (the handler at game_options +0, priority 5)

@@ -169,25 +169,42 @@ What the updater starts once it has the setup (`servers/srp`: `offline::range`, 
 
 1. Reads the setup file and deletes it (a file that cannot be deleted is a warning of the log); a setup `decode` refuses
    stops it.
-2. The server's game data, as `serve` makes and reads it, without the bots' maps and without `serve`'s lock file
-   (`offline::range_game_data`): in place when `made-of.txt` (`serve`'s, which also covers the bots' maps) or
-   `made-of-game-data.txt` (`range`'s own) names the game folder's files as they are now; else made of them, written
-   whole through a file named for the process (`server-game-data.<pid>.part`) and moved into place, then its record.
-   A `serve` or another `range` making it at the same moment cannot leave half a file, and makes the same bytes.
-   `range` never writes `made-of.txt`, so a later `serve` still makes its bots' maps.
-   - The data names the sha256 of every archive. `range` and `serve` take it from the updater's records beside it
-     (`updater_skhid.base.checked`, `updater_skhid.patches.checked`) for a file whose size, last-write time, volume
-     and index are those it was hashed with, less than a week ago: the updater's own rule (`offline::checked`). A
-     file no record vouches for is read whole, 21 GB for all. The bytes are the same either way. Nothing on the
-     player's PC decides anything by these sums: the updater checks the files against the server's list itself, and
-     the real server never sees this data.
-   - What is left to read is 2.7 GB in 29 000 reads (2026-12-19, 109's files): the files the server reads, the
-     animation clips' lengths and the files a match asks games to hash. `srp_offline.exe` under Wine, the archives
-     over a slow path: ready after 18 s, 119 s by hashing. About 2 to 4 minutes on a hard disk (reckoned from the
-     reads, not measured).
-   - One `range` at a time makes it (`server-game-data.lock`). A host the updater stopped waiting for is not ended:
-     it finishes the data, finds no reader for its `ready` and exits, and the next try's host waits for that data or
-     finds it made.
+2. `offline::range_game_data` opens the prepared server data. On subsequent online launches
+   the updater starts `srp_offline.exe prepare-range` after the game process is running. This
+   happens only for an installation with `offline/made-of-game-data.txt`. Replay playback and
+   the OFFLINE button skip this extra process. Preparation runs at below-normal priority and
+   needs no profile, login credentials, setup, network port or account lock.
+   - `serve`, `prepare-range` and `range` use the same `Archives::in_place` operation. The
+     ordered archive names, sizes and modification times must match `made-of-game-data.txt`.
+     Older offline-only installs can use `made-of.txt` until the first separate data build.
+     Only `serve` writes that second file after building the bots' maps.
+   - Concurrent builders share `server-game-data.lock`. Each rechecks the archives after
+     acquiring the lock. A mount change during the build stops publication. The host writes
+     the data through a temporary file between invalidating and replacing its receipt.
+     A range opened during preparation waits only for the remaining work.
+   - The data contains each archive's SHA-256. An updater record for the same size, last-write
+     time, volume and file index takes precedence. The host records its own full reads in
+     `offline/archive-reads.txt` using the updater's same identity check and seven-day expiry.
+     Reuse preserves the original read time. An unknown, changed or expired archive is read
+     in full. Without a usable file identity the ordinary builder reads it as well.
+     The updater continues to check files against the server's published list independently.
+   - A first build still reads the inputs for the server tables, clip lengths and match file
+     checks. An unchanged launch reuses the whole result. `prepare-range --game <folder>`
+     runs just the data step for a local test that bypasses PLAY.
+   - On 2026-12-20 the Windows build under Wine took 26.17 s to add one lobby movie
+     patch to a prepared test folder. It needed one full archive read. Starting with
+     the same 20 archives and no receipts took 67.29 s and 20 full reads. Both outputs
+     were 53,611,560 bytes with the same SHA-256. An immediate repeat took 0.52 s.
+     The installed 19-archive test setup reused its result in 0.42 s. These are elapsed
+     times for the preparation command, excluding host startup and map loading.
+     Machine load and the updater's existing records affect these timings.
+   - The previous local run needed 34.04 s from the lobby accepting weapon 106 to
+     its host reporting ready. With data prepared ahead of time, match `0x01e63ba3`
+     needed 4.86 s for that interval (09:35:53.119 to 09:35:57.981 UTC).
+     The game connected at 09:35:58 and finished loading at 09:36:19. The map
+     still loads after preparation. The next prepared host needed 7.79 s. Adding the
+     weapon measurement patch later took 11.53 s with one full archive read and a
+     second preparation took 0.21 s without rereading an archive in full.
 3. One match, made with `range_match` and `match_setup` as the offline lobby's, in a match registry of its own,
    **under the setup's match id** (`MatchRegistry::create_growing_as`, a `GivenMatchId`: never 0, never with the
    static info's bit; refused while a match has it). Its static info carries `static_id` of that id, as every match's:
@@ -233,11 +250,14 @@ has not made.
 
 - **What**: one of each artefact kind in the game data, the dictionary's six (category 12, Keeper's table):
   Larkspur, Onyx, Spring, Sponge, Rattle, Coil *(pick: all of them, none left out)*.
-- **Where**: a row on the floor 2 m behind the player's respawn point, 1.2 m apart, in that order along +z:
-  x -35.4, z -2.56, -1.36, -0.16, 1.04, 2.24, 3.44 (the respawn point is at -37.41, 1.13, 0.44, facing the
-  targets at x below -53) *(pick: the place, the row, the order)*. Each kind always at its own spot
-  *(pick)*. `artefacts.py --prove` checks each against the range's collision: on the floor, not
-  embedded, taken by the use ray (2 m) from a stand near it.
+- The two tables either side of the weapon desk each hold three artefacts, in that order along +z.
+  Each row follows its tabletop with 54 cm between neighbours. The old boxes, their collision and
+  loose ammunition are removed. The steel box over Coil was part of the render cluster
+  `alike21_-2_0` even after its collision was gone. Its last 420 vertices in each detail
+  level occupied the tabletop. The edit replaces the cluster with the other three boxes
+  at their original transforms. The separate resupply boxes are unchanged.
+  `artefacts.py --prove` checks each spot against the range's collision
+  for support, clearance and a standing place within reach of the 2 m use ray.
 - **When**: from the match's first tick (first spawn 0 s), visible and takeable once it has appeared
   (its item's `spawn_sec`: 1 s, Larkspur and Sponge 2 s). After a take the next one of that kind starts to
   appear 4 s later, so it is takeable 5 s (6 s) after the take *(pick: about 5 s)*. One lies at a time
@@ -247,7 +267,7 @@ has not made.
   take replaces the first one's *(pick: the game's own take, untouched)*.
 - **How**: one anomaly a kind as Keeper's hidden one (energy off, one empty state, no zone, nothing
   drawn or heard, under the map), with one stock artefact container (cooldown 0, so the anomaly's 4 s
-  alone decide) whose use sphere (0.4 m) lies on the spot, `max_artefacts_count` 1, chance 1, no
+  alone decide) whose use sphere (0.24 m radius) lies over the spot, `max_artefacts_count` 1, chance 1, no
   variation, and a pool of 20 of its kind (`spawn_artefact` draws from the anomaly's own pool, so one kind
   an anomaly keeps each kind at its spot). No exe change; srp-validate reads the range's anomalies from
   the map data as on any map (240 artefacts with Keeper's 120, the registry holds 255).
@@ -255,14 +275,16 @@ has not made.
   carrier's death with it in the hand) is out of its pool until taken again; the pool is 20 a kind so
   that drops do not empty a spot, and with twenty of a kind on the ground its spot stays empty
   (accepted).
-- **Release**: the edit list's row in `release/content.tsv`, the range's project in the content patch;
-  no `simulation_changes.tsv` row: only map 251 changes and a range match is never recorded
-  (`Game::start_recording` keeps nothing of it), so no replay plays otherwise.
+- **Release**. The project is built from the edit lists in `release/content.tsv`.
+  The table positions, collision changes and restored ordinary weapon drops are
+  included in the pending simulation change.
 
-## 11. Not proven
+## 11. Test status
 
-- Nothing here was played against a game: the hand-off to 127.0.0.1, the link hook and the local host are the first
-  live test. The local host was tested in-process only, with the match server's scripted client and the 0.69d range's
-  stations on a stock map (`servers/srp/tests/v026g_range_host.rs`).
-- What the game does with a `9E` link while its movie polls was read, not seen.
+- The 2026-12-20 local tests started the real client and host through the online lobby.
+  Three local matches reached the range. In the third the player selected two weapons with
+  attachments at the desk. The host kept the lobby link while the match ran.
+- The offline lobby test covers starting a range and freeing the player's place on exit.
+  The scripted client in `servers/srp/tests/v026g_range_host.rs` exercises the match host.
+  A full run through the OFFLINE button with the final table layout is still open.
 - The relief of an overloaded kit was tested on the test data's heaviest pieces only.

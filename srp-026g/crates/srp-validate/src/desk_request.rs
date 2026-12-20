@@ -15,9 +15,9 @@ pub struct Request {
 
 impl Request {
     pub(crate) fn write(self, body: &mut [u8]) -> Option<usize> {
-        let out = body.get_mut(..SIZE)?;
-        out[..2].copy_from_slice(&self.number.to_le_bytes());
-        out[2..].copy_from_slice(&self.build.encode());
+        let (number, build) = body.get_mut(..SIZE)?.split_first_chunk_mut::<2>()?;
+        *number = self.number.to_le_bytes();
+        build.copy_from_slice(&self.build.encode());
         Some(SIZE)
     }
 

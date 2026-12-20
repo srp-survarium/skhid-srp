@@ -1070,9 +1070,9 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
     // Its drop replaces the one before (at most one a place).
     update_placed(thread, world, place, |r, b| {
         r.drop = match holding {
-            // Arms Race (mode 20, patch 279): no drop; a picked gun would be a second firearm. The
-            // shooting range: none either (a desk build is no drop's gun, `shooting-range-desk.md`).
-            Some((slot, kit, reload)) if !crate::arms_race::running(thread) && !crate::range_desk::running(thread) =>
+            // Arms Race (mode 20, patch 279) has no drops. In a range match only the desk
+            // builds themselves are excluded, by Record::death_drop.
+            Some((slot, kit, reload)) if !crate::arms_race::running(thread) =>
                 r.death_drop(place, kit, slot, reload),
             _ => DropState::None,
         };
@@ -1296,6 +1296,9 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
     mark_held(thread, cook, player.id(), false, pending.slot, pending.pick);
     update_record(thread, world, place, |r| r.pending = Some(pending));
     update_record(thread, world, target, |r| r.drop = r.drop.taken());
+    if into == WeaponSlot::First {
+        crate::range_desk::picked_primary(thread, place);
+    }
     Ok((pending, registered))
 }
 
@@ -1702,6 +1705,29 @@ fn desk_copy(player: &Player<'_>, thread: &Thread, slot: WeaponSlot, pick: Pick)
     Ok((id, from))
 }
 
+/// Only after the server commits this exact build, move the local player's unregistered
+/// preview to the same cache and state as a finished listing cook. No extra copy on a
+/// repeated choice or a rollback. Registration still happens in the world's list order.
+pub fn desk_prepared(player: &Player<'_>, thread: &Thread, build: DeskBuild, gun: Gun) {
+    let recipe = Recipe::Desk(build);
+    let Some(of) = player.match_id() else { return };
+    let Some(from) = cooked_from(recipe, player) else { return };
+    forget_other_matches(thread, of);
+    let slot = WeaponSlot::First;
+    let pick = Pick { taken: Ms(player.time()), recipe };
+    if held(thread, player.id(), slot).is_some_and(|(_, p, _)| p.recipe == recipe)
+        || idle_copy(thread, Taken { picker: player.id(), slot, pick })
+            .is_some_and(|(id, _)| matches!(gun_cook::cooked(thread, id), Cooked::Made { .. }))
+    {
+        return;
+    }
+    let entry = Entry { gun, of, recipe, donor: player.id(), at: At::LetGo { from },
+                        report: Report::Asked { memory: None }, history: History::Fresh, served: Served::NONE };
+    if cache_copy(thread, entry).is_some() {
+        log_recipe("reused the prepared gun for", recipe, &[]);
+    }
+}
+
 /// A build listed at a place's tick (`range_desk::on_place_tick`, every game alike) or named by a
 /// world before its load (`how` [`Dispatch::BeforeLoad`]): a copy cooked from `player`'s profile and
 /// waited for, then, when `register` (the next build of the list this game has not registered), its
@@ -1895,14 +1921,19 @@ fn ask(player: &Player<'_>, thread: &Thread, recipe: Recipe, at: At) -> Option<C
             return None;
         }
     };
-    let id = gun.id();
     let entry = Entry { gun, of, recipe, donor: player.id(), at, report: Report::Asked { memory }, history: History::Fresh,
                         served: Served::NONE };
+    let kept = cache_copy(thread, entry);
+    log_recipe(if kept.is_some() { "asked for" } else { "no room for" }, recipe, &memory_pieces(memory));
+    kept
+}
+
+fn cache_copy(thread: &Thread, entry: Entry) -> Option<CookId> {
+    let id = entry.gun.id();
     let leftover = CACHE.with(thread, |cache| cache.insert(entry));
     let kept = leftover.is_none();
     // No room (a ticket each, so never): given back outside the lock.
     drop(leftover);
-    log_recipe(if kept { "asked for" } else { "no room for" }, recipe, &memory_pieces(memory));
     kept.then_some(id)
 }
 

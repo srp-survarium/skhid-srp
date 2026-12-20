@@ -37,6 +37,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) mod assembly;
 pub(crate) mod sights;
 pub(crate) mod view;
 pub use sights::{on_scope_view, on_sight_eye, on_sight_zoom};
@@ -92,7 +93,7 @@ static RECENT_RESOLVED: Lock<Recent> = Lock::new(Recent { entries: [None; RECENT
 /// Most guns (including their painted bodies) seat every part individually.
 /// A prebuilt body already contains the parts that selected it. Fit only
 /// the remaining accessories there and keep the original item as the cache key.
-fn body(named: Named) -> (DictId, Wanted) {
+pub(crate) fn body(named: Named) -> (DictId, Wanted) {
     let look = named.wanted.look;
     if !look.is_empty() {
         let key = crate::vostok::part_sets::with(|sets| sets.body(named.gun.get(), look.parts().map(DictId::get)));
@@ -161,7 +162,9 @@ pub fn on_dictionary_requests(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// items_dictionary_cook::on_configs_loaded's entry (0x2C8AA0).
 pub fn on_dictionary_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // Load the body choices before the weapon cook asks for any models.
-    crate::vostok::part_sets::load(ctx);
+    let root = crate::vostok::config::dictionary(ctx);
+    crate::weapon_balance::load(ctx.thread(), root.as_ref());
+    crate::vostok::part_sets::load(ctx.thread(), root);
     crate::vostok::weapon_view::load_profiles(ctx);
     crate::vostok::sight_view::load_views(ctx);
     if let Err(why) = attachments::arrived(ctx) {
