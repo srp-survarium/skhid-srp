@@ -2178,6 +2178,7 @@ va	name	location	role	basis
 0x001d5500	vostok::render::effect_motion_vectors_accumulation::compile	entry ESP+12	options record forwarded to material helper	observed
 0x001d56c0	vostok::render::effect_color_grading_lut_blending::compile	entry ESP+4	effect compiler object	observed
 0x001d57b0	vostok::render::effect_post_process_mlaa::compile	entry ESP+4	effect compiler object	observed
+0x001d5a20	vostok::render::effect_post_process_fxaa::compile	ESI at 0x1D5AD3	compiler, binds t_frame_color to generic1. Full frame with one mip. s_base wraps, s_rtlinear clamps (filter 14h and U/V/W=3 at 0x157B06..0x157B16).	observed
 0x001d5a20	vostok::render::effect_post_process_fxaa::compile	entry ESP+4	effect compiler passed to state and pass methods	observed
 0x001d5af0	vostok::render::effect_post_process_sraa::compile	entry ESP+4	effect compiler object	observed
 0x001d5c10	vostok::render::effect_post_process_downsample_frame::compile	entry ESP+4	effect compiler object	observed

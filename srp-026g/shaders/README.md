@@ -266,3 +266,14 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## FXAA at screen edges (#4402)
+
+`tools/dev python3 srp-026g/shaders/fxaa_edge_pack.py <stock resources.db> <new folder>`
+builds `fxaa-edge@1` from the recovered FXAA input. At 0x1D5AD3
+the shader reads generic1 with `s_base`. That sampler wraps across
+both axes. Use `s_rtlinear` to clamp the neighbourhood and the search
+to the displayed image. Both filters are linear at the only level of
+the frame texture. The builder checks every bytecode chunk except the
+reflection table, which names the new sampler. The original source
+tree stays available for stock verification.
