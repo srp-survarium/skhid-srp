@@ -22,9 +22,86 @@ const DICT_TIKHAR: u32 = 4510;
 const DICT_RAILGUN: u32 = 4511;
 const DICT_HELSING: u32 = 4512;
 
-const MODEL_HELSING: &CStr = c"weapons/attach/metro/ammo/helsing_bolt";
-const MODEL_TIKHAR: &CStr = c"weapons/attach/metro/ammo/tikhar_ball";
-const MODEL_RAILGUN: &CStr = c"weapons/attach/metro/ammo/railgun_slug";
+const HELSING_FLY_MODELS: [&CStr; FLY_HELSING] = [
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_00",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_01",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_02",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_03",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_04",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_05",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_06",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_07",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_08",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_09",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_10",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_11",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_12",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_13",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_14",
+    c"weapons/attach/metro/ammo/helsing_bolt_fly_15",
+];
+const TIKHAR_FLY_MODELS: [&CStr; FLY_TIKHAR] = [
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_00",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_01",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_02",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_03",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_04",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_05",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_06",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_07",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_08",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_09",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_10",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_11",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_12",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_13",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_14",
+    c"weapons/attach/metro/ammo/tikhar_ball_fly_15",
+];
+const RAILGUN_FLY_MODELS: [&CStr; FLY_RAILGUN] = [
+    c"weapons/attach/metro/ammo/railgun_slug_fly_00",
+    c"weapons/attach/metro/ammo/railgun_slug_fly_01",
+    c"weapons/attach/metro/ammo/railgun_slug_fly_02",
+    c"weapons/attach/metro/ammo/railgun_slug_fly_03",
+    c"weapons/attach/metro/ammo/railgun_slug_fly_04",
+    c"weapons/attach/metro/ammo/railgun_slug_fly_05",
+    c"weapons/attach/metro/ammo/railgun_slug_fly_06",
+    c"weapons/attach/metro/ammo/railgun_slug_fly_07",
+];
+const HELSING_STUCK_MODELS: [&CStr; STUCK_MAX] = [
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_00",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_01",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_02",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_03",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_04",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_05",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_06",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_07",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_08",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_09",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_10",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_11",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_12",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_13",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_14",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_15",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_16",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_17",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_18",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_19",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_20",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_21",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_22",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_23",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_24",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_25",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_26",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_27",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_28",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_29",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_30",
+    c"weapons/attach/metro/ammo/helsing_bolt_stuck_31",
+];
 const SND_WHISTLE: &CStr = c"weapons/metro/helsing_whistle";
 
 const FLY_HELSING: usize = 16;
@@ -70,13 +147,13 @@ fn serial_of(k: usize) -> Serial {
 
 fn model_path_for(idx: usize) -> &'static CStr {
     if idx < FLY_HELSING {
-        MODEL_HELSING
+        HELSING_FLY_MODELS[idx]
     } else if idx < FLY_HELSING + FLY_TIKHAR {
-        MODEL_TIKHAR
+        TIKHAR_FLY_MODELS[idx - FLY_HELSING]
     } else if idx < FLY_TOTAL {
-        MODEL_RAILGUN
+        RAILGUN_FLY_MODELS[idx - FLY_HELSING - FLY_TIKHAR]
     } else {
-        MODEL_HELSING
+        HELSING_STUCK_MODELS[(idx - FLY_TOTAL).min(STUCK_MAX - 1)]
     }
 }
 
@@ -414,16 +491,12 @@ pub fn on_tracer_remove(ctx: &Context<'_>) -> bool {
     }
 }
 
-/// Worker-thread hook (`bullet.decal_collide`, `0x32ED71`): queues wall-stuck Helsing bolts
-/// and suppresses bullet-hole decals under them.
-pub fn on_decal_collide(ctx: &Context<'_>) -> bool {
-    use raw::site::bullet_decal_collide as site;
+unsafe fn queue_stuck_bolt(thread: &Thread, bullet: raw::Bullet, hit: raw::RayResult) -> bool {
     unsafe {
-        let (Some(bullet), Some(hit)) = (site::bullet(ctx), site::hit(ctx)) else { return false };
         if bullet_kind(bullet) != Some(ProjKind::Helsing) {
             return false;
         }
-        // Reject living bodies (ANIMATED_BODY_VTABLE) and water/glass materials.
+        // Reject living bodies (ANIMATED_BODY_VTABLE).
         if let Some(obj) = hit.object()
             && read(obj.vtable()) == raw::image::ANIMATED_BODY_VTABLE
         {
@@ -435,9 +508,38 @@ pub fn on_decal_collide(ctx: &Context<'_>) -> bool {
             return true;
         }
         let bullet_id = read(bullet.id());
-        PENDING_STUCK.with(ctx.thread(), |q| q.push(PendingStuck { bullet_id, pos, dir: vel }));
+        PENDING_STUCK.with(thread, |q| q.push(PendingStuck { bullet_id, pos, dir: vel }));
         // Skip ugly bullet-hole decal since we embed a physical 3D crossbow bolt.
         true
+    }
+}
+
+/// Worker-thread hook (`bullet.decal_front`, `0x32E672`): embeds wall-stuck Helsing bolts on
+/// piercable surfaces (e.g. plaster/wood walls) and suppresses stock entry bullet-hole decals.
+pub fn on_decal_front(ctx: &Context<'_>) -> bool {
+    use raw::site::bullet_decal_front as site;
+    unsafe {
+        let (Some(bullet), Some(hit)) = (site::bullet(ctx), site::hit(ctx)) else { return false };
+        queue_stuck_bolt(ctx.thread(), bullet, hit)
+    }
+}
+
+/// Worker-thread hook (`bullet.decal_back`): suppresses exit bullet-hole decals for Helsing bolts.
+pub fn on_decal_back(ctx: &Context<'_>) -> bool {
+    use raw::site::bullet_decal_back as site;
+    unsafe {
+        let Some(bullet) = site::bullet(ctx) else { return false };
+        bullet_kind(bullet) == Some(ProjKind::Helsing)
+    }
+}
+
+/// Worker-thread hook (`bullet.decal_collide`, `0x32ED71`): queues wall-stuck Helsing bolts
+/// and suppresses bullet-hole decals under them.
+pub fn on_decal_collide(ctx: &Context<'_>) -> bool {
+    use raw::site::bullet_decal_collide as site;
+    unsafe {
+        let (Some(bullet), Some(hit)) = (site::bullet(ctx), site::hit(ctx)) else { return false };
+        queue_stuck_bolt(ctx.thread(), bullet, hit)
     }
 }
 

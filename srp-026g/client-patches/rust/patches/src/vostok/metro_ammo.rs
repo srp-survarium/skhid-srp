@@ -443,6 +443,20 @@ fn rot_z_matrix(angle: f32) -> [f32; 16] {
     ]
 }
 
+/// Builds a row-major 4x4 rotation matrix around an arbitrary unit axis `u` by `angle` radians
+/// (row-vector convention: `p' = p * R`, matching `rot_z_matrix` when `u = [0, 0, 1]`).
+fn rot_axis_matrix(u: [f32; 3], angle: f32) -> [f32; 16] {
+    let (s, c) = sin_cos_approx(angle);
+    let t = 1.0 - c;
+    let [ux, uy, uz] = u;
+    [
+        c + ux * ux * t,          ux * uy * t + uz * s,     ux * uz * t - uy * s, 0.0,
+        uy * ux * t - uz * s,     c + uy * uy * t,          uy * uz * t + ux * s, 0.0,
+        uz * ux * t + uy * s,     uz * uy * t - ux * s,     c + uz * uz * t,      0.0,
+        0.0,                      0.0,                      0.0,                  1.0,
+    ]
+}
+
 /// Row-major 4x4 matrix multiplication `a * b`.
 fn mul4(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] {
     let mut out = [0.0f32; 16];
@@ -732,11 +746,22 @@ enum AmmoMode {
     Helsing {
         drum_at: raw::WeaponLocatorStorage,
         rail_at: raw::WeaponLocatorStorage,
+        lying_drum: Option<Affine>,
+        lying_rail: Option<Affine>,
         drum_step: i32,
+        angle_from: f32,
+        angle_to: f32,
+        cock_age: f32,
+        rail_empty: bool,
+        in_reload: bool,
+        reload_age: f32,
+        reload_bolts: usize,
     },
     Flamethrower {
         pressure_at: raw::WeaponLocatorStorage,
         fuel_at: raw::WeaponLocatorStorage,
+        lying_p: Option<Affine>,
+        lying_f: Option<Affine>,
     },
     Gatling {
         needle_at: raw::WeaponLocatorStorage,
@@ -858,28 +883,43 @@ impl LiveAmmo {
                     ejected: false,
                 },
                 GunKind::Tikhar => AmmoMode::Tikhar {
-                    // Exact `jn_tihar_pneumo_arrow` dial center in `metro_tikhar` offset space (`shift_z = -0.185`)
-                    needle_at: init_locator(1, Affine::translation(-0.0246, 0.0694, 0.0517)),
-                    rotor_at: init_locator(1, Affine::translation(0.0383, 0.0417, -0.2956)),
+                    // Exact `jn_tihar_pneumo_arrow` dial center in `metro_tikhar` offset space (`shift = [0, 0.108, -0.163]`)
+                    needle_at: init_locator(1, Affine::translation(-0.0246, 0.1294, 0.0737)),
+                    // Parent 18 steel balls to canonical BFS bone `12` (`rotor_drum`, child of `magazin`, pivot = `jn_mag_rotor`)
+                    // so the steel balls move WITH the rotary drum in the left hand during reload!
+                    rotor_at: init_locator(12, Affine::IDENTITY),
                     rotor_angle: 0.0,
                 },
                 GunKind::Railgun => AmmoMode::Railgun {
-                    // Exact `jn_tihar_electrics_arrow` dial center (`shift_z = -0.185`); coils baked in offset space
-                    needle_at: init_locator(1, Affine::translation(-0.0246, 0.0566, 0.0542)),
+                    // Exact `jn_tihar_electrics_arrow` dial center (`shift = [0, 0.108, -0.163]`); coils baked in offset space
+                    needle_at: init_locator(1, Affine::translation(-0.0246, 0.1166, 0.0762)),
                     coil_at: init_locator(1, Affine::IDENTITY),
                 },
                 GunKind::Helsing => AmmoMode::Helsing {
-                    // Parent revolving 8-bolt drum to canonical BFS bone `6` (`magazin`, pivot = `loc_magazine`)
-                    // so it sits horizontally in the receiver cradle AND follows the hand during drum-swap reloads!
-                    drum_at: init_locator(6, Affine::IDENTITY),
+                    // Parent revolving 8-bolt drum to canonical BFS bone `8` (`magazin` in 18-bone
+                    // `metro_helsing.skeleton`) so it sits horizontally in the receiver cradle AND
+                    // follows the left hand during drum-swap reloads!
+                    drum_at: init_locator(8, Affine::IDENTITY),
                     // Exact `loc_arrow` position on Helsing's top bolt rail
                     rail_at: init_locator(1, Affine::translation(0.0, 0.0357, -0.2636)),
+                    lying_drum: None,
+                    lying_rail: None,
                     drum_step: 0,
+                    angle_from: 0.0,
+                    angle_to: 0.0,
+                    cock_age: 1.0,
+                    rail_empty: false,
+                    in_reload: false,
+                    reload_age: 0.0,
+                    reload_bolts: 8,
                 },
                 GunKind::Flamethrower => AmmoMode::Flamethrower {
-                    // Exact `jn_flame_pressure_arrow_root` & `jn_flame_fuel_arrow_root` in `offset`-local space
-                    pressure_at: init_locator(1, Affine::translation(-0.0143, 0.1835, -0.0717)),
-                    fuel_at: init_locator(1, Affine::translation(0.0014, 0.1623, 0.0361)),
+                    // Exact `jn_flame_pressure_arrow_root` & `jn_flame_fuel_arrow_root` at
+                    // `scale = 0.94, shift_vostok = [0.000, 0.055, -0.180]` in `offset`-local space
+                    pressure_at: init_locator(1, Affine::translation(-0.0143, 0.1585, -0.1116)),
+                    fuel_at: init_locator(1, Affine::translation(0.0014, 0.1374, -0.0040)),
+                    lying_p: None,
+                    lying_f: None,
                 },
                 GunKind::Gatling => AmmoMode::Gatling {
                     // Exact `jn_gatling_indicator_root` & `loc_shell_point` in `offset`-local space
@@ -1683,21 +1723,65 @@ impl LiveAmmo {
                 }
             }
 
-            AmmoMode::Helsing { drum_at, rail_at, drum_step } => {
+            AmmoMode::Helsing {
+                drum_at,
+                rail_at,
+                drum_step,
+                angle_from,
+                angle_to,
+                cock_age,
+                rail_empty,
+                in_reload,
+                reload_age,
+                reload_bolts,
+                ..
+            } => {
+                // Smooth 0.80 s State-304 cocking drum index + rail-bolt feed timing
+                const COCK_DUR: f32 = 0.80;
+                *cock_age = (*cock_age + dt).min(1.0);
                 if shots_fired > 0 {
+                    *angle_from = *angle_to;
                     *drum_step = drum_step.wrapping_add(shots_fired as i32);
+                    *angle_to = -(*drum_step as f32) * (TAU / 8.0);
+                    *cock_age = 0.0;
+                    *rail_empty = true;
                 }
-                let ang = -(*drum_step as f32) * (TAU / 8.0);
+                if *cock_age >= 0.72 {
+                    *rail_empty = false;
+                }
+                // During drum-swap reload, show outgoing drum bolts until pouch nadir (~1.55 s),
+                // then present fresh `min(8, loaded + reserve)` bolts on the incoming drum!
+                if cap > 0 && state_id == STATE_RELOAD {
+                    if !*in_reload {
+                        *in_reload = true;
+                        *reload_age = 0.0;
+                        *reload_bolts = available_to_load(usize::from(loaded), reserve, usize::from(cap)).min(8);
+                    } else {
+                        *reload_age += dt;
+                    }
+                } else {
+                    *in_reload = false;
+                    *reload_age = 0.0;
+                }
+                let u = (*cock_age / COCK_DUR).clamp(0.0, 1.0);
+                let ease = u * u * (3.0 - 2.0 * u);
+                let ang = *angle_from + (*angle_to - *angle_from) * ease;
                 let extra = rot_z_matrix(ang);
                 let mut dm = [0.0f32; 16];
                 unsafe {
                     raw::engine_weapon_locator(dm.as_mut_ptr(), Some(drum_at.handle()), world, bones, extra.as_ptr());
                 }
                 present_model(0, &dm);
-                let count = if cap > 0 { usize::from(loaded).min(8) } else { 8 };
+                let count = if cap == 0 {
+                    8
+                } else if *in_reload && *reload_age >= 1.55 {
+                    *reload_bolts
+                } else {
+                    usize::from(loaded).min(8)
+                };
                 let top = ((*drum_step).rem_euclid(8)) as usize;
-                // Show bolt on rail when >= 1 loaded; remaining rounds in 8-bolt revolving drum
-                let drum_bolts = count.saturating_sub(1);
+                let show_rail = count > 0 && !*rail_empty && !(*in_reload && *reload_age < 2.95);
+                let drum_bolts = if show_rail { count.saturating_sub(1) } else { count };
                 for k in 0..8 {
                     let dist = (k + 8 - top) % 8;
                     if dist >= 1 && dist <= drum_bolts {
@@ -1706,7 +1790,7 @@ impl LiveAmmo {
                         hide_model(1 + k);
                     }
                 }
-                if count > 0 {
+                if show_rail {
                     let mut rm = [0.0f32; 16];
                     unsafe {
                         raw::engine_weapon_locator(rm.as_mut_ptr(), Some(rail_at.handle()), world, bones, IDENTITY.as_ptr());
@@ -1717,21 +1801,24 @@ impl LiveAmmo {
                 }
             }
 
-            AmmoMode::Flamethrower { pressure_at, fuel_at } => {
+            AmmoMode::Flamethrower { pressure_at, fuel_at, .. } => {
+                // Exact tilted dial normals of `jn_flame_pressure_arrow_root` and `jn_flame_fuel_arrow_root`
+                // in Vostok `offset`-local space so both needles sweep flush on their angled dial faces!
+                const FLAME_PRESSURE_AXIS: [f32; 3] = [-0.34214, -0.21670, -0.91432];
+                const FLAME_FUEL_AXIS: [f32; 3] = [-0.00026, -0.70562, -0.70859];
                 let p = super::mechanism::snapshot(thread, weapon.address())
                     .map_or(200u8, |s| s.state.pressure);
-                // 309.7 deg pressure needle + 65.4 deg fuel needle
-                let p_rad = (f32::from(p) / 255.0) * (309.7 * PI / 180.0);
+                let p_rad = (f32::from(p) / 255.0) * (270.0 * PI / 180.0);
                 let fuel_frac = if cap > 0 {
                     (f32::from(loaded) / f32::from(cap)).clamp(0.0, 1.0)
                 } else {
                     1.0
                 };
-                let f_rad = fuel_frac * (65.4 * PI / 180.0);
+                let f_rad = fuel_frac * (56.1 * PI / 180.0);
                 let mut pm = [0.0f32; 16];
                 let mut fm = [0.0f32; 16];
-                let p_rot = rot_z_matrix(-p_rad);
-                let f_rot = rot_z_matrix(-f_rad);
+                let p_rot = rot_axis_matrix(FLAME_PRESSURE_AXIS, -p_rad);
+                let f_rot = rot_axis_matrix(FLAME_FUEL_AXIS, f_rad);
                 unsafe {
                     raw::engine_weapon_locator(pm.as_mut_ptr(), Some(pressure_at.handle()), world, bones, p_rot.as_ptr());
                     raw::engine_weapon_locator(fm.as_mut_ptr(), Some(fuel_at.handle()), world, bones, f_rot.as_ptr());
@@ -1951,11 +2038,62 @@ impl LiveAmmo {
                     }
                 }
             }
+            AmmoMode::Helsing { drum_at, rail_at, lying_drum, lying_rail, .. } => {
+                eval_bind(drum_at, lying_drum);
+                eval_bind(rail_at, lying_rail);
+                let count = if cap > 0 { usize::from(loaded).min(8) } else { 8 };
+                if let Some(ld) = *lying_drum {
+                    let mat = ld.then(body).matrix();
+                    if let Some(ring) = models.first() {
+                        unsafe {
+                            Scene::as_world(ring.get());
+                            scene.present(ring.get(), &mat);
+                        }
+                    }
+                    let drum_bolts = count.saturating_sub(1);
+                    for k in 0..8 {
+                        if let Some(m) = models.get(1 + k) {
+                            unsafe {
+                                if k >= 1 && k <= drum_bolts {
+                                    Scene::as_world(m.get());
+                                    scene.present(m.get(), &mat);
+                                } else {
+                                    scene.remove(m.get());
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(lr) = *lying_rail
+                    && let Some(m) = models.get(9)
+                {
+                    unsafe {
+                        if count > 0 {
+                            Scene::as_world(m.get());
+                            scene.present(m.get(), &lr.then(body).matrix());
+                        } else {
+                            scene.remove(m.get());
+                        }
+                    }
+                }
+            }
+            AmmoMode::Flamethrower { pressure_at, fuel_at, lying_p, lying_f } => {
+                eval_bind(pressure_at, lying_p);
+                eval_bind(fuel_at, lying_f);
+                for (i, slot) in [lying_p, lying_f].into_iter().enumerate() {
+                    if let Some(l) = *slot
+                        && let Some(m) = models.get(i)
+                    {
+                        unsafe {
+                            Scene::as_world(m.get());
+                            scene.present(m.get(), &l.then(body).matrix());
+                        }
+                    }
+                }
+            }
             AmmoMode::Valve { .. }
             | AmmoMode::Tikhar { .. }
             | AmmoMode::Railgun { .. }
-            | AmmoMode::Helsing { .. }
-            | AmmoMode::Flamethrower { .. }
             | AmmoMode::Gatling { .. } => {
                 for m in models {
                     unsafe { scene.remove(m.get()) };

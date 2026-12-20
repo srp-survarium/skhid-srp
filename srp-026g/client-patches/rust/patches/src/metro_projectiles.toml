@@ -24,6 +24,16 @@ site = "tracer.remove"
 handler = "on_tracer_remove"
 
 [[hook]]
+site = "bullet.decal_front"
+handler = "on_decal_front"
+order = 1
+
+[[hook]]
+site = "bullet.decal_back"
+handler = "on_decal_back"
+order = 1
+
+[[hook]]
 site = "bullet.decal_collide"
 handler = "on_decal_collide"
 order = 1

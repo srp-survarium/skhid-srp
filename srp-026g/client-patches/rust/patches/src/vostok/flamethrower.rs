@@ -24,12 +24,14 @@ use crate::raw;
 pub const MAX_FIRE_POOLS: usize = 24;
 pub const MAX_BURNING: usize = 20;
 pub const MAX_CHARRED: usize = 32;
-const MAX_JET_FX: usize = 16;
+const MAX_JET_FX: usize = 24;
 const MAX_PILOT_FX: usize = 8;
 const MAX_LIGHTS: usize = 12;
 const LIGHT_RING: usize = 4;
 
 const FLM1_MAGIC: [u8; 4] = *b"FLM1";
+const FLM1_VERSION: u8 = 1;
+const STATE_RELOAD: u32 = 4;
 const HIT_TYPE_FIRE: u32 = 6;
 const BODY_TORSO: &CStr = c"body";
 const BULLET_GROUP: u32 = 0x10;
@@ -158,6 +160,7 @@ pub struct FirePool {
 pub struct BurningPlayer {
     pub place: u8,
     pub attacker_place: u8,
+    pub weapon_slot: u8,
     pub expires_ms: u32,
 }
 
@@ -207,6 +210,7 @@ struct FlameWorld {
     charred_cursor: usize,
     last_pool_dot_bucket: u32,
     last_decal_ms: u32,
+    last_now_ms: u32,
 }
 
 impl FlameWorld {
@@ -217,6 +221,7 @@ impl FlameWorld {
         charred_cursor: 0,
         last_pool_dot_bucket: u32::MAX,
         last_decal_ms: 0,
+        last_now_ms: 0,
     };
 
     fn clear(&mut self) {
@@ -226,10 +231,11 @@ impl FlameWorld {
         self.charred_cursor = 0;
         self.last_pool_dot_bucket = u32::MAX;
         self.last_decal_ms = 0;
+        self.last_now_ms = 0;
         HAS_CHARRED.store(false, Ordering::Relaxed);
     }
 
-    fn ignite(&mut self, place: u8, attacker_place: u8, expires_ms: u32) {
+    fn ignite(&mut self, place: u8, attacker_place: u8, weapon_slot: u8, expires_ms: u32) {
         if place >= MAX_BURNING as u8 || attacker_place >= MAX_BURNING as u8 {
             return;
         }
@@ -238,6 +244,7 @@ impl FlameWorld {
                 && b.place == place
             {
                 b.attacker_place = attacker_place;
+                b.weapon_slot = weapon_slot;
                 if expires_ms > b.expires_ms {
                     b.expires_ms = expires_ms;
                 }
@@ -245,7 +252,7 @@ impl FlameWorld {
             }
         }
         if let Some(free) = self.burning.iter_mut().find(|s| s.is_none()) {
-            *free = Some(BurningPlayer { place, attacker_place, expires_ms });
+            *free = Some(BurningPlayer { place, attacker_place, weapon_slot, expires_ms });
         }
     }
 
@@ -561,6 +568,7 @@ pub fn on_instant_fire(ctx: &Context<'_>) -> bool {
             return false;
         }
         let now_ms = frame.params().map_or_else(|| read(weapon.last_tick()), |p| read(p.time()));
+        WORLD.with(ctx.thread(), |w| w.last_now_ms = now_ms);
         let Some(shooter) = weapon.user() else { return true };
         let shooter_place = read(shooter.place());
         let shooter_team = shooter.profile().map(|p| read(p.team()));
@@ -631,7 +639,7 @@ pub fn on_instant_fire(ctx: &Context<'_>) -> bool {
                 if perp_sq <= 0.45 * 0.45 {
                     hit_victims[usize::from(place)] = true;
                     deal_fire_hit(p, now_ms, Some(shooter), direct_dmg, eye, Some(item));
-                    WORLD.with(ctx.thread(), |w| w.ignite(place, shooter_place, now_ms.saturating_add(3000)));
+                    WORLD.with(ctx.thread(), |w| w.ignite(place, shooter_place, weapon_slot, now_ms.saturating_add(3000)));
                 }
             }
 
@@ -736,6 +744,7 @@ pub fn on_manager_tick(ctx: &Context<'_>) {
         let now_ms = read(frame.now());
         let bucket = now_ms / 250;
         let do_aoe = WORLD.with(ctx.thread(), |w| {
+            w.last_now_ms = now_ms;
             for slot in &mut w.pools {
                 if slot.is_some_and(|p| now_ms >= p.expires_ms) {
                     *slot = None;
@@ -773,7 +782,7 @@ pub fn on_manager_tick(ctx: &Context<'_>) {
                 if dy.abs() <= 1.35 && dx * dx + dz * dz <= rad * rad {
                     let attacker = find_player_by_place(ctx.thread(), Some(core), pool.owner_place);
                     deal_fire_hit(p, now_ms, attacker, 5.5, pool.pos, None);
-                    WORLD.with(ctx.thread(), |w| w.ignite(place, pool.owner_place, now_ms.saturating_add(2500)));
+                    WORLD.with(ctx.thread(), |w| w.ignite(place, pool.owner_place, pool.weapon_slot, now_ms.saturating_add(2500)));
                     break;
                 }
             }
@@ -781,35 +790,91 @@ pub fn on_manager_tick(ctx: &Context<'_>) {
     }
 }
 
-/// `bullet_history.saved` (`order = 2`): appends `FLM1` binary tail when non-empty.
+/// `bullet_history.saved` (`order = 2`): appends `FLM1` binary tail matching `srp-validate`'s
+/// exact `FlameHistory` / `FirePoolWire` / `BurningPlayerWire` / `CharredGroundWire` wire layout.
 pub fn on_history_saved(ctx: &Context<'_>) {
     use raw::site::bullet_history_saved as site;
     unsafe {
         let Some(writer) = site::frame(ctx).and_then(|f| f.writer()) else { return };
-        let (pools, burning, charred) = WORLD.with(ctx.thread(), |w| (w.pools, w.burning, w.charred));
-        let p_cnt = pools.iter().flatten().count() as u8;
-        let b_cnt = burning.iter().flatten().count() as u8;
-        let c_cnt = charred.iter().flatten().count() as u8;
-        if p_cnt == 0 && b_cnt == 0 && c_cnt == 0 {
+        let (now_ms, pools, burning, charred) = WORLD.with(ctx.thread(), |w| {
+            (w.last_now_ms, w.pools, w.burning, w.charred)
+        });
+        // Collect strictly valid pools matching `FirePoolWire::read` bounds.
+        let mut valid_pools: [Option<FirePool>; MAX_FIRE_POOLS] = [None; MAX_FIRE_POOLS];
+        let mut p_cnt = 0usize;
+        for p in pools.iter().flatten() {
+            let rem = p.expires_ms.saturating_sub(now_ms);
+            if p.owner_place < MAX_BURNING as u8
+                && rem > 0
+                && rem <= 15_000
+                && p.pos.iter().all(|v| v.is_finite() && v.abs() <= 4096.0)
+            {
+                valid_pools[p_cnt] = Some(*p);
+                p_cnt += 1;
+            }
+        }
+        // Collect strictly valid burning players indexed by `place` bit in `burning_mask`.
+        let mut by_place: [Option<BurningPlayer>; MAX_BURNING] = [None; MAX_BURNING];
+        let mut burning_mask = 0u32;
+        for b in burning.iter().flatten() {
+            let rem = b.expires_ms.saturating_sub(now_ms);
+            if usize::from(b.place) < MAX_BURNING
+                && usize::from(b.attacker_place) < MAX_BURNING
+                && rem > 0
+            {
+                by_place[usize::from(b.place)] = Some(*b);
+                burning_mask |= 1u32 << b.place;
+            }
+        }
+        // Collect strictly valid charred ground spots matching `CharredGroundWire::read` bounds.
+        let mut valid_charred: [Option<CharredSpot>; MAX_CHARRED] = [None; MAX_CHARRED];
+        let mut c_cnt = 0usize;
+        for c in charred.iter().flatten() {
+            if c.pos.iter().all(|v| v.is_finite() && v.abs() <= 4096.0) {
+                valid_charred[c_cnt] = Some(*c);
+                c_cnt += 1;
+            }
+        }
+        if p_cnt == 0 && burning_mask == 0 && c_cnt == 0 {
             return;
         }
+        // Header (12 bytes): "FLM1" + [version=1, pool_count, charred_count, prop_words=0] + burning_mask
         write_bytes(writer, &FLM1_MAGIC);
-        write_bytes(writer, &[p_cnt, b_cnt, c_cnt, 0]);
-        for p in pools.iter().flatten() {
+        write_bytes(writer, &[FLM1_VERSION, p_cnt as u8, c_cnt as u8, 0u8]);
+        write_bytes(writer, &burning_mask.to_le_bytes());
+
+        // `FirePoolWire` (20 bytes each)
+        for p in valid_pools[..p_cnt].iter().flatten() {
+            let radius_dm: u8 = if p.flammable { 16 } else { 12 };
+            let owner_flags: u8 = (p.owner_place & 0x1F)
+                | (if p.weapon_slot != 0 { 0x20 } else { 0 })
+                | (if p.flammable { 0x40 } else { 0 });
             write_bytes(writer, &p.pos[0].to_le_bytes());
             write_bytes(writer, &p.pos[1].to_le_bytes());
             write_bytes(writer, &p.pos[2].to_le_bytes());
+            write_bytes(writer, &[0u8, 0u8, radius_dm, owner_flags]);
             write_bytes(writer, &p.expires_ms.to_le_bytes());
-            write_bytes(writer, &[p.owner_place, p.weapon_slot, u8::from(p.flammable), 0]);
         }
-        for b in burning.iter().flatten() {
-            write_bytes(writer, &[b.place, b.attacker_place, 0, 0]);
-            write_bytes(writer, &b.expires_ms.to_le_bytes());
+
+        // `BurningPlayerWire` (8 bytes each, in ascending `place` bit order)
+        let next_tick_dt_ms = (250 - (now_ms % 250)) as u16;
+        for slot in &by_place {
+            if let Some(b) = *slot {
+                let rem_burn_ms = b.expires_ms.saturating_sub(now_ms).clamp(1, 6_000) as u16;
+                let wslot: u8 = if b.weapon_slot != 0 { 10 } else { 7 };
+                write_bytes(writer, &rem_burn_ms.to_le_bytes());
+                write_bytes(writer, &next_tick_dt_ms.to_le_bytes());
+                write_bytes(writer, &[b.attacker_place, wslot, 0u8, 0u8]);
+            }
         }
-        for c in charred.iter().flatten() {
+
+        // `CharredGroundWire` (12 bytes each)
+        for c in valid_charred[..c_cnt].iter().flatten() {
+            let y_cm = (c.pos[1] * 100.0).clamp(-32767.0, 32767.0) as i16;
             write_bytes(writer, &c.pos[0].to_le_bytes());
-            write_bytes(writer, &c.pos[1].to_le_bytes());
             write_bytes(writer, &c.pos[2].to_le_bytes());
+            write_bytes(writer, &y_cm.to_le_bytes());
+            write_bytes(writer, &[16u8, 0u8]);
         }
     }
 }
@@ -823,7 +888,7 @@ pub fn on_history_loaded(ctx: &Context<'_>) {
         let begin = reader.begin() as usize;
         let cursor = reader.cursor() as usize;
         let size = read(reader.size()) as usize;
-        if cursor < begin || cursor.saturating_add(4) > begin.saturating_add(size) {
+        if cursor < begin || cursor.saturating_add(12) > begin.saturating_add(size) {
             WORLD.with(ctx.thread(), FlameWorld::clear);
             return;
         }
@@ -833,43 +898,62 @@ pub fn on_history_loaded(ctx: &Context<'_>) {
             return;
         }
         let _ = read_bytes::<4>(reader);
-        let Some([p_cnt, b_cnt, c_cnt, _]) = read_bytes::<4>(reader) else { return };
-        if usize::from(p_cnt) > MAX_FIRE_POOLS
-            || usize::from(b_cnt) > MAX_BURNING
+        let Some([ver, p_cnt, c_cnt, prop_words]) = read_bytes::<4>(reader) else { return };
+        let Some(mask_bytes) = read_bytes::<4>(reader) else { return };
+        let burning_mask = u32::from_le_bytes(mask_bytes);
+        if ver != FLM1_VERSION
+            || usize::from(p_cnt) > MAX_FIRE_POOLS
             || usize::from(c_cnt) > MAX_CHARRED
+            || usize::from(prop_words) > 8
         {
             return;
         }
+        let now_ms = WORLD.with(ctx.thread(), |w| w.last_now_ms);
         let mut next = FlameWorld::NEW;
+        next.last_now_ms = now_ms;
         for i in 0..usize::from(p_cnt) {
             let Some(raw_p) = read_bytes::<20>(reader) else { return };
             let x = f32::from_le_bytes([raw_p[0], raw_p[1], raw_p[2], raw_p[3]]);
             let y = f32::from_le_bytes([raw_p[4], raw_p[5], raw_p[6], raw_p[7]]);
             let z = f32::from_le_bytes([raw_p[8], raw_p[9], raw_p[10], raw_p[11]]);
-            let expires_ms = u32::from_le_bytes([raw_p[12], raw_p[13], raw_p[14], raw_p[15]]);
+            let owner_flags = raw_p[15];
+            let expires_ms = u32::from_le_bytes([raw_p[16], raw_p[17], raw_p[18], raw_p[19]]);
             next.pools[i] = Some(FirePool {
                 pos: [x, y, z],
                 expires_ms,
-                owner_place: raw_p[16],
-                weapon_slot: raw_p[17],
-                flammable: raw_p[18] != 0,
+                owner_place: owner_flags & 0x1F,
+                weapon_slot: u8::from((owner_flags & 0x20) != 0),
+                flammable: (owner_flags & 0x40) != 0,
             });
         }
-        for i in 0..usize::from(b_cnt) {
+        let mut b_idx = 0usize;
+        for place in 0..MAX_BURNING {
+            if (burning_mask >> place) & 1 == 0 {
+                continue;
+            }
             let Some(raw_b) = read_bytes::<8>(reader) else { return };
-            let expires_ms = u32::from_le_bytes([raw_b[4], raw_b[5], raw_b[6], raw_b[7]]);
-            next.burning[i] = Some(BurningPlayer {
-                place: raw_b[0],
-                attacker_place: raw_b[1],
-                expires_ms,
-            });
+            let rem_burn_ms = u16::from_le_bytes([raw_b[0], raw_b[1]]);
+            let attacker_place = raw_b[4];
+            let weapon_slot = u8::from(raw_b[5] == 10);
+            if b_idx < MAX_BURNING {
+                next.burning[b_idx] = Some(BurningPlayer {
+                    place: place as u8,
+                    attacker_place,
+                    weapon_slot,
+                    expires_ms: now_ms.saturating_add(u32::from(rem_burn_ms)),
+                });
+                b_idx += 1;
+            }
         }
         for i in 0..usize::from(c_cnt) {
             let Some(raw_c) = read_bytes::<12>(reader) else { return };
             let x = f32::from_le_bytes([raw_c[0], raw_c[1], raw_c[2], raw_c[3]]);
-            let y = f32::from_le_bytes([raw_c[4], raw_c[5], raw_c[6], raw_c[7]]);
-            let z = f32::from_le_bytes([raw_c[8], raw_c[9], raw_c[10], raw_c[11]]);
-            next.charred[i] = Some(CharredSpot { pos: [x, y, z] });
+            let z = f32::from_le_bytes([raw_c[4], raw_c[5], raw_c[6], raw_c[7]]);
+            let y_cm = i16::from_le_bytes([raw_c[8], raw_c[9]]);
+            next.charred[i] = Some(CharredSpot { pos: [x, f32::from(y_cm) * 0.01, z] });
+        }
+        for _ in 0..usize::from(prop_words) {
+            let _ = read_bytes::<4>(reader);
         }
         next.charred_cursor = usize::from(c_cnt);
         HAS_CHARRED.store(c_cnt > 0, Ordering::Relaxed);
@@ -968,6 +1052,7 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
     let now_ms: u32;
 
     let local_place = world.network_client().and_then(|c| c.local_place());
+    let physics = world.physics_world().map(|pw| pw.raw());
     unsafe {
         let core = pvp.core();
         now_ms = read(core.time());
@@ -986,55 +1071,104 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
             if !snap.spec.is_flamethrower {
                 continue;
             }
+            let w_loaded = read(w.loaded());
+            let w_state_id = w.state().map_or(0, |s| read(s.id()));
+            let in_reload = w_state_id == STATE_RELOAD;
+            let shooter = Player { this: p, thread };
+            let (eye, fwd) = shooter.carry_eye();
+            let valid_eye = eye.iter().all(|v| v.is_finite()) && fwd.iter().all(|v| v.is_finite());
+            let (right, up) = if valid_eye {
+                let rx = -fwd[2];
+                let rz = fwd[0];
+                let rlen = core::f32::math::sqrt(rx * rx + rz * rz);
+                if rlen > 1e-4 {
+                    let r = [rx / rlen, 0.0, rz / rlen];
+                    let u = [
+                        fwd[1] * r[2] - fwd[2] * r[1],
+                        fwd[2] * r[0] - fwd[0] * r[2],
+                        fwd[0] * r[1] - fwd[1] * r[0],
+                    ];
+                    (r, u)
+                } else {
+                    ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+                }
+            } else {
+                ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+            };
+
             let is_local = local_place == Some(read(p.place()));
-            if !is_local {
-                let muzzle: [f32; 16] = floats(w.muzzle());
-                if muzzle.iter().all(|v| v.is_finite()) && pilot_cnt < MAX_PILOT_FX {
-                    pilot_mats[pilot_cnt] = muzzle;
+            if !in_reload && pilot_cnt < MAX_PILOT_FX {
+                if !is_local {
+                    let muzzle: [f32; 16] = floats(w.muzzle());
+                    if muzzle.iter().all(|v| v.is_finite()) {
+                        pilot_mats[pilot_cnt] = muzzle;
+                        pilot_cnt += 1;
+                    }
+                } else if valid_eye {
+                    // Visible 1P nozzle pilot flame at lower-right hip barrel tip
+                    let px = eye[0] + fwd[0] * 0.68 + right[0] * 0.14 - up[0] * 0.14;
+                    let py = eye[1] + fwd[1] * 0.68 + right[1] * 0.14 - up[1] * 0.14;
+                    let pz = eye[2] + fwd[2] * 0.68 + right[2] * 0.14 - up[2] * 0.14;
+                    pilot_mats[pilot_cnt] = [
+                        right[0], right[1], right[2], 0.0,
+                        up[0], up[1], up[2], 0.0,
+                        -fwd[0], -fwd[1], -fwd[2], 0.0,
+                        px, py, pz, 1.0,
+                    ];
                     pilot_cnt += 1;
                 }
             }
+
             let fire_held = ActionMask::from_bits(read(p.actions())).intersection(ActionMask::FIRE)
                 != ActionMask::NONE;
-            if fire_held && snap.state.pressure >= 8 {
-                let shooter = Player { this: p, thread };
-                let (eye, fwd) = shooter.carry_eye();
-                if eye.iter().all(|v| v.is_finite()) && fwd.iter().all(|v| v.is_finite()) {
-                    // Build right/up basis so the flame jet starts slightly lower-right (at the
-                    // hip-carried nozzle) and rolls forward along the player's aim cone.
-                    let rx = -fwd[2];
-                    let rz = fwd[0];
-                    let rlen = core::f32::math::sqrt(rx * rx + rz * rz);
-                    let (right, up) = if rlen > 1e-4 {
-                        let r = [rx / rlen, 0.0, rz / rlen];
-                        let u = [
-                            fwd[1] * r[2] - fwd[2] * r[1],
-                            fwd[2] * r[0] - fwd[0] * r[2],
-                            fwd[0] * r[1] - fwd[1] * r[0],
-                        ];
-                        (r, u)
+            if fire_held && snap.state.pressure >= 8 && w_loaded > 0 && !in_reload && valid_eye {
+                let max_r = cone_range(snap.state.pressure);
+                // Raycast center line against level geometry so the flame stream stops at walls/fences!
+                let vis_max = if let Some(pw) = physics {
+                    let mut res = raw::RayResultStorage::zeroed();
+                    raw::engine_ray_test(
+                        Some(pw),
+                        Some(res.handle()),
+                        eye.as_ptr(),
+                        fwd.as_ptr(),
+                        max_r,
+                        BULLET_GROUP,
+                        LEVEL_MASK,
+                        core::ptr::null(),
+                        1,
+                    );
+                    if res.handle().object().is_some() {
+                        (read(res.handle().fraction()) * max_r).max(0.45).min(max_r)
                     } else {
-                        ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
-                    };
-                    let max_r = cone_range(snap.state.pressure);
-                    for &frac in &[0.14f32, 0.36, 0.62] {
-                        if jet_cnt >= MAX_JET_FX {
-                            break;
-                        }
-                        let dist = (max_r * frac).clamp(0.95, 6.2);
-                        let sway_right = 0.14 * (1.0 - frac).max(0.0);
-                        let sway_down = -0.14 * (1.0 - frac * 0.7).max(0.0);
-                        let px = eye[0] + fwd[0] * dist + right[0] * sway_right + up[0] * sway_down;
-                        let py = eye[1] + fwd[1] * dist + right[1] * sway_right + up[1] * sway_down;
-                        let pz = eye[2] + fwd[2] * dist + right[2] * sway_right + up[2] * sway_down;
-                        jet_mats[jet_cnt] = [
-                            1.0, 0.0, 0.0, 0.0,
-                            0.0, 1.0, 0.0, 0.0,
-                            0.0, 0.0, 1.0, 0.0,
-                            px, py, pz, 1.0,
-                        ];
-                        jet_cnt += 1;
+                        max_r
                     }
+                } else {
+                    max_r
+                };
+                // Dense 6-node continuous stream starting right at the 1P nozzle (0.55 m) out to `vis_max`,
+                // oriented along the aim cone so flames surge forward smoothly without detached mid-air puffs.
+                let span = (vis_max - 0.55).max(0.0);
+                for step in 0..6usize {
+                    if jet_cnt >= MAX_JET_FX {
+                        break;
+                    }
+                    let u = step as f32 / 5.0;
+                    let dist = 0.55 + span * u;
+                    if dist > vis_max + 0.05 {
+                        break;
+                    }
+                    let sway_right = 0.14 * (1.0 - u).max(0.0);
+                    let sway_down = -0.14 * (1.0 - u * 0.85).max(0.0);
+                    let px = eye[0] + fwd[0] * dist + right[0] * sway_right + up[0] * sway_down;
+                    let py = eye[1] + fwd[1] * dist + right[1] * sway_right + up[1] * sway_down;
+                    let pz = eye[2] + fwd[2] * dist + right[2] * sway_right + up[2] * sway_down;
+                    jet_mats[jet_cnt] = [
+                        right[0], right[1], right[2], 0.0,
+                        up[0], up[1], up[2], 0.0,
+                        -fwd[0], -fwd[1], -fwd[2], 0.0,
+                        px, py, pz, 1.0,
+                    ];
+                    jet_cnt += 1;
                 }
             }
         }

@@ -175,18 +175,22 @@ struct GearPhase {
 static GEAR_PHASES: Lock<[Option<GearPhase>; 32]> = Lock::new([None; 32]);
 
 /// Pure-math helper: ballistic speed/damage/pierce scale from mechanism kind and pressure.
+/// Uses a steep quadratic pneumatic/capacitor curve below green (`204`) so low pressure hits
+/// noticeably softer and drops sharply, while rewarding red-zone overpressure (`204..255`).
 pub fn ballistic_scale(kind: MechanismKind, pressure: u8) -> f32 {
     match kind {
         MechanismKind::Pneumatic => {
             if pressure <= 204 {
-                0.35 + 0.65 * (f32::from(pressure) / 204.0)
+                let u = f32::from(pressure) / 204.0;
+                0.12 + 0.88 * u * (0.20 + 0.80 * u)
             } else {
                 1.0 + 0.20 * (f32::from(pressure - 204) / 51.0)
             }
         }
         MechanismKind::Capacitor => {
             if pressure <= 204 {
-                0.25 + 0.75 * (f32::from(pressure) / 204.0)
+                let u = f32::from(pressure) / 204.0;
+                0.15 + 0.85 * u * (0.30 + 0.70 * u)
             } else {
                 1.0 + 0.25 * (f32::from(pressure - 204) / 51.0)
             }
@@ -621,8 +625,8 @@ pub fn apply_movement_speed(ctx: &mut Context<'_>) {
     }
 }
 
-/// Pure-math resolver distinguishing Tap R (magazine reload on release) from
-/// Hold R >= 220 ms (continuous manual pump/crank without premature mag reload),
+/// Pure-math resolver distinguishing Tap R (< 400 ms -> magazine reload on release) from
+/// Hold R >= 400 ms (continuous manual pump/crank without premature mag reload),
 /// plus immediate 0 ms dedicated `PUMP_WEAPON` keybind or Flamethrower RMB.
 pub fn resolve_pump_input(
     actions: ActionMask,
@@ -632,7 +636,7 @@ pub fn resolve_pump_input(
     was_r_held: &mut bool,
     dt_sec: f32,
 ) -> ActionMask {
-    const HOLD_THRESHOLD_MS: f32 = 220.0;
+    const HOLD_THRESHOLD_MS: f32 = 400.0;
     let reload_held = actions.intersection(ActionMask::RELOAD) != ActionMask::NONE;
     let mut out = actions;
     if reload_held {
@@ -703,6 +707,17 @@ fn rotate_bone_local_z(mat: &mut [f32; 16], angle: f32) {
     }
 }
 
+/// Applies local X-axis rotation `angle` in-place on a row-major 4x4 bone matrix (preserves translation).
+fn rotate_bone_local_x(mat: &mut [f32; 16], angle: f32) {
+    let (s, c) = sin_cos(angle);
+    let r1 = [mat[4], mat[5], mat[6]];
+    let r2 = [mat[8], mat[9], mat[10]];
+    for j in 0..3 {
+        mat[4 + j] = c * r1[j] + s * r2[j];
+        mat[8 + j] = -s * r1[j] + c * r2[j];
+    }
+}
+
 /// Applies local Z-axis translation `dz` along the bone's own Z axis (reciprocating twin bolts/barrels).
 fn translate_bone_local_z(mat: &mut [f32; 16], dz: f32) {
     mat[12] += mat[8] * dz;
@@ -710,8 +725,9 @@ fn translate_bone_local_z(mat: &mut [f32; 16], dz: f32) {
     mat[14] += mat[10] * dz;
 }
 
-/// Procedural planetary gear / reciprocating twin-bolt bone submission for Clockwork Gatling
-/// at `sights.pair_pose` (`0x244F3F`). Returns `true` when it submits a private bone pose.
+/// Procedural bone submission at `sights.pair_pose` (`0x244F3F`):
+/// - Clockwork Gatling (`4514`): planetary gear train, torsion spring, reciprocating twin bolts, tension needle.
+/// - Workshop Flamethrower (`4513`): 4-digit mechanical fuel odometer reels (`count_01..04`).
 pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
     use raw::site::sights_pair_pose as site;
     // SAFETY: `sights.pair_pose` has live weapon (EBX), draw frame (EBP), and renderer (EDI).
@@ -722,7 +738,7 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
             return false;
         };
         let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return false };
-        if snap.spec.kind != MechanismKind::Clockwork {
+        if snap.spec.kind != MechanismKind::Clockwork && !snap.spec.is_flamethrower {
             return false;
         }
         let Some(model) = weapon.model() else { return false };
@@ -731,6 +747,39 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
         if src.is_null() || count == 0 || count > MAX_BONES {
             return false;
         }
+
+        let mut pose = [[0.0f32; 16]; MAX_BONES];
+        let src_slice = core::slice::from_raw_parts(src.cast::<[f32; 16]>(), count);
+        pose[..count].copy_from_slice(src_slice);
+
+        if snap.spec.is_flamethrower {
+            // Flamethrower 13-bone custom skeleton (`metro_flamethrower.skeleton`) canonical BFS indices:
+            // `count_01 = 4`, `count_02 = 10`, `count_03 = 12`, `count_04 = 5` (axle along local -X).
+            const STEP_RAD: f32 = core::f32::consts::TAU / 10.0;
+            const ODOM_BONES: [usize; 4] = [4, 10, 12, 5];
+            if count > 12 {
+                let fuel = u32::from(read(weapon.loaded()));
+                let digits = [
+                    (fuel / 1000) % 10,
+                    (fuel / 100) % 10,
+                    (fuel / 10) % 10,
+                    fuel % 10,
+                ];
+                for (&bidx, &d) in ODOM_BONES.iter().zip(digits.iter()) {
+                    rotate_bone_local_x(&mut pose[bidx], (d as f32) * STEP_RAD);
+                }
+            }
+            let Some(scene_renderer) = renderer.scene_renderer() else { return false };
+            raw::engine_update_skeleton(
+                Some(scene_renderer),
+                Some(model.skinned()),
+                pose.as_ptr().cast(),
+                pose.as_ptr().cast(),
+                count as u32,
+            );
+            return true;
+        }
+
         let now_ms = read(weapon.last_tick());
         let phase = GEAR_PHASES.with(ctx.thread(), |slots| {
             let entry = if let Some(e) = slots.iter_mut().find(|s| s.is_some_and(|p| p.weapon == weapon.address())) {
@@ -756,10 +805,6 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
             }
             p.phase
         });
-
-        let mut pose = [[0.0f32; 16]; MAX_BONES];
-        let src_slice = core::slice::from_raw_parts(src.cast::<[f32; 16]>(), count);
-        pose[..count].copy_from_slice(src_slice);
 
         // Gatling custom 22-bone skeleton (`metro_gatling.skeleton`) canonical BFS CRC32 indices
         // (matching Vostok `skeleton_cook` runtime bone order):
@@ -814,10 +859,11 @@ mod tests {
 
     #[test]
     fn ballistic_scales_match_green_and_red_zones() {
-        assert!((ballistic_scale(MechanismKind::Pneumatic, 0) - 0.35).abs() < 1e-5);
+        assert!((ballistic_scale(MechanismKind::Pneumatic, 0) - 0.12).abs() < 1e-5);
+        assert!((ballistic_scale(MechanismKind::Pneumatic, 102) - 0.384).abs() < 1e-3);
         assert!((ballistic_scale(MechanismKind::Pneumatic, 204) - 1.0).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Pneumatic, 255) - 1.2).abs() < 1e-5);
-        assert!((ballistic_scale(MechanismKind::Capacitor, 0) - 0.25).abs() < 1e-5);
+        assert!((ballistic_scale(MechanismKind::Capacitor, 0) - 0.15).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Capacitor, 204) - 1.0).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Capacitor, 255) - 1.25).abs() < 1e-5);
         assert_eq!(ballistic_scale(MechanismKind::Clockwork, 10), 1.0);
@@ -841,14 +887,14 @@ mod tests {
         assert_eq!(one_jump, stepped);
         assert_eq!(one_jump.pressure, 150);
 
-        // Tap R (< 220 ms) emits RELOAD on release without premature frame-1 reload;
-        // Hold R (>= 220 ms) emits PUMP without ever emitting RELOAD.
+        // Tap R (< 400 ms) emits RELOAD on release without premature frame-1 reload;
+        // Hold R (>= 400 ms) emits PUMP without ever emitting RELOAD.
         let (mut hold_ms, mut was_held) = (0.0f32, false);
         let f1 = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(f1, ActionMask::NONE);
         let rel = resolve_pump_input(ActionMask::NONE, false, false, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(rel, ActionMask::RELOAD);
-        for _ in 0..4 {
+        for _ in 0..7 {
             let m = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
             assert_eq!(m, ActionMask::NONE);
         }

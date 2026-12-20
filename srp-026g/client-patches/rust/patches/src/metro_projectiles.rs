@@ -7,7 +7,8 @@
 use crate::vostok::projectiles;
 use crate::vostok::resources::{QueryResults, QueryTag};
 use crate::vostok::{
-    Context, Flow, MetroProjectilesOnDecalCollideExit, MetroProjectilesOnTracerAddExit,
+    Context, Flow, MetroProjectilesOnDecalBackExit, MetroProjectilesOnDecalCollideExit,
+    MetroProjectilesOnDecalFrontExit, MetroProjectilesOnTracerAddExit,
     MetroProjectilesOnTracerRemoveExit, MetroProjectilesOnTracerUpdateExit, NoExit,
     metro_projectiles_on_loaded_entry,
 };
@@ -40,6 +41,22 @@ pub fn on_tracer_update(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnTracerU
 pub fn on_tracer_remove(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnTracerRemoveExit> {
     if projectiles::on_tracer_remove(ctx) {
         Flow::Exit(MetroProjectilesOnTracerRemoveExit::Handled)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_decal_front(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnDecalFrontExit> {
+    if projectiles::on_decal_front(ctx) {
+        Flow::Exit(MetroProjectilesOnDecalFrontExit::Skip)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_decal_back(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnDecalBackExit> {
+    if projectiles::on_decal_back(ctx) {
+        Flow::Exit(MetroProjectilesOnDecalBackExit::Skip)
     } else {
         Flow::Continue
     }

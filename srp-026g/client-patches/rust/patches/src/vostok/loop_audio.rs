@@ -162,6 +162,7 @@ struct PlaceAudio {
     pilot: Option<Voice>,
     main_kind: ActiveKind,
     main: Option<Voice>,
+    oneshot: Option<Voice>,
     was_jet: bool,
 }
 
@@ -172,6 +173,7 @@ impl PlaceAudio {
         pilot: None,
         main_kind: ActiveKind::None,
         main: None,
+        oneshot: None,
         was_jet: false,
     };
 
@@ -179,6 +181,7 @@ impl PlaceAudio {
         self.weapon = 0;
         self.pilot = None;
         self.main = None;
+        self.oneshot = None;
         self.main_kind = ActiveKind::None;
         self.was_jet = false;
     }
@@ -299,6 +302,9 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                 };
                 let actions = unsafe { ActionMask::from_bits(read(p.actions())) };
                 let fire_held = actions.intersection(ActionMask::FIRE) != ActionMask::NONE;
+                let w_loaded = unsafe { read(w.loaded()) };
+                let w_state_id = unsafe { w.state().map_or(0, |s| read(s.id())) };
+                const STATE_RELOAD: u32 = 4;
 
                 let slot = &mut mgr.places[place];
                 if slot.weapon != w.address() || slot.hud != hud {
@@ -323,7 +329,10 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                 // 2. Primary mechanism loop voice + pitch modulation
                 let (want_kind, snd_idx, pitch) = match snap.spec.kind {
                     MechanismKind::Pneumatic if snap.spec.is_flamethrower => {
-                        let jet_on = fire_held && snap.state.pressure >= 8;
+                        let jet_on = fire_held
+                            && snap.state.pressure >= 8
+                            && w_loaded > 0
+                            && w_state_id != STATE_RELOAD;
                         let ratio = 0.90 + 0.22 * (f32::from(snap.state.pressure) / 255.0);
                         if jet_on {
                             (ActiveKind::Jet, SND_JET_LOOP, encode_pitch(ratio))
@@ -357,18 +366,22 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                     }
                 };
 
-                // Edge one-shots for Flamethrower jet ignition / cut-off
+                // Edge one-shots for Flamethrower jet ignition / cut-off (retain Voice in slot
+                // so `Voice::drop` does not immediately free the proxy before XAudio2 plays it!).
                 let is_jet = want_kind == ActiveKind::Jet;
                 if is_jet && !slot.was_jet {
                     if let Some(em) = emitter_at(SND_JET_START) {
-                        let _ = unsafe { emit_voice(raw_world, em, hud, false, pos, pitch) };
+                        slot.oneshot = unsafe { emit_voice(raw_world, em, hud, false, pos, pitch) };
                     }
                 } else if !is_jet
                     && slot.was_jet
                     && snap.spec.is_flamethrower
                     && let Some(em) = emitter_at(SND_JET_END)
                 {
-                    let _ = unsafe { emit_voice(raw_world, em, hud, false, pos, 0) };
+                    slot.oneshot = unsafe { emit_voice(raw_world, em, hud, false, pos, 0) };
+                }
+                if let Some(ref v) = slot.oneshot {
+                    unsafe { update_voice(v, hud, pos, 0) };
                 }
                 slot.was_jet = is_jet;
 
