@@ -231,12 +231,16 @@ impl Reflex {
         }
         let fired = shots.min(held.rounds);
         if fired > 0 {
+            if gun.needs_pump {
+                self.gun.shots_since_pump = self.gun.shots_since_pump.saturating_add(fired);
+            }
             // This tick's last round left as its `fired`-th shot: an automatic's k-th shot of the hold leaves k - 1 clips
-            // after the hold began (`Gun::shots_held`), a press's at once. Its clip ends a shot later, and a bolt chambers
-            // after it while a round is left.
+            // after the hold began (`Gun::shots_held`, after any `spin_up_ms`), a press's at once. Its clip ends a shot
+            // later, and a bolt chambers after it while a round is left.
             let shot_ms = gun.shot_ms();
             let last = if gun.auto {
-                let began = (now + self.moment.tick_ms).saturating_sub(self.shots.held_ms) as f32;
+                let began = (now + self.moment.tick_ms).saturating_sub(self.shots.held_ms) as f32
+                    + f32::from(gun.spin_up_ms);
                 began + (held_before + fired - 1) as f32 * shot_ms
             } else {
                 now as f32
@@ -263,6 +267,9 @@ impl Reflex {
             let gun = self.hands().held().gun;
             let load = self.hands().held_mut();
             load.rounds = (load.rounds + shots).min(gun.magazine);
+            if gun.needs_pump {
+                self.gun.shots_since_pump = self.gun.shots_since_pump.saturating_sub(shots);
+            }
             if !gun.auto {
                 self.shots.next_press = now;
             }
@@ -306,7 +313,7 @@ impl Reflex {
                 let pull = mix((c.recoil_pull_low, c.recoil_pull), skill);
                 // Only the classes routes' data has (an SMG, a rifle); a machine gun, an automatic pistol or shotgun keeps the rows.
                 let has_data = matches!(c.fire.class_of(gun), WeaponClass::Smg | WeaponClass::Rifle);
-                let hold = if has_data {
+                let mut hold = if has_data {
                     let human = &c.fire.burst_human;
                     let u = rng.unit();
                     let drawn = human.held_ms(class, distance, skill, u);
@@ -336,15 +343,25 @@ impl Reflex {
                     }));
                     hold
                 };
+                // Continuous-stream (Flamethrower) and spin-up (Gatling) weapons hold at least
+                // `spin_up_ms + 900 ms` with zero inter-burst pause so they never drop spin or
+                // sputter mid-stream.
+                let sustained = gun.continuous_fire || gun.spin_up_ms > 0;
+                if sustained {
+                    hold = hold.max(u32::from(gun.spin_up_ms) + 900);
+                }
                 self.bursts.burst_stats.pull_milli += (pull * 1000.0).round() as u64;
                 self.bursts.burst_stats.bursts += 1;
                 self.close_burst();
                 self.bursts.burst_open = Some(OpenBurst { class: c_i, band, first: now, last: None });
                 self.bursts.burst_until = now + hold;
-                let pause = c
-                    .fire
-                    .pause_ms(class, distance, rng)
-                    .unwrap_or_else(|| rng.range(aim.pause_ms.0 as f32, aim.pause_ms.1 as f32) as u32);
+                let pause = if sustained {
+                    0
+                } else {
+                    c.fire
+                        .pause_ms(class, distance, rng)
+                        .unwrap_or_else(|| rng.range(aim.pause_ms.0 as f32, aim.pause_ms.1 as f32) as u32)
+                };
                 self.bursts.pause_until = self.bursts.burst_until + pause;
                 true
             }

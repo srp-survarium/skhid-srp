@@ -2106,6 +2106,7 @@ mod tests {
         Body::Weapon(Gun {
             states: &SHOW_FIRE,
             chamber: Chamber::NotSaved,
+            mechanism: super::inventory::Mechanism::NotSaved,
             ammo: Ammo::Kit(ammo),
         })
     }

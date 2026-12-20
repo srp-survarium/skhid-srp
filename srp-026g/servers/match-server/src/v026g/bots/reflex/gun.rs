@@ -31,6 +31,12 @@ pub(crate) enum ReloadWhy {
 /// value: a world older than it is not read (counted, [`GunReads::unkept`]).
 const KEPT_TICKS: usize = 400;
 
+/// Shots fired on a `needs_pump` weapon before pumping out of combat.
+pub(super) const PUMP_AFTER_SHOTS: u32 = 8;
+
+/// Duration to hold `srp_validate::messages::PUMP` (`1 << 28`) for one manual pump/crank stroke, ms.
+pub(super) const PUMP_HOLD_MS: u32 = 1_600;
+
 /// [measure] The last reload: when it started and is done, why, and the
 /// rounds left of the magazine.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +63,8 @@ impl Reflex {
         self.gun.loop_end = None;
         self.gun.emptied = None;
         self.gun.clip_end = 0;
+        self.gun.shots_since_pump = 0;
+        self.gun.pump_until = 0;
         self.mirror.ready_at = 0.0;
         self.shots.held_ms = 0;
         self.shots.press_until = 0;
@@ -236,6 +244,13 @@ impl Reflex {
     /// predicate 0x2E3EF0 takes the trigger with nothing in it); the count
     /// keeps the bot from needing that.
     pub(super) fn reload(&mut self, seen: bool, now: u32, c: &CombatTuning) -> u32 {
+        if now < self.gun.pump_until {
+            if seen || self.weapon_refused(now) {
+                self.gun.pump_until = now;
+                return 0;
+            }
+            return srp_validate::messages::PUMP;
+        }
         if now < self.gun.busy_until {
             return 0;
         }
@@ -266,6 +281,7 @@ impl Reflex {
                 ReloadCover::Going { .. } => matches!(self.maneuver.cover, Cover::Hiding { arrived: None, .. }),
                 ReloadCover::Here => false,
             };
+        let cover_safe = !waits && self.cover_reload.known_line.is_none();
         let hands = self.hands();
         if let Some(ms) = hands.switch_ms() {
             hands.pistol_out = true;
@@ -275,6 +291,8 @@ impl Reflex {
             self.shots.press_until = 0;
             self.shots.next_press = 0;
             self.cover_reload.reload_here = false;
+            self.gun.shots_since_pump = 0;
+            self.gun.pump_until = 0;
             return key::WEAPON_2;
         }
         let load = hands.held_mut();
@@ -284,6 +302,19 @@ impl Reflex {
         if load.loadable() == 0
             || !(load.rounds == 0 && (!seen || hiding || reload_here) || tactical)
         {
+            if !seen
+                && cover_safe
+                && load.gun.needs_pump
+                && self.gun.shots_since_pump >= PUMP_AFTER_SHOTS
+            {
+                self.gun.shots_since_pump = 0;
+                self.gun.pump_until = now + PUMP_HOLD_MS;
+                self.gun.busy_until = now + PUMP_HOLD_MS;
+                self.gating.busy_why = gate::RELOAD;
+                self.shots.held_ms = 0;
+                self.shots.press_until = 0;
+                return srp_validate::messages::PUMP;
+            }
             return 0;
         }
         let (left, magazine) = (load.rounds, load.gun.magazine);

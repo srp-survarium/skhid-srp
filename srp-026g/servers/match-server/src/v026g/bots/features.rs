@@ -100,6 +100,8 @@ features! {
         artefacts: Option<artefact_know::ArtefactKnow>,
         /// The links its bots failed, and those shut for the match (`dead_links`, `unstick.dead_links`).
         dead_links: dead_links::DeadLinks,
+        /// Active `FLM1` napalm fire pools from the latest trusted world (`field_source::fire_pools`).
+        fire_pools: Vec<srp_validate::world::FirePoolWire>,
         /// Kit choices made since they were last taken (`Bots::take_kit_choices`): the place and the kit's index.
         kit_choices: Vec<(Place, u8)>,
         /// How the teams' own traps went off (`trap_know`).

@@ -495,9 +495,11 @@ impl CombatTuning {
         }
     }
 
-    /// [PR C] The trigger's range with `gun` in hand, under the ceiling `ceiling_m`.
+    /// [PR C] The trigger's range with `gun` in hand, under the ceiling `ceiling_m` and any hard
+    /// per-weapon engagement cap ([`Gun::max_engage_m`]).
     pub(crate) fn fire_range_m(&self, gun: &Gun, ceiling_m: f32) -> f32 {
-        self.range_floor_m(self.fire.class_of(gun).name()).min(ceiling_m)
+        let range = self.range_floor_m(self.fire.class_of(gun).name()).min(ceiling_m);
+        gun.max_engage_m.map_or(range, |cap| range.min(cap))
     }
 
     /// [FT1] The distance an enemy's hit must come from to outrange a bot with `gun` in hand ([`OutrangedFact::HitMe`]):

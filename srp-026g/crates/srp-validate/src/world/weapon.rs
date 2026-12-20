@@ -70,7 +70,7 @@
 //! ```
 
 use super::inventory::{
-    Chamber, Fault, Gun, GunState, Shape, SlotId, ammo_id, flag, float, floats, state_id,
+    Chamber, Fault, Gun, GunState, Mechanism, Shape, SlotId, ammo_id, flag, float, floats, state_id,
     u8, u32,
 };
 use crate::reader::Reader;
@@ -149,6 +149,16 @@ impl Transition {
 /// by 48271 modulo 2^31 - 1).
 const MINSTD_MAX: u32 = 0x7FFF_FFFE;
 
+/// Patch 419's inline 3-byte mechanism state, saved right after
+/// `m_is_round_chambered` and before the `m_user` branch for weapons with
+/// `parameters/mechanism_kind`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MechanismState {
+    pub pressure: u8,
+    pub spin: u8,
+    pub heat: u8,
+}
+
 /// A weapon's state, borrowed from the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WeaponState {
@@ -159,6 +169,7 @@ pub struct WeaponState {
     fire_queue_type: u8,
     current_ammo_id: u8,
     round_chambered: Option<bool>,
+    mechanism: Option<MechanismState>,
     in_hand: Option<InHand>,
 }
 
@@ -199,6 +210,12 @@ impl WeaponState {
         self.round_chambered
     }
 
+    /// Patch 419's 3-byte mechanism state (`pressure`, `spin`, `heat`), saved
+    /// by a gun with `parameters/mechanism_kind` only.
+    pub fn mechanism(&self) -> Option<MechanismState> {
+        self.mechanism
+    }
+
     /// What a gun with a user saves (one put in a hand since its cook).
     pub fn in_hand(&self) -> Option<InHand> {
         self.in_hand
@@ -218,6 +235,34 @@ impl WeaponState {
         // list holds.
         let bound = super::inventory::ammo_bound(gun.ammo);
         let current_ammo_id = ammo_id(reader, bound)?;
+        let mechanism = match gun.mechanism {
+            Mechanism::NotSaved => None,
+            Mechanism::Saved { allow_spin } => {
+                let at = reader.at();
+                let pressure = u8(reader)?;
+                let spin = u8(reader)?;
+                let heat = u8(reader)?;
+                if !allow_spin && (spin != 0 || heat != 0) {
+                    return Err(outside(
+                        at.saturating_add(1),
+                        "a weapon's spin/heat on a non-rotary mechanism",
+                        u32::from(spin | heat),
+                    ));
+                }
+                if matches!(shape, Shape::NoUser) && spin != 0 {
+                    return Err(outside(
+                        at.saturating_add(1),
+                        "a holstered weapon's spin",
+                        u32::from(spin),
+                    ));
+                }
+                Some(MechanismState {
+                    pressure,
+                    spin,
+                    heat,
+                })
+            }
+        };
         let round_chambered = match gun.chamber {
             Chamber::Saved => Some(flag(reader)?),
             Chamber::NotSaved => None,
@@ -234,6 +279,7 @@ impl WeaponState {
             fire_queue_type,
             current_ammo_id,
             round_chambered,
+            mechanism,
             in_hand,
         })
     }
@@ -1131,6 +1177,75 @@ impl Portable {
             selector,
             hit_body_parts,
         })
+    }
+}
+
+#[cfg(test)]
+mod mechanism_tests {
+    use super::*;
+    use super::super::inventory::Ammo;
+
+    fn base_weapon_bytes(extra: &[u8]) -> std::vec::Vec<u8> {
+        let mut bytes = std::vec::Vec::new();
+        bytes.extend(1u32.to_le_bytes()); // m_random_generator
+        bytes.extend(u32::MAX.to_le_bytes()); // m_last_tick_time_in_ms
+        bytes.push(0); // m_load_ammo_on_next_activate
+        bytes.push(18); // m_ammo_in_magazine
+        bytes.push(0); // m_fire_queue_type
+        bytes.push(0); // m_current_ammo_id
+        bytes.extend(extra);
+        bytes
+    }
+
+    #[test]
+    fn mechanism_bytes_read_and_enforce_invariants() {
+        let gun_pneumo = Gun {
+            states: &[],
+            chamber: Chamber::NotSaved,
+            mechanism: Mechanism::Saved { allow_spin: false },
+            ammo: Ammo::Kit(1),
+        };
+        let bytes = base_weapon_bytes(&[168, 0, 0]);
+        let mut reader = Reader::new(&bytes, 0);
+        let state = WeaponState::read(&mut reader, gun_pneumo, Shape::NoUser).unwrap();
+        assert_eq!(
+            state.mechanism(),
+            Some(MechanismState {
+                pressure: 168,
+                spin: 0,
+                heat: 0,
+            })
+        );
+        assert!(reader.rest().is_empty());
+
+        // Reject spin or heat on non-rotary weapon.
+        for bad in [[168, 1, 0], [168, 0, 5]] {
+            let bytes = base_weapon_bytes(&bad);
+            let mut reader = Reader::new(&bytes, 0);
+            assert!(WeaponState::read(&mut reader, gun_pneumo, Shape::NoUser).is_err());
+        }
+
+        // Rotary weapon: allow heat when holstered, reject nonzero spin when holstered.
+        let gun_gatling = Gun {
+            states: &[],
+            chamber: Chamber::NotSaved,
+            mechanism: Mechanism::Saved { allow_spin: true },
+            ammo: Ammo::Kit(1),
+        };
+        let bytes_hot = base_weapon_bytes(&[120, 0, 90]);
+        let mut reader = Reader::new(&bytes_hot, 0);
+        let state = WeaponState::read(&mut reader, gun_gatling, Shape::NoUser).unwrap();
+        assert_eq!(
+            state.mechanism(),
+            Some(MechanismState {
+                pressure: 120,
+                spin: 0,
+                heat: 90,
+            })
+        );
+        let bytes_spinning_holstered = base_weapon_bytes(&[120, 40, 90]);
+        let mut reader = Reader::new(&bytes_spinning_holstered, 0);
+        assert!(WeaponState::read(&mut reader, gun_gatling, Shape::NoUser).is_err());
     }
 }
 

@@ -107,6 +107,7 @@ pub struct Gun<'a> {
     /// reload, fire, the chamber's if it has one, throw grenade, melee).
     pub states: &'a [GunState],
     pub chamber: Chamber,
+    pub mechanism: Mechanism,
     pub ammo: Ammo,
 }
 
@@ -116,6 +117,17 @@ pub enum Chamber {
     /// It has a `chamber_a_round` state.
     Saved,
     NotSaved,
+}
+
+/// Whether a weapon saves patch 419's 3-byte mechanism state (`pressure`,
+/// `spin`, `heat`) right after `m_is_round_chambered` and before the `m_user`
+/// branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mechanism {
+    /// Standard firearm: nothing saved (`0` bytes).
+    NotSaved,
+    /// Pneumatic / capacitor / spring-clockwork weapon (`3` bytes).
+    Saved { allow_spin: bool },
 }
 
 /// A weapon's ammo list (`weapon_core+0x5B0`).

@@ -497,7 +497,12 @@ pub fn ladder_items(ladder: &Ladder) -> Result<Vec<srp_validate::world::Item<'st
             Ok(Item {
                 slot: GUN_SLOT as u8,
                 measure: Measure::Condition,
-                body: Body::Weapon(Shape { states: gun.states, chamber: gun.chamber, ammo: Ammo::Picked }),
+                body: Body::Weapon(Shape {
+                    states: gun.states,
+                    chamber: gun.chamber,
+                    mechanism: gun.mechanism,
+                    ammo: Ammo::Picked,
+                }),
             })
         })
         .collect()

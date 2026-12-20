@@ -632,6 +632,7 @@ impl MatchProfile {
                 Body::Weapon(Gun {
                     states: gun.states,
                     chamber: gun.chamber,
+                    mechanism: gun.mechanism,
                     ammo: Ammo::Kit(ammo),
                 })
             } else if AMMO_SLOTS.contains(&slot) {
