@@ -142,8 +142,14 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 	parameters.world_position			= input.position.xyz;
 	parameters.world_view_position 		= input.view_position;
 	parameters.tc 						= input.tc.xy;
+#if SRP_STATIC_DETAIL_UV
+	// Both the tiled detail and the alpha blend mask start at the mesh uv.
+	// Only the detail colour applies the tile multiplier.
+	parameters.detail_tc				= input.tc.xy;
+#else
 	// detail_tc is left at 0 (as shipped: static meshes read their detail map at uv 0, issue #4311);
 	// stock/ must keep it so
+#endif
 	parameters.normal 					= float3( input.tbn_x.z, input.tbn_y.z, input.tbn_z.z );
 	parameters.tangent_to_viewspace 	= float3x3( input.tbn_x.xyz, input.tbn_y.xyz, input.tbn_z.xyz);
 #if CONFIG_VERTEX_INPUT_TYPE==2
