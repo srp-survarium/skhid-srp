@@ -349,7 +349,9 @@ def check_particle_gate(data):
     site = 0x35DAF5
     assert s.read(site, 1)[0] == 0xE9
     entry = (site + 5 + s.read(site + 1)) & 0xFFFFFFFF
-    save = entry + bytes(s.emu.mem_read(entry, 64)).index(b'\x0f\xae\x04\x24')
+    # The generated stub calls machine_save after aligning ESP. The
+    # shared routine can now take a fast path without executing FXSAVE.
+    save = entry + bytes(s.emu.mem_read(entry, 64)).index(b'\x83\xe4\xf0\xe8') + 3
     saves = 0
 
     def saved(*_):
@@ -401,6 +403,208 @@ def check_particle_gate(data):
     print('particle tick saves only during holds, including overlap, expiry, replay and destruction: PASS')
 
 
+class Join(Smoke):
+    CLIENT = 0x34000000
+    RENDERER = 0x35000000
+    CENTRE = (3.25, 4.0, -11.5)
+
+    def __init__(self, data, age_ms, rank=0, green=True):
+        super().__init__(data)
+        self.emu.mem_map(self.CLIENT, 0x200000)
+        self.emu.mem_map(self.RENDERER, 0x201000)
+        self.owner = self.player(1, 0, TOXIC + rank * DENSE)
+        self.item, self.grenade = self.stack_of(self.owner)
+        self.world, game = self.block(0x500), self.block(0x6000)
+        self.s = self.block(0x400)
+        self.grey = self.block(0x400)
+        self.instance = self.s if green else self.grey
+        arena, places = self.block(0x1A000), self.block(0x100)
+        self.core = arena + 0x1F8
+        self.word(self.CLIENT + 0x1F1C40, arena)
+        self.word(self.core + 0x18458, places)
+        self.word(self.core + 0x1845C, places + 2 * 0x30)
+        self.word(self.core + 0x18FD8, 2)
+        self.word(self.core + 0x18FC0, 12050 + age_ms)
+        self.word(self.core + 0x18FE4, 3)
+        self.word(self.owner + 0x120, self.core)
+        self.word(places + 0x30, self.owner)
+        self.word(self.world + 4, self.world + 0x200)
+        self.word(self.world + 0x9C, game)
+        self.word(game + 0x5360, self.RENDERER)
+        self.word(self.RENDERER + 0x200064, self.world + 0x100)
+        self.word(self.grenade + 0x224, self.world)
+        self.word(self.grenade + 0x21C, self.grey)
+        self.word(self.grenade + 0x26C, self.s if green else 0)
+        self.word(self.grenade + 0x154, 1)
+        self.word(self.grenade + 0x258, 1)
+        self.word(self.grenade + 0x25C, 12050)
+        self.emu.mem_write(self.grenade + 0x260, struct.pack('<3f', *self.CENTRE))
+        self.word(self.instance + 0xD0, 1)
+        self.plays = []
+        self.emu.hook_add(UC_HOOK_CODE, self.play, begin=0x22660, end=0x22660)
+        # Native allocation and burst code, with only the backing store,
+        # timer, allocator guard and scene submission stubbed.
+        self.slab = self.block(0x100)
+        self.word(0x870158, self.slab + 0x10)
+        self.word(0x8700CC, self.slab + 0x20)
+        self.emu.mem_write(self.slab + 0x10, bytes.fromhex('b8 01 00 00 00 c2 04 00'))
+        self.emu.mem_write(self.slab + 0x20, bytes.fromhex('c2 04 00'))
+        self.emu.mem_write(0xE0A60, bytes.fromhex('c2 04 00'))
+        self.emu.mem_write(0x420789, bytes.fromhex('31 c0 c3'))
+        self.emu.hook_add(UC_HOOK_CODE, self.allocate, begin=self.slab, end=self.slab)
+
+    def allocate(self, emu, *args):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        assert self.read(sp + 4) == 0x17C
+        emu.reg_write(UC_X86_REG_EAX, self.block(0x17C))
+        emu.reg_write(UC_X86_REG_ESP, sp + 24)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
+    def play(self, emu, *args):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        renderer, scene, particle, first, second, actor, bones = [self.read(sp + 4 * i) for i in range(1, 8)]
+        assert (renderer, scene) == (self.world + 0x100, self.world + 4)
+        assert self.read(particle + 0xD0) == 2 and self.read(actor) == self.read(bones) == 0
+        matrix = struct.pack('<16f', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *self.CENTRE, 1)
+        assert self.read(first, 64) == self.read(second, 64) == matrix
+        self.plays.append(particle)
+        emu.reg_write(UC_X86_REG_ESP, sp + 32)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
+    def load(self):
+        before = self.read(self.grenade + 0x258, 20)
+        sp = self.at(0x27C116, 0x27C11B, {UC_X86_REG_EDI: self.CLIENT})
+        assert sp == self.emu.reg_read(UC_X86_REG_ESP)
+        assert not self.hits and self.read(self.grenade + 0x258, 20) == before
+
+    def emitter(self, count, start, life, limit=100):
+        definition, burst, emitter, pool = (self.block(0x500) for _ in range(4))
+        self.emu.mem_write(burst, struct.pack('<fII', start, count, 0))
+        self.word(definition + 0x140, burst)
+        self.word(definition + 0x154, 1)
+        self.word(definition + 0x160, f32(30))
+        self.word(definition + 0x16C, 1)
+        self.word(definition + 0x171, 1)
+        self.emu.mem_write(definition + 0x80, struct.pack('<ff', 0., 1.))
+        self.word(definition + 0x90, burst + 0x40)
+        self.word(definition + 0x98, 1)
+        self.emu.mem_write(burst + 0x40, struct.pack('<5fI', life, life, 0, 0, 0, 0))
+        self.word(emitter + 0x1D0, self.instance)
+        self.word(emitter + 0x1D8, pool)
+        self.word(emitter + 0x1E8, definition)
+        self.word(emitter + 0x220, f32(30))
+        self.word(emitter + 0x228, 100)
+        self.word(emitter + 0x1C8, pool)
+        self.word(pool + 0x1B0, limit)
+        self.word(pool + 0x108, pool + 0x300)
+        self.word(pool + 0x310, self.slab)
+        return emitter
+
+    def seconds(self, at):
+        return struct.unpack('<f', self.emu.mem_read(at, 4))[0]
+
+    def count(self, emitter, expected, dt=0.01):
+        self.call(0x35EA60, [f32(dt), 1], {UC_X86_REG_ECX: emitter})
+        assert self.read(emitter + 0x20C) == expected, (self.read(emitter + 0x20C), expected)
+
+    def update(self, emitter, n, age, elapsed, dt=0.01):
+        self.at(0x35EEB0, 0x35F15B, {UC_X86_REG_ECX: emitter}, stack=[hide.SENTINEL, f32(dt), 1, f32(1)])
+        assert abs(self.seconds(emitter + 0x1FC) - (elapsed + dt)) < .00001
+        assert self.read(emitter + 0x1F0) == n
+        card = self.read(emitter + 0x19C)
+        for _ in range(n):
+            assert card and abs(self.seconds(card + 0x150) - age) < .00001
+            card = self.read(card + 0x128)
+        assert not card
+
+    def finish(self, age):
+        self.word(self.instance + 0x2EC, f32(0.01))
+        self.word(self.instance, self.instance + 0x100)
+        self.at(0x35DB93, 0x35DB98, {UC_X86_REG_EDI: self.instance}, stack=[0, 0, hide.SENTINEL, f32(0.01)])
+        assert abs(self.seconds(self.instance + 0x2EC) - (age + 0.01)) < .00001
+
+
+def check_join(data):
+    for age, rank, green, expected in ((-1, 0, True, False), (29200, 0, True, False),
+                                       (32100, 1, True, False), (100, 0, False, True),
+                                       (0, 0, True, True), (29199, 0, True, True)):
+        s = Join(data, age, rank, green)
+        s.load()
+        s.load()
+        assert s.plays == ([s.instance] if expected else []), (age, s.plays)
+    for reason in ('resync', 'empty', 'combat', 'unspent', 'played', 'departed', 'countdown', 'scene', 'resource'):
+        s = Join(data, 5000)
+        address, value = {'resync': (s.CLIENT + 0x1F1C60, 3), 'empty': (s.grenade + 0x258, 0),
+                          'combat': (s.item + 0x2A8, f32(125.)), 'unspent': (s.grenade + 0x154, 0),
+                          'played': (s.grenade + 0x232, 1), 'departed': (s.core + 0x18FD8, 0),
+                          'countdown': (s.core + 0x18FE4, 4), 'scene': (s.world + 4, 0),
+                          'resource': (s.grenade + 0x26C, 0)}[reason]
+        s.word(address, value)
+        if reason == 'resource':
+            s.word(s.grenade + 0x21C, 0)
+        s.load()
+        assert not s.plays, reason
+    print('first received world: one particle at saved position, no second play or simulated hit. Conditions and expiry: PASS')
+
+    for ms, rank, visual in ((100, 0, .1), (250, 0, .25), (18000, 0, 18.), (27000, 0, 27.),
+                             (3900, 1, 2.), (24900, 1, 22.)):
+        s = Join(data, ms, rank)
+        s.load()
+        assert s.plays == [s.s]
+        outer, core, flash = s.emitter(50, .2, 29.), s.emitter(5, 0, 25.), s.emitter(1, 0, .1)
+        due = 50 if visual >= .2 else 0
+        alive = 5 if visual < 25. else 0
+        s.count(outer, due)
+        s.count(core, alive)
+        s.count(flash, 0)
+        s.update(outer, due, max(0., visual - .2), visual)
+        s.update(core, alive, visual, visual)
+        s.update(flash, 0, 0, visual)
+        s.finish(visual)
+        s.count(outer, 0)
+        s.count(core, 0)
+        if ms == 3900:
+            s.at(0x35DAF5, 0x35DAFC, {UC_X86_REG_EDI: s.instance}, xmm=.8)
+            assert s.read(s.instance + 0x302, 1) == b'\x01'
+            s.at(0x35DAF5, 0x35DAFC, {UC_X86_REG_EDI: s.instance}, xmm=.25)
+            assert s.read(s.instance + 0x302, 1) == b'\x00'
+    print('native budget and append: both burst times, no flash, old puff ages before colour, Dense pause remaining: PASS')
+
+    # Each grenade owns its particle instance. A hold or restore
+    # never survives destruction or a new ordinary blast at that address.
+    for event in ('destroy', 'play'):
+        s = Join(data, 10_000)
+        s.load()
+        assert s.plays == [s.s]
+        if event == 'destroy':
+            s.at(0x2483F0, 0x2483F9, {UC_X86_REG_ECX: s.grenade})
+        else:
+            s.at(0x248908, 0x24890E, {UC_X86_REG_ESI: s.grenade})
+        s.count(s.emitter(50, .2, 29.), 0)
+    s = Join(data, 18_000)
+    s.load()
+    # Other systems stay on their original timelines, even with an active
+    # restore. A zero-delta frame does not consume any of the restore.
+    spare = s.emitter(50, .2, 29.)
+    s.word(spare + 0x1D0, s.grey)
+    s.count(spare, 0)
+    s.update(spare, 0, 0., 0.)
+    small = s.emitter(50, .2, 29., limit=6)
+    s.count(small, 0, dt=0.)
+    s.update(small, 0, 0., 0., dt=0.)
+    s.count(small, 50)
+    s.update(small, 6, 17.8, 18.)
+    s.finish(18.)
+    # Once consumed, the gate must be inactive again. A new play of the
+    # same instance is a normal play, even if the table has spare room.
+    for site in (0x35EAB0, 0x35F0D8, 0x35DB93):
+        entry = (site + 5 + s.read(site + 1)) & 0xFFFFFFFF
+        assert s.read(entry, 3) == b'\x9c\x80\x3d'
+        assert s.read(s.read(entry + 3), 1) == b'\0'
+    s.count(s.emitter(50, .2, 29.), 0)
+    print('join cleanup, ordinary replay, zero delta, other instances and a six-puff allocator cap: PASS')
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
@@ -412,6 +616,7 @@ def main():
     check_forest_protection(patched)
     check_presentation(patched)
     check_particle_gate(patched)
+    check_join(patched)
 
 
 if __name__ == '__main__':

@@ -17,19 +17,21 @@
 //! - The presentation: the cook asks a fourth resource of a smoke grenade, the green copy of its
 //!   particle (`smoke.cook_query`, `smoke.cook_ready`); the blast plays it for a thrower with Toxic
 //!   Smoke (`smoke.play`); Dense Smoke's pause holds the playing instance still from
-//!   [`smoke::HOLD_FROM_MS`] for its extra time (`smoke.particle_tick`, the particle world's
+//!   [`technical_skills::smoke::HOLD_FROM_MS`] for its extra time (`smoke.particle_tick`, the particle world's
 //!   thread, through [`HOLDS`]).
 use core::ffi::{CStr, c_void};
 use core::ptr::null;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
-use technical_skills::smoke::{self, Cloud};
+use technical_skills::smoke::Cloud;
 use technical_skills::{Clock, Skills};
 
 use super::carry_runtime::{read_bytes, write_bytes};
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::technical_smoke_gate_Holds as HOLDS;
+use super::technical_smoke_gate_Restores as RESTORES;
+use crate::technical_smoke::{Phase, Puffs, Restore};
 use super::world::{floats, read, write_floats};
 use crate::raw;
 
@@ -467,32 +469,187 @@ pub fn play(ctx: &mut Context<'_>) -> bool {
     }
 }
 
-/// Dense Smoke's hold of one playing instance, in the particle world's seconds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Phase {
-    /// From the play until the cloud is full and still; then paused for `extra`.
-    Waiting { left: f32, extra: f32 },
-    /// Paused, `left` more.
-    Holding { left: f32 },
+// ---- the first received match world -------------------------------------------------------------
+
+/// The game thread publishes an identity and its age before submitting the
+/// particle. Only a native call that owns that same live instance can use it.
+/// A new blast and destruction retire it before reuse. When transferring
+/// the remaining hold, acquire RESTORES then HOLDS, never the reverse.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Restores([Option<(u32, Restore)>; HOLD_ROOM]);
+
+impl super::GateState for Restores {
+    const INACTIVE: Self = Self([None; HOLD_ROOM]);
 }
 
-impl Phase {
-    /// A hold started at a play: [`smoke::HOLD_FROM_MS`], then the thrower's extra time; none
-    /// without Dense Smoke.
-    fn start(skills: Skills) -> Option<Phase> {
-        let extra = skills.smoke_extra_ms();
-        (extra > 0).then(|| Phase::Waiting { left: smoke::HOLD_FROM_MS as f32 / 1000.0, extra: extra as f32 / 1000.0 })
+impl Restores {
+    fn take(&mut self, id: u32) -> Option<Restore> {
+        self.0.iter_mut().find(|r| r.is_some_and(|(key, _)| key == id))?.take().map(|(_, r)| r)
     }
 
-    /// One tick of `dt` seconds: the phase after it (none: the hold is over) and whether the
-    /// instance is paused for it.
-    fn step(self, dt: f32) -> (Option<Phase>, bool) {
-        match self {
-            Phase::Waiting { left, extra } if left > dt => (Some(Phase::Waiting { left: left - dt, extra }), false),
-            Phase::Waiting { extra, .. } => (Some(Phase::Holding { left: extra }), true),
-            Phase::Holding { left } if left > dt => (Some(Phase::Holding { left: left - dt }), true),
-            Phase::Holding { .. } => (None, false),
+    fn listen(&mut self, id: u32, start: Restore) -> bool {
+        if self.0.iter().flatten().any(|&(key, _)| key == id) {
+            return false;
         }
+        let Some(slot) = self.0.iter_mut().find(|r| r.is_none()) else { return false };
+        *slot = Some((id, start));
+        true
+    }
+}
+
+/// At the first accepted world only. A replay has a smaller client and
+/// a different loading path. Never inspect a live client's tail on it.
+pub fn join(ctx: &Context<'_>) {
+    // SAFETY: EDI is the handler's live client after either deserialize.
+    let Some(client) = (unsafe { raw::site::world_load_loaded::client(ctx) }) else { return };
+    if super::world::playback_of(client) != super::world::Playback::Match {
+        return;
+    }
+    // SAFETY: the live client owns this match. The deserialized places
+    // and their three kit players are stable throughout this game-thread
+    // callback, just as in toxic_tick. No packet data is read here.
+    unsafe {
+        if read(client.play_state()) != 0 {
+            return;
+        }
+        let Some(game) = client.pvp_match() else { return };
+        let core = game.core();
+        if super::round_countdown::Play::of(core) == super::round_countdown::Play::RoundCountdown {
+            return;
+        }
+        let (Some(places), Some(end)) = (core.places(), core.places_end()) else { return };
+        let count = end.index_from(places).unwrap_or(0).min(PLACE_BITS);
+        let active = read(core.active_places());
+        let now = Clock(read(core.time()));
+        for place in (0..count).filter(|place| active >> place & 1 != 0) {
+            let entry = places.at(place);
+            for player in [entry.kit0(), entry.kit1(), entry.kit2()].into_iter().flatten() {
+                for (grenade, cloud) in clouds(player) {
+                    let skills = super::technical::skills(player);
+                    if let Some(start) = Restore::at(cloud.blast, now, skills) {
+                        show_cloud(ctx.thread(), grenade, cloud.centre, start);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Only play a spent grenade whose effects have not played on this client.
+/// A new throw of the object resets +232h. The damage, sound, flash and
+/// inventory paths of the original blast are deliberately not invoked.
+///
+/// # Safety
+/// The loaded kit and its client grenades are live on this game thread.
+unsafe fn show_cloud(thread: &Thread, grenade: raw::GrenadeCore, centre: [f32; 3], start: Restore) {
+    use super::carry_runtime::{Bones, Scene};
+    // SAFETY: ours() checked the client class before following its tail.
+    // The grenade owns both particle references and retains its game world.
+    let (scene, instance) = unsafe {
+        if read(grenade.spent()) == 0 || read(grenade.played()) != 0 || !smoke_grenade(grenade) {
+            return;
+        }
+        let Some(world) = grenade.game_world() else { return };
+        if read(world.scene().value()) == 0 {
+            return;
+        }
+        let Some(scene) = Scene::of_world(world) else { return };
+        let Some(instance) = grenade.toxic_particle().or(grenade.particle()) else { return };
+        (scene, instance)
+    };
+    if !RESTORES.update(thread, |table| table.listen(instance.address(), start)) {
+        return;
+    }
+    let [x, y, z] = centre;
+    let matrix = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., x, y, z, 1.];
+    // SAFETY: the scene and instance are live, the play copies both
+    // matrices and takes a particle reference as at 0x24891c..0x248947.
+    unsafe { scene.play_particle(instance.render_particle(), &matrix, Bones::NONE) };
+    // SAFETY: the live grenade's local effects latch, never serialized.
+    unsafe { *grenade.played() = 1 };
+}
+
+/// Only the two one-shot bursts have a past to reconstruct. The engine
+/// still chooses and budgets the actual count, initializes each particle
+/// and computes its colour, clipping and lifetime in the usual tick.
+///
+/// # Safety
+/// This emitter, its parent and its burst definition are live on the
+/// particle thread at calc_num_new_particles or after append_particles.
+unsafe fn restoring(
+    emitter: raw::ParticleEmitterInstance,
+    thread: &Thread,
+    apply: impl FnOnce(Puffs, Restore),
+) {
+    // SAFETY: both sites run inside the owning system's emitter loop.
+    let Some(system) = (unsafe { emitter.system() }) else { return };
+    RESTORES.update(thread, |table| {
+        let Some(&(_, start)) = table.0.iter().flatten().find(|(id, _)| *id == system.address()) else { return };
+        // SAFETY: read the single burst only after checking its count,
+        // from the same definition used by 0x35EAA4..0x35EAF0.
+        let kind = unsafe {
+            let Some(source) = emitter.emitter() else { return };
+            if read(source.burst_count()) != 1 {
+                return;
+            }
+            let Some(burst) = source.bursts() else { return };
+            Puffs::burst(read(burst.count()), read(burst.variance()), read(burst.start()))
+        };
+        apply(kind, start);
+    });
+}
+
+pub fn budget(ctx: &Context<'_>) {
+    use raw::site::smoke_budget as site;
+    // SAFETY: the emitter's own burst loop, before its cursor load.
+    unsafe {
+        let (Some(emitter), Some(frame)) = (site::emitter(ctx), site::frame(ctx)) else { return };
+        if read(frame.seconds()) > 0.0 {
+            restoring(emitter, ctx.thread(), |kind, start| *emitter.cycle() = kind.cursor(start.age));
+        }
+    }
+}
+
+pub fn spawned(ctx: &Context<'_>) {
+    use raw::site::smoke_spawned as site;
+    // SAFETY: after append on the owning thread, before the emitter's
+    // particle loop. The instance is fresh and contains only this first
+    // burst. Follow the same live list, bounded by the burst's size.
+    unsafe {
+        let (Some(emitter), Some(frame)) = (site::emitter(ctx), site::frame(ctx)) else { return };
+        let dt = read(frame.seconds());
+        if dt > 0.0 {
+            restoring(emitter, ctx.thread(), |kind, start| {
+                *emitter.cycle() = start.age + dt;
+                let (count, age) = kind.particles(start.age);
+                let mut next = emitter.first();
+                for _ in 0..count {
+                    let Some(puff) = next else { break };
+                    *puff.lifetime() = age;
+                    next = puff.next();
+                }
+            });
+        }
+    }
+}
+
+pub fn advanced(ctx: &Context<'_>) {
+    use raw::site::smoke_advanced as site;
+    // SAFETY: this system's tick, after the last emitter and before its
+    // completion test, with the original dt still on the entry stack.
+    let (instance, dt) = unsafe {
+        let (Some(system), Some(frame)) = (site::instance(ctx), site::frame(ctx)) else { return };
+        (system, read(frame.seconds()))
+    };
+    if dt > 0.0 {
+        RESTORES.update(ctx.thread(), |table| {
+            let Some(start) = table.take(instance.address()) else { return };
+            // SAFETY: the tick owns this live system, already advanced by dt.
+            unsafe { *instance.elapsed() += start.age };
+            if let Some(phase) = start.after_spawn(dt) {
+                install(ctx.thread(), instance.address(), Some(phase));
+            }
+        });
     }
 }
 
@@ -519,9 +676,13 @@ impl super::GateState for Holds {
 /// cloud is not held (32 held clouds at once).
 fn hold(thread: &Thread, instance: raw::ParticleSystemInstance, skills: Skills) {
     let address = instance.address();
+    RESTORES.update(thread, |table| { table.take(address); });
+    install(thread, address, Phase::start(skills));
+}
+
+fn install(thread: &Thread, address: u32, phase: Option<Phase>) {
     HOLDS.update(thread, |Holds(holds)| {
         let slot = holds.iter().position(|h| h.is_some_and(|h| h.instance == address));
-        let phase = Phase::start(skills);
         match (slot, phase) {
             (Some(at), Some(phase)) => holds[at] = Some(Hold { instance: address, phase }),
             (Some(at), None) => holds[at] = Some(Hold { instance: address, phase: Phase::Holding { left: 0.0 } }),
@@ -541,6 +702,7 @@ fn hold(thread: &Thread, instance: raw::ParticleSystemInstance, skills: Skills) 
 /// `instance` is alive.
 unsafe fn release_hold(thread: &Thread, instance: raw::ParticleSystemInstance) {
     let address = instance.address();
+    RESTORES.update(thread, |table| { table.take(address); });
     HOLDS.update(thread, |Holds(holds)| {
         if let Some(at) = holds.iter().position(|h| h.is_some_and(|h| h.instance == address)) {
             holds[at] = None;
@@ -552,7 +714,7 @@ unsafe fn release_hold(thread: &Thread, instance: raw::ParticleSystemInstance) {
 }
 
 /// The particle world's tick of one instance at its pause test (`smoke.particle_tick`, XMM0 the
-/// tick's seconds): a held instance is paused from [`smoke::HOLD_FROM_MS`] after its play for its
+/// tick's seconds): a held instance is paused from [`technical_skills::smoke::HOLD_FROM_MS`] after its play for its
 /// extra time, then resumed and let go. The pause is the instance's own (+302h), which the game
 /// never sets: the tick returns at once, and the still puffs stay as they are.
 pub fn particle_tick(ctx: &Context<'_>) {

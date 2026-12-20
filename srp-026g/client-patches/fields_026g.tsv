@@ -2097,7 +2097,22 @@ vostok::particle::base_particle	lifetime_cycle	0xCC	f32	0.21d's lifetime_cycle: 
 vostok::particle::base_particle	lifetime	0x150	f32	its age in seconds (0.21d +0F8h; 0.26g's particle is 58h bytes larger before it): the turbulence's noise is of it
 vostok::particle::base_particle	duration	0x154	f32	its life's length (0.21d +0FCh): get_linear_lifetime is lifetime / duration over 0.001
 vostok::particle::base_particle	seed	0x174	u32	m_seed (0.21d +11Ch): its address plus the QPC at its birth; the turbulence's three axes take noise of seed, seed + 3 and seed + 5
-vostok::particle::particle_emitter_instance	emitter	0x1E8	u32	its particle_emitter (0.21d PDB +1E8h m_emitter); the turbulence's update passes the instance on untouched
+vostok::particle::particle_emitter_instance	emitter	0x1E8	ptr<vostok::particle::particle_emitter>	its particle_emitter (0.21d PDB +1E8h m_emitter), the burst table at +140h (0x35EAB8)
+vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)
+vostok::particle::particle_emitter_instance	first	0x19C	ptr<vostok::particle::base_particle>	first live particle (0x35F15B)
+vostok::particle::particle_emitter_instance	cycle	0x1FC	f32	time in this cycle (0x35EAB0, advances by frame seconds at 0x35EFCA)
+vostok::particle::particle_emitter	bursts	0x140	ptr<vostok::particle::emitter_burst>	first burst (0x35EAB8), 0Ch bytes each
+vostok::particle::particle_emitter	burst_count	0x154	u32	number of bursts (0x35EAA4)
+vostok::particle::emitter_burst	start	0x0	f32	time in seconds (0x35EAC4)
+vostok::particle::emitter_burst	count	0x4	u32	puffs (0x35EAF0)
+vostok::particle::emitter_burst	variance	0x8	u32	plus or minus (0x35EAED)
+vostok::particle::base_particle	next	0x128	ptr<vostok::particle::base_particle>	next live particle in this emitter
+vostok::particle::particle_system_instance	render_particle	0x0	obj<vostok::render::particle_system>	the particle passed by value to 0x22660 at 0x248947
+vostok::particle::particle_system_instance	elapsed	0x2EC	f32	m_particle_system_time (0x35DB0C)
+survarium::grenade_core	game_world	0x224	ptr<survarium::game_world>	client world, scene +4 and game +9Ch at 0x24892A
+vostok::particle::budget_frame	seconds	0x10	f32	the emitter's delta argument at 0x35EAB0
+vostok::particle::emitter_tick_frame	seconds	0x8	f32	the emitter's delta argument at 0x35F0D8
+vostok::particle::system_tick_frame	seconds	0xC	f32	the system's delta argument at 0x35DB93
 vostok::particle::noise_lattice	gradients	0x3FC	f32	the 256 gradients initNoise 0x367890 fills (0x1F1BF38, each a value of the global seed 0xAA48F8's LCG in [-1, 1)); noise1 0x3678F0 reads [gradients + 4 h] with h the signed remainder of its hash by 256, so from 255 floats before them on
 vostok::particle::image	noise_lattice	0x1F1BB3C	obj<vostok::particle::noise_lattice>	255 floats before noise1's gradients (0x1F1BF38): every float noise1 can read
 vostok::particle::image	perlin_noise_made	0x2261A3C	u32	bit 0: the fractal sum 0x3679A0 has called initNoise (its static's guard; each of the two sums calls it once, the second refilling the gradients)

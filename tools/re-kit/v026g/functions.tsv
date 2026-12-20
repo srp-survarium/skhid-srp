@@ -1517,6 +1517,18 @@ va	status	ref_021d	name
 0x003584e0	observed		vostok::configs::construct
 0x00357f10	reviewed		vostok::configs::apply_set_modifiers
 0x00357f80	reviewed		vostok::configs::apply_add_modifiers
+0x0035a9e0	observed	0x002268d9	vostok::particle::particle_world::calc_num_new_particles
+0x0035ae10	observed	0x00226ae0	vostok::particle::particle_world::tick
+0x0035b8d0	observed	0x00227136	vostok::particle::particle_world::create_emitter_instance
+0x0035b9f0	observed	0x0022725a	vostok::particle::particle_world::set_particle_system_time
+0x0035cec0	observed	0x0022a5c4	vostok::particle::particle_system_instance_impl::particle_system_instance_impl
+0x0035d1c0	observed		vostok::particle::particle_system_instance_impl::set_emitter_times
+0x0035d2e0	observed	0x0022a891	vostok::particle::particle_system_instance_impl::calc_num_new_particles
+0x0035dad0	observed	0x0022ae33	vostok::particle::particle_system_instance_impl::tick
+0x0035df70	observed	0x0022b17b	vostok::particle::particle_emitter_instance::particle_emitter_instance
+0x0035ea60	observed	0x0022b974	vostok::particle::particle_emitter_instance::calc_num_new_particles
+0x0035eeb0	observed	0x0022bcef	vostok::particle::particle_emitter_instance::tick
+0x00362280	observed	0x00227c44	vostok::particle::particle_system_instance_cook::on_sub_resources_loaded
 0x00376280	reviewed	0x0023514e	vostok::network::login_client::create_client
 0x003762d0	reviewed	0x002351c8	vostok::network::login_client::login_client
 0x00376520	reviewed	0x00235345	vostok::network::login_client::~login_client

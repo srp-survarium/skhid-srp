@@ -64,3 +64,25 @@ gate = "Holds"
 [[hook]]
 site = "smoke.anomaly_zones"
 handler = "on_anomaly_zones"
+
+# Rebuild saved puffs on the first world. The three particle hooks are
+# active only until the playing instances have consumed their initial age.
+[[hook]]
+site = "world_load.loaded"
+handler = "on_join"
+order = 13
+
+[[hook]]
+site = "smoke.budget"
+handler = "on_budget"
+gate = "Restores"
+
+[[hook]]
+site = "smoke.spawned"
+handler = "on_spawned"
+gate = "Restores"
+
+[[hook]]
+site = "smoke.advanced"
+handler = "on_advanced"
+gate = "Restores"

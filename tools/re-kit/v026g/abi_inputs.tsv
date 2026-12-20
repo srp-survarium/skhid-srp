@@ -3778,6 +3778,29 @@ va	name	location	role	basis
 0x00358010	vostok::configs::apply_multiply_modifiers	ESI	the config value record (data +0, type +14h; an int becomes a float first)	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	ECX	the modifiers set (end at [ECX])	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	entry ESP+4	its first modifier node (value -20h, type -0Ch)	observed
+0x0035a9e0	vostok::particle::particle_world::calc_num_new_particles	EAX	particle world, first instance at +19Ch	observed
+0x0035a9e0	vostok::particle::particle_world::calc_num_new_particles	entry ESP+4	frame seconds, passed at 0x35AA18	observed
+0x0035ae10	vostok::particle::particle_world::tick	ECX	particle world, held in ESI	observed
+0x0035ae10	vostok::particle::particle_world::tick	entry ESP+4	frame seconds, scaled by the multiplier at 0xA70298	observed
+0x0035ae10	vostok::particle::particle_world::tick	entry ESP+8	view input to 0xEE040 before the LOD pass, loaded at 0x35AE4B	observed
+0x0035b8d0	vostok::particle::particle_world::create_emitter_instance	ESI	allocator	observed
+0x0035b8d0	vostok::particle::particle_world::create_emitter_instance	EDI	particle emitter definition, kind at +120h	observed
+0x0035b8d0	vostok::particle::particle_world::create_emitter_instance	entry ESP+4	child flag, zero in the cook (0x362437), one at 0x35E671	observed
+0x0035cec0	vostok::particle::particle_system_instance_impl::particle_system_instance_impl	entry ESP+4	310h bytes for the particle system instance	observed
+0x0035cec0	vostok::particle::particle_system_instance_impl::particle_system_instance_impl	entry ESP+8	allocator stored at 0x35CED9	observed
+0x0035d1c0	vostok::particle::particle_system_instance_impl::set_emitter_times	ESI	the particle system instance (+2E4h count, emitter lists +114h every 20h bytes)	observed
+0x0035d1c0	vostok::particle::particle_system_instance_impl::set_emitter_times	XMM0	time in seconds (0x35B9F0)	observed
+0x0035d2e0	vostok::particle::particle_system_instance_impl::calc_num_new_particles	EDI	particle system instance (pause +302h, current LOD +2DCh, emitter list +114h)	observed
+0x0035d2e0	vostok::particle::particle_system_instance_impl::calc_num_new_particles	entry ESP+4	frame seconds for each emitter (+10h via vtable)	observed
+0x0035df70	vostok::particle::particle_emitter_instance::particle_emitter_instance	entry ESP+4	storage for the emitter instance	observed
+0x0035df70	vostok::particle::particle_emitter_instance::particle_emitter_instance	entry ESP+8	allocator kept at +174h (0x35E096)	observed
+0x0035df70	vostok::particle::particle_emitter_instance::particle_emitter_instance	entry ESP+12	emitter definition kept at +1E8h (0x35E125)	observed
+0x0035df70	vostok::particle::particle_emitter_instance::particle_emitter_instance	entry ESP+16	child flag kept at +22Ch (0x35E21A)	observed
+0x0035ea60	vostok::particle::particle_emitter_instance::calc_num_new_particles	ECX	particle emitter instance, held in ESI	observed
+0x0035ea60	vostok::particle::particle_emitter_instance::calc_num_new_particles	entry ESP+4	frame seconds (0x35EABE)	observed
+0x0035ea60	vostok::particle::particle_emitter_instance::calc_num_new_particles	entry ESP+8	low byte permits spawning (0x35EA6E, caller 0x35D323)	observed
+0x00362280	vostok::particle::particle_system_instance_cook::on_sub_resources_loaded	ECX	instance cook, allocator at +20h	observed
+0x00362280	vostok::particle::particle_system_instance_cook::on_sub_resources_loaded	entry ESP+4	result carrying the particle system at +12Ch (0x36228C)	observed
 0x00376280	vostok::network::login_client::create_client	ECX	login-client receiver	observed
 0x003762d0	vostok::network::login_client::login_client	EAX	world pointer	observed
 0x003762d0	vostok::network::login_client::login_client	EDI	login-client receiver	observed
