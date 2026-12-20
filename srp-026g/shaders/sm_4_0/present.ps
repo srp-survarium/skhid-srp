@@ -5,9 +5,9 @@
 Texture2D<float4> t_base;
 SamplerState s_accumulator;
 
-// Frame warp (docs/notes/frame-warp.md, "Warp shader", "The margin"). The
-// exe's present stage sets both by name after the screen image's
-// apply_pass. The rows' xyz take an output pixel's (u, v, 1) to the frame's
+// Frame warp (docs/notes/frame-warp.md, "Warp shader", "The margin", "The
+// gun layer"). The exe's present stage sets them by name after the screen
+// image's apply_pass. The rows' xyz take an output pixel's (u, v, 1) to the frame's
 // homogeneous texture coordinates; the identity there is no turn. The first
 // two rows' w are the margin: the frame's texels left of and above the
 // picture shown, which is the frame's middle at the frame's own pixel
@@ -21,6 +21,12 @@ cbuffer srp_frame_warp_constants : register(b0)
 // The frame's depth-stencil (its R24 view): the first person is drawn in
 // front of the world's range, at depths below foreground_begin's 0.12.
 Texture2D<float> t_srp_frame_depth : register(t1);
+// The world picture ("The gun layer"): the frame's world without its first
+// person, post-processed as the frame, at the frame's size. Row 2's w says
+// where it holds the world: 0 nowhere (none bound), 1 behind the first
+// person's glass and marks (the aimed optics' cover wrote depth 0 there),
+// 2 behind every first-person pixel.
+Texture2D<float4> t_srp_frame_world : register(t2);
 
 static const float FIRST_PERSON = 0.12;
 // A walk off the first person doubles its step from 2 to 512 frame pixels,
@@ -147,6 +153,13 @@ bool world(float2 uv, uint2 depth_size)
     return t_srp_frame_depth.Load(int3(texel_at(uv, depth_size), 0)) >= FIRST_PERSON;
 }
 
+// Whether the world picture holds the world at a first-person `uv`.
+bool behind(float2 uv, uint2 depth_size)
+{
+    float holds = srp_frame_warp[2].w;
+    return holds >= 2 || (holds >= 1 && t_srp_frame_depth.Load(int3(texel_at(uv, depth_size), 0)) == 0);
+}
+
 // From a first-person `start`, along `step` (texture units a frame pixel):
 // the first world pixel the walk meets, inside the frame.
 bool walk(float2 start, float2 step, float2 source_size, uint2 depth_size, out float2 found)
@@ -188,7 +201,7 @@ float4 turned(float2 uv, float2 shown, int2 origin, float2 frame, uint width, ui
     // pixel); the world is fetched through the warp, clamped at the frame's
     // edge (the margin's outer one).
     float2 centre = own;
-    bool fetched = false, walked = false;
+    bool fetched = false, walked = false, hidden = false;
     if (world(own, depth_size)) {
         float3 p = float3(uv, 1);
         float3 h = float3(dot(srp_frame_warp[0].xyz, p), dot(srp_frame_warp[1].xyz, p), dot(srp_frame_warp[2].xyz, p));
@@ -197,6 +210,10 @@ float4 turned(float2 uv, float2 shown, int2 origin, float2 frame, uint width, ui
         if (world(fetch, depth_size)) {
             centre = fetch;
             fetched = true;
+        } else if (behind(fetch, depth_size)) {
+            // the world the frame drew behind the first person there
+            centre = fetch;
+            hidden = true;
         } else {
             // World the frame never drew (behind the gun, or past an edge it
             // reaches): the nearest drawn further along the turn, else back
@@ -213,7 +230,9 @@ float4 turned(float2 uv, float2 shown, int2 origin, float2 frame, uint width, ui
         }
     }
     float4 picture;
-    if (walked)
+    if (hidden)
+        picture = float4(t_srp_frame_world.Load(int3(texel_at(centre, uint2(width, height)), 0)).rgb, 1);
+    else if (walked)
         picture = float4(t_base.Load(int3(texel_at(centre, uint2(width, height)), 0)).rgb, 1);
     else  // one resolve in the program: a fetch is the frame's at it, else the picture's own pixel
         picture = present(fetched ? centre : uv, fetched ? frame : shown, fetched ? int2(0, 0) : origin, width, height,
