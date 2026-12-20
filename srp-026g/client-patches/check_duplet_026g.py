@@ -31,7 +31,7 @@ PARAMS, FINISHED, REPEAT = 0x20004000, 0x20005000, 0x20005001
 TABLE, OWNER, NOTIFY, STATS = 0x20006000, 0x20007000, 0x20008000, 0x20009000
 NOW, SEED = 10_000, 0x1234
 FIRE, NEXT = 0x20, 0x400
-TOZ_34, TOZ_66, LANCASTER = 16, 17, 108
+TOZ_34, TOZ_66, LANCASTER, ASHOT = 16, 17, 108, 4509
 SOUND, PLAY, FOLLOW, DRAW = 0x297D31, 0x244120, 0x244570, 0x244F3F
 PARTICLE, MOVE, SKIN = 0x22660, 0x22B30, 0x22490
 FX, LIST, FLASHES = 0x2000A000, 0x2000A100, 0x2000A200
@@ -40,7 +40,7 @@ FRAME, BONES, MODEL = 0x2000D000, 0x2000D100, 0x2000E000
 GAME, SCENE = sights.DATA + 0xA0000, sights.DATA + 0xB0000
 RENDERER = SCENE - 0x200000
 OFFSETS = {TOZ_34: ((0, -0.0201), (0, 0.0036)), TOZ_66: ((-0.0118, -0.0012), (0.0118, -0.0012)),
-           LANCASTER: ((0.001, -0.0009), (0.001, 0.0309))}
+           LANCASTER: ((0.001, -0.0009), (0.001, 0.0309)), ASHOT: ((0, -0.0208), (0, 0.0209))}
 
 
 class Run(recoil.Run):
@@ -233,7 +233,7 @@ def main():
     control = bytearray(built)
     control[site:site + 7] = original[before:before + 7]
     stock = Run(bytes(control))
-    for gun in (TOZ_34, TOZ_66, LANCASTER):
+    for gun in (TOZ_34, TOZ_66, LANCASTER, ASHOT):
         stock.trigger(gun, 2, True, 1)
         for held in (True, False):
             r.trigger(gun, 2, True, 2, held=held)
