@@ -523,6 +523,17 @@ native bytes, including objects outside the view. Bounds are rebuilt
 from the same four-lane rows used by the per-object tests. Reversed,
 infinite or unordered corners require those individual tests.
 
+The first candidate (`5cd890d545`) still called `buffer_vector::push_back`
+for each result. A normal visibility query on 4,000 models cost 6.82%
+more CPU time in the median pair, even though six such queries, a
+moved-only query and the clear together cost 8.60% less in a still
+scene. The revised vector query writes directly into the unused tail
+of the caller's buffer and sets its end once. The Unicorn check starts
+with three existing entries, checks an exact fit against the generic
+callback's order, then asks a full buffer for an empty answer. With
+one slot too few the mirror returns to the original query with the old
+end and intact guards. The test stops there, before the game's assert.
+
 In a local run with `SKHID_CULLING_CHECK=1` the object-list query
 returns the game's answer and compares the mirror. The callback query
 uses the mirror. At frame end the check reads all the native movement
@@ -532,7 +543,7 @@ batches in the lobby, on map 61 and back in the lobby.
 | Private match | Queries | Objects on each side | Frame ends | Set flags / checked | Differences |
 |---|---:|---:|---:|---:|---:|
 | Earlier build with scalar group bounds, solo | 24,000 | 4,123,357 | 2,765 | 14,732 / 1,159,835 | 0 |
-| Revision 111 candidate with SSE bounds, 6v6 | 20,000 | 3,457,399 | 2,303 | 32,243 / 973,032 | 0 |
+| Revision 111 candidate with SSE bounds, before the buffer change, 6v6 | 20,000 | 3,457,399 | 2,303 | 32,243 / 973,032 | 0 |
 
 In the 6v6 sample 3.31% of flags were set. With diagnostics off, the
 frame-end clear would touch 32,243 native objects for those 973,032
@@ -544,6 +555,12 @@ fire, reload and grenade controls, then left the match early and returned
 to the lobby. The server recorded 45 complete world uploads. The headless
 client reported polling delays on this shared host. These runs check
 behaviour and give no measure of frame time.
+
+After changing the result buffer, a second private match on map 61
+ran with the check off so the renderer used the mirror's vector answers.
+It had one client and 11 bots. The server recorded 17 inputs, none
+refused, and no unreadable upload. The client left by choice about
+30 seconds after the countdown. The test stopped the server and client.
 
 ### Particle actions
 
@@ -659,12 +676,96 @@ views with 0, 32, 256 and 4,000 models moved. The emitter tests compared
 40-tick particle snapshots with both stub updates and a mix of real
 and stub updates. The in-game comparison is separate.
 
+### Paired CPU measurements
+
+Two sessions (A and B) compared the same revision 111 control with the
+client that fills the result buffer directly. The i386 drivers ran on
+logical CPU 11 of a Ryzen 9 5900X in the measurement queue. They
+alternated which executable went first and measured warmed work with
+`CLOCK_THREAD_CPUTIME_ID`. Each arrow gives two separate medians,
+control → candidate. The percentage is the median of the savings
+within each pair, so its value can differ from the ratio of the two
+medians. Absolute times varied on this shared machine.
+
+Both runs sized and built all 2,546 clips in archive order in batches
+of up to 64. Timed work included the CRC-sorted names, track
+construction, events and managed-resource pins. The driver read the
+inputs and allocated storage before timing. The 116–119 ms saved is
+for one pass over the whole set in memory. It does not measure disk
+I/O, decompression or joining a match.
+
+| Animation load | A (ms) | A saved | B (ms) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| All clips with names and events | 425.02 → 309.43 | 27.67% | 455.47 → 336.66 | 25.70% | 30/30 |
+
+The matrix rows cover the same 130,218 bone tracks in both sessions.
+They include setting up the clip pointers and time for each batch.
+Session A also timed the sampler alone on a smaller set of 64 clips.
+Its individual median times rose despite small paired savings (8/15
+and 9/15 faster pairs). Session B repeated this across the full set,
+with 45 sample times per track spread across 15 pairs. Only the
+full-set measurements appear here.
+
+| Per bone | A (ns) | A saved | B (ns) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Sample 6 channels | — | — | 63.16 → 60.32 | 3.91% | 12/15 |
+| Sample 9 channels | — | — | 59.95 → 55.02 | 7.93% | 15/15 |
+| One state | 223.54 → 219.43 | 1.81% | 227.23 → 221.18 | 2.21% | 29/30 |
+| Three states, two layers | 652.10 → 622.70 | 3.96% | 661.81 → 634.84 | 3.90% | 30/30 |
+| Eight states, mask for a third | 591.04 → 565.63 | 4.93% | 601.02 → 568.42 | 5.61% | 30/30 |
+| Eight states, all | 1496.30 → 1407.52 | 5.83% | 1537.42 → 1430.90 | 6.65% | 30/30 |
+| One state with scale | 334.79 → 328.83 | 2.03% | 341.69 → 334.93 | 1.89% | 26/30 |
+| Twenty states, mask for a third | 1735.93 → 1652.89 | 4.98% | 1791.06 → 1696.58 | 4.56% | 30/30 |
+
+The particle driver used the action order, coordinate space and particle
+limits of ten installed emitters with synthetic particles. It supplied
+an identity transform before the action scan, ran native billboard
+and colour updates with test inputs and used stand-ins for other
+actions and the renderer. Each trial covered about 50,000 particle
+updates per case, including the cost of building the action batches
+each tick. The game has other work and a different mix of effects.
+
+| Emitter and particle count | A (ns/particle) | A saved | B (ns/particle) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Frozen 15 right hand × 1 | 103.09 → 90.50 | 13.10% | 99.28 → 91.74 | 9.02% | 31/34 |
+| Forest right hand × 6 | 88.35 → 67.48 | 21.98% | 86.14 → 69.69 | 17.87% | 34/34 |
+| Forest rays × 100 | 57.01 → 37.73 | 33.27% | 53.91 → 36.68 | 30.24% | 33/34 |
+| AK idle muzzle × 100 | 52.91 → 38.05 | 30.53% | 49.17 → 36.79 | 19.73% | 33/34 |
+| AK distortion × 100 | 81.48 → 65.53 | 22.55% | 81.32 → 65.87 | 20.44% | 32/34 |
+| AK anim smoke × 10 | 71.61 → 67.30 | 11.68% | 70.67 → 66.76 | 8.80% | 29/34 |
+| Concrete sparks × 15 | 26.48 → 24.40 | 14.90% | 28.24 → 23.88 | 15.84% | 29/34 |
+| Smoke grenade × 100 | 73.61 → 61.62 | 11.72% | 66.50 → 54.69 | 12.87% | 30/34 |
+| Grenade flash × 100 | 79.73 → 66.11 | 14.00% | 68.72 → 64.07 | 6.96% | 29/34 |
+| Human onix × 100 | 92.13 → 72.35 | 21.59% | 86.37 → 69.65 | 18.91% | 33/34 |
+
+The scene driver used the game's tree and `select_models` with a
+stand-in for drawing surfaces. The combined workload has two camera
+queries, four shadow queries, one moved-only query and the frame-end
+clear. With 32 moves the saving was about a quarter in each session.
+With every object moving, the separate moved-only query and the
+move/query/clear sequence were close to even. Sparse movement is what
+makes the mask pay for itself.
+
+| 4,000 models | A (µs) | A saved | B (µs) | B saved | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Ordinary visibility | 36.012 → 32.340 | 10.58% | 22.398 → 20.697 | 7.81% | 24/30 |
+| Moved query, stationary | 32.746 → 0.575 | 98.27% | 22.192 → 0.315 | 98.50% | 30/30 |
+| Clear, stationary | 9.939 → 0.211 | 97.98% | 7.065 → 0.102 | 98.56% | 30/30 |
+| Moved query, all moved | 50.580 → 49.657 | 2.00% | 32.889 → 32.715 | -0.54% | 18/30 |
+| 32 moves, moved query, clear | 65.081 → 12.398 | 80.92% | 42.988 → 8.243 | 80.89% | 30/30 |
+| 256 moves, moved query, clear | 159.184 → 83.322 | 47.82% | 109.990 → 59.019 | 46.12% | 30/30 |
+| 4,000 moves, moved query, clear | 2137.296 → 2075.890 | 2.36% | 1700.299 → 1706.968 | 0.15% | 19/30 |
+| Six ordinary, one moved, clear | 247.439 → 200.103 | 24.25% | 164.517 → 127.286 | 22.70% | 29/30 |
+| Same with 32 moves | 283.686 → 210.886 | 24.08% | 184.908 → 133.915 | 24.29% | 30/30 |
+| Same with 256 moves | 370.656 → 288.227 | 25.20% | 244.154 → 198.477 | 21.79% | 29/30 |
+
 ### Replay check
 
 The private 6v6 recording on map 61 (mode 2) converted to 87.3 s with
 34 input events and nine keyframes. The comparison takes the last
 `-dump_hashes` value of each 50 ms tick, excluding the keyframes the
-game loads. The initial pair had 1,737 such ticks on both sides. All
+game loads. These two pairs predate the result-buffer change. The
+initial pair had 1,737 such ticks on both sides. All
 1,530 after the 10,450 ms keyframe agreed. The 207 at 100–10,400 ms
 differed, before play began at 20,450 ms.
 

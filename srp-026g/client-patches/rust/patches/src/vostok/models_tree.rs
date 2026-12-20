@@ -37,6 +37,7 @@ use core::arch::x86::{__m128, _mm_add_ps, _mm_cmplt_ps, _mm_cmpnle_ps, _mm_cvtss
                       _mm_min_ps, _mm_movehl_ps, _mm_movemask_ps, _mm_mul_ps, _mm_or_ps, _mm_set1_ps, _mm_setzero_ps,
                       _mm_shuffle_ps};
 use core::marker::PhantomData;
+use core::mem::MaybeUninit;
 use core::num::NonZeroUsize;
 
 use super::log::{Piece::{Hex, Text}, line};
@@ -252,12 +253,39 @@ impl TreeResults<'_> {
         self.native
     }
 
-    fn push(&mut self, object: raw::TreeObject) {
-        let value = object.address();
-        // SAFETY: the query's vector (push_back 0x3C4E0: ESI the vector, the
-        // value's place), as cuboid_object::query adds an object; the object
-        // is linked in the tree.
-        unsafe { raw::engine_tree_results_push(Some(self.native), &value) }
+    /// buffer_vector::push_back (0x3C4E0) only stores the pointer and
+    /// advances the end when there is room. Fill the unused slots in
+    /// mirror order and publish the new end once, after the last match.
+    fn append(&mut self, mirror: &mut Mirror, mask: u32, planes: &[Plane; 6]) -> Answer {
+        let start = self.end();
+        // SAFETY: the query has exclusive use of the caller's fixed vector.
+        let limit = unsafe { *self.native.capacity_end() };
+        let Some(bytes) = limit.checked_sub(start) else { return Answer::Game };
+        if start == 0 || !(start | bytes).is_multiple_of(4) || bytes > isize::MAX as u32 {
+            return Answer::Game;
+        }
+        // SAFETY: end..capacity_end is the writable tail of this one
+        // buffer. Both ends are word aligned and the byte length fits
+        // isize. The visit runs no game code and reads only the mirror.
+        let spare = unsafe {
+            core::slice::from_raw_parts_mut(start as usize as *mut MaybeUninit<u32>, bytes as usize / 4)
+        };
+        let mut matched = 0;
+        mirror.visit(mask, planes, Selection::All, 0, |object| {
+            if let Some(slot) = spare.get_mut(matched) {
+                slot.write(object.address());
+            }
+            matched += 1;
+            matched <= spare.len()
+        });
+        if matched > spare.len() {
+            // Leave the original end intact for the game's capacity check.
+            return Answer::Game;
+        }
+        // SAFETY: the first matched slots now hold linked objects. The
+        // new end is at most limit. The caller owns the preceding slots.
+        unsafe { *self.native.end() = start + matched as u32 * 4 };
+        Answer::Mirrored(matched != 0)
     }
 
     /// Where its end is now (an address, to compare).
@@ -940,12 +968,7 @@ impl Mirrors {
     /// cuboid_query into `results`.
     pub fn fill(&mut self, tree: &OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>, results: &mut TreeResults<'_>) -> Answer {
         let (Some(mirror), Some(planes)) = (self.queried(tree), cuboid.planes()) else { return Answer::Game };
-        let before = results.end();
-        mirror.visit(mask, &planes, Selection::All, 0, |object| {
-            results.push(object);
-            true
-        });
-        Answer::Mirrored(results.end() != before)
+        results.append(mirror, mask, &planes)
     }
 
     /// The check (SKHID_CULLING_CHECK): `game`, the game's own query, fills

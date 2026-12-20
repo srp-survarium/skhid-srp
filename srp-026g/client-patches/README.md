@@ -8877,6 +8877,12 @@ the set is the same. Its order is the mirror's (space order, by the boxes' centr
 curve, made again when a quarter of the objects are new): the stages sort what they draw. A
 callback query gathers 256 objects at a time and hands them out with the mirror's lock let go.
 
+The vector query fills the unused part of the caller's fixed buffer in that same order.
+The normal path through `buffer_vector::push_back` (0x3C4E0) only stores the pointer and
+advances the end. The mirror stores all the matches and updates the end once. If they
+would exceed capacity, the end still has its original value for the native query and
+its capacity check. The Unicorn test stops that case at the native entry.
+
 Each group's bits follow its objects through moves, swaps on erase, growth and spatial sorting.
 Insert and move read the object's moved byte after the native call. Only select_models' bound
 `check_object` (manager 0x9F07C8 with tag 1, member 0x150220) skips stationary groups, blocks
@@ -8884,10 +8890,10 @@ and lanes. A query never consumes those bits. At frame end `unmove_all` clears e
 object once, including off-screen objects. The destructor releases the mirror. Triangle, box
 and ray queries still walk the native tree.
 
-A frustum whose far corners are not the box's min and max by the normal's signs (normalize never
-writes one), a tree whose room for objects ran out, or an object that is not a render model's
-(whose cuboid_test is always true) gives the tree back to the game's methods, with a line in the
-patches' log (as a tree the patch cannot take at its birth: four mirrored already, no room).
+The game answers a query when the frustum's far corners disagree with the normal's signs.
+Running out of room for objects or encountering an object of another type returns the tree
+to the game's methods and logs the reason. A tree also keeps the game's methods at birth if
+four trees are already mirrored or the allocation fails.
 
 `SKHID_CULLING_CHECK=1` compares each vector query with the game's walk and checks every
 movement bit against the native object before the frame-end clear. The patches' log reports

@@ -479,6 +479,40 @@ def main():
           "one native clear per moved object including off-screen, none after erase or a second clear")
     check(run.select(identity, True) == [] and run.select(identity, False) == sorted(all_visible),
           "ordinary query after clearing still sees all visible models")
+    # select_models gives the query a fixed buffer. Start partway into
+    # one, with room for exactly this answer. A generic callback gives
+    # us the mirror's expected order, including the last partial block.
+    run.frustum(identity)
+    query = run.read(run.read(TREE) + 0x18)
+    native = run.read(ORIGINAL_METHODS + 0x18)
+    prefix = [model + OBJECT for model in all_visible[:3]]
+    expected = [model + OBJECT for model in all_visible]
+    start = RESULTS + 4 * len(prefix)
+    limit = start + 4 * len(expected)
+    run.emu.mem_write(RESULTS, struct.pack("<3I", *prefix))
+    run.emu.mem_write(VECTOR, struct.pack("<3I", RESULTS, start, limit))
+    run.word(limit, 0xDEADF00D)
+    ends = []
+    hook = run.emu.hook_add(UC_HOOK_MEM_WRITE, lambda uc, access, addr, size, value, data: ends.append(value),
+                            begin=VECTOR + 4, end=VECTOR + 7)
+    run.run(query, SENTINEL, {UC_X86_REG_ECX: TREE}, (1, CUBOID, VECTOR))
+    run.emu.hook_del(hook)
+    check(ends == [limit] and run.read(VECTOR + 4) == limit and run.read(limit) == 0xDEADF00D
+          and [run.read(at) for at in range(RESULTS, limit, 4)] == prefix + expected
+          and run.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 1,
+          "an exact fit preserves existing entries, appends in mirror order and publishes the end once")
+    run.run(query, native, {UC_X86_REG_ECX: TREE}, (2, CUBOID, VECTOR))
+    check(run.emu.reg_read(UC_X86_REG_EIP) == SENTINEL and run.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 0
+          and run.read(VECTOR + 4) == limit and run.read(limit) == 0xDEADF00D,
+          "a full vector can still receive an empty answer")
+    # Stop at the original query, before its push_back would assert.
+    run.word(VECTOR + 4, start)
+    run.word(VECTOR + 8, limit - 4)
+    run.word(limit - 4, 0xBAADF00D)
+    run.run(query, native, {UC_X86_REG_ECX: TREE}, (1, CUBOID, VECTOR))
+    check(run.emu.reg_read(UC_X86_REG_EIP) == native and run.read(VECTOR + 4) == start
+          and run.read(limit - 4) == 0xBAADF00D and run.read(limit) == 0xDEADF00D,
+          "one slot short keeps the original end and hands the capacity check back to the game")
     run.destroy()
     # These addresses hash to bucket 8188 of 8192. Remove from both
     # sides of the wrap, move the two objects swapped into the holes

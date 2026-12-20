@@ -3,11 +3,12 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
-## 2026-12-20 — Render model movement, particle batches and animation tracks
+## 2026-12-21 — Render model movement, particle batches and animation tracks
 
 Implemented on `perf/dense-client` after revision 111. The Rust mirror
 uses local slot IDs and movement masks through insert, erase, move,
-growth, sorting and frame end. Engine pointers stay at the tree boundary.
+growth, sorting and frame end. It appends visible objects to the unused
+part of the caller's fixed buffer and publishes its end once.
 The native loops borrow actions and clip channels for one call. Loading
 reuses the counts written by the channel builder. There is no new owner
 of a managed resource or change to a world field.
@@ -26,7 +27,10 @@ differences in 20,000 queries or 973,032 movement flags. Across two
 [replay pairs](notes/performance-026g.md#replay-check), each build
 reproduced both sequences of 1,737 non-keyframe hashes. The 207 opening
 ticks can differ by one uninitialised mode 2 statistics byte in either
-build. Unreleased.
+build. A second 6v6 match exercised the revised buffer with diagnostics
+off. The server accepted all 17 inputs. In two [paired CPU measurements](notes/performance-026g.md#paired-cpu-measurements)
+building the 2,546 clips took 25.70–27.67% less CPU time, and the model
+workload with 32 moves took 24.08–24.29% less. Unreleased.
 
 ## 2026-12-20 — Inspect and take a weapon at the shooting range
 
