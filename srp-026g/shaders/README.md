@@ -266,3 +266,19 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Stable sun shadows on forward-lit surfaces (#4321)
+
+`forward_shadow_pack.py <stock resources.db> <v021d-forward-fog folder> <out>`
+builds `forward-shadow`. `tools/check forward-shadow` rebuilds and compares it.
+Shadows High and Ultra use the four comparison taps of qualities 0 and 1
+at the corresponding scale. The centre follows the projected position
+without rotating a single offset by a hash of the coordinate. The cascade
+order, receiver offset and choices for the other lights stay as they are.
+
+For each of 450 keys the builder compiles `forward_lighting.ps` as shipped
+and with `SRP_STATIC_FORWARD_PCF`. The two results have to match the high
+and corresponding lower quality programs exactly. The installed lower
+quality program then provides the ready-made combination with the same
+weather profiles for 420 keys. The builder checks the interface and keeps
+each destination's own include records.
