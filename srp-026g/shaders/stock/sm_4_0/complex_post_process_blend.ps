@@ -93,18 +93,27 @@ half3 calc_exposed_color(half3 color, half avg_luminance, half threshold, out ha
     return exp2(exposure) * color;
 }
 
-half3 tone_mapped_color			( half3 frame_color )
+#ifdef SRP_FILMIC
+#include "filmic_curve.h"
+#endif
+
+half3 tone_mapped_color			( half3 frame_color, half2 uv )
 {
 	half 		exposure				= 1.0h;
 	const half average_frame_luminance  = get_average_frame_luminance();
 	const half threshold				= 0.0h;
 
+#ifdef SRP_FILMIC
+	frame_color = filmic_tone(frame_color, average_frame_luminance, uv);
+#else
 	frame_color	= calc_exposed_color	( frame_color, average_frame_luminance, threshold, exposure);
 
 	// exponential curve, the brighter the frame the softer
 	half curve							= 4.5h/( min( max( average_frame_luminance, 0.05h), 2.0h)*10.0h + 1.000001h);
 	frame_color	= pow( ABS_TO_REMOVE_WARNING(frame_color), 1.2h);
 	frame_color	= 1.0h - exp2( -curve*frame_color);
+
+#endif
 
 	// blueshift of the darks
 	half lum	= dot(half3(0.3h, 0.7h, 0.2h), frame_color);
@@ -171,7 +180,7 @@ half4 main( vertex_output_struct input ) : SV_TARGET
 	frame_color							+= t_light_scattering_result.Sample(s_linear, uv).rgb;
 
 	// tone mapping
-	frame_color							= tone_mapped_color( frame_color );
+	frame_color							= tone_mapped_color( frame_color, uv );
 
 	// color grading
 	frame_color							= graded_color( frame_color );

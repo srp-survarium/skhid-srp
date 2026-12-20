@@ -80,6 +80,9 @@ handler = "on_post_blend_10_compiled"
 site = "post_blend_11.compiled"
 handler = "on_post_blend_11_compiled"
 [[hook]]
+site = "luminance.reduce"
+handler = "on_luminance_reduce"
+[[hook]]
 site = "post_blend_00.pass"
 handler = "on_post_blend_00_pass"
 [[hook]]

@@ -904,9 +904,10 @@ package
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale",
-            "_srp_occlusion"];
+            "_srp_occlusion", "_srp_tone_mapping"];
         private static const GRAPHICS_HINT:int = 76;
-        private static const OCCLUSION_LABEL:int = 93;
+        private static const OCCLUSION_LABEL:int = 94;
+        private static const TONE_LABEL:int = 97;
 
         private function occlusionAnswer(t:Array, index:int):void
         {
@@ -978,7 +979,8 @@ package
                     + ", the readout " + perf.x + "," + perf.y + ")");
                 var bottom:Number = c.bottomContainer.getBounds(c).bottom;
                 checkOcclusion(c);
-                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"), c.getChildByName("_srp_render_scale"), perf, box];
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"), c.getChildByName("_srp_render_scale"),
+                    c.getChildByName("_srp_tone_mapping"), perf, box];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -1047,6 +1049,8 @@ package
                 {
                     graphicsTab(settings, String(language % 2));
                     occlusionAnswer(t, language % 2);
+                    root.srp_check_option("srp_tone_mapping", t[TONE_LABEL], String(language % 2), "0",
+                        t[TONE_LABEL + 1], t[TONE_LABEL + 2]);
                     hudTexts(root, t);
                     settings.settings_content._fullscreen.selected = language % 2 == 0;
                 }
@@ -1159,6 +1163,7 @@ package
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
+            root.srp_check_option("srp_tone_mapping", "Tone mapping", "0", "0", "Classic", "Filmic");
             root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
             occlusionAnswer(texts[0], 0);
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
@@ -1186,8 +1191,13 @@ package
                 var scale:* = content.getChildByName("_srp_render_scale");
                 require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 3,
                     "3D render scale shows the native, 125% and 150% choices");
+                var tone:* = content.getChildByName("_srp_tone_mapping");
+                require(tone != null && tone.visible && tone.dataProvider.length == 2 && tone.selectedIndex == 0
+                    && tone.dataProvider[0] == "Classic" && tone.dataProvider[1] == "Filmic",
+                    "Tone mapping offers Classic by default and Filmic");
                 require(last != null && near(scale.x, last.x) && near(scale.y, last.y + step)
-                    && near(box.x, last.x) && near(box.y, scale.y + scale.height),
+                    && near(tone.x, last.x) && near(tone.y, scale.y + scale.height)
+                    && near(box.x, last.x) && near(box.y, tone.y + tone.height),
                     PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");
                 var right:Number = content._motion_blur.x + content._motion_blur.width;
                 var bottom:Number = content.bottomContainer.getBounds(content).bottom;

@@ -14,10 +14,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 18 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Tone mapping.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -46,6 +46,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.
   The presets leave 3D render scale alone. Its changes take effect after restart.
+- Tone mapping (`srp_tone_mapping`) is also independent of the presets.
+  Classic is the default. Filmic uses a trimmed luminance meter and maps
+  luminance while keeping colour ratios before grading. Bright light and
+  dark corners can look different. Apply and restart to change the running
+  choice. See renderer-026g.md §10 for measurements.
 - **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
   to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
   `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as

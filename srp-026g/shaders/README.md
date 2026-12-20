@@ -238,3 +238,17 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Filmic tone mapping and histogram exposure (#4295)
+
+`tools/dev python3 srp-026g/shaders/filmic_meter_pack.py <three-maps-021-lighting-29> <output>`
+builds `filmic-meter@1`. Its new blend family carries a shader mask for the
+twelve post quality and DOF keys. The three weather families and the meter
+have one key each. It generates `filmic_profiles.h` only in the build
+directory from two pinned inputs in the lighting pack. Recheck those inputs
+and the meter markers together on a lighting update.
+
+`tools/check filmic-meter` compares the rebuilt pack and its manifest.
+`tools/check filmic-meter-draw` exercises both compiler paths from startup.
+`tools/check post-blend` covers the default 0.26g program. The new curve
+is compiled only with `SRP_FILMIC`. See renderer-026g.md §10.

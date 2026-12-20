@@ -8,9 +8,8 @@ package
     // values, preset membership, change notifications and Apply/Cancel.
     public class SrpDistanceDetail
     {
-        // The quality rows' step: 2 under the timeline's 30, so the column holds the Performance readout's
-        // row under this one (Settings.placePerfReadout) above the window's bottom.
-        public static const ROW_STEP:Number = 28;
+        // Leave room under the quality rows for render scale, tone mapping and both checkboxes.
+        public static const ROW_STEP:Number = 27;
 
         public static function apply(settings:Settings):void
         {

@@ -1745,6 +1745,60 @@ between the looks; with the power at 0, 0.99 throughout (the owner, 2026-12-10: 
 on top disappearing", "as I start looking down"). The edit list `no-vignette-1.json` sets it to 0 on
 every match map. OBSERVED (headless captures, `private/renders/image-stability/shade/`).
 
+#### Optional filmic tone mapping and metering (#4295)
+
+Graphics → Tone mapping saves `classic` (the default) or `filmic` in
+`srp_tone_mapping`. The process reads the choice once. The cache and
+build passes of the effect compilers must agree. In Classic the original
+program names, configurations and weather selection stay in effect.
+
+With Filmic, technique 1 of `effect_gather_luminance::compile` (0x1D4D8F)
+uses `filmic_histogram`. At 0x1B1275..0x1B1329 the seven intermediate
+draws (targets 69 through 63) reuse the same pixel program, with input
+dimensions identifying the level. The stock 256×256 measurement and 1×1
+finalization, eye adaptation, bypass and timing remain in place.
+
+1. Reduce to 128×128 footprints with their sums, counts and linear
+   extrema. Six map profiles use a disc and measure logarithms.
+2. At 64×64, each 4×4 block represents an 8×8 tile of those footprints.
+   Fifteen cells contain two histogram bins each, one per exposure stop.
+   Each footprint contributes to adjacent bins with weights linear in
+   log brightness, so crossing a bin boundary is continuous. The last
+   cell holds the untrimmed sum, extrema and count.
+3. At 32, 16, 8 and 4, combine corresponding bins across four tiles.
+4. At 2, integrate the middle 94% by weight with partial bins, limiting
+   the change from the original meter to half a stop. Present four equal
+   contributions to the original finalizer. The linear and logarithmic
+   cases keep their respective units. Bloom still gets the linear extrema.
+
+The post compiler at 0x1B523B, 0x1B54AC and 0x1B571C selects the ordinary
+or weather variant with its DOF inputs. Apply the profile's exposure to
+luminance. The new shoulder is `1 - (1 + x/8)^-8`, with x the magnitude
+of the previous curve's natural exponent. The 0.11 weather keeps its own
+filmic curve on luminance. Restore colour ratios with a common multiplier
+and roll peaks into the display gamut. The dark blue tint, grain where
+present, grading table and vignette still apply. The palette and contrast
+can change even at the same meter reading.
+
+Synthetic tests used WineD3D, software DXVK and RTX 3060 Ti DXVK. Across
+28 meter cases per backend, linear extrema were identical and the final
+meter differed from a CPU integral by less than 0.0004%. For a uniform
+0.05 scene with a 3.0 lamp across 3/256 of the width the linear meter
+read 0.06051 versus 0.08557 in Classic. A 60.0 glare across 5/256 still
+drove it to 0.864 versus 1.222. The half-stop limit deliberately leaves
+some response to such glare.
+
+With an identity grading table and dark tint suppressed on bright pixels,
+198 pairs of ramps per backend covered all programs, including bokeh and
+the weather variants. For four non-neutral ramps above a peak of 0.1,
+maximum error in peak-normalized components was under 0.0015. Maximum
+change on the grey ramp was 0.033 on a 0–1 scale. At 1280×720 on that card
+the nine meter draws and a blend with no DOF took 0.120–0.130 ms versus
+0.117–0.160 ms, depending on the map profile. The test directly supplied
+the meter output to the blend. It excludes eye adaptation and the rest of
+a frame. Check real LUTs, muzzle flashes, team colours, dark cover and
+moving between interiors and sky before making an integration decision.
+
 ### 10.1 Motion vectors and TAA
 
 **The surfaces.** `accumulate_motion_vectors` (0x1B1B50) draws into `$user$object_motion_vectors`

@@ -5055,6 +5055,10 @@ st_srp_technical_rearm	Зноў адкрываецца пасля стрэлу
 st_srp_technical_smoke_duration	Працягласць дыму
 st_srp_technical_toxic_damage	Таксічная шкода
 st_srp_texture_filtering_hint	Выразнасць тэкстур пад вуглом.\n+ Пры 16x дарогі і падлога ўдалечыні бачныя выразней.\n- Нагрузка на відэакарту крыху большая, чым пры 8x.
+st_srp_tone_mapping	Танальная карэкцыя
+st_srp_tone_mapping_classic	Звычайная
+st_srp_tone_mapping_filmic	Кінаэфект
+st_srp_tone_mapping_hint	Падладжвае яркасць сцэны пад экран.\n+ Кінаэфект захоўвае колеры і змякчае змены яркасці.\n- Іншая кантраснасць. Патрэбны перазапуск.
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s дз
 st_srp_unit_hours	%1$s гадз

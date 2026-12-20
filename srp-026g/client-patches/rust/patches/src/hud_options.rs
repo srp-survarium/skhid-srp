@@ -176,6 +176,40 @@ mod render_size;
 pub use render_size::{on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_scene_dimensions, on_targets_size};
 const RENDER_SCALE: &CStr = c"srp_render_scale";
 static RENDER_SCALE_SAVED: ConsoleString<8> = ConsoleString::new();
+
+const TONE_MAPPING: &CStr = c"srp_tone_mapping";
+static TONE_SAVED: ConsoleString<8> = ConsoleString::new();
+static TONE_RUNNING: Lock<Tone> = Lock::new(Tone::Classic);
+
+/// The launch choice lasts through both effect compilation paths.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Tone {
+    Classic,
+    Filmic,
+}
+
+impl ListChoice for Tone {
+    const ALL: &'static [Self] = &[Self::Classic, Self::Filmic];
+
+    fn word(self) -> &'static CStr {
+        match self {
+            Self::Classic => c"classic",
+            Self::Filmic => c"filmic",
+        }
+    }
+
+    fn text(self) -> ChoiceText {
+        ChoiceText::Key(match self {
+            Self::Classic => c"st_srp_tone_mapping_classic",
+            Self::Filmic => c"st_srp_tone_mapping_filmic",
+        })
+    }
+}
+
+pub(crate) fn tone(thread: &Thread) -> Tone {
+    TONE_RUNNING.with(thread, |choice| *choice)
+}
+
 static FRAME_LIMIT_SAVED: ConsoleString<8> = ConsoleString::new();
 static OVERLAY_SAVED: ConsoleString<16> = ConsoleString::new();
 
@@ -1177,7 +1211,7 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
 /// then Renderer, Performance readout, 3D render scale and Occlusion culling).
-pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+pub const TEXTS: [&CStr; 41] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1192,7 +1226,8 @@ pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_particles_quality_hint",
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
                                 c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
-                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint"];
+                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint",
+                                c"st_srp_tone_mapping_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1255,6 +1290,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
         list.register(ctx.thread());
     }
     RENDER_SCALE_SAVED.register(ctx.thread(), RENDER_SCALE);
+    TONE_SAVED.register(ctx.thread(), TONE_MAPPING);
     HIT_MARKERS_SAVED.register(ctx.thread(), HIT_MARKERS);
     OCCLUSION_SAVED.register(ctx.thread(), OCCLUSION);
     Flow::Continue
@@ -1264,9 +1300,11 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (choice, borderless, scale) = with_user_cfg(thread, |text| {
-        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text), render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)))
-    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native));
+    let (choice, borderless, scale, tone) = with_user_cfg(thread, |text| {
+        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text),
+         render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)), Tone::of_word(user_cfg_word(text, TONE_MAPPING)))
+    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native, Tone::Classic));
+    TONE_RUNNING.with(thread, |running| *running = tone);
     crate::borderless::start(thread, borderless);
     render_size::start(thread, scale);
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
@@ -1336,6 +1374,17 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
             Some(running) => call.answer(c"root.srp_check_option", &[setting.name, label, saved, running]),
             None => call.answer(c"root.srp_check_option", &[setting.name, label, saved]),
         };
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
+    if method == TONE_MAPPING {
+        if let Some(value) = call.string_argument(0).and_then(Tone::of_index) {
+            TONE_SAVED.set(thread, value.word().to_bytes());
+            save_user_config(thread);
+        }
+        let saved = Tone::of_word(Some(TONE_SAVED.get(thread)));
+        let label = call.translate(c"st_srp_tone_mapping", &mut label);
+        answer_list(&call, TONE_MAPPING, label, saved.index(), tone(thread).index(),
+                    Tone::ALL.iter().map(|choice| choice.text()));
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
     if method == RENDER_SCALE {
@@ -1538,6 +1587,16 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filmic_is_opt_in() {
+        assert_eq!(Tone::of_word(None), Tone::Classic);
+        assert_eq!(Tone::of_word(Some(b"on")), Tone::Classic);
+        assert_eq!(Tone::of_word(Some(b"filmic")), Tone::Filmic);
+        for &choice in Tone::ALL {
+            assert_eq!(Tone::of_word(Some(choice.word().to_bytes())), choice);
+        }
+    }
 
     #[test]
     fn the_settings_value_is_one_or_zero() {

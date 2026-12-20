@@ -5055,6 +5055,10 @@ st_srp_technical_rearm	Öffnet sich nach einem Schuss wieder
 st_srp_technical_smoke_duration	Rauchdauer
 st_srp_technical_toxic_damage	Giftschaden
 st_srp_texture_filtering_hint	Schärfe von Texturen bei flachem Blickwinkel.\n+ Mit 16x wirken Straßen und Böden in der Ferne schärfer.\n- 16x belastet die Grafikkarte etwas stärker als 8x.
+st_srp_tone_mapping	Tonwertkorrektur
+st_srp_tone_mapping_classic	Klassisch
+st_srp_tone_mapping_filmic	Filmisch
+st_srp_tone_mapping_hint	Passt die Helligkeit der Szene an den Bildschirm an.\n+ Filmisch erhält helle Farben und glättet Helligkeitswechsel.\n- Anderer Kontrast. Neustart nötig.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s T.
 st_srp_unit_hours	%1$s Std.

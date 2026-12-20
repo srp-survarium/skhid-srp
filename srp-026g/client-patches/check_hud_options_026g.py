@@ -120,6 +120,7 @@ LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", 
                                   ("Off", "60", "120", "144", "165", "240")),
          "srp_dxvk_overlay": ("Performance overlay", ("off", "fps", "frametimes", "full"),
                               ("Off", "FPS", "FPS+graph", "Full")),
+         "srp_tone_mapping": ("Tone mapping", ("classic", "filmic"), ("Classic", "Filmic")),
          "srp_render_scale": ("3D render scale", ("100", "125", "150"), ("100%", "125%", "150%")),
          "srp_hide_hit_markers": ("", ("off", "hits", "on"), ("All hit markers", "Kill marker only", "Hidden hit markers")),
          "srp_occlusion": ("Occlusion culling", ("accurate", "fast"), ("Accurate", "Fast"))}
@@ -139,10 +140,13 @@ HUD_KEYS = (
     "st_srp_post_process_quality_hint", "st_srp_ao_quality_hint", "st_srp_particles_quality_hint",
     "st_srp_motion_blur_quality_hint", "st_srp_distance_detail_hint", "st_srp_texture_filtering_hint",
     "st_srp_renderer_hint", "st_srp_perf_readout_hint", "st_srp_render_scale_hint", "st_srp_occlusion_hint",
+    "st_srp_tone_mapping_hint",
 )
 language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_occlusion": b"Occlusion culling", "st_srp_occlusion_accurate": b"Accurate",
                          "st_srp_occlusion_fast": b"Fast",
+                         "st_srp_tone_mapping": b"Tone mapping", "st_srp_tone_mapping_classic": b"Classic",
+                         "st_srp_tone_mapping_filmic": b"Filmic",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
                          "st_srp_map_names_option": b"Names on map", "st_srp_minimap_names_option": b"Names on minimap",
                          "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
@@ -792,7 +796,7 @@ def main():
            and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_occlusion", "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_occlusion", "srp_hide_hit_markers", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
@@ -861,7 +865,7 @@ def main():
             before_others = others(name)
             invokes, count = ours.callback(name, argument)
             saved = ours.text(buffers[name][0]).decode()
-            running_index = 0 if name == "srp_render_scale" else index
+            running_index = 0 if name in ("srp_render_scale", "srp_tone_mapping") else index
             answer = (name, label, str(index), str(running_index)) + choices
             expect(invokes == [(language.MOVIE, "root.srp_check_option", answer)] and count == saves
                    and saved == words[index] and others(name) == before_others,

@@ -40,7 +40,9 @@ package
         public var vulkan:SrpVulkanOptions;
         public var limit:SrpFrameLimit;
         public static const RENDER_SCALE:String = "srp_render_scale";
+        public static const TONE_MAPPING:String = "srp_tone_mapping";
         public var renderScale:SrpGraphicsList;
+        public var toneMapping:SrpGraphicsList;
         public var occlusion:SrpOcclusion;
         public var borderless:SrpBorderless;
         public var lowLatency:SrpCheckOption;
@@ -74,6 +76,7 @@ package
             vulkan = new SrpVulkanOptions(content);
             limit = new SrpFrameLimit(content);
             renderScale = new SrpGraphicsList(content, RENDER_SCALE, "_srp_render_scale");
+            toneMapping = new SrpGraphicsList(content, TONE_MAPPING, "_srp_tone_mapping");
             occlusion = new SrpOcclusion(content);
             borderless = new SrpBorderless(content);
             lowLatency = new SrpCheckOption(content, LOW_LATENCY, 0, 0, VIDEO_FRAME);
@@ -120,6 +123,7 @@ package
             vulkan.listen(handler);
             limit.listen(handler);
             renderScale.listen(handler);
+            toneMapping.listen(handler);
             occlusion.changed = handler;
             borderless.listen(handler);
             lowLatency.box.addEventListener(Event.SELECT, handler);
@@ -147,6 +151,7 @@ package
         {
             content.setChildIndex(note, content.numChildren - 1);
             content.setChildIndex(renderScale.menu, content.numChildren - 1);
+            content.setChildIndex(toneMapping.menu, content.numChildren - 1);
             content.setChildIndex(occlusion.picker, content.numChildren - 1);
             content.setChildIndex(limit.menu, content.numChildren - 1);
             content.setChildIndex(borderless.box, content.numChildren - 1);
@@ -161,6 +166,7 @@ package
                 vulkan.ask();
                 SrpExe.call(SrpFrameLimit.NAME, null);
                 SrpExe.call(RENDER_SCALE, null);
+                SrpExe.call(TONE_MAPPING, null);
                 SrpExe.call(SrpOcclusion.NAME, null);
                 SrpExe.call(SrpBorderless.NAME, null);
                 SrpExe.call("srp_hud_texts", null);
@@ -191,6 +197,12 @@ package
         // the saved value and the running one (an option's choices after).
         public function answer(values:Array):void
         {
+            if (values[0] == TONE_MAPPING)
+            {
+                toneMapping.answer(values);
+                show();
+                return;
+            }
             if (values[0] == RENDER_SCALE) {
                 renderScale.answer(values);
                 show();
@@ -240,14 +252,14 @@ package
         // The answer's name is the list's or an option's.
         public static function named(name:String):Boolean
         {
-            return name == NAME || name == RENDER_SCALE || name == SrpOcclusion.NAME || name == SrpFrameLimit.NAME || name == SrpBorderless.NAME
+            return name == NAME || name == RENDER_SCALE || name == TONE_MAPPING || name == SrpOcclusion.NAME || name == SrpFrameLimit.NAME || name == SrpBorderless.NAME
                 || name == LOW_LATENCY || SrpVulkanOptions.named(name);
         }
 
         // The choice is not the saved one, or an option is not: a change for Apply.
         public function get pending():Boolean
         {
-            return saved != "" && state() != saved || vulkan.pending || renderScale.pending || occlusion.pending || limit.pending
+            return saved != "" && state() != saved || vulkan.pending || renderScale.pending || toneMapping.pending || occlusion.pending || limit.pending
                 || borderless.pending || lowLatency.pending;
         }
 
@@ -258,6 +270,7 @@ package
             vulkan.save();
             limit.save();
             renderScale.save();
+            toneMapping.save();
             occlusion.save();
             borderless.save();
             lowLatency.save();
@@ -276,6 +289,7 @@ package
             vulkan.revert();
             limit.revert();
             renderScale.revert();
+            toneMapping.revert();
             occlusion.revert();
             borderless.revert();
             lowLatency.revert();
@@ -306,10 +320,11 @@ package
             vulkan.show(menu.visible, menu.selectedIndex == DXVK);
             limit.menu.visible = menu.visible && limit.ready;
             renderScale.menu.visible = menu.visible && renderScale.ready;
+            toneMapping.menu.visible = menu.visible && toneMapping.ready;
             occlusion.picker.visible = menu.visible && occlusion.ready;
             borderless.box.visible = menu.visible && borderless.ready;
             lowLatency.box.visible = menu.visible && lowLatency.ready;
-            note.visible = menu.visible && (saved != running || vulkan.restart || renderScale.restart || limit.restart || borderless.restart)
+            note.visible = menu.visible && (saved != running || vulkan.restart || renderScale.restart || toneMapping.restart || limit.restart || borderless.restart)
                 && note.text != "";
         }
     }

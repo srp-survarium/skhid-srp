@@ -370,6 +370,7 @@ pub fn enter_rain_technique(ctx: &mut Context<'_>) {
 /// while the pass's arguments are pushed, ESP the PS name's slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PassSite {
+    LuminanceReduce,
     BloomGather,
     BloomFlare,
     BloomCombine,
@@ -416,6 +417,7 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::Motion => raw::site::motion_blur_pass_0::frame(ctx),
             PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
             PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
+            PassSite::LuminanceReduce => raw::site::luminance_reduce::frame(ctx),
             PassSite::Temporal => raw::site::temporal_pass::frame(ctx),
             PassSite::Aberration => raw::site::aberration_pass::frame(ctx),
             PassSite::PostBlend00 => raw::site::post_blend_00_pass::frame(ctx),
