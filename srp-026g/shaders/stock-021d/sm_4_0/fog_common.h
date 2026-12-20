@@ -11,7 +11,7 @@ float4 calculate_fog( float3 view, float3 to_sun )
 	float	sun				= pow( max( dot( direction, to_sun), 0.f), atmosphere_parameters1.w);
 	float	distance		= length( view);
 	float	scattering		= pow( 1.f - min( exp( -( distance - atmosphere_parameters1.x)/atmosphere_parameters1.y), 1.f), 1.5f);
-	float3	scattered		= atmosphere_parameters0.xyz*( atmosphere_parameters0.w*scattering);
+	float	scattered		= atmosphere_parameters0.w*scattering;
 	float	inv_range		= 1.f/atmosphere_parameters3.x;
 	float	eye_density		= exp( -atmosphere_parameters3.y*eye_position.y);
 	float	fog				= max( distance*inv_range - atmosphere_parameters2.w*inv_range, 0.f)*eye_density;
@@ -19,8 +19,9 @@ float4 calculate_fog( float3 view, float3 to_sun )
 	float	height			= view.y*atmosphere_parameters3.y;
 	float	height_fog		= ( 1.f - exp( -height))/height;
 	fog						= saturate( use_height ? fog*height_fog : fog);
-	float3	color			= lerp( atmosphere_parameters2.xyz, sun_color*atmosphere_parameters1.z, sun)*fog;
-	color					= ( scattered + color)*0.2f;
+	float3	color			= fog*lerp( atmosphere_parameters2.xyz, sun_color*atmosphere_parameters1.z, sun);
+	color					+= atmosphere_parameters0.xyz*scattered;
+	color					*= 0.2f;
 	float	alpha			= fog + atmosphere_parameters0.w*scattering;
 	return	float4( color/max( alpha, 0.001f), saturate( alpha));
 }
