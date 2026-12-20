@@ -1,0 +1,23 @@
+#include "common.h"
+#include "gbuffer.h"
+
+uniform float3	s_eye_ray_corner;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+// Where the reflections are strongest: the surface seen at a grazing angle, (1 - n.v)^12 (0.21d: ^7).
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float3	normal		= gbuffer_read_frame_normal( input.uv);
+
+	float3	eye_ray;
+	eye_ray.xy			= ( 1 - input.uv*2)*s_eye_ray_corner.xy/s_eye_ray_corner.z;
+	eye_ray.z			= 1;
+	float3	view		= normalize( gbuffer_read_frame_depth( input.uv)*eye_ray);
+
+	return	pow( 1.f - saturate( dot( normal, -view)), 7);
+}

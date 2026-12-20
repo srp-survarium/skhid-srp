@@ -1,0 +1,8 @@
+#include "common.h"
+
+uniform float4	draw_color;
+
+float4 main( float4 hpos : SV_POSITION ) : SV_TARGET
+{
+	return	draw_color;
+}

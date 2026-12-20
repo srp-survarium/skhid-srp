@@ -1,0 +1,38 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 11.04.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "gbuffer.h"
+#include "filters.h"
+
+Texture2D  t_ssao_accumulator;
+#if CONFIG_TNORMAL
+Texture2D  t_ssdo_accumulator;
+#endif // #if CONFIG_TNORMAL
+
+struct v2p_ssao_filter
+{
+	float4 	hpos	: SV_POSITION;
+	float2 	uv		: TEXCOORD0;
+};
+
+struct ssao_filter_output
+{
+	float4	ssao	: SV_Target0;
+#if CONFIG_TNORMAL
+	float4	ssdo	: SV_Target1;
+#endif // #if CONFIG_TNORMAL
+};
+
+ssao_filter_output main( v2p_ssao_filter input)
+{
+	ssao_filter_output	result;
+	result.ssao			= t_ssao_accumulator.Sample( s_material1, input.uv);
+#if CONFIG_TNORMAL
+	result.ssdo			= t_ssdo_accumulator.Sample( s_material1, input.uv);
+#endif // #if CONFIG_TNORMAL
+	return result;
+}

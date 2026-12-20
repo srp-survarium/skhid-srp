@@ -1,0 +1,25 @@
+// 0.21d: a stub, both targets written 0 (0.10b blended the decals' normal into the G-buffer's)
+
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+struct	v2p_decal_blend
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+struct	decal_blend_output
+{
+	float4	normal		: SV_Target0;
+	float4	smoothness	: SV_Target1;
+};
+
+decal_blend_output	main	( v2p_decal_blend I )
+{
+	decal_blend_output	output;
+	output.normal		= 0.f;
+	output.smoothness	= 0.f;
+	return				output;
+}

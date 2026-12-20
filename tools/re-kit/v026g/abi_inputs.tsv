@@ -8838,3 +8838,5 @@ va	name	location	role	basis
 0x00261760	survarium::options_item_float::scaleform_call	ECX	the float options item: +1Ch its pending value	observed
 0x003b9d90	vostok::input::platform::mouse::process	ECX	the platform mouse (vtable 0xA25518 slot +24h): +4h..+0Ch the poll's x, y and wheel, +10h the buttons held, +20h the last poll's, +2Ch the input world each handler is given	observed
 0x003b9d90	vostok::input::platform::mouse::process	entry ESP+4	the input world's handlers (input_world +0Ch: a begin and an end pointer)	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	EAX	the render options ([2260498h] at fill_shader_macro_list 0x3C9B46): its +0 the first option command, a list by +4	observed
+0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	ECX	the macro vector (fill_shader_macro_list's ESI)	observed

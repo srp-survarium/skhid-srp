@@ -1,0 +1,82 @@
+// 0.21d: the alpha end points decoded over 255 as floats (0.26g divides the integer)
+
+#include "common.h"
+#include "block_compression_common.h"
+
+#define BYTE( x )	( ( x ) & 255 )
+
+void read_alpha_block( float2 uv, out uint block[16] )
+{
+	float2	texel	= get_texel_size( );
+	float2	base	= uv - texel*2.0f;
+	[unroll]
+	for ( int i = 0; i < 4; ++i )
+	{
+		[unroll]
+		for ( int j = 0; j < 4; ++j )
+			block[i*4 + j]	= 1.0f/rsqrt( t_base_pixels.SampleLevel( s_accumulator, get_base_texture_tc( base + float2( j, i )*texel ), 0 ).w )*255.0f;
+	}
+}
+
+uint alpha_end_point( uint alpha )
+{
+	return	1.0f/rsqrt( BYTE( alpha )/255.0f )*255.0f;
+}
+
+int alpha_index( uint alpha, uint ab1, uint ab2, uint ab3, uint ab4, uint ab5, uint ab6, uint ab7 )
+{
+	uint	b1		= ( alpha <= ab1 );
+	uint	b2		= ( alpha <= ab2 );
+	uint	b3		= ( alpha <= ab3 );
+	uint	b4		= ( alpha <= ab4 );
+	uint	b5		= ( alpha <= ab5 );
+	uint	b6		= ( alpha <= ab6 );
+	uint	b7		= ( alpha <= ab7 );
+	int		index	= ( b1 + b2 + b3 + b4 + b5 + b6 + b7 + 1 ) & 7;
+	return	index ^ ( 2 > index );
+}
+
+uint4 main( vertex_output_struct input ) : SV_TARGET
+{
+	uint	alphas[16];
+	read_alpha_block( input.uv, alphas );
+
+	uint	min_alpha	= alphas[0];
+	uint	max_alpha	= alphas[0];
+	for ( int i = 1; i < 16; ++i )
+	{
+		min_alpha		= min( min_alpha, alphas[i] );
+		max_alpha		= max( max_alpha, alphas[i] );
+	}
+	min_alpha			= alpha_end_point( min_alpha );
+	max_alpha			= alpha_end_point( max_alpha );
+
+	uint	mid			= ( max_alpha - min_alpha )/( 2*7 );
+	uint	ab1			= min_alpha + mid;
+	uint	ab2			= ( 6*max_alpha + 1*min_alpha )/7 + mid;
+	uint	ab3			= ( 5*max_alpha + 2*min_alpha )/7 + mid;
+	uint	ab4			= ( 4*max_alpha + 3*min_alpha )/7 + mid;
+	uint	ab5			= ( 3*max_alpha + 4*min_alpha )/7 + mid;
+	uint	ab6			= ( 2*max_alpha + 5*min_alpha )/7 + mid;
+	uint	ab7			= ( 1*max_alpha + 6*min_alpha )/7 + mid;
+
+	uint	indices[16];
+	for ( int i = 0; i < 16; ++i )
+		indices[i]		= alpha_index( alphas[i], ab1, ab2, ab3, ab4, ab5, ab6, ab7 );
+
+	uint4	output;
+	output.x			= BYTE( max_alpha ) + ( BYTE( min_alpha ) << 8 )
+						+ ( BYTE( ( indices[ 0] >> 0 ) + ( indices[ 1] << 3 ) + ( indices[ 2] << 6 ) ) << 16 )
+						+ ( BYTE( ( indices[ 2] >> 2 ) + ( indices[ 3] << 1 ) + ( indices[ 4] << 4 ) + ( indices[ 5] << 7 ) ) << 24 );
+	output.y			= ( BYTE( ( indices[13] >> 1 ) + ( indices[14] << 2 ) + ( indices[15] << 5 ) ) << 24 )
+						+ ( BYTE( ( indices[10] >> 2 ) + ( indices[11] << 1 ) + ( indices[12] << 4 ) + ( indices[13] << 7 ) ) << 16 )
+						+ ( BYTE( ( indices[ 8] >> 0 ) + ( indices[ 9] << 3 ) + ( indices[10] << 6 ) ) << 8 )
+						+ BYTE( ( indices[ 5] >> 1 ) + ( indices[ 6] << 2 ) + ( indices[ 7] << 5 ) );
+
+	float3	block[16];
+	read_color_block( input.uv, block );
+	uint4	color		= compress_color_block( block );
+	output.z			= ( color.y << 16 ) + ( color.x & 0xFFFF );
+	output.w			= ( color.w << 16 ) + ( color.z & 0xFFFF );
+	return	output;
+}

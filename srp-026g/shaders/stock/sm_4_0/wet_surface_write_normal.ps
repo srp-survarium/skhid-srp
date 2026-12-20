@@ -1,0 +1,18 @@
+#include "common.h"
+#include "gbuffer.h"
+
+Texture2D	t_unpacked_normal;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+// The wetted normal packed back as the G-buffer keeps it (Lambert azimuthal), .w as it was.
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float4	normal		= t_unpacked_normal.SampleLevel( s_accumulator, input.uv, 0);
+
+	return	float4( gbuffer_pack_normal( normal.xyz), normal.w, 0.f);
+}

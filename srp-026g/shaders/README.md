@@ -27,6 +27,35 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
 | `stock/sm_4_0/vertex_base.vs`, `vertex_base_z_shifted.vs`, `vertex_base_unwrap.vs`, `vertex_base_bake_decal_occlusion.vs`, `vertex_base_shadow_batched.vs` and the vertex input headers, `skinned_vertex_pack.py`, `skinned_vertex_proof.py` | the vertex programs of every mesh kind, the game's own source: they rebuild the 240 shipped programs byte for byte. With `/D SRP_CONST_BONE_TABLES=1` the skinned ones read their bone tables from a constant buffer: the pack `skinned-vertex` (below). |
 
+## Reference build
+
+The reference build reconstructs all 286 shipped 0.26g families in `stock/sm_4_0/`. All
+14,745 DXBC containers match byte for byte, including signatures, reflection, instructions,
+statistics and checksums. The include records in the game resource are outside this comparison.
+This is reconstructed source. Different HLSL can generate the same bytecode.
+
+| How the match was obtained | Permutations |
+|---|---:|
+| Directly from the pinned fxc | 14,635 |
+| After nine explicit SM4 instruction schedules in seven families | 110 |
+
+Run `tools/check shader-recovery` or
+`tools/dev python3 srp-026g/shaders/recover.py verify <stock resources.db>`. The verifier
+uses the archive's names and masks to select compiler defines and compares each complete
+result with the corresponding program. A cold run compiles every key. The compiler cache
+is shared between worktrees and keyed by the compiler, options, source and includes.
+
+[The family table](families.tsv) records **direct compiler** results. `recover.py check`,
+`vary` and `tables` also report direct results. Only `verify` applies
+[the explicit schedules](stock_schedule.py). These preserve register choices, instruction
+order and some arithmetic that fxc otherwise rearranges. They are confined to the reference
+comparison. Pack builders use their own checks against what 0.26g actually mounts.
+
+See [the recovery notes](recovery-notes.md) for reproduction commands, the per-family derivations
+and the 0.21d comparison overlay. The overlay supplies reference material for 0.26g.
+The [shader survey](../docs/notes/shaders-026g.md) maps the families to frame stages
+and identifies where installed programs differ from stock.
+
 ## The compiler
 
 Every 0.26g blob's RDEF names `Microsoft (R) HLSL Shader Compiler 9.29.952.3111`: fxc.exe and
@@ -89,7 +118,7 @@ Rebuild it with `tools/dev python3 srp-026g/shaders/light_skip_pack.py <stock re
 <lighting pack folder> <point-light-faces pack folder> <new pack folder>`: 32 programs (12 point and
 12 spot, shadowed or with SSDO; 4 obb and 4 plane spot, shadowed). In an installed point or spot
 program the 0.26g body, which must be the source's without the switch, is replaced by the one with
-it, and each shadowed 0.21 body (0.21d's bytecode: no source) gets the same test around its shadow
+it, and each shadowed 0.21 body (currently edited as 0.21d bytecode) gets the same test around its shadow
 lookup, at the instructions the builder pins by the body's hash. The builder writes a program only
 when `light_skip_proof.py` shows it equal to the installed one: both run symbolically, every path;
 with the test true the same expressions, with it false the old outputs with each `0 * factor`
@@ -98,10 +127,9 @@ taken as the 0, the factor finite and not negative whatever its inputs. See
 
 ## The post blend (`stock/sm_4_0/`, `post_blend_pack.py`)
 
-`stock/sm_4_0/` holds shipped programs' own sources: a file there, compiled as it is with the headers
-beside it, is the shipped bytecode of every permutation of its family, container checksum and all.
-A change of Skhid's to such a program goes behind a define in that file, so the file stays the
-stock source and the pack's program has no copy of it. `complex_post_process_blend.ps` is the first.
+Compile a stock source as it is to compare it to the shipped program. A Skhid change goes
+behind a define in the same file to keep one source for both builds. Every post blend
+permutation matches stock directly with the define off.
 
 The shipped program computes the vignette on every pixel and keeps it with a `movc` only while
 `image_grain_parameters.w` (the environment's `vignette_effect_power`) is above 0.1: fxc flattened
@@ -192,7 +220,7 @@ Which program is live, and what the pack changes:
 | types 3 to 5 of the five families (36) and type 6 of `vertex_base_z_shifted`, `vertex_base_bake_decal_occlusion`, `vertex_base_shadow_batched` (4) | the stock ones | the stock include records with the DXBC compiled with the define |
 | type 6 of `vertex_base.vs` (7) and of `vertex_base_unwrap.vs` (1): the weapons | `weapon-decal-uv`'s: its splice of the stock program (`../scripts/weapon-decal-uv/shaders.py`: the atlas coordinates in `TEXCOORD15`, the unwrap in the atlas), which the builder checks | the same splice of the program compiled with the define |
 | `vertex_base_shadow.vs`, `vertex_base_lpv.vs`, the other vertex types | no table in them | no |
-| `vertex_base_offscreen_particle_lighting.vs` (128 skinned programs), `forward_sky.vs` (4) | the stock ones, with the tables | no: their sources are not recovered |
+| `vertex_base_offscreen_particle_lighting.vs` (128 skinned programs), `forward_sky.vs` (4) | the stock ones, with the tables | no, outside the five families in this pack |
 | `vertex_base_z_shifted.vs` under the keys with displacement (4 skinned programs) | `forward-effects`' (0.44a5's bytecode) | no: no source |
 
 ```

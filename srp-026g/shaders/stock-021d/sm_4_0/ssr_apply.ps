@@ -1,0 +1,43 @@
+// 0.21d: the reflections' mip chain read at the pixel, the mip by the roughness to the fourth (times 7,
+// two mips lerped), times the probe BRDF's first term
+
+#include "common.h"
+#include "gbuffer.h"
+
+Texture2D	t_ssr_mip_0;
+Texture2D	t_ssr_mip_1;
+Texture2D	t_ssr_mip_2;
+Texture2D	t_ssr_mip_3;
+Texture2D	t_ssr_mip_4;
+Texture2D	t_ssr_mip_5;
+Texture2D	t_ssr_mip_6;
+Texture2D	t_ssr_mip_7;
+Texture2D	t_probe_brdf;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 uv		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float3	mips[8];
+	mips[0]			= t_ssr_mip_0.SampleLevel( s_material1, input.uv, 0 ).xyz;
+	mips[1]			= t_ssr_mip_1.SampleLevel( s_material1, input.uv, 0 ).xyz;
+	mips[2]			= t_ssr_mip_2.SampleLevel( s_material1, input.uv, 0 ).xyz;
+	mips[3]			= t_ssr_mip_3.SampleLevel( s_material1, input.uv, 0 ).xyz;
+	mips[4]			= t_ssr_mip_4.SampleLevel( s_material1, input.uv, 0 ).xyz;
+	mips[5]			= t_ssr_mip_5.SampleLevel( s_material1, input.uv, 0 ).xyz;
+	mips[6]			= t_ssr_mip_6.SampleLevel( s_material1, input.uv, 0 ).xyz;
+	mips[7]			= t_ssr_mip_7.SampleLevel( s_material1, input.uv, 0 ).xyz;
+
+	float	roughness	= t_parameters.SampleLevel( s_accumulator, input.uv, 0 ).y;
+	roughness		*= roughness;
+	roughness		*= roughness;
+	float	level	= roughness*7.f;
+	float3	lower	= mips[(int)min( floor( level ), 7.f )];
+	float3	upper	= mips[(int)min( floor( level + 1.f ), 7.f )];
+	float3	color	= lerp( lower, upper, frac( level ) );
+	return	float4( color*t_probe_brdf.SampleLevel( s_accumulator, input.uv, 0 ).x, 0.f );
+}

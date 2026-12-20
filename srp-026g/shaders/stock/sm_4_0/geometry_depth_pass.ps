@@ -1,0 +1,14 @@
+////////////////////////////////////////////////////////////////////////////
+//	The geometry's depth as the square root of its view depth over the far plane
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gbuffer.h"
+
+float4 	main			(in vertex_output_struct input): SV_Target0
+{
+	material_parameters parameters	= get_material_parameters(input);
+	return float4(sqrt(parameters.world_view_position.z * near_far_invn_invf.w), 0.f, 0.f, 0.f);
+}

@@ -1,0 +1,19 @@
+#include "common.h"
+
+struct v2p_sky_sphere
+{
+	float4	hpos	: SV_Position;
+	float2	tc		: TEXCOORD0;
+};
+
+struct p_sky_sphere
+{
+	float4	color	: SV_Target0;
+	float4	copy	: SV_Target1;
+};
+
+void main( in v2p_sky_sphere I, out p_sky_sphere O )
+{
+	O.color				= 0.0f;
+	O.copy				= 0.0f;
+}

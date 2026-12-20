@@ -1,0 +1,61 @@
+// 0.21d: the alpha times solid_transparency unclamped
+
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 17.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	A light sphere's volume: the sphere's falloff along the view reflected in
+//	the surface's basis, faded where it meets the depth and with distance
+
+#include "common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+
+uniform float4 volume_color;
+
+float4 mode_direction_and_uv_tile;
+
+float attenuation_scale;
+
+static const float far_clip = near_far_invn_invf.y;
+Texture2D t_sphere_falloff;
+
+float 	  solid_transparency;
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float4 out_color		= 0;
+
+	float3 position			= parameters.world_view_position.xyz;
+	float3 normal 			= float3(0.0f, 0.0f, 1.0f);
+
+	float3x3 tangent_trans	= mul(m_V2W, parameters.tangent_to_viewspace);
+
+	float2 tc_proj			= input.homogeneous_position.xy / screen_res.xy;
+
+	float3 view_direction 	= normalize( eye_position - mul(m_V2W, float4(position,1)) );
+	float3 view_direction_tangent_space	= normalize( mul(view_direction, tangent_trans) );
+
+	float3 reflection   	= reflect(view_direction_tangent_space, normal);
+	reflection.z 			= pow((reflection.z + 8.0f) * 0.8f, 0.5f);
+
+	float pixel_depth 		= position.z;
+	float depth_diff 		= saturate(0.75f * (gbuffer_read_frame_depth(tc_proj)-pixel_depth));
+
+	float attenuation		= saturate(attenuation_scale * pow(pixel_depth,1.0f));
+
+	float alpha 			= saturate(attenuation * depth_diff * volume_color.a * pow(t_sphere_falloff.Sample(s_base, float2(reflection.x / reflection.z + 0.5, reflection.y / reflection.z + 0.5)).r,2));
+
+	alpha					*= solid_transparency;
+	alpha					= alpha*10.f/pixel_depth;
+
+	out_color.rgb			= volume_color.rgb;
+	out_color.a				= alpha;
+
+	return out_color;
+}

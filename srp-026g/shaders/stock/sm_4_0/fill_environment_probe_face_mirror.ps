@@ -1,0 +1,23 @@
+// 0.26g: a probe's cube face from its render, in the probes' RGBM (sqrt of the colour over its
+// brightest channel, at least 1, the brightest's reciprocal in alpha), the render x 4
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+Texture2D		t_probe_face_texture;
+
+struct v2p_probe_face
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_probe_face I ) : SV_Target
+{
+	float4	face		= t_probe_face_texture.SampleLevel( s_linear, I.tc, 0).zyxw;
+	face.xyz			*= 4.0f;
+	face.w				= 1.0f;
+
+	float	brightest	= max( max( face.x, 1.0f), max( face.y, face.z));
+	return	1.0f/rsqrt( face/brightest );
+}
