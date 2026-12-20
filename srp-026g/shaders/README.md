@@ -22,6 +22,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `stock/sm_4_0/` | the shipped programs' own sources, recovered: every file there rebuilds every shipped permutation of its family byte-identical (below), but `terrain_gbuffer_pass.ps` and `offscreen_particle_lighting.ps`, not finished (the tables give their counts) |
+| `stock-021d/sm_4_0/` | 0.21d's own files, an overlay over `stock/sm_4_0/`: with it every file rebuilds 0.21d's permutations of the families listed in "0.21d" below |
 | `recover.py` | the recovery harness, for any build's `resources.db` (below) |
 | `families.tsv`, `families-021d.tsv` | every 0.26g and 0.21d family: what source exists for it and how close it compiles (below) |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
@@ -204,10 +205,9 @@ recovered (stock/)   279       10,360      every family of `stock/` but `terrain
                                            `offscreen_particle_lighting.ps` (14,505 permutations identical in all)
 ```
 
-**families-021d.tsv** (0.21d, 288 families, 19,236 permutations): `stock_0.26g` is `stock/` compiled for
-0.21d (64 permutations at most; 134 families identical: shared sources need recovering once),
-`source_0.10b`, `same_bytecode_in` (the other builds but 0.26g), and `same_bytecode_in_0.26g`: 134 families ship the same bytecode in both builds for all their permutations,
-32 for some (4,237 permutations in all, 1,872 of them `offscreen_particle_lighting.ps`), 102 for none.
+**families-021d.tsv** (0.21d, 288 families, 19,236 permutations): the section "0.21d" below says its
+columns. 134 families ship the same bytecode in both builds for all their permutations, 32 for some (4,237
+permutations in all, 1,872 of them `offscreen_particle_lighting.ps`), 102 for none.
 
 ### The recipe, family by family
 
@@ -689,3 +689,115 @@ fxc allocates the registers of 4 of its 900 permutations otherwise, and no spell
 (32 by `recover.py vary`, then 3 over all 900) gives the 900 without it. `common_samplers.h` declares `t_roughness`, `t_fresnel` after `t_base` and
 `t_translucency` before `t_diffuse` (with the particle group's `t_transparency`): the forward families' slots.
 0.10b's `psf_alpha_test.h` and `psf_detail.h` as they are (the records list them). No light header changed.
+
+## 0.21d (`stock-021d/`, `families-021d.tsv`)
+
+0.21d ships no source either (its db, like every other, holds bytecode only), so its programs are
+recovered the same way: HLSL that the pinned fxc rebuilds byte-identical to every permutation 0.21d
+ships (288 families, 19,236 permutations; its macro list is its own, `recover.py` ORDERS: 0.21d has
+`CONFIG_TDIFFUSE_POWER`, `CONFIG_VERTEX_BLENDED_DIFFUSE` and `CONFIG_VERTEX_BLENDED_MASK` where 0.26g
+has `CONFIG_VERTEX_BLENDED_TECHNIQUE`, `_TILED_MASK` and `CONFIG_ALPHA_TEST_CONSIDER_VERTEX_BLEND`).
+
+**The overlay.** 0.21d lies between 0.10b and 0.26g, and most of its files are 0.26g's. `stock-021d/sm_4_0/`
+holds only the files whose 0.21d text differs from `stock/sm_4_0/`'s: a header of another version, or a
+program's own file. A 0.21d compile is the overlay copied over `stock/sm_4_0/` (one folder, the
+overlay's files taking precedence), so a file the two builds share exists once, in `stock/`:
+
+```
+recover.py check <0.21d db> <family> stock-021d/sm_4_0/<family> --over stock/sm_4_0
+recover.py vary  <0.21d db> <family> <template> --tree stock-021d/sm_4_0 --over stock/sm_4_0 [--as <file>]
+recover.py inventory <0.21d db> <out> 021d=stock-021d/sm_4_0:stock/sm_4_0
+```
+
+(the source need not exist in the overlay: it is taken from `stock/` then). The rule is `stock/`'s: a
+file is in the overlay only when the harness proves a family byte-identical for 0.21d with it, and a
+header there is proven only for the families that read it. A family whose 0.21d program is 0.10b's as
+it is gets 0.10b's file in the overlay unchanged. Nothing under `stock/` changes for 0.21d.
+
+**Which files differ.** The include records date every file each blob was compiled from, and the two
+builds' records of the same file are 3,600 s apart (the build machines' clocks): a file whose 0.21d mtime
+is its 0.26g mtime less an hour is the same version. That holds for `common.h`, `common_iostructs.h`,
+`common_samplers.h`, `common_material.h`, the null, user, decal, wires, post-process, beam-trail and
+skinned vertex headers, `bone_weights.h`, `wind.h`, `light.h`, `light_accumulator.h`, `positional_light.h`,
+`directional_light.h`, `light_functions.h`, `capsule_light.h`, `obb_light.h`, `sphere_light.h`,
+`shadow_quality.h`, `filters.h`, `luminance.h`, `dof_functions.h`, `log_luv_color_space.h`, `fxaa.h`,
+`sharpen_common.h`, `bake_decal_common.h`, `forward_probe_common.h`, `psf_parallax_terrain.h`,
+`static_mesh_vertex_input_shadow_batched.h` and the `psf_*` headers but `psf_normal.h`, `psf_parallax.h` and
+`psf_tc_modifiers.h`. Every other header 0.21d includes is another version: `common_cbuffers.h`,
+`common_functions.h`, `common_defines.h`, `gamma_correction.h`, `debug.h`, `gbuffer.h`, `material.h`,
+`vertex_input.h`, `vsf_tangent_space_transform.h`, the static, grass and particle vertex headers,
+`static_mesh_vertex_input_lpv.h`, `fog_common.h`, `atmospheric_scattering_common.h`, `distortion_common.h`,
+`colored_light.h`, `light_ps_helper.h`, `brdf.h`, `point_light.h`, `spot_light.h`, `spot_shadow.h`,
+`parallel_light.h`, `plane_spot_light.h`, `shadow.h` (two versions in 0.21d), `offscreen_lighting_common.h`,
+`common_samplers_material.h`, `block_compression_common.h`; `static_mesh_vertex_input_shadow.h` is 0.21d's
+only (0.26g has none). Another version need not compile otherwise; the overlay gets one only when a
+family shows it does.
+
+**families-021d.tsv** (`recover.py tables` with `--build 0.21d=<db>`): `stock_0.21d` the overlay over
+`stock/` (the 0.21d recovered state), `file` where the family's program is (`overlay`, `stock`, `none`),
+`stock_0.26g` `stock/` as it is, `source_0.10b` vostok's 0.10b file as it is, then `same_bytecode_in_0.26g`
+and `same_bytecode_in`. Every cell compiles 64 permutations at most, spread over the names, and all of them
+when those 64 are identical: `identical` is every permutation.
+
+### Recovered for 0.21d
+
+| Family | Permutations | Overlay files | What it took |
+|---|---|---|---|
+| the families `stock/` gives as it is (the table's `stock_0.26g`) | 1 to 8 each | none | nothing: their 0.21d bytecode is 0.26g's, or the same source compiles to both |
+| `vertex_base.vs` | 145 of 153 | `common_cbuffers.h`, `static_mesh_vertex_input.h`, `grassmesh_vertex_input.h` | the cbuffers' 0.21d layout; the statics pass the whole `TEXCOORD0` and the blend weight in every lane; the grass gust (below). The particles' 8 are close (below) |
+| `gbuffer_pass.ps` | 5,954 of 5,958 | `gbuffer_pass.ps`, `gbuffer.h`, `gamma_correction.h`, `common_samplers_material.h`, `particle_vertex_input.h`, `fog_common.h` | 0.21d's vertex blend and vertex alpha test (below), the velvet's view vector `normalize(-view position)`, the normal packed without the `max(…, 1e-7)`, the colour encoded without the `abs`, the statics' detail uv their uv |
+| `point_light_accumulator.ps`, `spot_light_accumulator.ps` | 18 + 18 | `brdf.h`, `point_light.h`, `light_ps_helper.h`, `shadow_quality.h`, the two programs | **the 0.21 light bodies** (below) |
+
+**The 0.21 light bodies** (`point_light_accumulator.ps`, `spot_light_accumulator.ps`, all 36 0.21d
+permutations byte-identical): the programs the `three-maps-021-lighting` pack carries as 0.21d bytecode,
+now with their source. Their uv is `TEXCOORD0.xy/TEXCOORD0.w` (0.26g's `SV_Position.xy*screen_res.zw`), no
+SSDO; `brdf.h` is 0.26g's GGX distribution (alpha = roughness^6/2 + roughness/10, no clamp) with Schlick's
+fresnel on v.h for both terms (the diffuse `saturate(max(n.l, 0)*(1 - F))`), the geometry of the view only
+with Beckmann's k (`m = pow(2/((1 - roughness)*255 + 2) - 0.00778, 0.48)`, `k = sqrt(m*m*2/pi)`, the same
+power as `forward_probe_lighting.ps`), the specular `saturate(n.l F G D 1.2/(4 v.h))`; pi is `3.1415926f`
+(the shipped 1/pi and 2/pi are that float's, one ulp above `3.14159265f`'s); the view direction
+`normalize(-position)`; the accumulators unclamped. The shadows: no depth bias, the receiver moved
+`normal*24/size` (the spot `*12`), 0.26g's kernels; GLOBAL_SHADOWMAP_QUALITY -1 (shading quality 3 with
+the shadow quality off, 0.21d only) takes the four taps, so `shadow_quality.h` names 2 and 3 (fxc reads
+the -1 as unsigned). The statement order of `brdf()` is the shadowed programs' schedule: `m` first, n.v
+before n.l, `m*m` after n.h², k just before the geometry.
+
+The G-buffer in 0.21d's macros: `CONFIG_VERTEX_BLENDED_DIFFUSE` blends `t_vertex_blended_diffuse` (through
+`s_base`, at the surface's uv) in by `w = 1 - parameters.vertex_blend` (the coloured statics' vertex alpha,
+the plain statics' uv x, 0 elsewhere); `CONFIG_VERTEX_BLENDED_MASK` sharpens it to `pow(saturate(pow(w, vbp.y)*
+lerp(diffuse.a, 1, w)*(vbp.x + 1)), vbp.x)`; the blend is of all four channels with the blended colour's
+alpha the base map's (`diffuse.a`, a local of its own: with `color.a` fxc folds the alpha's difference
+to 0), the weight and the blended read before the albedo's multiply; `CONFIG_VERTEX_BLENDED_NORMAL` lerps
+the normal to the blended map's. `common_samplers_material.h` binds `t_alphablended_diffuse` and
+`t_vertex_blended_normal` before `t_translucency` (no tiled mask in 0.21d). What differs: the 4 wires
+permutations (type 13) with the masked blend and the blended normal but no normal map, where fxc packs
+the face-signed constant normal into other lanes than the blob's (one instruction more). `CONFIG_ALPHA_TEST` with `CONFIG_VERTEX_ALPHA_TEST` clips `(a*pow(v,
+vatp.x*0.7) + 0.2 + pow(v, vatp.y*7))*lerp(1, saturate(a*3), vatp.z) - 0.4` (v the vertex blend value, a
+the albedo's alpha), without it `a - alpha_ref_parameter`; the vertex alpha test alone does nothing here.
+
+The grass (`grassmesh_vertex_input.h`): 0.26g's sway is 0.21d's bend `dist*pow(cos((object z*0.81 +
+time)*frequency), 2)*0.5` plus a gust: two `get_random_value` of the instance's world xz (`*0.1` the height
+scale `(r*0.5 + 0.5)*2`, `*100` + 0.25 the gust's speed and amplitude), `|cos(g*500*z + g*f*t)|*(sin(g*f*t*16
++ g*500*x) + 0.75)*h*len*(g*wind.z)*0.5` along the wind, the offset's y `-(2 (r*0.5 + 0.5))*|offset.xz|`.
+
+The particles (`particle_vertex_input.h`): 0.21d builds the billboard in the vertex shader (0.10b's code
+with `locked_no_rotate_axis_index`, nine locked axes, the align-by-direction cases 6 to 8 and below 6 over a
+basis of the particle's direction, the camera-facing case from `eye_position`), and every particle vertex
+carries its centre's fog in `TEXCOORD5` (`fog_common.h`'s 0.21d `calculate_fog(view, to_sun)`: the
+scattering colour `atmosphere_parameters0.xyz`, no table, a linear distance fog `(d - atm2.w)/atm3.x` with
+`exp(-atm3.y*eye y)` and the height term `(1 - exp(-k))/k`, the colour times 0.2). Proven by
+`gbuffer_pass.ps`'s particle types (the output layout); `vertex_base.vs`'s 8 particle permutations are close:
+fxc fuses the scattered colour's product into the last multiply-add where the blob fuses the fog's
+(every spelling of the sum tried, `mad()` included, gives the same).
+
+**Where 0.21d stands** (`families-021d.tsv`): 198 families identical in all their permutations with the
+overlay (134 of them `stock/` as it is, 139 permutations; 87 families are 0.10b's files as they are, 8 of
+those not yet in the overlay), and 8,056 of the 19,236 permutations identical where the cell counts
+every permutation (`gbuffer_pass.ps` 5,954, `vertex_base_offscreen_particle_lighting.vs` 832 of 960,
+`vertex_base.vs` 145). Left, largest first: `offscreen_particle_lighting.ps` (7,680: 0.21d adds
+`GLOBAL_SHADING_QUALITY` to the mask; 3,328 of its permutations are 0.26g's bytecode), `forward_lighting.ps`
+(1,560), `forward_base.ps` (435) and `forward_probe_lighting.ps` (390), which call 0.26g's
+`calculate_fog(view, to_sun, table)` and need their 0.21d programs over the 0.21d fog; the particle vertex
+types (one multiply-add, above); the composition, the post blend, the sun's shadow (0.21d's has no
+`cascaded_shadow_map_pixel_size`), the other local lights (capsule, obb, plane spot: their accumulators
+over the 0.21d light headers, as the point and spot ones); and the 23 families with no file in either tree.

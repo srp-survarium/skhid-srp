@@ -21,7 +21,13 @@ to 0.26g); run it under tools/dev (python3, Wine).
 
 <family> is `<name>.<ps|vs|gs>` (`copy_image.ps`). check's options: --perm P (repeatable, else all),
 --define NAME=VALUE (repeatable, added to every compile), --diffs N (disassembly diffs shown, default 1),
---jobs N (fxc runs at once, at most 4). Exit status of check: 0 when every permutation is identical.
+--jobs N (fxc runs at once, at most 4), --over DIR (below). Exit status of check: 0 when every
+permutation is identical.
+
+A tree may be layered: `--over DIR` (check, vary) compiles the source in a copy of DIR with the
+source's own folder copied over it, so the folder's files take precedence and the rest is DIR's (the
+0.21d overlay `stock-021d/sm_4_0/` over `stock/sm_4_0/`; the source need not exist in the folder, only
+in DIR). inventory's `label=dir:base` is the same.
 
 A shipped blob is `shaders/sm_4_0/<family>/<permutation>`: a u32 count, that many include records (260
 bytes of path, a u32 mtime, in the order fxc opened the files), the DXBC. The permutation name has one
@@ -72,6 +78,30 @@ def repo_root():
     common = subprocess.check_output(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                                      cwd=HERE, text=True).strip()
     return Path(common).parent
+
+
+LAYERED = {}
+
+
+def layered(*dirs):
+    """One folder holding the files of `dirs`, the first's taking precedence (a copy made once per run,
+    removed at exit): an overlay of a few files over a whole tree compiles as one folder."""
+    dirs = tuple(Path(d).resolve() for d in dirs)
+    if len(dirs) == 1:
+        return dirs[0]
+    if dirs not in LAYERED:
+        import atexit
+        merged = Path(tempfile.mkdtemp(prefix='recover-layered-'))
+        atexit.register(shutil.rmtree, merged, True)
+        for d in reversed(dirs):
+            shutil.copytree(d, merged, dirs_exist_ok=True)
+        LAYERED[dirs] = merged
+    return LAYERED[dirs]
+
+
+def tree_dirs(spec):
+    """`dir` or `dir:base[:base ...]` as the folder to compile in."""
+    return layered(*spec.split(':'))
 
 
 def load_bcw():
@@ -540,7 +570,10 @@ def cmd_check(args):
     if args.family not in db.families:
         sys.exit(f'{args.family}: not shipped in {args.db}')
     extra = [tuple(d.split('=', 1)) for d in args.define]
-    counts, total = check(db, args.family, Path(args.source), args.perm, extra, Fxc(args.jobs), args.diffs)
+    source = Path(args.source)
+    if args.over:
+        source = layered(source.parent, args.over) / source.name
+    counts, total = check(db, args.family, source, args.perm, extra, Fxc(args.jobs), args.diffs)
     print(summary(args.family, counts, total))
     sys.exit(0 if counts['identical'] == total else 1)
 
@@ -598,7 +631,10 @@ def cmd_vary(args):
         jobs, meta = [], []
         for i, combo in enumerate(combos):
             tree = Path(tmp) / str(i)
-            shutil.copytree(Path(args.tree) if args.tree else template.parent, tree, ignore=shutil.ignore_patterns('*.vary*'))
+            folder = Path(args.tree) if args.tree else template.parent
+            if args.over:
+                folder = layered(folder, args.over)
+            shutil.copytree(folder, tree, ignore=shutil.ignore_patterns('*.vary*'))
             choice = iter(combo)
             (tree / name).write_text(''.join(p if isinstance(p, str) else p[next(choice)] for p in parts))
             for perm in perms:
@@ -653,9 +689,18 @@ def tree_cell(db, blobs, fxc, family, tree, sample):
     return classify(counts, ratio, len(perms), len(blobs[family]))
 
 
+def confirmed_cell(db, blobs, fxc, family, tree, sample):
+    """tree_cell over the sample, and over every permutation when the sample is all identical: a family
+    the cell calls identical is identical in all its permutations."""
+    cell = tree_cell(db, blobs, fxc, family, tree, sample)
+    if cell.startswith('identical') and ' of ' in cell:
+        cell = tree_cell(db, blobs, fxc, family, tree, None)
+    return cell
+
+
 def cmd_inventory(args):
     db = Db(args.db)
-    trees = [(label, Path(path)) for label, path in (t.split('=', 1) for t in args.sources)]
+    trees = [(label, tree_dirs(path)) for label, path in (t.split('=', 1) for t in args.sources)]
     fxc = Fxc(args.jobs)
     families = sorted(db.families)
     blobs = db.blobs(families)
@@ -817,6 +862,7 @@ def cmd_tables(args):
     trees = [(label, Path(args.vostok) if path is None and args.vostok else HERE / path if path else None)
              for label, path in TREES]
     stock, repo = HERE / 'stock/sm_4_0', HERE / 'sm_4_0'
+    overlays = {'0.21d': HERE / 'stock-021d/sm_4_0'}
     sections = frame_sections(NOTES)
 
     def rows_of(build, table, stock_label, columns):
@@ -831,15 +877,25 @@ def cmd_tables(args):
             row = {'family': family, 'kind': family.rsplit('.', 1)[1], 'permutations': str(len(perms)),
                    'bytes': str(sum(len(b.dxbc.data) for b in perms.values()))}
             # the recovered state: every permutation for 0.26g, the build the sources are for
-            row[stock_label] = tree_cell(db, blobs, fxc, family, stock, None if build == '0.26g' else args.sample)
+            if build == '0.26g':
+                row[stock_label] = tree_cell(db, blobs, fxc, family, stock, None)
+            else:
+                # the build's overlay over stock/, and stock/ as it is; a sample, confirmed when identical
+                overlay = overlays[build]
+                row[stock_label] = confirmed_cell(db, blobs, fxc, family, layered(overlay, stock), args.sample)
+                row['stock_0.26g'] = confirmed_cell(db, blobs, fxc, family, stock, args.sample)
+                row['file'] = ('overlay' if (overlay / family).exists() else 'stock' if (stock / family).exists()
+                               else 'none')
             for label, tree in trees:
                 if f'source_{label}' not in columns:
                     continue
                 if tree is None:
                     row[f'source_{label}'] = before.get(f'source_{label}', 'none')
                     kept.add(f'source_{label}')
-                else:
+                elif build == '0.26g':
                     row[f'source_{label}'] = tree_cell(db, blobs, fxc, family, tree, args.sample)
+                else:
+                    row[f'source_{label}'] = confirmed_cell(db, blobs, fxc, family, tree, args.sample)
             if 'source_repo' in columns:
                 row['source_repo'] = 'replacement' if (repo / family).exists() else 'none'
             if 'closest_source' in columns:
@@ -861,15 +917,17 @@ def cmd_tables(args):
         write_table(table, columns, rows)
         print(f'{table.name}: {len(rows)} families; kept from the table as it was: '
               f'{", ".join(sorted(kept)) or "nothing"}' + (', cost (written by hand)' if 'cost' in columns else ''))
-        print(tables_summary(stock_label, rows, columns))
+        for label in (stock_label, 'stock_0.26g', 'source_0.10b'):
+            if label in columns and (label == stock_label or build != '0.26g'):
+                print(tables_summary(label, rows, columns))
 
     rows_of('0.26g', HERE / 'families.tsv', 'stock',
             ['family', 'kind', 'permutations', 'bytes', 'stock'] + [f'source_{l}' for l, _ in TREES[:1]]
             + ['source_repo'] + [f'source_{l}' for l, _ in TREES[1:]]
             + ['closest_source', 'same_bytecode_in', 'frame', 'cost'])
     if '0.21d' in dbs:
-        rows_of('0.21d', HERE / 'families-021d.tsv', 'stock_0.26g',
-                ['family', 'kind', 'permutations', 'bytes', 'stock_0.26g', 'source_0.10b',
+        rows_of('0.21d', HERE / 'families-021d.tsv', 'stock_0.21d',
+                ['family', 'kind', 'permutations', 'bytes', 'stock_0.21d', 'file', 'stock_0.26g', 'source_0.10b',
                  'same_bytecode_in_0.26g', 'same_bytecode_in'])
 
 
@@ -888,6 +946,7 @@ def main():
     p.add_argument('--define', action='append', default=[])
     p.add_argument('--diffs', type=int, default=1)
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--over', help="a tree the source's folder is laid over (its files take precedence)")
     p.set_defaults(run=cmd_check)
     p = sub.add_parser('listing')
     p.add_argument('db')
@@ -919,6 +978,7 @@ def main():
     p.add_argument('--limit', type=int, default=256, help='combinations at most')
     p.add_argument('--top', type=int, default=10)
     p.add_argument('--jobs', type=int, default=4)
+    p.add_argument('--over', help='a tree the source folder is laid over (its files take precedence)')
     p.set_defaults(run=cmd_vary)
     p = sub.add_parser('tables')
     p.add_argument('db', help="0.26g's resources.db")
