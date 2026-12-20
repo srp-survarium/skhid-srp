@@ -7,7 +7,7 @@ Texture2D t_base;
 
 struct Input
 {
-    float4 hpos : SV_POSITION;
+    float4 position : SV_POSITION;
     float2 tc   : TEXCOORD0;
 };
 
@@ -16,6 +16,10 @@ float4 main(Input i) : SV_TARGET
     float2 size;
     t_base.GetDimensions(size.x, size.y);
     float2 texel = 1 / size;
-    float2 centre = (floor(i.tc * size) + 0.5) * texel;
+    // RT 0 and RT 20 have max(1, floor(size / 2)) pixels per axis.
+    // The full-resolution index at half pixel j is 2*j + 1 even on odd
+    // sizes. On even sizes the interpolated UV lies exactly on a texel
+    // boundary and rounding it down can select its neighbour (#4413).
+    float2 centre = (min(i.position.xy * 2, size - 1) + 0.5) * texel;
     return t_base.SampleLevel(s_position, centre, 0).x;
 }
