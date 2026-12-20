@@ -102,13 +102,24 @@ float get_rain_shadow( float3 position )
 	float4 shadow_position	= mul( view_to_shadow, float4( position, 1.f ) );
 	float3 tc		= shadow_position.xyz/shadow_position.w;
 	float depth		= tc.z + 0.001f;
+#if SRP_WATER_SKIP_SHELTER
+	bool outside	= tc.x < 0.f || tc.y < 0.f || tc.x > 1.f || tc.y > 1.f;
+	[branch] if ( outside )
+		return 0.f;
+#endif
 	float s0		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy, depth ).x;
 	float s1		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, -1.f )/256.f, depth ).x;
 	float s2		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( +1.f, -1.f )/256.f, depth ).x;
 	float s3		= t_rain_shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, +1.f )/256.f, depth ).x;
+#if !SRP_WATER_SKIP_SHELTER
 	bool outside	= tc.x < 0.f || tc.y < 0.f || tc.x > 1.f || tc.y > 1.f;
+#endif
 	float shadow	= ( s0 + s1 + s2 + s3 )*0.25f;
+#if SRP_WATER_SKIP_SHELTER
+	return			shadow;
+#else
 	return			outside ? 0.f : shadow;
+#endif
 }
 
 float4 	main			(in vertex_output_struct input): SV_TARGET0
@@ -136,9 +147,14 @@ float4 	main			(in vertex_output_struct input): SV_TARGET0
 	if ( use_rain > 0.5f )
 	{
 		float rain_shadow	= get_rain_shadow( parameters.world_view_position.xyz + mul( parameters.tangent_to_viewspace, float3( 0.f, 0.f, 1.f ) )*0.015625f );
-		float2 rings		= t_puddle_rings.SampleLevel( s_linear, float3( parameters.world_position.xz, frac( scene_time )*0.5f + 0.5f ), 0 ).wy*2.f - 1.f;
-		rings.y				= -rings.y;
-		normal.xz			+= rain_shadow*rings*float2( 0.5f, 2.5f );
+#if SRP_WATER_SKIP_SHELTER
+		[branch] if ( rain_shadow > 0.f )
+#endif
+		{
+			float2 rings		= t_puddle_rings.SampleLevel( s_linear, float3( parameters.world_position.xz, frac( scene_time )*0.5f + 0.5f ), 0 ).wy*2.f - 1.f;
+			rings.y				= -rings.y;
+			normal.xz			+= rain_shadow*rings*float2( 0.5f, 2.5f );
+		}
 	}
 #endif // #if GLOBAL_SHADING_QUALITY >= 3
 

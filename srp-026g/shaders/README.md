@@ -266,3 +266,19 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### Rain on sheltered water (#4376)
+
+`water_shadow_pack.py <stock resources.db> <three-maps-021-lighting folder> <out>`
+builds `water-rain@1` for the 60 shading-quality-3 programs. In
+`forward_water.ps`, `SRP_WATER_SKIP_SHELTER` tests the projected point before
+reading the rain shadow map. Points on the border still sample. Only a
+positive rain contribution reads the ring volume. Both kinds of sample
+use explicit level zero so the branches need no neighbouring derivatives.
+
+The eight installed static programs keep the lighting pack's fog selection.
+The builder checks the native fog code, scratch registers, input and output
+signatures and reflection before replacing any of them. Run
+`tools/check water-rain` to rebuild from the two pinned inputs.
+This proposal overlaps the water shadow alternatives in #4322. Rebuild
+one combined pack if choosing both changes.
