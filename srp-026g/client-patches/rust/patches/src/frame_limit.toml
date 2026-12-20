@@ -3,6 +3,7 @@
 # right before the swap chain's Present.
 name = "frame_limit"
 patch = 255
+uses = ["hud_options", "mouse_stream", "frame_warp"]
 
 [[hook]]
 site = "render_output.present"

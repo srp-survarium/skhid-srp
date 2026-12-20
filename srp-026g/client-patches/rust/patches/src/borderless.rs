@@ -11,6 +11,14 @@
 //! A window (Fullscreen unticked) and the stock exclusive fullscreen are the
 //! engine's own.
 //!
+//! The frame warp's pictures (patch 420, `SKHID_FRAME_WARP=on`) put every
+//! Present at sync interval 0 and need its flip model in every run with
+//! Windows' own DXGI: there the swap chain is made so in a run started in a
+//! window and in an exclusive run too (without the tearing flag in an
+//! exclusive run: DXGI refuses it in exclusive fullscreen), and the tearing
+//! flag goes only where the pictures' presentation allows tearing
+//! (`frame_warp::show::Presentation`).
+//!
 //! The hooks, each acting only in a borderless run and, but for the swap
 //! chain's and the cursor's, only for a fullscreen output:
 //!
@@ -62,13 +70,43 @@ impl Chain {
     }
 
     /// A flip swap chain's Present flags at `interval`: tearing allowed with
-    /// no sync interval; None for the engine's own swap chain.
-    pub fn present_flags(self, interval: u32) -> Option<u32> {
+    /// no sync interval where `tears` (the presentation allows it); None for
+    /// the engine's own swap chain.
+    pub fn present_flags(self, interval: u32, tears: Tears) -> Option<u32> {
         match self {
-            Chain::Flip { tearing } => Some(if tearing && interval == 0 { PRESENT_ALLOW_TEARING } else { 0 }),
+            Chain::Flip { tearing } => {
+                Some(if tearing && interval == 0 && tears == Tears::Allowed { PRESENT_ALLOW_TEARING } else { 0 })
+            }
             Chain::Unmade | Chain::Stock => None,
         }
     }
+}
+
+/// Whether a Present at sync interval 0 may tear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tears {
+    Allowed,
+    /// The frame warp's pictures with a tear-free presentation (Vertical sync).
+    Never,
+}
+
+/// Whether this Present may tear: as the engine's own rule (no sync
+/// interval) unless the frame warp's pictures present it tear-free.
+fn tears(thread: &Thread) -> Tears {
+    match crate::frame_warp::show::presentation(thread) {
+        Some(presentation) if !presentation.tears() => Tears::Never,
+        Some(_) | None => Tears::Allowed,
+    }
+}
+
+/// What a swap chain made in the engine's place is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Want {
+    /// A borderless run: the flip model with tearing where the system has it.
+    Borderless,
+    /// An exclusive run with the frame warp's pictures: the flip model without
+    /// the tearing flag (DXGI refuses it in exclusive fullscreen).
+    Pictures,
 }
 
 /// The window covering `monitor`, the back buffer `buffer` stretched to it;
@@ -139,9 +177,20 @@ pub enum Window {
 pub enum Display {
     /// Before the start read user.cfg.
     Unread,
-    /// The stock exclusive fullscreen: nothing of this patch acts.
-    Exclusive,
+    /// The stock exclusive fullscreen: none of the window's, the focus' or
+    /// the cursor's hooks acts. `chain`: the engine's swap chain, or with the
+    /// frame warp's pictures on Windows' own DXGI the flip model.
+    Exclusive { chain: Chain },
     Borderless { chain: Chain, window: Window },
+}
+
+impl Display {
+    fn chain(self) -> Option<Chain> {
+        match self {
+            Display::Exclusive { chain } | Display::Borderless { chain, .. } => Some(chain),
+            Display::Unread => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,8 +210,9 @@ pub fn step(state: Display, event: Event) -> Display {
     use Display::*;
     match (state, event) {
         (Unread, Event::Started { borderless: true }) => Borderless { chain: Chain::Unmade, window: Window::Framed },
-        (Unread, Event::Started { borderless: false }) => Exclusive,
+        (Unread, Event::Started { borderless: false }) => Exclusive { chain: Chain::Unmade },
         (Borderless { chain: Chain::Unmade, window }, Event::Made(chain)) => Borderless { chain, window },
+        (Exclusive { chain: Chain::Unmade }, Event::Made(chain)) => Exclusive { chain },
         (Borderless { chain, .. }, Event::Covered(cover)) => Borderless { chain, window: Window::Covering(cover) },
         (Borderless { chain, .. }, Event::Framed) => Borderless { chain, window: Window::Framed },
         (state, _) => state,
@@ -231,44 +281,57 @@ fn cover(thread: &Thread, output: &Output<'_>) {
            Text(if placed { "" } else { " (SetWindowPos refused)" })]);
 }
 
-/// Before the engine's CreateSwapChain: in a borderless run started
-/// fullscreen with Windows' own DXGI, the flip model.
+/// Before the engine's CreateSwapChain, with Windows' own DXGI: the flip
+/// model in a borderless run started fullscreen, and in every run while the
+/// frame warp's pictures may run (every Present at sync interval 0, shown
+/// whole by the system's compositor without the tearing flag).
 pub fn on_create(ctx: &mut Context<'_>) -> Flow<BorderlessOnCreateExit> {
     let thread = ctx.thread();
-    if !matches!(display(thread), Display::Borderless { chain: Chain::Unmade, .. }) {
-        return Flow::Continue;
-    }
+    let pictures = crate::frame_warp::show::presentation(thread).is_some();
+    let want = match display(thread) {
+        Display::Borderless { chain: Chain::Unmade, .. } => Want::Borderless,
+        Display::Exclusive { chain: Chain::Unmade } if pictures => Want::Pictures,
+        _ => return Flow::Continue,
+    };
+    let head = match want {
+        Want::Borderless => Text("borderless: "),
+        Want::Pictures => Text("swap chain (the frame warp's pictures, an exclusive run): "),
+    };
     let Some(output) = Output::at_create(ctx) else { return Flow::Continue };
-    if !output.fullscreen() {
+    if !output.fullscreen() && !pictures {
         drive(thread, Event::Made(Chain::Stock));
-        line(&[Text("borderless: the start is in a window: the engine's swap chain")]);
+        line(&[head, Text("the start is in a window: the engine's swap chain")]);
         return Flow::Continue;
     }
     if crate::hud_options::dxvk_loaded(thread) {
         drive(thread, Event::Made(Chain::Stock));
-        line(&[Text("borderless: DXVK: the engine's swap chain")]);
+        line(&[head, Text("DXVK: the engine's swap chain")]);
         return Flow::Continue;
     }
-    match output.make_flip(thread) {
+    match output.make_flip(thread, want == Want::Borderless) {
         Made::Flip { tearing } => {
             drive(thread, Event::Made(Chain::Flip { tearing }));
-            line(&[Text("borderless: flip-model swap chain, 2 buffers, FLIP_DISCARD"),
-                   Text(if tearing { ", tearing allowed" } else { ", the system allows no tearing" })]);
+            let tearing = match (want, tearing) {
+                (Want::Borderless, true) => ", tearing allowed",
+                (Want::Borderless, false) => ", the system allows no tearing",
+                (Want::Pictures, _) => ", no tearing flag",
+            };
+            line(&[head, Text("flip-model swap chain, 2 buffers, FLIP_DISCARD"), Text(tearing)]);
             Flow::Exit(BorderlessOnCreateExit::Created)
         }
         Made::Refused(code) => {
             drive(thread, Event::Made(Chain::Stock));
-            line(&[Text("borderless: the flip model refused (HRESULT "), Hex(code), Text("): the engine's swap chain")]);
+            line(&[head, Text("the flip model refused (HRESULT "), Hex(code), Text("): the engine's swap chain")]);
             Flow::Continue
         }
         Made::NoFactory => {
             drive(thread, Event::Made(Chain::Stock));
-            line(&[Text("borderless: no DXGI factory: the engine's swap chain")]);
+            line(&[head, Text("no DXGI factory: the engine's swap chain")]);
             Flow::Continue
         }
         Made::Dxvk => {
             drive(thread, Event::Made(Chain::Stock));
-            line(&[Text("borderless: the DXGI is DXVK's: the engine's swap chain")]);
+            line(&[head, Text("the DXGI is DXVK's: the engine's swap chain")]);
             Flow::Continue
         }
     }
@@ -339,33 +402,30 @@ pub fn on_present_check(ctx: &mut Context<'_>) -> Flow<BorderlessOnPresentCheckE
 
 /// ResizeBuffers of a swap chain made with tearing allowed: the flag again.
 pub fn on_resize_buffers(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Display::Borderless { chain, .. } = display(ctx.thread())
-        && let Some(flags) = chain.resize_flags()
-    {
+    if let Some(flags) = display(ctx.thread()).chain().and_then(Chain::resize_flags) {
         set_resize_flags(ctx, flags);
     }
     Flow::Continue
 }
 
-/// The flip swap chain's Present: tearing allowed with no sync interval, the
-/// back buffer bound again after it.
+/// The flip swap chain's Present: tearing allowed with no sync interval
+/// (unless the frame warp's pictures present it tear-free), the back buffer
+/// bound again after it.
 pub fn on_swap_present(ctx: &mut Context<'_>) -> Flow<BorderlessOnSwapPresentExit> {
     let thread = ctx.thread();
-    let Display::Borderless { chain, .. } = display(thread) else { return Flow::Continue };
+    let Some(chain @ Chain::Flip { .. }) = display(thread).chain() else { return Flow::Continue };
     let Some(present) = SwapPresent::at(ctx) else { return Flow::Continue };
-    let Some(flags) = chain.present_flags(present.interval()) else { return Flow::Continue };
+    let Some(flags) = chain.present_flags(present.interval(), tears(thread)) else { return Flow::Continue };
     let presented = present.present_flip(thread, flags);
     ctx.set_reg(Reg::Eax, presented);
     Flow::Exit(BorderlessOnSwapPresentExit::Presented)
 }
 
 /// A Present of the frame warp's pictures (patch 420), at sync interval 0:
-/// its flags (the tearing flag where the flip-model swap chain allows it).
+/// its flags (the tearing flag where the presentation allows tearing and the
+/// flip-model swap chain was made with it).
 pub fn picture_present(thread: &Thread) -> u32 {
-    match display(thread) {
-        Display::Borderless { chain, .. } => chain.present_flags(0).unwrap_or(0),
-        Display::Unread | Display::Exclusive => 0,
-    }
+    display(thread).chain().and_then(|chain| chain.present_flags(0, tears(thread))).unwrap_or(0)
 }
 
 fn covering(thread: &Thread) -> Option<Cover> {
@@ -452,26 +512,32 @@ mod tests {
         let started = step(Display::Unread, Event::Started { borderless: true });
         assert_eq!(started, Display::Borderless { chain: Chain::Unmade, window: Window::Framed });
         assert_eq!(step(started, Event::Started { borderless: false }), started);
-        assert_eq!(step(Display::Unread, Event::Started { borderless: false }), Display::Exclusive);
+        let exclusive = step(Display::Unread, Event::Started { borderless: false });
+        assert_eq!(exclusive, Display::Exclusive { chain: Chain::Unmade });
         let made = step(started, Event::Made(Chain::Flip { tearing: true }));
         assert_eq!(step(made, Event::Made(Chain::Stock)), made);
         let covered = step(made, Event::Covered(cover(1920, 1080)));
         assert_eq!(covered, Display::Borderless { chain: Chain::Flip { tearing: true }, window: Window::Covering(cover(1920, 1080)) });
         assert_eq!(step(covered, Event::Framed), made);
-        // an exclusive run takes nothing
         assert_eq!(Cover::new(MONITOR, Size { width: 16385, height: 1 }), None);
+        // an exclusive run takes its swap chain once (the frame warp's flip model, or the engine's), and no window
+        let flip = step(exclusive, Event::Made(Chain::Flip { tearing: false }));
+        assert_eq!(flip, Display::Exclusive { chain: Chain::Flip { tearing: false } });
         for event in [Event::Made(Chain::Stock), Event::Covered(cover(1, 1)), Event::Framed] {
-            assert_eq!(step(Display::Exclusive, event), Display::Exclusive);
+            assert_eq!(step(flip, event), flip);
         }
+        assert_eq!(step(exclusive, Event::Covered(cover(1, 1))), exclusive);
     }
 
     #[test]
     fn a_flip_swap_chain_tears_only_without_a_sync_interval_and_resizes_with_its_flag() {
         let tearing = Chain::Flip { tearing: true };
-        assert_eq!(tearing.present_flags(0), Some(PRESENT_ALLOW_TEARING));
-        assert_eq!(tearing.present_flags(1), Some(0));
-        assert_eq!(Chain::Flip { tearing: false }.present_flags(0), Some(0));
-        assert_eq!(Chain::Stock.present_flags(0), None);
+        assert_eq!(tearing.present_flags(0, Tears::Allowed), Some(PRESENT_ALLOW_TEARING));
+        assert_eq!(tearing.present_flags(1, Tears::Allowed), Some(0));
+        // the frame warp's pictures presented tear-free (Vertical sync): no flag at sync interval 0
+        assert_eq!(tearing.present_flags(0, Tears::Never), Some(0));
+        assert_eq!(Chain::Flip { tearing: false }.present_flags(0, Tears::Allowed), Some(0));
+        assert_eq!(Chain::Stock.present_flags(0, Tears::Allowed), None);
         assert_eq!(tearing.resize_flags(), Some(ALLOW_TEARING));
         assert_eq!(Chain::Flip { tearing: false }.resize_flags(), None);
         assert_eq!(Chain::Stock.resize_flags(), None);

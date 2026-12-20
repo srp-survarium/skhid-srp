@@ -219,11 +219,11 @@ impl<'t> Output<'t> {
 
     /// The swap chain made in the engine's place before its own
     /// CreateSwapChain: its desc (+90h) as the engine filled it, but two
-    /// buffers, DXGI_SWAP_EFFECT_FLIP_DISCARD and, when the factory says the
-    /// system has it (IDXGIFactory5::CheckFeatureSupport), tearing allowed;
-    /// through the engine's own factory and device (+128h, +17Ch of the
-    /// render device). Refused, the desc is put back as it was.
-    pub fn make_flip(&self, _: &Thread) -> Made {
+    /// buffers, DXGI_SWAP_EFFECT_FLIP_DISCARD and, with `tearing` asked and
+    /// the factory saying the system has it (IDXGIFactory5::CheckFeatureSupport),
+    /// tearing allowed; through the engine's own factory and device (+128h,
+    /// +17Ch of the render device). Refused, the desc is put back as it was.
+    pub fn make_flip(&self, _: &Thread, tearing: bool) -> Made {
         // SAFETY: the render device's global, a pointer the game set before
         // it made this output; its factory and device are the ones the
         // engine's CreateSwapChain is about to be given.
@@ -240,7 +240,7 @@ impl<'t> Output<'t> {
         if answers(factory, &DXVK_MONITOR_INFO) {
             return Made::Dxvk;
         }
-        let tearing = tearing_supported(factory);
+        let tearing = tearing && tearing_supported(factory);
         // SAFETY: the site's live output, its desc's words, written on the
         // thread that made it before anything reads them.
         let stock = unsafe {

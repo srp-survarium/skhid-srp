@@ -80,6 +80,7 @@
 
 use core::ffi::CStr;
 
+use crate::frame_warp::show::{Presentation, Presenter, VerticalSync};
 use crate::mouse_stream::{FrameWarp, frame_warp};
 use crate::vostok::language::ConsoleString;
 use crate::vostok::log::{Piece, Piece::*, line, line_of};
@@ -545,13 +546,20 @@ impl VulkanOptions {
     }
 
     /// What DXVK is given of these: with the frame warp's pictures between
-    /// frames no pacing of its Presents (its frame rate limit and its latency
-    /// sleep would hold every picture's Present as a frame's: patch 255
-    /// limits the game's frames then), else all of them.
-    pub fn given(self, warp: FrameWarp) -> VulkanOptions {
+    /// frames (`warp`, how they are presented) no pacing of its Presents (its
+    /// frame rate limit and its latency sleep would hold every picture's
+    /// Present as a frame's: patch 255 limits the game's frames then), and
+    /// Tear-free whenever the presentation is (Vertical sync: every Present
+    /// at sync interval 0 in its mailbox); else all of them as they are.
+    pub fn given(self, warp: Option<Presentation>) -> VulkanOptions {
         match warp {
-            FrameWarp::Off => self,
-            FrameWarp::On => VulkanOptions { frame_limit: FrameLimit::Off, low_latency: false, ..self },
+            None => self,
+            Some(presentation) => VulkanOptions {
+                frame_limit: FrameLimit::Off,
+                low_latency: false,
+                tear_free: presentation.dxvk_tear_free(),
+                ..self
+            },
         }
     }
 
@@ -613,6 +621,15 @@ impl DxvkConfig {
             self.bytes[self.len..self.len + part.len()].copy_from_slice(part);
             self.len += part.len();
         }
+    }
+
+    /// The process's `DXVK_CONFIG` as it is (the player's own; none, or one
+    /// longer than the room, is empty), to add to.
+    fn of_environment(thread: &Thread) -> DxvkConfig {
+        let mut config = DxvkConfig { bytes: [0; DxvkConfig::ROOM], len: 0, left_out: 0 };
+        // shorter than the room, its NUL GetEnvironmentVariableA's
+        config.len = get_environment(thread, c"DXVK_CONFIG", &mut config.bytes);
+        config
     }
 
     /// The options that did not fit (none: every option at once fits, a test).
@@ -1085,6 +1102,64 @@ pub fn dxvk_loaded(thread: &Thread) -> bool {
     matches!(renderer(thread), Renderer::Dxvk(_))
 }
 
+/// How the frame warp's pictures are presented (patch 420, `SKHID_FRAME_WARP=on`), as the start
+/// decides it before the device: from user.cfg's Vertical sync, then the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Presenting {
+    /// The warp off (or before the start).
+    Off,
+    /// Vertical sync read, the renderer not chosen yet (DXVK's loading asks it).
+    Asked(VerticalSync),
+    Decided(Presentation),
+}
+
+static PRESENTING: Lock<Presenting> = Lock::new(Presenting::Off);
+
+/// The frame warp's presentation of this run (`frame_warp::show::Presentation`); None with the
+/// warp off.
+pub fn presentation(thread: &Thread) -> Option<Presentation> {
+    match PRESENTING.with(thread, |presenting| *presenting) {
+        Presenting::Decided(presentation) => Some(presentation),
+        Presenting::Off | Presenting::Asked(_) => None,
+    }
+}
+
+/// The presentation DXVK loaded with `options` would give (its loading's question).
+fn presentation_with(thread: &Thread, options: VulkanOptions) -> Option<Presentation> {
+    match PRESENTING.with(thread, |presenting| *presenting) {
+        Presenting::Asked(vsync) => Some(Presentation::of(vsync, Presenter::Dxvk { tear_free: options.tear_free })),
+        Presenting::Off | Presenting::Decided(_) => None,
+    }
+}
+
+/// The renderer chosen: the frame warp's presentation decided. A tear-free one with a DXVK the
+/// game did not load (a Wine prefix's, or none: Windows' own Direct3D) gets `dxvk.tearFree = True`
+/// added to `DXVK_CONFIG` (the player's own kept before it): DXVK reads it at its first device.
+fn decide_presentation(thread: &Thread) {
+    let presenter = match renderer(thread) {
+        Renderer::Dxvk(options) => Presenter::Dxvk { tear_free: options.tear_free },
+        Renderer::Undecided | Renderer::Checking(_) | Renderer::DirectX | Renderer::TurnOff => Presenter::System,
+    };
+    let decided = PRESENTING.with(thread, |presenting| {
+        if let Presenting::Asked(vsync) = *presenting {
+            *presenting = Presenting::Decided(Presentation::of(vsync, presenter));
+        }
+        *presenting
+    });
+    let Presenting::Decided(presentation) = decided else { return };
+    if presenter != Presenter::System || !presentation.dxvk_tear_free() {
+        return;
+    }
+    let mut config = DxvkConfig::of_environment(thread);
+    config.option("dxvk.tearFree", c"True");
+    if config.left_out() == 0 && set_environment(thread, c"DXVK_CONFIG", config.as_c_str()) {
+        line(&[Text("dxvk: SKHID_FRAME_WARP=on with Vertical sync: DXVK_CONFIG \""), Text(config.as_str()),
+               Text("\" for a DXVK the game did not load (a Wine prefix's)")]);
+    } else {
+        line(&[Text("dxvk: SKHID_FRAME_WARP=on with Vertical sync: DXVK_CONFIG not given dxvk.tearFree (no room)")]);
+    }
+}
+
 /// `event` through [`step`], its action done; an action that finds something
 /// (the Vulkan look) goes on with it.
 fn drive(thread: &Thread, event: Event) {
@@ -1107,11 +1182,14 @@ fn drive(thread: &Thread, event: Event) {
                 // the GPU DXVK will take, as the start's look found it
                 let gpu = DXVK_GPU.with(thread, |kept| *kept);
                 // before DXVK's DLLs: DXVK reads it when the game makes its first device
-                let given = options.given(frame_warp(thread));
-                if given != options {
+                let warp = presentation_with(thread, options);
+                let given = options.given(warp);
+                if let Some(presentation) = warp {
                     line(&[Text("dxvk: SKHID_FRAME_WARP=on: DXVK paces no Present (no dxvk.maxFrameRate, "),
                            Text("no dxvk.latencySleep): patch 255 limits the game's frames, the pictures between "),
-                           Text("them are the display's")]);
+                           Text("them are the display's; every Present at sync interval 0, "),
+                           Text(if given.tear_free { "dxvk.tearFree (its mailbox)" } else { "no dxvk.tearFree" }),
+                           Text(": "), Text(presentation.words())]);
                 }
                 let mut config = given.config();
                 let players = config.as_str().len();
@@ -1285,15 +1363,29 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (choice, borderless, scale) = with_user_cfg(thread, |text| {
-        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text), render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)))
-    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native));
+    let (choice, borderless, scale, vsync) = with_user_cfg(thread, |text| {
+        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text), render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)),
+         vertical_sync(text))
+    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native, VerticalSync::Off));
     crate::borderless::start(thread, borderless);
     render_size::start(thread, scale);
+    if frame_warp(thread) == FrameWarp::On {
+        PRESENTING.with(thread, |presenting| *presenting = Presenting::Asked(vsync));
+    }
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
     let marker = file_exists(thread, DXVK_MARKER);
     drive(thread, Event::Started { choice, files, marker });
+    decide_presentation(thread);
     Flow::Continue
+}
+
+/// The engine's Vertical sync as user.cfg has it (`r_vsync on`; no line, another word: off, its
+/// default, options::set_default_values 0x3CD74A).
+fn vertical_sync(text: &[u8]) -> VerticalSync {
+    match user_cfg_word(text, c"r_vsync") {
+        Some(b"on") => VerticalSync::On,
+        _ => VerticalSync::Off,
+    }
 }
 
 /// The Settings' calls: a setting's name answers its label and saved state
@@ -1621,6 +1713,31 @@ mod tests {
         for overlay in Overlay::ALL {
             let text = [b"srp_dxvk on\r\nsrp_dxvk_overlay ", overlay.word().to_bytes(), b"\r\n"].concat();
             assert_eq!(Choice::of_user_cfg(&text), Choice::Vulkan(VulkanOptions { overlay: *overlay, ..DEFAULTS }));
+        }
+    }
+
+    /// With the frame warp's pictures DXVK paces nothing and is tear-free
+    /// whenever the presentation is: Vertical sync, or its own Tear-free.
+    #[test]
+    fn the_frame_warp_gives_dxvk_no_pacing_and_tear_free_with_vertical_sync() {
+        let player = VulkanOptions { frame_limit: FrameLimit::Fps144, low_latency: true, ..DEFAULTS };
+        assert_eq!(player.given(None), player);
+        let warp = |vsync, options: VulkanOptions| {
+            options.given(Some(Presentation::of(vsync, Presenter::Dxvk { tear_free: options.tear_free })))
+        };
+        let paced_by_none = VulkanOptions { frame_limit: FrameLimit::Off, low_latency: false, ..player };
+        assert_eq!(warp(VerticalSync::Off, player), paced_by_none);
+        assert_eq!(warp(VerticalSync::On, player), VulkanOptions { tear_free: true, ..paced_by_none });
+        let tear_free = VulkanOptions { tear_free: true, ..player };
+        assert_eq!(warp(VerticalSync::Off, tear_free), VulkanOptions { tear_free: true, ..paced_by_none });
+        assert_eq!(warp(VerticalSync::On, player).config().as_str(), "dxvk.tearFree = True; dxvk.hideIntegratedGraphics = True");
+    }
+
+    #[test]
+    fn user_cfg_has_vertical_sync_on_only_with_on() {
+        assert_eq!(vertical_sync(b"r_monitor_index 0\r\nr_vsync on\r\nr_fullscreen on\r\n"), VerticalSync::On);
+        for text in [&b"r_vsync off\r\n"[..], b"r_vsync 1\r\n", b"r_vsync_old on\r\n", b""] {
+            assert_eq!(vertical_sync(text), VerticalSync::Off, "{text:?}");
         }
     }
 

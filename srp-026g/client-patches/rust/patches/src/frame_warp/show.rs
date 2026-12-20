@@ -21,7 +21,13 @@
 //! by the clock it already reads, or arms its own wait for the moment one
 //! will be ([`trigger`], from the schedule the render thread publishes after
 //! each Present, [`Armed`]). Whether a picture is drawn is one decision
-//! ([`decide`]) of the moment's typed inputs ([`Ask`]).
+//! ([`decide`]) of the moment's typed inputs ([`Ask`]); when one may go is
+//! one rule of the schedule ([`Pace::next`]): never two Presents closer than
+//! the display's interval, the frame's own counted.
+//!
+//! While the pictures run every Present, a frame's and a picture's, goes at
+//! sync interval 0, and Vertical sync is how it is shown, not whether it
+//! waits ([`Presentation`]).
 //!
 //! Off (the switch), none of it runs: patch 420's sites are not written.
 #![forbid(unsafe_code)]
@@ -37,31 +43,67 @@ use crate::low_latency::Span as Ticks;
 use crate::mouse_stream::{Counts, Kind, Mark, Stamp, Step};
 use crate::vostok::clock::{divide, frequency};
 use crate::vostok::device_context::{self, Caller, DueCall, Real};
-use crate::vostok::frame_show::{self as d3d, Kit, LogicWait, Object, Refused, Screen, Waker};
+use crate::vostok::frame_show::{self as d3d, Display, Kit, LogicWait, Object, Refused, Screen, Waker};
 use crate::vostok::frame_warp_gate_Pictures as PICTURES;
-use crate::vostok::log::{Piece::*, line, parts};
+use crate::vostok::log::{Piece, Piece::*, line, parts};
 use crate::vostok::mouse_stream as stream;
 use crate::vostok::renderer::get_environment;
-use crate::vostok::{Context, Flow, FrameWarpOnLogicWaitExit, Lock, NoExit, Thread, ThreadBound};
+use crate::vostok::{Context, Flow, FrameWarpOnLogicWaitExit, GameCell, Lock, NoExit, Thread, ThreadBound};
 
-// ---- the decision -------------------------------------------------------------------
+// ---- the display, and how a Present is shown ------------------------------------------
 
-/// A display's refresh rate as Windows tells it (EnumDisplaySettingsW's
-/// whole Hz of the window's monitor's current mode).
+/// A display's refresh rate as the system tells it, of the window's
+/// monitor's current mode (with a variable refresh rate the most the display
+/// allows).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rate {
-    Hz(u32),
-    /// Not told (0 or 1, "the hardware's default", or no answer).
+    /// `numerator / denominator` refreshes a second, the mode's signal as the
+    /// system's display configuration has it (QueryDisplayConfig: 60000/1001
+    /// for a 59.94 Hz mode).
+    Exact { numerator: u32, denominator: u32 },
+    /// Whole refreshes a second (EnumDisplaySettingsW's dmDisplayFrequency:
+    /// 59 for a 59.94 Hz mode).
+    Whole(u32),
+    /// Not told (0 or 1, "the hardware's default", or no answer): 60.
     Unknown,
 }
 
+/// The fastest display taken: a rate above is not one.
+const MOST_HZ: u32 = 1000;
+
 impl Rate {
-    /// The refreshes a second the pictures are paced to: the mode's (with a
-    /// variable refresh rate the most the display allows), 60 when not told.
-    pub fn hz(self) -> u32 {
+    /// EnumDisplaySettingsW's dmDisplayFrequency.
+    pub fn whole(hz: u32) -> Rate {
+        match hz {
+            2..=MOST_HZ => Rate::Whole(hz),
+            _ => Rate::Unknown,
+        }
+    }
+
+    /// A rational rate of the display configuration, when it is one of a
+    /// display (1 to 1000 Hz) and, `whole` told, the same mode (within a
+    /// hertz of it): a path of another display is not taken.
+    pub fn exact(numerator: u32, denominator: u32, whole: Rate) -> Option<Rate> {
+        if denominator == 0 {
+            return None;
+        }
+        let rate = Rate::Exact { numerator, denominator };
+        let millihertz = rate.millihertz();
+        let same = match whole {
+            Rate::Whole(hz) => millihertz.abs_diff(hz * 1000) <= 1000,
+            Rate::Exact { .. } | Rate::Unknown => true,
+        };
+        ((1000..=MOST_HZ * 1000).contains(&millihertz) && same).then_some(rate)
+    }
+
+    /// Thousandths of a hertz (the rate taken: 60 not told).
+    pub fn millihertz(self) -> u32 {
         match self {
-            Rate::Hz(hz) => hz,
-            Rate::Unknown => 60,
+            Rate::Exact { numerator, denominator } => {
+                divide(u64::from(numerator) * 1000, u64::from(denominator.max(1))).min(u64::from(u32::MAX)) as u32
+            }
+            Rate::Whole(hz) => hz * 1000,
+            Rate::Unknown => 60_000,
         }
     }
 }
@@ -74,13 +116,121 @@ pub struct Interval(u64);
 impl Interval {
     /// `rate`'s period of a counter of `second` ticks a second.
     pub fn of(rate: Rate, second: u64) -> Interval {
-        Interval(divide(second, u64::from(rate.hz().max(1))).max(1))
+        let ticks = match rate {
+            Rate::Exact { numerator, denominator } => {
+                divide(second.saturating_mul(u64::from(denominator)), u64::from(numerator.max(1)))
+            }
+            Rate::Whole(hz) => divide(second, u64::from(hz.max(1))),
+            Rate::Unknown => divide(second, 60),
+        };
+        Interval(ticks.max(1))
     }
 
     pub fn ticks(self) -> u64 {
         self.0
     }
 }
+
+/// The game's Vertical sync as user.cfg had it at the run's start (the
+/// engine's `r_vsync`, options +105h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerticalSync {
+    On,
+    Off,
+}
+
+/// What else decides how a Present at sync interval 0 is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presenter {
+    /// DXVK loaded by the game (patch 83); `tear_free` its Vulkan options'
+    /// "Tear-free with vsync off".
+    Dxvk { tear_free: bool },
+    /// Windows' own DXGI, or a DXVK the game did not load (a Wine prefix's).
+    System,
+}
+
+/// How every Present goes while the pictures run, a frame's and a
+/// picture's, each at sync interval 0 (none waits for the display): decided
+/// once, at the run's start (patch 83's, before the device), from Vertical
+/// sync and the renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presentation {
+    /// Vertical sync on: whole pictures, never torn (DXVK's mailbox,
+    /// `dxvk.tearFree`; on Windows' DXGI the flip-model swap chain without
+    /// the tearing flag, which the system's compositor shows whole); the
+    /// game's frames held to the display's rate by patch 255, as vsync held
+    /// them.
+    Vsync,
+    /// Vertical sync off with DXVK's Tear-free: whole pictures, the frames free.
+    TearFree,
+    /// Vertical sync off: tearing allowed (DXVK's immediate mode; the tearing
+    /// flag where the flip-model swap chain has it), the frames free.
+    Tearing,
+}
+
+impl Presentation {
+    pub fn of(vsync: VerticalSync, presenter: Presenter) -> Presentation {
+        match (vsync, presenter) {
+            (VerticalSync::On, _) => Presentation::Vsync,
+            (VerticalSync::Off, Presenter::Dxvk { tear_free: true }) => Presentation::TearFree,
+            (VerticalSync::Off, Presenter::Dxvk { tear_free: false } | Presenter::System) => Presentation::Tearing,
+        }
+    }
+
+    /// DXVK given `dxvk.tearFree = True`: its mailbox at sync interval 0
+    /// (FIFO where the surface has no mailbox).
+    pub fn dxvk_tear_free(self) -> bool {
+        match self {
+            Presentation::Vsync | Presentation::TearFree => true,
+            Presentation::Tearing => false,
+        }
+    }
+
+    /// A flip-model Present given DXGI_PRESENT_ALLOW_TEARING (where its swap
+    /// chain was made with it).
+    pub fn tears(self) -> bool {
+        matches!(self, Presentation::Tearing)
+    }
+
+    /// The game's frames held to the display's rate (patch 255).
+    pub fn holds_frames(self) -> bool {
+        matches!(self, Presentation::Vsync)
+    }
+
+    pub fn words(self) -> &'static str {
+        match self {
+            Presentation::Vsync => "tear-free, the frames held to the display's rate (Vertical sync)",
+            Presentation::TearFree => "tear-free (DXVK's Tear-free with vsync off)",
+            Presentation::Tearing => "tearing allowed (Vertical sync off)",
+        }
+    }
+}
+
+/// The display's rate last read (the render thread's, at the game's
+/// Presents while the pictures may run): None before the first.
+static RATE: GameCell<Option<Rate>> = GameCell::new(None);
+
+fn rate(thread: &Thread) -> Rate {
+    RATE.get(thread).unwrap_or(Rate::Unknown)
+}
+
+/// How the Presents go while the pictures may run (from patch 420's start
+/// to a stand-down); None otherwise: the game's own sync interval.
+pub fn presentation(thread: &Thread) -> Option<Presentation> {
+    match PICTURES.read(thread) {
+        Pictures::On => crate::hud_options::presentation(thread),
+        Pictures::Off => None,
+    }
+}
+
+/// What patch 255 holds the game's frames to for the pictures: with
+/// Vertical sync, the display's interval once its rate was read.
+pub fn frames_held(thread: &Thread) -> Option<Interval> {
+    let held = presentation(thread).is_some_and(Presentation::holds_frames);
+    RATE.get(thread).filter(|_| held).map(|rate| Interval::of(rate, frequency(thread)))
+}
+
+// ---- the decision -------------------------------------------------------------------
 
 /// Where a picture is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,15 +272,6 @@ pub enum Window {
     /// Its back buffer no longer the published layers' size (a resize the
     /// next frame makes the layers again for).
     Resized,
-}
-
-/// The sync interval of the game's own Presents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SyncInterval {
-    /// 0: a Present goes at once.
-    Free,
-    /// 1 (the game's Vertical sync): a Present waits for the display.
-    Vsync,
 }
 
 /// The GPU, to a picture: the event query ended before each Present (the
@@ -191,44 +332,136 @@ pub struct Presented {
     pub showed: Showed,
 }
 
-/// The pictures' timing: the display's interval and the last Present.
+/// The frames' tails the next one's is expected from.
+const TAILS: usize = 4;
+
+/// How much of an interval a picture may come nearer the frame's own
+/// Present than an interval: 1/16 (a shift of 4), room for the display's and
+/// the frames' clocks' small difference (30 frames a second on a display of
+/// 59.94 Hz leave 16.65 ms for an interval of 16.68) and the tail's jitter;
+/// the Presents a second then exceed the display's by at most 1/15, and only
+/// for frame rates within that of the display's over a whole number.
+const NEAR_SHIFT: u32 = 4;
+
+/// The pictures' timing: the display's interval, the last Present, the
+/// moment the next picture is counted from, and the frames' tails.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pace {
     interval: Interval,
+    /// A millisecond of the counter: a picture up to this late keeps the
+    /// schedule (the stream's thread wakes in whole milliseconds).
+    slack: u64,
     last: Option<Presented>,
+    /// What the next picture's moment is counted from: a frame's Present
+    /// returned, or a picture's own moment ([`Next::moment`]).
+    anchor: Option<Stamp>,
+    /// The tail of the frame being presented began (its screen image, after
+    /// the limit's wait).
+    began: Option<Stamp>,
+    /// The last frames' tails, the screen image to the Present returned, in
+    /// ticks (0: none yet).
+    tails: [u64; TAILS],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PaceEvent {
     /// The display's interval read (again).
     Display(Interval),
+    /// A frame's tail began, at its screen image.
+    TailBegan(Stamp),
+    /// A Present of the game's: a frame's returned, or another's (a
+    /// loading screen's) called.
     Presented(Presented),
+    /// A picture drawn for its moment `due`, its Present returned `at`,
+    /// turned to `shown`.
+    Picture { due: Stamp, at: Stamp, shown: Mark },
+}
+
+/// What holds the next picture until its moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    /// An interval since the last Present's moment.
+    Interval,
+    /// The coming frame's own Present is expected less than an interval
+    /// after the picture: none before it, or before the frame is late (its
+    /// screen image's moment passed without it).
+    Frame,
+}
+
+/// When the next picture may go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Next {
+    /// Not before this moment.
+    pub at: Stamp,
+    pub hold: Hold,
+    /// A picture drawn now (once `at` came) stands for this moment: its
+    /// slot, or now when it comes more than the slack after it.
+    pub moment: Stamp,
 }
 
 impl Pace {
-    pub fn new(interval: Interval) -> Pace {
-        Pace { interval, last: None }
+    /// `second`: the counter's ticks a second.
+    pub fn new(interval: Interval, second: u64) -> Pace {
+        Pace { interval, slack: divide(second, 1000).max(1), last: None, anchor: None, began: None, tails: [0; TAILS] }
+    }
+
+    pub fn interval(&self) -> Interval {
+        self.interval
     }
 
     pub fn step(self, event: PaceEvent) -> Pace {
         match event {
             PaceEvent::Display(interval) => Pace { interval, ..self },
-            PaceEvent::Presented(presented) => Pace { last: Some(presented), ..self },
+            PaceEvent::TailBegan(at) => Pace { began: Some(at), ..self },
+            PaceEvent::Presented(presented) => {
+                let mut tails = self.tails;
+                if let (Showed::Turned(_) | Showed::Unturned, Some(began)) = (presented.showed, self.began) {
+                    tails.copy_within(..TAILS - 1, 1);
+                    tails[0] = presented.at.since(began).ticks();
+                }
+                Pace { last: Some(presented), anchor: Some(presented.at), began: None, tails, ..self }
+            }
+            PaceEvent::Picture { due, at, shown } => {
+                Pace { last: Some(Presented { at, showed: Showed::Turned(shown) }), anchor: Some(due), ..self }
+            }
         }
     }
 
-    /// One interval after the last Present.
-    fn due(&self) -> Option<Stamp> {
-        self.last.map(|last| Stamp::at(last.at.ticks().saturating_add(self.interval.0)))
+    /// The frame's tail expected: the longest of the last frames'.
+    fn tail(&self) -> u64 {
+        self.tails.iter().copied().max().unwrap_or(0)
+    }
+
+    /// The schedule's one rule: when the next picture may go, as of `now`,
+    /// `frame` the coming frame's screen image by patch 255's schedule (None
+    /// with no limit: its Present is not known, and only an interval since
+    /// the last Present holds). Never two Presents' moments nearer than an
+    /// interval, the frame's own counted: a picture whose moment is less
+    /// than an interval (less 1/16) before the frame's expected Present (its
+    /// screen image's moment and the tail) is not drawn; a frame late at its
+    /// screen image takes nothing more, the pictures go on an interval apart.
+    pub fn next(&self, frame: Option<Stamp>, now: Stamp) -> Option<Next> {
+        let interval = self.interval.0;
+        let slot = Stamp::at(self.anchor?.ticks().saturating_add(interval));
+        let moment = if now.ticks() <= slot.ticks().saturating_add(self.slack) { slot } else { now };
+        let nearer = interval - (interval >> NEAR_SHIFT);
+        Some(match frame {
+            Some(screen)
+                if now < screen && moment.ticks().saturating_add(nearer) > screen.ticks().saturating_add(self.tail()) =>
+            {
+                Next { at: slot.max(screen), hold: Hold::Frame, moment }
+            }
+            Some(_) | None => Next { at: slot, hold: Hold::Interval, moment },
+        })
     }
 
     /// What the mouse stream's thread is told: open while the last Present
-    /// was a turned picture of a turnable frame and the game's Presents go
-    /// at once, with that picture's reading and the moment the next may go.
-    pub fn armed(&self, turned: bool, sync: SyncInterval) -> Armed {
-        match (self.last, self.due(), turned, sync) {
-            (Some(Presented { showed: Showed::Turned(shown), .. }), Some(due), true, SyncInterval::Free) => {
-                Armed::Open { shown: shown.counts(), due }
+    /// was a turned picture of a turnable frame, with that picture's reading
+    /// and the moment the next may go.
+    pub fn armed(&self, turned: bool, frame: Option<Stamp>, now: Stamp) -> Armed {
+        match (self.last, self.next(frame, now), turned) {
+            (Some(Presented { showed: Showed::Turned(shown), .. }), Some(next), true) => {
+                Armed::Open { shown: shown.counts(), due: next.at }
             }
             _ => Armed::Closed,
         }
@@ -247,7 +480,9 @@ pub struct Ask {
     pub newest: Mark,
     /// None before the game's first Present.
     pub window: Option<Window>,
-    pub sync: SyncInterval,
+    /// The coming frame's screen image by patch 255's schedule (its next
+    /// step); None with no limit.
+    pub frame_due: Option<Stamp>,
 }
 
 /// Why no picture was drawn.
@@ -255,8 +490,10 @@ pub struct Ask {
 pub enum Why {
     /// The mouse has not moved since the reading on screen.
     Still,
-    /// Less than the display's interval since the last Present.
+    /// Less than the display's interval since the last Present's moment.
     NotYet,
+    /// The frame's own Present expected less than an interval after it.
+    FrameNear,
     /// Inside the frame's tail (the screen image's draw to its Present's return).
     InTail,
     /// The GPU has a Present's commands to finish: a picture would wait or queue behind them.
@@ -269,8 +506,6 @@ pub enum Why {
     NoFrame,
     /// The game presented elsewhere since (a loading screen).
     Elsewhere,
-    /// The game's vsync on.
-    Vsync,
     Minimised,
     Resized,
     /// The layers not ready (made again, stood down).
@@ -279,8 +514,8 @@ pub enum Why {
 
 impl Why {
     const COUNT: usize = 12;
-    const ALL: [Why; Why::COUNT] = [Why::Still, Why::NotYet, Why::InTail, Why::GpuBusy, Why::Other, Why::Fixed,
-                                     Why::NoFrame, Why::Elsewhere, Why::Vsync, Why::Minimised, Why::Resized,
+    const ALL: [Why; Why::COUNT] = [Why::Still, Why::NotYet, Why::FrameNear, Why::InTail, Why::GpuBusy, Why::Other,
+                                     Why::Fixed, Why::NoFrame, Why::Elsewhere, Why::Minimised, Why::Resized,
                                      Why::NoLayers];
 
     fn index(self) -> usize {
@@ -291,13 +526,13 @@ impl Why {
         match self {
             Why::Still => "the mouse still ",
             Why::NotYet => ", not yet due ",
+            Why::FrameNear => ", the frame's own Present near ",
             Why::InTail => ", in the frame's tail ",
             Why::GpuBusy => ", the GPU busy ",
             Why::Other => ", another thread ",
             Why::Fixed => ", the view fixed ",
             Why::NoFrame => ", no frame ",
             Why::Elsewhere => ", a loading screen ",
-            Why::Vsync => ", vsync ",
             Why::Minimised => ", minimised ",
             Why::Resized => ", resized ",
             Why::NoLayers => ", no layers ",
@@ -309,19 +544,22 @@ impl Why {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Verdict {
     /// Draw the frame turned by `sight` (its frame's `frame`); `shown` the
-    /// reading on screen, `due` the moment the interval allowed it.
+    /// reading on screen, `due` the moment the picture stands for (its slot
+    /// of the schedule).
     Draw { frame: by_frame::Frame, sight: Sight, shown: Mark, due: Stamp },
-    /// The mouse has moved; the display allows a picture at that moment.
-    NotYet(Stamp),
+    /// The mouse has moved; a picture may go at `at` (`why`: an interval
+    /// since the last Present, or the frame's own Present near).
+    NotYet { at: Stamp, why: Why },
     Skip(Why),
 }
 
 /// Whether a picture is drawn now: on the render thread, between frames
 /// (the back buffer free), of a published frame turned as its own picture
 /// was, after no loading screen's Present, the window shown at the layers'
-/// size, the game's Presents free of vsync, the mouse moved since the
-/// reading on screen (the last Present's), one display interval since that
-/// Present, and the GPU done with every Present (asked last: a GetData).
+/// size, the mouse moved since the reading on screen (the last Present's),
+/// the schedule's moment come (an interval since the last Present's, the
+/// frame's own Present not near: [`Pace::next`]), and the GPU done with
+/// every Present (asked last: a GetData).
 pub fn decide(pace: &Pace, ask: &Ask, gpu: impl FnOnce() -> Gpu) -> Verdict {
     if ask.asker == Asker::Other {
         return Verdict::Skip(Why::Other);
@@ -336,8 +574,8 @@ pub fn decide(pace: &Pace, ask: &Ask, gpu: impl FnOnce() -> Gpu) -> Verdict {
         Frame::Fixed => return Verdict::Skip(Why::Fixed),
         Frame::Turned { frame, sight } => (frame, sight),
     };
-    let (shown, due) = match (pace.last, pace.due()) {
-        (Some(Presented { showed: Showed::Turned(shown), .. }), Some(due)) => (shown, due),
+    let (shown, next) = match (pace.last, pace.next(ask.frame_due, ask.now)) {
+        (Some(Presented { showed: Showed::Turned(shown), .. }), Some(next)) => (shown, next),
         (Some(Presented { showed: Showed::Elsewhere, .. }), _) => return Verdict::Skip(Why::Elsewhere),
         (Some(Presented { showed: Showed::Unturned, .. }), _) => return Verdict::Skip(Why::Fixed),
         (None, _) | (_, None) => return Verdict::Skip(Why::NoFrame),
@@ -348,18 +586,19 @@ pub fn decide(pace: &Pace, ask: &Ask, gpu: impl FnOnce() -> Gpu) -> Verdict {
         Some(Window::Resized) => return Verdict::Skip(Why::Resized),
         Some(Window::Shown) => {}
     }
-    if ask.sync == SyncInterval::Vsync {
-        return Verdict::Skip(Why::Vsync);
-    }
     if ask.newest.moved_since(shown) == Counts::ZERO {
         return Verdict::Skip(Why::Still);
     }
-    if ask.now < due {
-        return Verdict::NotYet(due);
+    if ask.now < next.at {
+        let why = match next.hold {
+            Hold::Interval => Why::NotYet,
+            Hold::Frame => Why::FrameNear,
+        };
+        return Verdict::NotYet { at: next.at, why };
     }
     match gpu() {
         Gpu::Busy => Verdict::Skip(Why::GpuBusy),
-        Gpu::Idle => Verdict::Draw { frame, sight, shown, due },
+        Gpu::Idle => Verdict::Draw { frame, sight, shown, due: next.moment },
     }
 }
 
@@ -374,8 +613,8 @@ pub fn became_due(due: Stamp, first_move: Option<Stamp>) -> Stamp {
 /// The pictures' schedule as the stream's thread knows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Armed {
-    /// No picture can be due (no turnable frame on screen, vsync, a loading
-    /// screen, the show not running).
+    /// No picture can be due (no turnable frame on screen, a loading screen,
+    /// a frame's tail, the show not running).
     Closed,
     /// One is due once the mouse's totals are not `shown`'s (the reading on
     /// screen) and the counter is at `due`.
@@ -609,6 +848,19 @@ struct Marks {
     presented: Option<Stamp>,
     /// The frame's tail began (its screen image after the wait).
     tail: Option<Stamp>,
+    /// The last Present of any kind called.
+    called: Option<Stamp>,
+}
+
+/// Every Present of a window (the frames', the pictures', a loading
+/// screen's), timed at its call.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Presents {
+    pub count: u32,
+    /// The shortest time from one to the next, in ticks.
+    pub shortest: Option<u64>,
+    /// Gaps shorter than the display's interval.
+    pub under: u32,
 }
 
 /// The pictures of a window of the game's frames.
@@ -629,6 +881,7 @@ pub struct Tally {
     parts: Parts,
     marks: Marks,
     stream: StreamCounts,
+    presents: Presents,
 }
 
 /// A window's lines.
@@ -648,6 +901,7 @@ pub struct Report {
     pub limit: Option<Summary>,
     pub tail: Option<Summary>,
     pub stream: StreamCounts,
+    pub presents: Presents,
 }
 
 impl Report {
@@ -677,9 +931,22 @@ impl Tally {
             cost: Histogram::EMPTY,
             waits: [WaitCounts::default(); Wait::COUNT],
             parts: Parts { scene: Histogram::EMPTY, limit: Histogram::EMPTY, tail: Histogram::EMPTY },
-            marks: Marks { presented: None, tail: None },
+            marks: Marks { presented: None, tail: None, called: None },
             stream: StreamCounts::default(),
+            presents: Presents::default(),
         }
+    }
+
+    /// A Present of any kind called at `at`, `interval` the display's.
+    pub fn present(&mut self, at: Stamp, interval: Interval) {
+        let presents = &mut self.presents;
+        presents.count = presents.count.saturating_add(1);
+        if let Some(before) = self.marks.called {
+            let gap = at.since(before).ticks();
+            presents.shortest = Some(presents.shortest.map_or(gap, |shortest| shortest.min(gap)));
+            presents.under += u32::from(gap < interval.ticks());
+        }
+        self.marks.called = Some(at);
     }
 
     pub fn drew(&mut self, drawn: Drawn) {
@@ -693,7 +960,7 @@ impl Tally {
     pub fn not_drawn(&mut self, place: Place, why: Why) {
         let asks = &mut self.asks[place.index()];
         match why {
-            Why::NotYet => asks.not_yet = asks.not_yet.saturating_add(1),
+            Why::NotYet | Why::FrameNear => asks.not_yet = asks.not_yet.saturating_add(1),
             _ => asks.refused = asks.refused.saturating_add(1),
         }
         self.refused(why, 1);
@@ -761,6 +1028,7 @@ impl Tally {
             limit: self.parts.limit.summary(scale),
             tail: self.parts.tail.summary(scale),
             stream: self.stream,
+            presents: self.presents,
         };
         let marks = self.marks;
         *self = Tally { marks, ..Tally::new(self.second) };
@@ -768,7 +1036,29 @@ impl Tally {
     }
 }
 
-fn say(report: &Report, second: u64) {
+/// A rate in hertz for the log: three decimals when exact.
+fn hertz(rate: Rate) -> [Piece<'static>; 3] {
+    match rate {
+        Rate::Exact { .. } => {
+            let millihertz = rate.millihertz();
+            let point = match millihertz % 1000 {
+                0..=9 => ".00",
+                10..=99 => ".0",
+                _ => ".",
+            };
+            [Dec(millihertz / 1000), Text(point), Dec(millihertz % 1000)]
+        }
+        Rate::Whole(hz) => [Dec(hz), Text(""), Text("")],
+        Rate::Unknown => [Dec(60), Text(" (not told)"), Text("")],
+    }
+}
+
+/// Microseconds of the counter's `ticks`.
+fn micros(ticks: u64, second: u64) -> u32 {
+    divide(ticks.saturating_mul(1000 * 1000), second.max(1)).min(u64::from(u32::MAX)) as u32
+}
+
+fn say(report: &Report, second: u64, presentation: Option<Presentation>, rate: Rate) {
     let [draw, logic, limit] = report.drawn;
     let pictures = draw + logic + limit;
     parts(&[
@@ -821,6 +1111,24 @@ fn say(report: &Report, second: u64) {
         &[Text(", the screen image to its Present ")],
         &pieces(report.tail),
     ]);
+    // how the Presents went, all of them against the display
+    let p = report.presents;
+    let interval = Interval::of(rate, second);
+    let (shortest, unit) = match p.shortest {
+        Some(ticks) => (Dec(micros(ticks, second)), " us, "),
+        None => (Text("none"), ", "),
+    };
+    let (how, interval_zero) = match presentation {
+        Some(presentation) => (presentation.words(), ", every Present at sync interval 0; "),
+        None => ("at the game's own sync interval", "; "),
+    };
+    parts(&[
+        &[Text("frame warp pictures: presented "), Text(how), Text(interval_zero), Dec(p.count), Text(" Presents in all ("),
+          Dec(report.per_second(p.count)), Text(" a second) on a display of ")],
+        &hertz(rate),
+        &[Text(" Hz; the shortest gap between two "), shortest, Text(unit), Dec(p.under),
+          Text(" under one interval ("), Dec(micros(interval.ticks(), second)), Text(" us)")],
+    ]);
 }
 
 // ---- the show -------------------------------------------------------------------
@@ -861,7 +1169,7 @@ impl<K> Show<K> {
         match (self, event) {
             (Show::Off, Event::Started) => Show::Unmade,
             (Show::Unmade, Event::Made { kit, interval, second }) => {
-                Show::Running { kit, pace: Pace::new(interval), tally: Tally::new(second) }
+                Show::Running { kit, pace: Pace::new(interval, second), tally: Tally::new(second) }
             }
             (Show::Unmade, Event::Refused(why)) => Show::Lost(Lost::Refused(why)),
             (Show::Running { .. }, Event::Failed(code)) => Show::Lost(Lost::Present(code)),
@@ -907,6 +1215,10 @@ pub fn start(thread: &Thread) {
     }
     drive(thread, Event::Started);
     PICTURES.update(thread, |pictures| *pictures = Pictures::On);
+    if let Some(presentation) = presentation(thread) {
+        line(&[Text("frame warp: every Present at sync interval 0 while the pictures run, "), Text(presentation.words()),
+               Text(" (user.cfg's Vertical sync at the start and the renderer: a change applies at the next start)")]);
+    }
 }
 
 /// The show's event and wait while the pictures run.
@@ -923,9 +1235,7 @@ fn stood_down(thread: &Thread, lost: Lost) {
     let head = Text("frame warp: no pictures between frames: ");
     match lost {
         Lost::Refused(Refused::NoDevice) => line(&[head, Text("no render device")]),
-        Lost::Refused(Refused::Lacks) => {
-            line(&[head, Text("no WaitForMultipleObjects, PostThreadMessageW, MonitorFromWindow or EnumDisplaySettingsW")])
-        }
+        Lost::Refused(Refused::Lacks) => line(&[head, Text("no WaitForMultipleObjects or PostThreadMessageW")]),
         Lost::Refused(Refused::Event(error)) => line(&[head, Text("CreateEventA failed, error "), Dec(error)]),
         Lost::Refused(Refused::Call(object, code)) => {
             let object = match object {
@@ -943,21 +1253,37 @@ fn stood_down(thread: &Thread, lost: Lost) {
 }
 
 /// `render_output.present`, its chain's last member (gated: while the
-/// pictures may run): a Present of the game's about to be called. Its
-/// render output kept for the pictures, the GPU's query ended before it, the
-/// frame's tail timed, and a Present not of the frame's tail (a loading
+/// pictures may run): a Present of the game's about to be called. It goes at
+/// sync interval 0 (Vertical sync is how it is shown: [`Presentation`]); its
+/// render output kept for the pictures; the display's rate read again when
+/// the window's monitor or size changed; the GPU's query ended before it;
+/// the frame's tail timed, and a Present not of the frame's tail (a loading
 /// screen's) told: no picture until the next frame is published.
 pub fn on_game_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     d3d::keep_output(ctx);
+    if presentation(ctx.thread()).is_some() {
+        d3d::present_at_once(ctx);
+    }
     let thread = ctx.thread();
     let frame = matches!(layers::moment(thread), Some(Moment::InTail));
     let real = device_context::real(thread);
     let at = Stamp::now(thread);
+    let second = frequency(thread);
+    let display = d3d::screen(thread).and_then(|screen| d3d::display_changed(thread, &screen));
+    if let Some(display) = &display {
+        RATE.set(thread, Some(display.rate));
+        tell_display(display, second);
+    }
+    let interval = Interval::of(rate(thread), second);
     SHOW.with(thread, |show| {
         let Show::Running { kit, pace, tally } = show else { return };
+        if display.is_some() {
+            *pace = pace.step(PaceEvent::Display(interval));
+        }
         if let (Some(kit), Some(real)) = (kit.get(thread), real.as_ref()) {
             kit.end(real);
         }
+        tally.present(at, interval);
         match frame {
             true => tally.game_present(at),
             false => {
@@ -969,10 +1295,28 @@ pub fn on_game_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The display's line, at each change of it.
+fn tell_display(display: &Display, second: u64) {
+    let name = &display.name[..display.name.iter().position(|&b| b == 0).unwrap_or(display.name.len())];
+    let name = core::str::from_utf8(name).unwrap_or("?");
+    let source = match display.rate {
+        Rate::Exact { .. } => " (QueryDisplayConfig's)",
+        Rate::Whole(_) => " (EnumDisplaySettingsW's, whole)",
+        Rate::Unknown => "",
+    };
+    let interval = Interval::of(display.rate, second);
+    parts(&[
+        &[Text("frame warp: pictures paced to the display's ")],
+        &hertz(display.rate),
+        &[Text(" Hz"), Text(source), Text(", "), Text(name), Text(": at most one Present each "),
+          Dec(micros(interval.ticks(), second)), Text(" us")],
+    ]);
+}
+
 /// `renderer.present_kept` (from patch 420's `on_presented`, the frame just
-/// published): the kit made at the first frame, the display's rate read
-/// again when the window's monitor or size changed, the frame's Present and
-/// what it showed taken into the schedule, the stream's thread told.
+/// published): the kit made at the first frame, the frame's Present and what
+/// it showed taken into the schedule (its tail measured), the stream's
+/// thread told.
 pub fn presented(thread: &Thread) {
     let at = Stamp::now(thread);
     let record = layers::with_published(thread, |published| published.as_ref().map(Published::record));
@@ -986,10 +1330,10 @@ pub fn presented(thread: &Thread) {
     if unmade && record.is_some() {
         match Kit::make(thread) {
             Ok(kit) => {
-                drive(thread, Event::Made { kit: ThreadBound::new(thread, kit), interval: Interval::of(Rate::Unknown, second),
-                                            second });
+                drive(thread, Event::Made { kit: ThreadBound::new(thread, kit),
+                                            interval: Interval::of(rate(thread), second), second });
                 line(&[Text("frame warp: pictures between frames: ready (present.ps compiled again, its turn and "),
-                       Text("the layers of the newest frame, presented with no sync interval)")]);
+                       Text("the layers of the newest frame, presented at sync interval 0)")]);
             }
             Err(why) => {
                 drive(thread, Event::Refused(why));
@@ -997,18 +1341,13 @@ pub fn presented(thread: &Thread) {
             }
         }
     }
-    let screen = d3d::screen(thread);
     let reader = stream::reader(thread);
-    let (report, display) = SHOW.with(thread, |show| {
-        let Show::Running { kit, pace, tally } = show else { return (None, None) };
-        let Some(kit) = kit.get(thread) else { return (None, None) };
-        let display = screen.as_ref().and_then(|screen| kit.display_changed(thread, screen));
-        if let Some((rate, _)) = display {
-            *pace = pace.step(PaceEvent::Display(Interval::of(rate, second)));
-        }
+    let frame_due = crate::frame_limit::next_step(thread);
+    let report = SHOW.with(thread, |show| {
+        let Show::Running { kit, pace, tally } = show else { return None };
+        let Some(kit) = kit.get(thread) else { return None };
         *pace = pace.step(PaceEvent::Presented(Presented { at, showed }));
-        let sync = screen.map_or(SyncInterval::Free, |screen| screen.sync());
-        let armed = pace.armed(frame.turned(), sync);
+        let armed = pace.armed(frame.turned(), frame_due, at);
         // the schedule for the frames' next part (the tail closed it): the stream's thread looks
         // again when a move came after the frame's own reading
         ARMED.set(armed);
@@ -1019,22 +1358,12 @@ pub fn presented(thread: &Thread) {
         }
         tally.refused(Why::Other, OTHER.swap(0, Ordering::Relaxed));
         tally.stream(d3d::stream_counts(thread));
-        (tally.frame(at), display.map(|(rate, name)| (rate, name, Interval::of(rate, second))))
+        tally.frame(at)
     });
-    if let Some((rate, name, interval)) = display {
-        let name = core::str::from_utf8(&name[..name.iter().position(|&b| b == 0).unwrap_or(name.len())]).unwrap_or("?");
-        let told = match rate {
-            Rate::Hz(_) => "",
-            Rate::Unknown => " (its rate not told: 60)",
-        };
-        let micros = divide(interval.ticks().saturating_mul(1000 * 1000), second.max(1)) as u32;
-        line(&[Text("frame warp: pictures paced to the display's "), Dec(rate.hz()), Text(" Hz"), Text(told),
-               Text(", "), Text(name), Text(": at most one each "), Dec(micros), Text(" us")]);
-    }
     if let Some(report) = report
         && measuring(thread)
     {
-        say(&report, second);
+        say(&report, second, presentation(thread), rate(thread));
     }
 }
 
@@ -1058,7 +1387,7 @@ struct Ready {
 
 /// Why a picture asked for was not drawn.
 enum Not {
-    Yet(Stamp),
+    Yet(Stamp, Why),
     Skip(Why),
 }
 
@@ -1070,6 +1399,7 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
     let Some(reader) = stream::reader(thread) else { return Outcome::Skipped };
     let newest = reader.newest();
     let screen = d3d::screen(thread);
+    let frame_due = crate::frame_limit::next_step(thread);
     // decided and drawn under the show's lock and the layers' (the published frame borrowed)
     let ready = SHOW.with(thread, |show| {
         let Show::Running { kit, pace, tally } = show else { return Err(Outcome::Skipped) };
@@ -1081,8 +1411,7 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
                 (Some(screen), Some(published)) => Some(screen.window(published.made().shape().hud())),
                 _ => None,
             };
-            let sync = screen.map_or(SyncInterval::Free, |screen| screen.sync());
-            let ask = Ask { now, asker: Asker::Render, moment, frame, newest, window, sync };
+            let ask = Ask { now, asker: Asker::Render, moment, frame, newest, window, frame_due };
             match decide(&pace, &ask, || kit.gpu(real)) {
                 Verdict::Draw { frame, sight, shown, due } => {
                     // the decision had both (a frame, a window)
@@ -1097,13 +1426,13 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
                     ARMED.set(Armed::Closed);
                     Ok(Ready { frame, turned, shown, due, screen })
                 }
-                Verdict::NotYet(at) => Err(Not::Yet(at)),
+                Verdict::NotYet { at, why } => Err(Not::Yet(at, why)),
                 Verdict::Skip(why) => Err(Not::Skip(why)),
             }
         });
         drawn.map_err(|not| match not {
-            Not::Yet(at) => {
-                tally.not_drawn(place, Why::NotYet);
+            Not::Yet(at, why) => {
+                tally.not_drawn(place, why);
                 Outcome::NotYet(at)
             }
             Not::Skip(why) => {
@@ -1132,14 +1461,15 @@ fn picture(thread: &Thread, real: &Real<'_>, place: Place) -> Outcome {
             Some(presented) => return Some(presented.code),
             None => return Some(0),
         };
-        *pace = pace.step(PaceEvent::Presented(Presented { at: presented.returned, showed: Showed::Turned(newest) }));
+        *pace = pace.step(PaceEvent::Picture { due, at: presented.returned, shown: newest });
+        tally.present(presented.called, pace.interval());
         tally.drew(Drawn {
             place,
             late: Ticks(now.since(became_due(due, first_move)).ticks()),
             reading: Ticks(presented.called.since(newest.stamp()).ticks()),
             cost: Ticks(presented.returned.since(now).ticks()),
         });
-        let armed = pace.armed(true, screen.sync());
+        let armed = pace.armed(true, frame_due, presented.returned);
         ARMED.set(armed);
         if after.counts() != newest.counts()
             && let Some(kit) = kit.get(thread)
@@ -1257,11 +1587,12 @@ pub fn before_screen_image(thread: &Thread) {
     ARMED.set(Armed::Closed);
     let tail = Stamp::now(thread);
     SHOW.with(thread, |show| {
-        if let Show::Running { tally, .. } = show {
+        if let Show::Running { pace, tally, .. } = show {
             if let Some(waited) = waited {
                 tally.waited(waited);
             }
             tally.screen_image(arrived, tail);
+            *pace = pace.step(PaceEvent::TailBegan(tail));
         }
     });
 }
@@ -1269,13 +1600,15 @@ pub fn before_screen_image(thread: &Thread) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frame_limit::{Pacing, Stepped, step as limit_step};
     use crate::frame_warp::homography::Projection;
     use crate::frame_warp::look::{Climb, Factors, Invert, Look};
     use crate::mouse_pitch::Pitch;
     use crate::mouse_stream::testing::{Stream, moved};
     use crate::vostok::mouse::View;
+    use std::vec::Vec;
 
-    /// 1 tick = 1 us (the test stream's counter); a 144 Hz display.
+    /// 1 tick = 1 us (the test stream's counter).
     const SECOND: u64 = 1_000_000;
 
     fn sight(mark: Mark) -> Sight {
@@ -1291,23 +1624,53 @@ mod tests {
         Frame::Turned { frame: by_frame::Frame(frame), sight: sight(mark) }
     }
 
-    /// A frame's own picture, turned to `mark`, presented at `at`.
+    /// A 144 Hz display's interval: 6944 us.
+    fn at_144() -> Interval {
+        Interval::of(Rate::Whole(144), SECOND)
+    }
+
+    /// A frame's own picture, turned to `mark`, presented at `at`, on a 144 Hz display.
     fn pace_after(mark: Mark, at: u64) -> Pace {
-        Pace::new(Interval::of(Rate::Hz(144), SECOND))
-            .step(PaceEvent::Presented(Presented { at: Stamp::at(at), showed: Showed::Turned(mark) }))
+        Pace::new(at_144(), SECOND).step(PaceEvent::Presented(Presented { at: Stamp::at(at), showed: Showed::Turned(mark) }))
     }
 
     fn ask(now: u64, frame: Frame, newest: Mark) -> Ask {
         Ask { now: Stamp::at(now), asker: Asker::Render, moment: Some(Moment::BetweenFrames), frame, newest,
-              window: Some(Window::Shown), sync: SyncInterval::Free }
+              window: Some(Window::Shown), frame_due: None }
     }
 
     #[test]
     fn the_interval_is_the_displays() {
-        assert_eq!(Interval::of(Rate::Hz(144), SECOND).ticks(), 6944);
-        assert_eq!(Interval::of(Rate::Hz(60), 10_000_000).ticks(), 166_666);
+        assert_eq!(at_144().ticks(), 6944);
+        assert_eq!(Interval::of(Rate::Whole(60), 10_000_000).ticks(), 166_666);
         // not told (0, 1: the hardware's default): 60
-        assert_eq!(Interval::of(Rate::Unknown, SECOND), Interval::of(Rate::Hz(60), SECOND));
+        assert_eq!((Rate::whole(0), Rate::whole(1), Rate::whole(1001)), (Rate::Unknown, Rate::Unknown, Rate::Unknown));
+        assert_eq!(Interval::of(Rate::Unknown, SECOND), Interval::of(Rate::Whole(60), SECOND));
+        // a 59.94 Hz mode: exact from the display configuration; its whole 59 makes it 1.6 % long
+        let ntsc = Rate::exact(60_000, 1001, Rate::whole(59)).unwrap();
+        assert_eq!(ntsc.millihertz(), 59_940);
+        assert_eq!(Interval::of(ntsc, 10_000_000).ticks(), 166_833);
+        assert_eq!(Interval::of(Rate::Whole(59), 10_000_000).ticks(), 169_491);
+        assert_eq!(Rate::exact(74_973, 1000, Rate::Unknown), Some(Rate::Exact { numerator: 74_973, denominator: 1000 }));
+        // another mode's (over a hertz from the whole one), none, no denominator: not taken
+        assert_eq!(Rate::exact(144_000, 1000, Rate::Whole(60)), None);
+        assert_eq!(Rate::exact(0, 1, Rate::Unknown), None);
+        assert_eq!(Rate::exact(60, 0, Rate::Unknown), None);
+        assert_eq!(Rate::exact(2_000_000, 1000, Rate::Unknown), None);
+    }
+
+    #[test]
+    fn vertical_sync_and_the_renderer_decide_how_every_present_is_shown() {
+        use Presentation::*;
+        for presenter in [Presenter::Dxvk { tear_free: false }, Presenter::Dxvk { tear_free: true }, Presenter::System] {
+            assert_eq!(Presentation::of(VerticalSync::On, presenter), Vsync);
+        }
+        assert_eq!(Presentation::of(VerticalSync::Off, Presenter::Dxvk { tear_free: true }), TearFree);
+        assert_eq!(Presentation::of(VerticalSync::Off, Presenter::Dxvk { tear_free: false }), Tearing);
+        assert_eq!(Presentation::of(VerticalSync::Off, Presenter::System), Tearing);
+        assert_eq!([Vsync, TearFree, Tearing].map(Presentation::dxvk_tear_free), [true, true, false]);
+        assert_eq!([Vsync, TearFree, Tearing].map(Presentation::tears), [false, false, true]);
+        assert_eq!([Vsync, TearFree, Tearing].map(Presentation::holds_frames), [true, false, false]);
     }
 
     /// A move after the reading on screen, one interval after the last
@@ -1343,7 +1706,8 @@ mod tests {
         // (a) the mouse still since the reading on screen (a click alone moves nothing)
         assert_eq!(refused(Ask { newest: shown, ..base }, &pace), Verdict::Skip(Why::Still));
         // (b) under one interval since the last Present
-        assert_eq!(refused(Ask { now: Stamp::at(at - 1), ..base }, &pace), Verdict::NotYet(Stamp::at(at)));
+        assert_eq!(refused(Ask { now: Stamp::at(at - 1), ..base }, &pace),
+                   Verdict::NotYet { at: Stamp::at(at), why: Why::NotYet });
         // (c) inside the frame's tail, or no layers
         assert_eq!(refused(Ask { moment: Some(Moment::InTail), ..base }, &pace), Verdict::Skip(Why::InTail));
         assert_eq!(refused(Ask { moment: None, ..base }, &pace), Verdict::Skip(Why::NoLayers));
@@ -1352,22 +1716,32 @@ mod tests {
         assert_eq!(refused(Ask { frame: Frame::None, ..base }, &pace), Verdict::Skip(Why::NoFrame));
         // (e) another thread
         assert_eq!(refused(Ask { asker: Asker::Other, ..base }, &pace), Verdict::Skip(Why::Other));
-        // the window, vsync
+        // the window
         assert_eq!(refused(Ask { window: Some(Window::Minimised), ..base }, &pace), Verdict::Skip(Why::Minimised));
         assert_eq!(refused(Ask { window: Some(Window::Resized), ..base }, &pace), Verdict::Skip(Why::Resized));
         assert_eq!(refused(Ask { window: None, ..base }, &pace), Verdict::Skip(Why::NoFrame));
-        assert_eq!(refused(Ask { sync: SyncInterval::Vsync, ..base }, &pace), Verdict::Skip(Why::Vsync));
+        // (f) the frame's own Present expected less than an interval (less 1/16) after the picture:
+        // none until it comes, or until its screen image's moment passed without it
+        let soon = Ask { frame_due: Some(Stamp::at(at + 3000)), ..base };
+        assert_eq!(refused(soon, &pace), Verdict::NotYet { at: Stamp::at(at + 3000), why: Why::FrameNear });
+        let nearest = 6944 - 6944 / 16;
+        let near = Ask { frame_due: Some(Stamp::at(at + nearest - 1)), ..base };
+        assert_eq!(refused(near, &pace), Verdict::NotYet { at: Stamp::at(at + nearest - 1), why: Why::FrameNear });
+        assert!(matches!(decide(&pace, &Ask { frame_due: Some(Stamp::at(at + nearest)), ..base }, idle), Verdict::Draw { .. }));
+        let late = Ask { now: Stamp::at(at + 3000), frame_due: Some(Stamp::at(at + 3000)), ..base };
+        assert!(matches!(decide(&pace, &late, idle), Verdict::Draw { .. }));
         // a loading screen presented since, or nothing presented yet
         let elsewhere = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(2100), showed: Showed::Elsewhere }));
         assert_eq!(refused(base, &elsewhere), Verdict::Skip(Why::Elsewhere));
-        let fresh = Pace::new(Interval::of(Rate::Hz(144), SECOND));
+        let fresh = Pace::new(at_144(), SECOND);
         assert_eq!(refused(base, &fresh), Verdict::Skip(Why::NoFrame));
         // the GPU busy: asked last
         assert_eq!(decide(&pace, &base, || Gpu::Busy), Verdict::Skip(Why::GpuBusy));
     }
 
-    /// Each picture's Present is the next one's start: a picture at the
-    /// display's rate while the mouse moves, none while it is still.
+    /// Each picture stands for a moment one interval after the last one's:
+    /// a picture at the display's rate while the mouse moves, none while it
+    /// is still.
     #[test]
     fn pictures_follow_the_display_while_the_mouse_moves() {
         let mut stream = Stream::new();
@@ -1375,25 +1749,73 @@ mod tests {
         let first = stream.newest();
         let frame = turned(1, first);
         let mut pace = pace_after(first, 1000);
-        let mut drawn = vec![];
+        let (mut drawn, mut moments) = (vec![], vec![]);
         // the stream's packets a millisecond apart, a decision at each
         for _ in 0..40 {
             stream.push(moved(2, 0));
             let newest = stream.newest();
             let now = newest.stamp().ticks();
-            if let Verdict::Draw { .. } = decide(&pace, &ask(now, frame, newest), || Gpu::Idle) {
+            if let Verdict::Draw { due, .. } = decide(&pace, &ask(now, frame, newest), || Gpu::Idle) {
                 drawn.push(now);
-                pace = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(now), showed: Showed::Turned(newest) }));
+                moments.push(due.ticks());
+                pace = pace.step(PaceEvent::Picture { due, at: Stamp::at(now), shown: newest });
             }
         }
-        // 1 ms packets: the first at or past each 6.944 ms
+        // 1 ms packets: the first at or past each 6.944 ms, each standing for its slot (no drift)
         assert_eq!(drawn, [8000, 15_000, 22_000, 29_000, 36_000]);
-        // the mouse stops: one picture more shows its last moves (37 to 41 ms), then none
+        assert_eq!(moments, [7944, 14_888, 21_832, 28_776, 35_720]);
+        // the mouse stops: one picture more shows its last moves, then none
         let last = stream.newest();
         let now = last.stamp().ticks() + 50_000;
-        assert!(matches!(decide(&pace, &ask(now, frame, last), || Gpu::Idle), Verdict::Draw { .. }));
-        pace = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(now), showed: Showed::Turned(last) }));
+        let Verdict::Draw { due, .. } = decide(&pace, &ask(now, frame, last), || Gpu::Idle) else { panic!("drawn") };
+        // long after its slot: it stands for its own moment
+        assert_eq!(due, Stamp::at(now));
+        pace = pace.step(PaceEvent::Picture { due, at: Stamp::at(now), shown: last });
         assert_eq!(decide(&pace, &ask(now + 50_000, frame, last), || Gpu::Idle), Verdict::Skip(Why::Still));
+    }
+
+    /// A picture asked up to a millisecond after its slot stands for the
+    /// slot (the schedule kept); one asked later stands for its own moment:
+    /// the next an interval after it.
+    #[test]
+    fn a_late_picture_moves_the_schedule_only_past_a_millisecond() {
+        let mut stream = Stream::new();
+        stream.push(moved(1, 0));
+        let shown = stream.newest();
+        let pace = pace_after(shown, 0);
+        let next = |pace: &Pace, now: u64| pace.next(None, Stamp::at(now)).unwrap();
+        assert_eq!(next(&pace, 0).at, Stamp::at(6944));
+        assert_eq!((next(&pace, 6944 + 1000).moment, next(&pace, 6944 + 1001).moment),
+                   (Stamp::at(6944), Stamp::at(6944 + 1001)));
+        // asked 0.9 ms late, presented 0.3 ms after: the next one interval after its slot
+        let pace = pace.step(PaceEvent::Picture { due: next(&pace, 7844).moment, at: Stamp::at(8144), shown });
+        assert_eq!(next(&pace, 8144).at, Stamp::at(13_888));
+        // asked 2.3 ms late: the next one interval after it
+        let pace = pace.step(PaceEvent::Picture { due: next(&pace, 16_188).moment, at: Stamp::at(16_488), shown });
+        assert_eq!(next(&pace, 16_488).at, Stamp::at(16_188 + 6944));
+    }
+
+    /// The frame's tail expected is the longest of the last four, each from
+    /// its screen image to its Present's return.
+    #[test]
+    fn the_frames_tail_is_the_longest_of_the_last_four() {
+        let mut stream = Stream::new();
+        stream.push(moved(1, 0));
+        let mark = stream.newest();
+        let mut pace = Pace::new(at_144(), SECOND);
+        for (k, tail) in [1500u64, 2100, 1400, 1300, 1450].into_iter().enumerate() {
+            let began = 100_000 * k as u64;
+            pace = pace.step(PaceEvent::TailBegan(Stamp::at(began)));
+            pace = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(began + tail), showed: Showed::Turned(mark) }));
+        }
+        assert_eq!(pace.tail(), 2100);
+        pace = pace.step(PaceEvent::TailBegan(Stamp::at(900_000)));
+        pace = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(901_000), showed: Showed::Turned(mark) }));
+        assert_eq!(pace.tail(), 1450);
+        // a loading screen's Present measures none
+        pace = pace.step(PaceEvent::TailBegan(Stamp::at(1_000_000)));
+        pace = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(1_050_000), showed: Showed::Elsewhere }));
+        assert_eq!(pace.tail(), 1450);
     }
 
     /// The stream's thread raises when a move makes a picture due, arms for
@@ -1416,20 +1838,22 @@ mod tests {
         assert_eq!(cell.get(), Armed::Closed);
     }
 
-    /// Open only after a turned Present of a turnable frame with the game's
-    /// Presents free.
+    /// Open only after a turned Present of a turnable frame, due at the
+    /// schedule's next moment (the frame's own Present counted).
     #[test]
     fn the_schedule_is_open_only_after_a_turned_picture() {
         let mut stream = Stream::new();
         stream.push(moved(1, 1));
         let mark = stream.newest();
         let pace = pace_after(mark, 500);
-        assert_eq!(pace.armed(true, SyncInterval::Free), Armed::Open { shown: mark.counts(), due: Stamp::at(500 + 6944) });
-        assert_eq!(pace.armed(false, SyncInterval::Free), Armed::Closed);
-        assert_eq!(pace.armed(true, SyncInterval::Vsync), Armed::Closed);
+        let now = Stamp::at(500);
+        assert_eq!(pace.armed(true, None, now), Armed::Open { shown: mark.counts(), due: Stamp::at(500 + 6944) });
+        // the frame's screen image 8 ms on: its Present takes the slot, a picture only if it is late
+        assert_eq!(pace.armed(true, Some(Stamp::at(8500)), now), Armed::Open { shown: mark.counts(), due: Stamp::at(8500) });
+        assert_eq!(pace.armed(false, None, now), Armed::Closed);
         let unturned = pace.step(PaceEvent::Presented(Presented { at: Stamp::at(600), showed: Showed::Unturned }));
-        assert_eq!(unturned.armed(true, SyncInterval::Free), Armed::Closed);
-        assert_eq!(Pace::new(Interval(1)).armed(true, SyncInterval::Free), Armed::Closed);
+        assert_eq!(unturned.armed(true, None, now), Armed::Closed);
+        assert_eq!(Pace::new(Interval(1), SECOND).armed(true, None, now), Armed::Closed);
     }
 
     #[test]
@@ -1444,7 +1868,7 @@ mod tests {
     /// not apply leave a state as it is.
     #[test]
     fn the_shows_transitions() {
-        let interval = Interval::of(Rate::Hz(120), SECOND);
+        let interval = Interval::of(Rate::Whole(120), SECOND);
         let show: Show<u8> = Show::Off.step(Event::Pace(PaceEvent::Display(interval)));
         assert!(matches!(show, Show::Off));
         let show = show.step(Event::Started);
@@ -1453,7 +1877,7 @@ mod tests {
         assert!(matches!(lost, Show::Lost(Lost::Refused(Refused::NoDevice))));
         let show = show.step(Event::Made { kit: 7, interval, second: SECOND });
         let Show::Running { kit: 7, pace, .. } = show else { panic!("running") };
-        assert_eq!(pace, Pace::new(interval));
+        assert_eq!(pace, Pace::new(interval, SECOND));
         let at = Presented { at: Stamp::at(5), showed: Showed::Unturned };
         let show = show.step(Event::Pace(PaceEvent::Presented(at))).step(Event::Started);
         let Show::Running { pace, .. } = &show else { panic!("running") };
@@ -1464,7 +1888,7 @@ mod tests {
     }
 
     /// A window's report every 1000 frames: the pictures where they were
-    /// drawn, why others were not, their spans.
+    /// drawn, why others were not, their spans, every Present's gaps.
     #[test]
     fn a_window_of_frames_reports_its_pictures() {
         let mut tally = Tally::new(SECOND);
@@ -1473,14 +1897,18 @@ mod tests {
         tally.refused(Why::GpuBusy, 3);
         tally.not_drawn(Place::LimitWait, Why::Still);
         tally.not_drawn(Place::Draw, Why::NotYet);
+        tally.not_drawn(Place::Draw, Why::FrameNear);
         tally.waited(Waited { wait: Wait::Limit, length: Ticks(20_000), wakes: Wakes { event: 2, moment: 1 }, short: false });
         tally.waited(Waited { wait: Wait::Logic, length: Ticks(4_000), wakes: Wakes::NONE, short: true });
         tally.stream(StreamCounts { raised: 4, armed: 7, fired: 2, looked: 1 });
+        let interval = Interval::of(Rate::Whole(75), SECOND);
         for frame in 0..WINDOW - 1 {
-            // a screen image 5 ms after each Present, its tail 1.5 ms
+            // a screen image 5 ms after each Present, its tail 1.5 ms; a picture 13.3 ms after each frame's
             let at = u64::from(frame) * 33_333;
             assert_eq!(tally.frame(Stamp::at(at)), None);
+            tally.present(Stamp::at(at + 13_333), interval);
             tally.screen_image(Stamp::at(at + 5_000), Stamp::at(at + 31_800));
+            tally.present(Stamp::at(at + 33_300), interval);
             tally.game_present(Stamp::at(at + 33_300));
         }
         let report = tally.frame(Stamp::at(u64::from(WINDOW - 1) * 33_333 + 33_333)).unwrap();
@@ -1488,7 +1916,8 @@ mod tests {
         assert_eq!(report.per_second(report.frames), 30);
         assert_eq!(report.drawn, [1, 0, 1]);
         assert_eq!((report.not[Why::GpuBusy.index()], report.not[Why::Still.index()]), (3, 1));
-        assert_eq!(report.asks[Place::Draw.index()], Asks { not_yet: 1, refused: 0 });
+        assert_eq!(report.not[Why::FrameNear.index()], 1);
+        assert_eq!(report.asks[Place::Draw.index()], Asks { not_yet: 2, refused: 0 });
         assert_eq!(report.asks[Place::LimitWait.index()], Asks { not_yet: 0, refused: 1 });
         let [logic, limit] = report.waits;
         assert_eq!((logic.waits, logic.short, limit.waits, limit.wakes, limit.ticks), (1, 1, 1, Wakes { event: 2, moment: 1 },
@@ -1500,223 +1929,15 @@ mod tests {
         assert_eq!((reading.count, reading.mean, reading.worst), (2, 1200, 1500));
         assert_eq!(report.late[Place::LogicWait.index()], None);
         assert_eq!(report.late[Place::LimitWait.index()].unwrap().worst, 1100);
-        // the next window starts empty
+        // every Present: two a frame, the picture's 20 ms after the frame's, the frame's 20 ms
+        // after the picture's but its first 13.3 ms after the last of the window before
+        assert_eq!(report.presents, Presents { count: 2 * (WINDOW - 1), shortest: Some(13_366), under: 0 });
+        assert_eq!(report.per_second(report.presents.count), 59);
+        // the next window starts empty, its first gap from the last Present of this one
         assert_eq!(tally.frame(Stamp::at(40_000_000)), None);
         assert_eq!(tally.drawn, [0; Place::COUNT]);
-    }
-
-    /// The render thread's and the stream's thread's timeline of a game held
-    /// to 30 frames a second on a 75 Hz display, simulated in steps of 25 us
-    /// with this module's rules (the decision, the trigger, the schedule,
-    /// the waits' asks) and the vostok waits' and threads' order of things:
-    /// the stream's packets every millisecond, its armed wait in whole
-    /// milliseconds rounded up; a frame's scene of `scene` us of draw calls
-    /// (one every 50 us), the frame limit's wait at its screen image to the
-    /// limit's moment (the system's part to 1 ms before it), the tail of
-    /// 1.5 ms of draw calls (the schedule closed), the frame's Present; a
-    /// picture 300 us on the render thread.
-    struct Timeline {
-        stream: Stream,
-        packets: u64,
-        armed: Armed,
-        /// The stream's thread's armed wake, and whether the render thread
-        /// asked it to look again.
-        wake: Option<u64>,
-        look: Option<u64>,
-        event: bool,
-        byte: bool,
-        pace: Pace,
-        frame: Frame,
-        /// The limit's wait's asked moment.
-        asked: Option<Stamp>,
-        /// A picture's Present returns: its schedule published then.
-        publish: Option<u64>,
-        busy_until: u64,
-        drawn: [u32; Place::COUNT],
-        not_yet: [u32; Place::COUNT],
-        raised: u32,
-    }
-
-    impl Timeline {
-        fn new() -> Timeline {
-            let stream = Stream::new();
-            let frame = turned(0, stream.newest());
-            Timeline {
-                stream, packets: 0, armed: Armed::Closed, wake: None, look: None, event: false, byte: false,
-                pace: Pace::new(Interval::of(Rate::Hz(75), SECOND)), frame, asked: None, publish: None, busy_until: 0,
-                drawn: [0; Place::COUNT], not_yet: [0; Place::COUNT], raised: 0,
-            }
-        }
-
-        /// The stream's thread at `now`: its packets, its armed moment, the
-        /// render thread's message.
-        fn stream_at(&mut self, now: u64) {
-            if self.publish.is_some_and(|at| now >= at) {
-                self.publish = None;
-                self.armed = self.pace.armed(true, SyncInterval::Free);
-                self.look_again(now);
-            }
-            let mut looked = false;
-            while (self.packets + 1) * 1000 <= now {
-                self.stream.push(moved(1, 0));
-                self.packets += 1;
-                looked = true;
-            }
-            if self.wake.is_some_and(|at| now >= at) || self.look.is_some_and(|at| now >= at) {
-                looked = true;
-                self.look = None;
-            }
-            if !looked {
-                return;
-            }
-            self.wake = match self.armed.trigger(self.stream.newest().counts(), Stamp::at(now)) {
-                Trigger::Raise => {
-                    self.raised += 1;
-                    self.byte = true;
-                    self.event = true;
-                    None
-                }
-                // the wait's timeout in whole milliseconds, rounded up
-                Trigger::Arm(at) => Some(now + (at.ticks() - now).div_ceil(1000) * 1000),
-                Trigger::Nothing => None,
-            };
-        }
-
-        fn look_again(&mut self, now: u64) {
-            self.look = Some(now + 20);
-        }
-
-        /// A picture asked for at `place`: the verdict, a picture drawn.
-        fn ask(&mut self, now: u64, place: Place, moment: Moment) -> Option<Stamp> {
-            let newest = self.stream.newest();
-            let ask = Ask { now: Stamp::at(now), asker: Asker::Render, moment: Some(moment), frame: self.frame, newest,
-                            window: Some(Window::Shown), sync: SyncInterval::Free };
-            match decide(&self.pace, &ask, || Gpu::Idle) {
-                Verdict::Draw { .. } => {
-                    self.drawn[place.index()] += 1;
-                    let returned = now + 300;
-                    self.busy_until = returned;
-                    self.pace = self.pace.step(PaceEvent::Presented(Presented { at: Stamp::at(returned),
-                                                                              showed: Showed::Turned(newest) }));
-                    // closed while it is presented, the new schedule published once its Present returned
-                    self.armed = Armed::Closed;
-                    self.publish = Some(returned);
-                    None
-                }
-                Verdict::NotYet(at) => {
-                    self.not_yet[place.index()] += 1;
-                    Some(at)
-                }
-                Verdict::Skip(_) => None,
-            }
-        }
-
-        /// Patch 423's check point at a draw call at `now`.
-        fn draw(&mut self, now: u64, moment: Moment) {
-            if !self.byte || now < self.busy_until {
-                return;
-            }
-            self.byte = false;
-            if self.ask(now, Place::Draw, moment).is_some() {
-                self.look_again(now);
-            }
-        }
-
-        /// One step of the limit's wait at `now`: its event, its asked moment.
-        fn wait(&mut self, now: u64) {
-            if now < self.busy_until {
-                return;
-            }
-            let woke = if self.event {
-                self.event = false;
-                Some(Woke::Event)
-            } else {
-                self.asked.filter(|at| now >= at.ticks()).map(|_| Woke::Timeout)
-            };
-            if let Some(woke) = woke
-                && asks(woke, self.asked, Stamp::at(now))
-            {
-                self.asked = self.ask(now, Place::LimitWait, Moment::BetweenFrames);
-            }
-        }
-
-        /// `frames` frames of a scene of `scene` us; the pictures drawn.
-        fn run(&mut self, frames: u64, scene: u64) {
-            const STEP: u64 = 25;
-            let period = SECOND / 30;
-            let (tail, mut now) = (1_500, 0u64);
-            let mut presented = 0u64;
-            for k in 1..=frames {
-                let due = k * period;
-                // the scene, its draw calls
-                while now < presented + scene {
-                    self.stream_at(now);
-                    if now % 50 == 0 {
-                        self.draw(now, Moment::BetweenFrames);
-                    }
-                    now += STEP;
-                }
-                // the limit's wait at the screen image: its system part, then the spin
-                self.asked = None;
-                while now < due {
-                    self.stream_at(now);
-                    if now + 1000 < due {
-                        self.wait(now);
-                    }
-                    now += STEP;
-                }
-                // the tail: the schedule closed, the frame turned to the newest reading
-                self.armed = Armed::Closed;
-                let mark = self.stream.newest();
-                while now < due + tail {
-                    self.stream_at(now);
-                    if now % 50 == 0 {
-                        self.draw(now, Moment::InTail);
-                    }
-                    now += STEP;
-                }
-                // its Present returned: published, the schedule opened
-                presented = now;
-                self.frame = turned(k as u32, mark);
-                self.pace = self.pace.step(PaceEvent::Presented(Presented { at: Stamp::at(now), showed: Showed::Turned(mark) }));
-                self.armed = self.pace.armed(true, SyncInterval::Free);
-                if self.stream.newest().counts() != mark.counts() {
-                    self.look_again(now);
-                }
-            }
-        }
-    }
-
-    /// A game held to 30 frames a second on a 75 Hz display (13.3 ms between
-    /// two Presents), the mouse moving: two pictures between each two frames
-    /// (at 13.3 and 26.7 ms after a frame's Present, both in the limit's wait;
-    /// the next picture would be after the next frame), in the limit's wait
-    /// and none elsewhere, and about one ask not due a picture.
-    #[test]
-    fn a_game_at_30_shows_the_pictures_its_display_allows() {
-        let mut timeline = Timeline::new();
-        timeline.run(1000, 5_000);
-        std::eprintln!("30 fps, a 5 ms scene: drawn {:?}, not yet {:?}, raised {}", timeline.drawn, timeline.not_yet,
-                       timeline.raised);
-        let [draw, logic, limit] = timeline.drawn;
-        assert_eq!((draw, logic), (0, 0), "{:?}", timeline.drawn);
-        assert!((1950..=2000).contains(&limit), "{limit} pictures in 1000 frames");
-        let not_yet: u32 = timeline.not_yet.iter().sum();
-        assert!(not_yet <= limit + 50, "{not_yet} asks not due for {limit} pictures");
-        assert!(timeline.raised <= 4 * limit, "{} raises", timeline.raised);
-    }
-
-    /// A long scene (18 ms of draw calls): the first picture at a draw call,
-    /// the second in the limit's wait; no ask at a draw call before one is due.
-    #[test]
-    fn a_long_scene_draws_its_picture_at_a_draw_call() {
-        let mut timeline = Timeline::new();
-        timeline.run(1000, 18_000);
-        std::eprintln!("30 fps, an 18 ms scene: drawn {:?}, not yet {:?}, raised {}", timeline.drawn, timeline.not_yet,
-                       timeline.raised);
-        let [draw, _, limit] = timeline.drawn;
-        assert!(draw >= 950 && limit >= 950, "{:?}", timeline.drawn);
-        assert!(timeline.not_yet[Place::Draw.index()] <= 50, "{:?}", timeline.not_yet);
+        tally.present(Stamp::at(u64::from(WINDOW - 2) * 33_333 + 33_300 + 5000), interval);
+        assert_eq!(tally.presents, Presents { count: 1, shortest: Some(5000), under: 1 });
     }
 
     #[test]
@@ -1734,5 +1955,347 @@ mod tests {
         wakes.count(Woke::Timeout);
         wakes.count(Woke::Event);
         assert_eq!(wakes, Wakes { event: 2, moment: 1 });
+    }
+
+    // ---- the simulated timelines ----
+
+    /// What a Present showed, in a simulated run.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Source {
+        Frame,
+        Picture,
+    }
+
+    /// A picture's time on the render thread, in the simulation.
+    const COST: u64 = 300;
+    /// A frame's tail: the screen image to its Present's return.
+    const TAIL: u64 = 1500;
+    /// The simulation's step.
+    const STEP: u64 = 25;
+
+    /// The render thread's and the stream's thread's timeline, simulated in
+    /// steps of 25 us with this module's rules (the decision, the schedule,
+    /// the trigger, the waits' asks) and patch 255's (`frame_limit::step` at
+    /// each screen image), in the vostok waits' order of things: the
+    /// stream's packets every millisecond (the mouse always moving), its
+    /// armed wait in whole milliseconds rounded up; a frame's scene of draw
+    /// calls (one every 50 us; a picture drawn at one puts the rest of the
+    /// scene its 300 us later), the frame limit's wait at the screen image to
+    /// the schedule's moment (its system part to 1 ms before it, asks only
+    /// there), the tail of 1.5 ms of draw calls (the schedule closed), the
+    /// frame's Present; a picture 300 us on the render thread.
+    struct Timeline {
+        stream: Stream,
+        packets: u64,
+        armed: Armed,
+        /// The stream's thread's armed wake, and whether the render thread
+        /// asked it to look again.
+        wake: Option<u64>,
+        look: Option<u64>,
+        event: bool,
+        byte: bool,
+        pace: Pace,
+        /// Patch 255's schedule, and where its step is.
+        pacing: Pacing,
+        stepped: Stepped,
+        frame: Frame,
+        /// The limit's wait's asked moment.
+        asked: Option<Stamp>,
+        /// A picture's Present returns: its schedule published then.
+        publish: Option<u64>,
+        busy_until: u64,
+        /// Every Present's return, and whose.
+        presents: Vec<(u64, Source)>,
+        drawn: [u32; Place::COUNT],
+        near: u32,
+    }
+
+    /// A run's Presents, after its first frames.
+    #[derive(Debug)]
+    struct Measured {
+        /// Presents a second, in thousandths.
+        per_second_milli: u64,
+        frames: usize,
+        pictures: usize,
+        /// The shortest gap between two Presents.
+        shortest: u64,
+        /// The longest gap ending at a picture, and at a frame's Present.
+        before_picture: u64,
+        before_frame: u64,
+        /// Every gap, and whose Present ends it.
+        gaps: Vec<(u64, Source)>,
+    }
+
+    impl Timeline {
+        fn new(hz: u32) -> Timeline {
+            let stream = Stream::new();
+            let frame = turned(0, stream.newest());
+            Timeline {
+                stream, packets: 0, armed: Armed::Closed, wake: None, look: None, event: false, byte: false,
+                pace: Pace::new(Interval::of(Rate::Whole(hz), SECOND), SECOND), pacing: Pacing::Free,
+                stepped: Stepped::AtPresent, frame, asked: None, publish: None, busy_until: 0, presents: Vec::new(),
+                drawn: [0; Place::COUNT], near: 0,
+            }
+        }
+
+        /// Patch 255's answer (`frame_limit::next_step`): the coming frame's screen image.
+        fn frame_due(&self) -> Option<Stamp> {
+            self.stepped.coming(self.pacing).map(Stamp::at)
+        }
+
+        /// The stream's thread at `now`: its packets, its armed moment, the
+        /// render thread's message.
+        fn stream_at(&mut self, now: u64) {
+            if self.publish.is_some_and(|at| now >= at) {
+                self.publish = None;
+                self.armed = self.pace.armed(true, self.frame_due(), Stamp::at(now));
+                self.look_again(now);
+            }
+            let mut looked = false;
+            while (self.packets + 1) * 1000 <= now {
+                self.stream.push(moved(1, 0));
+                self.packets += 1;
+                looked = true;
+            }
+            if self.wake.is_some_and(|at| now >= at) || self.look.is_some_and(|at| now >= at) {
+                looked = true;
+                self.look = None;
+            }
+            if !looked {
+                return;
+            }
+            self.wake = match self.armed.trigger(self.stream.newest().counts(), Stamp::at(now)) {
+                Trigger::Raise => {
+                    self.byte = true;
+                    self.event = true;
+                    None
+                }
+                // the wait's timeout in whole milliseconds, rounded up
+                Trigger::Arm(at) => Some(now + (at.ticks() - now).div_ceil(1000) * 1000),
+                Trigger::Nothing => None,
+            };
+        }
+
+        fn look_again(&mut self, now: u64) {
+            self.look = Some(now + 20);
+        }
+
+        /// A picture asked for at `place`: drawn, or the moment it will be due.
+        fn ask(&mut self, now: u64, place: Place, moment: Moment) -> Result<(), Option<Stamp>> {
+            let newest = self.stream.newest();
+            let ask = Ask { now: Stamp::at(now), asker: Asker::Render, moment: Some(moment), frame: self.frame, newest,
+                            window: Some(Window::Shown), frame_due: self.frame_due() };
+            match decide(&self.pace, &ask, || Gpu::Idle) {
+                Verdict::Draw { due, .. } => {
+                    self.drawn[place.index()] += 1;
+                    let returned = now + COST;
+                    self.busy_until = returned;
+                    self.pace = self.pace.step(PaceEvent::Picture { due, at: Stamp::at(returned), shown: newest });
+                    self.presents.push((returned, Source::Picture));
+                    // closed while it is presented, the new schedule published once its Present returned
+                    self.armed = Armed::Closed;
+                    self.publish = Some(returned);
+                    Ok(())
+                }
+                Verdict::NotYet { at, why } => {
+                    self.near += u32::from(why == Why::FrameNear);
+                    Err(Some(at))
+                }
+                Verdict::Skip(_) => Err(None),
+            }
+        }
+
+        /// Patch 423's check point at a draw call at `now`: whether a picture was drawn.
+        fn draw(&mut self, now: u64, moment: Moment) -> bool {
+            if !self.byte || now < self.busy_until {
+                return false;
+            }
+            self.byte = false;
+            match self.ask(now, Place::Draw, moment) {
+                Ok(()) => true,
+                Err(Some(_)) => {
+                    self.look_again(now);
+                    false
+                }
+                Err(None) => false,
+            }
+        }
+
+        /// One step of the limit's wait at `now`: its event, its asked moment.
+        fn wait(&mut self, now: u64) {
+            if now < self.busy_until {
+                return;
+            }
+            let woke = if self.event {
+                self.event = false;
+                Some(Woke::Event)
+            } else {
+                self.asked.filter(|at| now >= at.ticks()).map(|_| Woke::Timeout)
+            };
+            if let Some(woke) = woke
+                && asks(woke, self.asked, Stamp::at(now))
+            {
+                self.asked = self.ask(now, Place::LimitWait, Moment::BetweenFrames).err().flatten();
+            }
+        }
+
+        /// `frames` frames, frame k's scene `scene(k)` us of draw calls, held
+        /// to `limit` (a period, or none).
+        fn run(&mut self, frames: u64, limit: Option<u64>, scene: impl Fn(u64) -> u64) {
+            let mut now = 0u64;
+            let mut presented = 0u64;
+            for k in 1..=frames {
+                // the scene, its draw calls
+                let mut end = presented + scene(k);
+                while now < end {
+                    self.stream_at(now);
+                    if now % 50 == 0 && self.draw(now, Moment::BetweenFrames) {
+                        end += COST;
+                    }
+                    now += STEP;
+                }
+                // the screen image: patch 255's step, its wait (asks in its system part), a picture ending
+                let (pacing, wait) = limit_step(self.pacing, limit, now);
+                self.pacing = pacing;
+                self.stepped = Stepped::AtScreenImage {
+                    at: matches!(pacing, Pacing::Paced { .. }).then_some(wait.unwrap_or(now)),
+                };
+                self.asked = None;
+                let due = wait.unwrap_or(now);
+                while now < due || now < self.busy_until {
+                    self.stream_at(now);
+                    if now + 1000 < due {
+                        self.wait(now);
+                    }
+                    now += STEP;
+                }
+                // the tail: the schedule closed, the frame turned to the newest reading
+                self.armed = Armed::Closed;
+                self.pace = self.pace.step(PaceEvent::TailBegan(Stamp::at(now)));
+                let mark = self.stream.newest();
+                let end = now + TAIL;
+                while now < end {
+                    self.stream_at(now);
+                    if now % 50 == 0 {
+                        self.draw(now, Moment::InTail);
+                    }
+                    now += STEP;
+                }
+                // its Present returned: published, the schedule opened
+                self.stepped = Stepped::AtPresent;
+                presented = now;
+                self.frame = turned(k as u32, mark);
+                self.pace = self.pace.step(PaceEvent::Presented(Presented { at: Stamp::at(now), showed: Showed::Turned(mark) }));
+                self.presents.push((now, Source::Frame));
+                self.armed = self.pace.armed(true, self.frame_due(), Stamp::at(now));
+                if self.stream.newest().counts() != mark.counts() {
+                    self.look_again(now);
+                }
+            }
+        }
+
+        /// The Presents from the `skip`th frame's on.
+        fn measure(&self, skip: usize) -> Measured {
+            let from = self.presents.iter().filter(|(_, source)| *source == Source::Frame).nth(skip).unwrap().0;
+            let presents: Vec<_> = self.presents.iter().copied().filter(|(at, _)| *at >= from).collect();
+            let span = presents.last().unwrap().0 - from;
+            let gaps: Vec<(u64, Source)> = presents.windows(2).map(|w| (w[1].0 - w[0].0, w[1].1)).collect();
+            let longest = |source| gaps.iter().filter(|(_, s)| *s == source).map(|(gap, _)| *gap).max().unwrap_or(0);
+            Measured {
+                per_second_milli: (presents.len() as u64 - 1) * SECOND * 1000 / span,
+                frames: presents.iter().filter(|(_, s)| *s == Source::Frame).count(),
+                pictures: presents.iter().filter(|(_, s)| *s == Source::Picture).count(),
+                shortest: gaps.iter().map(|(gap, _)| *gap).min().unwrap(),
+                before_picture: longest(Source::Picture),
+                before_frame: longest(Source::Frame),
+                gaps,
+            }
+        }
+    }
+
+    /// A run held to `fps` on a display of `hz`, a scene of `scene` us.
+    fn held(fps: u64, hz: u32, scene: u64) -> (Timeline, Measured) {
+        let mut timeline = Timeline::new(hz);
+        timeline.run(400, Some(SECOND / fps), |_| scene);
+        let measured = timeline.measure(10);
+        (timeline, measured)
+    }
+
+    /// Lateness the simulation's render thread has on the schedule's moment:
+    /// the stream's wake in whole milliseconds, a draw call's 50 us, the step.
+    const LATE: u64 = 1000 + 50 + STEP;
+
+    /// 30 and 40 frames a second held by patch 255 on displays of 60, 75, 144
+    /// and 240 Hz, a short scene (the render thread in the limit's wait) and a
+    /// long one (in its draw calls): never more Presents a second than the
+    /// display's rate, no two nearer than an interval less the render thread's
+    /// lateness and a picture's time, a picture as soon as an interval has
+    /// passed (no gap ending at a picture over an interval and that), and only
+    /// the interval the frame's own Present takes left without a new one (no
+    /// gap ending at a frame's of two intervals).
+    #[test]
+    fn the_presents_never_outrun_the_display_and_leave_no_interval_but_the_frames() {
+        std::eprintln!("fps  Hz  scene  Presents/s  frames pictures  shortest  before a picture  before a frame (us)");
+        for fps in [30u64, 40] {
+            for hz in [60u32, 75, 144, 240] {
+                for scene in [5_000, SECOND / fps - 8_000] {
+                    let (timeline, m) = held(fps, hz, scene);
+                    let interval = SECOND / u64::from(hz);
+                    std::eprintln!("{fps:>3} {hz:>3} {scene:>6} {:>7}.{:03} {:>7} {:>8} {:>9} {:>17} {:>15}",
+                                   m.per_second_milli / 1000, m.per_second_milli % 1000, m.frames, m.pictures,
+                                   m.shortest, m.before_picture, m.before_frame);
+                    let case = format!("{fps} a second on {hz} Hz, a scene of {scene} us: {m:?}");
+                    // the display's rate as the simulation's interval has it (1e6 / 240 is 4166 us)
+                    assert!(m.per_second_milli * interval <= SECOND * 1000, "more Presents than the display shows: {case}");
+                    assert!(m.shortest + interval / 16 + LATE + COST >= interval, "two Presents nearer than an interval: {case}");
+                    assert!(m.before_picture <= interval + LATE + COST, "a picture later than an interval: {case}");
+                    assert!(m.before_frame < 2 * interval, "more than the frame's interval left: {case}");
+                    assert_eq!(timeline.drawn[Place::LogicWait.index()], 0);
+                }
+            }
+        }
+    }
+
+    /// A frame late at its screen image (a scene of 50 ms in a schedule of
+    /// 33.3): the slot its Present was to take is lost once, then the
+    /// pictures go on an interval apart until it comes; no more Presents than
+    /// the display shows, and only the late frame's own Present nearer than
+    /// an interval to the picture before it.
+    #[test]
+    fn a_late_frame_leaves_no_hole_but_its_own() {
+        let interval = SECOND / 75;
+        let mut timeline = Timeline::new(75);
+        timeline.run(200, Some(SECOND / 30), |k| if k % 20 == 0 { 50_000 } else { 5_000 });
+        let m = timeline.measure(10);
+        std::eprintln!("30 a second on 75 Hz, every 20th frame's scene 50 ms: {} Presents/s ({} frames, {} pictures), \
+                        shortest {} us, before a picture {} us, before a frame {} us",
+                       m.per_second_milli as f64 / 1000.0, m.frames, m.pictures, m.shortest, m.before_picture, m.before_frame);
+        assert!(m.per_second_milli * interval <= SECOND * 1000, "{m:?}");
+        let near: Vec<_> = m.gaps.iter().filter(|(gap, _)| gap + LATE + COST < interval).collect();
+        // the late frames' own Presents, one each (frames 20, 40, .., 200 after the 10th)
+        assert!(near.iter().all(|(_, source)| *source == Source::Frame), "{near:?}");
+        assert!(near.len() <= 10, "{near:?}");
+        // the slot the late frame was to take, then pictures again: never two intervals without a Present
+        assert!(m.before_picture < 2 * interval + LATE + COST, "{m:?}");
+        assert!(m.before_frame < 2 * interval, "{m:?}");
+    }
+
+    /// No limit (the frames' Present not known): only an interval since the
+    /// last Present's moment holds; the frame's own Present may come nearer,
+    /// and the Presents a second outrun the display's (30 frames of 33.3 ms on
+    /// 75 Hz: two pictures a frame, 90 a second).
+    #[test]
+    fn with_no_limit_only_an_interval_since_the_last_present_holds() {
+        let interval = SECOND / 75;
+        let mut timeline = Timeline::new(75);
+        timeline.run(400, None, |_| SECOND / 30 - TAIL);
+        let m = timeline.measure(10);
+        std::eprintln!("no limit, frames of 33.3 ms on 75 Hz: {} Presents/s ({} frames, {} pictures), shortest {} us, \
+                        before a picture {} us",
+                       m.per_second_milli as f64 / 1000.0, m.frames, m.pictures, m.shortest, m.before_picture);
+        let nearest_picture = m.gaps.iter().filter(|(_, s)| *s == Source::Picture).map(|(gap, _)| *gap).min().unwrap();
+        assert!(nearest_picture + 1000 >= interval, "{m:?}");
+        assert!(m.before_picture <= interval + LATE + COST, "{m:?}");
+        assert!(m.pictures >= 2 * m.frames - 2, "{m:?}");
     }
 }
