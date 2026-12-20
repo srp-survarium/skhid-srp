@@ -30,6 +30,7 @@ pub mod reload;
 pub mod weapon_view;
 pub mod weapon_animations;
 pub mod back_buffer;
+pub(crate) mod panes;
 pub mod baker;
 pub mod aim;
 pub mod breadcrumbs;

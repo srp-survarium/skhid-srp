@@ -632,3 +632,16 @@ engine_options_on_keyboard	0x2015e0	ECX:menu ESP+4:world ESP+8:key ESP+12:action
 engine_options_on_mouse_move	0x2017a0	ECX:menu ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_options_on_mouse_move(struct desk_handler *handler, unsigned int world, unsigned int x, unsigned int y, unsigned int wheel)	thiscall	handler: DeskHandler, world: u32, x: u32, y: u32, wheel: u32 -> bool
 engine_bench_mouse_move	0x283d30	ECX:camera ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_bench_mouse_move(struct bench_mouse *camera, struct input_world *world, unsigned int dx, unsigned int dy, unsigned int wheel)	thiscall
 engine_input_priority_5	0x2080c0	ECX:handler	unsigned int engine_input_priority_5(struct desk_handler *handler)	thiscall	handler: DeskHandler -> u32
+engine_pane_srv	ID3D11Device+0x1c	-	unsigned int engine_pane_srv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_pane_rtv	ID3D11Device+0x24	-	unsigned int engine_pane_rtv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_pane_blend	ID3D11Device+0x50	-	unsigned int engine_pane_blend(void *device, const void *desc, void **state)	com
+engine_view_get_resource	ID3D11View+0x1c	-	void engine_view_get_resource(void *view, struct hw_resource **resource)	com
+engine_context_draw_indexed	ID3D11DeviceContext+0x30	-	void engine_context_draw_indexed(struct immediate_context *context, unsigned int count, unsigned int first_index, unsigned int base_vertex)	com
+engine_context_ps_get_shader_resources	ID3D11DeviceContext+0x124	-	void engine_context_ps_get_shader_resources(struct immediate_context *context, unsigned int start, unsigned int count, void **views)	com
+engine_context_get_targets	ID3D11DeviceContext+0x164	-	void engine_context_get_targets(struct immediate_context *context, unsigned int count, void **targets, void **depth)	com
+engine_context_set_targets	ID3D11DeviceContext+0x84	-	void engine_context_set_targets(struct immediate_context *context, unsigned int count, void *const *targets, void *depth)	com
+engine_context_get_blend	ID3D11DeviceContext+0x16c	-	void engine_context_get_blend(struct immediate_context *context, void **state, float *factor, unsigned int *mask)	com
+engine_context_set_blend	ID3D11DeviceContext+0x8c	-	void engine_context_set_blend(struct immediate_context *context, void *state, const float *factor, unsigned int mask)	com
+engine_context_clear_target	ID3D11DeviceContext+0xc8	-	void engine_context_clear_target(struct immediate_context *context, void *target, const float *colour)	com
+engine_pane_context	ID3D11Device+0xa0	-	void engine_pane_context(void *device, struct immediate_context **context)	com
+engine_pane_release	ID3D11DeviceContext+0x8	-	unsigned int engine_pane_release(struct immediate_context *context)	com

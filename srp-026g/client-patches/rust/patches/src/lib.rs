@@ -234,6 +234,7 @@ pub mod god_rays_once;
 pub mod forward_copy;
 // patch 386: first-person reticles drawn only after distortion
 pub mod scope_reticle;
+pub mod forward_layers;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
 pub mod first_person_emission;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)

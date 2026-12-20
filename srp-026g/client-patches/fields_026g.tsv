@@ -3143,3 +3143,9 @@ survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_metho
 survarium::game	input_world	0x5358	ptr<vostok::input::input_world>	the input world: game::tick ticks it (0x1ECB56, [+5358h] vtable+0: the frame's keys, buttons and moves dispatched to its handlers); add_handler 0x3B7D60 and remove_handler 0x3B7E70 take handlers in and out of it
 survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movie's holder: update_ui advances it every call (0x220A00: [[+68Ch]+108h]+4)
 vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100
+vostok::render::image	forward_world_return	0x1ABD8D	u8	stage_forward::execute after the pass for world surfaces in the opaque stage (0x1ABD88)
+vostok::render::forward_models_frame	caller	0x0	ptr<vostok::render::pane_models_frame>	saved caller EBP, a stage_forward::execute frame only at the return to 0x1ABD8D
+vostok::render::pane_models_frame	world	-0x2318	obj<vostok::render::surface_list>	the forward list passed to the world and foreground draws (0x1ABD82 and 0x1ABD9A)
+vostok::render::material_effects	before_opaque	0xC	u8	nonzero means skip this material in the mode 0 loop at 0x1AB485
+vostok::render::pane_lights_frame	stage	0x4	ptr<vostok::render::stage_lights>	first argument of render_forward_lighting (0x192D10)
+vostok::render::pane_lights_frame	foreground	0x8	u8	second argument of render_forward_lighting, compared at 0x192DDC

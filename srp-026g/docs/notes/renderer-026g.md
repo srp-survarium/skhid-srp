@@ -1709,6 +1709,48 @@ synthetic probes and sun, mean RGB was about 86% higher than if the front tile h
 the rear lighting. A content-only conversion has this limit even with perfect sorting. Hold for
 an in-game look before considering use on any further material.
 
+**Up to four panes of that tile** (#4435, `forward-glass@2`, patch 433). The greenhouse can
+put several panes in one draw. Projecting its highest detail tile surface from 72 directions
+(24 azimuths and three pitches, orthographic, ignoring walls), 10.35% of the rays that hit
+a pane hit at least two, 5.14% hit at least three, and 2.32% hit four. Sorting by model
+would leave those overlaps.
+
+- At the return at 0x1AB581 from the world call at 0x1ABD88, keep the same visible list
+  for two more passes over just the tile. Reject foreground surfaces and models, the early
+  pass and missing effects. Run technique 0 of slot 15 again. At the final DrawIndexed
+  (0x1AB2FF), temporarily replace the colour target and blend state. Keep the current
+  depth test, geometry and culling. Restore the original views, state, factors and mask
+  before returning. The ordinary draw is unchanged.
+- The first pass finds the nearest and furthest pane at each pixel. A key combines positive
+  view Z (static mesh TEXCOORD4.z) with 10-bit opacity in its low mantissa bits. MIN blending
+  on (key, −key) in RG32F finds both ends in any order. The second pass reads the first
+  pair and takes only depths strictly between them. The clear is (65504, 65504).
+  In the first pass the cleared second target marks collection. In an ordinary draw
+  the unbound slot reads zero and the shader returns the base unaltered.
+- At world forward lighting (0x192D10) bind both pairs at t126 and t127 only for the
+  same renderer context and view. Multiply each additive RGB by the product of (1 − opacity)
+  for strictly nearer depths, counting a singleton pair once. Leave the light's alpha
+  alone. The common return at 0x193352 restores both slots. Discard unused results at
+  the UI boundary. Drop the resources on shutdown and replace them on a size or device
+  change. A failed allocation leaves the material-only result and retries on next use.
+- Cost when visible is two additional draws per tile surface, two clears and the extra
+  shader work. The two targets take 16 bytes per scene pixel (31.6 MiB at 1080p,
+  56.3 MiB at 1440p). They are allocated on first use and cached. The middle panes
+  beyond four are omitted from the attenuation. Coplanar or very close panes may share
+  a depth bin (at most about 0.0122% of depth). Opacity rounds to the nearest 1/1023.
+  The original base colour blending, other transparent materials and the deferred
+  depth, shadow and AO limitations of the trial remain.
+
+The two-tile R11G11B10F stress case above also has a direct reference. Draw the rear base,
+probe and sun, then the front base, probe and sun. On both software backends the original
+two-stage result averaged 85.07% high against that order, the two extra passes 0.0112% high.
+On the 3060 Ti four synthetic alpha layers gave the same pair textures across three orders
+and a worst absolute channel error of 0.028% of peak against a floating-point reference.
+In an offline 0.26g replay at 1920×1080, the submitted draws on 1,439 frames with this tile
+included three base draws, one probe and one direct light each (714 indices per draw,
+matching ATP top). That checks the real rendering path. Inspect the greenhouse in motion
+before expanding the trial.
+
 ## 10. Post-process (`stage_postprocess::execute` 0x1B2270)
 
 Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
