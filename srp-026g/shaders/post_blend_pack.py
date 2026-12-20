@@ -26,12 +26,12 @@ import subprocess
 import sys
 import tempfile
 
-from point_light_pack import HERE, LIGHTING, checksum, instructions, program, windows
+from point_light_pack import HERE, LIGHTING, checksum, instructions, listed_pack, program, windows
 
 SOURCE = HERE / 'stock/sm_4_0/complex_post_process_blend.ps'
 FAMILY = 'shaders/sm_4_0/complex_post_process_blend.ps/'
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '1'
+VERSION = '2'
 OPCODE = 0x7ff
 SAMPLE_L = 0x48
 FIRST_DCL = 0x58
@@ -90,9 +90,10 @@ def main():
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    lighting = json.loads((args.lighting / 'pack.json').read_text())
-    if lighting['id'] != LIGHTING or lighting['base_db_sha256'] != STOCK_DB:
+    lighting = listed_pack(args.lighting, LIGHTING)
+    if lighting['base_db_sha256'] != STOCK_DB:
         parser.error(f'{args.lighting} is not {LIGHTING} over the stock 0.26g resources.db')
+    replaced = {op['path'] for op in lighting['operations'] if op['op'] == 'replace_file'}
     repo = Path(subprocess.check_output(
         ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
     dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
@@ -114,9 +115,8 @@ def main():
             branch = compiled(tmp / 'out.dxbc', permutation, 'SRP_VIGNETTE_BRANCH=1')
             if branch == rebuilt[permutation]:
                 continue
-            live = args.lighting / 'files' / FAMILY / permutation
-            if live.exists():
-                base = live.read_bytes()
+            if FAMILY + permutation in replaced:
+                base = (args.lighting / 'files' / FAMILY / permutation).read_bytes()
                 (declarations, end), (branch_declarations, branch_end) = parts(rebuilt[permutation]), parts(branch)
                 if declarations != branch_declarations:
                     parser.error(f'{permutation}: the define changes the declarations')
