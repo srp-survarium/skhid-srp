@@ -14,6 +14,11 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- [Joining under smoke](notes/technical-skills.md#joining-a-match-under-smoke-4333) uses
+  the first loaded match world and the existing Toxic Smoke record. The particle thread
+  applies visual age once. World ownership, serialization and recovery stay the same.
+  The native checks pass. A live join and release are outstanding.
+
 - The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
   preview. After Take, input returns to play while the preview finishes.
   The ordered host decision transfers the prepared gun to the pickup code.

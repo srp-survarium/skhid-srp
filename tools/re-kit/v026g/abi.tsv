@@ -1651,6 +1651,15 @@ va	name	source	ret_cleanup	result
 0x00357f10	vostok::configs::apply_set_modifiers	manual	0	[EDX] = the last of the modifiers' values (type 0), incl node type and count
 0x00357f80	vostok::configs::apply_add_modifiers	manual	0	[ESI] = value + sum of the modifiers (type 1)
 0x00358010	vostok::configs::apply_multiply_modifiers	manual	0	[ESI] = value x max(0, 1 + sum of the modifiers) (type 2)
+0x0035a9e0	vostok::particle::particle_world::calc_num_new_particles	manual	4	EAX total new particles from the world list, calls 0x35D2E0 for each instance
+0x0035ae10	vostok::particle::particle_world::tick	manual	8	checks LODs, budgets the existing and new particles at 0x35AE73 and 0x35AE83, then ticks each playing instance at 0x35AF40
+0x0035b8d0	vostok::particle::particle_world::create_emitter_instance	manual	0	EAX new emitter instance (ordinary or specialized), null on allocation failure.
+0x0035cec0	vostok::particle::particle_system_instance_impl::particle_system_instance_impl	manual	8	EAX instance itself, allocator +2D0h and initial emitter lists (0x3622F2).
+0x0035d1c0	vostok::particle::particle_system_instance_impl::set_emitter_times	manual	0	stores only the cursor (+1FCh) on the emitters of every LOD, without any particle allocation or tick
+0x0035d2e0	vostok::particle::particle_system_instance_impl::calc_num_new_particles	manual	4	EAX new particle budget of the current and (when different) previous LOD. Zero while paused.
+0x0035df70	vostok::particle::particle_emitter_instance::particle_emitter_instance	manual	16	EAX emitter instance, parent system filled in later at 0x3624B4 or 0x35E68E.
+0x0035ea60	vostok::particle::particle_emitter_instance::calc_num_new_particles	manual	8	EAX continuous count, emitter +20Ch includes the burst as well. A scheduled burst is due at or after +1FCh and before +1FCh plus frame seconds. See #4333.
+0x00362280	vostok::particle::particle_system_instance_cook::on_sub_resources_loaded	manual	4	builds the 310h-byte particle system instance and its LOD lists. Every root emitter receives the very same pointer at +1D0h (0x3622F7, 0x3624AE..B4).
 0x00376280	vostok::network::login_client::create_client	manual	0	
 0x003762d0	vostok::network::login_client::login_client	manual	0	EAX: receiver pointer explicitly moved intoEAX at normal return
 0x00376520	vostok::network::login_client::~login_client	manual	0	

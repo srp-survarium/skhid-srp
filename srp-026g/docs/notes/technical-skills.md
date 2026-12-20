@@ -520,9 +520,40 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   `round_countdown::Play::RoundCountdown`) every toxic cloud is cleared, so none hits into the next
   round (the owner, 2026-11-22: "smokes should be reset in those"). The particles (grey, green) play
   out their life as the stock smoke does.
-- Limits: a late joiner never sees an existing cloud (stock) but still takes its damage; a grenade
-  thrown back with Return to Sender stays its original owner's cloud. The bots' smoke model (pr/1426, unmerged) would
-  take its timeline from `technical_skills::smoke` plus the thrower's extra time.
+- A grenade thrown back with Return to Sender stays its original owner's cloud. The bots' smoke
+  model (pr/1426, unmerged) would take its timeline from `technical_skills::smoke` plus the
+  thrower's extra time.
+
+### Joining a match under smoke (#4333)
+
+A joining game has already loaded the blast time and centre of each Toxic Smoke cloud. At
+`world_load.loaded` with the match client still in its initial state, patch 180 walks the three
+kits at each active place. A spent smoke grenade that still has a visible cloud plays its
+particle at that centre once. The presentation latch at +232h is the blast's own. The game
+keeps its existing damage schedule. A resync, a replay load, a countdown and a grenade already
+thrown again do not start a cloud. The grey particle substitutes for missing green resources.
+Ordinary smoke still has no saved blast time or centre after detonation.
+
+The particle world's time setter (0x35B9F0 to 0x35D1C0) changes emitter cursors only. Setting
+them to the current age would skip the bursts that make a cloud. Instead the game thread
+publishes the instance and its visual age before the scene takes the particle reference.
+The instance cook writes that same parent at +1D0h on each emitter (0x3624B4).
+On the particle thread, three hooks share a gate for pending starts.
+
+1. The first positive frame budgets each surviving burst at its original start using the
+   native test at 0x35EAB0. The centre has five puffs for 25 s. Fifty outer puffs start at
+   0.2 s and live for 29 s. A younger cloud still waits until 0.2 s. The two brief blast
+   effects stay suppressed.
+2. At 0x35F0D8 the game has already allocated the particles it can afford. Set the age of
+   just those puffs and put the emitter back on the cloud clock before colour evaluation.
+3. At 0x35DB93 the last emitter has run. Advance the parent by the same elapsed time and
+   transfer only the remainder of Dense Smoke's pause to the normal hold mechanism.
+
+The table holds 32 pending systems. A full table skips a new start. Destruction and a new play
+retire the old entry. The gate shuts after the last start. The simulation, world layout,
+sounds and blast damage are unchanged. The native test checks the first frame and a six-puff
+allocation limit. A real join, random puff placement and first-frame motion still need a
+visual check.
 
 ## The tank's own modifiers (2026-12-10)
 

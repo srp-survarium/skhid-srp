@@ -3,6 +3,19 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-20 — Show standing Toxic Smoke on the first world (#4333)
+
+Implemented in patch 180. After the first match world loads, the scene plays the particle
+once and the first particle tick reconstructs its age and remaining Dense Smoke pause.
+The existing 16 bytes supply blast time and centre. No change to world bytes or damage.
+
+Passed `technical-smoke` d07e1cc39e6e (installed hooks, native budget, allocation, age,
+partial allocation, pause, replay of the instance and destruction) and `packet-recovery`
+3a0c2823b733. Both new Rust time tests passed. `patches-crate` had 1,079 passes and the
+existing metro ammunition cosine failure. Clippy still flags the shader sharing test's
+modulo expression. No live join or release. Check a mid-hold join in play and decide
+separately how to carry an ordinary grenade's position and time.
+
 ## 2026-12-20 — Inspect and take a weapon at the shooting range
 
 Implemented after revision 110. The range uses the lobby's weapon list and attachment
