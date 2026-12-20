@@ -3778,6 +3778,12 @@ va	name	location	role	basis
 0x00358010	vostok::configs::apply_multiply_modifiers	ESI	the config value record (data +0, type +14h; an int becomes a float first)	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	ECX	the modifiers set (end at [ECX])	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	entry ESP+4	its first modifier node (value -20h, type -0Ch)	observed
+0x00367710	vostok::particle::random_float [descriptive]	entry ESP+4	lower endpoint, float	observed
+0x00367710	vostok::particle::random_float [descriptive]	entry ESP+8	upper endpoint, float	observed
+0x003707b0	vostok::particle::particle_domain_complex::get_transform	EAX	particle domain (+80h translation, +8Ch rotation, +98h scale)	observed
+0x003707b0	vostok::particle::particle_domain_complex::get_transform	EDI	output matrix, translation at +30h	observed
+0x00370b10	vostok::particle::particle_domain_complex::generate	entry ESP+4	domain, +E6h shape byte, +D8h/+DCh inner and outer radii, +E0h cylinder height	observed
+0x00370b10	vostok::particle::particle_domain_complex::generate	entry ESP+8	output float3 transformed through 0x3707B0	observed
 0x00376280	vostok::network::login_client::create_client	ECX	login-client receiver	observed
 0x003762d0	vostok::network::login_client::login_client	EAX	world pointer	observed
 0x003762d0	vostok::network::login_client::login_client	EDI	login-client receiver	observed

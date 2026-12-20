@@ -1651,6 +1651,9 @@ va	name	source	ret_cleanup	result
 0x00357f10	vostok::configs::apply_set_modifiers	manual	0	[EDX] = the last of the modifiers' values (type 0), incl node type and count
 0x00357f80	vostok::configs::apply_add_modifiers	manual	0	[ESI] = value + sum of the modifiers (type 1)
 0x00358010	vostok::configs::apply_multiply_modifiers	manual	0	[ESI] = value x max(0, 1 + sum of the modifiers) (type 2)
+0x00367710	vostok::particle::random_float [descriptive]	manual	0	ST(0) interpolated using the high 32 bits of (seed * 65535) divided by 65535 after advancing the particle generator at 0xAA48F8
+0x003707b0	vostok::particle::particle_domain_complex::get_transform	manual	0	EAX = EDI, 4x4 transform consumed by generate
+0x00370b10	vostok::particle::particle_domain_complex::generate	manual	8	EAX = the second argument. Cylinder (6) at 0x3710F4 draws independent radii for X and Z. Sphere (5) at 0x371035 draws one radius for all axes.
 0x00376280	vostok::network::login_client::create_client	manual	0	
 0x003762d0	vostok::network::login_client::login_client	manual	0	EAX: receiver pointer explicitly moved intoEAX at normal return
 0x00376520	vostok::network::login_client::~login_client	manual	0	
