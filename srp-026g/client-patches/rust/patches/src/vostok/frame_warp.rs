@@ -211,6 +211,7 @@ fn held(item: raw::Item) -> Option<Held> {
 
 const HOST_NAME: &CStr = c"srp_frame_warp";
 const DEPTH_NAME: &CStr = c"t_srp_frame_depth";
+const WORLD_NAME: &CStr = c"t_srp_frame_world";
 
 /// The constant host of `srp_frame_warp` (present.ps's float3x4).
 #[derive(Clone, Copy)]
@@ -318,4 +319,42 @@ impl<'hook> Screen<'hook> {
         unsafe { self.backend.ps_textures_changed().write(1) };
         Bound::Taken
     }
+
+    /// The frame's world picture (the gun layer's, a set's world layer) as
+    /// `t_srp_frame_world`, as the depth is bound. The layer is no target of
+    /// this pass's flush (the screen image draws into the back buffer), so
+    /// its view binds.
+    ///
+    /// ps_texture_set answers 0 for a name the program's reflection lacks
+    /// (set_overwrite walks the hardware shader's descriptors by name,
+    /// 0x3D6979..0x3D6A01) and for a texture its slot already holds; the
+    /// stage's apply_pass (0x1BD3CA) puts the handler back on the program's
+    /// own list each frame, whose slot of this name is empty, so a 0 here is
+    /// a present.ps without the name: render-scale@5 or older.
+    pub fn bind_world(&self, world: &super::frame_layers::WorldLayer) -> WorldBound {
+        let Some(texture) = world.texture() else { return WorldBound::NoTexture };
+        // SAFETY: as bind_depth: the backend's pixel textures on the render
+        // thread, a name of ours, a texture alive for the frame (a target the
+        // layers hold).
+        let changed = unsafe {
+            raw::engine_ps_texture_set(Some(self.backend.ps_textures()), WORLD_NAME.as_ptr().cast(), Some(texture))
+        };
+        if changed == 0 {
+            return WorldBound::Undeclared;
+        }
+        // SAFETY: as bind_depth.
+        unsafe { self.backend.ps_textures_changed().write(1) };
+        WorldBound::Taken
+    }
+}
+
+/// What became of the world picture at the screen image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorldBound {
+    Taken,
+    /// The screen image's present.ps declares no `t_srp_frame_world` (the
+    /// pack is render-scale@5 or older).
+    Undeclared,
+    /// The layer has no texture (the engine made none).
+    NoTexture,
 }

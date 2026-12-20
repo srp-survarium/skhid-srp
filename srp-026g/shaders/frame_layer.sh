@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# frame_layer.sh build|check: exe patch 420's own shaders (frame warp's layers and glass,
-# docs/notes/frame-warp.md, "Layers" and "Aimed optics"). The exe carries their bytecode (include_bytes! in
-# the patches crate): `build` compiles sm_4_0/frame_layer.vs, frame_layer.ps and frame_glass.ps with the
+# frame_layer.sh build|check: exe patches 420's and 425's own shaders (frame warp's layers, glass and gun layer,
+# docs/notes/frame-warp.md, "Layers", "Aimed optics", "The gun layer"). The exe carries their bytecode (include_bytes! in
+# the patches crate): `build` compiles sm_4_0/frame_layer.vs, frame_layer.ps, frame_glass.ps and frame_world.vs with the
 # game's compiler and flags (fxc.sh, /Zpr /O3) into client-patches/rust/patches/src/frame_warp/<name>.dxbc;
 # `check` compiles them again and compares byte for byte with the committed blobs (the exit status says it).
 set -eu
@@ -13,7 +13,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 windows() { printf 'Z:%s' "$(realpath "$1" | tr / '\\')"; }
 status=0
-for name in frame_layer.vs frame_layer.ps frame_glass.ps; do
+for name in frame_layer.vs frame_layer.ps frame_glass.ps frame_world.vs; do
   stage=${name##*.}
   "$here/fxc.sh" /nologo /Zpr /O3 /T "${stage}_4_0" /E main /Fo "$(windows "$work")\\$name.dxbc" \
     "$(windows "$here/sm_4_0/$name")" >/dev/null

@@ -58,7 +58,7 @@ pub struct Made {
 }
 
 impl Device {
-    fn vertex_shader(self, code: &[u8]) -> Result<Held<VertexShader>, Refused> {
+    pub(super) fn vertex_shader(self, code: &[u8]) -> Result<Held<VertexShader>, Refused> {
         let mut shader = null_mut();
         // SAFETY: CreateVertexShader of the live device with bytecode of ours
         // (fxc's, shader model 4) and its length, no class linkage.
@@ -82,7 +82,7 @@ impl Device {
     }
 
     /// Solid, no culling, no scissor, depth clip on (the layers' own).
-    fn solid(self) -> Result<Held<RasterizerState>, Refused> {
+    pub(super) fn solid(self) -> Result<Held<RasterizerState>, Refused> {
         let desc: [u32; 10] = [3, 1, 0, 0, 0, 0, 1, 0, 0, 0];
         let mut state = null_mut();
         // SAFETY: CreateRasterizerState of the live device with a desc of
