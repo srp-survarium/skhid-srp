@@ -69,7 +69,7 @@ impl DepthTarget {
     }
 
     /// Its ID3D11DepthStencilView (0 none).
-    fn view(&self) -> u32 {
+    pub(in crate::vostok) fn view(&self) -> u32 {
         // SAFETY: a target we hold a reference of.
         unsafe { read(self.target.depth_stencil_view()) }
     }

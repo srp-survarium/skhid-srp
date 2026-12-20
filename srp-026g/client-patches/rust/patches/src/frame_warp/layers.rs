@@ -91,6 +91,8 @@ pub enum Behind {
     /// Behind the first person's glass and marks (the aimed optics' cover,
     /// depth 0): its forward surfaces are drawn after the world picture.
     Glass,
+    /// Behind every first-person pixel (the late first person).
+    Everything,
 }
 
 impl Behind {
@@ -99,6 +101,7 @@ impl Behind {
         match self {
             Behind::Nothing => 0.0,
             Behind::Glass => 1.0,
+            Behind::Everything => 2.0,
         }
     }
 
@@ -369,7 +372,12 @@ pub fn start(thread: &Thread) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum World {
     Absent,
-    Drawn,
+    /// Drawn before the first person's forward surfaces, the G-buffer's first
+    /// person in it (step 1): the world behind its glass and marks.
+    BehindGlass,
+    /// Drawn before any of the first person (step 2's late first person):
+    /// the world behind every first-person pixel.
+    Whole,
 }
 
 /// What [`keep`] made of a frame: where its world picture holds the world
@@ -444,12 +452,13 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
         let Some(made) = made.get(thread) else { return FrameKept::NOTHING };
         // the world picture was drawn into the layers there were before this frame's: none if they were made now
         let bound = match (world, fits, made.set(frames.upcoming().index()).world()) {
-            (World::Drawn, true, Some(layer)) => Some(screen.bind_world(layer)),
+            (World::BehindGlass | World::Whole, true, Some(layer)) => Some(screen.bind_world(layer)),
             _ => None,
         };
-        let behind = match bound {
-            Some(WorldBound::Taken) => Behind::Glass,
-            Some(WorldBound::Undeclared | WorldBound::NoTexture) | None => Behind::Nothing,
+        let behind = match (bound, world) {
+            (Some(WorldBound::Taken), World::Whole) => Behind::Everything,
+            (Some(WorldBound::Taken), _) => Behind::Glass,
+            (Some(WorldBound::Undeclared | WorldBound::NoTexture) | None, _) => Behind::Nothing,
         };
         let (after, action) = frames.step(Event::ScreenImage(Record { behind, ..record }));
         *frames = after;
@@ -596,7 +605,7 @@ impl<'a> Published<'a> {
     pub fn world(&self) -> Option<Child<'a, ShaderResourceView>> {
         match self.kept.record.behind {
             Behind::Nothing => None,
-            Behind::Glass => self.set.world().and_then(WorldLayer::shader_view),
+            Behind::Glass | Behind::Everything => self.set.world().and_then(WorldLayer::shader_view),
         }
     }
 

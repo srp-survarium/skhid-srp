@@ -5756,7 +5756,7 @@ va	name	location	role	basis
 0x00177a20	vostok::render::stage_gbuffer::execute	0x177BEE (EBX stage)	binds targets 10, 13, 15 (context+119Ch descriptors +6D8h/+8B8h/+9F8h) to RTV slots 0/1/2 and clears slot 3	observed
 0x00157730	vostok::render::register_samplers	0x1577DE..0x157860	s_base: filter 21 MIN_MAG_MIP_LINEAR, wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX	observed
 0x00176bd0	vostok::render::stage_gbuffer::stage_gbuffer	receiver+0x64	technique base, 0 (0x176BFD); render_models adds the quality bit (0x1774B9)	observed
-0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
+0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40 at 0x177575	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
 0x003d79d0	vostok::render::shader_constant_table::parse_constant_buffer	reflected variable desc+12 bit 1	the USED flag (0x3D7A68); an unused variable gets no record (0x3D7A70)	observed
 0x0034e020	vostok::render::environment_sun_direction	EAX	environment record (callers pass scene_view+118h): azimuth degrees +40h, altitude degrees +44h	observed
 0x0034e020	vostok::render::environment_sun_direction	ESI	output float3, normalized (cos az cos alt, -sin alt, sin az cos alt): the direction light travels; written at 0x34E0CD..0x34E0E5	observed
@@ -5777,14 +5777,14 @@ va	name	location	role	basis
 0x001c9e40	vostok::render::light::set_color_and_intensity	EAX	packed colour; RGB bytes / 255, then pow 2.2; alpha unused	observed
 0x001c9e40	vostok::render::light::set_color_and_intensity	entry ESP+4	float intensity, stored apart at 0x1C9F2B	observed
 0x00193360	vostok::render::stage_lights::execute	light+0x2A9	enabled byte (0x193504); 0 skips render_light	observed
-0x001949b0	vostok::render::stage_lights::render_light	light+0x35C	type in the low nibble (0x1949DD..0x1949E3): 0 point, 1 spot (xform_calc jump table 0x1CBAB4); bit 5 casts shadows	observed
+0x001949b0	vostok::render::stage_lights::render_light	light+0x35C at 0x1949DD	type in the low nibble (0x1949DD..0x1949E3): 0 point, 1 spot (xform_calc jump table 0x1CBAB4); bit 5 casts shadows	observed
 0x001cafb0	vostok::render::light::xform_calc	light+0x260	point volume radius = range * 1.05 (0x1CB4BE, float 0xA2DA90); spot axial length = range (0x1CB589/0x1CB5B6)	observed
 0x001cafb0	vostok::render::light::xform_calc	light+0x23C	spot penumbra * 0.5 to the trig helper 0x8357C1 (0x1CB554); that factor times range is the cone's lateral scale (0x1CB57E)	observed
 0x001c9dc0	vostok::render::light::is_cast_shadows	EAX+0x35C, EAX+0x360..0x365	bit 5 = the author's shadow flag; a point light (low nibble 0) also needs one of its six face bytes set	observed
 0x001c9dc0	vostok::render::light::is_cast_shadows	EAX+0x271, EAX+0x26C, [0x2260498]+0x9C	byte +271h 0 with dword +26Ch 1 and option +9Ch 0 turns shadows off before the flag tests	observed
 0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x360+face	face bytes for faces 0..5 = +X,-X,+Y,-Y,+Z,-Z (basis table 0xA95070, stride 36), read at 0x193844, tested at 0x193A83 and 0x193F37	observed
 0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x264	bound as point shadow_transparency at 0x193F56; the shader saturates visibility + transparency	observed
-0x001949b0	vostok::render::stage_lights::render_light	light+0x264	bound as spot shadow_transparency at 0x194FAF	observed
+0x001949b0	vostok::render::stage_lights::render_light	light+0x264 at 0x194FAF	bound as spot shadow_transparency at 0x194FAF	observed
 0x001a8900	vostok::render::effect_compiler::set_constant_float4	ECX	the float4 value (0x1A8903/0x1A8914)	observed
 0x001a8900	vostok::render::effect_compiler::set_constant_float4	entry ESP+4	compiler receiver (0x1A8959); binding vector +61C1Ch..+61C20h	observed
 0x001a8900	vostok::render::effect_compiler::set_constant_float4	entry ESP+8	constant name, interned at 0x1A893B	observed
@@ -8852,3 +8852,6 @@ va	name	location	role	basis
 0x00147110	vostok::floating_timer::ticks [descriptive]	EAX	8 bytes the counter read is stored to (0x14713C)	observed
 0x001eea90	survarium::game::floating_timer_ms [descriptive]	ECX	the floating timer (game::tick's lea ecx,[ebx+52D8h], 0x1EC9E8)	observed
 0x001ee7d0	survarium::player_input::player_input [descriptive]	ESI	the record to make (game_world::tick's lea esi,[esp+20h], 0x1F78C3)	observed
+0x00176940	vostok::render::fill_surface	entry ESP+4	the render target filled with the applied pass (its +14h view, +20h and +24h size), a reference the callee lets go (dec [eax], 0x176BA4)	observed
+0x00176940	vostok::render::fill_surface	entry ESP+8	the renderer context	observed
+0x0014f3c0	vostok::render::scene::particle_engine::get_bone_matrix	entry ESP+8	the model reference: [ref] an object whose +108h is the render model instance (its skeleton +62B4h, its animated bones +229Ch, 64 bytes a bone; 0x14F3C9..0x14F3FD)	observed

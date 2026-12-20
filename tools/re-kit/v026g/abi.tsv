@@ -3801,3 +3801,4 @@ va	name	source	ret_cleanup	result
 0x00147110	vostok::floating_timer::ticks [descriptive]	manual	0	EDX:EAX: the clock's ticks, base (+0) + ftol((min(now, end +10h) - start +8) x extra +24h) + ftol((now - start) x rate +20h), now the counter held at +18h when not 0, else QueryPerformanceCounter's (also stored at [EAX])
 0x001eea90	survarium::game::floating_timer_ms [descriptive]	manual	0	EAX: the clock's ms, low word (0x147110's ticks x 1000 by _allmul 0x424C00, / the thread's TLS frequency by _aulldiv 0x4294D0; EDX the high word): game::tick's frame time (0x1EC9EE)
 0x001ee7d0	survarium::player_input::player_input [descriptive]	manual	0	EAX = ESI: the input record made, both halves half(0), the actions 0, the time -1, +0Ch 0FFh, +0Dh 0 (+0Eh, +0Fh left)
+0x00176940	vostok::render::fill_surface	manual	0	

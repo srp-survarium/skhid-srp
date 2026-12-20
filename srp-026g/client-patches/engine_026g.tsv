@@ -682,3 +682,15 @@ engine_pool_thread_unlocks	0x10d300	EDI:pool	void engine_pool_thread_unlocks(voi
 device_context_object	-	-	struct immediate_context *device_context_object(void)	arena	
 engine_change_local_input	0x1eede0	ECX:record EAX:out ESP+4:match ESP+8:network ESP+12:precise	void engine_change_local_input(const struct player_input_record *record, unsigned int *out, struct pvp_match *match, unsigned int network, unsigned int precise)	thunk	
 engine_snap_inputs	0x2d2e10	ESI:core EDI:time	void engine_snap_inputs(struct core_world *core, unsigned int time)	thunk	
+engine_gbuffer_render_models	0x1773c0	EAX:vector ESP+4:receiver ESP+8:counter ESP+12:flag ESP+16:filter	void engine_gbuffer_render_models(const void *vector, struct stage_gbuffer *receiver, unsigned int *counter, unsigned int flag, unsigned int filter)	thunk	
+engine_foreground_begin	0x13e010	ESP+4:renderer	void engine_foreground_begin(struct stage_owner *renderer)	stdcall	
+engine_foreground_end	0x13e120	EAX:renderer	void engine_foreground_end(struct stage_owner *renderer)	thunk	
+engine_render_light	0x1949b0	ESP+4:owner ESP+8:light	void engine_render_light(struct stage_lights *owner, struct light *light)	stdcall	
+engine_fill_target	0x176940	ESP+4:target ESP+8:context	void engine_fill_target(struct render_target *target, struct renderer_context *context)	cdecl	
+engine_decals_execute	0x1789e0	ECX:receiver	void engine_decals_execute(struct stage_decals_accumulate *receiver)	thiscall	
+engine_ambient_execute	0x1826f0	ECX:receiver	void engine_ambient_execute(struct stage_ambient_lighting *receiver)	thiscall	
+engine_shadow_mask_execute	0x1a1910	ECX:receiver	void engine_shadow_mask_execute(struct stage_shadow_mask *receiver)	thiscall	
+engine_composition_execute	0x1a8170	ECX:receiver	void engine_composition_execute(struct stage_composition *receiver)	thiscall	
+engine_pre_rain_execute	0x17ca20	ECX:receiver	void engine_pre_rain_execute(struct stage_pre_rain *receiver)	thiscall	
+engine_context_set_w	0x149d10	EAX:matrix ESP+4:receiver	void engine_context_set_w(const float *matrix, struct renderer_context *receiver)	thunk	
+engine_context_clear_depth_stencil_view	ID3D11DeviceContext+0xd4	-	void engine_context_clear_depth_stencil_view(struct immediate_context *context, void *view, unsigned int flags, float depth, unsigned char stencil)	com	

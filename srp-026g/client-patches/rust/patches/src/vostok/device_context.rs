@@ -787,6 +787,15 @@ impl<'t> Real<'t> {
         }
     }
 
+    /// The view's depth and stencil cleared (`flags`: D3D11_CLEAR_DEPTH 1,
+    /// D3D11_CLEAR_STENCIL 2).
+    pub fn clear_depth_stencil(&self, view: Child<'_, DepthStencilView>, flags: u32, depth: f32, stencil: u8) {
+        // SAFETY: see the impl.
+        unsafe {
+            raw::engine_context_clear_depth_stencil_view(Some(self.context), view.at.as_ptr(), flags, depth, stencil)
+        }
+    }
+
     /// Every texel of the view's target `colour` (RGBA, 0 to 1).
     pub fn clear_render_target(&self, view: Child<'_, RenderTargetView>, colour: [f32; 4]) {
         // SAFETY: see the impl; the colour's four floats.
