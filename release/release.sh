@@ -2057,6 +2057,13 @@ if [[ -n $resources ]]; then
         OFFERED=$(offered_of_list "$new_row")
         say "${resources##*/} will be offered at: ${new_row#* * * }"
     fi
+    # The release's packs for the other developers' builds; never a reason to stop.
+    if [[ $(dropbox_setting) == on ]] && ((DRY_RUN)); then
+        say "[dry run] 2. then: release/packs push (the pinned packs here that are not on Dropbox yet)"
+    elif [[ $(dropbox_setting) == on ]]; then
+        "$here/packs" push </dev/null ||
+            say "  note     not every pinned pack here is on Dropbox: release/packs push after the release"
+    fi
 fi
 build_zip=("$BUILD_ZIP" --ref "$main_commit" --revision "$rev" --patches "$PATCH_LIST" --work "$work/zip" "${step_flags[@]}")
 if ((DRY_RUN)); then

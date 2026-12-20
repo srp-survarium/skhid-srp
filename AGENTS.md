@@ -59,6 +59,10 @@ base patches made outside this repo (maps, ported weapons and items), the Flash 
   tables, `QUICK-BUILD` in its folder), which `release.sh` refuses.
 - Never assemble a patch folder by hand, and never build a patch from the server game data or from
   one release's files: a file left out, or taken from the wrong revision, reverts what players have.
+- A pack's folder is private and only on the machine that built it; `release/packs` keeps every
+  pinned version on the owner's Dropbox for the other developer. A PR that pins a pack version runs
+  `release/packs push`; a build that lacks a pack runs the `release/packs pull <id>@<version>` its
+  message ends with. `release/packs status` lists the pinned packs not both here and on Dropbox.
 
 ## Game symbols
 

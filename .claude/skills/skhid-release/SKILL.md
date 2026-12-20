@@ -160,6 +160,16 @@ day, and the other addresses serve. `release/dropbox-upload <file>...` by
 itself uploads any file (the game's archive, a bootstrap file) and prints
 its address for `release/add-mirror`.
 
+**Packs between the developers' machines.** A pack's folder is private and
+only on the machine that built it, so `release/packs` keeps every pinned
+version on the same Dropbox account (one tar a pin in `/packs`, no link).
+A PR that pins a pack version runs `release/packs push`; a build that lacks
+a pack (no folder, or another pack.json) runs the `release/packs pull
+<id>@<version>` its message ends with; `release/packs status` lists the
+pinned packs that are not both here and on Dropbox. `release.sh` runs
+`release/packs push` after `upload-patch`: a failure there is a note, never
+a stop.
+
 **Replays, and a change of what a match computes.** A game is given a
 replay only when every game of its recording was of the oldest replayable
 revision or later: the last row of

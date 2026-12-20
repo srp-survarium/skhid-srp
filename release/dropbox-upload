@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# usage: release/dropbox-upload [--dry-run] <file>...
-#        release/dropbox-upload [--dry-run] --delete <name>...
+# usage: release/dropbox-upload [--dry-run] [--folder <folder>] <file>...
+#        release/dropbox-upload [--dry-run] [--folder <folder>] --delete <name>...
+#        release/dropbox-upload [--folder <folder>] --no-link <file>...
+#        release/dropbox-upload [--folder <folder>] --list
+#        release/dropbox-upload [--folder <folder>] --get <name>
 #        release/dropbox-upload --login
 #
 # Puts each file on the owner's Dropbox, at $SKHID_DROPBOX_DIR/<name>
@@ -34,9 +37,15 @@
 # (https://www.dropbox.com/developers/apps): scoped access, its permissions
 # files.content.write, files.content.read, sharing.write, sharing.read.
 #
+#   --folder  the folder instead of $SKHID_DROPBOX_DIR.
 #   --delete  deletes each named file of $SKHID_DROPBOX_DIR (a retired patch:
 #             release/retire-patches), its links with it; one not there is
 #             said and passed over.
+#   --no-link steps 1, 2 and 4 alone: a file for the account only (a content
+#             pack: release/packs); prints `<name> <path>`.
+#   --list    prints `<name> <size>` of each file of the folder (none when
+#             there is no folder).
+#   --get     writes the named file of the folder to stdout.
 #   --login   makes the refresh token, once: says the page to open, reads the
 #             code it shows, and writes SKHID_DROPBOX_REFRESH_TOKEN into
 #             release.env (the app's key and secret must be there). Nothing
@@ -47,13 +56,13 @@
 . "$(dirname "$0")/lib.sh"
 
 PART=$((128 * 1024 * 1024))
-login=0 delete=0 files=()
+mode=upload folder='' files=()
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --dry-run) DRY_RUN=1; shift ;;
-    --login) login=1; shift ;;
-    --delete) delete=1; shift ;;
+    --login | --delete | --no-link | --list | --get) mode=${1#--}; shift ;;
+    --folder) (($# > 1)) || usage 1; folder=$2; shift 2 ;;
     -*) die "unknown option $1 (--help)" ;;
     *) files+=("$1"); shift ;;
     esac
@@ -73,7 +82,7 @@ token_request() {
         die "Dropbox gave no token ($status: $(jq -r '.error_description // .error // "no reason"' "$work/token.json" 2>/dev/null))"
 }
 
-if ((login)); then
+if [[ $mode == login ]]; then
     ((${#files[@]} == 0)) || usage 1
     load_env SKHID_DROPBOX_APP_KEY SKHID_DROPBOX_APP_SECRET
     say "Open this page, allow the app, and paste the code it shows:"
@@ -90,12 +99,16 @@ if ((login)); then
     say "SKHID_DROPBOX_REFRESH_TOKEN written into $RELEASE_ENV"
     exit 0
 fi
-((${#files[@]})) || usage 1
+case $mode in
+list) ((${#files[@]} == 0)) || usage 1 ;;
+get) ((${#files[@]} == 1)) || usage 1 ;;
+*) ((${#files[@]})) || usage 1 ;;
+esac
 
-folder=${SKHID_DROPBOX_DIR:-/patches}
-[[ $folder =~ ^(/[A-Za-z0-9._-]+)+$ ]] || die "SKHID_DROPBOX_DIR ($folder) must be /<folder> of plain characters"
+folder=${folder:-${SKHID_DROPBOX_DIR:-/patches}}
+[[ $folder =~ ^(/[A-Za-z0-9._-]+)+$ ]] || die "the Dropbox folder ($folder) must be /<folder> of plain characters"
 for file in "${files[@]}"; do
-    ((delete)) || [[ -f $file ]] || die "$file: no such file"
+    [[ $mode != upload && $mode != no-link ]] || [[ -f $file ]] || die "$file: no such file"
     [[ ${file##*/} =~ ^[A-Za-z0-9._-]+$ ]] || die "${file##*/}: a name of letters, digits, . _ - only"
 done
 
@@ -167,7 +180,25 @@ address() {
     printf 'https://dl.dropboxusercontent.com/scl/fi/%s/%s?rlkey=%s&dl=1\n' "${BASH_REMATCH[1]}" "$name" "${BASH_REMATCH[4]}"
 }
 
-if ((delete)); then
+if [[ $mode == list ]]; then
+    status=$(api files/list_folder "$(jq -cn --arg p "$folder" '{path:$p,limit:2000}')")
+    [[ $status == 409 && $(why) == path/not_found* ]] && exit 0
+    while [[ $status == 200 ]]; do
+        jq -r '.entries[] | select(.[".tag"] == "file") | [.name, .size] | @tsv' "$work/answer.json"
+        [[ $(jq -r .has_more "$work/answer.json") == true ]] || exit 0
+        status=$(api files/list_folder/continue "$(jq -c '{cursor}' "$work/answer.json")")
+    done
+    die "Dropbox: $folder cannot be listed ($status: $(why))"
+fi
+
+if [[ $mode == get ]]; then
+    curl -sS --fail -X POST https://content.dropboxapi.com/2/files/download -H @"$work/auth" \
+        -H "Dropbox-API-Arg: $(jq -cn --arg p "$folder/${files[0]}" '{path:$p}')" ||
+        die "Dropbox: $folder/${files[0]} cannot be downloaded"
+    exit 0
+fi
+
+if [[ $mode == delete ]]; then
     for file in "${files[@]}"; do
         path=$folder/${file##*/}
         if ((DRY_RUN)); then
@@ -205,14 +236,22 @@ for file in "${files[@]}"; do
     else
         die "Dropbox: $path cannot be looked at ($status: $(why))"
     fi
-    url=$(address "$path" "$name")
-    is_patch_url "$url" || die "$url is not an address the players' updater takes"
+    url=
+    if [[ $mode == upload ]]; then
+        url=$(address "$path" "$name")
+        is_patch_url "$url" || die "$url is not an address the players' updater takes"
+    fi
     status=$(api files/get_metadata "$(jq -cn --arg p "$path" '{path:$p}')")
     [[ $status == 200 ]] || die "Dropbox: $path cannot be looked at after the upload ($status: $(why))"
     theirs=$(jq -r '.content_hash // empty' "$work/answer.json")
     ours=$(content_hash "$file")
     [[ $(jq -r '.size' "$work/answer.json") == "$size" && $theirs == "$ours" ]] ||
         die "$path on Dropbox is not $file: content_hash $theirs, not $ours (or another size)"
+    if [[ -z $url ]]; then
+        say "$name: on Dropbox with the file's content_hash $ours, no link" >&2
+        printf '%s\t%s\n' "$name" "$path"
+        continue
+    fi
     sha=$(sha256_of "$file")
     # Its bytes are Dropbox's own: build-server-db asks the address for its first bytes only.
     remember_url "$sha" "$size" "$url"
