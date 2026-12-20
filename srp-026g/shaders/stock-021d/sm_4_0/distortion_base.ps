@@ -1,0 +1,57 @@
+// 0.21d: the fade's view from the eye's view-space position, normalized
+
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	A distortion material's offset into $user$distortion (renderer-026g.md 9.2):
+//	the map's xy, turned into view space for the particles, times the vertex
+//	alpha; CONFIG_TNORMAL fades it by the surface's angle to the view
+
+#include "common.h"
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "psf_tc_modifiers.h"
+#include "distortion_common.h"
+#include "forward_material_fixes.h"
+
+uniform float3 distortion_scale;
+uniform float attenuation_power;
+
+struct pixel_output_struct
+{
+	float4	distortion	: SV_Target0;
+	float4	alpha		: SV_Target1;
+};
+
+pixel_output_struct	main	(in vertex_output_struct input, in bool front_face : SV_IsFrontFace)
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+#if CONFIG_SEQUENCE
+	parameters.tc			= psf_calculate_sequence_tc( parameters.tc, sequence_parameters.x, sequence_parameters.y, 0,
+								sequence_parameters.w * scene_time, sequence_parameters.z );
+#endif // #if CONFIG_SEQUENCE
+
+	float2 dist_vector 		= t_base.Sample(s_linear, parameters.tc).xy*2.0f - 1.0f;
+#if CONFIG_VERTEX_INPUT_TYPE==PARTICLE_VERTEX_INPUT_TYPE || CONFIG_VERTEX_INPUT_TYPE==PARTICLE_SUBUV_VERTEX_INPUT_TYPE
+	dist_vector				= mul( parameters.tangent_to_viewspace, float3( dist_vector, 0.0f ) ).xy;
+#endif // #if CONFIG_VERTEX_INPUT_TYPE==PARTICLE_VERTEX_INPUT_TYPE || CONFIG_VERTEX_INPUT_TYPE==PARTICLE_SUBUV_VERTEX_INPUT_TYPE
+	dist_vector				*= parameters.color.a;
+
+	pixel_output_struct output;
+	float2 distortion		= dist_vector * float2(1.0f, -1.0f);
+	if (CONFIG_TNORMAL)
+	{
+		float3 view			= normalize( parameters.world_view_position.xyz - mul( m_V, float4( eye_position, 1.f ) ) );
+		distortion			*= pow( min( abs( dot( -parameters.normal, view ) ), 1.f ), attenuation_power );
+	}
+	output.distortion.xy	= distortion * distortion_scale.xy;
+	output.distortion.zw	= float2(1.0f, 0.0f);
+	output.alpha			= float4(1.0f, 1.0f, 1.0f, 1.0f);
+
+	return output;
+}
