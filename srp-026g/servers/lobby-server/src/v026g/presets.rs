@@ -158,7 +158,7 @@ impl Core<'_> {
             .collect();
         let set_points: Vec<SetPool<'_>> = pools
             .iter()
-            .map(|&(points, kits, set)| SetPool { tree: points.tree, points: points.points, kits, set, icon: points.icon })
+            .map(|&(points, kits, set)| SetPool { tree: points.tree, points: points.points, kits, set })
             .collect();
         let list = PresetList {
             done,

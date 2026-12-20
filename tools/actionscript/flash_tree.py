@@ -24,7 +24,9 @@ movie's life; an icon drawn into an empty cell of one of the original's atlases 
 (cells()); a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
 build makes it the class <class> holding a movie of its own that shows it (picture_classes), which
 the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop); a picture of the name of
-one of the original's bitmaps takes its place (the build leaves that bitmap out). A font the original embeds
+one of the original's bitmaps takes its place (the build leaves that bitmap out); one of the original's
+bitmaps that no class binds is bound to a class of the tree by a row of bindings.tsv (bindings()), so
+the code makes it as it makes those of bitmaps/. A font the original embeds
 with fewer glyphs than its texts need is a row of glyphs.tsv (glyphs.py: the glyphs of glyphs.TEXT it
 lacks, from another copy of the same font in the original or in another tree's original, found by its
 sha256 in --originals). A table is
@@ -470,6 +472,28 @@ class Cell:
     rgba: bytes
 
 
+def bindings(movie_dir):
+    """[(character id, class)] of the tree's bindings.tsv (`class character`, tab-separated; `#` lines
+    and a trailing `# why` are comments): bitmaps of the original that no class binds, each bound to
+    a class of the tree (a BitmapData, as those of bitmaps/ are), so the code makes it with
+    `new <class>()`: the original's own pixels, not a copy."""
+    path = movie_dir / 'bindings.tsv'
+    if not path.is_file():
+        return []
+    out = []
+    for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        row = line.split('#', 1)[0].strip()
+        if not row:
+            continue
+        fields = [c.strip() for c in row.split('\t')]
+        if len(fields) != 2 or not fields[0].isidentifier() or not fields[1].isdigit():
+            raise ValueError(f'{path}:{n}: a class and a character id')
+        out.append((int(fields[1]), fields[0]))
+    if len({cid for cid, _ in out}) != len(out) or len({name for _, name in out}) != len(out):
+        raise ValueError(f'{path}: a character or a class bound twice')
+    return out
+
+
 def cells(movie_dir):
     """[Cell] of the tree's cells.tsv (`class side cell png`, tab-separated, the PNG's path from the
     tree; `#` lines and a trailing `# why` are comments)."""
@@ -585,7 +609,7 @@ def donors(movie_dir, original_data, originals=None):
     return out
 
 
-def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=()):
+def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=(), bound=()):
     """The original movie with `code` (DoABC tags) in place of all of its code, where its code began.
 
     `added` (bitmaps()) are new bitmaps: each a DefineBitsLossless2 or a DefineBitsJPEG2 of a new
@@ -593,14 +617,22 @@ def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), d
     after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
     (cells()) are drawn into its atlases; `glyph_rows` (glyphs.rows()) give fonts the glyphs they lack,
     from `donor_tags` (donors()); `pictures` (names of pictures/) leave out the original's bitmaps of
-    their names (replaced())."""
+    their names (replaced()); `bound` (bindings()) binds bitmaps of the original to classes, in the
+    same SymbolClass: each a bitmap no class binds, each class one the original binds to nothing."""
     header, tags = swf.split(original_data)
     tags = replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures)
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:
         raise ValueError('A bitmap of bitmaps/ is a class the original already binds')
-    defines, bindings = [], []
+    images = {struct.unpack_from('<H', swf.payload(raw))[0] for kind, raw in tags if kind in swf.BITMAPS}
+    classes = swf.symbol_classes(tags)
+    for cid, name in bound:
+        if cid not in images:
+            raise ValueError(f'bindings.tsv: {name}: character {cid} is no bitmap of the original')
+        if cid in {c for c, _ in classes} or name in {n for _, n in classes} | {b.name for b in added}:
+            raise ValueError(f'bindings.tsv: {name}: character {cid} or the class is bound already')
+    defines, bindings = [], list(bound)
     for i, bitmap in enumerate(added):
         cid = max(taken, default=0) + 1 + i
         defines.append(bitmap.define(cid))
@@ -652,12 +684,14 @@ def build(movie_dir, original_swf, tools, report=print, originals=None, derived=
         finally:
             shutil.rmtree(place / 'src')
     added = bitmaps(movie_dir)
+    bound = bindings(movie_dir)
     fixes = placements(movie_dir)
     icons = cells(movie_dir)
     glyph_rows = glyphs.rows(movie_dir)
-    movie = assemble(data, code, added, fixes, icons, glyph_rows, donors(movie_dir, data, originals), pictures(movie_dir))
+    movie = assemble(data, code, added, fixes, icons, glyph_rows, donors(movie_dir, data, originals), pictures(movie_dir), bound)
     report(f'{movie_dir.name}: {check(movie)} classes in {len(code)} ABC blocks over the original\'s graphics'
-           + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else '')
+           + (f', {len(added)} bitmaps added' if added else '') + (f', {len(bound)} bitmaps bound' if bound else '')
+           + (f', {len(fixes)} placements put right' if fixes else '')
            + (f', {len(icons)} atlas cells drawn' if icons else '')
            + (f', {len(glyph_rows)} glyphs.tsv rows' if glyph_rows else ''))
     return movie
@@ -676,7 +710,7 @@ def graphics(movie_dir, original_swf, originals=None):
     if sha(data) != spec['movie_sha256']:
         raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
     return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir),
-                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir))
+                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir), bindings(movie_dir))
 
 
 def with_code(drawn, built):

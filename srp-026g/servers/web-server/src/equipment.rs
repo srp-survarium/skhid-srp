@@ -515,11 +515,11 @@ fn sets_html(lang: Lang, rows: &[(&Item, &ItemParams, &Armour, Group)]) -> Strin
     )
 }
 
-/// A set's skill points as a bonus line (srp's icon of them, the name, the strength): "Technical
+/// A set's skill points as a bonus line (the tree's tab emblem, the name, the strength): "Technical
 /// skill points", "+5" (`docs/notes/set-skill-points.md`).
 pub(crate) fn skill_points_line(lang: Lang, points: SkillPoints) -> (String, String, String) {
     (
-        modifiers::glyph(IconSet::Modifier, &points.icon.to_string()),
+        modifiers::glyph(IconSet::Tree, &points.tree.to_string()),
         points.text().map_or_else(|| points.tree.to_string(), |key| modifiers::text(lang, key)),
         format!("+{}", points.points),
     )

@@ -109,16 +109,14 @@ package survarium.item
          5:"st_srp_skill_points_anomalies"
       };
 
-      // The skill points the whole set gives (set-skill-points.md), {tree, points, icon, text}: `tree`
-      // its skills' branch, 3 to 5, `icon` the modifiers atlas's cell of their line, the tree's (-1:
-      // none, in data srp's table check refuses), `text` their line's key; null for a set that gives
-      // none.
+      // The skill points the whole set gives (set-skill-points.md), {tree, points, text}: `tree` its
+      // skills' branch, 3 to 5 (their line shows its tab's emblem, TreeEmblem), `text` their line's
+      // key; null for a set that gives none.
       public function get skillPoints() : Object
       {
          var points:int = int(Sets.points[_key]);
-         var icon:String = String(Sets.icon[_key]);
          var tree:int = int(Sets.tree[_key]);
-         return points > 0 ? {tree:tree,points:points,icon:(icon == "" ? -1 : int(icon)),text:POINTS_TEXTS[tree]} : null;
+         return points > 0 ? {tree:tree,points:points,text:POINTS_TEXTS[tree]} : null;
       }
 
       // Whether the whole set gives anything: bonus lines, skill points or both.

@@ -2,8 +2,8 @@
 
 Status (2026-12-19): built on `feat/set-skill-points`: the table's nine rows (chosen by the rule
 below) and reader, the set ranks (state, database, `48 00`, settle at load), the kits' blocks, the
-presets list's rows, the skills window, the set card's line, the wiki's and the site's line with
-an icon a tree (modifiers cells 46-48), the texts; set points buy any skill of the tree and are the
+presets list's rows, the skills window (the points bar's second counter), the set card's line, the
+wiki's and the site's line with the tree's tab emblem, the texts; set points buy any skill of the tree and are the
 equipment's (a tree's points while any kit of the loadout wears its set, in every kit, a tree once);
 since the owner's test of 2026-12-19 they are points as the own are, one build of the tree with
 them, and spent last. Compiled (`cargo check` of `survarium`, `session`, `lobby-server`,
@@ -39,14 +39,12 @@ the owner's words leave open.
 
 ## The table (rule 1)
 
-- `<set>/skill_points/tree` (the tree's branch: 3, 4 or 5, a skill id's hundreds),
-  `<set>/skill_points/points` (5) and `<set>/skill_points/icon` (the tree's cell, below), all or
-  none. Beside a set's modification lines or instead of them (the owner, 2026-12-19: "lower level
+- `<set>/skill_points/tree` (the tree's branch: 3, 4 or 5, a skill id's hundreds) and
+  `<set>/skill_points/points` (5), both or none (their icon is the tree's tab emblem, below). Beside a set's modification lines or instead of them (the owner, 2026-12-19: "lower level
   sets can give it too": nearly all lower sets have lines already).
 - The reader refuses, naming the row: points outside 1..=5 (`SetsTable::parse`), two sets of one
   tree with different points (`ArmourSets::resolve`: one pool a tree, mine), a tree the skills tree
-  has no skill of (`ArmourSets::check_trees`, run by `tables::check`), a row without its icon, sets of
-  one tree with two icons or two trees with one (`resolve`).
+  has no skill of (`ArmourSets::check_trees`, run by `tables::check`).
 - Which sets: the owner, 2026-12-19, "idk, you choose balance wise"; his standing words on sets, that
   they "should slightly improve whole equipment bonuses", "not make them stronger than mixing sets,
   more like bring everything to an equal level". So the points go to sets that are behind, never to
@@ -238,11 +236,19 @@ changes every kit's ranks, so all three kits follow, through the path a change o
 ## The window
 
 - In a tree with set points in effect (a kit of the active loadout wears such a set whole), the
-  points band shows the set's points at its right end, clear of the own points, in two short lines
-  after the tree's icon (below): "Set points: 3 / 5" and "from Profile 2", naming the kits that give them (`P;`'s `kits`, as the kit tabs are
-  titled; "from all profiles" when all three do: `st_srp_set_points_kits`,
-  `st_srp_set_points_all_kits`). A skill's tip says, under its ranks bought with them, that they hold
-  in every profile of the loadout while the set is worn, and where (`st_srp_set_points_tip`).
+  points bar has a second counter, designed with it (the owner, 2026-12-20, on the first, a caption
+  of two small lines in the bar's corner: "it can be more beatufiul here , not it is straped on
+  top"): "10 Points available | 3 / 5 Set points". The set's counter is the stock one's type (its
+  number's font, size, filters and baseline, in the set's green; its words' as "Points available"),
+  the two counters on either side of the bar's centre, 18 px from it, a faint rule there; past the
+  bar's right ornament (40 px in) both move left. Which kits give them is the set counter's tip, in
+  the stock tip: "Shturm: from Profile 3" (the set's name, `st_srp_set_points_kits`; "from all
+  profiles" when all three do, `st_srp_set_points_all_kits`). No emblem in the bar: the tree's tab,
+  with its emblem, is right under it (tried, `scripts/set-skill-points`' `bar-emblem` picture). A
+  tree without set points: the bar as stock, its fields where the original places them. Every
+  language fits (the harness measures each). A skill's tip says, under its ranks bought with them,
+  that they hold in every profile of the loadout while the set is worn, and where
+  (`st_srp_set_points_tip`).
 - A click spends an own point while one is free, and a set point of the tree only when the own
   points are all spent (the owner, 2026-12-19: "those green points should be spent last always").
   Rows open by the tree's points, whoever paid. A right click takes back the skill's set rank first,
@@ -256,7 +262,7 @@ changes every kit's ranks, so all three kits follow, through the path a change o
   light in it, lifted a third), the label and the tips (the owner, 2026-12-19, on the first green:
   "a bit too едкий", acid).
 - srp's presets list carries the set ranks (`T;<build>;<skill>.<points>,...`) and the active
-  loadout's pools, a row each (`P;<tree>:<points>:<kits>:<set's name key>:<icon>`: three in one row passed the 63 bytes a name holds, and the third was cut off); the movie asks for the list after
+  loadout's pools, a row each (`P;<tree>:<points>:<kits>:<set's name key>`: three in one row passed the 63 bytes a name holds, and the third was cut off); the movie asks for the list after
   every account push, and draws the build shown again with it when nothing is pending.
 - Confirm sends own and set ranks in one `apply_skills`; set ranks of a tree the loadout has no
   set of now go back as they were (the request is the build's whole).
@@ -277,26 +283,25 @@ changes every kit's ranks, so all three kits follow, through the path a change o
   short text "whole loadout" is useless". srp's own texts, not the skills tabs' names: the exe hands
   those to the tabs alone (`fill_skills_progress` 0x224828), the lobby movie is not given them, and
   his test card read `#st_engineering_skills_label`.
-- The wiki's Sets table and the site's set card name the points beside the lines, with the icon, in
-  the same words.
-- **The icons**, one a tree (the owner, 2026-12-19: "also draw good icon", then on one icon for all
-  "almost but it needs to be different for each skill tree?"): the tree's emblem of the skills
-  window's tab (`lobby_menu.swf` sprite 2033, bitmaps) redrawn in the stock cells' look (the grey
-  body with a light top edge, a facet in shade as the stock shield's, the soft shadow, the stock
-  drawings' size) with a plus at the lower right (the badge place of the crate refill icon, cell
-  30), by `scripts/set-skill-points/make_icon.py` into `flash/lobby_menu/cells/`:
-  - survival, cell 46: the tab's syringe, plunger at the lower left, needle at the upper right;
-    the tab's cross behind it left out (beside the badge it read as a second plus);
-  - technical, cell 47: the tab's open bear trap seen from above, simplified to its jaws' ring
-    with inward teeth, the hinges at both ends and the pressure plate (its springs left out); not
-    the stock wrench and hammer (cell 20);
-  - anomalies, cell 48: the tab's leaf, its stem at the lower left, its midrib a groove.
-  The icon is the table's: each set's row names its tree's cell (`skill_points/icon`), and the reader
-  holds the sets of a tree to one icon and two trees to two (`ArmourSets::resolve`); a row without
-  its icon is refused, naming it (`SetsTable::parse`). So a tree that gets such a set without an icon
-  of its own fails the table check. The lobby's `Sets` table (`icon`) and the presets list's `P;` row
-  carry it to the set card and the skills window's set points, the wiki and the site read it (their
-  `mods/<cell>` files come with the release's icon build, which cuts every drawn cell).
+- The wiki's Sets table and the site's set card name the points beside the lines, with the tree's
+  emblem, in the same words.
+- **The icon is the tree's tab emblem** (the owner, 2026-12-20, on the icons first drawn for them:
+  "note that you built icons anew, but we already have skill icons in skill tree, why not reuse
+  that", "that also make it immediately obvious what it refers too"): the stock bitmap itself, not a
+  redraw. The skills tab's icon (`SkillBranchTabCh`'s `icon`, `lobby_menu.swf` sprite 2033) fills its
+  frame n with tree n's bitmap: 2027 (survival, the syringe, 33 x 31), 2029 (technical, the bear
+  trap, 31 x 31), 2031 (anomalies, the leaf, 31 x 32), white glyphs the tab tints. No class bound
+  them, so the lobby tree binds them (`flash/lobby_menu/bindings.tsv`: `SkillTreeEmblem3` to `5`,
+  `tools/actionscript`'s bindings): the movie's code makes the original's pixels, no copy.
+  `survarium.char.TreeEmblem` fits one into a box, smoothed, in a tint: the set card's line, 30 px of
+  its 38 px icon cell (the bitmap holds its glyph nearly whole, so the glyph is as large as the
+  atlas glyphs beside it) in the modifier icons' grey, as the card's other lines.
+  One source: the tree. The table names no icon, the presets list's `P;` row carries none, the
+  lobby's `Sets` table has none (the drawn cells 46-48 and their script are gone).
+- The wiki's and the site's line show `trees/<tree>.webp` (`IconSet::Tree`): the release's icon
+  build (`scripts/wiki/build_icons.py`) cuts it from the bound bitmap of the built lobby movie
+  (FFDec's export, `<id>_SkillTreeEmblem<tree>.png`), a glyph in a modifier icon's cell. Until a
+  release builds them the line shows no icon (as the drawn cells' did not either).
 - Texts in every `client-patches/localization/*.tsv`.
 
 ## In a match: ordinary skill points

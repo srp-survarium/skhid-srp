@@ -227,8 +227,6 @@ pub struct SetPool<'a> {
     pub kits: u8,
     /// The localization key of the name of the first of those sets.
     pub set: &'a str,
-    /// The modifiers atlas's cell of the tree's icon of skill points (`armour_sets::SkillPoints::icon`).
-    pub icon: u32,
 }
 
 /// Everything the list says ([`preset_list`]).
@@ -301,9 +299,9 @@ const _: () = assert!(PRESET_COUNT as usize + limits::KITS <= 8);
 /// `S;<build>;<icon>;<skill>.<points>,...` (`icon` the skill whose icon names it, 0: none chosen; a
 /// build with no ranks `S;<build>;<icon>;`, a long one in several rows of its number, in order), the
 /// ranks each build bought with sets' skill points, `T;<build>;<skill>.<points>,...` (none: no row),
-/// the active loadout's set skill points, a row a tree, `P;<tree>:<points>:<kits>:<set>:<icon>` (`kits`
-/// the bits of the kits that wear such a set whole, the set's name key, the tree's icon of skill
-/// points; none: no row; `set-skill-points.md`), then the items the presets use, `U;<item id>:<uses>,...`
+/// the active loadout's set skill points, a row a tree, `P;<tree>:<points>:<kits>:<set>` (`kits`
+/// the bits of the kits that wear such a set whole, the set's name key; none: no row;
+/// `set-skill-points.md`), then the items the presets use, `U;<item id>:<uses>,...`
 /// (`uses` a [`PresetUse::code`]: bit `n - 1` for preset n, then bit `5 + k` for the account's
 /// k-th kit that holds the item now), as many to a row as a name
 /// holds, item ids rising. The lobby asks before a sale of one of them
@@ -390,7 +388,7 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
     }
     // A row a pool: three in one passed the 63 bytes a name holds (the third pool was cut off).
     for pool in list.set_points {
-        names.push(format!("{SET_POINTS};{}:{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set, pool.icon));
+        names.push(format!("{SET_POINTS};{}:{}:{}:{}", pool.tree, pool.points, pool.kits, pool.set));
     }
     let mut row = String::new();
     for used in list.uses {

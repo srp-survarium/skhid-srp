@@ -4,6 +4,7 @@ package survarium.char
    import flash.display.DisplayObject;
    import flash.display.Graphics;
    import flash.display.MovieClip;
+   import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
@@ -27,10 +28,10 @@ package survarium.char
    import survarium.constants.MoneyType;
    import survarium.controls.Transient;
    import survarium.controls.UIWindow;
-   import survarium.data.IconContainer;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
    import survarium.interfaces.ISkillRenderer;
+   import survarium.player.ReasonsTip;
    import survarium.constants.PropertyDirection;
    import survarium.rooms.RoomsLook;
    import tab_panel.png;
@@ -200,12 +201,25 @@ package survarium.char
       // ids as they are.
       private static const SET_RANK_IDS:int = 1000;
 
-      // The open tree's set skill points, beside the points to spend: "Set points (Keeper): 3 / 5";
-      // hidden for a tree no kit of the active loadout has a set of.
+      // The open tree's set skill points (set-skill-points.md), a second counter of the points bar,
+      // in its own type (the owner, 2026-12-20, on the first, a caption in its corner: "it can be more
+      // beatufiul here , not it is straped on top"): "10 Points available | 3 / 5 Set points", the bar's
+      // centre between them, the set's number in its green, which kits give them in its tip. A tree no
+      // kit of the active loadout has a set of: the bar as stock.
+      private var _setValue:TextField;
       private var _setLabel:TextField;
+      private var _setRule:Shape;
+      private var _setTip:ReasonsTip;
 
-      // Its icon, srp's of a set's skill points (the modifiers atlas's cell the list names), left of it.
-      private var _setIcon:Bitmap;
+      // The stock counter's fields' places, which the bar keeps without set points.
+      private var _stockValueX:Number;
+      private var _stockLabelX:Number;
+
+      // From the bar's centre to each counter.
+      private static const SET_SPACE:Number = 18;
+
+      // The bar's ornaments at its ends, which no counter reaches.
+      private static const BAR_ORNAMENT:Number = 40;
 
       public function CharWindow()
       {
@@ -372,6 +386,8 @@ package survarium.char
          this.btn_set.label = LocalizationData.getName("confirm").toUpperCase();
          this.btn_cancel.label = LocalizationData.getName("cancel").toUpperCase();
          this.drawBuildTabs();
+         // the counters' words in the new language
+         this.drawSetPoints();
       }
 
       private function makeBuildBar() : void
@@ -426,13 +442,7 @@ package survarium.char
          this._buildGlow.mouseEnabled = false;
          this._buildGlow.mouseChildren = false;
          addChild(this._buildGlow);
-         // two short lines at the points band's right end: the points, then the kits that give them
-         this._setLabel = this.buildText(13,SkillBuilds.SET_GREEN);
-         this._setLabel.multiline = true;
-         this._setLabel.autoSize = TextFieldAutoSize.RIGHT;
-         this._setLabel.name = "setPoints";
-         this._setLabel.visible = false;
-         addChild(this._setLabel);
+         this.makeSetCounter();
          this.makeRoomForBuilds(TABS_ROW_Y + this.skillsTabPage.height + ROW_GAP);
          SkillBuilds.changed = this.onBuildsChanged;
          this.drawBuildTabs();
@@ -908,42 +918,99 @@ package survarium.char
          return LocalizationData.getName("st_srp_set_points_kits").split("%s").join(numbers.join(", "));
       }
 
-      // The open tab's set points beside the points to spend, and the kits that give them.
+      // The set counter's fields, each a copy of the stock one's type (font, size, filters), its number
+      // in the set's green; a rule between the counters; the tip over the set's.
+      private function makeSetCounter() : void
+      {
+         this._stockValueX = this.point_available_value.x;
+         this._stockLabelX = this.point_available.x;
+         this._setValue = this.counterField(this.point_available_value,"setPointsValue",SkillBuilds.SET_GREEN);
+         this._setLabel = this.counterField(this.point_available,"setPointsLabel",uint(this.point_available.getTextFormat().color));
+         this._setRule = new Shape();
+         this._setRule.name = "setPointsRule";
+         this._setRule.visible = false;
+         addChild(this._setRule);
+         this._setTip = new ReasonsTip();
+         this._setTip.name = "setPointsTip";
+         this._setTip.focusable = false;
+         this._setTip.visible = false;
+         addChild(this._setTip);
+         this._setTip.validateNow();
+         this._setTip.tooltipRendererName = "SrvProfileTipRendererStyled";
+      }
+
+      private function counterField(stock:TextField, name:String, color:uint) : TextField
+      {
+         var format:TextFormat = stock.getTextFormat();
+         format.color = color;
+         format.align = "left";
+         var field:TextField = new TextField();
+         field.name = name;
+         field.defaultTextFormat = format;
+         field.embedFonts = stock.embedFonts;
+         field.filters = stock.filters;
+         field.selectable = false;
+         field.mouseEnabled = false;
+         field.multiline = false;
+         field.wordWrap = false;
+         field.width = stock.width + 200;
+         field.height = stock.height;
+         field.y = stock.y;
+         field.visible = false;
+         addChild(field);
+         return field;
+      }
+
+      // The open tab's set points as the bar's second counter: the own counter left of the bar's
+      // centre, the set's right of it, a rule between them, both as wide as their texts in the
+      // player's language; past the bar's right ornament, both move left. The kits that give them:
+      // the set counter's tip ("Shturm: from Profile 3").
       private function drawSetPoints() : void
       {
-         if(this._setLabel == null)
+         if(this._setValue == null)
          {
             return;
          }
          var pool:Object = this.openPool();
-         this._setLabel.visible = pool != null;
-         if(this._setIcon == null)
-         {
-            this._setIcon = new Bitmap(null,"auto",true);
-            this._setIcon.name = "setPointsIcon";
-            addChild(this._setIcon);
-         }
-         var icons:IconContainer = IconContainer.getInstance("modifiers");
-         this._setIcon.bitmapData = pool != null && icons != null && int(pool.icon) >= 0 ? icons.iconData(uint(pool.icon)) : null;
-         this._setIcon.visible = this._setIcon.bitmapData != null;
+         this.point_available_value.x = this._stockValueX;
+         this.point_available.x = this._stockLabelX;
+         this._setValue.visible = this._setLabel.visible = this._setRule.visible = this._setTip.visible = pool != null;
          if(pool == null)
          {
+            this._setTip.hideNow();
             return;
          }
-         this._setLabel.text = LocalizationData.getName("st_srp_set_points") + ": " + this.setPointsLeft() + " / " + pool.points + "\n" + kitsText(pool);
-         // At the band's right end, as wide as the branch tabs' row, centred on the points' line;
-         // the points to spend stay where the window draws them.
-         var at:Rectangle = this.point_available_value.getBounds(this);
-         var right:Number = this.skillsTabPage.x + 5 * this.skillsTabPage.buttonWidth - 10;
-         this._setLabel.x = Math.round(right - this._setLabel.width);
-         this._setLabel.y = Math.round(at.y + (at.height - this._setLabel.height) / 2);
-         if(this._setIcon.visible)
-         {
-            // the atlas's 38 px cell at the two lines' height (its drawing fills about 24 of them)
-            this._setIcon.scaleX = this._setIcon.scaleY = (this._setLabel.height + 10) / 38;
-            this._setIcon.x = Math.round(this._setLabel.x - this._setIcon.width + 4);
-            this._setIcon.y = Math.round(at.y + (at.height - this._setIcon.height) / 2);
-         }
+         this._setValue.text = this.setPointsLeft() + " / " + pool.points;
+         this._setLabel.text = LocalizationData.getName("st_srp_set_points");
+         // The stock counter draws its number centred in its field and its words from the field's
+         // left (2 px in); the set's has their gap.
+         var number:TextField = this.point_available_value;
+         var words:TextField = this.point_available;
+         var gap:Number = this._stockLabelX + 2 - this._stockValueX - (number.width + number.textWidth) / 2;
+         var left:Number = this.skillsTabPage.x + BAR_ORNAMENT;
+         var right:Number = this.skillsTabPage.x + 5 * this.skillsTabPage.buttonWidth - BAR_ORNAMENT;
+         var centre:Number = (left + right) / 2;
+         var setWidth:Number = this._setValue.textWidth + gap + this._setLabel.textWidth;
+         centre -= Math.max(0,centre + SET_SPACE + setWidth - right);
+         words.x = Math.round(centre - SET_SPACE - words.textWidth - 2);
+         number.x = words.x - (this._stockLabelX - this._stockValueX);
+         this._setValue.x = Math.round(centre + SET_SPACE - 2);
+         this._setLabel.x = Math.round(this._setValue.x + this._setValue.textWidth + gap);
+         // The rule over the words' line, from their cap height to their baseline.
+         var g:Graphics = this._setRule.graphics;
+         g.clear();
+         g.beginFill(uint(words.getTextFormat().color),0.4);
+         g.drawRect(Math.round(centre),Math.round(words.y + words.height * 0.27),1,Math.round(words.height * 0.5));
+         g.endFill();
+         // The tip's area: the set counter.
+         var tip:Graphics = this._setTip.graphics;
+         tip.clear();
+         tip.beginFill(0,0.01);
+         tip.drawRect(0,0,setWidth + 8,number.height);
+         tip.endFill();
+         this._setTip.x = this._setValue.x - 2;
+         this._setTip.y = number.y;
+         this._setTip.tipData = {"name":LocalizationData.getName(pool.set) + ": " + kitsText(pool)};
       }
       
       private function onSkillHideAntiskills(e:Event) : void

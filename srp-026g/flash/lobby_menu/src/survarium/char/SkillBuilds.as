@@ -49,8 +49,8 @@ package survarium.char
       // points}, from the list's `T;` rows.
       private static var _setRanks:Array = [{},{},{},{},{}];
 
-      // The active loadout's set skill points, by tree (a skill id's hundreds): {points, kits, set,
-      // icon}, from the list's `P;` row.
+      // The active loadout's set skill points, by tree (a skill id's hundreds): {points, kits, set},
+      // from the list's `P;` rows.
       private static var _pools:Object = {};
 
       // An icon picked and not answered: {build, skill, at}; null for none.
@@ -98,7 +98,7 @@ package survarium.char
       }
 
       // The set skill points of tree `tree` (a skill id's hundreds) the active loadout's kits have:
-      // {points, kits, set, icon}; null for none.
+      // {points, kits, set}; null for none.
       public static function pool(tree:int) : Object
       {
          return _pools[String(tree)] != undefined ? _pools[String(tree)] : null;
@@ -254,11 +254,11 @@ package survarium.char
             var f:Array = row.split(";");
             if(f[0] == "P")
             {
-               // `P;<tree>:<points>:<kits>:<set>:<icon>,...`
+               // `P;<tree>:<points>:<kits>:<set>`
                for each(var given:String in f.length > 1 && f[1] != "" ? String(f[1]).split(",") : [])
                {
                   var p:Array = given.split(":");
-                  pools[String(int(p[0]))] = {points:int(p[1]),kits:int(p[2]),set:String(p[3]),icon:(p.length > 4 && p[4] != "" ? int(p[4]) : -1)};
+                  pools[String(int(p[0]))] = {points:int(p[1]),kits:int(p[2]),set:String(p[3])};
                }
                continue;
             }
