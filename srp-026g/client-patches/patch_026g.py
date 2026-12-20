@@ -3015,6 +3015,27 @@ POSITION_PRECISION = (
     (0x162952 + 41, b"\x05", b"\x02"),
 )
 
+# Hardware sRGB albedo (patch 427). Give RT 13 its own typed format.
+# Both views inherit it. As for patch 343, mark the new format as four
+# bytes in the format table. No present-colour operations may touch this
+# view. RT 32, cleared by ambient lighting and free after that stage, is
+# full-size RGBA8_UNORM. The two absolute name operands keep their existing
+# relocations. Patches 291, 347 and 350 choose the matching paths in Rust.
+SRGB_ALBEDO = (
+    (0x1632EB, bytes.fromhex("6a1c"), bytes.fromhex("6a1d")),
+    (0x162952 + 29, bytes([5]), bytes([2])),
+    # Geometry and decal draws bind albedo then normal. WineD3D's
+    # OpenGL backend enables sRGB writes according to the first RTV.
+    (0x177C45, bytes.fromhex("8b55f48b4df0"), bytes.fromhex("8b4df48b55f0")),
+    (0x178B30, bytes.fromhex("8bd38bc8"), bytes.fromhex("8bcb8bd0")),
+    # TAA's copy destination, the last pass's target and its copy source.
+    *((va, bytes.fromhex("b90d000000"), bytes.fromhex("b920000000"))
+      for va in (0x1B2E8D, 0x1B3476, 0x1B3494)),
+    # effect_channel_blur and effect_temporal_antialiasing read RT 32.
+    *((va, struct.pack("<I", 0x9F1EC0), struct.pack("<I", 0x9F20E0))
+      for va in (0x1D6936, 0x1D6A09)),
+)
+
 # The hi-Z's depth with its nearest and its spread beside its farthest (patch 392,
 # renderer-026g.md 5.7). hw_hiz_occlusion_manager's constructor (0x1D6AA0) makes its depth levels
 # R16_FLOAT (DXGI 54): the work targets (0x1D6C3D), the mip chain (0x1D6D79), its staging copy
@@ -5276,6 +5297,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
+                    patch(data, *change)
+                for change in SRGB_ALBEDO:
                     patch(data, *change)
                 for change in HIZ_DEPTH_RANGE:
                     patch(data, *change)

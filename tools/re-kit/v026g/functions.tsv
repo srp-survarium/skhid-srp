@@ -550,6 +550,7 @@ va	status	ref_021d	name
 0x001606f0	reviewed	0x000fc0b3	vostok::render::grass_world::render
 0x00160970	reviewed	0x000fc268	vostok::render::grass_world::clear
 0x00160a90	reviewed	0x000fc314	vostok::render::grass_world::initialize
+0x00162910	verified		vostok::render::renderer_context_targets::bytes_per_pixel
 0x001629a0	reviewed	0x000fd7c3	vostok::render::renderer_context_targets::new_rt
 0x00162b20	reviewed	0x000fd8e0	vostok::render::renderer_context_targets::new_lt
 0x00162da0	reviewed	0x000fd97d	vostok::render::renderer_context_targets::create_targets
@@ -1677,6 +1678,7 @@ va	status	ref_021d	name
 0x003d09b0	reviewed	0x002757ff	vostok::render::res_texture::`scalar deleting destructor'
 0x003d09d0	reviewed	0x0027581b	vostok::render::res_texture::~res_texture
 0x003d0a20	reviewed	0x00275852	vostok::render::res_texture::desc_update
+0x003d0a80	observed		vostok::render::shader_resource_view_format
 0x003d0b40	reviewed	0x00275931	vostok::render::res_texture::width
 0x003d0b60	reviewed	0x00275945	vostok::render::res_texture::height
 0x003d0b80	observed		vostok::render::res_texture::create_shader_resource_view
@@ -3282,3 +3284,6 @@ va	status	ref_021d	name
 0x003c7da0	observed		vostok::render::res_xs_hw<vostok::render::ps_data>::~res_xs_hw
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
+0x001b7310	observed		vostok::render::stage_visibility::skip_forward_gbuffer [descriptive]
+0x001b9960	observed		vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]
+0x001b92c0	observed		vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]

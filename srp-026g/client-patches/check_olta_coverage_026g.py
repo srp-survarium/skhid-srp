@@ -41,7 +41,7 @@ def clear(m):
         _, sp = m.run(0x177BEE, {0x177C4E}, {EBX: stage, EBP: frame, EDI: 0})
         assert seen == ([(view, (0., 0., 0., 1.))] if target and view else [])
         assert m.emu.reg_read(ESP) == sp - 4
-        assert tuple(m.emu.reg_read(r) for r in (ECX, EDX, ESI)) == (normal, target, params)
+        assert tuple(m.emu.reg_read(r) for r in (ECX, EDX, ESI)) == (target, normal, params)
 
 
 def main():
@@ -49,7 +49,7 @@ def main():
     built, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(),
                           None, Path(base.late_join_bin()).read_bytes())
     clear(Machine(bytes(built)))
-    print("426 OK. Opaque albedo clear, unchanged targets, missing and replaced views.")
+    print("426 OK. Opaque albedo clear, albedo first, missing and replaced views.")
 
 
 if __name__ == '__main__':

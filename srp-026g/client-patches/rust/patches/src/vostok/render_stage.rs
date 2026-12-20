@@ -636,24 +636,24 @@ pub(crate) fn clear_albedo(ctx: &Context<'_>) {
     unsafe { raw::engine_context_clear_render_target_view(Some(device), view as *mut _, color.as_ptr()) }
 }
 
-/// Reuse the full-resolution albedo target after the optional TAA resolve
-/// and its history copy. The motion shader reads it while writing present.
+/// After the optional TAA resolve and history copy, RT 32 is also free
+/// for the full-size motion input. The shader reads it while writing present.
 pub fn copy_motion_input(ctx: &Context<'_>) {
     // SAFETY: this is the render thread inside stage_postprocess::execute.
     // The stage holds both RGBA8 targets through this draw. The same pair
     // is copied at 0x1B2EAE for TAA. No references outlive the stage.
-    let (device, albedo, present) = unsafe {
+    let (device, scratch, present) = unsafe {
         let context = raw::site::postprocess_motion_input::stage(ctx)
             .and_then(|stage| stage.context())
             .expect("postprocess context");
         let targets = context.targets().expect("postprocess targets");
         let resource = |texture: Option<raw::ResTexture>| texture.and_then(|t| t.hw_resource()).expect("postprocess texture");
         let device = raw::image::device_global().device().and_then(|d| d.context()).expect("immediate context");
-        (device, resource(targets.albedo()), resource(targets.present()))
+        (device, resource(targets.post_scratch()), resource(targets.present()))
     };
     // SAFETY: distinct resources of the same dimensions and format on the
     // immediate context above. The renderer owns both for the whole frame.
-    unsafe { raw::engine_context_copy_resource(Some(device), Some(albedo), Some(present)) }
+    unsafe { raw::engine_context_copy_resource(Some(device), Some(scratch), Some(present)) }
 }
 
 /// ECX, the target argument of renderer_context::get_rt at 0x1B306F.
@@ -1149,7 +1149,7 @@ pub fn set_composition_lighting(ctx: &Context<'_>, lighting: &CompositionLightin
 /// stage_postprocess::execute's frame where it picks the TAA's input
 /// (`postprocess.rewrite_target`, `postprocess.taa_input_copy`; renderer-026g.md
 /// 10): whether temporal anti-aliasing is on, and whether the frame's last pass
-/// (an aberration effect drawn into $user$albedo, then copied whole into
+/// (an aberration effect drawn into RT 32, then copied whole into
 /// $user$present, 0x1B33D4..0x1B34E1) runs, by the test at 0x1B333F..0x1B3390.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Postprocess {
@@ -1229,11 +1229,11 @@ pub fn postprocess_at_taa_copy(ctx: &Context<'_>) -> Option<Postprocess> {
     Some(Postprocess { taa: taa != 0, last_pass: last_pass(post_process_quality()?, a, b, c) })
 }
 
-/// `postprocess.rewrite_target`'s `chosen` exit with the pass drawn into
-/// $user$albedo (render target 0Dh), the target the TAA reads its input from,
-/// instead of $user$present (34h): ECX the index get_rt takes.
-pub fn rewrite_into_taa_input(ctx: &mut Context<'_>) {
-    ctx.set_reg(Reg::Ecx, 0x0D);
+/// Select the input in ECX, the index for get_rt at rewrite_target
+/// or get_t at history_source in the two-sample path. RT 32 is free
+/// after lighting. Both draws need the original UNORM colour.
+pub fn select_taa_input(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0x20);
 }
 
 #[cfg(test)]
@@ -1375,7 +1375,7 @@ pub fn set_taa_frame_index(ctx: &mut Context<'_>, index: u32) {
 
 /// `postprocess.history_source`'s `chosen` exit with the history's copy
 /// taken from $user$present (render target 34h), the resolve's picture,
-/// instead of $user$albedo (0Dh), its input: ECX the index get_t takes.
+/// using ECX as the index get_t takes. The two-sample path uses RT 32.
 pub fn history_from_resolve(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Ecx, 0x34);
 }

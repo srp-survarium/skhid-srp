@@ -519,7 +519,7 @@ pub fn bind_motion_frame(ctx: &Context<'_>) {
     // SAFETY: the live effect compiler on its resource thread, with the
     // arguments of 0x1D6283..0x1D629E and static names. ESI is zero here.
     unsafe {
-        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$albedo".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$accum_ambient_lights".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
     }
 }
 

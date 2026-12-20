@@ -129,9 +129,11 @@ pub fn on_frame_index(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_history_source(ctx: &mut Context<'_>) -> Flow<TaaAccumulateOnHistorySourceExit> {
     HISTORY.with(ctx.thread(), |history| history.transition(Event::Copy));
     if crate::v011w_render::uses_two_samples(ctx, render_stage::StageSite::HistorySource) {
-        return Flow::Continue;
+        // Keep the input as history on this path. It lives on RT 32.
+        render_stage::select_taa_input(ctx);
+    } else {
+        render_stage::history_from_resolve(ctx);
     }
-    render_stage::history_from_resolve(ctx);
     Flow::Exit(TaaAccumulateOnHistorySourceExit::Chosen)
 }
 

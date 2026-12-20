@@ -442,6 +442,10 @@ def check_temporal(stock, patched):
         native, = run_compile(stock, 0x1D6960, caching)
         # Patch 347 writes the alpha channel too (TAA_HISTORY_RGBA).
         native = [("write", 0x503BC, 1, 15) if e == ("write", 0x503BC, 1, 7) else e for e in native]
+        # Patch 427 keeps the post colour on a plain UNORM target.
+        assert any(e[0] == "set_texture" and e[2:4] == ("t_current_frame_color", "$user$albedo") for e in native)
+        native = [(*e[:3], "$user$accum_ambient_lights", e[4]) if e[0] == "set_texture"
+                  and e[2] == "t_current_frame_color" else e for e in native]
         twin = [(*e[:4], "temporal_antialiasing_v011w", e[5]) if e[0] == "begin_pass" else e for e in native]
         assert run_compile(patched, 0x1D6960, caching) == [native, twin]
     for m in (stock, patched):
@@ -460,8 +464,17 @@ def check_temporal(stock, patched):
         m.run(0x1B2EC2, {0x1B2ECA}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT
         assert m.emu.reg_read(UC_X86_REG_ECX) == int(alpha)
+        # Resolve before copying. The history state machine checks the pair.
+        table, view, history = HEAP + 0x590000, HEAP + 0x600000, HEAP + 0x630000
+        m.w(CONTEXT + 0x119C, table)
+        m.w(CONTEXT + 0x4170, view)
+        m.w(table + 0x225C, history)
+        m.w(history + 0x1AC, history + 0x400)
+        m.w(0x2260498, HEAP + 0x650000)
+        m.w(view + 0x1DE08, m.r(view + 0x1DE08) + 1)
+        m.run(0x1B2F19, {0x1B2F1F}, regs={UC_X86_REG_EBP: POST_STAGE})
         m.run(0x1B2F4A, {0x1B2F4F}, regs={UC_X86_REG_EBP: POST_STAGE})
-        assert m.emu.reg_read(UC_X86_REG_ECX) == (0x0D if alpha or m is stock else 0x34)
+        assert m.emu.reg_read(UC_X86_REG_ECX) == (0x0D if m is stock else 0x20 if alpha else 0x34)
 
     draw(stock, RENDER_SCENE, False)
     draw(patched, RENDER_SCENE, False)
@@ -996,7 +1009,7 @@ def check_motion(stock, patched):
                 e = (*e[:4], "motion_blur_v011w", e[5])
             elif e[0] == "set_texture" and e[2] == "t_frame_color":
                 assert e[3] == "$user$present_downsampled"
-                e = (*e[:3], "$user$albedo", e[4])
+                e = (*e[:3], "$user$accum_ambient_lights", e[4])
             expected.append(e)
         for _ in range(2):
             assert run_compile(patched, 0x1D61E0, caching) == native + [expected]
@@ -1006,12 +1019,12 @@ def check_motion(stock, patched):
     def draw(m, scene, alpha):
         post_stage(m, scene)
         m.w(POST_STAGE + 0xD4, EFFECT)
-        targets, albedo, present = HEAP + 0x420000, HEAP + 0x430000, HEAP + 0x431000
+        targets, scratch, present = HEAP + 0x420000, HEAP + 0x430000, HEAP + 0x431000
         device, immediate, vtable = HEAP + 0x440000, HEAP + 0x441000, HEAP + 0x442000
         m.w(CONTEXT + 0x119C, targets)
-        m.w(targets + 0x8BC, albedo)
+        m.w(targets + 0x149C, scratch)
         m.w(targets + 0x211C, present)
-        m.w(albedo + 0x1AC, albedo + 0x400)
+        m.w(scratch + 0x1AC, scratch + 0x400)
         m.w(present + 0x1AC, present + 0x400)
         m.w(0x2260478, device)
         m.w(device + 0x180, immediate)
@@ -1026,7 +1039,7 @@ def check_motion(stock, patched):
         m.stubs = {RET + 0x100: copy}
         stop, _ = m.run(0x1B2FB9, {0x1B2FBE, 0x1B2FE6}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert stop == (0x1B2FE6 if alpha else 0x1B2FBE)
-        assert copies == ([(immediate, albedo + 0x400, present + 0x400)] if alpha else [])
+        assert copies == ([(immediate, scratch + 0x400, present + 0x400)] if alpha else [])
         m.stubs = {}
         m.run(0x1B2FF0, {0x1B2FFE}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT

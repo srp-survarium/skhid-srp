@@ -3,18 +3,14 @@
 //!
 //! stage_postprocess::execute draws the frame (generic0, gamma-encoded by
 //! copy_image.ps) into $user$present, then, with TAA on, copies $user$present
-//! whole into $user$albedo, the TAA's input, and the TAA draws over
+//! whole into the scratch target, the TAA's input, and the TAA draws over
 //! $user$present: a full-screen copy each frame. The pass now draws into
-//! $user$albedo itself (same size and format, same viewport and program) and
+//! RT 32 after ambient lighting (same size, format, viewport and program) and
 //! the copy is left out.
 //!
-//! The TAA writes $user$present's colour only, so the alpha it leaves there is
-//! the one it found: copy_image's 1 with the copy, the frame before's without.
-//! That is 1 too when the frame's last pass ran then: it copies $user$albedo,
-//! whose alpha is the copy_rewrite pass's 1 (the aberration writes colour
-//! only), whole into $user$present. So the pass goes direct only in frames whose
-//! last pass runs, and nothing between the TAA and that copy reads
-//! $user$present's alpha into a colour: the picture is the same.
+//! Keep the existing last-pass gate. The last pass populates present
+//! from the raw UNORM scratch. The TAA and its two-sample variant both
+//! bind the same scratch as t_current_frame_color (patch 427).
 
 #![forbid(unsafe_code)]
 
@@ -48,7 +44,7 @@ pub fn on_rewrite_target(ctx: &mut Context<'_>) -> Flow<TaaInputDirectOnRewriteT
     PASS.with(ctx.thread(), |slot| *slot = chosen);
     match chosen {
         Pass::Direct => {
-            render_stage::rewrite_into_taa_input(ctx);
+            render_stage::select_taa_input(ctx);
             Flow::Exit(TaaInputDirectOnRewriteTargetExit::Chosen)
         }
         Pass::Stock => Flow::Continue,
