@@ -1,5 +1,5 @@
 //! The shooting range desk's menus over the match (`docs/notes/shooting-range-desk.md`, 2.9): Use at
-//! the desk shows the lobby movie in its desk mode (`survarium.range.DeskMode`: the weapon lists
+//! the desk shows the lobby movie in its desk mode (`survarium.range.DeskMode`: the weapon catalogue
 //! and the workshop's sandbox) over the running match, as the game's own menu is shown
 //! (`vostok::desk_menu`), with an input handler of ours before the game world's: every key, button
 //! and move goes to the movie and none to the player, who stands while the match goes on.
@@ -8,10 +8,10 @@
 //! the menus (never inside the input world's dispatch), advances them each frame while the desk may
 //! stay up (the match's scene active, the local player alive, no hud cursor nor main menu) and hides
 //! them once closed: by Esc or the main menu's key with no window of the movie open, by Use, by the
-//! movie (its desk window closed), after the server took a pick, and at once at the game world's
-//! deactivate (the match's end, the game leaving it, a disconnect). The sandbox's Go asks the match
-//! server for the build (`range_desk::ask`); its refusal is told in the movie at the next frame's
-//! end. While the menus are up the movie's calls that would reach the account or the lobby's
+//! movie (its desk window closed), on Take, and at once at the game world's
+//! deactivate (the match's end, the game leaving it, a disconnect). The sandbox's Take returns
+//! control while the requested build finishes loading and the host decides. While the menus
+//! are up the movie's calls that would reach the account or the lobby's
 //! character are swallowed here, before every other handler of them (the movie offers none in its
 //! desk mode: this is the second door).
 #![forbid(unsafe_code)]
@@ -21,7 +21,7 @@ use range_desk::Build;
 use crate::vostok::desk_menu::{DeskHandler, DeskKey, DeskScene, Shown, key_kind};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::{
-    Context, Flow, GameCell, KeyKind, LobbyCall, Movie, NoExit, OrigInputPriority5, OrigOptionsOnKeyboard,
+    Context, Flow, GameCell, KeyKind, LobbyCall, Movie, NoExit, OrigInputPriority5, OrigOptionsOnKeyboard, OrigOptionsOnMouseMove,
     RangeDeskMenuOnLobbyCallExit, Reg, Thread, range_desk_menu_handler_vtable_handle,
 };
 
@@ -29,7 +29,9 @@ use crate::vostok::{
 /// console's (5), before the game world's (7) and the player's (10).
 const PRIORITY: u32 = 6;
 
-/// The movie's calls of its desk mode: the sandbox's Go, and its desk window closed.
+/// Calls consumed here, never forwarded to the lobby or its character.
+const PREVIEW: &[u8] = b"srp_desk_preview";
+const VIEW: &[u8] = b"srp_desk_view";
 const PICK: &[u8] = b"srp_desk_pick";
 const CLOSE: &[u8] = b"srp_desk_close";
 /// The movie's calls let through while the menus are up: none of them reaches the account or the
@@ -45,19 +47,9 @@ enum Menu {
     /// place's chosen build; none: the kit's own gun, the movie's lists).
     Asked { place: u8, hand: Option<Build> },
     /// Up over the match.
-    Open { place: u8, shown: Shown, pick: Pick },
+    Open { place: u8, shown: Shown },
     /// Closed: hidden at the frame's end.
     Closing { shown: Shown },
-}
-
-/// The sandbox's Go while the menus are up.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pick {
-    Choosing,
-    /// Asked for; the server's commit of it closes the menus, its refusal comes back.
-    Sent,
-    /// The server refused it: told in the movie at the frame's end.
-    Refused,
 }
 
 #[derive(Clone, Copy)]
@@ -67,8 +59,6 @@ enum Event {
     Close,
     /// The sandbox's Go: the build asked for.
     Pick(Build),
-    /// A desk value of `place` played: the server's commit (a build chosen), or its refusal.
-    Answer { place: u8, taken: bool },
     /// The frame's end; `stays` whether the menus may be up, `dt` the frame's ms.
     FrameEnd { stays: bool, dt: u32 },
     /// The game world deactivates.
@@ -81,8 +71,7 @@ enum Action {
     Show { place: u8, hand: Option<Build> },
     Advance(Shown, u32),
     Hide(Shown),
-    Request(Build),
-    TellRefused,
+    Request(u8, Build),
     /// The asked menus never came up (the frame's end found the desk may not be up).
     NotOpened,
     /// A Go while none may be asked (not up, or one already waiting).
@@ -100,19 +89,11 @@ fn step(menu: Menu, event: Event) -> (Menu, Action) {
         (M::Asked { .. }, E::Close) => (M::Closed, A::None),
         (M::Open { shown, .. }, E::Close) => (M::Closing { shown }, A::None),
         (_, E::Close) => (menu, A::None),
-        (M::Open { place, shown, pick: Pick::Choosing }, E::Pick(build)) => (M::Open { place, shown, pick: Pick::Sent }, A::Request(build)),
+        (M::Open { place, shown }, E::Pick(build)) => (M::Closing { shown }, A::Request(place, build)),
         (_, E::Pick(_)) => (menu, A::PickRefused),
-        (M::Open { place, shown, pick: Pick::Sent }, E::Answer { place: of, taken }) if of == place => match taken {
-            true => (M::Closing { shown }, A::None),
-            false => (M::Open { place, shown, pick: Pick::Refused }, A::None),
-        },
-        (_, E::Answer { .. }) => (menu, A::None),
         (M::Closed, E::FrameEnd { .. }) => (menu, A::None),
         (M::Asked { place, hand }, E::FrameEnd { stays: true, .. }) => (menu, A::Show { place, hand }),
         (M::Asked { .. }, E::FrameEnd { stays: false, .. }) => (M::Closed, A::NotOpened),
-        (M::Open { place, shown, pick: Pick::Refused }, E::FrameEnd { stays: true, .. }) => {
-            (M::Open { place, shown, pick: Pick::Choosing }, A::TellRefused)
-        }
         (M::Open { shown, .. }, E::FrameEnd { stays: true, dt }) => (menu, A::Advance(shown, dt)),
         (M::Open { shown, .. } | M::Closing { shown }, E::FrameEnd { .. } | E::Deactivated) => (M::Closed, A::Hide(shown)),
         (M::Asked { .. }, E::Deactivated) => (M::Closed, A::None),
@@ -126,12 +107,12 @@ fn run(thread: &Thread, scene: Option<&DeskScene<'_>>, event: Event) {
     let (next, action) = step(MENU.get(thread), event);
     match (action, scene) {
         (Action::None, _) => MENU.set(thread, next),
-        (Action::Request(build), _) => {
+        (Action::Request(place, build), _) => {
             MENU.set(thread, next);
-            crate::range_desk::ask(thread, build);
+            crate::range_desk::take(thread, place, build);
         }
         (Action::PickRefused, _) => {
-            log::refusal(thread, &[Text("range desk: srp_desk_pick refused: the desk's menus are not up, or a pick waits for the server")]);
+            log::refusal(thread, &[Text("range desk: srp_desk_pick refused: the desk's menus are closed or closing")]);
         }
         (Action::NotOpened, _) => {
             MENU.set(thread, next);
@@ -141,13 +122,8 @@ fn run(thread: &Thread, scene: Option<&DeskScene<'_>>, event: Event) {
         (Action::Show { place, hand }, Some(scene)) => show(thread, scene, place, hand),
         (Action::Advance(shown, dt), Some(scene)) => {
             MENU.set(thread, next);
+            crate::range_desk::zoom(thread, dt);
             scene.advance(&shown, dt);
-        }
-        (Action::TellRefused, Some(scene)) => {
-            MENU.set(thread, next);
-            if let Some(movie) = scene.movie() {
-                movie.invoke_uints(c"root.srp_desk_refused", &[]);
-            }
         }
         (Action::Hide(shown), Some(scene)) => {
             // The movie leaves its desk mode while the menus still count as up, so that what it
@@ -159,8 +135,8 @@ fn run(thread: &Thread, scene: Option<&DeskScene<'_>>, event: Event) {
             MENU.set(thread, next);
             crate::range_desk::menu_closed(thread);
         }
-        (Action::Show { .. } | Action::Advance(..) | Action::TellRefused | Action::Hide(_), None) => {
-            unreachable!("range desk: only the frame's end and the deactivate show, advance, tell or hide")
+        (Action::Show { .. } | Action::Advance(..) | Action::Hide(_), None) => {
+            unreachable!("range desk: only the frame's end and the deactivate show, advance or hide")
         }
     }
 }
@@ -169,7 +145,7 @@ fn run(thread: &Thread, scene: Option<&DeskScene<'_>>, event: Event) {
 fn show(thread: &Thread, scene: &DeskScene<'_>, place: u8, hand: Option<Build>) {
     match scene.show(range_desk_menu_handler_vtable_handle()) {
         Ok(shown) => {
-            MENU.set(thread, Menu::Open { place, shown, pick: Pick::Choosing });
+            MENU.set(thread, Menu::Open { place, shown });
             let told = scene.movie().is_some_and(|movie| tell_open(&movie, hand));
             log::line(&[Text("range desk: the menus opened"), Text(if hand.is_some() { " on the build in hand" } else { " on the lists" }),
                         Text(if told { "" } else { ", the movie NOT told (no srp_desk_open: an older lobby movie)" })]);
@@ -203,12 +179,6 @@ pub fn is_open(thread: &Thread) -> bool {
 /// place's chosen build.
 pub fn asked(thread: &Thread, place: u8, hand: Option<Build>) {
     run(thread, None, Event::Use { place, hand });
-}
-
-/// A desk value of `place` played at its tick (`range_desk::on_place_tick`): the server's commit of
-/// a build (`taken`) or its refusal.
-pub fn answered(thread: &Thread, place: u8, taken: bool) {
-    run(thread, None, Event::Answer { place, taken });
 }
 
 /// The frame's end (`game.frame_end`, after the frame's input, world and network ticks): the menus
@@ -272,24 +242,47 @@ fn close(thread: &Thread, by: &str) {
     run(thread, None, Event::Close);
 }
 
+/// Like the lobby: the camera sees the raw poll before the movie. While
+/// dragging it owns the pointer. Elsewhere the stock menu moves the cursor
+/// and scrolls the item list. Neither path sends input to the player.
+pub fn on_mouse_move(orig: &OrigOptionsOnMouseMove, handler: &mut DeskHandler<'_>,
+                     world: u32, x: u32, y: u32, wheel: u32) -> bool {
+    if matches!(MENU.get(handler.thread()), Menu::Open { .. })
+        && let Some(movement) = handler.bench_move(x, y, wheel)
+    {
+        crate::range_desk::turn(handler.thread(), &movement);
+        if movement.taken { return true; }
+    }
+    orig.call(handler, world, x, y, wheel);
+    true
+}
+
 /// The desk's handler's priority (its vtable's slot 4).
 pub fn on_priority(_: &OrigInputPriority5, _: &mut DeskHandler<'_>) -> u32 {
     PRIORITY
 }
 
 /// The lobby movie's calls (`lobby.callback`, before every other handler of them): the desk mode's
-/// two; while the menus are up, every other but [`PASSED`] swallowed.
+/// own calls; while the menus are up, every other but [`PASSED`] swallowed.
 pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<RangeDeskMenuOnLobbyCallExit> {
     {
         let Some(call) = LobbyCall::at(ctx) else { return Flow::Continue };
         let thread = call.thread();
+        let open = matches!(MENU.get(thread), Menu::Open { .. });
         match call.method().to_bytes() {
-            PICK => {
+            VIEW => {
+                if open && call.argument_count() == 1 && let Some(centre) = call.uint_argument(0) {
+                    crate::range_desk::position(thread, centre);
+                }
+            }
+            method @ (PREVIEW | PICK) => {
                 let build = crate::range_desk::requested(core::array::from_fn(|n| call.uint_argument(n as u32)))
                     .filter(|_| call.argument_count() == 8);
                 match build {
-                    Some(build) => run(thread, None, Event::Pick(build)),
-                    None => log::refusal(thread, &[Text("range desk: srp_desk_pick refused: not eight whole numbers of a build")]),
+                    Some(build) if method == PICK => run(thread, None, Event::Pick(build)),
+                    Some(build) if open => crate::range_desk::preview(thread, build),
+                    Some(_) => {}
+                    None => log::refusal(thread, &[Text("range desk: expected eight whole numbers of a build")]),
                 }
             }
             CLOSE => close(thread, "the movie (its desk window closed)"),

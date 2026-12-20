@@ -74,6 +74,13 @@ package survarium.range
          return _open != null;
       }
 
+      // A desk offer is free to try even before a weapon opens the workshop.
+      // Keep the actual price and canBuy on the shared item for its return to the lobby.
+      public static function get tryingItems() : Boolean
+      {
+         return isOpen || DeskMode.listing;
+      }
+
       // The guard: while a sandbox is open, or the shooting range's desk is on (DeskMode), true (and
       // a trace) for every call that would change the account; its caller sends nothing then.
       public static function refuses(name:String, args:Array = null) : Boolean
@@ -252,12 +259,16 @@ package survarium.range
          return mask;
       }
 
-      // The build on the game's bench (client_patch.md 3.156). Nothing without the game's patch,
-      // nor at the shooting range's desk (no lobby scene in a match: the sandbox in 2D).
+      // The running range has its own scene and its own copy of this build.
       public function preview() : void
       {
-         if(_open != this || DeskMode.on)
+         if(_open != this)
          {
+            return;
+         }
+         if(DeskMode.on)
+         {
+            DeskMode.preview(this);
             return;
          }
          var second:int = this.dictIn(CosmeticSlot.SECOND_SIGHT);

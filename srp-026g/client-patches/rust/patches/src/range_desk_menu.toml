@@ -36,6 +36,11 @@ handler = "on_keyboard"
 proof = "driven: a key through the input world's dispatch to the added handler"
 
 [[hook]]
+site = "desk_menu.on_mouse_move"
+handler = "on_mouse_move"
+proof = "driven: the input world's mouse dispatch to the bench and the movie"
+
+[[hook]]
 site = "desk_menu.priority"
 handler = "on_priority"
 proof = "driven: add_handler's input_priority (0x3B7E04)"

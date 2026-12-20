@@ -135,6 +135,9 @@ fn launch(arguments: &[String], wait: bool, quiet: bool) -> Result<(), Ended> {
         .current_dir(&layout.exe_dir)
         .spawn()
         .map_err(|e| format!("Cannot start the game: {e}"))?;
+    if !replay {
+        crate::offline::prepare_range_beside_play(&layout);
+    }
     if wait {
         let status = game
             .wait()

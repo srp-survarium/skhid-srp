@@ -1817,8 +1817,8 @@ mod tests {
             desk.step(range_desk::Place::new(1).unwrap(), value);
         }
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
-        let bytes = bytes(&[&desk.encode()[..], &tdm].concat());
-        let section = Section { at: 0, bytes: &bytes };
+        let initial = bytes(&[&desk.encode()[..], &tdm].concat());
+        let section = Section { at: 0, bytes: &initial };
         let range = Context { desk: crate::world::Desk::Range, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
         let read = Rules::read(&section, &range).unwrap();
         let ModeRule::Range(read_range) = read.mode_rule() else { panic!("no range rule") };
@@ -1826,6 +1826,15 @@ mod tests {
         assert_eq!(read_range.tdm().team_tickets(), [97, 100]);
         assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
         assert_eq!(rules(&section, &range), Ok(()));
+        // A target's gun taken into the primary slot leaves the build listed but unchosen.
+        desk.picked_primary(range_desk::Place::new(1).unwrap());
+        let picked = bytes(&[&desk.encode()[..], &tdm].concat());
+        let after = Rules::read(&Section { at: 0, bytes: &picked }, &range).unwrap();
+        let ModeRule::Range(after) = after.mode_rule() else { panic!("no range rule after pickup") };
+        assert_eq!(after.desk(), &desk);
+        assert_eq!(after.desk().count(), 1);
+        assert!(after.desk().untouched_from(0));
+
         let plain = bytes(&tdm);
         assert_eq!(reason(rules(&Section { at: 0, bytes: &plain }, &range)), Some(Reason::NoRangeDesk));
         assert!(rules(&section, &context(mode::TEAM_DEATHMATCH, Some(3))).is_err(), "the desk in another match");

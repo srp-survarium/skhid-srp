@@ -117,23 +117,38 @@ pub trait Game {
 
 impl Game for Sandbox<'_> {
     fn category(&self, dict: u16) -> Option<u8> {
-        Sandbox::category(self, dict)
+        self.items.category(dict)
     }
     fn fits(&self, gun: u16, dict: u16, kind: Kind) -> bool {
-        Sandbox::fits(self, gun, dict, kind)
+        self.items.fits(gun, dict, kind)
     }
     fn owned(&self, item: u32) -> Option<Owned> {
         Sandbox::owned(self, item)
     }
     fn parts_known(&self, gun: u16, parts: Parts) -> bool {
-        Sandbox::parts_known(self, gun, parts)
+        self.items.parts_known(gun, parts)
     }
 }
 
-/// A weapon's item category (the lobby movie's isWeaponCategory: a pistol 8, the long guns
-/// 13..17).
+/// A weapon's item category (the lobby movie's isWeaponCategory): long guns 8 and
+/// 13..=16, pistols 17.
 fn is_weapon(category: u8) -> bool {
     category == 8 || (13..=17).contains(&category)
+}
+
+/// A preview is made before the match server has checked the request. Require a real gun,
+/// ammunition, the bench's module fits and known part modifications before asking the inventory
+/// cook to read those ids. The server still checks the exact combination before every switch.
+pub fn can_preview(thread: &Thread, build: &range_desk::Build, parts: Parts) -> bool {
+    let Some(items) = crate::vostok::range_bench::Fittings::now(thread) else { return false };
+    let gun = build.gun.get();
+    let modules = [build.scope, build.muzzle, build.grip, build.second_sight.map(|(sight, _)| sight)];
+    items.category(gun).is_some_and(is_weapon)
+        && matches!(items.category(build.round.get()), Some(9 | 18..=21))
+        && ATTACHED.iter().zip(modules).all(|((_, kind), item)| item.is_none_or(|item| {
+            items.category(item.get()).is_some() && items.fits(gun, item.get(), *kind)
+        }))
+        && items.parts_known(gun, parts)
 }
 
 /// The parts `mask` names on `gun`: bit i the i-th of the gun's parts in their dict ids' order

@@ -1,7 +1,7 @@
 //! OFFLINE (launcher patch 19): `srp_offline.exe` and the game against it,
 //! in the order of `updater_logic::offline`'s machine. Here are only its
 //! child processes and the launcher's progress pipe. PLAY also syncs
-//! offline rewards in the background.
+//! offline rewards and refreshes previously prepared range data in the background.
 use std::io::{BufRead, BufReader};
 use std::os::windows::process::CommandExt;
 use std::process::{ChildStdin, Command, Stdio};
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use updater_logic::offline::{self as logic, Action, Ended, Event, Offline, Outcome, Phase};
 use updater_logic::pipe::{FromLauncher, ToLauncher, state};
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 
 use crate::install::Layout;
 use crate::log::log;
@@ -117,6 +117,23 @@ pub fn sync_beside_play(layout: &Layout, real: &str) {
     match server_command(&server, layout, "sync", Some(real)).spawn() {
         Ok(_) => log!("play: {} sync --real {real} started", logic::SERVER),
         Err(e) => log!("play: {} sync not started: {e}", logic::SERVER),
+    }
+}
+
+/// Start only after PLAY created the game. A folder that has never prepared the range
+/// should not read gigabytes on behalf of someone who may never open it. The host checks
+/// freshness and shares the build with the next range even if PLAY is still loading.
+pub fn prepare_range_beside_play(layout: &Layout) {
+    if !std::path::Path::new(&layout.game_dir).join("offline").join("made-of-game-data.txt").is_file() {
+        return;
+    }
+    let server = format!("{}\\{}", layout.exe_dir, logic::SERVER);
+    match server_command(&server, layout, "prepare-range", None)
+        .creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS)
+        .spawn()
+    {
+        Ok(_) => log!("play: {} prepare-range started", logic::SERVER),
+        Err(e) => log!("play: {} prepare-range not started: {e}", logic::SERVER),
     }
 }
 

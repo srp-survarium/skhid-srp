@@ -14,6 +14,18 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The [range desk](notes/shooting-range-desk.md) owns a local, unregistered
+  preview. After Take, input returns to play while the preview finishes.
+  The ordered host decision transfers the prepared gun to the pickup code.
+  An ordinary primary pickup clears the desk choice and preserves the build
+  list. The serialized world layout is unchanged. Both views use the
+  lobby camera's movement method, a common rotation and fitted balance point.
+  The range keeps models across part changes. Local sessions exercised the
+  handoff, lobby list, target drops and incremental fittings. The final input
+  changes and taking a target's gun are covered by native tests. [Range preparation](notes/shooting-range.md#8a-the-local-host-srp_offline-range)
+  is shared by the Windows host and a background launch after PLAY.
+  These changes have no player release yet.
+
 - [Physics reference lifetime](notes/client_patch.md#3154-physics-reference-lifetime)
   stays in the native constructor. Patch 415 keeps the allocator with the
   reference so a sensor can release it after its object has gone. Unicorn

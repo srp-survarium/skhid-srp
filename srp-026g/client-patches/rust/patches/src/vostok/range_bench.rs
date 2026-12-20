@@ -73,23 +73,21 @@ pub enum Window {
 pub struct Sandbox<'c> {
     character: raw::LobbyCharacter,
     account: raw::PlayerProfile,
-    dictionary: raw::ItemsDictionary,
-    thread: &'c Thread,
+    pub items: Fittings<'c>,
 }
 
-impl<'c> Sandbox<'c> {
-    pub fn of(call: &'c LobbyCall<'_>) -> Option<Sandbox<'c>> {
-        let menu = call.menu()?;
-        // SAFETY: the call's lobby menu, alive on its thread with its own character and the
-        // account's profile; the game is the image's, its dictionary made before any lobby.
-        unsafe {
-            Some(Sandbox {
-                character: menu.character()?,
-                account: menu.account_profile()?,
-                dictionary: raw::image::game().dictionary()?,
-                thread: call.thread(),
-            })
-        }
+/// The live dictionary and the module and part tables. These are also available while the
+/// lobby's character and account windows are inactive, in a match.
+pub struct Fittings<'t> {
+    dictionary: raw::ItemsDictionary,
+    thread: &'t Thread,
+}
+
+impl<'t> Fittings<'t> {
+    pub fn now(thread: &'t Thread) -> Option<Self> {
+        // SAFETY: the live game's dictionary, used only for the lifetime of this hook.
+        let dictionary = unsafe { raw::image::game().dictionary() }?;
+        Some(Self { dictionary, thread })
     }
 
     /// The item category of `dict` (None: the dictionary has no such item).
@@ -97,17 +95,6 @@ impl<'c> Sandbox<'c> {
         // SAFETY: the game's dictionary; item_by_id only looks the id up (0x1F0090); an entry's
         // category is its own byte.
         unsafe { raw::engine_item_by_id(Some(self.dictionary), u32::from(dict)).map(|entry| *entry.category()) }
-    }
-
-    /// The account's item `item`: its dict id, records and rolls (None: none, or one whose
-    /// vectors cannot be read).
-    pub fn owned(&self, item: u32) -> Option<Owned> {
-        // SAFETY: the account's profile and inventory, on the lobby's thread; the record is theirs.
-        unsafe {
-            let record = record_of(self.account, item)?;
-            let (rolls, _) = upgrades::rolls_and_parts(record)?;
-            Some(Owned { dict: *record.dict(), records: upgrades::read(record.upgrades())?, rolls })
-        }
     }
 
     /// `dict` is a module of kind `kind` that `gun` takes (the modules table, the one the lobby's
@@ -124,6 +111,26 @@ impl<'c> Sandbox<'c> {
     pub fn parts_known(&self, gun: u16, parts: Parts) -> bool {
         // SAFETY: the game's dictionary and its own table.
         unsafe { upgrades::parts_known(self.dictionary, gun, parts) }
+    }
+}
+
+impl<'c> Sandbox<'c> {
+    pub fn of(call: &'c LobbyCall<'_>) -> Option<Sandbox<'c>> {
+        let menu = call.menu()?;
+        // SAFETY: the call's lobby menu, alive on its thread with its own character and profile.
+        let (character, account) = unsafe { (menu.character()?, menu.account_profile()?) };
+        Some(Sandbox { character, account, items: Fittings::now(call.thread())? })
+    }
+
+    /// The account's item `item`: its dict id, records and rolls (None: none, or one whose
+    /// vectors cannot be read).
+    pub fn owned(&self, item: u32) -> Option<Owned> {
+        // SAFETY: the account's profile and inventory, on the lobby's thread; the record is theirs.
+        unsafe {
+            let record = record_of(self.account, item)?;
+            let (rolls, _) = upgrades::rolls_and_parts(record)?;
+            Some(Owned { dict: *record.dict(), records: upgrades::read(record.upgrades())?, rolls })
+        }
     }
 
     /// The upgrade window open on the character.

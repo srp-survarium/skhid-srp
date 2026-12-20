@@ -53,6 +53,18 @@ site = "game_world.deactivate"
 handler = "on_deactivate"
 order = 12
 
+# The local display copies are cooked between simulation steps. Only a ready build
+# is submitted. The preview follows the scene camera without changing the view.
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 14
+
+[[hook]]
+site = "camera.apply"
+handler = "on_camera"
+order = 1
+
 # each frame: a request due to the match server (client report kind 9)
 [[hook]]
 site = "game.tick"

@@ -270,6 +270,31 @@ impl<'t> WeaponTableState<'t> {
         WeaponTableState { state: raw::image::weapon_table(), _thread: thread }
     }
 
+    /// The table's tick has just taken the two mouse moves before the
+    /// camera consumed them. An item uses its axes now, a gun at draw.
+    pub fn turn(&mut self) {
+        use crate::weapon_bench::Rotation;
+        use super::world::write_floats;
+        let s = self.state;
+        // SAFETY: the tick and this hook run in sequence on the game thread.
+        // AXES has three rows, BENCH_MATRIX four. The latter is published for
+        // a weapon only at its draw, together with the stamp and translation.
+        unsafe {
+            let subject = *s.table();
+            if !matches!(subject, 1 | AT_ITEM) { return; }
+            let start = Rotation { spin: *s.spin(), tilt: *s.tilt() };
+            let next = start.drag(*s.move_yaw(), *s.move_pitch());
+            *s.spin() = next.spin;
+            *s.tilt() = next.tilt;
+            let axes = next.axes(*s.turn_cos(), *s.turn_sin()).matrix();
+            if subject == AT_ITEM {
+                write_floats(s.bench_xx(), axes);
+            } else {
+                write_floats::<12>(s.axes_xx(), core::array::from_fn(|i| axes[i]));
+            }
+        }
+    }
+
     pub fn request(&self) -> TableRequest {
         let s = self.state;
         // SAFETY: patch 45's state page, written by its NASM on this thread
@@ -355,13 +380,12 @@ impl LobbyCamera<'_> {
             }
         };
         let table = raw::image::weapon_table();
-        // SAFETY: patch 45's tick precedes the view hook and writes all
-        // sixteen floats of the matrix on the AT_ITEM path.
+        // SAFETY: the view hook has already set all sixteen AT_ITEM matrix floats.
         let mut transform = unsafe {
             if *table.table() != AT_ITEM {
                 return None;
             }
-            weapon_modules::Affine::from_matrix(&super::world::floats(table.bench_matrix().value()))
+            weapon_modules::Affine::from_matrix(&super::world::floats(table.bench_xx()))
         };
         let targets = self.targets();
         if saved.first_distance.is_none() {

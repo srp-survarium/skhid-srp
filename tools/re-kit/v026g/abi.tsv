@@ -995,6 +995,8 @@ va	name	source	ret_cleanup	result
 0x002079d0	survarium::key_binder::id_to_action_name	manual	0	
 0x00207ad0	survarium::key_binder::action_name_to_ptr	manual	4	
 0x00207c30	survarium::key_binder::keyname_to_ptr	manual	0	
+0x002080d0	survarium::chat_handler::chat_handler	manual	4	EAX: constructed chat handler, stored at game+5398h (0x1EAB71)
+0x00208170	survarium::chat_handler::initialize_movie	manual	12	no result used at 0x234467
 0x002093a0	survarium::chat_handler::initialize_tabs	manual	8	
 0x00209430	survarium::chat_handler::set_mode	manual	8	
 0x00209710	survarium::chat_handler::add_new_tab	manual	8	

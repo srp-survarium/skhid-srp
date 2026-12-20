@@ -22,6 +22,36 @@ fn sha(text: &str) -> [u8; 32] {
 }
 
 #[test]
+fn a_new_patch_does_not_read_an_unchanged_archive_or_extend_its_expiry() {
+    let checked = samples();
+    let old = checked.0[NAME_97];
+    let db = checked.0[RESOURCES_DB];
+    let text = host_text(&BTreeMap::from([(RESOURCES_DB.to_owned(), db), (NAME_97.to_owned(), old)]));
+    let local = Checked(file_rows(&text, HOST_HEADER).unwrap());
+    assert_eq!(local.0[RESOURCES_DB], db);
+    let at = HASHED_97 + WEEK - 1;
+    let kept = local.read_or_hash(NAME_97, PATCH_97, at, || panic!("read unchanged patch")).unwrap();
+    assert_eq!(kept, old);
+    let read = || Ok([42; 32]);
+    let changed = Identity { index: PATCH_97.index + 1, ..PATCH_97 };
+    for (name, identity, now) in [
+        ("resources.db.patch_98", PATCH_97, at),
+        (NAME_97, changed, at),
+        (NAME_97, PATCH_97, at + 1),
+        (NAME_97, PATCH_97, HASHED_97 - 1),
+    ] {
+        let fresh = local.read_or_hash(name, identity, now, read).unwrap();
+        assert_eq!(fresh, Row { sha256: [42; 32], identity, hashed: now });
+    }
+    assert!(local.read_or_hash(NAME_97, changed, at, || Err("read failed".to_owned())).is_err());
+    assert!(file_rows(text.trim_end_matches("end\n"), HOST_HEADER).is_none());
+    assert!(file_rows(&text.replace(NAME_97, RESOURCES_DB), HOST_HEADER).is_none());
+    assert!(file_rows(&text.replace(NAME_97, "unrelated"), HOST_HEADER).is_none());
+    assert!(file_rows(&format!("{text}extra"), HOST_HEADER).is_none());
+    assert!(patch_rows(&text).is_none());
+}
+
+#[test]
 fn the_updaters_records_are_read() {
     let checked = samples();
     assert_eq!(checked.0.len(), 3);

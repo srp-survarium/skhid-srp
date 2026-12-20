@@ -282,6 +282,12 @@ impl State {
         Some((index, self.build(index)?))
     }
 
+    /// Taking a dropped primary ends this place's choice. Keep the listed builds and any newer
+    /// order still being received. Its last value will choose that build as usual.
+    pub fn picked_primary(&mut self, place: Place) {
+        self.chosen[usize::from(place.get())] = None;
+    }
+
     /// Whether no place from `place` on has a build chosen or one coming (a match's places past
     /// its roster never get a commit).
     pub fn untouched_from(&self, place: u8) -> bool {
@@ -440,6 +446,32 @@ mod tests {
             parts: Parts(0b1001),
             round: Item::new(7).unwrap(),
         }
+    }
+
+    #[test]
+    fn taking_a_primary_replaces_only_the_pickers_current_choice() {
+        let picker = Place::new(0).unwrap();
+        let other = Place::new(1).unwrap();
+        let mut state = State::EMPTY;
+        for value in Commit::New(build()).values() {
+            state.step(picker, value);
+        }
+        let first = DeskBuild::new(0).unwrap();
+        state.step(other, Value::Choose(first));
+        let next = Build { scope: None, second_sight: None, ..build() };
+        let mut values = Commit::New(next).values();
+        state.step(picker, values.next().unwrap());
+        state.picked_primary(picker);
+        assert_eq!(state.chosen(picker), None);
+        assert_eq!(state.chosen(other), Some((first, build())));
+        assert_eq!(state.commit_for(build()), Some(Commit::Choose(first)));
+        assert!(state.receiving(picker));
+        let mut restored = State::decode(&state.encode()).unwrap();
+        assert_eq!(restored, state);
+        for value in values {
+            restored.step(picker, value);
+        }
+        assert_eq!(restored.chosen(picker), Some((DeskBuild::new(1).unwrap(), next)));
     }
 
     /// The proof of the world's bytes: a build sent value by value, its state written into a world

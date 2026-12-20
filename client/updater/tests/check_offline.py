@@ -76,6 +76,30 @@ def main():
     subprocess.run([args.wine, 'wineboot', '-u'], env=env, cwd=root, check=True, capture_output=True, timeout=300)
     shutil.copy2(fake, server)
 
+    # Only a successful PLAY of a folder with range data starts the background preparation.
+    # It gets neither a match setup nor any login arguments.
+    prepared = x86 / 'srp_offline.exe.prepare.txt'
+
+    def play(*options):
+        with tempfile.TemporaryFile() as output:
+            subprocess.run([args.wine, x86 / 'updater_skhid.exe', 'play', 'wait', 'quiet', *options],
+                           env=env, cwd=root, stdout=output, stderr=subprocess.STDOUT, check=True, timeout=120)
+
+    play('-server=127.0.0.1:47234')
+    assert not prepared.exists() and 'prepare-range' not in log(), log()
+    (game / 'offline').mkdir(exist_ok=True)
+    (game / 'offline/made-of-game-data.txt').write_text('previous mount')
+    play('-match_replay=test.sur')
+    assert not prepared.exists() and 'prepare-range' not in log(), log()
+    play('-server=127.0.0.1:47234')
+    for _ in range(100):
+        if prepared.is_file() and prepared.stat().st_size:
+            break
+        time.sleep(0.1)
+    assert prepared.read_text() == f'{quoted} prepare-range', log()
+    prepared.unlink()
+    print('ok: only repeat PLAY starts range preparation, without a setup or login')
+
     # Without the relay's file: PLAY's -server is the real one.
     offline('-server=skhid.example:47234', '-minimum_resources_memory_size=768')
     assert command(synced) == f'{quoted} sync --real skhid.example:47234', command(synced)
@@ -86,6 +110,7 @@ def main():
     assert marker.read_text() == '1' and not (x86 / 'srp_offline.marker').exists()
     assert lines[1].lower().rstrip('\\') == win(x86).lower(), lines
     assert stopped.exists(), 'the server was not stopped: ' + log()
+    assert not prepared.exists(), 'offline started a second range preparation'
     print('ok: sync, serve, the game, the server stopped')
 
     offline('-minimum_resources_memory_size=768')

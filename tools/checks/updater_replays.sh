@@ -4,6 +4,8 @@ set -euo pipefail
 nix develop ./srp-026g -c bash -c '
     set -euo pipefail
     (cd client/updater/logic && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings)
+    # test_db_patches.py builds its reference base with the host executable.
+    (cd client/updater/logic && cargo build --locked --release --bin skhid-compact)
     bash client/updater/build.sh
     host=$(rustc -vV | sed -n "s/^host: //p")
     export PATH="$(rustc --print sysroot)/lib/rustlib/$host/bin:$PATH"

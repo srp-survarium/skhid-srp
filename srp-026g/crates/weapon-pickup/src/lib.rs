@@ -531,7 +531,12 @@ impl Record {
     /// recipe), else the slot's own gun of `kit`; on its body.
     pub fn death_drop(&self, place: Place, kit: Kit, slot: WeaponSlot, reload: PairReload) -> Drop {
         let recipe = self.pick(slot).map_or(Recipe::Kit(KitGun { place, kit, slot }), |pick| pick.recipe);
-        Drop::Open(Dropped { recipe, held: slot, lying: Lying::OnBody, reload })
+        // A desk recipe belongs only in slot 7, never on a drop (see desk_in_slot_7).
+        // Other players on the range still drop the kit guns they are holding.
+        match recipe {
+            Recipe::Desk(_) => Drop::None,
+            Recipe::Kit(_) | Recipe::Ladder(_) => Drop::Open(Dropped { recipe, held: slot, lying: Lying::OnBody, reload }),
+        }
     }
 
     /// The record after base_player::remove(1) (a respawn, a snapshot's
@@ -938,6 +943,10 @@ mod tests {
                    "the gun picked into the slot held");
         assert_eq!(holding.death_drop(me, own_kit, WeaponSlot::First, PairReload::Swap),
                    open(Recipe::Kit(KitGun { place: me, kit: own_kit, slot: WeaponSlot::First }), WeaponSlot::First), "the other slot's own gun");
+        let desk = Pick { taken: Ms(11), recipe: Recipe::Desk(DeskBuild::new(0).unwrap()) };
+        let at_desk = Record { picks: [Some(Held { pick: desk, own: Wear::of(1.0) }), pick], ..holding };
+        assert_eq!(at_desk.death_drop(me, own_kit, WeaponSlot::First, PairReload::Swap), Drop::None);
+        assert_eq!(at_desk.death_drop(me, own_kit, WeaponSlot::Second, PairReload::Swap), open(picked, WeaponSlot::Second));
         let picked_into_7 = Record { picks: [pick, None], ..holding };
         assert_eq!(picked_into_7.death_drop(me, own_kit, WeaponSlot::First, PairReload::Swap), open(picked, WeaponSlot::First),
                    "a slot-10 gun picked into slot 7: cooked in slot 10");

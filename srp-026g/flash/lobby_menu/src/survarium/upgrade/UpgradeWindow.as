@@ -7,6 +7,7 @@ package survarium.upgrade
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
+   import flash.geom.Rectangle;
    import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -1408,8 +1409,15 @@ package survarium.upgrade
          {
             part.y = this._footerYs[part] + extra;
          }
-         var top:Number = parent["inventory_list"].y + 40;
-         if(extra > 0 && MainScene.stageHeight > 0)
+         var top:Number = columnTop(this._inventory);
+         if(DeskMode.on)
+         {
+            // The labels and footer extend beyond the frame art on short screens.
+            var pane:Rectangle = this.container.getBounds(this.container);
+            this.container.scaleX = this.container.scaleY = Math.min(1,(MainScene.stageHeight - 36) / pane.height);
+            top = Math.min(top,MainScene.stageHeight - pane.height * this.container.scaleY - 18) - pane.top * this.container.scaleY;
+         }
+         else if(extra > 0 && MainScene.stageHeight > 0)
          {
             top = Math.max(4,Math.min(top,MainScene.stageHeight - this._frameArt.height - 4));
          }
@@ -1572,12 +1580,12 @@ package survarium.upgrade
 
       public static function columnRight(inventory:InventoryList) : Number
       {
-         return inventory.x - 6;
+         return DeskMode.on ? DeskMode.listX - 28 : inventory.x - 6;
       }
 
       public static function columnTop(inventory:InventoryList) : Number
       {
-         return inventory.y + 40;
+         return (DeskMode.on ? DeskMode.listY : inventory.y) + 40;
       }
 
       private function showPlacement() : void
@@ -1656,7 +1664,7 @@ package survarium.upgrade
          }
          this.showTitle(LocalizationData.getName(attachments ? "scope_window_title" : "btn_upgrade_label"),hasAttachments && this._hasAppearance);
          this.showNothingFits();
-         if(selectFilter && Boolean(this._inventory))
+         if(selectFilter && Boolean(this._inventory) && !DeskMode.on)
          {
             this._inventory.selectCategory(attachments ? [ItemCategory.SCOPES,ItemCategory.MUZZLE_DEVICES,ItemCategory.GRIPS,ItemCategory.OTHER_ATTACHMENTS] : [ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
          }
@@ -2066,8 +2074,17 @@ package survarium.upgrade
                return;
             }
             // the slot chosen: its own attachments bright in the list, the others dim (greyed)
-            this._chosenSlot = slot;
-            this._inventory.selectCategory([kind]);
+            if(DeskMode.on)
+            {
+               // Press a slot to narrow the list, press it again to see every fitting part.
+               this._chosenSlot = this._chosenSlot == slot ? null : slot;
+               DeskMode.filter();
+            }
+            else
+            {
+               this._chosenSlot = slot;
+               this._inventory.selectCategory([kind]);
+            }
          }
          else if(hostDictId >= 0 && event.target.name != "btnDrop")
          {
@@ -2462,20 +2479,34 @@ package survarium.upgrade
       // state's; RangeSandbox.refuses keeps the account's doors shut while it is open. An owned
       // weapon starts from what it wears, a shop one from nothing. No Appearance page, no decal,
       // no reticle's edit, no right-click menu. Its strip (SandboxPanel) has the round, Reset and Go;
-      // the footer's button is its Close. `start` (the shooting range's desk, DeskMode: the build in
-      // hand) is the start instead of what the weapon wears: `held` (the modules' slots), `side`,
-      // `round`, and `parts`, put in after as a double click puts them (sandboxPick).
+      // the footer returns to the weapons at the desk. A build in hand supplies `start` instead
+      // of what the weapon wears, including its parts, so Reset restores that exact build.
       public function openSandbox(weapon:ItemData, start:Object = null) : void
+      {
+         this.endSandbox();
+         this._sandbox = this.sandboxFor(weapon,start);
+         if(this._sandbox == null)
+         {
+            return;
+         }
+         this._sandbox.begin();
+         this.btnAccept.label = LocalizationData.getName(DeskMode.on ? "st_srp_rooms_back" : "close");
+         var shown:ItemData = this._sandbox.owned ? inventoryItem(this._sandbox.owned) as ItemData : weapon;
+         this.setData(shown,true,PAGE_ATTACHMENTS);
+      }
+
+      // Looking at a weapon on the desk and opening it start with the same build. Constructing
+      // it alone does not open the workshop, change the account or reach the lobby character.
+      public function sandboxFor(weapon:ItemData, start:Object = null) : RangeSandbox
       {
          var held:Object = {};
          var side:int = SightPlace.LEFT;
-         this.endSandbox();
          // an owned weapon: the inventory's item (a guessed one is not the server's yet: a shop one)
          var owned:ItemData = Boolean(weapon) && weapon.descriptor <= ItemPlace.INVENTORY && !Guesses.guessedId(uint(weapon.itemId)) ? inventoryItem(uint(weapon.itemId)) as ItemData : null;
          var shown:ItemData = owned != null ? owned : weapon;
          if(shown == null || !isWeaponCategory(int(shown.category)))
          {
-            return;
+            return null;
          }
          if(start != null)
          {
@@ -2489,14 +2520,7 @@ package survarium.upgrade
             side = int(fit.side);
          }
          var dictId:int = int(shown.dictId);
-         this._sandbox = new RangeSandbox(dictId,owned != null ? uint(owned.itemId) : 0,held,side,Boolean(this._inventory) ? this._inventory.roundsFor(dictId) : [],start != null ? int(start.round) : kitRound(dictId));
-         this._sandbox.begin();
-         this.btnAccept.label = LocalizationData.getName("close");
-         this.setData(shown,true,PAGE_ATTACHMENTS);
-         for each(var part:Object in start != null ? start.parts : [])
-         {
-            this.sandboxPick(part);
-         }
+         return new RangeSandbox(dictId,owned != null ? uint(owned.itemId) : 0,held,side,Boolean(this._inventory) ? this._inventory.roundsFor(dictId) : [],start != null ? int(start.round) : kitRound(dictId));
       }
 
       // An owned weapon's attachments as the account has them (its kit record and its parts, as the
@@ -2534,6 +2558,7 @@ package survarium.upgrade
             return;
          }
          this._sandbox = null;
+         if(DeskMode.on) this.container.scaleX = this.container.scaleY = 1;
          ended.end();
          this.sandboxPanel.visible = false;
          this._nothingFits.visible = false;
@@ -2686,8 +2711,7 @@ package survarium.upgrade
       // first. False, and nothing done, when no sandbox is open or the player cannot go now.
       public function sandboxGo() : Boolean
       {
-         // the shooting range's desk: the build asked of the exe; the menus close when the server
-         // takes it, a refusal leaves the sandbox open (DeskMode)
+         // The shooting range desk gives control back as the game prepares this build.
          if(DeskMode.on)
          {
             return DeskMode.pick(this._sandbox);
@@ -2866,7 +2890,7 @@ package survarium.upgrade
             panel.visible = false;
             return;
          }
-         panel.show(this._sandbox.round,this._sandbox.rounds.length,DeskMode.on || RangeLaunch.canGo(),DeskMode.on);
+         panel.show(this._sandbox.round,this._sandbox.rounds.length,DeskMode.on ? this._sandbox.round != 0 : RangeLaunch.canGo(),DeskMode.on);
          var room:Number = this.container.x + x;
          panel.scaleX = panel.scaleY = Math.min(1,Math.max(1,room - 48) / SandboxPanel.WIDTH);
          panel.x = Math.round((room - SandboxPanel.WIDTH * panel.scaleX) / 2 - x);

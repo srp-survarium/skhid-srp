@@ -30,14 +30,14 @@ package survarium.controls
       // the filter lists of the shop's tabs (optionControl.filterList: a tab's SuperCategory - 1)
       private static const EQUIPMENT_FILTERS:int = 0;
       
-      private static const WEAPON_FILTERS:int = 1;
+      protected static const WEAPON_FILTERS:int = 1;
       
       private static const ITEM_FILTERS:int = 2;
       
       private static const UPGRADE_FILTERS:int = 3;
       
       // the "all" tab's (empty) list
-      private static const NO_FILTERS:int = 4;
+      protected static const NO_FILTERS:int = 4;
       
       public var mainTabBar:ButtonBar = new ButtonBar();
       

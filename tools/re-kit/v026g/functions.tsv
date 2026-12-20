@@ -945,6 +945,8 @@ va	status	ref_021d	name
 0x002079d0	reviewed	0x00155919	survarium::key_binder::id_to_action_name
 0x00207ad0	reviewed	0x001559ce	survarium::key_binder::action_name_to_ptr
 0x00207c30	reviewed	0x00155ae0	survarium::key_binder::keyname_to_ptr
+0x002080d0	observed		survarium::chat_handler::chat_handler
+0x00208170	observed		survarium::chat_handler::initialize_movie
 0x002093a0	reviewed	0x0016381b	survarium::chat_handler::initialize_tabs
 0x00209430	reviewed	0x00163895	survarium::chat_handler::set_mode
 0x00209710	reviewed	0x00163a97	survarium::chat_handler::add_new_tab
@@ -3282,3 +3284,4 @@ va	status	ref_021d	name
 0x003c7da0	observed		vostok::render::res_xs_hw<vostok::render::ps_data>::~res_xs_hw
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
+0x00283d30	verified		survarium::lobby_camera::on_mouse_move

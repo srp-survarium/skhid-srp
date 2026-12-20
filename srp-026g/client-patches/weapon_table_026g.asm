@@ -223,6 +223,9 @@ ORG CAVE
 %define VIEW            0xB0        ; float: the yaw the camera looks at the spot from
 %define TURN_COS        0xB4        ; cos and sin of the bench's turn R = VIEW + pi/2 (0 in the classic
 %define TURN_SIN        0xB8        ;   lobby, whose camera looks along +x); SPOT..TURN_SIN hold while TABLE is 1
+%define MOVE_YAW        0xBC        ; camera deltas consumed by the shared Rust bench at lobby_camera.view
+%define MOVE_PITCH      0xC0
+%define AXES            0xC4        ; its three orientation rows (through +F3h)
 %define CONST(label)    ((label) - STATE)
 %define FC(label)       ((label) - wide)    ; frame_view's constants, from ebx
 
@@ -473,22 +476,15 @@ tick:
     maxss xmm1, xmm0
     movss [edi+LENGTH], xmm1        ; framed: the wheel's farthest (the flight's distance follows its target)
 .framed:
-    movss xmm0, [esi+TURN_YAW]      ; the drag turns the weapon, not the camera
-    addss xmm0, [edi+SPIN]
-    movss [edi+SPIN], xmm0
-    movss xmm0, [esi+TURN_PITCH]
-    addss xmm0, [edi+TILT]
-    maxss xmm0, [ebp+FC(tilt_min)]
-    minss xmm0, [ebp+FC(tilt_max)]
-    movss [edi+TILT], xmm0
+    ; Hand the frame to the same turn used on the range at lobby_camera.view.
+    ; The stock tick must see no turn of the camera itself.
+    mov eax, [esi+TURN_YAW]
+    mov [edi+MOVE_YAW], eax
+    mov eax, [esi+TURN_PITCH]
+    mov [edi+MOVE_PITCH], eax
     xor eax, eax
     mov [esi+TURN_YAW], eax
     mov [esi+TURN_PITCH], eax
-    cmp dword [edi+TABLE], AT_ITEM
-    jne .out
-    ; The view hook consumes these rows before the next weapon draw.
-    lea eax, [edi+BENCH_MATRIX]
-    call bench_rotation
 .out:
     movups xmm1, [esp]
     movups xmm2, [esp+16]
@@ -712,55 +708,17 @@ matrix:
     add dword [esp], DRAW_ITEM - MATRIX_RET
     ret
 
-; The weapon and a standalone item both use these rows. eax is a
-; writable 4x4, edi the table. Keeps every register but xmm0.
+; The view hook writes these rows once per tick with the shared spin and
+; tilt, including the scene's turn. The draw publishes its own translation.
 bench_rotation:
-    ; rows (v * M): rotY(spin) * rotZ(tilt), then the middle of the model
-    ; at SPOT
-    fld dword [edi+SPIN]
-    fsincos                         ; st0 = cos a, st1 = sin a
-    fld dword [edi+TILT]
-    fsincos                         ; st0 = cos b, st1 = sin b, st2 = cos a, st3 = sin a
-    fld st1
-    fchs
-    fstp dword [eax+10h]            ; row 1: (-sin b, cos b, 0)
-    fst dword [eax+14h]
-    fld st0
-    fmul st0, st3
-    fstp dword [eax+00h]            ; row 0: (cos a cos b, cos a sin b, sin a)
-    fld st1
-    fmul st0, st3
-    fstp dword [eax+04h]
-    fld st3
-    fstp dword [eax+08h]
-    fld st0
-    fmul st0, st4
-    fchs
-    fstp dword [eax+20h]            ; row 2: (-sin a cos b, -sin a sin b, cos a)
-    fld st1
-    fmul st0, st4
-    fchs
-    fstp dword [eax+24h]
-    fld st2
-    fstp dword [eax+28h]
-    fcompp
-    fcompp
+    movups xmm0, [edi+AXES]
+    movups [eax], xmm0
+    movups xmm0, [edi+AXES+10h]
+    movups [eax+10h], xmm0
+    movups xmm0, [edi+AXES+20h]
+    movups [eax+20h], xmm0
     xorps xmm0, xmm0
-    movss [eax+0Ch], xmm0
-    movss [eax+18h], xmm0
-    movss [eax+1Ch], xmm0
-    movss [eax+2Ch], xmm0
     movups [eax+30h], xmm0
-    push edx
-    mov edx, eax
-    cmp dword [edi+TURN_SIN], 0     ; the bench turned (not the classic's): the rows * rotY(R)
-    jne .turn
-    cmp dword [edi+TURN_COS], 0x3F800000
-    je .turned
-.turn:
-    call turn
-.turned:
-    pop edx
     ret
 
 ; The weapon's middle in its model's space to MIDDLE (x, y, z, 0). edi = the
@@ -899,32 +857,6 @@ middle:
     popad
     ret
 
-; The rows at edx (0..2, 16 bytes each) times rotY(R), the bench's turn
-; (rows (cos R, 0, sin R), (0, 1, 0), (-sin R, 0, cos R), as the rows above
-; turn by the spin): (x, y, z) -> (x cos R - z sin R, y, x sin R + z cos R).
-; edi = the state. Uses the x87 stack (left as it was).
-turn:
-    push ecx
-    mov ecx, 3
-.row:
-    fld dword [edx]                 ; x
-    fmul dword [edi+TURN_COS]
-    fld dword [edx+8]               ; z
-    fmul dword [edi+TURN_SIN]
-    fsubp st1, st0                  ; x cos R - z sin R
-    fld dword [edx]
-    fmul dword [edi+TURN_SIN]
-    fld dword [edx+8]
-    fmul dword [edi+TURN_COS]
-    faddp st1, st0                  ; x sin R + z cos R
-    fstp dword [edx+8]
-    fstp dword [edx]
-    add edx, 16
-    loop .row
-    sub edx, 48
-    pop ecx
-    ret
-
 ; xmm0 = (x, y, z, w) * the matrix at edx (rows: x * row 0 + y * row 1 + z *
 ; row 2 + row 3; w is not read). Uses xmm1..xmm3.
 transform:
@@ -957,11 +889,21 @@ left:
     push edx
     push ecx
     mov dl, [eax+BUTTONS]
-    call base                       ; edi = the state
+    ; The desk calls this same camera method directly with a bench_mouse:
+    ; no vtable, LEFT at +34h of its own. Never borrow the lobby's press.
+    mov edi, esi
+    cmp dword [esi], 0
+    je .desk
+    call base                       ; edi = the lobby's state
     test dl, LEFT_BUTTON
     jz .up
     cmp dword [edi+TABLE], 0
     je .no
+    jmp .pressed
+.desk:
+    test dl, LEFT_BUTTON
+    jz .up
+.pressed:
     mov eax, [edi+LEFT]
     cmp eax, 1
     je .drag
@@ -1087,8 +1029,6 @@ minus_one:        dd -1.0
 tilt_room:        dd 0.962          ; TILT_ROOM: (1/2) sqrt(1 + 1 / ((1 - 2m) tan(65/2))^2), and the pitch's
 near_view:        dd 0.3            ; NEAR_VIEW: the nearest (patch 32's NEAR_MIN)
 middle_z:         dd 0.2            ; MIDDLE_Z: without a box, a rifle's middle (grip at the origin, along +z)
-tilt_max:         dd 1.2
-tilt_min:         dd -1.2
 two_pi:           dd 6.2831855
 one:              dd 1.0
 millimetre:       dd 0.001

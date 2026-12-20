@@ -1,24 +1,13 @@
 # The shooting range's weapon desk (0.26g)
 
-**Status (2026-12-19): built and compiled, never played.** Built (the crates under `cargo check`,
-the exe linked with `tools/test-build`, the lobby movie compiled with `tools/checks/movie.sh`): the
-world's desk state and its parser (2.2, 2.11), the desk recipe (2.3), the request and the server's
-check and commit (2.4), the commit played at the place tick (2.5), the cook (2.6), the switch, the
-spawn and the load (2.7), the registry's order and pool (2.8), the menus over the match and the
-movie's desk mode (2.9, its "As built"), the desk's place in the map, its read, its prompt and Use
-(2.10), the refusal told, the texts in every language. The hold of the picker's own profile inputs
-(2.4, hazard 1) is patch 180's `busy`, which already holds them (read, 2.4). Proven in the exe by
-reading: the cook reads only the copy and nothing reads the real profile at the appended index
-(2.6); a relay of the local place is played as any other (2.4); the menu's input, show, advance and
-hide paths (2.9). Tested: the round-trip proofs of the world's bytes (`range_desk`'s
-`a_commit_is_played_and_its_state_survives_the_world`, srp-validate's
-`a_range_world_has_its_desk_before_the_tdm_rule`, weapon-pickup's
-`a_desk_build_round_trips_in_slot_7_only`). Nothing of it was run in a game; no `tools/check` row,
-Unicorn check or Ruffle harness was run (section 6 says what the release's checks lack).
+**Status, 2026-12-20.** The first local build played two desk switches. Its synchronous
+inventory queries for the A-545 and AKMSU took 258 and 226 ms. The revised build separates
+preparation from the simulation tick. The movie, native handler, scene calls and handoff are
+covered by the checks in section 6. This is local work ahead of release.
 
-A player at the range walks up to a table, presses Use, chooses any gun with any modules, parts and
-ammunition in the menus the game already has, and gets it in his hands in the running match, through
-the game's own holster and draw. The range match is `shooting-range.md`'s.
+Use at the middle table opens a list of weapons. Hover to preview a weapon, drag to turn it,
+click to choose attachments and ammunition, then take it. The game returns control at frame
+end. The host approves the choice before the regular holster and draw.
 
 ## 1. The owner's words and the rules
 
@@ -46,19 +35,24 @@ Each rule below is **(owner)** when it is his, else **(mine)**: open to his word
   camouflage, decals or rolled modification (the range's local host has no account). An owned gun
   the shop does not offer is refused at the desk (the server says why).
 - **Stock** (owner): no rolled modification, unworn, as a shop gun in the sandbox.
-- **The menus** (owner): "through already existing menus". My reading: the lobby movie's weapon
-  lists (inventory, shop) and the workshop's sandbox, where a range build is chosen today; their Go
-  makes the pick in the running match. Section 2.9 says what of them runs in a match.
+- **The menus**. The range reuses the lobby movie's weapon data and attachment workshop.
+  The existing weapon list keeps its search, category strip and scroll bar.
+  The general inventory tabs, account buttons, name editor and sales stay hidden.
+  Trial cards show neither the price row nor the shop's lock, unlock text or seller badges.
+  The list applies those rules to the weapon browser and the attachment workshop,
+  including recycled tiles. The original items keep their prices and purchase conditions.
+  Restoring the hidden list redraws the lobby cards before releasing the account guard.
 - **Opening the desk again** (coordinator's rule): starts from the build in hand, so one module
   changed is not a gun built again.
 - **The effect** (owner, mine for the details): the build replaces the gun in slot 7 through the
   game's own holster and draw (never a forced swap). Its magazine full, its reserve as many rounds of
   its round as the kit's ammo bags take (the crate's rule, as Arms Race's ladder gun gets). A change of
   only a module is a new pick: the same path as a new gun (a new copy, the holster and draw).
-- **Death and respawn** (mine): the build stays through death and respawn: he respawns holding it,
-  until his next pick. Any number of picks a match. Nothing outlives the match; the account is never
-  written.
-- **The targets** (mine): keep what the match started with.
+- A desk build stays through death and respawn until the player replaces it. Taking a dropped
+  weapon into slot 7 supersedes the current desk choice. The ordinary pickup lasts until death
+  and the next spawn uses the kit again. A pickup into slot 10 leaves the desk choice alone.
+- Targets keep their starting equipment and can drop the gun in their hands.
+
 - **Everything is in the world** (mine): what a game needs to put the same gun in the same hands is
   in the world, per place, and the match's builds once: a rollback, a resync, a late joiner's first
   world and the server's world reader all see the same. Built for several players, though one plays a
@@ -75,7 +69,7 @@ Each rule below is **(owner)** when it is his, else **(mine)**: open to his word
 
 ```text
  the desk (Use)            the match server (local host)              every game, the picker's too
- lobby menus -> Go -----> report kind 9: the build ----> checked ----> profile-input relays of the
+ Take -> ready gun -----> report kind 9: the build ----> checked ----> profile-input relays of the
  (patch: request)          (srp_validate::report)        (range_desk)  picker's place, at ticks the
                                                          mirror kept    server chooses (0xF3)
                                                                             |
@@ -123,7 +117,9 @@ free-for-all). 926 bytes, fixed:
 
 - `builds` only grows (append-only within a match); a build chosen again is chosen by its index.
 - `chosen[p]` is the build place p's slot 7 is to hold: set by a commit, kept through death and
-  respawn, replaced by the next commit.
+  respawn, replaced by the next commit. An accepted pickup into slot 7 clears this choice
+  at the pickup command. This leaves an incoming order intact and lets an order completed
+  during the holster win. The index stays listed for a later `CHOOSE`.
 - Only the range: the context knows a range match by srp's options block (tag `SRPX_RANGE`, 2.4).
 
 ### 2.3 The record: `weapon_pickup::Recipe::Desk(k)`
@@ -131,14 +127,16 @@ free-for-all). 926 bytes, fixed:
 The 29-byte record keeps its size and versions. A desk pick's recipe byte is `0x80 | 3 << 5 | k`
 (kit bits 3 with slot 10's bit: refused by every reader today), k the build's index, 0..=31. It is
 slot 7's pick (the build in hands) or the pending pickup's (the switch to it under way); it never
-names a drop (a death at the range leaves no drop, as in Arms Race) nor slot 10. A reader resolves k
+names a drop or slot 10. `Record::death_drop` excludes only desk recipes on the range.
+Ordinary weapons on a body or on the ground follow the existing pickup path. A reader resolves k
 through the match's builds; a desk recipe outside a range match, or past the world's B, is refused.
 
 ### 2.4 The request, the server's check and the commit
 
 - **The request** (the picker's game): a client report of kind 9 (`srp_validate::report`, the carrier
-  every report uses: an 0xE0 chunk of its own prefix, resent until acked), its body the build's 17
-  bytes. Only in a range match, only from a living player at the desk; the patch logs each.
+  every report uses, an 0xE0 chunk resent until acked). The body contains a two-byte request
+  number and the 17-byte build. Take starts the order at the desk. A later game tick sends
+  it once the copy is ready and the transport has room. The player can already move away.
 - **The check** (the match server, `range_desk` and the shared fit): a range match; the place in it;
   the build fits (2.1); B < 32 or the build already listed; the registry's pairs (2.8) with the
   build's gun under 2048. Refused: one relay `REFUSED` (below) to the place, so its game tells the
@@ -198,7 +196,9 @@ site), the place's profile input of this tick, if a desk value, steps the place'
 - `CHOOSE + k`: k below B chosen; else a fault, logged;
 - `REFUSED`: nothing changes; the place's own game tells its player.
 
-Then, for a new build, every game cooks it (2.6) and registers its animations (2.8) in that tick.
+Every game registers a new build's animations (2.8) in the listing tick. The requesting
+client transfers its prepared copy into the pickup cache before registration. A game without
+a matching copy still cooks the build at the listing (2.6).
 Outside a range match a desk value does nothing (no state), as before.
 
 ### 2.6 The cook (`gun_cook::start_desk`)
@@ -270,11 +270,10 @@ it has the rung:
 - **The world check**: the server's count of a range world is the match's kits' and its listed
   builds' guns' pairs; the game's own (patch 87) is its registry's after `before_world_load`.
 
-### 2.9 The menus (read in the exe, built; not played)
+### 2.9 The menus and match preview
 
-The owner's "through already existing menus": the lobby movie's weapon lists (inventory, shop) and
-the workshop's sandbox (`shooting-range-menu.md`), shown over the running match. What the exe has for
-it (read in the exe, 2026-12-19):
+The match displays the lobby movie in desk mode. The game keeps the following objects alive
+between the lobby and the range.
 
 - **Kept, not running** (PROVEN). The lobby menu and its movie (lobby menu +690h, the cursor movie
   +68Ch) are made once and released only at exit (`lobby_menu::clear_resources` 0x21D080); a match
@@ -301,31 +300,47 @@ it (read in the exe, 2026-12-19):
 - **Data** (LIKELY): the account's profile, inventory and the shop's lists are kept by the lobby link,
   whose dispatch runs whatever scene is active (0x274B92, 0x274DA3); the lobby link is up during a
   range match (`shooting-range.md` section 6, "The mark").
-- **What cannot run in a match**:
-  - the sandbox's 3D workbench (patch 418, `srp_range_preview`): it shows the build on the lobby
-    character in the lobby scene, which is neither drawn nor ticked in a match. In desk mode the
-    sandbox does not call it; the numbers and slots are the same in 2D (`shooting-range-menu.md`: "the
-    sandbox is the same in 2D");
-  - the Go: `RangeLaunch.start` asks the lobby for a range match (`find_players`). In desk mode the
-    sandbox's Go is `srp_desk_pick(<the long form>)`, which the exe turns into the request (2.4).
-- **The movie's side**: a desk mode (`survarium.range.DeskMode`, its own class): while it is on, the
-  stage shows only the weapons list (the inventory's weapons and the shop's, with their right-click
-  "Change weapon" entry) and the workshop's sandbox over a dim; the rest of the lobby's layout (top
-  bar, chat, panels) is not on it. Opened by the exe with `root.srp_desk_open(<the build in hand, as
-  the long form>)`, which opens the sandbox on that build (the coordinator's rule: opening again
-  starts from the build in hand); closed by the sandbox's Close, Esc, a pick, the player's death
-  (`root.srp_desk_close()`). The sandbox's rules (`RangeSandbox`, the fits, the round picker) are the
-  same classes; nothing of them is copied.
-- **Owned guns** (mine): the lists show the account's guns too; at the desk an owned gun is a shop
-  build of its dict id (the local host has only the setup's profile): its camouflage, decals and rolls
-  are not carried. A gun the shop does not offer is refused by the server (2.4), and the movie greys
-  it at the desk (the shop's price list is the movie's).
-- **The workbench preview: a stated limit.** The sandbox at the desk shows no 3D build: patch 418
-  draws it on the lobby character in the lobby scene, which a match neither draws nor ticks
-  (`camera_director::apply` runs from the lobby's tick, 0x21D64F). Its numbers, slots and round are
-  the sandbox's own, the same in 2D.
 
-#### As built (2026-12-19)
+#### The match scene and the local copy
+
+The lobby character and its camera have no active scene here. The movie sends the same eight
+build fields as the lobby sandbox through `srp_desk_preview`. The client checks item categories,
+module fits and part records before starting the game's inventory query on a private profile.
+The match server still decides which builds may enter the player's hands.
+
+- `range_desk/showcase.rs` starts the selection query at `game_world.after_move`. Opening
+  the list or choosing a weapon starts preparation. Hover alone waits 140 ms. The gun
+  finishes even if the player has already changed a fitting. Switching to a different
+  gun during a query prepares the latest selection after the outstanding query finishes.
+- `attachments/assembly.rs` resolves the body, carriers, sights and parts with the lobby's
+  locator rules. For changes to one gun the preview keeps matching models and requests
+  just the missing ones. The old picture stays visible while they load. A cancelled
+  callback can release only its own resources. Dynamic ammunition and unsupported
+  assemblies fall back to the full inventory query. An exact Take reuses that inventory.
+  A layered preview still needs a single final inventory for the build's stats, clips,
+  sights and animation. That query runs during play, with the picture's models held.
+- `camera.apply` reads the current camera transform and projection. `srp_desk_view` supplies
+  the horizontal centre in thousandths of the viewport. The match retains its own camera.
+  `range_desk/placement.rs` reproduces the classic bench's viewing angle and perspective
+  at that screen position. The wheel changes virtual distance. A different gun reframes
+  the view while fitting a part preserves the player's zoom.
+- Both views use `weapon_balance.rs`. `scripts/weapon-modules/balance.py` measures visible
+  indexed triangles at LOD 0. The game has no internal mass distribution for these models.
+  A uniform shell estimates each centre. The assembly combines those centres in the gun's
+  frame, using the published weights where available and surface area at the gun's density
+  otherwise. The bare body replaces the complete gun in this sum. The exact transformed
+  boxes of the layers determine the fit. Missing measurements fall back to model bounds.
+- Take hides the preview and retains the order, even while the requested gun is still loading.
+  The menu owns input only until the end of that frame. Preparation, sending and the host's
+  reply continue during play. Each wait has an eight-second timeout. A failure shows a HUD
+  message and the desk becomes available again.
+- Only a matching host choice for the local place can transfer that gun into
+  `weapon_pickup::desk_prepared`. Animation registration still follows the host's list order.
+  Previewing or turning a gun leaves the simulation, account and animation registry alone.
+  Closing without an order releases the copy. Removing the project or deactivating the
+  world also clears the order and both table models.
+
+#### Input and lifetime
 
 - **One owner** (`range_desk_menu.rs`, `Menu`, one `step`): Use at the desk (`Asked`, with the
   place's chosen build) -> the frame's end shows the menus (`Open`) -> closed (`Closing`) -> the
@@ -335,19 +350,23 @@ it (read in the exe, 2026-12-19):
   it, a disconnect). The frame's end hides them too when the desk may not stay up: the match's scene
   not active, the local player dead, the hud's cursor shown (kits, Tab) or the main menu shown, or
   no range match (`DeskScene::stays`). Closed by Esc or the main menu's key with no window of the
-  movie open, by Use (unless a text box has the keys), by the movie (its inventory window closed:
-  `srp_desk_close`), and by the server's commit of the pick (a `CHOOSE` or a listing of the place,
-  2.5). A refusal (`REFUSED` of the place) is told at the next frame's end
-  (`root.srp_desk_refused`); the sandbox stays. A second Go while one waits is refused (logged).
+  movie open, by Use (unless a text box has the keys), by the movie's close button
+  (`srp_desk_close`) or by Take (`srp_desk_pick`).
   The menus' close leaves Use's press the desk's (`range_desk::menu_closed`), so Use held as they
   close opens nothing.
 - **The handler** (`vostok/desk_menu.rs`): one static object shaped as game_options
   (`survarium::desk_handler`: +0Ch the lobby movie's holder, +10h its cursor's, +30h the game world,
   +34h the game, +3Ch 48h), its vtable a copy of game_options' 0x9FD450
-  (`[[vtable]] handler`, `range_desk_menu.toml`) with slot 0 (keys) and slot 4 (priority 6) ours.
-  Its buttons and moves are game_options' own functions (0x2016D0, 0x2017A0: the button and the
-  pointer with the wheel to the movies, every one taken), so no call of 0x2AF610 or 0x2AF540 is
-  ours. Keys: the movie is asked `root.has_active_window` at every key, as the lobby's own handler
+  (`[[vtable]] handler`, `range_desk_menu.toml`) with slot 0 for keys, slot 3 for movement
+  and slot 4 for priority 6. Buttons still use 0x2016D0. Movement first goes through the
+  lobby camera's actual 0x283D30 with its own drag state. Patch 45 latches a left press
+  on the model or the controls until release. The native hit test at 0x225220 checks
+  both the lobby movie and the chat handler's movie (game+5398h, then +14h). The same
+  handler opens chat in a match at 0x25CF18. A drag begun on the model keeps the
+  cursor captured even over the list. The original handler 0x2017A0 gets movement and wheel
+  for the movie when the camera releases them. `weapon_bench::Rotation` consumes the native yaw and pitch deltas in
+  both views. The game supplies sensitivity and aspect correction. Closing the menu
+  discards the drag. For keys the movie is asked `root.has_active_window` at every key, as the lobby's own handler
   does (0x26CB80; the movie's one-press rule, `esc.md`); Esc down (or the `options` key, kinds 2)
   then `root.close_active_window`, or the desk's close when nothing is open; Use down (the `use`
   action, kinds 4) the desk's close unless `root.is_typing`; every other key, and the release and
@@ -365,30 +384,19 @@ it (read in the exe, 2026-12-19):
   46 and 113 are unchanged: their paths act only while the hud's kits or cursor or the main menu
   are shown, and the desk's menus are never up then (they do not open, and close at the next
   frame's end, when one of those comes).
-- **The movie's calls** (`lobby.callback`, order -1, before patch 418's 0): `srp_desk_pick(8
-  numbers)` (the request, 2.4, through `range_desk::ask`) and `srp_desk_close`; while the menus are
-  asked or up, every other call but `set_mouse_cursor`, `sound_play`, `handle_drag_start`,
-  `handle_drag_end` and `request_players_range` is swallowed and logged (`range desk: the movie's
-  <call> swallowed`), patch 418's `srp_range_preview` too: an allowlist, so a call not foreseen
-  reaches neither the account nor the lobby's character. The movie offers none of them in its desk
-  mode; the exe's swallow is the second door.
-- **The movie's desk mode** (`survarium.range.DeskMode`, `LobbyMenu.srp_desk_open`,
-  `srp_desk_close`, `srp_desk_refused`): `root.srp_desk_open(gun, scope, muzzle, grip, second sight,
-  side, parts mask, round)` with the place's chosen build, or all 0 for the kit's own gun (the exe
-  reads no module of the own gun: the movie opens on its lists then). It hides every child of the
-  root but the inventory window, the workshop window and the stage layer (menus, cards, tooltips),
-  remembered and shown again at its end, over a dim of 60 % black; opens the inventory window
-  afresh on its weapons (`focusCategory(WEAPONS)`, inventory and shop tabs) and, for a build, the
-  sandbox on it (`UpgradeWindow.openSandbox(weapon, start)`: the modules in their slots, the side,
-  the round; the parts put in as a double click puts them). The inventory's menu on a weapon offers
-  only "Change weapon" (`st_srp_desk_choose`: its sandbox). The sandbox's Go reads "Take this
-  weapon" (`st_srp_desk_take`) and calls `srp_desk_pick` (`RangeSandbox.deskBuild`); its Close goes
-  back to the list. Closing the inventory window (Esc on it, its X) ends the desk mode and tells the
-  exe. `RangeSandbox.refuses` refuses while the desk is on, the character panel and the item card
-  (its Buy and Sell) are not shown, and `srp_range_preview` is not called.
-- **The workbench preview: a stated limit.** No 3D build in a match (the lobby scene is neither
-  drawn nor ticked): the sandbox's slots, numbers and round are shown in 2D over the dimmed match,
-  where the lobby shows its workbench; no preview hint, no empty frame is drawn there.
+- The handler for `lobby.callback` (0x28C2C0, order -1) consumes the desk's own calls, including
+  `srp_desk_preview`, `srp_desk_view`, `srp_desk_pick` and `srp_desk_close`. It suppresses
+  unrelated lobby calls while the menu owns input.
+- `LobbyMenu.srp_desk_open` passes the existing `InventoryList` and `UpgradeWindow` to
+  `DeskMode`. `InventoryList.showDesk` saves the lobby layout, list contents, selection and
+  search, then shows the title, close button, native weapon filters, scrollable item tiles
+  and search. `deskRows` uses the lobby's sorting and search. Each kind appears once, including
+  locked offers. When a copy is owned its saved fittings are the starting point. For the
+  weapon chosen during this match the supplied build takes priority.
+- Hovering for 140 ms starts a preview. Clicking a gun opens the sandbox directly. Now the
+  list shows compatible attachments. Clicking a slot narrows the list and clicking it again
+  restores all fitting parts. Back restores the weapons and their search and scroll position.
+  Take sends the build and returns control at frame end. Closing restores the lobby state.
 
 #### How the exe shows the menus (read in the exe, 2026-12-19)
 
@@ -428,41 +436,26 @@ it (read in the exe, 2026-12-19):
   centre unless its `MatchView` says a cursor or the menu is up (`vostok/raw_mouse.rs`); patches 31
   and 46 treat moves as camera drags unless `game+5838h` (the menu shown, `hud_input.rs::under_menu`,
   `death_camera_026g.asm`). Both get the desk's state beside the menu's.
-- **The movie's calls** (`lobby.callback` 0x28C2C0, before `lobby_menu_logic::call`): `srp_desk_pick`
-  and `srp_desk_close` answered there; while the desk is up every stock call that reaches the lobby's
-  character, camera or account (`start_item_upgrade`, `start_decal_edit`, `relocate_item`, buys, sales)
-  is swallowed there and logged, as patch 418 swallows the workshop's while the sandbox is open; the
-  movie's own `RangeSandbox.refuses` guard is the first door. Calls in: `root.srp_desk_open(<the
-  build in hand: gun, scope, muzzle, grip, second sight, side, parts mask, round>)`,
-  `root.srp_desk_refused()`, `root.srp_desk_close()` through `engine_movie_invoke` 0x511600, as
-  `vostok/lobby_menu.rs` calls `root.srp_scene_fade` (the lobby menu `game+5390h`).
-- **The movie's side**: `survarium.range.DeskMode` (its own class): while on, the root's panels but
-  the inventory list (weapons only, inventory and shop) and the workshop's sandbox are hidden, and
-  shown again at its end; `RangeSandbox.refuses` also refuses while it is on (no account door, a list
-  item's drag, Sell or Buy does nothing); the inventory's "Go to shooting range" entry reads "Change
-  weapon" and opens the sandbox; the sandbox's Go calls `srp_desk_pick` and closes; no
-  `srp_range_preview`. Its timers (`LocalPlayerProfile`'s presets retry, the maintenance watch) run
-  again while it advances: their `request_players_range` goes to the lobby link, which is up.
 - **Risks** not measured: the lobby movie's allocations while it runs in a match (a 32-bit process;
   `memory-profile.md`'s snapshot can measure them); its timers and tweens after hours without an
   advance (they jump once, as the HUD's did after a hide, client_patch.md around line 1670).
 
-### 2.10 The desk in the map and the prompt (built, not played)
+### 2.10 The desk in the map and the prompt
 
-- **Its place** (mine): the range's empty office table in front of the spawn, read from players'
+- **Its place** (mine): the range's middle office table in front of the spawn, read from players'
   `resources.db.patch_109` (2026-12-19): `render_visuals[229]`,
   `v069d_shooting_range/props/furniture/office_table_01`, pivot (-42.701, 1.004, -0.293), a pure yaw
   (its local +z to world (1.000, 0, -0.014), toward the spawn), collision `collision_objects[361]`
   and `[362]`. Its top: centre (-42.489, 1.966, -0.296), 0.8125 m half across the range (world z),
   0.4875 m half deep (world x), 0.85 m above the floor (1.113). A player uses it from about
-  (-41.35, 1.116, -0.30) facing -x: 4 m from the spawn (-37.41, 1.13, 0.44), 6 m clear of the
-  artefacts' row at x = -35.4. The firing line's two other tables hold boxes (`[231]`, `[232]`); a
-  graffiti decal (`client_objects[87]`) lies on this one's top.
+  (-41.35, 1.116, -0.30) facing -x, 4 m from the spawn (-37.41, 1.13, 0.44). Two guns lie across
+  this table. The other tables (`[231]`, `[232]` in the donor) each hold three artefacts.
 - **The list**: `range-desk-1.json` (`scripts/range-069/make_desk.py`, its `--check` in the
   `range-edits` row; its row in `release/content.tsv`) gives the project the root key
-  `srp_range_desk { position, half_sizes, rotation_y }`: the box from the floor to the top over the
-  table's footprint, in the world's axes (the table's 0.8 degree turn left out), and maps the prompt's
-  text into `hud_strings`. `built.py`'s rule (no `srp_*` root key) is the pack's project's, run by
+  `srp_range_desk { position, half_sizes, rotation_y, display }` with the display pairs
+  (AK-74M, 217) and (Remington 870, 22). The other fields define the box from the floor to the top over the
+  table's footprint in world axes (the table's 0.8 degree turn left out). The edit also
+  maps the prompt and refusal text into `hud_strings`. `built.py`'s rule (no `srp_*` root key) is the pack's project's, run by
   `build.sh` before any edit list; the edit lists come after it (`release/build-content`), and only the
   desk's reader takes this key. `test_built.py` builds its own projects and never sees it.
 - **Its read** (`range_desk.rs`, `project.insert` / `project.removed`): a project with the key gives
@@ -474,8 +467,8 @@ it (read in the exe, 2026-12-19):
   `hud_strings` by the same edit list.
 - **Use**: opens the menus (2.9) with the build in hand (`root.srp_desk_open`); the press stays the
   desk's until Use is let go (as a pickup's press), and again when the menus close.
-- **Told**: a `REFUSED` value of the local place (2.5) while its pick waits shows
-  `st_srp_desk_refused` over the open sandbox (a message box); the server's log has the reason.
+- A failed preparation, timeout or host refusal displays `st_srp_desk_refused` once on the HUD.
+  The server log gives its reason for a rejected request.
 
 ### 2.11 srp-validate and the server's world reader
 
@@ -492,10 +485,11 @@ it (read in the exe, 2026-12-19):
 
 ### 2.12 Memory
 
-A copy costs about 80 KiB of the survarium and render arenas (`weapon_pickup.md`, "Kept copies"),
-and its gun's and modules' meshes and textures load once by name. Cooked when chosen, not ahead.
-Kept: one copy a build a place holds or held, to the match's end; at most 32 builds. A late joiner
-cooks one copy a listed build before its first world.
+A copy costs about 80 KiB of the game and render arenas (see `weapon_pickup.md`). There are
+two display guns and at most one selection query at a time. Replacing a preview releases the
+old model. A matching accepted order hands its prepared inventory to the pickup code. The game
+keeps one copy per held or previously held build, up to 32 builds in a match. A late joiner
+prepares missing listed builds before its first world.
 
 ### 2.13 Other modes and older worlds
 
@@ -506,9 +500,9 @@ cooks one copy a listed build before its first world.
 
 ### 2.14 simulation_changes
 
-What a match of any other mode computes is unchanged. A range match is never recorded (the local host
-records nothing, the real server makes no match), so no replay of an older range match exists to be
-refused. Decided: no `simulation_changes.tsv` row. (Revisit if range matches are ever recorded.)
+The `next` entry covers the new artefact locations, cleared collisions and range pickups.
+The existing world fields and record lengths are unchanged. The local range host makes no
+match recording.
 
 ## 3. The old incidents and the desk's recipe
 
@@ -532,14 +526,14 @@ refused. Decided: no `simulation_changes.tsv` row. (Revisit if range matches are
 - **New for the desk**: the registry's order (2.8: the world's list), its pool (2.8: the server's
   count), and an own input taken back (2.4: the server makes the commit).
 
-## 4. Accepted limits
+## 4. Timing and limits
 
-- A new build costs every game its cook in the tick that lists it (about 50 ms median, 0.4 s at p99,
-  `weapon_pickup.md`): a hitch at the desk, for everyone in the match.
-- A pick takes about 1.2 s from Go (24 relays at one a wire tick) plus the holster and draw.
-- 32 builds a match; past them the server refuses with its reason.
+A new build takes 24 relays, about 1.2 seconds at 50 ms each, plus the normal holster and draw.
+A listed build takes one relay. The local game can move and fire its present gun while the host
+prepares the change. Preparation may still block a deterministic tick for a missing copy on a
+remote game, during rollback or when loading a world. A match can hold 32 distinct builds.
 
-## 5. As built (2026-12-19)
+## 5. Implementation
 
 | part | where |
 |---|---|
@@ -548,80 +542,50 @@ refused. Decided: no `simulation_changes.tsv` row. (Revisit if range matches are
 | the options' tag 13, the rules' desk, the walk's desk pick, the relation of a pick to the listed builds, report kind 9 | `crates/srp-validate` (`messages::options`, `world::Range`, `world::desk`, `desk_request`) |
 | the tag written for a range map's match; the lobby's range-build rule shared (`desk_fits`, `build_records`, `usual_round`); the desk shapes; the clip count of the guns past the kits; the registry's pool | `crates/survarium` (`static_info`, `shooting_range`, `animation_registry`) |
 | the request checked, the commit relayed to every game, the mirror; a client's own desk value discarded; uploads checked with the listed builds | `servers/match-server` (`game/desk.rs`, `game.rs`, `world_validation.rs`) |
-| the state saved and loaded with the world, the place tick, the listing's cook and registration, the switch and the spawn, a sent world's builds before its load, the request at the next frame | the exe: `range_desk.rs`/`.toml`, `weapon_pickup.rs` (`desk_arm`, `desk_spawn`, `desk_listed`), `vostok/gun_cook.rs` (`start_desk`), `vostok/technical_dead_man.rs` (`desk_tick`), `world_check.rs` |
+| the state saved and loaded with the world, the place tick, the listing's cook and registration, the switch and the spawn, a sent world's builds before its load, the request after preparation | the exe: `range_desk.rs`/`.toml`, `weapon_pickup.rs` (`desk_arm`, `desk_spawn`, `desk_prepared`, `desk_listed`), `vostok/gun_cook.rs` (`start_desk`), `range_desk/showcase.rs`, `range_desk/placement.rs`, `vostok/technical_dead_man.rs` (`desk_tick`), `world_check.rs` |
 | the desk's place: the office table in front of the spawn, as the project's `srp_range_desk`; the prompt's text in `hud_strings` | `scripts/range-069/make_desk.py` -> `content-edit/range-desk-1.json`, its row in `release/content.tsv`, the `range-edits` check |
 | the desk read at the project's insert, its prompt after the gun's, Use's press there | the exe: `range_desk.rs` (`on_project_insert`, `aims`, `on_input_end`), `artefact_carry.rs` (`Offer::Desk`), `weapon_pickup.rs` (`aims_at`) |
 | the menus over the match: the state, the handler and its vtable copy, the show, advance and hide, the keys, the movie's calls and the swallow, the answers | the exe: `range_desk_menu.rs`/`.toml`, `vostok/desk_menu.rs`, `vostok/ui.rs` (`invoke_for_bool`); the rows `survarium::desk_handler`, `game_options_methods`, `game.input_world`, `lobby_menu.cursor`, `movie_view.order` (`fields_026g.tsv`), `desk_menu.*` and `game.frame_end`'s `dt` (`sites_026g.tsv`), five engine rows, the re-kit's ABI rows of 0x3B7D60, 0x3B7E70, 0x201080, 0x2080C0, 0x2015E0 |
 | patch 271 told | `raw_mouse.rs`, `vostok/raw_mouse.rs` (`MatchView::desk`), `input_timeline.rs` |
-| the movie's desk mode | `srp-026g/flash/lobby_menu`: `survarium/range/DeskMode.as`, `LobbyMenu.as` (`srp_desk_open`, `srp_desk_close`, `srp_desk_refused`), `UpgradeWindow.as` (`openSandbox`'s start, `sandboxGo`), `RangeSandbox.as` (`refuses`, `deskBuild`, `partSet`), `InventoryList.as` (the menu's entry, `listedByDictId`), `RangeEntry.as`, `SandboxPanel.as` |
+| the movie's desk mode | `srp-026g/flash/lobby_menu`: `survarium/range/DeskMode.as`, `LobbyMenu.as` (`srp_desk_open`, `srp_desk_close`, `srp_desk_refused`), `UpgradeWindow.as` (`openSandbox`'s start, `sandboxGo`), `RangeSandbox.as` (`refuses`, `deskBuild`, `partSet`), `InventoryList.as` (`showDesk`, `deskRows`, `listedByDictId`), `RangeEntry.as`, `SandboxPanel.as` |
 | the texts `st_srp_desk_change`, `st_srp_desk_choose`, `st_srp_desk_take`, `st_srp_desk_refused` | every `client-patches/localization/*.tsv` |
 
-What a release or a check may object to:
+## 6. Checks and play evidence
 
-- An older exe refuses a range match's options with tag 13 (srp-validate's options check): the
-  range's local host (`srp_offline.exe`) and the exe ship in one release, and the offline server too.
-- `check_arms_race_026g.py` and `check_weapon_pickup_026g.py` run the refactored slot-7 paths
-  (`start_slot_7`, `spawn_slot_7`, `idle_copy`); the ladder's log lines are kept. Not run here.
-- `world-check` / `world-drift`: no recorded world has the desk (no range match is recorded); a
-  local range match's worlds would be the first.
-- The server panics on a fault of its own commit (`game/desk.rs`): it steps its mirror with the
-  values it made from that mirror, so a fault there is a bug of this code.
-- **The self-test's vtable rule** (`selftest_026g.py`, `check_driven`): the copy's two slots name
-  `check_range_desk_menu_026g.py` and their proof labels, and the self-test wants a case of that
-  script reaching them through the game's own caller (the input world's dispatch, add_handler's
-  priority). The script is not written: the release's self-test fails on it until it is.
-- `game.frame_end` gained a hold (`dt=EDI:u32`) and patch 180's hook there an explicit order (0);
-  `MatchView::now` takes the desk's state (its two callers pass it).
-- `check_localization_026g.py` (not run): the new key `st_srp_desk_choose` is in every file, in key
-  order.
+- `tools/check range-sandbox` runs the real lobby movie in Ruffle with an owned rifle, a locked
+  pistol, a locked grip and saved parts. It checks the visible scroll viewport at 1280 × 720,
+  opening the equipped build, filtering, Back, Take, Close and the account boundary. It also
+  checks the price, lock, icon brightness and space for the name on the rendered shop offers.
+- `tools/check range-desk` runs the linked executable under Unicorn. It drives key dispatch and
+  handler removal, model creation and turning, early Take, host approval over 24 ticks, failure
+  and scene removal. A target's death and a pickup after an approved order exercise both the
+  native switch and the following player tick. `weapon-pickup` and `range-bench` check the
+  shared pickup code and the lobby preview.
+- The 2026-12-20 local playtest of the first preview build logged both display guns, several
+  preview changes, reuse of a prepared AK-74M and completion of the switch. Those logs cover
+  the native handoff. The next local run used the lobby list and corrected tables.
+  Match `0x01e63ba3` previewed guns 13, 88, 2296 and 4509 and sent its two orders
+  11 ms and 6 ms after Take. Both builds completed the normal switch. Several targets
+  dropped guns. Those drops were outside pickup reach in the log. The shop overlay
+  correction followed this session.
+- Match `0x12c91a4d` switched four times. For gun 77 preparation continued through
+  2,809 ms of play after Take. This measures the time to request the gun, not frame
+  latency. The next local client loaded 759 mesh measurements. Gun 2211 reused three
+  models and loaded one, then reused one and loaded none. Gun 89 loaded one missing
+  model and the final order went out 183 ms after Take. The shared native mouse path
+  was added after that session. Its coverage is the native fixture and the lobby tests.
+- The range host records no replay. The rules test parses a range world both with a chosen
+  weapon and after a pickup clears the choice. Other recorded worlds exercise existing modes.
 
-## 6. To finish (the branch's state, 2026-12-19)
+## 7. Local testing
 
-1. A played local range match (section 7): the menus at the desk, a pick, a refusal, death and the
-   match's end with the menus up; its worlds checked (`world-check`).
-2. The release's checks: `check_range_desk_menu_026g.py` (above: the self-test's rule for the
-   vtable copy), and the Unicorn checks of the pickup and Arms Race paths this refactors
-   (`check_arms_race_026g.py`, `check_weapon_pickup_026g.py`), the movie's Ruffle harness for the
-   desk mode.
-3. Open questions for the owner: the kit's own gun opens on the lists, not on a sandbox of it (the
-   exe reads no module of the own gun); the dim's 60 %; the swallow's allowlist (a call the desk
-   mode needs that is swallowed shows in `srp_patches.log` as `range desk: the movie's <call>
-   swallowed`).
+Use `tools/test-patch` on a local setup with the lobby movie, the two ordered project edits
+and the HUD strings. Supply the resulting project and localization files at their existing
+resource paths. Use `--exe` for the patched client. Build the Windows host with
+`tools/dev srp-026g/servers/srp/build-offline.sh` and install it in that setup's
+`game/binaries/x86`. Its `prepare-range` command can prepare the mounted archives before
+a run that bypasses the updater. Start through `scripts/local-clients/run.py`.
 
-## 7. A local test (put together from the code, not tried)
-
-No tool builds the range's local host for a local test: `tools/test-build` and `tools/test-patch`
-make the exe, the debug server and content, never `srp_offline.exe`, and `run.py` never touches the
-updater. The way the code gives (W the worktree, M the main checkout, S a setup of its own, G the
-owner's install's `game`):
-
-1. A setup at revision 109: a copy of an existing `private/local-clients-*` config and its
-   `server/certs`, its own ports; `$S/game/` with G's `resources.db` and `resources.db.patch_97..109`
-   linked, `resources/` copied, and in `binaries/x86/` G's `bugtrap.dll d3d11.dll dxgi.dll
-   skhid_torrent.dll skhid_voice.dll updater_skhid.exe` (the updater needs no rebuild: nothing of it
-   changes) and `updater_skhid.url` = `http://127.0.0.1:<the setup's web port>` (plain HTTP is taken for
-   127.0.0.1, `client/updater/logic/src/url.rs`).
-2. The exe, the lobby movie and the texts: `cd W && tools/dev tools/test-patch S
-   srp-026g/flash/lobby_menu --exe desk --revision 110` (the movie tree brings the dictionaries
-   along); the accounts' `executable` `survarium_skhid.desk.exe`.
-3. The desk's content: the project and `hud_strings` with `range-desk-1.json` applied
-   (`content_edit.py` over the files patch_109 has), handed to `tools/test-patch` as
-   `<file>=projects/v069d_shooting_range/day_4/client_project` and
-   `<file>=localization/flash_movies_localizations.options`, in the same `tools/test-patch` call as
-   step 2.
-4. The debug server: `cd W && tools/test-build 110 S/build server`; `server.binary` `S/build/srp`,
-   `SRP_GAME_DATA` the data test-patch made, `SRP_MIN_PATCH_REVISION=110` (the range's least revision is
-   the data's newest patch; its log says "The shooting range: map 251, for games of patch revision 110 on").
-5. The local host: `cd W && tools/dev srp-026g/servers/srp/build-offline.sh` (i686-pc-windows-msvc
-   release, `srp_offline`), its output copied to `S/game/binaries/x86/srp_offline.exe`; its first start
-   makes its game data (about two minutes under Wine).
-6. On the owner's go: `nix shell nixpkgs#python3 -c python3 srp-026g/scripts/local-clients/run.py
-   --config S/config.json start --count 1`; logs `S/runtime/server.log`, `S/game/logs/updater_skhid.*`,
-   `S/game/logs/srp_offline.*`, `srp_patches.log` (`range desk:` lines).
-7. What to try at the range: Use at the office table in front of the spawn ("Change weapon (E)"):
-   the inventory window (weapons) over the dimmed match, the player standing; right-click a weapon,
-   "Change weapon": its sandbox; put modules and parts, step the round, "Take this weapon": the
-   menus close and the gun comes through the holster and draw. Use again: the sandbox on that build.
-   Esc closes the top window, then the desk; Use closes it; dying or the match's end with it up
-   closes it; a build the server refuses shows "This weapon cannot be given now." Nothing of the
-   account changes (`srp_patches.log`: `swallowed` lines, never a buy, sale or equip).
+At the middle table, preview several guns quickly, change a part, take the build and move
+while it loads. Check the target's dropped gun and both other tables, then leave the range
+and confirm that the original lobby layout and account equipment are intact.
