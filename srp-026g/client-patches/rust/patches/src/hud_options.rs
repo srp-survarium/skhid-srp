@@ -176,6 +176,39 @@ mod render_size;
 pub use render_size::{on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_scene_dimensions, on_targets_size};
 const RENDER_SCALE: &CStr = c"srp_render_scale";
 static RENDER_SCALE_SAVED: ConsoleString<8> = ConsoleString::new();
+
+use crate::hdr_output::{Choice as Hdr, White};
+
+const HDR_OUTPUT: &CStr = c"srp_hdr_output";
+static HDR_SAVED: ConsoleString<8> = ConsoleString::new();
+static HDR_LAUNCH: Lock<Hdr> = Lock::new(Hdr::Off);
+
+impl ListChoice for Hdr {
+    const ALL: &'static [Self] = &[Self::Off, Self::On(White::Low), Self::On(White::Standard), Self::On(White::High)];
+
+    fn word(self) -> &'static CStr {
+        match self {
+            Self::Off => c"off",
+            Self::On(White::Low) => c"100",
+            Self::On(White::Standard) => c"200",
+            Self::On(White::High) => c"300",
+        }
+    }
+
+    fn text(self) -> ChoiceText {
+        match self {
+            Self::Off => OFF,
+            Self::On(White::Low) => ChoiceText::Plain(c"100 cd/m²"),
+            Self::On(White::Standard) => ChoiceText::Plain(c"200 cd/m²"),
+            Self::On(White::High) => ChoiceText::Plain(c"300 cd/m²"),
+        }
+    }
+}
+
+pub(crate) fn hdr_choice(thread: &Thread) -> Hdr {
+    HDR_LAUNCH.with(thread, |choice| *choice)
+}
+
 static FRAME_LIMIT_SAVED: ConsoleString<8> = ConsoleString::new();
 static OVERLAY_SAVED: ConsoleString<16> = ConsoleString::new();
 
@@ -1176,8 +1209,8 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
-/// then Renderer, Performance readout, 3D render scale and Occlusion culling).
-pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// then Renderer, Performance readout, 3D render scale, Occlusion culling and HDR output).
+pub const TEXTS: [&CStr; 41] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1192,7 +1225,8 @@ pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_particles_quality_hint",
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
                                 c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
-                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint"];
+                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint",
+                                c"st_srp_hdr_output_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1255,6 +1289,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
         list.register(ctx.thread());
     }
     RENDER_SCALE_SAVED.register(ctx.thread(), RENDER_SCALE);
+    HDR_SAVED.register(ctx.thread(), HDR_OUTPUT);
     HIT_MARKERS_SAVED.register(ctx.thread(), HIT_MARKERS);
     OCCLUSION_SAVED.register(ctx.thread(), OCCLUSION);
     Flow::Continue
@@ -1264,9 +1299,11 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (choice, borderless, scale) = with_user_cfg(thread, |text| {
-        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text), render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)))
-    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native));
+    let (choice, borderless, scale, hdr) = with_user_cfg(thread, |text| {
+        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text),
+         render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)), Hdr::of_word(user_cfg_word(text, HDR_OUTPUT)))
+    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native, Hdr::Off));
+    HDR_LAUNCH.with(thread, |running| *running = hdr);
     crate::borderless::start(thread, borderless);
     render_size::start(thread, scale);
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
@@ -1328,7 +1365,7 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         let running = if core::ptr::eq(setting, &DXVK) {
             Some(DIGITS[usize::from(dxvk_loaded(thread))])
         } else if core::ptr::eq(setting, &BORDERLESS) {
-            Some(DIGITS[usize::from(crate::borderless::runs_borderless(thread))])
+            Some(DIGITS[usize::from(crate::borderless::requested_borderless(thread))])
         } else {
             VulkanOptions::running(thread).shown(setting.name)
         };
@@ -1336,6 +1373,21 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
             Some(running) => call.answer(c"root.srp_check_option", &[setting.name, label, saved, running]),
             None => call.answer(c"root.srp_check_option", &[setting.name, label, saved]),
         };
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
+    if method == HDR_OUTPUT {
+        if let Some(running) = crate::hdr_output::offered(thread) {
+            if let Some(value) = call.string_argument(0).and_then(Hdr::of_index) {
+                HDR_SAVED.set(thread, value.word().to_bytes());
+                save_user_config(thread);
+            }
+            let saved = Hdr::of_word(Some(HDR_SAVED.get(thread)));
+            let label = call.translate(c"st_srp_hdr_output", &mut label);
+            answer_list(&call, HDR_OUTPUT, label, saved.index(), running.index(), Hdr::ALL.iter().map(|c| c.text()));
+        } else {
+            // Clear a stale list after a monitor change.
+            call.answer(c"root.srp_check_option", &[HDR_OUTPUT, c"", c"0", c"0"]);
+        }
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
     if method == RENDER_SCALE {
@@ -1538,6 +1590,15 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hdr_is_opt_in() {
+        assert_eq!(Hdr::of_word(None), Hdr::Off);
+        assert_eq!(Hdr::of_word(Some(b"on")), Hdr::Off);
+        for &choice in Hdr::ALL {
+            assert_eq!(Hdr::of_word(Some(choice.word().to_bytes())), choice);
+        }
+    }
 
     #[test]
     fn the_settings_value_is_one_or_zero() {

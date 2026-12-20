@@ -47,6 +47,14 @@ package
             menu.selectedIndex = int(saved);
         }
 
+        // The current output no longer supports this setting. Forget
+        // any pending change as well as the old restart indication.
+        public function unavailable():void
+        {
+            saved = running = "";
+            menu.visible = false;
+        }
+
         public function get ready():Boolean
         {
             return saved != "";

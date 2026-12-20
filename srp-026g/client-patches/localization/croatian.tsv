@@ -4398,6 +4398,8 @@ st_srp_fullscreen_hint	Igra zauzima cijeli zaslon.\n+ Često ravnomjernije slike
 st_srp_graphics_preset_hint	Mijenja nekoliko grafičkih postavki odjednom.\n+ Viša kvaliteta donosi bolje osvjetljenje i detaljnije sjene.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRazlučivost, skala iscrtavanja i zaglađivanje ostaju isti.
 st_srp_grenade_throw_time	Vrijeme bacanja granate
 st_srp_grip_slot	Rukohvat
+st_srp_hdr_output	HDR prikaz
+st_srp_hdr_output_hint	Bjelina sučelja u cd/m². Cijeli zaslon bez obruba.\n+ Svjetliji odsjaji na HDR zaslonima.\n- Više videomemorije. Potrebno ponovno pokretanje.
 st_srp_hide_quests_option	Sakrij zadatke
 st_srp_hide_scores_option	Sakrij bodove igrača
 st_srp_hit_markers_all	Svi pokazatelji pogodaka

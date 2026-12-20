@@ -43,6 +43,13 @@ use crate::vostok::{BorderlessOnApplyExit, BorderlessOnClientSizeExit, Borderles
                     BorderlessOnFullscreenSizeExit, BorderlessOnMinimizeExit, BorderlessOnPresentCheckExit,
                     BorderlessOnShowExit, BorderlessOnSwapPresentExit, Context, Flow, Lock, NoExit, Reg, Thread};
 
+/// Which fullscreen mode to restore when the HDR swap chain closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preference {
+    Exclusive,
+    Borderless,
+}
+
 /// The swap chain of a borderless run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chain {
@@ -53,6 +60,8 @@ pub enum Chain {
     Stock,
     /// Two buffers, FLIP_DISCARD; `tearing` made with ALLOW_TEARING.
     Flip { tearing: bool },
+    /// A windowed FP16 flip chain. The user's SDR choice survives it.
+    Hdr(Preference),
 }
 
 impl Chain {
@@ -66,6 +75,7 @@ impl Chain {
     pub fn present_flags(self, interval: u32) -> Option<u32> {
         match self {
             Chain::Flip { tearing } => Some(if tearing && interval == 0 { PRESENT_ALLOW_TEARING } else { 0 }),
+            Chain::Hdr(_) => Some(0),
             Chain::Unmade | Chain::Stock => None,
         }
     }
@@ -150,6 +160,10 @@ pub enum Event {
     Started { borderless: bool },
     /// The swap chain made.
     Made(Chain),
+    /// HDR succeeded. A fullscreen request uses the window covering
+    /// the monitor, as required by the scRGB flip path.
+    Hdr,
+    Closed,
     /// The window placed over its monitor.
     Covered(Cover),
     /// The window made the engine's window again.
@@ -162,6 +176,11 @@ pub fn step(state: Display, event: Event) -> Display {
     match (state, event) {
         (Unread, Event::Started { borderless: true }) => Borderless { chain: Chain::Unmade, window: Window::Framed },
         (Unread, Event::Started { borderless: false }) => Exclusive,
+        (Exclusive, Event::Hdr) => Borderless { chain: Chain::Hdr(Preference::Exclusive), window: Window::Framed },
+        (Borderless { chain: Chain::Unmade, window }, Event::Hdr) =>
+            Borderless { chain: Chain::Hdr(Preference::Borderless), window },
+        (Borderless { chain: Chain::Hdr(Preference::Exclusive), .. }, Event::Closed) => Exclusive,
+        (Borderless { .. }, Event::Closed) => Borderless { chain: Chain::Unmade, window: Window::Framed },
         (Borderless { chain: Chain::Unmade, window }, Event::Made(chain)) => Borderless { chain, window },
         (Borderless { chain, .. }, Event::Covered(cover)) => Borderless { chain, window: Window::Covering(cover) },
         (Borderless { chain, .. }, Event::Framed) => Borderless { chain, window: Window::Framed },
@@ -189,15 +208,30 @@ pub fn start(thread: &Thread, borderless: bool) {
     }
 }
 
-/// This run's fullscreen is borderless (the Settings' "running" answer).
-pub fn runs_borderless(thread: &Thread) -> bool {
-    matches!(display(thread), Display::Borderless { .. })
+pub(crate) fn closed(thread: &Thread) {
+    drive(thread, Event::Closed);
+}
+
+/// Settings compares its saved value with the startup preference. A
+/// temporary HDR override alone must never request another restart.
+pub(crate) fn requested_borderless(thread: &Thread) -> bool {
+    display(thread).preference() == Preference::Borderless
+}
+
+impl Display {
+    fn preference(self) -> Preference {
+        match self {
+            Self::Unread | Self::Exclusive => Preference::Exclusive,
+            Self::Borderless { chain: Chain::Hdr(prior), .. } => prior,
+            Self::Borderless { .. } => Preference::Borderless,
+        }
+    }
 }
 
 /// A borderless run and a fullscreen output: the engine's exclusive
 /// fullscreen is not asked for.
 fn borderless_fullscreen(thread: &Thread, output: &Output<'_>) -> bool {
-    runs_borderless(thread) && output.fullscreen()
+    matches!(display(thread), Display::Borderless { .. }) && output.fullscreen()
 }
 
 fn signed(value: i32) -> [Piece<'static>; 2] {
@@ -235,6 +269,10 @@ fn cover(thread: &Thread, output: &Output<'_>) {
 /// fullscreen with Windows' own DXGI, the flip model.
 pub fn on_create(ctx: &mut Context<'_>) -> Flow<BorderlessOnCreateExit> {
     let thread = ctx.thread();
+    if crate::hdr_output::create(ctx) {
+        drive(thread, Event::Hdr);
+        return Flow::Exit(BorderlessOnCreateExit::Created);
+    }
     if !matches!(display(thread), Display::Borderless { chain: Chain::Unmade, .. }) {
         return Flow::Continue;
     }
@@ -402,6 +440,19 @@ mod tests {
 
     fn cover(width: u32, height: u32) -> Cover {
         Cover::new(MONITOR, Size { width, height }).unwrap()
+    }
+
+    #[test]
+    fn hdr_uses_flip_but_preserves_the_fullscreen_preference() {
+        for borderless in [false, true] {
+            let start = step(Display::Unread, Event::Started { borderless });
+            let hdr = step(start, Event::Hdr);
+            assert_eq!(hdr.preference(), start.preference());
+            let Display::Borderless { chain, .. } = hdr else { panic!() };
+            assert_eq!(chain.present_flags(0), Some(0));
+            assert_eq!(chain.resize_flags(), None);
+            assert_eq!(step(hdr, Event::Closed), start);
+        }
     }
 
     #[test]

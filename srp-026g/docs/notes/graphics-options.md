@@ -14,10 +14,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 18 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and HDR output.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -105,3 +105,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     rate while you move. - Fast: what is behind a corner can appear a few frames late". The
     `display-hints` harness checks placement, labels, choices and tips in all twelve dictionaries.
     `distance-detail` exercises both arrows, presets, Apply, Cancel and reopening the tab.
+
+- **HDR output** (patch 428) appears when the output reports an attached HDR desktop and
+  a usable peak. Apply saves `srp_hdr_output off|100|200|300` in user.cfg. Off is the
+  default. The other choices are paper white in cd/m², capped at the display's peak.
+  Restart to change the swap chain. An HDR launch uses a window or borderless fullscreen.
+  The Borderless checkbox still saves the preference for SDR. Moving to an SDR monitor
+  hides the row on the next refresh without deleting the saved HDR choice.
+  See [the display path](renderer-026g.md#hdr-output) for requirements and limits.

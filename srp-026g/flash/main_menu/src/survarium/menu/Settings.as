@@ -344,6 +344,10 @@ package survarium.menu
          if(values.length > 0 && SrpRendererChoice.named(values[0]))
          {
             this._renderer.answer(values);
+            if(values[0] == SrpRendererChoice.HDR_OUTPUT)
+            {
+               this.placePerfReadout();
+            }
             this.rendererChanged(null);
             return;
          }
@@ -1537,7 +1541,7 @@ package survarium.menu
       }
 
       // Occlusion culling is the last quality row, just below Distance detail.
-      // The render scale list and two checkboxes follow the quality rows.
+      // The render scale and HDR output lists and two checkboxes follow the quality rows.
       protected function placePerfReadout() : void
       {
          var c:Object = this.settings_content;
@@ -1553,7 +1557,8 @@ package survarium.menu
          picker.width = last.width;
          picker.height = last.height;
          this._renderer.renderScale.layout(last, picker.y + SrpDistanceDetail.ROW_STEP);
-         this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
+         this._renderer.hdrOutput.layout(last, this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height);
+         this._perfReadout.box.y = this._renderer.hdrOutput.menu.y + (this._renderer.hdrOutput.ready ? this._renderer.hdrOutput.menu.height : 0);
          this._renderer.lowLatency.box.x = last.x;
          this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
       }

@@ -4398,6 +4398,8 @@ st_srp_fullscreen_hint	The game takes over the whole screen.\n+ Often steadier f
 st_srp_graphics_preset_hint	Changes several graphics settings at once.\n+ Higher presets add richer lighting and finer shadows.\n- They can lower FPS. Only Minimal reduces distance detail.\nResolution, render scale and antialiasing stay as set.
 st_srp_grenade_throw_time	Grenade throw time
 st_srp_grip_slot	Grip
+st_srp_hdr_output	HDR output
+st_srp_hdr_output_hint	Sets interface white in cd/m². Fullscreen uses borderless.\n+ Brighter highlights on HDR displays.\n- Uses more video memory. Restart required.
 st_srp_hide_quests_option	Hide quests
 st_srp_hide_scores_option	Hide player scores
 st_srp_hit_markers_all	All hit markers

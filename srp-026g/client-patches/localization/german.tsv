@@ -4398,6 +4398,8 @@ st_srp_fullscreen_hint	Das Spiel übernimmt den ganzen Bildschirm.\n+ Oft gleich
 st_srp_graphics_preset_hint	Ändert mehrere Grafikeinstellungen auf einmal.\n+ Höhere Stufen verbessern Licht und Schattendetails.\n- Die Bildrate kann sinken. Nur Minimal senkt die Sichtdetails.\nAuflösung, Renderskalierung und Kantenglättung bleiben gleich.
 st_srp_grenade_throw_time	Granatenwurfzeit
 st_srp_grip_slot	Griff
+st_srp_hdr_output	HDR-Ausgabe
+st_srp_hdr_output_hint	Weißwert der Menüs in cd/m². Rahmenloses Vollbild.\n+ Hellere Glanzlichter auf HDR-Bildschirmen.\n- Mehr Grafikspeicher. Neustart nötig.
 st_srp_hide_quests_option	Aufgaben ausblenden
 st_srp_hide_scores_option	Spielerpunkte ausblenden
 st_srp_hit_markers_all	Alle Trefferanzeigen

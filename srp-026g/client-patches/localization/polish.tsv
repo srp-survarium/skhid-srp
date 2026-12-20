@@ -4398,6 +4398,8 @@ st_srp_fullscreen_hint	Gra zajmuje cały ekran.\n+ Często równiejsze klatki i 
 st_srp_graphics_preset_hint	Zmienia kilka ustawień grafiki naraz.\n+ Wyższa jakość poprawia oświetlenie i szczegółowość cieni.\n- Może obniżyć FPS. Tylko minimum zmniejsza szczegółowość w oddali.\nRozdzielczość, skala renderowania i wygładzanie pozostają bez zmian.
 st_srp_grenade_throw_time	Czas rzutu granatem
 st_srp_grip_slot	Chwyt
+st_srp_hdr_output	Obraz HDR
+st_srp_hdr_output_hint	Biel interfejsu w cd/m². Pełny ekran bez ramek.\n+ Jaśniejsze odblaski na monitorach HDR.\n- Więcej pamięci graficznej. Wymaga restartu.
 st_srp_hide_quests_option	Ukryj misje
 st_srp_hide_scores_option	Ukryj wyniki graczy
 st_srp_hit_markers_all	Znaczniki trafień

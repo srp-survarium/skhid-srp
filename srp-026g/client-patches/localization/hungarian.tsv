@@ -4398,6 +4398,8 @@ st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran eg
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
+st_srp_hdr_output	HDR-kimenet
+st_srp_hdr_output_hint	A menü fehérszintje cd/m²-ben. Teljes képernyő keret nélkül.\n+ Fényesebb csúcsfények HDR-kijelzőn.\n- Több videomemória. Újraindítás szükséges.
 st_srp_hide_quests_option	Feladatok elrejtése
 st_srp_hide_scores_option	Pontszámok elrejtése
 st_srp_hit_markers_all	Minden találatjelző

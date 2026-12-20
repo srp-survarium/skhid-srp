@@ -50,8 +50,8 @@ screenshot", "f11, f12", "stores in game folder somewhere".
 
 ## Not done
 
-- No picture when the back buffer is not four bytes a pixel (an HDR or 10-bit swap chain) or
-  wider than 8192: the log says so. The game's own is R8G8B8A8.
+- The game reads its ordinary 8-bit RGB(A) and BGR(A) buffers and patch 428's FP16
+  buffer. An unrelated 10-bit or floating-point chain, or width over 8192, is refused.
 - No sound or message for a picture taken.
 - No JPEG, no choice of folder.
 
@@ -61,6 +61,11 @@ screenshot", "f11, f12", "stores in game folder somewhere".
   screenshot"): the keys' presses from every poll of the keyboard, the back buffer read back
   before the interface is drawn (F12) or before the frame is presented (F11), the PNG written by
   the patch's own encoder (`screenshot/png.rs`).
+- [HDR output](renderer-026g.md#hdr-output) saves an SDR PNG too. Both keys run after
+  the scene highlight pass and before the linear scRGB conversion. The read/write
+  staging copy is compacted one row at a time, keeping the driver's pitch. F12 inverts
+  the expansion on scene colour alone. F11 applies the same curve to the composite,
+  so paper white in the interface is slightly dimmer than scene peak white in the PNG.
 - The keys are the action table's two spare entries (the game's `torch` and `night_vision`,
   which nothing reads), named `screenshot` and `screenshot_no_ui`.
 - No simulation change, no server change. The two Controls labels and the replay texts are

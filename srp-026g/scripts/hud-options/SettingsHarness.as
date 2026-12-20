@@ -904,9 +904,10 @@ package
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale",
-            "_srp_occlusion"];
+            "_srp_occlusion", "_srp_hdr_output"];
         private static const GRAPHICS_HINT:int = 76;
-        private static const OCCLUSION_LABEL:int = 93;
+        private static const OCCLUSION_LABEL:int = 94;
+        private static const HDR_LABEL:int = 97;
 
         private function occlusionAnswer(t:Array, index:int):void
         {
@@ -978,7 +979,8 @@ package
                     + ", the readout " + perf.x + "," + perf.y + ")");
                 var bottom:Number = c.bottomContainer.getBounds(c).bottom;
                 checkOcclusion(c);
-                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"), c.getChildByName("_srp_render_scale"), perf, box];
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"), c.getChildByName("_srp_render_scale"),
+                    c.getChildByName("_srp_hdr_output"), perf, box];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -1047,6 +1049,8 @@ package
                 {
                     graphicsTab(settings, String(language % 2));
                     occlusionAnswer(t, language % 2);
+                    root.srp_check_option("srp_hdr_output", t[HDR_LABEL], String(language % 4), "0",
+                        t[HDR_LABEL + 1], "100 cd/m²", "200 cd/m²", "300 cd/m²");
                     hudTexts(root, t);
                     settings.settings_content._fullscreen.selected = language % 2 == 0;
                 }
@@ -1159,6 +1163,7 @@ package
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
+            root.srp_check_option("srp_hdr_output", "HDR output", "0", "0", "Off", "100 cd/m²", "200 cd/m²", "300 cd/m²");
             root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
             occlusionAnswer(texts[0], 0);
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
@@ -1186,8 +1191,18 @@ package
                 var scale:* = content.getChildByName("_srp_render_scale");
                 require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 3,
                     "3D render scale shows the native, 125% and 150% choices");
+                var hdr:* = content.getChildByName("_srp_hdr_output");
+                require(hdr != null && hdr.visible && hdr.dataProvider.length == 4 && hdr.selectedIndex == 0
+                    && hdr.dataProvider[0] == "Off" && hdr.dataProvider[2] == "200 cd/m²",
+                    "HDR starts off and offers three paper white levels");
+                var display:* = loader.content;
+                display.srp_check_option("srp_hdr_output", "", "0", "0");
+                require(!hdr.visible && !settings.btn_accept.enabled && near(box.y, scale.y + scale.height),
+                    "On an SDR monitor HDR is hidden with no gap or pending change");
+                display.srp_check_option("srp_hdr_output", "HDR output", "0", "0", "Off", "100 cd/m²", "200 cd/m²", "300 cd/m²");
                 require(last != null && near(scale.x, last.x) && near(scale.y, last.y + step)
-                    && near(box.x, last.x) && near(box.y, scale.y + scale.height),
+                    && hdr.visible && near(hdr.x, last.x) && near(hdr.y, scale.y + scale.height)
+                    && near(box.x, last.x) && near(box.y, hdr.y + hdr.height),
                     PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");
                 var right:Number = content._motion_blur.x + content._motion_blur.width;
                 var bottom:Number = content.bottomContainer.getBounds(content).bottom;

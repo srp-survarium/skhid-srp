@@ -4398,6 +4398,8 @@ st_srp_fullscreen_hint	Peli käyttää koko näyttöä.\n+ Usein tasaisemmat kuv
 st_srp_graphics_preset_hint	Muuttaa useita grafiikka-asetuksia kerralla.\n+ Korkeampi laatu parantaa valaistusta ja varjojen tarkkuutta.\n- Kuvataajuus voi laskea. Vain pienin taso vähentää kaukaisia yksityiskohtia.\nTarkkuus, renderöinnin skaala ja reunojen pehmennys säilyvät.
 st_srp_grenade_throw_time	Kranaatin heittoaika
 st_srp_grip_slot	Kahva
+st_srp_hdr_output	HDR-kuva
+st_srp_hdr_output_hint	Käyttöliittymän valkoinen cd/m². Reunaton koko näyttö.\n+ Kirkkaammat huippuvalot HDR-näytöillä.\n- Vie lisää näyttömuistia. Käynnistä peli uudelleen.
 st_srp_hide_quests_option	Piilota tehtävät
 st_srp_hide_scores_option	Piilota pelaajien pisteet
 st_srp_hit_markers_all	Kaikki osumamerkit

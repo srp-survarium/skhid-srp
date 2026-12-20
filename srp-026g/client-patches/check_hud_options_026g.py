@@ -139,6 +139,7 @@ HUD_KEYS = (
     "st_srp_post_process_quality_hint", "st_srp_ao_quality_hint", "st_srp_particles_quality_hint",
     "st_srp_motion_blur_quality_hint", "st_srp_distance_detail_hint", "st_srp_texture_filtering_hint",
     "st_srp_renderer_hint", "st_srp_perf_readout_hint", "st_srp_render_scale_hint", "st_srp_occlusion_hint",
+    "st_srp_hdr_output_hint",
 )
 language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_occlusion": b"Occlusion culling", "st_srp_occlusion_accurate": b"Accurate",
@@ -792,7 +793,7 @@ def main():
            and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_occlusion", "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
@@ -847,6 +848,10 @@ def main():
         ours.callback(name, "1" if name in ON_BY_DEFAULT else "0")
     # the lists: an index saves its choice's word, the answer the saved index, the running one and the choices'
     # texts
+    hdr = "srp_hdr_output"
+    for pick in (None, "2"):
+        expect(ours.callback(hdr, pick) == ([(language.MOVIE, "root.srp_check_option", (hdr, "", "0", "0"))], 0),
+               "no HDR option or saved pick without a compatible display")
     buffers = {name: lists[name][1:3] for name in LISTS}
     others = lambda name: {n: ours.read(*buffers[n]) for n in LISTS if n != name}
     for name, (label, words, choices) in LISTS.items():

@@ -1,0 +1,29 @@
+# The output owns the lists. Drop both before giving DXGI the buffers back.
+name = "hdr_output"
+patch = 428
+uses = ["hud_options", "borderless"]
+
+[[hook]]
+site = "render_output.targets"
+handler = "on_targets"
+
+[[hook]]
+site = "render_output.release_views"
+handler = "on_release_views"
+
+[[hook]]
+site = "render_output.closing"
+handler = "on_close"
+
+# Before F12. The capture and screenshot hooks both invert the same
+# highlight expansion that F11 sees after the movies.
+[[hook]]
+site = "render.flash_ui"
+handler = "on_scene"
+order = 0
+
+# After F11. The swap chain receives linear light only here.
+[[hook]]
+site = "render_output.present"
+handler = "on_present"
+order = 6
