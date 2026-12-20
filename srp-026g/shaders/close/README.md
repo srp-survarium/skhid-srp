@@ -5,7 +5,8 @@ identical: the same instructions with another schedule or register choice, or on
 They are kept here, outside `stock/`, so the work is not lost; `stock/` holds only sources every
 permutation of which rebuilds the shipped bytes. To compile one, put it beside `stock/sm_4_0`. What
 differs and what was tried is below and in the README's sections "The post-process, SSAO, the
-atmosphere and fog" and "The small rest".
+atmosphere and fog" and "The small rest"; what each shipped program implies about fxc's allocator and
+scheduler is in its section "The residue".
 
 | File | State |
 |---|---|
