@@ -5936,6 +5936,14 @@ the flip model; without it nothing changes.
 - **What changes:** the window, the swap chain and the cursor of a player who ticks Borderless. No
   simulation change: no row in `simulation_changes.tsv`. The mouse device (DirectInput, draft #3041's
   sites 0x3B96CC, 0x3B9821, 0x3B95C6, 0x18444) is untouched.
+- **With the frame warp's pictures** (`SKHID_FRAME_WARP=on`, patch 420; frame-warp.md, "How every
+  Present is shown"): `render_output.create_swap_chain` makes the flip model in every run with
+  Windows' own DXGI (a borderless run started in a window too; a run without Borderless with no
+  ALLOW_TEARING, `Display::Exclusive { chain }`), and `resize_buffers` and `swap_present` act on any
+  flip swap chain; every Present comes at sync interval 0 (patch 420's member of
+  `render_output.present` sets EAX), and the tearing flag goes only with the pictures' `Tearing`
+  presentation (`borderless::Tears`). The window's, the focus' and the cursor's hooks still act only
+  in a borderless run.
 - **Checked:** `check_borderless_026g.py` (Unicorn; `tools/check borderless`): the cases in its docstring,
   all passing on the build of this change. `cargo test` of `borderless::tests` (the mapping, the state, the
   flags) written, not run here.

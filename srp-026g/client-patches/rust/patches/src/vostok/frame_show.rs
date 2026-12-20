@@ -12,7 +12,9 @@
 //!   thread sets ([`Waker`]) and the exports the waits call.
 //! - [`Screen`]: the render output the game presents with (kept at each of
 //!   its Presents, `render_output.present`), read when a picture is asked:
-//!   its back buffer's view and size, its sync interval, its window.
+//!   its back buffer's view and size, its window; [`present_at_once`], the
+//!   game's Present at sync interval 0; [`display_changed`], the display's
+//!   refresh rate, exact where the system's display configuration has it.
 //! - The waits: [`LogicWait`] (render_process_commands' wait for the logic's
 //!   commands, from its start) and [`wait_until`] (patch 255's frame limit),
 //!   each woken by the show's event as by what it waits for, each asking for
@@ -28,14 +30,14 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::back_buffer::succeeded;
 use super::clock::{Sleeper, counter, frequency};
-use super::context::Context;
+use super::context::{Context, Reg};
 use super::device_context::{self, Buffer, Child, Held, PixelShader, Query, RasterizerState, Real, RenderTargetView,
                             SamplerState, Topology, VertexShader, Viewport};
 use super::hook::Thread;
 use super::world::read;
 use super::{GameCell, Lock, ThreadBound};
 use crate::frame_warp::layers::Published;
-use crate::frame_warp::show::{Gpu, Rate, StreamCounts, SyncInterval, Trigger, Wakes, Window, Woke, asks};
+use crate::frame_warp::show::{Gpu, Rate, StreamCounts, Trigger, Wakes, Window, Woke, asks};
 use crate::mouse_stream::{Mark, Stamp};
 use crate::raw;
 
@@ -65,13 +67,13 @@ static OUTPUT: Lock<Option<ThreadBound<raw::ResRenderOutput>>> = Lock::new(None)
 
 /// The display last read: its monitor and the back buffer's size then.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Display {
+struct Watched {
     monitor: u32,
     width: u32,
     height: u32,
 }
 
-static DISPLAY: GameCell<Option<Display>> = GameCell::new(None);
+static WATCHED: GameCell<Option<Watched>> = GameCell::new(None);
 
 /// The limit's wait's own timer.
 static SLEEPER: GameCell<Sleeper> = GameCell::new(Sleeper::UNMADE);
@@ -96,8 +98,7 @@ pub enum Refused {
     Call(Object, u32),
     /// CreateEventA refused, its error.
     Event(u32),
-    /// kernel32 or user32 lacks WaitForMultipleObjects, PostThreadMessageW,
-    /// MonitorFromWindow or EnumDisplaySettingsW.
+    /// kernel32 or user32 lacks WaitForMultipleObjects or PostThreadMessageW.
     Lacks,
 }
 
@@ -106,8 +107,6 @@ pub enum Refused {
 struct Calls {
     wait_any: NonNull<c_void>,
     post: NonNull<c_void>,
-    monitor: NonNull<c_void>,
-    settings: NonNull<c_void>,
 }
 
 fn export(module: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
@@ -125,8 +124,6 @@ impl Calls {
         Some(Calls {
             wait_any: export(c"kernel32.dll", c"WaitForMultipleObjects")?,
             post: export(c"user32.dll", c"PostThreadMessageW")?,
-            monitor: export(c"user32.dll", c"MonitorFromWindow")?,
-            settings: export(c"user32.dll", c"EnumDisplaySettingsW")?,
         })
     }
 }
@@ -314,50 +311,169 @@ impl Kit {
             unsafe { raw::engine_post_thread_message_w(self.calls.post, id, LOOK_AGAIN, 0, 0) };
         }
     }
+}
 
-    /// The display the window is on when it changed since the last ask (its
-    /// monitor, or the back buffer's size, as a mode change makes it): its
-    /// refresh rate and its device's name; None when it did not.
-    pub fn display_changed(&self, thread: &Thread, screen: &Screen) -> Option<(Rate, [u8; 32])> {
-        let window = screen.window?;
-        // SAFETY: MonitorFromWindow (its export) with the game's window and
-        // MONITOR_DEFAULTTONEAREST: a monitor's handle.
-        let monitor = NonNull::new(unsafe { raw::engine_monitor_from_window(self.calls.monitor, window.as_ptr(), 2) })?;
-        let now = Display { monitor: monitor.as_ptr() as usize as u32, width: screen.width, height: screen.height };
-        if DISPLAY.get(thread) == Some(now) {
+/// The display the game's window is on, as read at a change of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Display {
+    pub rate: Rate,
+    /// Its device's name (MONITORINFOEXA's szDevice, `\\.\DISPLAY1`), NUL-padded.
+    pub name: [u8; 32],
+}
+
+/// user32's exports the display's reading calls, looked for at its first read.
+#[derive(Clone, Copy)]
+enum DisplayCalls {
+    Unlooked,
+    Found {
+        monitor: NonNull<c_void>,
+        settings: NonNull<c_void>,
+        /// The display configuration's (Windows 7 and later; Wine's too): the exact rate.
+        config: Option<ConfigCalls>,
+    },
+    /// No MonitorFromWindow or EnumDisplaySettingsW.
+    Missing,
+}
+
+#[derive(Clone, Copy)]
+struct ConfigCalls {
+    sizes: NonNull<c_void>,
+    query: NonNull<c_void>,
+    info: NonNull<c_void>,
+}
+
+static DISPLAY_CALLS: GameCell<DisplayCalls> = GameCell::new(DisplayCalls::Unlooked);
+
+/// The display the window is on when it changed since the last ask (its
+/// monitor, or the back buffer's size, as a mode change makes it): its
+/// refresh rate (exact where the display configuration has it, else
+/// EnumDisplaySettingsW's whole hertz) and its device's name; None when it
+/// did not change.
+pub fn display_changed(thread: &Thread, screen: &Screen) -> Option<Display> {
+    let (monitor_call, settings, config) = match DISPLAY_CALLS.get(thread) {
+        DisplayCalls::Found { monitor, settings, config } => (monitor, settings, config),
+        DisplayCalls::Missing => return None,
+        DisplayCalls::Unlooked => {
+            let found = match (export(c"user32.dll", c"MonitorFromWindow"), export(c"user32.dll", c"EnumDisplaySettingsW")) {
+                (Some(monitor), Some(settings)) => {
+                    let config = (|| {
+                        Some(ConfigCalls {
+                            sizes: export(c"user32.dll", c"GetDisplayConfigBufferSizes")?,
+                            query: export(c"user32.dll", c"QueryDisplayConfig")?,
+                            info: export(c"user32.dll", c"DisplayConfigGetDeviceInfo")?,
+                        })
+                    })();
+                    DisplayCalls::Found { monitor, settings, config }
+                }
+                _ => DisplayCalls::Missing,
+            };
+            DISPLAY_CALLS.set(thread, found);
+            match found {
+                DisplayCalls::Found { monitor, settings, config } => (monitor, settings, config),
+                // said once: the rate not told
+                DisplayCalls::Missing | DisplayCalls::Unlooked => return Some(Display { rate: Rate::Unknown, name: [0; 32] }),
+            }
+        }
+    };
+    let window = screen.window?;
+    // SAFETY: MonitorFromWindow (its export) with the game's window and
+    // MONITOR_DEFAULTTONEAREST: a monitor's handle.
+    let monitor = NonNull::new(unsafe { raw::engine_monitor_from_window(monitor_call, window.as_ptr(), 2) })?;
+    let now = Watched { monitor: monitor.as_ptr() as usize as u32, width: screen.width, height: screen.height };
+    if WATCHED.get(thread) == Some(now) {
+        return None;
+    }
+    WATCHED.set(thread, Some(now));
+    // MONITORINFOEXA: cbSize, rcMonitor, rcWork, dwFlags, szDevice[32]
+    let mut info = [0u32; 18];
+    info[0] = 72;
+    // SAFETY: GetMonitorInfoA through the game's delayed user32 slot, into
+    // a MONITORINFOEXA whose cbSize says its size.
+    if unsafe { (raw::engine_get_monitor_info_a)(monitor.as_ptr(), info.as_mut_ptr().cast()) } == 0 {
+        return Some(Display { rate: Rate::Unknown, name: [0; 32] });
+    }
+    let mut name = [0u8; 32];
+    for (i, byte) in name.iter_mut().enumerate() {
+        *byte = (info[10 + i / 4] >> (8 * (i % 4))) as u8;
+    }
+    // the device's name as EnumDisplaySettingsW takes it (an ASCII name, widened)
+    let mut wide = [0u16; 32];
+    for (to, &from) in wide.iter_mut().zip(name.iter().take_while(|&&byte| byte != 0)) {
+        *to = u16::from(from);
+    }
+    // DEVMODEW: 220 bytes, dmSize at +44h, dmDisplayFrequency at +B8h
+    let mut mode = [0u32; 55];
+    mode[0x44 / 4] = 220;
+    // SAFETY: EnumDisplaySettingsW (its export) of a NUL-terminated device
+    // name, ENUM_CURRENT_SETTINGS, into a DEVMODEW whose dmSize says its size.
+    let got = unsafe { raw::engine_enum_display_settings_w(settings, wide.as_ptr(), u32::MAX, mode.as_mut_ptr().cast()) };
+    let whole = match got {
+        0 => Rate::Unknown,
+        _ => Rate::whole(mode[0xB8 / 4]),
+    };
+    let exact = config.and_then(|config| configured_rate(config, &wide)).and_then(|(n, d)| Rate::exact(n, d, whole));
+    Some(Display { rate: exact.unwrap_or(whole), name })
+}
+
+/// The display configuration's paths and modes read at most (more: the
+/// whole hertz).
+const PATHS: usize = 16;
+const MODES: usize = 32;
+
+/// The refresh rate of the active display path whose source is the GDI
+/// device `device` (a NUL-terminated wide name): its target mode's vertical
+/// sync frequency (DISPLAYCONFIG_VIDEO_SIGNAL_INFO's vSyncFreq), else the
+/// path's own refreshRate, as numerator and denominator.
+fn configured_rate(calls: ConfigCalls, device: &[u16; 32]) -> Option<(u32, u32)> {
+    // QDC_ONLY_ACTIVE_PATHS
+    const ACTIVE: u32 = 2;
+    // DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_SOURCE_DEVICE_NAME's 84 bytes
+    const SOURCE_NAME: u32 = 1;
+    const SOURCE_NAME_SIZE: u32 = 84;
+    // DISPLAYCONFIG_MODE_INFO_TYPE_TARGET
+    const TARGET: u32 = 2;
+    // DISPLAYCONFIG_PATH_INFO: 72 bytes; DISPLAYCONFIG_MODE_INFO: 64
+    const PATH_WORDS: usize = 72 / 4;
+    const MODE_WORDS: usize = 64 / 4;
+    let (mut paths, mut modes) = (0u32, 0u32);
+    // SAFETY: GetDisplayConfigBufferSizes (its export) into two counts.
+    if unsafe { raw::engine_get_display_config_buffer_sizes(calls.sizes, ACTIVE, &mut paths, &mut modes) } != 0
+        || paths as usize > PATHS
+        || modes as usize > MODES
+    {
+        return None;
+    }
+    let mut path_info = [0u32; PATHS * PATH_WORDS];
+    let mut mode_info = [0u32; MODES * MODE_WORDS];
+    // SAFETY: QueryDisplayConfig (its export) into arrays of the counts it
+    // was given (at most PATHS paths and MODES modes), no topology asked.
+    let queried = unsafe {
+        raw::engine_query_display_config(calls.query, ACTIVE, &mut paths, path_info.as_mut_ptr().cast(), &mut modes,
+                                         mode_info.as_mut_ptr().cast(), null_mut())
+    };
+    if queried != 0 {
+        return None;
+    }
+    let modes = &mode_info[..(modes as usize).min(MODES) * MODE_WORDS];
+    path_info.chunks_exact(PATH_WORDS).take((paths as usize).min(PATHS)).find_map(|path| {
+        // DISPLAYCONFIG_SOURCE_DEVICE_NAME: its header (type, size, the source's adapter LUID and
+        // id), then viewGdiDeviceName[32]
+        let mut source = [0u32; 21];
+        source[..5].copy_from_slice(&[SOURCE_NAME, SOURCE_NAME_SIZE, path[0], path[1], path[2]]);
+        // SAFETY: DisplayConfigGetDeviceInfo (its export) with a source name
+        // packet of the size its header says.
+        if unsafe { raw::engine_display_config_get_device_info(calls.info, source.as_mut_ptr().cast()) } != 0 {
             return None;
         }
-        DISPLAY.set(thread, Some(now));
-        // MONITORINFOEXA: cbSize, rcMonitor, rcWork, dwFlags, szDevice[32]
-        let mut info = [0u32; 18];
-        info[0] = 72;
-        // SAFETY: GetMonitorInfoA through the game's delayed user32 slot, into
-        // a MONITORINFOEXA whose cbSize says its size.
-        if unsafe { (raw::engine_get_monitor_info_a)(monitor.as_ptr(), info.as_mut_ptr().cast()) } == 0 {
-            return Some((Rate::Unknown, [0; 32]));
+        let name = source[5..].iter().flat_map(|&word| [word as u16, (word >> 16) as u16]);
+        if !name.zip(device.iter()).all(|(a, &b)| a == b) {
+            return None;
         }
-        let mut name = [0u8; 32];
-        for (i, byte) in name.iter_mut().enumerate() {
-            *byte = (info[10 + i / 4] >> (8 * (i % 4))) as u8;
-        }
-        // the device's name as EnumDisplaySettingsW takes it (an ASCII name, widened)
-        let mut wide = [0u16; 32];
-        for (to, &from) in wide.iter_mut().zip(name.iter().take_while(|&&byte| byte != 0)) {
-            *to = u16::from(from);
-        }
-        // DEVMODEW: 220 bytes, dmSize at +44h, dmDisplayFrequency at +B8h
-        let mut mode = [0u32; 55];
-        mode[0x44 / 4] = 220;
-        // SAFETY: EnumDisplaySettingsW (its export) of a NUL-terminated device
-        // name, ENUM_CURRENT_SETTINGS, into a DEVMODEW whose dmSize says its size.
-        let got = unsafe { raw::engine_enum_display_settings_w(self.calls.settings, wide.as_ptr(), u32::MAX,
-                                                               mode.as_mut_ptr().cast()) };
-        let rate = match (got, mode[0xB8 / 4]) {
-            (0, _) | (_, 0 | 1) => Rate::Unknown,
-            (_, hz) => Rate::Hz(hz),
-        };
-        Some((rate, name))
-    }
+        // the target: its mode's index (+32), the path's refreshRate (+48, +52)
+        let signal = modes.chunks_exact(MODE_WORDS).nth(path[8] as usize).filter(|mode| mode[0] == TARGET)
+                          .map(|mode| (mode[8], mode[9]));
+        signal.filter(|&(_, d)| d != 0).or(Some((path[12], path[13]))).filter(|&(_, d)| d != 0)
+    })
 }
 
 /// The game's render output at the Present of its chain's last member
@@ -374,14 +490,22 @@ pub fn keep_output(ctx: &Context<'_>) {
     });
 }
 
+/// The game's Present about to be called (`render_output.present`) goes at
+/// sync interval 0: EAX there is the interval present chose (0x3CF8E0..
+/// 0x3CF8F9: 1 with `r_vsync` or its caller's flag, else 0), which it passes
+/// to IDXGISwapChain::Present (`push eax` 0x3CF90C; patch 275's flip Present
+/// at 0x3CF905 takes it from EAX too). The output's +E8h keeps the game's
+/// own (patch 285's readout reads it).
+pub fn present_at_once(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Eax, 0);
+}
+
 /// The render output as a picture finds it.
 #[derive(Clone, Copy)]
 pub struct Screen {
     output: raw::ResRenderOutput,
     width: u32,
     height: u32,
-    /// The sync interval of the game's last Present.
-    sync: u32,
     window: Option<NonNull<c_void>>,
 }
 
@@ -396,20 +520,12 @@ pub fn screen(thread: &Thread) -> Option<Screen> {
             output,
             width: read(output.buffer_width()),
             height: read(output.buffer_height()),
-            sync: read(output.sync_interval()),
             window: NonNull::new(read(output.window()) as usize as *mut c_void),
         })
     }
 }
 
 impl Screen {
-    pub fn sync(&self) -> SyncInterval {
-        match self.sync {
-            0 => SyncInterval::Free,
-            _ => SyncInterval::Vsync,
-        }
-    }
-
     /// The window as a picture of the layers of `size` finds it.
     pub fn window(&self, size: super::render_size::Size) -> Window {
         const GWL_STYLE: u32 = -16i32 as u32;
@@ -445,8 +561,9 @@ pub struct Presented {
     pub code: u32,
 }
 
-/// The back buffer presented with no sync interval (with the tearing flag
-/// where patch 275's flip-model swap chain allows it). A flip-model Present
+/// The back buffer presented at sync interval 0 (with the tearing flag where
+/// the presentation allows tearing and patch 275's flip-model swap chain was
+/// made with it: `borderless::picture_present`). A flip-model Present
 /// leaves the back buffer unbound (patch 275's, and Windows 11's own for a
 /// windowed game's swap chain), so after every picture's the backend's slot 0
 /// is marked changed, as patch 275 marks it after the game's: its next flush

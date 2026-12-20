@@ -50,7 +50,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Our device context | 423 | `device_context.rs`, `vostok/device_context.rs`, `d3d11_context_026g.tsv` | stream (its switch) |
 | Layers | 420 | `frame_warp/layers.rs`, `vostok/frame_layers.rs`, `shaders/sm_4_0/frame_layer.vs`, `.ps` | turn at present, our device context |
 | Aimed optics | 420, 386 | `frame_warp/glass.rs`, `vostok/frame_glass.rs`, `scope_reticle.rs`, `shaders/sm_4_0/frame_glass.ps` | turn at present, our device context |
-| Pictures between frames | 420 | `frame_warp/show.rs`, `vostok/frame_show.rs`, `shaders/sm_4_0/frame_picture.vs`, `frame_limit.rs` | turn at present, our device context, layers, stream |
+| Pictures between frames | 420 (255, 275, 83) | `frame_warp/show.rs`, `vostok/frame_show.rs`, `shaders/sm_4_0/frame_picture.vs`, `frame_limit.rs`, `borderless.rs` (the flip model), `hud_options.rs` (the presentation at the start) | turn at present, our device context, layers, stream |
 | Click split | 421 | `frame_split.rs`, `frame_warp/split.rs`, `vostok/frame_split.rs` | stream, show records |
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
 | Margin | 424 | `frame_margin.rs`, `frame_warp/margin.rs`, `vostok/frame_margin.rs`, `hud_options/render_size.rs`, `present.ps` (pack `render-scale@5`) | turn at present, pictures between frames |
@@ -367,7 +367,8 @@ alone takes the frame's age out of turning (the game's lead of a frame and its d
 display-rate pictures are "Pictures between frames".
 
 **The switch and the sites.** At `memory.arenas_ready` (order 7, after patch 422's 6) the handler
-asks `mouse_stream::frame_warp`, which reads `SKHID_FRAME_WARP` there (the first ask: the same one
+asks `mouse_stream::frame_warp`, read once (the first ask, since the vsync piece patch 83's start
+at `memory.allocate_arenas`, for the presentation it gives DXVK before the device: the same one
 GetEnvironmentVariableA patch 271's first hook made before). Off, that is all: the four sites
 below are installed on demand and keep the game's bytes. On, they are written there, where only
 the main thread runs the game's code (`vostok::memory_profile::at_start`, as patch 422's), and the
@@ -572,14 +573,24 @@ Run once (the first feel test, Wine and DXVK, below): the pictures did not run (
 The cascade it showed fixed, the wait for the logic taken from its start, the waits' asks and the
 stats made to show where the render thread is; the simulated timeline tested; built and linked
 again (with the click split and the aimed optics merged: the arena at 99.0 %, 41,924 bytes left);
-not run again.**
+not run again. Then (branch feat/frame-warp-present, 2026-12-20) the vsync limit's step one ("How
+every Present is shown": every Present at sync interval 0, Vertical sync how it is shown), the
+schedule's one rule ("The schedule": never two Presents nearer than an interval, the frame's own
+counted) and the display's exact rate: implemented, compiled and linked (`frame_warp` 24,292 bytes
+of code, 23,077 at the margin's build; `hud_options` 13,916, `borderless` 3,137, `frame_limit`
+1,230; the arena at 96.5 % of its limit 0x440000, 156,612 bytes left), unit-tested (`cargo test -p
+patches frame_warp::show frame_limit borderless hud_options`: 60 tests, the simulated timelines of
+30 and 40 frames a second on 60, 75, 144 and 240 Hz, a late frame and no limit among them); not
+run in a game.**
 
 Between two frames of the game, whenever the mouse has moved since the reading on screen and the
 display can show another picture, the newest published frame is shown again: its picture before
 the warp turned to the stream's newest reading by the frame's own maths (`Sight::turned`, the
 function the frame's own picture is turned by), the first person kept, the multiply and HUD layers
-laid over, Present with no sync interval. A game of 30 frames a second on a 144 Hz display turns at
-144 pictures a second; the world, the gun and the HUD move at the game's rate.
+laid over, Present at sync interval 0. A game of 30 frames a second on a 144 Hz display turns at
+120 pictures a second (each frame's own and three between: "The schedule"); the world, the gun and the HUD
+move at the game's rate. With Vertical sync on too: every Present goes at sync interval 0 while the
+pictures run, and Vertical sync is how it is shown ("How every Present is shown").
 
 No second thread touches Direct3D: a picture is drawn on the render thread, the device's, through
 the real context (patch 423's `Real`), wherever the render thread is when one is due: at the game's
@@ -591,26 +602,99 @@ read from the output's +D0h at each picture).
 `Ask` is the moment's inputs, read once: the clock, who asks (the render thread or another), the
 layers' moment, the published frame (`Frame::None | Fixed | Turned { frame, sight }`: turned only
 when its record's view is turnable and its own picture was turned), the stream's newest mark, the
-window (shown, minimised, or its back buffer no longer the layers' size), the game's sync interval.
-`Pace` is the display's interval and the last Present (when it returned, and what it showed:
-turned to a mark, unturned, or a Present not of renderer::render's). In this order:
+window (shown, minimised, or its back buffer no longer the layers' size), the coming frame's
+screen image by patch 255's schedule (`frame_limit::next_step`: None with no limit). `Pace` is the
+display's interval, the last Present (when it returned, and what it showed: turned to a mark,
+unturned, or a Present not of renderer::render's), the moment the next picture is counted from and
+the last frames' tails ("The schedule"). In this order:
 
 1. another thread: `Skip(Other)`;
 2. no layers, or `InTail` (from the screen image's draw to the frame's Present's return): `Skip`;
 3. no frame, or the published frame not turned: `Skip(NoFrame | Fixed)`;
 4. the last Present a loading screen's (any Present of the game's swap chain outside a frame's
    tail): `Skip(Elsewhere)` until the next frame is published;
-5. the window minimised or resized, the game's vsync on: `Skip`;
+5. the window minimised or resized: `Skip`;
 6. (a) the mouse not moved since the reading on screen (the totals' difference zero: a click alone
    is no move): `Skip(Still)`;
-7. (b) less than one display interval since the last Present of anything: `NotYet(due)`;
+7. (b) the schedule's moment not come (`Pace::next`): `NotYet { at, why }`, `why` an interval since
+   the last Present's moment (`NotYet`) or the frame's own Present near (`FrameNear`);
 8. the GPU not done with every Present's commands (asked last: a GetData): `Skip(GpuBusy)`;
-9. else `Draw { frame, sight, shown, due }`.
+9. else `Draw { frame, sight, shown, due }`, `due` the moment the picture stands for.
+
+Vertical sync refuses nothing since the vsync piece (below): with it on, every Present goes at sync
+interval 0 too.
+
+**The schedule: never more Presents than the display shows** (`Pace::next`, one rule, pure,
+unit-tested on simulated timelines). Before it a picture went one interval after the last Present
+of anything, and the frame's own Present came whenever its tail ended: at 30 frames a second on 75
+Hz the frame, a picture 13.3 ms after it, another at 26.7 ms and the frame's next Present 6.7 ms
+after that, 90 Presents a second on a display of 75 (under mailbox one wasted picture a frame,
+under FIFO a queue). The rule now, no two Presents' moments nearer than an interval, the frame's own
+counted:
+
+- each picture stands for a moment (its slot): one interval after the last Present's moment (a
+  frame's Present returned, or the last picture's moment), so the pictures keep the display's
+  cadence and do not drift by their own lateness. A picture asked up to a millisecond after its slot
+  stands for the slot (the stream's thread wakes in whole milliseconds); one asked later stands for
+  its own moment, and the next is an interval after it;
+- the frame's own Present is expected at its screen image's moment by patch 255's schedule (the
+  limiter's next step) plus its tail, the longest of the last four frames' (from the screen image
+  after the wait to the Present's return, measured in `Pace`). A picture whose moment is less than
+  an interval before that is not drawn (`FrameNear`): its slot is the frame's. Less 1/16 of an
+  interval: room for the display's and the frames' clocks' small difference (30 frames a second on
+  59.94 Hz leave 16.65 ms for an interval of 16.68) and the tail's jitter; so the Presents a second
+  can pass the display's rate by at most 1/15, only for frame rates within that of the display's
+  over a whole number;
+- a late frame leaves no hole but its own: when its screen image's moment passes and it has not
+  come (the render thread still between frames), the pictures go on an interval apart; its Present,
+  when it comes, may then be nearer than an interval to the picture before it (the one pair a late
+  frame makes);
+- with no limit (no `SKHID_FRAME_WARP_LIMIT`, the Settings' limit off, Vertical sync off) the
+  frame's Present is not known, and only an interval since the last Present's moment holds: the
+  frame's Present may come nearer to a picture, and the Presents a second may pass the display's
+  (30 frames of 33.3 ms on 75 Hz: two pictures a frame, 90 a second, as before). Path: Vertical
+  sync or a limit (the frames then have a schedule), or step two of the vsync limit (a presenting
+  thread that owns the display's cadence).
+
+What it gives (`cargo test -p patches frame_warp::show`, the timelines of `show.rs`' tests: the
+stream's packets every millisecond, its armed wake in whole milliseconds, the frames held by
+`frame_limit::step` at their screen images, a tail of 1.5 ms, a picture 0.3 ms on the render
+thread; a short scene of 5 ms, the render thread in the limit's wait, and a long one, in its draw
+calls):
+
+| Frames a second | Display | Presents a second | Pictures a frame | Shortest gap | Longest gap before a picture | Longest before a frame |
+|---|---|---|---|---|---|---|
+| 30 | 60 Hz (16.67 ms) | 60.0 | 1 | 15.4 ms | 17.9 ms | 16.2 ms |
+| 30 | 75 Hz (13.33 ms) | 60.0 | 1 | 13.8 ms | 14.6 ms | 19.6 ms |
+| 30 | 144 Hz (6.94 ms) | 120.0 | 3 | 6.0 ms | 8.2 ms | 12.2 ms |
+| 30 | 240 Hz (4.17 ms) | 240.0 | 7 (6.98) | 2.9 ms (3.3 with the long scene) | 5.5 ms | 3.9 ms |
+| 40 | 60 Hz | 40.0 | 0 | 25.0 ms | - | 25.0 ms |
+| 40 | 75 Hz | 40.0 | 0 | 25.0 ms | - | 25.0 ms |
+| 40 | 144 Hz | 120.0 | 2 | 7.0 ms | 7.8 ms | 10.2 ms |
+| 40 | 240 Hz | 240.0 | 5 | 3.2 ms | 5.0 ms | 3.2 ms |
+
+(390 frames each after the first 10; the short and the long scene the same but for 30 on 240.) The
+tests hold, for each: Presents a second at most the display's (as the simulation's whole-microsecond
+interval has it: 30 frames of 33,333 us on 240 Hz make 240.002 against its 240.04), no gap shorter
+than an interval less 1/16 of it, the render thread's lateness (a millisecond and 75 us) and a
+picture's 0.3 ms, no gap ending at a picture longer than an interval and those, none ending at a
+frame's Present of two intervals. At an even ratio a picture fills each interval the frames leave
+(30 on 60: one; 30 on 240: seven); in between, the interval before the frame's Present has no new
+picture (40 on 60 and 40 on 75: the frames alone, 40 Presents a second, a gap of 1.5 and 1.9
+intervals; 30 on 75: one picture, 60 a second): two pictures there would be nearer than an interval
+to each other or to the frame. The shortest gaps under an interval are a picture asked up to a
+millisecond after its slot, and at 240 Hz the last picture before the frame's Present, its slot an
+interval less 1/16 before it (2.9 ms there). A frame of 50 ms in the 33.3 ms schedule (every 20th,
+30 on 75 Hz): 61.6 Presents a second, the shortest gap 5.6 ms (each late frame's Present after the
+picture before it, the only gaps under an interval), the longest before a picture 19.0 ms (the slot
+the late frame was to take, then the pictures again from its screen image's moment). No limit
+(frames of 33.3 ms on 75 Hz): 88.4 Presents a second, two pictures a frame, the shortest gap 6.0 ms
+(the frame's Present after the second picture), as before the rule.
 
 **The trigger** (an event, no poll, no timer thread). The render thread publishes after each
 Present the schedule the stream's thread needs, `Armed::Closed` or `Armed::Open { shown, due }`
-(the reading on screen and the moment the next picture may go: open only after a turned Present of
-a turnable frame with the game's Presents free), in three atomics (`ArmedCell`: no lock, no spin;
+(the reading on screen and the schedule's next moment, `Pace::next`, the frame's own Present
+counted: open only after a turned Present of a turnable frame), in three atomics (`ArmedCell`: no lock, no spin;
 a read across a write makes one wrong hint, never a picture). The stream's thread (patch 419), after
 each read of its queue, asks `trigger(newest, now)`: a move since `shown` at or past `due`
 raises the device context's byte and sets the show's event (an auto-reset one) at once; before
@@ -682,34 +766,97 @@ test's cascade, below).
   a reading older than one drawn once the GPU is done, which the GPU's condition refuses. The first
   picture worth drawing comes after this wait, at the next frame's draw calls or in the waits
   above. (GetData is not a `due` slot of patch 423's table.)
-- **Vsync.** A blocking vsync Present cannot be woken. With the game's Vertical sync on
-  (`res_render_output.sync_interval` of its last Present, +E8h, not 0) no picture is drawn
-  (`Skip(Vsync)`, `Armed::Closed`): a picture at interval 1 would hold the render thread up to an
-  interval in its Present (DXVK) or fill DXGI's queue ahead of the game's frame (Windows), and one
-  at interval 0 between frames at interval 1 changes DXVK's present mode at each Present (LIKELY
-  a Vulkan swap chain made again each time: dxvk_presenter's sync interval change, not read in
-  this tree). A player with vsync gets the frames' own turn at the present stage only; with a
-  variable-refresh display vsync off is the setting the pictures want.
+**How every Present is shown** (the vsync limit's step one; `show::Presentation`, one enum). A
+blocking vsync Present cannot be woken: before this piece, with the game's Vertical sync on, no
+picture was drawn. Now, while the pictures run (from patch 420's start to a stand-down), every
+Present of the game's swap chain goes at sync interval 0: the frame's own (`render_output.present`,
+the chain's last member sets EAX, the interval present chose at 0x3CF8E0..0x3CF8F9, to 0 right
+before `push eax` 0x3CF90C; +E8h keeps the game's own, which patch 285's readout reads), a loading
+screen's, and every picture's. Vertical sync then chooses how a Present is shown, not whether it
+waits, decided once at the start (patch 83's, before the device: user.cfg's `r_vsync`, the
+renderer, DXVK's Tear-free; `Presentation::of`):
+
+| Vertical sync (user.cfg at the start) | Renderer | `Presentation` | DXVK given | Windows' DXGI | The game's frames |
+|---|---|---|---|---|---|
+| on | any | `Vsync`: tear-free | `dxvk.tearFree = True` (mailbox at interval 0) | patch 275's flip model, no tearing flag (the compositor shows whole pictures, the newest replacing a queued one) | held to the display's rate by patch 255, as vsync held them, unless a lower limit is set |
+| off | DXVK with "Tear-free with vsync off" | `TearFree` | `dxvk.tearFree = True` | - | free (the limit's) |
+| off | other | `Tearing`: tearing allowed | no `dxvk.tearFree` (immediate at interval 0) | the flip model, DXGI_PRESENT_ALLOW_TEARING where it was made with it | free (the limit's) |
+
+- **DXVK.** Patch 83's DXVK gets `dxvk.tearFree` in `DXVK_CONFIG` (`VulkanOptions::given`, the
+  `dxvk: SKHID_FRAME_WARP=on: ...` line says it); a DXVK the game did not load (a Wine prefix's,
+  every Linux player's and the local test clients') gets `dxvk.tearFree = True` added to the
+  process's `DXVK_CONFIG` (the player's own kept before it) at the same start, when the
+  presentation is tear-free (`dxvk: SKHID_FRAME_WARP=on with Vertical sync: DXVK_CONFIG "..."`);
+  on Windows' own Direct3D nobody reads it. DXVK's rule (`dxvk.tearFree` True: MAILBOX at interval 0,
+  FIFO where the surface has no mailbox; Auto: IMMEDIATE, else MAILBOX, else FIFO; at interval 1
+  FIFO): a surface with no mailbox makes every Present wait for the display (the stats' "a
+  picture's time on the render thread" near an interval says it).
+- **Windows' DXGI.** Patch 275's flip-model swap chain (two buffers, FLIP_DISCARD) is made in every
+  run with the pictures, not only a borderless one started fullscreen: in a borderless run with
+  tearing where the system has it (a start in a window too), in an exclusive run without
+  ALLOW_TEARING (DXGI refuses DXGI_PRESENT_ALLOW_TEARING in exclusive fullscreen, so the flag never
+  goes there). Each Present at interval 0 has the tearing flag only with `Tearing` and a swap chain
+  made with it; after each, the backend's slot 0 marked changed (patch 275's rebind). The engine's
+  bit-blit swap chain (one buffer, DISCARD) is made only where the flip model is refused (Windows
+  before 10).
+- **What changes for a player who had exclusive fullscreen** (the warp on, Windows' DXGI): the same
+  exclusive fullscreen (the engine's SetFullscreenState at the start, at Settings and after Alt+Tab,
+  its minimize at a focus loss: patch 275's window hooks act only in a borderless run), on a
+  flip-model swap chain of two buffers in place of the bit-blit one (one more back buffer of the
+  window's size: 14.7 MB at 2560 x 1440), every Present at interval 0 without the tearing flag,
+  the back buffer bound again after each, ResizeBuffers with the swap chain's own buffer count (2)
+  and flags (0).
+- **Not known, needs a Windows run:** what a flip-model Present at interval 0 without the tearing
+  flag does in exclusive fullscreen. Read, not run: IDXGISwapChain::Present documents interval 0
+  as "the presentation occurs immediately, there is no synchronization", and an exclusive
+  fullscreen has no compositor to wait for a refresh, so it LIKELY tears. The outcomes: whole
+  pictures, the newest replacing a queued one (as in a window): exclusive fullscreen is as good as
+  borderless; tearing (a tear line in a turn with Vertical sync on), or a Present that waits for
+  the display (the stats' "a picture's time on the render thread" near an interval): the warp needs
+  borderless on Direct3D 11 (path: the warp's runs take patch 275's borderless window for their
+  fullscreen). The stats' line `presented tear-free, ...` states what was asked, not what DXGI
+  did; PresentMon's presentation mode does.
+- **Not in a run:** a change of Vertical sync in Settings applies at the next start while
+  `SKHID_FRAME_WARP=on` (DXVK takes its present mode's preference once, at its device; the line at
+  the start says so). Path: on Windows' DXGI the flag could follow the setting at each Present;
+  under DXVK a change needs its device made again, a restart.
+- What a player with vsync gets: the pictures between frames (as with vsync off), each shown whole
+  at the display's next refresh, never waiting in Present; the frames held to the display's rate
+  by patch 255's timer in place of the display's blocking Present (the same rate, a free-running
+  phase: a frame at 59.9 against 60 shows one picture twice in some seconds, as any limit without
+  vsync). With a variable-refresh display, `Tearing` (vsync off) is the setting that lets each
+  picture show when it comes.
 
 **Never** a picture inside the frame's tail, on another thread, of a fixed view, after a loading
-screen's Present until the next frame, while the window is minimised or resized, with vsync, or
-after the device was lost (the layers stand down and publish nothing; a picture's Present that
-fails stands the pictures down). The show is one enum, `Show<K> { Off, Unmade, Running { kit, pace,
-tally }, Lost(Lost) }` (K the kit, `ThreadBound<Kit>`), its transition `Show::step(event)` total
-over `Started`, `Made`, `Refused`, `Failed`, `Pace(..)`.
+screen's Present until the next frame, while the window is minimised or resized, or after the
+device was lost (the layers stand down and publish nothing; a picture's Present that fails stands
+the pictures down; the Presents then go at the game's own interval again). The show is one enum,
+`Show<K> { Off, Unmade, Running { kit, pace, tally }, Lost(Lost) }` (K the kit, `ThreadBound<Kit>`),
+its transition `Show::step(event)` total over `Started`, `Made`, `Refused`, `Failed`, `Pace(..)`.
 
-**The display's interval.** MonitorFromWindow (the game's window, MONITOR_DEFAULTTONEAREST),
-GetMonitorInfoA (MONITORINFOEXA: the device's name), EnumDisplaySettingsW (that name,
-ENUM_CURRENT_SETTINGS): dmDisplayFrequency, the current mode's whole Hz; Windows' user32 and
-Wine's (Wine answers from its display driver's current mode) alike. 0 or 1 (the hardware's
-default) is not told: 60. Read when the kit is made and again at a frame's Present when the
-window's monitor or the back buffer's size changed (a move to another monitor, a resolution or
-fullscreen change); a refresh rate changed in the system at the same size and monitor is seen at
-the next such change (not watched). The interval is 1 s over the Hz: 59 for a 59.94 Hz mode makes
-it 1.6 % long (a refresh in about 60 without a new picture), never short. With a variable refresh
-rate the mode's rate is the most the display allows, so the pictures come at most at that rate and
-each is shown when it comes (interval 0 within the range); without one, a picture at interval 0
-tears in exclusive fullscreen (a window: DWM, or DXVK's mailbox with Tear-free, does not).
+**The display's interval** (`vostok::frame_show::display_changed`). MonitorFromWindow (the game's
+window, MONITOR_DEFAULTTONEAREST), GetMonitorInfoA (MONITORINFOEXA: the device's name),
+EnumDisplaySettingsW (that name, ENUM_CURRENT_SETTINGS): dmDisplayFrequency, the current mode's whole
+Hz (59 for a 59.94 Hz mode); then the exact rate of the same mode where the system's display
+configuration has it: QueryDisplayConfig (QDC_ONLY_ACTIVE_PATHS, at most 16 paths and 32 modes), the
+path whose source's GDI name (DisplayConfigGetDeviceInfo, DISPLAYCONFIG_SOURCE_DEVICE_NAME) is the
+monitor's, its target mode's vertical sync frequency (DISPLAYCONFIG_VIDEO_SIGNAL_INFO's vSyncFreq,
+e.g. 60000/1001), else the path's refreshRate; taken only within a hertz of the whole one (`Rate::exact`:
+another path's rate is not taken), else the whole one; 0 or 1 (the hardware's default) is not told:
+60. Read at every Present of the game's while the pictures may run, done again when the window's
+monitor or the back buffer's size changed (a move to another monitor, a resolution or fullscreen
+change); a refresh rate changed in the system at the same size and monitor is seen at the next such
+change (not watched). The interval is 1 s over the rate: exact where read (16.683 ms at 59.94 Hz);
+the whole number is 1.6 % long for a 59.94 Hz mode (a refresh in about 60 without a new picture),
+never short. Wine (its source, master, 2026-12-20): QueryDisplayConfig answers the current mode's
+dmDisplayFrequency over 1, the path's refreshRate and the target mode's vSyncFreq alike (win32u
+`sysparams.c`, `set_path_target_info`, `set_mode_target_info`), and its Wayland driver makes
+dmDisplayFrequency the output's millihertz rounded to the nearest hertz (winewayland `display.c`,
+`populate_devmode`: `(refresh + 500) / 1000`). So under Wine the rate is a whole number, the line
+says `60.000 Hz (QueryDisplayConfig's)` for a 59.94 Hz output: the interval 0.1 % short, one
+Present more than the display shows in about 17 s (under mailbox a picture replaced; under FIFO a
+wait of a refresh then). With a variable refresh rate the mode's rate is the most the display allows, so the
+pictures come at most at that rate and each is shown when it comes (interval 0 within the range).
 
 **A picture** (`vostok/frame_show.rs`, `Kit::draw`, then `present`):
 
@@ -728,7 +875,8 @@ tears in exclusive fullscreen (a window: DWM, or DXVK's mailbox with Tear-free, 
 - the GPU's event query ended; the state set again;
 - the record in the shown ring as a frame's own (`Showing::Turned { mark, turn, look }` of the
   newest mark), the Present (IDXGISwapChain at +CCh, sync interval 0, DXGI_PRESENT_ALLOW_TEARING
-  where patch 275's flip-model swap chain has tearing; after it the backend's slot 0 marked changed,
+  with the `Tearing` presentation where patch 275's flip-model swap chain was made with it
+  (`borderless::picture_present`); after it the backend's slot 0 marked changed,
   as patch 275 does after a flip Present, which leaves the back buffer unbound: patch 275's and
   Windows 11's own for a windowed game), the record's return with the stream's newest Seq then; the
   schedule published; a failed Present (bit 31: removed, reset) stands the pictures down.
@@ -740,8 +888,28 @@ between them: the tail, and the wait after it, have none).
 
 **DXVK** paces every Present it is given, a picture's too: with `SKHID_FRAME_WARP=on` it is given
 neither `dxvk.maxFrameRate` nor `dxvk.latencySleep` (`VulkanOptions::given`, one log line), and
-patch 255 limits the game's frames under DXVK too (`own_frame_limit`). The Settings' "Reduce input
-lag" still sets the engine's lead (patch 349).
+patch 255 limits the game's frames under DXVK too (`own_frame_limit`); `dxvk.tearFree` it is given
+whenever the presentation is tear-free (above). The Settings' "Reduce input lag" still sets the
+engine's lead (patch 349).
+
+**What DXVK did in the first feel test** (its log, the local client's standard error: the Wine
+prefix's DXVK 2.7.1, not the 3.1.1 we ship; NVIDIA 620.85 with VK_EXT_swapchain_maintenance1 and
+VK_EXT_surface_maintenance1): one `Presenter: Actual swapchain properties` in the run's 41 minutes,
+at its making, `Present mode: VK_PRESENT_MODE_FIFO_KHR (dynamic: yes)`, and none again: the Vulkan
+swap chain was never made again, though the pictures presented at interval 0 (vsync off). DXVK
+prints a present mode only when it makes its swap chain; with dynamic present modes it switches the
+mode per Present without a line. So either the surface had neither IMMEDIATE nor MAILBOX (every
+Present FIFO), or each Present at interval 0 switched to IMMEDIATE (its rule with Tear-free Auto)
+without a new swap chain; which, the log does not tell (no Present waited: a frame's Present called
+to returned 0.03 to 0.25 ms in the windows' means, a picture's whole time on the render thread 62
+and 81 us mean in the two windows with pictures, 1.07 ms the worst; but at those rates FIFO would
+not wait either). The spec's guess, a swap chain made again at each change of the interval, is not
+what this DXVK did. Why FIFO at the making is not settled either: the first Present's interval
+(renderer::render passes the scene's flag, +9B769Fh of the scene, which `scene::scene` takes from its
+caller at 0x14FA65: a scene asking for vsync is possible, not read which) or DXVK's own default
+before its first Present's interval. A run shows the mode again whenever DXVK makes its swap chain
+again: after Alt+Tab or a resize; MAILBOX there, with Vertical sync on, is the tear-free mode at
+work, FIFO there a surface without a mailbox.
 
 **The GPU's condition, and what a picture costs.** On the GPU a picture is one draw of present.ps at
 the output's size (a texel a pixel at 100 %, the 5x5 cubic above; on the first person's edge the
@@ -761,7 +929,7 @@ thread a picture costs the state's save and set (some 30 context calls each way)
 a GetData, an UpdateSubresource and the Present: measured by the stats below.
 
 **The stats** (with `SKHID_FRAME_WARP_STATS=1` too; every 1000 of the game's frames, beside patch
-422's lines; five lines, each under the log's 512 bytes):
+422's lines; six lines, each under the log's 512 bytes):
 
 ```
 frame warp pictures: <n> frames in <ms> ms (<f> a second) and <p> pictures between them (<q> a
@@ -770,26 +938,37 @@ mouse reading to its Present called <mean> us (median <m>, p99 <p>, worst <w>); 
 the render thread <...>
 frame warp pictures: drawn after due at draw calls <...>, in the wait for the logic <...>, in the
 frame limit's <...>
-frame warp pictures: not drawn: the mouse still <n>, not yet due <n>, in the frame's tail <n>, the
-GPU busy <n>, another thread <n>, the view fixed <n>, no frame <n>, a loading screen <n>, vsync <n>,
-minimised <n>, resized <n>, no layers <n>
+frame warp pictures: not drawn: the mouse still <n>, not yet due <n>, the frame's own Present near
+<n>, in the frame's tail <n>, the GPU busy <n>, another thread <n>, the view fixed <n>, no frame <n>,
+a loading screen <n>, minimised <n>, resized <n>, no layers <n>
 frame warp pictures: asks not drawn at draw calls <n> not yet, <n> refused; in the wait for the
 logic <n> not yet, <n> refused; in the frame limit's <n> not yet, <n> refused; the stream's thread
 raised <n>, armed <n>, raised at its armed moment <n>, looked again <n>
 frame warp pictures: waits for the logic <n> (<ms> ms; woken <n> by the show, <n> at a due moment),
 the frame limit's <n> (<ms> ms; woken <n>, <n>; <n> ended before a picture was due); a frame's
 Present to its next screen image <...>, the limit's wait <...>, the screen image to its Present <...>
+frame warp pictures: presented <how>, every Present at sync interval 0; <n> Presents in all (<p> a
+second) on a display of <hz> Hz; the shortest gap between two <g> us, <u> under one interval (<i> us)
 ```
 
-(one line each in the log; wrapped here.) "Due" is the later of one interval after the last Present
-and the first move after the reading on screen (the stream's ring); the spans are in 0.1 ms bins to
-25.6 ms, the worst exact. "Not drawn" counts each ask that did not draw (a check point, a wake), and
-the fourth line splits them by place. The last two lines say where the render thread was: the
-stream's thread's raises (each a byte raised and the event set), its arms and those that fired, its
-looks at the render thread's message; each wait's count, time and wakes ("ended before a picture was
-due": a wait that ended before the schedule's next moment at its start, so none could be drawn in
-it); a frame's parts: from its Present's return to the next screen image (the scene: draw calls,
-the wait for the logic, any other work), the limit's wait, the tail.
+(one line each in the log; wrapped here.) "Due" is the later of the picture's moment (the schedule's
+slot) and the first move after the reading on screen (the stream's ring); the spans are in 0.1 ms
+bins to 25.6 ms, the worst exact. "Not drawn" counts each ask that did not draw (a check point, a
+wake), and the fourth line splits them by place ("not yet" there counts both kinds of waiting for the
+schedule); "the frame's own Present near" are the asks whose slot the frame's Present took (about
+one a frame where the frames leave no whole interval before their Present). The fourth and fifth
+lines say where the render thread was: the stream's thread's raises (each a byte raised and the
+event set), its arms and those that fired, its looks at the render thread's message; each wait's
+count, time and wakes ("ended before a picture was due": a wait that ended before the schedule's
+next moment at its start, so none could be drawn in it); a frame's parts: from its Present's return
+to the next screen image (the scene: draw calls, the wait for the logic, any other work), the
+limit's wait, the tail. The sixth says how the Presents went: the presentation (`tear-free, the
+frames held to the display's rate (Vertical sync)`, `tear-free (DXVK's Tear-free with vsync off)`,
+`tearing allowed (Vertical sync off)`), every Present of the window (the frames', the pictures', a
+loading screen's) at its call, a second against the display's rate (three decimals when exact), the
+shortest gap from one Present's call to the next and how many gaps were under one interval (a late
+frame's pair; a picture asked within the schedule's millisecond of slack after its slot, or the
+1/16 of an interval a picture may come nearer the frame's Present, make gaps a little under one).
 
 **The second step's number.** A device thread that plays the frame's recorded calls (the spec's
 step two) is needed if pictures come late where the render thread works without a draw call or a
@@ -804,7 +983,8 @@ ESP the frame) (sites_026g.tsv); `vostok::render::render_channel` `event_handle`
 `vostok::render::render_commands_frame` `wait` +14h, `vostok::tasks::image` `pool_slot` 0xA86730
 with `pool` and `running` (fields_026g.tsv); engine rows `engine_device_create_buffer`, `_sampler_state`, `_query`,
 `engine_context_end`, `engine_context_get_data`, `engine_wait_for_multiple_objects`,
-`engine_post_thread_message_w`, `engine_monitor_from_window` (dynamic), `engine_current_thread_index`
+`engine_post_thread_message_w`, `engine_monitor_from_window`, `engine_get_display_config_buffer_sizes`,
+`engine_query_display_config`, `engine_display_config_get_device_info` (dynamic), `engine_current_thread_index`
 0xE3BC0, `engine_pool_thread_locks` 0x10D250, `engine_pool_thread_unlocks` 0x10D300; re-kit ABI
 rows of the last two (abi.tsv, abi_inputs.tsv). frame_warp.toml: `on_logic_wait`
 (`render_channel.wait`'s chain, order 1 after patch 286's 0) and `on_game_present` (the Present's
@@ -813,11 +993,20 @@ stand down; patch 286's member returns the site's exit type now (it never takes 
 
 **The log.** `frame warp: pictures between frames: ready (...)` at the first published frame (or
 `frame warp: no pictures between frames:` and why: a creation refused with its HRESULT, an export
-missing, a picture's Present failed); `frame warp: pictures paced to the display's <hz> Hz, <device>:
-at most one each <us> us` at each change of the display; `frame limit: <n> a second before each
-Present (...) (SKHID_FRAME_WARP_LIMIT)`; under DXVK `dxvk: SKHID_FRAME_WARP=on: DXVK paces no
-Present ...`; with `SKHID_FRAME_WARP_PICTURES=off` `frame warp: SKHID_FRAME_WARP_PICTURES=off: no pictures
-between frames, each frame's own turn alone` (the A/B of the feel test: the limit's wait at the Present).
+missing, a picture's Present failed); `frame warp: every Present at sync interval 0 while the pictures
+run, <how> (user.cfg's Vertical sync at the start and the renderer: ...)` at the start; `frame warp:
+pictures paced to the display's <hz> Hz (QueryDisplayConfig's | EnumDisplaySettingsW's, whole),
+<device>: at most one Present each <us> us` at each change of the display; `frame limit: <n> a
+second before each Present (...) (SKHID_FRAME_WARP_LIMIT)`, or with Vertical sync `frame limit: one
+frame each display interval, <us> us, before each Present (...) (Vertical sync with the frame warp's
+pictures: ...)`; under DXVK `dxvk: SKHID_FRAME_WARP=on: DXVK paces no Present ...; every Present at
+sync interval 0, dxvk.tearFree (its mailbox) | no dxvk.tearFree: <how>`, with a DXVK the game did not
+load and a tear-free presentation `dxvk: SKHID_FRAME_WARP=on with Vertical sync: DXVK_CONFIG "..."`;
+on Windows' DXGI patch 275's `swap chain (the frame warp's pictures, an exclusive run): flip-model swap
+chain, 2 buffers, FLIP_DISCARD, no tearing flag` or `borderless: flip-model swap chain, ...`; with
+`SKHID_FRAME_WARP_PICTURES=off` `frame warp: SKHID_FRAME_WARP_PICTURES=off: no pictures between
+frames, each frame's own turn alone` (the A/B of the feel test: the limit's wait at the Present, the
+game's own sync interval, the engine's swap chain in an exclusive run).
 
 **The feel test** (a game run arranged with the owner):
 
@@ -826,20 +1015,47 @@ between frames, each frame's own turn alone` (the A/B of the feel test: the limi
 - The environment: `SKHID_FRAME_WARP=on`, `SKHID_FRAME_WARP_STATS=1`, and to emulate a slow PC
   `SKHID_FRAME_WARP_LIMIT=30` (or 40): patch 255 then holds the game's frames to 30 a second
   (the Settings' list has no 30), under DXVK too. Windows: `set` each in the `cmd` that starts
-  `Skhid.bat`; local clients: the three before `run.py`. Vertical sync off (else no pictures).
-  The A/B: the same run with `SKHID_FRAME_WARP_PICTURES=off` added (the log says it): each frame's
-  own turn alone at the same 30, the limit's wait at the Present as without the warp.
+  `Skhid.bat`; local clients: the three before `run.py`. Vertical sync either way since the vsync
+  piece (a run of each: below). The A/B: the same run with `SKHID_FRAME_WARP_PICTURES=off` added
+  (the log says it): each frame's own turn alone at the same 30, the limit's wait at the Present as
+  without the warp, the game's own sync interval.
 - The log: `frame warp: on`, `frame layers: ready`, `frame warp: pictures between frames: ready`,
   `frame warp: pictures paced to the display's 144 Hz`, `frame limit: 30 a second ...
-  (SKHID_FRAME_WARP_LIMIT)`, then every 1000 frames (33 s at 30) the three `frame warp pictures:`
-  lines: expected while turning, frames 30 a second and pictures near twice the frames (at 75 Hz:
-  one 13.3 ms after a Present, another 13.3 ms after it; `in the frame limit's` most of them if the
-  limit holds the frames, `in the wait for the logic` if the logic does), the reading to Present a
+  (SKHID_FRAME_WARP_LIMIT)`, then every 1000 frames (33 s at 30) the six `frame warp pictures:`
+  lines: expected while turning, frames 30 a second and the pictures the schedule allows (at 75 Hz
+  one a frame, 13.3 ms after its Present, 60 Presents a second; at 144 Hz three, 120; at 60 Hz
+  one, 60; `in the frame limit's` most of them if the limit holds the frames, `in the wait for the
+  logic` if the logic does), the reading to Present a
   millisecond or two, a picture's time on the render thread under a millisecond, `drawn after due`
   a millisecond or two, `the GPU busy` few; the fourth line's "not yet" of the order of the
   pictures (not 56 a frame), the stream's raises about the pictures' count; the fifth line's waits
-  adding up with the frame's parts to the frame (33 ms), "ended before a picture was due" few. A
-  picture's time on the render thread far over a millisecond is a FIFO present mode holding it.
+  adding up with the frame's parts to the frame (33 ms), "ended before a picture was due" few;
+  the sixth line's Presents a second at or under the display's (60 at 30 on 75 Hz, not 90), the
+  shortest gap near an interval (13 ms at 75 Hz), few gaps under one. A picture's time on the
+  render thread far over a millisecond is a FIFO present mode holding it.
+- **The two presentations** (one run each, Vertical sync set in Settings and the game restarted:
+  the presentation is the start's):
+  - Vertical sync off: the start's line `frame warp: every Present at sync interval 0 while the
+    pictures run, tearing allowed (Vertical sync off) ...`; the sixth line `presented tearing
+    allowed ...`. A Wine prefix's DXVK: no `dxvk: SKHID_FRAME_WARP=on with Vertical sync` line, DXVK
+    presents IMMEDIATE at interval 0 (tear lines in a fast turn are this mode's, not a fault).
+  - Vertical sync on: the start's line `... tear-free, the frames held to the display's rate
+    (Vertical sync) ...`, `dxvk: SKHID_FRAME_WARP=on with Vertical sync: DXVK_CONFIG "dxvk.tearFree =
+    True"` (a prefix's DXVK) or `dxvk: SKHID_FRAME_WARP=on: ...dxvk.tearFree (its mailbox)...` (the
+    game's DXVK), `frame limit: one frame each display interval, 13333 us ...` (with no
+    `SKHID_FRAME_WARP_LIMIT`; with 30 the limit's `30 a second` line, the lower rate), pictures as
+    with vsync off (before: none), the sixth line `presented tear-free, the frames held to the
+    display's rate (Vertical sync) ...`. In DXVK's log after an Alt+Tab or a resize `Present mode:
+    VK_PRESENT_MODE_MAILBOX_KHR` (FIFO there: no mailbox on that surface, and "a picture's time on
+    the render thread" near an interval). On screen: no tear line in a fast turn, the turn as smooth
+    as with vsync off; without `SKHID_FRAME_WARP_LIMIT` the frames at the display's rate as stock
+    vsync held them (the first line's frames a second the display's, the HUD's FPS too).
+  - On Windows' own Direct3D 11: `swap chain (the frame warp's pictures, an exclusive run):
+    flip-model swap chain, 2 buffers, FLIP_DISCARD, no tearing flag` in a run without Borderless,
+    `borderless: flip-model swap chain, ..., tearing allowed` with it; then in exclusive fullscreen
+    with Vertical sync on, whether a fast turn tears (the "Not known" of "How every Present is
+    shown": tearing there means the warp needs borderless on Direct3D 11), against the same in
+    borderless and in a window; Alt+Tab out and back, a resolution change, as without the warp.
 - Smooth: turning in the first person follows the hand at the display's rate, as at 144 frames,
   while walking, other players and animations step at 30; the HUD and the gun steady. Broken: the
   view jumping back at each frame (a frame shown with an older turn than the pictures before it),
@@ -884,8 +1100,9 @@ wait), against "not yet due" 55,839 asks (56 a frame) and "in the frame's tail" 
   the limit's wait), no ask at a draw call before one is due. Two a frame, not 1,500 in 1000 frames
   (the display's 75 less the frames' 30): a picture goes once an interval has passed since the last
   Present, and the frame's own Present comes 6.7 ms after the second; the display shows 75 of the
-  90 Presents a second. Under a FIFO present mode that is a queue; the next run says which mode
-  DXVK takes at interval 0 (its log printed FIFO at its start).
+  90 Presents a second. Under a FIFO present mode that is a queue. Since fixed: "The schedule"
+  (one picture a frame there, 60 Presents a second); DXVK's mode in that run: "What DXVK did in the
+  first feel test".
 - The sides. The frame's own picture is turned by the mouse's whole movement from its poll to its
   screen image: patch 422's poll to Present called 65 ms less the 1.4 ms tail, 64 ms (the logic's
   lead of a frame, and since the pictures the limit's wait before the turn too, where it was after
@@ -907,8 +1124,11 @@ wait), against "not yet due" 55,839 asks (56 a frame) and "in the frame's tail" 
 frame (draws between long CPU stretches); the lateness of the stream's armed wake (whole
 milliseconds) on Windows; that WaitForMultipleObjects on the channel's event behaves as the
 game's wait for the logic thread's producer (read: an event; its reset kind not read); the picture's
-GPU time; DXVK's present mode switching with vsync (inferred); what the game's frame looks like
-when its Present follows the tail rather than the limit's moment (cadence, read only).
+GPU time; which present mode DXVK takes at interval 0 on the test's surface (its rule read, the
+mode not printed: "What DXVK did in the first feel test"); a flip-model Present at interval 0 in
+exclusive fullscreen ("How every Present is shown"); the exact refresh rate's source on Windows
+(QueryDisplayConfig, not run; Wine's is whole hertz by its source); what the game's frame
+looks like when its Present follows the tail rather than the limit's moment (cadence, read only).
 
 ### Layers (patch 420)
 
@@ -2052,6 +2272,11 @@ blobs not); the cascade placement's 3 % (from the code, not drawn).
 
 - Turning is as smooth as the display. Walking, other players, animations, recoil kicks and the
   zoom still step at the game's frame rate.
+- With Vertical sync on too: the pictures, each whole (tear-free), no Present waiting for the
+  display; the frames held to the display's rate by a timer, not by the display's refresh.
+- Never more Presents than the display shows (with a frame limit or Vertical sync); where the
+  frame rate is not the display's over a whole number, the refresh before each frame's own picture
+  shows no new one.
 - Beside the gun, a turn uncovers world that was never drawn: stretched until the gun layer.
 - At the screen's edges a turn shows the margin, drawn; past it (a turn of over about 6 degrees
   within a frame at the default 25 %) stretched.
@@ -2066,21 +2291,35 @@ blobs not); the cascade placement's 3 % (from the code, not drawn).
 A limit stays only while it has a path here (the owner, 2026-12-19: no compromises unless a thing
 cannot be done, or it can be done later by a clear path).
 
-- **No pictures between frames with the game's vsync on.** Cause: a picture's Present at sync
-  interval 1 blocks the render thread for up to a refresh, and at interval 0 between interval-1
-  frames the present mode alternates.
-  - Step one (with the game's device, after the pictures run): with the warp on every Present,
-    a frame's and a picture's, goes at interval 0, and the vsync setting chooses how: tear-free
-    without waiting (DXVK's mailbox, `dxvk.tearFree`; on Windows' DirectX 11 the flip-model swap
-    chain of patch 275 without the tearing flag, which the compositor shows whole) or tearing
-    allowed. The frames are then held to the display's rate by patch 255, as vsync held them.
-    Not known: what exclusive fullscreen does with a flip-model Present at interval 0 on
-    Windows (a Windows run decides whether the warp needs borderless there).
+- **Vertical sync: pictures, but on a free-running cadence.** The cause that refused them (a
+  picture's Present at sync interval 1 blocks the render thread for up to a refresh; at interval 0
+  between interval-1 frames the present mode alternates) is gone.
+  - Step one, built (not run: "How every Present is shown"): with the pictures every Present, a
+    frame's and a picture's, goes at interval 0, and Vertical sync chooses how: tear-free without
+    waiting (DXVK's mailbox, `dxvk.tearFree`, given our DXVK and a Wine prefix's; on Windows'
+    DirectX 11 patch 275's flip-model swap chain, now made in every run with the pictures, without
+    the tearing flag) or tearing allowed. The frames are held to the display's rate by patch 255,
+    as vsync held them, unless a lower limit is set; the display's rate exact where Windows' display
+    configuration gives it. What is left of it: what exclusive fullscreen does with a flip-model
+    Present at interval 0 (a Windows run decides whether the warp needs borderless there; path,
+    if it does: the warp's runs take patch 275's borderless window for their fullscreen); a DXVK
+    surface without a mailbox (FIFO: every Present waits a refresh; the stats show it; path: step
+    two); Vertical sync changed in Settings applies at the next start (DXVK takes its mode's
+    preference at its device; path: on Windows' DXGI the flag per Present, under DXVK a restart).
+  - Never more Presents than the display shows, built (not run: "The schedule"): no two Presents'
+    moments nearer than an interval, the frame's own counted (patch 255's schedule says when it
+    comes). What is left: a phase of our own, not the display's, so a picture lands anywhere in a
+    refresh (mailbox shows it at the next, up to an interval later); where the frame rate is not
+    the display's over a whole number, the interval before each frame's Present has no new picture
+    (40 frames a second on 60 or 75 Hz: the frames alone; 30 on 75: one picture a frame, 60 of 75);
+    with no limit and Vertical sync off the frame's Present is not known and may come nearer than
+    an interval to a picture. Path for all three: step two.
   - Step two (with the device thread of "Our device context", or the helper process): the
     thread that presents waits for the display itself, once a refresh, and turns the picture
     to the mouse a millisecond or two before each: one picture a refresh exactly, tear-free, and
-    the game's render thread never waits. The display's phase comes from
-    DwmGetCompositionTimingInfo on Windows; under Wine from the Present's own return.
+    the game's render thread never waits; the frame's own picture is one of them (the newest
+    published frame at that refresh), so no refresh is the frame's alone. The display's phase
+    comes from DwmGetCompositionTimingInfo on Windows; under Wine from the Present's own return.
 - **Few pictures when the GPU is the limit** (a picture is drawn only when the GPU has finished
   every Present). Path: the helper process, whose device the system schedules beside the
   game's; and before it the stats' count of refusals for a busy GPU, to know how many players
@@ -2150,7 +2389,9 @@ cannot be done, or it can be done later by a clear path).
   them; not played, not released.
 - Pictures between frames (patch 420): implemented, compiled and linked, unit-tested; run once
   (the first feel test: the pictures did not run, the cause it showed fixed, see its section);
-  not played, not released.
+  not played, not released. With Vertical sync too (every Present at sync interval 0), never more
+  Presents than the display shows, the display's exact rate: implemented, compiled and linked,
+  unit-tested; not run (its section).
 - Click split (patch 421): implemented, compiled and linked, unit-tested, its pieces run under
   Unicorn in the original and the build (`tools/check click-split`); not run in a game, not
   played, not released (its section). What a bullet reads is shown on recorded matches (`tools/check

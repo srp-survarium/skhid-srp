@@ -673,6 +673,9 @@ engine_context_get_data	ID3D11DeviceContext+0x74	-	unsigned int engine_context_g
 engine_wait_for_multiple_objects	-	-	unsigned int engine_wait_for_multiple_objects(unsigned int count, const void *handles, unsigned int all, unsigned int timeout)	dynamic
 engine_post_thread_message_w	-	-	unsigned int engine_post_thread_message_w(unsigned int thread, unsigned int message, unsigned int wparam, unsigned int lparam)	dynamic
 engine_monitor_from_window	-	-	void *engine_monitor_from_window(void *window, unsigned int flags)	dynamic
+engine_get_display_config_buffer_sizes	-	-	unsigned int engine_get_display_config_buffer_sizes(unsigned int flags, unsigned int *paths, unsigned int *modes)	dynamic
+engine_query_display_config	-	-	unsigned int engine_query_display_config(unsigned int flags, unsigned int *paths, void *path_info, unsigned int *modes, void *mode_info, void *topology)	dynamic
+engine_display_config_get_device_info	-	-	unsigned int engine_display_config_get_device_info(void *packet)	dynamic
 engine_current_thread_index	0x0e3bc0	-	unsigned int engine_current_thread_index(void)	thunk	
 engine_pool_thread_locks	0x10d250	EDI:pool	void engine_pool_thread_locks(void *pool)	thunk	
 engine_pool_thread_unlocks	0x10d300	EDI:pool	void engine_pool_thread_unlocks(void *pool)	thunk	

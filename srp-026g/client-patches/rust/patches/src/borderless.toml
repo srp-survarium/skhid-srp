@@ -3,7 +3,7 @@
 # `srp_borderless on` at the start (patch 83 reads it).
 name = "borderless"
 patch = 275
-uses = ["hud_options"]
+uses = ["hud_options", "frame_warp"]
 
 # initialize_swap_chain before the engine's CreateSwapChain: the flip model
 [[hook]]
