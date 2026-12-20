@@ -2399,15 +2399,125 @@ not drawn); that no variant of the complex blend (patch 350's, DOF) reads its fr
 re-draw misses (any slot holding generic0's view is replaced); DXVK's and Windows' treatment of
 the engine's views left bound (the same as the layers').
 
-#### Step 2's open questions (for its builder)
+#### Step 2: the late first person, its answers and its plan
 
-- Running stages 2, 4, 6, 7, 9 and 11 a second time a frame: their side effects (stage_lights'
-  refresh flag +2A8h cleared after a light's draw, the shadow mask's stencil volumes, the
-  composition's SSR output into generic1, `stage::is_enabled`), and the visible lists' swap for the
-  pass (scene view +14CDCh lights, +16CF4h probes, +1CD24h ambient lights, +1BD18h volumes).
-- Who clears `accum_diffuse` in a normal frame (5, not read), for the pass's own clear.
-- The views' swap (+14h, +1B4h, +1ACh of the engine's objects) for the AO stage, the god rays'
-  mask and the hi-Z copy: every reader of those objects during the swap is the stage's own.
+**Status: designed from the exe (2026-12-20); being built, behind `SKHID_FRAME_WARP_GUN_LAYER=on`.**
+
+The open questions of step 1, answered (read in the exe, none run):
+
+- **How a stage runs.** `renderer::execute_stages` (0x13BCA0) walks the renderer's stage vector
+  (+150h..+154h; EBX the place, ESI the stage, EDI the renderer at 0x13BE15) and calls each
+  non-null stage's vtable +4 with ECX the stage; each tests its own enable byte and effects inside.
+  So a stage is run again by that same call, and which slot is running is (EBX - [EDI+150h]) / 4 at
+  0x13BE15 (`renderer.stage`, a site before the call: 7 bytes, `mov edx,[esi]` / `mov eax,[edx+4]` /
+  `mov ecx,esi`; the one branch to it, 0x13BDE6, lands on its first byte).
+- **The lights.** `stage_lights::execute` (0x193360, slot 7) binds RT0 `accum_diffuse` (rt 31) and
+  RT1 `accum_local_lights_specular` (rt 7, with SSR) or `accum_specular` (34) with the base
+  depth-stencil, then for each light of the scene view's visible list (+14CDCh..+14CE0h) not
+  disabled (+2A9h) and not hi-Z-occluded without a refresh (+270h, +2A8h) calls
+  `render_light(stage, light)` (0x1949B0, stdcall, `ret 8`) and clears +2A8h after. render_light
+  makes the light's shadow map(s) just before its draws (one map a size, shared: a light drawn again
+  makes its map again unless its maps are cached, `static_shadows`), then the mask and the two
+  accumulator techniques (0x194E50..0x194F6A: both always drawn). The pass calls render_light itself
+  for the lights it gives (the targets bound as execute binds them): +2A8h is not touched (the
+  world's run cleared it), so nothing of the next frame changes.
+- **Which lights, probes and ambient lights reach the first person.** Its pixels lie, for every
+  lighting pass, on the shell z in [n, 1.136 n] along the eye rays (the linearised depth of the
+  range 0 to 0.12): within r = 1.136 n sqrt(1 + 1/m00^2 + 1/m11^2) of the eye (the frame's
+  projection; about 0.2 m at a near of 0.1 and the margin's corners). A point light whose
+  `range x sqrt 3` (its six faces' pyramids reach the cube's corners; the unshadowed sphere is
+  range x 1.05), or a spot whose `range / max(cos(penumbra / 2), 0.1)` (the cone's bounding sphere),
+  is farther than r + 0.05 m from the eye has no volume over the shell: it adds to a first-person
+  pixel at most its attenuation's floor, `0.001^power` of its light, through the technique drawn
+  where the volume's back faces are behind the pixel (LIKELY: the stencil states of the light mask
+  and accumulators not read through). Those lights are left out (each shadowed one given would
+  draw its maps again). The probes, ambient volumes and ambient lights are all given (their alpha
+  falls to 0 outside their volume: exact), the lists as the frame has them: a mask and two draws
+  each over the first person's pixels; a later step filters them by the same bound if the draws
+  cost.
+- **Who clears the accumulators.** `renderer::perform_surfaces_clearing` (0x13C660, at the frame's
+  start): rt 31, rt 34 and (with SSR) rt 7 to 0 (`color_rgba(0, 0, 0, 0)`, 0x13C766..0x13C789), then
+  rt 57, generic1, generic0 and the depth-stencil. The pass clears 31, 34 and 7 the same way before
+  its ambient stage; rt 32 and 33 (the ambient lights') are the ambient stage's own clears; rt 8
+  (the sun's mask) the shadow mask stage's.
+- **The other stages run again.** Ambient (slot 6, 0x1826F0): skylight (off), the SSR mask fill
+  into rt 36 (spent after slot 14), volumes (+1BD18h), probes (+16CF4h), ambient lights (+1CD24h),
+  SSAO and HBA applied: nothing kept between frames. Shadow mask (9): the cascades' stencil volumes
+  and passes into rt 8 over the bound depth-stencil; the cascades' maps are the frame's (slot 0, not
+  run again). Composition (11): generic0 and (SSR) generic1 where the stencil is not 0: on the pass's
+  depth-stencil only the first person's pixels. Decals (2): its copy of rt 10 into rt 11, its boxes
+  over the G-buffer by stencil. Pre-rain (4): wetness of geometry pixels. None holds a history.
+- **The views' swap.** An engine texture's shader view is its res_texture +1B4h, read by
+  `textures_handler<>::fill_changes_buffer` (0x3D6B5E) at every flush of a slot the program's apply
+  made current: a view written there before a stage runs is the one every program of that stage
+  samples, and the old one written back after. Who reads rt 9 (linear depth) and rt 10 (normal) in
+  the stages swapped: slot 5 (AO): decode_position, the SSAO programs, SSDO, patch 240's contact
+  ones, the filters, by name; slot 10 (the sky's atmosphere): only `god_rays_mask.ps` reads
+  `t_position` (atmosphere.ps and god_rays.ps read none; with patch 223 slot 12 draws the god rays'
+  apply alone), so rt 9's view swapped for slot 10 is the mask's; slot 12's fog reads rt 9 unswapped
+  (the world's distances). The hi-Z (the next frame's `process_culling` copies rt 9 at the
+  visibility, before the stages): rt 9 itself stays the world's own all frame (only its view is
+  swapped), so the next frame's hi-Z tests the world alone.
+- **The stencil after slot 22.** No pass after slot 21 tests it: the forward compile
+  (0x1D8F40..) and the motion vectors' effect (0x1D55C3..) set no stencil (no `set_stencil` call
+  there); the post-process's fills bind no depth-stencil. So the first person's depth merged back
+  (below) is enough; its stencil there is the G-buffer's as the copy has it.
+
+**The plan as built** (per frame, render thread; the sites in `sites_026g.tsv`):
+
+1. **Slot 1** (`gbuffer.first_person`, 0x177CA3, the fg `render_models`'s pushes; exit 0x177CB3
+   past its call): the first person's surfaces of the frame's sorted list (render_models' list,
+   [ebp-28h], those with +114h or +63h) and the smoothness value it was given ([ebp-4]) kept; its
+   draw skipped. The world's G-buffer, its linear depth (rt 9) and everything after see the world
+   alone.
+2. **Before slot 2** (`renderer.stage`): the AO's inputs. rt 10 copied into N', the scene's depth
+   into D' (an R24G8 depth-stencil target of the engine's), and the first person's G-buffer drawn
+   into them (N' as slot 0, nothing in 1 and 2, D' the base depth-stencil, `foreground_begin`,
+   `render_models(list, smoothness, 0, 1)`, `foreground_end`): N' and D' are today's normals and
+   depth (the world drawn first and the first person after with LESS, against today's first person
+   first and the world after: the same nearest, up to ties). P' = copy_depth_rt of D' (the G-buffer
+   stage's own fill, 0x177CDE..0x177D2C, its `t_depth_render_target` D'): today's rt 9.
+3. **Slot 5** (before it, after it at slot 6's start): rt 9's and rt 10's views are P''s and N''s:
+   the AO is today's everywhere, its histories too.
+4. **Slot 10** (before it, after it at slot 11's start): rt 9's view is P''s: the god rays' mask
+   sees the first person as today.
+5. **Slot 15**: patch 385's first-person emission is not drawn there (it would glow over the world
+   at no first-person depth); the pass draws it.
+6. **Slot 22's start** (`foreground.start`, step 1's): the world picture copied (step 1); then the
+   late first person:
+   - the base depth-stencil (backend +29D4h) the first person's own target, cleared (1, 0); rt 9's
+     view P''s (the first person's linear depth where it is: P' is today's rt 9);
+   - its G-buffer into rt 10, 13, 15 (the world's values there are spent) and its depth;
+   - rt 31, 34 and 7 cleared to 0; slots 2 and 4 run again; slot 6; the lights that reach the eye
+     (render_light, the targets as slot 7 binds them); slot 9; slot 11 (generic0 at the first
+     person's pixels); patch 385's first-person emission (render_opaque_models in its first-person
+     pass, foreground_begin and foreground_end around it);
+   - the base depth-stencil back, D' copied into the scene's depth-stencil (today's depth, the
+     first person in it); rt 9's view stays P''s through slots 22 and 23;
+   - step 1's early first-person forward draws, then slot 22 as today.
+7. **The screen image**: rt 9's view the engine's again (rt 9 itself still the world's); the world
+   picture holds the world behind every first-person pixel: row 2's w 2, present.ps never walks.
+
+**The test of step 2.** With the mouse still, the composed picture is today's but for these, each
+with why and how large:
+
+- the first person's fog (atmosphere on geometry, slot 12, and the volume fog, 21: its pixels are
+  composed after them): the lerp toward the fog by the alpha of the shell's distance, about n
+  (under a level of 255);
+- world forward surfaces, rain drops and particles nearer the eye than the shell (within about
+  1.14 n): today drawn over the first person, now under it (none expected);
+- the distortion and OLTA beside its edge (they sampled its colour, now the world's), SSR's water
+  rays (they could hit its depth): one to a few pixels where those meet it;
+- each light that does not reach the eye: at most `0.001^power` of its light on the first
+  person's pixels (above);
+- the first person's forward surfaces' first draws after rain, particles, distortion and fog
+  behind its glass (step 1);
+- the world's surfaces behind the gun that the hi-Z culled are drawn (hidden by the gun: a cost and
+  no change; the world picture is then whole there).
+
+Offline, the repo can draw only present.ps (tools/check temporal-aa: w 2 takes the world picture at
+every first-person fetch, proven with step 1's check); the frame's passes are the game's own
+programs run again, which only a game run compares (F12 with and without the switch).
 
 ## What a player gets, and does not
 
