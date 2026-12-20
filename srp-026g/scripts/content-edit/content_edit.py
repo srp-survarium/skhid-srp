@@ -2828,7 +2828,7 @@ def reload_seat(channels, sounds):
     return seat
 
 
-def reload_commit_seats(config, read_clip, aliases=None):
+def reload_commit_seats(config, read_clip, aliases=None, authored=None):
     """{item reload clip: its seat frame} of a magazine reload's config; {} for another reload."""
     try:
         state = value_of(config, find(config, 'states/reload/state_type'))
@@ -2840,6 +2840,9 @@ def reload_commit_seats(config, read_clip, aliases=None):
     seats = {}
     for off in children(config, find(config, 'states/reload/animations')):
         clip = value_of(config, off).removeprefix('resources/') + '.b-spline'
+        if authored and clip in authored:
+            seats[clip] = authored[clip]
+            continue
         _, _, tracks, channels, _ = clip_parse(read_clip(clip))
         seat = reload_seat(channels, sounds)
         if seat is None or not 0 <= seat < clip_end(tracks):
@@ -3961,15 +3964,15 @@ def main():
             raise ValueError('reload_commit: no matching weapons')
         live_clip = lambda path: bytes(clips[path]) if path in clips else open(files[path], 'rb').read()
         seats = {}  # clip: (its seat, the first config that reads it)
+        authored = e.get('authored', {})
         for p in paths:
             config = bufs[p] if p in bufs else bytearray(open(files[p], 'rb').read())
-            for clip, seat in reload_commit_seats(config, live_clip, e.get('seat_aliases')).items():
+            for clip, seat in reload_commit_seats(config, live_clip, e.get('seat_aliases'), authored).items():
                 first = seats.setdefault(clip, (seat, p))
                 if first[0] != seat:
                     raise ValueError('reload_commit: %s seats at %g for %s, %g for %s' % (clip, first[0], first[1], seat, p))
         if not seats:
             raise ValueError('reload_commit: no magazine reload')
-        authored = e.get('authored', {})
         if missing := authored.keys() - seats.keys():
             raise ValueError('unused authored reloads: ' + ', '.join(sorted(missing)))
         for clip, (seat, _) in sorted(seats.items()):

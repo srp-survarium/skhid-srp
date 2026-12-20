@@ -16,7 +16,7 @@
  "remove_key": [
   {"files": "gameplay/items/weapons/wpn_metro_tikhar.options", "keys": ["parameters/reload_empty_time"]},
   {"files": "gameplay/items/weapons/wpn_metro_railgun.options", "keys": ["parameters/reload_empty_time"]},
-  {"files": "gameplay/items/weapons/wpn_metro_helsing.options", "keys": ["parameters/reload_empty_time"]},
+  {"files": "gameplay/items/weapons/wpn_metro_helsing.options", "keys": ["parameters/reload_empty_time", "parameters/reload_start_time", "parameters/reload_end_time"]},
   {"files": "gameplay/items/weapons/wpn_metro_flamethrower.options", "keys": ["parameters/reload_empty_time"]},
   {"files": "gameplay/items/weapons/wpn_metro_gatling.options", "keys": ["parameters/reload_empty_time"]}
  ]
