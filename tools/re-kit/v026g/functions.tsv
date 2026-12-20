@@ -694,6 +694,7 @@ va	status	ref_021d	name
 0x001a7280	reviewed	0x0011ee27	vostok::render::stage_composition::stage_composition
 0x001a78d0	reviewed	0x0011f135	vostok::render::stage_composition::gather_subsurface_scattering_models
 0x001a7950	reviewed	0x0011f182	vostok::render::stage_composition::render_models
+0x001a7e80	observed		vostok::render::stage_composition::process_ssr_and_compose_result
 0x001a8170	reviewed	0x0011f42c	vostok::render::stage_composition::execute
 0x001aab30	reviewed	0x00121c15	vostok::render::stage_forward::stage_forward
 0x001ab020	reviewed	0x001220b9	vostok::render::stage_forward::is_effects_ready

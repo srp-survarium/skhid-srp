@@ -266,3 +266,29 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Opaque reflection misses on High (#4404)
+
+`tools/dev python3 srp-026g/shaders/ssr_hits_pack.py <stock resources.db> <new folder>`
+builds `ssr-hits@1` from the two recovered shaders. `tools/check ssr-hits` rebuilds and
+compares both programs. The stock compiler warnings in the common headers still apply.
+
+`stage_composition::process_ssr_and_compose_result` (0x1A7E80, called at 0x1A87B3)
+uses the effect at +34h. Its techniques 1, 0, 2 and 3 set the stencil from the
+grazing-angle mask, draw the reflection and R8 confidence to targets 35 and 37,
+blend it into generic1 and add the specular layers to generic0. This runs when
+`use_ssr` passes, including Lighting High. Slot 14 draws water separately.
+
+The stock trace accepts its projected endpoint after an early screen exit or
+24 unsuccessful steps. Reject both and the case where the ray still covers the
+source pixel. Fade hits near the bottom edge too. Premultiply the colour by the
+R8 confidence before the linear filter and use the same sampler and coordinates
+on the confidence for its denominator. A missed centre returns zero alpha after
+the derivatives, preserving the existing specular layer. The 16-tap filter now
+has an extra confidence read per tap on a hit. It skips the loop on a miss.
+
+Synthetic floor and ceiling tests on three backends, with an empty sky or a
+wall at 14 m, exercised the mask, trace and filter at three sizes including
+193 × 131. In the empty scenes no eligible receiver retained a reflection.
+This keeps the one-metre depth tolerance, coarse steps, stencil and material
+response of the existing effect. Thin occluders and motion need game review.
