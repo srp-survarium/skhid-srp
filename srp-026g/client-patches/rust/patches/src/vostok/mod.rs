@@ -107,6 +107,7 @@ pub mod models_tree;
 pub mod model_sort;
 pub mod grass_tree;
 pub mod particle;
+pub(crate) mod particle_draw;
 mod options;
 pub mod parse;
 pub mod resources;
