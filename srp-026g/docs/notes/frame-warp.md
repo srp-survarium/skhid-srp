@@ -55,7 +55,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
 | Margin | 424 | `frame_margin.rs`, `frame_warp/margin.rs`, `vostok/frame_margin.rs`, `hud_options/render_size.rs`, `present.ps` (pack `render-scale@5`) | turn at present, pictures between frames |
 | Effects, markers | 420 | - | pictures between frames |
-| Gun layer | 420 | - | pictures between frames |
+| Gun layer | 425 | `frame_gun.rs`, `vostok/frame_gun.rs`, `frame_warp/layers.rs` (`Behind`), `vostok/frame_layers.rs` (`WorldLayer`), `shaders/sm_4_0/frame_world.vs`, `present.ps` (pack `render-scale@6`) | layers, aimed optics, pictures between frames |
 
 ### Mouse stream (patch 419)
 
@@ -1227,7 +1227,8 @@ exactly as today, by construction.
 - Inside a mark's own kept pixels the world behind it is the frame's: the 70 % a collimator dot
   lets through before the tone curve (in practice hidden by its light), what an added pattern's
   core lies over. A dot is 2 to 4 pixels, a ring its band.
-- Beside a mark the world is stretched by the mark's width along the turn (present.ps's walk).
+- Beside a mark the world is stretched by the mark's width along the turn (present.ps's walk); with the gun
+  layer's step 1 on (`SKHID_FRAME_WARP_GUN_LAYER=on`) the world the frame drew behind it ("The gun layer").
 - The lens ring's soft inner edge where its alpha is under 0.5 (about half of a gradient some 20
   pixels wide at 1080p) turns with the world: during a flick part of the vignette's gradient is
   shown from where the frame had it.
@@ -2234,7 +2235,7 @@ the frame's, over C, as today).
   otherwise. Not measured.
 - Video memory (device memory, no CPU access: LIKELY none of the 32-bit process's address space):
   per scene pixel the first person's depth-stencil 4 bytes, the AO's normal and depth 8, W 4, its
-  toned picture 4, its layer in each set 8: 28 bytes, 158 MiB at 3184 x 1824 (2560 x 1440 with
+  toned picture 4, its layer in each set 8: 28 bytes, 155 MiB at 3184 x 1824 (2560 x 1440 with
   the margin), 55 MiB at 1920 x 1080 without one. W could be the first person's screen box alone
   (a later saving).
 
@@ -2255,15 +2256,132 @@ the frame's, over C, as today).
 4. **W antialiased and blurred as the frame**: a TAA history of its own for W (the frame's
    motion and depth), the motion blur's pass drawn again for it.
 
-#### Step 1 as built
+#### Step 1 as built (patch 425)
 
-**Status: implemented, not built yet.**
+**Status: implemented, compiled and linked (the exe of this branch, revision byte 110 for the test:
+`frame_gun` 5,110 bytes of code, `frame_warp` 24,010; the arena at 96.5 % of its limit 0x440000,
+156,468 bytes left), unit-tested (`cargo test -p patches -- frame_gun frame_warp::layers frame_layers
+device_context`, 16 tests: the world picture's three steps in order for one frame, the upcoming set
+is the screen image's and never the published one, `Behind` in the rows' last word, the world layers'
+memory), the shaders compiled with the game's fxc and flags (`frame_layer.sh build`: frame_world.vs
+692 bytes, the three blobs before it unchanged; `frame_picture.sh build`: present.ps 40,636 bytes,
+40,052 before). Not run: `tools/check temporal-aa` (present.ps's unturned path and its turned one
+with row 2's w 0 drawn against @3 and @4: expected the same bytes, the new branch read only with a
+w of 1 or 2), the pack `render-scale@6` not built (`present_pack.py` writes version 6; its row in
+`release/content.tsv` is still @5's), not run in a game: not under Wine, not on Windows.**
+
+Behind `SKHID_FRAME_WARP=on` and its own `SKHID_FRAME_WARP_GUN_LAYER=on` (read at patch 420's start;
+any other value, or none: patch 425's three sites keep the game's bytes, its member of patch 386's
+site is gated off, the layers have no world layer, everything as before). Modules: `frame_gun.rs`
+(the logic), `vostok/frame_gun.rs` (the sites' views, the world picture's targets, the re-draw),
+`frame_warp/layers.rs` and `vostok/frame_layers.rs` (the world layer of each set, the record's
+`Behind`), `shaders/sm_4_0/frame_world.vs`, present.ps (`render-scale@6`).
+
+Per frame, on the render thread:
+
+- **The early first-person forward draws skipped**: patch 425's member of `forward.reticle`
+  (0x1AB433, order 1 after patch 386's on_surface; gated) skips every first-person surface of the
+  early passes (`render_stage::foreground`: render_forward_models' return 0x1ABB2C, slot 13, or
+  0x1ABDA5, slot 15) by the site's exit (0x1AB570, the next surface). The world groups, patch 385's
+  first-person emission and slot 22's own draws are untouched.
+- **`foreground.start`** (0x1AF372, stage_foreground::execute after its marker, ESI the stage; 9
+  bytes, no branch into them): generic0 (the render target table's +22FCh, the renderer context's
+  +119Ch, slot 15's +4) copied into the *world picture*, a texture of ours of its desc; then slot 15's
+  `execute_foreground` (0x1AB750) once more: the first person's forward surfaces, both groups, the
+  draw each had in slot 13 or 15; slot 22's own call draws them again next, as before. Patch 386
+  takes both calls as its late pass (their return addresses), so the marks are skipped in both and
+  drawn once after bloom, the glass noted, as before.
+- **`postprocess.blended`** (0x1B2C7E, right after the complex blend's draw into generic1, 6
+  bytes): the blend's pixel program drawn once more by our triangle (`frame_world.vs`: SV_Position,
+  TEXCOORD0) into the world picture's *toned picture* (a texture of generic1's desc), every pixel
+  slot that holds generic0's view (res_texture +1B4h) given the world picture's; its constants,
+  samplers, the luminance, bloom, god rays, LUT and grain textures as the engine bound them for the
+  frame. The game's state saved and set again (`Real::save`; the slots past 0 and 1 by hand).
+- **`postprocess.encoded`** (0x1B2E52, right after the frame's encode into rt 52: copy_rewrite's
+  `copy_image.ps` or the sharpen's second technique, 8 bytes): that program drawn once more, its
+  generic0 or generic1 slot the toned picture, into the *world layer* of the set the frame's screen
+  image will keep (`Frames::upcoming`, never the published one): an RGBA8 render target of the
+  engine's (`create_render_target`, a colour target), the picture's size.
+- **The screen image** (patch 420's `on_screen`): when the three steps were made for this frame
+  (`frame_gun::world_of`: each step only after the one before for the same frame), the layers bind
+  that set's world layer as `t_srp_frame_world` (by name, as the depth) and record where it holds
+  the world (`Record::behind`: `Glass`; `Nothing` without it, for layers made at that frame, or a
+  program without the name: `render-scale@5`), which goes into the warp's row 2 w (1 or 0).
+- **present.ps** (`render-scale@6`): a turned pixel whose fetch point is first person takes the
+  world picture's texel there when row 2's w is 2, or 1 and the scene's depth there is the cover's
+  0 (a mark, a lens ring, an emitter); else the walk as before. The pictures between frames bind the
+  published set's world layer at t2 and the record's `behind` in their rows (`Kit::draw`); the
+  exe's own copy of present.ps (`frame_picture.sh build`) is the same source.
+
+What it changes with the mouse still: no pixel of present.ps's unturned path (row 2's w is read
+only in the turned one). In the frame: each first-person forward surface's first draw comes after
+slots 14 to 21 instead of in 13 or 15, so world forward surfaces, rain, particles, distortion and
+volume fog that lie behind a first-person glass or lens are no longer drawn over its first draw
+(they are under both draws now). Nothing else of the frame changes (the world picture and its post
+are draws of ours into targets of ours).
+
+What a turn shows: beside a collimator's dot or ring, a reticle, a lens ring or an emitter the world
+as the frame drew it behind them, post-processed as the frame but without its FXAA, TAA, motion blur
+and aberration (a few pixels a mark: their jitter and aliasing). Beside the G-buffer first person
+(the gun, the hands, a housing) the walk as before (step 2). A mark lying over the housing (the
+cover keeps it where it passes the housing's depth) has the housing in the world picture: a sliver
+of it beside the mark in a turn, until step 2.
+
+Not drawn: the world picture with the post-process off (`execute_disabled`: no complex blend, no
+encode; the frames walk). The shape of the targets is generic0's and generic1's at slot 22 (made
+again at a change, with a line).
+
+Costs (not measured). GPU per frame: a copy of generic0, two full-screen draws at the scene's size
+(the complex blend and the encode again), the moved early draws (as many as before). Render
+thread: two re-draws (some 40 context calls each with the save and the setting back). Video memory
+(device memory, no CPU access): the world picture 4 bytes a scene pixel, its toned picture 4, a world
+layer in each set 8: 16 bytes, 89 MiB at 3184 x 1824 (2560 x 1440 with the margin of 25 %), 32 MiB
+at 1920 x 1080 without one. The arena: the patch's code and present.ps's 584 bytes more.
+
+The log: `frame warp gun layer: on (SKHID_FRAME_WARP_GUN_LAYER=on): ...` at the start (or `none
+...` and why: a site refused); `frame warp gun layer: ready: the world picture <w>x<h> and its toned
+picture` at the first frame (`made again` after a change); `frame warp gun layer: no world
+picture, the turns walk past the first person: <why>` (the device refused a target); the layers'
+`frame layers: ready: ...; 11 textures, ...` (9 without the gun layer).
+
+What only a game run shows (`SKHID_FRAME_WARP=on SKHID_FRAME_WARP_GUN_LAYER=on`, the pack
+`render-scale@6`, beside a run without the second switch):
+
+- The log's three lines, no `no world picture` line.
+- Aimed through a collimator (Cobra, Aimpoint, an EOTech's ring), a magnified scope (PSO-1, ACOG,
+  Leupold: the lens ring), a chosen reticle pattern, the HK416's own EOTech: a slow turn and a
+  flick against a bright sky and a dark room. Right: the world beside the dot, the ring and the
+  lens's dark band is the world's, not stretched; the dot, the ring and the band stay put. Wrong: a
+  frozen patch or a copy of the mark beside it, a black, grey or HDR-bright patch (the post drawn
+  wrong), colours there unlike the world around (exposure, LUT, gamma), the whole view through a
+  scope frozen.
+- At rest, aimed and at the hip: screenshots (F12) with and without the second switch, the same
+  place: the same picture, but where rain, smoke or a fire's particles lie behind a scope's lens or
+  glass (they are under its first draw now).
+- The frame rate with and without the second switch (the two re-draws and the copy).
+
+Not known (read, not run): that the complex blend and the encode drawn by our triangle read the same
+uv as the engine's quad (fill_surface's corners 0 and 1 at the target's edges, read in its code,
+not drawn); that no variant of the complex blend (patch 350's, DOF) reads its frame from a slot the
+re-draw misses (any slot holding generic0's view is replaced); DXVK's and Windows' treatment of
+the engine's views left bound (the same as the layers').
+
+#### Step 2's open questions (for its builder)
+
+- Running stages 2, 4, 6, 7, 9 and 11 a second time a frame: their side effects (stage_lights'
+  refresh flag +2A8h cleared after a light's draw, the shadow mask's stencil volumes, the
+  composition's SSR output into generic1, `stage::is_enabled`), and the visible lists' swap for the
+  pass (scene view +14CDCh lights, +16CF4h probes, +1CD24h ambient lights, +1BD18h volumes).
+- Who clears `accum_diffuse` in a normal frame (5, not read), for the pass's own clear.
+- The views' swap (+14h, +1B4h, +1ACh of the engine's objects) for the AO stage, the god rays'
+  mask and the hi-Z copy: every reader of those objects during the swap is the stage's own.
 
 ## What a player gets, and does not
 
 - Turning is as smooth as the display. Walking, other players, animations, recoil kicks and the
   zoom still step at the game's frame rate.
-- Beside the gun, a turn uncovers world that was never drawn: stretched until the gun layer.
+- Beside the gun, a turn uncovers world that was never drawn: stretched until the gun layer's step 2
+  (beside the first person's glass and marks the world as the frame drew it, with step 1's switch).
 - At the screen's edges a turn shows the margin, drawn; past it (a turn of over about 6 degrees
   within a frame at the default 25 %) stretched.
 - The target on screen is as old as today at that frame rate; the shot leaves with the turn shown at
@@ -2369,4 +2487,8 @@ cannot be done, or it can be done later by a clear path).
   played, not released (its section). What a bullet reads is shown on recorded matches (`tools/check
   shot-eye`).
 - The margin (patches 424, 420, 83, 161): implemented, compiled and linked, unit-tested, the shader drawn offline; not run in a game, not played, not released (its section).
+- The gun layer (patch 425): designed (its section: the late first person, four steps); step 1 (the world
+  picture behind the first person's glass and marks, behind `SKHID_FRAME_WARP_GUN_LAYER=on`) implemented, compiled
+  and linked, unit-tested; its shader not drawn offline, its pack not built; not run in a game, not played, not
+  released. Steps 2 to 4 not built.
 - The rest: not built.
