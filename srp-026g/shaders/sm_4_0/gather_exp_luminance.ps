@@ -1,0 +1,20 @@
+// The last 2 x 2 reduction. Seven gather_luminance passes have summed
+// X and kept linear extrema in YZ. Only the six masked meters sum W.
+Texture2D t_frame_color1 : register(t0);
+SamplerState s_position : register(s0);
+
+float4 main(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
+{
+    float2 sum = 0.0;
+    float low = 2147483648.0, high = -2147483648.0;
+    [unroll] for (int y = -1; y < 1; ++y)
+    [unroll] for (int x = -1; x < 1; ++x)
+    {
+        float4 v = t_frame_color1.Sample(s_position, uv, int2(x, y));
+        sum += v.xw;
+        low = min(low, v.y);
+        high = max(high, v.z);
+    }
+    float samples = sum.y == 0.0 ? 65536.0 : sum.y;
+    return float4(exp2(sum.x / samples), low, high, 0.0);
+}
