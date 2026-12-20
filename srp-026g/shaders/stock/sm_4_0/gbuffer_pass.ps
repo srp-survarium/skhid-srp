@@ -70,6 +70,19 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	// steep parallax: up to 25 steps of t_height_map along the eye ray in tangent space (40 to 10 by the
 	// ray's slant), the intersection between the last two applied nearer than 20 m; it moves every map
 	bool parallax_near				= parameters.world_view_position.z < 20.f;
+#	if SRP_NEAR_PARALLAX
+	// Take the original uv gradients before the distance split. Adjacent
+	// pixels can be on opposite sides of it, or stop at different steps.
+	float2 height_dx				= ddx( parameters.tc );
+	float2 height_dy				= ddy( parameters.tc );
+	// Consume the gradients here as well. Otherwise fxc sinks both
+	// derivatives inside the divergent branch.
+	[branch] if ( parallax_near && all( abs( height_dx ) + abs( height_dy ) <= asfloat( 0x7f7fffff ) ) )
+	{
+#		define height_sample(uv) t_height_map.SampleGrad( s_base, uv, height_dx, height_dy )
+#	else
+#		define height_sample(uv) t_height_map.Sample( s_base, uv )
+#	endif
 	float3 parallax_eye				= normalize( mul( transpose( parameters.tangent_to_viewspace ), -parameters.world_view_position.xyz ) );
 	float parallax_step				= 1.f / lerp( 40.f, 10.f, parallax_eye.z );
 	float2 parallax_delta			= parallax_eye.xy * -0.026f;
@@ -78,16 +91,24 @@ gbuffer_output main(in vertex_output_struct input, in bool front_face : SV_IsFro
 	float2 parallax_tc				= parameters.tc;
 	float parallax_height			= 0.f;
 	float parallax_bound			= 1.f;
+#	if SRP_NEAR_PARALLAX
+	[loop]
+	for ( int i = 0; i < 25 && parallax_height < parallax_bound; ++i, parallax_bound -= parallax_step )
+#	else
 	[unroll(25)]
 	for ( ; parallax_height < parallax_bound; parallax_bound -= parallax_step )
+#	endif
 	{
 		parallax_tc					+= parallax_tc_step;
-		parallax_height				= t_height_map.Sample( s_base, parallax_tc ).x * constant_parallax_scale;
+		parallax_height				= height_sample( parallax_tc ).x * constant_parallax_scale;
 	}
 	parallax_tc						-= parallax_tc_step;
-	float parallax_previous			= t_height_map.Sample( s_base, parallax_tc ).x * constant_parallax_scale;
+	float parallax_previous			= height_sample( parallax_tc ).x * constant_parallax_scale;
+#	undef height_sample
+#	if !SRP_NEAR_PARALLAX
 	[branch] if ( parallax_near )
 	{
+#	endif
 		float parallax_delta2		= ( parallax_bound + parallax_step ) - parallax_previous;
 		float parallax_delta1		= parallax_bound - parallax_height;
 		float parallax_amount		= ( parallax_bound * parallax_delta2 - ( parallax_bound + parallax_step ) * parallax_delta1 ) / ( parallax_delta2 - parallax_delta1 );

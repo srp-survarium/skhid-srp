@@ -266,3 +266,26 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### Steep parallax on opaque surfaces (#4319)
+
+`parallax_near_pack.py <stock resources.db> <v021d-vertex-blend-parallax folder> <out>`
+builds `parallax-near@1` with `SRP_NEAR_PARALLAX=1`. Run
+`tools/check parallax-near`. Of the 136 quality-3 parallax programs, 20
+use the post-process layout with a constant zero view position. Of the
+other 116, 48 can discard a pixel. Leave those 68 programs as shipped.
+The pack changes the remaining 68, including eight with the earlier
+linear blend override.
+
+At view z >= 20 m the stock shader drops the result. Move the entire
+march inside that test. Use a loop with the same 25-step cap and
+the original UV gradients for every height read. This changes filtering
+nearby. The compiler can sink derivatives inside the distance branch, so
+test the widths for finiteness in the condition and check the emitted
+program. The decal layout has constant UVs and needs no derivative
+instructions.
+
+Changing the height LOD can change the lookup in a cutout's alpha
+texture. An initial build including the cutouts changed four coverage
+decisions in 147,456 close-up test pixels on a GPU. The builder excludes
+both cutout techniques and checks for discard instructions.
