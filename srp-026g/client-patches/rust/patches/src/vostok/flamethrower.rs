@@ -24,7 +24,7 @@ use crate::raw;
 pub const MAX_FIRE_POOLS: usize = 24;
 pub const MAX_BURNING: usize = 20;
 pub const MAX_CHARRED: usize = 32;
-const MAX_JET_FX: usize = 8;
+const MAX_JET_FX: usize = 16;
 const MAX_PILOT_FX: usize = 8;
 const MAX_LIGHTS: usize = 12;
 const LIGHT_RING: usize = 4;
@@ -967,6 +967,7 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
     let mut jet_cnt = 0usize;
     let now_ms: u32;
 
+    let local_place = world.network_client().and_then(|c| c.local_place());
     unsafe {
         let core = pvp.core();
         now_ms = read(core.time());
@@ -985,19 +986,56 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
             if !snap.spec.is_flamethrower {
                 continue;
             }
-            let muzzle: [f32; 16] = floats(w.muzzle());
-            if !muzzle.iter().all(|v| v.is_finite()) {
-                continue;
-            }
-            if pilot_cnt < MAX_PILOT_FX {
-                pilot_mats[pilot_cnt] = muzzle;
-                pilot_cnt += 1;
+            let is_local = local_place == Some(read(p.place()));
+            if !is_local {
+                let muzzle: [f32; 16] = floats(w.muzzle());
+                if muzzle.iter().all(|v| v.is_finite()) && pilot_cnt < MAX_PILOT_FX {
+                    pilot_mats[pilot_cnt] = muzzle;
+                    pilot_cnt += 1;
+                }
             }
             let fire_held = ActionMask::from_bits(read(p.actions())).intersection(ActionMask::FIRE)
                 != ActionMask::NONE;
-            if fire_held && snap.state.pressure >= 8 && jet_cnt < MAX_JET_FX {
-                jet_mats[jet_cnt] = muzzle;
-                jet_cnt += 1;
+            if fire_held && snap.state.pressure >= 8 {
+                let shooter = Player { this: p, thread };
+                let (eye, fwd) = shooter.carry_eye();
+                if eye.iter().all(|v| v.is_finite()) && fwd.iter().all(|v| v.is_finite()) {
+                    // Build right/up basis so the flame jet starts slightly lower-right (at the
+                    // hip-carried nozzle) and rolls forward along the player's aim cone.
+                    let rx = -fwd[2];
+                    let rz = fwd[0];
+                    let rlen = core::f32::math::sqrt(rx * rx + rz * rz);
+                    let (right, up) = if rlen > 1e-4 {
+                        let r = [rx / rlen, 0.0, rz / rlen];
+                        let u = [
+                            fwd[1] * r[2] - fwd[2] * r[1],
+                            fwd[2] * r[0] - fwd[0] * r[2],
+                            fwd[0] * r[1] - fwd[1] * r[0],
+                        ];
+                        (r, u)
+                    } else {
+                        ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+                    };
+                    let max_r = cone_range(snap.state.pressure);
+                    for &frac in &[0.14f32, 0.36, 0.62] {
+                        if jet_cnt >= MAX_JET_FX {
+                            break;
+                        }
+                        let dist = (max_r * frac).clamp(0.95, 6.2);
+                        let sway_right = 0.14 * (1.0 - frac).max(0.0);
+                        let sway_down = -0.14 * (1.0 - frac * 0.7).max(0.0);
+                        let px = eye[0] + fwd[0] * dist + right[0] * sway_right + up[0] * sway_down;
+                        let py = eye[1] + fwd[1] * dist + right[1] * sway_right + up[1] * sway_down;
+                        let pz = eye[2] + fwd[2] * dist + right[2] * sway_right + up[2] * sway_down;
+                        jet_mats[jet_cnt] = [
+                            1.0, 0.0, 0.0, 0.0,
+                            0.0, 1.0, 0.0, 0.0,
+                            0.0, 0.0, 1.0, 0.0,
+                            px, py, pz, 1.0,
+                        ];
+                        jet_cnt += 1;
+                    }
+                }
             }
         }
     }
