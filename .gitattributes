@@ -10,3 +10,5 @@ srp-026g/scripts/content-edit/armor.tsv whitespace=-blank-at-eol
 srp-026g/scripts/content-edit/items.tsv whitespace=-blank-at-eol
 # Rounds without wall or chambering bonuses keep both final fields empty.
 srp-026g/scripts/content-edit/ammo.tsv whitespace=-blank-at-eol
+# The re-kit tables grow by a row a finding: when two branches add rows at the same place, both are kept.
+tools/re-kit/**/*.tsv merge=union
