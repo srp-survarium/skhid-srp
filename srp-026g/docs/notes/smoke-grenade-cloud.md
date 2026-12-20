@@ -180,7 +180,7 @@ Its time (level, through the middle): T 0.03 at 0.4 s, under 0.002 from 0.7 s to
   0.30               0.82         0.60                 0.23                 0.06
   ```
   So where the cloud is thin (its rim, top, last seconds, seen from above), a player against the sky
-  or a sunlit wall keeps a third to half of his contrast and shows as a dark shape, and the same
+  or a sunlit wall keeps a third to half of its contrast and shows as a dark shape, and the same
   player against a shaded wall vanishes. The formula and the 0.14 are PROVEN; the backgrounds' light
   is a GUESS (sun intensity 2 on level_01's day, `brdf.h`'s diffuse has no 1/pi; the tone curve
   then compresses the bright end) and needs a capture (section 5).
@@ -215,7 +215,7 @@ Its time (level, through the middle): T 0.03 at 0.4 s, under 0.002 from 0.7 s to
   `rot_smok_fre`), the dust and blood of bullet hits (`fx/material_hits/` concrete, ground, foliage,
   asphalt, plastic, water, blod: `fx/hits/debris_*`, `blood_splash`, `torus_smoke`, `foam`), the frag
   grenade's smoke (`grenade_smoke`, `static_trail`), the maps' dust, fume and anomaly smokes. So while
-  a player fires (his own muzzle smoke a metre away), the dust and blood of his hits on someone behind
+  a player fires (their own muzzle smoke a metre away), the dust and blood of their hits on someone behind
   the cloud, and that player's muzzle smoke, show on top of it; a frag's smoke near the cloud shows in
   front of it or behind it depending on which sorts nearer. PROVEN (code; materials from the content).
 
@@ -243,7 +243,7 @@ a thin part against the sky (3.2).
   0.010 near, 0.021 at fog 0.1, 0.040 at 0.2, 0.069 at 0.3; games with T > 0.1: 11, 16, 23, 36 %. A
   player 150 m away in the rain sees the rim four to seven times clearer than one at 20 m. PROVEN
   (program), numbers model.
-- **Firing** puts the shooter's own lit muzzle smoke nearest, so for him lit particles behind the
+- **Firing** puts the shooter's own lit muzzle smoke nearest, so for them lit particles behind the
   cloud are drawn over it (3.3).
 - **Peeking** a corner beyond which a cloud stands: the cloud can be culled for a few frames (step 3).
 - **Joining late:** a game that joins after the blast never plays the cloud (technical-skills.md).
@@ -267,43 +267,45 @@ window, or while firing, against the sky.
 makes the cloud itself evenly opaque. None of it is built.
 
 ```
-mechanism (section)                    kind   smallest change                                         cost; what it changes in the look
-unlit effects drawn over it (3.3)      fair   exe: build lists A and B far to near (reverse the       none; flashes, sparks and glows behind a cloud
+mechanism and issue                    kind   smallest change                                         cost; what it changes in the look
+unlit effects drawn over it #4326      fair   exe: build lists A and B far to near (reverse the       none; flashes, sparks and glows behind a cloud
                                               walk at 0x14C536, or draw each list from its end)       are dimmed by it as they should be
-lit particles over it (3.3)            fair   exe: composite the lit particles before list B,         none; a lit effect in front of a cloud (own muzzle
+lit particles over it #4327            fair   exe: composite the lit particles before list B,         none; a lit effect in front of a cloud (own muzzle
                                               or content: make the cloud lit (below)                  smoke) is then drawn under it
-fog thins it with distance (3.4)       fair   shader pack: drop `a *= 1 - fog.a` in the cloud's       none; distant particles stay as opaque as near ones,
+fog thins it with distance #4328       fair   shader pack: drop `a *= 1 - fog.a` in the cloud's       none; distant particles stay as opaque as near ones,
                                               forward_base keys (all particle keys for one look)      their colour still turns to the fog's
-per-game arrangement (3.4)             fair   content: a cloud of single-card emitters at fixed       ~55 draws a cloud instead of 4; every game the same
+per-game arrangement #4329             fair   content: a cloud of single-card emitters at fixed       ~55 draws a cloud instead of 4; every game the same
                                               places, sizes and turns; or exe: seed the generator     cloud; with the sort fixed it sorts per card
                                               per cloud from the grenade and its blast tick
-near fade, inside vs outside (3.4)     fair   shader pack: a near fade of a few decimetres            none; cards close to the eye show inside the cloud
+near fade, inside vs outside #4330     fair   shader pack: a near fade of a few decimetres            none; cards close to the eye show inside the cloud
                                               (e.g. (1 - exp(-4 z))^3) in the cloud's key
-glass rows (3.2)                       fair   exe: resolve OLTA after slot 20, or glass as forward    an exe change of slot 19's order; or #4297
+glass rows #4331                       fair   exe: resolve OLTA after slot 20, or glass as forward    an exe change of slot 19's order; or #4297
                                               transparency (#4297)
-hi-Z culls it late (2)                 fair   exe: store particle emitters' answers as visible        draws a hidden cloud's cards (depth-rejected)
+hi-Z culls it late #4332               fair   exe: store particle emitters' answers as visible        draws a hidden cloud's cards (depth-rejected)
                                               (as patch 190 does for probes)
-late joiners get none (3.4)            fair   exe: play the clouds of the last 29 s at their age      an exe change at the joiner's first world
+late joiners get none #4333            fair   exe: play the clouds of the last 29 s at their age      an exe change at the joiner's first world
                                               (particle_world::set_particle_system_time 0x35B9F0,
                                               inferred name: check first)
-fixed grey, unlit (3.2)                even   content: draw it with a lit material (the stock         the offscreen lit path: lower resolution with a depth-
+fixed grey, unlit #4334                even   content: draw it with a lit material (the stock         the offscreen lit path: lower resolution with a depth-
                                               `fx/explosions/smoke_grenade`, particle_lighting; a     aware upsample, lit per vertex at Particles Low and
                                               green copy for Toxic)                                   Medium, per pixel at High; a GPU cost to measure
-flat disc, thin rim and top (3.1)      even   content: a taller domain, more cards at the rim         more overdraw
-ignores geometry (3.2)                 even   exe: drop or move cards born inside the world           an exe change of the domain's spawn; or content:
+flat disc, thin rim and top #4335      even   content: a taller domain, more cards at the rim         more overdraw
+ignores geometry #4336                 even   exe: drop or move cards born inside the world           an exe change of the domain's spawn; or content:
                                               (a ray from the blast point at spawn)                   a smaller disc
 ```
 
-Order of effect for players: the three draw-order and fog fixes (exe and one shader pack) remove
-every see-through that depends on who looks; the fixed arrangement removes the per-game rim; the lit
-material and a designed cloud make it even.
+Order of effect for players: the cloud's core is opaque already, so what is seen through it there
+comes from what is drawn over it or not drawn (#4326, #4327, #4331, #4332, #4333: exe changes, small
+but for the glass and the late join). Fixing those leaves the cloud's own thin parts; #4328, #4330
+and #4329 make those the same for every player (two shader-pack changes and a content cloud); #4334,
+#4335 and #4336 make the cloud even.
 
 ## 5. What only the game can settle
 
 All need a thrown smoke, so a test the owner arranges (two local games side by side for the
 per-player ones; `capture.md` for still poses once a cloud stands):
 
-1. A player behind a cloud firing: is his muzzle flash drawn over it (3.3)?
+1. A player behind a cloud firing: is their muzzle flash drawn over it (3.3)?
 2. Firing into a cloud with someone behind it: do the dust and blood show on top while firing and
    not otherwise (3.3)?
 3. The same cloud from 20 m and from 120 m on a rain weather, at the rim (3.4).
@@ -315,4 +317,16 @@ per-player ones; `capture.md` for still poses once a cloud stands):
 
 ## Issues
 
-Filed 2026-12-20, one per cause (section 4's rows).
+Filed 2026-12-20, one per cause (section 4's rows):
+
+- #4326 unlit effects behind a cloud drawn over it (lists drawn near to far)
+- #4327 lit particles laid over a cloud whenever one sorts nearer
+- #4328 fog multiplies the cloud's alpha over a fogged background
+- #4329 each game places the cards differently (unseeded generator)
+- #4330 the near fade: inside the rim one sees out better than one is seen
+- #4331 behind see-through glass, every other row
+- #4332 hi-Z culls a cloud for frames as it comes into view
+- #4333 late joiners never see a standing cloud
+- #4334 a fixed unlit grey: thin parts show players against the sky
+- #4335 a flat 16 m disc: thin from above, at its top and rim
+- #4336 the cards ignore walls and floors
