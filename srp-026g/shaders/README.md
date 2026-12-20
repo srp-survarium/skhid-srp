@@ -238,3 +238,22 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## FXAA pre-sharpen (#4400)
+
+`tools/dev python3 srp-026g/shaders/fxaa_pre_sharpen_pack.py <stock resources.db> <new folder>`
+builds `fxaa-pre-sharpen@1` for the one stock key. FXAA first writes
+generic0 (rt 55). At 0x1B2D3D the first sharpening technique reads 55
+into generic1 (56), the same size (0x1631C8..0x163212).
+`fill_surface2` draws a full quad with the target viewport at the
+origin. Its vertex shader passes UV through. Each sample centre sits
+half a texel from either boundary. All eight offsets of 0.15 texels
+therefore pick the centre again with the point sampler
+`s_accumulator` (0x15793A..0x1579AB).
+
+The two gradients cancel. The blur uses four corners, four sides at
+double weight and the centre four times. Its total coefficient is
+16 × 0.083125. Keep the existing net gain of 1.0699 and the sign
+of zero from the final subtraction. The second sharpening and gamma
+pass still reads 56. This reduction depends on full-size targets and
+point sampling. Revisit it if either changes.

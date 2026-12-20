@@ -1,0 +1,13 @@
+// The pre-pass draws generic0 to generic1 at the same size. Its
+// s_accumulator point sampler sees the centre at all eight +/-0.15
+// offsets. The gradients vanish. The weights of the blur sum to 16.
+Texture2D t_frame_color;
+SamplerState s_accumulator;
+
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+    float4 color = t_frame_color.Sample(s_accumulator, uv);
+    // The original final subtraction also maps negative zero to +0
+    // on the fallback RGBA16F targets. Preserve it in all channels.
+    return asuint(color) == 0x80000000u ? 0 : color * (2.3999f - 16 * 0.083125f);
+}
