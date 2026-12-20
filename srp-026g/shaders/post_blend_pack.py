@@ -1,8 +1,4 @@
-#!/usr/bin/env python3
-"""Build post-blend: the post blend (complex_post_process_blend.ps) jumping over its vignette while the
-environment's vignette power is 0, as a resource-porter pack. Run under tools/dev.
-
-    post_blend_pack.py <stock resources.db> <three-maps-021-lighting pack folder> <new pack folder>
+"""Add the vignette branch after the lighting pack’s colour grading.
 
 The source is the game's own, stock/sm_4_0/complex_post_process_blend.ps. Compiled as it is, all 12
 permutations `__Q____________________DI...` (Q the post-process quality, D the bokeh depth of field,
@@ -16,22 +12,14 @@ the read's result; the end of the program compiled with the define takes its pla
 stays as that pack left it (the stock program's). Every other program is the stock blob's include
 records with the DXBC compiled with the define.
 """
-import argparse
-import hashlib
-import json
-import os
-from pathlib import Path
 import struct
 import subprocess
 import sys
-import tempfile
 
-from point_light_pack import HERE, LIGHTING, checksum, instructions, listed_pack, program, windows
+from point_light_pack import HERE, checksum, instructions, program, windows
 
 SOURCE = HERE / 'stock/sm_4_0/complex_post_process_blend.ps'
 FAMILY = 'shaders/sm_4_0/complex_post_process_blend.ps/'
-STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '2'
 OPCODE = 0x7ff
 SAMPLE_L = 0x48
 FIRST_DCL = 0x58
@@ -82,70 +70,28 @@ def with_end(blob, old, new):
     return blob[:start] + dxbc
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('stock_db', type=Path)
-    parser.add_argument('lighting', type=Path)
-    parser.add_argument('out', type=Path)
-    args = parser.parse_args()
-    if args.out.exists():
-        parser.error(f'{args.out} already exists')
-    lighting = listed_pack(args.lighting, LIGHTING)
-    if lighting['base_db_sha256'] != STOCK_DB:
-        parser.error(f'{args.lighting} is not {LIGHTING} over the stock 0.26g resources.db')
-    replaced = {op['path'] for op in lighting['operations'] if op['op'] == 'replace_file'}
-    repo = Path(subprocess.check_output(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
-    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
-    operations, made = [], {}
-    with tempfile.TemporaryDirectory() as work:
-        tmp = Path(work)
-        subprocess.run([dbgrab, args.stock_db, 'get', FAMILY, tmp / 'stock'], check=True, stdout=subprocess.DEVNULL)
-        prefix = FAMILY.replace('/', '__')
-        stocks = {file.name[len(prefix):]: file.read_bytes() for file in sorted((tmp / 'stock').glob(prefix + '*'))}
-        if len(stocks) != 12:
-            parser.error(f'{len(stocks)} stock complex_post_process_blend.ps programs, not 12')
-        rebuilt = {}
-        for permutation, stock in stocks.items():
-            rebuilt[permutation] = compiled(tmp / 'out.dxbc', permutation)
-            if rebuilt[permutation] != stock[dxbc_at(stock):]:
-                parser.error(f'{SOURCE.name} does not rebuild the shipped {permutation}')
-        print(f'{SOURCE.name} rebuilds the 12 shipped programs')
-        for permutation, stock in stocks.items():
-            branch = compiled(tmp / 'out.dxbc', permutation, 'SRP_VIGNETTE_BRANCH=1')
-            if branch == rebuilt[permutation]:
-                continue
-            if FAMILY + permutation in replaced:
-                base = (args.lighting / 'files' / FAMILY / permutation).read_bytes()
-                (declarations, end), (branch_declarations, branch_end) = parts(rebuilt[permutation]), parts(branch)
-                if declarations != branch_declarations:
-                    parser.error(f'{permutation}: the define changes the declarations')
-                blob = with_end(base, end, branch_end)
-            else:
-                base = stock
-                blob = stock[:dxbc_at(stock)] + branch
-            made[permutation] = blob
-            operations.append({'op': 'replace_file', 'path': FAMILY + permutation,
-                               'base_sha256': hashlib.sha256(base).hexdigest()})
-    blobs = hashlib.sha256()
-    for permutation, blob in made.items():
-        target = args.out / 'files' / FAMILY / permutation
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blob)
-        blobs.update(blob)
-    pack = {
-        'format_version': 1, 'id': 'post-blend', 'version': VERSION, 'target_build': '0.26g',
-        'description': 'The post blend jumps over its vignette while the vignette power is 0. Built by '
-                       f'srp-026g/shaders/post_blend_pack.py over {LIGHTING}@{lighting["version"]}. '
-                       f'SHA-256 of the {len(made)} blobs in order ' + blobs.hexdigest(),
-        'requires': [LIGHTING],
-        'base_db_sha256': STOCK_DB,
-        'operations': operations,
-    }
-    manifest = args.out / 'pack.json'
-    manifest.write_text(json.dumps(pack, indent=2) + '\n')
-    print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
-
-
-if __name__ == '__main__':
-    main()
+def update(work, stock, programs):
+    """Branch at the end of the mapped and unmapped variants, keeping each tone curve."""
+    paths = sorted(path for path in stock if path.startswith(FAMILY))
+    if len(paths) != 12:
+        raise ValueError(f'{len(paths)} stock complex_post_process_blend.ps programs, expected 12')
+    changed = 0
+    for path in paths:
+        permutation = path.removeprefix(FAMILY)
+        original = stock[path]
+        rebuilt = compiled(work / 'post.dxbc', permutation)
+        if rebuilt != original[dxbc_at(original):]:
+            raise ValueError(f'{SOURCE.name} does not rebuild the shipped {permutation}')
+        branch = compiled(work / 'post.dxbc', permutation, 'SRP_VIGNETTE_BRANCH=1')
+        if branch == rebuilt:
+            continue
+        if path in programs:
+            declarations, end = parts(rebuilt)
+            branch_declarations, branch_end = parts(branch)
+            if declarations != branch_declarations:
+                raise ValueError(f'{permutation}: the define changes the declarations')
+            programs[path] = with_end(programs[path], end, branch_end)
+        else:
+            programs[path] = original[:dxbc_at(original)] + branch
+        changed += 1
+    print(f'{SOURCE.name} rebuilds all 12 shipped programs, {changed} with the vignette branch')
