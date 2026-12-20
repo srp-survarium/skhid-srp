@@ -1,20 +1,21 @@
 // Half-resolution depth for the AO upsample filters. Use the same full-resolution
 // texel as ssao_contact.ps. A mean at an edge can be metres from either surface.
+// Only the third technique of effect_downsample binds this program.
 // Get the dimensions from the depth texture, including at a reduced render scale.
 SamplerState s_position;
-Texture2D t_position;
+Texture2D t_base;
 
-struct v2p_ssao_downsample_depth
+struct Input
 {
     float4 hpos : SV_POSITION;
     float2 tc   : TEXCOORD0;
 };
 
-float4 main(v2p_ssao_downsample_depth i) : SV_TARGET
+float4 main(Input i) : SV_TARGET
 {
     float2 size;
-    t_position.GetDimensions(size.x, size.y);
+    t_base.GetDimensions(size.x, size.y);
     float2 texel = 1 / size;
     float2 centre = (floor(i.tc * size) + 0.5) * texel;
-    return t_position.SampleLevel(s_position, centre, 0).x;
+    return t_base.SampleLevel(s_position, centre, 0).x;
 }

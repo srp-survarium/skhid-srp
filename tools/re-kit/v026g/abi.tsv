@@ -459,6 +459,7 @@ va	name	source	ret_cleanup	result
 0x00141310	vostok::render::renderer::blur	manual	12	
 0x00141700	vostok::render::renderer::downsample	manual	16	
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	manual	4	
+0x00142520	vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>	manual	0	0x139F48..0x139F4E, sets renderer +2D0h from effect_downsample vtable 0x9EFA60
 0x00148570	vostok::render::renderer_context::renderer_context	manual	4	EAX: same context storage receiver
 0x00149a90	vostok::render::renderer_context::set_scene_view	manual	4	
 0x00149b90	vostok::render::renderer_context::get_view2shadow	manual	0	EAX: interior selected matrix address

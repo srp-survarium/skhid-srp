@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the 0.26g half-resolution AO depth, SSDO and its non-temporal filter as the resource-porter pack ssao-filter.
+"""Build the 0.26g SSDO and its non-temporal filter as the resource-porter pack ssao-filter.
 
     tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>
 
@@ -16,11 +16,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '5'
+VERSION = '3'
 # File, permutation, original blob SHA-256, preprocessor arguments.
 PROGRAMS = [
-    ('ssao_downsample_depth.ps', '_' * 67,
-     'a214bc6cd1af892a816eb57fa1c1e70cf46f7681a58a8595300014281032df05', []),
     ('ssao_filter_upsample.ps', '_' * 6 + '0' + '_' * 60,
      'afe2849475f38cdf5433f89c678473aacc9019f899d4c190db739560d348db2d', ['/D', 'SSDO=0']),
     ('ssao_filter_upsample.ps', '_' * 6 + '1' + '_' * 60,
@@ -62,8 +60,7 @@ def main():
             operations.append({'op': 'replace_file', 'path': resource, 'base_sha256': digest})
     pack = {
         'format_version': 1, 'id': 'ssao-filter', 'version': VERSION, 'target_build': '0.26g',
-        'description': 'The half-resolution depth follows the contact AO receiver. '
-                       'Directional occlusion from full-precision depth and the SSDO filter that keeps the centre '
+        'description': 'Directional occlusion from full-precision depth and the SSDO filter that keeps the centre '
                        'tap when all neighbours are nearer. A sky pixel takes no taps in the first and the centre '
                        'tap alone in the second, with and without SSDO. Built by '
                        'srp-026g/shaders/ssao_filter_pack.py. SHA-256 '

@@ -938,6 +938,28 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
 
+**Half depth.** The nine samples in `ssao_downsample_depth.ps`, mentioned in the source comment of
+`ao-contact@4`, are in the second technique of
+`effect_ssao_downsample_position_and_normal` (0x1CEBD3). The AO stage uses another path.
+At 0x17D987..0x17D9AC, including after patch 240 skips the position draw, it requests
+texture 9 and target 0 and calls `renderer::downsample` with 1. This byte selects technique 1
+at 0x141719. The renderer's effect at +2D0h is made at 0x139F48 by 0x142520 with the vtable
+0x9EFA60, whose +8 is `effect_downsample::compile` (0x139660). Its technique 1 uses
+`downsample.ps` (0x139782), with `t_base` set by 0x141746 and the four offsets built at
+0x14178D..0x141812. They are (+½, +½), (−½, −½), (+½, −½) and (−½, +½) in input texels.
+`s_accumulator` uses the same point-and-clamp state as `s_position` (0x15795B..0x1579B1).
+
+Patch 425 repeats the second technique at 0x139833, with ESI cleared as at 0x139747, changing
+only its pixel program to `ao_depth`. Only the AO caller at 0x17D98A requests this third technique.
+The other ten calls, including the bloom reductions, retain their original selection.
+`tools/check ao-depth-draw` runs the compiler twice in both modes and follows the original and
+patched AO calls to the applied technique, source texture, destination and four offsets in Unicorn.
+
+`ao-receiver-depth@1` (#4284). The half-depth texel gets the depth of the contact AO receiver
+at the centre of its full-resolution texel. At a silhouette it now belongs to one surface.
+The two upsample filters still interpolate this target. It is also used on the earlier weather
+profiles, whose AO programs have their own sampling patterns.
+
 On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 or 5 at 2 and 3, both
 0.11e's hemisphere program (ssao_accumulation_hq, which 0.11e's stage draws at 2 and 3; its ring
 program at quality 1 left a band under the ceiling that slid with the camera, `v011-weather.md`). Both use the full depth and the original rotation sampler.
@@ -1054,7 +1076,7 @@ weighs a tap 1 / (|z - z_s| + 0.1): a sky tap counts under a thousandth of a tap
 own surface. `ssao_filter_upsample.ps` weighs every farther tap 1, so the sky's value (no
 occlusion, from the contact programs and the SSDO) is averaged into the last two or three pixels
 of a surface, as a far wall's is. The tap's depth cannot take it out: the half-resolution depth
-is the mean of nine reads over four pixels (`ssao_downsample_depth.ps`), the occlusion beside it
+is the mean of four reads (`downsample.ps`, stock), the occlusion beside it
 is one pixel's, and a tap is four such texels mixed, so its depth does not say which of them hold
 the sky's value. In a model of the pass (occlusion 0.5 on the surface, 1 on the sky, the surface
 moved in sixteenths of a pixel) weights lowered by how far a tap's depth lies toward the far

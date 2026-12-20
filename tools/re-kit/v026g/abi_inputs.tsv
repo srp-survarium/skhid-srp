@@ -1191,12 +1191,14 @@ va	name	location	role	basis
 0x00141310	vostok::render::renderer::blur	stack+4	renderer receiver	inferred
 0x00141310	vostok::render::renderer::blur	stack+8	first render target	inferred
 0x00141310	vostok::render::renderer::blur	stack+12	second render target	inferred
-0x00141700	vostok::render::renderer::downsample	stack+4	renderer receiver	inferred
-0x00141700	vostok::render::renderer::downsample	stack+8	output render target	inferred
-0x00141700	vostok::render::renderer::downsample	stack+12	input texture	inferred
-0x00141700	vostok::render::renderer::downsample	stack+16	technique selector bool	inferred
+0x00141700	vostok::render::renderer::downsample	stack+4	renderer receiver	observed
+0x00141700	vostok::render::renderer::downsample	stack+8	output render target	observed
+0x00141700	vostok::render::renderer::downsample	stack+12	input texture	observed
+0x00141700	vostok::render::renderer::downsample	stack+16	technique index byte at 0x141719, 0 for downsample_no_filtration and 1 for the four-tap downsample	observed
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	EAX	renderer receiver	inferred
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	stack+4	UI world	inferred
+0x00142520	vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>	EAX	Effect manager from 0x2260494, passed on to create_new_effect (0x14257D or 0x1425F7)	observed
+0x00142520	vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>	EDI	Effect reference to fill, renderer +2D0h. Vtable +8 at 0x9EFA68 points to effect_downsample::compile (0x139660).	observed
 0x00148570	vostok::render::renderer_context::renderer_context	entry ESP+4	renderer context storage receiver	observed
 0x00149a90	vostok::render::renderer_context::set_scene_view	ESI	renderer context receiver	observed
 0x00149a90	vostok::render::renderer_context::set_scene_view	entry ESP+4	scene-view pointer representation; temporary reference released	observed
