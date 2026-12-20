@@ -1027,3 +1027,49 @@ register; where it is equal (the 104, the SSAO, the fog filter, the rain) they d
 | `resolve_particles.ps` | differs by 8 listing lines (was 27): the offsets as a 4 x 4 table and the quadrant's `odd ? int2(1, 2) : 0` summed `y + x` match; the corner `3 - sum` is either pushed into the select (`movc -2`, `ine`) when named, or distributed over the table's `*4` (`ineg`, `+12`) when written in the index. Tried: a named corner before, after or inside the loop, `uint`, `& 3`, `max`, `clamp`, `3 - y - x`, `-=`, a dot, 1-D tables with `*4` or `<< 2`; then (`recover.py vary`) `uint` arithmetic, `3u - (uint)`, `-index + 3`, `3 + -index`, `3 - min(index, 3)`, the select of `(-1, -2)` plus 3, the corner's row copied to a local array, the weights' row read before the loop: only `index ^ 3` keeps the blob's shape (the corner once, `ishl` by 2, the table at `+1..+3`), with `xor` in place of the blob's `iadd 3, -x` and the weights' product operands swapped (5 lines) |
 | `rain_sprite_drops.vs` | close: the drops' fall `v*50*phase - v*(w + 1)*25`; the blob keeps `(w + 1)*25` and `v*50` as their own products, every spelling tried either sinks a constant to the end of its chain or scales `v*50` by `(w + 1)*0.5`. Third round (`recover.py vary`, 24 spellings): with `fall = v*50` named and read twice (`fall*phase - fall*((w + 1)*0.5)`) fxc keeps `fall` and the scalar first (9 lines: `(w + 1)*0.5` times `fall` where the blob has `(w + 1)*25` times `v`); reading `v` in the second term (`v*((w + 1)*25)`) gives the blob's scalar but fxc then turns `fall*phase` into `(phase*v)*50` (23 lines) |
 | `fill_environment_probe_face_diffuse.ps` | close (written again from the blob; from the listing): the middle loop's count in `r2.w` where the blob has `r3.w` (50 listing lines). Tried: the direction's components per loop level as floats, as a `float3` or a `float4` filled per level, `rsqrt` written out; the count before or after the sum, the sum and count as one `float4` (and the earlier list in the README's lights section); third round (`recover.py vary`): the counters declared before the sums, the count declared first, the counters declared outside their loops, pre-increments, the count incremented after the sum or as `count++`: none nearer |
+
+## Source inputs to the 0.26g lighting and forward fog adapters
+
+The companion [resource-porter change](https://github.com/srp-survarium/resource-porter/pull/150)
+adds an input mode to `lighting-021-pack` and `forward-fog-021-pack`. The two
+generators still apply the existing profile joins and check the archive
+fingerprints. Stock resources provide their include records. Each DXBC used
+by an adapter comes from the source build below. The separate probe tier
+programs use their existing sources in resource-porter and borrow only the
+header of a stock file.
+
+```sh
+tools/dev python3 srp-026g/shaders/lighting_inputs.py "$stock" "$donor" "$new_dir"
+tools/check lighting-inputs
+```
+
+The stock and donor archives supply the two permutation registries. The default
+list in `lighting-inputs.tsv` covers the inputs to `three-maps-021-lighting@29`
+and `v021d-forward-fog@5`. Give the generators `--compiled-shaders "$new_dir"`
+before their usual arguments. A missing file or even a one-byte difference from
+the expected program stops the generator.
+
+For those versions use the lighting profile in resource-porter at 5e45513,
+without extra layers, and `srp-026g/scripts/v021d-weather/forward-fog-profiles.json`
+with the historical fog stack. Its exact manifest is available through
+`git show 02567449ff:release/patches.tsv`. Using the current patch stack would
+feed the adapted shaders back to the generator. Compare the output folders
+against the two listed packs with `diff -r`, including `source-archives.json`,
+`left-native.json` and both `pack.json` files.
+
+The 5,510 shader reads across those builds reduce to 1,432 distinct DXBCs.
+Of these 1,395 come from the stock 0.26g tree, 25 more from the donor overlay,
+and 12 from the 15 scrolling keys in patch 14. Most of the extra paths in
+that archive are aliases. The scrolling programs have their own source in
+`patch-14/sm_4_0`. Client patch 28 supplies `scene_slomo` and two independent
+velocities to them. They distort both frames of a sub-UV particle and scroll
+emission and transparency separately.
+
+When either input stack changes, run both generators with
+`--record-shader-inputs FILE` on a fresh output and keep the two TSVs separate.
+Pass them after `"$new_dir"` above to select programs by actual path and
+digest. The exporter only writes matching builds and fails on a missing
+digest. For the check, compare the planned set with the record of both runs
+(`cut -f1 "$lighting_tsv" "$fog_tsv" | LC_ALL=C sort -u | sha256sum`) before
+updating the source list and expected set. The digest covers complete DXBCs
+and is independent of path aliases and read order.
