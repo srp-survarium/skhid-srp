@@ -88,9 +88,9 @@ class HardRun(sights.Run):
         super().__init__(data)
         self.emu.mem_map(EXTRA, 0x20000, UC_PROT_ALL)
         self.freq_calls = []
-        # Stub COM IXAudio2SourceVoice::SetFrequencyRatio (vtable +0x6C, stdcall ret 0x0C)
+        # Stub COM IXAudio2SourceVoice::SetFrequencyRatio (vtable +0x68, stdcall ret 0x0C)
         self.word(SRC_VOICE, SRC_VTABLE)
-        self.word(SRC_VTABLE + 0x6C, SET_FREQ_STUB)
+        self.word(SRC_VTABLE + 0x68, SET_FREQ_STUB)
         self.emu.mem_write(SET_FREQ_STUB, b"\x33\xc0\xc2\x0c\x00")
         self.emu.hook_add(UC_HOOK_CODE, self.on_set_freq, begin=SET_FREQ_STUB, end=SET_FREQ_STUB)
 
