@@ -1377,7 +1377,7 @@ class BaseTest(WineTest):
 
     def name_base(self):
         url = self.site.url
-        lines = ["skhid-base 1", "revision 14", f"from {len(self.db)}",
+        lines = ["skhid-base 2", "revision 14", f"from {len(self.db)}",
                  json.dumps({"sha256": sha256(self.base), "size": len(self.base), "urls": [f"{url}/store/base"]}),
                  json.dumps({f"patch_{n}": {"sha256": sha256(data), "urls": [f"{url}/store/old_{n}"]}
                              for n, data in self.old.items()}),
@@ -1488,10 +1488,11 @@ class BaseTest(WineTest):
         # free (0.1 GB), and the download instead, once.
         boxes = [line for line in log.splitlines() if "by SKHID_TEST_BOXES: " in line]
         self.assertEqual(len(boxes), 1, log)
-        self.assertRegex(boxes[0], r" Z:.* 0[.,]1 .*game\\resources\.db")
+        self.assertRegex(boxes[0], r" 0[.,]1 .* Z:")
+        self.assertIn(r"game\resources.db", boxes[0])
         self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
         # The player frees the space: made here, nothing large downloaded.
-        self.resize(len(self.base) + self.MARGIN + (1 << 20))
+        self.resize(6 << 30)  # Room for both the base and the 5 GiB required to play.
         self.assertEqual(self.run_updater(), 0, self.log())
         self.assert_on_the_base()
         self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], ["/store/patch_15"])
@@ -1501,11 +1502,16 @@ class BaseTest(WineTest):
         if not self.on_a_small_drive(len(self.base) + self.MARGIN - 100_000):
             return
         # Tried again with nothing freed: asked again; then the download.
-        self.assertEqual(self.run_answered("tryagain,continue"), 0, self.log())
+        # The download fits. With only 1 GiB left the separate PLAY check still refuses.
+        self.assertEqual(self.run_answered("tryagain,continue"), 1, self.log())
+        log = self.log()
+        self.assertIn("5120 MB needed: PLAY stays off", log)
+        self.assertEqual(self.read("game/resources.db"), self.base)
+        self.resize(6 << 30)
+        self.assertEqual(self.run_updater(), 0, self.log())
         self.assert_on_the_base()
         self.assertEqual(sorted(path for path in self.site.requests if path.startswith("/store/")),
                          ["/store/base", "/store/patch_15"])
-        log = self.log()
         self.assertLess(log.index("base: the player tries again"),
                         log.index("base: the player chooses the download"))
         self.assertLess(log.index("base: deleted resources.db ("), log.index("base: deleted resources.db.patch_12"))
@@ -1638,7 +1644,7 @@ class RealBaseTest(WineTest):
             os.link(os.path.join(cache, patch), self.path(f"game/{patch}"))
         url = self.site.url
         listed = {patch.split(".")[-1]: (sha, int(size)) for patch, sha, size, _ in patches}
-        lines = ["skhid-base 1", f"revision {revision}", f"from {db_size}",
+        lines = ["skhid-base 2", f"revision {revision}", f"from {db_size}",
                  json.dumps({"sha256": base_sha, "size": int(base_size), "urls": [f"{url}/store/no-such-base"]}),
                  json.dumps({key: {"sha256": sha, "urls": [f"{url}/store/no-such-{key}"]} for key, (sha, _) in listed.items()}),
                  json.dumps({key: {"sha256": sha, "size": size} for key, (sha, size) in listed.items()})]

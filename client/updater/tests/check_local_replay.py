@@ -72,7 +72,9 @@ def main():
             time.sleep(.05)
         raise AssertionError('stand-in game did not start: ' + log())
 
-    run('wineboot', '-u')
+    # A fresh prefix can take over a minute on a busy disk. Give Wine the same setup
+    # allowance as check_offline.py, leaving the game and updater deadlines unchanged.
+    run('wineboot', '-u', timeout=300)
     wineserver = str(Path(args.wine).with_name('wineserver'))
     file = root / 'Downloaded matches' / 'match & 1.SUR'
     file.parent.mkdir()

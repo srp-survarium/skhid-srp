@@ -9,14 +9,19 @@
 //! The formats and the rule are the updater's, read again here because its crate is no part of this workspace. Both
 //! sides' tests read the same records, `client/updater/logic/tests/data/updater_skhid.*.checked`: change the two and
 //! those files together.
+//!
+//! A local test setup can have no updater records at all. The host keeps its own full reads in
+//! `offline/archive-reads.txt`, with exactly the same identity and expiry rules. It never writes
+//! updater records or sends these local observations to the real server.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use resources_db::server::{KnownSum, RESOURCES_DB, patch_number};
+use resources_db::server::{Input, KnownSum, RESOURCES_DB, patch_number};
 
+const HOST_HEADER: &str = "skhid-offline-reads 1";
 const BASE_FILE: &str = "updater_skhid.base.checked";
 const BASE_HEADER: &str = "skhid-base-checked 1 ";
 const PATCHES_FILE: &str = "updater_skhid.patches.checked";
@@ -143,25 +148,101 @@ fn base_row(text: &str) -> Option<Row> {
 
 /// The patches' record: its first line, `file <name> <row>` a patch, `end`. Anything but a whole record is none.
 fn patch_rows(text: &str) -> Option<HashMap<String, Row>> {
+    file_rows(text, PATCHES_HEADER)
+}
+
+fn file_rows(text: &str, header: &str) -> Option<HashMap<String, Row>> {
     let mut lines = text.lines();
-    if lines.next()? != PATCHES_HEADER {
+    if lines.next()? != header {
         return None;
     }
     let mut rows = HashMap::new();
-    for line in lines {
+    while let Some(line) = lines.next() {
         if line == "end" {
-            return Some(rows);
+            return (header != HOST_HEADER || lines.next().is_none()).then_some(rows);
         }
         let words: Vec<&str> = line.split(' ').collect();
         let ["file", name, row @ ..] = &words[..] else {
             return None;
         };
-        patch_number(name)?;
+        if header != HOST_HEADER || *name != RESOURCES_DB {
+            patch_number(name)?;
+        }
         if rows.insert((*name).to_owned(), Row::parse(row)?).is_some() {
             return None;
         }
     }
     None
+}
+
+/// One build's sources. An updater record always takes priority. A sum found in either
+/// record keeps the time it was actually computed, however many patches are added later.
+pub(super) fn sums(
+    folders: &super::Folders,
+    files: impl Iterator<Item = impl AsRef<Path>>,
+) -> Result<BTreeMap<String, KnownSum>, String> {
+    let record = folders.data.join("archive-reads.txt");
+    let updater = Checked::read(&folders.updater());
+    let previous = fs::read_to_string(&record).unwrap_or_default();
+    let local = Checked(file_rows(&previous, HOST_HEADER).unwrap_or_default());
+    let now = now();
+    let mut full = BTreeMap::new();
+    let mut sums = BTreeMap::new();
+    for file in files {
+        let path = file.as_ref();
+        let Some(identity) = Identity::of(path).filter(Identity::usable) else {
+            // The ordinary builder reads an archive whose identity cannot be established.
+            continue;
+        };
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
+        let sum = if let Some(sum) = updater.sum(name, &identity, now) {
+            sum
+        } else {
+            let row = local.read_or_hash(name, identity, now, || {
+                log::info!("srp_offline: reading {name} in full");
+                let input = Input::of(path).map_err(|error| error.to_string())?;
+                if input.size != identity.size || Identity::of(path) != Some(identity) {
+                    return Err(format!("{name} changed while it was being read"));
+                }
+                sha256_of(&input.sha256).ok_or_else(|| format!("{name}: invalid archive sum"))
+            })?;
+            let sum = KnownSum { size: identity.size, sha256: row.sha256 };
+            full.insert(name.to_owned(), row);
+            sum
+        };
+        sums.insert(name.to_owned(), sum);
+    }
+    if !full.is_empty() {
+        let text = host_text(&full);
+        if text != previous && let Err(error) = super::write_whole_alone(&record, text.as_bytes()) {
+            log::warn!("srp_offline: could not keep the archive reads: {error}");
+        }
+    }
+    Ok(sums)
+}
+
+impl Checked {
+    fn read_or_hash(
+        &self, name: &str, identity: Identity, hashed: u64,
+        read: impl FnOnce() -> Result<[u8; 32], String>,
+    ) -> Result<Row, String> {
+        if let Some(row) = self.0.get(name) && self.sum(name, &identity, hashed).is_some() {
+            return Ok(*row);
+        }
+        Ok(Row { sha256: read()?, identity, hashed })
+    }
+}
+
+fn host_text(rows: &BTreeMap<String, Row>) -> String {
+    use std::fmt::Write as _;
+    let mut text = format!("{HOST_HEADER}\n");
+    for (name, row) in rows {
+        let Identity { size, written, volume, index } = row.identity;
+        let sum = resources_db::checked::hex(&row.sha256);
+        let _ = writeln!(text, "file {name} {sum} {size} {written} {volume} {index} {}", row.hashed);
+    }
+    text.push_str("end\n");
+    text
 }
 
 fn decimal(text: &str) -> Option<u64> {
