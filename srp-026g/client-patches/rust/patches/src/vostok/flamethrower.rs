@@ -27,6 +27,7 @@ pub const MAX_CHARRED: usize = 32;
 const MAX_JET_FX: usize = 8;
 const MAX_PILOT_FX: usize = 8;
 const MAX_LIGHTS: usize = 12;
+const LIGHT_RING: usize = 4;
 
 const FLM1_MAGIC: [u8; 4] = *b"FLM1";
 const HIT_TYPE_FIRE: u32 = 6;
@@ -46,6 +47,7 @@ const EFFECT_BURNING_NAME: &CStr = c"burning";
 
 /// Exact disassembly-verified 0xF8-byte `vostok::render::light_props` layout
 /// (`0x34F820` ctor + `0x14F0B0` `fill_point_light`).
+#[derive(Clone, Copy)]
 #[repr(C)]
 struct LightProps {
     transform: [f32; 16], // +0x00
@@ -77,6 +79,35 @@ struct LightProps {
 }
 
 impl LightProps {
+    const ZERO: Self = Self {
+        transform: [0.0; 16],
+        range: 0.0,
+        intensity: 0.0,
+        attenuation: 0.0,
+        spot_penumbra: 0.0,
+        spot_umbra: 0.0,
+        spot_falloff: 0.0,
+        diffuse_factor: 0.0,
+        specular_factor: 0.0,
+        color_argb: 0,
+        light_type: 0,
+        lighting_model: 0,
+        _pad6c: [0; 2],
+        cast_shadow: 0,
+        _pad75: [0; 3],
+        _pad78: [0; 2],
+        _pad80: [0.0; 2],
+        _pad88: [0; 6],
+        flag_8e: 0,
+        flag_8f: 0,
+        use_shadow: 0,
+        _pad91: [0; 3],
+        _pad94: [0; 5],
+        _pad_a8: [0; 4],
+        scale_ac: 0.0,
+        _pad_b0: [0; 18],
+    };
+
     fn unshadowed_fire(pos: [f32; 3], range: f32, intensity: f32, color_argb: u32) -> Self {
         Self {
             transform: [
@@ -280,6 +311,11 @@ struct FlameAssets {
     jet_playing: [bool; MAX_JET_FX],
     pilot_playing: [bool; MAX_PILOT_FX],
     light_active: [bool; MAX_LIGHTS],
+    light_ring: usize,
+    // `engine_scene_add_light` queues a raw `const light_props*` pointer to the render thread
+    // without copying the 0xF8-byte struct; keep a 4-frame static ring so every queued command
+    // reads an immutable, non-dangling address.
+    light_props: [[LightProps; MAX_LIGHTS]; LIGHT_RING],
 }
 
 impl FlameAssets {
@@ -293,6 +329,8 @@ impl FlameAssets {
         jet_playing: [false; MAX_JET_FX],
         pilot_playing: [false; MAX_PILOT_FX],
         light_active: [false; MAX_LIGHTS],
+        light_ring: 0,
+        light_props: [[LightProps::ZERO; MAX_LIGHTS]; LIGHT_RING],
     };
 }
 
@@ -1054,18 +1092,33 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
         }
         // 4. Up to 12 clustered unshadowed flickering fire point lights
         let t = (now_ms as f32) * 0.013;
+        let ring = a.light_ring;
+        a.light_ring = (ring + 1) % LIGHT_RING;
         for (i, &(pos, range)) in clusters.iter().enumerate() {
             let light_id = LIGHT_ID_BASE + i as u32;
             if i < cluster_cnt {
+                if a.light_active[i] {
+                    // `lights_db::add_light` inserts unconditionally without deduplicating `id`;
+                    // remove the previous entry on the FIFO render queue before re-adding.
+                    unsafe {
+                        raw::engine_scene_remove_light(
+                            Some(scene.renderer()),
+                            Some(raw_world.scene()),
+                            light_id,
+                        );
+                    }
+                }
                 let (s, _) = sin_cos(t + (i as f32) * 1.7);
                 let intensity = 3.8 + 0.9 * s;
-                let props = LightProps::unshadowed_fire(pos, range, intensity, FIRE_LIGHT_ARGB);
+                a.light_props[ring][i] =
+                    LightProps::unshadowed_fire(pos, range, intensity, FIRE_LIGHT_ARGB);
+                let props_ptr = (&raw const a.light_props[ring][i]).cast();
                 unsafe {
                     raw::engine_scene_add_light(
                         Some(scene.renderer()),
                         Some(raw_world.scene()),
                         light_id,
-                        (&raw const props).cast(),
+                        props_ptr,
                     );
                 }
                 a.light_active[i] = true;
