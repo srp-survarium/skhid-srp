@@ -28,11 +28,11 @@ atmospheric_scattering_on_geometry.vs	vs	1	548	identical 1	identical 1	1	0.26e:1
 atmospheric_scattering_on_geometry_add.ps	ps	1	3968	near 0+0 instr 0%	near 0+0 instr 6%	0	0.20e:1
 atmospheric_scattering_on_geometry_mul.ps	ps	1	1816	near 0+0 instr 0%	near 0+0 instr 0%	0	0.20e:1
 atmospheric_scattering_on_geometry_temporary.ps	ps	1	3208	far 0+0 instr 12%	none	0	0.20e:1
-bake_decal_accumulate.ps	ps	15	49176	none	none	0	0.23h:13 0.20e:15
+bake_decal_accumulate.ps	ps	15	49176	near 0+13 instr 0%	none	0	0.23h:13 0.20e:15
 bake_decal_border_padding.ps	ps	1	1904	far 0+0 instr 96%	none	0	0.20e:1
 bake_decal_border_padding.vs	vs	1	548	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
-bake_decal_composition.ps	ps	132	589020	none	none	0	0.20e:132
-bake_decal_occlusion.ps	ps	15	8776	none	none	13	0.26e:13 0.23h:13 0.20e:15
+bake_decal_composition.ps	ps	132	589020	near 0+0 instr 6% of 64	none	0	0.20e:132
+bake_decal_occlusion.ps	ps	15	8776	near 13+0 instr 0%	none	13	0.26e:13 0.23h:13 0.20e:15
 block_compression.vs	vs	1	548	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
 block_compression_bc1.ps	ps	1	8208	near 0+0 instr 4%	none	0	0.23h:1 0.20e:1
 block_compression_bc3.ps	ps	1	23588	near 0+0 instr 1%	none	0	0.23h:1 0.20e:1
@@ -74,7 +74,7 @@ copy_shadow_map.ps	ps	1	884	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
 copy_shadow_map.vs	vs	1	548	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
 debug_modify_gbuffer.ps	ps	1	596	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
 debug_modify_gbuffer.vs	vs	1	548	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
-decal_base.ps	ps	105	633880	none	near 0+0 instr 7% of 64	0	-
+decal_base.ps	ps	105	633880	near 0+0 instr 1% of 64	near 0+0 instr 7% of 64	0	-
 depth_accumulate.ps	ps	146	195856	near 25+0 instr 0% of 64	near 12+0 instr 0% of 64	50	0.26e:50 0.23h:50 0.20e:146 0.1.1e:24 0.10b:24
 depth_accumulate_batched.ps	ps	74	39996	near 62+0 instr 0% of 64	far 0+0 instr 618% of 64	70	0.26e:70 0.23h:70 0.20e:74
 distortion_base.ps	ps	45	124552	far 13+0 instr 13%	far 0+0 instr 54%	13	0.26e:13 0.23h:13 0.20e:45
@@ -256,7 +256,7 @@ ssr_mirror_reflection.ps	ps	1	4920	near 0+0 instr 8%	none	0	-
 ssr_stencil_mask.ps	ps	1	704	identical 1	none	1	0.26e:1 0.23h:1
 stub_notransform_2pos.vs	vs	1	956	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
 stub_notransform_t.vs	vs	1	960	identical 1	identical 1	1	0.26e:1 0.23h:1 0.20e:1 0.1.1e:1 0.10b:1
-subsurface_scattering.ps	ps	30	224968	none	far 0+0 instr 284%	0	-
+subsurface_scattering.ps	ps	30	224968	far 0+0 instr 39%	far 0+0 instr 284%	0	-
 sun_shadow.ps	ps	40	200384	far 0+0 instr 20%	none	0	0.20e:40
 sun_shadow.vs	vs	1	548	identical 1	none	1	0.26e:1 0.23h:1 0.20e:1
 system_line.ps	ps	1	2828	near 0+0 instr 0%	near 0+0 instr 0%	0	0.20e:1
