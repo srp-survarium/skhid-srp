@@ -119,18 +119,23 @@ def marked(words):
 
 def layered(installed, stock, off, on, shadowed):
     """The installed program with its 0.26g body, the stock one, replaced by the source's with the skip."""
-    start = records(installed)
-    dxbc = installed[start:]
     if off != stock[records(stock):]:
         raise ValueError('the source without the skip is not the stock program')
+    return replace_native(installed, off, on, guard_profiles=shadowed)
+
+
+def replace_native(installed, off, on, *, guard_profiles=False):
+    """Replace the exact native tail. Only light-skip also guards the earlier profiles."""
+    start = records(installed)
+    dxbc = installed[start:]
     chunk, words = program(dxbc)
     (reflection, declarations, _, old), (new_reflection, new_declarations, new_temps, new) = body(off), body(on)
     if (reflection, declarations) != (new_reflection, new_declarations):
-        raise ValueError('the skip changes more than the code')
+        raise ValueError('the edit changes more than the code')
     if words[-len(old):] != old:
-        raise ValueError('the installed program does not end with the stock one')
+        raise ValueError('the installed program does not end with the expected native code')
     head = words[:-len(old)]
-    updated = list(words[:2]) + (marked(head) if shadowed else list(head[2:]))
+    updated = list(words[:2]) + (marked(head) if guard_profiles else list(head[2:]))
     temps = next(i for i, op in instructions(updated) if op == DCL_TEMPS)
     updated[temps + 1] = max(updated[temps + 1], new_temps)
     updated += new

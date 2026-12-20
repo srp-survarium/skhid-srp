@@ -238,3 +238,18 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Point and spot light direction (#4276)
+
+`light_direction_pack.py <three-maps-021-lighting folder> <light-skip folder> <out>`
+builds `light-direction`. `tools/check light-direction` rebuilds and compares it.
+The 12 point programs with a shadow or SSDO and all 16 spot programs use
+`SRP_SHARE_DIRECTION` in the native 0.26g path. The earlier weather programs,
+the point face test and the skip of reads for unlit pixels stay in place.
+
+The compiler already shares the normalized direction between the SSDO and
+shadow offset. Use the same reciprocal square root and multiply in the BRDF
+and its negative for the spotlight cone. This saves two to three instructions
+for a point and five to seven for a spot. It changes rounding, so check narrow
+lights and highlights before selecting it. The builder checks the old native
+body and the interface of the replacement before changing the tail.
