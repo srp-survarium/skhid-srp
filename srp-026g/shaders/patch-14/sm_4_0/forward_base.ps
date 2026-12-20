@@ -1,0 +1,70 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+
+#include "common.h"
+#include "atmospheric_scattering_common.h"
+#include "fog_common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+#include "psf_tc_modifiers.h"
+
+#include "distortion_common.h"
+#include "forward_material_fixes.h"
+
+Texture2D	t_rayleigh_scattering;
+
+float4		uv_distortion_movement;
+float		uv_distortion_multiplier;
+float		uv_distortion_tile;
+Texture2D	t_uv_distortion;
+
+float		solid_transparency;
+float		attenuation_power;
+
+// The 15 scrolling variants published in resources.db.patch_14. Patch 28
+// binds scene_slomo, emission velocity in parameters1.xy and transparency
+// velocity in parameters0.zw. These variants have no constant_tile_uv.
+float4 main(in vertex_output_struct input) : SV_TARGET0
+{
+    material_parameters parameters = get_material_parameters(input);
+    fill_material_parameters(parameters);
+    float2 tc = distort_uv(t_uv_distortion, parameters.tc,
+                           uv_distortion_movement, uv_distortion_multiplier, uv_distortion_tile);
+    float scroll_time = scene_time * scene_slomo;
+    float2 emission_tc = tc + scroll_time * uv_scrolling_parameters1.xy;
+    float2 transparency_tc = tc + scroll_time * uv_scrolling_parameters0.zw;
+
+#if CONFIG_VERTEX_INPUT_TYPE == 7 || CONFIG_VERTEX_INPUT_TYPE == 8
+    parameters.normal = normalize(parameters.normal);
+#endif
+#if CONFIG_USE_SUBUV
+    float2 tc1 = distort_uv(t_uv_distortion, parameters.sub_uv.yz,
+                            uv_distortion_movement, uv_distortion_multiplier, uv_distortion_tile);
+    float2 emission_tc1 = tc1 + scroll_time * uv_scrolling_parameters1.xy;
+    float2 transparency_tc1 = tc1 + scroll_time * uv_scrolling_parameters0.zw;
+    float4 final_color = float4(
+        solid_color_specular.rgb * lerp(t_base.Sample(s_base, emission_tc),
+                                       t_base.Sample(s_base, emission_tc1), parameters.sub_uv.x).rgb,
+        solid_transparency * lerp(t_transparency.Sample(s_base, transparency_tc),
+                                  t_transparency.Sample(s_base, transparency_tc1), parameters.sub_uv.x).a);
+#else
+    float4 final_color = float4(solid_color_specular.rgb * t_base.Sample(s_linear, emission_tc).rgb,
+                                solid_transparency * t_transparency.Sample(s_linear, transparency_tc).a);
+#endif
+    final_color *= parameters.color;
+    float z = parameters.world_view_position.z;
+    float depth = gbuffer_read_frame_depth(input.homogeneous_position.xy * screen_res.zw);
+    final_color.a *= saturate((depth - z) * 3.99f);
+    final_color.a *= pow(1.f - exp(-z), 3.f);
+    float3 view = normalize(parameters.world_view_position.xyz - mul(m_V, float4(eye_position, 1.f)));
+    final_color.a *= pow(min(abs(dot(-parameters.normal, view)), 1.f), attenuation_power);
+    float4 fog = calculate_fog(parameters.world_position - eye_position, to_sun_direction, t_rayleigh_scattering);
+    final_color.rgb = lerp(final_color.rgb, fog.rgb, fog.a);
+    final_color.a *= 1.f - fog.a;
+    return final_color;
+}
