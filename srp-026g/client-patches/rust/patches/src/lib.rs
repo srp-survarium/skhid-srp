@@ -291,6 +291,7 @@ pub mod v021d_render;
 pub mod composition_v044a;
 pub mod probe_tiers;
 pub mod ao_contact;
+pub mod ao_depth;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;

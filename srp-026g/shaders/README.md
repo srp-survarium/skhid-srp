@@ -253,3 +253,13 @@ are outside its supported subset. Run `tools/check shader-model` for the install
 selector. Each pack using this format also needs a check that rebuilds both programs
 and verifies the pinned files. Compare actual renders for that particular change.
 A matching interface can produce different pixels.
+
+### AO depth average with a gather (#4411)
+
+`tools/dev python3 srp-026g/shaders/ao_depth_gather_pack.py <stock resources.db> <new directory>`
+builds `ao-depth-gather@1` for patches 424 and 425. It recompiles the original shared downsample
+program from `sm_4_0/ao_depth.ps` byte for byte and packages it alongside a ps_5_0 version as a
+new AO-only family. The shared shader remains intact. `tools/check ao-depth-gather` checks both
+versions against the pack and its digest, `tools/check ao-depth-draw` the actual call and compiler.
+See renderer-026g.md §5.6. Choose this or the single-sample receiver proposal, which replaces
+the same technique.
