@@ -4407,6 +4407,8 @@ st_srp_hit_slow	Spowolnienie od kul
 st_srp_hold_move	Przytrzymanie tego klawisza jest już przypisane: "%s". Przenieść?
 st_srp_hold_row	(przytrzymanie)
 st_srp_hold_time_option	Czas przytrzymania klawisza, s
+st_srp_horizon_ao_hint	Cieniuje narożniki przy wysokim i ultra AO.\n+ Bez smug cieni w ruchu.\n- Może obniżyć FPS. Uruchom grę ponownie.
+st_srp_horizon_ao_option	Horyzontalne AO
 st_srp_hud_add_friend	Dodaj do znajomych
 st_srp_hud_artefact_hunt_carrying	Niesiesz artefakt
 st_srp_hud_artefact_hunt_sudden_death	Nagła śmierć

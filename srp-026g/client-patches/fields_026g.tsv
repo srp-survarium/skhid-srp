@@ -2466,6 +2466,9 @@ vostok::render::scene_view	ao_radius	0x28C	f32	the environment's ao_radius (envi
 vostok::render::stage_ambient_occlusion	context	0x4	ptr<vostok::render::renderer_context>	stage_ambient_occlusion::execute uses [ebp+4] for the scene view at 0x17D8C4 and clear_surfaces uses [edi+4] at 0x17D7BB
 vostok::render::stage_ambient_occlusion	ssao_effect	0x14	ptr<vostok::render::res_effect>	its effect_ssao_accumulation (0x1CE5D0; the constructor 0x17CEC0): execute writes the SSAO pass's technique into it and applies it (mov eax,[ebp+14h] 0x17DA3E, 0x17DA44..0x17DA4A)
 vostok::render::stage_ambient_occlusion	ssdo_effect	0x1C	ptr<vostok::render::res_effect>	its effect_ssdo (0x1CE930): execute applies its technique 0 while options::use_ssdo is true (mov eax,[ebp+1Ch] / xor ecx,ecx / res_effect::apply 0x11C1B0, 0x17D9D5..0x17D9DA)
+vostok::render::render_options	ssao_filtering	0x12E	u8	r_ssao_use_filtering at 0x17DB20. Zero bypasses the spatial resolve.
+vostok::render::ssao_stage_frame	temporal	0x14	f32	[esp+14h] at 0x17D92B initialized at 0x17D912 or 0x17D925. The mask, filter and history use this frame-local copy.
+vostok::render::ssao_draw_frame	second	0x4	ptr<u8>	[esp+4] at 0x17DAAB, zeroed at 0x17DAA9. The owned RT1 reference passed to fill_surface 0x17D260.
 vostok::render::ao_parameters_frame	radius	0x30	f32	[esp+30h] at 0x17DA8B (stage_ambient_occlusion::execute, after the push of the float4's address at 0x17DA78): ao_parameters.y, the scene view's ao_radius (+28Ch) as the pass sends it
 survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
 survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from

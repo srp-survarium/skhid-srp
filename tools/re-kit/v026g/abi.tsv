@@ -692,8 +692,11 @@ va	name	source	ret_cleanup	result
 0x0017ca20	vostok::render::stage_pre_rain::execute	manual	0	
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	manual	0	
 0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	manual	0	EAX: 1 when its six effect pointers (+14h, +18h, +1Ch, +20h, +24h, +28h) are all set, else 0
+0x0017d260	vostok::render::fill_surface	manual	0	void
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	manual	0	
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	manual	0	
+0x0017e080	vostok::render::effect_ssao_filter<0>::compile	manual	12	void
+0x0017ebf0	vostok::render::effect_ssao_filter<1>::compile	manual	12	void
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	manual	12	
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	manual	4	EAX: constructed receiver address
 0x00180300	vostok::render::stage_ambient_lighting::`scalar deleting destructor'	manual	4	EAX: saved incoming receiver address; storage may already have been deallocated

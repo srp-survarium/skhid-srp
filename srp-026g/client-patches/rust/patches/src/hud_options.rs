@@ -150,6 +150,15 @@ pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_sr
 /// The Graphics tab's "Performance readout": the match hud shows patch 285's readout of what limits the frame
 /// rate (perf_readout.rs), at once.
 pub static PERF_READOUT: Setting = Setting::new(c"srp_perf_readout", c"st_srp_perf_readout_option");
+/// The saved choice takes effect at startup. Both effect compilation
+/// passes must use the same choice for the life of the renderer.
+static HORIZON_AO: Setting = Setting::new(c"srp_horizon_ao", c"st_srp_horizon_ao_option");
+static RUNNING_HORIZON_AO: Lock<bool> = Lock::new(false);
+
+pub fn horizon_ao(thread: &Thread) -> bool {
+    RUNNING_HORIZON_AO.with(thread, |enabled| *enabled)
+}
+
 /// The launcher's "Measure performance" (its settings gear's menu writes the line): every match's seconds
 /// to a file in `game\logs` and its summary to the server (patch 286, perf_collect.rs). No Settings row.
 pub static PERF_COLLECT: Setting = Setting::new(c"srp_perf_collect", c"st_srp_perf_collect_option");
@@ -1161,9 +1170,9 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
+pub static SETTINGS: [&Setting; 13] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
                                        &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT,
-                                       &PERF_COLLECT];
+                                       &PERF_COLLECT, &HORIZON_AO];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1177,7 +1186,7 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
 /// then Renderer, Performance readout, 3D render scale and Occlusion culling).
-pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+pub const TEXTS: [&CStr; 41] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1192,7 +1201,8 @@ pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_particles_quality_hint",
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
                                 c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
-                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint"];
+                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint",
+                                c"st_srp_horizon_ao_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1264,9 +1274,11 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (choice, borderless, scale) = with_user_cfg(thread, |text| {
-        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text), render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)))
-    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native));
+    let (choice, borderless, scale, horizon_ao) = with_user_cfg(thread, |text| {
+        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text),
+         render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)), HORIZON_AO.of_user_cfg(text))
+    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native, false));
+    RUNNING_HORIZON_AO.with(thread, |enabled| *enabled = horizon_ao);
     crate::borderless::start(thread, borderless);
     render_size::start(thread, scale);
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
@@ -1860,6 +1872,15 @@ mod tests {
     }
 
     /// No line, or another word, is Accurate: the game as it was before the list.
+    #[test]
+    fn horizon_ao_is_opt_in() {
+        let option = setting(c"srp_horizon_ao").unwrap();
+        assert!(!option.of_user_cfg(b""));
+        assert!(!option.of_user_cfg(b"srp_horizon_ao off\r\n"));
+        assert!(!option.of_user_cfg(b"srp_horizon_ao only\r\n"));
+        assert!(option.of_user_cfg(b"srp_horizon_ao on\r\n"));
+    }
+
     #[test]
     fn occlusion_culling_is_accurate_unless_user_cfg_says_fast() {
         let of = |text: &[u8]| Occlusion::of_word(user_cfg_word(text, OCCLUSION));

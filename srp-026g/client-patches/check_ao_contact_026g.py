@@ -30,6 +30,8 @@ Everything else is the original's in both: the registers, the flags and the stac
 three sites (the begin_pass of each technique, the epilogue that adds the contact and
 0.11e pairs) and the neutral clear are checked against the original. check_v011w_render_026g.py
 runs that compiler and verifies the clear for marked and unmarked scenes.
+For the optional horizon path, use the actual startup setting, execute the
+three compilers and trace acquisition, binding and release of both targets.
 """
 import struct
 import sys
@@ -251,6 +253,109 @@ class Run:
         return out
 
 
+def check_horizon(original, built):
+    import check_hud_options_026g as options
+    import check_rain_v021d_026g as rig
+    import check_v011w_render_026g as weather
+
+    start, size = next((base.IMAGE_BASE + rva, vsize)
+                       for name, rva, vsize, *_ in base.Headers(built).sections(built)
+                       if name == base.ARENA_DATA_NAME)
+    stock = rig.Machine(original)
+    rig.compile_stubs(stock)
+    for enabled in (False, True):
+        startup = options.Run(built)
+        kept, _ = startup.process_start(user_cfg=b"srp_horizon_ao on\r\n" if enabled else None)
+        assert kept
+        game = rig.Machine(built)
+        run = Run(built)
+        emu = run.emu
+        arena = bytes(startup.emu.mem_read(start, size))
+        game.emu.mem_write(start, arena)
+        emu.mem_write(start, arena)
+        rig.compile_stubs(game)
+        for caching in (1, 0):
+            for entry, name in ((0x1CE5D0, "horizon_ao"), (0x17E080, "horizon_filter"), (0x17EBF0, "horizon_filter_bent")):
+                native = rig.run_compile(stock, entry, caching)
+                for _ in range(2):
+                    techniques = rig.run_compile(game, entry, caching)
+                    assert techniques[:len(native)] == native
+                    if entry == 0x1CE5D0:
+                        assert len(techniques) == (8 if enabled else 6)
+                        additions = zip(native, techniques[6:], (name, name + "_bent"))
+                    else:
+                        assert len(techniques) == (5 if enabled else 4)
+                        additions = zip(native[2:3], techniques[4:], (name,))
+                    for ref, extra, ps in additions:
+                        want = [(*e[:4], ps, *e[5:]) if e[0] == "begin_pass" else e for e in ref]
+                        assert extra == want, (caching, hex(entry), extra, want)
+
+        def read(at):
+            return struct.unpack("<I", bytes(emu.mem_read(at, 4)))[0]
+
+        table, rt0, rt1, backend = DATA + 0x1000, DATA + 0x4000, DATA + 0x4100, DATA + 0x5000
+        run.word(CONTEXT + 0x119C, table)
+        run.word(0x2260490, backend)
+        for index, target in ((20, rt0), (28, rt1)):
+            run.word(table + 0x98 + index * 0xA0, target)
+            run.word(target, 3)
+            run.word(target + 0x14, 100 + index)
+            run.word(target + 0x20, 640)
+            run.word(target + 0x24, 360)
+        # project.insert after a real process_start can open the run
+        # logs. Model an existing directory and an empty enumeration.
+        # The project fixture already makes CreateFileA fail.
+        def windows(slot, offset, pop, value):
+            def result(_):
+                game.emu.reg_write(UC_X86_REG_EAX, value)
+                return pop, None
+            game.w(slot, rig.STUBS + offset)
+            game.stubs[rig.STUBS + offset] = result
+
+        game.stubs = {}
+        windows(0x870220, 0x30, 8, 0)            # CreateDirectoryA
+        windows(0x870238, 0x40, 8, 0xFFFFFFFF)   # FindFirstFileA
+        windows(0x870228, 0x50, 4, 0)            # FindClose
+        game.w(weather.GAME_SCENE + 4, weather.RENDER_SCENE)
+        rig.set_project(game, weather.PROJECT, weather.GAME_SCENE, {"srp_renderer_v011w": weather.profile(300)})
+        rig.insert(game, weather.PROJECT)
+        # Reuse the project table, and switch between this scene and the lobby.
+        emu.mem_write(start, bytes(game.emu.mem_read(start, size)))
+        for quality, ssdo, radius, filtering, alpha in (
+                (3, 1, 1.5, 1, False), (1, 1, 1.5, 1, False), (2, 1, 1.5, 1, False),
+                (3, 1, 1.5, 1, True), (3, 0, 1.5, 1, False), (3, 1, 1.5, 0, False),
+                (3, 1, -1.5, 1, False), (3, 1, float("nan"), 1, False), (3, 1, 1.5, 1, False)):
+            run.word(CONTEXT + 0x416C, weather.RENDER_SCENE if alpha else weather.LOBBY_SCENE)
+            emu.mem_write(OPTIONS + 0x12E, bytes([filtering]))
+            out = run.decode(quality, ssdo, radius, SSAO, STOCK_SSDO)
+            active = enabled and quality >= 2 and filtering and radius >= 0 and not alpha
+            use_ssdo = ssdo and quality == 3
+            bent = use_ssdo and active
+            assert out["end"] == (DECODE_PASS if use_ssdo and not bent else DOWNSAMPLE)
+            assert read(SP + 0x14) == (0 if active else 0x17161514)
+            if use_ssdo:
+                out = run.run(0x17D9D5, 0x17D9DA, {UC_X86_REG_EBP: STAGE, UC_X86_REG_EBX: 1}, other_end=0x17DA15)
+                assert out["end"] == (0x17DA15 if bent else 0x17D9DA)
+                assert out["registers"][UC_X86_REG_EBX] == 1 and out["stack pointer"] == 0
+            chosen = int(quality >= 2)
+            want = 6 + int(bent) if active else chosen + (4 if alpha else 2 if radius >= 0 else 0)
+            assert run.technique(chosen, 1.0, radius)["technique"] == want, (enabled, quality, want, alpha)
+            # Original get_rt calls and fill_surface up to the view writes,
+            # then resume after DrawIndexed to exercise both releases.
+            run.word(SP + 4, 0)
+            run.word(SP + 8, CONTEXT)
+            out = run.run(0x17DAAB, 0x17D2E1, {UC_X86_REG_EBP: STAGE, UC_X86_REG_ESI: 0})
+            assert out["stack pointer"] == -0x1C
+            assert (read(rt0), read(rt1)) == (4, 3 + int(bent))
+            assert (read(backend + 0x298C), read(backend + 0x2990)) == (120, 128 if bent else 0)
+            emu.emu_start(0x17D4E4, 0x17DAC1, count=100)
+            assert emu.reg_read(UC_X86_REG_EIP) == 0x17DAC1 and emu.reg_read(UC_X86_REG_ESP) == SP + 12
+            assert (read(rt0), read(rt1)) == (3, 3)
+            out = run.run(0x17DBBD, 0x17DBC2, {UC_X86_REG_EAX: EFFECT})
+            assert out["registers"][UC_X86_REG_ECX] == (4 if active else 2)
+    print("  ok horizon AO startup, scalar and bent compiles, scene and filter switches, both target lifetimes")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -313,6 +418,7 @@ def main():
         for key in ("registers", "flags", "stack pointer"):
             case(f"{what}: ao_parameters' {key} as the original's", was[key] == now[key],
                  f"{was[key]!r} / {now[key]!r}")
+    check_horizon(original, bytes(built))
     if failed:
         raise SystemExit(f"patch 240: {failed} failed")
     print(f"patch 240: {len(PASSES)} passes: the contact twin (technique 2, 3) on a map whose ao_radius is 0 or more, "

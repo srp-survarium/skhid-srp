@@ -14,10 +14,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 18 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Horizon AO.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -42,6 +42,13 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
   | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
 
+- **Horizon AO** is off by default. Apply saves `srp_horizon_ao on`
+  or `off` to user.cfg. Cancel leaves it alone. Restart for the new
+  shader techniques. The setting is independent of the renderer and
+  presets. It takes effect with Ambient occlusion on High or Ultra and
+  filtering on, on maps using contact occlusion. It replaces the temporal
+  filter as well. See renderer-026g.md 5.6. Both renderer choices and all
+  twelve languages were tested in Ruffle. Scaleform still needs a game test.
 - **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.

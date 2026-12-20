@@ -95,6 +95,7 @@ pub enum StageSite {
     CloudsApply,
     /// `postprocess.copy_apply`.
     CopyApply,
+    SsaoDecode,
     SsaoTechnique,
     SsaoClear,
     BloomGather,
@@ -143,6 +144,7 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::SkylightConstants => raw::site::ambient_skylight_constants::stage(ctx)?.context(),
             StageSite::TablesConstants => raw::site::atmosphere_tables_constants::stage(ctx)?.context(),
             StageSite::CloudsApply => raw::site::atmosphere_clouds_apply::stage(ctx)?.context(),
+            StageSite::SsaoDecode => raw::site::ssao_decode_position::stage(ctx)?.context(),
             StageSite::SsaoTechnique => raw::site::ssao_technique::stage(ctx)?.context(),
             StageSite::SsaoClear => raw::site::ssao_clear_full::stage(ctx)?.context(),
             StageSite::BloomGather => raw::site::postprocess_bloom_gather::stage(ctx)?.context(),

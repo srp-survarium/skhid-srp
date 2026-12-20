@@ -904,9 +904,11 @@ package
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale",
-            "_srp_occlusion"];
+            "_srp_occlusion", "_srp_horizon_ao"];
         private static const GRAPHICS_HINT:int = 76;
-        private static const OCCLUSION_LABEL:int = 93;
+        private static const OCCLUSION_LABEL:int = 94;
+        private static const HORIZON_AO:String = "srp_horizon_ao";
+        private static const HORIZON_AO_LABEL:int = 97;
 
         private function occlusionAnswer(t:Array, index:int):void
         {
@@ -950,7 +952,7 @@ package
 
         // "Reduce input lag" with each renderer (the Renderer list's DirectX 11, then Vulkan): a checkbox row of the
         // right column under Performance readout, from the exe's answer, enabled, at Performance readout's x (its
-        // box and text), a checkbox row's step under it (Fullscreen's to Vertical sync's), above the window's
+        // box and text), a quality row's step under it, above the window's
         // bottom; not in the Vulkan options' panel (which keeps Tear-free); a toggle pending until Apply, Cancel
         // putting the saved state back, the exe's answer kept; then every language's label on one line inside the
         // right column.
@@ -973,12 +975,26 @@ package
                 box.validateNow();
                 perf.validateNow();
                 require(perf.visible && near(box.x, perf.x) && near(box.textField.x, perf.textField.x)
-                    && near(box.y - perf.y, c._vsync.y - c._fullscreen.y),
-                    "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
+                    && near(box.y - perf.y, c._distance_detail.y - c._motion_blur.y),
+                    "Reduce input lag: under Performance readout at its x, a quality row's step (" + box.x + "," + box.y
                     + ", the readout " + perf.x + "," + perf.y + ")");
                 var bottom:Number = c.bottomContainer.getBounds(c).bottom;
                 checkOcclusion(c);
-                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"), c.getChildByName("_srp_render_scale"), perf, box];
+                var horizon:* = c.getChildByName("_" + HORIZON_AO);
+                require(horizon != null && horizon.visible && horizon.enabled && !horizon.selected
+                    && horizon.label == texts[0][HORIZON_AO_LABEL], "Horizon AO starts off on " + api);
+                for each (var dictionary:Array in texts)
+                {
+                    horizon.label = dictionary[HORIZON_AO_LABEL];
+                    horizon.validateNow();
+                    require(horizon.x + horizon.textField.x + horizon.textField.textWidth < c._motion_blur.x + c._motion_blur.width
+                        && horizon.y + horizon.textField.y + horizon.textField.textHeight <= bottom,
+                        "Horizon AO label fits on the Graphics tab " + horizon.label);
+                }
+                horizon.label = texts[0][HORIZON_AO_LABEL];
+                horizon.validateNow();
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"),
+                    c.getChildByName("_srp_render_scale"), perf, box, horizon];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -995,6 +1011,16 @@ package
                         "Reduce input lag: not in the Vulkan options' panel, Tear-free still there");
                     settings.closePanel();
                 }
+                horizon.selected = true;
+                horizon.dispatchEvent(new Event(Event.SELECT));
+                require(settings.btn_accept.enabled, "Horizon AO change enables Apply");
+                click(settings.btn_cancel);
+                require(!horizon.selected && !settings.btn_accept.enabled, "Cancel restores Horizon AO");
+                horizon.selected = true;
+                horizon.dispatchEvent(new Event(Event.SELECT));
+                root.srp_check_option(HORIZON_AO, texts[0][HORIZON_AO_LABEL], "1");
+                require(horizon.selected && !settings.btn_accept.enabled, "Apply keeps Horizon AO on");
+                root.srp_check_option(HORIZON_AO, texts[0][HORIZON_AO_LABEL], "0");
                 box.selected = true;
                 require(settings.btn_accept.enabled, "Reduce input lag: checked is a change");
                 click(settings.btn_cancel);
@@ -1162,6 +1188,7 @@ package
             root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
             occlusionAnswer(texts[0], 0);
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
+            root.srp_check_option(HORIZON_AO, texts[0][HORIZON_AO_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
                 vulkanAnswer(o, (options || VULKAN_DEFAULTS)[o], (runningOptions || options || VULKAN_DEFAULTS)[o]);

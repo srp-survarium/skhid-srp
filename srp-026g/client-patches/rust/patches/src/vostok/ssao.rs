@@ -23,21 +23,37 @@ pub enum Pass {
     Quality23,
 }
 
+/// The two effects at stage +20h and +24h.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    Scalar,
+    Bent,
+}
+
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
     Pass(Pass),
+    FilterBegin(Filter),
+    FilterTemporal(Filter),
+    FilterEnd(Filter),
     End,
 }
 
 fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
     // SAFETY: the context is the site's own; EBX is the compile's
-    // effect_compiler there (loaded from its first argument at 0x1CE5DA),
+    // effect_compiler (loaded at 0x1CE5DA, 0x17E08A or 0x17EBFA),
     // alive while its compile runs.
     unsafe {
         match site {
             CompileSite::Pass(Pass::Quality1) => raw::site::ssao_accumulation_begin_pass0::compiler(ctx),
             CompileSite::Pass(Pass::Quality23) => raw::site::ssao_accumulation_begin_pass1::compiler(ctx),
+            CompileSite::FilterBegin(Filter::Scalar) => raw::site::ssao_filter_scalar_begin::compiler(ctx),
+            CompileSite::FilterBegin(Filter::Bent) => raw::site::ssao_filter_bent_begin::compiler(ctx),
+            CompileSite::FilterTemporal(Filter::Scalar) => raw::site::ssao_filter_scalar_temporal::compiler(ctx),
+            CompileSite::FilterTemporal(Filter::Bent) => raw::site::ssao_filter_bent_temporal::compiler(ctx),
+            CompileSite::FilterEnd(Filter::Scalar) => raw::site::ssao_filter_scalar_compiled::compiler(ctx),
+            CompileSite::FilterEnd(Filter::Bent) => raw::site::ssao_filter_bent_compiled::compiler(ctx),
             CompileSite::End => raw::site::ssao_accumulation_compiled::compiler(ctx),
         }
     }
@@ -172,4 +188,61 @@ pub fn sent_radius(ctx: &Context<'_>) -> f32 {
 pub fn set_sent_radius(ctx: &Context<'_>, radius: f32) {
     // SAFETY: as `sent_radius`; the upload at 0x17DA91 copies it.
     unsafe { raw::site::ssao_parameters::frame(ctx).expect("the site's ESP").radius().write(radius) }
+}
+
+/// The duplicate of technique 2, using its original binding list.
+pub fn set_filter_shader(ctx: &Context<'_>, filter: Filter, name: &'static CStr) {
+    // SAFETY: ESP points to the pixel shader name just pushed at
+    // 0x17E32F or 0x17EE9F. The compiler retains a static string.
+    let frame = unsafe {
+        match filter {
+            Filter::Scalar => raw::site::ssao_filter_scalar_begin::frame(ctx),
+            Filter::Bent => raw::site::ssao_filter_bent_begin::frame(ctx),
+        }
+    };
+    // SAFETY: both sites hold the same begin_pass argument slot.
+    unsafe { frame.expect("spatial pass").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
+}
+
+/// Stage eligibility at ssao.decode_position, after the game's own AO
+/// checks. Read the quality, filtering and map radius before any draw.
+pub fn horizon_filter(ctx: &Context<'_>) -> Option<Filter> {
+    // SAFETY: same options and stage as 0x17D8B6..0x17D925. The context
+    // keeps this scene view alive across execute (0x17D8C7, 0x17DA1D).
+    let (quality, filtering, radius) = unsafe {
+        let options = raw::image::render_options_global().options()?;
+        let view = raw::site::ssao_decode_position::stage(ctx)?.context()?.scene_view()?;
+        (options.ambient_occlusion_quality().read(), options.ssao_filtering().read(), view.ao_radius().read())
+    };
+    if matches!(quality, 2 | 3) && filtering != 0 && radius >= 0.0 {
+        Some(if ssdo_drawn() { Filter::Bent } else { Filter::Scalar })
+    } else {
+        None
+    }
+}
+
+/// Affect only the current invocation, including the mask and history copies.
+pub fn spatial_only(ctx: &Context<'_>) {
+    // SAFETY: the initialized float at ESP+14h belongs to this call of
+    // execute (0x17D912, 0x17D925). Its consumers test against 0.0.
+    unsafe { raw::site::ssao_decode_position::frame(ctx).expect("AO frame").temporal().write(0.0) }
+}
+
+/// Supply the second owned reference to the same quad as rt 20. The
+/// native get_rt acquires it, fill_surface drops it after the draw.
+pub fn add_directional_target(ctx: &Context<'_>) {
+    // SAFETY: EBP still holds the live stage at 0x17DAAB. Its context
+    // owns the table used for both get_rt calls.
+    let context = unsafe { raw::site::ssao_targets::stage(ctx).and_then(|stage| stage.context()) }
+        .expect("AO renderer context");
+    // SAFETY: this is the site's own ESP. 0x17DAA9 initialized the
+    // vacant second slot, which is consumed once at 0x17DAB9.
+    let frame = unsafe { raw::site::ssao_targets::frame(ctx) }.expect("fill_surface arguments");
+    let mut target = core::ptr::null_mut();
+    // SAFETY: 28 is the half-resolution directional target used here
+    // by the original SSDO pass. Its storage is one pointer wide.
+    unsafe { raw::engine_render_target(Some(context), 28, &mut target) }
+    // SAFETY: ownership passes to the vacant slot. The stage does not
+    // branch or overwrite it before the native call.
+    unsafe { frame.set_second(target.cast()) }
 }

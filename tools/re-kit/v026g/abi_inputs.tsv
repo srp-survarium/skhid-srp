@@ -1769,8 +1769,13 @@ va	name	location	role	basis
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	ECX	renderer	inferred
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	EAX	renderer context	inferred
 0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	ECX	the stage: slot +1Ch of its vtable (0x9F363C); execute calls it first (0x17D8A4..0x17D8AC) and leaves without a pass when it is 0 (0x17D8B0)	observed
+0x0017d260	vostok::render::fill_surface	entry ESP+4	RT0 reference for the quad (0x17DAB9), view +14h bound at 0x17D2A9, dropped after 0x17D4DF	observed
+0x0017d260	vostok::render::fill_surface	entry ESP+8	optional owned RT1, view +14h bound at 0x17D2CC, also dropped after the draw	observed
+0x0017d260	vostok::render::fill_surface	entry ESP+0Ch	renderer context pushed at 0x17DAA2, caller drops all three arguments at 0x17DABE	observed
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	ECX	AO stage receiver	inferred
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	ECX	AO stage receiver: +4 the renderer context; its effects +14h effect_ssao_accumulation (0x1CE5D0), +18h effect_decode_position (0x17CDA0: the pass into render target 1, 0x17D92B..0x17D987), +1Ch effect_ssdo (0x1CE930), +20h and +24h the two filter effects (0x17E080, 0x17EBF0: without and with SSDO); its constant hosts +3Ch ao_parameters, +40h s_eye_ray_corner (set for the decode, SSAO and filter passes: 0x17D94C, 0x17DA9A, 0x17DB60), +44h prev_view, +48h prev_ssao_valid (the constructor 0x17CEC0: 0x17CF25..0x17D081)	observed
+0x0017e080	vostok::render::effect_ssao_filter<0>::compile	entry ESP+4	effect compiler in EBX for four techniques, spatial resolve at index 2	observed
+0x0017ebf0	vostok::render::effect_ssao_filter<1>::compile	entry ESP+4	effect compiler in EBX for four techniques, spatial resolve at index 2	observed
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	entry ESP+4	effect compiler object forwarded to state/pass methods	observed
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	entry ESP+4	ambient-lighting stage receiver	observed
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	EAX	renderer context stored at receiver+4	observed
