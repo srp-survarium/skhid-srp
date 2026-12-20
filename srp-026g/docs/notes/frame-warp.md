@@ -55,7 +55,7 @@ Patch numbers are reserved here for this branch only; a clash with main is renum
 | Measure | 422 | `frame_warp_stats.rs`, `frame_warp_stats/measure.rs`, `vostok/frame_warp_stats.rs` | - |
 | Margin | 424 | `frame_margin.rs`, `frame_warp/margin.rs`, `vostok/frame_margin.rs`, `hud_options/render_size.rs`, `present.ps` (pack `render-scale@5`) | turn at present, pictures between frames |
 | Effects, markers | 420 | - | pictures between frames |
-| Gun layer | 425 | `frame_gun.rs`, `vostok/frame_gun.rs`, `frame_warp/layers.rs` (`Behind`), `vostok/frame_layers.rs` (`WorldLayer`), `shaders/sm_4_0/frame_world.vs`, `present.ps` (pack `render-scale@6`) | layers, aimed optics, pictures between frames |
+| Gun layer | 425 | `frame_gun.rs`, `vostok/frame_gun.rs`, `vostok/frame_late.rs` (step 2), `frame_warp/layers.rs` (`Behind`), `vostok/frame_layers.rs` (`WorldLayer`), `shaders/sm_4_0/frame_world.vs`, `present.ps` (pack `render-scale@6`) | layers, aimed optics, pictures between frames |
 
 ### Mouse stream (patch 419)
 
@@ -2132,12 +2132,13 @@ today; the world complete before the first person is added.
    person's early forward draws (13, 15), its emission (15) and its water (14) move after it.
 2. At slot 22's start the frame's colour (generic0) is the complete world: copied, the *world
    picture*.
-3. The late first person, on a depth-stencil of its own (cleared: far, stencil 0): its G-buffer
-   drawn into the frame's G-buffer targets (the world's values there are spent), its linear
-   depth, then the deferred stages again over that depth (2 decals, 4 pre-rain, 6 ambient, 7 local
-   lights, 9 sun shadow mask, 11 composition): every one of them already tests its own stencil and
-   depth, so with only the first person in the depth they shade only its pixels, as in a frame
-   whose scene is the first person. The composition writes generic0 there, over the world.
+3. The late first person, on a depth-stencil of its own (as built: the scene's depth copied, its
+   stencil cleared): its G-buffer drawn into the frame's G-buffer targets (the world's values
+   there are spent), its linear depth, then the deferred stages again over that depth-stencil (2
+   decals, 4 pre-rain, 6 ambient, 7 local lights, 9 sun shadow mask, 11 composition): every one of
+   them already tests its own stencil and depth, so with only the first person marked they shade
+   only its pixels, as in a frame whose scene is the first person. The composition writes
+   generic0 there, over the world.
    Only the lights, probes, ambient lights and volumes whose volume can hold the shell are given
    to the second pass (the visible lists swapped for the pass): a light that cannot reach it
    draws nothing on its pixels anyway, and every shadowed light given again renders its map
@@ -2401,7 +2402,10 @@ the engine's views left bound (the same as the layers').
 
 #### Step 2: the late first person, its answers and its plan
 
-**Status: designed from the exe (2026-12-20); being built, behind `SKHID_FRAME_WARP_GUN_LAYER=on`.**
+**Status: built (2026-12-20), behind `SKHID_FRAME_WARP_GUN_LAYER=on`: compiled, its unit tests and
+the exe's link pass (`frame_gun` 10,192 bytes of code; the arena at 96.7 % of 0x440000, 148,276
+bytes left); never run. Patch 425's `gbuffer.first_person` and `renderer.stage` hooks,
+`vostok/frame_late.rs`.**
 
 The open questions of step 1, answered (read in the exe, none run):
 
@@ -2419,8 +2423,10 @@ The open questions of step 1, answered (read in the exe, none run):
   makes the light's shadow map(s) just before its draws (one map a size, shared: a light drawn again
   makes its map again unless its maps are cached, `static_shadows`), then the mask and the two
   accumulator techniques (0x194E50..0x194F6A: both always drawn). The pass calls render_light itself
-  for the lights it gives (the targets bound as execute binds them): +2A8h is not touched (the
-  world's run cleared it), so nothing of the next frame changes.
+  for the lights it gives (the targets bound as execute binds them, and as execute does first,
+  0x193415, `set_w` of the identity; only while execute itself draws lights: the stage's enable
+  byte +0Ch, its vtable +24h, and the render option +110h): +2A8h is not touched (the world's run
+  cleared it), so nothing of the next frame changes.
 - **Which lights, probes and ambient lights reach the first person.** Its pixels lie, for every
   lighting pass, on the shell z in [n, 1.136 n] along the eye rays (the linearised depth of the
   range 0 to 0.12): within r = 1.136 n sqrt(1 + 1/m00^2 + 1/m11^2) of the eye (the frame's
@@ -2446,7 +2452,18 @@ The open questions of step 1, answered (read in the exe, none run):
   and passes into rt 8 over the bound depth-stencil; the cascades' maps are the frame's (slot 0, not
   run again). Composition (11): generic0 and (SSR) generic1 where the stencil is not 0: on the pass's
   depth-stencil only the first person's pixels. Decals (2): its copy of rt 10 into rt 11, its boxes
-  over the G-buffer by stencil. Pre-rain (4): wetness of geometry pixels. None holds a history.
+  over the G-buffer by stencil. Pre-rain (4, 0x17CA20): with rain, the rain's shadow map again
+  (`render_rain_shadow_map` 0x17C2F0: a cost, the same map), technique 2's copy into rt 12 and
+  the wetness (technique 0) into rt 15 and rt 10 by stencil; generic0 untouched. None holds a
+  history. The AO's results the ambient and the composition read (rt 21, rt 29, the stage's own)
+  are written by slot 5 alone, so slot 22 reads the frame's.
+- **The hooks inside the stages run again.** `pre_rain.wet_gate` and `wet_apply` (the 0.21d
+  maps' render), `ambient.skylight_*` (0.11 weather), `env_probes.*` (patch 203's tiers: its machine runs
+  from a loop's first probe to its last, and a second loop is a run of its own),
+  `composition.technique` and `constants` (0.44a's), `shadow_mask.cascade_constants` (patch 341),
+  `gbuffer.bake_coordinates` (camouflage) and `weapon_view.foreground` (inside foreground_begin,
+  already called nine times a frame): each reads its scene or its call's own registers and keeps
+  nothing from one call to the next, so a second call a frame does what the first does.
 - **The views' swap.** An engine texture's shader view is its res_texture +1B4h, read by
   `textures_handler<>::fill_changes_buffer` (0x3D6B5E) at every flush of a slot the program's apply
   made current: a view written there before a stage runs is the one every program of that stage
@@ -2461,19 +2478,23 @@ The open questions of step 1, answered (read in the exe, none run):
 - **The stencil after slot 22.** No pass after slot 21 tests it: the forward compile
   (0x1D8F40..) and the motion vectors' effect (0x1D55C3..) set no stencil (no `set_stencil` call
   there); the post-process's fills bind no depth-stencil. So the first person's depth merged back
-  (below) is enough; its stencil there is the G-buffer's as the copy has it.
+  (below) is enough; the scene's stencil after it holds the first person's marks alone, which
+  nothing reads.
+- **One renderer a frame.** The late step is kept for the frame being drawn (`by_frame`), as
+  step 1's world picture is: a second renderer running the stages in one frame (none today) would
+  need its own.
 
 **The plan as built** (per frame, render thread; the sites in `sites_026g.tsv`):
 
 1. **Slot 1** (`gbuffer.first_person`, 0x177CA3, the fg `render_models`'s pushes; exit 0x177CB3
    past its call): the first person's surfaces of the frame's sorted list (render_models' list,
-   [ebp-28h], those with +114h or +63h) and the smoothness value it was given ([ebp-4]) kept; its
+   [ebp-28h], those with +114h or +63h) kept (its other argument, [ebp-4], is a count of draws); its
    draw skipped. The world's G-buffer, its linear depth (rt 9) and everything after see the world
    alone.
 2. **Before slot 2** (`renderer.stage`): the AO's inputs. rt 10 copied into N', the scene's depth
    into D' (an R24G8 depth-stencil target of the engine's), and the first person's G-buffer drawn
    into them (N' as slot 0, nothing in 1 and 2, D' the base depth-stencil, `foreground_begin`,
-   `render_models(list, smoothness, 0, 1)`, `foreground_end`): N' and D' are today's normals and
+   `render_models(list, draws, 0, 1)`, `foreground_end`): N' and D' are today's normals and
    depth (the world drawn first and the first person after with LESS, against today's first person
    first and the world after: the same nearest, up to ties). P' = copy_depth_rt of D' (the G-buffer
    stage's own fill, 0x177CDE..0x177D2C, its `t_depth_render_target` D'): today's rt 9.
@@ -2485,18 +2506,32 @@ The open questions of step 1, answered (read in the exe, none run):
    at no first-person depth); the pass draws it.
 6. **Slot 22's start** (`foreground.start`, step 1's): the world picture copied (step 1); then the
    late first person:
-   - the base depth-stencil (backend +29D4h) the first person's own target, cleared (1, 0); rt 9's
-     view P''s (the first person's linear depth where it is: P' is today's rt 9);
-   - its G-buffer into rt 10, 13, 15 (the world's values there are spent) and its depth;
+   - the scene's depth-stencil as it is now (the world's G-buffer and its forward opaque surfaces
+     of slots 13 and 15) copied into the first person's own, its stencil cleared to 0, and that
+     the base depth-stencil (backend +29D4h and +299Ch, which every stage binds and sets back);
+     rt 9's view P''s (the first person's linear depth where it is: P' is today's rt 9);
+   - its G-buffer into rt 10, 13, 15 as slot 1 binds them (the world's values there are spent),
+     with LESS against the world: where a world surface is nearer, it stays hidden, as today, and
+     only its drawn pixels are marked in the stencil;
    - rt 31, 34 and 7 cleared to 0; slots 2 and 4 run again; slot 6; the lights that reach the eye
      (render_light, the targets as slot 7 binds them); slot 9; slot 11 (generic0 at the first
      person's pixels); patch 385's first-person emission (render_opaque_models in its first-person
-     pass, foreground_begin and foreground_end around it);
-   - the base depth-stencil back, D' copied into the scene's depth-stencil (today's depth, the
-     first person in it); rt 9's view stays P''s through slots 22 and 23;
+     pass, foreground_begin and foreground_end around it: it binds generic0 and the base
+     depth-stencil itself);
+   - the depth-stencils back, the first person's copied into the scene's: today's depth (the world
+     with its forward surfaces and the first person in it); rt 9's view stays P''s through slots
+     22 and 23;
    - step 1's early first-person forward draws, then slot 22 as today.
-7. **The screen image**: rt 9's view the engine's again (rt 9 itself still the world's); the world
-   picture holds the world behind every first-person pixel: row 2's w 2, present.ps never walks.
+7. **The screen image** (patch 420's `on_screen`, first thing): rt 9's view the engine's again (rt 9
+   itself still the world's); the world picture holds the world behind every first-person pixel:
+   row 2's w 2 (`Behind::Everything`, only for a frame whose late pass ran), present.ps never walks.
+
+Where a step cannot be taken the frame is drawn as today, never without its first person: the
+targets are made (and made again at a new scene size) before slot 1 commits, and slot 1 skips the
+draw only with them and a list of its surfaces (at most 256; more, and the frame draws it as
+today); a target the device refuses is said once and the late pass is off for the run. If slot 2's
+inputs could not be made the pass makes them at slot 22 (that frame's AO and god rays then saw the
+world alone).
 
 **The test of step 2.** With the mouse still, the composed picture is today's but for these, each
 with why and how large:
@@ -2504,8 +2539,9 @@ with why and how large:
 - the first person's fog (atmosphere on geometry, slot 12, and the volume fog, 21: its pixels are
   composed after them): the lerp toward the fog by the alpha of the shell's distance, about n
   (under a level of 255);
-- world forward surfaces, rain drops and particles nearer the eye than the shell (within about
-  1.14 n): today drawn over the first person, now under it (none expected);
+- world forward surfaces that write no depth (glass, rain drops, particles) nearer the eye than
+  the first person (within about 1.14 n): today drawn over it, now under it (none expected; the
+  opaque ones hide it as today, their depth is in its test);
 - the distortion and OLTA beside its edge (they sampled its colour, now the world's), SSR's water
   rays (they could hit its depth): one to a few pixels where those meet it;
 - each light that does not reach the eye: at most `0.001^power` of its light on the first
@@ -2519,12 +2555,57 @@ Offline, the repo can draw only present.ps (tools/check temporal-aa: w 2 takes t
 every first-person fetch, proven with step 1's check); the frame's passes are the game's own
 programs run again, which only a game run compares (F12 with and without the switch).
 
+#### Step 3: the first person's particles in the layer (designed, not built)
+
+The muzzle flash and what else a weapon emits are particles (slots 18 and 20,
+`render_particle_entries` 0x14BFD0, at the world's projection, depth-tested, no depth written). They
+are in W and turn with the world, and the screen image's first person (its depth below 0.12)
+does not hold them: in a turn the flash is smeared off the gun.
+
+**What tells a first-person particle from a world one.** Two things, both of the emitter:
+
+- it follows a first-person model every frame: attached to one of its bones (the particle library
+  asks `particle_engine::get_bone_matrix` 0x14F3C0, `ret 0Ch`, whose second argument is the model's
+  reference: [ref]+108h its render model instance, whose +114h is the byte render_models' first
+  person filter tests), or given it as its parent (`render_particle_emitter_instance::parent_ptr`,
+  +15Ch, the constructor's third argument stored at 0x1643E2; what that object is was not read);
+- its particles live in its space (they move with it: the flash, the glow) rather than being left in
+  the world where they were born (smoke, sparks, a shell's trail: the world's, though born at the
+  muzzle, since they stay where they are when the view turns).
+
+A particle is the first person's when both hold. To read before building: which of the two
+attachments the weapons' effects use (the fire point +620h and the effects' configs), and the
+library's flag for an emitter's space.
+
+**The draw.** At slots 18 and 20 those emitters' entries are left out of the walk (kept as step 2
+keeps the surfaces) and drawn at slot 22 after the late first person, as they are drawn today (the
+world's projection, the scene's depth with the first person in it, their own blends): W holds none
+of them, the composed frame holds them as today. A second draw of each into a transmittance target
+T (R8 or, for a multiplying blend, RGB; cleared to 1, the late first person's pixels 0 by its
+stencil) with the blend dest × (1 − source alpha) for an "over" particle and none for an additive
+one: T(x) is how much of the world shows through the layer at x.
+
+**The screen image.** With the frame F, W and T, a turn's picture at x is
+F(x) + T(x) (W(fetch) − W(x)): the world pixel F = W gives W(fetch); the gun, T = 0, gives F; an over
+particle of alpha a gives its own light plus (1 − a) of the turned world; an additive one its light
+plus the turned world. No mask, no walk. This is exact for light that adds (the frame before its
+post-process); F and W are the encoded pictures, so where 0 < T or a particle's light is not 0 the
+tone curve's bend over the particle's light is the error (the flash: a few frames, bright). The
+exact path keeps the layer in the frame's light (its own HDR target and T before the post-process)
+and has present.ps apply the frame's encode to F's layer over the turned W. Which one: read the
+final encode's program (what present.ps would have to repeat: the tone curve, the grading); if it
+is a function of the pixel alone the exact path is the one built.
+
+**With the mouse still** the picture is today's but for the first-person particles drawn after the
+distortion and the volume fog (slots 19, 21) instead of before (the fog's alpha over a metre, and no
+distortion is known to sit behind the flash).
+
 ## What a player gets, and does not
 
 - Turning is as smooth as the display. Walking, other players, animations, recoil kicks and the
   zoom still step at the game's frame rate.
-- Beside the gun, a turn uncovers world that was never drawn: stretched until the gun layer's step 2
-  (beside the first person's glass and marks the world as the frame drew it, with step 1's switch).
+- Beside the gun, a turn uncovers world that was never drawn: stretched without the gun layer; with
+  its switch (step 2) the world as the frame drew it behind every first-person pixel.
 - At the screen's edges a turn shows the margin, drawn; past it (a turn of over about 6 degrees
   within a frame at the default 25 %) stretched.
 - The target on screen is as old as today at that frame rate; the shot leaves with the turn shown at
@@ -2630,8 +2711,9 @@ cannot be done, or it can be done later by a clear path).
   played, not released (its section). What a bullet reads is shown on recorded matches (`tools/check
   shot-eye`).
 - The margin (patches 424, 420, 83, 161): implemented, compiled and linked, unit-tested, the shader drawn offline; not run in a game, not played, not released (its section).
-- The gun layer (patch 425): designed (its section: the late first person, four steps); step 1 (the world
-  picture behind the first person's glass and marks, behind `SKHID_FRAME_WARP_GUN_LAYER=on`) implemented, compiled
-  and linked, unit-tested; its shader not drawn offline, its pack not built; not run in a game, not played, not
-  released. Steps 2 to 4 not built.
+- The gun layer (patch 425): designed (its section: the late first person, four steps); behind
+  `SKHID_FRAME_WARP_GUN_LAYER=on`, step 1 (the world picture behind the first person's glass and marks)
+  implemented, compiled and linked, unit-tested, its shader drawn offline (render-scale@6, `tools/check
+  temporal-aa`); step 2 (the late first person) implemented, compiled and linked, unit-tested; neither run in
+  a game, played or released. Step 3 designed (its section), step 4 not built.
 - The rest: not built.
