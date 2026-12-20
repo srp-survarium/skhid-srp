@@ -801,3 +801,31 @@ every permutation (`gbuffer_pass.ps` 5,954, `vertex_base_offscreen_particle_ligh
 types (one multiply-add, above); the composition, the post blend, the sun's shadow (0.21d's has no
 `cascaded_shadow_map_pixel_size`), the other local lights (capsule, obb, plane spot: their accumulators
 over the 0.21d light headers, as the point and spot ones); and the 23 families with no file in either tree.
+
+**The live lighting pack's point and spot programs** (`three-maps-021-lighting@29`, 16 + 16 0.26g
+permutations, built by resource-porter's `weather_fog_021/local_lights.rs` from the pins in its
+`local_lights.tsv`). Each is: 0.26g's declarations (`dcl_temps` raised by one, `static_globals` declared 19
+registers and `atmosphere_parameters3` flagged used in the reflection), then 18 blocks `eq rT.x,
+atmosphere_parameters3.w, <marker>; if_nz rT.x; <0.21d body>; endif` (rT the register above both bodies'
+temporaries; the markers -32281, -32195, -32198, -32187, -32196, -32191, -32193, -32200, -32274, -32022,
+-32024, -32026, -32028, -32283, -32285, -32287, -32289, -32291), then the 0.26g body. The 0.21d body of 0.26g
+permutation (shadow quality q, SSDO t, shadowed s) is 0.21d's (shading quality 0 for t = 0, 3 for t = 1,
+q, s), its first instruction (the uv `v1.xy/v1.w`) replaced by 0.26g's `v0.xy*screen_res.zw` and its
+resources renumbered by name to 0.26g's slots; its `ret` ends the marked path. Compared at the
+instruction level, all 32 programs (`recover.py`'s token split):
+
+- every one of the 18 bodies of every program is token for token what fxc compiles from this tree's 0.21d
+  sources (`stock-021d/`'s light headers and programs) with `float2 tc = input.position.xy*screen_res.zw` and
+  0.26g's `common_cbuffers.h`; in the 8 shadowed SSDO programs only with the comparison sampler declared
+  `register(s4)` (0.26g's SSDO sampler takes s3 there, and the splice renumbered it);
+- the tail is token for token `stock/`'s 0.26g program of that permutation (itself byte-identical to the
+  shipped blob);
+- what no source gives is the splice itself: one fxc compile of a source with the 18 tests as `[branch]
+  if (atmosphere_parameters3.w == marker) { ...; return ...; }` around the same bodies (tried with two)
+  keeps a body per branch, but tests in `r0.x` and declares 6 temporaries where the pack has `r6.x` and 7.
+
+So the pack can be rebuilt from source here with its bytes unchanged: the generator's 0.21d input (the
+shipped blob it pins) is exactly what `recover.py` compiles from `stock-021d/` (36 of 36), and its 0.26g
+input what it compiles from `stock/`. A one-source program (both light models in one file, the 0.21d one
+renamed, the marker tests around them) compiles to the same computation with other register numbers: a
+new binary, not the live one.
