@@ -8833,3 +8833,8 @@ va	name	location	role	basis
 0x003c7d50	vostok::render::res_xs_hw<vostok::render::vs_data>::~res_xs_hw	EAX	the vertex shader	observed
 0x003c7da0	vostok::render::res_xs_hw<vostok::render::gs_data>::~res_xs_hw	EAX	the geometry or pixel shader	observed
 0x003def50	vostok::render::gs_data::gs_data	EAX	the shader's data (the res_xs_hw's +4)	observed
+0x00261510	survarium::options_item_float::fill_data	ECX	the float options item (vtable 0xA06728): +8h its console command, +18h the slider's snap	observed
+0x00261510	survarium::options_item_float::fill_data	entry ESP+4	the Scaleform value the members are set on (vtable+14h of its object, "snapInterval" 0xA06458, "minimum" 0xA06468, "maximum" 0xA06470)	observed
+0x00261760	survarium::options_item_float::scaleform_call	ECX	the float options item: +1Ch its pending value	observed
+0x003b9d90	vostok::input::platform::mouse::process	ECX	the platform mouse (vtable 0xA25518 slot +24h): +4h..+0Ch the poll's x, y and wheel, +10h the buttons held, +20h the last poll's, +2Ch the input world each handler is given	observed
+0x003b9d90	vostok::input::platform::mouse::process	entry ESP+4	the input world's handlers (input_world +0Ch: a begin and an end pointer)	observed

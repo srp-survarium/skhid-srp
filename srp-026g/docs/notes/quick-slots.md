@@ -418,9 +418,10 @@ player sets his own with the slider), and no default hold pairs (every hold star
     "when changing settings in game, UI doesn't update"): the game makes a cell's value, its key's
     label in it, only when its item's state changes (`update_quick_slot` 0x23A280), so the stock
     game too kept an old key in a cell after a rebinding in a match.
-  - Settings, Controls: a "Key hold time, s" slider over the Bindings button, 0.20 to 1.00 in steps
-    of 0.05 (0.40 by default; a double click on the value puts it back), saved by Apply as the
-    tab's other sliders and kept in `user.cfg` (`srp_hold_time`).
+  - Settings, Controls, Bindings: a "Key hold time, s" slider in the window under the kinds' chips (since
+    2026-12-19, mouse-options.md; before, over the Bindings button), 0.20 to 1.00 in steps of 0.05, typed
+    or dragged (0.40 by default, which Default settings puts back), saved by the tab's Apply as its other
+    sliders and kept in `user.cfg` (`srp_hold_time`).
   - In a match, a key with a hold: a short press does its own action at the release; held for the
     hold time it does the hold's, for as long as it stays down. While it charges the hud fills the
     quick cell of what the hold will fire, in the hud's blue from 30 % to full strength: a quick
