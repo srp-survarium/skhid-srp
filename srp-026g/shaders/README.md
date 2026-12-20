@@ -266,3 +266,22 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Pair markers for glass in the G-buffer (#4415)
+
+```
+tools/dev python3 srp-026g/shaders/olta_coverage_pack.py <stock resources.db> <packs> <new directory>
+tools/check olta-coverage
+tools/check olta-clear
+```
+
+Use `olta-coverage@1` with patch 426. The builder checks the names and
+bytes of 9,088 installed keys, including material edits since stock. Of
+the 498 glass variants, 222 come from stock, 132 from the vertex alpha
+pack, 126 from London and 18 from weapon decals. Each uses the result
+of its existing two comparisons to choose albedo alpha. Replace the
+final move with a conditional move while that result is still live.
+The instruction and temporary counts stay the same. In the 30 fallback
+variants, compile the recovered source with `SRP_OLTA_COVERAGE` to
+keep the same middle grey with opaque alpha. See renderer-026g.md §9.3
+and the coverage experiment at the end of that file.

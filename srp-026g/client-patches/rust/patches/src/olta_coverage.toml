@@ -1,0 +1,6 @@
+name = "olta_coverage"
+patch = 426
+
+[[hook]]
+site = "gbuffer.clear_albedo"
+handler = "on_clear"

@@ -616,6 +616,26 @@ pub fn combine_highlights(ctx: &mut Context<'_>) {
 /// One full-resolution gather after the four stock techniques.
 pub const MOTION_V011W: Technique = Technique::new(4);
 
+/// Start RT 13 with opaque alpha. Pixels missed by geometry must not
+/// look like the surviving half of a glass pair to the OLTA resolve.
+pub(crate) fn clear_albedo(ctx: &Context<'_>) {
+    // SAFETY: EAX at gbuffer.clear_albedo holds the caller's reference to
+    // the albedo target through set_render_targets at 0x177C4E.
+    let Some(target) = (unsafe { raw::site::gbuffer_clear_albedo::target(ctx) }) else { return };
+    // SAFETY: the referenced render target owns this view for the draw.
+    let view = unsafe { target.view().read() };
+    if view == 0 {
+        return;
+    }
+    // SAFETY: this is stage_gbuffer::execute on the render thread. Its
+    // immediate context owns the frame, as at 0x3C885F in clear_render_targets.
+    let device = unsafe { raw::image::device_global().device().and_then(|d| d.context()) };
+    let Some(device) = device else { return };
+    let color = [0.0, 0.0, 0.0, 1.0];
+    // SAFETY: a live RTV on that context, with four floats for the call.
+    unsafe { raw::engine_context_clear_render_target_view(Some(device), view as *mut _, color.as_ptr()) }
+}
+
 /// Reuse the full-resolution albedo target after the optional TAA resolve
 /// and its history copy. The motion shader reads it while writing present.
 pub fn copy_motion_input(ctx: &Context<'_>) {

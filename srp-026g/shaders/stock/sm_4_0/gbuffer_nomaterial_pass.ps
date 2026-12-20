@@ -22,6 +22,10 @@ ps_output 	main			(in vertex_output_struct input)
 	ps_output	output;
 	output.target0			= 0.5f;
 	output.target1			= 0.5f;
+#ifdef SRP_OLTA_COVERAGE
+    // Both rows were drawn. A half grey fallback is opaque.
+    output.target1.a = 1.f;
+#endif
 	output.target2			= 0.5f;
 	return	output;
 }
