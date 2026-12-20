@@ -952,6 +952,8 @@ va	name	source	ret_cleanup	result
 0x001e76c0	vostok::render::culling::sector_double_query_preventer::clear	manual	0	
 0x001e7700	vostok::render::culling::sector_double_query_preventer::is_possible_points_for_frustum	manual	4	AL: false if one stored frustum accepts all four points; true otherwise
 0x001e78f0	vostok::render::culling::sector_double_query_preventer::make_frustum_images	manual	8	
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	manual	12	fills the dynamic vertex buffer with 24-byte records (Map 0x1E82A2, then Unmap), one centre/radius and cell coordinate per bound
+0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	manual	4	binds the declaration and 24-byte vertex stream, selects point list, Draw(count, 0) at 0x1E83FC
 0x001e8410	vostok::render::effect_hiz_occlusion::compile	manual	12	
 0x001ec250	survarium::game::on_config_loaded	manual	12	
 0x001ec510	survarium::game::load_config_query	manual	12	

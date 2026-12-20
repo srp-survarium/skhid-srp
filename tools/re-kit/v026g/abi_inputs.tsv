@@ -2323,6 +2323,11 @@ va	name	location	role	basis
 0x001e7700	vostok::render::culling::sector_double_query_preventer::is_possible_points_for_frustum	entry ESP+4	array of four3-float portal points	observed
 0x001e78f0	vostok::render::culling::sector_double_query_preventer::make_frustum_images	entry ESP+4	query-preventer owner	observed
 0x001e78f0	vostok::render::culling::sector_double_query_preventer::make_frustum_images	entry ESP+8	per-sector3-float point array	observed
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	entry ESP+4	the sphere geometry (manager +1E4h, 0x1D7ADC..0x1D7AE8), +4 vertex buffer and +8 number of records	observed
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	entry ESP+8	the float4 sphere array, EDI from 0x1E82AF, advances by 16	observed
+0x001e8270	vostok::render::sphere_occluder_geometry::fill_bounds	entry ESP+12	the result texture width (manager +1D0h), divisor at 0x1E82B7. Remainder and quotient are the point's x and y	observed
+0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	ECX	the sphere geometry (manager +1E4h, saved at 0x1D7AE4, supplied at 0x1D7DC7)	observed
+0x001e8340	vostok::render::sphere_occluder_geometry::draw_bounds	entry ESP+4	the sphere count to draw (manager +1CCh, pushed at 0x1D7DCB)	observed
 0x001e8410	vostok::render::effect_hiz_occlusion::compile	entry ESP+4	effect compiler object	observed
 0x001ec250	survarium::game::on_config_loaded	ECX	game receiver	inferred
 0x001ec250	survarium::game::on_config_loaded	stack+4	query results	inferred

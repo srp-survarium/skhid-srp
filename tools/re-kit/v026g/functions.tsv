@@ -905,6 +905,8 @@ va	status	ref_021d	name
 0x001e76c0	reviewed	0x0015009b	vostok::render::culling::sector_double_query_preventer::clear
 0x001e7700	reviewed	0x001500d0	vostok::render::culling::sector_double_query_preventer::is_possible_points_for_frustum
 0x001e78f0	reviewed	0x00150135	vostok::render::culling::sector_double_query_preventer::make_frustum_images
+0x001e8270	observed		vostok::render::sphere_occluder_geometry::fill_bounds
+0x001e8340	observed		vostok::render::sphere_occluder_geometry::draw_bounds
 0x001e8410	reviewed	0x00150868	vostok::render::effect_hiz_occlusion::compile
 0x001ec250	reviewed	0x00153359	survarium::game::on_config_loaded
 0x001ec510	reviewed	0x0015350e	survarium::game::load_config_query
