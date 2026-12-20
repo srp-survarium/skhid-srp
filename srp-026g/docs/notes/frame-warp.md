@@ -2048,6 +2048,217 @@ that no shader of the game's own (the stock post-process, the forward and partic
 assumes the picture's angle other than through its constants (the repo's are read; the stock
 blobs not); the cascade placement's 3 % (from the code, not drawn).
 
+### The gun layer (patch 420)
+
+**Status: designed (2026-12-20, from the exe read statically; nothing of it run). Step 1 below:
+see its own status line.**
+
+The problem. A turned picture slides the world behind the gun, the hands and the sights, which
+stay where they were drawn. What the turn uncovers beside them was never shaded: the frame holds
+first-person pixels there. present.ps fills that strip by walking past the first person along the
+turn to the nearest world pixel: a stretch beside the gun on every turn, as wide as the turn made
+during the frame's age (tens to hundreds of pixels at 30 frames a second, "The first feel test").
+The goal: the world complete behind the first person, the first person in a layer of its own, the
+picture the world turned with that layer laid over unturned.
+
+#### How the first person is drawn today
+
+What makes a surface first person: its model's foreground byte (render model +114h, written by the
+game's thread: `weapon::set_foreground` 0x243D40 for the gun, its optic's idle and aimed models;
+the first-person view switch, 0x1F38AF and 0x1F38DD, `scene_renderer::set_model_foreground`
+0x252A0 for two of the player's models, LIKELY the arms) or the surface's own +63h
+(`engine::world::set_model_foreground_by_id` 0x1187D0). Every renderer reader of the two
+(0x1773E6, 0x192DC4, 0x1AB415, 0x1ACE85, 0x1B18D5; the model copy 0x14AF09 and the constructor
+0x157E7A aside) is a draw list's filter; the visibility, the shadow casters and the particles read
+neither. `foreground_begin` (0x13E010, gated by `r_foreground_pass` 0xA71BC6) sets the viewport's
+greatest depth to renderer +A8h (0.12, `set_viewports` 0x11C080), copies the context's projection
+(+4F58h: the world's, the jitter in it), sets its depth terms for near +A0h (0.03) and far +A4h
+(40) (patch 161/219's weapon-view scale at `weapon_view.foreground` 0x13E0C2), pushes it on the
+context's stack (+498Ch, 0x141F70) and makes it current (`set_p` 0x14A6F0); `foreground_end`
+(0x13E120) pops it and puts the viewport back. Its callers are the whole list of first-person
+passes: 0x177C9E, 0x1930AF, 0x193112, 0x1932D7, 0x1AB87C, 0x1ABB17, 0x1ABD91, 0x1AD63C, 0x1B1DF6.
+PROVEN (instructions read, every call of both found).
+
+| Pass (slot) | The first person | What of the world it touches |
+|---|---|---|
+| Visibility (before the stages) | in the camera's list like any surface (0x1B790D); its hi-Z answers kept visible (patch 213) | the hi-Z tests the world's surfaces against the frame before's rt 9, which holds the first person: a surface wholly behind the gun from the eye is culled (it is hidden in the picture) |
+| Sun cascades (0) | casters are the scene's surfaces with mask 2 in a cascade's frustum (0x17515E): nothing tests +114h or +63h, so a first-person surface casts where its category bit 1 is set (the model's data, not read) at its true place (the eye's) | its shadow, if cast, falls on the world as any caster's |
+| G-buffer (1, 0x177A20) | drawn first: `foreground_begin`, `render_models(fg 1)` 0x177CAE, `foreground_end`; then grass, the G-buffer particles, the world `render_models(fg 0)` 0x177CD2 | the world's fragments behind it fail the depth test: every G-buffer target and the depth hold only the first person there |
+| Linear depth (1, 0x177CDE..0x177D2C, `copy_depth_rt.ps`) | its depth 0..0.12 linearised with the world's near and far: z = n f / (f - d (f - n)), so every first-person pixel lies between n and 1.136 n (n the world's near), a thin shell just past the world's near plane, for every pass after | - |
+| Decals (2), pre-rain (4) | a decal box reaching the shell paints it; rain wets it as it wets what is at the eye | - |
+| Distortion accumulation (3) | its depth hides what distorts behind it | - |
+| AO (5: SSAO, SSDO, patch 240's contact) | reads rt 9 and rt 10 (5.6): the gun's own relief, squashed into the shell, occludes itself; world samples lie 8 times or more deeper, nothing by the ratio tests (SSDO: within its 0.5 m falloff only when a wall is within about half a metre of the eye) | the world beside its silhouette sees its depth: a faint darkening at the edge |
+| Ambient (6) | the probes, ambient volumes and ambient lights whose volume holds the shell (the eye) light it; SSAO applied | - |
+| Local lights (7) | the lights whose volume holds the eye light it, each with its shadow map (rendered just before its draw, one map per size shared, `render_light` 0x1949B0) | it casts into those maps where flagged |
+| Sun shadow mask (9) | cascade 0 at the shell: in shade where the eye is | - |
+| Sky (10), composition (11) | composed as any geometry pixel (stencil != 0) | - |
+| Atmosphere on geometry (12) | fogged by the shell's distance (about n: nothing to see) | the god rays' mask (rt 9) sees it as geometry: the gun occludes the sun's rays |
+| Forward sky (13, 0x1ABAFB) | world group 1 (material +0Ch set), then the first person's group 1 (0x1ABB17..0x1ABB2F) | - |
+| SSR, water (14) | world water, then the first person's (0x1AD63C..0x1AD653; none known) | SSR's rays can hit its depth |
+| Forward (15) | the emission of every opaque surface (patch 385: the first person's after `foreground_begin`), world group 0, then the first person's group 0 (0x1ABDA0) | its glow beside it before patch 385 |
+| Forward lighting (16) | not drawn (`render_forward_lighting` with fg 0) | - |
+| Rain (17), particles (18, 20) | every particle at the world's projection (`render_particle_entries` 0x14BFD0 reads no foreground): muzzle flash and smoke are such particles, emitted at the fire point (+620h) or a bone, depth-tested (LIKELY: the forward compile's LESS_EQUAL), so never over a first-person pixel; the flash is beside the gun on screen only where the world's projection puts the muzzle (at a weapon angle of its own, not quite at the drawn muzzle) | their light (particle lights, 0x14F200) lights the world and the shell |
+| Distortion, OLTA (19), volume fog (21) | over its pixels where they reach | the distortion near its edge can sample it |
+| Foreground (22, 0x1AF360) | `stage_forward::execute_foreground` (0x1AB750): both first-person groups again (every first-person forward surface is drawn twice a frame, once in 13 or 15, once here), then `stage_lights::execute_foreground` (0x192C70): the first person's forward lighting | - |
+| Post-process (23) | motion vectors: the world's, then the first person's at the front of the depth range with no motion (patch 215); the luminance's mean counts its pixels; bloom from everything; patch 386's marks after bloom; TAA holds it (patch 215, temporal-aa@17); motion blur leaves it | its bright parts (emission, the flash) bloom onto the world |
+| Screen image | present.ps: below 0.12 kept, the rest turned | - |
+
+So nothing behind the first person is ever drawn: no G-buffer, no light, no colour. Only a pass
+that draws the world's G-buffer without it, and lights it, makes that world.
+
+Other ways the engine draws things into targets of their own: none for the first person. The
+lobby's weapon is a model of the one scene (its player's held item, `client_patch.md` 3.30); game
+icons are baked; `game::tick` draws one scene a frame (0x1ECD57). The picture-in-picture draft
+(#2540) renders a second view, a whole frame with its own cascades: for the gun that frame would
+hold no world, so no world's shadow or light blocked by it. Not a fit.
+
+#### The designs
+
+**(a) The first person as a frame of its own.** The world's passes run without the first person;
+the first person's own passes then run into targets of its own (G-buffer, accumulators, colour)
+and go through a post-process of their own. Exposure can be shared (one value a frame), the LUT
+and the curve too; the layer's antialiasing cannot be the frame's: TAA works on the composed
+picture (its history, its neighbourhood clamps at the gun's edge, patch 215's held pixels), and
+a gun with no TAA shows its jitter (the foreground's projection carries the frame's, half a pixel
+a frame) and aliased edges. Every lighting stage twice, every post pass for the layer: the
+picture with the mouse still is not today's at the gun's edges and in its antialiasing. Rejected.
+
+**(b) The late first person** (the recommendation). One post-process, on the frame composed as
+today; the world complete before the first person is added.
+
+1. The G-buffer draws the world alone (the first person's `render_models` at 0x177CAE left out);
+   every world pass up to slot 21 runs as today and shades the world behind the gun. The first
+   person's early forward draws (13, 15), its emission (15) and its water (14) move after it.
+2. At slot 22's start the frame's colour (generic0) is the complete world: copied, the *world
+   picture*.
+3. The late first person, on a depth-stencil of its own (cleared: far, stencil 0): its G-buffer
+   drawn into the frame's G-buffer targets (the world's values there are spent), its linear
+   depth, then the deferred stages again over that depth (2 decals, 4 pre-rain, 6 ambient, 7 local
+   lights, 9 sun shadow mask, 11 composition): every one of them already tests its own stencil and
+   depth, so with only the first person in the depth they shade only its pixels, as in a frame
+   whose scene is the first person. The composition writes generic0 there, over the world.
+   Only the lights, probes, ambient lights and volumes whose volume can hold the shell are given
+   to the second pass (the visible lists swapped for the pass): a light that cannot reach it
+   draws nothing on its pixels anyway, and every shadowed light given again renders its map
+   again. AO is not run again: the world's pass computes it once over the world with the first
+   person (below), which is today's AO everywhere.
+4. The first person's depth merged into the scene's depth-stencil and rt 9 made again from it:
+   what the post-process, the marks and the glass cover read is today's.
+5. Slot 22 (the first person's forward surfaces), the post-process: as today, on the frame as
+   today.
+6. The world picture post-processed with the frame's own programs (below) into the frame's
+   world layer, kept with the frame in the layers' set; present.ps takes it at every
+   first-person fetch point. The walk goes.
+
+What the world's pass needs of the first person, kept exact:
+
+- AO: today's is computed over the G-buffer with the first person in it. The world's AO stage
+  gets a normal target and a linear depth with the first person drawn in (copies of rt 10 and of
+  the depth, the first person's G-buffer drawn into them, rt 9's fill of that depth), the views
+  of rt 10 and rt 9 swapped for that stage (the engine's objects keep their views at +14h and
+  +1B4h: what every bind reads at each apply). Its histories stay today's.
+- The god rays' mask (slots 10 and 12): rt 9 with the first person, the same swap.
+- The hi-Z (the next frame's visibility copies rt 9): the world's own rt 9, so that what is behind
+  the gun is drawn (W is complete); a copy kept and swapped there.
+
+**(b') The first person lit forward** (the `forward_lighting` family: three lights with the sun's
+cascades) instead of the second deferred pass: no SSAO, SSDO, probes' blend or a fourth light;
+the gun would look otherwise with the mouse still. Rejected.
+
+#### The world picture's post-process
+
+The frame's post (10) on C, today's, untouched. The world picture W, HDR, needs the frame's own
+tone: its exposure (one value a frame), its bloom, its god rays, its LUT, its grain and vignette,
+its gamma. The way that is exact for every programme of it (0.26g's, patch 350's 0.11e, the DOF
+variants): draw the frame's own programs a second time with W in place of the frame. Right after
+the complex blend's draw (`stage_postprocess::execute` 0x1B2C74: generic0 into generic1, the
+program, its constants and every other texture still bound) the same pixel program is drawn once
+more into a target of ours with W's view in the slot that holds generic0's; right after the final
+encode (0x1B2E48: copy_rewrite's `copy_image.ps` or the sharpen's second technique, into rt 52)
+the same, its input W's toned picture, its output W's layer (an RGBA8 target of the scene's size).
+Our vertex shader for both: a triangle over the target with SV_Position then TEXCOORD0, the
+inputs every one of those programs declares (the stock and the 0.11e sources read: complex blend,
+copy_image, sharpen). Not done for W: FXAA, TAA and motion blur, the aberration's last pass: in a
+turn the strip is the frame's world without its antialiasing (its jitter, half a pixel a frame)
+and unblurred where C's world is blurred. The way to those: the step 4 below.
+
+#### What it changes in the picture with the mouse still
+
+Nothing at a pixel the first person does not cover but:
+
+- the world's surfaces drawn behind the gun that the hi-Z culled before (hidden by the gun: no
+  picture change, a cost);
+- SSR's rays no longer hit the gun (water reflects the world behind it), the distortion near its
+  edge samples the world, OLTA's row beside it reads the world's row: one to a few pixels at its
+  edge, and only where those meet it;
+- the first person's early forward draws come after rain, particles, distortion and volume fog
+  where those lie behind its glass (today they are drawn over the glass's first draw and under
+  its second): visible only where such an effect lies behind a lens or glass.
+
+On the first person's pixels: everything as today (its G-buffer, its depth and rt 9, AO from the
+world's pass with it, the lights and probes that reach it, the sun at the shell, the composition,
+its emission and forward surfaces, the post-process, TAA), but its fog (atmosphere on geometry and
+volume fog, at the shell's distance: under a level of 255), a decal or rain modification made
+before its G-buffer is drawn (both run again for it), and the god rays drawn over it (they are
+the frame's, over C, as today).
+
+#### The layer, its depth and its transparency
+
+- The world needs no depth of its own: the turned world is fetched from W at first-person fetch
+  points and from the frame elsewhere; the first person is the frame's pixels below 0.12 (the
+  mask as today), laid over unturned. Its coverage is that mask: an antialiased edge pixel is
+  kept as the frame drew it (its world part included, one pixel).
+- The aimed optics' cover stays: it is what makes a mark, a lens ring or an emitter first person
+  (depth 0); W then is the world behind it. See-through glass (not covered) turns with the world
+  as today.
+- First-person particles (the flash): in step 3, drawn after W into C only, made first person by
+  the cover's rule (light or alpha over the threshold). Which emitters are the first person's: an
+  emitter whose parent (`render_particle_emitter_instance::parent_ptr` 0x164120) or bone matrix
+  (`particle_engine::get_bone_matrix` 0x14F3C0) is a first-person model's; not read further.
+  Their lights stay particle lights (they light the world as today).
+- Shadows: the cascades and the local maps are drawn as today, the first person's casters in them
+  (it shades the world as today); the first person receives the sun's mask and the lights' maps
+  at the shell, as today.
+
+#### Costs
+
+- GPU: the first person's G-buffer drawn three times (the AO copies, the late pass; a handful of
+  surfaces), two full copies (rt 10 and the depth) and one fill for the AO's inputs, a copy of
+  generic0, the second deferred pass over the first person's pixels only (the full-screen fills
+  early-reject by stencil elsewhere), the shadow maps of the lights given to it again, the depth
+  merge and a fill, two full-screen programs for W. Not measured.
+- Render thread: the late pass's draws: the first person's G-buffer, a mask and two draws for each
+  light, probe and ambient light that reaches the eye (a few) and for each of a shadowed point
+  light's faces, those maps' casters, the sun's cascade 0, the composition; the copies and fills.
+  On a slow PC a few hundred draws while standing in a shadowed point light's range, tens
+  otherwise. Not measured.
+- Video memory (device memory, no CPU access: LIKELY none of the 32-bit process's address space):
+  per scene pixel the first person's depth-stencil 4 bytes, the AO's normal and depth 8, W 4, its
+  toned picture 4, its layer in each set 8: 28 bytes, 158 MiB at 3184 x 1824 (2560 x 1440 with
+  the margin), 55 MiB at 1920 x 1080 without one. W could be the first person's screen box alone
+  (a later saving).
+
+#### The order of building, each step leaving the game working
+
+1. **The world picture and its post; the first person's forward surfaces after it.** W copied at
+   slot 22's start; the first person's early forward draws (slots 13 and 15) moved to that point,
+   after the copy (`execute_foreground` called once more there: each first-person forward
+   surface still drawn twice); W's post (the frame's complex blend and encode drawn again); its
+   layer kept in the layers' set and given to present.ps (`t_srp_frame_world`, render-scale@6) and
+   to the pictures between frames. present.ps takes W where the fetch point is the cover's (depth
+   0: marks, lens rings, emitters) and still walks past the G-buffer's first person. The stretch
+   beside a mark goes; the pipeline of W is the one step 2 needs.
+2. **The late first person** (b's points 1, 3, 4; the AO and god-ray swaps; the hi-Z's copy):
+   W valid behind every first-person pixel; present.ps takes W at every first-person fetch; the
+   walk retired.
+3. **First-person particles in the layer.**
+4. **W antialiased and blurred as the frame**: a TAA history of its own for W (the frame's
+   motion and depth), the motion blur's pass drawn again for it.
+
+#### Step 1 as built
+
+**Status: implemented, not built yet.**
+
 ## What a player gets, and does not
 
 - Turning is as smooth as the display. Walking, other players, animations, recoil kicks and the
@@ -2085,7 +2296,9 @@ cannot be done, or it can be done later by a clear path).
   every Present). Path: the helper process, whose device the system schedules beside the
   game's; and before it the stats' count of refusals for a busy GPU, to know how many players
   it concerns.
-- **The strip beside the gun.** Path: the gun layer, a planned piece.
+- **The strip beside the gun.** Path: the gun layer ("The gun layer": the world drawn and lit
+  without the first person, the first person lit after it, the world picture post-processed with
+  the frame's own programs), in four steps.
 - **Stretched edges past the margin; the margin's cost.** The margin (its section) draws the frame
   wider by a fixed percent for the whole run, at full quality, also outside matches. Each of these
   is a piece of its own:
