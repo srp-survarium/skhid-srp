@@ -52,3 +52,17 @@ pub fn draw_first_person(ctx: &Context<'_>) {
     unsafe { raw::engine_render_opaque_models(Some(stage)) };
     EMISSION_PASS.store(Pass::World as u8, Ordering::Relaxed);
 }
+
+/// The first person's emission drawn by `stage` (the opaque forward stage,
+/// slot 15) in its first-person pass, from a hook of the frame warp's late
+/// first person (patch 425): its caller brackets it with foreground_begin
+/// and foreground_end and binds the first person's depth-stencil, as the
+/// stage's own first-person pass has them.
+pub(in crate::vostok) fn draw_first_person_of(stage: raw::StageForward) {
+    EMISSION_PASS.store(Pass::FirstPerson as u8, Ordering::Relaxed);
+    // SAFETY: the renderer's slot 15, on the render thread, inside the
+    // caller's first-person pass: the stage's own call (0x1ABD78), which
+    // binds generic0 and the base depth-stencil and its effects.
+    unsafe { raw::engine_render_opaque_models(Some(stage)) };
+    EMISSION_PASS.store(Pass::World as u8, Ordering::Relaxed);
+}

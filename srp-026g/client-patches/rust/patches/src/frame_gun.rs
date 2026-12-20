@@ -29,10 +29,12 @@ use crate::by_frame::{self, Frame};
 use crate::frame_warp::layers::{self, World};
 use crate::vostok::device_context::{self, Real};
 use crate::vostok::frame_gun::{self as d3d, Foreground, Post, Scratch, Shape, StartRefused};
+use crate::vostok::frame_late as late;
 use crate::vostok::frame_layers::{Refused, Worlds};
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::render_stage::{self, Foreground as Pass};
-use crate::vostok::{Context, Flow, FrameGunOnEarlySurfaceExit, InstallRefused, Lock, NoExit, Thread, ThreadBound};
+use crate::vostok::{Context, Flow, FrameGunOnEarlySurfaceExit, FrameGunOnGbufferExit, InstallRefused, Lock, NoExit, Thread,
+                    ThreadBound};
 use crate::vostok::frame_gun_gate_Layer as LAYER;
 
 /// The gun layer's gate (its member of patch 386's site): on from its start.
@@ -92,7 +94,7 @@ impl Step {
     /// What `frame`'s screen image keeps.
     fn of(self, frame: Frame) -> World {
         match self {
-            Step::Drawn(f) if f == frame => World::Drawn,
+            Step::Drawn(f) if f == frame => World::BehindGlass,
             Step::Idle | Step::Captured(_) | Step::Toned(_) | Step::Drawn(_) => World::Absent,
         }
     }
@@ -154,7 +156,11 @@ pub fn worlds(thread: &Thread) -> Worlds {
 /// What `frame`'s screen image keeps of its world picture.
 pub fn world_of(thread: &Thread, frame: Option<Frame>) -> World {
     let Some(frame) = frame else { return World::Absent };
-    STATE.with(thread, |state| state.step.of(frame))
+    let world = STATE.with(thread, |state| state.step.of(frame));
+    match (world, LATE.with(thread, |late| late.step)) {
+        (World::BehindGlass, LateStep::Lit(f)) if f == frame => World::Whole,
+        (world, _) => world,
+    }
 }
 
 /// The screen image's present.ps declares no `t_srp_frame_world` (patch
@@ -192,15 +198,16 @@ pub fn on_early_surface(ctx: &mut Context<'_>) -> Flow<FrameGunOnEarlySurfaceExi
 }
 
 /// `foreground.start` (slot 22's start): the frame's world copied into the
-/// world picture, then the first person's early forward draws.
+/// world picture, the late first person drawn, then its early forward draws.
 pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     // stood down at an earlier screen image (its gate off since): the early passes drew them
     if STATE.with(thread, |state| matches!(state.life, Life::Refused | Life::Off)) {
         return Flow::Continue;
     }
-    let Some(start) = Foreground::at(ctx) else { return Flow::Continue };
-    if let Some(frame) = by_frame::drawing(thread) {
+    let start = Foreground::at(ctx);
+    let frame = by_frame::drawing(thread);
+    if let (Some(start), Some(frame)) = (&start, frame) {
         let done = match (start.targets(), device_context::real(thread)) {
             (Some(targets), Some(real)) => scratch(thread, Shape::of(&targets), |scratch| {
                 if scratch.capture(&real, &targets) { Done::Captured } else { Done::Failed }
@@ -209,8 +216,14 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
         };
         STATE.with(thread, |state| state.step = state.step.after(frame, done));
     }
-    // the early draws, whatever became of the world picture
-    start.draw_first_person();
+    // the late first person (step 2), whatever became of the world picture: drawn, lit, merged back
+    if let (Some(frame), Some(stages)) = (frame, late::stages_at_foreground(ctx)) {
+        light_late(thread, &stages, frame);
+    }
+    // the early draws, after the world picture and the late first person
+    if let Some(start) = start {
+        start.draw_first_person();
+    }
     Flow::Continue
 }
 
@@ -309,6 +322,248 @@ fn said_lost(refused: Refused) {
     }
 }
 
+// ---- the late first person (step 2) ---------------------------------------------------------
+
+/// The late first person's targets.
+enum LateLife {
+    /// Nothing made: the first frame with a first person makes them.
+    Waiting,
+    Ready(ThreadBound<late::Late>),
+    /// The device refused one (said once): the first person drawn as today.
+    Lost,
+}
+
+/// How far the frame being drawn has come with its late first person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LateStep {
+    Idle,
+    /// Its first person kept and left out of the world's G-buffer (slot 1).
+    Listed(Frame),
+    /// D', N' and P' made: the AO and the god rays see it (slot 2's start).
+    Prepared(Frame),
+    /// Drawn on its own depth-stencil, lit, composed, merged back (slot 22).
+    Lit(Frame),
+}
+
+impl LateStep {
+    /// Whether `frame`'s first person is late (left out of its G-buffer).
+    fn late(self, frame: Frame) -> bool {
+        matches!(self, LateStep::Listed(f) | LateStep::Prepared(f) | LateStep::Lit(f) if f == frame)
+    }
+}
+
+/// rt 9's (and rt 10's) views swapped, with the stages of the frame that
+/// swapped them.
+type Swapped = ThreadBound<(late::Stages, late::Views)>;
+
+struct LateState {
+    life: LateLife,
+    step: LateStep,
+    first_person: late::FirstPerson,
+    /// The views swapped and not yet set back.
+    views: Option<Swapped>,
+}
+
+static LATE: Lock<LateState> = Lock::new(LateState {
+    life: LateLife::Waiting,
+    step: LateStep::Idle,
+    first_person: late::FirstPerson::EMPTY,
+    views: None,
+});
+
+/// The screen image (patch 420's `on_screen`, every frame, before anything of
+/// it): rt 9's view the engine's again, for the next frame's visibility and the
+/// frames after (the late pass keeps P''s through slots 22 and 23).
+pub fn screen_image(thread: &Thread) {
+    late_views_back(thread);
+}
+
+/// The views swapped set back (at a stage after the one swapped for, and at
+/// the screen image whatever happened).
+fn late_views_back(thread: &Thread) {
+    let Some(swapped) = LATE.with(thread, |state| state.views.take()) else { return };
+    if let Some((stages, views)) = swapped.get(thread) {
+        late::Late::restore(stages, *views);
+    }
+}
+
+/// Whether patch 385's first-person emission is left to the late pass (the
+/// frame being drawn has its first person late).
+pub fn emission_late(thread: &Thread) -> bool {
+    let Some(frame) = by_frame::drawing(thread) else { return false };
+    LATE.with(thread, |state| state.step.late(frame))
+}
+
+/// `gbuffer.first_person` (slot 1, before the first person's render_models):
+/// with the gun layer on and the targets made, its surfaces kept and its draw
+/// skipped; else drawn as today.
+pub fn on_gbuffer(ctx: &mut Context<'_>) -> Flow<FrameGunOnGbufferExit> {
+    let thread = ctx.thread();
+    let on = STATE.with(thread, |state| matches!(state.life, Life::Waiting | Life::Ready(_) | Life::Lost));
+    let (Some(frame), true) = (by_frame::drawing(thread), on) else { return Flow::Continue };
+    let (Some(stages), Some(depth)) = (late::stages_at_gbuffer(ctx), crate::hud_options::scene_depth(thread)) else {
+        return Flow::Continue;
+    };
+    if !late_ready(thread, late::Shape::of(&stages, depth)) {
+        return Flow::Continue;
+    }
+    let listed = LATE.with(thread, |state| {
+        state.step = LateStep::Idle;
+        state.first_person.keep(ctx).is_ok() && state.first_person.count() > 0
+    });
+    if !listed {
+        return Flow::Continue;
+    }
+    LATE.with(thread, |state| state.step = LateStep::Listed(frame));
+    Flow::Exit(FrameGunOnGbufferExit::Skip)
+}
+
+/// The late targets of `shape` made (or made again); false without them.
+fn late_ready(thread: &Thread, shape: Option<late::Shape>) -> bool {
+    let Some(shape) = shape else { return false };
+    let refused = LATE.with(thread, |state| {
+        let fits = match &state.life {
+            LateLife::Lost => return Err(()),
+            LateLife::Ready(made) => made.get(thread).map(late::Late::shape) == Some(shape),
+            LateLife::Waiting => false,
+        };
+        if fits {
+            return Ok(None);
+        }
+        // the old targets go first: their video memory back before the new is asked
+        let again = matches!(core::mem::replace(&mut state.life, LateLife::Waiting), LateLife::Ready(_));
+        match late::Late::make(thread, shape) {
+            Ok(made) => {
+                state.life = LateLife::Ready(ThreadBound::new(thread, made));
+                line(&[Text(if again {
+                    "frame warp gun layer: the late first person's targets made again"
+                } else {
+                    "frame warp gun layer: ready: the late first person (its depth-stencil, the AO's depth, normals \
+                     and linear depth)"
+                })]);
+                Ok(None)
+            }
+            Err(refused) => {
+                state.life = LateLife::Lost;
+                Ok(Some(refused))
+            }
+        }
+    });
+    match refused {
+        Ok(None) => true,
+        Ok(Some(refused)) => {
+            let why = match refused {
+                Refused::NoDevice => "no target",
+                Refused::Call(..) => "the device refused a target",
+            };
+            line(&[Text("frame warp gun layer: no late first person, the first person drawn as the game draws it: "),
+                   Text(why)]);
+            false
+        }
+        Err(()) => false,
+    }
+}
+
+/// `f` with the late targets, the kept first person and the views swapped,
+/// on the render thread; None without the targets.
+fn with_late<R>(thread: &Thread, f: impl FnOnce(&late::Late, &mut late::FirstPerson, &mut Option<Swapped>) -> R)
+                -> Option<R> {
+    LATE.with(thread, |state| {
+        let LateState { life, first_person, views, .. } = state;
+        let LateLife::Ready(made) = life else { return None };
+        made.get(thread).map(|made| f(made, first_person, views))
+    })
+}
+
+/// `renderer.stage`: before slots 2, 5, 6, 10 and 11 of a frame with its
+/// first person late: the AO's inputs made, rt 9's (and rt 10's) views
+/// swapped for slots 5 and 10, set back after them.
+pub fn on_stage(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some(call) = late::StageCall::at(ctx) else { return Flow::Continue };
+    if !matches!(call.slot, 2 | 5 | 6 | 10 | 11) {
+        return Flow::Continue;
+    }
+    late_views_back(thread);
+    let Some(frame) = by_frame::drawing(thread) else { return Flow::Continue };
+    let step = LATE.with(thread, |state| state.step);
+    let stages = call.stages();
+    match (call.slot, step) {
+        (2, LateStep::Listed(f)) if f == frame => prepare(thread, &stages, frame),
+        (5 | 10, LateStep::Prepared(f)) if f == frame => {
+            with_late(thread, |made, _, views| {
+                *views = made.swap(&stages, call.slot == 5).map(|swapped| ThreadBound::new(thread, (stages, swapped)));
+            });
+        }
+        _ => {}
+    }
+    Flow::Continue
+}
+
+/// D', N' and P' made for `frame`.
+fn prepare(thread: &Thread, stages: &late::Stages, frame: Frame) {
+    let (Some(real), Some(depth)) = (device_context::real(thread), crate::hud_options::scene_depth(thread)) else { return };
+    let prepared = with_late(thread, |made, first_person, _| made.prepare(&real, stages, depth, first_person));
+    if prepared == Some(true) {
+        LATE.with(thread, |state| state.step = LateStep::Prepared(frame));
+    }
+}
+
+/// At slot 22's start, after the world picture: the late first person drawn,
+/// lit and merged back for `frame`; rt 9's view P''s through slots 22 and 23.
+fn light_late(thread: &Thread, stages: &late::Stages, frame: Frame) {
+    if !LATE.with(thread, |state| state.step.late(frame)) {
+        return;
+    }
+    if LATE.with(thread, |state| state.step) == LateStep::Listed(frame) {
+        // the AO's inputs were not made at slot 2: made now (the scene's depth is still the world's)
+        prepare(thread, stages, frame);
+    }
+    let (Some(real), Some(depth)) = (device_context::real(thread), crate::hud_options::scene_depth(thread)) else { return };
+    let (eye, projection) = late::eye(stages);
+    let shell = shell(projection);
+    let lit = with_late(thread, |made, first_person, views| {
+        *views = made.swap(stages, false).map(|swapped| ThreadBound::new(thread, (*stages, swapped)));
+        made.light(&real, stages, depth, first_person, |light| {
+            let (position, range, spot, penumbra) = light.place();
+            reaches(eye, shell, position, range, spot, penumbra)
+        })
+    });
+    if lit == Some(true) {
+        LATE.with(thread, |state| state.step = LateStep::Lit(frame));
+    }
+}
+
+/// The radius about the eye the first person's pixels lie within for the
+/// lighting: the linearised depth of 0..0.12 is n..1.136 n along the eye
+/// rays, the farthest ray the frame's corner's (`projection` row vectors:
+/// m00, m11 the scales, m22, m32 the depth terms of D3D's left-handed
+/// projection: n = -m32 / m22). sqrt(c) <= (c + 1) / 2 keeps it an upper
+/// bound without a square root.
+fn shell(projection: [f32; 16]) -> f32 {
+    let (m00, m11, m22, m32) = (projection[0], projection[5], projection[10], projection[14]);
+    let near = if m22 != 0.0 { (m32 / m22).abs() } else { 0.0 };
+    let corner = 1.0 + 1.0 / (m00 * m00).max(1e-6) + 1.0 / (m11 * m11).max(1e-6);
+    1.136 * near * (corner + 1.0) * 0.5
+}
+
+/// Whether a light's volume can reach the shell of `shell` about `eye`: a
+/// point light's volume within range x sqrt 3 (its six faces' pyramids reach
+/// the cube's corners; 1.7321 bounds it), a spot's within its cone's
+/// bounding sphere, range / cos(penumbra / 2) (cos x >= 1 - x^2 / 2: a
+/// larger bound), 0.05 m more.
+fn reaches(eye: [f32; 3], shell: f32, position: [f32; 3], range: f32, spot: bool, penumbra: f32) -> bool {
+    let reach = if spot {
+        let half = 0.5 * penumbra;
+        range / (1.0 - 0.5 * half * half).max(0.1)
+    } else {
+        range * 1.7321
+    };
+    let d = [position[0] - eye[0], position[1] - eye[1], position[2] - eye[2]];
+    let far = reach.max(0.0) + shell + 0.05;
+    d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= far * far
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,7 +574,7 @@ mod tests {
     fn a_world_picture_is_its_frames_three_steps_in_order() {
         let (one, two) = (Frame(1), Frame(2));
         let drawn = Step::Idle.after(one, Done::Captured).after(one, Done::Toned).after(one, Done::Drawn);
-        assert_eq!(drawn.of(one), World::Drawn);
+        assert_eq!(drawn.of(one), World::BehindGlass);
         assert_eq!(drawn.of(two), World::Absent, "another frame's");
         let skipped = Step::Idle.after(one, Done::Captured).after(one, Done::Drawn);
         assert_eq!(skipped.of(one), World::Absent, "the encode without the blend");
@@ -332,5 +587,50 @@ mod tests {
         assert!(!Step::Captured(two).awaits(one, Done::Toned));
         // a new capture starts the next frame's, whatever was left
         assert_eq!(drawn.after(two, Done::Captured), Step::Captured(two));
+    }
+
+    /// The shell bounds the first person's lit points: n..1.136 n along the
+    /// frame's corner ray, at the game's 65 degrees and a margin's 1.25.
+    #[test]
+    fn the_shell_holds_the_first_persons_points() {
+        let (near, far) = (0.1f32, 4000.0f32);
+        let m11 = 1.0 / 0.6371f32; // 1 / tan(32.5 degrees)
+        let m00 = m11 / (16.0 / 9.0) / 1.25;
+        let m22 = far / (far - near);
+        let mut p = [0.0f32; 16];
+        (p[0], p[5], p[10], p[14]) = (m00, m11 / 1.25, m22, -near * m22);
+        let corner = (1.0 + 1.0 / (p[0] * p[0]) + 1.0 / (p[5] * p[5])).sqrt();
+        let farthest = 1.136 * near * corner;
+        assert!(shell(p) >= farthest, "{} < {}", shell(p), farthest);
+        assert!(shell(p) < 2.0 * farthest, "a bound, not far above");
+    }
+
+    /// A light reaches the shell when its volume's bound does: a point by range
+    /// x sqrt 3, a spot by its cone's sphere.
+    #[test]
+    fn the_lights_that_reach_the_eye() {
+        let eye = [10.0, 2.0, -5.0];
+        let at = |d: f32| [10.0 + d, 2.0, -5.0];
+        assert!(reaches(eye, 0.2, at(5.0), 3.0, false, 0.0), "5 m inside 3 x 1.73 + 0.25");
+        assert!(!reaches(eye, 0.2, at(6.0), 3.0, false, 0.0), "6 m past it");
+        // a spot of 4 m and a 90 degree cone: 4 / (1 - 0.5 x 0.785^2) = 5.82
+        assert!(reaches(eye, 0.2, at(6.0), 4.0, true, core::f32::consts::FRAC_PI_2));
+        assert!(!reaches(eye, 0.2, at(6.2), 4.0, true, core::f32::consts::FRAC_PI_2));
+        // the bound is never under the true one: cos(x) >= 1 - x^2 / 2
+        for i in 1..=30 {
+            let half = i as f32 * 0.05;
+            assert!(1.0 - 0.5 * half * half <= half.cos() + 1e-6);
+        }
+    }
+
+    /// A frame's first person is late only for its own frame.
+    #[test]
+    fn the_late_first_person_is_its_frames() {
+        let (one, two) = (Frame(1), Frame(2));
+        for step in [LateStep::Listed(one), LateStep::Prepared(one), LateStep::Lit(one)] {
+            assert!(step.late(one));
+            assert!(!step.late(two));
+        }
+        assert!(!LateStep::Idle.late(one));
     }
 }

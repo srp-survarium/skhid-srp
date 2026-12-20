@@ -277,6 +277,8 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     // with the pictures between frames, the frame limit's wait (pictures drawn in it) before the turn
     show::before_screen_image(thread);
+    // the gun layer's late first person: rt 9's view the engine's again
+    crate::frame_gun::screen_image(thread);
     let Some(screen) = Screen::at(ctx) else { return Flow::Continue };
     let frame = by_frame::drawing(thread);
     let view = frame.and_then(|frame| DRAWN.with(thread, |drawn| drawn.take(frame)));

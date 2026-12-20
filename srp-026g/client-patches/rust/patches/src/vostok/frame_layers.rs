@@ -365,19 +365,21 @@ impl Shape {
 /// 1, 0x162A17): a colour target with its texture, viewed both ways.
 const COLOUR_TARGET: u32 = 1;
 
-/// A set's world layer (the gun layer's, patch 425): a colour target of the
-/// engine's (render_target: its view +14h, its texture +1Ch whose shader view
-/// the screen image's program takes by name, `t_srp_frame_world`), the
-/// picture's size and format, one reference held, let go when dropped. The
-/// render thread's: made, drawn into, bound and dropped there.
-pub struct WorldLayer {
+/// A colour target of the engine's (render_target: its view +14h, its texture
+/// +1Ch, whose shader view +1B4h a program takes by name), one reference
+/// held, let go when dropped: a set's world layer (the gun layer's, patch
+/// 425: the picture's size and format, the screen image takes it as
+/// `t_srp_frame_world`), the late first person's normals and linear depth.
+/// The render thread's: made, drawn into, bound and dropped there.
+pub struct ColourTarget {
     target: raw::RenderTarget,
     size: Size,
     _local: PhantomData<*const ()>,
 }
 
-impl WorldLayer {
-    fn make(_: &Thread, picture: &Desc) -> Result<WorldLayer, Refused> {
+impl ColourTarget {
+    /// A target of `size` and the typed `format` of a texture's desc.
+    pub(in crate::vostok) fn make(_: &Thread, size: Size, format: u32) -> Result<ColourTarget, Refused> {
         // SAFETY: the render resources' global, a pointer the game sets once.
         let manager = unsafe { raw::image::render_resources().manager() }.ok_or(Refused::NoDevice)?;
         // SAFETY: create_render_target (0x3BF930) as new_rt calls it
@@ -385,7 +387,7 @@ impl WorldLayer {
         // colour target, default memory, not pooled; on the render thread,
         // which makes the frame's targets.
         let target = unsafe {
-            raw::engine_create_render_target(Some(manager), null(), picture.width, picture.height, viewed(picture.format),
+            raw::engine_create_render_target(Some(manager), null(), size.width, size.height, viewed(format),
                                              COLOUR_TARGET, None, 0, 0, 0)
         }
         .ok_or(Refused::Call(Object::Texture, 0))?;
@@ -395,7 +397,7 @@ impl WorldLayer {
             let count = target.references();
             write(count, read(count).wrapping_add(1));
         }
-        let made = WorldLayer { target, size: Size { width: picture.width, height: picture.height }, _local: PhantomData };
+        let made = ColourTarget { target, size, _local: PhantomData };
         // a target whose view or texture the device refused is dropped here (its reference let go)
         if made.view().is_some() && made.shader_view().is_some() {
             Ok(made)
@@ -431,9 +433,27 @@ impl WorldLayer {
         // SAFETY: the texture's own view, alive with it.
         Some(unsafe { Child::borrowed(at) })
     }
+
+    /// Its texture as Direct3D's resource (a copy's source or destination).
+    pub(in crate::vostok) fn resource(&self) -> Option<raw::HwResource> {
+        // SAFETY: as texture: its +1ACh.
+        unsafe { self.texture()?.hw_resource() }
+    }
+
+    /// The engine's target, for a call that takes one and lets one reference
+    /// go (fill_surface 0x176940): one reference more given first.
+    pub(in crate::vostok) fn lent(&self) -> raw::RenderTarget {
+        // SAFETY: a target we hold a reference of: its count, plain adds as
+        // get_rt's callers make them.
+        unsafe {
+            let count = self.target.references();
+            write(count, read(count).wrapping_add(1));
+        }
+        self.target
+    }
 }
 
-impl Drop for WorldLayer {
+impl Drop for ColourTarget {
     fn drop(&mut self) {
         // SAFETY: our reference let go as new_rt lets a target go
         // (add [eax],-1, then resource_manager::release 0x3BFBC0 at 0), on
@@ -534,6 +554,9 @@ pub struct Set {
     world: Option<WorldLayer>,
 }
 
+/// A set's world layer.
+pub type WorldLayer = ColourTarget;
+
 impl Set {
     /// The frame's picture before the warp (rt 52's), its shader view.
     pub fn picture(&self) -> Child<'_, ShaderResourceView> {
@@ -584,7 +607,8 @@ impl Made {
         let set = || -> Result<Set, Refused> {
             let world = match shape.world {
                 Worlds::None => None,
-                Worlds::Kept => Some(WorldLayer::make(thread, &shape.picture)?),
+                Worlds::Kept => Some(ColourTarget::make(thread, Size { width: shape.picture.width, height: shape.picture.height },
+                                                       shape.picture.format)?),
             };
             Ok(Set { picture: device.kept(&shape.picture)?, depth: device.kept(&shape.depth)?, hud: device.kept(&kept)?,
                      multiply: device.drawn(&shape.hud)?, world })

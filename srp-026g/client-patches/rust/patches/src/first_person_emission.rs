@@ -26,8 +26,13 @@
 use crate::vostok::emission;
 use crate::vostok::{Context, Flow, NoExit};
 
-/// `emission.first_person`: the first person's emission, in its pass.
+/// `emission.first_person`: the first person's emission, in its pass; with the
+/// frame warp's late first person (patch 425) its own pass draws it, on the
+/// first person's depth.
 pub fn on_first_person(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if crate::frame_gun::emission_late(ctx.thread()) {
+        return Flow::Continue;
+    }
     emission::draw_first_person(ctx);
     Flow::Continue
 }

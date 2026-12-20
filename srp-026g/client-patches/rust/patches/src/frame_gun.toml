@@ -32,3 +32,17 @@ install = "on_demand"
 site = "postprocess.encoded"
 handler = "on_encoded"
 install = "on_demand"
+
+# The late first person (step 2: docs/notes/frame-warp.md, "Step 2: the late first person").
+
+# slot 1, before the first person's render_models: its surfaces kept, its draw skipped (made late at slot 22)
+[[hook]]
+site = "gbuffer.first_person"
+handler = "on_gbuffer"
+install = "on_demand"
+
+# each stage about to run: before slots 2, 5, 6, 10, 11 the AO's inputs made and rt 9's and rt 10's views swapped back and forth
+[[hook]]
+site = "renderer.stage"
+handler = "on_stage"
+install = "on_demand"
