@@ -852,5 +852,5 @@ cascade 0.26g's adds after the fog); 0.21d's own `forward_lighting.ps` (1,560, a
 permutations of `gbuffer_pass.ps`; `depth_accumulate.ps`, `gbuffer_emissive_pass.ps`, `vertex_base_shadow.vs`
 and `bake_decal_composition.ps` (about 450 permutations, near); the small 1-permutation programs that
 0.10b's files nearly give (`apply_decal_diffuse_write.ps`, `blur_add.ps`, `blur_downsample.ps`,
-`image_space_reflections.ps`, `blur_accumulate.ps`: 0.21d's are constant stubs); and the 17 families with
+`image_space_reflections.ps`, `blur_accumulate.ps`: some are constant stubs in 0.21d); and the 17 families with
 no file in either tree.
