@@ -2846,3 +2846,29 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+## Grenade smoke behind a pane (#4331, material trial)
+
+`smoke-glass-1.json` sets `material/forward/force_pre_distortion/value`
+on normal and Toxic Smoke. This costs one byte changed per material and
+no extra pass. 0x136C94..0x136CC0 reads it into material effects +9.
+0x14C2E1..0x14C302 passes 1 for stage 18 and 0 for stage 20 to the list
+filter. 0x14CB3B keeps matches. Slot 19 thus resolves the already smoky
+background with the glass.
+
+For a uniform interior patch, let T be the fraction of background contrast
+left by the smoke. Measure relative to the same glass without smoke.
+Drawing in slot 20 leaves (1 + T) / 2 across the two rows because one
+fails the depth test. Slot 18 leaves T across both. The offscreen check
+used the two actual `olta_blend` programs with a synthetic one-row pane,
+five glass alphas, T of 0, .067, .427 and 1 and no distortion. The worst
+error over 207,360 interior pixels per backend was below 8e-8 on WineD3D,
+software DXVK and a 3060 Ti. The old late blend used the row depth mask
+in the calculation. This does not predict edge pixels or changing scenes.
+
+**Trade-off even away from glass.** Both grenade clouds now go under
+distortion and every stage 20 particle, including distant muzzle flashes
+and lit dust. Fixes within slot 20 (#4326 and #4327) cannot reorder
+those against a cloud in slot 18. Check the same fight through a pane
+and in the open. Hold if protecting against effects through smoke matters
+more. The lit material trial (#4334) uses a different path.
