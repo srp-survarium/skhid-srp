@@ -1,0 +1,96 @@
+////////////////////////////////////////////////////////////////////////////
+//	0.21d's screen-space subsurface scattering of skin, drawn with the
+//	object's own geometry: 16 Poisson directions at three radii (2, 1, 0.2
+//	over the view depth's third), each tap the light accumulated there plus
+//	the tap's sun shadow weighted by the centre's sun diffuse (brdf(), plus
+//	0.125, a third), the tap pulled back to the centre across a depth
+//	discontinuity; the sun's specular at the centre, half, under its shadow,
+//	both specular terms times the surface parameters' .w
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_USE_SUBUV,
+		CONFIG_USE_SUBSURFACE_SCATTERING_MASK_MAP,
+		CONFIG_USE_THICKNESS_MAP,
+*/
+
+#include "material.h"
+#include "vertex_input.h"
+#include "gamma_correction.h"
+#include "gbuffer.h"
+#include "parallel_light.h"
+
+float4		sun_light_parameters;
+uniform float3	s_eye_ray_corner;
+
+Texture2D	t_diffuse_lighting;
+Texture2D	t_specular_lighting;
+Texture2D	t_thickness;
+Texture2D	t_sss_mask;
+Texture2D	t_sun_shadow_and_scattering;
+
+static float2 poisson_disk[16] = {
+	float2( -0.94201624, -0.39906216 ),
+	float2( 0.94558609, -0.76890725 ),
+	float2( -0.094184101, -0.92938870 ),
+	float2( 0.34495938, 0.29387760 ),
+	float2( -0.91588581, 0.45771432 ),
+	float2( -0.81544232, -0.87912464 ),
+	float2( -0.38277543, 0.27676845 ),
+	float2( 0.97484398, 0.75648379 ),
+	float2( 0.44323325, -0.97511554 ),
+	float2( 0.53742981, -0.47373420 ),
+	float2( -0.26496911, -0.41893023 ),
+	float2( 0.79197514, 0.19090188 ),
+	float2( -0.24188840, 0.99706507 ),
+	float2( -0.81409955, 0.91437590 ),
+	float2( 0.19984126, 0.78641367 ),
+	float2( 0.14383161, -0.14100790 ),
+};
+
+float4 main( vertex_output_struct input ) : SV_Target
+{
+	material_parameters parameters	= get_material_parameters( input );
+	float2 uv				= input.homogeneous_position.xy*screen_res.zw;
+	float3 albedo			= convert_to_linear_space( t_diffuse.SampleLevel( s_accumulator, uv, 0 ).xyz );
+	float4 surface			= t_parameters.SampleLevel( s_accumulator, uv, 0 );
+	float depth				= gbuffer_read_frame_depth( uv );
+	float scale				= max( parameters.world_view_position.z*0.333f, 0.125f );
+	float4 sun_shadow		= t_sun_shadow_and_scattering.SampleLevel( s_accumulator, uv, 0 );
+
+	float3 eye_ray;
+	eye_ray.xy				= s_eye_ray_corner.xy*( 1.0f - uv*2.0f );
+	eye_ray.z				= s_eye_ray_corner.z;
+	float3 position			= depth*float3( eye_ray.xy/eye_ray.z, 1.0f );
+	float3 normal			= gbuffer_read_frame_normal( uv );
+	light_factors sun		= brdf( -light_direction, -normalize( position ), normal, surface.x, surface.y );
+	float weight			= ( sun.diffuse + 0.125f )*0.333f;
+
+	float3 scattered		= 0.f;
+	[loop]
+	for ( int i = 0; i < 16; ++i )
+	{
+		float2 direction	= poisson_disk[i];
+		float2 tc_r			= direction*2.f/scale*screen_res.zw + uv;
+		float2 tc_g			= direction/scale*screen_res.zw + uv;
+		float2 tc_b			= direction*0.2f/scale*screen_res.zw + uv;
+		float depth_r		= gbuffer_read_frame_depth( tc_r );
+		float depth_g		= gbuffer_read_frame_depth( tc_g );
+		float depth_b		= gbuffer_read_frame_depth( tc_b );
+		tc_r				+= ( abs( depth - depth_r ) > 0.01f )*( uv - tc_r );
+		tc_g				+= ( abs( depth - depth_g ) > 0.01f )*( uv - tc_g );
+		tc_b				+= ( abs( depth - depth_b ) > 0.01f )*( uv - tc_b );
+		float light_r		= max( t_diffuse_lighting.SampleLevel( s_material1, tc_r, 0 ).x, 0.f );
+		float light_g		= max( t_diffuse_lighting.SampleLevel( s_material1, tc_g, 0 ).y, 0.f );
+		float light_b		= max( t_diffuse_lighting.SampleLevel( s_material1, tc_b, 0 ).z, 0.f );
+		float3 tap;
+		tap.x				= weight*t_sun_shadow_and_scattering.SampleLevel( s_accumulator, tc_r, 0 ).x + light_r;
+		tap.y				= weight*t_sun_shadow_and_scattering.SampleLevel( s_accumulator, tc_g, 0 ).x + light_g;
+		tap.z				= weight*t_sun_shadow_and_scattering.SampleLevel( s_accumulator, tc_b, 0 ).x + light_b;
+		scattered			+= tap;
+	}
+
+	scattered				= albedo*scattered;
+	float3 specular_light	= surface.w*( max( t_specular_lighting.SampleLevel( s_accumulator, uv, 0 ).xyz, 0.f ) + sun_shadow.x*sun.specular*0.5f );
+	return					float4( scattered/16.f + specular_light, 0.75f );
+}
