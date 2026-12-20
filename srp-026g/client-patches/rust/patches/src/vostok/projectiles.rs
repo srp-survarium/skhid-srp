@@ -8,6 +8,7 @@
 use core::ffi::CStr;
 
 use super::carry_runtime::Scene;
+use super::clock;
 use super::context::Context;
 use super::geometry::WorldPoint;
 use super::hook::Thread;
@@ -117,10 +118,21 @@ struct FlySlot {
     bullet_id: u32,
     kind: ProjKind,
     whistled: bool,
+    pos: [f32; 3],
+    vel: [f32; 3],
+    age_s: f32,
 }
 
 impl FlySlot {
-    const EMPTY: Self = Self { active: false, bullet_id: 0, kind: ProjKind::Helsing, whistled: false };
+    const EMPTY: Self = Self {
+        active: false,
+        bullet_id: 0,
+        kind: ProjKind::Helsing,
+        whistled: false,
+        pos: [0.0; 3],
+        vel: [0.0, 0.0, -1.0],
+        age_s: 0.0,
+    };
 }
 
 #[derive(Clone, Copy)]
@@ -154,6 +166,7 @@ struct Pool {
     fly: [FlySlot; FLY_TOTAL],
     stuck: [StuckBolt; STUCK_MAX],
     stuck_cursor: usize,
+    last_frame_ms: u32,
 }
 
 impl Pool {
@@ -161,19 +174,22 @@ impl Pool {
         fly: [FlySlot::EMPTY; FLY_TOTAL],
         stuck: [StuckBolt::EMPTY; STUCK_MAX],
         stuck_cursor: 0,
+        last_frame_ms: 0,
     };
 
-    fn alloc(&mut self, kind: ProjKind, bullet_id: u32) -> Option<usize> {
+    fn alloc(&mut self, kind: ProjKind, bullet_id: u32, pos: [f32; 3], vel: [f32; 3]) -> Option<usize> {
         let range = kind.range();
         // Reuse existing slot if this bullet_id was already registered (e.g. rollback)
         if let Some(idx) = range.clone().find(|&i| self.fly[i].active && self.fly[i].bullet_id == bullet_id) {
+            self.fly[idx].pos = pos;
+            self.fly[idx].vel = vel;
             return Some(idx);
         }
         let idx = range
             .clone()
             .find(|&i| !self.fly[i].active)
             .unwrap_or(range.start + (bullet_id as usize % range.len()));
-        self.fly[idx] = FlySlot { active: true, bullet_id, kind, whistled: false };
+        self.fly[idx] = FlySlot { active: true, bullet_id, kind, whistled: false, pos, vel, age_s: 0.0 };
         Some(idx)
     }
 }
@@ -249,10 +265,10 @@ pub fn on_bullet_emitted(ctx: &Context<'_>) {
             return;
         }
         let bullet_id = read(bullet.id());
-        let Some(slot_idx) = POOL.with(ctx.thread(), |p| p.alloc(kind, bullet_id)) else { return };
-        *bullet.tracer_id() = CUSTOM_TRACER_BIT | (slot_idx as u16);
         let pos: [f32; 3] = floats(bullet.position());
         let vel: [f32; 3] = floats(bullet.velocity());
+        let Some(slot_idx) = POOL.with(ctx.thread(), |p| p.alloc(kind, bullet_id, pos, vel)) else { return };
+        *bullet.tracer_id() = CUSTOM_TRACER_BIT | (slot_idx as u16);
         if let Some(mgr) = bullet.manager()
             && let Some(engine) = mgr.engine()
             && let Some(scene) = Scene::of_world(world_of_engine(engine))
@@ -279,7 +295,7 @@ pub fn on_tracer_add(ctx: &Context<'_>) -> bool {
         let bullet_id = read(bullet.id());
         let pos: [f32; 3] = floats(bullet.position());
         let vel: [f32; 3] = floats(bullet.velocity());
-        let Some(slot_idx) = POOL.with(ctx.thread(), |p| p.alloc(kind, bullet_id)) else {
+        let Some(slot_idx) = POOL.with(ctx.thread(), |p| p.alloc(kind, bullet_id, pos, vel)) else {
             return false;
         };
         *bullet.tracer_id() = CUSTOM_TRACER_BIT | (slot_idx as u16);
@@ -323,6 +339,15 @@ pub fn on_tracer_update(ctx: &Context<'_>) -> bool {
         } else {
             floats(bullet.velocity())
         };
+        let bvel: [f32; 3] = floats(bullet.velocity());
+        POOL.with(ctx.thread(), |p| {
+            if p.fly[slot_idx].active {
+                p.fly[slot_idx].pos = pos;
+                if bvel.iter().all(|v| v.is_finite()) {
+                    p.fly[slot_idx].vel = bvel;
+                }
+            }
+        });
         let world = world_of_engine(engine);
         if let Some(scene) = Scene::of_world(world) {
             let mat = matrix_from_dir(pos, dir);
@@ -428,6 +453,57 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
     }
     ensure_assets(thread, callback);
 
+    // Advance active 3D projectiles smoothly every render frame from 0.0 m muzzle exit
+    // (stock `bullet::tick` skips `update_tracer` for the first 3.0 m and only steps at 20 Hz).
+    let now_ms = clock::milliseconds(thread);
+    let mut active_draws: [(usize, [f32; 16]); FLY_TOTAL] = [(0, [0.0; 16]); FLY_TOTAL];
+    let mut draw_cnt = 0usize;
+    let mut expired: [usize; FLY_TOTAL] = [0; FLY_TOTAL];
+    let mut exp_cnt = 0usize;
+    POOL.with(thread, |p| {
+        let dt = if p.last_frame_ms != 0 {
+            (now_ms.wrapping_sub(p.last_frame_ms).min(50)) as f32 * 0.001
+        } else {
+            0.0
+        };
+        p.last_frame_ms = now_ms;
+        for (idx, slot) in p.fly.iter_mut().enumerate() {
+            if !slot.active {
+                continue;
+            }
+            slot.age_s += dt;
+            if slot.age_s > 4.0 {
+                slot.active = false;
+                expired[exp_cnt] = idx;
+                exp_cnt += 1;
+                continue;
+            }
+            slot.pos[0] += slot.vel[0] * dt;
+            slot.pos[1] += slot.vel[1] * dt - 0.5 * 9.81 * dt * dt;
+            slot.pos[2] += slot.vel[2] * dt;
+            slot.vel[1] -= 9.81 * dt;
+            active_draws[draw_cnt] = (idx, matrix_from_dir(slot.pos, slot.vel));
+            draw_cnt += 1;
+        }
+    });
+    if draw_cnt > 0 || exp_cnt > 0 {
+        ASSETS.with(thread, |a| {
+            for &(idx, ref mat) in active_draws.iter().take(draw_cnt) {
+                if let Some(km) = a.models[idx] {
+                    unsafe {
+                        Scene::as_world(km.0);
+                        scene.present(km.0, mat);
+                    }
+                }
+            }
+            for &idx in expired.iter().take(exp_cnt) {
+                if let Some(km) = a.models[idx] {
+                    unsafe { scene.remove(km.0) };
+                }
+            }
+        });
+    }
+
     // Drain worker-queued stuck Helsing bolts into 32-slot visual ring (deduplicated by bullet_id).
     let mut batch = [None; 32];
     let batch_len = PENDING_STUCK.with(thread, |q| {
@@ -440,15 +516,15 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
     });
     if batch_len > 0 {
         for item in batch.into_iter().take(batch_len).flatten() {
-            // Embed bolt 6 cm into the struck surface along its flight vector
+            // Pull bolt center 10 cm back along flight vector so ~28 cm protrudes cleanly from surface.
             let len = core::f32::math::sqrt(
                 item.dir[0] * item.dir[0] + item.dir[1] * item.dir[1] + item.dir[2] * item.dir[2],
             )
             .max(1e-5);
             let embed = [
-                item.pos[0] - (item.dir[0] / len) * 0.06,
-                item.pos[1] - (item.dir[1] / len) * 0.06,
-                item.pos[2] - (item.dir[2] / len) * 0.06,
+                item.pos[0] - (item.dir[0] / len) * 0.10,
+                item.pos[1] - (item.dir[1] / len) * 0.10,
+                item.pos[2] - (item.dir[2] / len) * 0.10,
             ];
             let mat = matrix_from_dir(embed, item.dir);
             let slot_idx = POOL.with(thread, |p| {
@@ -475,19 +551,29 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
     }
 }
 
-/// Match unload (`match_core.unload`): removes all flying & stuck models from scene.
+/// Match unload (`match_core.unload`): removes all flying & stuck models from scene
+/// and resets `in_scene` so subsequent matches cleanly `add_model` onto their fresh scene.
 pub fn on_match_unload(ctx: &Context<'_>) {
     let thread = ctx.thread();
     POOL.with(thread, |p| {
         p.fly = [FlySlot::EMPTY; FLY_TOTAL];
         p.stuck = [StuckBolt::EMPTY; STUCK_MAX];
         p.stuck_cursor = 0;
+        p.last_frame_ms = 0;
     });
     PENDING_STUCK.with(thread, |q| {
         q.items = [None; 32];
         q.len = 0;
     });
-    // Scene teardown releases scene entries automatically when match world unloads.
+    ASSETS.with(thread, |a| {
+        for km in a.models.iter().flatten() {
+            unsafe {
+                if let Some(instance) = km.0.render_instance().instance() {
+                    instance.in_scene().write(0);
+                }
+            }
+        }
+    });
 }
 
 #[cfg(test)]

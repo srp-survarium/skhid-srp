@@ -2679,15 +2679,17 @@ def reload_clip_ratio(config, read_clip):
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError(f'{name}: invalid reload duration {duration}')
         durations.append(duration)
-    # 4-bank mechanism weapons (patch 419) store tactical/empty reloads in hands[0..4]
-    # and shorter pump/crank strokes in hands[4..8] alongside 4 item animations.
+    # Mechanism weapons (patch 419) reuse State 314's second posture bank (`[2..4]`, `[6..8]`)
+    # for shorter pump/crank strokes while keeping 1P/3P identical (`[:4] == [4:]`).
     try:
-        item_clips = children(config, find(config, 'states/reload/animations'))
+        find(config, 'parameters/mechanism_kind')
+        has_mech = True
     except KeyError:
-        item_clips = []
-    check_count = 4 if len(item_clips) == 4 else 8
-    if any(not math.isclose(d, durations[i % 2], rel_tol=1e-6)
-           for i, d in enumerate(durations[:check_count])):
+        has_mech = False
+    if has_mech:
+        if any(not math.isclose(durations[i], durations[i + 4], rel_tol=1e-6) for i in range(4)):
+            raise ValueError(f'mechanism reload/pump durations vary by view: {durations}')
+    elif any(not math.isclose(d, durations[i % 2], rel_tol=1e-6) for i, d in enumerate(durations)):
         raise ValueError(f'reload durations vary by stance/view: {durations}')
     return durations[1] / durations[0]
 

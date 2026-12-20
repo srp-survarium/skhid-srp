@@ -858,27 +858,34 @@ impl LiveAmmo {
                     ejected: false,
                 },
                 GunKind::Tikhar => AmmoMode::Tikhar {
-                    needle_at: init_locator(1, Affine::translation(0.018, 0.032, -0.095)),
-                    rotor_at: init_locator(1, Affine::translation(-0.016, 0.024, -0.075)),
+                    // Exact `jn_tihar_pneumo_arrow` dial center in `metro_tikhar` offset space (`shift_z = -0.185`)
+                    needle_at: init_locator(1, Affine::translation(-0.0246, 0.0694, 0.0517)),
+                    rotor_at: init_locator(1, Affine::translation(0.0383, 0.0417, -0.2956)),
                     rotor_angle: 0.0,
                 },
                 GunKind::Railgun => AmmoMode::Railgun {
-                    needle_at: init_locator(1, Affine::translation(0.018, 0.036, -0.095)),
+                    // Exact `jn_tihar_electrics_arrow` dial center (`shift_z = -0.185`); coils baked in offset space
+                    needle_at: init_locator(1, Affine::translation(-0.0246, 0.0566, 0.0542)),
                     coil_at: init_locator(1, Affine::IDENTITY),
                 },
                 GunKind::Helsing => AmmoMode::Helsing {
-                    drum_at: init_locator(1, Affine::translation(0.0, 0.018, -0.085)),
-                    rail_at: init_locator(1, Affine::translation(0.0, 0.052, -0.220)),
+                    // Parent revolving 8-bolt drum to canonical BFS bone `6` (`magazin`, pivot = `loc_magazine`)
+                    // so it sits horizontally in the receiver cradle AND follows the hand during drum-swap reloads!
+                    drum_at: init_locator(6, Affine::IDENTITY),
+                    // Exact `loc_arrow` position on Helsing's top bolt rail
+                    rail_at: init_locator(1, Affine::translation(0.0, 0.0357, -0.2636)),
                     drum_step: 0,
                 },
                 GunKind::Flamethrower => AmmoMode::Flamethrower {
-                    pressure_at: init_locator(1, Affine::translation(0.028, 0.048, -0.060)),
-                    fuel_at: init_locator(1, Affine::translation(-0.026, 0.042, -0.060)),
+                    // Exact `jn_flame_pressure_arrow_root` & `jn_flame_fuel_arrow_root` in `offset`-local space
+                    pressure_at: init_locator(1, Affine::translation(-0.0143, 0.1835, -0.0717)),
+                    fuel_at: init_locator(1, Affine::translation(0.0014, 0.1623, 0.0361)),
                 },
                 GunKind::Gatling => AmmoMode::Gatling {
-                    needle_at: init_locator(1, Affine::translation(0.025, 0.045, -0.080)),
+                    // Exact `jn_gatling_indicator_root` & `loc_shell_point` in `offset`-local space
+                    needle_at: init_locator(1, Affine::translation(-0.0566, 0.1344, -0.1029)),
                     glow_at: init_locator(1, Affine::IDENTITY),
-                    eject_at: init_locator(1, Affine::translation(0.032, 0.030, -0.110)),
+                    eject_at: init_locator(1, Affine::translation(0.0000, 0.0393, -0.3305)),
                     eject_alt: false,
                 },
             }

@@ -621,29 +621,74 @@ pub fn apply_movement_speed(ctx: &mut Context<'_>) {
     }
 }
 
-/// Synthesizes `ActionMask::PUMP` from `Action::PUMP_WEAPON`, `Hold R >= 250 ms`, or Flamethrower RMB.
-pub fn synthesize_pump_input(ctx: &mut Context<'_>, hold_r_ms: &mut f32, dt_sec: f32) {
+/// Pure-math resolver distinguishing Tap R (magazine reload on release) from
+/// Hold R >= 220 ms (continuous manual pump/crank without premature mag reload),
+/// plus immediate 0 ms dedicated `PUMP_WEAPON` keybind or Flamethrower RMB.
+pub fn resolve_pump_input(
+    actions: ActionMask,
+    key_pump: bool,
+    is_flamethrower: bool,
+    hold_r_ms: &mut f32,
+    was_r_held: &mut bool,
+    dt_sec: f32,
+) -> ActionMask {
+    const HOLD_THRESHOLD_MS: f32 = 220.0;
+    let reload_held = actions.intersection(ActionMask::RELOAD) != ActionMask::NONE;
+    let mut out = actions;
+    if reload_held {
+        // Suppress immediate RELOAD on frame 1 so holding R can reach the pump threshold
+        // even when loaded < cap; quick taps emit RELOAD on release below.
+        out = out.without(ActionMask::RELOAD);
+        *hold_r_ms = (*hold_r_ms + dt_sec * 1000.0).min(1000.0);
+        *was_r_held = true;
+        if *hold_r_ms >= HOLD_THRESHOLD_MS {
+            out = out.union(ActionMask::PUMP);
+        }
+    } else {
+        if *was_r_held && *hold_r_ms < HOLD_THRESHOLD_MS {
+            out = out.union(ActionMask::RELOAD);
+        }
+        *hold_r_ms = 0.0;
+        *was_r_held = false;
+    }
+    let flame_rmb_pump =
+        is_flamethrower && actions.intersection(ActionMask::AIM) != ActionMask::NONE;
+    if key_pump || flame_rmb_pump {
+        out = out.union(ActionMask::PUMP);
+    }
+    out
+}
+
+/// Synthesizes `ActionMask::PUMP` from `Action::PUMP_WEAPON`, `Hold R >= 220 ms`, or Flamethrower RMB.
+pub fn synthesize_pump_input(
+    ctx: &mut Context<'_>,
+    hold_r_ms: &mut f32,
+    was_r_held: &mut bool,
+    dt_sec: f32,
+) {
     let Some(mut handler) = InputHandler::at_builder_end(ctx) else { return };
     let Some(held_id) = handler.live_held_weapon() else {
         *hold_r_ms = 0.0;
+        *was_r_held = false;
         return;
     };
     let Some(snap) = snapshot(ctx.thread(), held_id.address()) else {
         *hold_r_ms = 0.0;
+        *was_r_held = false;
         return;
     };
     let actions = handler.actions();
-    let reload_held = actions.intersection(ActionMask::RELOAD) != ActionMask::NONE;
-    if reload_held {
-        *hold_r_ms = (*hold_r_ms + dt_sec * 1000.0).min(1000.0);
-    } else {
-        *hold_r_ms = 0.0;
-    }
     let key_pump = handler.action_present(Action::PUMP_WEAPON);
-    let hold_pump = *hold_r_ms >= 250.0;
-    let flame_rmb_pump = snap.spec.is_flamethrower && actions.intersection(ActionMask::AIM) != ActionMask::NONE;
-    if key_pump || hold_pump || flame_rmb_pump {
-        handler.add_actions(ActionMask::PUMP);
+    let next = resolve_pump_input(
+        actions,
+        key_pump,
+        snap.spec.is_flamethrower,
+        hold_r_ms,
+        was_r_held,
+        dt_sec,
+    );
+    if next != actions {
+        handler.set_actions(next);
     }
 }
 
@@ -795,6 +840,25 @@ mod tests {
         }
         assert_eq!(one_jump, stepped);
         assert_eq!(one_jump.pressure, 150);
+
+        // Tap R (< 220 ms) emits RELOAD on release without premature frame-1 reload;
+        // Hold R (>= 220 ms) emits PUMP without ever emitting RELOAD.
+        let (mut hold_ms, mut was_held) = (0.0f32, false);
+        let f1 = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
+        assert_eq!(f1, ActionMask::NONE);
+        let rel = resolve_pump_input(ActionMask::NONE, false, false, &mut hold_ms, &mut was_held, 0.05);
+        assert_eq!(rel, ActionMask::RELOAD);
+        for _ in 0..4 {
+            let m = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
+            assert_eq!(m, ActionMask::NONE);
+        }
+        let pump = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
+        assert_eq!(pump, ActionMask::PUMP);
+        let done = resolve_pump_input(ActionMask::NONE, false, false, &mut hold_ms, &mut was_held, 0.05);
+        assert_eq!(done, ActionMask::NONE);
+        // Flamethrower RMB pumps immediately on frame 1.
+        let rmb = resolve_pump_input(ActionMask::AIM, false, true, &mut hold_ms, &mut was_held, 0.016);
+        assert_eq!(rmb, ActionMask::AIM.union(ActionMask::PUMP));
 
         // Overpressure pneumatic red-zone bleed stops cleanly at 204.
         let pneu_spec = MechanismSpec {

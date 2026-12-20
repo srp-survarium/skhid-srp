@@ -447,7 +447,8 @@ fn query(path: &CStr, class: u32, params: Option<raw::SceneParamsVariant>, tag: 
         let u = user.handle();
         u.set_variant(params);
         let allocator = raw::image::game_allocator().allocator();
-        raw::engine_query_one(Some(r), 1, Some(f), allocator, Some(u), null(), ASYNCHRONOUS);
+        let user_data = params.is_some().then_some(u);
+        raw::engine_query_one(Some(r), 1, Some(f), allocator, user_data, null(), ASYNCHRONOUS);
     }
 }
 

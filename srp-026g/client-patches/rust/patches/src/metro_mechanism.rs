@@ -17,10 +17,14 @@ use crate::vostok::{
 struct LocalHoldState {
     clock: FrameClock,
     hold_r_ms: f32,
+    was_r_held: bool,
 }
 
-static LOCAL_HOLD: Lock<LocalHoldState> =
-    Lock::new(LocalHoldState { clock: FrameClock::UNSTARTED, hold_r_ms: 0.0 });
+static LOCAL_HOLD: Lock<LocalHoldState> = Lock::new(LocalHoldState {
+    clock: FrameClock::UNSTARTED,
+    hold_r_ms: 0.0,
+    was_r_held: false,
+});
 
 pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
     mechanism::on_weapon_made(ctx);
@@ -124,12 +128,15 @@ pub fn on_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (mut hold_r_ms, dt) = LOCAL_HOLD.with(thread, |local| {
+    let (mut hold_r_ms, mut was_r_held, dt) = LOCAL_HOLD.with(thread, |local| {
         let dt = local.clock.tick(thread).clamp(0.0, 0.1);
-        (local.hold_r_ms, dt)
+        (local.hold_r_ms, local.was_r_held, dt)
     });
-    mechanism::synthesize_pump_input(ctx, &mut hold_r_ms, dt);
-    LOCAL_HOLD.with(ctx.thread(), |local| local.hold_r_ms = hold_r_ms);
+    mechanism::synthesize_pump_input(ctx, &mut hold_r_ms, &mut was_r_held, dt);
+    LOCAL_HOLD.with(ctx.thread(), |local| {
+        local.hold_r_ms = hold_r_ms;
+        local.was_r_held = was_r_held;
+    });
     Flow::Continue
 }
 
