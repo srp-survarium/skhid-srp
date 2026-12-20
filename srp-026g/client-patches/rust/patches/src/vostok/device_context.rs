@@ -685,6 +685,20 @@ impl<'t> Real<'t> {
         }
     }
 
+    /// The pixel shader's resource in one slot, below [`PROGRAM_SLOTS`] (None
+    /// past it).
+    pub fn ps_resource(&self, slot: usize) -> Option<Held<ShaderResourceView>> {
+        if slot >= PROGRAM_SLOTS {
+            return None;
+        }
+        let mut got = [null_mut()];
+        // SAFETY: see the impl; room for one view, AddRef'd.
+        unsafe {
+            raw::engine_context_ps_get_shader_resources(Some(self.context), slot as u32, 1, got.as_mut_ptr());
+            Held::adopt(got[0])
+        }
+    }
+
     /// One resource slot, below [`PROGRAM_SLOTS`] (a slot past it is left).
     pub fn ps_set_resource(&self, slot: usize, view: Option<Child<'_, ShaderResourceView>>) {
         if slot >= PROGRAM_SLOTS {

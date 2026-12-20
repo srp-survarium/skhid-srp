@@ -300,14 +300,14 @@ impl Kit {
         real.ps_set_samplers(&[Some(self.sampler.child())]);
         real.ps_set_resources(&[Some(published.picture()), Some(published.depth())]);
         // t2 is no slot SavedState keeps: set back to what the game had there after the draw
-        let world = published.world().map(|world| (world, real.ps_program_resources()));
+        let world = published.world().map(|world| (world, real.ps_resource(2)));
         if let Some((world, _)) = world {
             real.ps_set_resource(2, Some(world));
         }
         real.om_set_blend(None, [0.0; 4], u32::MAX);
         real.draw(3, 0);
         if let Some((_, game)) = &world {
-            real.ps_set_resource(2, game[2].as_ref().map(Held::child));
+            real.ps_set_resource(2, game.as_ref().map(Held::child));
         }
         published.made().lay(real, back, published.multiply(), published.hud());
         self.end(real);
