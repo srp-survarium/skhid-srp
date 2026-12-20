@@ -83,3 +83,8 @@ order = 5
 site = "sights.pair_pose"
 handler = "on_gatling_pose"
 order = 2
+
+[[hook]]
+site = "weapon.shot_sound"
+handler = "on_pump_sound"
+order = 1

@@ -164,11 +164,18 @@ impl Table {
 
 static MECHANISMS: Lock<Table> = Lock::new(Table::NEW);
 
-/// Visual-only Gatling continuous gear phase (radians, presentation only, never serialized).
+/// Visual-only Gatling continuous gear phase, damped tension needle, and Tikhar 6-chamber
+/// rotary magazine state (presentation only, never serialized).
 #[derive(Clone, Copy)]
 struct GearPhase {
     weapon: u32,
     phase: f32,
+    display_pressure: f32,
+    rotor_angle: f32,
+    rotor_target: f32,
+    shots_mod3: u8,
+    prev_last_shot: u32,
+    prev_loaded: u8,
     last_ms: u32,
 }
 
@@ -352,6 +359,37 @@ pub(super) unsafe fn wants_pump(thread: &Thread, weapon: raw::Weapon) -> bool {
 /// Returns whether a weapon is a mechanism weapon in high-pressure pump zone (`>= 180`).
 pub(super) fn pump_high_pressure(thread: &Thread, weapon_addr: u32) -> bool {
     snapshot(thread, weapon_addr).is_some_and(|s| s.state.pressure >= 180)
+}
+
+/// Hook on `weapon.shot_sound` (`0x297D31`, `order = 1`): upgrades State 314 Bank 1
+/// pump/charge/crank beat (`index == 2`, normal) to slot `3` (high-pressure) when
+/// `pump_high_pressure()` is true (since State 314 Bank 1 shares one item clip).
+pub fn select_pump_sound(ctx: &Context<'_>) {
+    use super::shot_sound;
+    use raw::site::weapon_shot_sound as site;
+    // SAFETY: ESI is the weapon's sound effect; weapon and both emitter arrays are live.
+    unsafe {
+        let Some(effect) = site::effect(ctx) else { return };
+        if shot_sound::kind(effect) != shot_sound::Kind::Other {
+            return;
+        }
+        if read(effect.index()) != 2 {
+            return;
+        }
+        let Some(first_n) = effect.first_begin().and_then(|b| effect.first_end()?.index_from(b)) else {
+            return;
+        };
+        let Some(third_n) = effect.third_begin().and_then(|b| effect.third_end()?.index_from(b)) else {
+            return;
+        };
+        if first_n < 4 || third_n < 4 {
+            return;
+        }
+        let Some(gun) = effect.gun() else { return };
+        if pump_high_pressure(ctx.thread(), gun.address()) {
+            *effect.index() = 3;
+        }
+    }
 }
 
 /// Parses `parameters/mechanism_kind` and optional mechanism flags from weapon config root.
@@ -625,28 +663,37 @@ pub fn apply_movement_speed(ctx: &mut Context<'_>) {
     }
 }
 
-/// Pure-math resolver distinguishing Tap R (< 400 ms -> magazine reload on release) from
-/// Hold R >= 400 ms (continuous manual pump/crank without premature mag reload),
+/// Pure-math resolver distinguishing Tap R (< 280 ms -> magazine reload on release) from
+/// Hold R >= 280 ms (continuous manual pump/crank without premature mag reload),
+/// immediate 0 ms R-pump when the magazine is already full or reserve is empty,
 /// plus immediate 0 ms dedicated `PUMP_WEAPON` keybind or Flamethrower RMB.
 pub fn resolve_pump_input(
     actions: ActionMask,
     key_pump: bool,
     is_flamethrower: bool,
+    mag_full_or_no_reserve: bool,
     hold_r_ms: &mut f32,
     was_r_held: &mut bool,
     dt_sec: f32,
 ) -> ActionMask {
-    const HOLD_THRESHOLD_MS: f32 = 400.0;
+    const HOLD_THRESHOLD_MS: f32 = 280.0;
     let reload_held = actions.intersection(ActionMask::RELOAD) != ActionMask::NONE;
     let mut out = actions;
     if reload_held {
-        // Suppress immediate RELOAD on frame 1 so holding R can reach the pump threshold
-        // even when loaded < cap; quick taps emit RELOAD on release below.
-        out = out.without(ActionMask::RELOAD);
-        *hold_r_ms = (*hold_r_ms + dt_sec * 1000.0).min(1000.0);
-        *was_r_held = true;
-        if *hold_r_ms >= HOLD_THRESHOLD_MS {
-            out = out.union(ActionMask::PUMP);
+        if mag_full_or_no_reserve {
+            // Cannot magazine-reload right now, so R pumps immediately on frame 1 (0 ms).
+            out = out.without(ActionMask::RELOAD).union(ActionMask::PUMP);
+            *hold_r_ms = HOLD_THRESHOLD_MS;
+            *was_r_held = true;
+        } else {
+            // Suppress immediate RELOAD on frame 1 so holding R can reach the pump threshold
+            // even when loaded < cap; quick taps emit RELOAD on release below.
+            out = out.without(ActionMask::RELOAD);
+            *hold_r_ms = (*hold_r_ms + dt_sec * 1000.0).min(1000.0);
+            *was_r_held = true;
+            if *hold_r_ms >= HOLD_THRESHOLD_MS {
+                out = out.union(ActionMask::PUMP);
+            }
         }
     } else {
         if *was_r_held && *hold_r_ms < HOLD_THRESHOLD_MS {
@@ -663,7 +710,8 @@ pub fn resolve_pump_input(
     out
 }
 
-/// Synthesizes `ActionMask::PUMP` from `Action::PUMP_WEAPON`, `Hold R >= 220 ms`, or Flamethrower RMB.
+/// Synthesizes `ActionMask::PUMP` from `Action::PUMP_WEAPON`, `Hold R >= 280 ms` (or 0 ms when
+/// magazine is full / no reserve), or Flamethrower RMB.
 pub fn synthesize_pump_input(
     ctx: &mut Context<'_>,
     hold_r_ms: &mut f32,
@@ -681,12 +729,20 @@ pub fn synthesize_pump_input(
         *was_r_held = false;
         return;
     };
+    // SAFETY: `live_held_weapon_raw` verified vtable is a live `weapon` / `weapon_core`.
+    let mag_full_or_no_reserve = handler.live_held_weapon_raw().is_some_and(|weapon| unsafe {
+        let loaded = read(weapon.loaded());
+        let cap = read(weapon.capacity());
+        let reserve = weapon.retained_ammo().map_or(0u16, |a| read(a.count()));
+        (cap > 0 && loaded >= cap) || reserve == 0
+    });
     let actions = handler.actions();
     let key_pump = handler.action_present(Action::PUMP_WEAPON);
     let next = resolve_pump_input(
         actions,
         key_pump,
         snap.spec.is_flamethrower,
+        mag_full_or_no_reserve,
         hold_r_ms,
         was_r_held,
         dt_sec,
@@ -726,7 +782,8 @@ fn translate_bone_local_z(mat: &mut [f32; 16], dz: f32) {
 }
 
 /// Procedural bone submission at `sights.pair_pose` (`0x244F3F`):
-/// - Clockwork Gatling (`4514`): planetary gear train, torsion spring, reciprocating twin bolts, tension needle.
+/// - Tikhar (`4510`): 6-chamber hexagonal rotary magazine (`rotor_drum`, bone 12) stepping 60 deg every 3 shots.
+/// - Clockwork Gatling (`4514`): planetary gear train, torsion spring, reciprocating twin bolts, smooth tension needle.
 /// - Workshop Flamethrower (`4513`): 4-digit mechanical fuel odometer reels (`count_01..04`).
 pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
     use raw::site::sights_pair_pose as site;
@@ -738,7 +795,8 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
             return false;
         };
         let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return false };
-        if snap.spec.kind != MechanismKind::Clockwork && !snap.spec.is_flamethrower {
+        let is_tikhar = snap.spec.kind == MechanismKind::Pneumatic && !snap.spec.is_flamethrower;
+        if snap.spec.kind != MechanismKind::Clockwork && !snap.spec.is_flamethrower && !is_tikhar {
             return false;
         }
         let Some(model) = weapon.model() else { return false };
@@ -751,6 +809,81 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
         let mut pose = [[0.0f32; 16]; MAX_BONES];
         let src_slice = core::slice::from_raw_parts(src.cast::<[f32; 16]>(), count);
         pose[..count].copy_from_slice(src_slice);
+
+        if is_tikhar {
+            // Tikhar 13-bone custom skeleton (`metro_tikhar.skeleton`) canonical BFS bone 12 = `rotor_drum`.
+            // 6 chambers x 3 bearings/chamber: index the steel rotor cage + parented bearings by 60 deg
+            // smoothly over ~0.15 s every 3rd shot so the bearings ride rigidly inside the drum channels.
+            const BONE_ROTOR_DRUM: usize = 12;
+            const CHAMBER_STEP: f32 = core::f32::consts::TAU / 6.0;
+            if count <= BONE_ROTOR_DRUM {
+                return false;
+            }
+            let now_ms = read(weapon.last_tick());
+            let last_shot = read(weapon.recoil_calculator().last_shot());
+            let loaded = read(weapon.loaded());
+            let rotor_angle = GEAR_PHASES.with(ctx.thread(), |slots| {
+                let entry = if let Some(e) = slots.iter_mut().find(|s| s.is_some_and(|p| p.weapon == weapon.address())) {
+                    e
+                } else if let Some(free) = slots.iter_mut().find(|s| s.is_none()) {
+                    *free = Some(GearPhase {
+                        weapon: weapon.address(),
+                        phase: 0.0,
+                        display_pressure: f32::from(snap.state.pressure),
+                        rotor_angle: 0.0,
+                        rotor_target: 0.0,
+                        shots_mod3: 0,
+                        prev_last_shot: last_shot,
+                        prev_loaded: loaded,
+                        last_ms: now_ms,
+                    });
+                    free
+                } else {
+                    return 0.0f32;
+                };
+                let Some(p) = entry.as_mut() else { return 0.0 };
+                let dt = if p.last_ms != u32::MAX && now_ms != u32::MAX {
+                    (now_ms.wrapping_sub(p.last_ms).min(100)) as f32 * 0.001
+                } else {
+                    0.0
+                };
+                p.last_ms = now_ms;
+                if loaded > p.prev_loaded {
+                    // Magazine reload: reset rotor alignment cleanly.
+                    p.shots_mod3 = 0;
+                    p.rotor_target = 0.0;
+                    p.rotor_angle = 0.0;
+                } else if last_shot != p.prev_last_shot && p.prev_last_shot != u32::MAX {
+                    p.shots_mod3 = p.shots_mod3.saturating_add(1);
+                    if p.shots_mod3 >= 3 {
+                        p.shots_mod3 = 0;
+                        p.rotor_target += CHAMBER_STEP;
+                    }
+                }
+                p.prev_last_shot = last_shot;
+                p.prev_loaded = loaded;
+                let diff = p.rotor_target - p.rotor_angle;
+                if diff.abs() > 1e-4 && dt > 0.0 {
+                    let step = (CHAMBER_STEP / 0.15) * dt;
+                    if diff > 0.0 {
+                        p.rotor_angle = (p.rotor_angle + step).min(p.rotor_target);
+                    } else {
+                        p.rotor_angle = (p.rotor_angle - step).max(p.rotor_target);
+                    }
+                }
+                p.rotor_angle
+            });
+            rotate_bone_local_z(&mut pose[BONE_ROTOR_DRUM], rotor_angle);
+            let Some(scene_renderer) = renderer.scene_renderer() else { return false };
+            raw::engine_update_skeleton(
+                Some(scene_renderer),
+                Some(model.skinned()),
+                pose.as_ptr().cast(),
+                pose.as_ptr().cast(),
+                count as u32,
+            );
+            return true;
+        }
 
         if snap.spec.is_flamethrower {
             // Flamethrower 13-bone custom skeleton (`metro_flamethrower.skeleton`) canonical BFS indices:
@@ -781,16 +914,27 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
         }
 
         let now_ms = read(weapon.last_tick());
-        let phase = GEAR_PHASES.with(ctx.thread(), |slots| {
+        let target_p = f32::from(snap.state.pressure);
+        let (phase, disp_p) = GEAR_PHASES.with(ctx.thread(), |slots| {
             let entry = if let Some(e) = slots.iter_mut().find(|s| s.is_some_and(|p| p.weapon == weapon.address())) {
                 e
             } else if let Some(free) = slots.iter_mut().find(|s| s.is_none()) {
-                *free = Some(GearPhase { weapon: weapon.address(), phase: 0.0, last_ms: now_ms });
+                *free = Some(GearPhase {
+                    weapon: weapon.address(),
+                    phase: 0.0,
+                    display_pressure: target_p,
+                    rotor_angle: 0.0,
+                    rotor_target: 0.0,
+                    shots_mod3: 0,
+                    prev_last_shot: u32::MAX,
+                    prev_loaded: 0,
+                    last_ms: now_ms,
+                });
                 free
             } else {
-                return 0.0f32;
+                return (0.0f32, target_p);
             };
-            let Some(p) = entry.as_mut() else { return 0.0 };
+            let Some(p) = entry.as_mut() else { return (0.0, target_p) };
             let dt = if p.last_ms != u32::MAX && now_ms != u32::MAX {
                 (now_ms.wrapping_sub(p.last_ms).min(100)) as f32 * 0.001
             } else {
@@ -803,7 +947,18 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
             if p.phase >= core::f32::consts::TAU {
                 p.phase -= core::f32::consts::TAU;
             }
-            p.phase
+            // Smooth damped tension indicator sweep (rises smoothly over crank stroke, drops crisply on fire).
+            let diff = target_p - p.display_pressure;
+            if diff.abs() < 0.05 || dt <= 0.0 {
+                p.display_pressure = target_p;
+            } else if diff > 0.0 {
+                let step = (diff * (6.5 * dt).min(1.0)).min(140.0 * dt);
+                p.display_pressure = (p.display_pressure + step).min(target_p);
+            } else {
+                let step = (-diff * (16.0 * dt).min(1.0)).min(420.0 * dt);
+                p.display_pressure = (p.display_pressure - step).max(target_p);
+            }
+            (p.phase, p.display_pressure)
         });
 
         // Gatling custom 22-bone skeleton (`metro_gatling.skeleton`) canonical BFS CRC32 indices
@@ -829,16 +984,14 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
             rotate_bone_local_z(&mut pose[BONE_GEAR03], -phase);
             rotate_bone_local_z(&mut pose[BONE_SPRING_DRIVE], phase);
 
-            let spring_rad =
-                (f32::from(snap.state.pressure) / 255.0) * (45.0 * core::f32::consts::PI / 180.0);
+            let spring_rad = (disp_p / 255.0) * (45.0 * core::f32::consts::PI / 180.0);
             rotate_bone_local_z(&mut pose[BONE_TORSION_SPRING], spring_rad);
 
             translate_bone_local_z(&mut pose[BONE_BOLT_LEFT], 0.03085 * (1.0 - s0));
             translate_bone_local_z(&mut pose[BONE_BOLT_RIGHT], 0.03070 * (1.0 + s0));
             translate_bone_local_z(&mut pose[BONE_DISTRIBUTION], 0.00920 * (1.0 - s0));
 
-            let needle_rad =
-                (f32::from(snap.state.pressure) / 255.0) * (149.2 * core::f32::consts::PI / 180.0);
+            let needle_rad = (disp_p / 255.0) * (149.2 * core::f32::consts::PI / 180.0);
             rotate_bone_local_z(&mut pose[BONE_TENSION_INDICATOR], -needle_rad);
         }
         let Some(scene_renderer) = renderer.scene_renderer() else { return false };
@@ -887,23 +1040,28 @@ mod tests {
         assert_eq!(one_jump, stepped);
         assert_eq!(one_jump.pressure, 150);
 
-        // Tap R (< 400 ms) emits RELOAD on release without premature frame-1 reload;
-        // Hold R (>= 400 ms) emits PUMP without ever emitting RELOAD.
+        // Tap R (< 280 ms) emits RELOAD on release without premature frame-1 reload;
+        // Hold R (>= 280 ms) emits PUMP without ever emitting RELOAD;
+        // When magazine is full or no reserve, R emits PUMP immediately at 0 ms.
         let (mut hold_ms, mut was_held) = (0.0f32, false);
-        let f1 = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
+        let f1 = resolve_pump_input(ActionMask::RELOAD, false, false, false, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(f1, ActionMask::NONE);
-        let rel = resolve_pump_input(ActionMask::NONE, false, false, &mut hold_ms, &mut was_held, 0.05);
+        let rel = resolve_pump_input(ActionMask::NONE, false, false, false, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(rel, ActionMask::RELOAD);
-        for _ in 0..7 {
-            let m = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
+        for _ in 0..5 {
+            let m = resolve_pump_input(ActionMask::RELOAD, false, false, false, &mut hold_ms, &mut was_held, 0.05);
             assert_eq!(m, ActionMask::NONE);
         }
-        let pump = resolve_pump_input(ActionMask::RELOAD, false, false, &mut hold_ms, &mut was_held, 0.05);
+        let pump = resolve_pump_input(ActionMask::RELOAD, false, false, false, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(pump, ActionMask::PUMP);
-        let done = resolve_pump_input(ActionMask::NONE, false, false, &mut hold_ms, &mut was_held, 0.05);
+        let done = resolve_pump_input(ActionMask::NONE, false, false, false, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(done, ActionMask::NONE);
+        // Full mag -> 0 ms instant pump on frame 1.
+        let instant = resolve_pump_input(ActionMask::RELOAD, false, false, true, &mut hold_ms, &mut was_held, 0.016);
+        assert_eq!(instant, ActionMask::PUMP);
+        let _ = resolve_pump_input(ActionMask::NONE, false, false, true, &mut hold_ms, &mut was_held, 0.016);
         // Flamethrower RMB pumps immediately on frame 1.
-        let rmb = resolve_pump_input(ActionMask::AIM, false, true, &mut hold_ms, &mut was_held, 0.016);
+        let rmb = resolve_pump_input(ActionMask::AIM, false, true, false, &mut hold_ms, &mut was_held, 0.016);
         assert_eq!(rmb, ActionMask::AIM.union(ActionMask::PUMP));
 
         // Overpressure pneumatic red-zone bleed stops cleanly at 204.

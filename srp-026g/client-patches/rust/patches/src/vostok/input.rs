@@ -215,6 +215,18 @@ impl<'t> InputHandler<'t> {
         Some(super::attachments::WeaponId::of(held))
     }
 
+    /// Returns the raw `weapon_core` pointer when the local player currently holds a live weapon.
+    pub(super) fn live_held_weapon_raw(&self) -> Option<raw::Weapon> {
+        let player = self.live_player()?;
+        // SAFETY: vtable check verifies the held item is a live `weapon` / `weapon_core`.
+        unsafe {
+            let held = player.this.held_item()?;
+            let vt = super::world::read(held.vtable());
+            (vt == raw::image::WEAPON_VTABLE || vt == raw::image::WEAPON_CORE_VTABLE)
+                .then(|| held.weapon())
+        }
+    }
+
     /// At `input_builder.end` (process_first_person_mode's epilogue).
     pub fn at_builder_end(ctx: &'t super::Context<'_>) -> Option<InputHandler<'t>> {
         // SAFETY: the context is this site's: the handler building the input,

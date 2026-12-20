@@ -147,3 +147,8 @@ pub fn on_gatling_pose(ctx: &mut Context<'_>) -> Flow<MetroMechanismOnGatlingPos
         Flow::Continue
     }
 }
+
+pub fn on_pump_sound(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    mechanism::select_pump_sound(ctx);
+    Flow::Continue
+}

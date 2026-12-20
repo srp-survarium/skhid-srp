@@ -109,11 +109,13 @@ pub fn on_sound_detach_voice(ctx: &Context<'_>) {
     }
 }
 
-/// Emits a HUD (1P) or point (3P) voice in `world`'s sound scene.
+/// Emits a spatialized mono loop/oneshot voice positioned at the weapon muzzle/origin
+/// (even in 1P: mono `pan_3d: true` pitch-safe loops must use `emit_point_sound` +
+/// `engine_proxy_set_position`, because `emit_hud_sound` leaves 3D loops at `(0, 0, 0)`!).
 unsafe fn emit_voice(
     world: raw::GameWorld,
     emitter: &Emitter,
-    hud: bool,
+    _hud: bool,
     looped: bool,
     pos: [f32; 3],
     pitch: u8,
@@ -122,28 +124,20 @@ unsafe fn emit_voice(
         let mut scene = Some(world.sound_scene()?);
         let user = world.game()?.sound_world()?.logic_user()?;
         let mut out = None;
-        if hud {
-            raw::engine_emit_hud_sound(Some(emitter.handle()), &mut scene, Some(user), &mut out);
-        } else {
-            raw::engine_emit_point_sound(Some(emitter.handle()), &mut scene, &mut out, Some(user));
-        }
+        raw::engine_emit_point_sound(Some(emitter.handle()), &mut scene, &mut out, Some(user));
         let proxy = out?;
         *proxy.pitch_byte() = pitch;
-        if !hud {
-            raw::engine_proxy_set_position(Some(proxy), pos.as_ptr());
-        }
+        raw::engine_proxy_set_position(Some(proxy), pos.as_ptr());
         raw::engine_play_voice(Some(proxy), if looped { LOOPED } else { ONCE }, null(), null());
         Some(Voice::from_raw(proxy))
     }
 }
 
-unsafe fn update_voice(voice: &Voice, hud: bool, pos: [f32; 3], pitch: u8) {
+unsafe fn update_voice(voice: &Voice, _hud: bool, pos: [f32; 3], pitch: u8) {
     unsafe {
         let proxy = voice.proxy();
         *proxy.pitch_byte() = pitch;
-        if !hud {
-            raw::engine_proxy_set_position(Some(proxy), pos.as_ptr());
-        }
+        raw::engine_proxy_set_position(Some(proxy), pos.as_ptr());
     }
 }
 

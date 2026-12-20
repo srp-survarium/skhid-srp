@@ -114,6 +114,7 @@ const TOTAL_MODELS: usize = FLY_TOTAL + STUCK_MAX; // 72 static model instances
 const CUSTOM_TRACER_BIT: u16 = 0x8000;
 const NO_TRACER: u16 = 0xFFFF;
 const WHISTLE_DIST_SQ: f32 = 3.5 * 3.5;
+const TIKHAR_MIN_VIS_DIST_SQ: f32 = 0.85 * 0.85;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ProjKind {
@@ -157,36 +158,51 @@ fn model_path_for(idx: usize) -> &'static CStr {
     }
 }
 
-/// Builds a row-major 4x4 world matrix at `pos` with model `-Z` aligned along `dir`.
+/// Builds a right-handed (`det = +1`) row-major 4x4 world matrix at `pos` with model `+Z`
+/// aligned along `dir` (so Helsing's sharp bolt cone tip at `+Z_model` leads flight and embeds tip-first).
 pub fn matrix_from_dir(pos: [f32; 3], dir: [f32; 3]) -> [f32; 16] {
     let len_sq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
     let fwd = if len_sq > 1e-8 && len_sq.is_finite() {
         let inv = 1.0 / core::f32::math::sqrt(len_sq);
         [dir[0] * inv, dir[1] * inv, dir[2] * inv]
     } else {
-        [0.0, 0.0, -1.0]
+        [0.0, 0.0, 1.0]
     };
-    // Back axis (+Z_model) is -fwd so model muzzle/tip (-Z_model) points along +fwd.
-    let back = [-fwd[0], -fwd[1], -fwd[2]];
-    let ref_up = if back[1].abs() > 0.98 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
-    // right = normalize(ref_up x back)
-    let rx = ref_up[1] * back[2] - ref_up[2] * back[1];
-    let ry = ref_up[2] * back[0] - ref_up[0] * back[2];
-    let rz = ref_up[0] * back[1] - ref_up[1] * back[0];
+    let ref_up = if fwd[1].abs() > 0.98 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    // right = normalize(ref_up x fwd)
+    let rx = ref_up[1] * fwd[2] - ref_up[2] * fwd[1];
+    let ry = ref_up[2] * fwd[0] - ref_up[0] * fwd[2];
+    let rz = ref_up[0] * fwd[1] - ref_up[1] * fwd[0];
     let rlen = core::f32::math::sqrt(rx * rx + ry * ry + rz * rz).max(1e-6);
     let right = [rx / rlen, ry / rlen, rz / rlen];
-    // up = back x right
+    // up = fwd x right (so right x up = +fwd, det = +1)
     let up = [
-        back[1] * right[2] - back[2] * right[1],
-        back[2] * right[0] - back[0] * right[2],
-        back[0] * right[1] - back[1] * right[0],
+        fwd[1] * right[2] - fwd[2] * right[1],
+        fwd[2] * right[0] - fwd[0] * right[2],
+        fwd[0] * right[1] - fwd[1] * right[0],
     ];
     [
         right[0], right[1], right[2], 0.0,
         up[0], up[1], up[2], 0.0,
-        back[0], back[1], back[2], 0.0,
+        fwd[0], fwd[1], fwd[2], 0.0,
         pos[0], pos[1], pos[2], 1.0,
     ]
+}
+
+/// Suppresses near-plane 1-frame steel-bearing flashes right next to the 1P camera eye (`< 0.85 m`).
+fn too_close_for_ball(world: raw::GameWorld, thread: &Thread, kind: ProjKind, pos: [f32; 3]) -> bool {
+    if kind != ProjKind::Tikhar {
+        return false;
+    }
+    let gw = GameWorld::of(world, thread);
+    let Some(local) = gw.network_client().and_then(|c| c.local_player()) else {
+        return false;
+    };
+    let (eye, _) = local.carry_eye();
+    let dx = pos[0] - eye[0];
+    let dy = pos[1] - eye[1];
+    let dz = pos[2] - eye[2];
+    dx * dx + dy * dy + dz * dz < TIKHAR_MIN_VIS_DIST_SQ
 }
 
 #[derive(Clone, Copy)]
@@ -350,13 +366,16 @@ pub fn on_bullet_emitted(ctx: &Context<'_>) {
             && let Some(engine) = mgr.engine()
             && let Some(scene) = Scene::of_world(world_of_engine(engine))
         {
-            let mat = matrix_from_dir(pos, vel);
-            ASSETS.with(ctx.thread(), |a| {
-                if let Some(km) = a.models[slot_idx] {
-                    Scene::as_world(km.0);
-                    scene.present(km.0, &mat);
-                }
-            });
+            let world = world_of_engine(engine);
+            if !too_close_for_ball(world, ctx.thread(), kind, pos) {
+                let mat = matrix_from_dir(pos, vel);
+                ASSETS.with(ctx.thread(), |a| {
+                    if let Some(km) = a.models[slot_idx] {
+                        Scene::as_world(km.0);
+                        scene.present(km.0, &mat);
+                    }
+                });
+            }
         }
     }
 }
@@ -377,7 +396,9 @@ pub fn on_tracer_add(ctx: &Context<'_>) -> bool {
         };
         *bullet.tracer_id() = CUSTOM_TRACER_BIT | (slot_idx as u16);
         let world = world_of_engine(engine);
-        if let Some(scene) = Scene::of_world(world) {
+        if let Some(scene) = Scene::of_world(world)
+            && !too_close_for_ball(world, ctx.thread(), kind, pos)
+        {
             let mat = matrix_from_dir(pos, vel);
             ASSETS.with(ctx.thread(), |a| {
                 if let Some(km) = a.models[slot_idx] {
@@ -417,16 +438,21 @@ pub fn on_tracer_update(ctx: &Context<'_>) -> bool {
             floats(bullet.velocity())
         };
         let bvel: [f32; 3] = floats(bullet.velocity());
-        POOL.with(ctx.thread(), |p| {
+        let slot_kind = POOL.with(ctx.thread(), |p| {
             if p.fly[slot_idx].active {
                 p.fly[slot_idx].pos = pos;
                 if bvel.iter().all(|v| v.is_finite()) {
                     p.fly[slot_idx].vel = bvel;
                 }
+                Some(p.fly[slot_idx].kind)
+            } else {
+                None
             }
         });
         let world = world_of_engine(engine);
-        if let Some(scene) = Scene::of_world(world) {
+        if let Some(scene) = Scene::of_world(world)
+            && !slot_kind.is_some_and(|k| too_close_for_ball(world, ctx.thread(), k, pos))
+        {
             let mat = matrix_from_dir(pos, dir);
             ASSETS.with(ctx.thread(), |a| {
                 if let Some(km) = a.models[slot_idx] {
@@ -584,6 +610,9 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
             slot.pos[1] += slot.vel[1] * dt - 0.5 * 9.81 * dt * dt;
             slot.pos[2] += slot.vel[2] * dt;
             slot.vel[1] -= 9.81 * dt;
+            if too_close_for_ball(raw_world, thread, slot.kind, slot.pos) {
+                continue;
+            }
             active_draws[draw_cnt] = (idx, matrix_from_dir(slot.pos, slot.vel));
             draw_cnt += 1;
         }
@@ -683,15 +712,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn orthonormal_basis_aligns_negative_z_to_velocity() {
+    fn orthonormal_basis_aligns_positive_z_to_velocity() {
         let m = matrix_from_dir([1.0, 2.0, 3.0], [0.0, 0.0, 10.0]);
         assert!((m[12] - 1.0).abs() < 1e-6);
         assert!((m[13] - 2.0).abs() < 1e-6);
         assert!((m[14] - 3.0).abs() < 1e-6);
-        // Row 2 (+Z_model) = -fwd = (0, 0, -1), so -Z_model points along (0, 0, +1)
+        // Row 2 (+Z_model) = +fwd = (0, 0, +1), so sharp cone tip at +Z_model leads velocity
         assert!((m[8]).abs() < 1e-5);
         assert!((m[9]).abs() < 1e-5);
-        assert!((m[10] + 1.0).abs() < 1e-5);
+        assert!((m[10] - 1.0).abs() < 1e-5);
+        // Right-handed determinant == +1
+        let det = m[0] * (m[5] * m[10] - m[6] * m[9])
+            - m[1] * (m[4] * m[10] - m[6] * m[8])
+            + m[2] * (m[4] * m[9] - m[5] * m[8]);
+        assert!((det - 1.0).abs() < 1e-5, "det={det}");
         // Vertical shot doesn't produce NaN
         let v = matrix_from_dir([0.0; 3], [0.0, 1.0, 0.0]);
         assert!(v.iter().all(|x| x.is_finite()));
