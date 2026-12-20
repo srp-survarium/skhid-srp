@@ -1,0 +1,58 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 29.03.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*	$DEFINES$:
+		CONFIG_ALPHA_TEST,
+		CONFIG_EMISSIVE,
+		CONFIG_USE_UV_SCROLLING,
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_WIND_MOTION,
+		CONFIG_USE_SUBUV,
+*/
+
+#include "common.h"
+#include "v2p_common.h"
+#include "gamma_correction.h"
+#include "psf_emissive.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "gbuffer.h"
+
+Texture2D		t_emission;
+
+// frequency, amplitude, enabled (> 0.5)
+float4			emissive_flickering_parameters;
+
+float4 	main			(in vertex_output_struct input): SV_Target0
+{
+	material_parameters parameters	= get_material_parameters(input);
+
+#if CONFIG_ALPHA_TEST
+	const float alpha		= t_base.Sample(s_anisotropic, parameters.tc).a;
+	clip					(alpha - alpha_ref_parameter);
+#endif // #if CONFIG_ALPHA_TEST
+
+#if CONFIG_EMISSIVE
+	float flickering		= (sin(emissive_flickering_parameters.x * scene_time * 2.f * 3.14159265f) * 0.5f + 1.f) * emissive_flickering_parameters.y;
+	flickering				= emissive_flickering_parameters.z > 0.5f ? flickering : 1.f;
+#endif // #if CONFIG_EMISSIVE
+
+#if CONFIG_EMISSIVE == 1
+	float3 emission			= solid_emission_color.xyz * flickering;
+#elif CONFIG_EMISSIVE == 2
+	float2 tc				= parameters.tc;
+#	if CONFIG_USE_UV_SCROLLING
+	tc						+= scene_time * uv_scrolling_parameters1.xy;
+#	endif // #if CONFIG_USE_UV_SCROLLING
+	float3 emission			= flickering * psf_emissive(t_emission, tc, solid_emission_color.xyz);
+#endif
+
+#if CONFIG_EMISSIVE
+	// 0.21d: the emission alone (0.26g multiplies it by the vertex colour's alpha)
+	return float4( emission, 0.f );
+#else
+	return float4(0.f, 0.f, 0.f, 0.f);
+#endif
+}
