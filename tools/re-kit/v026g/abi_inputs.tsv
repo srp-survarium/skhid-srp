@@ -8847,3 +8847,5 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	ESP+20h at 0x3DCA83	managed file view {data, bytes} from 0x3DD990, held at binary_shader_source+118h	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	EAX, ECX at 0x3DCA83	DXBC pointer and byte count after the 4 + 264*n byte include prefix, stored at EDX +120h and +12Ch	observed

@@ -3143,3 +3143,5 @@ survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_metho
 survarium::game	input_world	0x5358	ptr<vostok::input::input_world>	the input world: game::tick ticks it (0x1ECB56, [+5358h] vtable+0: the frame's keys, buttons and moves dispatched to its handlers); add_handler 0x3B7D60 and remove_handler 0x3B7E70 take handlers in and out of it
 survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movie's holder: update_ui advances it every call (0x220A00: [[+68Ch]+108h]+4)
 vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100
+vostok::render::shader_file_frame	file	0x20	ptr<u8>	converted_shader_loaded at 0x3DCA83, ESP+20h the managed file start read at 0x3DCA69
+vostok::render::shader_file_frame	size	0x24	u32	the managed file size read at 0x3DCA6F, before taking off the include records
