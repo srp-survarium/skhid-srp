@@ -825,10 +825,8 @@ va	status	ref_021d	name
 0x0012d1d0	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::translate_query
 0x0012db40	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded
 0x0012dee0	inferred-high		vostok::render::camouflage_decal_texture_type_baker_cook::on_base_texture_loaded
-0x0012e510	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded
 0x0012ec40	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::process_compression
 0x001307b0	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::render_decal_occlusion
-0x00131590	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::render_bake
 0x00131b40	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::check_loaded_baked_texture
 0x00131f90	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::remove_unwanted_files
 0x00133fb0	inferred-high		vostok::render::camouflage_decal_baker_cook::camouflage_decal_baker_cook

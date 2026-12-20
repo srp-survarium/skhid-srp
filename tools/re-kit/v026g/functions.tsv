@@ -3285,3 +3285,5 @@ va	status	ref_021d	name
 0x003def50	observed		vostok::render::gs_data::gs_data
 0x003def50	observed		vostok::render::ps_data::ps_data
 0x00283d30	verified		survarium::lobby_camera::on_mouse_move
+0x0012e510	observed		vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded
+0x00131590	observed		vostok::render::camouflage_decal_texture_type_baker_cook::render_bake
