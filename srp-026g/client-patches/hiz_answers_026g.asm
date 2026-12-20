@@ -34,3 +34,10 @@ hiz_model_answer:
     mov [ecx+0x61], al
     mov eax, [edi]
     jmp 0x1b7abc
+
+; Patch 431. This instance's previous index can outlive its visibility.
+; Keep EAX and the flags, including on the never-queried path.
+global hiz_particle_answer
+hiz_particle_answer:
+    mov byte [esi+0x188], 0
+    jmp 0x1b851c

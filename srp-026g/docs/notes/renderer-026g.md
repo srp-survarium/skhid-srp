@@ -2846,3 +2846,28 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+## Particle visibility at a corner (patch 431, #4332)
+
+A stale hi-Z result can hide a whole emitter. In
+`stage_visibility::get_results_and_prepare_bounds_particles` at 0x1B84C0,
+ESI holds the emitter. Its previous index +184h selects a byte of the
+last readback. A zero there sets AL to one. The never-queried path
+produces zero. Both meet at the store to +188h at 0x1B8516.
+`filter_and_sort_particles` passes the list to 0x1B8E00. That filter
+calls slot +18h (`is_occluded`, 0x164500) which tests this byte when
+hi-Z is enabled.
+
+Use the same policy as the ambient and probe answers in section 5.7.
+Store visible there, keep registers and flags and rejoin at 0x1B851C.
+Index assignment and GPU sphere queries continue for every candidate.
+The usual current-frame depth test still hides particles behind walls.
+The cost is potentially more particle submission, including unrelated
+effects that are wholly occluded.
+
+`tools/check first-person-occlusion` runs the whole producer in Unicorn
+on both executables through five lists including new, repeated, reversed,
+missing and returning entries, and the native consumer with hi-Z on and
+off. It compares indices, output bounds, stack and callee-saved registers
+and checks precisely which entries survive. A real corner peek and a
+busy occluded view still need checking for appearance and cost.

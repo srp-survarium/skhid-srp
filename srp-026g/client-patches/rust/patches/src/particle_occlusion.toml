@@ -1,0 +1,9 @@
+# Keep each particle emitter for the current frame's depth test (#4332).
+name = "particle_occlusion"
+patch = 431
+
+[[hook]]
+site = "hiz.particle_answer"
+source = "hiz_answers_026g.asm"
+symbol = "hiz_particle_answer"
+limit = 16
