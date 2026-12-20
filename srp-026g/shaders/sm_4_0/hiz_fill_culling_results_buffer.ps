@@ -81,29 +81,22 @@ bool seen( float2 uv0, float2 uv1, float2 uv2, float2 uv3, int mip, float neares
 		int		level	= mip - 2;
 		float	dx		= abs( uv1.x - uv0.x )*0.25f;
 		float	dy		= abs( uv3.y - uv1.y )*0.25f;
-		for ( int j = 0; j < 4 && !found; ++j )
+		// Adjacent cells share their corners. Read the resulting 5 x 5 grid
+		// a row at a time so the five independent reads can issue together.
+		for ( int j = 0; j < 5 && !found; ++j )
 		{
-			for ( int i = 0; i < 4 && !found; ++i )
+			float	farthest = 0.0f;
+			[unroll] for ( int i = 0; i < 5; ++i )
 			{
-				float4	a	= uv0.xyxy + float4( dx*i, dy*j, dx*( i + 1 ), dy*j );
-				float4	b	= uv0.xyxy + float4( dx*i, dy*( j + 1 ), dx*( i + 1 ), dy*( j + 1 ) );
-				float	d0, d1, d2, d3;
+				float2	at	= uv0 + float2( dx*i, dy*j );
+				float	d;
 				if ( level < 7 )
-				{
-					d0	= hiz_depth_texture.SampleLevel( s_accumulator, a.xy, level ).x;
-					d1	= hiz_depth_texture.SampleLevel( s_accumulator, a.zw, level ).x;
-					d2	= hiz_depth_texture.SampleLevel( s_accumulator, b.xy, level ).x;
-					d3	= hiz_depth_texture.SampleLevel( s_accumulator, b.zw, level ).x;
-				}
+					d	= hiz_depth_texture.SampleLevel( s_accumulator, at, level ).x;
 				else
-				{
-					d0	= hiz_depth_texture.SampleLevel( s_hiz_oc, a.xy, level ).x;
-					d1	= hiz_depth_texture.SampleLevel( s_hiz_oc, a.zw, level ).x;
-					d2	= hiz_depth_texture.SampleLevel( s_hiz_oc, b.xy, level ).x;
-					d3	= hiz_depth_texture.SampleLevel( s_hiz_oc, b.zw, level ).x;
-				}
-				found	= max( max( d0, d1 ), max( d2, d3 ) ) >= nearest;
+					d	= hiz_depth_texture.SampleLevel( s_hiz_oc, at, level ).x;
+				farthest	= max( farthest, d );
 			}
+			found	= farthest >= nearest;
 		}
 	}
 	else
