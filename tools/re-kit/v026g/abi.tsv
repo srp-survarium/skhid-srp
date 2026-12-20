@@ -619,6 +619,7 @@ va	name	source	ret_cleanup	result
 0x001699a0	vostok::render::render_particle_emitter_instance::set_aabb	manual	4	
 0x001699d0	vostok::render::render_particle_emitter_instance::draw_debug	manual	8	
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	manual	12	
+0x0016a6a0	vostok::particle::append_to_live_list [descriptive]	manual	4	Increments count, updates endpoints +24h/+28h and previous tail link, new tail link null
 0x0016ad60	vostok::render::material_effects::material_effects	manual	0	EAX: owner
 0x0016adf0	vostok::render::material_effects::~material_effects	manual	0	
 0x0016ae40	vostok::render::material_effects::get_render_complexity	manual	0	EAX: unsigned maximum zero-extended16bit complexity, baseline0
@@ -1651,6 +1652,17 @@ va	name	source	ret_cleanup	result
 0x00357f10	vostok::configs::apply_set_modifiers	manual	0	[EDX] = the last of the modifiers' values (type 0), incl node type and count
 0x00357f80	vostok::configs::apply_add_modifiers	manual	0	[ESI] = value + sum of the modifiers (type 1)
 0x00358010	vostok::configs::apply_multiply_modifiers	manual	0	[ESI] = value x max(0, 1 + sum of the modifiers) (type 2)
+0x0035a0d0	vostok::particle::base_particle::set_defaults	manual	0	Default particle, unit sizes at +74h and +80h, 0.5 at +10h, positions zeroed
+0x0035a6a0	vostok::particle::particle_world::allocate_particle	manual	0	EAX newly allocated 17Ch-byte base_particle after set_defaults, null at the pool limit
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	manual	16	XMM0 curve value. Random input takes two draws from 0xA83DBC. Age input uses the supplied seed.
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	manual	12	Walks the emitter actions for events. Called with event 3 for a new particle after its world transform.
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	manual	8	Adds to the live list after initializing each card. EBP is the particle, EBX the instance at 0x35ECD6.
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	manual	12	Sets emitter properties including WorldSpace and the terminated 128-byte Material field. Reads BurstList at 0x364B0A.
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	manual	12	EAX = EDI, components from three ranged curves with common input selector +C0h.
+0x00368e70	vostok::particle::particle_action_source::init	manual	12	Adds a sample of the domain at action +18h to the three float3 positions at +2Ch, +38h and +44h.
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	manual	12	Adds turns times 2 pi to the radians at particle +12Ch.
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	manual	12	Sets rate in turns per second at particle +144h and +138h.
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	manual	12	Sets initial size +80h and adds it to +74h. Copies X to Y for a square (action +E0h).
 0x00376280	vostok::network::login_client::create_client	manual	0	
 0x003762d0	vostok::network::login_client::login_client	manual	0	EAX: receiver pointer explicitly moved intoEAX at normal return
 0x00376520	vostok::network::login_client::~login_client	manual	0	

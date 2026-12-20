@@ -2846,3 +2846,52 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+### Reproducible grenade smoke (#4329)
+
+Patch 432 fixes the layout at birth. A cloud has five central cards in a
+1 m sphere and fifty more in an 8 m cylinder. Keep all four emitters
+(including the flash and puff), the original counts, colours and fade
+times, the skill's hold and the grenade transform. The hook at 0x35ECD6
+selects a single fixed burst on a world-space emitter by exact material,
+count, zero count variance and particle lifetime. The only matches for
+the two material names among the 449 mounted particle paths checked at
+revision 111 were the normal and Toxic Smoke grenades.
+
+`append_particles` (0x35EBC0) seeds a particle from the clock and its
+address. The source's domain also uses 0xAA48F8. Curve input Random
+(0x35DD77) uses another generator at 0xA83DBC. Leave the initializers
+running. Once they finish, use the batch slot at ESP+78h for a repeatable
+local position, size, angle, spin rate and per-particle seed. Update the
+start and working copies together. The game then transforms the position,
+links the particle and on each tick starts with the stored size and rate
+(0x35F169). No shared seed writes, cross-thread records or new draw calls.
+
+A golden-angle spiral distributes the cards. The core is taller, and
+size, height and turn each cycle through bins of the original ranges.
+The 17-step order spreads partial bursts across the cloud. The arrangement
+repeats from grenade to grenade. Different particle budgets, birth times,
+weather, viewing angles and integration steps can still change the result.
+A fixed layout also repeats its weak angles.
+
+`tools/check smoke-pattern` runs the original and installed native loops
+including their domain, size, rotation and rate actions on synthetic
+emitter records. It compares all 17Ch bytes per card across three initial
+states, both final generator states against stock, and partially filled
+pools. It exercises the material path loader, world transform and list
+insertion. The pool allocator, clock, list locks and action event queries
+are stand-ins. Other particles including near matches must stay byte exact.
+
+For a separate visibility estimate, take the actual 55 starting records
+from that check and turn each card by its rate. Sample every degree of
+yaw at 17 ages from 2.2 to 15.48 seconds at 0.83 s intervals. Multiply
+the transmittances from bilinear smoke1 DDS alpha and soft depth, eye at
+20 m, full vertex opacity, without fog, UV distortion or mip selection.
+Across these 6,120 rays per target, the share passing over 10% was 0% at
+6 m off centre and 1.1% at 7 m (level, height 1.6 m), 0% straight down
+onto the centre at that height and 22.7% at 30 degrees down onto the far
+edge. At height 0.5 m and offset 7 m, 50.9% still passed that threshold.
+Check simultaneous views, sparse particle budgets and the cost of the
+extra hook on busy scenes in play. This trial owns the layout and assumes
+the two original materials. Reconcile any domain or lit-material trial
+before taking both.
