@@ -102,6 +102,10 @@ impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
+    ReflectionTrace,
+    ReflectionCompose,
+    ReflectionInputs,
+    ReflectionEnd,
     BloomGather,
     BloomGatherInputs,
     BloomFlare,
@@ -225,6 +229,10 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::ScatteringTablesPass => raw::site::scattering_tables_pass::compiler(ctx),
             CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
             CompileSite::MotionFrame => raw::site::motion_blur_frame::compiler(ctx),
+            CompileSite::ReflectionTrace => raw::site::reflection_trace_inputs::compiler(ctx),
+            CompileSite::ReflectionCompose => raw::site::reflection_compose::compiler(ctx),
+            CompileSite::ReflectionInputs => raw::site::reflection_compose_inputs::compiler(ctx),
+            CompileSite::ReflectionEnd => raw::site::reflection_compiled::compiler(ctx),
             CompileSite::BloomGather => raw::site::bloom_gather::compiler(ctx),
             CompileSite::BloomGatherInputs => raw::site::bloom_gather_inputs::compiler(ctx),
             CompileSite::BloomFlare => raw::site::bloom_flare::compiler(ctx),
@@ -370,6 +378,10 @@ pub fn enter_rain_technique(ctx: &mut Context<'_>) {
 /// while the pass's arguments are pushed, ESP the PS name's slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PassSite {
+    ReflectionMask,
+    ReflectionTrace,
+    ReflectionCompose,
+    ReflectionResolve,
     BloomGather,
     BloomFlare,
     BloomCombine,
@@ -410,6 +422,10 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::WetSurface => raw::site::wet_surface_begin_pass::frame(ctx),
             PassSite::ScatteringTables => raw::site::scattering_tables_pass::frame(ctx),
             PassSite::ScatteringSky => raw::site::scattering_sky_pass::frame(ctx),
+            PassSite::ReflectionMask => raw::site::reflection_mask::frame(ctx),
+            PassSite::ReflectionTrace => raw::site::reflection_trace::frame(ctx),
+            PassSite::ReflectionCompose => raw::site::reflection_compose::frame(ctx),
+            PassSite::ReflectionResolve => raw::site::reflection_resolve::frame(ctx),
             PassSite::BloomGather => raw::site::bloom_gather::frame(ctx),
             PassSite::BloomFlare => raw::site::bloom_flare::frame(ctx),
             PassSite::BloomCombine => raw::site::bloom_combine::frame(ctx),
@@ -488,6 +504,32 @@ pub fn bind_grain(ctx: &Context<'_>, site: CompileSite) {
     // thread. Both names are static, with the same binding as engine/bokeh_image.
     unsafe {
         raw::engine_set_texture(Some(compiler), c"t_grain_noise".as_ptr().cast(), c"engine/noise_64x64_v011w".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 1);
+    }
+}
+
+/// All three targets already exist at composition time. The frame's
+/// bloom gather overwrites them later.
+pub(crate) fn bind_reflection_depths(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::ReflectionTrace);
+    for (slot, input) in [
+        (c"t_half", c"$user$bright_pixels_2x"),
+        (c"t_quarter", c"$user$bloom_4x"),
+        (c"t_eighth", c"$user$bloom_8x"),
+    ] {
+        // SAFETY: reflection.trace_inputs has a live open pass with the
+        // compiler in EBX. Static names and the flags at 0x1D2E23.
+        unsafe {
+            raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), input.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+        }
+    }
+}
+
+pub(crate) fn bind_depth_source(ctx: &Context<'_>, source: &'static CStr) {
+    let compiler = compiler(ctx, CompileSite::ReflectionInputs);
+    // SAFETY: reflection.compose_inputs in an appended round, before
+    // ending the pass. Both names outlive the compiler and resource.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_source".as_ptr().cast(), source.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
     }
 }
 

@@ -238,3 +238,14 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Smooth reflections on Lighting High (#4292)
+
+`tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
+builds `smooth-reflections@1`. The two sources produce five new SM4 families.
+Patch 423 selects them together at startup for the Reflections checkbox.
+`tools/check smooth-reflections` rebuilds all five and checks the manifest.
+`tools/check smooth-reflections-draw` covers the native effect, including a
+legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
+for targets, order and limits. Stock lighting, including the stock High
+reflection pass, stays available with the option off.

@@ -81,8 +81,8 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_post_process_quality_hint', 'st_srp_ao_quality_hint', 'st_srp_particles_quality_hint',
         'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
         'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
-        'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint',
-        'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast')
+        'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint', 'st_srp_smooth_reflections_hint',
+        'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast', 'st_srp_smooth_reflections_option')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
@@ -94,7 +94,8 @@ cp "$menu" "$work/main_menu.swf"
 if [[ $2 == --display-hints ]]; then
     harness_display 1280x720 ffmpeg-full
     harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf
-    wait_for SettingsHarness.log 'DISPLAY HINTS SHOT' \
+    wait_for SettingsHarness.log 'DISPLAY HINTS \(SHOT\|fail\)' \
+        && grep -q 'DISPLAY HINTS SHOT' "$work/SettingsHarness.log" \
         && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/display-hint.png" || true
     wait_for SettingsHarness.log 'DISPLAY HINTS \(pass\|fail\)' || true
     harness_stop
