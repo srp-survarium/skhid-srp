@@ -133,6 +133,32 @@ operations name the lighting pack's programs by hash. When those programs change
 range exposure profile (marker 33021) in all four variants that use the lighting pack. The two
 quality 3 bokeh variants still use the stock programs.
 
+## Exposure at 1x1
+
+```
+tools/dev python3 srp-026g/shaders/exposure_pack.py <stock db> <three-maps-021-lighting folder> <post-blend folder> <new pack folder>
+```
+
+The current and previous luminance targets are both RGBA32_FLOAT, format 2, one pixel
+(0x163AD7..0x163AFE). The post stage writes the current one (descriptor +2618h) by
+two routes. With |T| below 0.05 s the copy shader writes the measured value directly
+(0x1B1338..0x1B13EF). Otherwise the adaptation shader writes it (0x1B1599) and the
+copy shader stores it for next frame (0x1B1622, +2578h).
+
+`exposure@1` puts the common exposure in alpha in both programs. All three RGB
+components are live. The 0.11 weather bloom uses green and blue as the minimum and
+maximum (`v011w/gather_bloom.ps`). The branch-specific curve coefficient therefore
+stays in the post blend. Its atmospheric markers and the six reciprocal-exposure
+profiles with a different exponent also stay there.
+
+The builder takes the eleven scalar instructions from `calc_exposed_color` in the
+compiled bokeh permutation. In every installed reader it compares all those tokens,
+including registers and literal bits, before replacing the product's operand with
+the sample's alpha. The first clamp stays for the curve. There are 96 matches in
+twelve programs, including all 18 older lighting markers on each of four variants.
+All six separate profiles in each of ten variants retain their original code.
+Run `tools/check exposure` to rebuild and compare all fourteen blobs.
+
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)
 
 `vertex_base.vs` is the vertex program of every mesh kind: `vertex_input.h` picks one header by
