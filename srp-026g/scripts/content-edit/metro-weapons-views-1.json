@@ -161,6 +161,91 @@
         ],
         "aim_offset_026g": 0.0
       }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_tikhar",
+      "value": {
+        "gun": 4510,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_railgun",
+      "value": {
+        "gun": 4511,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_helsing",
+      "value": {
+        "gun": 4512,
+        "fov": [
+          1.0,
+          0.52
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_flamethrower",
+      "value": {
+        "gun": 4513,
+        "fov": [
+          1.0,
+          0.55
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          0.012,
+          -0.035,
+          0.055
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_gatling",
+      "value": {
+        "gun": 4514,
+        "fov": [
+          1.0,
+          0.58
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          0.015,
+          -0.042,
+          0.065
+        ]
+      }
     }
   ]
 }
