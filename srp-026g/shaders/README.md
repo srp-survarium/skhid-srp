@@ -56,6 +56,36 @@ and the 0.21d comparison overlay. The overlay supplies reference material for 0.
 The [shader survey](../docs/notes/shaders-026g.md) maps the families to frame stages
 and identifies where installed programs differ from stock.
 
+## Lit particle frame blending
+
+```
+tools/dev python3 srp-026g/shaders/lit_subuv_pack.py <stock db> <forward-effects pack> <new pack folder>
+```
+
+The live `offscreen_particle_lighting.ps` mask in 0.26g comes from `forward-effects@1`.
+Of its 17,280 keys, 1,152 request sub-UVs with vertex type 8. The 64 with no material
+texture need no change. Of all 1,152, only 288 still use a program found in the stock
+archive. The builder therefore starts from the actual installed DXBC and binds each
+replacement to the SHA-256 of that resource. Run `tools/check lit-subuv` to rebuild it.
+
+`render_subuv_sprites` (0x1674B0) loads the two frame indices at 0x1675DD and
+0x1675F6. It gets a fractional weight at 0x16773F, recomputing it from lifetime for
+method 3 at 0x167759..0x1677EB. Each vertex receives the weight and second atlas UV
+in `blend_tc` (0x1642A3..0x1642C2). The vertex shader passes it through to TEXCOORD8.
+As in `material.h`'s unlit `blend_subuv_sample`, x is the weight and yz the second UV.
+
+For base colour, packed normal and transparency, keep each texture's sampler, channels
+and first lookup. Carry any UV distortion across to the next cell. Compute its gradients
+before branching and fetch the second texel only for a nonzero saturated weight. Blend
+before reconstructing the normal and before lighting, opacity and fog. At zero weight
+the first sample passes through without arithmetic. The cost is three more temporaries,
+gradients and up to three additional texture reads at a fractional frame.
+
+The mounted content audit found five lit LinearSmooth actions, four splash billboards
+in `particles/fx/material_hits/blod` and the emitter in `particles/fx/material_hits/plastic`.
+The ordinary smoke grenade does not request this mode. Check those material hits in motion
+at low and high particle quality, especially atlas borders and cutout transparency.
+
 ## The compiler
 
 Every 0.26g blob's RDEF names `Microsoft (R) HLSL Shader Compiler 9.29.952.3111`: fxc.exe and

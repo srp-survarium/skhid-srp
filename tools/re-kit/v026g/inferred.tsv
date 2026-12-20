@@ -927,6 +927,8 @@ va	status	ref_021d	name
 0x00162550	inferred-medium	0x000fd3ef	vostok::render::rt_index_to_name
 0x00162910	inferred-high		vostok::render::renderer_context_targets::bytes_per_pixel
 0x001640c0	inferred-medium	0x000fe6ce	vostok::particle::base_particle::get_linear_lifetime_impl
+0x00164150	inferred-high		vostok::render::write_particle_sprite_vertex
+0x00164200	inferred-high		vostok::render::write_subuv_sprite_vertex
 0x0016b140	inferred-medium	0x0010173a	vostok::memory::new_array_helper<vostok::render::material_effects>::call<vostok::memory::doug_lea_allocator>
 0x0016ca10	inferred-medium	0x001024a7	vostok::render::user_render_model_instance::get_surfaces
 0x0016ca50	inferred-medium	0x001024d6	vostok::render::user_render_surface_editable::load_from_chunk_data
