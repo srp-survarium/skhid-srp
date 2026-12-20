@@ -1517,6 +1517,9 @@ va	status	ref_021d	name
 0x003584e0	observed		vostok::configs::construct
 0x00357f10	reviewed		vostok::configs::apply_set_modifiers
 0x00357f80	reviewed		vostok::configs::apply_add_modifiers
+0x00367710	observed		vostok::particle::random_float [descriptive]
+0x003707b0	observed	0x00233996	vostok::particle::particle_domain_complex::get_transform
+0x00370b10	observed	0x00233c3a	vostok::particle::particle_domain_complex::generate
 0x00376280	reviewed	0x0023514e	vostok::network::login_client::create_client
 0x003762d0	reviewed	0x002351c8	vostok::network::login_client::login_client
 0x00376520	reviewed	0x00235345	vostok::network::login_client::~login_client

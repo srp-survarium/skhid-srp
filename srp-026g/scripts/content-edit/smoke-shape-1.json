@@ -1,0 +1,74 @@
+{
+ "set": [
+  {
+   "file": "particles/fx/explosions/smoke_grenade.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/children/d1d5042d-31fe-4e1a-89ea-ecdc1e14b598/properties/DomainType/Cylinder/RadiusInner",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade_toxic.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/children/d1d5042d-31fe-4e1a-89ea-ecdc1e14b598/properties/DomainType/Cylinder/RadiusInner",
+   "from": 0,
+   "to": 1
+  }
+ ],
+ "set_vector": [
+  {
+   "file": "particles/fx/explosions/smoke_grenade.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/children/d1d5042d-31fe-4e1a-89ea-ecdc1e14b598/properties/Translate",
+   "from": [
+    0,
+    1.5,
+    0
+   ],
+   "to": [
+    0,
+    1.75,
+    0
+   ]
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade.particle",
+   "path": "LOD 0/children/4ae1860e-e823-4870-af19-7b0805272beb/children/1b4222d3-3d2b-46a9-a206-355eb9cf3445/properties/Translate",
+   "from": [
+    0,
+    0.5,
+    0
+   ],
+   "to": [
+    0,
+    1.875,
+    0
+   ]
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade_toxic.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/children/d1d5042d-31fe-4e1a-89ea-ecdc1e14b598/properties/Translate",
+   "from": [
+    0,
+    1.5,
+    0
+   ],
+   "to": [
+    0,
+    1.75,
+    0
+   ]
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade_toxic.particle",
+   "path": "LOD 0/children/4ae1860e-e823-4870-af19-7b0805272beb/children/1b4222d3-3d2b-46a9-a206-355eb9cf3445/properties/Translate",
+   "from": [
+    0,
+    0.5,
+    0
+   ],
+   "to": [
+    0,
+    1.875,
+    0
+   ]
+  }
+ ]
+}

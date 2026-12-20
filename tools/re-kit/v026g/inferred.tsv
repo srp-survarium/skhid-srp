@@ -2615,10 +2615,8 @@ va	status	ref_021d	name
 0x0036fe40	inferred-medium	0x002331d8	vostok::particle::particle_action_orbit::load_impl<vostok::configs::binary_config_value>
 0x00370040	inferred-medium	0x002332ad	vostok::particle::particle_action_light::load_impl<vostok::configs::binary_config_value>
 0x00370430	inferred-medium	0x002334dd	vostok::particle::color_matrix::load<vostok::configs::binary_config_value>
-0x003707b0	inferred-medium	0x00233996	vostok::particle::particle_domain_complex::get_transform
 0x003708b0	inferred-medium	0x00233a47	vostok::particle::particle_domain_complex::to_local_space
 0x00370970	inferred-medium	0x00233ae8	vostok::particle::particle_domain_complex::set_defaults
-0x00370b10	inferred-medium	0x00233c3a	vostok::particle::particle_domain_complex::generate
 0x00371920	inferred-medium	0x0023461e	vostok::particle::particle_domain_complex::inside
 0x00371d90	inferred-medium	0x00234962	vostok::particle::domain_type_from_string
 0x00372400	inferred-medium	0x0022dff3	vostok::particle::particle_action_rotation_over_lifetime::get_class_name

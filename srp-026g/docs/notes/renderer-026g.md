@@ -2846,3 +2846,49 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+### Grenade smoke coverage trial (#4335)
+
+`smoke-shape-1.json` changes the same three fields on normal and Toxic
+Smoke. The 50 cylinder cards move up 25 cm to 0.75–2.75 m. They keep the
+8 m outer radius, with a 1 m inner radius. The five sphere cards move up
+from a centre at 0.5 m to 1.875 m to cover the view down onto a standing
+player. This keeps both bursts, sizes, material, duration, flash and puff.
+The card budget stays fixed. Actual fill depends on the view.
+
+The cylinder branch of `particle_domain_complex::generate` (0x3710F4)
+normalizes two independent draws in [-1, 1], then scales X and Z by
+separate uniform radii. The sphere (0x371035) normalizes three and scales
+them by a single uniform radius. Both pass through the domain transform
+(0x3707B0). Running 0x370B10 in Unicorn on each domain before and after the
+edit gave the predicted coordinates to within 0.000001 m for 64 starting
+states each. `tools/check smoke-shape` compares the complete parsed assets.
+
+A separate model used 10,000 paired layouts (NumPy default_rng seed 407),
+random turns, the size curves approximated as linear, bilinear smoke1
+DDS alpha, screen-facing cards, the 3.99 soft edge and the near fade.
+At full opacity the fraction of rays transmitting over 10% was
+
+| Sightline at 20 m | Original | Trial |
+|---|---:|---:|
+| Level, centre at 0.9 or 1.6 m | 0.0% | 0.0% |
+| Level, 6 m off axis at 1.6 m | 11.2% | 6.5% |
+| Level, 7 m off axis | 41.9% | 33.2% |
+| Same offset, diagonal | 59.2% | 43.3% |
+| Level through centre at 3.5 m | 6.9% | 0.9% |
+| Down onto centre at 1.6 m, 50 degrees | 40.4% | 4.1% |
+| Straight down, same target | 58.6% | 4.0% |
+| Straight down, 4 m off axis | 82.0% | 75.8% |
+| 30 degrees down onto far edge, 7 m | 45.7% | 37.3% |
+
+Level rays end beyond the cloud. Downward rays stop at the target, so
+cards below it do nothing. No fog, UV distortion, mip filtering or
+obstructions in this model. The centre remains random across clients
+(#4329). A 2 m inner radius gave better level edges but left a weak
+ring around the centre and more gaps near the ground during the fade.
+
+Check walls, low ceilings and prone targets in a match. The model puts
+37.5% of centres beyond a wall 1 m away (32.8% before, #4336). At 0.6 s
+the smoke cards alone let over 10% through the centre at 0.5 m in 6.0%
+of trials (0.0% before). At 24 s that rises to 12.8% (0.0% before).
+The extra height changes the tradeoff most at the start and end.
