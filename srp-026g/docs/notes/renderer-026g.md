@@ -2846,3 +2846,43 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+## Scene-lit grenade clouds (#4334)
+
+`lit-smoke-1.json` changes the materials of just the two sustained
+emitters of the standard and Toxic Smoke particle systems. Keep the
+initial puff and flash, card counts, lifetimes, placement and opacity
+curves. Both new materials begin as 0.26g's `fx/explosions/smoke_grenade`
+with `particle_lighting`, `smoke1` and `smoke1_nmap`. The unmodified
+material points to `fx/anomaly/chemical_nmap`. A filename search in the
+stock archive, base 96 and patches 97 through 111 yielded no such
+texture. Use the existing clouds' `fx/artifacts/uv_distortion_nmap`,
+scale, strength and drift on both copies. Keep the donor diffuse grey,
+0.514384747. Scale it by Toxic Smoke's green to ordinary grey ratios
+before the compiler's power of 2.2 at 0x1DB3AF..0x1DB3FA.
+
+These particles now join the lit target (57, half width and height,
+RGBA16F, 0x1637BB..0x1637D6). The scene light changes their contrast
+against bright backgrounds. They also take that path's own fog, soft
+depth fade, resolution and ordering around unlit effects. Edits to
+the current unlit materials (#4328, #4330, #4331) cease to affect
+the sustained clouds.
+
+Offscreen D3D11 test with the installed normal, distortion and smoke
+textures, synthetic cards, lights and probes, before the final resolve.
+41 distinct pixel programs in 128 sprite keys including zero to three
+lights. Scaling illumination fourfold scaled linear RGB fourfold.
+The tint ratios matched within 3.5e-7 absolute output error and alpha
+was identical between light/tint cases across 173,184 trial pixels per
+backend on WineD3D, software DXVK and a 3060 Ti.
+
+GPU timestamps on the 3060 Ti, one 1280×720 card, medians of 21 batches.
+The forward shader took 40–47 µs. The half-size card took 12 µs with a
+supplied vertex light or 44–46 µs with one to three lights at high
+quality. Charging the full-screen mask, copy and depth-aware resolve
+to this one card took the lit totals to 73 and 86–93 µs respectively.
+These isolated shader timings exclude particle generation, vertex
+lighting and blending. They charge all three resolve draws across the
+screen without stencil rejection. The game shares a resolve with other
+lit effects. Compare a doorway, bright sky, lit room, rim and last few
+seconds of green and grey smoke before deciding.

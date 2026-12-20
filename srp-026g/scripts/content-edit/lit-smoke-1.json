@@ -1,0 +1,153 @@
+{
+ "_about": "Use the lit grenade material for smoke and smoke_centr only. Both copies keep the live UV distortion texture, scale and drift instead of the donor's missing chemical_nmap. Toxic uses the same green-to-grey ratios as toxic-smoke@1.",
+ "copy": [
+  {
+   "files": "material_instances/fx/explosions/smoke_grenade.material",
+   "from": "material_instances/fx/explosions/smoke_grenade.material",
+   "to": "material_instances/fx/explosions/smoke_grenade_lit.material"
+  },
+  {
+   "files": "material_instances/fx/explosions/smoke_grenade.material",
+   "from": "material_instances/fx/explosions/smoke_grenade.material",
+   "to": "material_instances/fx/explosions/smoke_grenade_lit_toxic.material"
+  }
+ ],
+ "set_string": [
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit.material",
+   "path": "material/lighting/effect/uv_distortion_texture/value",
+   "from": "fx/anomaly/chemical_nmap",
+   "to": "fx/artifacts/uv_distortion_nmap"
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit_toxic.material",
+   "path": "material/lighting/effect/uv_distortion_texture/value",
+   "from": "fx/anomaly/chemical_nmap",
+   "to": "fx/artifacts/uv_distortion_nmap"
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade.particle",
+   "path": "LOD 0/children/4ae1860e-e823-4870-af19-7b0805272beb/properties/Material",
+   "from": "fx/explosions/smoke_grenade_no_light",
+   "to": "fx/explosions/smoke_grenade_lit"
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/properties/Material",
+   "from": "fx/explosions/smoke_grenade_no_light",
+   "to": "fx/explosions/smoke_grenade_lit"
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade_toxic.particle",
+   "path": "LOD 0/children/4ae1860e-e823-4870-af19-7b0805272beb/properties/Material",
+   "from": "fx/explosions/smoke_grenade_no_light_toxic",
+   "to": "fx/explosions/smoke_grenade_lit_toxic"
+  },
+  {
+   "file": "particles/fx/explosions/smoke_grenade_toxic.particle",
+   "path": "LOD 0/children/415d9acc-88e8-468d-8073-7f5da56e38ce/properties/Material",
+   "from": "fx/explosions/smoke_grenade_no_light_toxic",
+   "to": "fx/explosions/smoke_grenade_lit_toxic"
+  }
+ ],
+ "set": [
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit.material",
+   "path": "material/lighting/effect/uv_distortion_multiplier/value",
+   "from": 0.1,
+   "to": 0.15
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit.material",
+   "path": "material/lighting/effect/uv_distortion_tile/value",
+   "from": 0.1,
+   "to": 0.2
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit_toxic.material",
+   "path": "material/lighting/effect/uv_distortion_multiplier/value",
+   "from": 0.1,
+   "to": 0.15
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit_toxic.material",
+   "path": "material/lighting/effect/uv_distortion_tile/value",
+   "from": 0.1,
+   "to": 0.2
+  }
+ ],
+ "set_vector": [
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit.material",
+   "path": "material/lighting/effect/distortion_1_moving_direction/value",
+   "from": [
+    1,
+    0,
+    0
+   ],
+   "to": [
+    0.1,
+    0,
+    0
+   ]
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit.material",
+   "path": "material/lighting/effect/distortion_2_moving_direction/value",
+   "from": [
+    0,
+    1,
+    0
+   ],
+   "to": [
+    0,
+    0.1,
+    0
+   ]
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit_toxic.material",
+   "path": "material/lighting/effect/distortion_1_moving_direction/value",
+   "from": [
+    1,
+    0,
+    0
+   ],
+   "to": [
+    0.1,
+    0,
+    0
+   ]
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit_toxic.material",
+   "path": "material/lighting/effect/distortion_2_moving_direction/value",
+   "from": [
+    0,
+    1,
+    0
+   ],
+   "to": [
+    0,
+    0.1,
+    0
+   ]
+  },
+  {
+   "file": "material_instances/fx/explosions/smoke_grenade_lit_toxic.material",
+   "path": "material/lighting/effect/constant_diffuse/value",
+   "from": [
+    0.514384747,
+    0.514384747,
+    0.514384747,
+    1
+   ],
+   "to": [
+    0.42869331,
+    0.5573013,
+    0.40725864,
+    1
+   ]
+  }
+ ]
+}
