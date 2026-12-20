@@ -508,6 +508,9 @@ pub fn set_sky_technique(ctx: &Context<'_>, technique: Technique) {
 /// `complex_post_process_blend_v011w_026g` (0.11e's equations on 0.26g's inputs).
 pub const POST_V011W: Technique = Technique::new(1);
 
+/// Appended for an 85% or 67% launch after the native and 0.11e techniques.
+pub const TEMPORAL_UPSCALE: Technique = Technique::new(2);
+
 /// The effect vector at +E8h starts with pass 000. The renderer selected
 /// 100 when EDX is (E8h/4) + 4. Keep every other combination native.
 pub fn aberration_only(ctx: &Context<'_>) -> bool {
@@ -615,6 +618,8 @@ pub fn combine_highlights(ctx: &mut Context<'_>) {
 
 /// One full-resolution gather after the four stock techniques.
 pub const MOTION_V011W: Technique = Technique::new(4);
+/// The same 0.11e pass with its input taken from the TAA copy.
+pub const MOTION_FROM_HISTORY: Technique = Technique::new(5);
 
 /// Reuse the full-resolution albedo target after the optional TAA resolve
 /// and its history copy. The motion shader reads it while writing present.

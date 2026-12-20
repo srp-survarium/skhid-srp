@@ -1159,7 +1159,7 @@ package
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
-            root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
+            root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%", "85% TAA", "67% TAA");
             occlusionAnswer(texts[0], 0);
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
@@ -1184,8 +1184,9 @@ package
                     PERF + ": shown on the Graphics tab with the exe's label, off");
                 var step:Number = content._motion_blur.y - content._particples_q.y;
                 var scale:* = content.getChildByName("_srp_render_scale");
-                require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 3,
-                    "3D render scale shows the native, 125% and 150% choices");
+                require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 5
+                    && scale.dataProvider[3] == "85% TAA" && scale.dataProvider[4] == "67% TAA",
+                    "3D render scale keeps the three existing choices and offers 85% and 67% with TAA");
                 require(last != null && near(scale.x, last.x) && near(scale.y, last.y + step)
                     && near(box.x, last.x) && near(box.y, scale.y + scale.height),
                     PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");

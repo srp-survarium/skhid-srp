@@ -512,14 +512,15 @@ pub fn bind_bloom_flare(ctx: &Context<'_>) {
     }
 }
 
-/// Technique 4 reads the full-size copy made at the blur gate. The native
-/// technique keeps t_frame_color bound to $user$present_downsampled.
-pub fn bind_motion_frame(ctx: &Context<'_>) {
+/// Technique 4 reads the copy made at the blur gate. Technique 5 reads
+/// the full-size resolve saved before that gate. The native techniques
+/// keep t_frame_color bound to $user$present_downsampled.
+pub fn bind_motion_frame(ctx: &Context<'_>, source: &'static CStr) {
     let compiler = compiler(ctx, CompileSite::MotionFrame);
     // SAFETY: the live effect compiler on its resource thread, with the
     // arguments of 0x1D6283..0x1D629E and static names. ESI is zero here.
     unsafe {
-        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$albedo".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), source.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
     }
 }
 

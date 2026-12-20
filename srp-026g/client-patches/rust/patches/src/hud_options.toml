@@ -101,3 +101,19 @@ install = "on_demand"
 site = "render.output_setup"
 handler = "on_output_setup"
 install = "on_demand"
+
+# Temporal upscaling. Output-sized history, present and last post pass.
+[[hook]]
+site = "render_window.present_size"
+handler = "on_present_size"
+install = "on_demand"
+
+[[hook]]
+site = "render_window.history_size"
+handler = "on_history_size"
+install = "on_demand"
+
+[[hook]]
+site = "postprocess.final_output"
+handler = "on_final_output"
+install = "on_demand"

@@ -238,3 +238,16 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Temporal reconstruction below native resolution (#4293)
+
+`tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
+builds `temporal-upscale@1`. Its one shader uses the projection, object flags,
+depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
+Review those two shaders together when the temporal AA contract changes.
+
+`tools/check temporal-upscale` compares the rebuilt pack with the pinned one.
+`tools/check temporal-upscale-draw` runs startup, the render-window hooks,
+effect compilation, projection jitter, history, motion blur, final draw and
+fallback in Unicorn. See `docs/notes/renderer-026g.md` §10.1 for the choices
+and their test limits.

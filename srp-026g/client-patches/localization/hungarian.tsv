@@ -4761,7 +4761,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Állóképesség-regeneráció
 st_srp_regeneration_to	Regeneráció %1$s-ig
 st_srp_render_scale	3D renderelési skála
-st_srp_render_scale_hint	A 3D-s jelenet felbontása újraindítás után.\n+ 100% felett simábbak az élek. A kezelőfelület mérete változatlan.\n- 150% esetén a videokártya 2,25-ször annyi képpontot rajzol ki.
+st_srp_render_scale_hint	A 3D méret újraindításkor változik. A kezelőfelület mérete marad.\n+ 67% és 85% esetén TAA kell, kevesebb képpontot rajzol a játék.\n- A vékony élek villódzhatnak. 100% felett simább és lassabb.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Hogyan vezérli a játék a videokártyát. Újraindítás után érvényes.\n+ Vulkan: egyes gépeken gördülékenyebb\n- A Vulkan több memóriát használ, egyes AMD kártyákon összeomolhat

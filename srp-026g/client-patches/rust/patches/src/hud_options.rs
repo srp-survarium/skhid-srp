@@ -173,7 +173,8 @@ pub static TEAR_FREE: Setting = Setting::new(c"srp_dxvk_tear_free", c"st_srp_vul
 /// On by default: a user.cfg without its line prefers the dedicated GPU.
 pub static DEDICATED_GPU: Setting = Setting::with(c"srp_dxvk_dedicated_gpu", c"st_srp_vulkan_dedicated_gpu", true);
 mod render_size;
-pub use render_size::{on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_scene_dimensions, on_targets_size};
+pub(crate) use render_size::{temporal_requested, upscaling};
+pub use render_size::{on_final_output, on_history_size, on_present_size, on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_scene_dimensions, on_targets_size};
 const RENDER_SCALE: &CStr = c"srp_render_scale";
 static RENDER_SCALE_SAVED: ConsoleString<8> = ConsoleString::new();
 static FRAME_LIMIT_SAVED: ConsoleString<8> = ConsoleString::new();

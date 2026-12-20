@@ -75,7 +75,8 @@ On those pixels, changing quality 1 to 2 shifted mean luma by −0.03
 These captures support retaining the current AO defaults.
 
 The experimental Graphics row reads `srp_render_scale` at startup.
-Its choices are 100%, 125%, and 150% per axis. The larger sizes enter
+100%, 125% and 150% keep their original indices. The 85% and 67% TAA
+trials below native are described in renderer-026g.md §10.1. The larger sizes enter
 the scene pass, including its depth buffer and temporal projection.
 The final shader resolves back to the window size before Scaleform.
 On Rudnya at 150%, the renderer reported a 1920×1080 scene for a

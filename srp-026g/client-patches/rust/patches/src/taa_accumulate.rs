@@ -104,6 +104,12 @@ impl History {
 
 static HISTORY: Lock<History> = Lock::new(History::Empty);
 
+/// Even an equal-sized replacement can get the same D3D resource address.
+/// No part of the previous history survives forced target creation.
+pub(crate) fn targets_replaced(thread: &crate::vostok::Thread) {
+    HISTORY.with(thread, |history| *history = History::Empty);
+}
+
 /// The last frame whose objects' motion the stage drew (with temporal
 /// anti-aliasing or the motion blur).
 static OBJECT_MOTION: Lock<Option<ViewFrame>> = Lock::new(None);

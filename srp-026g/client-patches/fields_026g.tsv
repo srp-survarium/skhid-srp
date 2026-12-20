@@ -2812,12 +2812,17 @@ vostok::render::res_render_output	depth_stencil_view	0xD4	u32	m_base_zb: its own
 vostok::render::render_target	references	0x0	u32	its references, plain adds (new_rt's inc [eax] 0x162A3F / add [eax],-1 0x162A53, then resource_manager::release 0x3BFBC0 at 0)
 vostok::render::render_target	depth_stencil_view	0x18	u32	m_zrt: a depth-stencil target's view (render_target::create 0x3D23DD, CreateDepthStencilView), 0 for a colour target
 vostok::render::render_target	texture	0x1C	ptr<vostok::render::res_texture>	m_texture: the target as a texture (new_rt reads it at 0x162A78)
+vostok::render::new_rt_size_frame	width	0x0	u32	The new_rt size before its format is pushed (0x16322F and 0x163255)
+vostok::render::new_rt_size_frame	height	0x4	u32	Second half of the new_rt size
+vostok::render::set_size_targets_frame	force	0x0	u8	Force recreation when output sizes round to the same scene size, tested at 0x162DAF
 vostok::render::set_size_targets_frame	width	0x4	u32	render_output_window::set_size's create_targets arguments at 0x119B2B: the force at [esp], the width the targets are made at
 vostok::render::set_size_targets_frame	height	0x8	u32	the height the targets are made at
 vostok::render::render_output_window	width	0x108	u32	m_current_size.x, the window's size set_size was given (0x119B04)
 vostok::render::render_output_window	height	0x10C	u32	m_current_size.y (0x119B18)
 vostok::render::render_output_window	windowed	0x114	u8	m_windowed: 1 when set_size's fullscreen argument was 0 (sete al, 0x119B0A)
 vostok::render::render_frame	window	0x2C	ptr<vostok::render::render_output_window>	renderer::render's [esp+2Ch] between its set_scene_view (0x13D244) and its present stage (0x13DB16): the output window it was given (pushed to setup_render_output_window at 0x13D278 as [esp+34h] after two pushes)
+vostok::render::render_frame	scene_height	0x30	u32	saved at 0x13D105 and used for projection jitter at 0x13D3D0, same ESP as 0x13D273
+vostok::render::render_frame	scene_width	0x34	u32	saved at 0x13D101 and used for projection jitter at 0x13D3B3, same ESP as 0x13D273
 survarium::image	sort_switches	0x1F1D978	obj<vostok::render::sort_switches>	the model sort's console switches (cc_bool r_sort_by_distance, r_sort0, r_sort2: objects 0xA93A58, 0xA93AA0, 0xA93B30, registered at 0x84FBD9..0x84FCC9) at +3, +4 and +6 of this dword-aligned block of the renderer's console bools, 0 in the image; only the console or user.cfg writes them
 vostok::render::sort_switches	by_distance	0x3	u8	r_sort_by_distance: sort_surfaces_predicate (0x13C090) then orders by the surfaces' +5Ch alone (0x13C09C)
 vostok::render::sort_switches	sort0	0x4	u8	r_sort0: the predicate orders by the material effects' bytes +4 and +0Dh and the vertex shader before the pixel shader (0x13C0F2..0x13C11D)

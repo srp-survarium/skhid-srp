@@ -46,6 +46,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.
   The presets leave 3D render scale alone. Its changes take effect after restart.
+  The two additional choices, 85% TAA and 67% TAA, request a smaller scene
+  for temporal reconstruction. With AA off or FXAA they keep the full window
+  size. Turning TAA back on resumes the requested scale. The menu stores
+  85 or 67 in `srp_render_scale`. The first three entries retain their
+  original order and 100% is still the default. See renderer-026g.md §10.1.
 - **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
   to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
   `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as

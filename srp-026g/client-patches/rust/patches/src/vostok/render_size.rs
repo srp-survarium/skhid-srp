@@ -1,4 +1,4 @@
-//! The scaled scene depth target and viewport. The window owns the HUD depth target.
+//! The scaled scene depth, viewport and optional window-size colour scratch. The window owns the HUD depth target.
 
 use core::marker::PhantomData;
 use core::ptr::{null, read, write};
@@ -29,59 +29,146 @@ impl Size {
     }
 }
 
-/// A depth-stencil target of ours (the engine's render_target, usage
-/// depth-stencil: an R24G8 texture, its D24S8 view and its res_texture, as
-/// the render output's own), one reference held, let go when dropped. The
-/// render thread's: made, bound and dropped there.
-pub struct DepthTarget {
+/// One unpooled target owned by this render thread until the next
+/// resize. The resource manager supplies the texture and its views.
+struct OwnedTarget {
     target: raw::RenderTarget,
     size: Size,
     _local: PhantomData<*const ()>,
 }
 
-impl DepthTarget {
-    /// A depth-stencil of `size`; None when the engine made none (no
-    /// resource manager yet, the GPU's memory).
-    pub fn make(_: &Thread, size: Size) -> Option<DepthTarget> {
-        // SAFETY: the render resources' global, a pointer the game sets once.
+enum Use {
+    SceneDepth,
+    FinalColour,
+}
+
+impl OwnedTarget {
+    fn make(_: &Thread, size: Size, usage: Use) -> Option<Self> {
+        // SAFETY: the render resources global is set by the game.
         let manager = unsafe { raw::image::render_resources().manager() }?;
-        // SAFETY: create_render_target (0x3BF930) as new_rt calls it
-        // (0x162A0E..0x162A34): no name (it makes one), no texture given,
-        // default memory, not pooled; on the thread that makes the frame's
-        // targets.
+        let (format, kind) = match usage {
+            Use::SceneDepth => (R24G8_TYPELESS, DEPTH_STENCIL),
+            // Same R8G8B8A8_UNORM colour usage as present (0x16322F,
+            // 0x162A17). No name, initial texture, pool or multisampling.
+            Use::FinalColour => (28, 1),
+        };
+        // SAFETY: create_render_target as new_rt at 0x162A0E..0x162A34.
+        // On the thread creating the other targets with a live manager.
         let target = unsafe {
-            raw::engine_create_render_target(Some(manager), null(), size.width, size.height, R24G8_TYPELESS, DEPTH_STENCIL,
+            raw::engine_create_render_target(Some(manager), null(), size.width, size.height, format, kind,
                                              None, 0, 0, 0)
         }?;
-        // SAFETY: the target the game just made: its count, plain adds as
-        // new_rt's (inc [eax], 0x162A3F).
+        let made = Self { target, size, _local: PhantomData };
+        made.retain();
+        // SAFETY: we hold the new target. Both types have a texture.
+        unsafe { target.texture() }?;
+        Some(made)
+    }
+
+    fn retain(&self) {
+        // SAFETY: the render thread holds the target alive. Same
+        // intrusive count as the inc [eax] in new_rt at 0x162A3F.
         unsafe {
-            let count = target.references();
+            let count = self.target.references();
             write(count, read(count).wrapping_add(1));
         }
-        let made = DepthTarget { target, size, _local: PhantomData };
-        // a target whose view or texture the device refused is dropped here
-        (made.view() != 0 && made.texture().is_some()).then_some(made)
-    }
-
-    pub fn size(&self) -> Size {
-        self.size
-    }
-
-    /// Its ID3D11DepthStencilView (0 none).
-    fn view(&self) -> u32 {
-        // SAFETY: a target we hold a reference of.
-        unsafe { read(self.target.depth_stencil_view()) }
-    }
-
-    /// Its res_texture, what the engine samples it through.
-    pub fn texture(&self) -> Option<DepthTexture> {
-        // SAFETY: as view.
-        unsafe { self.target.texture() }.map(DepthTexture)
     }
 }
 
-impl Drop for DepthTarget {
+pub struct DepthTarget(OwnedTarget);
+
+impl DepthTarget {
+    pub fn make(thread: &Thread, size: Size) -> Option<Self> {
+        let made = Self(OwnedTarget::make(thread, size, Use::SceneDepth)?);
+        (made.view() != 0).then_some(made)
+    }
+
+    pub fn size(&self) -> Size {
+        self.0.size
+    }
+
+    fn view(&self) -> u32 {
+        // SAFETY: a depth-stencil target we hold a reference of.
+        unsafe { read(self.0.target.depth_stencil_view()) }
+    }
+
+    pub fn texture(&self) -> Option<DepthTexture> {
+        // SAFETY: same ownership as view.
+        unsafe { self.0.target.texture() }.map(DepthTexture)
+    }
+}
+
+/// Render-output window's embedded target table. Compare only. The
+/// address never escapes into a caller or becomes a pointer again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TableId(u32);
+
+/// The private full-size destination of the last post effect. At this
+/// scale albedo is still scene size, so copying from it would be invalid.
+pub struct FinalTarget {
+    colour: OwnedTarget,
+    table: TableId,
+}
+
+pub enum OutputSlot {
+    Present,
+    History,
+}
+
+impl FinalTarget {
+    pub fn make(thread: &Thread, request: &TargetsSize<'_>) -> Option<Self> {
+        let colour = OwnedTarget::make(thread, request.asked(), Use::FinalColour)?;
+        // SAFETY: the just-created colour target is held by this object.
+        let view = unsafe { read(colour.target.view()) };
+        // SAFETY: the target retains its texture. A failed allocation
+        // must fall back before either public target is resized.
+        unsafe { colour.target.texture()?.hw_resource() }?;
+        (view != 0).then_some(Self { colour, table: request.table })
+    }
+
+    pub fn set_size(&self, ctx: &Context<'_>, slot: OutputSlot) {
+        // SAFETY: these two sites have the same pushed size and EDI
+        // owner. Neither site changes the surrounding scene dimensions.
+        let (table, frame) = unsafe {
+            match slot {
+                OutputSlot::Present => (raw::site::render_window_present_size::table(ctx),
+                                        raw::site::render_window_present_size::frame(ctx)),
+                OutputSlot::History => (raw::site::render_window_history_size::table(ctx),
+                                        raw::site::render_window_history_size::frame(ctx)),
+            }
+        };
+        let (Some(table), Some(frame)) = (table, frame) else { return };
+        if self.table == TableId(table.address()) {
+            // SAFETY: only the outgoing width and height at this site.
+            unsafe {
+                write(frame.width(), self.colour.size.width);
+                write(frame.height(), self.colour.size.height);
+            }
+        }
+    }
+
+    pub fn draw_and_copy(&self, ctx: &Context<'_>) {
+        // SAFETY: at final_output the stage, context, target table
+        // and immediate context stay alive through the draw and copy.
+        let (device, present, src) = unsafe {
+            let stage = raw::site::postprocess_final_output::stage(ctx).expect("post stage");
+            let targets = stage.context().and_then(|c| c.targets()).expect("post targets");
+            let device = raw::image::device_global().device().and_then(|d| d.context()).expect("device");
+            let present = targets.present().and_then(|t| t.hw_resource()).expect("present");
+            let src = self.colour.target.texture().and_then(|t| t.hw_resource()).expect("final colour");
+            (device, present, src)
+        };
+        self.colour.retain();
+        // SAFETY: fill consumes exactly one reference, like the return
+        // of get_rt at 0x1B347B. The count is the first word (+0).
+        unsafe { raw::engine_fill_post_target(self.colour.target.references().cast()) }
+        // SAFETY: both targets belong to this window, distinct RGBA8
+        // resources made together at its output dimensions.
+        unsafe { raw::engine_context_copy_resource(Some(device), Some(present), Some(src)) }
+    }
+}
+
+impl Drop for OwnedTarget {
     fn drop(&mut self) {
         // SAFETY: our reference let go as new_rt lets a target go
         // (add [eax],-1, then resource_manager::release 0x3BFBC0 at 0), on
@@ -102,19 +189,31 @@ impl Drop for DepthTarget {
 pub struct TargetsSize<'hook> {
     _hook: PhantomData<&'hook Context<'hook>>,
     frame: raw::SetSizeTargetsFrame,
+    table: TableId,
 }
 
 impl<'hook> TargetsSize<'hook> {
     pub fn at(ctx: &'hook Context<'_>) -> Option<Self> {
         // SAFETY: the context is this site's: its ESP is the arguments.
         let frame = unsafe { raw::site::render_window_targets_size::frame(ctx) }?;
-        Some(Self { frame, _hook: PhantomData })
+        // SAFETY: EBX is the window whose table is passed by the
+        // following lea eax,[ebx+118h]. Keep only the identity.
+        let window = unsafe { raw::site::render_window_targets_size::window(ctx) }?;
+        let table = TableId(window.address().wrapping_add(0x118));
+        Some(Self { frame, table, _hook: PhantomData })
     }
 
     /// The size the targets are about to be made at: the window's.
     pub fn asked(&self) -> Size {
         // SAFETY: the site's stack words, create_targets' size.
         unsafe { Size { width: read(self.frame.width()), height: read(self.frame.height()) } }
+    }
+
+    /// Two adjacent window sizes can round to the same internal size.
+    /// The present and history pair must nevertheless follow the window.
+    pub fn force(&self) {
+        // SAFETY: set_size's outstanding create_targets argument.
+        unsafe { write(self.frame.force(), 1) }
     }
 
     /// The targets made at `size` instead.
@@ -126,6 +225,13 @@ impl<'hook> TargetsSize<'hook> {
             write(self.frame.height(), size.height);
         }
     }
+}
+
+/// The same gate stage_postprocess uses at 0x1B22F1.
+pub fn temporal_enabled(_: &Thread) -> bool {
+    // SAFETY: the options live for the renderer. Before they exist,
+    // a render scale that depends on TAA waits for the first frame.
+    unsafe { raw::image::render_options_global().options().is_some_and(|o| o.antialiasing_method().read() == 2) }
 }
 
 /// At `render.output_set`: the stages' base viewport is `depth`'s size (the
@@ -215,13 +321,11 @@ pub fn install(thread: &Thread) -> Result<(), InstallRefused> {
 /// At `render.output_setup`: the frame's targets made again, by the engine's
 /// own forced set_size of the window at the size and mode it has (what
 /// end_render_options_changing does, 0x1181CF): `render_window.targets_size`
-/// runs inside it. False when the frame has no window.
-pub fn remake_targets(ctx: &Context<'_>) -> bool {
+/// runs inside it. Returns the output size when there is a window.
+pub fn remake_targets(ctx: &Context<'_>) -> Option<Size> {
     // SAFETY: the context is this site's: its ESP is renderer::render's
     // frame, [esp+2Ch] the window it renders to, alive for the call.
-    let Some(window) = (unsafe { raw::site::render_output_setup::frame(ctx).and_then(|frame| frame.window()) }) else {
-        return false;
-    };
+    let window = unsafe { raw::site::render_output_setup::frame(ctx)?.window() }?;
     // SAFETY: the window's own size and mode, read and given back to its
     // set_size (0x119AB0) with the force on; on the thread that renders,
     // before anything of this frame is bound.
@@ -229,6 +333,20 @@ pub fn remake_targets(ctx: &Context<'_>) -> bool {
         let (width, height) = (read(window.width()), read(window.height()));
         let fullscreen = u32::from(read(window.windowed()) == 0);
         raw::engine_render_window_set_size(width, Some(window), height, fullscreen, 1);
+        Some(Size { width, height })
     }
-    true
+}
+
+/// set_size changed the scene after renderer::render saved its dimensions
+/// at 0x13D101. Correct this first frame too, before jitter and streaming.
+pub fn resized_scene(ctx: &Context<'_>, size: Size) {
+    // SAFETY: this is still the render.output_setup stack frame. Only
+    // the two unconsumed local copies of the dimensions are changed.
+    if let Some(frame) = unsafe { raw::site::render_output_setup::frame(ctx) } {
+        // SAFETY: see the saved locals above.
+        unsafe {
+            write(frame.scene_width(), size.width);
+            write(frame.scene_height(), size.height);
+        }
+    }
 }
