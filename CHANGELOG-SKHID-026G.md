@@ -9,6 +9,18 @@ release that made it what it is now.
 
 ---
 
+## 20 Dec, 13:47 — TODO: the owner's words (update required)
+
+<!-- Revision 111 (026g-rev111), released 2026-12-20 13:47 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #4337 re-kit tables: keep both sides' rows at a merge
+- TODO: #4339 Patches 104-107, 109, 110: Dropbox addresses
+- TODO: #4349 Bring the shooting range desk, London bots, mouse controls and shader fixes to main
+- TODO: #4374 Share the lobby weapon controls and prepare range loadouts during play
+- TODO: #4382 Record the shooting range artefact timings in maps.tsv
+- TODO: #4384 Preserve the 20 unchanged mono shot files in the Metro pack receipt
+- TODO: #4392 Show the shooting range minimap on the Maps page
+
 ## 19 Dec, 22:03 — Workshop weapons: casings, live rounds and a single-shot Valve (update required)
 
 <!-- Revision 110 (026g-rev110), released 2026-12-19 22:03 UTC. -->

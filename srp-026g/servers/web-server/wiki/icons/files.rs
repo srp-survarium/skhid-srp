@@ -1418,6 +1418,7 @@ files! {
     "maps/1_1.webp" => "image/webp",
     "maps/1_2.webp" => "image/webp",
     "maps/1_3.webp" => "image/webp",
+    "maps/21_1.webp" => "image/webp",
     "maps/23_1.webp" => "image/webp",
     "maps/25_1.webp" => "image/webp",
     "maps/25_2.webp" => "image/webp",
@@ -1726,4 +1727,7 @@ files! {
     "tiles/maps.webp" => "image/webp",
     "tiles/maps@2x.webp" => "image/webp",
     "tiles/quests.webp" => "image/webp",
+    "trees/3.webp" => "image/webp",
+    "trees/4.webp" => "image/webp",
+    "trees/5.webp" => "image/webp",
 }
