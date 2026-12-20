@@ -17,6 +17,9 @@
 #          over the base and the movies (vostok-port pack patch; the folder
 #          $SKHID_PACKS_DIR/<id>-<version>), its icons drawn into the lobby movie built from source.
 #          With a base row's name as the source: a record, the pack as it is in that patch.
+#          For previously published whole-file overlays missing locally, a release/pack-receipts/*.tsv
+#          can pin their pack.json hashes and every input and output file hash. Only unchanged files
+#          on the complete player mount qualify. None can be packed, including in a local delta.
 #   edit   <file>.json   -   srp-026g/scripts/content-edit/<file>.json applied by content_edit.py,
 #          in order, to the files as the rows above leave them ("from" values are the base's).
 #          With a base row's name as the source: a record, applied in that patch. Every edit list
