@@ -238,3 +238,20 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Wide bloom (#4289)
+
+`tools/dev python3 srp-026g/shaders/wide_bloom_pack.py <new folder>`
+builds `wide-bloom@1`. Its five new SM4 families are only requested
+with the startup switch enabled. The existing gather, blur and
+combine shaders stay in the archive. See renderer-026g.md section 10
+for the draw order and the flare and lens mask gates.
+
+At odd dimensions, a reduction can sample exactly at a texel centre.
+A pattern with only even/even and odd/odd offsets then misses single
+lights on the other two parities. The diamond in `wide_bloom.ps`
+puts a quarter of its weight on each of the four parities. The
+first level reweights by luminance, bounded to 15/16 through 1.
+Each filter normalizes its weights. That preserves a uniform input.
+An isolated bright pixel can still lose energy, particularly with odd
+sizes, half-float stores and lens dirt.

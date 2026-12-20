@@ -5148,6 +5148,8 @@ st_srp_weight_penalty	%1$s% kazne za težinu
 st_srp_weight_speed	Brzina kretanja
 st_srp_weight_sprint_stamina	Potrošnja izdržljivosti pri sprintu
 st_srp_weight_title	Uticaj težine
+st_srp_wide_bloom_hint	Širi sjaj oko jakih svetala.\n+ Ujednačeniji sjaj u pokretu.\n- Mekši odsjaji. Ponovo pokreni igru.
+st_srp_wide_bloom_option	Široki sjaj
 st_srp_world_fov_option	Vidno polje sveta
 st_stamina_boost_name	Drugi dah
 st_stamina_boost_time_description	Energija obnovljena ubistvom neprijatelja:

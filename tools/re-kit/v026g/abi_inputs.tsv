@@ -1187,14 +1187,22 @@ va	name	location	role	basis
 0x00140fe0	vostok::render::renderer::copy	stack+4	renderer receiver	inferred
 0x00140fe0	vostok::render::renderer::copy	stack+8	output render target	inferred
 0x00140fe0	vostok::render::renderer::copy	stack+12	input texture	inferred
-0x00141310	vostok::render::renderer::blur	EAX	kernel selector	inferred
-0x00141310	vostok::render::renderer::blur	stack+4	renderer receiver	inferred
-0x00141310	vostok::render::renderer::blur	stack+8	first render target	inferred
-0x00141310	vostok::render::renderer::blur	stack+12	second render target	inferred
-0x00141700	vostok::render::renderer::downsample	stack+4	renderer receiver	inferred
-0x00141700	vostok::render::renderer::downsample	stack+8	output render target	inferred
-0x00141700	vostok::render::renderer::downsample	stack+12	input texture	inferred
-0x00141700	vostok::render::renderer::downsample	stack+16	technique selector bool	inferred
+0x001410d0	vostok::render::get_gaussain_weights_offsets	EAX	Target width at 0x1413CA or height at 0x1413EC, divides the signed sample offsets.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+4	Float weights, exponent at 0x14117C, normalized at 0x1411A1..0x141233.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+8	Float offsets, written at 0x141179.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+0Ch	Tap count selected from 3, 5, 7, 9, 13, 17, 21, 25 by renderer::blur.	observed
+0x001410d0	vostok::render::get_gaussain_weights_offsets	entry ESP+10h	Half kernel span in texels, (count - 1) / 2. Sigma is half this span.	observed
+0x00141240	vostok::render::renderer::draw_texture_to_target	EAX	Renderer receiver from 0x1B2737. Applies technique 2 of its effect at +2D8h.	observed
+0x00141240	vostok::render::renderer::draw_texture_to_target	entry ESP+4	Destination target reference, rt 40 after the native flare (0x1B2732).	observed
+0x00141240	vostok::render::renderer::draw_texture_to_target	entry ESP+8	Source texture, rt 46 in the bloom stage (0x1B2720), bound to t_base at 0x14126D.	observed
+0x00141310	vostok::render::renderer::blur	EAX	kernel selector, clamped to 0..7 at 0x141363..0x14137D	observed
+0x00141310	vostok::render::renderer::blur	stack+4	renderer receiver	observed
+0x00141310	vostok::render::renderer::blur	stack+8	first render target	observed
+0x00141310	vostok::render::renderer::blur	stack+12	second render target	observed
+0x00141700	vostok::render::renderer::downsample	stack+4	renderer receiver	observed
+0x00141700	vostok::render::renderer::downsample	stack+8	output render target	observed
+0x00141700	vostok::render::renderer::downsample	stack+12	input texture	observed
+0x00141700	vostok::render::renderer::downsample	stack+16	technique index byte at 0x141719, 1 selects four taps for bloom, 0 downsample_no_filtration	observed
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	EAX	renderer receiver	inferred
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	stack+4	UI world	inferred
 0x00148570	vostok::render::renderer_context::renderer_context	entry ESP+4	renderer context storage receiver	observed

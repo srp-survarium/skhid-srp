@@ -5148,6 +5148,8 @@ st_srp_weight_penalty	%1$s% weight penalty
 st_srp_weight_speed	Movement speed
 st_srp_weight_sprint_stamina	Sprint stamina use
 st_srp_weight_title	Weight effects
+st_srp_wide_bloom_hint	Spreads the glow of bright lights over a wider area.\n+ Smoother glow around moving lights.\n- Softer highlights. Restart required.
+st_srp_wide_bloom_option	Wide bloom
 st_srp_world_fov_option	World FOV
 st_stamina_boost_name	Second wind
 st_stamina_boost_time_description	Energy recovered by killing the enemy:

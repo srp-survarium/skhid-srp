@@ -104,6 +104,7 @@ impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
 pub enum CompileSite {
     BloomGather,
     BloomGatherInputs,
+    BloomAfterGather,
     BloomFlare,
     BloomFlareInputs,
     BloomCombine,
@@ -226,6 +227,7 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
             CompileSite::MotionFrame => raw::site::motion_blur_frame::compiler(ctx),
             CompileSite::BloomGather => raw::site::bloom_gather::compiler(ctx),
+            CompileSite::BloomAfterGather => raw::site::bloom_after_gather::compiler(ctx),
             CompileSite::BloomGatherInputs => raw::site::bloom_gather_inputs::compiler(ctx),
             CompileSite::BloomFlare => raw::site::bloom_flare::compiler(ctx),
             CompileSite::BloomFlareInputs => raw::site::bloom_flare_inputs::compiler(ctx),
@@ -500,6 +502,24 @@ pub fn bind_bloom_gather(ctx: &Context<'_>) {
     unsafe {
         raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$generic0".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
         raw::engine_set_texture(Some(compiler), c"t_frame_luminance".as_ptr().cast(), c"$user$frame_luminance".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+    }
+}
+
+/// At bloom.gather_inputs. Every technique has static names for all of
+/// its inputs and draws to a different target.
+pub(crate) fn bind_wide_bloom(ctx: &Context<'_>, pass: crate::wide_bloom::Pass) {
+    let compiler = compiler(ctx, CompileSite::BloomGatherInputs);
+    let (source, fine) = pass.inputs();
+    let bind = |slot: &'static CStr, texture: &'static CStr| {
+        // SAFETY: the live gathering pass's compiler on this resource
+        // thread. Same flags as the binding at 0x1D4A18.
+        unsafe {
+            raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), texture.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+        }
+    };
+    bind(c"t_frame_color", source);
+    if let Some(texture) = fine {
+        bind(c"t_fine", texture);
     }
 }
 

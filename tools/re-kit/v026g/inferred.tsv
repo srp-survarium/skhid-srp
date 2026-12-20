@@ -851,7 +851,6 @@ va	status	ref_021d	name
 0x0013c2a0	inferred-medium	0x000ea032	vostok::render::make_ui_vertices
 0x0013c510	inferred-medium	0x000ea248	vostok::render::draw_text
 0x0013c600	inferred-medium	0x000ea30e	vostok::render::draw_text_shadowed
-0x001410d0	inferred-medium	0x000eb5c2	vostok::render::get_gaussain_weights_offsets
 0x00141da0	inferred-medium	0x000ebdd8	vostok::buffer_vector<vostok::render::stage *>::resize
 0x00141f70	inferred-medium	0x000ebee5	vostok::buffer_vector<vostok::math::float4x4>::push_back
 0x00141ff0	inferred-medium	0x000ebfdb	vostok::buffer_vector<vostok::render::render_surface_instance *>::push_back

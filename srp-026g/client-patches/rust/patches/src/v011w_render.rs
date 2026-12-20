@@ -32,6 +32,8 @@
 
 use core::ffi::CStr;
 
+use crate::wide_bloom::{Levels, Pass as WidePass};
+
 use crate::vostok::config::{ConfigTable, ConfigValue};
 use crate::vostok::effect_compile::{self, CloudEffect, CloudPass, CompileSite, End, MaterialPass, Pass, PassSite, Rounds, VertexInput};
 use crate::vostok::log::{self, Piece::Text};
@@ -380,6 +382,7 @@ static TABLES: Lock<Tables> = Lock::new(Tables::Unmade);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Twins {
     Bloom,
+    Wide(WidePass),
     Motion,
     Sphere,
     Scattering,
@@ -787,14 +790,28 @@ pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// compiler may be collecting names or building the effect on this thread.
 pub fn on_bloom_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomCompiledExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomCompiled);
-    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Bloom)) {
+    let wide = crate::hud_options::wide_bloom(ctx.thread());
+    let next = ROUNDS_NOW.with(ctx.thread(), |rounds| {
+        rounds.end_rounds(compiler, Twins::Bloom, |round| match round {
+            Twins::Bloom if wide => Some(Twins::Wide(WidePass::First)),
+            Twins::Wide(pass) => pass.next().map(Twins::Wide),
+            _ => None,
+        })
+    });
+    match next {
         End::Twins => Flow::Exit(vostok::V011WRenderOnBloomCompiledExit::Begin),
         End::Return => Flow::Continue,
     }
 }
 
 pub fn on_bloom_gather(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::BloomGather, PassSite::BloomGather, Twins::Bloom, c"gather_bloom_v011w");
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomGather);
+    let name = match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::Bloom) => c"gather_bloom_v011w",
+        Some(Twins::Wide(pass)) => pass.shader(),
+        _ => return Flow::Continue,
+    };
+    effect_compile::set_pixel_shader(ctx, PassSite::BloomGather, name);
     Flow::Continue
 }
 
@@ -810,11 +827,22 @@ pub fn on_bloom_combine(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_bloom_gather_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomGatherInputsExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomGatherInputs);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Bloom) {
-        effect_compile::bind_bloom_gather(ctx);
-        return Flow::Exit(vostok::V011WRenderOnBloomGatherInputsExit::Bound);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::Bloom) => effect_compile::bind_bloom_gather(ctx),
+        Some(Twins::Wide(pass)) => effect_compile::bind_wide_bloom(ctx, pass),
+        _ => return Flow::Continue,
     }
-    Flow::Continue
+    Flow::Exit(vostok::V011WRenderOnBloomGatherInputsExit::Bound)
+}
+
+/// A wide-bloom round repeats just the first technique.
+pub fn on_bloom_after_gather(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomAfterGatherExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomAfterGather);
+    if matches!(ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)), Some(Twins::Wide(_))) {
+        Flow::Exit(vostok::V011WRenderOnBloomAfterGatherExit::Done)
+    } else {
+        Flow::Continue
+    }
 }
 
 pub fn on_bloom_flare_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomFlareInputsExit> {
@@ -827,11 +855,30 @@ pub fn on_bloom_flare_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderO
 }
 
 pub fn on_postprocess_bloom_gather(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomGatherExit> {
-    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::BloomGather) {
-        render_stage::gather_highlights(ctx);
-        return Flow::Exit(vostok::V011WRenderOnPostprocessBloomGatherExit::Blur);
+    use vostok::V011WRenderOnPostprocessBloomGatherExit as Exit;
+    match look(ctx, StageSite::BloomGather) {
+        Look::V011w(Profile { post: Post::Filmic(_), .. }) => {
+            render_stage::gather_highlights(ctx);
+            Flow::Exit(Exit::Blur)
+        }
+        Look::Native if crate::hud_options::wide_bloom(ctx.thread()) => {
+            render_stage::gather_wide(ctx);
+            Flow::Exit(Exit::FlareGate)
+        }
+        _ => Flow::Continue,
     }
-    Flow::Continue
+}
+
+pub fn on_postprocess_bloom_blur(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomBlurExit> {
+    use vostok::V011WRenderOnPostprocessBloomBlurExit as Exit;
+    if crate::hud_options::wide_bloom(ctx.thread()) && matches!(look(ctx, StageSite::BloomBlur), Look::Native) {
+        Flow::Exit(match render_stage::resolve_wide(ctx) {
+            Levels::Three => Exit::Short,
+            Levels::Six => Exit::Long,
+        })
+    } else {
+        Flow::Continue
+    }
 }
 
 pub fn on_postprocess_bloom_combine(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomCombineExit> {

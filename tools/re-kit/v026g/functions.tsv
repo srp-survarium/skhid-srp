@@ -413,6 +413,8 @@ va	status	ref_021d	name
 0x0013e120	reviewed	0x000eb1d9	vostok::render::renderer::foreground_end
 0x0013f600	reviewed	0x000eb200	vostok::render::renderer::draw_stages_stats
 0x00140fe0	reviewed	0x000eb512	vostok::render::renderer::copy
+0x001410d0	verified	0x000eb5c2	vostok::render::get_gaussain_weights_offsets
+0x00141240	observed		vostok::render::renderer::draw_texture_to_target
 0x00141310	reviewed	0x000eb6bb	vostok::render::renderer::blur
 0x00141700	reviewed	0x000eba10	vostok::render::renderer::downsample
 0x00141920	reviewed	0x000ebb71	vostok::render::renderer::draw_top_dip_models_list

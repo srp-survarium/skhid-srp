@@ -2,7 +2,9 @@
 """Patch 350 (v011w_render): the ported 0.11 weathers render their atmosphere the 0.11 way
 (srp-026g/docs/notes/v011-weather.md, README "The 0.11 weathers' fog").
 
-    python check_v011w_render_026g.py <original survarium.exe>
+    python check_v011w_render_026g.py <original survarium.exe> [--bloom]
+
+--bloom runs only the bloom stage, also with the optional wide pyramid enabled at startup.
 
 Runs the game's own code in the original exe and in the patched one (Unicorn), with
 stage_atmosphere::execute's engine calls stubbed and recorded (res_effect::apply_pass,
@@ -898,7 +900,7 @@ def check_occlusion(stock, patched):
     print("  ok SSAO compile, both qualities, neutral clear, lobby, removal and destruction")
 
 
-def check_bloom(stock, patched):
+def check_bloom(stock, patched, wide=False):
     """Run the actual effect compiler and execute through the final flare draw."""
     for m in (stock, patched):
         compile_stubs(m)
@@ -907,33 +909,47 @@ def check_bloom(stock, patched):
         assert len(native) == 3
         for _ in range(2):
             tech = run_compile(patched, 0x1D49A0, caching)
-            assert tech[:3] == native and len(tech) == 6
-            assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[3:]] == [
+            assert tech[:3] == native and len(tech) == (19 if wide else 6)
+            assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[3:6]] == [
                 "gather_bloom_v011w", "lens_flares_v011w", "bloom_combine_v011w"]
             bindings = [[e[2:4] for e in t if e[0] == "set_texture"] for t in tech]
             assert bindings[3] == [("t_frame_color", "$user$generic0"), ("t_frame_luminance", "$user$frame_luminance")]
             assert bindings[4] == [("t_blurred_frame_bloom_only_color", "$user$bloom_temp_4x")]
             assert bindings[5] == bindings[2]
+            if wide:
+                names = ["first", "gather", "tent"] + ["down"] * 5 + ["up"] * 5
+                assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[6:]] == [
+                    "wide_bloom_" + name for name in names]
+                inputs = ["generic0", "bright_pixels_2x", "bloom_4x"]
+                inputs += [f"bloom_temp_{x}x" for x in (4, 8, 16, 32, 64)]
+                expect = [[("t_frame_color", "$user$" + x)] for x in inputs]
+                expect += [[("t_frame_color", f"$user$bloom_{2*x}x"), ("t_fine", f"$user$bloom_temp_{x}x")]
+                           for x in (64, 32, 16, 8, 4)]
+                assert bindings[6:] == expect, bindings[6:]
     for m in (stock, patched):
         m.stubs = {}
 
     hosts = {"bloom_parameters": HEAP + 0x390000, "bloom_parameters1": HEAP + 0x390100,
              "lens_flares_parameters": HEAP + 0x390200}
 
-    def execute(m, scene, alpha):
+    def execute(m, scene, alpha, flare=False, long=False):
         post_stage(m, scene)
         m.w(POST_STAGE + 0x74, EFFECT)
         m.w(POST_STAGE + 0x318, hosts["bloom_parameters"])
         m.w(POST_STAGE + 0x31C, hosts["bloom_parameters1"])
         m.w(POST_STAGE + 0x16C, hosts["lens_flares_parameters"])
         regs = {UC_X86_REG_EBP: POST_STAGE}
-        if not alpha:
+        pyramid = wide and m is patched and not alpha
+        if not alpha and not pyramid:
             for start, end in [(0x1B2521, 0x1B2526), (0x1B290C, 0x1B2911), (0x1B2705, 0x1B270A)]:
                 stop, _ = m.run(start, {end, 0x1B2742, 0x1B267F, 0x1B29BF}, regs=regs)
                 assert stop == end
             return
         frame = bytearray(0x400)
-        frame[0x17] = 1
+        frame[0x17] = int(alpha or long)
+        regs[UC_X86_REG_EBX] = int(flare)
+        m.w(POST_STAGE + 0xD0, EFFECT)
+        struct.pack_into("<f", frame, 0x33C, 0.6)
         struct.pack_into("<f", frame, 0x314, 0.5)
         struct.pack_into("<fI3f", frame, 0x340, 0.3, 3, 0.8, 0.7, 1.0)
         stubs(m, hosts)
@@ -950,6 +966,7 @@ def check_bloom(stock, patched):
 
         m.stubs.update({
             GET_RT: get_target, 0x1392E0: get_target,
+            0x141240: lambda sp: (8, ("copy", m.r(sp + 8) - TARGET, m.r(sp + 4) - TARGET)),
             0x1B10E0: lambda sp: (4, ("fill", m.r(sp + 4) - TARGET)),
             0x141310: lambda sp: (12, ("blur", m.r(sp + 8) - TARGET, m.r(sp + 12) - TARGET, reg(UC_X86_REG_EAX))),
             0x141700: lambda sp: (16, ("downsample", m.r(sp + 12) - TARGET, m.r(sp + 8) - TARGET)),
@@ -961,6 +978,22 @@ def check_bloom(stock, patched):
         events, m.events = m.events, None
         m.stubs = {}
         assert reg(UC_X86_REG_ESP) == sp
+        if pyramid:
+            expected = [("apply_pass", True, 6), ("fill", 38), ("apply_pass", True, 7),
+                        ("constant", "bloom_parameters", True, (0.6, 1, 0, 0)),
+                        ("constant", "bloom_parameters1", True, (0.8, 0.7, 1, 1)), ("fill", 40)]
+            mask_event = [("mask", "t_lensdirt", True)] if long else []
+            if flare:
+                expected.extend([("apply_pass", True, int(long)), *mask_event,
+                                 ("constant", "lens_flares_parameters", True, (0.5, 0, 0, 0)),
+                                 ("fill", 46), ("copy", 46, 40)])
+            passes = range(8, 19) if long else [8, 9, 10, 17, 18]
+            targets = [46, 47, 48, 49, 50, 45, 44, 43, 42, 41, 40] if long else [46, 47, 42, 41, 40]
+            for technique, target in zip(passes, targets, strict=True):
+                expected.extend([("apply_pass", True, technique), ("fill", target)])
+            expected.extend([("apply_pass", True, 2 if long else 1), *mask_event, ("fill", 39)])
+            assert events == expected, (flare, long, events)
+            return
         expected = [("apply_pass", True, 3), ("constant", "bloom_parameters", True, (0.3, 1, 0, 0)),
                     ("constant", "bloom_parameters1", True, (0.8, 0.7, 1, 1)), ("fill", 0x28)]
         for level in range(0x28, 0x2D):
@@ -974,6 +1007,21 @@ def check_bloom(stock, patched):
     execute(stock, RENDER_SCENE, False)
     execute(patched, RENDER_SCENE, False)
     patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    if wide:
+        for long in (False, True):
+            for flare in (False, True):
+                execute(patched, RENDER_SCENE, False, flare, long)
+        # With startup's logging state, project.insert can try the log directory.
+        def windows(slot, offset, pop, value):
+            def result(_):
+                patched.emu.reg_write(UC_X86_REG_EAX, value)
+                return pop, None
+            patched.w(slot, rig.STUBS + offset)
+            patched.stubs[rig.STUBS + offset] = result
+
+        windows(0x870220, 0x30, 8, 0)            # CreateDirectoryA
+        windows(0x870238, 0x40, 8, 0xFFFFFFFF)   # FindFirstFileA
+        windows(0x870228, 0x50, 4, 0)            # FindClose
     set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(300)})
     insert(patched, PROJECT)
     execute(patched, RENDER_SCENE, True)
@@ -981,6 +1029,21 @@ def check_bloom(stock, patched):
     remove(patched, PROJECT)
     execute(patched, RENDER_SCENE, False)
     print("  ok full-frame bloom gather, five blur levels, combine, masked lens flare, lobby and removal")
+
+
+def check_wide_bloom(original, built):
+    import check_hud_options_026g as options
+    start, size = next((base.IMAGE_BASE + rva, vsize)
+                       for name, rva, vsize, *_ in base.Headers(built).sections(built)
+                       if name == base.ARENA_DATA_NAME)
+    check_bloom(Machine(original), Machine(built))
+    startup = options.Run(built)
+    kept, _ = startup.process_start(user_cfg=b"srp_wide_bloom on\r\n")
+    assert kept
+    patched = Machine(built)
+    patched.emu.mem_write(start, bytes(startup.emu.mem_read(start, size)))
+    check_bloom(Machine(original), patched, wide=True)
+    print("  ok wide bloom from startup through both compilers, both chains, lens flares and 0.11e fallback")
 
 
 def check_motion(stock, patched):
@@ -1201,11 +1264,14 @@ def check_cones(stock, patched):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == "--bloom"):
         sys.exit(__doc__)
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    if len(sys.argv) == 3:
+        check_wide_bloom(original, bytes(built))
+        return
     print("patch 350 (v011w_render), original and patched exe")
     stock, patched = Machine(original), Machine(bytes(built))
     check(stock, patched)

@@ -456,6 +456,8 @@ va	name	source	ret_cleanup	result
 0x0013e120	vostok::render::renderer::foreground_end	manual	0	
 0x0013f600	vostok::render::renderer::draw_stages_stats	manual	4	
 0x00140fe0	vostok::render::renderer::copy	manual	12	
+0x001410d0	vostok::render::get_gaussain_weights_offsets	manual	0	Normalized Gaussian weights and texture-coordinate offsets, caller drops 16 bytes at 0x1413FC
+0x00141240	vostok::render::renderer::draw_texture_to_target	manual	8	Consumes both references at 0x1412C9 and 0x1412E9
 0x00141310	vostok::render::renderer::blur	manual	12	
 0x00141700	vostok::render::renderer::downsample	manual	16	
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	manual	4	
