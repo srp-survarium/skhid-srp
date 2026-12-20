@@ -11,6 +11,11 @@
 #include "common_cbuffers.h"
 #include "common_defines.h"
 #include "fog_common.h"
+// a family that lights the particles offscreen (offscreen_lighting_common.h, included before this) also
+// gets each vertex's lighting or its view-space position and cascade
+#ifdef OFFSCREEN_LIGHTING_COMMON_H_INCLUDED
+#	define OFFSCREEN_PARTICLE_VERTEX	1
+#endif // #ifdef OFFSCREEN_LIGHTING_COMMON_H_INCLUDED
 #include "vsf_tangent_space_transform.h"
 
 // 0.21d builds the billboard here (0.10b's), and every particle vertex gets the fog of its centre
@@ -74,6 +79,13 @@ struct vertex_output_struct
 	float2	tc					: TEXCOORD3;
 	float2	size				: TEXCOORD4;
 	float4	fog					: TEXCOORD5;
+#if OFFSCREEN_PARTICLE_VERTEX
+#	if GLOBAL_PARTICLE_QUALITY == 0
+	float4	lighting			: TEXCOORD6;
+#	else // #if GLOBAL_PARTICLE_QUALITY == 0
+	nointerpolation float4	view_position_and_cascade	: TEXCOORD7;
+#	endif // #if GLOBAL_PARTICLE_QUALITY == 0
+#endif // #if OFFSCREEN_PARTICLE_VERTEX
 #if CONFIG_USE_SUBUV
 	float4	tc1					: TEXCOORD8;
 #endif // #if CONFIG_USE_SUBUV
@@ -159,6 +171,15 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 	output.normal				= cross(up_result, right_result);
 	output.homogeneous_position = mul(m_VP, float4(position, 1.0f));
 	output.fog					= calculate_fog(input.position - eye_position, to_sun_direction);
+#if OFFSCREEN_PARTICLE_VERTEX
+	// the lighting is the particle's centre's
+	float3 view_position		= mul( m_V, float4( input.position, 1.0f ) );
+#	if GLOBAL_PARTICLE_QUALITY == 0
+	output.lighting				= float4( offscreen_vertex_lighting( view_position, output.normal ), 1.0f );
+#	else // #if GLOBAL_PARTICLE_QUALITY == 0
+	output.view_position_and_cascade	= float4( view_position, offscreen_cascade( view_position ) );
+#	endif // #if GLOBAL_PARTICLE_QUALITY == 0
+#endif // #if OFFSCREEN_PARTICLE_VERTEX
 	output.color	  			= input.color;
 	output.tc		  			= input.tc;
 	output.size					= input.size;
