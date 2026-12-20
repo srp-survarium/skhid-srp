@@ -92,8 +92,25 @@ float get_water_shadow( float3 position )
 	bool inside2	= inside_cascade( t2 );
 	bool inside3	= inside_cascade( t3 );
 
+#if SRP_SKIP_OUTSIDE_WATER_SHADOWS
+	// SampleCmpLevelZero has no implicit derivatives. Keep the four factors in order.
+	float s0 = 1.f;
+	[branch] if ( inside0 )
+		s0 = sample_cascade( t_cascaded_shadow_map0, t0 );
+	float s1 = 1.f;
+	[branch] if ( inside1 )
+		s1 = sample_cascade( t_cascaded_shadow_map1, t1 );
+	float s2 = 1.f;
+	[branch] if ( inside2 )
+		s2 = sample_cascade( t_cascaded_shadow_map2, t2 );
+	float s3 = 1.f;
+	[branch] if ( inside3 )
+		s3 = sample_cascade( t_cascaded_shadow_map3, t3 );
+	return s0*s1*s2*s3;
+#else
 	return			( inside0 ? sample_cascade( t_cascaded_shadow_map0, t0 ) : 1.f )*( inside1 ? sample_cascade( t_cascaded_shadow_map1, t1 ) : 1.f )*
 					( inside2 ? sample_cascade( t_cascaded_shadow_map2, t2 ) : 1.f )*( inside3 ? sample_cascade( t_cascaded_shadow_map3, t3 ) : 1.f );
+#endif
 }
 
 //	the rain's shadow: four taps 1/256 apart, none outside the map
