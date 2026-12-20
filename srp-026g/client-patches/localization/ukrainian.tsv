@@ -3368,6 +3368,7 @@ st_options_off	Вимк
 st_options_ok	ОК
 st_options_on	Увімк
 st_options_optimal_video	Оптимальні налаштунки
+st_options_smaa	SMAA 1x
 st_options_sound	Звук
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3989,7 +3990,7 @@ st_srp_ammo_slug	Куля
 st_srp_ammo_socom16_desc	Бронебійні набої 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характеристики набоїв
-st_srp_antialiasing_hint	Згладжує зубчасті краї предметів.\n+ TAA зменшує мерехтіння дротів і трави. FXAA працює швидше.\n- TAA може розмити рух, а FXAA — дрібні деталі текстур.
+st_srp_antialiasing_hint	Згладжує краї предметів.\n+ TAA зменшує мерехтіння. SMAA зберігає деталі. FXAA працює швидко.\n- З SMAA і FXAA краї можуть мерехтіти в русі. TAA може розмити зображення.
 st_srp_ao_quality_hint	Затемнює кути й місця дотику предметів.\n+ HDAO зменшує мерехтіння. SSDO враховує й пряме світло.\n- SSDO найбільше навантажує відеокарту.
 st_srp_armor_zone_arms	Руки
 st_srp_armor_zone_back	Спина

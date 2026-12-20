@@ -562,12 +562,70 @@ const SUM_LEVELS: Technique = Technique::new(5);
 /// Consume the reference from get_rt in the same draw as 0x1B265C..0x1B2661.
 fn draw_post_target(context: raw::RendererContext, index: u32) {
     let mut target = core::ptr::null_mut();
-    // SAFETY: both call sites run in execute on the render thread with the
-    // stage's live context and one of its quarter-size bloom targets.
+    // SAFETY: execute is on the render thread with the stage's live
+    // context and a bloom, present or generic0 target.
     unsafe {
         raw::engine_render_target(Some(context), index, &mut target);
         raw::engine_fill_post_target(target);
     }
+}
+
+/// At options.aa_choices the menu has pushed the three stock keys and
+/// their count. Keep their order so existing user.cfg values still fit.
+pub(crate) fn aa_choices(ctx: &Context<'_>) {
+    // All keys occupy 16 bytes with padding. A thin pointer per entry
+    // matches the native table at 0xA742E8, including under relocation.
+    static LABELS: [&[u8; 16]; 4] = [
+        b"st_options_off\0\0", b"st_options_fxaa\0", b"st_options_2taa\0", b"st_options_smaa\0",
+    ];
+    // SAFETY: only at the push of the receiver. Both outgoing dwords
+    // belong to this call. The menu only reads the static table.
+    unsafe {
+        let frame = raw::site::options_aa_choices::frame(ctx).expect("option arguments");
+        frame.set_labels(LABELS.as_ptr().cast_mut().cast());
+        frame.count().write(LABELS.len() as u32);
+    }
+}
+
+const SMAA: u8 = 3;
+
+/// Replace the writes between 0x1B22F7 and 0x1B2314 only for SMAA.
+pub(crate) fn select_smaa(ctx: &Context<'_>) {
+    // SAFETY: the stage owns these three byte locals until its return.
+    unsafe {
+        let frame = raw::site::postprocess_aa_method::frame(ctx).expect("postprocess frame");
+        frame.spatial_aa().write(SMAA);
+        frame.sharpen().write(0);
+        frame.taa().write(0);
+    }
+}
+
+/// Return true with BL selecting the new generic0 for copy_rewrite.
+pub(crate) fn draw_smaa(ctx: &mut Context<'_>) -> bool {
+    use crate::smaa::Pass::*;
+    // SAFETY: ESP is the same stage frame that recorded the method.
+    let frame = unsafe { raw::site::postprocess_aa_draw::frame(ctx).expect("postprocess frame") };
+    // SAFETY: initialised even if no AA is requested.
+    if unsafe { frame.spatial_aa().read() } != SMAA {
+        return false;
+    }
+    // SAFETY: after the complex blend the live stage in EBP owns its
+    // spatial effect and renderer context until after the final copy.
+    let (effect, context) = unsafe {
+        let stage = raw::site::postprocess_aa_draw::stage(ctx).expect("post stage");
+        (stage.spatial_effect().expect("spatial effect"), stage.context().expect("renderer context"))
+    };
+    for pass in [Edges, Weights, Blend] {
+        // SAFETY: both effect compiles appended these three techniques.
+        // The stage runs on the render thread, just before 0x1B2CA4.
+        unsafe {
+            effect.technique().write(pass as u32);
+            raw::engine_apply_effect_pass(Some(effect));
+        }
+        draw_post_target(context, pass.target());
+    }
+    ctx.set_reg8(Reg::Ebx, 1);
+    true
 }
 
 /// Gather directly from generic0. The converter stores 0.11e's bloom_scale

@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Patch 422. Run the menu, FXAA effect compiler and spatial AA draw in Unicorn.
+
+    python check_smaa_026g.py <original survarium.exe>
+"""
+from pathlib import Path
+import sys
+
+from unicorn.x86_const import (UC_X86_REG_EAX as EAX, UC_X86_REG_EBP as EBP, UC_X86_REG_EBX as EBX,
+                               UC_X86_REG_ECX as ECX, UC_X86_REG_EDX as EDX, UC_X86_REG_ESI as ESI,
+                               UC_X86_REG_ESP as ESP)
+
+import patch_026g as base
+from check_rain_v021d_026g import Machine, compile_stubs, run_compile, HEAP, RET, CONTEXT
+from check_v011w_render_026g import POST_STAGE, EFFECT, TARGET, GET_RT, stubs
+
+
+def menu(m, choices):
+    item, command, value = HEAP + 0x300000, HEAP + 0x301000, HEAP + 0x302000
+    m.stubs = {0x260E90: lambda sp: (12, None)}
+    _, sp = m.run(0x262861, {0x262877}, regs={EAX: item, EBX: HEAP})
+    reg = m.emu.reg_read
+    assert reg(EAX) == item and reg(ESP) == sp
+    assert m.r(item + 0x1C) & 255 == len(choices)
+    table = m.r(item + 0x18)
+    assert [m.text(m.r(table + 4*i)) for i in range(len(choices))] == choices
+    m.w(item + 8, command)
+    m.w(command + 0x40, value)
+    m.w(command + 0x10, 0xA06570)
+    for i in range(len(choices)):
+        m.w(value, i)
+        m.run(0x261130, {RET}, regs={ECX: item}, stack=(RET,))
+        assert bytes(m.emu.mem_read(item + 0x1D, 2)) == bytes([i, i])
+        m.run(0x2612AA, {0x2612B0}, regs={ESI: item})
+        assert reg(EAX) & 255 == i
+
+
+def compiles(stock, patched):
+    for m in (stock, patched):
+        compile_stubs(m)
+    for caching in (1, 0):
+        native = run_compile(stock, 0x1D5A20, caching)
+        for _ in range(2):
+            tech = run_compile(patched, 0x1D5A20, caching)
+            assert tech[:1] == native and len(tech) == 4
+            for part, ps, bindings in zip(tech[1:], ['smaa_edge', 'smaa_weight', 'smaa_blend'], [
+                [('t_frame_color', '$user$generic1', 0)],
+                [('t_edges', '$user$generic0', 0), ('t_area', 'engine/smaa_area', 1),
+                 ('t_search', 'engine/smaa_search', 1)],
+                [('t_frame_color', '$user$generic1', 0), ('t_blend', '$user$present', 0)],
+            ], strict=True):
+                assert [e[1:5] for e in part if e[0] == 'begin_pass'] == [('post_process_fxaa', 0, 0, ps)]
+                assert [(e[2], e[3], e[4][-1]) for e in part if e[0] == 'set_texture'] == bindings
+
+
+def draw(m, method, selected):
+    options = HEAP + 0x392000
+    reg = m.emu.reg_read
+    m.w(options + 0xF0, method)
+    m.w(POST_STAGE + 4, CONTEXT)
+    m.w(POST_STAGE + 0xBC, EFFECT)
+    m.w(POST_STAGE + 0xB4, EFFECT + 0x8000)
+    _, sp = m.run(0x1B22EB, {0x1B2314}, regs={EDX: options}, frame=bytes([0xCC]) * 64)
+    frame = bytes(m.emu.mem_read(sp, 64))
+    assert frame[0x13] == int(method == 2) and frame[0x15] == int(method == 1)
+    assert frame[0x16] == (3 if selected else int(method == 1))
+    assert reg(EBX) & 255 == int(method == 2)
+    stubs(m)
+
+    def target(sp):
+        assert m.r(sp + 4) == CONTEXT
+        m.w(reg(EAX), TARGET + reg(ECX))
+        return 4, None
+
+    m.stubs.update({GET_RT: target, 0x1B10E0: lambda sp: (4, ('fill', m.r(sp + 4) - TARGET))})
+    m.events = []
+    end, sp = m.run(0x1B2C7E, {0x1B2C95, 0x1B2D96}, regs={EBP: POST_STAGE}, frame=frame)
+    assert reg(ESP) == sp and end == (0x1B2C95 if method == 1 else 0x1B2D96)
+    assert reg(EBX) & 255 == int(selected or method == 1)
+    expected = []
+    if selected:
+        for i, index in enumerate([55, 52, 55], 1):
+            expected.extend([('apply_pass', True, i), ('fill', index)])
+    assert m.events == expected, m.events
+    m.events = None
+    if end == 0x1B2D96:
+        # Pick up after applying copy_rewrite and verify its actual source.
+        end, _ = m.run(0x1B2DBA, {0x1B2DD2, 0x1B2DFC}, regs={EBP: POST_STAGE, EBX: reg(EBX)}, frame=frame)
+        assert reg(ECX) == (55 if selected else 56)
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    original = Path(sys.argv[1]).read_bytes()
+    built, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(), None,
+                          Path(base.late_join_bin()).read_bytes())
+    stock, patched = Machine(original), Machine(bytes(built))
+    keys = ['st_options_off', 'st_options_fxaa', 'st_options_2taa']
+    menu(stock, keys)
+    menu(patched, keys + ['st_options_smaa'])
+    compiles(stock, patched)
+    for method in (0, 1, 2, 3, 100, 3, 1, 2, 0):
+        draw(stock, method, False)
+        draw(patched, method, method == 3)
+    print("ok SMAA menu, compiler, sources, target order and AA switches")
+
+
+if __name__ == '__main__':
+    main()

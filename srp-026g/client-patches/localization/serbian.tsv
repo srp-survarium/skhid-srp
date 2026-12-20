@@ -3368,6 +3368,7 @@ st_options_off	Isključeno
 st_options_ok	U redu
 st_options_on	Uključeno
 st_options_optimal_video	Optimalna podešavanja
+st_options_smaa	SMAA 1x
 st_options_sound	Zvuk
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3989,7 +3990,7 @@ st_srp_ammo_slug	Kugla
 st_srp_ammo_socom16_desc	Pancirni meci 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Osobine municije
-st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ TAA smanjuje treperenje žica i trave. FXAA je brži.\n- TAA može zamutiti pokret, a FXAA sitne detalje tekstura.
+st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ TAA smanjuje treperenje. SMAA čuva detalje. FXAA je brz.\n- Uz SMAA i FXAA ivice mogu treperiti u pokretu. TAA može zamutiti sliku.
 st_srp_ao_quality_hint	Zatamnjuje uglove i mesta gde se predmeti dodiruju.\n+ HDAO smanjuje treperenje. SSDO uzima u obzir i direktno svetlo.\n- SSDO najviše opterećuje grafičku karticu.
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa

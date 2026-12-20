@@ -1,0 +1,24 @@
+# Patch 422. Add a fourth choice to the Antialiasing row.
+name = "smaa"
+patch = 422
+
+[[hook]]
+site = "options.aa_choices"
+handler = "on_choices"
+
+[[hook]]
+site = "fxaa.pass"
+handler = "on_pass"
+[[hook]]
+site = "fxaa.textures"
+handler = "on_textures"
+[[hook]]
+site = "fxaa.compiled"
+handler = "on_compiled"
+
+[[hook]]
+site = "postprocess.aa_method"
+handler = "on_method"
+[[hook]]
+site = "postprocess.aa_draw"
+handler = "on_draw"

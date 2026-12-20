@@ -3368,6 +3368,7 @@ st_options_off	Ki
 st_options_ok	OK
 st_options_on	Be
 st_options_optimal_video	Optimális beállítások
+st_options_smaa	SMAA 1x
 st_options_sound	Hang
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3989,7 +3990,7 @@ st_srp_ammo_slug	Golyó
 st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
-st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ A TAA csökkenti a vezetékek és a fű vibrálását. Az FXAA gyorsabb.\n- A TAA a mozgást, az FXAA a finom mintákat moshatja el.
+st_srp_antialiasing_hint	Simítja a recés éleket.\n+ A TAA csökkenti a vibrálást. Az SMAA megőrzi a részleteket. Az FXAA gyors.\n- SMAA és FXAA mellett mozgáskor vibrálhatnak az élek. A TAA elmoshatja a képet.
 st_srp_ao_quality_hint	Sötétíti a sarkokat és a tárgyak érintkezési pontjait.\n+ A HDAO csökkenti a vibrálást. Az SSDO a közvetlen fényt is kezeli.\n- Az SSDO terheli legjobban a videokártyát.
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát

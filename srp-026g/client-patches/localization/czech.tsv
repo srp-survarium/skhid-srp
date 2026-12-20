@@ -3368,6 +3368,7 @@ st_options_off	Vypnuto
 st_options_ok	OK
 st_options_on	Zapnuto
 st_options_optimal_video	Optimální nastavení
+st_options_smaa	SMAA 1x
 st_options_sound	Zvuk
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3989,7 +3990,7 @@ st_srp_ammo_slug	Kulka
 st_srp_ammo_socom16_desc	Průbojné náboje 7,62x51 M59 pro SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statistiky střeliva
-st_srp_antialiasing_hint	Vyhlazuje zubaté hrany.\n+ TAA omezuje blikání drátů a trávy. FXAA je rychlejší.\n- TAA může rozmazat pohyb, FXAA jemné detaily textur.
+st_srp_antialiasing_hint	Vyhlazuje zubaté hrany.\n+ TAA tlumí blikání. SMAA zachová detaily. FXAA je rychlé.\n- U SMAA a FXAA mohou hrany při pohybu blikat. TAA může obraz rozostřit.
 st_srp_ao_quality_hint	Ztmaví rohy a místa, kde se objekty dotýkají.\n+ HDAO omezuje blikání. SSDO zohledňuje i přímé světlo.\n- SSDO zatěžuje grafickou kartu nejvíce.
 st_srp_armor_zone_arms	Paže
 st_srp_armor_zone_back	Záda
