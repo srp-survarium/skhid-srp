@@ -26,6 +26,11 @@
 - Releases go through `release/release.sh` and the `skhid-release` skill
   (`.claude/skills/skhid-release/SKILL.md`). Starting a real run is the owner's go for that release.
   The script stages and checks the candidate, then runs maintenance, the swap, verification and any required rollback automatically.
+- Besides the repo, a release needs the Dropbox account, the torrents' signing key and the pinned
+  content packs. Whoever has root on the jump host reaches all three: `/root/skhid-release` holds the
+  account, `/root/skhid-signing` the key, and the account's Dropbox the packs. The scripts read them
+  from there when a machine lacks them, so nothing is copied by hand (the release skill, "What a
+  developer needs to release").
 - A PR that changes what a match computes (replays of older games would play out otherwise) adds the
   row `next<TAB><what>` to `srp-026g/crates/session/src/v026g/simulation_changes.tsv`; the release
   that ships it makes `next` its own revision, and replays recorded before it are refused.

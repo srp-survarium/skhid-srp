@@ -26,8 +26,7 @@ shift
 [[ $command == status && $# == 0 || $command == pull || $command == push ]] || usage 1
 need_cmds curl jq tar numfmt
 load_env SKHID_PACKS_DIR
-[[ -n ${SKHID_DROPBOX_APP_KEY:-} && -n ${SKHID_DROPBOX_APP_SECRET:-} && -n ${SKHID_DROPBOX_REFRESH_TOKEN:-} ]] ||
-    die "the packs are on the owner's Dropbox: put SKHID_DROPBOX_APP_KEY, SKHID_DROPBOX_APP_SECRET and SKHID_DROPBOX_REFRESH_TOKEN (the owner has them) into $RELEASE_ENV"
+dropbox_account || die "the packs are on the owner's Dropbox, and this machine has no account: $DROPBOX_ACCOUNT_HOW"
 remote=${SKHID_DROPBOX_PACKS_DIR:-/packs}
 work=$(mktemp -d) part=''
 trap 'rm -rf "$work" ${part:+"$part"}' EXIT

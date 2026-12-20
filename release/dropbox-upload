@@ -32,8 +32,9 @@
 #
 # The account, in release.env: $SKHID_DROPBOX_APP_KEY,
 # $SKHID_DROPBOX_APP_SECRET and $SKHID_DROPBOX_REFRESH_TOKEN (they do not run
-# out); or $SKHID_DROPBOX_TOKEN, an access token of the app's page (it runs
-# out in four hours), in release.env or the environment. The app
+# out; without them, read from the jump host: lib.sh dropbox_account); or
+# $SKHID_DROPBOX_TOKEN, an access token of the app's page (it runs out in
+# four hours), in release.env or the environment. The app
 # (https://www.dropbox.com/developers/apps): scoped access, its permissions
 # files.content.write, files.content.read, sharing.write, sharing.read.
 #
@@ -113,8 +114,8 @@ for file in "${files[@]}"; do
 done
 
 # The access token, as curl's header file (never on a command line).
+dropbox_account || die "no Dropbox account: $DROPBOX_ACCOUNT_HOW"
 if [[ -z ${SKHID_DROPBOX_TOKEN:-} ]]; then
-    load_env SKHID_DROPBOX_APP_KEY SKHID_DROPBOX_APP_SECRET SKHID_DROPBOX_REFRESH_TOKEN
     token_request -d grant_type=refresh_token -d "refresh_token=$SKHID_DROPBOX_REFRESH_TOKEN"
     SKHID_DROPBOX_TOKEN=$(jq -r '.access_token // empty' "$work/token.json")
     [[ -n $SKHID_DROPBOX_TOKEN ]] || die "Dropbox's answer has no access token"
