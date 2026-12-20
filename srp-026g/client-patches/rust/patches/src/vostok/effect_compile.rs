@@ -102,6 +102,8 @@ impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
+    DownsamplePass,
+    DownsampleEnd,
     BloomGather,
     BloomGatherInputs,
     BloomFlare,
@@ -225,6 +227,8 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::ScatteringTablesPass => raw::site::scattering_tables_pass::compiler(ctx),
             CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
             CompileSite::MotionFrame => raw::site::motion_blur_frame::compiler(ctx),
+            CompileSite::DownsamplePass => raw::site::ao_depth_pass::compiler(ctx),
+            CompileSite::DownsampleEnd => raw::site::ao_depth_compiled::compiler(ctx),
             CompileSite::BloomGather => raw::site::bloom_gather::compiler(ctx),
             CompileSite::BloomGatherInputs => raw::site::bloom_gather_inputs::compiler(ctx),
             CompileSite::BloomFlare => raw::site::bloom_flare::compiler(ctx),
@@ -370,6 +374,7 @@ pub fn enter_rain_technique(ctx: &mut Context<'_>) {
 /// while the pass's arguments are pushed, ESP the PS name's slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PassSite {
+    Downsample,
     BloomGather,
     BloomFlare,
     BloomCombine,
@@ -410,6 +415,7 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::WetSurface => raw::site::wet_surface_begin_pass::frame(ctx),
             PassSite::ScatteringTables => raw::site::scattering_tables_pass::frame(ctx),
             PassSite::ScatteringSky => raw::site::scattering_sky_pass::frame(ctx),
+            PassSite::Downsample => raw::site::ao_depth_pass::frame(ctx),
             PassSite::BloomGather => raw::site::bloom_gather::frame(ctx),
             PassSite::BloomFlare => raw::site::bloom_flare::frame(ctx),
             PassSite::BloomCombine => raw::site::bloom_combine::frame(ctx),

@@ -416,6 +416,7 @@ va	status	ref_021d	name
 0x00141310	reviewed	0x000eb6bb	vostok::render::renderer::blur
 0x00141700	reviewed	0x000eba10	vostok::render::renderer::downsample
 0x00141920	reviewed	0x000ebb71	vostok::render::renderer::draw_top_dip_models_list
+0x00142520	verified		vostok::render::effect_manager::create_effect<vostok::render::effect_downsample>
 0x00148570	reviewed	0x000eea3a	vostok::render::renderer_context::renderer_context
 0x00149a90	reviewed	0x000ef5fd	vostok::render::renderer_context::set_scene_view
 0x00149b90	reviewed	0x000ef63b	vostok::render::renderer_context::get_view2shadow
