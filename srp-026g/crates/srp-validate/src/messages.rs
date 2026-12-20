@@ -121,15 +121,17 @@ pub const EXACT_WORLDS: u8 = 0x04;
 pub const CARRIED_REPLAY: u8 = 0x08;
 
 /// Bit 30 of an input's actions: the second sight's switch key
-/// (`scope_next`, client patch 206), on its press only. With bit 28 (client
-/// patch 419's weapon pump / wind action), bit 29 (client patches 78 and 85's
-/// command marker) and bit 31 (the native per-input flag) every bit of the
-/// mask is an action a client sends.
+/// (`scope_next`, client patch 206), on its press only. With bit 28 (stock
+/// `Action::SPOT`), bit 29 (shared between client patches 78/85's chord
+/// marker when `QUICK_USE != 0` and client patch 419's weapon pump / wind
+/// action when `QUICK_USE == 0`), and bit 31 (the native per-input flag),
+/// every bit of the mask is an action a client sends.
 pub const SCOPE_NEXT: u32 = 1 << 30;
 
-/// Bit 28 of an input's actions: manual pneumatic pump / capacitor dynamo /
-/// clockwork spring crank (`pump_weapon`, client patch 419).
-pub const PUMP: u32 = 1 << 28;
+/// Bit 29 of an input's actions (when `QUICK_USE == 0`): manual pneumatic pump /
+/// capacitor dynamo / clockwork spring crank (`pump_weapon`, client patch 419).
+/// Bit 28 is owned by stock `Action::SPOT` (`Q`).
+pub const PUMP: u32 = 1 << 29;
 
 /// A half float's exponent field, and that of 1024.0.
 const HALF_EXPONENT: u16 = 0x7C00;

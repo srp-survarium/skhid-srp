@@ -189,11 +189,13 @@ pub fn matrix_from_dir(pos: [f32; 3], dir: [f32; 3]) -> [f32; 16] {
     ]
 }
 
-/// Suppresses near-plane 1-frame steel-bearing flashes right next to the 1P camera eye (`< 0.85 m`).
+/// Suppresses near-plane 1-frame projectile flashes right next to the 1P camera eye.
 fn too_close_for_ball(world: raw::GameWorld, thread: &Thread, kind: ProjKind, pos: [f32; 3]) -> bool {
-    if kind != ProjKind::Tikhar {
-        return false;
-    }
+    let min_dist_sq = match kind {
+        ProjKind::Tikhar => TIKHAR_MIN_VIS_DIST_SQ,
+        ProjKind::Railgun => 1.20 * 1.20,
+        ProjKind::Helsing => return false,
+    };
     let gw = GameWorld::of(world, thread);
     let Some(local) = gw.network_client().and_then(|c| c.local_player()) else {
         return false;
@@ -202,7 +204,7 @@ fn too_close_for_ball(world: raw::GameWorld, thread: &Thread, kind: ProjKind, po
     let dx = pos[0] - eye[0];
     let dy = pos[1] - eye[1];
     let dz = pos[2] - eye[2];
-    dx * dx + dy * dy + dz * dz < TIKHAR_MIN_VIS_DIST_SQ
+    dx * dx + dy * dy + dz * dz < min_dist_sq
 }
 
 #[derive(Clone, Copy)]

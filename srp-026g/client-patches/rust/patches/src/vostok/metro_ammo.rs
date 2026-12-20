@@ -457,11 +457,12 @@ fn smooth_pressure(cur: &mut Option<f32>, target_u8: u8, dt: f32) -> f32 {
 }
 
 /// Helsing 8-chamber drum rotation curve matching Metro `delta_helsing_reload_bolt_ammo_huge_rot.m2`:
-/// holds still during `0.00..0.22 s` (bowstring recoil), rotates `+45 deg` CW over `0.22..0.67 s`
+/// holds still during `0.00..0.45 s` (bowstring recoil + hand reaching cocking lever),
+/// rotates `+45 deg` CW over `0.45..0.90 s` (synchronized to State 304 `chamber_cock`)
 /// with a `+7.6 deg` mechanical ratchet overshoot peaking at `u = 0.72` (`52.6 deg`) before settling.
 fn helsing_drum_angle(from: f32, to: f32, cock_age: f32) -> f32 {
-    const START_S: f32 = 0.22;
-    const DUR_S: f32 = 0.45; // 0.22..0.67 s
+    const START_S: f32 = 0.45;
+    const DUR_S: f32 = 0.45; // 0.45..0.90 s
     const OVERSHOOT_FRAC: f32 = 7.6 / 45.0; // +7.6 deg overshoot on a 45 deg step
     if cock_age <= START_S {
         return from;
@@ -802,6 +803,8 @@ enum AmmoMode {
     Tikhar {
         needle_at: raw::WeaponLocatorStorage,
         rotor_at: raw::WeaponLocatorStorage,
+        lying_needle: Option<Affine>,
+        lying_rotor: Option<Affine>,
         display_pressure: Option<f32>,
     },
     Railgun {
@@ -961,6 +964,8 @@ impl LiveAmmo {
                     // Parent 18 steel balls to canonical BFS bone `12` (`rotor_drum`, child of `magazin`, pivot = `jn_mag_rotor`)
                     // so the steel balls rotate rigidly with the 6-chamber steel cage AND follow the left hand on reload!
                     rotor_at: init_locator(12, Affine::IDENTITY),
+                    lying_needle: None,
+                    lying_rotor: None,
                     display_pressure: None,
                 },
                 GunKind::Railgun => AmmoMode::Railgun {
@@ -974,8 +979,8 @@ impl LiveAmmo {
                     // `metro_helsing.skeleton`) so it sits horizontally in the receiver cradle AND
                     // follows the left hand during drum-swap reloads!
                     drum_at: init_locator(8, Affine::IDENTITY),
-                    // Exact `loc_arrow` position on Helsing's top bolt rail (`shift = [0, 0.078, -0.117]`)
-                    rail_at: init_locator(1, Affine::translation(0.0, 0.0717, -0.2256)),
+                    // Exact `loc_arrow` position on Helsing's top bolt rail (`shift = [0, 0.078, -0.138]`)
+                    rail_at: init_locator(1, Affine::translation(0.0, 0.0717, -0.2466)),
                     lying_drum: None,
                     lying_rail: None,
                     chambers: [false, true, true, true, true, true, true, true],
@@ -1749,7 +1754,7 @@ impl LiveAmmo {
                 }
             }
 
-            AmmoMode::Tikhar { needle_at, rotor_at, display_pressure } => {
+            AmmoMode::Tikhar { needle_at, rotor_at, display_pressure, .. } => {
                 let p = super::mechanism::snapshot(thread, weapon.address())
                     .map_or(200u8, |s| s.state.pressure);
                 let disp_p = smooth_pressure(display_pressure, p, dt);
@@ -1829,7 +1834,7 @@ impl LiveAmmo {
                     *rail_loaded = rl;
                     *chambers_init = true;
                 }
-                *cock_age = (*cock_age + dt).min(1.0);
+                *cock_age = (*cock_age + dt).min(1.2);
                 if shots_fired > 0 {
                     // Launch the rail bolt immediately without popping any drum chamber.
                     *rail_loaded = false;
@@ -1839,7 +1844,7 @@ impl LiveAmmo {
                     }
                     if cur_count > 0 {
                         // Index drum +45 deg CW (`+angle` in Vostok offset-space) to carry the next
-                        // bolt from 10:30 -> 12:00 with +7.6 deg overshoot over 0.22..0.67 s.
+                        // bolt from 10:30 -> 12:00 with +7.6 deg overshoot over 0.45..0.90 s (State 304).
                         let cur_ang = helsing_drum_angle(*angle_from, *angle_to, *cock_age);
                         *angle_from = cur_ang;
                         *drum_step = drum_step.wrapping_add(shots_fired as i32);
@@ -1850,7 +1855,7 @@ impl LiveAmmo {
                     }
                 }
                 if let Some(slot) = *pending_feed_slot
-                    && *cock_age >= 0.68
+                    && *cock_age >= 0.90
                 {
                     chambers[slot] = false;
                     *rail_loaded = true;
@@ -1939,10 +1944,11 @@ impl LiveAmmo {
             }
 
             AmmoMode::Flamethrower { pressure_at, fuel_at, display_pressure, .. } => {
-                // Exact tilted dial normals of `jn_flame_pressure_arrow_root` and `jn_flame_fuel_arrow_root`
-                // in Vostok `offset`-local space so both needles sweep flush on their angled dial faces!
-                const FLAME_PRESSURE_AXIS: [f32; 3] = [-0.34214, -0.21670, -0.91432];
-                const FLAME_FUEL_AXIS: [f32; 3] = [-0.00026, -0.70562, -0.70859];
+                // Exact post-HALF_TURN tilted dial normals of `jn_flame_pressure_arrow_root` and
+                // `jn_flame_fuel_arrow_root` verified against compiled VBO geometry so both needles
+                // stay 100% flush on their angled dial faces across their full sweep.
+                const FLAME_PRESSURE_AXIS: [f32; 3] = [0.34214, -0.21670, 0.91432];
+                const FLAME_FUEL_AXIS: [f32; 3] = [0.00026, -0.70562, 0.70859];
                 let p = super::mechanism::snapshot(thread, weapon.address())
                     .map_or(200u8, |s| s.state.pressure);
                 let disp_p = smooth_pressure(display_pressure, p, dt);
@@ -1955,8 +1961,8 @@ impl LiveAmmo {
                 let f_rad = fuel_frac * (56.1 * PI / 180.0);
                 let mut pm = [0.0f32; 16];
                 let mut fm = [0.0f32; 16];
-                let p_rot = rot_axis_matrix(FLAME_PRESSURE_AXIS, -p_rad);
-                let f_rot = rot_axis_matrix(FLAME_FUEL_AXIS, f_rad);
+                let p_rot = rot_axis_matrix(FLAME_PRESSURE_AXIS, p_rad);
+                let f_rot = rot_axis_matrix(FLAME_FUEL_AXIS, -f_rad);
                 unsafe {
                     raw::engine_weapon_locator(pm.as_mut_ptr(), Some(pressure_at.handle()), world, bones, p_rot.as_ptr());
                     raw::engine_weapon_locator(fm.as_mut_ptr(), Some(fuel_at.handle()), world, bones, f_rot.as_ptr());
@@ -1966,12 +1972,15 @@ impl LiveAmmo {
             }
 
             AmmoMode::Gatling { needle_at, glow_at, eject_at, eject_alt, display_pressure } => {
+                // Exact post-HALF_TURN tilted dial normal of `jn_gatling_indicator_root` (21.74 deg
+                // pitch tilt) verified against compiled `gatling_tension_needle.model` VBO geometry.
+                const GATLING_DIAL_AXIS: [f32; 3] = [0.00586, -0.37029, 0.92890];
                 let (p, heat) = super::mechanism::snapshot(thread, weapon.address())
                     .map_or((204u8, 0u8), |s| (s.state.pressure, s.state.heat));
                 let disp_p = smooth_pressure(display_pressure, p, dt);
-                // 149.2 deg tension indicator needle
-                let n_rad = (disp_p / 255.0) * (149.2 * PI / 180.0);
-                let n_rot = rot_z_matrix(-n_rad);
+                // 149.2 deg tension indicator offset sweep (full tension = 0 deg, empty = +149.2 deg)
+                let n_rad = ((1.0 - disp_p / 255.0) * 149.2) * (PI / 180.0);
+                let n_rot = rot_axis_matrix(GATLING_DIAL_AXIS, n_rad);
                 let mut nm = [0.0f32; 16];
                 unsafe {
                     raw::engine_weapon_locator(nm.as_mut_ptr(), Some(needle_at.handle()), world, bones, n_rot.as_ptr());
@@ -2230,8 +2239,35 @@ impl LiveAmmo {
                     }
                 }
             }
+            AmmoMode::Tikhar { needle_at, rotor_at, lying_needle, lying_rotor, .. } => {
+                eval_bind(needle_at, lying_needle);
+                eval_bind(rotor_at, lying_rotor);
+                if let Some(ln) = *lying_needle
+                    && let Some(m) = models.first()
+                {
+                    unsafe {
+                        Scene::as_world(m.get());
+                        scene.present(m.get(), &ln.then(body).matrix());
+                    }
+                }
+                if let Some(lr) = *lying_rotor {
+                    let mat = lr.then(body).matrix();
+                    let count = if cap > 0 { usize::from(loaded).min(18) } else { 18 };
+                    for k in 0..18 {
+                        if let Some(m) = models.get(1 + k) {
+                            unsafe {
+                                if k < count {
+                                    Scene::as_world(m.get());
+                                    scene.present(m.get(), &mat);
+                                } else {
+                                    scene.remove(m.get());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             AmmoMode::Valve { .. }
-            | AmmoMode::Tikhar { .. }
             | AmmoMode::Railgun { .. }
             | AmmoMode::Gatling { .. } => {
                 for m in models {
@@ -2269,10 +2305,10 @@ mod tests {
     #[test]
     fn helsing_drum_rotates_cw_with_overshoot_and_smooth_needle_slews() {
         let step = TAU / 8.0; // +45 deg CW
-        assert!((helsing_drum_angle(0.0, step, 0.10) - 0.0).abs() < 1e-6);
-        let peak = helsing_drum_angle(0.0, step, 0.22 + 0.45 * 0.72);
+        assert!((helsing_drum_angle(0.0, step, 0.30) - 0.0).abs() < 1e-6);
+        let peak = helsing_drum_angle(0.0, step, 0.45 + 0.45 * 0.72);
         assert!((peak.to_degrees() - 52.6).abs() < 0.2, "got {} deg", peak.to_degrees());
-        assert!((helsing_drum_angle(0.0, step, 0.70) - step).abs() < 1e-6);
+        assert!((helsing_drum_angle(0.0, step, 0.95) - step).abs() < 1e-6);
 
         let mut disp = None;
         assert_eq!(smooth_pressure(&mut disp, 100, 0.016), 100.0);

@@ -20,7 +20,7 @@ use super::mechanism::{self, MechanismKind};
 use super::resources::{self, Arrived, QueryCallback, QueryResults, QueryTag, Serial};
 use super::roster::Roster;
 use super::sound::{Emitter, Voice};
-use super::world::{GameWorld, floats, read};
+use super::world::{GameWorld, Player, floats, read};
 use super::Lock;
 use crate::raw;
 
@@ -30,7 +30,7 @@ const PLACES: usize = 20;
 const MAX_POOL_VOICES: usize = 4;
 
 /// Single-sound paths queried once on first match frame (under `sounds/single/`).
-pub const LOOP_SOUNDS: [&CStr; 8] = [
+pub const LOOP_SOUNDS: [&CStr; 9] = [
     c"weapons/metro/flamethrower_pilot_loop",
     c"weapons/metro/flamethrower_jet_start_0",
     c"weapons/metro/flamethrower_jet_loop",
@@ -39,6 +39,7 @@ pub const LOOP_SOUNDS: [&CStr; 8] = [
     c"weapons/metro/railgun_hum_loop",
     c"weapons/metro/gatling_step_0",
     c"weapons/metro/fire_pool_loop",
+    c"weapons/metro/flamethrower_dry",
 ];
 
 const SND_PILOT: usize = 0;
@@ -49,6 +50,7 @@ const SND_HISS: usize = 4;
 const SND_HUM: usize = 5;
 const SND_GATLING: usize = 6;
 const SND_FIRE_POOL: usize = 7;
+const SND_FLAME_DRY: usize = 8;
 
 enum AssetSlot {
     Unasked,
@@ -158,6 +160,7 @@ struct PlaceAudio {
     main: Option<Voice>,
     oneshot: Option<Voice>,
     was_jet: bool,
+    was_dry: bool,
 }
 
 impl PlaceAudio {
@@ -169,6 +172,7 @@ impl PlaceAudio {
         main: None,
         oneshot: None,
         was_jet: false,
+        was_dry: false,
     };
 
     fn clear(&mut self) {
@@ -178,6 +182,7 @@ impl PlaceAudio {
         self.oneshot = None;
         self.main_kind = ActiveKind::None;
         self.was_jet = false;
+        self.was_dry = false;
     }
 }
 
@@ -284,14 +289,29 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                 let Some(snap) = mechanism::snapshot(thread, w.address()) else { continue };
                 seen[place] = true;
                 let hud = local_place == Some(place as u8);
-                let pos = unsafe {
-                    let m: [f32; 16] = floats(w.muzzle());
-                    let p_muzzle = [m[12], m[13], m[14]];
-                    if p_muzzle[0].is_finite() && (p_muzzle[0] != 0.0 || p_muzzle[1] != 0.0 || p_muzzle[2] != 0.0) {
-                        p_muzzle
+                let pos = if hud {
+                    // For 1P local player, anchor mono pitch-safe voices close to the camera eye
+                    // (+0.25 m forward) so they stay centered and loud without muzzle-tip rolloff.
+                    let shooter = Player { this: p, thread };
+                    let (eye, fwd) = shooter.carry_eye();
+                    if eye.iter().all(|v| v.is_finite()) && fwd.iter().all(|v| v.is_finite()) {
+                        [eye[0] + fwd[0] * 0.25, eye[1] + fwd[1] * 0.25, eye[2] + fwd[2] * 0.25]
                     } else {
-                        let f: [f32; 3] = floats(p.feet());
-                        [f[0], f[1] + 1.3, f[2]]
+                        let f: [f32; 3] = unsafe { floats(p.feet()) };
+                        [f[0], f[1] + 1.5, f[2]]
+                    }
+                } else {
+                    unsafe {
+                        let m: [f32; 16] = floats(w.muzzle());
+                        let p_muzzle = [m[12], m[13], m[14]];
+                        if p_muzzle[0].is_finite()
+                            && (p_muzzle[0] != 0.0 || p_muzzle[1] != 0.0 || p_muzzle[2] != 0.0)
+                        {
+                            p_muzzle
+                        } else {
+                            let f: [f32; 3] = floats(p.feet());
+                            [f[0], f[1] + 1.3, f[2]]
+                        }
                     }
                 };
                 let actions = unsafe { ActionMask::from_bits(read(p.actions())) };
@@ -307,8 +327,8 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                     slot.hud = hud;
                 }
 
-                // 1. Flamethrower pilot flame loop (always on while Flamethrower is held & alive)
-                if snap.spec.is_flamethrower {
+                // 1. Flamethrower pilot flame loop (muted during tank swap / reload)
+                if snap.spec.is_flamethrower && w_state_id != STATE_RELOAD {
                     if slot.pilot.is_none()
                         && let Some(em) = emitter_at(SND_PILOT)
                     {
@@ -360,9 +380,14 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                     }
                 };
 
-                // Edge one-shots for Flamethrower jet ignition / cut-off (retain Voice in slot
-                // so `Voice::drop` does not immediately free the proxy before XAudio2 plays it!).
+                // Edge one-shots for Flamethrower jet ignition / cut-off / no-pressure dry hiss
+                // (retain Voice in slot so `Voice::drop` does not free proxy before XAudio2 plays).
                 let is_jet = want_kind == ActiveKind::Jet;
+                let is_flame_dry = snap.spec.is_flamethrower
+                    && fire_held
+                    && snap.state.pressure < 8
+                    && w_loaded > 0
+                    && w_state_id != STATE_RELOAD;
                 if is_jet && !slot.was_jet {
                     if let Some(em) = emitter_at(SND_JET_START) {
                         slot.oneshot = unsafe { emit_voice(raw_world, em, hud, false, pos, pitch) };
@@ -373,11 +398,17 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                     && let Some(em) = emitter_at(SND_JET_END)
                 {
                     slot.oneshot = unsafe { emit_voice(raw_world, em, hud, false, pos, 0) };
+                } else if is_flame_dry
+                    && !slot.was_dry
+                    && let Some(em) = emitter_at(SND_FLAME_DRY)
+                {
+                    slot.oneshot = unsafe { emit_voice(raw_world, em, hud, false, pos, 0) };
                 }
                 if let Some(ref v) = slot.oneshot {
                     unsafe { update_voice(v, hud, pos, 0) };
                 }
                 slot.was_jet = is_jet;
+                slot.was_dry = is_flame_dry;
 
                 if want_kind != slot.main_kind {
                     slot.main = None;

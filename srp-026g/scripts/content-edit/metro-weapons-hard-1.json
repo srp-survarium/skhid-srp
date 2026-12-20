@@ -3,12 +3,12 @@
  "add_value": [
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 12},
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44},
-  {"files": ["gameplay/items/weapons/wpn_metro_railgun.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 255},
-  {"files": ["gameplay/items/weapons/wpn_metro_railgun.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 51},
+  {"files": ["gameplay/items/weapons/wpn_metro_railgun.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 160},
+  {"files": ["gameplay/items/weapons/wpn_metro_railgun.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 85},
   {"files": ["gameplay/items/weapons/wpn_metro_flamethrower.options"], "table": "parameters", "key": "hip_only", "value": 1},
   {"files": ["gameplay/items/weapons/wpn_metro_flamethrower.options"], "table": "parameters", "key": "flamethrower", "value": 1},
   {"files": ["gameplay/items/weapons/wpn_metro_flamethrower.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 2},
-  {"files": ["gameplay/items/weapons/wpn_metro_flamethrower.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44},
+  {"files": ["gameplay/items/weapons/wpn_metro_flamethrower.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 64},
   {"files": ["gameplay/items/weapons/wpn_metro_gatling.options"], "table": "parameters", "key": "hip_only", "value": 1},
   {"files": ["gameplay/items/weapons/wpn_metro_gatling.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 1},
   {"files": ["gameplay/items/weapons/wpn_metro_gatling.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44}

@@ -18,12 +18,14 @@ struct LocalHoldState {
     clock: FrameClock,
     hold_r_ms: f32,
     was_r_held: bool,
+    in_reload_ms: f32,
 }
 
 static LOCAL_HOLD: Lock<LocalHoldState> = Lock::new(LocalHoldState {
     clock: FrameClock::UNSTARTED,
     hold_r_ms: 0.0,
     was_r_held: false,
+    in_reload_ms: 0.0,
 });
 
 pub fn on_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -128,14 +130,15 @@ pub fn on_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (mut hold_r_ms, mut was_r_held, dt) = LOCAL_HOLD.with(thread, |local| {
+    let (mut hold_r_ms, mut was_r_held, mut in_reload_ms, dt) = LOCAL_HOLD.with(thread, |local| {
         let dt = local.clock.tick(thread).clamp(0.0, 0.1);
-        (local.hold_r_ms, local.was_r_held, dt)
+        (local.hold_r_ms, local.was_r_held, local.in_reload_ms, dt)
     });
-    mechanism::synthesize_pump_input(ctx, &mut hold_r_ms, &mut was_r_held, dt);
+    mechanism::synthesize_pump_input(ctx, &mut hold_r_ms, &mut was_r_held, &mut in_reload_ms, dt);
     LOCAL_HOLD.with(ctx.thread(), |local| {
         local.hold_r_ms = hold_r_ms;
         local.was_r_held = was_r_held;
+        local.in_reload_ms = in_reload_ms;
     });
     Flow::Continue
 }

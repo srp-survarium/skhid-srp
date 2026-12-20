@@ -120,7 +120,7 @@ impl LightProps {
             ],
             range,
             intensity,
-            attenuation: 100.0,
+            attenuation: 2.0,
             spot_penumbra: 0.0,
             spot_umbra: 0.0,
             spot_falloff: 0.0,
@@ -1078,8 +1078,10 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
             let (eye, fwd) = shooter.carry_eye();
             let valid_eye = eye.iter().all(|v| v.is_finite()) && fwd.iter().all(|v| v.is_finite());
             let (right, up) = if valid_eye {
-                let rx = -fwd[2];
-                let rz = fwd[0];
+                // World +Y up, +Z forward (left-handed): right = world_up x fwd = (+fwd.z, 0, -fwd.x),
+                // up = fwd x right (always +Y upward!), det([right; up; fwd]) = +1.
+                let rx = fwd[2];
+                let rz = -fwd[0];
                 let rlen = core::f32::math::sqrt(rx * rx + rz * rz);
                 if rlen > 1e-4 {
                     let r = [rx / rlen, 0.0, rz / rlen];
@@ -1105,14 +1107,14 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                         pilot_cnt += 1;
                     }
                 } else if valid_eye {
-                    // Visible 1P nozzle pilot flame at lower-right hip barrel tip
-                    let px = eye[0] + fwd[0] * 0.68 + right[0] * 0.14 - up[0] * 0.14;
-                    let py = eye[1] + fwd[1] * 0.68 + right[1] * 0.14 - up[1] * 0.14;
-                    let pz = eye[2] + fwd[2] * 0.68 + right[2] * 0.14 - up[2] * 0.14;
+                    // Visible 1P nozzle pilot flame anchored cleanly at the right-side nozzle tip.
+                    let px = eye[0] + fwd[0] * 0.68 + right[0] * 0.16 - up[0] * 0.12;
+                    let py = eye[1] + fwd[1] * 0.68 + right[1] * 0.16 - up[1] * 0.12;
+                    let pz = eye[2] + fwd[2] * 0.68 + right[2] * 0.16 - up[2] * 0.12;
                     pilot_mats[pilot_cnt] = [
                         right[0], right[1], right[2], 0.0,
                         up[0], up[1], up[2], 0.0,
-                        -fwd[0], -fwd[1], -fwd[2], 0.0,
+                        fwd[0], fwd[1], fwd[2], 0.0,
                         px, py, pz, 1.0,
                     ];
                     pilot_cnt += 1;
@@ -1145,27 +1147,27 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
                 } else {
                     max_r
                 };
-                // Dense 6-node continuous stream starting right at the 1P nozzle (0.55 m) out to `vis_max`,
-                // oriented along the aim cone so flames surge forward smoothly without detached mid-air puffs.
-                let span = (vis_max - 0.55).max(0.0);
-                for step in 0..6usize {
+                // Dense 10-node continuous flame jet starting right at the nozzle (0.45 m) out to
+                // `vis_max`, converging smoothly from the lower-right nozzle into the aim axis.
+                let span = (vis_max - 0.45).max(0.0);
+                for step in 0..10usize {
                     if jet_cnt >= MAX_JET_FX {
                         break;
                     }
-                    let u = step as f32 / 5.0;
-                    let dist = 0.55 + span * u;
+                    let u = step as f32 / 9.0;
+                    let dist = 0.45 + span * u;
                     if dist > vis_max + 0.05 {
                         break;
                     }
-                    let sway_right = 0.14 * (1.0 - u).max(0.0);
-                    let sway_down = -0.14 * (1.0 - u * 0.85).max(0.0);
+                    let sway_right = 0.16 * (1.0 - u).max(0.0);
+                    let sway_down = -0.12 * (1.0 - u * 0.85).max(0.0);
                     let px = eye[0] + fwd[0] * dist + right[0] * sway_right + up[0] * sway_down;
                     let py = eye[1] + fwd[1] * dist + right[1] * sway_right + up[1] * sway_down;
                     let pz = eye[2] + fwd[2] * dist + right[2] * sway_right + up[2] * sway_down;
                     jet_mats[jet_cnt] = [
                         right[0], right[1], right[2], 0.0,
                         up[0], up[1], up[2], 0.0,
-                        -fwd[0], -fwd[1], -fwd[2], 0.0,
+                        fwd[0], fwd[1], fwd[2], 0.0,
                         px, py, pz, 1.0,
                     ];
                     jet_cnt += 1;

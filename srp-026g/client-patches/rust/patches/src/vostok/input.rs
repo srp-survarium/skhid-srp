@@ -147,7 +147,7 @@ impl ActionMask {
     pub const SUICIDE: ActionMask = ActionMask(1 << 24);
     pub const MELEE: ActionMask = ActionMask(1 << 27);
     /// Patch 419: manual pressure pump / dynamo crank / ratchet wind-up
-    /// (bit 28, srp_validate::messages::PUMP).
+    /// (bit 29 with `QUICK_USE == 0`, srp_validate::messages::PUMP; bit 28 is stock `SPOT`).
     pub const PUMP: ActionMask = ActionMask(srp_validate::messages::PUMP);
     /// Patch 206: the second sight's switch, on the key's press only (bit
     /// 30, which the stock game neither sets nor reads;
