@@ -238,3 +238,17 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### Rain resolve (#4312)
+
+`rain_composition_pack.py <stock resources.db> <three-maps-021-lighting folder> <out>`
+builds `rain-composition@1` for the 64 composition programs. Run
+`tools/check rain-composition`.
+
+The Fresnel value comes from an RGBA8 UNORM channel. At its largest,
+`330 * Fresnel - 500` is still -170. The saturated value is therefore
+zero, as is its product with the gloss mask. The builder checks the
+five instructions ending in `lerp(0.1, 1, wet)` and replaces them with
+the constant 0.1. Retain the multiply by five and the final shadow
+interpolation in the same order. The four programs adapted by the
+lighting pack still use 0.70 under cover with marker 32919, 0.85 otherwise.
