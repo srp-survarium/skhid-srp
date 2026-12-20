@@ -245,9 +245,15 @@ map's battery containers are the gather rule's (the rules section).
   bounded index there, once; the accessors return those types. An anomaly's
   groups, containers and artefacts are handed out lazily, read again by the
   reader that checked them, so nothing is collected.
+- In `GrenadeCore` the three low bits of `current_state` still mean physics, thrown and
+  spent. A high part of zero carries no smoke. Bit 3 selects Toxic Smoke and bit 4 ordinary
+  smoke. Either kind carries one 16-byte record after any throw time and id and before
+  any motion. It holds a wrapping game clock in ms and three finite floats for the centre.
+  `saved_smoke()` yields the tagged blast. The damage view `cloud()` excludes ordinary
+  smoke. The server and game use the same `SmokeKind` and `Cloud` parser.
 - **Refused by the readers** (the field's values, named in the refusal): a
   section that does not read to its exact end; a float that is not a number;
-  a grenade's `current_state` with a bit past its three; a trap state past
+  a grenade's `current_state` with both smoke kinds or a bit above bit 4; a trap state past
   the four (removed, armed, fired, disarmed); a bool that is not 0x00 or 0xFF
   (`m_hitting`, `m_need_to_spawn_artefacts`, the writer 0x80FA0); more than 20
   users; a place past the table of 20, a kit past the three; an anomaly state

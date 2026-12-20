@@ -2059,13 +2059,13 @@ survarium::image	grenade_vtable	0xA046A0	u32	the game's survarium::grenade vtabl
 survarium::grenade_core	vtable	0x0	u32	its vtable: the game's grenade's is GRENADE_VTABLE (survarium::grenade, 258h bytes natively, 270h with patch 180's tail)
 survarium::grenade_core	particle	0x21C	ptr<vostok::particle::particle_system_instance>	survarium::grenade's particle_explosion instance, one a grenade object (the cook's callback 0x25E2EB); explode plays it (0x248908)
 survarium::grenade_core	played	0x232	u8	survarium::grenade's "explosion effects played": explode plays the particle only while 0 and sets it (0x248965); a fresh throw clears it (0x248460), a load keeps it; not saved
-survarium::grenade_core	cloud	0x258	u32	patch 180's Toxic Smoke state, in the tail it adds (the cook allocates 270h, smoke.grenade_size): 0 no cloud, 1 a toxic cloud (cloud_blast, cloud_centre); saved after the thrown fields
-survarium::grenade_core	cloud_blast	0x25C	u32	patch 180's toxic cloud's blast, the simulation's ms (the explode's tick)
-survarium::grenade_core	cloud_centre	0x260	f32	patch 180's toxic cloud's centre, a float3 (centre +1C0h at the blast)
+survarium::grenade_core	cloud	0x258	u32	patch 180's saved smoke, in the tail it adds (the cook allocates 270h, smoke.grenade_size): 0 no cloud, 1 Toxic Smoke, 2 ordinary smoke (cloud_blast, cloud_centre); saved after the thrown fields
+survarium::grenade_core	cloud_blast	0x25C	u32	patch 180's smoke blast, the simulation's ms (the explode's tick)
+survarium::grenade_core	cloud_centre	0x260	f32	patch 180's smoke centre, a float3 (centre +1C0h at the blast)
 survarium::grenade_core	toxic_particle	0x26C	ptr<vostok::particle::particle_system_instance>	patch 180's green particle_explosion instance of a smoke grenade (fx/explosions/smoke_grenade_toxic, the cook's fourth result, one reference owned until the dtor)
 survarium::grenade_serializable	grenade	-0x10	obj<survarium::grenade_core>	grenade_core's serializable subobject (its +10h, vtable 0xA046D0; serialize 0x303DA0 and deserialize 0x303F80 get it in ECX, [ecx-0Ch] m_id): the grenade 10h before it
-survarium::grenade_save_frame	state	0x23	u8	grenade_core::serialize's current_state byte by ESP at 0x303DF8 (stored at 0x303DF4, w<u8> 0x1F3DE0 writes it next): bits 0 in physics, 1 thrown, 2 spent; patch 180's bit 3 a toxic cloud
-survarium::grenade_load_frame	state	0x13	u8	grenade_core::deserialize's current_state byte by ESP at 0x30406C (stored at 0x303FB8, overwritten with bit 0 at 0x304099): patch 180's bit 3 a toxic cloud
+survarium::grenade_save_frame	state	0x23	u8	grenade_core::serialize's current_state byte by ESP at 0x303DF8 (stored at 0x303DF4, w<u8> 0x1F3DE0 writes it next): bits 0 in physics, 1 thrown, 2 spent; patch 180's bit 3 for Toxic Smoke or bit 4 for ordinary smoke
+survarium::grenade_load_frame	state	0x13	u8	grenade_core::deserialize's current_state byte by ESP at 0x30406C (stored at 0x303FB8, overwritten with bit 0 at 0x304099): patch 180's bit 3 for Toxic Smoke or bit 4 for ordinary smoke
 survarium::grenade_query_frame	requests	0x44	obj<survarium::resource_request>	grenade_cook::query_resources' three requests by ESP at 0x25E154 (model class 0Fh, particle_explosion class 3Dh, sound_explosion; filled 0x25E068..0x25E0A7)
 survarium::grenade_query_frame	callback	0x0	ptr<u8>	query_resources' first stack argument at this pre-call site: the cook's callback (0x25E1C0's boost function)
 survarium::grenade_query_frame	allocator	0x4	ptr<u8>	its second: the allocator

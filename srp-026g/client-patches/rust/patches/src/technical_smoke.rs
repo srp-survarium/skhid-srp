@@ -147,7 +147,7 @@ pub fn on_cook_ready(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Toxic Smoke: a blast keeps or clears the grenade's toxic cloud (the simulation).
+/// A blast keeps or clears the grenade's smoke record (the simulation).
 pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical_smoke::explode(ctx);
     Flow::Continue
