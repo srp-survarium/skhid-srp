@@ -533,9 +533,9 @@ side: the margin and gun layer pieces); the forward surfaces above; the measure'
 
 **The first game run.**
 
-- The test build must have the pack `render-scale@5` since the margin (`@4` before it: present.ps with
-  the warp's inputs; built by `srp-026g/shaders/present_pack.py`, its folder
-  `$SKHID_PACKS_DIR/render-scale-5`): `tools/test-patch <setup> $SKHID_PACKS_DIR/render-scale-5 --exe
+- The test build must have the pack `render-scale@6` since the gun layer (`@5` since the margin, `@4`
+  before it: present.ps with the warp's inputs; built by `srp-026g/shaders/present_pack.py`, its folder
+  `$SKHID_PACKS_DIR/render-scale-6`): `tools/test-patch <setup> $SKHID_PACKS_DIR/render-scale-6 --exe
   <name>` with this branch's tree, or a test build whose
   content has it. Without it the log says `... not taken (no t_srp_frame_depth in present.ps ...)`
   and nothing turns.
@@ -821,7 +821,7 @@ between frames, each frame's own turn alone` (the A/B of the feel test: the limi
 
 **The feel test** (a game run arranged with the owner):
 
-- The build: this branch's exe with the pack `render-scale@5` (`@4` before the margin; the frame's own turn needs it, and
+- The build: this branch's exe with the pack `render-scale@6` (`@5` before the gun layer, `@4` before the margin; the frame's own turn needs it, and
   pictures need a turned frame): as "The first game run" above.
 - The environment: `SKHID_FRAME_WARP=on`, `SKHID_FRAME_WARP_STATS=1`, and to emulate a slow PC
   `SKHID_FRAME_WARP_LIMIT=30` (or 40): patch 255 then holds the game's frames to 30 a second
@@ -2259,16 +2259,49 @@ the frame's, over C, as today).
 #### Step 1 as built (patch 425)
 
 **Status: implemented, compiled and linked (the exe of this branch, revision byte 110 for the test:
-`frame_gun` 5,110 bytes of code, `frame_warp` 24,010; the arena at 96.5 % of its limit 0x440000,
+`frame_gun` 5,140 bytes of code, `frame_warp` 24,191; the arena at 96.5 % of its limit 0x440000,
 156,468 bytes left), unit-tested (`cargo test -p patches -- frame_gun frame_warp::layers frame_layers
 device_context`, 16 tests: the world picture's three steps in order for one frame, the upcoming set
 is the screen image's and never the published one, `Behind` in the rows' last word, the world layers'
 memory), the shaders compiled with the game's fxc and flags (`frame_layer.sh build`: frame_world.vs
 692 bytes, the three blobs before it unchanged; `frame_picture.sh build`: present.ps 40,636 bytes,
-40,052 before). Not run: `tools/check temporal-aa` (present.ps's unturned path and its turned one
-with row 2's w 0 drawn against @3 and @4: expected the same bytes, the new branch read only with a
-w of 1 or 2), the pack `render-scale@6` not built (`present_pack.py` writes version 6; its row in
-`release/content.tsv` is still @5's), not run in a game: not under Wine, not on Windows.**
+40,052 before), the pack `render-scale@6` built (`present_pack.py`; its program byte for byte the
+exe's copy; its row in `release/content.tsv`), the offline draw run (`tools/check temporal-aa`,
+below), `tools/check render-scale`, `frame-layer-shaders`, `frame-picture-shaders` pass. Not run in a
+game: not under Wine, not on Windows.**
+
+**The offline draw** (`tools/check temporal-aa`, Wine's D3D11 on llvmpipe, `temporal_aa.c`'s
+`check_gun_clear_as_v5` and `check_gun_world`), over a frame with first-person bands (depth 0.05)
+and a cover's columns (depth 0):
+
+- with row 2's w clear, `@6` draws `@5`'s picture byte for byte: 121,540 pixels, no margin and a
+  margin of 8 and 4 texels, a warp never set, the identity and three turns (a shift right, one left
+  with a lift, a small turn with perspective), at 100 %, 125 % and 150 %, a world picture bound at t2
+  and not;
+- with it set and a world picture bound, a turn of three frame pixels (no margin at 100 %, 125 %,
+  150 %, a margin at 100 %): a world pixel whose fetch lands on the cover takes the world picture's
+  texel there (467 pixels with w 1), on any first-person pixel with w 2 (897), every other pixel is
+  what w clear draws (the first person kept, a fetch, a walk past the deferred first person).
+
+The checks before it (@3's picture never set and at the identity, @4's turns without a margin, the
+margin's middle and its turns) pass on @6 as on @5.
+
+**With an older pack** (render-scale@5 or before in the game, this exe):
+
+- `SKHID_FRAME_WARP_GUN_LAYER` off (or unset): nothing of patch 425 is written or run, the layers
+  have no world layer, row 2's w is 0; the frame's own picture is @5's, and the pictures between
+  frames are drawn by the exe's copy of present.ps (@6's source) with w 0, which is @5's picture byte
+  for byte (the offline draw above). What feat/frame-warp draws before this piece.
+- `SKHID_FRAME_WARP_GUN_LAYER=on`: the first frame with a world picture binds it by name; @5's
+  program has no `t_srp_frame_world` (ps_texture_set answers 0: the handler is the program's own
+  list after each apply_pass, so a 0 is a name the program's reflection lacks), so the frame's w is
+  0 (its own picture walks as @5 does) and `frame_gun::refuse` stands the gun layer down for the run
+  with one line, `frame warp gun layer: off: the screen image's present.ps has no t_srp_frame_world
+  (is the pack render-scale@6 in this game?); ...`. From the next frame the gate is off (the early
+  first-person draws where the game draws them), slot 22's start draws none more, no world picture
+  is made, and the layers are made again once without world layers (their `made again` line; the
+  published frame dropped for that frame). Never a world picture where the program cannot take it:
+  the depth-mask path.
 
 Behind `SKHID_FRAME_WARP=on` and its own `SKHID_FRAME_WARP_GUN_LAYER=on` (read at patch 420's start;
 any other value, or none: patch 425's three sites keep the game's bytes, its member of patch 386's

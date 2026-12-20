@@ -317,8 +317,12 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
         SHOWN.with(thread, |shown| shown.drawn(frame, showing));
     }
     // the layers keep the frame (and bind its world picture: where it holds the world goes into the rows)
-    let behind = layers::keep(thread, &screen, depth, record(showing), world);
-    screen.set_warp(host, &behind.in_rows(rows));
+    let kept = layers::keep(thread, &screen, depth, record(showing), world);
+    screen.set_warp(host, &kept.behind.in_rows(rows));
+    if kept.world == Some(present::WorldBound::Undeclared) {
+        // a present.ps without the world picture (render-scale@5 or older): the gun layer stood down
+        crate::frame_gun::refuse(thread);
+    }
     Flow::Continue
 }
 

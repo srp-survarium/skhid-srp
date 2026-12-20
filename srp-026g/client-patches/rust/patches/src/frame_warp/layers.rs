@@ -36,7 +36,7 @@ use crate::by_frame::Frame;
 use crate::vostok::device_context::{self, ShaderResourceView};
 use crate::vostok::frame_layers::{HalTarget, Interface, LayOver, Made, Mode, Refused, Set, Shape, Sources, Switch,
                                   Unkept, WorldLayer, post_interface};
-use crate::vostok::frame_warp::{Bound, SceneDepth, Screen};
+use crate::vostok::frame_warp::{SceneDepth, Screen, WorldBound};
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, ThreadBound};
 
@@ -364,13 +364,27 @@ pub enum World {
     Drawn,
 }
 
+/// What [`keep`] made of a frame: where its world picture holds the world
+/// (the warp's row 2 w), and what the screen image's program answered to the
+/// world picture (None when none was bound: none drawn, or the layers made at
+/// this frame).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameKept {
+    pub behind: Behind,
+    pub world: Option<WorldBound>,
+}
+
+impl FrameKept {
+    const NOTHING: FrameKept = FrameKept { behind: Behind::Nothing, world: None };
+}
+
 /// `screen.warp` (from patch 420's `on_screen`, its turn set): the frame's
 /// picture and depth kept, the HUD layer cleared; made first, or made again
 /// for another shape, or stood down. With its world picture `world` drawn
 /// into the set's world layer, that layer bound as present.ps's
 /// `t_srp_frame_world`: where the frame's world picture holds the world
 /// (none for layers made at this frame, or a program without the name).
-pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, record: Record, world: World) -> Behind {
+pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, record: Record, world: World) -> FrameKept {
     let Some(real) = device_context::real(thread) else {
         LIFE.with(thread, |life| {
             if let Life::Waiting | Life::Ready(..) = life {
@@ -378,16 +392,16 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
                 said_lost(Lost::NoContext);
             }
         });
-        return Behind::Nothing;
+        return FrameKept::NOTHING;
     };
     let worlds = crate::frame_gun::worlds(thread);
     let sources = depth.ok_or(Unkept::NoDepth).and_then(|depth| Sources::at(screen, depth)).map(|s| s.with_worlds(worlds));
     LIFE.with(thread, |life| {
         let sources = match (&*life, sources) {
-            (Life::Off | Life::Lost(_), _) => return Behind::Nothing,
+            (Life::Off | Life::Lost(_), _) => return FrameKept::NOTHING,
             (_, Err(why)) => {
                 unkept(thread, why);
-                return Behind::Nothing;
+                return FrameKept::NOTHING;
             }
             (_, Ok(sources)) => sources,
         };
@@ -397,7 +411,7 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
         {
             *life = Life::Lost(Lost::Removed(code));
             said_lost(Lost::Removed(code));
-            return Behind::Nothing;
+            return FrameKept::NOTHING;
         }
         let shape = sources.shape();
         let fits = match life {
@@ -418,15 +432,16 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
                 }
             };
         }
-        let Life::Ready(made, frames) = life else { return Behind::Nothing };
-        let Some(made) = made.get(thread) else { return Behind::Nothing };
+        let Life::Ready(made, frames) = life else { return FrameKept::NOTHING };
+        let Some(made) = made.get(thread) else { return FrameKept::NOTHING };
         // the world picture was drawn into the layers there were before this frame's: none if they were made now
-        let behind = match (world, fits, made.set(frames.upcoming().index()).world()) {
-            (World::Drawn, true, Some(layer)) => match screen.bind_world(layer) {
-                Bound::Taken => Behind::Glass,
-                Bound::NotTaken => Behind::Nothing,
-            },
-            _ => Behind::Nothing,
+        let bound = match (world, fits, made.set(frames.upcoming().index()).world()) {
+            (World::Drawn, true, Some(layer)) => Some(screen.bind_world(layer)),
+            _ => None,
+        };
+        let behind = match bound {
+            Some(WorldBound::Taken) => Behind::Glass,
+            Some(WorldBound::Undeclared | WorldBound::NoTexture) | None => Behind::Nothing,
         };
         let (after, action) = frames.step(Event::ScreenImage(Record { behind, ..record }));
         *frames = after;
@@ -437,7 +452,7 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
                 made.whiten(&real, set.index());
             }
         }
-        behind
+        FrameKept { behind, world: bound }
     })
 }
 

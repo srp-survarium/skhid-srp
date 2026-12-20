@@ -392,6 +392,127 @@ static void check_turned_as_v4(ID3D11PixelShader *v4, ID3D11PixelShader *new, ID
     set_warp(NO_WARP);
 }
 
+/* The gun layer (render-scale@6, frame-warp.md "The gun layer"): row 2's w of
+ * srp_frame_warp says where the world picture (t2) holds the world: 0 nowhere,
+ * 1 behind the aimed optics' cover (depth 0), 2 behind every first-person
+ * pixel. A frame with first-person bands (depth .05) and a cover's columns
+ * (depth 0). */
+static float gun_depth(int x, int y) {
+    return x >= 40 && x < 44 ? 0.f : (x >= 20 && x < 28) || (y >= 30 && y < 34) ? .05f : .5f;
+}
+
+static void gun_scene(ID3D11Resource *colour, ID3D11Resource *depth, ID3D11Resource *world, Pixel image[H][W],
+                      Pixel behind[H][W]) {
+    static float z[H][W];
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        image[y][x] = (Pixel){noise(), noise(), noise(), 255};
+        behind[y][x] = (Pixel){noise(), noise(), noise(), 255};
+        z[y][x] = gun_depth(x, y);
+    }
+    ID3D11DeviceContext_UpdateSubresource(ctx, colour, 0, NULL, image, sizeof(image[0]), 0);
+    ID3D11DeviceContext_UpdateSubresource(ctx, depth, 0, NULL, z, sizeof(z[0]), 0);
+    ID3D11DeviceContext_UpdateSubresource(ctx, world, 0, NULL, behind, sizeof(behind[0]), 0);
+}
+
+static void set_rows(const float rows[12], int ox, int oy, float holds) {
+    float with[12];
+    memcpy(with, rows, sizeof(with));
+    if (ox || oy) {
+        with[3] = ox;
+        with[7] = oy;
+    }
+    with[11] = holds;
+    set_warp(with);
+}
+
+/* With row 2's w clear @6 draws @5's picture byte for byte, a world picture
+ * bound at t2 or not: no margin and a margin, never set, the identity and
+ * three turns, at 100%, 125% and 150%. */
+static void check_gun_clear_as_v5(ID3D11PixelShader *v5, ID3D11PixelShader *new, ID3D11Resource *colour,
+                                  ID3D11Resource *depth, ID3D11Resource *world, ID3D11ShaderResourceView *world_view,
+                                  ID3D11Resource *out, ID3D11Resource *read) {
+    static Pixel image[H][W], behind[H][W], a[H][W], b[H][W];
+    gun_scene(colour, depth, world, image, behind);
+    static const struct { int ox, oy; } frames[] = {{0, 0}, {8, 4}};
+    int compared = 0;
+    for (unsigned f = 0; f < 2; ++f) {
+        int ox = frames[f].ox, oy = frames[f].oy, sw = W - 2 * ox, sh = H - 2 * oy;
+        const float turns[5][12] = {
+            {0},
+            {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0},
+            {(float)sw / W, 0, (float)(ox + 3) / W, 0, 0, (float)sh / H, (float)oy / H, 0, 0, 0, 1, 0},
+            {(float)sw / W, 0, (float)(ox - 5) / W, 0, 0, (float)sh / H, (float)(oy + 2) / H, 0, 0, 0, 1, 0},
+            {0.98f * sw / W, 0.01f, (float)ox / W + 0.02f, 0, -0.01f, 1.01f * sh / H, (float)oy / H - 0.01f, 0, 0.002f, 0, 1, 0},
+        };
+        for (int quarters = 4; quarters <= 6; ++quarters) {
+            int width = sw * 4 / quarters, height = sh * 4 / quarters;
+            for (int t = 0; t < 5; ++t) for (int bound = 0; bound < 2; ++bound) {
+                ID3D11ShaderResourceView *t2 = bound ? world_view : NULL;
+                ID3D11DeviceContext_PSSetShaderResources(ctx, 2, 1, &t2);
+                set_rows(turns[t], ox, oy, 0);
+                draw_into(v5, out, read, width, height, a);
+                draw_into(new, out, read, width, height, b);
+                for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x, ++compared)
+                    if (memcmp(&a[y][x], &b[y][x], sizeof(Pixel)) && fail_pixel("gun layer clear", quarters * 25, x, y, b[y][x], a[y][x]))
+                        exit(1);
+            }
+        }
+    }
+    ID3D11ShaderResourceView *none = NULL;
+    ID3D11DeviceContext_PSSetShaderResources(ctx, 2, 1, &none);
+    printf("D3D11 gun layer: with row 2's w clear @6 draws @5's picture byte for byte, %d pixels (no margin and a "
+           "margin, unturned and turned, 100%% to 150%%, a world picture bound or not)\n", compared);
+    set_warp(NO_WARP);
+}
+
+/* With row 2's w set and the world picture bound: a turned pixel of the world
+ * whose fetch lands on the cover (w 1) or on any first-person pixel (w 2)
+ * takes the world picture's texel there; every other pixel is what @6 draws
+ * with w clear (the first person kept, a fetch of the world, a walk). A turn
+ * of three frame pixels to the right, no margin at 100%, 125%, 150%, and a
+ * margin at 100%. */
+static void check_gun_world(ID3D11PixelShader *new, ID3D11Resource *colour, ID3D11Resource *depth,
+                            ID3D11Resource *world, ID3D11ShaderResourceView *world_view,
+                            ID3D11Resource *out, ID3D11Resource *read) {
+    static Pixel image[H][W], behind[H][W], a[H][W], b[H][W];
+    gun_scene(colour, depth, world, image, behind);
+    ID3D11DeviceContext_PSSetShaderResources(ctx, 2, 1, &world_view);
+    static const struct { int ox, oy, quarters; } cases[] = {{0, 0, 4}, {0, 0, 5}, {0, 0, 6}, {8, 4, 4}};
+    int taken[3] = {0};
+    for (unsigned c = 0; c < 4; ++c) {
+        int ox = cases[c].ox, oy = cases[c].oy, sw = W - 2 * ox, sh = H - 2 * oy;
+        int width = sw * 4 / cases[c].quarters, height = sh * 4 / cases[c].quarters;
+        const float shift[12] = {(float)sw / W, 0, (float)(ox + 3) / W, 0, 0, (float)sh / H, (float)oy / H, 0, 0, 0, 1, 0};
+        set_rows(shift, ox, oy, 0);
+        draw_into(new, out, read, width, height, a);
+        for (int holds = 1; holds <= 2; ++holds) {
+            set_rows(shift, ox, oy, (float)holds);
+            draw_into(new, out, read, width, height, b);
+            for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+                double fx = (x + .5) * sw / width + ox, fy = (y + .5) * sh / height + oy;
+                /* a pixel centre on a texel's edge: which texel the shader's floor takes is its rounding's */
+                if (fabs(fx - floor(fx + .5)) < 1e-3 || fabs(fy - floor(fy + .5)) < 1e-3) continue;
+                int own = (int)floor(fx), row = (int)floor(fy), fetch = (int)floor(fx + 3);
+                if (fetch > W - 1) fetch = W - 1;
+                float zo = gun_depth(own, row), zf = gun_depth(fetch, row);
+                int hidden = zo >= .12f && (holds == 2 ? zf < .12f : zf == 0);
+                Pixel want = hidden ? behind[row][fetch] : a[y][x];
+                taken[holds] += hidden;
+                if (memcmp(&b[y][x], &want, sizeof(Pixel)) &&
+                    fail_pixel(hidden ? "gun layer, the world picture taken" : "gun layer, unchanged",
+                               cases[c].quarters * 25, x, y, b[y][x], want))
+                    exit(1);
+            }
+        }
+    }
+    ID3D11ShaderResourceView *none = NULL;
+    ID3D11DeviceContext_PSSetShaderResources(ctx, 2, 1, &none);
+    printf("D3D11 gun layer: a fetch on the cover takes the world picture (%d pixels, w 1), on any first person "
+           "(%d, w 2); every other pixel as with w clear\n", taken[1], taken[2]);
+    if (!taken[1] || taken[2] <= taken[1]) exit(1);
+    set_warp(NO_WARP);
+}
+
 int main(void) {
     OK(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION,
                          &device, NULL, &ctx));
@@ -658,6 +779,16 @@ int main(void) {
     check_turned_as_v4(present_v4, present, src[1], depth, out, read);
     check_margin_crop(present_old, present, src[1], views[1], out, read);
     check_margin_turn(present, src[1], depth, out, read);
+    /* frame warp's gun layer (render-scale@6): w clear is @5; set, the world picture behind the first person */
+    {
+        ID3D11PixelShader *present_v5 = packaged_shader("present_v5.blob");
+        ID3D11ShaderResourceView *world_view;
+        ID3D11Resource *world = picture_texture(W, H, &world_view);
+        check_gun_clear_as_v5(present_v5, present, src[1], depth, world, world_view, out, read);
+        check_gun_world(present, src[1], depth, world, world_view, out, read);
+        ID3D11ShaderResourceView_Release(world_view);
+        ID3D11Resource_Release(world);
+    }
     printf("D3D11: both directions clear, edge %d..%d, wire %d..%d, camera, reset and present OK\n",
            low, high, wire_low, wire_high);
     return high - low > 48 || low <= 64 || high >= 192 ||

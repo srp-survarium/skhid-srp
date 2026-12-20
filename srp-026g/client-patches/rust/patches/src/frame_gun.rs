@@ -57,6 +57,11 @@ enum Life {
     /// frames walk past their first person as without the gun layer; the
     /// first person's forward surfaces are still drawn after the world.
     Lost,
+    /// The screen image's present.ps declares no `t_srp_frame_world`
+    /// (render-scale@5 or older; said once): the gun layer off for the run,
+    /// its gate off (the early first-person draws where the game draws them),
+    /// no world layers.
+    Refused,
 }
 
 /// How far the frame being drawn has made its world picture.
@@ -141,7 +146,7 @@ pub fn start(ctx: &Context<'_>) {
 /// Whether the layers' sets have world layers (the switch on).
 pub fn worlds(thread: &Thread) -> Worlds {
     STATE.with(thread, |state| match state.life {
-        Life::Off => Worlds::None,
+        Life::Off | Life::Refused => Worlds::None,
         Life::Waiting | Life::Ready(_) | Life::Lost => Worlds::Kept,
     })
 }
@@ -150,6 +155,30 @@ pub fn worlds(thread: &Thread) -> Worlds {
 pub fn world_of(thread: &Thread, frame: Option<Frame>) -> World {
     let Some(frame) = frame else { return World::Absent };
     STATE.with(thread, |state| state.step.of(frame))
+}
+
+/// The screen image's present.ps declares no `t_srp_frame_world` (patch
+/// 420's `on_screen`, a world picture bound and refused by name): the gun
+/// layer stands down for the run, said once. From the next frame the early
+/// passes draw the first person's forward surfaces where the game draws them
+/// (the gate off), slot 22's start draws none more, no world picture is
+/// made, and the layers are made again without world layers; every turn
+/// walks past the first person as without the gun layer.
+pub fn refuse(thread: &Thread) {
+    let refused = STATE.with(thread, |state| match state.life {
+        Life::Waiting | Life::Ready(_) | Life::Lost => {
+            state.life = Life::Refused;
+            state.step = Step::Idle;
+            true
+        }
+        Life::Off | Life::Refused => false,
+    });
+    if refused {
+        LAYER.update(thread, |layer| *layer = Layer::Off);
+        line(&[Text("frame warp gun layer: off: the screen image's present.ps has no t_srp_frame_world (is the pack \
+                     render-scale@6 in this game?); the first person's forward surfaces where the game draws them, \
+                     the turns walk past the first person")]);
+    }
 }
 
 /// `forward.reticle` (gated, after patch 386's member): a first-person
@@ -166,6 +195,10 @@ pub fn on_early_surface(ctx: &mut Context<'_>) -> Flow<FrameGunOnEarlySurfaceExi
 /// world picture, then the first person's early forward draws.
 pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    // stood down at an earlier screen image (its gate off since): the early passes drew them
+    if STATE.with(thread, |state| matches!(state.life, Life::Refused | Life::Off)) {
+        return Flow::Continue;
+    }
     let Some(start) = Foreground::at(ctx) else { return Flow::Continue };
     if let Some(frame) = by_frame::drawing(thread) {
         let done = match (start.targets(), device_context::real(thread)) {
@@ -209,7 +242,7 @@ fn post<'h>(ctx: &'h Context<'_>, done: Done, at: fn(&'h Context<'_>) -> Option<
     let drawn = match (at(ctx), device_context::real(thread)) {
         (Some(post), Some(real)) => STATE.with(thread, |state| match &state.life {
             Life::Ready(scratch) => scratch.get(thread).is_some_and(|scratch| draw(scratch, &real, &post)),
-            Life::Off | Life::Waiting | Life::Lost => false,
+            Life::Off | Life::Waiting | Life::Lost | Life::Refused => false,
         }),
         _ => false,
     };
@@ -223,7 +256,7 @@ fn scratch(thread: &Thread, shape: Option<Shape>, f: impl FnOnce(&Scratch) -> Do
     let Some(shape) = shape else { return Done::Failed };
     let refused = STATE.with(thread, |state| {
         let fits = match &state.life {
-            Life::Off | Life::Lost => return Err(()),
+            Life::Off | Life::Lost | Life::Refused => return Err(()),
             Life::Ready(scratch) => scratch.get(thread).map(Scratch::shape) == Some(shape),
             Life::Waiting => false,
         };
@@ -254,7 +287,7 @@ fn scratch(thread: &Thread, shape: Option<Shape>, f: impl FnOnce(&Scratch) -> Do
     }
     STATE.with(thread, |state| match &state.life {
         Life::Ready(scratch) => scratch.get(thread).map_or(Done::Failed, f),
-        Life::Off | Life::Waiting | Life::Lost => Done::Failed,
+        Life::Off | Life::Waiting | Life::Lost | Life::Refused => Done::Failed,
     })
 }
 

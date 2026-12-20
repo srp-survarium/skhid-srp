@@ -18,7 +18,9 @@ xvfb=$(nix build --no-link --print-out-paths --inputs-from ./srp-026g nixpkgs#xv
 "$cc/bin/x86_64-w64-mingw32-gcc" -O2 tools/checks/temporal_aa.c -o "$tmp/check.exe" -L"$threads/lib" -ld3d11
 cp "$threads/bin/libmcfgthread-2.dll" "$tmp/"
 cp "$tmp"/temporal-aa-21/files/shaders/sm_4_0/temporal_antialiasing.ps/* "$tmp/taa.blob"
-cp "$SKHID_PACKS_DIR"/render-scale-5/files/shaders/sm_4_0/present.ps/* "$tmp/present.blob"
+cp "$SKHID_PACKS_DIR"/render-scale-6/files/shaders/sm_4_0/present.ps/* "$tmp/present.blob"
+# the frame warp before its gun layer: with row 2's w clear, every picture its own
+cp "$SKHID_PACKS_DIR"/render-scale-5/files/shaders/sm_4_0/present.ps/* "$tmp/present_v5.blob"
 # the presentation before frame warp: a warp never set, or the identity, draws its picture
 cp "$SKHID_PACKS_DIR"/render-scale-3/files/shaders/sm_4_0/present.ps/* "$tmp/present_old.blob"
 # the frame warp before its margin: with none, a turn draws its picture
