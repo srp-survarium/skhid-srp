@@ -515,10 +515,12 @@ found again: the light accumulators compute `light_color * light_intensity` (`li
 `get_light_accumulator`), `light_range^2` and `24 / shadow_map_size` per pixel and normalize the light
 vector three times (`to_light / sqrt` in `point_light.h`, then `normalize(to_light)` for SSDO and for the
 shadow offset in the accumulator and `local_light_shadow_offset`);
-`atmospheric_scattering_on_geometry_add.ps` normalizes `to_sun_direction_parameter` twice per pixel
-(stock source lines 33 and 50) and reads the Mie table at the fixed point (0.92, 0.5) per pixel (one
-texture read the same for the frame); the sun composition normalizes the view vector inside the sun
-branch and again after it (listing of `___3010______0...`). (a), PROVEN, gains not measured.
+the sun composition normalizes the view vector inside the sun branch and again after it
+(listing of `___3010______0...`). (a), PROVEN, gains not measured.
+
+The additive fog entry originally listed here applies only to the unused stock program.
+Its two sun normalizations in HLSL and the Mie lookup at (0.92, 0.5) give no such saving in
+the installed program. See B6.
 
 **A9. The SSDO's position pass has lost its reader.** (#4277) See the original performance shortlist. The AO stage's first pass, `decode_position.ps`
 into `$user$frame_position_downsampled` (render target 1, RGBA16F, half resolution), is read only by a
@@ -589,11 +591,36 @@ for the base 0 (fxc compiles `pow` as `exp(p log x)`, and `p = 0` with `x = 0` g
 the 0.001 floor is what avoids it now). **Cost/risk:** the light ends at its range; a light tuned with
 the floor dims slightly near its edge. PROVEN (source).
 
-**B6. The fog's distance axis uses 61 % of its table.** (#4283) `atmospheric_scattering_on_geometry_add.ps` reads
-the Rayleigh table at `u = atan(min(distance, 350) * 0.002)`: at most atan(0.7) = 0.61, so columns 157 to
-255 of the 256 are never read by the geometry fog, and the dome (renderer 8) reads the same table by its
-own UVs, another parameterization. **The change:** none proposed without knowing what the table holds
-along u (`make_mie_rayleigh_texture.ps` was not read). Listed so it is not rediscovered. PROVEN (source).
+**B6. What the Rayleigh table stores.** (#4283, #4276) Keep the present lookups. The shared
+table is indexed by direction. Changing the distance mapping to use every column would
+drive distant fog through the horizon and below it.
+
+In `make_mie_rayleigh_texture.ps`, both the [native](../../shaders/stock/sm_4_0/make_mie_rayleigh_texture.ps)
+and the [0.11 weather](../../shaders/v011w/make_mie_rayleigh_texture.ps) variants subtract
+0.5 from the pixel centre and integrate a ray from the camera to the outer atmosphere.
+For integer column x and row y, the polar angle from +Y is x × 0.0068444284 radians
+(0 to 100 degrees) and the azimuth is y × 0.02473695 (0 to 180 degrees).
+The horizon falls between columns 229 and 230. All 19 arms of the installed
+`three-maps-021-lighting@29` table program use those steps.
+
+| Reader | Coordinates |
+|---|---|
+| Sky dome | The mesh covers the same polar and mirrored azimuth ranges. Its UVs interpolate between cell centres on a 16 by 8 grid. The native Rayleigh lookup caps u at 0.87. Mie reads the dome UV directly. See [renderer §8](renderer-026g.md). |
+| Ordinary 0.26g geometry, technique 5 | `atmospheric_scattering_on_geometry_temporary.ps` calls [calculate_fog](../../shaders/stock/sm_4_0/fog_common.h). Both coordinates are min(distance / 1300, 0.8). The native arm of the installed program retains this lookup. The 18 earlier weather arms return before it. |
+| Additive geometry, technique 4 | u = atan(min(distance, 350) × 0.002) and v = 0.5 − 0.5 × direction.y. This selects a colour ramp ending around column 156, about 61 degrees from the zenith. Both the unused stock source and [the installed replacement](../../shaders/v011w/atmospheric_scattering_on_geometry_add.ps) use this mapping. |
+
+Only [patch 350's two-pass fog](v011-weather.md) selects technique 4. See
+`client-patches/check_v011w_render_026g.py` for the draw paths. Its additive program
+comes from `v011e-radar-fog@20`. Its compiled code normalizes the sun once and reads
+Mie at (saturate(atan(distance × 0.00001)), v). The fixed Mie sample in stock is gone.
+
+As a check, draw the installed table maker into two 256 by 128 RGBA16F targets,
+with the native arm, sun (0, 1, 0), and all four scattering parameters set to one.
+The Rayleigh red values on row 64 at columns 156, 204, 222, 230, 240 and 255 were
+0.07745, 0.19495, 0.44922, 0.73828, 0.29810 and 0, rounded to five places, on
+WineD3D, software DXVK and RTX 3060 Ti DXVK. This synthetic input shows why a
+rescale changes the shape and brightness of the fog. It does not establish
+the artists' intent or the values for a particular weather.
 
 **B7. The half-resolution depth is an average across edges.** (#4284) Corrected: the AO drawn (patch 240's contact programs) does not use this depth for its taps; the live readers are the upsample filters (`ssao-filter@3`'s and the stock temporal one), which weigh the taps by it (#4284's comment). `ssao_downsample_depth.ps` (recovered on
 `feat/shader-sources-post`; LIKELY the program of `renderer::downsample` into
