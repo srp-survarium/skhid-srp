@@ -1684,6 +1684,31 @@ glass_det_test, glass_tile, window, window_tiles, windows_broken, windows_factor
 `vehicle/military/ocelot/ocelot_glass`; patch 20 `ported/v021d/` glass, glass_tile, window,
 `props/light/lamp_lights_glass_light`; patch 22 `ported/v011e/` glass, glass_tile.
 
+**One tile in the forward pass** (#4297, `forward-glass@1`, for evaluation). Eight stock material
+slots on three models use `tiled/window/glass_tile`, counting lower LODs. Try `level/01/atp_top`,
+`level/02/greenhouse` and `level/03/antenna/antenna_base`. No ported materials change. The tile
+has no alpha test. Ordinary `glass`, `windows_broken` and `windows_factory` need a separate solution
+to retain their holes. The forward lighting programs do not apply that cutout.
+
+The base is black, with the original window alpha (`forward_default`, blend 1, SRC_ALPHA /
+INV_SRC_ALPHA, depth test and no depth write at 0x1D9134). The lighting effect (`lighting_default`,
+blend 2, both static-mesh passes SRC_ALPHA / ONE at 0x1D9DD3 and 0x1DA6BD) uses the same window,
+the normal and window_spec, Fresnel 0.1 and gloss 0..0.85. It already multiplies diffuse light by
+the window alpha, once. Specular light is additive like the stock forward material. The base key
+is in `forward-effects@1` and the probe and four direct keys in `v021d-forward-fog@5`. The stage
+and texture changes also take this surface out of the deferred depth, shadow and AO paths.
+Check the back face, shadows, rain, edge flicker, low settings and scope depth in a game.
+
+**Overlap caveat.** Slot 15 draws the bases (0x1ABD88). Slot 16 then adds the lighting over
+those bases (`render_forward_lighting`, including 0x1930BA, 0x19311C and 0x1932E2). This exposes
+both panes but does not attenuate the rear pane's added light by the nearer pane. Offscreen D3D11
+with those blends and the live programs, two synthetic alpha grids, 81×65, no fog, sun or point
+light, got background × (1 − a) × (1 − b) within 0.000001 on WineD3D, software DXVK and
+RTX 3060 Ti DXVK. The actual 512² tile is nearly opaque. Overlapping two identical UVs, R11G11B10F,
+synthetic probes and sun, mean RGB was about 86% higher than if the front tile had also attenuated
+the rear lighting. A content-only conversion has this limit even with perfect sorting. Hold for
+an in-game look before considering use on any further material.
+
 ## 10. Post-process (`stage_postprocess::execute` 0x1B2270)
 
 Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):

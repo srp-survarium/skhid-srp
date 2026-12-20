@@ -238,3 +238,12 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### Glass tile in the forward pass (#4297)
+
+`tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <new directory>`
+builds `forward-glass@1`. Its one replacement is `material_instances/tiled/window/glass_tile.material`.
+The original is an OLTA tile without holes cut by an alpha test. Start with the stock forward test
+material, take out its distortion, and keep the tile's culling, Fresnel, gloss range and maps.
+See the renderer notes, section 9.3, for the limitation when two panes overlap. Only use this pack
+for the trial. It needs no new shader or executable and changes no model or collision data.
