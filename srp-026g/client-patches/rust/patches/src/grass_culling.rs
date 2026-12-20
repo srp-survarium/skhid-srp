@@ -27,6 +27,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::vostok::flamethrower::{self, CharredSnapshot};
 use crate::vostok::grass_tree::{self, Box6, CullingQuery, End, Prune, ShadowQuery};
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::memory_profile::environment;
@@ -125,6 +126,22 @@ impl Prune for Reach {
             })
             .sum();
         squared > self.squared
+    }
+}
+
+/// Composes optional distance pruning with leaf-only `CharredGround` grass burn-away (Patch 420).
+struct CharredReach {
+    reach: Option<Reach>,
+    charred: CharredSnapshot,
+}
+
+impl Prune for CharredReach {
+    fn beyond(&self, tested: &Box6) -> bool {
+        self.reach.as_ref().is_some_and(|r| r.beyond(tested))
+    }
+
+    fn charred(&self, tested: &Box6) -> bool {
+        self.charred.contains_box(tested)
     }
 }
 
@@ -252,16 +269,44 @@ pub fn on_cuboid_objects(orig: &OrigTreeCuboidObjects, tree: &mut OctTree<'_>, m
         return checked(orig, tree, mask, cuboid, results, plan, tally);
     }
     let before = grass_tree::end(results);
+    if !flamethrower::has_charred() {
+        return match plan {
+            Plan::Game => orig.call(tree, mask, cuboid, results),
+            Plan::Culling { reach, .. } => grass_tree::walk(tree, mask, cuboid, results, &reach),
+            Plan::Shadow { reach, query } => {
+                let kept = grass_tree::walk(tree, mask, cuboid, results, &reach);
+                if kept && keys_tie(results, before, query.viewer) {
+                    grass_tree::truncate(results, before);
+                    orig.call(tree, mask, cuboid, results)
+                } else {
+                    kept
+                }
+            }
+        };
+    }
+    let charred = flamethrower::charred_snapshot(thread);
     match plan {
-        Plan::Game => orig.call(tree, mask, cuboid, results),
-        Plan::Culling { reach, .. } => grass_tree::walk(tree, mask, cuboid, results, &reach),
+        Plan::Game if charred.is_empty() => orig.call(tree, mask, cuboid, results),
+        Plan::Game => {
+            let filter = CharredReach { reach: None, charred };
+            grass_tree::walk(tree, mask, cuboid, results, &filter)
+        }
+        Plan::Culling { reach, .. } => {
+            let filter = CharredReach { reach: Some(reach), charred };
+            grass_tree::walk(tree, mask, cuboid, results, &filter)
+        }
         Plan::Shadow { reach, query } => {
-            let found = grass_tree::walk(tree, mask, cuboid, results, &reach);
+            let filter = CharredReach { reach: Some(reach), charred };
+            let found = grass_tree::walk(tree, mask, cuboid, results, &filter);
             if !keys_tie(results, before, query.viewer) {
                 return found;
             }
-            grass_tree::truncate(results, before);
-            orig.call(tree, mask, cuboid, results)
+            if charred.is_empty() {
+                grass_tree::truncate(results, before);
+                orig.call(tree, mask, cuboid, results)
+            } else {
+                found
+            }
         }
     }
 }

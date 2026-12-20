@@ -1,0 +1,39 @@
+# Patch 421: 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun slugs), pass-by whistle & wall-stuck bolts.
+name = "metro_projectiles"
+patch = 421
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+[[hook]]
+site = "bullet.emitted"
+handler = "on_bullet_emitted"
+order = 1
+
+[[hook]]
+site = "tracer.add"
+handler = "on_tracer_add"
+
+[[hook]]
+site = "tracer.update"
+handler = "on_tracer_update"
+
+[[hook]]
+site = "tracer.remove"
+handler = "on_tracer_remove"
+
+[[hook]]
+site = "bullet.decal_collide"
+handler = "on_decal_collide"
+order = 1
+
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 15
+
+[[hook]]
+site = "match_core.unload"
+handler = "on_unload"
+order = 2

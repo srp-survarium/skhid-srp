@@ -54,6 +54,9 @@ impl Action {
     pub const RETICLE_BRIGHTER: Action = Action(0x5F);
     pub const RETICLE_DIMMER: Action = Action(0x60);
     pub const RETICLE_PREVIOUS: Action = Action(0x61);
+    /// pump_weapon (patch 419's row of the moved action table,
+    /// item_hotkeys_026g.asm, default unbound 0): manual pump / dynamo crank.
+    pub const PUMP_WEAPON: Action = Action(0x62);
     /// The binder's answer for a key without an action (kNOTBINDED; the
     /// game's own test at 0x23FE39).
     pub const NONE: Action = Action(0x49);
@@ -143,6 +146,9 @@ impl ActionMask {
     /// their own head.
     pub const SUICIDE: ActionMask = ActionMask(1 << 24);
     pub const MELEE: ActionMask = ActionMask(1 << 27);
+    /// Patch 419: manual pressure pump / dynamo crank / ratchet wind-up
+    /// (bit 28, srp_validate::messages::PUMP).
+    pub const PUMP: ActionMask = ActionMask(srp_validate::messages::PUMP);
     /// Patch 206: the second sight's switch, on the key's press only (bit
     /// 30, which the stock game neither sets nor reads;
     /// srp_validate::messages::SCOPE_NEXT).

@@ -45,7 +45,7 @@
 ; I is the lobby's inventory (kind 2) and no match key's, as O is the lobby's
 ; options and ptt_nearby's.
 BITS 32
-global actions                     ; the action table, 84 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
+global actions                     ; the action table, 85 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
 extern hide_interface_action, screenshot_action, screenshot_no_ui_action, ptt_nearby_action, ptt_all_action   ; hide_ui_026g.asm
 
 ; A row: its name, id, kinds, toggle and default key's name (0: none).
@@ -147,6 +147,8 @@ actions:                           ; the game's 60 rows (0xA74AF0), in their ord
     ACTION reticle_brighter, 0x5F, 5, 0, 0x9FDA60   ; reticle_brighter, kINSERT
     ACTION reticle_dimmer, 0x60, 5, 0, 0x9FDA58   ; reticle_dimmer, kDELETE
     ACTION reticle_previous, 0x61, 5, 0, 0x9FDA68   ; reticle_previous, kNEXT
+    ; Patch 419: manual pneumatic pump / capacitor dynamo / spring crank (bit 28; Hold R / full-mag R / RMB also pump).
+    ACTION pump_weapon, 0x62, 5, 0, 0               ; pump_weapon, unbound by default
 
 ; Their names: what user.cfg's `bind <action> <key>` names.
 use_onyx:
@@ -195,3 +197,5 @@ reticle_dimmer:
     db "reticle_dimmer", 0
 reticle_previous:
     db "reticle_previous", 0
+pump_weapon:
+    db "pump_weapon", 0

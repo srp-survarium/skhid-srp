@@ -394,6 +394,8 @@ reticle_dimmer_label:
     db "st_srp_reticle_dimmer_action", 0
 reticle_previous_label:
     db "st_srp_reticle_previous_action", 0
+pump_weapon_label:
+    db "st_kb_pump_weapon", 0
 
 ; A row of the controls: the action, its label's key, the group, the type, and
 ; two empty buffer_strings (begin, end, the buffer's end; 32 bytes).
@@ -433,6 +435,7 @@ controls:                          ; the rows in the order the options list them
     CONTROL 0x60, reticle_dimmer_label, 2, 1   ; st_srp_reticle_dimmer_action
     CONTROL 0x2A, 0x9FCA88, 2, 1   ; st_dealy_breath_action
     CONTROL 0x27, 0x9FCAB8, 2, 1   ; st_weapon_reload_action
+    CONTROL 0x62, pump_weapon_label, 2, 1   ; st_kb_pump_weapon (patch 419)
     CONTROL 0x09, 0x9FCBE4, 2, 1   ; st_next_fire_queue_action
     CONTROL 0x0A, 0x9FCBD0, 2, 1   ; st_next_ammo_action
     CONTROL 0x1D, 0x9FCB38, 2, 1   ; st_first_weapon_action

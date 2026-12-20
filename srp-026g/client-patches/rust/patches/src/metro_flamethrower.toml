@@ -1,0 +1,50 @@
+# Patch 420: Flamethrower thermal cone, FLM1 fire pools, burning DoT & UX, charred grass, unshadowed fire lights.
+name = "metro_flamethrower"
+patch = 420
+
+[[hook]]
+site = "flame.instant_fire"
+handler = "on_instant_fire"
+
+[[hook]]
+site = "carry.tick"
+handler = "on_player_tick"
+order = 1
+
+[[hook]]
+site = "flame.manager_tick"
+handler = "on_manager_tick"
+
+[[hook]]
+site = "bullet_history.saved"
+handler = "on_history_saved"
+order = 2
+
+[[hook]]
+site = "bullet_history.loaded"
+handler = "on_history_loaded"
+order = 2
+
+[[hook]]
+site = "medical.effect_capacity"
+handler = "on_effect_capacity"
+order = 3
+
+[[hook]]
+site = "medical.effect_clock"
+handler = "on_effect_clock"
+order = 3
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 14
+
+[[hook]]
+site = "match_core.unload"
+handler = "on_unload"
+order = 1

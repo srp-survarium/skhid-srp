@@ -351,7 +351,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
             }
         }
         // this callback is only these two queries'
-        Arrived::Bus(_) | Arrived::Effects(_) | Arrived::Assets(_) => {}
+        Arrived::Bus(_) | Arrived::Effects(_) | Arrived::Assets(_) | Arrived::Model(..) | Arrived::Particle(..) => {}
     }
 }
 

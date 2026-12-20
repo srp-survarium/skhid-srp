@@ -569,6 +569,32 @@ pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     Flow::Continue
 }
+
+/// Patch 420: forwards a Flamethrower thermal cone ray to breakable map lamps/bottles/bells.
+pub fn hit_flame_ray(
+    thread: &Thread,
+    physics: crate::vostok::project::PhysicsId,
+    origin: [f32; 3],
+    dir: [f32; 3],
+    length: f32,
+    hit: Option<[f32; 3]>,
+) {
+    let seed = shot_seed(origin);
+    let segment = (|| {
+        let hit_pt = match hit { Some(p) => Some(WorldPoint::parse(p)?), None => None };
+        BulletSegment::clipped(
+            WorldPoint::parse(origin)?,
+            RayDirection::parse(dir)?,
+            Distance::parse(length)?,
+            hit_pt,
+        )
+    })();
+    if let Some(segment) = segment {
+        PROJECT.with_physics(thread, physics, |lamps| {
+            lamps.shoot(segment, seed, |_, _, _| {}, |_, _, _| {});
+        });
+    }
+}
 pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(blast) = Explosion::at(ctx) && let Some(physics) = blast.physics() {
         PROJECT.with_physics(ctx.thread(), physics, |lamps| {

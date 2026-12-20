@@ -1,0 +1,85 @@
+# Patch 419: true pneumatic pressure, capacitor charge, and clockwork spring/spin mechanisms.
+name = "metro_mechanism"
+patch = 419
+
+[[hook]]
+site = "sights.made"
+handler = "on_made"
+order = 2
+
+[[hook]]
+site = "sights.destroyed"
+handler = "on_destroyed"
+order = 4
+
+[[hook]]
+site = "sights.deactivate"
+handler = "on_deactivate"
+order = 1
+
+[[hook]]
+site = "mech.serialize"
+handler = "on_serialize"
+
+[[hook]]
+site = "mech.deserialize"
+handler = "on_deserialize"
+
+[[hook]]
+site = "mech.tick"
+handler = "on_tick"
+
+[[hook]]
+site = "mech.can_aim"
+handler = "on_can_aim"
+
+[[hook]]
+site = "mech.can_sprint"
+handler = "on_can_sprint"
+
+[[hook]]
+site = "mech.want_fire"
+handler = "on_want_fire"
+
+[[hook]]
+site = "mech.fire_loop_end"
+handler = "on_fire_loop_end"
+
+[[hook]]
+site = "mech.muzzle_speed"
+handler = "on_muzzle_speed"
+
+[[hook]]
+site = "mech.shot_cost"
+handler = "on_shot_cost"
+
+[[hook]]
+site = "mech.bullet_init"
+handler = "on_bullet_init"
+
+[[hook]]
+site = "mech.pierce_clamp"
+handler = "on_pierce_clamp"
+
+[[hook]]
+site = "mech.can_reload"
+handler = "on_can_reload"
+
+[[hook]]
+site = "mech.reload_pred"
+handler = "on_reload_pred"
+
+[[hook]]
+site = "medical.speed"
+handler = "on_speed"
+order = 1
+
+[[hook]]
+site = "input_builder.end"
+handler = "on_input_end"
+order = 5
+
+[[hook]]
+site = "sights.pair_pose"
+handler = "on_gatling_pose"
+order = 2

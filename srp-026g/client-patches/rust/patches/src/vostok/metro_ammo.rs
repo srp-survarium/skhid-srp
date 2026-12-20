@@ -191,6 +191,62 @@ const ASHOT_PARTS: &[&CStr] = &[
     c"weapons/attach/metro/ammo/ashot_spent_1",
 ];
 
+// Hard weapons (4510..=4514) live ammo, gauge needles, coils, drum, thermal glow
+const TIKHAR_PARTS: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/tikhar_needle",
+    c"weapons/attach/metro/ammo/tikhar_ball_00",
+    c"weapons/attach/metro/ammo/tikhar_ball_01",
+    c"weapons/attach/metro/ammo/tikhar_ball_02",
+    c"weapons/attach/metro/ammo/tikhar_ball_03",
+    c"weapons/attach/metro/ammo/tikhar_ball_04",
+    c"weapons/attach/metro/ammo/tikhar_ball_05",
+    c"weapons/attach/metro/ammo/tikhar_ball_06",
+    c"weapons/attach/metro/ammo/tikhar_ball_07",
+    c"weapons/attach/metro/ammo/tikhar_ball_08",
+    c"weapons/attach/metro/ammo/tikhar_ball_09",
+    c"weapons/attach/metro/ammo/tikhar_ball_10",
+    c"weapons/attach/metro/ammo/tikhar_ball_11",
+    c"weapons/attach/metro/ammo/tikhar_ball_12",
+    c"weapons/attach/metro/ammo/tikhar_ball_13",
+    c"weapons/attach/metro/ammo/tikhar_ball_14",
+    c"weapons/attach/metro/ammo/tikhar_ball_15",
+    c"weapons/attach/metro/ammo/tikhar_ball_16",
+    c"weapons/attach/metro/ammo/tikhar_ball_17",
+];
+
+const RAILGUN_PARTS: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/railgun_needle",
+    c"weapons/attach/metro/ammo/railgun_coil_0",
+    c"weapons/attach/metro/ammo/railgun_coil_1",
+    c"weapons/attach/metro/ammo/railgun_coil_2",
+    c"weapons/attach/metro/ammo/railgun_coil_3",
+];
+
+const HELSING_PARTS: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/helsing_drum_ring",
+    c"weapons/attach/metro/ammo/helsing_bolt_0",
+    c"weapons/attach/metro/ammo/helsing_bolt_1",
+    c"weapons/attach/metro/ammo/helsing_bolt_2",
+    c"weapons/attach/metro/ammo/helsing_bolt_3",
+    c"weapons/attach/metro/ammo/helsing_bolt_4",
+    c"weapons/attach/metro/ammo/helsing_bolt_5",
+    c"weapons/attach/metro/ammo/helsing_bolt_6",
+    c"weapons/attach/metro/ammo/helsing_bolt_7",
+    c"weapons/attach/metro/ammo/helsing_rail_bolt",
+];
+
+const FLAMETHROWER_PARTS: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/flame_pressure_needle",
+    c"weapons/attach/metro/ammo/flame_fuel_needle",
+];
+
+const GATLING_PARTS: &[&CStr] = &[
+    c"weapons/attach/metro/ammo/gatling_tension_needle",
+    c"weapons/attach/metro/ammo/gatling_glow_0",
+    c"weapons/attach/metro/ammo/gatling_glow_1",
+    c"weapons/attach/metro/ammo/gatling_glow_2",
+];
+
 #[derive(Clone, Copy)]
 enum GunKind {
     MagSteps {
@@ -203,6 +259,11 @@ enum GunKind {
     Shambler,
     Revolver,
     Ashot,
+    Tikhar,
+    Railgun,
+    Helsing,
+    Flamethrower,
+    Gatling,
 }
 
 #[derive(Clone, Copy)]
@@ -286,6 +347,31 @@ fn gun_spec(gun: DictId) -> Option<GunAmmoSpec> {
             primary: ASHOT_PARTS,
             casings: SHELL_12GA_2,
         }),
+        4510 => Some(GunAmmoSpec {
+            kind: GunKind::Tikhar,
+            primary: TIKHAR_PARTS,
+            casings: &[],
+        }),
+        4511 => Some(GunAmmoSpec {
+            kind: GunKind::Railgun,
+            primary: RAILGUN_PARTS,
+            casings: &[],
+        }),
+        4512 => Some(GunAmmoSpec {
+            kind: GunKind::Helsing,
+            primary: HELSING_PARTS,
+            casings: &[],
+        }),
+        4513 => Some(GunAmmoSpec {
+            kind: GunKind::Flamethrower,
+            primary: FLAMETHROWER_PARTS,
+            casings: &[],
+        }),
+        4514 => Some(GunAmmoSpec {
+            kind: GunKind::Gatling,
+            primary: GATLING_PARTS,
+            casings: SHELL_545_8,
+        }),
         _ => None,
     }
 }
@@ -306,22 +392,9 @@ pub(super) fn request_paths(gun: DictId) -> impl Iterator<Item = &'static CStr> 
 
 // --- Pure-f32 math helpers (no libm, no u64 division) ---
 
-/// Fast `sin_cos` good to `< 1e-5` across any angle in `no_std`.
+/// Fast `sin_cos` good to `< 1e-6` across any angle in `no_std`.
 fn sin_cos_approx(angle: f32) -> (f32, f32) {
-    let k = (angle / TAU + if angle >= 0.0 { 0.5 } else { -0.5 }) as i32 as f32;
-    let mut x = angle - k * TAU;
-    let mut cos_sign = 1.0f32;
-    if x > PI * 0.5 {
-        x = PI - x;
-        cos_sign = -1.0;
-    } else if x < -PI * 0.5 {
-        x = -PI - x;
-        cos_sign = -1.0;
-    }
-    let x2 = x * x;
-    let s = x * (1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0 - x2 / 5040.0)));
-    let c = cos_sign * (1.0 - x2 * (0.5 - x2 * (1.0 / 24.0 - x2 / 720.0)));
-    (s, c)
+    ragdoll::math::sin_cos(angle)
 }
 
 /// Row-major 180-degree Y-axis rotation matrix (flips `+X`/`+Z` in `engine_weapon_locator`'s `extra`).
@@ -647,6 +720,30 @@ enum AmmoMode {
         reload_age: f32,
         ejected: bool,
     },
+    Tikhar {
+        needle_at: raw::WeaponLocatorStorage,
+        rotor_at: raw::WeaponLocatorStorage,
+        rotor_angle: f32,
+    },
+    Railgun {
+        needle_at: raw::WeaponLocatorStorage,
+        coil_at: raw::WeaponLocatorStorage,
+    },
+    Helsing {
+        drum_at: raw::WeaponLocatorStorage,
+        rail_at: raw::WeaponLocatorStorage,
+        drum_step: i32,
+    },
+    Flamethrower {
+        pressure_at: raw::WeaponLocatorStorage,
+        fuel_at: raw::WeaponLocatorStorage,
+    },
+    Gatling {
+        needle_at: raw::WeaponLocatorStorage,
+        glow_at: raw::WeaponLocatorStorage,
+        eject_at: raw::WeaponLocatorStorage,
+        eject_alt: bool,
+    },
 }
 
 struct LiveAmmoInner {
@@ -759,6 +856,30 @@ impl LiveAmmo {
                     in_reload: false,
                     reload_age: 0.0,
                     ejected: false,
+                },
+                GunKind::Tikhar => AmmoMode::Tikhar {
+                    needle_at: init_locator(1, Affine::translation(0.018, 0.032, -0.095)),
+                    rotor_at: init_locator(1, Affine::translation(-0.016, 0.024, -0.075)),
+                    rotor_angle: 0.0,
+                },
+                GunKind::Railgun => AmmoMode::Railgun {
+                    needle_at: init_locator(1, Affine::translation(0.018, 0.036, -0.095)),
+                    coil_at: init_locator(1, Affine::IDENTITY),
+                },
+                GunKind::Helsing => AmmoMode::Helsing {
+                    drum_at: init_locator(1, Affine::translation(0.0, 0.018, -0.085)),
+                    rail_at: init_locator(1, Affine::translation(0.0, 0.052, -0.220)),
+                    drum_step: 0,
+                },
+                GunKind::Flamethrower => AmmoMode::Flamethrower {
+                    pressure_at: init_locator(1, Affine::translation(0.028, 0.048, -0.060)),
+                    fuel_at: init_locator(1, Affine::translation(-0.026, 0.042, -0.060)),
+                },
+                GunKind::Gatling => AmmoMode::Gatling {
+                    needle_at: init_locator(1, Affine::translation(0.025, 0.045, -0.080)),
+                    glow_at: init_locator(1, Affine::IDENTITY),
+                    eject_at: init_locator(1, Affine::translation(0.032, 0.030, -0.110)),
+                    eject_alt: false,
                 },
             }
         };
@@ -1499,6 +1620,170 @@ impl LiveAmmo {
                     hide_model(1);
                 }
             }
+
+            AmmoMode::Tikhar { needle_at, rotor_at, rotor_angle } => {
+                let p = super::mechanism::snapshot(thread, weapon.address())
+                    .map_or(200u8, |s| s.state.pressure);
+                // 270.6 deg sweep across [0..255] pressure
+                let needle_rad = (f32::from(p) / 255.0) * (270.6 * PI / 180.0);
+                let needle_rot = rot_z_matrix(-needle_rad);
+                let mut nm = [0.0f32; 16];
+                unsafe {
+                    raw::engine_weapon_locator(nm.as_mut_ptr(), Some(needle_at.handle()), world, bones, needle_rot.as_ptr());
+                }
+                present_model(0, &nm);
+                if shots_fired > 0 {
+                    *rotor_angle += (shots_fired as f32) * (TAU / 18.0);
+                }
+                let rotor_rot = rot_z_matrix(*rotor_angle);
+                let mut rm = [0.0f32; 16];
+                unsafe {
+                    raw::engine_weapon_locator(rm.as_mut_ptr(), Some(rotor_at.handle()), world, bones, rotor_rot.as_ptr());
+                }
+                let count = if cap > 0 { usize::from(loaded).min(18) } else { 18 };
+                for k in 0..18 {
+                    if k < count {
+                        present_model(1 + k, &rm);
+                    } else {
+                        hide_model(1 + k);
+                    }
+                }
+            }
+
+            AmmoMode::Railgun { needle_at, coil_at } => {
+                let p = super::mechanism::snapshot(thread, weapon.address())
+                    .map_or(204u8, |s| s.state.pressure);
+                // 78.9 deg capacitor charge dial sweep
+                let needle_rad = (f32::from(p) / 255.0) * (78.9 * PI / 180.0);
+                let needle_rot = rot_z_matrix(-needle_rad);
+                let mut nm = [0.0f32; 16];
+                unsafe {
+                    raw::engine_weapon_locator(nm.as_mut_ptr(), Some(needle_at.handle()), world, bones, needle_rot.as_ptr());
+                }
+                present_model(0, &nm);
+                // 4-step emissive coils driven by charge level (0..=3)
+                let step = usize::from(p / 64).min(3);
+                let mut cm = [0.0f32; 16];
+                unsafe {
+                    raw::engine_weapon_locator(cm.as_mut_ptr(), Some(coil_at.handle()), world, bones, IDENTITY.as_ptr());
+                }
+                for k in 0..4 {
+                    if k == step {
+                        present_model(1 + k, &cm);
+                    } else {
+                        hide_model(1 + k);
+                    }
+                }
+            }
+
+            AmmoMode::Helsing { drum_at, rail_at, drum_step } => {
+                if shots_fired > 0 {
+                    *drum_step = drum_step.wrapping_add(shots_fired as i32);
+                }
+                let ang = -(*drum_step as f32) * (TAU / 8.0);
+                let extra = rot_z_matrix(ang);
+                let mut dm = [0.0f32; 16];
+                unsafe {
+                    raw::engine_weapon_locator(dm.as_mut_ptr(), Some(drum_at.handle()), world, bones, extra.as_ptr());
+                }
+                present_model(0, &dm);
+                let count = if cap > 0 { usize::from(loaded).min(8) } else { 8 };
+                let top = ((*drum_step).rem_euclid(8)) as usize;
+                // Show bolt on rail when >= 1 loaded; remaining rounds in 8-bolt revolving drum
+                let drum_bolts = count.saturating_sub(1);
+                for k in 0..8 {
+                    let dist = (k + 8 - top) % 8;
+                    if dist >= 1 && dist <= drum_bolts {
+                        present_model(1 + k, &dm);
+                    } else {
+                        hide_model(1 + k);
+                    }
+                }
+                if count > 0 {
+                    let mut rm = [0.0f32; 16];
+                    unsafe {
+                        raw::engine_weapon_locator(rm.as_mut_ptr(), Some(rail_at.handle()), world, bones, IDENTITY.as_ptr());
+                    }
+                    present_model(9, &rm);
+                } else {
+                    hide_model(9);
+                }
+            }
+
+            AmmoMode::Flamethrower { pressure_at, fuel_at } => {
+                let p = super::mechanism::snapshot(thread, weapon.address())
+                    .map_or(200u8, |s| s.state.pressure);
+                // 309.7 deg pressure needle + 65.4 deg fuel needle
+                let p_rad = (f32::from(p) / 255.0) * (309.7 * PI / 180.0);
+                let fuel_frac = if cap > 0 {
+                    (f32::from(loaded) / f32::from(cap)).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
+                let f_rad = fuel_frac * (65.4 * PI / 180.0);
+                let mut pm = [0.0f32; 16];
+                let mut fm = [0.0f32; 16];
+                let p_rot = rot_z_matrix(-p_rad);
+                let f_rot = rot_z_matrix(-f_rad);
+                unsafe {
+                    raw::engine_weapon_locator(pm.as_mut_ptr(), Some(pressure_at.handle()), world, bones, p_rot.as_ptr());
+                    raw::engine_weapon_locator(fm.as_mut_ptr(), Some(fuel_at.handle()), world, bones, f_rot.as_ptr());
+                }
+                present_model(0, &pm);
+                present_model(1, &fm);
+            }
+
+            AmmoMode::Gatling { needle_at, glow_at, eject_at, eject_alt } => {
+                let (p, heat) = super::mechanism::snapshot(thread, weapon.address())
+                    .map_or((204u8, 0u8), |s| (s.state.pressure, s.state.heat));
+                // 149.2 deg tension indicator needle
+                let n_rad = (f32::from(p) / 255.0) * (149.2 * PI / 180.0);
+                let n_rot = rot_z_matrix(-n_rad);
+                let mut nm = [0.0f32; 16];
+                unsafe {
+                    raw::engine_weapon_locator(nm.as_mut_ptr(), Some(needle_at.handle()), world, bones, n_rot.as_ptr());
+                }
+                present_model(0, &nm);
+                // 3-step barrel thermal glow overlay
+                let glow_idx = if heat >= 220 {
+                    Some(2usize)
+                } else if heat >= 150 {
+                    Some(1)
+                } else if heat >= 80 {
+                    Some(0)
+                } else {
+                    None
+                };
+                if let Some(gi) = glow_idx {
+                    let mut gm = [0.0f32; 16];
+                    unsafe {
+                        raw::engine_weapon_locator(gm.as_mut_ptr(), Some(glow_at.handle()), world, bones, IDENTITY.as_ptr());
+                    }
+                    for k in 0..3 {
+                        if k == gi {
+                            present_model(1 + k, &gm);
+                        } else {
+                            hide_model(1 + k);
+                        }
+                    }
+                } else {
+                    for k in 0..3 {
+                        hide_model(1 + k);
+                    }
+                }
+                // Alternating twin-barrel 5.45 brass ejection
+                if shots_fired > 0 && drawn.is_some() {
+                    let mut em = [0.0f32; 16];
+                    unsafe {
+                        raw::engine_weapon_locator(em.as_mut_ptr(), Some(eject_at.handle()), world, bones, IDENTITY.as_ptr());
+                    }
+                    for _ in 0..shots_fired.min(3) {
+                        *eject_alt = !*eject_alt;
+                        let side = if *eject_alt { 2.35 } else { 1.95 };
+                        this.casings.spawn_from_pool(&em, gun_vel, [side, 1.15, 0.25]);
+                    }
+                }
+            }
         }
 
         // Tick & present all active 3D tumbling casings
@@ -1659,11 +1944,14 @@ impl LiveAmmo {
                     }
                 }
             }
-            AmmoMode::Valve { .. } => {
-                for i in 0..2 {
-                    if let Some(m) = models.get(i) {
-                        unsafe { scene.remove(m.get()) };
-                    }
+            AmmoMode::Valve { .. }
+            | AmmoMode::Tikhar { .. }
+            | AmmoMode::Railgun { .. }
+            | AmmoMode::Helsing { .. }
+            | AmmoMode::Flamethrower { .. }
+            | AmmoMode::Gatling { .. } => {
+                for m in models {
+                    unsafe { scene.remove(m.get()) };
                 }
             }
         }
@@ -1750,8 +2038,8 @@ mod tests {
     }
 
     #[test]
-    fn all_nine_metro_weapons_have_nonzero_request_counts_and_unique_paths() {
-        for id in 4501u16..=4509 {
+    fn all_fourteen_metro_weapons_have_nonzero_request_counts_and_unique_paths() {
+        for id in 4501u16..=4514 {
             let gun = DictId::new(id).unwrap();
             let count = request_count(gun);
             let paths: std::vec::Vec<_> = request_paths(gun).collect();

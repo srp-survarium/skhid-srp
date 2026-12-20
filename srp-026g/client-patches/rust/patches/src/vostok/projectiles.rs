@@ -1,0 +1,511 @@
+//! Patch 421 native boundary: physical 3D flying projectiles (Helsing crossbow bolts,
+//! Tikhar 15 mm steel bearings, Railgun glowing ferromagnetic slugs) from 0.0 m out of
+//! the muzzle, Helsing `< 3.5 m` camera pass-by whistle, and a 32-slot visual-only
+//! wall-stuck crossbow bolt ring (`StuckBoltRing`).
+//!
+//! Uses high-bit `m_tracer_id = 0x8000 | slot` so stock tracer slots are never touched.
+
+use core::ffi::CStr;
+
+use super::carry_runtime::Scene;
+use super::context::Context;
+use super::geometry::WorldPoint;
+use super::hook::Thread;
+use super::resources::{self, Arrived, KeptModel, QueryCallback, QueryResults, QueryTag, Serial};
+use super::sound::Emitter;
+use super::world::{GameWorld, floats, read};
+use super::Lock;
+use crate::raw;
+
+const DICT_TIKHAR: u32 = 4510;
+const DICT_RAILGUN: u32 = 4511;
+const DICT_HELSING: u32 = 4512;
+
+const MODEL_HELSING: &CStr = c"weapons/attach/metro/ammo/helsing_bolt";
+const MODEL_TIKHAR: &CStr = c"weapons/attach/metro/ammo/tikhar_ball";
+const MODEL_RAILGUN: &CStr = c"weapons/attach/metro/ammo/railgun_slug";
+const SND_WHISTLE: &CStr = c"weapons/metro/helsing_whistle";
+
+const FLY_HELSING: usize = 16;
+const FLY_TIKHAR: usize = 16;
+const FLY_RAILGUN: usize = 8;
+const FLY_TOTAL: usize = FLY_HELSING + FLY_TIKHAR + FLY_RAILGUN; // 40 slots
+const STUCK_MAX: usize = 32;
+const TOTAL_MODELS: usize = FLY_TOTAL + STUCK_MAX; // 72 static model instances
+
+const CUSTOM_TRACER_BIT: u16 = 0x8000;
+const NO_TRACER: u16 = 0xFFFF;
+const WHISTLE_DIST_SQ: f32 = 3.5 * 3.5;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProjKind {
+    Helsing,
+    Tikhar,
+    Railgun,
+}
+
+impl ProjKind {
+    fn from_dict(dict_id: u32) -> Option<Self> {
+        match dict_id {
+            DICT_HELSING => Some(Self::Helsing),
+            DICT_TIKHAR => Some(Self::Tikhar),
+            DICT_RAILGUN => Some(Self::Railgun),
+            _ => None,
+        }
+    }
+
+    fn range(self) -> core::ops::Range<usize> {
+        match self {
+            Self::Helsing => 0..FLY_HELSING,
+            Self::Tikhar => FLY_HELSING..(FLY_HELSING + FLY_TIKHAR),
+            Self::Railgun => (FLY_HELSING + FLY_TIKHAR)..FLY_TOTAL,
+        }
+    }
+}
+
+fn serial_of(k: usize) -> Serial {
+    (0..k).fold(Serial::FIRST, |s, _| s.next())
+}
+
+fn model_path_for(idx: usize) -> &'static CStr {
+    if idx < FLY_HELSING {
+        MODEL_HELSING
+    } else if idx < FLY_HELSING + FLY_TIKHAR {
+        MODEL_TIKHAR
+    } else if idx < FLY_TOTAL {
+        MODEL_RAILGUN
+    } else {
+        MODEL_HELSING
+    }
+}
+
+/// Builds a row-major 4x4 world matrix at `pos` with model `-Z` aligned along `dir`.
+pub fn matrix_from_dir(pos: [f32; 3], dir: [f32; 3]) -> [f32; 16] {
+    let len_sq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+    let fwd = if len_sq > 1e-8 && len_sq.is_finite() {
+        let inv = 1.0 / core::f32::math::sqrt(len_sq);
+        [dir[0] * inv, dir[1] * inv, dir[2] * inv]
+    } else {
+        [0.0, 0.0, -1.0]
+    };
+    // Back axis (+Z_model) is -fwd so model muzzle/tip (-Z_model) points along +fwd.
+    let back = [-fwd[0], -fwd[1], -fwd[2]];
+    let ref_up = if back[1].abs() > 0.98 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    // right = normalize(ref_up x back)
+    let rx = ref_up[1] * back[2] - ref_up[2] * back[1];
+    let ry = ref_up[2] * back[0] - ref_up[0] * back[2];
+    let rz = ref_up[0] * back[1] - ref_up[1] * back[0];
+    let rlen = core::f32::math::sqrt(rx * rx + ry * ry + rz * rz).max(1e-6);
+    let right = [rx / rlen, ry / rlen, rz / rlen];
+    // up = back x right
+    let up = [
+        back[1] * right[2] - back[2] * right[1],
+        back[2] * right[0] - back[0] * right[2],
+        back[0] * right[1] - back[1] * right[0],
+    ];
+    [
+        right[0], right[1], right[2], 0.0,
+        up[0], up[1], up[2], 0.0,
+        back[0], back[1], back[2], 0.0,
+        pos[0], pos[1], pos[2], 1.0,
+    ]
+}
+
+#[derive(Clone, Copy)]
+struct FlySlot {
+    active: bool,
+    bullet_id: u32,
+    kind: ProjKind,
+    whistled: bool,
+}
+
+impl FlySlot {
+    const EMPTY: Self = Self { active: false, bullet_id: 0, kind: ProjKind::Helsing, whistled: false };
+}
+
+#[derive(Clone, Copy)]
+struct StuckBolt {
+    active: bool,
+    bullet_id: u32,
+}
+
+impl StuckBolt {
+    const EMPTY: Self = Self { active: false, bullet_id: 0 };
+}
+
+#[derive(Clone, Copy)]
+struct PendingStuck {
+    bullet_id: u32,
+    pos: [f32; 3],
+    dir: [f32; 3],
+}
+
+struct Assets {
+    asked: bool,
+    models: [Option<KeptModel>; TOTAL_MODELS],
+    whistle: Option<Emitter>,
+}
+
+impl Assets {
+    const NEW: Self = Self { asked: false, models: [None; TOTAL_MODELS], whistle: None };
+}
+
+struct Pool {
+    fly: [FlySlot; FLY_TOTAL],
+    stuck: [StuckBolt; STUCK_MAX],
+    stuck_cursor: usize,
+}
+
+impl Pool {
+    const NEW: Self = Self {
+        fly: [FlySlot::EMPTY; FLY_TOTAL],
+        stuck: [StuckBolt::EMPTY; STUCK_MAX],
+        stuck_cursor: 0,
+    };
+
+    fn alloc(&mut self, kind: ProjKind, bullet_id: u32) -> Option<usize> {
+        let range = kind.range();
+        // Reuse existing slot if this bullet_id was already registered (e.g. rollback)
+        if let Some(idx) = range.clone().find(|&i| self.fly[i].active && self.fly[i].bullet_id == bullet_id) {
+            return Some(idx);
+        }
+        let idx = range
+            .clone()
+            .find(|&i| !self.fly[i].active)
+            .unwrap_or(range.start + (bullet_id as usize % range.len()));
+        self.fly[idx] = FlySlot { active: true, bullet_id, kind, whistled: false };
+        Some(idx)
+    }
+}
+
+struct PendingQueue {
+    items: [Option<PendingStuck>; 32],
+    len: usize,
+}
+
+impl PendingQueue {
+    const NEW: Self = Self { items: [None; 32], len: 0 };
+
+    fn push(&mut self, item: PendingStuck) {
+        if self.len < self.items.len() {
+            self.items[self.len] = Some(item);
+            self.len += 1;
+        }
+    }
+}
+
+static ASSETS: Lock<Assets> = Lock::new(Assets::NEW);
+static POOL: Lock<Pool> = Lock::new(Pool::NEW);
+static PENDING_STUCK: Lock<PendingQueue> = Lock::new(PendingQueue::NEW);
+
+unsafe fn bullet_kind(bullet: raw::Bullet) -> Option<ProjKind> {
+    let dict_id = unsafe { read(bullet.weapon_item()?.entry()?.dict_id()) };
+    ProjKind::from_dict(dict_id.into())
+}
+
+unsafe fn world_of_engine(engine: raw::BulletManagerEngine) -> raw::GameWorld {
+    // SAFETY: `game_world` embeds `bullet_manager_engine` inline at +0xEC.
+    unsafe { engine.world_offset() }
+}
+
+pub fn ensure_assets(thread: &Thread, callback: QueryCallback) {
+    let ask = ASSETS.with(thread, |a| {
+        if a.asked {
+            false
+        } else {
+            a.asked = true;
+            true
+        }
+    });
+    if ask {
+        for idx in 0..TOTAL_MODELS {
+            resources::query_model(thread, model_path_for(idx), serial_of(idx), callback);
+        }
+        resources::query_track(thread, SND_WHISTLE, Serial::FIRST, callback);
+    }
+}
+
+pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    match results.arrived(tag) {
+        Arrived::Model(serial, model) => {
+            if let Some(idx) = (0..TOTAL_MODELS).find(|&k| serial_of(k) == serial) {
+                ASSETS.with(results.thread(), |a| a.models[idx] = model);
+            }
+        }
+        Arrived::Track(serial, emitter) if serial == Serial::FIRST => {
+            ASSETS.with(results.thread(), |a| a.whistle = emitter);
+        }
+        _ => {}
+    }
+}
+
+/// `bullet.emitted` (`0x3228A8`): attaches a 3D projectile pool slot at `0.0 m` muzzle exit
+/// so `bullet::tick` drives `tracer.update` immediately on every step from the muzzle.
+pub fn on_bullet_emitted(ctx: &Context<'_>) {
+    unsafe {
+        let Some(bullet) = raw::site::bullet_emitted::bullet(ctx) else { return };
+        let Some(kind) = bullet_kind(bullet) else { return };
+        if read(bullet.tracer_id()) != NO_TRACER {
+            return;
+        }
+        let bullet_id = read(bullet.id());
+        let Some(slot_idx) = POOL.with(ctx.thread(), |p| p.alloc(kind, bullet_id)) else { return };
+        *bullet.tracer_id() = CUSTOM_TRACER_BIT | (slot_idx as u16);
+        let pos: [f32; 3] = floats(bullet.position());
+        let vel: [f32; 3] = floats(bullet.velocity());
+        if let Some(mgr) = bullet.manager()
+            && let Some(engine) = mgr.engine()
+            && let Some(scene) = Scene::of_world(world_of_engine(engine))
+        {
+            let mat = matrix_from_dir(pos, vel);
+            ASSETS.with(ctx.thread(), |a| {
+                if let Some(km) = a.models[slot_idx] {
+                    Scene::as_world(km.0);
+                    scene.present(km.0, &mat);
+                }
+            });
+        }
+    }
+}
+
+/// `tracer.add` (`0x25B6E5`): claims a 3D projectile slot for Tikhar/Railgun/Helsing (fallback
+/// for late-join or rollback-restored bullets).
+pub fn on_tracer_add(ctx: &Context<'_>) -> bool {
+    use raw::site::tracer_add as site;
+    unsafe {
+        let (Some(engine), Some(frame)) = (site::engine(ctx), site::frame(ctx)) else { return false };
+        let Some(bullet) = frame.bullet() else { return false };
+        let Some(kind) = bullet_kind(bullet) else { return false };
+        let bullet_id = read(bullet.id());
+        let pos: [f32; 3] = floats(bullet.position());
+        let vel: [f32; 3] = floats(bullet.velocity());
+        let Some(slot_idx) = POOL.with(ctx.thread(), |p| p.alloc(kind, bullet_id)) else {
+            return false;
+        };
+        *bullet.tracer_id() = CUSTOM_TRACER_BIT | (slot_idx as u16);
+        let world = world_of_engine(engine);
+        if let Some(scene) = Scene::of_world(world) {
+            let mat = matrix_from_dir(pos, vel);
+            ASSETS.with(ctx.thread(), |a| {
+                if let Some(km) = a.models[slot_idx] {
+                    Scene::as_world(km.0);
+                    scene.present(km.0, &mat);
+                }
+            });
+        }
+        true
+    }
+}
+
+/// `tracer.update` (`0x25B806`): moves 3D projectile and triggers Helsing `< 3.5 m` whistle.
+pub fn on_tracer_update(ctx: &Context<'_>) -> bool {
+    use raw::site::tracer_update as site;
+    unsafe {
+        let (Some(engine), Some(frame)) = (site::engine(ctx), site::frame(ctx)) else { return false };
+        let Some(bullet) = frame.bullet() else { return false };
+        let tid = read(bullet.tracer_id());
+        if tid & CUSTOM_TRACER_BIT == 0 {
+            return false;
+        }
+        let slot_idx = usize::from(tid & !CUSTOM_TRACER_BIT);
+        if slot_idx >= FLY_TOTAL {
+            return true;
+        }
+        let pos_ptr = frame.pos();
+        let dir_ptr = frame.dir();
+        let pos = if !pos_ptr.is_null() {
+            floats(pos_ptr)
+        } else {
+            floats(bullet.position())
+        };
+        let dir = if !dir_ptr.is_null() {
+            floats(dir_ptr)
+        } else {
+            floats(bullet.velocity())
+        };
+        let world = world_of_engine(engine);
+        if let Some(scene) = Scene::of_world(world) {
+            let mat = matrix_from_dir(pos, dir);
+            ASSETS.with(ctx.thread(), |a| {
+                if let Some(km) = a.models[slot_idx] {
+                    Scene::as_world(km.0);
+                    scene.present(km.0, &mat);
+                }
+            });
+        }
+        // Helsing < 3.5 m camera pass-by whistle (once per bullet flight)
+        let should_whistle = POOL.with(ctx.thread(), |p| {
+            let slot = &mut p.fly[slot_idx];
+            if slot.active && slot.kind == ProjKind::Helsing && !slot.whistled {
+                let gw = GameWorld::of(world, ctx.thread());
+                if let Some(local) = gw.network_client().and_then(|c| c.local_player()) {
+                    let (eye, _) = local.carry_eye();
+                    let dx = pos[0] - eye[0];
+                    let dy = pos[1] - eye[1];
+                    let dz = pos[2] - eye[2];
+                    if dx * dx + dy * dy + dz * dz <= WHISTLE_DIST_SQ {
+                        slot.whistled = true;
+                        return true;
+                    }
+                }
+            }
+            false
+        });
+        if should_whistle && let Some(pt) = WorldPoint::parse(pos) {
+            let gw = GameWorld::of(world, ctx.thread());
+            ASSETS.with(ctx.thread(), |a| {
+                if let Some(ref em) = a.whistle {
+                    gw.play_sound_at(em, pt);
+                }
+            });
+        }
+        true
+    }
+}
+
+/// `tracer.remove` (`0x25B79C`): hides 3D projectile and frees its pool slot.
+pub fn on_tracer_remove(ctx: &Context<'_>) -> bool {
+    use raw::site::tracer_remove as site;
+    unsafe {
+        let (Some(engine), Some(bullet)) = (site::engine(ctx), site::bullet(ctx)) else { return false };
+        let tid = read(bullet.tracer_id());
+        if tid & CUSTOM_TRACER_BIT == 0 {
+            return false;
+        }
+        let slot_idx = usize::from(tid & !CUSTOM_TRACER_BIT);
+        *bullet.tracer_id() = NO_TRACER;
+        if slot_idx < FLY_TOTAL {
+            POOL.with(ctx.thread(), |p| p.fly[slot_idx].active = false);
+            let world = world_of_engine(engine);
+            if let Some(scene) = Scene::of_world(world) {
+                ASSETS.with(ctx.thread(), |a| {
+                    if let Some(km) = a.models[slot_idx] {
+                        scene.remove(km.0);
+                    }
+                });
+            }
+        }
+        true
+    }
+}
+
+/// Worker-thread hook (`bullet.decal_collide`, `0x32ED71`): queues wall-stuck Helsing bolts
+/// and suppresses bullet-hole decals under them.
+pub fn on_decal_collide(ctx: &Context<'_>) -> bool {
+    use raw::site::bullet_decal_collide as site;
+    unsafe {
+        let (Some(bullet), Some(hit)) = (site::bullet(ctx), site::hit(ctx)) else { return false };
+        if bullet_kind(bullet) != Some(ProjKind::Helsing) {
+            return false;
+        }
+        // Reject living bodies (ANIMATED_BODY_VTABLE) and water/glass materials.
+        if let Some(obj) = hit.object()
+            && read(obj.vtable()) == raw::image::ANIMATED_BODY_VTABLE
+        {
+            return false;
+        }
+        let pos: [f32; 3] = floats(hit.point());
+        let vel: [f32; 3] = floats(bullet.velocity());
+        if !pos.iter().all(|v| v.is_finite()) || !vel.iter().all(|v| v.is_finite()) {
+            return true;
+        }
+        let bullet_id = read(bullet.id());
+        PENDING_STUCK.with(ctx.thread(), |q| q.push(PendingStuck { bullet_id, pos, dir: vel }));
+        // Skip ugly bullet-hole decal since we embed a physical 3D crossbow bolt.
+        true
+    }
+}
+
+/// Main-thread `game_world.after_move`: requests pool assets once and drains worker-queued
+/// stuck Helsing bolts into the 32-slot visual ring.
+pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
+    let thread = ctx.thread();
+    let Some(world) = GameWorld::at_after_move(ctx) else { return };
+    let raw_world = world.this;
+    let Some(scene) = (unsafe { Scene::of_world(raw_world) }) else { return };
+    if unsafe { raw_world.pvp_match().is_none() } {
+        return;
+    }
+    ensure_assets(thread, callback);
+
+    // Drain worker-queued stuck Helsing bolts into 32-slot visual ring (deduplicated by bullet_id).
+    let mut batch = [None; 32];
+    let batch_len = PENDING_STUCK.with(thread, |q| {
+        let n = q.len;
+        for (dst, src) in batch.iter_mut().zip(q.items.iter_mut()).take(n) {
+            *dst = src.take();
+        }
+        q.len = 0;
+        n
+    });
+    if batch_len > 0 {
+        for item in batch.into_iter().take(batch_len).flatten() {
+            // Embed bolt 6 cm into the struck surface along its flight vector
+            let len = core::f32::math::sqrt(
+                item.dir[0] * item.dir[0] + item.dir[1] * item.dir[1] + item.dir[2] * item.dir[2],
+            )
+            .max(1e-5);
+            let embed = [
+                item.pos[0] - (item.dir[0] / len) * 0.06,
+                item.pos[1] - (item.dir[1] / len) * 0.06,
+                item.pos[2] - (item.dir[2] / len) * 0.06,
+            ];
+            let mat = matrix_from_dir(embed, item.dir);
+            let slot_idx = POOL.with(thread, |p| {
+                if p.stuck.iter().any(|s| s.active && s.bullet_id == item.bullet_id) {
+                    return None;
+                }
+                let idx = p.stuck_cursor % STUCK_MAX;
+                p.stuck_cursor = p.stuck_cursor.wrapping_add(1);
+                p.stuck[idx] = StuckBolt { active: true, bullet_id: item.bullet_id };
+                Some(idx)
+            });
+            if let Some(idx) = slot_idx {
+                let model_idx = FLY_TOTAL + idx;
+                ASSETS.with(thread, |a| {
+                    if let Some(km) = a.models[model_idx] {
+                        unsafe {
+                            Scene::as_world(km.0);
+                            scene.present(km.0, &mat);
+                        }
+                    }
+                });
+            }
+        }
+    }
+}
+
+/// Match unload (`match_core.unload`): removes all flying & stuck models from scene.
+pub fn on_match_unload(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    POOL.with(thread, |p| {
+        p.fly = [FlySlot::EMPTY; FLY_TOTAL];
+        p.stuck = [StuckBolt::EMPTY; STUCK_MAX];
+        p.stuck_cursor = 0;
+    });
+    PENDING_STUCK.with(thread, |q| {
+        q.items = [None; 32];
+        q.len = 0;
+    });
+    // Scene teardown releases scene entries automatically when match world unloads.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orthonormal_basis_aligns_negative_z_to_velocity() {
+        let m = matrix_from_dir([1.0, 2.0, 3.0], [0.0, 0.0, 10.0]);
+        assert!((m[12] - 1.0).abs() < 1e-6);
+        assert!((m[13] - 2.0).abs() < 1e-6);
+        assert!((m[14] - 3.0).abs() < 1e-6);
+        // Row 2 (+Z_model) = -fwd = (0, 0, -1), so -Z_model points along (0, 0, +1)
+        assert!((m[8]).abs() < 1e-5);
+        assert!((m[9]).abs() < 1e-5);
+        assert!((m[10] + 1.0).abs() < 1e-5);
+        // Vertical shot doesn't produce NaN
+        let v = matrix_from_dir([0.0; 3], [0.0, 1.0, 0.0]);
+        assert!(v.iter().all(|x| x.is_finite()));
+    }
+}

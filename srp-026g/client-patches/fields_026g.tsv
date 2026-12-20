@@ -3069,3 +3069,27 @@ survarium::weapon_sound_effect	third_end	0x1C	ptr<survarium::weapon_sound_slot>	
 survarium::weapon_sound_effect	index	0x39	u8	the sound index chosen by the animation event, bound in AL at 0x297E00 and read as the callback's first argument at 0x297F1F
 survarium::weapon_sound_slot	size	0x4	size	one emitter pointer of either view (0x297F23)
 survarium::weapon_state	firing	0x0	obj<survarium::weapon_fire_state>	the fire-state base when its id at +124h is 5, including double-barrels
+survarium::bullet	position	0x10	f32	m_current_position, a float3 (ctor 0x32BA80, update_bullet_position)
+survarium::bullet	damage	0x70	f32	m_damage, written in ctor 0x32BB3D and serialized +48
+survarium::bullet	pierce	0x74	f32	m_pierce, written in ctor 0x32BB7B and serialized +52
+survarium::bullet	tracer_id	0x8A	u16	m_tracer_id, 0xFFFF for none (add_tracer 0x25B71F, update_tracer 0x25B7ED)
+survarium::bullet_manager	bullets_begin	0x8	ptr<survarium::bullet_slot>	m_bullets.begin vector pointer (serialize 0x321BF6, tick 0x3226F7)
+survarium::bullet_manager	bullets_end	0xC	ptr<survarium::bullet_slot>	m_bullets.end vector pointer
+survarium::bullet_manager	current_time	0x84	u32	m_current_time_in_ms (serialize 0x321B90, tick 0x322739)
+survarium::bullet_slot	bullet	0x0	ptr<survarium::bullet>	pointer to one live bullet in bullet_manager::m_bullets
+survarium::bullet_slot	size	0x4	size	one pointer entry in m_bullets
+survarium::weapon	inventory_item	0x10	obj<survarium::item>	the weapon's embedded inventory item subobject (weapon+10h, ctor 0x32BB27)
+vostok::sound::sound_instance_proxy	pitch_byte	0x8F	u8	patch 422 quantized mono pitch byte (0 = 1.0f, 1..=255 -> 0.85..1.15f) in final unused tail padding byte of 0x90-byte proxy
+vostok::sound::sound_voice_inner	bridge	0x14	ptr<vostok::sound::voice_bridge>	sound_voice's voice_bridge (detach_voice 0x5CB8B)
+vostok::sound::voice_bridge	source_voice	0x10	ptr<xaudio2::source_voice>	IXAudio2SourceVoice interface pointer (detach_voice 0x5CB92)
+vostok::sound::new_sound_propagator	voice_ptr	0x4	ptr<vostok::sound::sound_voice_inner>	typed sound_voice pointer at +4h (detach_voice 0x5CB87)
+survarium::tracer_add_frame	bullet	0x8	ptr<survarium::bullet>	add_tracer's first argument [ebp+8] (0x25B711)
+survarium::tracer_update_frame	bullet	0x8	ptr<survarium::bullet>	update_tracer's first argument [ebp+8] (0x25B7E6)
+survarium::tracer_update_frame	pos	0xC	ptr<f32>	update_tracer's second argument [ebp+0Ch]
+survarium::tracer_update_frame	dir	0x10	ptr<f32>	update_tracer's third argument [ebp+10h]
+survarium::tracer_update_frame	length	0x14	f32	update_tracer's fourth argument [ebp+14h]
+survarium::bullet_tick_frame	now	0x8	u32	bullet_manager::tick's time argument [ebp+8] (0x322740)
+survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool pointer [esp+4] (0x30EA8E)
+survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
+survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
+survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
