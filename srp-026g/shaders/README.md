@@ -25,6 +25,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 | `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
+| `stock/sm_4_0/subsurface_scattering.ps` and the headers it includes (`parallel_light.h`, `brdf.h`, `material.h`, the vertex input headers), `skin_scattering_pack.py`, `skin_scattering_proof.py` | the skin's screen-space scattering, the game's own source: it rebuilds the 34 shipped programs byte for byte. With `/D SRP_CONST_SKIN_TABLE=1` its 16 Poisson directions are constants: the pack `skin-scattering` (below). |
 
 ## The compiler
 
@@ -127,6 +128,77 @@ compiles the source as stock, stops unless all 12 programs are the shipped bytec
 pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
 operations name the lighting pack's programs by hash: a lighting pack version that changes them
 stops `release/build-content` until this pack is built again over it, as a new version.
+
+## The skin's scattering (`stock/sm_4_0/subsurface_scattering.ps`, `skin_scattering_pack.py`)
+
+The composition stage draws, after its own full-screen pass, every visible model surface whose material's
+`g_stage` effect sets `use_subsurface_scattering` (skin) once more with this family, over the
+lit frame: `stage_composition::execute` (0x1A8170) calls `gather_subsurface_scattering_models` (0x1A78D0,
+which keeps the surfaces whose material effects have the byte at +2 set) and `render_models` (0x1A7950)
+on every frame the stage runs, under no graphics setting of its own. A pixel takes 16 Poisson directions
+at three radii: 240 texture reads in a `[loop]` of 16 turns, 246 to 248 in all.
+
+The table of directions is `static float2`, not `const`, and the loop reads it by its counter, so fxc
+keeps it in an indexable temp: every pixel stores the 16 directions before the loop and copies one out
+each turn. With `/D SRP_CONST_SKIN_TABLE=1` it is `static const`: the same 32 floats in the program's
+immediate constant buffer, nothing stored, each read an operand of the product that used it.
+Instructions run a pixel: 1911 to 1928 before, 1879 to 1896 after (16 stores and 16 copies fewer of
+about 1900; the texture reads are the cost and do not change).
+
+No pack and no patch replaces the family: the stock programs are the live ones.
+
+| Programs | In the pack |
+|---|---|
+| 30: every vertex type but 12 | the stock include records with the DXBC compiled with the define |
+| 4: vertex type 12 (the post-process quad; no skin is drawn with it), each map switch | no: as shipped (below) |
+
+The picture is the same, shown three times for each of the pack's 30 programs against the stock one:
+
+- **The lists** (`skin_scattering_proof.py`). Without the old program's 16 stores and the `mov` that
+  reads the temp, both are the same operations in the same order: fxc moved nothing. The table is read
+  only in the two products that scale it (by 0.8 and 0.16, and by 0.08), `mul r, table, literal` now
+  `mul r, literal, icb[i]`. In 25 programs every other instruction is the same tokens; in 5 (vertex
+  types 0, 1, 10, 13 and 14 with the thickness map and no mask) fxc numbered registers differently in
+  54 instructions (`r4` and `r5` change places in the loop).
+- **The values** (`skin_scattering_proof.py`). Both are run from their bytecode, symbolically. The loop's
+  counter starts at a literal 0 and meets only literals (`iadd 1`, `ige 16`), so the run takes its 16
+  turns and every read of the table has a known index, 0 to 15: never outside the table (where an
+  indexable temp's read is undefined and a constant buffer's is 0: the Direct3D 11.3 functional
+  specification, 7.3 and 7.5). A read is the entry's 32 bits, the
+  old program's from the literal it stored, the new one's from the constant buffer's row; the stored
+  table is those rows bit for bit. Every output component is then the same expression, with one thing
+  taken as equal: a product with its operands in the other order. The texture reads are the same list
+  in the same order: the same texture, sampler, coordinates and level in the same turn, none with
+  screen derivatives inside the loop. The reflection, signatures and the other declarations are the same
+  bytes. The builder writes no program without both comparisons.
+- **The draw** (`tools/checks/skin_scattering.c`). Both draw the same six frames into a 96 x 96 float
+  target: random vertex attributes, constants and nine textures with their mips; a depth texture with
+  bands where neighbouring texels are within 0.01, within 5 and further apart (the three cases of the
+  tap's depth test); view depths far, near and negative; point then trilinear samplers. Twice: on Wine's
+  Direct3D 11 over OpenGL (llvmpipe), and on the DXVK players' games load with the Vulkan renderer
+  (the pinned 32-bit DLLs) over Vulkan (lavapipe). 30 pairs, 6,635,520 floats, the same bits on both.
+  A table value changed by one unit in the last place is reported by both (tried by hand, entry 15).
+
+The four programs of vertex type 12 are left as shipped. Their taps' scale is a constant there, and fxc
+multiplies the table by `screen_res.zw` first, then by a literal (6.4, 1.28, 0.64). The two comparisons
+above accept them, and DXVK draws the same bits with both (all 34 pairs, by hand, with the release's
+64-bit build). Wine's OpenGL path does not: about 7,000 of a frame's 36,864 floats differ with the
+trilinear sampler, none with the point one. The GLSL Wine writes carries no `precise` on these
+statements; the old program's table is literals in it and the new one's an array of uniforms, so only
+the old program gives Mesa two constants to fold in `(direction * screen_res) * 6.4` (read in the
+GLSL; Mesa's compiler was not looked into). The new program's output is the one near DXVK's there (263
+floats of a frame apart, the old one 6,928; with the point sampler both 275). A device that keeps the
+bytecode's order of operations draws the same with both; one that regroups products may not, so those
+four stay. In the other 30 the table meets literals only: that product is the same float whether a
+compiler folds it or a pixel computes it.
+
+```
+tools/dev python3 srp-026g/shaders/skin_scattering_pack.py <stock resources.db> <new pack folder>
+```
+
+compiles the source as stock, stops unless all 34 programs are the shipped bytecode, then builds the
+pack `skin-scattering` (`tools/check skin-scattering` does that, compares with the listed pack and
+draws the pairs).
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 
