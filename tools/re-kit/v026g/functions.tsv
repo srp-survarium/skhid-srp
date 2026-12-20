@@ -3275,3 +3275,5 @@ va	status	ref_021d	name
 0x000f64c0	verified		vostok::math::uint32_cntlz
 0x000f6520	verified		vostok::math::uint16_cntlz
 0x002c6640	reviewed		math::half2::add [descriptive]
+0x005044b9	reviewed		D3DPERF_BeginEvent [descriptive: d3d9 delay-load thunk]
+0x005044c9	reviewed		D3DPERF_EndEvent [descriptive: d3d9 delay-load thunk]

@@ -8,6 +8,8 @@ uses = ["frame_warp"]
 [[hook]]
 site = "forward.reticle"
 handler = "on_surface"
+# before patch 425's member (the frame warp's gun layer: the early passes' first person skipped)
+order = 0
 
 [[hook]]
 site = "postprocess.reticle"

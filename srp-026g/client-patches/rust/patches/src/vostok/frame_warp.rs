@@ -211,6 +211,7 @@ fn held(item: raw::Item) -> Option<Held> {
 
 const HOST_NAME: &CStr = c"srp_frame_warp";
 const DEPTH_NAME: &CStr = c"t_srp_frame_depth";
+const WORLD_NAME: &CStr = c"t_srp_frame_world";
 
 /// The constant host of `srp_frame_warp` (present.ps's float3x4).
 #[derive(Clone, Copy)]
@@ -315,6 +316,26 @@ impl<'hook> Screen<'hook> {
         }
         // SAFETY: the backend's dirty byte of the pixel textures, the render
         // thread's (0x1BD3EE writes it so after t_base's set).
+        unsafe { self.backend.ps_textures_changed().write(1) };
+        Bound::Taken
+    }
+
+    /// The frame's world picture (the gun layer's, a set's world layer) as
+    /// `t_srp_frame_world`, as the depth is bound. The layer is no target of
+    /// this pass's flush (the screen image draws into the back buffer), so
+    /// its view binds.
+    pub fn bind_world(&self, world: &super::frame_layers::WorldLayer) -> Bound {
+        let Some(texture) = world.texture() else { return Bound::NotTaken };
+        // SAFETY: as bind_depth: the backend's pixel textures on the render
+        // thread, a name of ours, a texture alive for the frame (a target the
+        // layers hold).
+        let changed = unsafe {
+            raw::engine_ps_texture_set(Some(self.backend.ps_textures()), WORLD_NAME.as_ptr().cast(), Some(texture))
+        };
+        if changed == 0 {
+            return Bound::NotTaken;
+        }
+        // SAFETY: as bind_depth.
         unsafe { self.backend.ps_textures_changed().write(1) };
         Bound::Taken
     }

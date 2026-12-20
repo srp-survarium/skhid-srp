@@ -218,6 +218,8 @@ pub fn on_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
                          stage to the newest mouse reading")]);
             // the frame drawn around the picture (patch 424): its size decided here, before the device
             crate::frame_margin::start(ctx);
+            // the gun layer (patch 425), with its own switch: its sites written here
+            crate::frame_gun::start(ctx);
         }
         Err(StartRefused::NotTheStart) => line(&[head, Text("not the start")]),
         Err(StartRefused::Site(InstallRefused::Changed { site })) => line(&[head, Text("a site is not the game's, "), Hex(site)]),
@@ -289,15 +291,17 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // where the picture is in the frame drawn (the margin), for every frame: a frame with a margin is
     // drawn wide in the lobby and the menus too
     let crop = crate::hud_options::scene_crop(thread);
+    // the frame's world picture (the gun layer's), drawn into the layers' set before this screen image
+    let world = crate::frame_gun::world_of(thread, frame);
+    let record = |showing| layers::Record { frame, view, showing, crop, behind: layers::Behind::Nothing };
     let Some(host) = host else {
-        layers::keep(thread, &screen, depth, layers::Record { frame, view, showing: Showing::Unturned, crop });
+        layers::keep(thread, &screen, depth, record(Showing::Unturned), world);
         return Flow::Continue;
     };
-    let showing = match (view, reader, depth) {
+    let (showing, rows) = match (view, reader, depth) {
         (Some(FrameView::Turnable(sight)), Some(reader), Some(depth)) => {
             let newest = reader.newest();
             let turned = sight.turned(newest, crop);
-            screen.set_warp(host, &turned.warp.constant(crop));
             let bound = screen.bind_depth(depth);
             first_turned(thread, newest, depth, bound);
             // the newest packet's age is the reading's while the mouse moves
@@ -305,17 +309,16 @@ pub fn on_screen(ctx: &mut Context<'_>) -> Flow<NoExit> {
             if newest.seq() > sight.mark.seq() {
                 crate::frame_warp_stats::turned(thread, newest.stamp());
             }
-            Showing::Turned { mark: newest, turn: turned.turn, look: turned.look }
+            (Showing::Turned { mark: newest, turn: turned.turn, look: turned.look }, turned.warp.constant(crop))
         }
-        _ => {
-            screen.set_warp(host, &Warp::Unturned.constant(crop));
-            Showing::Unturned
-        }
+        _ => (Showing::Unturned, Warp::Unturned.constant(crop)),
     };
     if let Some(frame) = frame {
         SHOWN.with(thread, |shown| shown.drawn(frame, showing));
     }
-    layers::keep(thread, &screen, depth, layers::Record { frame, view, showing, crop });
+    // the layers keep the frame (and bind its world picture: where it holds the world goes into the rows)
+    let behind = layers::keep(thread, &screen, depth, record(showing), world);
+    screen.set_warp(host, &behind.in_rows(rows));
     Flow::Continue
 }
 

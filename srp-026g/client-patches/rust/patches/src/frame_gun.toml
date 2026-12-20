@@ -1,0 +1,34 @@
+# Patch 425: the frame warp's gun layer, step 1, SKHID_FRAME_WARP=on and SKHID_FRAME_WARP_GUN_LAYER=on (frame_gun.rs,
+# vostok/frame_gun.rs, frame_warp/layers.rs; docs/notes/frame-warp.md, "The gun layer"): the frame's world picture
+# (its colour before the first person's forward surfaces) post-processed with the frame's own programs and kept with
+# the frame; present.ps takes it behind the first person's glass and marks. Its own sites are installed on demand by
+# patch 420's start with both switches on; off, the game's bytes, and its member of patch 386's site gated off.
+name = "frame_gun"
+patch = 425
+uses = ["frame_warp", "scope_reticle"]
+
+# a first-person forward surface of the early passes (slots 13 and 15), after patch 386's member: skipped (slot 22's
+# start draws it)
+[[hook]]
+gate = "Layer"
+site = "forward.reticle"
+handler = "on_early_surface"
+order = 1
+
+# slot 22's start (render thread): the frame's world copied into the world picture, the early draws made
+[[hook]]
+site = "foreground.start"
+handler = "on_foreground"
+install = "on_demand"
+
+# right after the complex blend's draw: its program drawn again over the world picture
+[[hook]]
+site = "postprocess.blended"
+handler = "on_blended"
+install = "on_demand"
+
+# right after the frame's encode into rt 52: its program drawn again over the toned world picture, into the world layer
+[[hook]]
+site = "postprocess.encoded"
+handler = "on_encoded"
+install = "on_demand"

@@ -35,8 +35,8 @@ use super::shown::Showing;
 use crate::by_frame::Frame;
 use crate::vostok::device_context::{self, ShaderResourceView};
 use crate::vostok::frame_layers::{HalTarget, Interface, LayOver, Made, Mode, Refused, Set, Shape, Sources, Switch,
-                                  Unkept, post_interface};
-use crate::vostok::frame_warp::{SceneDepth, Screen};
+                                  Unkept, WorldLayer, post_interface};
+use crate::vostok::frame_warp::{Bound, SceneDepth, Screen};
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, ThreadBound};
 
@@ -69,14 +69,45 @@ impl SetId {
 
 /// What a frame was shown from (patch 420's): its number, what it was drawn
 /// from (the warp's inputs: the look, the factors, the projection and the
-/// poll's mark), how its own picture was turned, and where the picture is in
-/// the frame drawn (the margin's crop).
+/// poll's mark), how its own picture was turned, where the picture is in
+/// the frame drawn (the margin's crop), and where its world picture holds
+/// the world (the gun layer's).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Record {
     pub frame: Option<Frame>,
     pub view: Option<FrameView>,
     pub showing: Showing,
     pub crop: Crop,
+    pub behind: Behind,
+}
+
+/// Where a frame's world picture (patch 425's: the frame's world without its
+/// first person, post-processed as the frame, in its set's world layer)
+/// holds the world, for present.ps (the warp constant's row 2 w).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Behind {
+    /// No world picture: present.ps walks past the first person.
+    Nothing,
+    /// Behind the first person's glass and marks (the aimed optics' cover,
+    /// depth 0): its forward surfaces are drawn after the world picture.
+    Glass,
+}
+
+impl Behind {
+    /// present.ps's `srp_frame_warp[2].w`.
+    pub fn holds(self) -> f32 {
+        match self {
+            Behind::Nothing => 0.0,
+            Behind::Glass => 1.0,
+        }
+    }
+
+    /// The warp's constant (`Warp::constant`'s rows) with this in row 2's w.
+    pub fn in_rows(self, rows: [f32; 12]) -> [f32; 12] {
+        let mut rows = rows;
+        rows[11] = self.holds();
+        rows
+    }
 }
 
 /// A multiply layer's content.
@@ -219,6 +250,17 @@ impl Frames {
         }
     }
 
+    /// The set the next screen image keeps its frame in (`step`'s choice at
+    /// `Event::ScreenImage`): never the published one, so a frame's world
+    /// layer can be drawn into it before its screen image.
+    pub fn upcoming(&self) -> SetId {
+        match self.stage {
+            Stage::Presenting(kept) => kept.set,
+            Stage::Tail { set, .. } => set,
+            Stage::Between => self.next,
+        }
+    }
+
     /// A frame's Present called and not returned (a removed device's).
     fn unshown(&self) -> bool {
         matches!(self.stage, Stage::Presenting(_))
@@ -314,10 +356,21 @@ pub fn start(thread: &Thread) {
     });
 }
 
+/// Whether a frame's world picture (the gun layer's, patch 425) was drawn
+/// into the world layer of the set its screen image keeps it in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum World {
+    Absent,
+    Drawn,
+}
+
 /// `screen.warp` (from patch 420's `on_screen`, its turn set): the frame's
 /// picture and depth kept, the HUD layer cleared; made first, or made again
-/// for another shape, or stood down.
-pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, record: Record) {
+/// for another shape, or stood down. With its world picture `world` drawn
+/// into the set's world layer, that layer bound as present.ps's
+/// `t_srp_frame_world`: where the frame's world picture holds the world
+/// (none for layers made at this frame, or a program without the name).
+pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, record: Record, world: World) -> Behind {
     let Some(real) = device_context::real(thread) else {
         LIFE.with(thread, |life| {
             if let Life::Waiting | Life::Ready(..) = life {
@@ -325,13 +378,17 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
                 said_lost(Lost::NoContext);
             }
         });
-        return;
+        return Behind::Nothing;
     };
-    let sources = depth.ok_or(Unkept::NoDepth).and_then(|depth| Sources::at(screen, depth));
+    let worlds = crate::frame_gun::worlds(thread);
+    let sources = depth.ok_or(Unkept::NoDepth).and_then(|depth| Sources::at(screen, depth)).map(|s| s.with_worlds(worlds));
     LIFE.with(thread, |life| {
         let sources = match (&*life, sources) {
-            (Life::Off | Life::Lost(_), _) => return,
-            (_, Err(why)) => return unkept(thread, why),
+            (Life::Off | Life::Lost(_), _) => return Behind::Nothing,
+            (_, Err(why)) => {
+                unkept(thread, why);
+                return Behind::Nothing;
+            }
             (_, Ok(sources)) => sources,
         };
         if let Life::Ready(made, frames) = life
@@ -339,7 +396,8 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
             && let Some(code) = made.get(thread).and_then(Made::removed)
         {
             *life = Life::Lost(Lost::Removed(code));
-            return said_lost(Lost::Removed(code));
+            said_lost(Lost::Removed(code));
+            return Behind::Nothing;
         }
         let shape = sources.shape();
         let fits = match life {
@@ -360,9 +418,17 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
                 }
             };
         }
-        let Life::Ready(made, frames) = life else { return };
-        let Some(made) = made.get(thread) else { return };
-        let (after, action) = frames.step(Event::ScreenImage(record));
+        let Life::Ready(made, frames) = life else { return Behind::Nothing };
+        let Some(made) = made.get(thread) else { return Behind::Nothing };
+        // the world picture was drawn into the layers there were before this frame's: none if they were made now
+        let behind = match (world, fits, made.set(frames.upcoming().index()).world()) {
+            (World::Drawn, true, Some(layer)) => match screen.bind_world(layer) {
+                Bound::Taken => Behind::Glass,
+                Bound::NotTaken => Behind::Nothing,
+            },
+            _ => Behind::Nothing,
+        };
+        let (after, action) = frames.step(Event::ScreenImage(Record { behind, ..record }));
         *frames = after;
         if let Action::Keep { set, whiten } = action {
             made.keep(&real, set.index(), &sources);
@@ -371,7 +437,15 @@ pub fn keep(thread: &Thread, screen: &Screen<'_>, depth: Option<SceneDepth>, rec
                 made.whiten(&real, set.index());
             }
         }
-    });
+        behind
+    })
+}
+
+/// `f` with the world layer of the set the next screen image keeps its frame
+/// in (the gun layer's encode draws the frame's world picture into it), on
+/// the render thread: None without layers, or without world layers.
+pub fn with_upcoming_world<R>(thread: &Thread, f: impl FnOnce(&WorldLayer) -> R) -> Option<R> {
+    ready(thread, |made, frames| made.set(frames.upcoming().index()).world().map(f)).flatten()
 }
 
 /// The ready layers and their frames, on the render thread; None otherwise.
@@ -493,6 +567,16 @@ impl<'a> Published<'a> {
         self.kept.multiply.then(|| self.set.multiply())
     }
 
+    /// The frame's world picture (its set's world layer, the gun layer's),
+    /// for present.ps's `t_srp_frame_world`: None where it holds no world
+    /// (`Record::behind`).
+    pub fn world(&self) -> Option<Child<'a, ShaderResourceView>> {
+        match self.kept.record.behind {
+            Behind::Nothing => None,
+            Behind::Glass => self.set.world().and_then(WorldLayer::shader_view),
+        }
+    }
+
     pub fn record(&self) -> Record {
         self.kept.record
     }
@@ -525,7 +609,7 @@ fn said_made(shape: Shape, again: bool) {
     line(&[Text(if again { "frame layers: made again: the HUD " } else { "frame layers: ready: the HUD " }),
            Dec(hud.width), Text("x"), Dec(hud.height), Text(", the picture "), Dec(picture.width), Text("x"),
            Dec(picture.height), Text(", the depth "), Dec(depth.width), Text("x"), Dec(depth.height),
-           Text("; 9 textures, "), Dec(mib), Text(" MiB of video memory")]);
+           Text("; "), Dec(shape.textures()), Text(" textures, "), Dec(mib), Text(" MiB of video memory")]);
 }
 
 fn said_lost(lost: Lost) {
@@ -540,7 +624,7 @@ fn said_lost(lost: Lost) {
     }
 }
 
-pub(super) fn object_name(object: crate::vostok::frame_layers::Object) -> &'static str {
+pub(crate) fn object_name(object: crate::vostok::frame_layers::Object) -> &'static str {
     use crate::vostok::frame_layers::Object::*;
     match object {
         Texture => "texture",
@@ -577,7 +661,37 @@ mod tests {
     use super::*;
 
     fn record(n: u32) -> Record {
-        Record { frame: Some(Frame(n)), view: None, showing: Showing::Unturned, crop: Crop::Whole }
+        Record { frame: Some(Frame(n)), view: None, showing: Showing::Unturned, crop: Crop::Whole, behind: Behind::Nothing }
+    }
+
+    /// The set a frame's world layer is drawn into before its screen image
+    /// is the one that screen image keeps it in, and never the published one.
+    #[test]
+    fn the_upcoming_set_is_the_screen_images_and_never_the_published() {
+        use Event::*;
+        let mut frames = Frames::NEW;
+        for (n, events) in [(1, &[ScreenImage(record(1)), Interface, LayOver, Presented][..]),
+                            (2, &[ScreenImage(record(2)), LayOver][..]),
+                            (3, &[ScreenImage(record(3)), LayOver, Presented][..])] {
+            let upcoming = frames.upcoming();
+            assert_ne!(Some(upcoming), frames.published().map(|kept| kept.set()), "frame {n}");
+            let (after, action) = frames.step(events[0]);
+            let Action::Keep { set, .. } = action else { panic!("frame {n}: {action:?}") };
+            assert_eq!(set, upcoming, "frame {n}");
+            frames = run(after, &events[1..]).0;
+        }
+        // frame 2's Present never returned: frame 3 was built in its set again
+        assert_eq!(frames.published().map(|kept| kept.set()), Some(SetId::Second));
+    }
+
+    /// Where the world picture holds the world goes into the warp's row 2 w,
+    /// and nothing else of the rows changes.
+    #[test]
+    fn behind_is_the_rows_last_word() {
+        let rows = [1.0, 0.0, 0.0, 312.0, 0.0, 1.0, 0.0, 192.0, 0.0, 0.0, 1.0, 0.0];
+        assert_eq!(Behind::Nothing.in_rows(rows), rows);
+        let glass = Behind::Glass.in_rows(rows);
+        assert_eq!((glass[..11].to_vec(), glass[11]), (rows[..11].to_vec(), 1.0));
     }
 
     fn run(frames: Frames, events: &[Event]) -> (Frames, [Action; 8]) {

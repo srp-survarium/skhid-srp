@@ -3136,3 +3136,7 @@ vostok::render::select_lod_frame	min_x	0x18	f32	static_render_model_instance::se
 vostok::render::select_lod_frame	min_y	0x1C	f32	the smallest NDC y, xmm1 the largest
 vostok::render::cascade_rays_frame	ray_x	0x24	f32	stage_shadow_direct::calculate_matrices (0x174240) at 0x174499: the view-space eye ray of corner ebp/0Ch (render context +53A8h + ebp, update_eye_rays 0x14AA50's far-plane corners) it places the first cascade by, x
 vostok::render::cascade_rays_frame	ray_y	0x28	f32	that ray's y (z at +2Ch, stored at the site)
+vostok::render::stage_foreground	owner	0x8	ptr<vostok::render::stage_owner>	the renderer that owns the stages (stage_foreground::execute 0x1AF372 reads its +150h, the stage vector, for slots 15 and 16)
+vostok::render::render_target_table	generic0	0x22FC	ptr<vostok::render::res_texture>	get_t(37h), $user$generic0, the frame's HDR colour: the composition's target, the forward and particle passes' (stage_forward::execute copies it into generic1 at 0x1ABA64..0x1ABAAD, 37h * A0h + 9Ch), the complex blend's t_frame_color, FXAA's target (0x1B2D0C)
+vostok::render::render_target_table	generic1	0x239C	ptr<vostok::render::res_texture>	get_t(38h), $user$generic1: the complex blend's target (0x1B2C6A), copy_rewrite's input without FXAA (0x1B2DF3)
+vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView (0 none): what textures_handler<>::fill_changes_buffer binds of it at each flush (0x3D6B5E; none: the default texture's, 0x3D6B76)

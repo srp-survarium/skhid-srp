@@ -279,6 +279,10 @@ pub const VIEWPORTS: usize = 16;
 /// The pixel shader's slots [`SavedState`] keeps of its resources, samplers
 /// and constant buffers: 0 and 1, what a picture binds.
 pub const PS_SLOTS: usize = 2;
+/// The pixel shader's resource slots [`Real::ps_program_resources`] asks:
+/// more than any program of the game's binds (its stage effects' textures
+/// by name, under ten each).
+pub const PROGRAM_SLOTS: usize = 16;
 
 mod sealed {
     pub trait Sealed {}
@@ -667,6 +671,28 @@ impl<'t> Real<'t> {
         let (views, count) = pointers::<_, PS_SLOTS>(views);
         // SAFETY: see the impl; `count` views.
         unsafe { raw::engine_context_ps_set_shader_resources(Some(self.context), 0, count, views.as_ptr()) }
+    }
+
+    /// The pixel shader's resources in slots 0 to [`PROGRAM_SLOTS`] - 1:
+    /// every slot a program of the game's binds (its post-process's bind
+    /// under ten).
+    pub fn ps_program_resources(&self) -> [Option<Held<ShaderResourceView>>; PROGRAM_SLOTS] {
+        let mut got = [null_mut(); PROGRAM_SLOTS];
+        // SAFETY: see the impl; room for PROGRAM_SLOTS views, each AddRef'd.
+        unsafe {
+            raw::engine_context_ps_get_shader_resources(Some(self.context), 0, PROGRAM_SLOTS as u32, got.as_mut_ptr());
+            adopt_all(got)
+        }
+    }
+
+    /// One resource slot, below [`PROGRAM_SLOTS`] (a slot past it is left).
+    pub fn ps_set_resource(&self, slot: usize, view: Option<Child<'_, ShaderResourceView>>) {
+        if slot >= PROGRAM_SLOTS {
+            return;
+        }
+        let views = [pointer(view)];
+        // SAFETY: see the impl; one view at a slot in the context's range.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(self.context), slot as u32, 1, views.as_ptr()) }
     }
 
     /// The pixel shader's samplers in slots 0 and 1.

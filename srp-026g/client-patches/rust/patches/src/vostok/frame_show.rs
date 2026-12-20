@@ -44,7 +44,8 @@ use crate::raw;
 static VERTEX_CODE: &[u8] = include_bytes!("../frame_warp/frame_picture.vs.dxbc");
 /// The turned picture's pixel shader: shaders/sm_4_0/present.ps, the screen
 /// image's own source, compiled again by `frame_picture.sh build` with the
-/// pack's compiler and flags (t0 the picture, t1 its depth, s0, b0 the warp).
+/// pack's compiler and flags (t0 the picture, t1 its depth, t2 its world
+/// picture, the gun layer's, s0, b0 the warp).
 static PIXEL_CODE: &[u8] = include_bytes!("../frame_warp/present.ps.dxbc");
 
 /// The show's event, an auto-reset one: set by the mouse stream's thread when
@@ -278,8 +279,10 @@ impl Kit {
         let size = published.made().shape().hud();
         let viewport = Viewport { x: 0.0, y: 0.0, width: size.width as f32, height: size.height as f32,
                                   min_depth: 0.0, max_depth: 1.0 };
+        // where the frame's world picture (t2, the gun layer's) holds the world, as the frame's own draw had it
+        let warp = published.record().behind.in_rows(*warp);
         let mut rows = [0u8; 48];
-        for (bytes, value) in rows.chunks_exact_mut(4).zip(warp) {
+        for (bytes, value) in rows.chunks_exact_mut(4).zip(&warp) {
             bytes.copy_from_slice(&value.to_le_bytes());
         }
         let saved = real.save();
@@ -296,8 +299,16 @@ impl Kit {
         real.ps_set_constant_buffers(&[Some(self.constants.child())]);
         real.ps_set_samplers(&[Some(self.sampler.child())]);
         real.ps_set_resources(&[Some(published.picture()), Some(published.depth())]);
+        // t2 is no slot SavedState keeps: set back to what the game had there after the draw
+        let world = published.world().map(|world| (world, real.ps_program_resources()));
+        if let Some((world, _)) = world {
+            real.ps_set_resource(2, Some(world));
+        }
         real.om_set_blend(None, [0.0; 4], u32::MAX);
         real.draw(3, 0);
+        if let Some((_, game)) = &world {
+            real.ps_set_resource(2, game[2].as_ref().map(Held::child));
+        }
         published.made().lay(real, back, published.multiply(), published.hud());
         self.end(real);
         drop(saved);

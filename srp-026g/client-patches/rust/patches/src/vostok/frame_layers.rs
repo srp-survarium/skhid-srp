@@ -266,6 +266,13 @@ pub(super) struct Drawn {
     pub(super) view: Held<ShaderResourceView>,
 }
 
+impl Drawn {
+    /// Its texture, for a copy into it.
+    pub(super) fn resource(&self) -> raw::HwResource {
+        self.texture.0
+    }
+}
+
 /// A layer kept: a copy's texture and its shader view.
 struct Kept {
     texture: Owned,
@@ -289,12 +296,23 @@ impl Device {
 
 /// What the layers are made of: the HUD's (the back buffer's size and
 /// format) and the two sources' descs (the frame's picture and its depth,
-/// at the scene's size: render scale's 125 and 150 % make them larger).
+/// at the scene's size: render scale's 125 and 150 % make them larger);
+/// with the gun layer (patch 425) each set's world layer too, the picture's
+/// size and format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape {
     hud: Desc,
     picture: Desc,
     depth: Desc,
+    world: Worlds,
+}
+
+/// Whether the sets have a world layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Worlds {
+    None,
+    /// The gun layer's (patch 425): the frame's world picture, post-processed.
+    Kept,
 }
 
 impl Shape {
@@ -310,13 +328,124 @@ impl Shape {
         Size { width: self.depth.width, height: self.depth.height }
     }
 
+    pub fn worlds(&self) -> Worlds {
+        self.world
+    }
+
+    /// The same with each set's world layer (or without).
+    pub fn with_worlds(self, world: Worlds) -> Shape {
+        Shape { world, ..self }
+    }
+
+    /// The textures of all of it: the HUD layer, and in each of the two sets
+    /// a picture, a depth, a HUD copy, a multiply layer and a world layer.
+    pub fn textures(&self) -> u32 {
+        match self.world {
+            Worlds::None => 9,
+            Worlds::Kept => 11,
+        }
+    }
+
     /// The video memory of all of it in bytes: the HUD layer, and in each of
-    /// the two sets a picture, a depth, a HUD copy and a multiply layer; None
-    /// for a format of other texel sizes.
+    /// the two sets a picture, a depth, a HUD copy and a multiply layer (and a
+    /// world layer, the picture's size and format); None for a format of other
+    /// texel sizes.
     pub fn bytes(&self) -> Option<u64> {
         let of = |desc: &Desc| Some(u64::from(desc.width) * u64::from(desc.height) * u64::from(texel_bytes(desc.format)?));
         let hud = of(&self.hud)?;
-        Some(hud + 2 * (of(&self.picture)? + of(&self.depth)? + 2 * hud))
+        let world = match self.world {
+            Worlds::None => 0,
+            Worlds::Kept => of(&self.picture)?,
+        };
+        Some(hud + 2 * (of(&self.picture)? + of(&self.depth)? + 2 * hud + world))
+    }
+}
+
+/// D3D11's render-target usage of create_render_target (new_rt's option
+/// 1, 0x162A17): a colour target with its texture, viewed both ways.
+const COLOUR_TARGET: u32 = 1;
+
+/// A set's world layer (the gun layer's, patch 425): a colour target of the
+/// engine's (render_target: its view +14h, its texture +1Ch whose shader view
+/// the screen image's program takes by name, `t_srp_frame_world`), the
+/// picture's size and format, one reference held, let go when dropped. The
+/// render thread's: made, drawn into, bound and dropped there.
+pub struct WorldLayer {
+    target: raw::RenderTarget,
+    size: Size,
+    _local: PhantomData<*const ()>,
+}
+
+impl WorldLayer {
+    fn make(_: &Thread, picture: &Desc) -> Result<WorldLayer, Refused> {
+        // SAFETY: the render resources' global, a pointer the game sets once.
+        let manager = unsafe { raw::image::render_resources().manager() }.ok_or(Refused::NoDevice)?;
+        // SAFETY: create_render_target (0x3BF930) as new_rt calls it
+        // (0x162A0E..0x162A34): no name (it makes one), no texture given, a
+        // colour target, default memory, not pooled; on the render thread,
+        // which makes the frame's targets.
+        let target = unsafe {
+            raw::engine_create_render_target(Some(manager), null(), picture.width, picture.height, viewed(picture.format),
+                                             COLOUR_TARGET, None, 0, 0, 0)
+        }
+        .ok_or(Refused::Call(Object::Texture, 0))?;
+        // SAFETY: the target the game just made: its count, plain adds as
+        // new_rt's (inc [eax], 0x162A3F).
+        unsafe {
+            let count = target.references();
+            write(count, read(count).wrapping_add(1));
+        }
+        let made = WorldLayer { target, size: Size { width: picture.width, height: picture.height }, _local: PhantomData };
+        // a target whose view or texture the device refused is dropped here (its reference let go)
+        if made.view().is_some() && made.shader_view().is_some() {
+            Ok(made)
+        } else {
+            Err(Refused::Call(Object::TargetView, 0))
+        }
+    }
+
+    pub fn size(&self) -> Size {
+        self.size
+    }
+
+    /// Its render-target view, to draw the world picture's encode into.
+    pub fn view(&self) -> Option<Child<'_, RenderTargetView>> {
+        // SAFETY: a target we hold a reference of: its +14h, 0 or its view.
+        let at = NonNull::new(unsafe { read(self.target.view()) } as usize as *mut c_void)?;
+        // SAFETY: the target's own view, alive while we hold the target.
+        Some(unsafe { Child::borrowed(at) })
+    }
+
+    /// Its texture, as the engine binds it by name.
+    pub(in crate::vostok) fn texture(&self) -> Option<raw::ResTexture> {
+        // SAFETY: as view: its +1Ch.
+        unsafe { self.target.texture() }
+    }
+
+    /// Its texture's shader view, for a picture's draw.
+    pub fn shader_view(&self) -> Option<Child<'_, ShaderResourceView>> {
+        let texture = self.texture()?;
+        // SAFETY: the target's texture, alive while we hold the target: its
+        // +1B4h, 0 or the view.
+        let at = NonNull::new(unsafe { read(texture.shader_view()) } as usize as *mut c_void)?;
+        // SAFETY: the texture's own view, alive with it.
+        Some(unsafe { Child::borrowed(at) })
+    }
+}
+
+impl Drop for WorldLayer {
+    fn drop(&mut self) {
+        // SAFETY: our reference let go as new_rt lets a target go
+        // (add [eax],-1, then resource_manager::release 0x3BFBC0 at 0), on
+        // the thread that made it (not Send).
+        unsafe {
+            let count = self.target.references();
+            let left = read(count).wrapping_sub(1);
+            write(count, left);
+            if left == 0 {
+                raw::engine_release_render_target(raw::image::render_resources().manager(), Some(self.target));
+            }
+        }
     }
 }
 
@@ -381,22 +510,28 @@ impl<'s> Sources<'s> {
             return Err(Unkept::Unusual);
         }
         let shape = Shape { hud, picture: copy_of(&picture_desc, picture_desc.bind),
-                            depth: copy_of(&depth_desc, depth_desc.bind) };
+                            depth: copy_of(&depth_desc, depth_desc.bind), world: Worlds::None };
         Ok(Sources { picture, depth, shape, _screen: PhantomData })
     }
 
     pub fn shape(&self) -> Shape {
         self.shape
     }
+
+    /// The same sources for layers with (or without) world layers.
+    pub fn with_worlds(self, world: Worlds) -> Sources<'s> {
+        Sources { shape: self.shape.with_worlds(world), ..self }
+    }
 }
 
 /// One set of kept layers: the frame's picture and its depth, the copy of its
-/// HUD layer and its multiply layer.
+/// HUD layer and its multiply layer; with the gun layer its world layer.
 pub struct Set {
     picture: Kept,
     depth: Kept,
     hud: Kept,
     multiply: Drawn,
+    world: Option<WorldLayer>,
 }
 
 impl Set {
@@ -420,6 +555,11 @@ impl Set {
     pub fn multiply(&self) -> Child<'_, ShaderResourceView> {
         self.multiply.view.child()
     }
+
+    /// The world layer (the gun layer's), when the sets have one.
+    pub fn world(&self) -> Option<&WorldLayer> {
+        self.world.as_ref()
+    }
 }
 
 /// Which set (the two the logic alternates).
@@ -442,8 +582,12 @@ impl Made {
         let hud = device.drawn(&shape.hud)?;
         let kept = copy_of(&shape.hud, BIND_SHADER_RESOURCE);
         let set = || -> Result<Set, Refused> {
+            let world = match shape.world {
+                Worlds::None => None,
+                Worlds::Kept => Some(WorldLayer::make(thread, &shape.picture)?),
+            };
             Ok(Set { picture: device.kept(&shape.picture)?, depth: device.kept(&shape.depth)?, hud: device.kept(&kept)?,
-                     multiply: device.drawn(&shape.hud)? })
+                     multiply: device.drawn(&shape.hud)?, world })
         };
         Ok(Made { device, kit, shape, hud, sets: [set()?, set()?] })
     }
@@ -757,9 +901,13 @@ mod tests {
     #[test]
     fn the_video_memory_counts_nine_textures() {
         let hud = Desc { width: 1920, height: 1080, format: 28, ..Desc::default() };
-        let shape = Shape { hud, picture: hud, depth: Desc { format: 44, ..hud } };
+        let shape = Shape { hud, picture: hud, depth: Desc { format: 44, ..hud }, world: Worlds::None };
         assert_eq!(shape.bytes(), Some(9 * 1920 * 1080 * 4));
+        assert_eq!(shape.textures(), 9);
         let scaled = Shape { picture: Desc { width: 2400, height: 1350, ..hud }, depth: Desc { width: 2400, height: 1350, format: 44, ..hud }, ..shape };
         assert_eq!(scaled.bytes(), Some(5 * 1920 * 1080 * 4 + 4 * 2400 * 1350 * 4));
+        // the gun layer's world layer in each set: the picture's size and format
+        let worlds = scaled.with_worlds(Worlds::Kept);
+        assert_eq!((worlds.bytes(), worlds.textures()), (Some(5 * 1920 * 1080 * 4 + 6 * 2400 * 1350 * 4), 11));
     }
 }

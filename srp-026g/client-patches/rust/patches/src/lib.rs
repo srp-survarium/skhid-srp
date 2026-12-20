@@ -393,6 +393,7 @@ pub mod frame_warp;
 pub mod frame_split;
 // patch 424: the frame warp's margin (#3864, SKHID_FRAME_WARP=on, SKHID_FRAME_WARP_MARGIN): the frame drawn wider
 // and taller than the picture shown, its middle
+pub mod frame_gun;
 pub mod frame_margin;
 // a value that belongs to a frame, from the logic's tick to the render's draw (patches 420 and 422)
 pub mod by_frame;
