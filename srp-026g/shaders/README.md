@@ -238,3 +238,20 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+## Normal decode (#4275)
+
+`normal_decode_pack.py <stock resources.db> <the six folders below> <out>`
+produces `normal-decode@1` from the installed deferred programs. Pass
+`three-maps-021-lighting-29 london-probes-2 composition-v044a-1
+v011e-radar-composition-4 sun-shadow-1 light-skip-1` in that order.
+`tools/check normal-decode` checks the result.
+
+The Lambert reconstruction has unit length up to float rounding **inside**
+the encoding disc. For example, at (0,0) its squared length is 17. On
+the rim, rounding a valid pair into RG16F can also put it outside. Use
+the original normalize and clamp for z > 1, the uncorrected normal
+otherwise. The 1,050 complete sequences include each weather arm and
+each of four reads in skin scattering. Exclude shorter forms without
+the final clamp and SSDO's split normalization. Rebase other changes
+to the same programs together.
