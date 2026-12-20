@@ -2846,3 +2846,37 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+### Compact smoke footprint trial (#4336)
+
+`smoke-footprint-1.json` limits the two grenade clouds to a 6 m cylinder
+radius (was 8 m). Its 50 centres are 0.875–2.125 m up. The smaller
+sphere's five centres land 0.5–1.5 m up. The card sizes, lifetime, count
+and damage stay as before. The original domain generator (0x370B10,
+Unicorn, 64 starting states per shape) produced the calculated centres
+within 0.000001 m for both the original and trial transforms.
+
+A wall here is an infinite plane facing one world axis. In 10,000 paired
+clouds, the share of the 55 card centres behind it was
+
+| Wall distance | Original | Trial |
+|---|---:|---:|
+| 0.5 m | 38.8% | 36.9% |
+| 1 m | 32.8% | 29.7% |
+| 2 m | 24.2% | 19.4% |
+| 4 m | 11.4% | 5.4% |
+| 6 m | 3.3% | 0% |
+
+A card can still cross a wall, floor or ceiling. At a level look with
+random turns, the fraction of squares reaching 3 m below the blast fell
+from 8.6% to 4.2%, and 6 m above it from 6.8% to 3.9%. Those are geometric
+bounds. Transparent corners can contribute nothing.
+
+The trade is open ground. In a peak-opacity model the share of level
+sightlines passing over 10% at 1.6 m high, 4 m off centre went from
+0.24% to 0.37%, at 5 m from 2.1% to 9.6%, at 6 m from 11.2% to 59.1%.
+The model used NumPy default_rng seed 407, the cylinder's independent
+radii, a common sphere radius, approximately linear sizes, random turns
+and bilinear smoke1 DDS alpha, no fog, mip selection or UV distortion.
+Compare a blast in a doorway, against a floor, and in the open in play.
+This edit has no information about walls and only limits the reach.
