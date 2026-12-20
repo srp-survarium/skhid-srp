@@ -123,6 +123,9 @@ index  name                          format
   52   $user$present                 RGBA8
   55   $user$generic0                HDR   composed scene colour
   56   $user$generic1                HDR   copy of generic0 for water; scratch of SSR, OLTA, post
+  59   $user$frame_luminance_previous 2 RGBA32_FLOAT, 1x1
+  60   $user$frame_luminance          2 RGBA32_FLOAT, 1x1
+  62..70  $user$frame_luminance0..8   2 RGBA32_FLOAT, 1x1 through 256x256
   71   $user$mie_scattering          10 RGBA16_FLOAT, 256x128
   72   $user$rayleigh_scattering     10 RGBA16_FLOAT, 256x128
 ```
@@ -1744,6 +1747,27 @@ followed exp(-1.8 r^2), r the distance from the screen's centre in texture units
 between the looks; with the power at 0, 0.99 throughout (the owner, 2026-12-10: "those are shadows
 on top disappearing", "as I start looking down"). The edit list `no-vignette-1.json` sets it to 0 on
 every match map. OBSERVED (headless captures, `private/renders/image-stability/shade/`).
+
+### The luminance grid (#4279)
+
+`create_targets` sets ESI to 1 at 0x1639D4 and passes DXGI format 2 to
+`new_rt` for indices 62 through 70, then 60 and 59 (0x1639DE..0x163AFE).
+The first draw of `measure_per_pixel_luminance` writes 70 (descriptor +2C58h,
+0x1B125B). It draws 69 through 62 in descending order, using the previous,
+larger level as input each time. The last iteration selects technique 2
+instead of 1 (0x1B127D..0x1B1298). There are seven sums and one final mean.
+
+The installed `three-maps-021-lighting@29` already takes the geometric mean
+inside a disc on six exposure profiles. These passes sum the logarithms in
+red and the number of included samples in alpha. The ordinary path sets alpha
+to zero, uses the entire grid and divides the sum by 65,536.
+
+`log-luminance@1` changes the ordinary path to average log2(L + 0.001), then
+take exp2. The offset keeps black finite and preserves a flat scene's level.
+The intermediate shader still adds four values and carries the minimum and
+maximum in linear units. A few bright samples move the meter less, so mixed
+scenes can get considerably brighter. The tone curve and the time response
+stay as installed. Review this separately from changing either.
 
 ### 10.1 Motion vectors and TAA
 
