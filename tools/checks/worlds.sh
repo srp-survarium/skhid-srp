@@ -31,19 +31,21 @@ recording_folders() { # <folder>...
     done | LC_ALL=C sort -u
 }
 
-# The server game data of the stock db and the offered-patch list's patches (cached).
+# The offered patches start after the compacted base. Use the same input
+# as release/build-server-db, falling back to stock only without a base.
 list_data() { # <out>
     local bin args=() name urls
     load_env SKHID_STOCK_DB
     use_patches live
     read_patch_list
     cache_patches >&2
+    cache_base >&2
     bin=$(game_data_bin)
     while read -r name _ _ urls; do
         [[ -n $name ]] || continue
         args+=(--patch "$PATCH_CACHE/$name=$urls")
     done <<<"$LIST"
-    "$bin" build --db "$SKHID_STOCK_DB" "${args[@]}" --out "$1" >/dev/null
+    "$bin" build --db "$(players_db)" "${args[@]}" --out "$1" >/dev/null
 }
 
 # The server game data of this tree, its path printed: release/build-content's quick build of the

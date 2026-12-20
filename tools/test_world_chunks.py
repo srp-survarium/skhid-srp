@@ -1,10 +1,75 @@
 #!/usr/bin/env python3
-"""Check cold-cache ordering and failure propagation in the drift runner."""
+"""Check the world runner’s data source, cold-cache ordering and failure propagation."""
+import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+
+
+class PlayerData(unittest.TestCase):
+    def run_no_content(self, compacted):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / 'tools/checks'
+            cache = root / 'skhid-release/patches'
+            corpus = root / 'private/world-corpus/local/game'
+            for folder in (scripts, cache, corpus, root / 'release'):
+                folder.mkdir(parents=True)
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            source = Path(__file__).parent
+            shutil.copy2(source / 'checks/worlds.sh', scripts)
+            shutil.copy2(source.parent / 'release/lib.sh', root / 'release')
+            (corpus / 'one.srprec').touch()
+            # The quick build found no new content. Keep real list parsing,
+            # cache verification and players_db. Stub only the heavy tools.
+            def script(path, body):
+                path.write_text('#!/usr/bin/env bash\nset -eu\n' + body + '\n')
+                path.chmod(0o700)
+
+            script(scripts / 'build_content.sh', 'exit 0')
+            script(root / 'data', 'printf "%s\\n" "$@" > "$CHECK_WORK/args"')
+            script(root / 'check', 'exit 0')
+            settings = root / 'env'
+            settings.write_text("""
+SKHID_STOCK_DB=$CHECK_WORK/stock
+SKHID_PATCHES_SSH=unused
+SKHID_PATCHES_DIR=unused
+SKHID_PATCHES_URL=https://test.invalid
+http_get() { die "unexpected download"; }
+""")
+            def cached(name):
+                (cache / name).write_bytes(b'x')
+                return f'{name}\t{digest}\t1\thttps://test.invalid/{name}\n'
+
+            digest = hashlib.sha256(b'x').hexdigest()
+            patch = 'resources.db.patch_3'
+            (root / 'release/patches.tsv').write_text(cached(patch))
+            expected = root / 'stock'
+            if compacted:
+                base = 'resources.db.base_2'
+                (root / 'release/base.tsv').write_text(
+                    cached(base) + f'resources.db\t{digest}\t1\nresources.db.patch_2\t{digest}\t1\t-\n')
+                expected = cache / base
+            env = dict(PATH=os.environ['PATH'], HOME=directory, XDG_CACHE_HOME=directory,
+                       CHECK_WORK=directory, SKHID_RELEASE_ENV=str(settings),
+                       SRP_GAME_DATA_BIN=str(root / 'data'), SRP_WORLD_CHECK_BIN=str(root / 'check'))
+            run = subprocess.run(['bash', str(scripts / 'worlds.sh'), 'check'], cwd=root,
+                                 capture_output=True, text=True, env=env)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            if compacted:
+                self.assertIn(f'{base}: in the cache', run.stderr)
+            self.assertEqual((root / 'args').read_text().splitlines(), [
+                'build', '--db', str(expected), '--patch', f'{cache / patch}=https://test.invalid/{patch}',
+                '--out', str(root / 'server-game-data.db')])
+
+    def test_listed_patches_on_compacted_base(self):
+        self.run_no_content(True)
+
+    def test_listed_patches_on_stock_without_a_base(self):
+        self.run_no_content(False)
 
 
 class Chunks(unittest.TestCase):
