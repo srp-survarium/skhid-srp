@@ -2357,7 +2357,8 @@ mod tests {
     }
 
     fn t4(d: &TryDef, lane: f32, team: u8) -> Taken {
-        (base_of(d), lane, Side::of_byte(team), Zone::of(d, Side::of_byte(team), true))
+        let side = Side::of_byte(team);
+        (base_of(d), lane, side, Zone::of(d, side, true))
     }
 
     fn wide_def(angle: f32, runup: f32) -> TryDef {
@@ -2651,7 +2652,7 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
         let mut b = TryDef { id: "b".into(), ..wide_def(0.0, 5.5) };
         b.site.lower = Vec3::new(b.site.lower.x + 80.0, b.site.lower.y, b.site.lower.z);
         jt.pool.extend([a.clone(), b.clone()]);
-        jt.sides = HashMap::from([(site_key(&a), 0), (site_key(&b), 1)]);
+        jt.sides = HashMap::from([(site_key(&a), Side::FIRST), (site_key(&b), Side::SECOND)]);
         assert_eq!(jt.take_from_pool(1, Side::SECOND).expect("a try").id, "b");
         assert_eq!(jt.take_from_pool(2, Side::FIRST).expect("a try").id, "a");
     }

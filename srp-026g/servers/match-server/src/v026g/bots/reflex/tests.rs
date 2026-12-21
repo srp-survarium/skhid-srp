@@ -8030,6 +8030,7 @@ fn smoke_throw_waits_for_coasting_settle_and_aborts_on_blocked_or_short_reverify
         mesh: &open_world.sight,
         grenade: SmokeGrenade::RDG_M,
         thrower: arc::Thrower { feet: Vec3::ZERO, crouched: false, launch_ms: arc::launch_after_ms(c.smoke_hold_ms) },
+        side: Side::FIRST,
     };
     let smoke_aim = reach.aim(target).expect("open smoke aim");
     let plan = SmokePlan {
@@ -8193,6 +8194,7 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
             crouched: false,
             launch_ms: arc::launch_after_ms(c.smoke_hold_ms),
         },
+        side: Side::FIRST,
     };
     let floor_aim = Vec3::new(0.0, 0.0, 14.0);
     let planned_aim = reach.aim(floor_aim).expect("planned open smoke");

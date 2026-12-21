@@ -222,13 +222,13 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
                 before = game.bodies.iter().map(|b| b.feet).collect();
             }
             // Bodies of the other team near a bot in a try.
-            for (place, team) in test.trying() {
+            for (place, side) in test.trying() {
                 let me = &game.bodies[place];
                 if !me.alive {
                     continue;
                 }
                 for (other, body) in game.bodies.iter().enumerate() {
-                    if body.alive && body.team != team && body.feet.distance_xz(me.feet) < 1.5 && (body.feet.y - me.feet.y).abs() < 1.5 {
+                    if body.alive && Side::of_byte(body.team) != side && body.feet.distance_xz(me.feet) < 1.5 && (body.feet.y - me.feet.y).abs() < 1.5 {
                         report.crowded_ticks += 1;
                         *report.crowded_by.entry(format!("try {} / enemy {}", test.phase_name(place), test.phase_name(other))).or_default() += 1;
                         if report.crowded_first.len() < 5 {

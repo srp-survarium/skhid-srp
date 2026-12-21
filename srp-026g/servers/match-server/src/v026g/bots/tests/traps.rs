@@ -244,7 +244,7 @@ pub(crate) fn a_world_confirms_the_promise_and_a_world_without_it_takes_it_away(
     // [A302] The match log has it once, whose it was and when it was placed.
     let went_off = bots.take_traps_went_off();
     assert_eq!(went_off.len(), 1, "{went_off:?}");
-    assert_eq!((went_off[0].time, went_off[0].at, went_off[0].placed_ms, went_off[0].by), (45_000, exact, released + 200, Some((0, promised.by))));
+    assert_eq!((went_off[0].time, went_off[0].at, went_off[0].placed_ms, went_off[0].by), (45_000, exact, released + 200, Some((Side::FIRST, promised.by))));
     assert!(bots.take_traps_went_off().is_empty());
     // A world without it: gone.
     bots.traps_from_world(&[0u8; 20], 60_000);
@@ -373,19 +373,19 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
     let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, world.as_deref());
     let feet = view.place(0).unwrap().feet;
-    let team = view.place(0).unwrap().side;
+    let side = view.place(0).unwrap().side;
     // A metre off its feet, a broken leg or not: not on the sensor, not caught (the old 8 m proxy counted it).
     bots.bots[0].as_mut().unwrap().hits.hurt.leg_broken = true;
-    bots.count_own_traps(5_000, &[(team, feet + Vec3::new(1.0, 0.0, 0.0))]);
+    bots.count_own_traps(5_000, &[(side, feet + Vec3::new(1.0, 0.0, 0.0))]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (1, 0));
     // On its sensor: caught. The other team's trap there is not ours.
     let at = feet + Vec3::new(0.3, 0.0, 0.0);
-    bots.count_own_traps(5_000, &[(team, at)]);
+    bots.count_own_traps(5_000, &[(side, at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (2, 1));
-    bots.count_own_traps(5_000, &[(Side::of_byte(1 - team), at)]);
+    bots.count_own_traps(5_000, &[(two_teams::other(side), at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (3, 1));
     // Far from it: not caught.
-    bots.count_own_traps(5_000, &[(team, at + Vec3::new(30.0, 0.0, 0.0))]);
+    bots.count_own_traps(5_000, &[(side, at + Vec3::new(30.0, 0.0, 0.0))]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (4, 1));
 }
 

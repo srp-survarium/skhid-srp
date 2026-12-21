@@ -13,7 +13,7 @@ use super::take::FAILED_KEEP_MS;
 use super::take_block::NO_WAY_HOME_KEPT;
 use super::ways::{APPROACH_DETOUR, APPROACH_GOAL_M, APPROACH_MAX_WP, is_forward_approach};
 use crate::v026g::bots::crossing::START_HEALTH;
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side::{Side, Team};
 use crate::v026g::bots::tactics::Access;
 use crate::v026g::bots::tactics::CROSS_MPS;
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneTake};
@@ -2594,7 +2594,7 @@ fn school_pit_battery_is_fetched_with_its_carriers_way_home_out_of_the_cloud() {
             .enumerate()
             .map(|(id, c)| crate::v026g::bots::view::ContainerView {
                 id: id as u8,
-                team: c.team as u8,
+                team: Team::of(c.team as u8).expect("a container of team 0 or 1"),
                 at: c.position,
                 batteries: 0,
             })

@@ -869,7 +869,6 @@ mod queue_tests {
     fn fair_shares_by_the_living_and_lends_a_done_teams_rest() {
         let mut s = Searching::default();
         s.new_poll(10_000, [3, 7]);
-        assert_eq!(s.slots(), 2);
         assert_eq!((s.available(Side::FIRST), s.available(Side::SECOND)), (3_000, 7_000));
         let mut g = s.grant(Side::FIRST, 0).expect("team 0");
         assert_eq!(g.floors, 3_000);
@@ -894,17 +893,17 @@ mod queue_tests {
     fn fair_serves_every_bot_within_its_teams_size_of_grants() {
         for n0 in 1..=10usize {
             for n1 in 1..=10usize {
-                let mut place_teams = vec![Some(0u8); n0];
-                place_teams.extend(vec![Some(1u8); n1]);
+                let mut place_sides = vec![Some(Side::FIRST); n0];
+                place_sides.extend(vec![Some(Side::SECOND); n1]);
                 let mut s = Searching::default();
                 let mut served: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
                 for _ in 0..2 * (n0 + n1) {
                     s.new_poll(10_000, [n0, n1]);
-                    for place in s.order_of(&place_teams) {
-                        let team = place_teams[place].unwrap();
-                        if let Some(mut g) = s.grant(Side::of_byte(team), place) {
+                    for place in s.order_of(&place_sides) {
+                        let side = place_sides[place].unwrap();
+                        if let Some(mut g) = s.grant(side, place) {
                             g.floors -= 1;
-                            served[usize::from(team)].push(place);
+                            served[two_teams::index(side)].push(place);
                         }
                     }
                 }

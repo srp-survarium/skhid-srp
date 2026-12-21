@@ -242,11 +242,11 @@ mod tests {
     use crate::v026g::bots::tactics::tests::{box_zone, field_with};
 
     const BATTERIES: [Vec3; 3] = [Vec3::new(10.0, 0.0, 10.0), Vec3::new(60.0, 0.0, 30.0), Vec3::new(30.0, 0.0, 20.0)];
-    const SIDES: [(u8, Option<i32>); 3] = [(0, Some(0)), (1, Some(1)), (1, None)];
+    const SIDES: [(Side, Option<i32>); 3] = [(Side::FIRST, Some(0)), (Side::SECOND, Some(1)), (Side::SECOND, None)];
 
     /// Each team's home is its first container; team 1's second is never one.
-    fn containers() -> Vec<(u8, Vec3)> {
-        vec![(0, Vec3::new(6.0, 0.0, 20.0)), (1, Vec3::new(74.0, 0.0, 20.0)), (1, Vec3::new(70.0, 0.0, 5.0))]
+    fn containers() -> Vec<(Team, Vec3)> {
+        vec![(Team::First, Vec3::new(6.0, 0.0, 20.0)), (Team::Second, Vec3::new(74.0, 0.0, 20.0)), (Team::Second, Vec3::new(70.0, 0.0, 5.0))]
     }
 
     fn world(zoned: bool) -> Arc<mapdata::World> {
@@ -287,12 +287,12 @@ mod tests {
             let mut no_way = 0;
             for battery in BATTERIES {
                 let stand = think_tactics.stand_to_take(battery).expect("a stand");
-                for (team, side) in SIDES {
-                    let home = containers().iter().find(|(t, _)| *t == team).unwrap().1;
-                    let made = ahead_tactics.carrier_static_way(stand, home, side, false);
-                    let searched = think_tactics.carrier_static_way(stand, home, side, true);
-                    assert!(made.is_some(), "kept ahead: {battery:?} {side:?}");
-                    assert_eq!(made, searched, "zoned {zoned}: {battery:?} {side:?}");
+                for (side, map_side) in SIDES {
+                    let home = containers().iter().find(|&&(team, _)| Side::Team(team) == side).unwrap().1;
+                    let made = ahead_tactics.carrier_static_way(stand, home, map_side, false);
+                    let searched = think_tactics.carrier_static_way(stand, home, map_side, true);
+                    assert!(made.is_some(), "kept ahead: {battery:?} {map_side:?}");
+                    assert_eq!(made, searched, "zoned {zoned}: {battery:?} {map_side:?}");
                     no_way += usize::from(searched == Some(None));
                 }
             }

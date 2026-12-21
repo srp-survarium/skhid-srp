@@ -1065,7 +1065,7 @@ mod tests {
         press(&mut tracker, 0, 1_050, 0);
         let listed = tracker.live_grenades().to_vec();
         assert_eq!(listed.len(), 1);
-        assert_eq!((listed[0].by, listed[0].side, listed[0].press), (0, 0, 1_000));
+        assert_eq!((listed[0].by, listed[0].side, listed[0].press), (0, Side::FIRST, 1_000));
         assert_eq!(listed[0].phase, Phase::Pressed { keys: key::GRENADE, release: Some(1_050) });
         assert_eq!(listed[0].blast_at(), 5_000);
         // Let go at 1050, before the pull-pin's end: the launch is press + 400 + 500. Before it, still in the hand.
@@ -1196,7 +1196,7 @@ mod tests {
         let clouds = tracker.clouds().to_vec();
         assert_eq!(clouds.len(), 1);
         let cloud = clouds[0];
-        assert_eq!((cloud.by, cloud.side, cloud.thrown), (1, 1, MatchMs(1_000)));
+        assert_eq!((cloud.by, cloud.side, cloud.thrown), (1, Side::SECOND, MatchMs(1_000)));
         // The fuse from the press (the game data's, else the RDG-M's 4 s), the rest 9-13 m ahead as a frag's, on the
         // line of the release point (`arc::RELEASE_RIGHT_M` to the thrower's right).
         let smoke = SmokeGrenade::of_game_data();

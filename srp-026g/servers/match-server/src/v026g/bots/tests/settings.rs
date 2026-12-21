@@ -465,7 +465,6 @@ pub(crate) fn bench_settings() -> &'static BenchSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::bots::side::Side;
 
     /// A run that says nothing has the live value of each of the six; `off` or `0` turns one off; a value of its own wins.
     #[test]

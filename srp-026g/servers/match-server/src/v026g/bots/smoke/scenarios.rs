@@ -202,6 +202,7 @@ fn a_smoke_between_goes_as_near_the_threat_as_the_throw_reaches_and_covers_the_l
             crouched: false,
             launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
         },
+        side: Side::FIRST,
     };
     let tuning = SmokeTuning::default();
     let thin = tuning.thin_m.get();
@@ -243,6 +244,7 @@ fn a_mid_line_smoke_leaves_a_near_shooter_outside_its_cloud_and_hides_the_crossi
             crouched: false,
             launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
         },
+        side: Side::FIRST,
     };
     let thin = SmokeTuning::default().thin_m.get();
     let rule = crate::v026g::bots::tuning::MidLine::default();
@@ -312,6 +314,7 @@ fn a_raised_shooters_line_passes_over_a_ground_cloud_in_front_of_him_and_best_co
             crouched: false,
             launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
         },
+        side: Side::FIRST,
     };
     let thin = SmokeTuning::default().thin_m.get();
     let threat = Vec3::new(0.0, 13.6, 22.0);
@@ -347,6 +350,7 @@ fn a_shooter_spot_smoke_rests_on_him_within_reach_and_not_beyond() {
             crouched: false,
             launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
         },
+        side: Side::FIRST,
     };
     let rule = crate::v026g::bots::tuning::ShooterSpot::default();
     let crossing = Vec3::new(0.0, 0.0, 5.0);
@@ -372,6 +376,7 @@ fn a_smoke_on_a_spot_lands_on_its_floor_when_the_throw_reaches_it() {
             crouched: false,
             launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
         },
+        side: Side::FIRST,
     };
     let toward = Vec3::new(0.0, 1.6, 0.0);
     let plan = smoke_on(&reach, Vec3::new(5.0, 1.6, 22.0), toward, SmokeUse::Breach).unwrap();
@@ -401,6 +406,7 @@ fn smoke_on_rejects_indoor_wall_bounce_and_vertical_miss() {
             crouched: false,
             launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
         },
+        side: Side::FIRST,
     };
     let spot_behind_wall = Vec3::new(0.0, 1.6, 20.0);
     // Raw aim hits the wall and bounces back near the thrower, so smoke_on must reject it.
@@ -556,6 +562,7 @@ fn smoke_assault_fast_probes_at_most_three_points_and_respects_clearances() {
             crouched: false,
             launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
         },
+        side: Side::FIRST,
     };
     let crossing = Vec3::new(20.0, 0.0, 20.0);
     let threat_eye = Vec3::new(48.0, 1.6, 20.0);
