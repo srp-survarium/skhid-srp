@@ -27,6 +27,14 @@ in a separate statement also reproduces the order of the product operands.
 This gives a direct match including the integer instruction count in STAT.
 The earlier experiments below describe the intermediate eight-line difference.
 
+## Stable-radius hemisphere
+
+Store each tap's UV and expected depth together and read the far tap first.
+This lets fxc place the long fetch before the three expected depths even on
+the last unrolled ray. Gather the depths in near, middle, far order for the
+same arithmetic on all 32 rays. The pinned compiler now reproduces the entire
+30,404-byte program, including the last iteration described below.
+
 ## Scheduled code
 
 The final comparison checks bytes, including literal bits and the container checksum. Printed
@@ -34,7 +42,7 @@ assembly rounds its literals. A listing diff missed a one-ULP difference in each
 phase (π) and probe normalization (2π). Both constants now have enough significant digits in
 HLSL. Simply counting opcodes or comparing printed listings would miss errors like these.
 
-`stock_schedule.py` takes the compiler output alone. The following eight SHDR inputs are pinned
+`stock_schedule.py` takes the compiler output alone. The following seven SHDR inputs are pinned
 by SHA-256. A changed input receives no transformation and the independent full comparison
 fails if it differs from stock. No stock instruction stream or expected output enters this step.
 
@@ -43,7 +51,6 @@ fails if it differs from stock. No stock instruction stream or expected output e
 | `offscreen_particle_lighting.ps` | 104 | Three register assignments for distortion. Keep the two normal lengths in separate lanes. |
 | `filter_fog_ambient_occlusion.ps` | 1 | Pack both coordinates together in the inner loop. |
 | `fill_environment_probe_face_diffuse.ps` | 1 | Place each loop counter beside its sum and accumulate the colour before the count. |
-| `ssao_hemisphere_stable_radius.ps` | 1 | Issue the last direction's far tap before computing the expected depths. |
 | `rain_sprite_drops.vs` | 1 | Preserve the shipped multiplication order of the fall and offset. Reassociation can change rounding. |
 | `terrain_gbuffer_pass.ps` | 1 | Pack three parallax results in y,z,x and initialize the last layer in one move. Preserve the compiler's NaNs for this degenerate input. |
 

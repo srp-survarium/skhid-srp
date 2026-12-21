@@ -133,23 +133,6 @@ def fog(code, stats):
     code[14] = place(code[14], None, 'r2.xyxx')
 
 
-def hemisphere(code, stats):
-    # Last of the 32 unrolled directions. Issue the long tap before
-    # computing the expected depths, then keep the two short UVs in r0.
-    depth, far, near, sample = code[748:752]
-    code[748:752] = [
-        place(far, 'r1.xy', 'r0.xyxx', '.zwxy', '.xyxx'),
-        place(sample, 'r4.xyzw', 'r1.xyxx'),
-        depth,
-        place(near, 'r0.xyzw'),
-    ]
-    code[752] = place(code[752], None, 'r0.xyxx')
-    code[753] = place(code[753], 'r0.xyzw', 'r0.zwzz')
-    code[754] = place(code[754], 'r4.y', 'r0.x')
-    code[755] = place(code[755], 'r4.x')
-    code[756] = place(code[756], None, '-r4.xyzx')
-
-
 def rain(code, stats):
     # Preserve the shipped evaluation order, including rounding. With v the
     # velocity, compute offset = 25 * (w + 1) and then
@@ -239,7 +222,6 @@ SCHEDULES = {
     'd185184069d0be900957bb94e54e0f90faead60b76e20264e4df48990e5dd7b2': first_length(23, 'r4.x'),
     '9c5d29b393f8d14f5923a6618bba06e1d03e585aad7007dd59da1d5ad7302fcb': probe,
     'cddeac8d1057d96e0b1deefef581971bba40341c36fb37f1760d74ac27f08625': fog,
-    '338bb30d614f0981f76ee8d9536256ace396144b35b61fc47769197db48e5bee': hemisphere,
     '185be7f2ebc4aec8d61a3d32e7e1dc0aa12f8a89bc2f64d026bbf9f8d3a35352': rain,
     '565ff332e17a17071fe825fa7db8b6d268b6ec9b0cdfa665b882fa8f56f7e545': terrain,
 }

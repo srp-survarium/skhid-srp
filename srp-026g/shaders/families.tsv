@@ -243,7 +243,7 @@ ssao_filter4x4.ps	ps	2	1348	identical 2	far 0+0 instr 25%	none	none	0.10b	0.26e:
 ssao_filter_upsample.ps	ps	2	5344	identical 2	near 0+0 instr 8%	replacement	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
 ssao_filter_upsample_temporal.ps	ps	2	11364	identical 2	near 0+0 instr 4%	none	none	0.10b	0.26e:2	5.6 SSAO and SSDO	-
 ssao_hemisphere_optimized.ps	ps	1	15392	identical 1	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
-ssao_hemisphere_stable_radius.ps	ps	1	30404	close 0+1	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
+ssao_hemisphere_stable_radius.ps	ps	1	30404	identical 1	none	none	none	-	0.26e:1	5.6 SSAO and SSDO	-
 ssdo.ps	ps	1	22432	identical 1	none	replacement	none	-	0.26e:1	5.6 SSAO and SSDO	-
 ssr.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1	-	-
 ssr_apply.ps	ps	1	4488	identical 1	none	none	none	-	0.26e:1	-	-
