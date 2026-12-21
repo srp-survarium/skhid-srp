@@ -82,8 +82,8 @@ WHAT IT WRITES (the overlay mirrors the game's layout)
         microphone test); without it voice is off. Built by client-voice/build.sh
         in the pinned Nix shell; its exports are checked here.
     <output>/game/binaries/x86/play_skhid.sh
-        the Linux launcher: creates a local Wine prefix, installs DXVK through
-        Winetricks and launches with the same server and language as the batch file.
+        the Linux launcher: creates a Wine prefix, installs the bundled
+        32-bit DXVK files and launches with the same server and language as the batch file.
     <output>/LINUX.txt
         Linux setup and troubleshooting instructions.
     <output>/game/binaries/x86/play_skhid_mac.sh
@@ -227,7 +227,7 @@ EXTRACTOR_EXE = os.path.abspath(os.path.join(HERE, "..", "..", "client", "update
 EXTRACTOR_SIZE = 602624
 EXTRACTOR_SHA256 = "256feca8e274e5da655e2a284fabafd9f554365eb164862089dacd4e8276d282"
 # DXVK (../docs/notes/dxvk-option.md): the release archive and its x32 DLLs,
-# the ones `winetricks dxvk` installs (d3d8, d3d9, d3d10core, d3d11, dxgi),
+# shared by the Windows renderer and the Linux launch script,
 # pinned. The game loads them from dxvk\ when its Renderer is Vulkan/DXVK
 # (exe patch 83's DXVK_DLLS; a test here compares the names).
 DXVK_VERSION = "3.1.1"
@@ -624,7 +624,7 @@ def readme(server, description, files, embedded=False, site=None, relay=False):
             "   it deleted.",
             "   If your antivirus deletes updater_skhid.exe, start",
             f"   {WITHOUT_UPDATER} instead: it installs and updates the game itself.",
-            "   Linux: install Wine and Winetricks, open a terminal in that folder and",
+            "   Linux: follow LINUX.txt, open a terminal in that folder and",
             f"   run bash {LINUX_STARTER} (the game) or bash {LINUX_STARTER} launcher (the launcher,",
             "   which downloads a missing game and looks for updates first). For a new",
             "   installation, use the launcher first. See LINUX.txt for setup and",
@@ -689,12 +689,12 @@ def readme(server, description, files, embedded=False, site=None, relay=False):
             f"   {GAME_URL}",
             "   The game is in its Survarium\\game folder.",
             "2. Copy the `game` folder of this archive over the game's own `game`",
-            "   folder. It adds survarium_skhid.exe, play_skhid.bat and play_skhid.sh to",
+            "   folder. It adds the game executable, DXVK and startup scripts to",
             "   game\\binaries\\x86 and replaces bugtrap.dll there, plus",
             "   game\\resources\\ssl\\survarium_login_server.crt. Back up those two",
             "   original files first. The game's own survarium.exe is not changed.",
             "3. Windows: double-click game\\binaries\\x86\\play_skhid.bat.",
-            "   Linux: install Wine and Winetricks, then run bash play_skhid.sh",
+            "   Linux: follow LINUX.txt, then run bash play_skhid.sh",
             "   from game/binaries/x86. See LINUX.txt for setup and troubleshooting.",
             "   macOS (Apple silicon): run bash play_skhid_mac.sh from",
             "   game/binaries/x86. See MACOS.txt.",
@@ -837,6 +837,7 @@ def main():
         (os.path.join("game", EXE_DIR, "bugtrap.dll"), bugtrap),
         (os.path.join("game", EXE_DIR, "skhid_voice.dll"), voice),
         (os.path.join("game", EXE_DIR, "play_skhid.bat"), bat(server, embedded)),
+        *((os.path.join("game", EXE_DIR, "dxvk", name), dll) for name, dll in read_dxvk(dxvk_path).items()),
         (LINUX_LAUNCHER, sh(server, embedded)),
         (MAC_LAUNCHER, sh(server, embedded, "play_skhid_mac.sh")),
         (os.path.join("game", CERT_REL), srp_cert),
@@ -875,7 +876,6 @@ def main():
             (os.path.join("game", EXE_DIR, EXTRACTOR_NAME), read_extractor(extractor_path)),
             (os.path.join("game", EXE_DIR, "updater_skhid.url"), (site + "\r\n").encode("ascii")),
             *([(os.path.join("game", EXE_DIR, "updater_skhid.base"), base)] if base else []),
-            *((os.path.join("game", EXE_DIR, "dxvk", name), dll) for name, dll in read_dxvk(dxvk_path).items()),
             (STARTER, starter()),
             (WITHOUT_UPDATER, without_updater(downloads)),
             # Windows checkouts may use CRLF; Bash needs LF.

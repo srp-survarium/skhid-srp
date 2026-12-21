@@ -94,7 +94,7 @@ class ReleaseTests(unittest.TestCase):
         self.updater.write_bytes(updater + b"<requestedExecutionLevel level='asInvoker' uiAccess='false'/>")
         # skhid_torrent.dll beside it, with the functions the updater asks for.
         (self.root / 'skhid_torrent.dll').write_bytes(bytes(dll) + b''.join(name + b'\0' for name in overlay.TORRENT_EXPORTS))
-        # DXVK's release archive, a stand-in with its two DLLs, and its pins
+        # DXVK's release archive, a stand-in with its five DLLs, and its pins
         # (build() gives the builder these in place of the real ones).
         self.dxvk_dlls = {name: b'MZ dxvk fixture ' + name.encode() for name in overlay.DXVK_DLLS}
         self.dxvk = self.root / f'dxvk-{overlay.DXVK_VERSION}.tar.gz'
@@ -105,7 +105,9 @@ class ReleaseTests(unittest.TestCase):
                 archive.addfile(info, io.BytesIO(data))
         self.dxvk_pins = dict(DXVK_SHA256=hashlib.sha256(self.dxvk.read_bytes()).hexdigest(),
                               DXVK_DLLS={name: hashlib.sha256(data).hexdigest() for name, data in self.dxvk_dlls.items()})
-        self.without_launcher = {'README.txt', 'LINUX.txt', 'MACOS.txt',
+        self.without_launcher = {
+            *(f'game/binaries/x86/dxvk/{name}' for name in ('d3d8.dll', 'd3d9.dll', 'd3d10core.dll', 'd3d11.dll', 'dxgi.dll')),
+            'README.txt', 'LINUX.txt', 'MACOS.txt',
             'game/binaries/x86/survarium_skhid.exe', 'game/binaries/x86/bugtrap.dll',
             'game/binaries/x86/skhid_voice.dll', 'game/binaries/x86/play_skhid.bat', 'game/binaries/x86/play_skhid.sh',
             'game/binaries/x86/play_skhid_mac.sh',
@@ -113,7 +115,6 @@ class ReleaseTests(unittest.TestCase):
         self.names = self.without_launcher | {
             'game/binaries/x86/launcher_skhid.exe', 'game/binaries/x86/updater_skhid.exe',
             'game/binaries/x86/7zr.exe', 'game/binaries/x86/skhid_torrent.dll',
-            *(f'game/binaries/x86/dxvk/{name}' for name in ('d3d8.dll', 'd3d9.dll', 'd3d10core.dll', 'd3d11.dll', 'dxgi.dll')),
             'game/binaries/x86/updater_skhid.url', 'Skhid.bat', 'Skhid-without-updater.bat', 'Skhid.sh',
             'Skhid.command',
             'VPN.txt', 'Skhid-network-setup.cmd', 'Skhid-defender-setup.cmd', 'Skhid-collect-logs.cmd',
@@ -350,12 +351,14 @@ class ReleaseTests(unittest.TestCase):
         self.build(second, '--pack-zip')
         self.assertEqual(first.read_bytes(), second.read_bytes())
 
-    def test_without_the_launcher_it_is_the_seven_files_of_before(self):
+    def test_direct_play_archive_keeps_dxvk_without_the_launcher(self):
         archive = self.root / 'plain.zip'
         self.build(archive, '--pack-zip', '--no-launcher')
         self.launcher.assert_not_called()
         with zipfile.ZipFile(archive) as z:
             self.assertEqual(set(z.namelist()), self.without_launcher)
+            for name, data in self.dxvk_dlls.items():
+                self.assertEqual(z.read(f'game/binaries/x86/dxvk/{name}'), data)
             readme = z.read('README.txt').decode('utf-8')
         self.assertIn('double-click game\\binaries\\x86\\play_skhid.bat', readme)
         self.assertNotIn('launcher_skhid', readme)
@@ -403,13 +406,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse((self.root / 'refused').exists())
 
     def test_dxvk_shipped_is_what_the_game_loads(self):
-        # The game (exe patch 83) loads DXVK's DLLs from dxvk\ by name, when
-        # all of them are there: the builder ships those names, winetricks
-        # dxvk's set, and the archive's dxvk folder holds the pinned DLLs.
+        # Both packages include five DLLs. Windows patch 83 deliberately
+        # skips d3d8.dll since the game imports no Direct3D 8.
         rust = Path(overlay.HERE, 'rust', 'patches', 'src', 'hud_options.rs').read_text(encoding='utf-8')
-        loads = re.search(r'pub const DXVK_DLLS: \[DxvkDll; 5\] =\s*\[(.*?)\];', rust, re.S).group(1)
+        loads = re.search(r'pub const DXVK_DLLS: \[DxvkDll; 4\] =\s*\[(.*?)\];', rust, re.S).group(1)
         names = ['d3d8.dll', 'd3d9.dll', 'd3d10core.dll', 'd3d11.dll', 'dxgi.dll']
-        self.assertEqual(sorted(re.findall(r'dxvk\\\\([a-z0-9]+\.dll)', loads)), sorted(names))
+        self.assertEqual(sorted(re.findall(r'dxvk\\\\([a-z0-9]+\.dll)', loads)), sorted(set(names) - {'d3d8.dll'}))
         self.assertEqual(list(overlay.DXVK_DLLS), names)
         archive = self.root / 'dxvk.zip'
         self.build(archive, '--pack-zip')
