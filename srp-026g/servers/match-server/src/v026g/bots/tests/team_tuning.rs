@@ -144,6 +144,62 @@ fn simultaneous_wakeup_defers_team_1_off_team_0_tick_and_restaggers() {
     assert_eq!(mixed.sides.of(Side::SECOND).clock.last, Some(mwake), "mixed cadence is not deferred");
 }
 
+/// The commanders' passes of two teams, poll by poll, as the code before the clock's two arms ran them (recorded from it): the
+/// commanders alone (`Bots::commanders`, no think, so only the clock and the wake-ups below decide), a poll a tick. Equal
+/// cadences: team 1's first pass pulled half a period early off team 0's next; a wake-up of both, team 1 put off a tick and then
+/// pulled half a period early (the stagger of a real match's first playing poll); team 0 woken three polls running while team 1
+/// is due, team 1 put off twice at most, then both in one poll. Then cadences of their own: never put off.
+#[test]
+fn the_teams_commanders_run_as_recorded() {
+    use crate::v026g::bots::commander::Wake;
+    let tick = survarium::v026g::match_msgs::TICK_MS;
+    let run = |team1_ms: u32, wakes: &[(u32, Side)], to: u32| {
+        let mut team0 = Tuning::default();
+        team0.think.commander_ms = 500;
+        let mut team1 = team0.clone();
+        team1.think.commander_ms = team1_ms;
+        let (mut bots, now) = after_one_poll(team0, team1);
+        let mut passes: Vec<(u32, Side)> = [Side::FIRST, Side::SECOND]
+            .into_iter()
+            .filter(|&side| bots.sides.of(side).clock.last == Some(now))
+            .map(|side| (now, side))
+            .collect();
+        let mut notes = Vec::new();
+        for clock in (now + tick..=to).step_by(tick as usize) {
+            for &(_, side) in wakes.iter().filter(|&&(at, _)| at == clock) {
+                bots.sides.of_mut(side).clock.wake(Wake::At(clock));
+            }
+            let clock = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+            let world = bots.tactics.as_ref().map(|t| t.world.clone());
+            let view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
+            bots.commanders(&clock, &view, |bots, slot| {
+                passes.push((clock.clock, bots.sides.side(slot).side));
+                bots.commander(slot, &view, &mut notes);
+            });
+        }
+        passes
+    };
+    let (first, second) = (Side::FIRST, Side::SECOND);
+    let equal = run(
+        500,
+        &[(2_200, first), (2_200, second), (3_300, first), (3_300, second), (3_350, first), (3_400, first)],
+        4_500,
+    );
+    let recorded: &[(u32, Side)] = &[
+        (1_100, first), (1_100, second), // `after_one_poll`'s pass: team 1's next pulled half a period early, onto 1_350
+        (1_350, second), (1_600, first), (1_850, second), (2_100, first),
+        (2_200, first), (2_250, second), // both woken at 2_200: team 1 put off a tick, then pulled half a period early
+        (2_500, second), (2_700, first), (3_000, second), (3_200, first),
+        (3_300, first), (3_350, first), (3_400, first), (3_400, second), // team 1 put off twice, then with team 0
+        (3_650, second), (3_900, first), (4_150, second), (4_400, first),
+    ];
+    assert_eq!(equal, recorded);
+    let own = run(1_000, &[(2_300, first), (2_300, second)], 2_700);
+    let recorded: &[(u32, Side)] =
+        &[(1_100, first), (1_100, second), (1_600, first), (2_100, first), (2_100, second), (2_300, first), (2_300, second)];
+    assert_eq!(own, recorded);
+}
+
 /// The bots of a team are made of its tuning: the skill a tier starts at, and the motor's feel (`Bots::new_with`).
 #[test]
 fn the_bots_of_team_1_are_made_of_team_1s_tuning() {
