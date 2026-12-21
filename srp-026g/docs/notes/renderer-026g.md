@@ -1738,7 +1738,7 @@ on their original paths. The FXAA sharpen passes do not run for SMAA.
 
 | Technique | Reads | Writes |
 |---|---|---|
-| 1, edges | generic1 | generic0 (55) |
+| 1, edges | generic1, position (9) | generic0 (55) |
 | 2, weights | generic0, area and search tables | present (52, RGBA8) |
 | 3, blend | generic1, present | generic0 |
 | Original copy | generic0 | present |
@@ -1749,6 +1749,42 @@ times. Only the pixel shader and texture bindings change. The two
 lookup tables are loaded even if the player uses a different AA method.
 No extra render targets. The spatial method leaves thin moving edges
 susceptible to shimmer.
+
+**Outlines dimmer than the texture threshold (#4494).** The edge pass
+compares neighbours' approximate display luma (the square root of linear
+light) with SMAA High's 0.1. Most outlines of this game's grey and dark
+interiors are under it, and the pass left them as they were drawn. On
+`level_07/rain_ah` (the owner's view of the glass partition, 2560×1440)
+the frame's top against the wall differs by 0.066 (20 of 255) with a
+1-pixel step every 42 pixels, a slanted steel beam against the tiles by
+0.042 (a step every 3.2), a door's upright by 0.06 (a step every 114);
+the window sill against the sky by 0.31. In the pictures SMAA changed
+1 % of the frame's columns and none of the beam's, and 77 % of the
+sill's. Not the colour space (in sRGB the frame is 0.078) nor a later
+pass: nothing on those edges had changed. The steps are the geometry's:
+the view depth has the same ones.
+
+From version 2 a step under 0.1 is an edge from 0.02 where the geometry
+breaks between the two texels or beside them: a second difference of
+1 / view depth along the axis over 0.0005 of its value (zero across one
+flat face at any slant, large at an outline or a crease). Glass of one
+layer is drawn on alternate rows; there every other texel's depth
+agrees, and that is no outline. Texture away from the geometry keeps
+the old threshold. The edge pass reads the position target for this:
+seven loads on the pixels with a step from 0.02 to 0.1 on an axis.
+
+Of each staircase what is left (a fit of the measured edge to the drawn
+steps; with antialiasing off about 60 to 85 %, the rest the fit's noise),
+the release's files, the patched exe with version 1 and with version 2:
+the frame's top 63 → 15 % (TAA 0), the beam 59 → 7 % (TAA under 0); the
+sill −5 % in both. The door's upright stays (55 → 46 %, TAA 15 %): its
+step comes every 114 rows, and the texture beside it takes the contrast
+away on many of them. Texture 3 pixels or more from a break: mean
+|pixel − its neighbours' mean| 3.33 and 3.34 (the film grain, drawn after,
+is in both). Pixels the weight pass searches from: 2.3 → 4.8 % of the
+owner's view, 9.4 → 13.7 % of rainy School's grass. In that grass at 5 to
+20 m the neighbour steps from 0.1 fell by a third (168 → 110 a thousand
+pixels); a blade thinner than a pixel stays a yes or no of the alpha test.
 
 Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
 blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws the

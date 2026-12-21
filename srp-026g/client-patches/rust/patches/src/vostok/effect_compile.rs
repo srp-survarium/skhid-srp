@@ -512,7 +512,10 @@ pub(crate) fn bind_smaa(ctx: &Context<'_>, pass: crate::smaa::Pass) {
         }
     };
     match pass {
-        Edges => bind(c"t_frame_color", c"$user$generic1", 0),
+        Edges => {
+            bind(c"t_frame_color", c"$user$generic1", 0);
+            bind(c"t_position", c"$user$position", 0);
+        }
         Weights => {
             bind(c"t_edges", c"$user$generic0", 0);
             bind(c"t_area", c"engine/smaa_area", 1);
