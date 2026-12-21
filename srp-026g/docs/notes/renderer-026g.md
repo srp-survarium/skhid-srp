@@ -2895,3 +2895,39 @@ Check simultaneous views, sparse particle budgets and the cost of the
 extra hook on busy scenes in play. This trial owns the layout and assumes
 the two original materials. Reconcile any domain or lit-material trial
 before taking both.
+
+### Stop the smoke centres at the level (#4336, patch 432)
+
+Trace the 55 candidate centres once per play. At 0x248908 in
+`grenade::explode`, the renderer has built a translation from the grenade's
+float3 at +200h (0x2488E4..0x2488EA). This is the origin of the rays. The
+centre used for simulation is a different field at +1C0h. The existing
+smoke code selects the ordinary or Toxic Smoke system before queuing play.
+
+Only the game thread queries the level. It uses the thrower's physics world
+and the static movement test of Return to Sender (0x75E20, group 0x24,
+mask 2). A clear ray leaves the original centre bit exact. A hit moves the
+centre back along the ray to 8 cm short of the contact, at most back to the
+blast. The fraction rounds toward the blast with less than 0.13 mm between
+steps on the longest ray. This changes neither damage nor the saved world.
+
+The particle thread sees only an array of 55 fractions, keyed by the
+playing system. EBX at 0x35ECD6 is the emitter instance. Its +1D0h is the
+system that the tick reads at 0x35EECE. The lock protects only the table.
+No physics call, allocation or engine pointer dereference takes place in it.
+A new play replaces any old layout for the system. No world, a clear layout
+or destruction clears it. At most 32 obstructed systems have entries. If
+that fills, a displaced cloud uses its normal pattern for remaining cards.
+
+`tools/check smoke-pattern` passes two different origins to the executable
+and supplies a wall 45 cm along X and a ceiling 1.25 m along Y. For each
+material 50 of 55 centres move. The five clear cards and an unrelated system
+stay exact. The same check covers replaying an instance, losing physics,
+destruction, both random streams and the rest of each particle record.
+
+Only the initial centres are constrained. A wide billboard can still extend
+through a wall. Movement collision can differ from visible geometry, and
+a blast inside a wall can start on the wrong side of its surface. Test
+doorways, floor edges and several simultaneous grenades in play. A separate
+late-join implementation that starts an already standing cloud should build
+its layout from the same translation before queuing it.

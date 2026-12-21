@@ -3157,3 +3157,5 @@ vostok::particle::base_particle	initial_size	0x80	f32	Initial dimensions copied 
 vostok::particle::base_particle	rotation	0x12C	f32	Rotation in radians, float3 (0x369F6C)
 vostok::particle::base_particle	turn_rate	0x138	f32	Turns per second, float3 (0x35F2FD)
 vostok::particle::base_particle	initial_turn_rate	0x144	f32	Initial turns per second, float3 (0x36A650, 0x35F169)
+survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h used for the blast's particle transform (0x248765, 0x248795 and 0x2488E4..0x2488EF)
+vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)

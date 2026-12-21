@@ -6,10 +6,12 @@ emitter definitions. Supply the four native initializers on the action
 list. The allocator, clock, list locks and empty event callbacks are stubs.
 """
 from pathlib import Path
+import math
 import struct
 import sys
 
-from unicorn.x86_const import (UC_X86_REG_EAX as EAX, UC_X86_REG_EBP as EBP,
+from unicorn.x86_const import (UC_X86_REG_EAX as EAX, UC_X86_REG_ECX as ECX,
+                              UC_X86_REG_ESI as ESI, UC_X86_REG_EBP as EBP,
                               UC_X86_REG_EBX as EBX, UC_X86_REG_ESP as ESP,
                               UC_X86_REG_FPCW, UC_X86_REG_FPTAG)
 
@@ -58,7 +60,7 @@ def actions(m, count):
                 m.w(a + 0xE0, 1)
 
 
-def append(m, name, count, life, seed, *, world=1, bursts=1, variance=0, limit=None, attempts=None):
+def append(m, name, count, life, seed, *, world=1, bursts=1, variance=0, limit=None, attempts=None, system=0):
     emu = m.emu
     emu.reg_write(UC_X86_REG_FPCW, 0x7F)
     emu.reg_write(UC_X86_REG_FPTAG, 0xFFFF)
@@ -73,6 +75,7 @@ def append(m, name, count, life, seed, *, world=1, bursts=1, variance=0, limit=N
     m.w(BURST + 8, variance)
     curve(m, EMITTER + 0x80, BURST + 0x40, (life,))
     actions(m, count)
+    m.w(INSTANCE + 0x1D0, system)
     m.w(INSTANCE + 0x1E8, EMITTER)
     m.w(INSTANCE + 0x20C, count if attempts is None else attempts)
     m.w(INSTANCE + 0x228, 100)
@@ -120,6 +123,100 @@ def append(m, name, count, life, seed, *, world=1, bursts=1, variance=0, limit=N
     return (m.r(0xAA48F8), m.r(0xA83DBC)), [bytes(emu.mem_read(a, 0x17C)) for a in made]
 
 
+def check_walls(m, toxic):
+    """Run the play, two native append loops and the destructor.
+
+    Level geometry is a wall and a low ceiling. Only the ray query is
+    stubbed. Put the simulation position at a deliberately different point.
+    """
+    base = rig.HEAP + 0x500000
+    player, profile, inventory = base, base + 0x1000, base + 0x6000
+    stack, grenade, physics = base + 0x7000, base + 0x8000, base + 0x9000
+    grey, green, other = (base + i * 0x1000 for i in (10, 11, 12))
+    system, material = (green, TOXIC) if toxic else (grey, SMOKE)
+    m.emu.mem_write(base, bytes(0x10000))
+    m.w(player + 0x6B8, profile)
+    m.w(player + 0x350, physics)
+    m.w(profile + 0xF4 + 0xBC, struct.unpack('<I', struct.pack('<f', 995328 if toxic else 0))[0])
+    m.w(inventory + 0x174, player + 0x108)
+    m.w(stack + 0x250, inventory)
+    m.w(grenade, 0xA046A0)
+    m.w(grenade + 0xC, stack)
+    m.w(grenade + 0x21C, grey)
+    m.w(grenade + 0x26C, green)
+    m.w(green + 0xD0, 3)
+    m.emu.mem_write(grenade + 0x1C0, struct.pack("<3f", 100, -5, 800))
+    m.emu.mem_write(grenade + 0x200, struct.pack("<3f", *ORIGIN))
+
+    def vec(ptr):
+        return struct.unpack("<3f", m.emu.mem_read(ptr, 12))
+
+    def play(limits):
+        rays = []
+
+        def ray(sp):
+            result, origin, direction, length, group, mask, delegate, flipped = struct.unpack(
+                "<IIIfIIII", m.emu.mem_read(sp + 4, 32))
+            assert m.emu.reg_read(ECX) == physics
+            assert vec(origin) == ORIGIN and (group, mask, delegate, flipped) == (0x24, 2, 0, 0)
+            d = vec(direction)
+            assert abs(sum(v*v for v in d) - 1.) < 1.e-5 and 0 < length < 9
+            rays.append(tuple(v * length for v in d))
+            candidates = [limit / d[i] for i, limit in limits if d[i] > 0]
+            m.emu.mem_write(result, bytes(0x28))
+            if candidates and min(candidates) <= length:
+                point = [v + w * min(candidates) for v, w in zip(ORIGIN, d)]
+                m.emu.mem_write(result, struct.pack('<3f', *point))
+                m.w(result + 0x1C, physics + 0x100)
+            m.emu.reg_write(EAX, result)
+            return 32, None
+
+        m.stubs = {0x75E20: ray}
+        m.run(0x248908, {0x24890E}, {ESI: grenade})
+        assert m.emu.reg_read(EAX) == system
+        return rays
+
+    def cards(key):
+        return [append(m, material, count, life, 101, system=key) for count, life in ((5, 25), (50, 29))]
+
+    reference = cards(system)
+    limits = [(0, 0.45), (1, 1.25)]
+    rays = play(limits)
+    assert len(rays) == 55 and cards(other) == reference
+    obstructed = cards(system)
+    assert cards(system) == obstructed
+    changed = i = 0
+    for (before_rng, before), (after_rng, after) in zip(reference, obstructed):
+        assert before_rng == after_rng and len(before) == len(after)
+        for old, new in zip(before, after):
+            offset = struct.unpack_from("<3f", old, 0x38)
+            assert max(abs(x - y) for x, y in zip(offset, rays[i])) < 2.e-5
+            i += 1
+            if all(offset[a] <= v for a, v in limits):
+                assert old == new
+                continue
+            changed += 1
+            assert old[:0x2C] == new[:0x2C] and old[0x50:] == new[0x50:]
+            shortened = struct.unpack_from("<3f", new, 0x38)
+            allowed = min(v / offset[a] for a, v in limits if offset[a] > 0)
+            fraction = max(0., allowed - 0.08 / math.sqrt(sum(x*x for x in offset)))
+            assert max(abs(x * fraction - y) for x, y in zip(offset, shortened)) < 0.00015
+            assert new[0x38:0x44] == new[0x44:0x50]
+            position = struct.unpack_from("<3f", new, 0x2C)
+            assert all(position[a] < ORIGIN[a] + v for a, v in limits)
+    assert i == 55 and 0 < changed < 55
+    assert len(play([])) == 55 and cards(system) == reference
+    assert len(play(limits)) == 55 and cards(system) == obstructed
+    m.w(player + 0x350, 0)
+    assert not play(limits) and cards(system) == reference
+    m.w(player + 0x350, physics)
+    assert len(play(limits)) == 55
+    m.stubs = {}
+    m.run(0x2483F0, {0x2483F9}, {ECX: grenade})
+    assert cards(system) == reference
+    print(material, "wall and ceiling shortened", changed, "of", i, "rays, reuse and destruction OK")
+
+
 def main():
     original = Path(sys.argv[1]).read_bytes()
     built, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(), None,
@@ -165,6 +262,8 @@ def main():
     ):
         args = name, count, life, 100
         assert append(stock, *args, **settings) == append(patched, *args, **settings)
+    for toxic in (False, True):
+        check_walls(patched, toxic)
     print("Both bursts, both materials, varying RNG and clock, partial pools, world positions and unrelated particles OK")
 
 

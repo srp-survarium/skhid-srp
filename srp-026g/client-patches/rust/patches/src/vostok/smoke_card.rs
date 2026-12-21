@@ -1,10 +1,33 @@
 //! The interval in append_particles between the initializers and the
 //! transform. This hook owns the new card until the game links it.
 
-use super::Context;
 use super::world::{read, write_floats};
-use crate::raw::site::smoke_card_start as site;
-use crate::smoke_pattern::Burst;
+use super::world::Player;
+use super::{Context, Lock, Thread};
+use crate::raw::{self, site::smoke_card_start as site};
+use crate::smoke_pattern::{Burst, Layout, Layouts};
+
+// The identity is never converted back to a game pointer.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct Instance(u32);
+
+static LAYOUTS: Lock<Layouts<Instance>> = Lock::new(Layouts::new());
+
+/// Only on the game's thread, inside grenade::explode, before the queued
+/// play. Use the level ray of Return to Sender. A grenade and the players
+/// cannot block a card. Never call physics from the particle append.
+pub(super) fn prepare(ctx: &Context<'_>, system: raw::ParticleSystemInstance, owner: Option<raw::Player>, origin: [f32; 3]) {
+    let layout = Player::of(ctx, owner).and_then(|player| {
+        let physics = player.physics_world()?;
+        Layout::trace(origin, |dir, len| physics.ray_test(origin, dir, len, 0x24, 2).map(|hit| hit.point))
+    });
+    let key = Instance(system.address());
+    LAYOUTS.with(ctx.thread(), |all| all.replace(key, layout));
+}
+
+pub(super) fn forget(thread: &Thread, system: raw::ParticleSystemInstance) {
+    LAYOUTS.with(thread, |all| all.replace(Instance(system.address()), None));
+}
 
 pub(crate) fn arrange(ctx: &Context<'_>) {
     // SAFETY: EAX is this append's live emitter definition. Its WorldSpace
@@ -35,8 +58,13 @@ pub(crate) fn arrange(ctx: &Context<'_>) {
     // SAFETY: the loop counter is live throughout this append iteration.
     let Some(frame) = (unsafe { site::frame(ctx) }) else { return };
     // SAFETY: the counter was initialized before the first allocation.
-    let Some(card) = kind.card(unsafe { read(frame.index()) }) else { return };
+    let Some(mut card) = kind.card(unsafe { read(frame.index()) }) else { return };
 
+    // SAFETY: EBX holds the particle_emitter_instance throughout its
+    // append loop. Its system is the same owner read by tick at 0x35EECE.
+    if let Some(system) = unsafe { site::running(ctx).and_then(|e| e.system()) } {
+        LAYOUTS.with(ctx.thread(), |all| all.apply(Instance(system.address()), &mut card));
+    }
     let size = [card.side, card.side, 0.0];
     let rate = [card.turns_per_second, 0.0, 0.0];
     // SAFETY: the particle belongs exclusively to this append. These
