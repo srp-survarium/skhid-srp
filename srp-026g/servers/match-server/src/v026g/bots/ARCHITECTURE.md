@@ -225,8 +225,9 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 
 ## Each side's state
 
-`SideStates` (`side_states.rs`) is the one owner of what the bots keep by side and by crew; nothing else keeps a thing by a team
-number. A side's state is found by its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both.
+`SideStates` (`side_states.rs`) is the one owner of what a side's bots share and what a crew's share. A side's state is found by
+its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. (The search's two shares, the view's two-team arrays
+and the two-column counts are still kept by team; the bridge `side::two_teams` reaches them until their PRs.)
 
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Every player alone: a slot a bot, in
   place order, and none for a human (his side has nobody to share with).
