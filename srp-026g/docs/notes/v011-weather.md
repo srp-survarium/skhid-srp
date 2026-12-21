@@ -116,6 +116,28 @@ already uses 250, so the three Research configs use 704–706.
   with the AO off. The hemisphere program drawn at 2 and 3 since draws none
   there, with or without that texel choice (no difference beyond the film
   grain), and quality 1 none either.
+- The bands that still crossed the bricks (the owner, 2026-12-21, map 516, eye
+  -25.876 6.738 7.000, yaw 162.1, pitch 6.0) come with the stipple itself.
+  Both window LODs of `ported/v011w/level/03/antenna/antenna_base` use
+  `ported/v011e/tiled/window/glass_tile`. 98 % of its texels are
+  half-transparent (alpha 0.24 to 1, mean 0.69). On even rows the room
+  behind shows, and `olta_blend` mixes it into each pair of rows (renderer-026g.md
+  9.3). The room is dark, so its outlines become soft horizontal edges across
+  the bricks, and they shift as the eye moves. `vostok-glass@2` (`make_glass_pack.py`)
+  draws the same material on every row (`use_olta` off). It takes the port's
+  colour times its own opacity in linear light, mip by mip, which is what the
+  release shows of the glass over that dark room. Captured at 2560x1440 with
+  the owner's settings over the switch8 build, against the release. At 516 the
+  release minus this has per-row means with a deviation of 4.18 levels against
+  2.07 per column: the bands, which this does not draw. The bricks' brightness
+  spread is 21.2 against 20.2 and their mean 2 to 3 levels darker. At 515 (eye
+  -33.661 6.959 -35.857, no bands there) the mean is within 6 levels and the
+  spread is 7.3 to 7.8 against 9.7 to 10.0.
+  A forward draw of the tile (#4479, `vostok-glass@1`) removed the bands too.
+  Its 0.26g forward programs replaced this map's deferred lighting (0.11e's
+  composition, probes and AO) and let the room through at 1 - alpha. At 515
+  the bricks came out about twice as bright, with a spread of 4.1 against 10.0.
+  They looked like a blue film with the room sliding behind them.
 - The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
   each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
   `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
