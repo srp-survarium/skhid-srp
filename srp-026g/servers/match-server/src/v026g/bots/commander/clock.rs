@@ -1,9 +1,9 @@
 //! When a side's commander runs: its clock ([`CommanderClock`]), whether its pass is due in a poll ([`Bots::team_due`]), and
 //! the stage of the commander pass (`commander.rs`) that notes this pass and times the next one (team 1 staggered off team 0's).
 
-use super::super::side::two_teams;
+use super::super::side::{Side, Team};
 use super::super::side_states::SideSlot;
-use super::super::{Bots, Clock, MatchView};
+use super::super::{Bot, Bots, Clock, MatchView};
 use super::CommanderPass;
 
 /// When a side's commander ran and runs next: a field of its state (`SideState::clock`).
@@ -48,8 +48,8 @@ impl CommanderPass<'_> {
     fn team_ran(&mut self) {
         let Self { side, slot, now, tuning, .. } = *self;
         let tick_ms = survarium::v026g::match_msgs::TICK_MS;
-        let same_cadence = self.sides.tuning_of(two_teams::SIDES[0]).think.commander_ms == tuning.think.commander_ms;
-        let team0_next = self.sides.of(two_teams::SIDES[0]).clock.next;
+        let same_cadence = self.sides.tuning_of(Side::Team(Team::First)).think.commander_ms == tuning.think.commander_ms;
+        let team0_next = self.sides.of(Side::Team(Team::First)).clock.next;
         let clock = &mut self.sides.side_mut(slot).clock;
         let was_deferred = clock.deferred > 0;
         clock.last = Some(now);
@@ -59,7 +59,7 @@ impl CommanderPass<'_> {
         // deferred wake-up), stagger team 1 by half a period so commander passes do not
         // stack on the same poll.
         let next = now + tuning.think.commander_ms;
-        let stagger = if two_teams::index(side) == 1
+        let stagger = if side == Side::Team(Team::Second)
             && same_cadence
             && (team0_next == next
                 || (was_deferred && tuning.think.commander_ms > 2 * tick_ms && next.abs_diff(team0_next) <= tick_ms))
@@ -89,8 +89,8 @@ impl Bots {
             // Avoid running both teams' commanders on the exact same poll after a simultaneous
             // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
             // keeping the match-start opening pass symmetric (team 1 has not run yet).
-            let [team0, team1] = two_teams::SIDES.map(|side| self.sides.slot_of(side));
-            if two_teams::index(side) == 1
+            let [team0, team1] = [Team::First, Team::Second].map(|team| self.sides.slot_of(Side::Team(team)));
+            if side == Side::Team(Team::Second)
                 && self.sides.side(team0).clock.last == Some(clock.clock)
                 && self.sides.side(team1).clock.last.is_some()
                 && self.sides.side(team1).clock.deferred < 2
@@ -114,13 +114,13 @@ impl Bots {
             return true;
         }
         // Once, when the team's bots are in the match (alive in the view), not before.
-        let opening = !self.sides.side(slot).clock.opened
-            && self
-                .bots
-                .iter()
-                .flatten()
-                .any(|b| b.side == side && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
+        let opening = !self.sides.side(slot).clock.opened && in_match(&self.bots, side, view);
         self.sides.side_mut(slot).clock.opened |= opening;
         opening
     }
+}
+
+/// Whether a bot of `side` is in the match: entered, and alive in the view. A side's opening pass waits for it.
+fn in_match(bots: &[Option<Bot>], side: Side, view: &MatchView) -> bool {
+    bots.iter().flatten().any(|b| b.side == side && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive))
 }
