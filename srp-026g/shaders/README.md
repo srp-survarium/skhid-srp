@@ -242,7 +242,7 @@ the engine finds every other constant and texture by name.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@5` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@6` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -315,3 +315,16 @@ client try `level_07/rain_ah` from (60.843, 22.184, −15.874), yaw
 floor just beyond the partition's lower frame, 7 m away. Step 2 m
 closer and 3 m back, and compare at native size, where the band starts
 farther away. Compare with the intact door panes.
+
+The first person (#4508): the gun and the hands are drawn at their own
+projection into the front of the depth range (`foreground_begin`
+0x13E010: near 0.03, far 40, the viewport's greatest depth renderer
++A8h = 0.12). `copy_depth_rt.ps` turns that into view depth with the
+world's near plane n (`near_far_invn_invf.x`, 0.05 m times the zoom):
+n / (1 - 0.12 (1 - n / f)), at most 1.14 n. To the search a held gun
+was an object 5 cm from the eye, within the map's radius (1.25 m on
+`level_04` and `level_07`) of any surface nearer than that: a near wall
+darkened beside the gun as it moved. `horizon-ao@6` takes no sample
+nearer than 1.25 n as an occluder of a receiver beyond it; the first
+person still occludes itself. Nothing else changes; the filter is the
+same program.

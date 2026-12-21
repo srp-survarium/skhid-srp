@@ -5,6 +5,15 @@ float4 ao_parameters; // saturation, radius in metres
 cbuffer static_globals : register(b1)
 {
     row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 screen_res;
+    float4 atmosphere_parameters0;
+    float4 atmosphere_parameters1;
+    float4 atmosphere_parameters2;
+    float4 atmosphere_parameters3;
+    float4 near_far_invn_invf;
 };
 
 Texture2D t_normal;
@@ -117,6 +126,12 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     [branch] if (p.z <= 0 || p.z >= 50 || ao_parameters.y <= 0 || ao_parameters.x <= 0)
         return result;
 
+    // The first person is drawn at its own projection into the front of
+    // the depth range (0 to 0.12, renderer +A8h): copy_depth_rt puts it
+    // within 1.14 near planes of the eye. It is no world geometry there,
+    // so it occludes only itself.
+    float held = 1.25 * near_far_invn_invf.x;
+    bool world = p.z >= held;
     float3 n = face(p, pixel, size, invProjection);
     float3 v = -normalize(p);
     float a = max(dot(n, v), 0.0001);
@@ -152,8 +167,9 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
                 // has no well-defined direction and must never occlude.
                 float3 dir = d * rsqrt(max(d2, 1e-12));
                 float w = saturate(1 - d2 / (radius * radius)) * smoothstep(0.02, 0.06, dot(n, dir));
-                // No occluder off screen or at a cleared depth.
-                float h = lerp(plane, dot(v, dir), q.z > 0 && any(at != pixel) ? w : 0);
+                // No occluder off screen, at a cleared depth or held.
+                bool occluder = q.z > 0 && any(at != pixel) && (q.z >= held || !world);
+                float h = lerp(plane, dot(v, dir), occluder ? w : 0);
                 blocker = h > horizon ? float3(at, q.z) : blocker;
                 horizon = max(horizon, h);
             }
