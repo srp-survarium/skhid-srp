@@ -794,7 +794,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     bot.routing.no_ways.hold(feet, 1_000, 4_000, HoldWhy::OffSpin);
     bot.routing.no_ways.mark_no_way(feet, 5_000);
     bot.walking.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
-    bot.walking.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
+    bot.walking.lane = apart::Lane::Over { hand: apart::Hand::Left, until: 5_000 };
     assert!(bot.arm_unstick(key::BACK, 10, feet, super::UnstickKind::Floor));
 
     bot.new_life(0.5, None, Vec3::new(0.0, 0.0, 0.0));

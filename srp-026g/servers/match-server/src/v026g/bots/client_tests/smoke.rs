@@ -8,7 +8,7 @@
 //! pop) are asked in the chat (ASK OWNER in the sheet). Every step starts 3 s after it is told, so the note of a cloud thrown after that is
 //! seen by the meters (a note in the poll that starts a try is not).
 
-use super::{At, Cond, CustomMeter, End, Frame, Group, Measure, Side, Span, Step, TEAM_DEATHMATCH, Test, TryStart};
+use super::{At, Camp, Cond, CustomMeter, End, Frame, Group, Measure, Span, Step, TEAM_DEATHMATCH, Test, TryStart};
 use crate::v026g::drive::key;
 use mapdata::Vec3;
 
@@ -171,7 +171,7 @@ impl CustomMeter for HidesMeter {
         let dt = f64::from(self.last.map_or(0, |at| frame.clock.0.saturating_sub(at.0)));
         self.last = Some(frame.clock);
         let chest = owner.body.feet + Vec3::new(0.0, 1.2, 0.0);
-        for bot in frame.side(Side::Enemies).filter(|b| b.body.alive && b.body.feet.distance_xz(owner.body.feet) <= NEAR_M) {
+        for bot in frame.side(Camp::Enemies).filter(|b| b.body.alive && b.body.feet.distance_xz(owner.body.feet) <= NEAR_M) {
             let eye = bot.body.feet + Vec3::new(0.0, 1.6, 0.0);
             let smoked: f32 = self.clouds.active(frame.clock.0).map(|c| chord_m(eye, chest, c.centre + Vec3::new(0.0, 1.5, 0.0), CLOUD_R_M)).sum();
             if smoked >= HIDING_M {

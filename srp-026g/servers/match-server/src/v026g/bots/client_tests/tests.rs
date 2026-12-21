@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use mapdata::Vec3;
 
 use super::*;
-use crate::v026g::bots;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::reflex::{Gates, Legs, LegsWhy, Override};
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::view::Place;
 use crate::v026g::drive::key;
 
@@ -23,7 +23,7 @@ fn dir(tag: &str) -> PathBuf {
 fn body(place: Place, team: u8, at: Vec3) -> Body {
     Body {
         place,
-        side: bots::Side::of_byte(team),
+        side: Side::of_byte(team),
         alive: true,
         feet: at,
         health: 1.0,
@@ -128,7 +128,7 @@ fn provenance() -> Provenance {
 fn link_for(tag: &str, steps: Vec<Step>, next: Option<Group>) -> (Link, PathBuf) {
     let dir = dir(tag);
     let output = Arc::new(Output::new(&dir, "unit").unwrap());
-    let played = group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(2)));
+    let played = group_of(2, BATTERIES, &Side::of_bytes(&teams(2)));
     let todo = steps.into_iter().map(Todo::new).collect();
     (Link::new(Runner::new(0xBEEF, provenance(), played, todo, next), output), dir)
 }
@@ -145,7 +145,7 @@ fn steps() -> Vec<Step> {
     vec![
         Step::new("t-hold", group(), "Go to the spot and kill two.")
             .setup(
-                Who::Nth(Side::Enemies, 0),
+                Who::Nth(Camp::Enemies, 0),
                 Script::Hold {
                     at: HOLD,
                     within_m: 1.0,
@@ -156,12 +156,12 @@ fn steps() -> Vec<Step> {
             .end(&[End::OwnerKills(2)])
             .measure(Measure::OwnerKills)
             .measure(Measure::FirstKillMs)
-            .measure(Measure::NearestBotM(Side::Enemies))
+            .measure(Measure::NearestBotM(Camp::Enemies))
             .bar("owner_kills", Test::AtLeast(2.0))
             .budget_s(60),
         Step::new("t-walk", group(), "Stand and watch the mate walk.")
             .setup(
-                Who::Nth(Side::Mates, 0),
+                Who::Nth(Camp::Mates, 0),
                 Script::Walk {
                     lane: LANE,
                     gait: Gait::Walk,
@@ -258,7 +258,7 @@ fn a_step_the_owner_never_starts_is_void_and_used_up() {
 #[test]
 fn a_bot_with_the_wrong_role_voids_the_try() {
     use survarium::v026g::loadouts::BotRole::{Camper, Rusher};
-    let step = || Step::new("t-role", group(), "x").seat(Side::Enemies, 0, Camper).end(&[End::OwnerDied]);
+    let step = || Step::new("t-role", group(), "x").seat(Camp::Enemies, 0, Camper).end(&[End::OwnerDied]);
     let (mut link, dir) = link_for("role-wrong", vec![step()], None);
     let mut sim = Sim::new();
     sim.bots.iter_mut().for_each(|bot| bot.role = Some(Rusher));
@@ -277,7 +277,7 @@ fn a_bot_with_the_wrong_role_voids_the_try() {
 #[test]
 fn a_missing_bot_voids_the_try() {
     let step = Step::new("t-missing", group(), "x")
-        .setup(Who::Nth(Side::Enemies, 5), Script::Idle)
+        .setup(Who::Nth(Camp::Enemies, 5), Script::Idle)
         .end(&[End::OwnerDied]);
     let (mut link, dir) = link_for("missing", vec![step], None);
     Sim::new().tick(&mut link);
@@ -356,7 +356,7 @@ fn a_throw_winds_from_the_start() {
     };
     let step = Step::new("t-throw", group(), "Watch.")
         .setup_with(
-            Who::Nth(Side::Enemies, 0),
+            Who::Nth(Camp::Enemies, 0),
             Script::Throw {
                 at: Spot::at(40.0, 0.0, 40.0),
                 wind: Span::ms(600),
@@ -482,10 +482,10 @@ fn the_plan_groups_steps_by_map_and_mode() {
     assert_eq!(plan.matches()[0].1.len(), 4, "the check, b-1 and a-2 ride with b-2");
 
     let output = Output::new(&dir("plan"), "p").unwrap();
-    let small = group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(4)));
+    let small = group_of(2, BATTERIES, &Side::of_bytes(&teams(4)));
     let todo: Vec<&str> = plan.todo_for(small, &output).iter().map(|t| t.step.id).collect();
     assert_eq!(todo, ["check-message", "b-1", "a-2"], "any-size steps fit a 4-a-side match, the 8-a-side one does not");
-    let eight = group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(8)));
+    let eight = group_of(2, BATTERIES, &Side::of_bytes(&teams(8)));
     let todo: Vec<&str> = plan.todo_for(eight, &output).iter().map(|t| t.step.id).collect();
     assert_eq!(todo, ["check-message", "b-1", "a-2", "b-2"]);
     assert_eq!(plan.next_group(small, &output), Some(g(2, BATTERIES).of_size(8)));
@@ -578,10 +578,10 @@ fn a_bad_step_is_caught() {
     };
     // A throw and an idle dummy fire nothing by default; asking the reflex to fight for them is refused.
     for script in [throw, Script::Idle] {
-        let step = ok().setup(Who::All(Side::Enemies), script);
+        let step = ok().setup(Who::All(Camp::Enemies), script);
         assert_eq!(step.setup[0].grip.fight, Fight::Never, "{script:?}");
         step.check().unwrap();
-        assert!(ok().setup_with(Who::All(Side::Enemies), script, Grip::DEFAULT).check().is_err(), "{script:?} with a free fight");
+        assert!(ok().setup_with(Who::All(Camp::Enemies), script, Grip::DEFAULT).check().is_err(), "{script:?} with a free fight");
     }
     assert_eq!(Grip::for_script(Script::Stand { crouch: false }), Grip::DEFAULT);
 }
@@ -591,7 +591,7 @@ fn a_bad_step_is_caught() {
 fn a_bot_can_be_told_to_face_a_spot() {
     let at = Spot::at(40.0, 0.0, 10.0);
     let step = Step::new("t-face", group(), "Look at the dummy.")
-        .setup(Who::Nth(Side::Enemies, 0), Script::Face { at, crouch: true })
+        .setup(Who::Nth(Camp::Enemies, 0), Script::Face { at, crouch: true })
         .end(&[End::OwnerDied])
         .budget_s(5);
     step.check().unwrap();
@@ -607,7 +607,7 @@ fn a_bot_can_be_told_to_face_a_spot() {
 /// An idle dummy stands and is handed to the bot with a grip that does not let the reflex fire.
 #[test]
 fn an_idle_dummy_does_not_fire_back() {
-    let step = Step::new("t-idle", group(), "Shoot the dummy.").setup(Who::Nth(Side::Enemies, 0), Script::Idle).end(&[End::OwnerDied]).budget_s(5);
+    let step = Step::new("t-idle", group(), "Shoot the dummy.").setup(Who::Nth(Camp::Enemies, 0), Script::Idle).end(&[End::OwnerDied]).budget_s(5);
     let (mut link, dir) = link_for("idle", vec![step], None);
     let mut sim = Sim::new();
     for _ in 0..80 {
@@ -678,12 +678,12 @@ fn a_grip_leaves_the_reflex_what_the_step_lets_it() {
 #[test]
 fn a_step_can_ask_for_the_role_of_a_bot() {
     use survarium::v026g::loadouts::BotRole::{Camper, Flanker, Rusher, Support};
-    let step = |id: &'static str, role| Step::new(id, group(), "x").seat(Side::Enemies, 1, role).end(&[End::OwnerDied]);
+    let step = |id: &'static str, role| Step::new(id, group(), "x").seat(Camp::Enemies, 1, role).end(&[End::OwnerDied]);
     step("a-1", Camper).check().unwrap();
     let plan = Plan::parse("all", vec![step("a-1", Camper), Step::new("a-2", group(), "x").end(&[End::OwnerDied])]).unwrap();
-    let roster = plan.roster_for(group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(2))));
-    assert_eq!(roster, [Seat { side: Side::Enemies, nth: 1, role: Camper }]);
-    assert!(plan.roster_for(group_of(7, TEAM_DEATHMATCH, &bots::Side::of_bytes(&teams(2)))).is_empty(), "another match has no seats");
+    let roster = plan.roster_for(group_of(2, BATTERIES, &Side::of_bytes(&teams(2))));
+    assert_eq!(roster, [Seat { side: Camp::Enemies, nth: 1, role: Camper }]);
+    assert!(plan.roster_for(group_of(7, TEAM_DEATHMATCH, &Side::of_bytes(&teams(2)))).is_empty(), "another match has no seats");
     let clash = Plan::parse("all", vec![step("a-1", Camper), step("a-2", Rusher)]).unwrap_err();
     assert!(clash.contains("a-1") && clash.contains("a-2"), "{clash}");
     // The same role twice is no clash.
@@ -693,7 +693,7 @@ fn a_step_can_ask_for_the_role_of_a_bot() {
     let defaults = vec![Flanker, Support, Rusher, Flanker, Support];
     // The enemy bot 1 is the second bot of team 1: place 3.
     assert_eq!(roles_for(&roster, &bot_teams, defaults.clone()), vec![Flanker, Support, Rusher, Camper, Support]);
-    let missing = [Seat { side: Side::Enemies, nth: 9, role: Camper }];
+    let missing = [Seat { side: Camp::Enemies, nth: 9, role: Camper }];
     assert_eq!(roles_for(&missing, &bot_teams, defaults.clone()), defaults, "a seat with no bot changes nothing");
     assert_eq!(bot_roles(2, BATTERIES, 3, &bot_teams, defaults.clone()), defaults, "no plan set: the lobby's roles");
 }

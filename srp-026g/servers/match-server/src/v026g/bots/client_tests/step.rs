@@ -110,18 +110,18 @@ impl Spot {
 
 /// Which side a bot is on, as the owner sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Side {
+pub(super) enum Camp {
     /// The owner's team (the bots in it).
     Mates,
     /// The other team.
     Enemies,
 }
 
-impl Side {
+impl Camp {
     pub(super) fn name(self) -> &'static str {
         match self {
-            Side::Mates => "mate",
-            Side::Enemies => "enemy",
+            Camp::Mates => "mate",
+            Camp::Enemies => "enemy",
         }
     }
 }
@@ -130,8 +130,8 @@ impl Side {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code, reason = "the words a test step is written in, also those no step uses now")]
 pub(super) enum Who {
-    Nth(Side, u8),
-    All(Side),
+    Nth(Camp, u8),
+    All(Camp),
 }
 
 /// How fast a scripted bot goes.
@@ -236,7 +236,7 @@ impl Grip {
 /// of team 1 by place, a mate the n-th of team 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Seat {
-    pub(super) side: Side,
+    pub(super) side: Camp,
     pub(super) nth: u8,
     pub(super) role: BotRole,
 }
@@ -320,13 +320,13 @@ pub(super) enum Measure {
     /// Metres the owner walked (flat).
     TravelM,
     /// Kills the bots of a side made.
-    SideKills(Side),
+    SideKills(Camp),
     /// The nearest the owner came to a living bot of a side, m.
-    NearestBotM(Side),
+    NearestBotM(Camp),
     /// Bot notes (the server's log lines about a bot) that contain `contains`.
     Notes { name: &'static str, contains: &'static str },
     /// Seconds with at least one living bot of `side` within `r_m` (flat) of `at`.
-    SecondsInArea { name: &'static str, side: Side, at: Spot, r_m: f32 },
+    SecondsInArea { name: &'static str, side: Camp, at: Spot, r_m: f32 },
     /// Measures of the package's own, each name with a value: `make` builds the [`CustomMeter`] at the try's start; it sees every
     /// frame and gives the value of each of `names` by its index at the end (one call a name: a package cannot give too few or too
     /// many).
@@ -347,10 +347,10 @@ impl Measure {
             Measure::DiedAtMs => &["died_at_ms"],
             Measure::MinHealth => &["min_health"],
             Measure::TravelM => &["travel_m"],
-            Measure::SideKills(Side::Mates) => &["mate_kills"],
-            Measure::SideKills(Side::Enemies) => &["enemy_kills"],
-            Measure::NearestBotM(Side::Mates) => &["nearest_mate_m"],
-            Measure::NearestBotM(Side::Enemies) => &["nearest_enemy_m"],
+            Measure::SideKills(Camp::Mates) => &["mate_kills"],
+            Measure::SideKills(Camp::Enemies) => &["enemy_kills"],
+            Measure::NearestBotM(Camp::Mates) => &["nearest_mate_m"],
+            Measure::NearestBotM(Camp::Enemies) => &["nearest_enemy_m"],
             Measure::Notes { .. } | Measure::SecondsInArea { .. } => &[],
             Measure::Custom { names, .. } => names,
         }
@@ -486,7 +486,7 @@ impl Step {
     /// The bot `nth` of `side` is a `role` for the whole match (its kits and weapons are the role's): the match is formed with it.
     /// Two steps of one match may not ask for two roles of one seat (the plan refuses it).
     #[cfg(test)]
-    pub(super) fn seat(mut self, side: Side, nth: u8, role: BotRole) -> Self {
+    pub(super) fn seat(mut self, side: Camp, nth: u8, role: BotRole) -> Self {
         self.roster.retain(|seat| !(seat.side == side && seat.nth == nth));
         self.roster.push(Seat { side, nth, role });
         self
