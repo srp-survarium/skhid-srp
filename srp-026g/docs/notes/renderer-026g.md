@@ -1786,6 +1786,41 @@ owner's view, 9.4 → 13.7 % of rainy School's grass. In that grass at 5 to
 20 m the neighbour steps from 0.1 fell by a third (168 → 110 a thousand
 pixels); a blade thinner than a pixel stays a yes or no of the alpha test.
 
+**Version 3: outlines in one piece.** At 125 and 150 % render scale the
+whole post stage, SMAA with it, runs at the scene's size: render_size
+makes every target of the frame there (create_targets' size words,
+0x162DA0), the position target (rt 9) included, filled from the scaled
+depth-stencil; the edge pass takes its size from generic1 and loads both
+at the same texel. present.ps then takes the frame to the window with a
+Keys cubic (a = −0.8) held to the 3 × 3 texels' range. In a simulation of
+a dim slanted edge drawn exactly at 3200 pixels wide it stays 0.03 px
+(rms) off its line at 2560, drawn hard 0.22: the reconstruction keeps
+what SMAA did and smooths a staircase by a quarter only.
+
+The owner's lockers on `v011w_level_03/day_2` (map 515, 2560×1440): the
+depth rule found every edge of them, but version 2 kept the box top's
+outline against the bricks on 94 % of its columns in 20 pieces (median
+8 pixels), and its base on 54 % in 70 pieces (median 2). SMAA blends a
+run from the crossing it finds at its ends; a run ending in a gap has
+none, and is left as drawn. The pieces came from the local contrast
+adaptation (a step under half of the strongest beside it is dropped:
+the mortar and joints, the lids' rims) and, along the base, from the
+contact shadow (the two sides under 0.02 on 40 % of the columns). The
+adaptation also dropped the pairs beside an outline, which the old
+rule marked too.
+
+So the outline is now the pair itself: the faces part between b and c
+where the second difference is large at both with opposite signs, a
+crease where it is large at b or at c with no parting beside the pair
+(six depths an axis: 11 loads). Such a pair skips the adaptation and is
+an edge from 0.01. The searches are Ultra's, 64 texels each way. With
+it the top outline is found on 96 % of its columns in 15 pieces (median
+11), the base on 84 % in 46; the change the pass makes on them is larger
+(mean |− AA off| on the top outline 2.67 → 2.76 of 255, TAA 3.30, the
+wall beside them 1.9). Texture 3 pixels or more from a break, the glass
+panes' rows and the frame's top on map 320 are as with version 2. The
+pixels with a y edge: 1.02 → 1.03 % of the frame.
+
 Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
 blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws the
 masked flare into rt 39. In step 5 the three adapted shaders add it before exposure.
