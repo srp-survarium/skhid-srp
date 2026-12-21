@@ -12,13 +12,14 @@ decisions, and its main readers. Functions, not line numbers.
 
 The score bar: batteries home, or tickets, by team. Blackout hides it.
 
-- `MatchView::points` → `ObjectiveMap::score_gap_full_at`, `MatchSignals` (`signals.rs`: `score_gap`) → the push's
+- `MatchView::standing` (`Standing`, made by the tracker from the worlds' points by team; `Standing::points` gives a team its
+  points and the other team's, none for a lone side) → `ObjectiveMap::score_gap_full_at`, `MatchSignals` (`signals.rs`: `score_gap`) → the push's
   opening, the breach's points (`commander.rs`), the plays' behind-late and behind-holds inputs (`plays/mod.rs`),
   `zone_take.rs`, Collect, GuardLead, Retreat, Raid.
 - `ObjectiveMap::tickets` → the self-kill check (`think.rs`).
 - `ContainerView::batteries` (the score as counts per container) → `push::Stock::of`, the commander's push targets,
   GuardLead, LateDenial, Raid, Sneak, the container smoke (`think.rs`), `batteries_unaccounted` (`plays/mod.rs`).
-- `MatchView::can_respawn` (whether a side has tickets left) → `ObjectiveMap::may_respawn`, `ObjectiveMap::enemy_spent`
+- `Standing::may_respawn` (whether a side has tickets left; a lone side always) → `ObjectiveMap::may_respawn`, `ObjectiveMap::enemy_spent`
   → the commander's strike, Retreat's `entry_below`, the reflex's paired finish, Hunt, the enemy respawn guess
   (`view.rs`). A human keeps only their own side's respawn screen.
 
@@ -113,7 +114,7 @@ Never how many enemies are inside, nor who.
   team's own places inside.
 - `MatchView::research` → `TeamKnowledge::units` (`know/units.rs`, `UnitBeliefs::read`, from `facts.rs`): each unit from
   the team's side, when its activity began, and an attack on one of ours.
-- `UnitsShown::scores` → `MatchView::points` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
+- `UnitsShown::scores` → `MatchView::standing` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
 - `MatchView::research` → `plays::capture` (`plays/capture.rs`): which units are not ours or ours below full (the owner
   and the ring), whether the bot is inside by its team's places (on a stand not inside, it gives the stand up), and our
   capture running (crouched on the stand; `Running::capturing`, the slot rule's `Commit::Finish`).

@@ -226,8 +226,8 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 ## Each side's state
 
 `SideStates` (`side_states.rs`) is the one owner of what a side's bots share and what a crew's share. A side's state is found by
-its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. (The search's two shares, the view's two-team arrays
-and the two-column counts are still kept by team; the bridge `side::two_teams` reaches them until their PRs.)
+its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. (The search's two shares and the two-column counts
+are still kept by team; the bridge `side::two_teams` reaches them until their PRs.)
 
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Every player alone: a slot a bot, in
   place order, and none for a human (his side has nobody to share with).
@@ -237,6 +237,11 @@ and the two-column counts are still kept by team; the bridge `side::two_teams` r
 - **A side** (`SideState`): what it knows (`TeamKnowledge`), its modifiers and signals, its features (`SideFeatures`), its cheat
   clock (none for a lone side: no cheat percept), its commander's clock (`CommanderClock`, `commander/clock.rs`; a wake-up
   goes through `CommanderClock::wake`), the plays an interrupter suspended.
+- **Each enemy side.** What a death tells the dead's enemies (`facts.rs`: the dead shooter's spots, the breach's kill list, the
+  concede memory, the lost carrier) goes to each enemy side's state, `SideStates::enemies`: two teams, the other team's. A human
+  killed by bots books the duel once for each crew of his killers (the dial is a crew's). The score the view shows is
+  `view::Standing`: two teams' points and respawn rights by `Team`, read by a side as its own (`Standing::points`, none for a
+  lone side; the score gap is an `Option`).
 
 **`TeamKnowledge` is not split by the match's shape.** A lone side has the whole struct, and the parts only a team's stages
 write (the callouts others hear, `fights`, the push, the strike, the Breaches, the battery and Research parts) stay empty:
