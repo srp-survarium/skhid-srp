@@ -178,6 +178,8 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `key_sources.rs`: which stage of the drive tick set each change of the walk and crouch keys.
 - `link_time.rs`: test builds only: what a jump link costs in time against cruising.
 - `contact.rs`: a walking body pressing into a jamb or a wall face, counted.
+- `spawn_check.rs`: the build check of an own-sides map's spawn points (`_8`): a floor under each, and a way off it by the grid's own links onto the main walkable part its points lead to; run by the map build (`maps/build_map.rs`) and over built sets by its ignored test.
+- `spawn_check/`: `spawn_check/tests.rs`, the unit tests of `spawn_check.rs` and that run (`real_spawn_points`).
 - `route_end.rs`: why a bot's route ended and how old it was (`Bot::end_route`, `Bot::set_route`).
 - `bench_cpu.rs`: test builds only: the bench's split of a poll's thread CPU by part.
 - `bench_probe.rs`: test builds only: what the bench reads of a bot beside its state (`Bot::bench`), written through `bench!`.
