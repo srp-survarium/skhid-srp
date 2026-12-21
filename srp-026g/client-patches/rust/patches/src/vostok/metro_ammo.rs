@@ -456,29 +456,34 @@ fn smooth_pressure(cur: &mut Option<f32>, target_u8: u8, dt: f32) -> f32 {
     val
 }
 
-/// Helsing 8-chamber drum rotation curve matching Metro `delta_helsing_reload_bolt_ammo_huge_rot.m2`:
-/// holds still during `0.00..0.38 s` (`shoot_bow` 0.25 s + hand reaching lever 0.13 s),
-/// rotates `-45 deg` CW over `0.38..0.64 s` (synchronized directly to the bowstring draw stroke
-/// of State 304 `chamber_cock`) with a `+7.6 deg` mechanical ratchet overshoot peaking at `u = 0.72`
-/// (`52.6 deg`) before settling right as the bowstring latches.
-fn helsing_drum_angle(from: f32, to: f32, cock_age: f32) -> f32 {
-    const START_S: f32 = 0.38;
-    const DUR_S: f32 = 0.26; // 0.38..0.64 s (during bowstring draw)
-    const OVERSHOOT_FRAC: f32 = 7.6 / 45.0; // +7.6 deg overshoot on a 45 deg step
-    if cock_age <= START_S {
+/// Normalizes Helsing's `bowstring_mid` axial distance from `offset` (`0.2487 m` uncocked ->
+/// `0.0668 m` cocked) into `[0.0, 1.0]` draw progress so the revolving drum rotates in exact
+/// 1:1 mechanical lockstep with the live bowstring draw stroke.
+fn helsing_bowstring_draw_u(dz_abs: f32) -> f32 {
+    const UNCOCKED_Z: f32 = 0.245;
+    const COCKED_Z: f32 = 0.070;
+    ((UNCOCKED_Z - dz_abs) / (UNCOCKED_Z - COCKED_Z)).clamp(0.0, 1.0)
+}
+
+/// Smooth Helsing 8-chamber drum rotation driven directly by live bowstring draw progress `u`
+/// in `[0.0, 1.0]`: rotates `-45 deg` CW (`10:30 -> 12:00`) with a `+5.0 deg` ratchet overshoot
+/// peaking at `u = 0.78` before settling cleanly as the bowstring latches.
+fn helsing_drum_angle_from_draw(from: f32, to: f32, draw_u: f32) -> f32 {
+    const OVERSHOOT_FRAC: f32 = 5.0 / 45.0;
+    let u = draw_u.clamp(0.0, 1.0);
+    if u <= 0.0 {
         return from;
     }
-    if cock_age >= START_S + DUR_S {
+    if u >= 1.0 {
         return to;
     }
-    let u = (cock_age - START_S) / DUR_S;
     let delta = to - from;
-    if u < 0.72 {
-        let s = u / 0.72;
+    if u < 0.78 {
+        let s = u / 0.78;
         let ease = s * s * (3.0 - 2.0 * s);
         from + delta * (1.0 + OVERSHOOT_FRAC) * ease
     } else {
-        let s = (u - 0.72) / 0.28;
+        let s = (u - 0.78) / 0.22;
         let settle = s * s * (3.0 - 2.0 * s);
         from + delta * (1.0 + OVERSHOOT_FRAC * (1.0 - settle))
     }
@@ -816,6 +821,8 @@ enum AmmoMode {
     Helsing {
         drum_at: raw::WeaponLocatorStorage,
         rail_at: raw::WeaponLocatorStorage,
+        offset_at: raw::WeaponLocatorStorage,
+        bowstring_at: raw::WeaponLocatorStorage,
         lying_drum: Option<Affine>,
         lying_rail: Option<Affine>,
         chambers: [bool; 8],
@@ -824,8 +831,9 @@ enum AmmoMode {
         drum_step: i32,
         angle_from: f32,
         angle_to: f32,
-        cock_age: f32,
         pending_feed_slot: Option<usize>,
+        cock_saw_uncocked: bool,
+        cock_max_draw: f32,
         in_reload: bool,
         reload_age: f32,
         reload_bolts: usize,
@@ -980,8 +988,12 @@ impl LiveAmmo {
                     // `metro_helsing.skeleton`) so it sits horizontally in the receiver cradle AND
                     // follows the left hand during drum-swap reloads!
                     drum_at: init_locator(8, Affine::IDENTITY),
-                    // Exact `loc_arrow` position on Helsing's top bolt rail (`shift = [0, 0.078, -0.138]`)
-                    rail_at: init_locator(1, Affine::translation(0.0, 0.0717, -0.2466)),
+                    // Exact `loc_arrow` position on Helsing's top bolt rail in pre-HALF_TURN `offset`
+                    // space (`[-pv[0], pv[1], -pv[2]]` of Vostok `[0.0, 0.0717, -0.2466]`): places
+                    // bolt tip dead-on `loc_fire_point` (`-0.4155`) and rear nock at the bowstring!
+                    rail_at: init_locator(1, Affine::translation(0.0, 0.0717, 0.2466)),
+                    offset_at: init_locator(1, Affine::IDENTITY),
+                    bowstring_at: init_locator(11, Affine::IDENTITY),
                     lying_drum: None,
                     lying_rail: None,
                     chambers: [false, true, true, true, true, true, true, true],
@@ -990,8 +1002,9 @@ impl LiveAmmo {
                     drum_step: 0,
                     angle_from: 0.0,
                     angle_to: 0.0,
-                    cock_age: 1.0,
                     pending_feed_slot: None,
+                    cock_saw_uncocked: false,
+                    cock_max_draw: 1.0,
                     in_reload: false,
                     reload_age: 0.0,
                     reload_bolts: 8,
@@ -1079,6 +1092,9 @@ impl LiveAmmo {
 
         let cap = unsafe { read(weapon.capacity()) };
         let loaded = unsafe { read(weapon.loaded()) };
+        let has_chamber = unsafe { read(weapon.has_chamber()) != 0 };
+        let chambered = has_chamber && unsafe { read(weapon.chamber()) != 0 };
+        let effective_loaded = loaded.saturating_add(u8::from(chambered));
         let last_shot = unsafe { read(weapon.recoil_calculator().last_shot()) };
         let state_id = unsafe { weapon.state().map_or(0, |s| read(s.id())) };
         let reserve = unsafe {
@@ -1093,7 +1109,7 @@ impl LiveAmmo {
         if cap > 0 {
             if !this.initialized {
                 this.initialized = true;
-                this.prev_loaded = loaded;
+                this.prev_loaded = effective_loaded;
                 this.prev_last_shot = last_shot;
                 // Sync initial chamber states to actual loaded count
                 match &mut this.mode {
@@ -1115,15 +1131,15 @@ impl LiveAmmo {
                 }
             } else {
                 let shot_edge = last_shot != this.prev_last_shot && last_shot != u32::MAX;
-                if loaded < this.prev_loaded && (shot_edge || state_id != STATE_RELOAD) {
-                    shots_fired = usize::from(this.prev_loaded - loaded);
-                } else if shot_edge {
+                if effective_loaded < this.prev_loaded && (shot_edge || state_id != STATE_RELOAD) {
+                    shots_fired = usize::from(this.prev_loaded - effective_loaded);
+                } else if shot_edge && !has_chamber {
                     shots_fired = 1;
                 }
-                if loaded > this.prev_loaded {
-                    rounds_added = usize::from(loaded - this.prev_loaded);
+                if effective_loaded > this.prev_loaded {
+                    rounds_added = usize::from(effective_loaded - this.prev_loaded);
                 }
-                this.prev_loaded = loaded;
+                this.prev_loaded = effective_loaded;
                 this.prev_last_shot = last_shot;
             }
         }
@@ -1813,14 +1829,17 @@ impl LiveAmmo {
             AmmoMode::Helsing {
                 drum_at,
                 rail_at,
+                offset_at,
+                bowstring_at,
                 chambers,
                 rail_loaded,
                 chambers_init,
                 drum_step,
                 angle_from,
                 angle_to,
-                cock_age,
                 pending_feed_slot,
+                cock_saw_uncocked,
+                cock_max_draw,
                 in_reload,
                 reload_age,
                 reload_bolts,
@@ -1828,50 +1847,76 @@ impl LiveAmmo {
                 reload_tactical,
                 ..
             } => {
-                let cur_count = if cap == 0 { 8 } else { usize::from(loaded).min(8) };
+                let cur_count = if cap == 0 { 8 } else { usize::from(effective_loaded).min(8) };
                 if !*chambers_init {
                     let (ch, rl) = helsing_sync_chambers(cur_count, *drum_step);
                     *chambers = ch;
                     *rail_loaded = rl;
                     *chambers_init = true;
                 }
-                *cock_age = (*cock_age + dt).min(1.2);
+                // Measure live bowstring draw progress directly from animated `bowstring_mid` (bone 11)
+                // relative to `offset` (bone 1) so the drum ALWAYS spins in 1:1 lockstep with the draw.
+                let draw_u = {
+                    let mut om = [0.0f32; 16];
+                    let mut bm = [0.0f32; 16];
+                    unsafe {
+                        raw::engine_weapon_locator(om.as_mut_ptr(), Some(offset_at.handle()), world, bones, IDENTITY.as_ptr());
+                        raw::engine_weapon_locator(bm.as_mut_ptr(), Some(bowstring_at.handle()), world, bones, IDENTITY.as_ptr());
+                    }
+                    let dz = (bm[12] - om[12]) * om[8] + (bm[13] - om[13]) * om[9] + (bm[14] - om[14]) * om[10];
+                    helsing_bowstring_draw_u(dz.abs())
+                };
                 if shots_fired > 0 {
-                    // Launch the rail bolt immediately without popping any drum chamber.
+                    // Launch the top-rail bolt immediately without popping any drum chamber.
                     *rail_loaded = false;
-                    // If a previous feed was still mid-flight, finish clearing it first.
                     if let Some(prev_slot) = pending_feed_slot.take() {
                         chambers[prev_slot] = false;
                     }
                     if cur_count > 0 {
-                        // Index drum `-45 deg` CW in `engine_weapon_locator` (moving `ammo_k` from
-                        // 10:30 -> 12:00 directly beneath the shooting rail) with +7.6 deg overshoot
-                        // over 0.38..0.64 s, synchronized with the bowstring draw stroke.
-                        let cur_ang = helsing_drum_angle(*angle_from, *angle_to, *cock_age);
+                        // Queue a `-45 deg` CW drum step that will track the live bowstring draw stroke
+                        // once `shoot_bow` releases the string forward (`draw_u < 0.25`).
+                        let cur_ang = helsing_drum_angle_from_draw(*angle_from, *angle_to, *cock_max_draw);
                         *angle_from = cur_ang;
                         *drum_step = drum_step.wrapping_add(shots_fired as i32);
                         *angle_to = -(*drum_step as f32) * (TAU / 8.0);
-                        *cock_age = 0.0;
+                        *cock_saw_uncocked = draw_u < 0.25;
+                        *cock_max_draw = 0.0;
                         let next_slot = drum_step.rem_euclid(8) as usize;
                         *pending_feed_slot = Some(next_slot);
                     }
                 }
-                if let Some(slot) = *pending_feed_slot
-                    && *cock_age >= 0.62
+                if cap > 0 && state_id != STATE_RELOAD
+                    && let Some(slot) = *pending_feed_slot
                 {
-                    chambers[slot] = false;
-                    *rail_loaded = true;
-                    *pending_feed_slot = None;
+                    if !*cock_saw_uncocked {
+                        if draw_u < 0.25 {
+                            *cock_saw_uncocked = true;
+                        }
+                    } else {
+                        *cock_max_draw = cock_max_draw.max(draw_u);
+                    }
+                    if (*cock_saw_uncocked && *cock_max_draw >= 0.88) || chambered {
+                        chambers[slot] = false;
+                        *rail_loaded = true;
+                        *angle_from = *angle_to;
+                        *cock_max_draw = 1.0;
+                        *pending_feed_slot = None;
+                    }
                 }
-                // During drum-swap reload, keep outgoing drum chambers intact until pouch nadir (1.55 s),
+                // During drum-swap reload, keep outgoing drum chambers intact until pouch nadir,
                 // then reset `drum_step = 0` and present fresh incoming drum bolts!
                 if cap > 0 && state_id == STATE_RELOAD {
                     if !*in_reload {
                         *in_reload = true;
                         *reload_age = 0.0;
                         *reload_swapped = false;
-                        *reload_tactical = loaded > 0;
-                        *reload_bolts = available_to_load(usize::from(loaded), reserve, usize::from(cap)).min(8);
+                        *reload_tactical = effective_loaded > 0;
+                        *reload_bolts = available_to_load(usize::from(effective_loaded), reserve, usize::from(cap)).min(8);
+                        if let Some(prev_slot) = pending_feed_slot.take() {
+                            chambers[prev_slot] = false;
+                        }
+                        *angle_from = *angle_to;
+                        *cock_max_draw = 1.0;
                     } else {
                         *reload_age += dt;
                     }
@@ -1881,7 +1926,8 @@ impl LiveAmmo {
                         *drum_step = 0;
                         *angle_from = 0.0;
                         *angle_to = 0.0;
-                        *cock_age = 1.0;
+                        *cock_saw_uncocked = false;
+                        *cock_max_draw = 1.0;
                         *pending_feed_slot = None;
                         *chambers = [false; 8];
                         if *reload_tactical {
@@ -1898,8 +1944,8 @@ impl LiveAmmo {
                             }
                         }
                     }
-                    // On empty reload, chamber 0 feeds onto the rail during the final cocking-lever pull (~3.10 s).
-                    if *reload_swapped && !*reload_tactical && !*rail_loaded && *reload_age >= 3.10 && chambers[0] {
+                    // On empty reload, chamber 0 feeds onto the rail right as the live bowstring draws back!
+                    if *reload_swapped && !*reload_tactical && !*rail_loaded && (draw_u >= 0.82 || *reload_age >= 3.20) && chambers[0] {
                         chambers[0] = false;
                         *rail_loaded = true;
                     }
@@ -1921,7 +1967,11 @@ impl LiveAmmo {
                         }
                     }
                 }
-                let ang = helsing_drum_angle(*angle_from, *angle_to, *cock_age);
+                let ang = if pending_feed_slot.is_some() {
+                    helsing_drum_angle_from_draw(*angle_from, *angle_to, *cock_max_draw)
+                } else {
+                    *angle_to
+                };
                 let extra = rot_z_matrix(ang);
                 let mut dm = [0.0f32; 16];
                 unsafe {
@@ -2192,7 +2242,9 @@ impl LiveAmmo {
             AmmoMode::Helsing { drum_at, rail_at, lying_drum, lying_rail, .. } => {
                 eval_bind(drum_at, lying_drum);
                 eval_bind(rail_at, lying_rail);
-                let count = if cap > 0 { usize::from(loaded).min(8) } else { 8 };
+                let has_chamber = unsafe { read(weapon.has_chamber()) != 0 };
+                let chambered = has_chamber && unsafe { read(weapon.chamber()) != 0 };
+                let count = if cap > 0 { usize::from(loaded.saturating_add(u8::from(chambered))).min(8) } else { 8 };
                 if let Some(ld) = *lying_drum {
                     let mat = ld.then(body).matrix();
                     if let Some(ring) = models.first() {
@@ -2306,12 +2358,14 @@ mod tests {
     }
 
     #[test]
-    fn helsing_drum_rotates_cw_with_overshoot_and_smooth_needle_slews() {
+    fn helsing_drum_rotates_cw_from_bowstring_draw_and_smooth_needle_slews() {
         let step = -(TAU / 8.0); // -45 deg CW in engine_weapon_locator (10:30 -> 12:00)
-        assert!((helsing_drum_angle(0.0, step, 0.30) - 0.0).abs() < 1e-6);
-        let peak = helsing_drum_angle(0.0, step, 0.38 + 0.26 * 0.72);
-        assert!((peak.to_degrees() - (-52.6)).abs() < 0.2, "got {} deg", peak.to_degrees());
-        assert!((helsing_drum_angle(0.0, step, 0.65) - step).abs() < 1e-6);
+        assert!((helsing_bowstring_draw_u(0.2487) - 0.0).abs() < 1e-6);
+        assert!((helsing_bowstring_draw_u(0.0668) - 1.0).abs() < 1e-6);
+        assert!((helsing_drum_angle_from_draw(0.0, step, 0.0) - 0.0).abs() < 1e-6);
+        let peak = helsing_drum_angle_from_draw(0.0, step, 0.78);
+        assert!((peak.to_degrees() - (-50.0)).abs() < 0.2, "got {} deg", peak.to_degrees());
+        assert!((helsing_drum_angle_from_draw(0.0, step, 1.0) - step).abs() < 1e-6);
 
         let mut disp = None;
         assert_eq!(smooth_pressure(&mut disp, 100, 0.016), 100.0);
