@@ -46,13 +46,13 @@ pub(super) struct Searching {
     /// The poll's searches left (the match's).
     left: u32,
     /// Each team's part.
-    teams: [Share; 2],
-    /// The team that goes first (the one that did not get the last search): its place in `teams`.
+    lanes: [Lane; 2],
+    /// The team that goes first (the one that did not get the last search): its place in `lanes`.
     first: usize,
 }
 
 /// A team's part of a fair queue.
-struct Share {
+struct Lane {
     /// Its floors left this poll.
     floors: usize,
     /// Its search under way (boxed: it is large, and most polls have none).
@@ -66,7 +66,7 @@ struct Share {
     starved: bool,
 }
 
-impl Share {
+impl Lane {
     fn new() -> Self {
         Self {
             floors: 0,
@@ -159,7 +159,7 @@ pub(super) mod queue {
 
 impl Default for Searching {
     fn default() -> Self {
-        Self { left: SEARCHES_PER_POLL, teams: [Share::new(), Share::new()], first: 0 }
+        Self { left: SEARCHES_PER_POLL, lanes: [Lane::new(), Lane::new()], first: 0 }
     }
 }
 
@@ -207,12 +207,12 @@ impl Drop for Grant<'_> {
             queue::add(self.side, queue::OVERDRAWN, self.overdraft.0 as u64);
         }
         let own = two_teams::index(self.side);
-        let teams = &mut self.searching.teams;
-        let from_own = spent.min(teams[own].floors);
-        teams[own].floors -= from_own;
+        let lanes = &mut self.searching.lanes;
+        let from_own = spent.min(lanes[own].floors);
+        lanes[own].floors -= from_own;
         let rest = spent - from_own;
-        let from_other = rest.min(teams[1 - own].floors);
-        teams[1 - own].floors -= from_other;
+        let from_other = rest.min(lanes[1 - own].floors);
+        lanes[1 - own].floors -= from_other;
         bench!(queue::add(self.side, queue::HANDED_OVER, from_other as u64));
         let past = rest - from_other;
         // Past both teams' floors: past the poll's cap (the bench's count).
@@ -231,12 +231,12 @@ impl Searching {
         let all = living[0] + living[1];
         let zero = (floors * living[0]).checked_div(all).unwrap_or(0);
         let shares = [zero, if all == 0 { 0 } else { floors - zero }];
-        for (t, share) in self.teams.iter_mut().enumerate() {
-            share.floors = shares[t];
-            share.going = if living[t] == 0 { Going::Done } else { Going::Going };
+        for (t, lane) in self.lanes.iter_mut().enumerate() {
+            lane.floors = shares[t];
+            lane.going = if living[t] == 0 { Going::Done } else { Going::Going };
             #[cfg(test)]
             {
-                share.starved = false;
+                lane.starved = false;
             }
         }
     }
@@ -253,7 +253,7 @@ impl Searching {
     fn order_of(&self, place_sides: &[Option<Side>]) -> Vec<usize> {
         let by_team = two_teams::SIDES.map(|side| {
             let mut places: Vec<usize> = (0..place_sides.len()).filter(|&p| place_sides[p] == Some(side)).collect();
-            let cursor = self.teams[two_teams::index(side)].cursor;
+            let cursor = self.lanes[two_teams::index(side)].cursor;
             let k = places.iter().position(|&p| p >= cursor).unwrap_or(0);
             places.rotate_left(k);
             places
@@ -269,22 +269,22 @@ impl Searching {
 
     /// `side`'s bots have all gone this poll: its rest is the other's to draw on.
     pub(super) fn team_done(&mut self, side: Side) {
-        self.teams[two_teams::index(side)].going = Going::Done;
+        self.lanes[two_teams::index(side)].going = Going::Done;
     }
 
     /// The search under way of `side`'s queue.
     fn slot_mut(&mut self, side: Side) -> &mut Option<Box<Pending>> {
-        &mut self.teams[two_teams::index(side)].pending
+        &mut self.lanes[two_teams::index(side)].pending
     }
 
     fn slot(&self, side: Side) -> Option<&Pending> {
-        self.teams[two_teams::index(side)].pending.as_deref()
+        self.lanes[two_teams::index(side)].pending.as_deref()
     }
 
     /// The floors a search of `side`'s may draw now: its team's, with the
     /// other's rest once that team's bots have all gone.
     fn available(&self, side: Side) -> usize {
-        let [own, other] = [side, two_teams::other(side)].map(|side| &self.teams[two_teams::index(side)]);
+        let [own, other] = [side, two_teams::other(side)].map(|side| &self.lanes[two_teams::index(side)]);
         own.floors + if other.going == Going::Done { other.floors } else { 0 }
     }
 
@@ -302,7 +302,7 @@ impl Searching {
             return None;
         }
         self.left -= 1;
-        self.teams[two_teams::index(side)].cursor = place + 1;
+        self.lanes[two_teams::index(side)].cursor = place + 1;
         self.first = two_teams::index(two_teams::other(side));
         let lent = self.available(side);
         Some(Grant { searching: self, side, lent, floors: lent, overdraft: Overdraft::default() })
@@ -341,16 +341,16 @@ impl Searching {
     #[cfg(test)]
     pub(super) fn starved(&mut self, waiting: bool, side: Side) {
         if !waiting {
-            self.teams[two_teams::index(side)].starved = true;
+            self.lanes[two_teams::index(side)].starved = true;
         }
     }
 
     /// The bench's count at a poll's end: floors left while a team had demand.
     #[cfg(test)]
     pub(super) fn count_idle(&self) {
-        for (side, share) in two_teams::SIDES.into_iter().zip(&self.teams) {
-            if share.floors > 0 && (share.starved || share.pending.is_some()) {
-                queue::add(side, queue::IDLE_WITH_DEMAND, share.floors as u64);
+        for (side, lane) in two_teams::SIDES.into_iter().zip(&self.lanes) {
+            if lane.floors > 0 && (lane.starved || lane.pending.is_some()) {
+                queue::add(side, queue::IDLE_WITH_DEMAND, lane.floors as u64);
             }
         }
     }
