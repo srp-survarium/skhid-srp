@@ -1,0 +1,62 @@
+{
+  "_about": "The fires of the ported 0.21 maps burn as 0.21d draws them. Between the two builds the flame cards did not change (particles/fx/lights/bonfire, stove_fire and torch: the same emitters, sizes and colour curves; the same texture pixels), but 0.26g drew them three times brighter: constant_emissive_multiplier 1 -> 3 in bonfire_big, bonfire_flame_1..3, bonfire_frame_top, torch_flame and small_flames, together with its three times brighter particle lights. The ports already light their scenes with 0.21d's particle lights (the engine rule of the 0.21 scenes) and 0.21d's exposure, so 0.26g's flames stood three times too bright in them and burnt out to yellow-white. The ported flame materials with 0.21d's multiplier 1 are in the game already (material_instances/ported/v021d/fx/lights, maps-021d's), unused: the maps' fires drew 0.26g's particles with 0.26g's materials. This list gives the 0.21 maps their own bonfire and stove fire (copies of 0.26g's particles) and points them and the Fort's torch (v021d-fort-torch-1) at the ported flame materials. Lights, textures, placements and the native maps' fires are untouched.",
+  "copy": [
+    {
+      "files": "particles/fx/lights/bonfire.particle",
+      "from": "particles/fx/lights/bonfire.particle",
+      "to": "particles/srp/v021d/bonfire.particle"
+    },
+    {
+      "files": "particles/fx/lights/stove_fire.particle",
+      "from": "particles/fx/lights/stove_fire.particle",
+      "to": "particles/srp/v021d/stove_fire.particle"
+    }
+  ],
+  "replace_string": [
+    {
+      "files": "particles/srp/v021d/*.particle",
+      "from": "fx/lights/bonfire_big",
+      "to": "ported/v021d/fx/lights/bonfire_big"
+    },
+    {
+      "files": "particles/srp/v021d/*.particle",
+      "from": "fx/lights/bonfire_flame_1",
+      "to": "ported/v021d/fx/lights/bonfire_flame_1"
+    },
+    {
+      "files": "particles/srp/v021d/*.particle",
+      "from": "fx/lights/bonfire_flame_2",
+      "to": "ported/v021d/fx/lights/bonfire_flame_2"
+    },
+    {
+      "files": "particles/srp/v021d/*.particle",
+      "from": "fx/lights/bonfire_flame_3",
+      "to": "ported/v021d/fx/lights/bonfire_flame_3"
+    },
+    {
+      "files": "particles/srp/v021d/*.particle",
+      "from": "fx/lights/bonfire_frame_top",
+      "to": "ported/v021d/fx/lights/bonfire_frame_top"
+    },
+    {
+      "files": "particles/srp/v021d/*.particle",
+      "from": "fx/lights/small_flames",
+      "to": "ported/v021d/fx/lights/small_flames"
+    },
+    {
+      "files": "particles/srp/v021d/*.particle",
+      "from": "fx/lights/torch_flame",
+      "to": "ported/v021d/fx/lights/torch_flame"
+    },
+    {
+      "files": "projects/v021d_level_*/*/client_project",
+      "from": "fx/lights/bonfire",
+      "to": "srp/v021d/bonfire"
+    },
+    {
+      "files": "projects/v021d_level_*/*/client_project",
+      "from": "fx/lights/stove_fire",
+      "to": "srp/v021d/stove_fire"
+    }
+  ]
+}
