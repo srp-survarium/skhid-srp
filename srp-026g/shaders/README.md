@@ -36,8 +36,8 @@ This is reconstructed source. Different HLSL can generate the same bytecode.
 
 | How the match was obtained | Permutations |
 |---|---:|
-| Directly from the pinned fxc | 14,635 |
-| After nine explicit SM4 instruction schedules in seven families | 110 |
+| Directly from the pinned fxc | 14,636 |
+| After eight explicit SM4 instruction schedules in six families | 109 |
 
 Run `tools/check shader-recovery` or
 `tools/dev python3 srp-026g/shaders/recover.py verify <stock resources.db>`. The verifier
