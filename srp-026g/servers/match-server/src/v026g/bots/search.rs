@@ -1,4 +1,5 @@
-use super::side::{Side, two_teams};
+use super::side::{Crew, Side};
+use super::side_states::SideStates;
 use super::tactics::Access;
 use super::{Bot, Bots, MATCHES_WITH_BOTS, MatchView, NodeId, Place, RouteFilter, Vec3, crossing, path};
 
@@ -35,23 +36,26 @@ const SEARCHES_PER_POLL: u32 = 2;
 /// The one owner of the drive's budget: a search starts only through
 /// [`Self::grant`], goes on only through [`Self::resume`], and the floors it
 /// spends are booked when its [`Grant`] drops. The poll's searches are the
-/// match's, and the bots go in turn by team, one of each, the team that did
-/// not get the last search first, and each team round robin from the bot after
-/// its last served one (a bot that keeps asking is served within its team's
-/// size of grants); the floors are each team's by its living bots (a team's
-/// costly searches starve only its own bots), a team whose bots have all gone
-/// lending the rest to the other; each team has its own search under way,
-/// which after the poll's bots goes on with what both teams left.
+/// match's, shared by crew ([`Crew`]): a lane a crew, two where two teams
+/// play, one where every player is alone. The bots go in turn by lane, one of
+/// each, the lane after the one of the last grant first, and each lane round
+/// robin from the bot after its last served one (a bot that keeps asking is
+/// served within its crew's size of grants); the floors are each lane's by its
+/// crew's living bots (a crew's costly searches starve only its own bots), a
+/// lane whose bots have all gone lending the rest to the others; each lane has
+/// its own search under way, which after the poll's bots goes on with what the
+/// lanes left.
 pub(super) struct Searching {
     /// The poll's searches left (the match's).
     left: u32,
-    /// Each team's part.
-    lanes: [Lane; 2],
-    /// The team that goes first (the one that did not get the last search): its place in `lanes`.
+    /// A lane a crew of the match, by [`Crew::index`]. None before the match's first poll, which makes them
+    /// ([`Self::new_poll`]).
+    lanes: Vec<Lane>,
+    /// The lane that goes first (the one after the lane of the last grant): its place in `lanes`.
     first: usize,
 }
 
-/// A team's part of a fair queue.
+/// A crew's part of a fair queue.
 struct Lane {
     /// Its floors left this poll.
     floors: usize,
@@ -59,7 +63,7 @@ struct Lane {
     pending: Option<Box<Pending>>,
     /// The place after its last served bot: its round robin goes on there.
     cursor: usize,
-    /// Whether its bots have all gone this poll (its rest is the other's).
+    /// Whether its bots have all gone this poll (its rest is the other lanes').
     going: Going,
     /// The bench's: a bot of it wanted a search this poll and had none.
     #[cfg(test)]
@@ -79,29 +83,29 @@ impl Lane {
     }
 }
 
-/// Whether a team's bots still go this poll.
+/// Whether a lane's bots still go this poll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Going {
     Going,
     Done,
 }
 
-/// The bench's counts of the queue, by team (`tests/tallies/owner/search_queue.rs`):
+/// The bench's counts of the queue, by crew (`tests/tallies/owner/search_queue.rs`):
 /// - searches granted (started on a grant), bot ticks starved (a search wanted and none to be had), floors spent
-///   (by the team of the search's bot, each slice), the polls a bot waited before its search (their sum, and the
+///   (by the lane of the search's bot, each slice), the polls a bot waited before its search (their sum, and the
 ///   grants after a wait);
-/// - floors handed over (drawn from the other team's rest once its bots had all gone); floors left idle at a poll's
-///   end while the team had a starved bot or a search under way;
+/// - floors handed over (drawn from another lane's rest once its bots had all gone); floors left idle at a poll's
+///   end while the lane had a starved bot or a search under way;
 /// - searches under way dropped: their goal moved, the hazards changed, their bot left;
 /// - drive ticks walked on a search's way so far (a partial route); unstick jumps, and those within 5 s of walking a
 ///   partial route;
 /// - floors overdrawn: spent past a grant by a search with floors of its own (K1's whole-route search,
-///   `ThreatTuning::whole_route_floors`), booked to the poll; and those past both teams' floors (past the poll's cap).
+///   `ThreatTuning::whole_route_floors`), booked to the poll; and those past every lane's floors (past the poll's cap).
 #[cfg(test)]
 pub(super) mod queue {
     use std::cell::Cell;
 
-    use super::super::side::{Side, two_teams};
+    use super::super::side::{Crew, Side, two_teams};
 
     pub(crate) const GRANTED: usize = 0;
     pub(crate) const STARVED: usize = 1;
@@ -139,37 +143,45 @@ pub(super) mod queue {
     pub(crate) const PARTIAL_RECENT_MS: u32 = 5_000;
 
     thread_local! {
-        static COUNTS: Cell<[[u64; 15]; 2]> = const { Cell::new([[0; 15]; 2]) };
+        static COUNTS: Cell<[[u64; 15]; Crew::MOST]> = const { Cell::new([[0; 15]; Crew::MOST]) };
     }
 
-    /// `n` of count `what` for `side`.
+    /// `n` of count `what` for a bot of `side` (the bench's probe), in its team's column: a team is a crew in every match
+    /// the bench plays.
     pub(crate) fn add(side: Side, what: usize, n: u64) {
+        add_at(two_teams::index(side), what, n);
+    }
+
+    /// `n` of count `what` for the lane at `lane` (its place in `Searching::lanes`, its crew's index).
+    pub(super) fn add_at(lane: usize, what: usize, n: u64) {
         COUNTS.with(|c| {
             let mut all = c.get();
-            all[two_teams::index(side)][what] += n;
+            all[lane][what] += n;
             c.set(all);
         });
     }
 
-    /// The counts so far, by team.
-    pub(crate) fn counted() -> [[u64; 15]; 2] {
+    /// The counts so far, by crew.
+    pub(crate) fn counted() -> [[u64; 15]; Crew::MOST] {
         COUNTS.with(Cell::get)
     }
 }
 
+/// Before the match's first poll: no lane, nothing to start.
 impl Default for Searching {
     fn default() -> Self {
-        Self { left: SEARCHES_PER_POLL, lanes: [Lane::new(), Lane::new()], first: 0 }
+        Self { left: SEARCHES_PER_POLL, lanes: Vec::new(), first: 0 }
     }
 }
 
 /// A search granted on a [`Searching`]: the floors it may expand
 /// ([`Self::floors`], spent as the search runs); left under way with
 /// [`Self::leave_under_way`]. When it drops, what it spent is taken off its
-/// team's floors first, then the lending team's.
+/// lane's floors first, then the other lanes'.
 pub(super) struct Grant<'a> {
     searching: &'a mut Searching,
-    side: Side,
+    /// Its lane: its place in `Searching::lanes`.
+    lane: usize,
     lent: usize,
     pub(super) floors: usize,
     /// Floors spent past `floors` by a search with a budget of its own
@@ -192,48 +204,56 @@ impl Overdraft {
 }
 
 impl Grant<'_> {
-    /// Its search goes on at the next polls, in its team's slot.
+    /// Its search goes on at the next polls, in its lane.
     pub(super) fn leave_under_way(&mut self, pending: Pending) {
-        *self.searching.slot_mut(self.side) = Some(Box::new(pending));
+        self.searching.lanes[self.lane].pending = Some(Box::new(pending));
     }
 }
 
 impl Drop for Grant<'_> {
     fn drop(&mut self) {
         let spent = self.lent - self.floors.min(self.lent) + self.overdraft.0;
+        let own = self.lane;
         #[cfg(test)]
         {
-            queue::add(self.side, queue::FLOORS, spent as u64);
-            queue::add(self.side, queue::OVERDRAWN, self.overdraft.0 as u64);
+            queue::add_at(own, queue::FLOORS, spent as u64);
+            queue::add_at(own, queue::OVERDRAWN, self.overdraft.0 as u64);
         }
-        let own = two_teams::index(self.side);
         let lanes = &mut self.searching.lanes;
         let from_own = spent.min(lanes[own].floors);
         lanes[own].floors -= from_own;
-        let rest = spent - from_own;
-        let from_other = rest.min(lanes[1 - own].floors);
-        lanes[1 - own].floors -= from_other;
-        bench!(queue::add(self.side, queue::HANDED_OVER, from_other as u64));
-        let past = rest - from_other;
-        // Past both teams' floors: past the poll's cap (the bench's count).
-        bench!(queue::add(self.side, queue::OVER_POLL, past as u64));
-        #[cfg(not(test))]
-        let _ = past;
+        // The rest off the other lanes in lane order, whether their bots have all gone or not.
+        let mut rest = spent - from_own;
+        for (_, lane) in lanes.iter_mut().enumerate().filter(|&(k, _)| k != own) {
+            let taken = rest.min(lane.floors);
+            lane.floors -= taken;
+            rest -= taken;
+        }
+        bench!(queue::add_at(own, queue::HANDED_OVER, (spent - from_own - rest) as u64));
+        // Past every lane's floors: past the poll's cap (the bench's count).
+        bench!(queue::add_at(own, queue::OVER_POLL, rest as u64));
     }
 }
 
 impl Searching {
-    /// A new poll's searches and `floors`, for the living bots of
-    /// each team `living` (shares the floors by them; a team with none,
-    /// such as the humans' side of a PvB match, has none and is done).
-    pub(super) fn new_poll(&mut self, floors: usize, living: [usize; 2]) {
+    /// A new poll's searches and `floors`, shared by the living bots of each
+    /// crew (`living`, in crew order: [`living`]); the last lane with a living
+    /// bot takes what the division left. A lane with none, such as the humans'
+    /// team's in a match against bots, has no floors and is done. The match's
+    /// first poll makes a lane a crew.
+    pub(super) fn new_poll(&mut self, floors: usize, living: &[usize]) {
         self.left = SEARCHES_PER_POLL;
-        let all = living[0] + living[1];
-        let zero = (floors * living[0]).checked_div(all).unwrap_or(0);
-        let shares = [zero, if all == 0 { 0 } else { floors - zero }];
-        for (t, lane) in self.lanes.iter_mut().enumerate() {
-            lane.floors = shares[t];
-            lane.going = if living[t] == 0 { Going::Done } else { Going::Going };
+        if self.lanes.is_empty() {
+            self.lanes = living.iter().map(|_| Lane::new()).collect();
+        }
+        assert_eq!(self.lanes.len(), living.len(), "a match has the same crews at every poll");
+        let all: usize = living.iter().sum();
+        let last = living.iter().rposition(|&n| n > 0);
+        let mut given = 0;
+        for (k, (lane, &n)) in self.lanes.iter_mut().zip(living).enumerate() {
+            lane.floors = if Some(k) == last { floors - given } else { (floors * n).checked_div(all).unwrap_or(0) };
+            given += lane.floors;
+            lane.going = if n == 0 { Going::Done } else { Going::Going };
             #[cfg(test)]
             {
                 lane.starved = false;
@@ -241,133 +261,139 @@ impl Searching {
         }
     }
 
-    /// The places of `bots` in the order the poll takes them: in turn by team,
-    /// one of each, the team that goes first first, each team from its round
-    /// robin's place on.
-    pub(super) fn order(&self, bots: &[Option<Bot>]) -> Vec<usize> {
-        let sides: Vec<Option<Side>> = bots.iter().map(|b| b.as_ref().map(|b| b.side)).collect();
-        self.order_of(&sides)
+    /// The places of `bots` in the order the poll takes them: in turn by lane,
+    /// one bot of each, the lane that goes first first, each lane from its round
+    /// robin's place on. A bot's lane is its crew's (`sides`).
+    pub(super) fn order(&self, bots: &[Option<Bot>], sides: &SideStates) -> Vec<usize> {
+        let crews: Vec<Option<Crew>> = bots.iter().map(|b| b.as_ref().map(|b| sides.of(b.side).crew)).collect();
+        self.order_of(&crews)
     }
 
-    /// [`Self::order`] for each place's side (`None`: no bot there).
-    fn order_of(&self, place_sides: &[Option<Side>]) -> Vec<usize> {
-        let by_team = two_teams::SIDES.map(|side| {
-            let mut places: Vec<usize> = (0..place_sides.len()).filter(|&p| place_sides[p] == Some(side)).collect();
-            let cursor = self.lanes[two_teams::index(side)].cursor;
-            let k = places.iter().position(|&p| p >= cursor).unwrap_or(0);
+    /// [`Self::order`] for each place's crew (`None`: no bot there).
+    fn order_of(&self, place_crews: &[Option<Crew>]) -> Vec<usize> {
+        let mut by_lane: Vec<Vec<usize>> = vec![Vec::new(); self.lanes.len()];
+        for (place, crew) in place_crews.iter().enumerate() {
+            if let Some(crew) = crew {
+                by_lane[crew.index()].push(place);
+            }
+        }
+        for (places, lane) in by_lane.iter_mut().zip(&self.lanes) {
+            let k = places.iter().position(|&p| p >= lane.cursor).unwrap_or(0);
             places.rotate_left(k);
-            places
-        });
-        let (a, b) = (&by_team[self.first], &by_team[1 - self.first]);
-        let mut order = Vec::with_capacity(place_sides.len());
-        for i in 0..a.len().max(b.len()) {
-            order.extend(a.get(i));
-            order.extend(b.get(i));
+        }
+        let n = by_lane.len();
+        let in_turn: Vec<&Vec<usize>> = (0..n).map(|i| &by_lane[(self.first + i) % n]).collect();
+        let mut order = Vec::with_capacity(place_crews.len());
+        for i in 0..in_turn.iter().map(|places| places.len()).max().unwrap_or(0) {
+            for places in &in_turn {
+                order.extend(places.get(i));
+            }
         }
         order
     }
 
-    /// `side`'s bots have all gone this poll: its rest is the other's to draw on.
-    pub(super) fn team_done(&mut self, side: Side) {
-        self.lanes[two_teams::index(side)].going = Going::Done;
+    /// `crew`'s bots have all gone this poll: its lane's rest is the other lanes' to draw on.
+    pub(super) fn crew_done(&mut self, crew: Crew) {
+        self.lanes[crew.index()].going = Going::Done;
     }
 
-    /// The search under way of `side`'s queue.
-    fn slot_mut(&mut self, side: Side) -> &mut Option<Box<Pending>> {
-        &mut self.lanes[two_teams::index(side)].pending
+    /// The places of the lanes, in order. It borrows nothing.
+    fn lanes(&self) -> std::ops::Range<usize> {
+        0..self.lanes.len()
     }
 
-    fn slot(&self, side: Side) -> Option<&Pending> {
-        self.lanes[two_teams::index(side)].pending.as_deref()
+    /// The floors a search in the lane at `lane` may draw now: its own, with
+    /// the rest of every other lane whose bots have all gone.
+    fn available(&self, lane: usize) -> usize {
+        let lent: usize = self.lanes.iter().enumerate()
+            .filter(|&(k, other)| k != lane && other.going == Going::Done)
+            .map(|(_, other)| other.floors)
+            .sum();
+        self.lanes[lane].floors + lent
     }
 
-    /// The floors a search of `side`'s may draw now: its team's, with the
-    /// other's rest once that team's bots have all gone.
-    fn available(&self, side: Side) -> usize {
-        let [own, other] = [side, two_teams::other(side)].map(|side| &self.lanes[two_teams::index(side)]);
-        own.floors + if other.going == Going::Done { other.floors } else { 0 }
+    /// Whether a search of a bot of `crew` may start now: a search and floors
+    /// left to it, and no search of its lane under way.
+    pub(super) fn may_start(&self, crew: Crew) -> bool {
+        let lane = crew.index();
+        self.left > 0 && self.available(lane) > 0 && self.lanes[lane].pending.is_none()
     }
 
-    /// Whether a search of `side`'s may start now: a search and floors
-    /// left to it, and no search of its queue under way.
-    pub(super) fn may_start(&self, side: Side) -> bool {
-        self.left > 0 && self.available(side) > 0 && self.slot(side).is_none()
-    }
-
-    /// A search for `side`'s bot at `place`, if one may start
-    /// ([`Self::may_start`]): one of the poll's searches is taken, its team's
-    /// round robin moves past `place`, and the other team goes first next.
-    pub(super) fn grant(&mut self, side: Side, place: Place) -> Option<Grant<'_>> {
-        if !self.may_start(side) {
+    /// A search for the bot of `crew` at `place`, if one may start
+    /// ([`Self::may_start`]): one of the poll's searches is taken, its lane's
+    /// round robin moves past `place`, and the next lane goes first next.
+    pub(super) fn grant(&mut self, crew: Crew, place: Place) -> Option<Grant<'_>> {
+        if !self.may_start(crew) {
             return None;
         }
+        let lane = crew.index();
         self.left -= 1;
-        self.lanes[two_teams::index(side)].cursor = place + 1;
-        self.first = two_teams::index(two_teams::other(side));
-        let lent = self.available(side);
-        Some(Grant { searching: self, side, lent, floors: lent, overdraft: Overdraft::default() })
+        self.lanes[lane].cursor = place + 1;
+        self.first = (lane + 1) % self.lanes.len();
+        let lent = self.available(lane);
+        Some(Grant { searching: self, lane, lent, floors: lent, overdraft: Overdraft::default() })
     }
 
-    /// The search under way in `slot`'s queue, taken out to go on (`None`: none).
-    fn take_under_way(&mut self, slot: Side) -> Option<Pending> {
-        self.slot_mut(slot).take().map(|pending| *pending)
+    /// The search under way in the lane at `lane`, taken out to go on (`None`: none).
+    fn take_under_way(&mut self, lane: usize) -> Option<Pending> {
+        self.lanes[lane].pending.take().map(|pending| *pending)
     }
 
-    /// The search under way of `slot`'s queue, taken back when there is no search
-    /// left to this poll, else given one of the poll's searches and its team's
-    /// floors to go on with (the bot's `side`, for the books).
-    fn resume(&mut self, slot: Side, side: Side, pending: Pending) -> Option<(Pending, Grant<'_>)> {
+    /// A search under way of the lane at `lane`, taken back when there is no
+    /// search left to this poll, else given one of the poll's searches and its
+    /// lane's floors to go on with.
+    fn resume(&mut self, lane: usize, pending: Pending) -> Option<(Pending, Grant<'_>)> {
         if self.left == 0 {
-            *self.slot_mut(slot) = Some(Box::new(pending));
+            self.lanes[lane].pending = Some(Box::new(pending));
             return None;
         }
         self.left -= 1;
-        let lent = self.available(side);
-        Some((pending, Grant { searching: self, side, lent, floors: lent, overdraft: Overdraft::default() }))
+        let lent = self.available(lane);
+        Some((pending, Grant { searching: self, lane, lent, floors: lent, overdraft: Overdraft::default() }))
     }
 
-    /// `side`'s search under way for the bot at `place`, if that bot's: its goal.
-    pub(super) fn own_under_way(&self, side: Side, place: Place) -> Option<Vec3> {
-        self.slot(side).filter(|p| p.place == place).map(|p| p.goal)
+    /// The search under way of `crew`'s lane for the bot at `place`, if that bot's: its goal.
+    pub(super) fn own_under_way(&self, crew: Crew, place: Place) -> Option<Vec3> {
+        self.lanes[crew.index()].pending.as_deref().filter(|p| p.place == place).map(|p| p.goal)
     }
 
-    /// `side`'s search under way is dropped (its goal moved on).
-    pub(super) fn drop_own(&mut self, side: Side) {
-        *self.slot_mut(side) = None;
-        bench!(queue::add(side, queue::DROPPED_MOVED, 1));
+    /// The search under way of `crew`'s lane is dropped (its goal moved on).
+    pub(super) fn drop_own(&mut self, crew: Crew) {
+        self.lanes[crew.index()].pending = None;
+        bench!(queue::add_at(crew.index(), queue::DROPPED_MOVED, 1));
     }
 
-    /// The bench's: a bot of `side` wanted a search and had none, unless its own goes on (`waiting`).
+    /// The bench's: a bot of `crew` wanted a search and had none, unless its own goes on (`waiting`).
     #[cfg(test)]
-    pub(super) fn starved(&mut self, waiting: bool, side: Side) {
+    pub(super) fn starved(&mut self, waiting: bool, crew: Crew) {
         if !waiting {
-            self.lanes[two_teams::index(side)].starved = true;
+            self.lanes[crew.index()].starved = true;
         }
     }
 
-    /// The bench's count at a poll's end: floors left while a team had demand.
+    /// The bench's count at a poll's end: floors left while a lane had demand.
     #[cfg(test)]
     pub(super) fn count_idle(&self) {
-        for (side, lane) in two_teams::SIDES.into_iter().zip(&self.lanes) {
+        for (k, lane) in self.lanes.iter().enumerate() {
             if lane.floors > 0 && (lane.starved || lane.pending.is_some()) {
-                queue::add(side, queue::IDLE_WITH_DEMAND, lane.floors as u64);
+                queue::add_at(k, queue::IDLE_WITH_DEMAND, lane.floors as u64);
             }
         }
     }
 
     /// Whether the poll's end gives the searches under way another go on
-    /// what both teams left.
+    /// what the lanes left.
     pub(super) fn goes_on_at_poll_end(&self) -> bool {
         true
     }
 }
 
-/// The living bots of each team (entered, alive in `view`), for the poll's fair shares.
-pub(super) fn living(bots: &[Option<Bot>], view: &MatchView) -> [usize; 2] {
-    let mut n = [0usize; 2];
+/// The living bots of each crew (entered, alive in `view`), in crew order, for the poll's fair shares.
+pub(super) fn living(bots: &[Option<Bot>], sides: &SideStates, view: &MatchView) -> Vec<usize> {
+    let mut n = vec![0usize; sides.crews().count()];
     for bot in bots.iter().flatten() {
         if bot.life.entered.is_some() && view.place(bot.place).is_some_and(|p| p.alive) {
-            n[two_teams::index(bot.side)] += 1;
+            n[sides.of(bot.side).crew.index()] += 1;
         }
     }
     n
@@ -517,8 +543,8 @@ impl Bots {
     /// Detour's path queue goes on with its head): its answer to its bot,
     /// for its next tick. Dropped when its bot left or the hazards changed.
     pub(super) fn go_on_searching(&mut self) {
-        for slot in two_teams::SIDES {
-            let Some(pending) = self.features.searching.take_under_way(slot) else {
+        for lane in self.features.searching.lanes() {
+            let Some(pending) = self.features.searching.take_under_way(lane) else {
                 continue;
             };
             let side = self.bots.get(pending.place).and_then(Option::as_ref).map(|bot| bot.side);
@@ -527,14 +553,16 @@ impl Bots {
             if let Some(side) = side {
                 super::bench_work::set(super::bench_work::Who::Side(side));
             }
-            self.go_on_searching_with(slot, side, pending);
+            self.go_on_searching_with(lane, side, pending);
             bench!(super::bench_work::set(super::bench_work::Who::Shared));
         }
     }
 
-    /// The search under way of `slot`'s queue (`bot_side` its bot's, none when the
-    /// bot left) goes on, on a search and the floors its grant lends.
-    fn go_on_searching_with(&mut self, slot: Side, bot_side: Option<Side>, pending: Pending) {
+    /// A search under way of the lane at `lane` (`bot_side` its bot's, none when
+    /// the bot left) goes on, on a search and the floors its grant lends. A bot
+    /// keeps its side for the match (a place that joins late is never a bot's),
+    /// so its lane is the lane of the search it asked for.
+    fn go_on_searching_with(&mut self, lane: usize, bot_side: Option<Side>, pending: Pending) {
         // [S6] Isolate `mapdata`'s thread-local closed-falls buffer to this slice on this grid so a
         // paused slice or early return cannot leak raw `NodeId`s into another match on the same thread.
         let _falls_scope = FallsClosedScope::enter();
@@ -542,14 +570,14 @@ impl Bots {
             return;
         };
         let Some(bot_side) = bot_side else {
-            bench!(queue::add(slot, queue::DROPPED_GONE, 1));
+            bench!(queue::add_at(lane, queue::DROPPED_GONE, 1));
             return;
         };
         if tactics.hazards.version() != pending.hazards {
-            bench!(queue::add(bot_side, queue::DROPPED_HAZARDS, 1));
+            bench!(queue::add_at(lane, queue::DROPPED_HAZARDS, 1));
             return;
         }
-        let Some((mut pending, mut grant)) = self.features.searching.resume(slot, bot_side, pending) else {
+        let Some((mut pending, mut grant)) = self.features.searching.resume(lane, pending) else {
             return;
         };
         let floors = &mut grant.floors;
@@ -861,49 +889,60 @@ pub(super) mod asks {
 
 #[cfg(test)]
 mod queue_tests {
+    use std::sync::Arc;
+
+    use super::super::tuning::{CrewTunings, Tuning};
     use super::*;
+
+    /// The crews of a match of two teams, the first team's and the second's, as `SideStates` makes them.
+    fn two_crews() -> [Crew; 2] {
+        let states = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], CrewTunings::new(Arc::new(Tuning::default())));
+        [Side::FIRST, Side::SECOND].map(|side| states.of(side).crew)
+    }
 
     /// Fair: the floors by living bots; a team's rest lent once its bots are done; a botless team none; a grant books
     /// its floors off its own first.
     #[test]
     fn fair_shares_by_the_living_and_lends_a_done_teams_rest() {
+        let [first, second] = two_crews();
         let mut s = Searching::default();
-        s.new_poll(10_000, [3, 7]);
-        assert_eq!((s.available(Side::FIRST), s.available(Side::SECOND)), (3_000, 7_000));
-        let mut g = s.grant(Side::FIRST, 0).expect("team 0");
+        s.new_poll(10_000, &[3, 7]);
+        assert_eq!((s.available(first.index()), s.available(second.index())), (3_000, 7_000));
+        let mut g = s.grant(first, 0).expect("team 0");
         assert_eq!(g.floors, 3_000);
         g.floors = 0;
         drop(g);
-        assert_eq!(s.available(Side::FIRST), 0);
-        s.team_done(Side::SECOND);
-        assert_eq!(s.available(Side::FIRST), 7_000, "team 1 done: its rest is team 0's to draw");
-        let mut g = s.grant(Side::FIRST, 1).expect("team 0 again, on team 1's rest");
+        assert_eq!(s.available(first.index()), 0);
+        s.crew_done(second);
+        assert_eq!(s.available(first.index()), 7_000, "team 1 done: its rest is team 0's to draw");
+        let mut g = s.grant(first, 1).expect("team 0 again, on team 1's rest");
         g.floors -= 500;
         drop(g);
-        assert_eq!(s.available(Side::SECOND), 6_500, "taken off team 1's rest");
-        assert!(!s.may_start(Side::FIRST) && !s.may_start(Side::SECOND), "both searches spent");
+        assert_eq!(s.available(second.index()), 6_500, "taken off team 1's rest");
+        assert!(!s.may_start(first) && !s.may_start(second), "both searches spent");
         // A botless team (the humans' side of a PvB match): the other's floors are the whole, and it is done.
-        s.new_poll(10_000, [4, 0]);
-        assert_eq!((s.available(Side::FIRST), s.available(Side::SECOND)), (10_000, 0), "a botless team never draws");
+        s.new_poll(10_000, &[4, 0]);
+        assert_eq!((s.available(first.index()), s.available(second.index())), (10_000, 0), "a botless team never draws");
     }
 
     /// Fair, round robin by grant: with every bot asking at every drive poll, each team's bots are served in turn (a
     /// bot within its team's size of grants), and the teams alternate first, for team sizes 1 to 10 each.
     #[test]
     fn fair_serves_every_bot_within_its_teams_size_of_grants() {
+        let [first, second] = two_crews();
         for n0 in 1..=10usize {
             for n1 in 1..=10usize {
-                let mut place_sides = vec![Some(Side::FIRST); n0];
-                place_sides.extend(vec![Some(Side::SECOND); n1]);
+                let mut place_crews = vec![Some(first); n0];
+                place_crews.extend(vec![Some(second); n1]);
                 let mut s = Searching::default();
                 let mut served: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
                 for _ in 0..2 * (n0 + n1) {
-                    s.new_poll(10_000, [n0, n1]);
-                    for place in s.order_of(&place_sides) {
-                        let side = place_sides[place].unwrap();
-                        if let Some(mut g) = s.grant(side, place) {
+                    s.new_poll(10_000, &[n0, n1]);
+                    for place in s.order_of(&place_crews) {
+                        let crew = place_crews[place].unwrap();
+                        if let Some(mut g) = s.grant(crew, place) {
                             g.floors -= 1;
-                            served[two_teams::index(side)].push(place);
+                            served[crew.index()].push(place);
                         }
                     }
                 }
@@ -928,9 +967,10 @@ mod queue_tests {
     /// The pending slot of team t holds only team t's search; its search under way holds only its own team.
     #[test]
     fn fair_starts_with_each_teams_slot_free() {
+        let [first, second] = two_crews();
         let mut s = Searching::default();
-        s.new_poll(10_000, [2, 2]);
-        assert!(s.own_under_way(Side::FIRST, 0).is_none() && s.may_start(Side::FIRST) && s.may_start(Side::SECOND));
+        s.new_poll(10_000, &[2, 2]);
+        assert!(s.own_under_way(first, 0).is_none() && s.may_start(first) && s.may_start(second));
     }
 
     /// Two concurrent matches on the same thread keep warm client-rest and sweep-memo entries when one starts or ends;
@@ -994,9 +1034,9 @@ mod queue_tests {
             super::super::Trace::none(0),
         );
         bots.tactics = Some(tactics);
-        bots.features.searching.new_poll(10_000, [1, 0]);
+        bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = bots.features.searching.grant(Side::FIRST, 0).expect("grant");
+            let mut grant = bots.features.searching.grant(bots.sides.of(Side::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal,
@@ -1014,7 +1054,7 @@ mod queue_tests {
                 falls_closed: Vec::new(),
             });
         }
-        bots.features.searching.new_poll(50_000, [1, 0]);
+        bots.features.searching.new_poll(50_000, &[1, 0]);
         bots.go_on_searching();
         let found = bots.bots[0]
             .as_mut()
@@ -1035,9 +1075,9 @@ mod queue_tests {
             .unwrap()
             .start_route(from, to, Access { time: 2_000, side: Some(0), objective: false }, &closed, &mut tiny2)
             .expect_err("1-floor budget leaves search pending");
-        bots.features.searching.new_poll(10_000, [1, 0]);
+        bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = bots.features.searching.grant(Side::FIRST, 0).expect("grant");
+            let mut grant = bots.features.searching.grant(bots.sides.of(Side::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal,
@@ -1057,7 +1097,7 @@ mod queue_tests {
         }
         let mut found2 = None;
         for _ in 0..8 {
-            bots.features.searching.new_poll(50_000, [1, 0]);
+            bots.features.searching.new_poll(50_000, &[1, 0]);
             bots.go_on_searching();
             if let Some(ans) = bots.bots[0].as_mut().unwrap().features.crossing.found.take() {
                 found2 = Some(ans);
@@ -1168,9 +1208,9 @@ mod queue_tests {
             .unwrap()
             .start_route(s_from, s_to, Access { time: 1_000, side: Some(0), objective: false }, &RouteFilter::open(), &mut tiny)
             .expect_err("1-floor budget leaves small search pending");
-        small_bots.features.searching.new_poll(10_000, [1, 0]);
+        small_bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = small_bots.features.searching.grant(Side::FIRST, 0).expect("grant");
+            let mut grant = small_bots.features.searching.grant(small_bots.sides.of(Side::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal: s_goal,
@@ -1188,7 +1228,7 @@ mod queue_tests {
                 falls_closed: Vec::new(),
             });
         }
-        small_bots.features.searching.new_poll(50_000, [1, 0]);
+        small_bots.features.searching.new_poll(50_000, &[1, 0]);
         small_bots.go_on_searching();
         assert!(
             small_bots.bots[0]
@@ -1220,9 +1260,9 @@ mod queue_tests {
             .start_route(drop_from, l_to, Access { time: 2_000, side: Some(0), objective: false }, &l_filter, &mut tiny_l)
             .expect_err("1-floor budget leaves large search pending");
         let initial_closed = mapdata::take_falls_closed();
-        large_bots.features.searching.new_poll(10_000, [1, 0]);
+        large_bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = large_bots.features.searching.grant(Side::FIRST, 0).expect("grant");
+            let mut grant = large_bots.features.searching.grant(large_bots.sides.of(Side::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal: l_goal,
@@ -1241,7 +1281,7 @@ mod queue_tests {
             });
         }
         // Step one small slice so the search pauses mid-way on `large_world`.
-        large_bots.features.searching.new_poll(8, [1, 0]);
+        large_bots.features.searching.new_poll(8, &[1, 0]);
         large_bots.go_on_searching();
         assert!(
             mapdata::take_falls_closed().is_empty(),
@@ -1249,7 +1289,7 @@ mod queue_tests {
         );
         // Finish `large_world`'s pending search and confirm it finishes cleanly.
         for _ in 0..20 {
-            large_bots.features.searching.new_poll(50_000, [1, 0]);
+            large_bots.features.searching.new_poll(50_000, &[1, 0]);
             large_bots.go_on_searching();
             if large_bots.bots[0]
                 .as_mut()

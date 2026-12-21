@@ -7,6 +7,7 @@ use super::walk_end::TIGHT_ARRIVE_MIN_M;
 use super::*;
 use super::super::World;
 use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side_states::SideState;
 
 /// [fix-lip] A route jump's flight: carried while the carry holds, then flown on in the air until the body is on the ground or
 /// `JUMP_AIR_MAX_MS` after the carry; a new carry starts again.
@@ -1224,7 +1225,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
         ..MatchView::for_test(1_000, vec![me.clone()])
     };
     let mut searching = Searching::default();
-    searching.new_poll(10_000, [1, 0]);
+    searching.new_poll(10_000, &[1, 0]);
     let mut press = body::PressMatch::default();
     let mut lanes = lane_draw::TeamLanes::default();
     let mut route_prog = RouteProgressCache::default();
@@ -1232,7 +1233,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
         &mut bot,
         DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 },
         &view,
-        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+        &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -1264,7 +1265,7 @@ fn a_leg_of_a_drawn_way_draws_no_lane() {
             ..MatchView::for_test(1_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
-        searching.new_poll(10_000, [1, 0]);
+        searching.new_poll(10_000, &[1, 0]);
         let mut press = body::PressMatch::default();
         let mut lanes = lane_draw::TeamLanes::default();
         let mut route_prog = RouteProgressCache::default();
@@ -1272,7 +1273,7 @@ fn a_leg_of_a_drawn_way_draws_no_lane() {
             &mut bot,
             DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 },
             &view,
-            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
             &threat::Picture::default(),
             &mut route_prog,
         );
@@ -1444,14 +1445,14 @@ fn a_goal_whose_floor_is_the_failed_jumps_landing_is_given_up() {
             ..MatchView::for_test(time, vec![me.clone()])
         };
         let mut searching = Searching::default();
-        searching.new_poll(50_000, [1, 0]);
+        searching.new_poll(50_000, &[1, 0]);
         let mut press = body::PressMatch::default();
         let mut lanes = lane_draw::TeamLanes::default();
         drive_tick_inner(
             bot,
             DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time },
             &view,
-            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
             &threat::Picture::default(),
             &mut RouteProgressCache::default(),
         );
