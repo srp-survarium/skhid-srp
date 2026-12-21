@@ -5002,7 +5002,7 @@ st_srp_skill_points_anomalies	Очки знання світу
 st_srp_skill_points_survival	Очки навичок виживання
 st_srp_skill_points_technical	Очки технічних навичок
 st_srp_skills	Навички
-st_srp_smooth_reflections_hint	Трасування відбиттів на гладких поверхнях за високої якості освітлення.\n+ Більше деталей на мокрих вулицях і підлозі.\n- Прогалини на краях екрана. Потрібен перезапуск гри.
+st_srp_smooth_reflections_hint	Трасування відбиттів на гладких поверхнях за високої якості освітлення.\n+ Більше деталей на мокрих вулицях і підлозі.\n- Прогалини на краях екрана.
 st_srp_smooth_reflections_option	Відбиття
 st_srp_speed_label	Швидкість
 st_srp_speed_title	Швидкість руху: %1$s

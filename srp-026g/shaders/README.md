@@ -243,7 +243,8 @@ the engine finds every other constant and texture by name.
 
 `tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
 builds `smooth-reflections@1`. The two sources produce five new SM4 families.
-Patch 423 selects them together at startup for the Reflections checkbox.
+Patch 423 builds both choices at startup. The mask selects the set for
+one render of one view. Apply changes the next mask without a restart.
 `tools/check smooth-reflections` rebuilds all five and checks the manifest.
 `tools/check smooth-reflections-draw` covers the native effect, including a
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1

@@ -1380,11 +1380,20 @@ generic0 into ssr_result and ssr_validation_mask (rt 35 and 37), blend into
 generic1 and add the specular layers to generic0. The local lights' specular
 stays separate in rt 7. The stage still owns the original four techniques.
 
-With the option enabled at startup the ambient mask uses roughness, facing and
-specular strength. The trace and resolve change with it. Three new techniques
-on the same effect build nearest depth at half, quarter and eighth size
-directly before the original target setup (0x1A7E92). The compiler repeats
-only the last technique and skips its composite bindings, stencil and blend.
+Both compiler passes keep the native techniques first. The mask effect
+appends a second form of its first technique at index 2, skipping the
+environment probe pass. The composition effect repeats its last technique
+without the composite bindings, stencil or blend for three depth reductions
+(4 to 6), then repeats just the trace and resolve (7 and 8). This consumes
+extra compiler time and effect storage even for an off profile.
+
+At 0x182838, the mask latches the last applied choice, scene view and frame
+counter. The new mask uses roughness, facing and specular strength. For
+that same view and frame the hook at 0x1A7E92 builds nearest depth at half,
+quarter and eighth size. The next writes at 0x1A7FC8 and 0x1A8044 pick
+trace and resolve together. The resolve consumes the choice. A new mask
+supersedes a skipped composition. A different view, missed mask or stale
+frame gets the original path. With the switch off there are no reductions.
 Targets 38, 40 and 41 are bloom scratch (0x163679, 0x163873, 0x163893).
 Bloom fills them later. No new targets or history. The visibility pyramid
 in §5.7 is one frame old and optional, so this pass cannot depend on it.
@@ -1400,7 +1409,7 @@ case keeps the specular layer. Forward glass cannot act as an opaque
 receiver. It does not write these G-buffer attributes.
 
 `tools/check smooth-reflections-draw` runs startup, both effect compilation
-modes and the scratch draws in Unicorn. Tests use synthetic inputs for the
+modes, Settings callbacks between draws and the scratch draws in Unicorn. Tests use synthetic inputs for the
 GPU part. The option needs game checks for real map material responses,
 motion, holes behind the gun and the cost of dense rain scenes.
 

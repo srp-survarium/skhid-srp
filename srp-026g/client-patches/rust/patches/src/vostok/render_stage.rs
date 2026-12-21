@@ -570,6 +570,40 @@ fn draw_post_target(context: raw::RendererContext, index: u32) {
     }
 }
 
+pub(crate) enum ReflectionStage {
+    Mask,
+    Composition,
+}
+
+pub(crate) fn reflection_frame(ctx: &Context<'_>, stage: ReflectionStage) -> Option<ViewFrame> {
+    // SAFETY: ESI holds the executing stage at these two sites. Its
+    // renderer context and view stay live for the duration of execute.
+    unsafe {
+        let context = match stage {
+            ReflectionStage::Mask => raw::site::reflection_draw_mask::stage(ctx)?.context()?,
+            ReflectionStage::Composition => raw::site::reflection_pyramid::stage(ctx)?.context()?,
+        };
+        let view = context.scene_view()?;
+        Some(ViewFrame { view: SceneViewId::of(view), number: view.render_frame().read() })
+    }
+}
+
+/// Replace the technique write immediately before apply_pass.
+pub(crate) fn select_reflection(ctx: &Context<'_>, draw: crate::smooth_reflections::Draw) {
+    use crate::smooth_reflections::Draw;
+    // SAFETY: EAX at each site is the effect just loaded from the ambient
+    // (+D4h) or composition (+34h) stage. The render thread holds it through
+    // the following apply_pass, which reads this same technique field.
+    unsafe {
+        let effect = match draw {
+            Draw::Mask => raw::site::reflection_draw_mask::effect(ctx),
+            Draw::Trace => raw::site::reflection_draw_trace::effect(ctx),
+            Draw::Resolve => raw::site::reflection_draw_resolve::effect(ctx),
+        };
+        effect.expect("the reflection effect").technique().write(draw.technique());
+    }
+}
+
 /// Only reached on the geometry path where High lighting already
 /// applies effect_ssr. The normal stencil setup follows these draws.
 pub(crate) fn reflection_depths(ctx: &Context<'_>, levels: [crate::smooth_reflections::Level; 3]) {
@@ -580,7 +614,7 @@ pub(crate) fn reflection_depths(ctx: &Context<'_>, levels: [crate::smooth_reflec
         (stage.reflections().expect("reflection effect"), stage.context().expect("context"))
     };
     for level in levels {
-        // SAFETY: the enabled compiler appends these three single-pass
+        // SAFETY: both compiler rounds append these three single-pass
         // techniques after index 3. This thread owns the live effect.
         unsafe {
             effect.technique().write(level as u32);

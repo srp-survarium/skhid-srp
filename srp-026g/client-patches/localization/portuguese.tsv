@@ -5002,7 +5002,7 @@ st_srp_skill_points_anomalies	Pontos de conhecimento da Floresta
 st_srp_skill_points_survival	Pontos de sobrevivência
 st_srp_skill_points_technical	Pontos de habilidades técnicas
 st_srp_skills	Habilidades
-st_srp_smooth_reflections_hint	Calcula reflexos em superfícies lisas com iluminação de alta qualidade.\n+ Mais detalhes nas ruas e nos pisos molhados.\n- Falhas nas bordas da tela. Reinicie o jogo.
+st_srp_smooth_reflections_hint	Calcula reflexos em superfícies lisas com iluminação de alta qualidade.\n+ Mais detalhes nas ruas e nos pisos molhados.\n- Falhas nas bordas da tela.
 st_srp_smooth_reflections_option	Reflexos
 st_srp_speed_label	Velocidade
 st_srp_speed_title	Velocidade: %1$s

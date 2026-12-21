@@ -5002,7 +5002,7 @@ st_srp_skill_points_anomalies	Forest knowledge points
 st_srp_skill_points_survival	Survival skill points
 st_srp_skill_points_technical	Technical skill points
 st_srp_skills	Skills
-st_srp_smooth_reflections_hint	Trace reflections on smooth surfaces with High lighting.\n+ More detail on wet streets and floors.\n- Gaps at screen edges. Restart required.
+st_srp_smooth_reflections_hint	Trace reflections on smooth surfaces with High lighting.\n+ More detail on wet streets and floors.\n- Gaps at screen edges.
 st_srp_smooth_reflections_option	Reflections
 st_srp_speed_label	Speed
 st_srp_speed_title	Movement speed: %1$s
