@@ -788,21 +788,17 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     super::path::slowest::part("commander");
     let mut commanders: Vec<(Side, f32, [u64; super::bench_work::KINDS])> = Vec::new();
     super::route_twins::phase(clock.playing, now);
-    if bots.tactics.is_some() {
-        for slot in bots.sides.slots() {
-            if bots.commander_due(slot, &clock, &view) {
-                let side = bots.sides.side(slot).side;
-                commander_teams |= 1 << two_teams::index(side);
-                let (a, before) = (Instant::now(), super::bench_work::totals());
-                super::bench_work::set(super::bench_work::Who::Side(side));
-                bots.commander(slot, &view, &mut notes);
-                super::bench_work::set(super::bench_work::Who::Shared);
-                if spike.is_some() {
-                    commanders.push((side, a.elapsed().as_secs_f32() * 1e6, work_since(&before)));
-                }
-            }
+    bots.commanders(&clock, &view, |bots, slot| {
+        let side = bots.sides.side(slot).side;
+        commander_teams |= 1 << two_teams::index(side);
+        let (a, before) = (Instant::now(), super::bench_work::totals());
+        super::bench_work::set(super::bench_work::Who::Side(side));
+        bots.commander(slot, &view, &mut notes);
+        super::bench_work::set(super::bench_work::Who::Shared);
+        if spike.is_some() {
+            commanders.push((side, a.elapsed().as_secs_f32() * 1e6, work_since(&before)));
         }
-    }
+    });
     let commanded = Instant::now();
     let cpu_commanded = cpu_mark();
     let mut think = 0.0;

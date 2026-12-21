@@ -256,6 +256,7 @@ use sense::RayBudget;
 use side::Crew;
 use side::Side;
 use side::two_teams;
+use side_states::SideSlot;
 use side_states::SideState;
 use side_states::SideStates;
 use signals::Duel;
@@ -826,15 +827,11 @@ impl Bots {
         let view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
-        if self.tactics.is_some() {
-            for slot in self.sides.slots() {
-                if self.commander_due(slot, &clock, &view) {
-                    bench!(bench_work::set(bench_work::Who::Side(self.sides.side(slot).side)));
-                    self.commander(slot, &view, &mut notes);
-                    bench!(bench_work::set(bench_work::Who::Shared));
-                }
-            }
-        }
+        self.commanders(&clock, &view, |bots, slot| {
+            bench!(bench_work::set(bench_work::Who::Side(bots.sides.side(slot).side)));
+            bots.commander(slot, &view, &mut notes);
+            bench!(bench_work::set(bench_work::Who::Shared));
+        });
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);
         self.each_bot(&view, |bots, index| {
@@ -877,6 +874,19 @@ impl Bots {
         #[cfg(any(test, feature = "client-test"))]
         self.client_tests_tick(&clock, &view, &notes);
         (made, notes)
+    }
+
+    /// The poll's commander passes: each side whose pass is due ([`Self::commander_due`]), in slot order, given to `each` (which
+    /// runs it); none before the map is the bots'. The one loop of [`Self::poll`] and of the bench's timed copy of it.
+    fn commanders(&mut self, clock: &Clock, view: &MatchView, mut each: impl FnMut(&mut Bots, SideSlot)) {
+        if self.tactics.is_none() {
+            return;
+        }
+        for slot in self.sides.slots() {
+            if self.commander_due(slot, clock, view) {
+                each(self, slot);
+            }
+        }
     }
 
     /// A poll's bots, each given to `each` in the route-search queue's order
