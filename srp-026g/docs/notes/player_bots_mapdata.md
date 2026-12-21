@@ -1558,6 +1558,15 @@ unless marked; the research of 2026-10-14 is private):
   50 ms grid: energy, state, groups (a sequential group switches when its
   time comes and draws the next: `t + min + (x·(max−min))>>32` ms), then
   artefact spawns (four draws each, from the same stream).
+- A state with an active time ends on the first tick past it (`now > end`,
+  0x31BD16) and sets the energy to its `energy_on_exit`; every tick chooses
+  a state (0x31B61A), and only one whose end time stands is kept
+  (0x31BAAB), so the next state begins the tick after. Vostok's transformer
+  Electra is such a cycle, with no draw in it: 20 s of waiting, 1 s of
+  hurting, again every 21.2 s, the first at 20.15 s. One pulse is lethal
+  (0.9 of full health to each of six parts). PROVEN (code; the live deaths
+  in its box fall on this clock). Until 2026-12-21 the simulation stood
+  still at such an end until the next world.
 - Each checked world holds every core's state in its objects section:
   `[u8 artefact pending, u32 next] f32 energy, u8 state, u32 finish, per
   group (u32 next, mask bytes), 5 bytes per active zone (u32 last hit, u8
