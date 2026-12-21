@@ -16,6 +16,7 @@
 //! burst <frames> <walk m/s> <strafe m/s> <turn deg/s> <frame ms>
 //! png stored                       # pictures not compressed
 //! settle time                      # rests are their times (default: events)
+//! clock <frame ms> [<start s>]     # the scene's clock: a step a frame drawn
 //! next <idle ms> Z:\path\to\next.txt
 //! ```
 //!
@@ -45,6 +46,18 @@
 //! each frame's own camera, as the frame was drawn with it, is in the log
 //! (the first frame or two can still be the pose's, drawn before the first
 //! step was).
+//!
+//! A `clock` line takes the scene's clock (the `scene_time` shader constant:
+//! the wind in grass and trees, flickering lights; texture streaming runs by
+//! it too) off the wall clock: it advances `frame ms` a frame drawn, so every
+//! frame shows what a game drawing one frame every `frame ms` shows, however
+//! long the run's frames take. It starts from `start s` (0 if not given) as
+//! each part of a pose begins: its wait, its rest, its steady frames and its
+//! picture or burst. A burst's frame and the clock are both counted from the
+//! burst's start, so the same frame of a pose has the same camera and the
+//! same wind in every run, whatever the rest before it took (the first
+//! picture can still be drawn with the rest's clock, as with its camera). A
+//! picture's line in the log says which frame of the clock it is.
 //!
 //! A `console` line is run as the console runs a typed one (a render
 //! option's change applied as the menu's is) when the pose after it begins,
@@ -223,6 +236,15 @@ impl Pose {
     }
 }
 
+/// What the scene's clock (`scene_time`: the wind, flickering lights) runs by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Clock {
+    /// The game's own, by the wall clock.
+    Game,
+    /// `start_s` as each part of a pose begins, `step_s` more a frame drawn.
+    Stepped { step_s: f32, start_s: f32 },
+}
+
 /// How the pictures are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Png {
@@ -259,6 +281,7 @@ pub struct Script {
     console_len: usize,
     png: Png,
     settle: Settle,
+    clock: Clock,
     next: Option<Next>,
 }
 
@@ -281,6 +304,7 @@ impl Script {
         console_len: 0,
         png: Png::Deflate,
         settle: Settle::Events,
+        clock: Clock::Game,
         next: None,
     };
 
@@ -355,6 +379,18 @@ impl Script {
                         _ => return Err(at("settle events|time")),
                     };
                 }
+                Some(b"clock") => {
+                    let at = at("clock <frame ms> [<start s>]");
+                    let frame_ms = words.next().and_then(number).filter(|&ms| ms > 0.0).ok_or(at)?;
+                    let start_s = match words.next() {
+                        None => 0.0,
+                        Some(word) => number(word).ok_or(at)?,
+                    };
+                    if words.next().is_some() {
+                        return Err(at);
+                    }
+                    script.clock = Clock::Stepped { step_s: frame_ms / 1000.0, start_s };
+                }
                 Some(b"next") => {
                     let at = at("next <idle ms> <a path of 1 to 200 printable ASCII bytes>");
                     let idle_ms = words.next().and_then(whole).ok_or(at)?;
@@ -392,7 +428,7 @@ impl Script {
                     script.poses[script.count] = pose;
                     script.count += 1;
                 }
-                Some(_) => return Err(at("a line is folder, wait, console, pose, burst, png, settle or next")),
+                Some(_) => return Err(at("a line is folder, wait, console, pose, burst, png, settle, clock or next")),
             }
         }
         if script.folder_len == 0 {
@@ -564,11 +600,12 @@ pub enum Capture {
     /// At `pose`, settled at `since` and frame `from`, the eye adaptation
     /// reset: [`STEADY_FRAMES`] drawn before the picture.
     Steadying { pose: usize, since: u32, from: u32 },
-    /// The next frame's scene is the picture of `pose`.
-    Asked { pose: usize },
-    /// A burst: the camera at `step` of `pose`'s path, `saved` of its frames
-    /// saved.
-    Bursting { pose: usize, step: u32, saved: u32 },
+    /// The next frame's scene is the picture of `pose`, asked when `from`
+    /// frames were drawn.
+    Asked { pose: usize, from: u32 },
+    /// A burst begun when `from` frames were drawn: the camera at `step` of
+    /// `pose`'s path, `saved` of its frames saved.
+    Bursting { pose: usize, step: u32, saved: u32, from: u32 },
     /// The script done since `since`, the camera at its last pose: the next
     /// script is looked for every [`LOOK_MS`], last at `looked`.
     Listening { since: u32, looked: u32 },
@@ -612,9 +649,9 @@ impl Capture {
     pub fn step(self, script: &Script, event: Event) -> (Capture, Action) {
         let poses = script.poses();
         let only = |capture| (capture, Action::Nothing);
-        let shot = |pose: usize| match poses[pose].shot {
-            Shot::Still => Capture::Asked { pose },
-            Shot::Burst(_) => Capture::Bursting { pose, step: 0, saved: 0 },
+        let shot = |pose: usize, from: u32| match poses[pose].shot {
+            Shot::Still => Capture::Asked { pose, from },
+            Shot::Burst(_) => Capture::Bursting { pose, step: 0, saved: 0, from },
         };
         match (self, event) {
             (Capture::Entering { pose }, Event::Tick { now, seen }) => {
@@ -638,7 +675,7 @@ impl Capture {
                 let (ms, frames) = (now.wrapping_sub(since), seen.frames.wrapping_sub(from));
                 match rest(script.settle, seen, from, ms, poses[pose].settle_ms) {
                     None => only(self),
-                    Some(Rest::Timer) => only(shot(pose)),
+                    Some(Rest::Timer) => only(shot(pose, seen.frames)),
                     Some(rest) => (
                         Capture::Steadying { pose, since: now, from: seen.frames },
                         Action::Rested { pose, rest, ms, frames },
@@ -648,17 +685,17 @@ impl Capture {
             (Capture::Steadying { pose, since, from }, Event::Tick { now, seen })
                 if seen.frames.wrapping_sub(from) >= STEADY_FRAMES || now.wrapping_sub(since) >= STEADY_MS =>
             {
-                only(shot(pose))
+                only(shot(pose, seen.frames))
             }
-            (Capture::Bursting { pose, step, saved }, Event::Placed) => {
-                only(Capture::Bursting { pose, step: step + 1, saved })
+            (Capture::Bursting { pose, step, saved, from }, Event::Placed) => {
+                only(Capture::Bursting { pose, step: step + 1, saved, from })
             }
-            (Capture::Bursting { pose, step, saved }, Event::Saved { .. })
+            (Capture::Bursting { pose, step, saved, from }, Event::Saved { .. })
                 if matches!(poses[pose].shot, Shot::Burst(burst) if saved + 1 < burst.frames) =>
             {
-                only(Capture::Bursting { pose, step, saved: saved + 1 })
+                only(Capture::Bursting { pose, step, saved: saved + 1, from })
             }
-            (Capture::Asked { pose } | Capture::Bursting { pose, .. }, Event::Saved { .. }) if pose + 1 < poses.len() => {
+            (Capture::Asked { pose, .. } | Capture::Bursting { pose, .. }, Event::Saved { .. }) if pose + 1 < poses.len() => {
                 only(Capture::Entering { pose: pose + 1 })
             }
             (Capture::Asked { .. } | Capture::Bursting { .. }, Event::Saved { now }) => only(match script.next {
@@ -686,7 +723,7 @@ impl Capture {
             Capture::Entering { pose }
             | Capture::Settling { pose, .. }
             | Capture::Steadying { pose, .. }
-            | Capture::Asked { pose } => Some((pose, 0)),
+            | Capture::Asked { pose, .. } => Some((pose, 0)),
             Capture::Bursting { pose, step, .. } => Some((pose, step)),
             Capture::Listening { .. } => Some((script.count.checked_sub(1)?, 0)),
             Capture::Unread | Capture::Off | Capture::Over { .. } => None,
@@ -697,8 +734,22 @@ impl Capture {
     /// burst.
     fn asked(self) -> Option<(usize, Option<u32>)> {
         match self {
-            Capture::Asked { pose } => Some((pose, None)),
+            Capture::Asked { pose, .. } => Some((pose, None)),
             Capture::Bursting { pose, saved, .. } => Some((pose, Some(saved))),
+            _ => None,
+        }
+    }
+
+    /// The frames drawn when the part of a pose the run is at (the wait, the
+    /// rest, the steady frames, the picture or burst) began: where a stepped
+    /// clock is at its start.
+    fn part_from(self) -> Option<u32> {
+        match self {
+            Capture::Waiting { from, .. }
+            | Capture::Settling { from, .. }
+            | Capture::Steadying { from, .. }
+            | Capture::Asked { from, .. }
+            | Capture::Bursting { from, .. } => Some(from),
             _ => None,
         }
     }
@@ -955,6 +1006,33 @@ pub fn on_camera(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The frame of its part of a pose the frame being drawn is, by a stepped clock
+/// (`render.scene_time`, the render thread's), for its picture's line.
+static CLOCKED: Lock<Option<u32>> = Lock::new(None);
+
+/// `render.scene_time`: a stepped clock's time for the frame, in place of the
+/// game's.
+pub fn on_scene_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let ctx = &*ctx;
+    if STARTED.load(Ordering::Acquire) != ON {
+        return Flow::Continue;
+    }
+    let thread = ctx.thread();
+    let drawn = FRAMES_DRAWN.load(Ordering::Acquire);
+    let stepped = RUN.with(thread, |run| match run.script.clock {
+        Clock::Game => None,
+        Clock::Stepped { step_s, start_s } => {
+            let frame = run.capture.part_from().map_or(0, |from| drawn.wrapping_sub(from));
+            Some((frame, start_s + frame as f32 * step_s))
+        }
+    });
+    if let Some((_, seconds)) = stepped {
+        camera::set_scene_time(ctx, seconds);
+    }
+    CLOCKED.with(thread, |slot| *slot = stepped.map(|(frame, _)| frame));
+    Flow::Continue
+}
+
 /// The camera the frame being drawn was drawn with (`postprocess.view_kept`,
 /// the render thread's), for the burst's log.
 static DRAWN: Lock<Option<Drawn>> = Lock::new(None);
@@ -979,6 +1057,7 @@ pub fn on_scene(ctx: &mut Context<'_>) -> Flow<NoExit> {
     FRAMES_DRAWN.fetch_add(1, Ordering::AcqRel);
     let thread = ctx.thread();
     let drawn = DRAWN.with(thread, |slot| slot.take());
+    let clocked = CLOCKED.with(thread, |slot| slot.take());
     let asked = RUN.with(thread, |run| {
         let (pose, frame) = run.capture.asked()?;
         let pose = run.script.poses[pose];
@@ -1005,6 +1084,16 @@ pub fn on_scene(ctx: &mut Context<'_>) -> Flow<NoExit> {
                     Piece::Text(" ms)"),
                 ]),
                 Some(frame) => log_frame(name, frame, drawn, thread),
+            }
+            if let Some(clocked) = clocked {
+                log::line(&[
+                    Piece::Text("capture: clock "),
+                    Piece::Text(name),
+                    Piece::Text(" "),
+                    Piece::Dec(frame.unwrap_or(0)),
+                    Piece::Text(" frame "),
+                    Piece::Dec(clocked),
+                ]);
             }
             Event::Saved { now }
         }
@@ -1091,6 +1180,18 @@ mod tests {
     }
 
     #[test]
+    fn a_clock_line_steps_the_scene_clock() {
+        let script = Script::parse(b"folder x\nclock 20\npose a 0 0 0 0 0 1 60 0.1 100 0\n").unwrap();
+        assert_eq!(script.clock, Clock::Stepped { step_s: 0.02, start_s: 0.0 });
+        let later = Script::parse(b"folder x\nclock 20 1.5\npose a 0 0 0 0 0 1 60 0.1 100 0\n").unwrap();
+        assert_eq!(later.clock, Clock::Stepped { step_s: 0.02, start_s: 1.5 });
+        assert_eq!(Script::parse(b"folder x\npose a 0 0 0 0 0 1 60 0.1 100 0\n").unwrap().clock, Clock::Game);
+        let refused = |text: &[u8]| Script::parse(text).unwrap_err().line;
+        assert_eq!(refused(b"folder x\nclock 0\npose a 0 0 0 0 0 1 60 0.1 100 0\n"), Some(2), "no step");
+        assert_eq!(refused(b"folder x\nclock 16 2 3\npose a 0 0 0 0 0 1 60 0.1 100 0\n"), Some(2));
+    }
+
+    #[test]
     fn a_burst_line_makes_the_pose_before_it_a_burst() {
         let script = Script::parse(b"folder x\npose a 0 0 0 0 0 1 60 0.1 100 0\nburst 30 3.5 -1 90 20\n").unwrap();
         let burst = Burst { frames: 30, walk: 3.5, strafe: -1.0, turn: 90.0, step_s: 0.02 };
@@ -1121,13 +1222,13 @@ mod tests {
         let script = Script::parse(b"folder x\nsettle time\npose a 0 0 0 0 0 1 60 0.1 100 0\nburst 2 0 0 0 20\npose b 0 0 0 0 0 1 60 0.1 100 0\n").unwrap();
         let mut run = Capture::Settling { pose: 0, since: 0, from: 0 };
         run = run.step(&script, tick(0, 0, 0)).0;
-        assert_eq!(run, Capture::Bursting { pose: 0, step: 0, saved: 0 });
+        assert_eq!(run, Capture::Bursting { pose: 0, step: 0, saved: 0, from: 0 });
         assert_eq!(run.asked(), Some((0, Some(0))));
         run = run.step(&script, Event::Placed).0;
         run = run.step(&script, Event::Placed).0;
         assert_eq!(run.pose(&script), Some((0, 2)));
         run = run.step(&script, Event::Saved { now: 5 }).0;
-        assert_eq!(run, Capture::Bursting { pose: 0, step: 2, saved: 1 });
+        assert_eq!(run, Capture::Bursting { pose: 0, step: 2, saved: 1, from: 0 });
         run = run.step(&script, Event::Saved { now: 6 }).0;
         assert_eq!(run, Capture::Entering { pose: 1 });
         assert_eq!(run.step(&script, tick(7, 3, 0)), (Capture::Settling { pose: 1, since: 7, from: 3 }, Action::Console(1)));
@@ -1197,18 +1298,18 @@ mod tests {
         run = next;
         assert_eq!(run.step(&script, Event::Saved { now: 1 }), only(run), "nothing asked yet");
         run = run.step(&script, tick(22000)).0;
-        assert_eq!(run, Capture::Asked { pose: 0 });
+        assert_eq!(run, Capture::Asked { pose: 0, from: 0 });
         assert_eq!(run.step(&script, tick(30000)), only(run), "asked until the frame saves it");
         run = run.step(&script, Event::Saved { now: 22100 }).0;
         assert_eq!(run, Capture::Entering { pose: 1 });
         run = run.step(&script, tick(22100)).0;
         assert_eq!(run, Capture::Settling { pose: 1, since: 22100, from: 0 });
         run = run.step(&script, tick(22116)).0;
-        assert_eq!(run, Capture::Asked { pose: 1 }, "no settle time");
+        assert_eq!(run, Capture::Asked { pose: 1, from: 0 }, "no settle time");
         run = run.step(&script, Event::Saved { now: 22200 }).0;
         assert_eq!(run, Capture::Over { code: 0 }, "no next script: the end");
         assert_eq!(run.step(&script, tick(22250)), (run, Action::Exit(0)), "the game's thread ends it");
-        assert_eq!(Capture::Asked { pose: 1 }.step(&script, Event::NotSaved).0, Capture::Over { code: 1 });
+        assert_eq!(Capture::Asked { pose: 1, from: 0 }.step(&script, Event::NotSaved).0, Capture::Over { code: 1 });
         assert_eq!(Capture::Off.step(&script, tick(5)), only(Capture::Off));
     }
 
@@ -1229,8 +1330,11 @@ mod tests {
         assert_eq!(run, Capture::Steadying { pose: 0, since: 1500, from: 130 });
         assert_eq!(action, Action::Rested { pose: 0, rest: Rest::Quiet, ms: 200, frames: 10 });
         assert_eq!(run.step(&script, tick(1600, 130 + STEADY_FRAMES - 1, 9)), only(run));
-        assert_eq!(run.step(&script, tick(1700, 130 + STEADY_FRAMES, 0)), only(Capture::Asked { pose: 0 }));
-        assert_eq!(run.step(&script, tick(1500 + STEADY_MS, 131, 0)), only(Capture::Asked { pose: 0 }), "no frames drawn");
+        let asked = Capture::Asked { pose: 0, from: 130 + STEADY_FRAMES };
+        assert_eq!(run.step(&script, tick(1700, 130 + STEADY_FRAMES, 0)), only(asked));
+        assert_eq!(asked.part_from(), Some(130 + STEADY_FRAMES), "a stepped clock starts again with the picture");
+        assert_eq!(run.part_from(), Some(130), "and with the steady frames");
+        assert_eq!(run.step(&script, tick(1500 + STEADY_MS, 131, 0)), only(Capture::Asked { pose: 0, from: 131 }), "no frames drawn");
         // streaming busy: its settle time (6000) is the bound
         let busy = Capture::Settling { pose: 0, since: 2000, from: 0 };
         assert_eq!(busy.step(&script, tick(7999, 400, 0)), only(busy));
@@ -1251,7 +1355,7 @@ mod tests {
     fn with_a_next_script_the_game_stays_and_looks_for_it() {
         let script = Script::parse(b"folder x\npose a 0 0 0 1 0 0 60 0.1 100 0\npose b 1 0 0 1 0 0 60 0.1 100 0\nnext 1000 y\n").unwrap();
         let tick = |now| tick(now, 0, 0);
-        let mut run = Capture::Asked { pose: 1 }.step(&script, Event::Saved { now: 500 }).0;
+        let mut run = Capture::Asked { pose: 1, from: 0 }.step(&script, Event::Saved { now: 500 }).0;
         assert_eq!(run, Capture::Listening { since: 500, looked: 500 });
         assert_eq!(run.pose(&script), Some((1, 0)), "the camera stays at the last pose");
         assert_eq!(run.step(&script, tick(599)), (run, Action::Nothing));

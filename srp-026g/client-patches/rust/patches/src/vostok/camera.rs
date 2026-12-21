@@ -248,3 +248,15 @@ pub fn drawn(ctx: &Context<'_>) -> Option<Drawn> {
     };
     Some(Drawn { eye, forward: [view[2], view[6], view[10]], jitter: [projection[8], projection[9]] })
 }
+
+/// The scene's clock for the frame about to be drawn (`render.scene_time`:
+/// the `scene_time` shader constant, seconds), in place of the renderer's own.
+pub fn set_scene_time(ctx: &Context<'_>, seconds: f32) {
+    // SAFETY: the context is this site's: EAX the renderer context
+    // renderer::render has just written its clock into, alive for the
+    // renderer's life, read by the frame's draws on this thread after us.
+    unsafe {
+        let Some(context) = raw::site::render_scene_time::context(ctx) else { return };
+        context.scene_time().write(seconds);
+    }
+}

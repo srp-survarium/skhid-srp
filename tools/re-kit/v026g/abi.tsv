@@ -263,7 +263,7 @@ va	name	source	ret_cleanup	result
 0x000f70e0	vostok::memory::writer::seek	manual	4	
 0x000f8480	vostok::resources::resources_manager::add_fs_task	manual	0	
 0x000fef60	vostok::render::renderer_cook::destroy_resource	manual		
-0x00106a00	vostok::timing::timer::elapsed_ms	manual	0	ST0: elapsed_ticks / the thread's ticks a ms (fs:[2Ch] TLS, its block +8, a 64-bit count)
+0x00106a00	vostok::timing::timer::elapsed_ms	manual	0	ST0: elapsed_ticks / the thread's ticks a second (fs:[2Ch] TLS, its block +8, a 64-bit count: QueryPerformanceFrequency's, written at the thread's start, 0xE3701, 0xE42AD, 0xE57D0): seconds, not ms (renderer::render multiplies it by 1000.0, [0xA746B8], at 0x13DE51)
 0x00109ed0	vostok::resources::make_save_descriptor	manual	0	EAX: the descriptor (allocate_save_descriptor), its data an MT copy of the bytes, +8 = 1
 0x00109f30	vostok::resources::allocate_save_descriptor	manual	0	EAX: the descriptor, 18h bytes and the two paths after them, MT; 0 when MT refuses
 0x0010a050	vostok::resources::save_descriptor::~save_descriptor	manual	0	
@@ -459,6 +459,7 @@ va	name	source	ret_cleanup	result
 0x00141310	vostok::render::renderer::blur	manual	12	
 0x00141700	vostok::render::renderer::downsample	manual	16	
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	manual	4	
+0x00141cf0	vostok::timing::timer::elapsed_seconds	manual	0	ST0: the timer at ESI's elapsed ticks (0x147110, times its float +24h) / the thread's ticks a second (fs:[2Ch] TLS block +8): seconds; renderer::render keeps it at the renderer's +2E8h (0x13D10E), copies it to +2E4h at its end (0x13DE65) and from there into the context's scene_time (+4140h, 0x13D257) the next frame
 0x00148570	vostok::render::renderer_context::renderer_context	manual	4	EAX: same context storage receiver
 0x00149a90	vostok::render::renderer_context::set_scene_view	manual	4	
 0x00149b90	vostok::render::renderer_context::get_view2shadow	manual	0	EAX: interior selected matrix address
