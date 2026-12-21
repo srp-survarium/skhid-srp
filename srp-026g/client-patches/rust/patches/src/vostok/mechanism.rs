@@ -177,16 +177,22 @@ struct GearPhase {
 static GEAR_PHASES: Lock<[Option<GearPhase>; 32]> = Lock::new([None; 32]);
 
 /// Pure-math helper: ballistic speed/damage/pierce scale from mechanism kind and pressure.
-/// Uses a steep quadratic pneumatic/capacitor curve below green (`204`) so low pressure hits
-/// noticeably softer and drops sharply, while rewarding red-zone overpressure (`204..255`).
+/// For Pneumatic (Tikhar), matches the pressure gauge bands directly:
+/// - Red overpressure (`204..=255`, dial `8.5..12.0`): `1.00 -> 1.15`
+/// - Green operating band (`108..204`, dial `4.5..8.5`): `0.85 -> 1.00` (strong & reliable)
+/// - Yellow warning band (`36..108`, dial `1.5..4.5`): `0.35 -> 0.85` (steep drop-off)
+/// - Low-red empty band (`0..36`, dial `0.0..1.5`): `0.15 -> 0.35`
 pub fn ballistic_scale(kind: MechanismKind, pressure: u8) -> f32 {
     match kind {
         MechanismKind::Pneumatic => {
-            if pressure <= 204 {
-                let u = f32::from(pressure) / 204.0;
-                0.12 + 0.88 * u * (0.20 + 0.80 * u)
-            } else {
+            if pressure >= 204 {
                 1.0 + 0.15 * (f32::from(pressure - 204) / 51.0)
+            } else if pressure >= 108 {
+                0.85 + 0.15 * (f32::from(pressure - 108) / 96.0)
+            } else if pressure >= 36 {
+                0.35 + 0.50 * (f32::from(pressure - 36) / 72.0)
+            } else {
+                0.15 + 0.20 * (f32::from(pressure) / 36.0)
             }
         }
         MechanismKind::Capacitor => {
@@ -983,8 +989,10 @@ mod tests {
 
     #[test]
     fn ballistic_scales_match_green_and_red_zones() {
-        assert!((ballistic_scale(MechanismKind::Pneumatic, 0) - 0.12).abs() < 1e-5);
-        assert!((ballistic_scale(MechanismKind::Pneumatic, 102) - 0.384).abs() < 1e-3);
+        assert!((ballistic_scale(MechanismKind::Pneumatic, 0) - 0.15).abs() < 1e-5);
+        assert!((ballistic_scale(MechanismKind::Pneumatic, 36) - 0.35).abs() < 1e-5);
+        assert!((ballistic_scale(MechanismKind::Pneumatic, 108) - 0.85).abs() < 1e-5);
+        assert!((ballistic_scale(MechanismKind::Pneumatic, 144) - 0.90625).abs() < 1e-4);
         assert!((ballistic_scale(MechanismKind::Pneumatic, 204) - 1.0).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Pneumatic, 255) - 1.15).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Capacitor, 0) - 0.15).abs() < 1e-5);
