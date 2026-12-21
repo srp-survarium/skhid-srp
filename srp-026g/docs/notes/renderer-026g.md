@@ -1545,6 +1545,16 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 - Distortion: slot 3 accumulates `$user$distortion` (R16G16F) / `distortion_mask` (R8) from
   `distortion_base`/`distortion_panner` materials; slot 19 `apply_distortion.ps` offsets the
   generic0 lookup by distortion * mask. PROVEN (shader).
+  Each distortion surface writes its offset and a mask of 1 where it passes the depth test, so
+  both are 0 on anything in front of it: the held gun (its G-buffer is drawn at the front of the
+  depth range, section 6.2) and the world's things before an anomaly. The stock program reads the
+  mask at the offset's end, not at the pixel: a pixel beside the gun whose offset ends on the gun
+  is drawn unbent. That leaves a band of sharp scene round the gun as wide as the offset, with the
+  gun's own edges, on the side the offset comes from (#4496: over the rear sight, aimed at Fort's
+  anomaly). The pack `distortion-behind` (`/D SRP_BEHIND_ONLY=1`, `distortion_pack.py`) gives such
+  a pixel the longest of the offset turned round, half of it and a quarter of it either way, scaled
+  by the mask at its own end; a pixel with no offset (the gun, the reticle drawn after) is unbent
+  as before.
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
 - Foreground (slot 22). `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)

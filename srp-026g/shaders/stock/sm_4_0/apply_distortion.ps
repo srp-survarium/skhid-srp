@@ -1,0 +1,59 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	The frame read through the accumulated distortion (renderer-026g.md 9:
+//	slot 19). The mask is 1 where a distortion surface passed the frame's
+//	depth test: what the frame shows there is behind it.
+
+#include "common.h"
+
+Texture2D t_distortion;
+Texture2D t_distortion_mask;
+
+struct	v2p_distortion
+{
+	float4 	HPos	: SV_POSITION;	// Clip-space position 	(for rasterization)
+	float2 	Tex0	: TEXCOORD0;
+};
+
+#if SRP_BEHIND_ONLY
+// `offset` scaled by the mask at its end, or `best` when that is the longer.
+float2 longer	( float2 screen_uv, float2 offset, float2 best )
+{
+	offset				*= t_distortion_mask.SampleLevel(s_material1, offset + screen_uv, 0).x;
+	return				dot(offset, offset) > dot(best, best) ? offset : best;
+}
+#endif // #if SRP_BEHIND_ONLY
+
+float4 main( v2p_distortion vin) : SV_TARGET
+{
+	float2 screen_uv				= vin.Tex0;
+	float4 packed_distortion 		= t_distortion.Sample(s_material1, screen_uv);
+
+	float2 tc_offset 				= unpack_distortion(packed_distortion);
+
+	// The offset scaled by the mask at the distorted point.
+	float behind					= t_distortion_mask.Sample(s_material1, tc_offset + screen_uv).x;
+#if SRP_BEHIND_ONLY
+	// An offset that ends on something in front of the distortion (the held gun, a wall's edge)
+	// would leave the pixel unbent, in a band as wide as the offset round that thing. Such a
+	// pixel takes the longest of the offset turned round and both at a half and a quarter that
+	// ends behind the distortion.
+	float2 whole					= tc_offset;
+	tc_offset						*= behind;
+	[branch] if (behind < 1.0f && any(whole))
+	{
+		tc_offset					= longer(screen_uv, -whole, tc_offset);
+		tc_offset					= longer(screen_uv, whole*0.5f, tc_offset);
+		tc_offset					= longer(screen_uv, whole*-0.5f, tc_offset);
+		tc_offset					= longer(screen_uv, whole*0.25f, tc_offset);
+		tc_offset					= longer(screen_uv, whole*-0.25f, tc_offset);
+	}
+#else
+	tc_offset						*= behind;
+#endif // #if SRP_BEHIND_ONLY
+
+	return t_base.Sample(s_accumulator, tc_offset + screen_uv);
+}
