@@ -1,6 +1,6 @@
 use super::{
-    BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Source, Vec3, WorldFacts,
-    death_log, know, plays, threat, view,
+    BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Side, Source, Vec3, WorldFacts,
+    death_log, know, plays, threat, two_teams, view,
 };
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
@@ -30,12 +30,12 @@ impl Bots {
     /// guessed a mirrored z until a battery far from z = 0 voted otherwise;
     /// on level_05, whose spawners lie at z -0.5 to -1, they took the mirror
     /// image all match and never took those batteries.
-    /// [fix-team logging] The record of `victim`'s death (of `team`) between the views `(before, after)` of this world, the
+    /// [fix-team logging] The record of `victim`'s death (of `side`) between the views `(before, after)` of this world, the
     /// kills by kind it shows `kinds` against the last world's, the kill feed's `death` (where it was last alive), at `time`.
     fn death_record(
         &self,
         victim: Place,
-        team: usize,
+        side: Side,
         (before, after): (&view::MatchView, &view::MatchView),
         kinds: &[death_log::KillCounts],
         death: Option<&view::Death>,
@@ -45,7 +45,7 @@ impl Bots {
             .places
             .iter()
             .zip(&before.places)
-            .filter(|(now, was)| usize::from(now.team & 1) != team && now.kills > was.kills)
+            .filter(|(now, was)| now.side != side && now.kills > was.kills)
             .map(|(now, _)| now.place)
             .collect();
         let weapon = |place: Place| self.features.weapons.get(place).copied().flatten();
@@ -133,9 +133,11 @@ impl Bots {
             if a.deaths <= b.deaths {
                 continue;
             }
-            let team = usize::from(a.team & 1);
+            let side = a.side;
+            let enemy = two_teams::other(side);
+            let (team, other) = (two_teams::index(side), two_teams::index(enemy));
             // [fix-team logging] The death's record, for the match log and the bot trace (`death_log.rs`): logging only.
-            let record = self.death_record(a.place, team, (&before, &after), &kill_kinds, new_deaths.iter().find(|d| d.place == a.place), time);
+            let record = self.death_record(a.place, side, (&before, &after), &kill_kinds, new_deaths.iter().find(|d| d.place == a.place), time);
             self.trace.line(record.json());
             notes.push(super::death_log::note(usize::MAX, time, record.line()));
             // The kill feed's spot: where the body was last reckoned alive
@@ -169,18 +171,18 @@ impl Bots {
             // Threat spots (K1): the killer the team sensed lately, if the
             // kill feed gave one (one enemy's kills rose), is where this
             // death adds to a spot; a dead shooter's spots keep half.
-            self.teams[1 - team].features.threat.spots.shooter_died(a.place, time);
+            self.teams[other].features.threat.spots.shooter_died(a.place, time);
             // [threat.breach] The killing team's kill feed: the enemy it killed, and its killer when one's kills rose.
-            let winners = self.tunings.of(1 - team as u8);
+            let winners = self.tunings.of(enemy);
             if winners.threat.breach.is_some() {
                 let killers: Vec<Place> = after
                     .places
                     .iter()
                     .zip(&before.places)
-                    .filter(|(now, was)| usize::from(now.team & 1) != team && now.kills > was.kills)
+                    .filter(|(now, was)| now.side != side && now.kills > was.kills)
                     .map(|(now, _)| now.place)
                     .collect();
-                let kills = &mut self.teams[1 - team].features.threat.kills;
+                let kills = &mut self.teams[other].features.threat.kills;
                 kills.retain(|k| time.saturating_sub(k.time) <= threat::DEATH_KEPT_MS);
                 kills.push(super::breach::Kill {
                     victim: a.place,
@@ -192,15 +194,15 @@ impl Bots {
                 });
             }
             // [threat.concede] His death opens his areas in the enemies' memory of their tries (design-p1c §3).
-            if let Some(concede) = self.tunings.of(1 - team as u8).threat.concede {
-                super::concede::shooter_died(&mut self.teams[1 - team].features.threat, 1 - team as u8, a.place, time, &concede.rules());
+            if let Some(concede) = self.tunings.of(enemy).threat.concede {
+                super::concede::shooter_died(&mut self.teams[other].features.threat, enemy, a.place, time, &concede.rules());
             }
             {
                 let killers: Vec<Place> = after
                     .places
                     .iter()
                     .zip(&before.places)
-                    .filter(|(now, was)| usize::from(now.team & 1) != team && now.kills > was.kills)
+                    .filter(|(now, was)| now.side != side && now.kills > was.kills)
                     .map(|(now, _)| now.place)
                     .collect();
                 let deaths = &mut self.teams[team].features.threat.deaths;
@@ -215,14 +217,14 @@ impl Bots {
                 });
                 if let [killer] = killers[..]
                     && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
-                    && let Some((_, sensed, at)) = self.last_sensed(killer, team, &[])
+                    && let Some((_, sensed, at)) = self.last_sensed(killer, side, &[])
                     && sensed + threat::SENSED_MS >= time
                 {
                     // [smoke: shot through] A mate the kill feed gives to one enemy, whom the team's own smoke hid from the
                     // mate's eyes where the team last sensed him: he killed through it.
                     if after
                         .smoke
-                        .veil(time, &self.tunings.of(team as u8).smoke)
+                        .veil(time, &self.tunings.of(side).smoke)
                         .hides(view::still_eye(death.at, false), at + Vec3::new(0.0, view::CHEST, 0.0))
                     {
                         self.teams[team].features.threat.through_smoke.push((killer, time));
@@ -230,16 +232,16 @@ impl Bots {
                     }
                     // [threat.concede] Whether his spot here was a hold before this death (the K2 jobs' kills): only then
                     // is the death a failed try on his area (`camper-decision-map.md` §2).
-                    let threat_tuning = &self.tunings.of(team as u8).threat;
+                    let threat_tuning = &self.tunings.of(side).threat;
                     let held = threat_tuning.concede.is_some()
                         && self.teams[team].features.threat.spots.held_of(killer, time, threat_tuning.job_kills as usize).iter().any(|s| s.distance_xz(at) <= threat::AREA_M);
-                    self.teams[team].features.threat.spots.died(death.at, killer, at, sensed, time, threat::SpotRules::of(&self.tunings.of(team as u8).threat));
+                    self.teams[team].features.threat.spots.died(death.at, killer, at, sensed, time, threat::SpotRules::of(&self.tunings.of(side).threat));
                     // [threat.concede] And a failed try on his area (design-p1c §3, item 11): what the bot was doing on him.
-                    if let Some(concede) = self.tunings.of(team as u8).threat.concede {
+                    if let Some(concede) = self.tunings.of(side).threat.concede {
                         if held {
-                            super::concede::died(&mut self.teams[team].features.threat, team as u8, a.place, death.at, killer, at, super::concede::TryKind::Peek, time, &concede.rules());
+                            super::concede::died(&mut self.teams[team].features.threat, side, a.place, death.at, killer, at, super::concede::TryKind::Peek, time, &concede.rules());
                         } else {
-                            super::concede::found(&mut self.teams[team].features.threat, team as u8, death.at, killer, at, time, &concede.rules());
+                            super::concede::found(&mut self.teams[team].features.threat, side, death.at, killer, at, time, &concede.rules());
                         }
                     }
                 }
@@ -247,8 +249,8 @@ impl Bots {
             // An enemy known to carry a battery died: his team's HUD shows
             // where it fell, ours does not. The team looks where it last
             // sensed him itself (never the thief cheat's place).
-            if !self.tunings.of(1 - team as u8).cheats.batteries {
-                self.lost_carrier(a.place, 1 - team, (&before, &after), time, &mut notes);
+            if !self.tunings.of(enemy).cheats.batteries {
+                self.lost_carrier(a.place, enemy, (&before, &after), time, &mut notes);
             }
             // Self-balancing counts duels between bots and humans.
             // [A392 `skill.duel_by_killer`] Only when the death's killer is the other side: the enemies whose kills rose since
@@ -257,7 +259,7 @@ impl Bots {
                 .places
                 .iter()
                 .zip(&before.places)
-                .filter(|(now, was)| usize::from(now.team & 1) != team && now.kills > was.kills)
+                .filter(|(now, was)| now.side != side && now.kills > was.kills)
                 .map(|(now, _)| (now.place, is_bot(now)))
                 .collect();
             let killed_by = |bots: bool| !killers.is_empty() && killers.iter().all(|&(_, bot)| bot == bots);
@@ -270,22 +272,21 @@ impl Bots {
                     });
                 }
                 log::debug!(
-                    "team {team} at {time} ms: bot {} died, killers {:?}: duel {}",
+                    "{side} at {time} ms: bot {} died, killers {:?}: duel {}",
                     a.place,
                     killers,
                     if booked { "booked (a human killed it)" } else { "not booked" }
                 );
             } else {
-                let winners = 1 - team;
                 let booked = killed_by(true);
                 if booked {
-                    self.teams[winners].skill.duel(Duel {
+                    self.teams[other].skill.duel(Duel {
                         time,
                         bot_won: true,
                     });
                 }
                 log::debug!(
-                    "team {winners} at {time} ms: human {} died, killers {:?}: duel {}",
+                    "{enemy} at {time} ms: human {} died, killers {:?}: duel {}",
                     a.place,
                     killers,
                     if booked { "booked (a bot killed him)" } else { "not booked" }
@@ -297,27 +298,27 @@ impl Bots {
             // Nor do the team's callouts of him bring him back (match
             // 0x5402a730: 115 of 125 bot lines 1.5-5 s after a death still
             // knew the dead enemy, told).
-            for (team, state) in self.teams.iter_mut().enumerate() {
+            for (side, state) in two_teams::SIDES.into_iter().zip(&mut self.teams) {
                 state.knowledge.forget_callouts(a.place);
                 // [#1913] Nor his weapon: his next life may bring another kit.
                 if let Some(kind) = state.knowledge.enemies.weapons.forget(a.place) {
-                    log::debug!("team {team}: player {} died at {time} ms: his weapon ({kind:?}) forgotten", a.place);
+                    log::debug!("{side}: player {} died at {time} ms: his weapon ({kind:?}) forgotten", a.place);
                 }
             }
         }
         // Research: what each team's HUD shows of the units.
         if let Some(shown) = &after.research {
-            for team in 0..2u8 {
-                self.teams[usize::from(team)].knowledge.units.read(team, shown, time);
+            for side in two_teams::SIDES {
+                self.teams[two_teams::index(side)].knowledge.units.read(view::team_of(side), shown, time);
             }
         }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
-        for team in 0..2u8 {
-            if self.tunings.of(team).cheats.batteries {
+        for side in two_teams::SIDES {
+            if self.tunings.of(side).cheats.batteries {
                 continue;
             }
-            let rule = self.tunings.of(team).take.drop_impossible;
+            let rule = self.tunings.of(side).take.drop_impossible;
             let grid = self.tactics.as_ref().map(|t| &t.world.grid);
             // [take.drop_impossible] A floor holds a battery lying at `at`: some floor within `box_m` across lies no more than
             // `below_m` above it.
@@ -330,11 +331,11 @@ impl Bots {
                         .is_some_and(|lowest| at.y >= lowest - rule.below_m.get())
                 }
             });
-            let knowledge = &mut self.teams[usize::from(team)].knowledge;
-            knowledge.hud_update_on(team, &before, &after, time, on_floor.as_ref().map(|f| f as &dyn Fn(Vec3) -> bool));
-            knowledge.settle_looks(team, &after);
+            let knowledge = &mut self.teams[two_teams::index(side)].knowledge;
+            knowledge.hud_update_on(side, &before, &after, time, on_floor.as_ref().map(|f| f as &dyn Fn(Vec3) -> bool));
+            knowledge.settle_looks(side, &after);
             for text in knowledge.loose.battery_notes.drain(..) {
-                let text = format!("team {team}: {text}");
+                let text = format!("{side}: {text}");
                 notes.push(Note::decision(usize::MAX, time, text));
             }
         }
@@ -343,9 +344,9 @@ impl Bots {
             if let (BatteryState::Carried(thief), BatteryState::Home(id)) = (now, then)
                 && let Some(container) = after.containers.iter().find(|c| c.id == *id)
             {
-                let team = usize::from(container.team & 1);
-                self.teams[team].knowledge.record_theft(battery, container.at, time, *thief);
-                notes.push(Note::decision(usize::MAX, time, format!("team {team}'s battery {battery} is stolen")));
+                let side = Side::Team(container.team);
+                self.teams[container.team.index()].knowledge.record_theft(battery, container.at, time, *thief);
+                notes.push(Note::decision(usize::MAX, time, format!("{side}'s battery {battery} is stolen")));
             }
         }
         // A battery of ours stolen and dropped by its thief alive, or (in
@@ -359,12 +360,10 @@ impl Bots {
                 BatteryState::Carried(Some(thief))
                     if after.place(thief).is_some_and(|p| p.alive) =>
                 {
-                    let Some(thief_team) = after.place(thief).map(|p| usize::from(p.team & 1))
-                    else {
+                    let Some(side) = after.place(thief).map(|p| two_teams::other(p.side)) else {
                         continue;
                     };
-                    let team = 1 - thief_team;
-                    let Some(theft) = self.teams[team]
+                    let Some(theft) = self.teams[two_teams::index(side)]
                         .knowledge
                         .stolen.thefts
                         .iter()
@@ -375,7 +374,7 @@ impl Bots {
                         continue;
                     };
                     self.theft_drop(
-                        team,
+                        side,
                         battery,
                         theft.at,
                         theft.time,
@@ -388,11 +387,10 @@ impl Bots {
                     let Some(container) = after.containers.iter().find(|c| c.id == id) else {
                         continue;
                     };
-                    let team = usize::from(container.team & 1);
                     // [own battery] Taken from home and dropped between two worlds is a theft too, its thief unseen: the
                     // team knows the battery for its own (`TeamKnowledge::thefts`), as when a world showed it carried.
-                    self.teams[team].knowledge.record_theft(battery, container.at, time, None);
-                    self.theft_drop(team, battery, container.at, time, None, time, &mut notes);
+                    self.teams[container.team.index()].knowledge.record_theft(battery, container.at, time, None);
+                    self.theft_drop(Side::Team(container.team), battery, container.at, time, None, time, &mut notes);
                 }
                 _ => {}
             }
@@ -404,7 +402,7 @@ impl Bots {
         notes
     }
 
-    /// The enemy at `who` died, and team `team` (his enemies) knew he
+    /// The enemy at `who` died, and `side` (his enemies) knew he
     /// carried a battery: it stole from us (the HUD's theft), or a bot of
     /// the team saw him carrying it. The battery fell where he died, shown
     /// on his team's HUD only (`TeamKnowledge::hud_update`), and a nook may
@@ -415,11 +413,12 @@ impl Bots {
     fn lost_carrier(
         &mut self,
         who: Place,
-        team: usize,
+        side: Side,
         (before, after): (&MatchView, &MatchView),
         time: u32,
         notes: &mut Vec<Note>,
     ) {
+        let team = two_teams::index(side);
         let knowledge = &self.teams[team].knowledge;
         // His battery: carried by him, or (a world showed him dead first,
         // and the carrier went with it) one carried by nobody known that
@@ -444,10 +443,10 @@ impl Bots {
             .places
             .iter()
             .zip(&before.places)
-            .filter(|(a, b)| usize::from(a.team & 1) == team && a.kills > b.kills)
+            .filter(|(a, b)| a.side == side && a.kills > b.kills)
             .map(|(a, _)| a.place)
             .collect();
-        let Some((killer, sensed, at)) = self.last_sensed(who, team, &killers) else {
+        let Some((killer, sensed, at)) = self.last_sensed(who, side, &killers) else {
             return;
         };
         if sensed + LOOK_SENSED_MS < time {
@@ -464,19 +463,19 @@ impl Bots {
             usize::MAX,
             time,
             format!(
-                "team {team} looks for battery {battery} where its carrier died ({}, {:.1} s before)",
+                "{side} looks for battery {battery} where its carrier died ({}, {:.1} s before)",
                 if killer { "the killer's sight" } else { "last sensed" },
                 time.saturating_sub(sensed) as f32 / 1000.0
             ),
         ));
     }
 
-    /// Where team `team` last sensed the enemy at `who` itself: the sight
+    /// Where `side` last sensed the enemy at `who` itself: the sight
     /// of one of `killers` first, else the newest sight, hearing or
     /// callout of him (never the thief cheat's place). (Whether a killer's
     /// sight, when, where.)
-    fn last_sensed(&self, who: Place, team: usize, killers: &[Place]) -> Option<(bool, u32, Vec3)> {
-        let knowledge = &self.teams[team].knowledge;
+    fn last_sensed(&self, who: Place, side: Side, killers: &[Place]) -> Option<(bool, u32, Vec3)> {
+        let knowledge = &self.teams[two_teams::index(side)].knowledge;
         // (the killer's sight, when, where)
         let mut best: Option<(bool, u32, Vec3)> = None;
         let mut take = |killer: bool, sensed: u32, at: Vec3| {
@@ -488,7 +487,7 @@ impl Bots {
             .bots
             .iter()
             .flatten()
-            .filter(|b| usize::from(b.team & 1) == team)
+            .filter(|b| b.side == side)
         {
             if let Some(track) = bot.memory.tracks().iter().find(|t| t.who == who)
                 && let Some((at, sensed)) = track.own
@@ -504,7 +503,7 @@ impl Bots {
     }
 
     /// F2 of the analysis of the owner's matches 0x652d/0x1a09 of
-    /// 2026-10-16: a battery of team `team` stolen at `theft_time` from its
+    /// 2026-10-16: a battery of `side`'s stolen at `theft_time` from its
     /// container at `container` lies now, and its thief (`thief`, if the
     /// team can tell) lives: he dropped it (the owner took batteries out
     /// and dropped them 2-5 m off; they lay unknown 23-40 s). The HUD gave
@@ -517,7 +516,7 @@ impl Bots {
     #[allow(clippy::too_many_arguments, reason = "one theft as the HUD tells it")]
     fn theft_drop(
         &mut self,
-        team: usize,
+        side: Side,
         battery: usize,
         container: Vec3,
         theft_time: u32,
@@ -525,7 +524,8 @@ impl Bots {
         time: u32,
         notes: &mut Vec<Note>,
     ) {
-        if self.tunings.of(team as u8).cheats.batteries || self.teams[team].knowledge.battery(battery).is_some() {
+        let team = two_teams::index(side);
+        if self.tunings.of(side).cheats.batteries || self.teams[team].knowledge.battery(battery).is_some() {
             return;
         }
         let mut spots = Vec::new();
@@ -537,10 +537,10 @@ impl Bots {
             }));
         }
         let sensed = thief
-            .and_then(|who| self.last_sensed(who, team, &[]))
+            .and_then(|who| self.last_sensed(who, side, &[]))
             .filter(|&(_, sensed, _)| sensed + LOOK_SENSED_MS >= time)
             .map(|(_, sensed, at)| (sensed, at));
-        let far = THEFT_RING_M + self.tunings.of(team as u8).sense.battery_near_m;
+        let far = THEFT_RING_M + self.tunings.of(side).sense.battery_near_m;
         if let Some((_, at)) = sensed
             && (!ring || at.distance_xz(container) > far)
         {
@@ -559,7 +559,7 @@ impl Bots {
             usize::MAX,
             time,
             format!(
-                "team {team} looks for battery {battery}, stolen {:.1} s before, its thief no longer carrying it ({}{})",
+                "{side} looks for battery {battery}, stolen {:.1} s before, its thief no longer carrying it ({}{})",
                 time.saturating_sub(theft_time) as f32 / 1000.0,
                 if ring { "round the container" } else { "" },
                 match sensed {

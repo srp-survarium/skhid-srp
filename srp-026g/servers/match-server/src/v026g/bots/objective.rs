@@ -33,6 +33,7 @@ use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
 use super::know::TeamKnowledge;
 #[cfg(test)]
 use super::view::Place;
+use super::side::{Side, two_teams};
 use super::view::{MatchView, PlaceView};
 
 /// The modes the bots play.
@@ -421,11 +422,11 @@ impl ObjectiveMap {
         self.shape.score
     }
 
-    /// Whether `team`'s dead come back now: always, or while its side has tickets.
-    pub(super) fn may_respawn(self, view: &MatchView, team: u8) -> bool {
+    /// Whether `side`'s dead come back now: always, or while its side has tickets.
+    pub(super) fn may_respawn(self, view: &MatchView, side: Side) -> bool {
         match self.shape.respawn {
             RespawnKind::Always => true,
-            RespawnKind::WhileTickets => view.can_respawn[usize::from(team & 1)],
+            RespawnKind::WhileTickets => view.can_respawn[two_teams::index(side)],
         }
     }
 
@@ -491,10 +492,10 @@ impl ObjectiveMap {
         self.carrier(body)
     }
 
-    /// The living players of `team` that carry the mode's item now.
+    /// The living players of `side` that carry the mode's item now.
     #[cfg(test)]
-    fn own_actors(self, view: &MatchView, team: u8) -> impl Iterator<Item = &PlaceView> {
-        view.team(team).filter(move |body| self.carries(body))
+    fn own_actors(self, view: &MatchView, side: Side) -> impl Iterator<Item = &PlaceView> {
+        view.team(side).filter(move |body| self.carries(body))
     }
 
     /// Whether the objective's refills come on a clock, so a spot seen
@@ -516,14 +517,14 @@ impl ObjectiveMap {
     }
 
     /// The team's tickets, where the match counts them (Team Deathmatch).
-    pub(super) fn tickets(self, view: &MatchView, team: u8) -> Option<u32> {
-        (self.shape.score == ScoreKind::Tickets).then(|| view.points[usize::from(team & 1)])
+    pub(super) fn tickets(self, view: &MatchView, side: Side) -> Option<u32> {
+        (self.shape.score == ScoreKind::Tickets).then(|| view.points[two_teams::index(side)])
     }
 
-    /// Our points minus theirs, for `team` (tickets and Research's points count a tenth).
+    /// Our points minus theirs, for `side` (tickets and Research's points count a tenth).
     #[cfg(test)]
-    pub(super) fn score_gap(self, view: &MatchView, team: u8) -> f32 {
-        self.score_gap_full_at(view, team, None)
+    pub(super) fn score_gap(self, view: &MatchView, side: Side) -> f32 {
+        self.score_gap_full_at(view, side, None)
     }
 
     /// [`Self::score_gap`] with Team Deathmatch's tickets read so that `full_tickets` of them are
@@ -531,8 +532,8 @@ impl ObjectiveMap {
     /// took 30 tickets, which a Team Deathmatch match seldom reaches (the 16 local matches at 9694ea576 ended 3, 4, 3 and 13
     /// tickets apart, the loser's gap read 0.4-1.8 of the 3). Research's whole points count a tenth: 30 behind, of a
     /// 100-point race, is fully behind.
-    pub(super) fn score_gap_full_at(self, view: &MatchView, team: u8, full_tickets: Option<f32>) -> f32 {
-        let (ours, theirs) = (view.points[usize::from(team & 1)], view.points[usize::from(!team & 1)]);
+    pub(super) fn score_gap_full_at(self, view: &MatchView, side: Side, full_tickets: Option<f32>) -> f32 {
+        let [ours, theirs] = [side, two_teams::other(side)].map(|side| view.points[two_teams::index(side)]);
         let gap = ours as f32 - theirs as f32;
         match (self.shape.score, full_tickets) {
             (ScoreKind::Tickets, Some(full)) => gap * super::signals::BEHIND_FULL / full,
@@ -542,16 +543,16 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether the enemies of `team` cannot take part any more: no tickets
+    /// Whether the enemies of `side` cannot take part any more: no tickets
     /// to respawn by, so the match is the bodies still standing.
-    pub(super) fn enemy_spent(self, view: &MatchView, team: u8) -> bool {
-        self.shape.respawn == RespawnKind::WhileTickets && !view.can_respawn[usize::from(!team & 1)]
+    pub(super) fn enemy_spent(self, view: &MatchView, side: Side) -> bool {
+        self.shape.respawn == RespawnKind::WhileTickets && !view.can_respawn[two_teams::index(two_teams::other(side))]
     }
 
     /// One team's view of the objective ([`TeamObjectiveView`]).
     #[cfg(test)]
-    fn for_team<'a>(self, view: &'a MatchView, know: &'a TeamKnowledge, team: u8) -> TeamObjectiveView<'a> {
-        TeamObjectiveView { map: self, view, know, team }
+    fn for_team<'a>(self, view: &'a MatchView, know: &'a TeamKnowledge, side: Side) -> TeamObjectiveView<'a> {
+        TeamObjectiveView { map: self, view, know, side }
     }
 }
 
@@ -593,7 +594,7 @@ struct TeamObjectiveView<'a> {
     map: ObjectiveMap,
     view: &'a MatchView,
     know: &'a TeamKnowledge,
-    team: u8,
+    side: Side,
 }
 
 #[cfg(test)]
@@ -606,7 +607,7 @@ impl TeamObjectiveView<'_> {
     /// The team's own bodies doing the scoring act: its own are known.
     #[cfg(test)]
     fn own_actors(&self) -> impl Iterator<Item = &PlaceView> {
-        self.map.own_actors(self.view, self.team)
+        self.map.own_actors(self.view, self.side)
     }
 
     /// The enemy actors the team knows of: haulers a bot saw carrying, and
