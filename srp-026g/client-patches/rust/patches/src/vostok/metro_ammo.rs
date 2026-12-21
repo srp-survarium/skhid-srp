@@ -802,6 +802,10 @@ enum AmmoMode {
         lying_needle: Option<Affine>,
         lying_rotor: Option<Affine>,
         display_pressure: Option<f32>,
+        in_reload: bool,
+        is_mag_reload: bool,
+        reload_age: f32,
+        reload_balls: usize,
     },
     Railgun {
         needle_at: raw::WeaponLocatorStorage,
@@ -966,6 +970,10 @@ impl LiveAmmo {
                     lying_needle: None,
                     lying_rotor: None,
                     display_pressure: None,
+                    in_reload: false,
+                    is_mag_reload: false,
+                    reload_age: 0.0,
+                    reload_balls: 8,
                 },
                 GunKind::Railgun => AmmoMode::Railgun {
                     // Exact `jn_tihar_electrics_arrow` dial center (`shift = [0, 0.108, -0.163]`); coils baked in offset space
@@ -974,16 +982,16 @@ impl LiveAmmo {
                     display_pressure: None,
                 },
                 GunKind::Helsing => AmmoMode::Helsing {
-                    // Parent revolving 8-bolt drum to canonical BFS bone `8` (`magazin` in 18-bone
+                    // Parent revolving 8-bolt drum to canonical BFS bone `9` (`magazin` in 22-bone
                     // `metro_helsing.skeleton`) so it sits horizontally in the receiver cradle AND
                     // follows the left hand during drum-swap reloads!
-                    drum_at: init_locator(8, Affine::IDENTITY),
+                    drum_at: init_locator(9, Affine::IDENTITY),
                     // Exact `loc_arrow` position on Helsing's top bolt rail in Vostok `offset` space
                     // (`[0.0, 0.0717, -0.2466]`): places bolt tip dead-on `loc_fire_point` (`-0.4155`)
                     // and rear nock at `bowstring_mid` (`Y = +0.0718`).
                     rail_at: init_locator(1, Affine::translation(0.0, 0.0717, -0.2466)),
                     offset_at: init_locator(1, Affine::IDENTITY),
-                    bowstring_at: init_locator(11, Affine::IDENTITY),
+                    bowstring_at: init_locator(14, Affine::IDENTITY),
                     lying_drum: None,
                     lying_rail: None,
                     chambers: [false, true, true, true, true, true, true, true],
@@ -1761,25 +1769,62 @@ impl LiveAmmo {
                 }
             }
 
-            AmmoMode::Tikhar { needle_at, rotor_at, display_pressure, .. } => {
+            AmmoMode::Tikhar {
+                needle_at,
+                rotor_at,
+                display_pressure,
+                in_reload,
+                is_mag_reload,
+                reload_age,
+                reload_balls,
+                ..
+            } => {
                 let p = super::mechanism::snapshot(thread, weapon.address())
                     .map_or(200u8, |s| s.state.pressure);
                 let disp_p = smooth_pressure(display_pressure, p, dt);
-                // 270.6 deg sweep across [0..255] pressure
-                let needle_rad = (disp_p / 255.0) * (270.6 * PI / 180.0);
+                // Piecewise dial calibration matching `tihar_panel_std.dds` (`0..12` across `270.6 deg`):
+                // green-to-red boundary at `8.5 / 12` (`191.675 deg`) aligns 1:1 with `p = 204`,
+                // so fresh spawn (`200`) sits cleanly inside green (`8.33`) and `204..255` sweeps
+                // the exact `8.5..12.0` red overpressure arc.
+                let dial_deg = if disp_p <= 204.0 {
+                    (disp_p / 204.0) * 191.675
+                } else {
+                    191.675 + ((disp_p - 204.0) / 51.0) * (270.6 - 191.675)
+                };
+                let needle_rad = dial_deg * (PI / 180.0);
                 let needle_rot = rot_z_matrix(-needle_rad);
                 let mut nm = [0.0f32; 16];
                 unsafe {
                     raw::engine_weapon_locator(nm.as_mut_ptr(), Some(needle_at.handle()), world, bones, needle_rot.as_ptr());
                 }
                 present_model(0, &nm);
+                if cap > 0 && state_id == STATE_RELOAD {
+                    if !*in_reload {
+                        *in_reload = true;
+                        *reload_age = 0.0;
+                        *is_mag_reload = !unsafe { super::mechanism::wants_pump(thread, weapon) };
+                        *reload_balls = available_to_load(usize::from(loaded), reserve, usize::from(cap)).min(8);
+                    } else {
+                        *reload_age += dt;
+                    }
+                } else {
+                    *in_reload = false;
+                    *is_mag_reload = false;
+                    *reload_age = 0.0;
+                }
                 // `rotor_at` is parented to bone 3 (`magazin`, `loc_mag_makeshift_small`), carrying
                 // the 8 linear steel bearings cleanly inside the open strip magazine and on reload.
                 let mut rm = [0.0f32; 16];
                 unsafe {
                     raw::engine_weapon_locator(rm.as_mut_ptr(), Some(rotor_at.handle()), world, bones, IDENTITY.as_ptr());
                 }
-                let count = if cap > 0 { usize::from(loaded).min(8) } else { 8 };
+                let count = if cap == 0 {
+                    8
+                } else if *is_mag_reload && *reload_age >= 1.05 {
+                    (*reload_balls).max(usize::from(loaded)).min(8)
+                } else {
+                    usize::from(loaded).min(8)
+                };
                 for k in 0..8 {
                     if k < count {
                         present_model(1 + k, &rm);

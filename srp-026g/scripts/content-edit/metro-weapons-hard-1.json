@@ -1,7 +1,7 @@
 {
  "_about": "Mechanism parameters for the five workshop/experimental weapons (4510-4514, pack metro-weapons-hard@1): sets hip_only, flamethrower, shot_pressure_cost, and pump_pressure_gain on the mechanism weapons (Tikhar, Railgun, Flamethrower, Gatling) before weapon-stats.tsv.",
  "add_value": [
-  {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 18},
+  {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 9},
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44},
   {"files": ["gameplay/items/weapons/wpn_metro_railgun.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 160},
   {"files": ["gameplay/items/weapons/wpn_metro_railgun.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 85},

@@ -830,7 +830,7 @@ fn translate_bone_local_z(mat: &mut [f32; 16], dz: f32) {
 }
 
 /// Procedural bone submission at `sights.pair_pose` (`0x244F3F`):
-/// - Tikhar (`4510`): 6-chamber hexagonal rotary magazine (`rotor_drum`, bone 12) stepping 60 deg every 3 shots.
+/// - Tikhar (`4510`): skipped (base starter 8-round linear strip `mag_makeshift_small` has no rotary drum).
 /// - Clockwork Gatling (`4514`): planetary gear train, torsion spring, reciprocating twin bolts, smooth tension needle.
 /// - Workshop Flamethrower (`4513`): 4-digit mechanical fuel odometer reels (`count_01..04`).
 pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
@@ -1052,7 +1052,7 @@ mod tests {
             kind: MechanismKind::Pneumatic,
             hip_only: false,
             is_flamethrower: false,
-            shot_cost: 18,
+            shot_cost: 9,
             pump_gain: 44,
         };
         let high = MechanismState { pressure: 210, spin: 0, heat: 0 };
