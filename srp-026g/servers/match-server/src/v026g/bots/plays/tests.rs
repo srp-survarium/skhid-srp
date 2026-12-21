@@ -279,7 +279,7 @@ impl Scenario {
 
     /// Team 0's points and team 1's.
     pub(crate) fn points(&mut self, ours: u32, theirs: u32) -> &mut Self {
-        self.view.points = [ours, theirs];
+        self.view.standing.set_points([ours, theirs]);
         self.signals();
         self
     }
@@ -459,7 +459,7 @@ fn a_dry_bot_takes_no_fight_play_and_still_collects() {
     let mut s = Scenario::field(Mode::TeamDeathmatch);
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     s.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
-    s.view.can_respawn = [true, false];
+    s.view.standing.set_can_respawn([true, false]);
     assert_eq!(s.candidates(0)[0].kind, PlayKind::Hunt);
     s.dry = true;
     let best = s.candidates(0);
@@ -663,7 +663,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
     s.enemy(1, 1, Vec3::new(50.0, 0.0, 30.0), Some(Source::Seen));
     // 60%+ match time gone and 5 tickets behind: BehindLate >= 0.8 and aggression high.
     s.view.time_left_s = 250.0;
-    s.view.points = [10, 15];
+    s.view.standing.set_points([10, 15]);
     s.sig = MatchSignals::read_full_at(
         &s.view,
         Side::FIRST,

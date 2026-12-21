@@ -452,7 +452,7 @@ mod tests {
         s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
         s.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Hunt));
-        s.view.can_respawn = [true, false];
+        s.view.standing.set_can_respawn([true, false]);
         let best = s.candidates(0);
         assert_eq!(best[0].kind, PlayKind::Hunt, "{best:#?}");
         // It heads for the last one it knows of.
@@ -465,7 +465,7 @@ mod tests {
         let mut b = Scenario::field(Mode::Batteries);
         b.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
         b.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
-        b.view.can_respawn = [true, false];
+        b.view.standing.set_can_respawn([true, false]);
         assert!(b.candidates(0).iter().all(|c| c.kind != PlayKind::Hunt));
     }
 
@@ -511,7 +511,7 @@ mod tests {
         let (radar, hidden) = (Vec3::new(55.0, 0.0, 18.0), Vec3::new(62.0, 0.0, 8.0));
         s.bot(0, 0, radar);
         s.enemy(1, 1, hidden, None);
-        s.view.can_respawn = [true, false];
+        s.view.standing.set_can_respawn([true, false]);
         let now = s.view.clock;
         let percept = Percept {
             who: 1,
@@ -583,7 +583,7 @@ mod tests {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         s.bot(0, 0, Vec3::new(50.0, 0.0, 30.0));
         s.enemy(1, 1, Vec3::new(30.0, 0.0, 5.0), None);
-        s.view.can_respawn = [true, false];
+        s.view.standing.set_can_respawn([true, false]);
         assert!(s.cx(0).threats().is_empty());
         let (steps, feet) = walk(&mut s, 80, 300, 3.5);
         let Step::Continue(Intent {
@@ -630,7 +630,7 @@ mod tests {
         let radar = Vec3::new(55.0, 0.0, 18.0);
         s.bot(0, 0, radar);
         s.enemy(1, 1, Vec3::new(62.0, 0.0, 8.0), None);
-        s.view.can_respawn = [true, false];
+        s.view.standing.set_can_respawn([true, false]);
         let now = s.view.clock;
         let ping = |at: Vec3, time: u32| Percept {
             who: 1,
@@ -706,7 +706,7 @@ mod tests {
         s.bot(0, 0, a);
         s.enemy(1, 1, a, None);
         s.enemy(2, 1, b, None);
-        s.view.can_respawn = [true, false];
+        s.view.standing.set_can_respawn([true, false]);
         let now = s.view.clock;
         let ping = |who: Place, at: Vec3| Percept {
             who,

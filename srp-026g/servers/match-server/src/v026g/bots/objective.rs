@@ -766,7 +766,7 @@ mod tests {
             let mut s = Scenario::field(mode);
             for team in [0u8, 1] {
                 for can in [[true, true], [true, false], [false, true], [false, false]] {
-                    s.view.can_respawn = can;
+                    s.view.standing.set_can_respawn(can);
                     let can_respawn = can[usize::from(team & 1)];
                     let case = format!("{mode:?} team {team} can_respawn {can:?}");
                     // The plays' and the think's battery gates, home_spots, is_actor, enemy_actors and the push
@@ -876,7 +876,7 @@ mod tests {
             assert_eq!(objective.score() == ScoreKind::Tickets, tdm, "{mode:?}");
             assert_eq!(objective.refills_on_a_clock(), timed, "{mode:?}");
             let mut s = Scenario::field(mode);
-            s.view.points = [30, 10];
+            s.view.standing.set_points([30, 10]);
             s.view.battery_clock = Some(clock_at_12s());
             assert_eq!(objective.tickets(&s.view, Side::SECOND), tdm.then_some(10), "{mode:?}");
             assert_eq!(objective.score_gap(&s.view, Side::FIRST), if tdm { 2.0 } else { 20.0 }, "{mode:?}");
@@ -885,7 +885,7 @@ mod tests {
             let clock = if timed { ObjectiveClock::Next { at_ms: 12_000, give_ms: 1_000 } } else { ObjectiveClock::Never };
             assert_eq!(objective.clock(&s.view), clock, "{mode:?}");
             for can in [true, false] {
-                s.view.can_respawn = [can, can];
+                s.view.standing.set_can_respawn([can, can]);
                 assert_eq!(objective.enemy_spent(&s.view, Side::FIRST), tdm && !can, "{mode:?}");
                 // The old `has_homes() || can_respawn[team]` of the retreat and the reflex.
                 assert_eq!(objective.may_respawn(&s.view, Side::FIRST), !tdm || can, "{mode:?}");
@@ -903,14 +903,14 @@ mod tests {
         assert!(!objective.refills_on_a_clock());
         let mut s = Scenario::field(Mode::Research);
         assert!(objective.home_spots(&s.tactics.world.map).is_empty());
-        s.view.points = [30, 70];
+        s.view.standing.set_points([30, 70]);
         s.view.battery_clock = Some(clock_at_12s());
         assert_eq!(objective.tickets(&s.view, Side::FIRST), None);
         assert_eq!(objective.score_gap(&s.view, Side::FIRST), -4.0);
         assert_eq!(objective.score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), 4.0);
         assert_eq!(objective.clock(&s.view), ObjectiveClock::Never);
         for can in [[true, true], [false, false]] {
-            s.view.can_respawn = can;
+            s.view.standing.set_can_respawn(can);
             assert!(objective.may_respawn(&s.view, Side::FIRST));
             assert!(!objective.enemy_spent(&s.view, Side::FIRST));
         }
@@ -1017,7 +1017,7 @@ mod tests {
     #[test]
     fn tickets_count_a_tenth_in_the_gap() {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
-        s.view.points = [30, 10];
+        s.view.standing.set_points([30, 10]);
         assert_eq!(Mode::TeamDeathmatch.objective().score_gap(&s.view, Side::FIRST), 2.0);
         assert_eq!(Mode::TeamDeathmatch.objective().score_gap(&s.view, Side::SECOND), -2.0);
         assert_eq!(Mode::Batteries.objective().score_gap(&s.view, Side::FIRST), 20.0);
@@ -1029,7 +1029,7 @@ mod tests {
     #[test]
     fn tickets_read_full_at_the_tdm_full_tickets() {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
-        s.view.points = [30, 35];
+        s.view.standing.set_points([30, 35]);
         let full = crate::v026g::bots::signals::BEHIND_FULL;
         assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), -full);
         assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), full);

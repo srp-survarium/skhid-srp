@@ -7272,7 +7272,7 @@ fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_an
     let setup = |places: Vec<PlaceView>, can_respawn: bool, tempo: CombatTempo, held_kills: usize| -> Option<(Place, u32)> {
         let mut view = view_of(places);
         view.mode = super::super::view::Mode::TeamDeathmatch;
-        view.can_respawn = [can_respawn, true];
+        view.standing.set_can_respawn([can_respawn, true]);
         view.clock = 5_000;
         let mut team = TeamKnowledge::default();
         team.enemies.wounds.landed(1, enemy.spawned, 0.50, 0, 4_500); // hurt=0.50 -> est health 0.50 <= 0.55

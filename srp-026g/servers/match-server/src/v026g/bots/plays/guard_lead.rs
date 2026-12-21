@@ -1258,7 +1258,7 @@ mod tests {
             s_t1.bot(i * 2, 1, Vec3::new(x, 0.0, 10.0));
         }
         s_t1.view.time_left_s = 90.0;
-        s_t1.view.points = [1, 4];
+        s_t1.view.standing.set_points([1, 4]);
         s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, Side::SECOND, 1e6, |_| false);
         let mut t1_out = Vec::new();
         candidates(&s_t1.cx(0), &mut t1_out);

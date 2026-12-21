@@ -928,7 +928,7 @@ mod tests {
                     }
                     s.tactics.hazards.attach(anomalies);
                     s.side = Some(i32::from(team));
-                    s.view.points = if behind { [u32::from(team == 1), u32::from(team == 0)] } else { [0, 0] };
+                    s.view.standing.set_points(if behind { [u32::from(team == 1), u32::from(team == 0)] } else { [0, 0] });
                     s.bot(0, team, spawn);
                     let cx = s.cx(0);
                     for (i, spawner) in world.map.battery_spawners.iter().enumerate() {

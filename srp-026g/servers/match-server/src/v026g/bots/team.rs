@@ -1299,7 +1299,7 @@ mod tests {
                     commit: Commit::Free,
                 });
             }
-            let out = assign_trapped(asking, now, 0.0, &[], shaky, Pass::default());
+            let out = assign_trapped(asking, now, Some(0.0), &[], shaky, Pass::default());
             out.iter().find(|d| d.place == 2).unwrap().assignment.kind
         };
         let (collect, roam) = (PlayKind::Collect, PlayKind::Roam);
@@ -1527,7 +1527,7 @@ mod tests {
                     commit: Commit::Free,
                 },
             ];
-            let out = assign_trapped(asking, 1_000, 0.0, given_up, &[], Pass::default());
+            let out = assign_trapped(asking, 1_000, Some(0.0), given_up, &[], Pass::default());
             let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
@@ -1570,7 +1570,7 @@ mod tests {
                     commit: Commit::Free,
                 },
             ];
-            let out = assign_trapped(asking, 1_000, 0.0, &[], &[], Pass { gang: None, held_in_pass });
+            let out = assign_trapped(asking, 1_000, Some(0.0), &[], &[], Pass { gang: None, held_in_pass });
             let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };

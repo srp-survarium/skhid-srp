@@ -250,12 +250,12 @@ mod tests {
         assert_eq!(spend.spend(ZoneErrand::Take { outside: 4 }), row(0.60, 0.40));
         assert_eq!(spend.spend(ZoneErrand::Take { outside: 3 }), row(0.75, 0.25));
         assert_eq!(spend.spend(ZoneErrand::Take { outside: 0 }), row(0.75, 0.25));
-        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 600.0, score_gap: -3.0 }), row(0.50, 0.45));
-        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 180.0, score_gap: 4.0 }), row(0.55, 0.33));
+        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 600.0, score_gap: Some(-3.0) }), row(0.50, 0.45));
+        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 180.0, score_gap: Some(4.0) }), row(0.55, 0.33));
         for gap in [-1.0, 0.0, 1.0] {
-            assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: gap }), row(0.75, 0.25), "{gap}");
+            assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: Some(gap) }), row(0.75, 0.25), "{gap}");
         }
-        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: -2.0 }), row(0.55, 0.33));
+        assert_eq!(spend.spend(ZoneErrand::Carry { time_left_s: 30.0, score_gap: Some(-2.0) }), row(0.55, 0.33));
         assert_eq!(spend.spend(ZoneErrand::Capture), spend.capture);
         assert!(spend.check().is_ok());
         let low = ZoneSpend { carrier: row(0.5, 0.1), ..spend };

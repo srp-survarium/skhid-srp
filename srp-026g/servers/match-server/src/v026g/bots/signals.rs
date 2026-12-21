@@ -411,7 +411,7 @@ mod tests {
         let tuning = ModTuning::default();
         let mut mods = Mods::default();
         let behind = MatchSignals {
-            score_gap: -2.0,
+            score_gap: Some(-2.0),
             time_left_s: 60.0,
             ..MatchSignals::default()
         };
@@ -427,7 +427,7 @@ mod tests {
         for _ in 0..30 {
             slight.update(
                 &MatchSignals {
-                    score_gap: 1.0,
+                    score_gap: Some(1.0),
                     time_left_s: 800.0,
                     ..MatchSignals::default()
                 },
@@ -439,7 +439,7 @@ mod tests {
         for _ in 0..30 {
             ahead.update(
                 &MatchSignals {
-                    score_gap: 3.0,
+                    score_gap: Some(3.0),
                     time_left_s: 800.0,
                     ..MatchSignals::default()
                 },
@@ -463,7 +463,7 @@ mod tests {
 
     #[test]
     fn behind_scales_linearly_from_zero_to_three_points_down() {
-        let at = |gap| MatchSignals { score_gap: gap, ..MatchSignals::default() }.behind();
+        let at = |gap| MatchSignals { score_gap: Some(gap), ..MatchSignals::default() }.behind();
         assert_eq!(at(2.0), 0.0);
         assert_eq!(at(0.0), 0.0);
         assert!((at(-1.0) - 1.0 / 3.0).abs() < 1e-6);
@@ -480,7 +480,7 @@ mod tests {
             for _ in 0..60 {
                 mods.update(
                     &MatchSignals {
-                        score_gap: gap,
+                        score_gap: Some(gap),
                         time_left_s: 800.0,
                         enemies_dead: 0.0,
                         ..MatchSignals::default()
@@ -499,7 +499,7 @@ mod tests {
         // Jumping straight into >= 2.0 lead from an earlier low aggression lifts immediately to >= 0.25.
         let mut from_low = Mods { aggression: 0.10, risk: 0.10, objective_urgency: 0.10 };
         from_low.update(
-            &MatchSignals { score_gap: 2.0, time_left_s: 800.0, ..MatchSignals::default() },
+            &MatchSignals { score_gap: Some(2.0), time_left_s: 800.0, ..MatchSignals::default() },
             &tuning,
         );
         assert!(from_low.aggression >= 0.25, "immediate floor: {}", from_low.aggression);
@@ -515,7 +515,7 @@ mod tests {
             ..MatchView::for_test(1_000, Vec::new())
         };
         let mut view_t1 = view_t0.clone();
-        view_t1.points = [2, 4];
+        view_t1.standing.set_points([2, 4]);
         let sig_t0 = MatchSignals::read(&view_t0, Side::FIRST, 1e6, |_| false);
         let sig_t1 = MatchSignals::read(&view_t1, Side::SECOND, 1e6, |_| false);
         assert_eq!(sig_t0.score_gap, 2.0);
