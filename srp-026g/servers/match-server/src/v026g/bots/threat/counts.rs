@@ -4,6 +4,9 @@
 #[cfg(test)]
 use mapdata::Vec3;
 
+use super::super::side::Side;
+#[cfg(test)]
+use super::super::side::two_teams;
 use super::super::view::Place;
 #[cfg(test)]
 use super::exposure::EXPOSED_M;
@@ -245,7 +248,7 @@ pub(crate) const COUNTS: [(Count, &str); 30] = [
 thread_local! {
     static COUNTED: std::cell::Cell<[u64; COUNTS.len()]> = const { std::cell::Cell::new([0; COUNTS.len()]) };
     static JOB_COUNTED: std::cell::Cell<[[u64; JOB_TALLIES.len()]; 2]> = const { std::cell::Cell::new([[0; JOB_TALLIES.len()]; 2]) };
-    static JOB_LIVES: std::cell::RefCell<Vec<(u8, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static JOB_LIVES: std::cell::RefCell<Vec<(Side, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A team job's outcome (K2), counted by team for the bench's tally: how it
@@ -312,25 +315,25 @@ impl JobTally {
 
 /// Team `team`'s job outcome `t` (the bench's count; nothing live).
 #[cfg(test)]
-pub(crate) fn job_tally(team: u8, t: JobTally) {
+pub(crate) fn job_tally(side: Side, t: JobTally) {
     JOB_COUNTED.with(|cell| {
         let mut all = cell.get();
-        all[usize::from(team & 1)][t as usize] += 1;
+        all[two_teams::index(side)][t as usize] += 1;
         cell.set(all);
     });
 }
 
 #[cfg(not(test))]
-pub(crate) fn job_tally(_: u8, _: JobTally) {}
+pub(crate) fn job_tally(_: Side, _: JobTally) {}
 
-/// A job of team `team` lived `ms` (the bench's count; nothing live).
+/// A job of `side`'s lived `ms` (the bench's count; nothing live).
 #[cfg(test)]
-pub(crate) fn job_life(team: u8, ms: u32) {
-    JOB_LIVES.with(|lives| lives.borrow_mut().push((team & 1, ms)));
+pub(crate) fn job_life(side: Side, ms: u32) {
+    JOB_LIVES.with(|lives| lives.borrow_mut().push((side, ms)));
 }
 
 #[cfg(not(test))]
-pub(crate) fn job_life(_: u8, _: u32) {}
+pub(crate) fn job_life(_: Side, _: u32) {}
 
 /// The [`JobTally`]s so far, by team and [`JOB_TALLIES`] order.
 #[cfg(test)]
@@ -338,9 +341,9 @@ pub(crate) fn job_tallied() -> [[u64; JOB_TALLIES.len()]; 2] {
     JOB_COUNTED.with(|cell| cell.get())
 }
 
-/// The jobs' lives so far (team, ms), from the `from`th on.
+/// The jobs' lives so far (side, ms), from the `from`th on.
 #[cfg(test)]
-pub(crate) fn job_lives(from: usize) -> Vec<(u8, u32)> {
+pub(crate) fn job_lives(from: usize) -> Vec<(Side, u32)> {
     JOB_LIVES.with(|lives| lives.borrow().get(from..).map(<[_]>::to_vec).unwrap_or_default())
 }
 
@@ -610,16 +613,20 @@ pub(crate) fn searches() -> [u64; 4] {
 /// candidates weighed (a sniper spot held), those scored down (some of their way in his lanes), and the metres in them,
 /// summed. Test builds only.
 pub(crate) mod sniper_way_tally {
+    use super::super::super::side::Side;
+    #[cfg(test)]
+    use super::super::super::side::two_teams;
+
     #[cfg(test)]
     thread_local! {
         static WAYS: std::cell::Cell<[[u64; 3]; 2]> = const { std::cell::Cell::new([[0; 3]; 2]) };
     }
 
     #[cfg(test)]
-    pub(crate) fn weighed(team: u8, exposed_m: f32) {
+    pub(crate) fn weighed(side: Side, exposed_m: f32) {
         WAYS.with(|w| {
             let mut all = w.get();
-            let t = &mut all[usize::from(team).min(1)];
+            let t = &mut all[two_teams::index(side)];
             t[0] += 1;
             t[1] += u64::from(exposed_m > 0.0);
             t[2] += exposed_m.round() as u64;
@@ -628,7 +635,7 @@ pub(crate) mod sniper_way_tally {
     }
 
     #[cfg(not(test))]
-    pub(crate) fn weighed(_: u8, _: f32) {}
+    pub(crate) fn weighed(_: Side, _: f32) {}
 
     /// [weighed, scored down, metres] by team, since the thread began.
     #[cfg(test)]
@@ -643,6 +650,7 @@ pub(crate) mod sniper_way_tally {
 #[cfg(test)]
 pub(crate) mod detour_path_tally {
     use crate::v026g::bots::path::{Route, RouteHeight};
+    use crate::v026g::bots::side::{Side, two_teams};
     use mapdata::Vec3;
 
     /// A known enemy this near a point of the way counts the way's metre as passing him, m.
@@ -673,11 +681,11 @@ pub(crate) mod detour_path_tally {
             * step
     }
 
-    /// A detour taken by a bot of `team`: the plain way's and the detour's metres, and of each the metres near a known enemy.
-    pub(crate) fn record(team: u8, plain_m: f32, detour_m: f32, plain_near_m: f32, detour_near_m: f32) {
+    /// A detour taken by a bot of `side`: the plain way's and the detour's metres, and of each the metres near a known enemy.
+    pub(crate) fn record(side: Side, plain_m: f32, detour_m: f32, plain_near_m: f32, detour_near_m: f32) {
         PATHS.with(|cell| {
             let mut all = cell.get();
-            let t = &mut all[usize::from(team).min(1)];
+            let t = &mut all[two_teams::index(side)];
             t[0] += 1.0;
             t[1] += f64::from(plain_m);
             t[2] += f64::from(detour_m);

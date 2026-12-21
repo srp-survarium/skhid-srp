@@ -5,6 +5,8 @@
 //! over from the new value. Counts only: nothing decides by them. The match-end line (`Bots::hit_share_line`) is what the
 //! live check of the aim's skill curve reads (the rev-75 PvB test of 2026-11-28: 13.6 / 14.1 / 14.3 % by band, flat).
 
+use super::side::{Side, two_teams};
+
 /// A shooter's skill band: under 0.45, 0.45 to 0.7, 0.7 and over (the bands of that test's analysis).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Band {
@@ -42,7 +44,7 @@ impl Band {
 /// Who fired a world's new bullets.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Shooter {
-    Bot { team: u8, skill: f32 },
+    Bot { side: Side, skill: f32 },
     Human,
 }
 
@@ -94,15 +96,15 @@ impl HitShare {
             };
             let (fired, hits) = (fired - fired_before, hits - hits_before);
             match who {
-                Shooter::Bot { team, skill } => self.bots[usize::from(team & 1)][Band::of(skill).index()].add(fired, hits),
+                Shooter::Bot { side, skill } => self.bots[two_teams::index(side)][Band::of(skill).index()].add(fired, hits),
                 Shooter::Human => self.humans.add(fired, hits),
             }
         }
     }
 
     /// The tally of a bot team's band.
-    fn bots(&self, team: u8, band: Band) -> Tally {
-        self.bots[usize::from(team & 1)][band.index()]
+    fn bots(&self, side: Side, band: Band) -> Tally {
+        self.bots[two_teams::index(side)][band.index()]
     }
 
     #[cfg(test)]
@@ -112,17 +114,17 @@ impl HitShare {
 
     /// The match-end line.
     pub(super) fn line(&self) -> String {
-        let team = |t: u8| {
+        let team = |side: Side| {
             Band::ALL
                 .iter()
-                .map(|&band| format!("skill {} {}", band.label(), self.bots(t, band).text()))
+                .map(|&band| format!("skill {} {}", band.label(), self.bots(side, band).text()))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
         format!(
             "hit share as the game counts it (bullets hit / fired, statistics events 23 / 22): team 0's bots {}; team 1's bots {}; humans {}",
-            team(0),
-            team(1),
+            team(two_teams::SIDES[0]),
+            team(two_teams::SIDES[1]),
             self.humans.text()
         )
     }

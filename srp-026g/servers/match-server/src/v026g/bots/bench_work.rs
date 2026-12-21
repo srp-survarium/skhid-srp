@@ -6,6 +6,7 @@
 //! slices are [`Who::Shared`], and outside a poll nothing is counted (the tally's own rays are not the bots').
 
 use std::cell::Cell;
+use super::side::{Side, two_teams};
 
 /// Whose work is being done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,7 +15,7 @@ pub(super) enum Who {
     Idle,
     /// A poll's work that belongs to no one bot (the commanders, the search slices).
     Shared,
-    Team(u8),
+    Side(Side),
 }
 
 /// What is counted.
@@ -51,7 +52,7 @@ pub(super) fn add(work: Work, n: u64) {
     let row = match WHO.with(Cell::get) {
         Who::Idle => return,
         Who::Shared => 2,
-        Who::Team(team) => usize::from(team & 1),
+        Who::Side(side) => two_teams::index(side),
     };
     TOTALS.with(|t| {
         let mut totals = t.get();
@@ -75,7 +76,7 @@ mod tests {
         let before = totals();
         set(Who::Idle);
         add(Work::Rays, 5);
-        set(Who::Team(1));
+        set(Who::Side(Side::SECOND));
         add(Work::Rays, 3);
         add(Work::Spots, 1);
         set(Who::Shared);

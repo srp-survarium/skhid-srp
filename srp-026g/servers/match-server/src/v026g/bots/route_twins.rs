@@ -10,6 +10,8 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use super::side::Side;
+
 /// The windows of a twin draw, ms.
 const WINDOWS_MS: [u32; 2] = [5_000, 15_000];
 /// Twins count as together within this, metres.
@@ -21,8 +23,8 @@ const WATCH_MS: u32 = 60_000;
 /// A bot's latest draw.
 #[derive(Clone, Copy)]
 struct Draw {
-    team: i32,
-    side: i32,
+    side: Side,
+    map_side: i32,
     route: usize,
     at: u32,
 }
@@ -65,8 +67,8 @@ thread_local! {
     static COUNTS: RefCell<Counts> = RefCell::new(Counts::default());
 }
 
-/// `place` of `team` drew route number `route` of `side`'s routes at `now`; `partner` is its Buddy mate.
-pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, route: usize, now: u32) {
+/// `place` of `side` drew route number `route` of the map side `map_side`'s routes at `now`; `partner` is its Buddy mate.
+pub(super) fn drawn(place: usize, side: Side, partner: Option<usize>, map_side: i32, route: usize, now: u32) {
     COUNTS.with(|c| {
         let c = &mut *c.borrow_mut();
         c.draws += 1;
@@ -85,8 +87,8 @@ pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, 
                 .filter(|&(&other, d)| {
                     other != place
                         && Some(other) != partner
-                        && d.team == team
                         && d.side == side
+                        && d.map_side == map_side
                         && d.route == route
                         && now.checked_sub(d.at).is_some()
                 })
@@ -97,15 +99,15 @@ pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, 
                     c.first_twins[k] += u64::from(age <= w);
                 }
             }
-            c.last_first.insert(place, Draw { team, side, route, at: now });
+            c.last_first.insert(place, Draw { side, map_side, route, at: now });
         }
         let mut nearest: Option<(usize, Draw)> = None;
         for (&other, &d) in &c.last {
             let age = now.checked_sub(d.at);
             if other != place
                 && Some(other) != partner
-                && d.team == team
                 && d.side == side
+                && d.map_side == map_side
                 && d.route == route
                 && age.is_some_and(|age| age <= WINDOWS_MS[1])
                 && nearest.is_none_or(|(_, n)| d.at > n.at)
@@ -128,7 +130,7 @@ pub(super) fn drawn(place: usize, team: i32, partner: Option<usize>, side: i32, 
                 counted: false,
             });
         }
-        c.last.insert(place, Draw { team, side, route, at: now });
+        c.last.insert(place, Draw { side, map_side, route, at: now });
     });
 }
 
