@@ -92,8 +92,8 @@ fn every_read_of_the_match_wide_tuning_in_the_source_is_listed() {
             files.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
             continue;
         }
-        // `teams.rs`'s own tests read per-team keys from it to show whose tuning it is.
-        if path.extension().is_none_or(|e| e != "rs") || path.ends_with("bots/tuning/teams.rs") {
+        // `crews.rs`'s own tests read per-team keys from it to show whose tuning it is.
+        if path.extension().is_none_or(|e| e != "rs") || path.ends_with("bots/tuning/crews.rs") {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();
