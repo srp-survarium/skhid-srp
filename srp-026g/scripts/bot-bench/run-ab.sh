@@ -37,10 +37,13 @@
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
-#   MODES                 space-separated modes: tdm batt timed research (default: "tdm batt"; timed = Timed
+#   MODES                 space-separated modes: tdm batt timed research factions (default: "tdm batt"; any other
+#                         word stops the run; timed = Timed
 #                         batteries, mode 3: SRP_MAPDATA_DIR needs the level_<nn>_day_3.mapdata files;
 #                         research = Research, mode 5: SRP_MAPDATA_DIR needs the level_<nn>_day_5.mapdata
-#                         files, and SRP_GAME_DATA the maps' Research units. A Research bench: MODES=research)
+#                         files, and SRP_GAME_DATA the maps' Research units. A Research bench: MODES=research;
+#                         factions = Faction Wars: the Batteries map with SRP_BENCH_FACTION_WARS=on, the bots armed
+#                         by the server's own faction arming; a build without that setting fails the cell)
 #   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
 #   TIMED_MAPS            the maps of the timed cells (default: MAPS)
 #   CELLS                 a file of these settings to source first (cells-digest-smoke.env,
@@ -253,7 +256,9 @@ arm=$1 mode=$2 map=$3 seed=$4
     batt) idx=2 ;;
     timed) idx=3 ;;
     research) idx=5 ;;
-    *) idx=4 ;;
+    factions) idx=2; export SRP_BENCH_FACTION_WARS=on ;;
+    tdm) idx=4 ;;
+    *) echo "run-ab.sh: no such mode: $mode (tdm batt timed research factions)" >&2; exit 255 ;;
     esac
     export SRP_BENCH_MAPS="$map/$idx"
     export SRP_BENCH_SIDES="$BENCH_SIDES"
@@ -293,8 +298,14 @@ arm=$1 mode=$2 map=$3 seed=$4
     log="$BENCH_OUT/$arm-$cell.log"
     (cd "$work" && nice -n "$BENCH_NICE" "$bin" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
     # One test ran and passed: a wrong name runs 0 tests and still says "ok".
-    grep -q "test result: ok. 1 passed" "$log"
-) || printf "FAILED %s %s m%s s%s %s\n" "$arm" "$mode" "$map" "$seed" "$(date -u +%T)" >>"$BENCH_OUT/FAILED"
+    # A build that does not know SRP_BENCH_FACTION_WARS plays plain Batteries: no Faction Wars cell.
+    grep -q "test result: ok. 1 passed" "$log" && { [[ $mode != factions ]] || grep -q "faction wars: tier" "$log"; }
+) || {
+    rc=$?
+    printf "FAILED %s %s m%s s%s %s\n" "$arm" "$mode" "$map" "$seed" "$(date -u +%T)" >>"$BENCH_OUT/FAILED"
+    # 255 (an unknown mode) stops xargs, and with it the run.
+    [[ $rc != 255 ]] || exit 255
+}
 '
 
 echo "== Launching paired A/B bench (JOBS=$JOBS, OUT_DIR=$OUT_DIR) =="
@@ -338,7 +349,9 @@ mode=$1 map=$2
     batt) idx=2 ;;
     timed) idx=3 ;;
     research) idx=5 ;;
-    *) idx=4 ;;
+    factions) idx=2; export SRP_BENCH_FACTION_WARS=on ;;
+    tdm) idx=4 ;;
+    *) echo "run-ab.sh: no such mode: $mode (tdm batt timed research factions)" >&2; exit 255 ;;
     esac
     export SRP_BENCH_MAPS="$map/$idx"
     export SRP_BENCH_SIDES="$BENCH_SIDES"
@@ -353,8 +366,12 @@ mode=$1 map=$2
     log="$BENCH_CPU_OUT/$mode-m$map-s7.log"
     (cd "$BENCH_WORK_B" && nice -n "$BENCH_NICE" "$BENCH_BBIN" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
     # One test ran and passed: a wrong name runs 0 tests and still says "ok".
-    grep -q "test result: ok. 1 passed" "$log"
-) || printf "FAILED cpu %s m%s %s\n" "$mode" "$map" "$(date -u +%T)" >>"$BENCH_CPU_OUT/FAILED"
+    grep -q "test result: ok. 1 passed" "$log" && { [[ $mode != factions ]] || grep -q "faction wars: tier" "$log"; }
+) || {
+    rc=$?
+    printf "FAILED cpu %s m%s %s\n" "$mode" "$map" "$(date -u +%T)" >>"$BENCH_CPU_OUT/FAILED"
+    [[ $rc != 255 ]] || exit 255
+}
 '
     {
         for map in $MAPS; do

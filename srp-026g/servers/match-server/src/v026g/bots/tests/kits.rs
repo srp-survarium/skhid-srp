@@ -1,5 +1,7 @@
 use super::*;
 
+mod faction_arms;
+
 #[test]
 fn faction_wars_uses_each_issued_kits_actual_quick_keys() {
     use crate::v026g::bots::stock::{Drug, Pantry};

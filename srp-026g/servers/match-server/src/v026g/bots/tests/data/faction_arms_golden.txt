@@ -1,0 +1,517 @@
+tier 4-5, faction 2 against 1, flanker, support, rusher, camper
+  skill: 0.3
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun rem_870#1, pistol None
+    ammo: 60 a life, 60000 a match, 60000 left
+    in hand: rem_870#1, 4 loaded, 56 spare, this life 60
+    stamina: Some(Rates { spending: 0.0, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.1)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+  kit 1: gun uzi#1, pistol None
+    ammo: 200 a life, 200000 a match, 200000 left
+    in hand: uzi#1, 32 loaded, 168 spare, this life 200
+    stamina: Some(Rates { spending: 0.0, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.15)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
+
+tier 4-5, faction 1 against 2, flanker, support, rusher, camper
+  skill: 0.3
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun mp_153#1, pistol None
+    ammo: 60 a life, 60000 a match, 60000 left
+    in hand: mp_153#1, 4 loaded, 56 spare, this life 60
+    stamina: Some(Rates { spending: -0.02, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.1)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+  kit 1: gun kiparis#1, pistol None
+    ammo: 200 a life, 200000 a match, 200000 left
+    in hand: kiparis#1, 30 loaded, 170 spare, this life 200
+    stamina: Some(Rates { spending: -0.02, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.15)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
+
+tier 9-10, faction 4 against 3, flanker, support, rusher, camper
+  skill: 0.5
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun vepr#1, pistol None
+    ammo: 120 a life, 120000 a match, 120000 left
+    in hand: vepr#1, 30 loaded, 90 spare, this life 120
+    stamina: Some(Rates { spending: -0.08, weight: 0.0, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.1)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+  kit 1: gun pp2000#1, pistol None
+    ammo: 200 a life, 200000 a match, 200000 left
+    in hand: pp2000#1, 20 loaded, 180 spare, this life 200
+    stamina: Some(Rates { spending: -0.08, weight: 0.0, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.15)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+
+tier 9-10, faction 3 against 4, flanker, support, rusher, camper
+  skill: 0.5
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun ak_74m#1, pistol None
+    ammo: 120 a life, 120000 a match, 120000 left
+    in hand: ak_74m#1, 30 loaded, 90 spare, this life 120
+    stamina: Some(Rates { spending: -0.08, weight: 0.0, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.07)], none: 1.07 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Bandages, 1, 3)]
+  kit 1: gun sr2m#1, pistol None
+    ammo: 200 a life, 200000 a match, 200000 left
+    in hand: sr2m#1, 20 loaded, 180 spare, this life 200
+    stamina: Some(Rates { spending: -0.08, weight: 0.0, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.12)], none: 1.07 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Bandages, 1, 3)]
+
+tier 13-15, faction 4 against 3, flanker, support, rusher, camper
+  skill: 0.6
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun rpk#1, pistol None
+    ammo: 180 a life, 180000 a match, 180000 left
+    in hand: rpk#1, 45 loaded, 135 spare, this life 180
+    stamina: Some(Rates { spending: 0.0, weight: 0.42519993, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.08748)], none: 1.1374799 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+  kit 1: gun ash_12#1, pistol None
+    ammo: 120 a life, 120000 a match, 120000 left
+    in hand: ash_12#1, 20 loaded, 100 spare, this life 120
+    stamina: Some(Rates { spending: 0.0, weight: 0.4001999, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.08998)], none: 1.13998 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
+
+tier 13-15, faction 3 against 4, flanker, support, rusher, camper
+  skill: 0.6
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun a_545#1, pistol None
+    ammo: 120 a life, 120000 a match, 120000 left
+    in hand: a_545#1, 30 loaded, 90 spare, this life 120
+    stamina: Some(Rates { spending: -0.02, weight: 0.6361956, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.0863804)], none: 1.0863804 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+  kit 1: gun ak_12#1, pistol None
+    ammo: 120 a life, 120000 a match, 120000 left
+    in hand: ak_12#1, 30 loaded, 90 spare, this life 120
+    stamina: Some(Rates { spending: -0.02, weight: 0.8057608, skill: -0.099999994, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.0694239)], none: 1.0694239 })
+    traps: Some(TrapKit { count: 3, key: 65536 })
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
+
+tier 6, faction 2 against 1, flanker, support, rusher, camper
+  skill: 0.3
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun rem_870#1, pistol None
+    ammo: 60 a life, 60000 a match, 60000 left
+    in hand: rem_870#1, 4 loaded, 56 spare, this life 60
+    stamina: Some(Rates { spending: 0.0, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.1)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+  kit 1: gun uzi#1, pistol None
+    ammo: 200 a life, 200000 a match, 200000 left
+    in hand: uzi#1, 32 loaded, 168 spare, this life 200
+    stamina: Some(Rates { spending: 0.0, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.15)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
+
+tier 6, faction 1 against 2, flanker, support, rusher, camper
+  skill: 0.3
+  reserves: each kit's own
+  fall scale: Some(1.0)
+  hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun mp_153#1, pistol None
+    ammo: 60 a life, 60000 a match, 60000 left
+    in hand: mp_153#1, 4 loaded, 56 spare, this life 60
+    stamina: Some(Rates { spending: -0.02, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.1)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3)]
+  kit 1: gun kiparis#1, pistol None
+    ammo: 200 a life, 200000 a match, 200000 left
+    in hand: kiparis#1, 30 loaded, 170 spare, this life 200
+    stamina: Some(Rates { spending: -0.02, weight: 0.0, skill: 0.0, regeneration: 0.099999994 })
+    speeds: Some(KitSpeeds { held: [(7, 1.15)], none: 1.1 })
+    traps: None
+    drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
+
+made up, tier 13-15, every modifier set
+  reserves: each kit's own
+  fall scale: Some(1.04)
+  hands: HandTimes { holster_ms: 775, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun sr3m#1, pistol None
+    ammo: 150 a life, 900 a match, 900 left
+    in hand: sr3m#1, 20 loaded, 130 spare, this life 150
+    stamina: Some(Rates { spending: -0.030999998, weight: 0.9211183, skill: 0.077, regeneration: 0.013 })
+    speeds: Some(KitSpeeds { held: [(7, 1.054)], none: 1.054 })
+    traps: Some(TrapKit { count: 2, key: 65536 })
+    drugs (what, quick key, in hand): [(Medkit, 0, 2), (Bandages, 1, 2)]
+  kit 1: gun ak_12#2, pistol None
+    ammo: 150 a life, 900 a match, 900 left
+    in hand: ak_12#2, 30 loaded, 120 spare, this life 150
+    stamina: Some(Rates { spending: -0.0019999966, weight: 1.0244265, skill: 0.154, regeneration: 0.026 })
+    speeds: Some(KitSpeeds { held: [(7, 1.068)], none: 1.068 })
+    traps: Some(TrapKit { count: 2, key: 65536 })
+    drugs (what, quick key, in hand): [(Medkit, 0, 2), (Bandages, 1, 2)]
+
+made up, tier 13-15, one ammunition for both kits
+  reserves: shared by the kits
+  fall scale: Some(1.04)
+  hands: HandTimes { holster_ms: 775, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  first kit: 0, next kit: 0
+  stamina rates: 2
+  kit 0: gun sr3m#1, pistol None
+    ammo: 150 a life, 900 a match, 900 left
+    in hand: sr3m#1, 20 loaded, 130 spare, this life 150
+    stamina: Some(Rates { spending: -0.030999998, weight: 0.9211183, skill: 0.077, regeneration: 0.013 })
+    speeds: Some(KitSpeeds { held: [(7, 1.054)], none: 1.054 })
+    traps: Some(TrapKit { count: 2, key: 65536 })
+    drugs (what, quick key, in hand): [(Medkit, 0, 2), (Bandages, 1, 2)]
+  kit 1: gun sr3m#2, pistol None
+    ammo: 150 a life, 900 a match, 900 left
+    in hand: sr3m#2, 20 loaded, 130 spare, this life 150
+    stamina: Some(Rates { spending: -0.0019999966, weight: 0.9197407, skill: 0.154, regeneration: 0.026 })
+    speeds: Some(KitSpeeds { held: [(7, 1.068)], none: 1.068 })
+    traps: Some(TrapKit { count: 2, key: 65536 })
+    drugs (what, quick key, in hand): [(Medkit, 0, 2), (Bandages, 1, 2)]
+
+gun rem_870#1
+  item: "rem_870"
+  magazine: 4
+  rpm: 180
+  auto: false
+  chamber_ms: 600
+  reload: Rounds { start_ms: 800, round_ms: 357, finish_ms: 800 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Bolt
+  category: 14
+  aim_ms: 225
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 1.8, one_shot: 1.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.8
+  bullet_damage: 1.1
+  class: Shotgun
+  by_category: Shotgun
+  recoil_scale: 1.0
+
+gun uzi#1
+  item: "uzi"
+  magazine: 32
+  rpm: 600
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2054 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Smg)
+  category: 15
+  aim_ms: 225
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.3, one_shot: 1.5, speed_of_aiming: 15.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.3
+  bullet_damage: 0.4
+  class: Smg
+  by_category: Smg
+  recoil_scale: 1.0
+
+gun mp_153#1
+  item: "mp_153"
+  magazine: 4
+  rpm: 200
+  auto: false
+  chamber_ms: 0
+  reload: Rounds { start_ms: 1000, round_ms: 446, finish_ms: 1000 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Semi
+  category: 14
+  aim_ms: 270
+  optic: Iron { zoom: 0.8333333 }
+  dispersion: Dispersion { base: 1.0, one_shot: 2.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.8
+  bullet_damage: 1.0
+  class: Shotgun
+  by_category: Shotgun
+  recoil_scale: 1.0
+
+gun kiparis#1
+  item: "kiparis"
+  magazine: 30
+  rpm: 800
+  auto: true
+  chamber_ms: 0
+  reload: Pistol { ms: 2232, empty_ms: 4293 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Smg)
+  category: 15
+  aim_ms: 225
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.3, one_shot: 1.5, speed_of_aiming: 15.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.3
+  bullet_damage: 0.35
+  class: Smg
+  by_category: Smg
+  recoil_scale: 1.0
+
+gun vepr#1
+  item: "vepr"
+  magazine: 30
+  rpm: 650
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2828 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 270
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.2, one_shot: 2.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.15
+  bullet_damage: 0.5
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 1.0
+
+gun pp2000#1
+  item: "pp2000"
+  magazine: 20
+  rpm: 750
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2500 }
+  show_ms: 435
+  hide_ms: 435
+  handling: Burst(Smg)
+  category: 15
+  aim_ms: 180
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.3, one_shot: 1.5, speed_of_aiming: 15.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.3
+  bullet_damage: 0.4
+  class: Smg
+  by_category: Smg
+  recoil_scale: 1.0
+
+gun ak_74m#1
+  item: "ak_74m"
+  magazine: 30
+  rpm: 650
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2828 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 270
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.2, one_shot: 2.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.15
+  bullet_damage: 0.5
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 1.0
+
+gun sr2m#1
+  item: "sr2m"
+  magazine: 20
+  rpm: 900
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2411 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Smg)
+  category: 15
+  aim_ms: 180
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.3, one_shot: 1.5, speed_of_aiming: 15.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.3
+  bullet_damage: 0.4
+  class: Smg
+  by_category: Smg
+  recoil_scale: 1.0
+
+gun rpk#1
+  item: "rpk"
+  magazine: 45
+  rpm: 600
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2828 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Rifle)
+  category: 16
+  aim_ms: 315
+  optic: Iron { zoom: 0.8333333 }
+  dispersion: Dispersion { base: 0.15, one_shot: 3.0, speed_of_aiming: 10.0, growth_speed: 25.0, max: 25.0, from_the_hip: 2.0, aim: 1.0 }
+  stopping_power: 0.15
+  bullet_damage: 0.5
+  class: MachineGun
+  by_category: MachineGun
+  recoil_scale: 0.98
+
+gun ash_12#1
+  item: "ash_12"
+  magazine: 20
+  rpm: 400
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2828 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 315
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.2, one_shot: 2.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.5
+  bullet_damage: 0.6
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 0.98
+
+gun a_545#1
+  item: "a_545"
+  magazine: 30
+  rpm: 900
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2828 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 270
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.2, one_shot: 2.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.15
+  bullet_damage: 0.5
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 0.98
+
+gun ak_12#1
+  item: "ak_12"
+  magazine: 30
+  rpm: 650
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2500 }
+  show_ms: 696
+  hide_ms: 696
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 270
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.2, one_shot: 2.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.2
+  bullet_damage: 0.55
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 0.98
+
+gun sr3m#1
+  item: "sr3m"
+  magazine: 20
+  rpm: 900
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2482 }
+  show_ms: 775
+  hide_ms: 775
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 265
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.3, one_shot: 1.5, speed_of_aiming: 15.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.35
+  bullet_damage: 0.55
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 1.028
+
+gun ak_12#2
+  item: "ak_12"
+  magazine: 30
+  rpm: 650
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2150 }
+  show_ms: 752
+  hide_ms: 752
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 335
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.2, one_shot: 2.0, speed_of_aiming: 10.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.2
+  bullet_damage: 0.55
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 1.056
+
+gun sr3m#2
+  item: "sr3m"
+  magazine: 20
+  rpm: 900
+  auto: true
+  chamber_ms: 0
+  reload: Magazine { ms: 2432 }
+  show_ms: 752
+  hide_ms: 752
+  handling: Burst(Rifle)
+  category: 8
+  aim_ms: 280
+  optic: Iron { zoom: 0.9090909 }
+  dispersion: Dispersion { base: 0.3, one_shot: 1.5, speed_of_aiming: 15.0, growth_speed: 20.0, max: 20.0, from_the_hip: 1.0, aim: 1.0 }
+  stopping_power: 0.35
+  bullet_damage: 0.55
+  class: Rifle
+  by_category: Rifle
+  recoil_scale: 1.056

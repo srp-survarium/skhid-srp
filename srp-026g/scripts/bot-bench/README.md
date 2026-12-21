@@ -13,8 +13,14 @@ Portable local A/B bench kit for Player vs Bots (`v026g::bots::tests::real_bot_c
 - `test_ab_read.py`: unit tests (`python3 -m unittest discover -s srp-026g/scripts/bot-bench -p 'test_*.py'`,
   registered as `tools/check bot-bench`).
 - `cells-digest-smoke.env`, `cells-digest-checkpoint.env` (`CELLS=...`): the refactor gate's digest runs, with Timed
-  batteries (mode 3) cells; `FINGERPRINT=1` writes each match's per-tick fingerprint (`SRP_BENCH_FINGERPRINT`) and
-  `REQUIRE_IDENTICAL=1` fails the run unless every cell decided the same in both arms.
+  batteries (mode 3), Research (mode 5) and Faction Wars cells; `FINGERPRINT=1` writes each match's per-tick fingerprint
+  (`SRP_BENCH_FINGERPRINT`) and `REQUIRE_IDENTICAL=1` fails the run unless every cell decided the same in both arms.
+- `MODES=factions`: a Faction Wars cell is the Batteries map with `SRP_BENCH_FACTION_WARS=on`: the bots are armed by the
+  server's own draw and arming of the two factions, and its log says which (`faction wars: tier ...`). It is there for
+  digests: the stand-in's bullets, armour and stamina still go by the role kits, so its win rates mean nothing. Identical
+  digests are not proof enough for a change of the arming: a changed fall scale, technical skill, trap habit or shared
+  reserve left four of these cells as they were. The golden of `tests/kits/faction_arms.rs` sees each of them. Both arms
+  must have the setting; a build without it fails the cell (`MODES="batt tdm timed research"` leaves the cells out).
 - `digest-compare.py`: the per-cell comparison of the decision digests and fingerprints, naming a differing cell's
   first differing tick (`test_digest_compare.py`).
 - `baseline.md`: current pre-release rev-78 baseline numbers for comparison.
