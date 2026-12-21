@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,12 @@ class LauncherTests(unittest.TestCase):
         self.drm = self.root / 'drm'
         self.drm.mkdir()
         self.ntsync = self.root / 'ntsync'
-        self.script.write_text(SCRIPT.read_text().replace('/sys/class/drm', str(self.drm))
+        self.target = self.bin / 'wineprefix/drive_c/windows/syswow64'
+        self.dlls = {name: b'MZ fixture ' + name.encode() for name in overlay.DXVK_DLLS}
+        (self.bin / 'dxvk').mkdir()
+        for name, data in self.dlls.items():
+            (self.bin / 'dxvk' / name).write_bytes(data)
+        self.script.write_text(self.fixture_script(SCRIPT.read_bytes()).decode().replace('/sys/class/drm', str(self.drm))
             .replace('/dev/ntsync', str(self.ntsync))
             .replace(GECKO_SHA, hashlib.sha256(GECKO_MSI).hexdigest())
             .replace(VIEWER_SHA, hashlib.sha256(VIEWER_EXE).hexdigest()))
@@ -97,8 +103,6 @@ elif name=='cabextract':
    (folder/(face+'.TTF')).write_bytes(face.encode())
 elif name=='wine' and sys.argv[1]=='msiexec':
  if not os.environ.get('TEST_GECKO_INCOMPLETE'): install_gecko()
-elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
- sys.exit(1)
 '''
         for name in ('wine', 'wineserver', 'winetricks', 'curl', 'cabextract'):
             path = self.tools / name
@@ -110,6 +114,20 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
             self.env.pop(name, None)
         self.shared_config = self.root / 'home/.config/skhid/user.cfg'
         self.env['XDG_SESSION_TYPE'] = 'x11'
+
+    def fixture_script(self, script):
+        for name, digest in overlay.DXVK_DLLS.items():
+            script = script.replace(digest.encode(), hashlib.sha256(self.dlls[name]).hexdigest().encode())
+        return script
+
+    def assert_dxvk(self, directory):
+        for name, data in self.dlls.items():
+            self.assertFalse((directory / name).is_symlink())
+            self.assertEqual((directory / name).read_bytes(), data)
+
+    def test_pins_match_the_windows_bundle(self):
+        pins = re.findall(r'^\s+\[([a-z0-9]+\.dll)\]=([a-f0-9]{64})$', SCRIPT.read_text(), re.M)
+        self.assertEqual(pins, list(overlay.DXVK_DLLS.items()))
 
     def display(self, name, modes, status='connected', enabled='enabled'):
         output = self.drm / name
@@ -216,7 +234,7 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Modern WoW64 could not run', result.stderr)
             self.assertEqual(self.exe.read_bytes(), FIXTURE)
-            self.assertFalse((self.bin/'wineprefix/.skhid-dxvk').exists())
+            self.assertFalse((self.target / 'dxgi.dll').exists())
             calls = self.recorded_calls(True)
             self.assertEqual(calls[-1]['args'][0], PROBE)
             self.assertTrue(all(c['arch'] == 'wow64' for c in calls))
@@ -311,7 +329,7 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
         # No game arguments: the launcher passes the language and the rest.
         self.assertEqual(calls[-1]['args'], ['launcher_skhid.exe'])
         self.assertEqual(calls[-1]['cwd'], str(self.bin))
-        self.assertIn('d3d11,dxgi=n,b', calls[-1]['dll'])
+        self.assertIn('d3d8,d3d9,d3d10core,d3d11,dxgi=n,b', calls[-1]['dll'])
         self.assertNotIn(['survarium_skhid.exe'], [c['args'][:1] for c in calls])
         self.env['TEST_FAIL'] = 'wine:launcher_skhid.exe'
         result = self.run_script('launcher')
@@ -414,6 +432,7 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
         # In its place: the script runs in its own folder, whatever the
         # caller's folder, and gets the arguments.
         (nested / 'play_skhid.sh').write_text(self.script.read_text())
+        shutil.copytree(self.bin / 'dxvk', nested / 'dxvk')
         (nested / 'survarium_skhid.exe').write_bytes(FIXTURE)
         for name in ('launcher_skhid.exe', 'updater_skhid.exe'):
             (nested / name).write_bytes(b'MZ fixture')
@@ -458,26 +477,90 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
             self.assertFalse((self.bin / "wineprefix").exists())
             tool.with_suffix('.disabled').rename(tool)
 
-    def test_winetricks_is_only_required_to_install_dxvk(self):
+    def test_bundled_dxvk_is_installed_once_and_checked_again(self):
         self.copy_exe()
-        tool = self.tools / 'winetricks'
-        disabled = tool.with_suffix('.disabled')
-        tool.rename(disabled)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_dxvk(self.target)
+        before = {name: (self.target / name).stat().st_ino for name in self.dlls}
+        (self.target / 'd3d9.dll').write_bytes(b'old Wine DLL')
+        (self.target / 'dxgi.dll').unlink()
+        (self.bin / 'wineprefix/.skhid-dxvk').touch()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_dxvk(self.target)
+        self.assertFalse((self.bin / 'wineprefix/.skhid-dxvk').exists())
+        self.assertEqual((self.target / 'd3d11.dll').stat().st_ino, before['d3d11.dll'])
+        self.assertFalse(any(c['name'] == 'winetricks' for c in self.recorded_calls()))
+
+    def test_dxvk_replaces_links_without_touching_their_targets_or_64bit_files(self):
+        self.copy_exe()
+        self.target.mkdir(parents=True)
+        other = self.target.parent / 'system32'
+        other.mkdir()
+        original = other / 'd3d11.dll'
+        original.write_bytes(b'untouched')
+        (self.target / original.name).symlink_to(original)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(other.iterdir()), [original])
+        self.assertEqual(original.read_bytes(), b'untouched')
+        self.assert_dxvk(self.target)
+
+    def test_dxvk_keeps_a_conflicting_application_copy(self):
+        self.copy_exe()
+        dll = self.bin / 'd3d11.dll'
+        dll.write_bytes(b'older DXVK')
         result = self.run_script()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Install winetricks first', result.stderr)
-        self.assertFalse((self.bin / 'wineprefix/.skhid-dxvk').exists())
-        self.assertFalse(any(c['args'][0] == 'survarium_skhid.exe'
-                             for c in self.recorded_calls()))
-        disabled.rename(tool)
+        self.assertIn('d3d11.dll beside the game', result.stderr)
+        self.assertEqual(dll.read_bytes(), b'older DXVK')
+        self.assertFalse(any(c['args'] == self.GAME for c in self.recorded_calls()))
+        dll.write_bytes(self.dlls[dll.name])
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assert_dxvk(self.target)
+
+    def test_dxvk_refuses_a_linked_system_directory(self):
+        self.copy_exe()
+        self.assertEqual(self.run_script().returncode, 0)
+        other = self.root / 'external'
+        other.mkdir()
+        self.target.rename(self.target.with_name('before'))
+        self.target.symlink_to(other, target_is_directory=True)
         result = self.run_script()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        tool.rename(disabled)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Expected a Wine directory', result.stderr)
+        self.assertEqual(list(other.iterdir()), [])
+
+    def test_dxvk_requires_a_checksum_tool(self):
+        self.copy_exe()
+        (self.tools / 'sha256sum').unlink()
         result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Install sha256sum first', result.stderr)
+        self.assertFalse(any(c['args'] == self.GAME for c in self.recorded_calls()))
+
+    def test_developer_template_is_inactive_and_refuses_existing_directories(self):
+        source = SCRIPT.parent.parent / 'scripts/local-clients/prepare-prefix.sh'
+        tool = self.root / 'scripts/local-clients' / source.name
+        tool.parent.mkdir(parents=True)
+        tool.write_bytes(source.read_bytes())
+        suite = self.root / 'client-patches'
+        suite.mkdir()
+        shutil.copyfile(self.script, suite / self.script.name)
+        template = self.root / 'test prefix'
+        cmd = [str(self.tools / 'bash'), str(tool), str(self.bin), str(template)]
+        result = subprocess.run(cmd, env=self.env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual([c['args'] for c in self.recorded_calls() if c['name'] == 'winetricks'],
-            [['-q', 'dxvk']])
-        # A prefix that has DXVK but lost Calibri gets it back without winetricks.
+        self.assert_dxvk(template / 'drive_c/windows/syswow64')
+        before = self.recorded_calls(True)
+        self.assertEqual([c['args'][0] for c in before], ['wineboot.exe', '-w', PROBE, '-w'])
+        self.assertNotEqual(subprocess.run(cmd, env=self.env, capture_output=True).returncode, 0)
+        self.assertEqual(self.recorded_calls(True), before)
+
+    def test_calibri_reinstalls_after_dxvk_is_present(self):
+        self.copy_exe()
+        self.assertEqual(self.run_script().returncode, 0)
         (self.bin / 'wineprefix/drive_c/windows/Fonts/calibri.ttf').unlink()
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -490,7 +573,7 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
 
     def test_generated_full_launcher_uses_embedded_server_and_keeps_exe(self):
         self.copy_exe()
-        self.script.write_bytes(overlay.sh('release.example:2234', True))
+        self.script.write_bytes(self.fixture_script(overlay.sh('release.example:2234', True)))
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.recorded_calls()
@@ -501,7 +584,7 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
 
     def test_a_db_the_updater_finds_not_updated_keeps_the_game_from_starting(self):
         self.copy_exe()
-        self.script.write_bytes(overlay.sh('release.example:2234', True))
+        self.script.write_bytes(self.fixture_script(overlay.sh('release.example:2234', True)))
         (self.bin / 'updater_skhid.exe').write_bytes(b'MZ updater')
         self.env['TEST_FAIL'] = 'wine:updater_skhid.exe'
         result = self.run_script()
@@ -521,7 +604,7 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
 
     def test_generated_cert_only_launcher_passes_configured_server(self):
         self.copy_exe()
-        self.script.write_bytes(overlay.sh('release.example:2234', False))
+        self.script.write_bytes(self.fixture_script(overlay.sh('release.example:2234', False)))
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.recorded_calls()
@@ -530,7 +613,7 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
 
     def test_full_launcher_allows_an_explicit_server_override(self):
         self.copy_exe()
-        script = overlay.sh('release.example:2234', True)
+        script = self.fixture_script(overlay.sh('release.example:2234', True))
         self.script.write_bytes(script.replace(b'server=\n', b'server=local.example:4321\n'))
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -708,33 +791,44 @@ HDMI-1 connected 1366x768+0+0
         self.assertFalse(list(self.bin.glob('*.before-memory-patch*')))
         calls = self.recorded_calls()
         self.assertEqual([c['name'] for c in calls],
-            ['wine', 'wineserver', 'winetricks', 'wine'])
-        self.assertEqual(calls[2]['args'], ['-q', 'dxvk'])
-        self.assertEqual(calls[3]['cwd'], str(self.bin))
+            ['wine', 'wineserver', 'wine'])
+        self.assert_dxvk(self.target)
+        self.assertEqual(calls[2]['cwd'], str(self.bin))
         # No language set: none passed, the game keeps the one chosen in its Settings.
-        self.assertEqual(calls[3]['args'], ['survarium_skhid.exe',
+        self.assertEqual(calls[2]['args'], ['survarium_skhid.exe',
             '-minimum_resources_memory_size=768'])
-        self.assertIn('qwave=', calls[3]['dll'])
-        self.assertEqual(calls[3]['prefix'], str(self.bin / 'wineprefix'))
+        self.assertIn('qwave=', calls[2]['dll'])
+        self.assertEqual(calls[2]['prefix'], str(self.bin / 'wineprefix'))
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len(self.recorded_calls()), 5)
+        self.assertEqual(len(self.recorded_calls()), 4)
         self.assertEqual(self.exe.read_bytes(), before)
         self.assertEqual(self.exe.stat().st_mtime_ns, stamp)
 
-    def test_dxvk_failure_retries_without_launching(self):
+    def test_dxvk_failure_keeps_the_old_set_and_retries_before_launching(self):
         self.copy_exe()
-        self.env['TEST_DXVK_FAIL'] = '1'
-        result = self.run_script()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('DXVK installation failed', result.stderr)
-        self.assertFalse((self.bin / 'wineprefix/.skhid-dxvk').exists())
-        self.assertEqual(len(self.recorded_calls()), 3)
-        del self.env['TEST_DXVK_FAIL']
+        self.target.mkdir(parents=True)
+        for file in self.dlls:
+            (self.target / file).write_bytes(b'old copy')
+        source = self.bin / 'dxvk/dxgi.dll'
+        for data in (None, b'corrupt'):
+            with self.subTest(data=data):
+                if data is None:
+                    source.unlink()
+                else:
+                    source.write_bytes(data)
+                result = self.run_script()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('DXVK installation failed for dxvk/dxgi.dll', result.stderr)
+                for file in self.dlls:
+                    self.assertEqual((self.target / file).read_bytes(), b'old copy')
+                self.assertFalse(list(self.target.glob('.skhid-dxvk.*')))
+                self.assertFalse(any(c['args'] == self.GAME for c in self.recorded_calls()))
+        source.write_bytes(self.dlls[source.name])
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        calls = self.recorded_calls()
-        self.assertEqual([c['name'] for c in calls[-2:]], ['winetricks', 'wine'])
+        self.assert_dxvk(self.target)
+        self.assertEqual(self.recorded_calls()[-1]['args'], self.GAME)
 
     GAME = ['survarium_skhid.exe', '-minimum_resources_memory_size=768']
 
@@ -779,7 +873,7 @@ HDMI-1 connected 1366x768+0+0
 
     def test_a_tool_calibri_needs_missing_warns_launches_and_retries(self):
         self.copy_exe()
-        for name in ('curl', 'sha256sum', 'cabextract'):
+        for name in ('curl', 'cabextract'):
             with self.subTest(tool=name):
                 tool = self.tools / name
                 disabled = self.root / (name + '.disabled')
@@ -811,7 +905,7 @@ HDMI-1 connected 1366x768+0+0
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((prefix / '.skhid-ready').exists())
-        self.assertTrue((prefix / '.skhid-dxvk').exists())
+        self.assert_dxvk(self.target)
 
     def test_game_failure_is_reported_and_allows_relaunch(self):
         self.copy_exe()
@@ -824,7 +918,7 @@ HDMI-1 connected 1366x768+0+0
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.recorded_calls()
         self.assertEqual([c['name'] for c in calls],
-            ['wine', 'wineserver', 'winetricks', 'wine', 'wine'])
+            ['wine', 'wineserver', 'wine', 'wine'])
 
     def test_full_crash_dumps_reach_the_game_and_its_crash_files_are_listed(self):
         self.copy_exe()
@@ -881,10 +975,12 @@ HDMI-1 connected 1366x768+0+0
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         (self.bin / 'wineprefix/system.reg').unlink()
+        (self.target / 'dxgi.dll').unlink()
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.recorded_calls()
-        self.assertEqual([c['name'] for c in calls[-4:]], ['wine', 'wineserver', 'winetricks', 'wine'])
+        self.assertEqual([c['name'] for c in calls[-3:]], ['wine', 'wineserver', 'wine'])
+        self.assert_dxvk(self.target)
 
 
 

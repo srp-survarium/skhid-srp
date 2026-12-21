@@ -24,7 +24,13 @@ The owner (2026-11-05): let Windows players try DXVK; off by default.
   saved bools, `hide-hit-markers-scores.md`); Cancel puts the saved choice back.
 - **At the next start:** the game's Direct3D DLLs (d3d9, dxgi, d3d11) are delayed imports, so a
   module of the same name loaded first serves them. Nothing changes in a running game.
-- **Linux:** nothing changes; `play_skhid.sh` installs DXVK into the Wine prefix as before.
+- **Linux** uses the same pinned 32-bit files in the local Wine prefix (#4347).
+  Both the updater and direct-play bundles carry the DLLs. Before starting
+  either program `play_skhid.sh` checks the five SysWOW64 copies by SHA-256
+  and stages all replacements from `dxvk/` before renaming any. It replaces
+  links without changing their targets. A conflicting DLL beside the exe
+  stops launch because Wine can select it first. No registry change is needed.
+  For an isolated test template see [local clients](../../scripts/local-clients/README.md#wine-template).
 
 ## Vulkan options
 
@@ -266,7 +272,7 @@ logs (`survarium_skhid_d3d11.log`, `_dxgi.log` beside the exe) would tell, none 
 ## The files
 
 - The Skhid ZIP ships DXVK 3.1.1's 32-bit DLLs in `game\binaries\x86\dxvk\`, ordinary overlay
-  files: the set `winetricks dxvk` installs into a Wine prefix (the setup the Linux clients run),
+  files. The five pinned libraries are
   `d3d8.dll`, `d3d9.dll`, `d3d10core.dll`, `d3d11.dll`, `dxgi.dll` (24 MB, about 9.4 MB in the ZIP),
   unchanged. `make_client_026g.py` takes them from the release archive `dxvk-3.1.1.tar.gz` (GitHub,
   sha256 `40565b4a…`), downloaded once into `~/.cache/skhid`; the archive and every DLL are pinned.
