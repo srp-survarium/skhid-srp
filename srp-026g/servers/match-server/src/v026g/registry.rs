@@ -1784,4 +1784,102 @@ mod tests {
         a_bots_identity_is_the_one_the_lobby_gave_whatever_its_pockets();
         a_player_in_a_bots_kit_is_no_bot();
     }
+
+    /// That the identities changed no bot: what the match server read before it kept them, against them. It states the old
+    /// reading, not a rule; delete it once the bots are armed by the kits they were issued.
+    mod against_the_reading_before {
+        use super::*;
+
+        type Read = Option<(BotEquipment, BotRole)>;
+
+        /// The old reading of a match with `bots`: Faction Wars its bots' profiles before the arming, their pockets made
+        /// again; any other mode every place's armed profile, a player's too.
+        fn read_before(formed: &Formed, bots: &[BotIdentity], pockets: BotPocketKit) -> Vec<Read> {
+            if formed.played.mode() != GameMode::FactionWars {
+                return formed.profiles.iter().map(bot_equipment_of).collect();
+            }
+            let unarmed = bots.iter().map(|bot| {
+                let mut profile = bot_profile(1, 0, bot.role, bot.equipment);
+                if pockets != BotPocketKit::default() {
+                    survarium::v026g::loadouts::with_bot_pockets(&mut profile, pockets);
+                }
+                bot_equipment_of(&profile)
+            });
+            std::iter::once(None).chain(unarmed).collect()
+        }
+
+        fn read_now(formed: &Formed) -> Vec<Read> {
+            formed.places.iter().map(|place| place.bot_identity.map(|bot| (bot.equipment, bot.role))).collect()
+        }
+
+        /// The tier the bots' skill starts from (`Bots::with_tiers`).
+        fn highest(read: &[Read]) -> Option<BotTier> {
+            read.iter().flatten().map(|(equipment, _)| equipment.tier).max()
+        }
+
+        /// Compares every bot there can be. Returns how many of them their armed profile no longer says.
+        fn compare(map: &maps::MapMode, pockets: BotPocketKit) -> usize {
+            let registry = MatchRegistry::new("127.0.0.1", 1236).with_bot_pockets(pockets);
+            let mut lost = 0;
+            for bots in every_bot().chunks(MAX_PLAYERS - 1) {
+                let formed = a_match(&registry, map, None, bots);
+                let (before, now) = (read_before(&formed, bots, pockets), read_now(&formed));
+                assert_eq!(now, before, "{:?}, {pockets:?}", map.mode);
+                assert_eq!(highest(&now), highest(&before), "{:?}, {pockets:?}", map.mode);
+                let armed = formed.profiles.iter().map(bot_equipment_of);
+                lost += now.iter().zip(armed).filter(|(now, armed)| **now != *armed).count();
+            }
+            lost
+        }
+
+        /// Only Faction Wars' arming takes a bot's identity from its profile: the test can see a wrong order of the two.
+        #[test]
+        fn every_bot_is_read_as_before_in_every_mode() {
+            for switches in [KitSwitches::ON, KitSwitches::OFF] {
+                let _kit = switches.scope();
+                for map in a_map_of_each_mode() {
+                    let lost = compare(map, BotPocketKit::default());
+                    assert_eq!(lost > 0, map.mode == GameMode::FactionWars, "{:?}: {lost} lost", map.mode);
+                }
+            }
+        }
+
+        #[test]
+        fn every_bot_is_read_as_before_whatever_its_pockets() {
+            let modes = [GameMode::TeamDeathmatch, GameMode::FactionWars];
+            for map in a_map_of_each_mode().into_iter().filter(|map| modes.contains(&map.mode)) {
+                for pockets in every_pocket_kit() {
+                    compare(map, pockets);
+                }
+            }
+        }
+
+        /// The one reading that changed: a player in a bot's very kit was read as that bot in every mode but Faction Wars,
+        /// and its tier counted for the bots' skill.
+        #[test]
+        fn a_player_in_a_bots_kit_was_read_as_that_bot() {
+            let registry = MatchRegistry::new("127.0.0.1", 1236);
+            let (low, _) = support_and_its_double(BotTier::Low);
+            let (high, player) = support_and_its_double(BotTier::High);
+            for map in a_map_of_each_mode() {
+                let formed = a_match(&registry, map, Some(player.clone()), &[low]);
+                let before = read_before(&formed, &[low], BotPocketKit::default());
+                let read_as_a_bot = map.mode != GameMode::FactionWars;
+                assert_eq!(before[0], read_as_a_bot.then_some((high.equipment, high.role)), "{:?}", map.mode);
+                assert_eq!(highest(&before), Some(if read_as_a_bot { BotTier::High } else { BotTier::Low }));
+                assert_eq!(highest(&read_now(&formed)), Some(BotTier::Low), "{:?}", map.mode);
+            }
+        }
+
+        /// Research and the live gear too. Run alone, as `on_the_live_data_a_bots_identity_is_the_one_the_lobby_gave`.
+        #[test]
+        #[ignore = "needs SRP_GAME_DATA, the server's game data"]
+        fn on_the_live_data_every_bot_is_read_as_before() {
+            survarium::v026g::game_data::init().expect("SRP_GAME_DATA reads and passes srp's checks");
+            assert!(a_map_of_each_mode().iter().any(|map| map.mode == GameMode::Research));
+            every_bot_is_read_as_before_in_every_mode();
+            every_bot_is_read_as_before_whatever_its_pockets();
+            a_player_in_a_bots_kit_was_read_as_that_bot();
+        }
+    }
 }
