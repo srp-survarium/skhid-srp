@@ -344,10 +344,10 @@ a background of 77):
 
 | The rail | Before | With the filter |
 |---|---|---|
-| 1.2 pixels thick (40 m) | 86 to 151 (lit in two steps of eight) | 84 to 89 |
-| 4 pixels | 85 to 158 | 84 to 94 |
-| 7 pixels | 132 to 158 | 87 to 100 |
-| 16 pixels | 141 to 152 | 113 to 129 |
+| 1.2 pixels thick (40 m) | 86 to 151 (lit in two steps of eight) | 85 to 91 |
+| 4 pixels | 85 to 158 | 85 to 94 |
+| 7 pixels | 132 to 158 | 86 to 100 |
+| 16 pixels | 141 to 152 | 113 to 130 |
 
 The release draws the same: 85 to 156 with FXAA or no antialiasing; its
 TAA holds the far rail at 83 to 88 at rest.
