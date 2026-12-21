@@ -516,7 +516,7 @@ impl Reflex {
         if let Some(&(_, at, error_m, _)) = pick {
             if hit {
                 self.hits.last_hit = Some(super::super::concede::Hit { shooter_at: at, from: me.feet, at: now });
-                super::super::concede::tally(me.team, super::super::concede::Tally::LoneHit);
+                super::super::concede::tally(me.side, super::super::concede::Tally::LoneHit);
             }
             self.looks.threat = Some(Threat {
                 at,
@@ -532,9 +532,9 @@ impl Reflex {
             use hit_marks::Mark;
             let carrying = me.carrying.is_some();
             if shooters.is_empty() {
-                hit_marks::add(me.team, Mark::Unsensed);
+                hit_marks::add(me.side, Mark::Unsensed);
                 if carrying {
-                    hit_marks::add(me.team, Mark::UnsensedCarrying);
+                    hit_marks::add(me.side, Mark::UnsensedCarrying);
                 }
             }
             return;
@@ -600,7 +600,7 @@ impl Reflex {
             if outside(at) {
                 self.looks.glance = Some((at, now + c.glance_ms));
                 self.looks.next_told = now + c.glance_told_every_ms;
-                hit_marks::add(me.team, hit_marks::Mark::CalloutGlance);
+                hit_marks::add(me.side, hit_marks::Mark::CalloutGlance);
             }
         }
     }

@@ -599,7 +599,7 @@ impl Reflex {
         if hit {
             self.hits.hit_at = Some(now);
         }
-        self.worth.known = Known::of_enemies(sit.view, sit.team, (me.team, me.place), now, c.worth.told_ms);
+        self.worth.known = Known::of_enemies(sit.view, sit.team, (me.side, me.place), now, c.worth.told_ms);
         self.through.cover_rule = sit.cover;
         let hit_before = self.hits.hit_by;
         self.threats(me, sit.view, memory, now, hit, c);
@@ -691,15 +691,15 @@ impl Reflex {
             // [smoke] A smoke throw under way ends with the life: counted, so every throw begun has its exit.
             #[cfg(test)]
             if let Some(t) = self.smoke.smoke_throw {
-                super::smoke::tally::died(me.team, t.plan.for_use);
+                super::smoke::tally::died(me.side, t.plan.for_use);
             }
             #[cfg(test)]
             if let Some(h) = self.waits.cloud_hold {
-                super::smoke::tally::wait(me.team, h.wait.waits_for, super::smoke::tally::Wait::Died, 1);
+                super::smoke::tally::wait(me.side, h.wait.waits_for, super::smoke::tally::Wait::Died, 1);
             }
             #[cfg(test)]
             if let Some(w) = self.smoke.crossing_watch {
-                super::smoke::tally::wait(me.team, super::smoke::WaitsFor::Own(w.for_use), super::smoke::tally::Wait::CrossedNever, 1);
+                super::smoke::tally::wait(me.side, super::smoke::WaitsFor::Own(w.for_use), super::smoke::tally::Wait::CrossedNever, 1);
             }
             if self.moment.life.is_some() {
                 // [TR2] A burst under way ends with the life: its record, and those not yet taken, go on to the trace.
@@ -1209,7 +1209,7 @@ impl Reflex {
             }
             #[cfg(test)]
             if spraying {
-                super::smoke::tally::add(me.team, super::smoke::tally::Event::Spray);
+                super::smoke::tally::add(me.side, super::smoke::tally::Event::Spray);
                 super::smoke::tally::sprayed(me.place, now);
             }
         }

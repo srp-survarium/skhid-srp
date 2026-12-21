@@ -15,6 +15,7 @@ use mapdata::Vec3;
 
 use super::know::{CheatKind, Percept, Source, Theft};
 use super::rng::Rng;
+use super::side::Side;
 use super::tuning::CheatTuning;
 use super::view::{BatteryState, MatchView, Place};
 
@@ -31,12 +32,12 @@ fn blur(at: Vec3, error: f32, rng: &mut Rng) -> Vec3 {
     Vec3::new(at.x + r * angle.cos(), at.y, at.z + r * angle.sin())
 }
 
-/// The cheat percepts of `team` at `view.clock`. `thefts` are the batteries stolen from `team`'s container
+/// The cheat percepts of `side` at `view.clock`. `thefts` are the batteries stolen from `side`'s container
 /// (`TeamKnowledge::thefts`): only enemies carrying one of those are pinged as thieves (not neutral batteries).
 /// `quiet`: whether the bot senses no enemy now (the radar speaks only then).
 #[allow(clippy::too_many_arguments, reason = "one think's call: the cheats, their clock and what they look at")]
 pub(super) fn cheat_percepts(
-    team: u8,
+    side: Side,
     view: &MatchView,
     thefts: &[Theft],
     tuning: &CheatTuning,
@@ -56,13 +57,13 @@ pub(super) fn cheat_percepts(
                 BatteryState::Carried(Some(carrier)) => Some((battery, *carrier)),
                 _ => None,
             })
-            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| p.team != team))
+            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| p.side != side))
             .filter_map(|(battery, carrier)| {
                 if thefts.iter().any(|t| t.battery == battery) {
                     Some(carrier)
                 } else {
                     log::debug!(
-                        "cheat thief: skipped neutral battery {battery} carried by enemy place {carrier} for team {team} at {now} ms"
+                        "cheat thief: skipped neutral battery {battery} carried by enemy place {carrier} for {side} at {now} ms"
                     );
                     None
                 }
@@ -86,7 +87,7 @@ pub(super) fn cheat_percepts(
     }
     if quiet && tuning.radar_every_ms > 0 && now >= clock.radar + tuning.radar_every_ms {
         clock.radar = now;
-        if let Some(enemy) = view.enemies_of(team).min_by(|a, b| {
+        if let Some(enemy) = view.enemies_of(side).min_by(|a, b| {
             a.feet
                 .distance_xz(near_to)
                 .total_cmp(&b.feet.distance_xz(near_to))

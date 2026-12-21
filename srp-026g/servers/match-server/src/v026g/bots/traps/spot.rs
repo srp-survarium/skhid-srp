@@ -6,6 +6,7 @@ use mapdata::{Vec3, WalkGrid};
 
 use super::super::TeamState;
 use super::super::know::{HumanLanes, Track, LANE_CELL_M};
+use super::super::side::Side;
 use super::super::trap_clear::{OTHER_FLOOR_M, off_route_m};
 use super::super::tuning::{LaneSource, TrapTuning};
 use super::tally;
@@ -134,8 +135,8 @@ pub(super) fn presence(lanes: &HumanLanes, at: Vec3, now: u32) -> f32 {
 /// [A292 S1] The team's own senses of every enemy into the trap habit's lane map (`TrapLanes::Enemies`), by the rule
 /// `TeamKnowledge::learn_humans_as` takes for the humans: its bots' own senses only (no callout), within a lane cell of error, the
 /// latest place of each enemy at each poll, at most one a second into his lane (`HumanLanes::knew`).
-pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
-    let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| p.team & 1 != team & 1);
+pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, side: Side, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
+    let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| p.side != side);
     let mut latest: Vec<(super::super::view::Place, Vec3, u32, f32)> = Vec::new();
     for t in tracks {
         if !t.source.own() || t.error_m > LANE_CELL_M || !enemy(t.who) {
@@ -323,16 +324,16 @@ impl<'a> CarrierWays<'a> {
     }
 }
 
-/// [carrier ways] The ways home of the team `team`'s carriers (map side `side`) that the map keeps (`Tactics::carrier_static_way`,
+/// [carrier ways] The ways home of `side`'s carriers (map side `map_side`) that the map keeps (`Tactics::carrier_static_way`,
 /// read only: none is searched here): from the stand of every battery spawner `spawners` and of every battery lying now.
 pub(super) fn carrier_ways_of(
     tactics: &super::super::tactics::Tactics,
     view: &super::super::view::MatchView,
-    team: u8,
-    side: Option<i32>,
+    side: Side,
+    map_side: Option<i32>,
     spawners: &[Vec3],
 ) -> Vec<Arc<Vec<Vec3>>> {
-    let Some(home) = view.container_of(team).map(|c| c.at) else {
+    let Some(home) = view.container_of(side).map(|c| c.at) else {
         return Vec::new();
     };
     let lying = view.batteries.iter().filter_map(|b| match b {
@@ -344,10 +345,10 @@ pub(super) fn carrier_ways_of(
         let Some(stand) = tactics.stand_to_take(at) else {
             continue;
         };
-        if !tactics.carrier_key(stand, home, side).is_some_and(|key| tactics.carrier_way_kept(key)) {
+        if !tactics.carrier_key(stand, home, map_side).is_some_and(|key| tactics.carrier_way_kept(key)) {
             continue;
         }
-        if let Some(Some(way)) = tactics.carrier_static_way(stand, home, side, false)
+        if let Some(Some(way)) = tactics.carrier_static_way(stand, home, map_side, false)
             && !ways.iter().any(|w| Arc::ptr_eq(w, &way))
         {
             ways.push(way);

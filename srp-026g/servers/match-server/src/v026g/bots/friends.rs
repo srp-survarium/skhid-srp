@@ -266,7 +266,7 @@ const TOUCH_HEIGHT_M: f32 = 1.0;
 
 /// `me`'s living, present teammates.
 fn mates<'a>(me: &'a PlaceView, view: &'a MatchView) -> impl Iterator<Item = &'a PlaceView> {
-    view.team(me.team)
+    view.team(me.side)
         .filter(move |other| other.place != me.place && other.alive && other.present)
 }
 

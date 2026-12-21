@@ -19,6 +19,7 @@ use mapdata::{RayTree, Vec3};
 use super::kin::{forward, wrap};
 use super::aimpoint::{Part, PartsLook};
 use super::know::{KnownBattery, LookOutcome, Miss, Percept, Source, TeamKnowledge};
+use super::side::{Side, two_teams};
 use super::smoke::Veil;
 use super::rng::Rng;
 use super::tuning::{CheatTuning, SenseTuning};
@@ -133,10 +134,10 @@ impl RayBudget {
         }
     }
 
-    /// One ray for the bot `place` of `team`; refused, it is counted.
-    pub(super) fn take(&mut self, place: Place, team: u8) -> bool {
+    /// One ray for the bot `place` of `side`; refused, it is counted.
+    pub(super) fn take(&mut self, place: Place, side: Side) -> bool {
         if self.left == 0 || self.allowance == Some(0) {
-            self.starved_by_team[usize::from(team & 1)] += 1;
+            self.starved_by_team[two_teams::index(side)] += 1;
             self.starved_by_place[place.min(STARVED_PLACES - 1)] += 1;
             return false;
         }
@@ -255,7 +256,7 @@ fn ray_test(
 ) -> (LookOutcome, Option<(Vec3, Vec3)>) {
     let mut starved = false;
     let looked = super::aimpoint::look_parts(me.eye(), enemy, sight, veil, || {
-        let given = rays.take(me.place, me.team);
+        let given = rays.take(me.place, me.side);
         starved |= !given;
         given
     });
@@ -273,7 +274,7 @@ fn ray_test(
         let fix_enemy = PlaceView { feet: their_fix, ..enemy.clone() };
         let mut fix_starved = false;
         let fix_looked = super::aimpoint::look_parts(fix_eye, &fix_enemy, sight, veil, || {
-            let given = rays.take(me.place, me.team);
+            let given = rays.take(me.place, me.side);
             fix_starved |= !given;
             given
         });
@@ -359,7 +360,7 @@ pub(super) fn sense_looks_through(
         let Some(enemy) = view.place(who) else {
             continue;
         };
-        if enemy.team == me.team {
+        if enemy.side == me.side {
             continue;
         }
         if !enemy.alive || !enemy.present {
@@ -416,7 +417,7 @@ pub(super) fn sense_looks_through(
         let Some(enemy) = view.place(sound.from) else {
             continue;
         };
-        if enemy.team == me.team {
+        if enemy.side == me.side {
             continue;
         }
         let base = match sound.kind {
@@ -442,7 +443,7 @@ pub(super) fn sense_looks_through(
             && !by_reach
             && me.feet.distance_xz(sound.at) <= hearing * base
         {
-            rays.heard_by_team[usize::from(me.team & 1)].sounds_refused += 1;
+            rays.heard_by_team[two_teams::index(me.side)].sounds_refused += 1;
             if sound.kind == SoundKind::Switch {
                 log::debug!(
                     "switch sound from place {} refused for player {} at {:.1} m (cull {:.1} m)",
@@ -489,13 +490,13 @@ pub(super) fn sense_looks_through(
             let step_m = if crouched { tuning.ranges.crouch_step_m } else { tuning.step_m };
             if !enemy.alive
                 || !enemy.present
-                || enemy.team == me.team
+                || enemy.side == me.side
                 || enemy.speed() <= tuning.step_speed
                 || out.iter().any(|p| p.who == enemy.place)
             {
                 continue;
             }
-            let heard = &mut rays.heard_by_team[usize::from(me.team & 1)];
+            let heard = &mut rays.heard_by_team[two_teams::index(me.side)];
             let step_range = sound_range(SoundKind::Sprint, step_m, hearing) * (1.0 - enemy.quiet_steps);
             if distance > step_range {
                 let flat_m = me.feet.distance_xz(enemy.feet);
@@ -671,7 +672,7 @@ pub(super) fn sense_batteries(
             cast += 1;
             let mut seen = None;
             for (k, &up) in heights.iter().enumerate() {
-                if !rays.take(me.place, me.team) {
+                if !rays.take(me.place, me.side) {
                     break 'looks;
                 }
                 let point = at + Vec3::new(0.0, up, 0.0);

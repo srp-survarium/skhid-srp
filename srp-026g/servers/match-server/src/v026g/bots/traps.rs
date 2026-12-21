@@ -55,6 +55,7 @@ use std::sync::Arc;
 
 use mapdata::{NodeId, Vec3};
 
+use super::side::two_teams;
 use super::trap_know::TrapField;
 /// The own-trap contact lives with the clearance rule (`trap_clear`); named here too, where the guard and the bench's count of a
 /// team's own trap use it.
@@ -103,7 +104,7 @@ impl super::Bots {
     pub(super) fn trap_look_outcomes(&self) -> [LookOutcomes; 2] {
         let mut sums = [LookOutcomes::default(); 2];
         for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team).min(1)].add(&bot.features.traps.habit.outcomes());
+            sums[two_teams::index(bot.side)].add(&bot.features.traps.habit.outcomes());
         }
         sums
     }
@@ -316,7 +317,7 @@ impl super::Bots {
     pub(crate) fn trap_report(&self) -> String {
         let mut sums = [tally::Tally::default(), tally::Tally::default()];
         for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))].add(&bot.features.traps.tally);
+            sums[two_teams::index(bot.side)].add(&bot.features.traps.tally);
         }
         format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
     }

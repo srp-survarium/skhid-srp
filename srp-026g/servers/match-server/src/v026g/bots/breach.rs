@@ -942,6 +942,7 @@ pub(super) fn tick(
 pub(super) mod tally {
     use super::{Event, NoPlan, NotOpened, Step};
     use crate::v026g::bots::concede::{Abort, Failed};
+    use crate::v026g::bots::side::{Side, two_teams};
 
     pub(crate) const NAMES: [&str; 28] = [
         "due",
@@ -985,9 +986,9 @@ pub(super) mod tally {
     pub(crate) const ALL: usize = NAMES.len() + 6;
 
     /// One run of the planner, `took` long.
-    pub(crate) fn planned(team: u8, took: std::time::Duration) {
-        add(team, PLAN_RUNS, 1);
-        add(team, PLAN_US, took.as_micros() as u64);
+    pub(crate) fn planned(side: Side, took: std::time::Duration) {
+        add(side, PLAN_RUNS, 1);
+        add(side, PLAN_US, took.as_micros() as u64);
     }
 
     // A match runs on one thread: its counts are the thread's (the topic reads the difference from its start).
@@ -995,10 +996,10 @@ pub(super) mod tally {
         static COUNTS: std::cell::Cell<[[u64; ALL]; 2]> = const { std::cell::Cell::new([[0; ALL]; 2]) };
     }
 
-    pub(crate) fn add(team: u8, i: usize, n: u64) {
+    pub(crate) fn add(side: Side, i: usize, n: u64) {
         COUNTS.with(|cell| {
             let mut all = cell.get();
-            all[usize::from(team & 1)][i] += n;
+            all[two_teams::index(side)][i] += n;
             cell.set(all);
         });
     }
@@ -1014,8 +1015,8 @@ pub(super) mod tally {
 
     /// The team's Breach bots and their frags at held spots this life (`GrenadeStats::thrown_at_spots`) at a tick: the rise since
     /// the last tick of each bot that was in a job then too is counted; a new life (fewer than before) counts from 0.
-    pub(crate) fn frags(team: u8, now: &[(usize, u32)]) {
-        let t = usize::from(team & 1);
+    pub(crate) fn frags(side: Side, now: &[(usize, u32)]) {
+        let t = two_teams::index(side);
         let rise: u64 = FRAGS.with(|f| {
             let before = &f.borrow()[t];
             now.iter()
@@ -1025,7 +1026,7 @@ pub(super) mod tally {
         });
         FRAGS.with(|f| f.borrow_mut()[t] = now.to_vec());
         if rise > 0 {
-            add(team, FRAGS_AT_SPOT, rise);
+            add(side, FRAGS_AT_SPOT, rise);
         }
     }
 
@@ -1034,13 +1035,13 @@ pub(super) mod tally {
     }
 
     /// One spot made due.
-    pub(crate) fn due(team: u8) {
-        add(team, idx("due"), 1);
+    pub(crate) fn due(side: Side) {
+        add(side, idx("due"), 1);
     }
 
     /// An event of [`super::tick`].
-    pub(crate) fn event(team: u8, event: &Event) {
-        let one = |name: &str| add(team, idx(name), 1);
+    pub(crate) fn event(side: Side, event: &Event) {
+        let one = |name: &str| add(side, idx(name), 1);
         match *event {
             Event::Opened { pinner, objective, .. } => {
                 one("opened");
@@ -1063,21 +1064,21 @@ pub(super) mod tally {
             Event::Stepped { step, first_death, .. } => match step {
                 Step::Went { waited_ms } => {
                     one("went");
-                    add(team, idx("gather_wait_ms"), u64::from(waited_ms));
-                    add(team, idx("crossers_at_go"), super::CROSSERS as u64);
+                    add(side, idx("gather_wait_ms"), u64::from(waited_ms));
+                    add(side, idx("crossers_at_go"), super::CROSSERS as u64);
                 }
                 Step::Holding { .. } => one("holding"),
                 Step::FirstDeath { .. } => {
                     one("first_death");
-                    add(team, CROSSER_DOWNS, 1);
+                    add(side, CROSSER_DOWNS, 1);
                 }
-                Step::PinnerLost { .. } => add(team, PINNER_LOST, 1),
+                Step::PinnerLost { .. } => add(side, PINNER_LOST, 1),
                 Step::Ended(phase) => match phase {
                     super::Phase::Done { at, done: super::Done::ShooterDied { by_job } } => {
                         one(if by_job { "shooter_killed_by_job" } else { "shooter_died_other" });
                         if let Some(d) = first_death {
                             one("traded");
-                            add(team, idx("trade_ms"), u64::from(at.saturating_sub(d)));
+                            add(side, idx("trade_ms"), u64::from(at.saturating_sub(d)));
                         }
                     }
                     super::Phase::Done { .. } => one("unheld"),

@@ -16,6 +16,9 @@
 //! off (`ThreatTuning::concede` is `None`) nothing is recorded and every try is offered.
 
 use super::geom::compass_deg;
+use super::side::Side;
+#[cfg(test)]
+use super::side::two_teams;
 use super::threat::{AREA_M, Picture, Role, TeamThreat};
 use super::view::Place;
 use mapdata::Vec3;
@@ -265,16 +268,16 @@ thread_local! {
 
 /// Team `team`'s `t` happened once (the bench's count; nothing live).
 #[cfg(test)]
-pub(super) fn tally(team: u8, t: Tally) {
+pub(super) fn tally(side: Side, t: Tally) {
     TALLIED.with(|cell| {
         let mut all = cell.get();
-        all[usize::from(team & 1)][t as usize] += 1;
+        all[two_teams::index(side)][t as usize] += 1;
         cell.set(all);
     });
 }
 
 #[cfg(not(test))]
-pub(super) fn tally(_: u8, _: Tally) {}
+pub(super) fn tally(_: Side, _: Tally) {}
 
 /// The [`Tally`]s so far, by team and [`TALLIES`] order.
 #[cfg(test)]
@@ -289,7 +292,7 @@ pub(super) fn tallied() -> [[u64; TALLIES.len()]; 2] {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Logged {
     pub(super) at: u32,
-    pub(super) team: u8,
+    pub(super) side: Side,
     pub(super) shooter: Place,
     pub(super) cause: &'static str,
     pub(super) change: Change,
@@ -304,7 +307,7 @@ thread_local! {
 
 /// Team `team`'s memory `memory` changed `area` by `change` (none: nothing logged).
 #[cfg(test)]
-fn log(memory: &SpotMemory, team: u8, shooter: Place, area: AreaId, cause: &'static str, change: Change, now: u32) {
+fn log(memory: &SpotMemory, side: Side, shooter: Place, area: AreaId, cause: &'static str, change: Change, now: u32) {
     let Some(a) = memory.get(area).filter(|_| change != Change::None) else {
         return;
     };
@@ -312,7 +315,7 @@ fn log(memory: &SpotMemory, team: u8, shooter: Place, area: AreaId, cause: &'sta
         SpotState::Conceded { until, .. } | SpotState::Down { until, .. } => Some(until),
         SpotState::Open | SpotState::Tried { .. } => None,
     };
-    LOGGED.with(|log| log.borrow_mut().push(Logged { at: now, team, shooter, cause, change, centre: a.at, until }));
+    LOGGED.with(|log| log.borrow_mut().push(Logged { at: now, side, shooter, cause, change, centre: a.at, until }));
 }
 
 /// The changes logged since the last call.
@@ -395,7 +398,7 @@ fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &ConcedeR
 /// what it was doing, `play` (the answer play on him, else a lone peek: [`Failed::Untraded`]; without
 /// [`ConcedeRules::keep_ms`] his death opens the area again, so a death traded before he kills again is undone).
 #[allow(clippy::too_many_arguments, reason = "one death as the kill feed and the team's senses tell it")]
-pub(super) fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3, shooter: Place, at: Vec3, play: TryKind, now: u32, rules: &ConcedeRules) {
+pub(super) fn died(threat: &mut TeamThreat, side: Side, victim: Place, from: Vec3, shooter: Place, at: Vec3, play: TryKind, now: u32, rules: &ConcedeRules) {
     let role = threat
         .jobs
         .iter()
@@ -411,28 +414,28 @@ pub(super) fn died(threat: &mut TeamThreat, team: u8, victim: Place, from: Vec3,
     let retry = !matches!(memory.state(area, now), SpotState::Open);
     let change = memory.apply(area, SpotEvent::Failed { kind, from, why }, now, rules);
     #[cfg(test)]
-    log(memory, team, shooter, area, "failed", change, now);
+    log(memory, side, shooter, area, "failed", change, now);
     let job = role.is_some();
-    tally(team, if job { Tally::DeathJob } else { Tally::DeathPeek });
+    tally(side, if job { Tally::DeathJob } else { Tally::DeathPeek });
     if retry {
-        tally(team, if job { Tally::RetryJob } else { Tally::RetryPeek });
+        tally(side, if job { Tally::RetryJob } else { Tally::RetryPeek });
     }
     match change {
-        Change::Conceded => tally(team, Tally::Conceded),
-        Change::ConcededAgain => tally(team, Tally::ConcededAgain),
+        Change::Conceded => tally(side, Tally::Conceded),
+        Change::ConcededAgain => tally(side, Tally::ConcededAgain),
         _ => {}
     }
 }
 
 /// A bot of team `team` died at `from` to `shooter`, sensed at `at`, before his spot was a hold: how the team found him,
 /// counted toward no concede, but the last try on his area, so the next must differ ([`SpotEvent::Found`]).
-pub(super) fn found(threat: &mut TeamThreat, team: u8, from: Vec3, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
+pub(super) fn found(threat: &mut TeamThreat, side: Side, from: Vec3, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     let memory = &mut threat.spot_memory;
     let area = memory.area_of(at, Some(shooter), now);
     let _change = memory.apply(area, SpotEvent::Found { from }, now, rules);
     #[cfg(test)]
-    log(memory, team, shooter, area, "found", _change, now);
-    tally(team, Tally::DeathBeforeHold);
+    log(memory, side, shooter, area, "found", _change, now);
+    tally(side, Tally::DeathBeforeHold);
 }
 
 /// design-p1c §3 "each retry must differ from the last": whether a try of `kind` aimed at `to` by a bot at `feet` is like
@@ -454,18 +457,18 @@ pub(super) fn like_last(picture: &Picture, to: Vec3, feet: Vec3, kind: TryKind, 
 }
 
 /// Enemy `shooter` died at `now`: team `team`'s areas of his are open again, or keep their tries ([`SpotState::Down`]).
-pub(super) fn shooter_died(threat: &mut TeamThreat, team: u8, shooter: Place, now: u32, rules: &ConcedeRules) {
+pub(super) fn shooter_died(threat: &mut TeamThreat, side: Side, shooter: Place, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]
     let areas = threat.spot_memory.areas_of(shooter);
     let changes = threat.spot_memory.shooter_died(shooter, now, rules);
     #[cfg(test)]
     for (&area, &change) in areas.iter().zip(&changes) {
-        log(&threat.spot_memory, team, shooter, area, "his_death", change, now);
+        log(&threat.spot_memory, side, shooter, area, "his_death", change, now);
     }
     for change in changes {
         match change {
-            Change::Opened => tally(team, Tally::Opened),
-            Change::Downed => tally(team, Tally::Downed),
+            Change::Opened => tally(side, Tally::Opened),
+            Change::Downed => tally(side, Tally::Downed),
             _ => {}
         }
     }
@@ -473,17 +476,17 @@ pub(super) fn shooter_died(threat: &mut TeamThreat, team: u8, shooter: Place, no
 
 /// Team `team` sensed enemy `shooter` at `at` at `now` (its own senses, as K1's `ThreatSpots::shooter_sensed`): an area of
 /// his that keeps its tries since his death, with `at` in it, takes them up ([`SpotEvent::Returned`]).
-pub(super) fn shooter_sensed(threat: &mut TeamThreat, team: u8, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
+pub(super) fn shooter_sensed(threat: &mut TeamThreat, side: Side, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]
     let area = threat.spot_memory.back_area(shooter, at, now);
     let change = threat.spot_memory.shooter_sensed(shooter, at, now, rules);
     #[cfg(test)]
     if let Some(area) = area {
-        log(&threat.spot_memory, team, shooter, area, "his_return", change, now);
+        log(&threat.spot_memory, side, shooter, area, "his_return", change, now);
     }
     match change {
-        Change::BackConceded => tally(team, Tally::BackConceded),
-        Change::BackTried => tally(team, Tally::BackTried),
+        Change::BackConceded => tally(side, Tally::BackConceded),
+        Change::BackTried => tally(side, Tally::BackTried),
         _ => {}
     }
 }

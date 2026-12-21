@@ -1025,7 +1025,7 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
     }
     let mates: Vec<&PlaceView> = due
         .view
-        .team(me.team)
+        .team(me.side)
         .filter(|p| p.place != me.place)
         .collect();
     if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
@@ -1239,7 +1239,7 @@ fn start_shot(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) 
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
     let mates: Vec<&PlaceView> = due
         .view
-        .team(me.team)
+        .team(me.side)
         .filter(|p| p.place != me.place)
         .collect();
     if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
@@ -1296,7 +1296,7 @@ pub(super) fn drive(
     let (key, at) = bot.features.traps.react.reaction.target()?;
     let by_hand = bot.features.traps.react.reaction.by_hand();
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
-    let mates: Vec<&PlaceView> = view.team(me.team).filter(|p| p.place != me.place).collect();
+    let mates: Vec<&PlaceView> = view.team(me.side).filter(|p| p.place != me.place).collect();
     // A hit since the hand defuse began calls the bot away; the shot is not
     // so ended (its own rule above).
     let hit = by_hand

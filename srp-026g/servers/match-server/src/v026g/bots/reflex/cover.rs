@@ -216,7 +216,7 @@ impl Reflex {
         {
             // A carrier keeps its way home.
             if sit.view.objective().keeps_way(me) {
-                hit_marks::add(me.team, hit_marks::Mark::CoverDeclined);
+                hit_marks::add(me.side, hit_marks::Mark::CoverDeclined);
                 return Sought::Declined;
             }
             let spread = c.hit_bearing_error_deg.to_radians();
@@ -248,10 +248,10 @@ impl Reflex {
                 }
             };
             let Some(spot) = spot else {
-                hit_marks::add(me.team, hit_marks::Mark::CoverNoSpot);
+                hit_marks::add(me.side, hit_marks::Mark::CoverNoSpot);
                 return Sought::NoSpot;
             };
-            hit_marks::add(me.team, hit_marks::Mark::CoverBegan);
+            hit_marks::add(me.side, hit_marks::Mark::CoverBegan);
             self.maneuver.cover = Cover::Hiding {
                 at: spot,
                 enemy: threat.at,
