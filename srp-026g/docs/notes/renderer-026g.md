@@ -1552,9 +1552,12 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   is drawn unbent. That leaves a band of sharp scene round the gun as wide as the offset, with the
   gun's own edges, on the side the offset comes from (#4496: over the rear sight, aimed at Fort's
   anomaly). The pack `distortion-behind` (`/D SRP_BEHIND_ONLY=1`, `distortion_pack.py`) gives such
-  a pixel the longest of the offset turned round, half of it and a quarter of it either way, scaled
-  by the mask at its own end; a pixel with no offset (the gun, the reticle drawn after) is unbent
-  as before.
+  a pixel the longest, scaled by the mask at its own end, of the offset turned a quarter either way
+  on the screen, turned round, and half and a quarter of it either way; a pixel with no offset (the
+  gun, the reticle drawn after) is unbent as before. Measured on Fort with capture.py's camera at the
+  owner's place, the world's rocks and a bush in front of the anomaly: the stock program leaves 6.0 %
+  of the distorted pixels unbent at a 50 degree view and 8.9 % at 90, the pack 0.17 % and 0.08 %;
+  revision 111 the same (6.6 % and 9.5 %).
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
 - Foreground (slot 22). `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)

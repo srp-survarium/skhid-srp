@@ -37,14 +37,18 @@ float4 main( v2p_distortion vin) : SV_TARGET
 	// The offset scaled by the mask at the distorted point.
 	float behind					= t_distortion_mask.Sample(s_material1, tc_offset + screen_uv).x;
 #if SRP_BEHIND_ONLY
-	// An offset that ends on something in front of the distortion (the held gun, a wall's edge)
+	// An offset that ends on something in front of the distortion (the held gun, a rock's edge)
 	// would leave the pixel unbent, in a band as wide as the offset round that thing. Such a
-	// pixel takes the longest of the offset turned round and both at a half and a quarter that
-	// ends behind the distortion.
+	// pixel takes the longest that ends behind the distortion of: the offset turned a quarter
+	// either way on the screen (along that thing's edge, so the band shows what is beside it),
+	// turned round, and half and a quarter of it either way; of equal ones the first.
 	float2 whole					= tc_offset;
 	tc_offset						*= behind;
 	[branch] if (behind < 1.0f && any(whole))
 	{
+		float2 turned				= float2(-whole.y*screen_res.y*screen_res.z, whole.x*screen_res.x*screen_res.w);
+		tc_offset					= longer(screen_uv, turned, tc_offset);
+		tc_offset					= longer(screen_uv, -turned, tc_offset);
 		tc_offset					= longer(screen_uv, -whole, tc_offset);
 		tc_offset					= longer(screen_uv, whole*0.5f, tc_offset);
 		tc_offset					= longer(screen_uv, whole*-0.5f, tc_offset);

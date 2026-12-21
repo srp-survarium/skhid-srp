@@ -26,7 +26,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 | `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
 | `stock/sm_4_0/vertex_base.vs`, `vertex_base_z_shifted.vs`, `vertex_base_unwrap.vs`, `vertex_base_bake_decal_occlusion.vs`, `vertex_base_shadow_batched.vs` and the vertex input headers, `skinned_vertex_pack.py`, `skinned_vertex_proof.py` | the vertex programs of every mesh kind, the game's own source: they rebuild the 240 shipped programs byte for byte. With `/D SRP_CONST_BONE_TABLES=1` the skinned ones read their bone tables from a constant buffer: the pack `skinned-vertex` (below). |
-| `stock/sm_4_0/apply_distortion.ps`, `distortion_pack.py` | the distortion's apply (slot 19), the game's own source: it rebuilds the shipped program byte for byte. With `/D SRP_BEHIND_ONLY=1` a pixel whose offset ends on something in front of the distortion (the held gun) takes the longest of the offset turned round, half and a quarter of it either way that ends behind it, where the stock program drew it unbent: the pack `distortion-behind` (below). |
+| `stock/sm_4_0/apply_distortion.ps`, `distortion_pack.py` | the distortion's apply (slot 19), the game's own source: it rebuilds the shipped program byte for byte. With `/D SRP_BEHIND_ONLY=1` a pixel whose offset ends on something in front of the distortion (the held gun) takes the longest that ends behind it of the offset turned a quarter either way on the screen, turned round, and half and a quarter of it either way, where the stock program drew it unbent: the pack `distortion-behind` (below). |
 
 ## The compiler
 
@@ -213,9 +213,12 @@ the distortion mask (1 where a distortion surface passed the depth test) read at
 A pixel beside something in front of the distortion, whose offset ends on it, is drawn unbent: round
 the held gun, aimed at an anomaly, a band of sharp scene as wide as the offset with the gun's edges
 (#4496; `../docs/notes/renderer-026g.md` 9.2). With `/D SRP_BEHIND_ONLY=1` such a pixel takes the
-longest of the offset turned round, half of it and a quarter of it either way, each scaled by the mask
-at its own end. A pixel whose own offset is 0 (the gun, anything else in front, the world outside the
-distortion) is read where it is, as before; the reticle is drawn after the pass (patch 386).
+longest, each scaled by the mask at its own end, of: the offset turned a quarter either way on the
+screen, turned round, and half and a quarter of it either way; of equal ones the first. The turned
+ones run along the edge of what is in front, so the band shows the scene beside it; turned round
+alone, it showed what lies farther out, a darker halo beside a rock on Fort. A pixel whose own offset
+is 0 (the gun, anything else in front, the world outside the distortion) is read where it is, as
+before; the reticle is drawn after the pass (patch 386).
 
 ```
 tools/dev python3 srp-026g/shaders/distortion_pack.py <stock resources.db> <new pack folder>

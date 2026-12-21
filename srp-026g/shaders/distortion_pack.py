@@ -61,8 +61,8 @@ def main():
     target.write_bytes(blob)
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps({
-        'format_version': 1, 'id': 'distortion-behind', 'version': '1', 'target_build': '0.26g',
-        'description': 'The distortion bends a pixel whose offset ends in front of it. Built by '
+        'format_version': 1, 'id': 'distortion-behind', 'version': '2', 'target_build': '0.26g',
+        'description': 'The distortion bends a pixel whose offset ends in front of it (#4496). Built by '
                        'srp-026g/shaders/distortion_pack.py. Blob SHA-256 ' + hashlib.sha256(blob).hexdigest(),
         'base_db_sha256': STOCK_DB,
         'operations': [{'op': 'replace_file', 'path': RESOURCE, 'base_sha256': STOCK_BLOB}],
