@@ -65,6 +65,7 @@ pub(crate) const TUNING_NAMES: [&str; 16] = [
 
 pub(crate) const SETTINGS: &[Setting] = &[
     // What is run.
+    s("SRP_BENCH_FACTION_WARS", "off", "`on`: the bots carry a Faction Wars match's issued kits: the roster's profiles armed by the server's own draw and arming (`faction_wars::Teams`; the meeting by the map and the seed) and given by `Bots::with_faction_kits`, on a Batteries map (`run-ab.sh`'s `factions` cells). For decision digests, not for win rates: the stand-in's bullets, armour and stamina still go by the tier's role kit of the gun, or a plain one where no role has the gun"),
     s("SRP_BENCH_MAPS", "6/2, 1/4, 3/3 (level/mode)", "the maps: `level/mode,...`"),
     s("SRP_BENCH_MASKS", "off", "**model** `top`: every bot wears the respirator the top players of its tier wear (`loadouts::Masks`, `BotTier::top_mask`: `ren_mask_3` at 9-10, `edge_resp_3` at 13-15, none at 4-5), as the lobby's `SRP_PVB_MASKS`; changes the kits the bench's bots carry and so their armour against a damage zone"),
     s("SRP_BENCH_RUSHER", "control", "the kit the rusher bots of tiers 9-10 and 13-15 wear (`loadouts::RusherKits`, the lobby's `SRP_PVB_RUSHER_KIT`): `control` (the old kit: the SPAS-12 with buckshot; the default), `smg` (`sr2m` / `fn_p90`), `alt` (`ump45` / `kriss_vector`), `slug` or `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet), `mg` or `pistol` (A267, bench only: `rpd` / `rpk`, `fort_17` / `aps`, for the aim's calibration of those types); one word for both tiers or `9-10=alt,13-15=smg`. A kit whose items the game data lacks is the old kit, said in a line (the built-in test archive has no `fn_p90` or `kriss_vector`: set SRP_GAME_DATA); the rusher's armour and ammo in the stand-in's hits follow it"),
@@ -107,7 +108,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "[A320] `1`: the writer's short routes (starts 25-45 m out, firing floors 8-18 m, routes of 60 m at most; a human route keeps its last 60 m)",
     ),
     s("SRP_WRITE_FLANK_ROUTES", "off", "[A320] a path: `write_flank_routes` (tests/flank_build.rs) writes the flank-route table there"),
-    s("SRP_WRITE_GOLDEN", "off", "a path: the made-up match test writes its counts there instead of comparing (tallies/owner/golden.rs)"),
+    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits.rs, to `data/`)"),
     // The bots' side: tuning of the bench's bots.
     s("SRP_BENCH_BATTERY_SIGHT_M", "the tuning's", "SenseTuning::battery_sight_m"),
     s("SRP_BENCH_CAMPER", "unset", "the place of the stand-in camper"),
@@ -234,7 +235,14 @@ pub(crate) const SETTINGS: &[Setting] = &[
 
 /// Settings that shape the stand-in's world or the bots' roster though they are not tagged `**model**`: the line of the
 /// bench's models names them too.
-const WORLD_SETTINGS: [&str; 5] = ["SRP_BENCH_PING", "SRP_BENCH_WEAPONS", "SRP_BENCH_TIER", "SRP_BENCH_RUSHER", "SRP_BENCH_ONE_SIDE"];
+const WORLD_SETTINGS: [&str; 6] = [
+    "SRP_BENCH_FACTION_WARS",
+    "SRP_BENCH_PING",
+    "SRP_BENCH_WEAPONS",
+    "SRP_BENCH_TIER",
+    "SRP_BENCH_RUSHER",
+    "SRP_BENCH_ONE_SIDE",
+];
 
 /// The `bench models:` line: every `**model**` setting of [`SETTINGS`] (and [`WORLD_SETTINGS`]) with the value this run
 /// has: the one in the environment, else its default as the table words it. Read from the table, so a setting added
