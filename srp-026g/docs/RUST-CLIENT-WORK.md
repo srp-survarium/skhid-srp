@@ -3,6 +3,54 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-21 — Player, Research and battery points in the collision view
+
+Implemented after revision 111, unreleased. Patch 156 now includes nearby
+fixed points in `collision` and `collision fill`. The named filters
+`spawns`, `research` and `batteries` cover the map. The overlay still
+requires a live PIN match or a replay. It reads the camera player's rules
+and the project's timed station links. Only vertices go to the renderer.
+See [controls](notes/collision-view.md#fixed-locations) and
+[native layouts](notes/client_patch.md#3112-the-console-command-collision).
+
+Host tests under Nix passed all 23 `collision_view` cases.
+`tools/check patches-crate` (3bb77945aa73) passed 1,082 overall with five
+ignored. The existing cosine assertion in `vostok::metro_ammo` still failed
+at −645°. Library Clippy passed with warnings denied. All-target Clippy
+reported the existing `manual_is_multiple_of` in `shader_share.rs:254`.
+
+The linked client passed `tools/check collision-view` (869a13912b98),
+`executable-report-native` (f3b61465f0f3), `demorecord` (d761c00c0a6b)
+and `spawn-clearance` (b193bedf4aeb).
+Unicorn checked the three spawn groups, including a zero-radius point
+and a linked checker, the additional team cylinder, an oriented box,
+sphere and cylinder on one Research unit, distant battery drops and
+inactive station links. It also checked the public-match gate and
+the replay path. The stock spawn loader at 0x2F466B..0x2F4692 gave
+150.264° for the map 61 spawn at (68.372, 19.127, 49.587). Its arrow
+points along (−0.496, −0.868) in XZ. The live view recorded
+(−0.506, −0.863) there.
+
+Played locally under Wine. A temporary lobby driver created PIN rooms through
+normal room requests with the revision 111 server data. On map 61 the
+console reported 39 player spawns and 37 battery drops. On map 145 it
+reported 43 player spawns, three Research units and zero battery drops.
+Checked the named groups, `fill` and `demorecord` on both maps using a
+`tools/test-build 111` exe (SHA-256
+`a06e390ba153f92933c6d7e6b573aa1f9b8a0673cd8c5341c9fde27b8bad479b`).
+After adding inactive stations the timed match on map 62 reported 39
+player spawns and all 24 battery drops (SHA-256
+`6e85caf51b9a4a49c8e26bfab5b0778d07dc1c2167ca8259ceb66bf1f294f12b`).
+The final local build (SHA-256
+`af098eda980a984b07ec237e8647513b74178b78129ef8a4005572c6b06c44dd`)
+ran an 8v8 PIN match on map 117 with 15 bots. Switching from `players` to
+`spawns fill` changed the count from 16 bodies to 43 fixed spawns. After
+switching to `demorecord` and flying up, `where` reported feet at 19.110 m
+and eye at 30.915 m. The `spawn` alias still reported all 43 points.
+These runs checked commands, counts and camera movement through the logs.
+Vertex positions and colours were checked in Unicorn. No visual inspection
+or live replay playback.
+
 ## 2026-12-20 — Free camera in live PIN rooms
 
 Implemented after revision 111. Patch 420 adds `demorecord` and `demo_record`

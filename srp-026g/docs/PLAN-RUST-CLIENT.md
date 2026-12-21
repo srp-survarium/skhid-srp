@@ -308,6 +308,16 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
+### Map points in the collision view (2026-12-21)
+
+Patch 156 reads player spawn checks, Research capture volumes and battery
+locations from the current match. The existing camera and debug draw hooks
+show them in PIN rooms and replays. The view changes no simulation, world or
+network data. Tested with Rust and Unicorn and played locally under Wine on
+maps 61, 62, 117 and 145, including an 8v8 with 15 bots. See the
+[controls](notes/collision-view.md#fixed-locations)
+and [work log](RUST-CLIENT-WORK.md) for coverage. Unreleased.
+
 ### Private match free camera (2026-12-20)
 
 Patch 420 implements `demorecord` in the Rust client. It shares the live

@@ -3299,3 +3299,14 @@ va	status	ref_021d	name
 0x00242500	observed		survarium::player_input_handler::set_input_active [descriptive]
 0x00242850	observed		survarium::game_camera::on_activate [descriptive]
 0x00243570	observed		survarium::camera_director::set_input_active [descriptive]
+0x002f2230	observed		survarium::gather_victory_items_rule_cook::load_spawner [descriptive]
+0x002f2880	observed		survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]
+0x00313b40	observed		survarium::gather_victory_items_rule_core::select_spawners [descriptive]
+0x00314000	observed		survarium::gather_victory_items_rule_core::on_match_ready [descriptive]
+0x00307700	reviewed	0x001eae3f	survarium::collision_sensor::load
+0x00307790	reviewed	0x001eaea1	survarium::collision_sensor::resolve_links
+0x00314d50	observed		survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]
+0x00315090	observed		survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]
+0x00315130	observed		survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]
+0x00315250	observed		survarium::match_time_vi_spawn_rule_core::select_spawn_points
+0x000ee370	observed		vostok::math::float4x4::get_angles [descriptive]

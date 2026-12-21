@@ -30,6 +30,7 @@ dependencies = [
  "ragdoll",
  "range-desk",
  "recoil",
+ "research-rule",
  "second-sight",
  "sign-in-cipher",
  "sponge",
@@ -60,6 +61,10 @@ dependencies = [
 
 [[package]]
 name = "recoil"
+version = "0.1.0"
+
+[[package]]
+name = "research-rule"
 version = "0.1.0"
 
 [[package]]
