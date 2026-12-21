@@ -238,3 +238,22 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### Shadow texel offsets (local lights, patch 435)
+
+`shadow_steps_pack.py` takes the stock DB and the installed lighting and light-skip packs.
+It changes 24 programs in `shadow-steps@1`. Rebuild it with any other changes to these
+same accumulators. It requires the matching executable.
+
+The new float4 uses bytes 16–31 of the globals buffer. No active input overlaps it.
+One texel, minus one texel, twelve texels and twenty-four texels are enough for
+both kernels and both versions of the normal offset. The four-tap kernel adds the
+signed steps directly. Each pair of the sixteen taps takes one multiply-add with
+the original Poisson offsets. The width is a power of two, so the intermediate
+multiplications are exact for the stored offsets. The same taps, comparison
+sampler, bias values and transparency remain.
+
+The builder checks the old operands and counts in each path. The installed STAT
+describes the native path alone, so the count reduction there is for one path.
+`tools/check shadow-steps` rebuilds and compares the files. `tools/check forward-effects`
+checks the executable's bindings.

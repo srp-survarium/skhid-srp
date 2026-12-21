@@ -8847,3 +8847,5 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x001949b0	vostok::render::stage_lights::render_light	stage+0x220	shadow_map_size float through the constant host at stage+180h (spot 0x194FF1 and plane 0x195674, stage in EBP)	observed
+0x00193630	vostok::render::stage_lights::render_shadowed_light	stage+0x220	shadow_map_size float, 1024 shifted right by the resolution index through ESP+64h (0x1937EF..0x193808, 0x193F01) to stage+180h's host at 0x193F9F, 0x1941A1 or 0x1944D8 with stage in EBX	observed

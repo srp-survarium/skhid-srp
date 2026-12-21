@@ -1,0 +1,28 @@
+# Supply srp_shadow_steps as each deferred pass binds its map size.
+name = "shadow_steps"
+patch = 435
+
+[[hook]]
+site = "stage_lights.constructed"
+handler = "on_constructed"
+order = 1
+
+[[hook]]
+site = "shadow_steps.spot"
+handler = "on_spot"
+
+[[hook]]
+site = "shadow_steps.plane"
+handler = "on_plane"
+
+[[hook]]
+site = "shadow_steps.face_box"
+handler = "on_face_box"
+
+[[hook]]
+site = "shadow_steps.face_volume"
+handler = "on_face_volume"
+
+[[hook]]
+site = "shadow_steps.face_point"
+handler = "on_face_point"

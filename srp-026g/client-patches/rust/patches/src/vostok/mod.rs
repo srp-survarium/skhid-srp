@@ -140,6 +140,7 @@ pub mod shaders;
 pub mod shadow_cache;
 pub mod shadow_casters;
 pub mod sun_shadow_mask;
+pub mod shadow_steps;
 pub mod movement;
 pub mod srp_modifiers;
 pub mod sponge;
