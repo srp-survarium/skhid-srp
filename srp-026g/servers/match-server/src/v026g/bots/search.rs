@@ -28,10 +28,11 @@ const SEARCHES_PER_POLL: u32 = 2;
 /// A poll's route searches for the bots' drive, as Detour's crowd runs its
 /// path queue: at most [`SEARCHES_PER_POLL`] searches and `floors` floors
 /// expanded a poll. A search that runs past its floors is left under way
-/// and goes on first at the next polls; no other search of its queue starts
-/// meanwhile, and its bot walks the way so far. The floors are counted, not
-/// timed, so the bots stay deterministic. (The plays' own route questions,
-/// such as `Tactics::route`, are not drawn from it.)
+/// and goes on first at the next polls, its bot walking the way so far; while
+/// its lane holds as many as it may ([`Self::cap`]), no other search of the
+/// lane starts. The floors are counted, not timed, so the bots stay
+/// deterministic. (The plays' own route questions, such as
+/// `Tactics::route`, are not drawn from it.)
 ///
 /// The one owner of the drive's budget: a search starts only through
 /// [`Self::grant`], goes on only through [`Self::resume`], and the floors it
@@ -42,9 +43,10 @@ const SEARCHES_PER_POLL: u32 = 2;
 /// robin from the bot after its last served one (a bot that keeps asking is
 /// served within its crew's size of grants); the floors are each lane's by its
 /// crew's living bots (a crew's costly searches starve only its own bots), a
-/// lane whose bots have all gone lending the rest to the others; each lane has
-/// its own search under way, which after the poll's bots goes on with what the
-/// lanes left.
+/// lane whose bots have all gone lending the rest to the others. The lanes
+/// together never hold more searches under way than a poll has searches, so
+/// each of them goes on at every poll's start, and again after the poll's bots
+/// with what the lanes left: no lane holds another back.
 pub(super) struct Searching {
     /// The poll's searches left (the match's).
     left: u32,
@@ -59,8 +61,8 @@ pub(super) struct Searching {
 struct Lane {
     /// Its floors left this poll.
     floors: usize,
-    /// Its search under way (boxed: it is large, and most polls have none).
-    pending: Option<Box<Pending>>,
+    /// Its searches under way, the oldest first, at most [`Searching::cap`].
+    under_way: Vec<Pending>,
     /// The place after its last served bot: its round robin goes on there.
     cursor: usize,
     /// Whether its bots have all gone this poll (its rest is the other lanes').
@@ -74,7 +76,7 @@ impl Lane {
     fn new() -> Self {
         Self {
             floors: 0,
-            pending: None,
+            under_way: Vec::new(),
             cursor: 0,
             going: Going::Going,
             #[cfg(test)]
@@ -187,6 +189,8 @@ pub(super) struct Grant<'a> {
     /// Floors spent past `floors` by a search with a budget of its own
     /// ([`Overdraft::spend`]), booked when it drops with the rest.
     pub(super) overdraft: Overdraft,
+    /// The search it leaves under way, put in its lane when it drops: a grant leaves one at most.
+    leaves: Option<Box<Pending>>,
 }
 
 /// Floors a grant's search spent past what the grant lent it.
@@ -204,9 +208,9 @@ impl Overdraft {
 }
 
 impl Grant<'_> {
-    /// Its search goes on at the next polls, in its lane.
+    /// Its search goes on at the next polls, in its lane (the newest there, once the grant drops).
     pub(super) fn leave_under_way(&mut self, pending: Pending) {
-        self.searching.lanes[self.lane].pending = Some(Box::new(pending));
+        self.leaves = Some(Box::new(pending));
     }
 }
 
@@ -232,6 +236,10 @@ impl Drop for Grant<'_> {
         bench!(queue::add_at(own, queue::HANDED_OVER, (spent - from_own - rest) as u64));
         // Past every lane's floors: past the poll's cap (the bench's count).
         bench!(queue::add_at(own, queue::OVER_POLL, rest as u64));
+        // In the lane's room: a grant was given while its lane held fewer than its cap, or its search was taken out to go on.
+        if let Some(pending) = self.leaves.take() {
+            lanes[own].under_way.push(*pending);
+        }
     }
 }
 
@@ -302,6 +310,12 @@ impl Searching {
         0..self.lanes.len()
     }
 
+    /// The most searches a lane holds under way: the poll's searches shared by the lanes (one each for two crews, two for one
+    /// crew), so that every search under way goes on at every poll.
+    fn cap(&self) -> usize {
+        SEARCHES_PER_POLL as usize / self.lanes.len()
+    }
+
     /// The floors a search in the lane at `lane` may draw now: its own, with
     /// the rest of every other lane whose bots have all gone.
     fn available(&self, lane: usize) -> usize {
@@ -313,10 +327,10 @@ impl Searching {
     }
 
     /// Whether a search of a bot of `crew` may start now: a search and floors
-    /// left to it, and no search of its lane under way.
+    /// left to it, and room in its lane for one more under way.
     pub(super) fn may_start(&self, crew: Crew) -> bool {
         let lane = crew.index();
-        self.left > 0 && self.available(lane) > 0 && self.lanes[lane].pending.is_none()
+        self.left > 0 && self.available(lane) > 0 && self.lanes[lane].under_way.len() < self.cap()
     }
 
     /// A search for the bot of `crew` at `place`, if one may start
@@ -331,12 +345,12 @@ impl Searching {
         self.lanes[lane].cursor = place + 1;
         self.first = (lane + 1) % self.lanes.len();
         let lent = self.available(lane);
-        Some(Grant { searching: self, lane, lent, floors: lent, overdraft: Overdraft::default() })
+        Some(Grant { searching: self, lane, lent, floors: lent, overdraft: Overdraft::default(), leaves: None })
     }
 
-    /// The search under way in the lane at `lane`, taken out to go on (`None`: none).
-    fn take_under_way(&mut self, lane: usize) -> Option<Pending> {
-        self.lanes[lane].pending.take().map(|pending| *pending)
+    /// The searches under way in the lane at `lane`, the oldest first, taken out to go on.
+    fn take_under_way(&mut self, lane: usize) -> Vec<Pending> {
+        std::mem::take(&mut self.lanes[lane].under_way)
     }
 
     /// A search under way of the lane at `lane`, taken back when there is no
@@ -344,22 +358,22 @@ impl Searching {
     /// lane's floors to go on with.
     fn resume(&mut self, lane: usize, pending: Pending) -> Option<(Pending, Grant<'_>)> {
         if self.left == 0 {
-            self.lanes[lane].pending = Some(Box::new(pending));
+            self.lanes[lane].under_way.push(pending);
             return None;
         }
         self.left -= 1;
         let lent = self.available(lane);
-        Some((pending, Grant { searching: self, lane, lent, floors: lent, overdraft: Overdraft::default() }))
+        Some((pending, Grant { searching: self, lane, lent, floors: lent, overdraft: Overdraft::default(), leaves: None }))
     }
 
-    /// The search under way of `crew`'s lane for the bot at `place`, if that bot's: its goal.
+    /// The search under way of `crew`'s lane for the bot at `place`, if it has one: its goal.
     pub(super) fn own_under_way(&self, crew: Crew, place: Place) -> Option<Vec3> {
-        self.lanes[crew.index()].pending.as_deref().filter(|p| p.place == place).map(|p| p.goal)
+        self.lanes[crew.index()].under_way.iter().find(|p| p.place == place).map(|p| p.goal)
     }
 
-    /// The search under way of `crew`'s lane is dropped (its goal moved on).
-    pub(super) fn drop_own(&mut self, crew: Crew) {
-        self.lanes[crew.index()].pending = None;
+    /// The search under way of the bot at `place` (of `crew`'s lane) is dropped (its goal moved on).
+    pub(super) fn drop_own(&mut self, crew: Crew, place: Place) {
+        self.lanes[crew.index()].under_way.retain(|p| p.place != place);
         bench!(queue::add_at(crew.index(), queue::DROPPED_MOVED, 1));
     }
 
@@ -375,7 +389,7 @@ impl Searching {
     #[cfg(test)]
     pub(super) fn count_idle(&self) {
         for (k, lane) in self.lanes.iter().enumerate() {
-            if lane.floors > 0 && (lane.starved || lane.pending.is_some()) {
+            if lane.floors > 0 && (lane.starved || !lane.under_way.is_empty()) {
                 queue::add_at(k, queue::IDLE_WITH_DEMAND, lane.floors as u64);
             }
         }
@@ -539,22 +553,22 @@ impl Pending {
 }
 
 impl Bots {
-    /// The route search left under way goes on, first in the poll (as
-    /// Detour's path queue goes on with its head): its answer to its bot,
-    /// for its next tick. Dropped when its bot left or the hazards changed.
+    /// The route searches left under way go on, first in the poll (as
+    /// Detour's path queue goes on with its head), lane by lane, the oldest
+    /// first in a lane: each answer to its bot, for its next tick. One is
+    /// dropped when its bot left or the hazards changed.
     pub(super) fn go_on_searching(&mut self) {
         for lane in self.features.searching.lanes() {
-            let Some(pending) = self.features.searching.take_under_way(lane) else {
-                continue;
-            };
-            let side = self.bots.get(pending.place).and_then(Option::as_ref).map(|bot| bot.side);
-            // TEST ONLY: the work counters count a pending search for the team of the bot it is for.
-            #[cfg(test)]
-            if let Some(side) = side {
-                super::bench_work::set(super::bench_work::Who::Side(side));
+            for pending in self.features.searching.take_under_way(lane) {
+                let side = self.bots.get(pending.place).and_then(Option::as_ref).map(|bot| bot.side);
+                // TEST ONLY: the work counters count a pending search for the team of the bot it is for.
+                #[cfg(test)]
+                if let Some(side) = side {
+                    super::bench_work::set(super::bench_work::Who::Side(side));
+                }
+                self.go_on_searching_with(lane, side, pending);
+                bench!(super::bench_work::set(super::bench_work::Who::Shared));
             }
-            self.go_on_searching_with(lane, side, pending);
-            bench!(super::bench_work::set(super::bench_work::Who::Shared));
         }
     }
 

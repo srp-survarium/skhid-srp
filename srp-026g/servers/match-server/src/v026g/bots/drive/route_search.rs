@@ -59,7 +59,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             let still = goal.distance_xz(at) <= REPLAN_MOVED_M;
             if !still {
                 bot.routing.dropped.dropped(time, goal, at);
-                searching.drop_own(crew);
+                searching.drop_own(crew, bot.place);
             }
             still
         }
