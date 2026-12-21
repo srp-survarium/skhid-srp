@@ -934,9 +934,10 @@ impl Ctx<'_> {
         spawner_worth_checking(self.view, self.team, self.tactics, self.tuning, index)
     }
 
-    /// Whether a way to `at` may be open now: the floor there (as the
+    /// Whether a way to `at` may be open: the floor there (as the
     /// motor finds it) is one a walk from a spawn gets to, and it is
-    /// entered from a floor this bot may walk on, or from where it stands.
+    /// entered from a floor this bot may walk on when it gets there
+    /// ([`Tactics::allowed_on_arrival`]), or from where it stands.
     /// Else the route search would answer no way, and the bot would stand
     /// still (a battery inside a zone the bots keep out of: level_02's
     /// fruit cloud and stalactites; one on a shelf's top past the jump),
@@ -981,7 +982,7 @@ impl Ctx<'_> {
         (past(goal) || grid.entered_from(goal, past) || self.tactics.band_way_from(goal, past))
             && grid.entered_from(goal, |b| {
                 Some(b) == start
-                    || self.tactics.allowed(b, self.now, self.bot.side, objective)
+                    || self.tactics.allowed_on_arrival(b, self.me.feet, self.now, self.bot.side, objective)
                     || way_in.as_ref().is_some_and(|way| way.contains(&b))
             })
             && !self.search_refuses(at, walk_objective)
