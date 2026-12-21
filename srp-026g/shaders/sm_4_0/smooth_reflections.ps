@@ -93,16 +93,12 @@ Hit main(float4 at : SV_POSITION, float2 uv : TEXCOORD0)
     {
         float2 projected = at.xy + direction * t;
         if (t >= span || any(projected < 0) || any(projected >= float2(size))) break;
-        int cell = 1 << level;
-        int2 tile = int2(projected) >> level;
-        if (any((tile + 1) * cell > int2(size)))
-        {
-            // The edge may still have a complete smaller tile.
-            // At level zero the in-bounds test above guarantees a fit.
-            --level;
-            continue;
-        }
-        float2 border = (tile + positive) * cell;
+        // Every level covers the entire image. The last tile absorbs
+        // the remainder, so it ends at the original image boundary.
+        int2 last = max(1, int2(size) >> level) - 1;
+        int2 tile = min(int2(projected) >> level, last);
+        int2 side = tile + int2(positive);
+        float2 border = side > last ? int2(size) : (side << level);
         float2 exitAt = (border - at.xy) * rate;
         float exitT = min(span, min(exitAt.x, exitAt.y));
         float a = 1 / (inv + t * slope), b = 1 / (inv + exitT * slope);

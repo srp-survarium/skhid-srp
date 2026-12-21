@@ -242,9 +242,12 @@ the engine finds every other constant and texture by name.
 ## Smooth reflections on Lighting High (#4292)
 
 `tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
-builds `smooth-reflections@3`. The two sources produce five new SM4 families.
+builds `smooth-reflections@4`. The two sources produce five new SM4 families.
 Patch 423 selects them together at startup for the Reflections checkbox.
-`tools/check smooth-reflections` rebuilds all five and checks the manifest.
+`tools/check smooth-reflections` rebuilds all five, checks the manifest,
+and runs the two reduction programs, the mask and the trace on a software
+D3D11 device. It checks edge blockers at 191×1079 and traces a smooth
+floor with and without a wall.
 `tools/check smooth-reflections-draw` covers the native effect, including a
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
 for targets, order and limits. Stock lighting, including the stock High
@@ -253,7 +256,7 @@ reflection pass, stays available with the option off.
 For #4455 test the actual formats as well as a float reference. Feed
 the first pass R32F depths in the range 0.05–1,500 m, including values
 immediately below and above half-float boundaries. Try both R11G11B10
-and RGBA16F at half size. At every complete cell the sum of red and green
+and RGBA16F at half size. At every cell the sum of red and green
 must equal the smallest source depth rounded down to FP16. Only red is
 nonzero after the half-size pass. A zero input stays zero.
 
@@ -268,3 +271,10 @@ DXVK and RTX 3060 Ti DXVK. The first three reductions alone gave 212 of
 477 at 1080 and 209 of 955 at 2160. Also try odd heights, a four-pixel
 post in front of the wall and a floor without the wall. A ray that misses
 must leave the existing specular layer intact.
+
+For #4458 repeat the wall test at full width. At 1919×1079 the last
+64-pixel column of cells starts at x = 1792 and ends at x = 1918,
+inclusive. Put a nearer occluder in the last column, last row and final
+corner in turn. At every level compare the minimum to the source region
+extending all the way to the edge. Also test 1632×918 and 1286×724, the
+two scaled sizes for 1920×1080.
