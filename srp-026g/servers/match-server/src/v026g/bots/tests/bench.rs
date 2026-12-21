@@ -789,12 +789,13 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let mut commanders: Vec<(Side, f32, [u64; super::bench_work::KINDS])> = Vec::new();
     super::route_twins::phase(clock.playing, now);
     if bots.tactics.is_some() {
-        for side in two_teams::SIDES {
-            if bots.commander_due(side, &clock, &view) {
+        for slot in bots.sides.slots() {
+            if bots.commander_due(slot, &clock, &view) {
+                let side = bots.sides.side(slot).side;
                 commander_teams |= 1 << two_teams::index(side);
                 let (a, before) = (Instant::now(), super::bench_work::totals());
                 super::bench_work::set(super::bench_work::Who::Side(side));
-                bots.commander(side, &view, &mut notes);
+                bots.commander(slot, &view, &mut notes);
                 super::bench_work::set(super::bench_work::Who::Shared);
                 if spike.is_some() {
                     commanders.push((side, a.elapsed().as_secs_f32() * 1e6, work_since(&before)));
@@ -807,7 +808,6 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let mut think = 0.0;
     let mut rays = RayBudget::new(bots.match_wide_tuning().think.rays_per_poll);
     rays.thinks_left = bots.thinks_due(&view);
-    let claims_on = [true, true];
     // The poll's own loop (`Bots::each_bot`: the route-search queue's order, its poll and the searches under way),
     // each bot's think timed; the ticks are the rest of the loop, the searches under way with them (they are drive
     // work, as the drive's own searches are).
@@ -824,7 +824,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         if clock.playing {
             bots.think(index, &view, &mut rays, &mut notes);
         }
-        bots.sync_route_claim(index, now, claims_on);
+        bots.sync_route_claim(index, now);
         let thought = a.elapsed();
         think += thought.as_secs_f64();
         // The spike lines' own timing only with them on: the bench's poll times stay as without them.
@@ -1012,7 +1012,7 @@ pub(crate) fn bench_tier() -> survarium::v026g::loadouts::BotTier {
 }
 
 /// [A278] A one-sided run (`SRP_BENCH_ONE_SIDE`) whose two tunings set a match-wide key apart is refused: the match takes
-/// every match-wide key from team 0's tuning (`CrewTunings::match_wide`, the list in `match_wide.rs`), so one
+/// every match-wide key from team 0's tuning (`SideStates::match_wide`, the list in `match_wide.rs`), so one
 /// side's value would run for both, and its two runs (team 0 the ON arm, then the OFF arm) would not be alike but for what is
 /// under test. A278 found all_off's `think.search_queue: first_come` serving team 0 (the OFF side) first in every such run
 /// that gave team 0 the OFF arm: the ON team was starved of route searches 3.1 times as often. The message names every key
@@ -1028,7 +1028,7 @@ fn one_sided_refusal(settings: &BenchSettings) -> Option<String> {
             differences.iter().map(|(key, zero, one)| format!("{key} (team 0 {zero}, team 1 {one})")).collect();
         format!(
             "SRP_BENCH_ONE_SIDE: SRP_BENCH_TUNING and SRP_BENCH_SIDE1_TUNING set {} match-wide key(s) apart, which the match \
-             takes from team 0's tuning alone (CrewTunings::match_wide): {}. Give both sides the same value (a by-side OFF arm \
+             takes from team 0's tuning alone (SideStates::match_wide): {}. Give both sides the same value (a by-side OFF arm \
              sets them to the ON arm's).",
             keys.len(),
             keys.join("; ")

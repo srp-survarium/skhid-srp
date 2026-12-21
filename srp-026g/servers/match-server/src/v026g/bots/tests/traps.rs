@@ -63,7 +63,7 @@ pub(super) fn run_on(
         for z in (0..=36).step_by(6) {
             who += 1;
             for k in 0..8 {
-                bots.sides.of(Side::FIRST).knowledge.enemies.humans.knew(
+                bots.sides.of_mut(Side::FIRST).knowledge.enemies.humans.knew(
                     who,
                     Vec3::new(x as f32, 0.0, z as f32),
                     k * 1_000,
@@ -291,14 +291,14 @@ pub(crate) fn a_trap_of_the_stand_in_human_is_in_his_teams_list() {
 fn a_trap_only_its_placer_knows_is_in_his_field_alone() {
     let (_, mut bots) = run(None, Tuning::all_off(), 4);
     let at = Vec3::new(25.0, 0.0, 10.0);
-    let team = two_teams::index(bots.bots[0].as_ref().expect("a bot at 0").side);
+    let side = bots.bots[0].as_ref().expect("a bot at 0").side;
     bots.bench_placer_knows_trap(0, at, 5_000);
     let placer = bots.bots[0].as_ref().expect("a bot at 0");
     assert_eq!(placer.features.traps.mine.standing_count(), 1);
     assert_eq!(placer.features.traps.field.discs(), &[at][..], "he keeps off it");
-    assert!(bots.teams[team].knowledge.trapping.traps.all().is_empty(), "his team is not told");
+    assert!(bots.sides.of(side).knowledge.trapping.traps.all().is_empty(), "his team is not told");
     // The team's field is what every other bot of the team is given (`traps::take_fields` with nothing of its own).
-    assert!(bots.teams[team].features.traps.field.is_empty(), "nor does a mate keep off it");
+    assert!(bots.sides.of(side).features.traps.field.is_empty(), "nor does a mate keep off it");
     bots.traps_from_world(&objects_with(at + Vec3::new(0.2, 0.0, 0.0), 1, 5_000), 5_500);
     let mine = bots.bots[0].as_ref().expect("a bot at 0").features.traps.mine.all();
     assert_eq!((mine.len(), mine[0].phase), (1, crate::v026g::bots::trap_know::Phase::Armed));

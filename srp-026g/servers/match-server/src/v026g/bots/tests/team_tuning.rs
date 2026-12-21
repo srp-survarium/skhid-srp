@@ -1,5 +1,5 @@
 //! A one-sided run (`SRP_BENCH_ONE_SIDE`, the head-to-head benches) gives team 1 another tuning. Every decision of a team reads
-//! its own team's ([`CrewTunings::of`]): a read of team 0's for team 1's bots would mix the rules of the two sides without a
+//! its own team's (`SideStates::tuning`): a read of team 0's for team 1's bots would mix the rules of the two sides without a
 //! sound. These tests give team 1 a setting that team 0 does not have, at each place that reads a tuning, and look for it
 //! in team 1's results only. The plays and the reflex take the `&Tuning` that the think and the commander hand them
 //! (`Ctx::tuning`, `Reflex::think_with`), so the think and the commander are their inputs here.
@@ -608,7 +608,7 @@ fn the_team_jobs_open_by_their_teams_job_kills() {
     for (team, shooter) in [(0usize, 2), (1, 0)] {
         let rules = crate::v026g::bots::threat::SpotRules::of(&bots.tuning_of(Side::of_byte(team as u8)).threat);
         for (i, victim) in [Vec3::new(40.0, 0.0, 20.0), Vec3::new(43.0, 0.0, 20.0)].into_iter().enumerate() {
-            bots.teams[team].features.threat.spots.died(victim, shooter, spot, now, now + i as u32, rules);
+            bots.sides.of_mut(Side::of_byte(team as u8)).features.threat.spots.died(victim, shooter, spot, now, now + i as u32, rules);
         }
     }
     for clock in (now + 100..=now + 1_500).step_by(100) {

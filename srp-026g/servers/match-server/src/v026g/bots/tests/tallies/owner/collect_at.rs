@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::v026g::bots::plays::{PlayKind, TargetRef};
+use crate::v026g::bots::side::two_teams;
 use crate::v026g::bots::tests::Lying;
 use crate::v026g::bots::threat::HeldLine;
 
@@ -71,7 +72,7 @@ impl Topic for CollectAtCounts {
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
         for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.teams.get(team).map(|state| state.knowledge.orders.threat.held.clone()).unwrap_or_default();
+            *held = bots.sides.of(two_teams::SIDES[team]).knowledge.orders.threat.held.clone();
         }
     }
 

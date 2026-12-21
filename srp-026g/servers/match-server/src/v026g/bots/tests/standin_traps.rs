@@ -910,7 +910,7 @@ mod tests {
             for z in (0..=36).step_by(6) {
                 who += 1;
                 for k in 0..8 {
-                    bots.sides.of(Side::FIRST).knowledge.enemies.humans.knew(who, Vec3::new(x as f32, 0.0, z as f32), k * 1_000);
+                    bots.sides.of_mut(Side::FIRST).knowledge.enemies.humans.knew(who, Vec3::new(x as f32, 0.0, z as f32), k * 1_000);
                 }
             }
         }

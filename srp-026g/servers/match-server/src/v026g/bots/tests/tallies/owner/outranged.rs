@@ -217,11 +217,7 @@ impl Topic for OutrangedCounts {
         // By team, the regions its held kill spots cover, sorted.
         let kill_lines: Vec<Vec<u32>> = (0..2)
             .map(|team| {
-                let mut r = bots
-                    .teams
-                    .get(team)
-                    .map(|state| state.features.threat.spots.covered_regions_kept(game.tick, KeptOut::KillsOnly))
-                    .unwrap_or_default();
+                let mut r = bots.sides.of(two_teams::SIDES[team]).features.threat.spots.covered_regions_kept(game.tick, KeptOut::KillsOnly);
                 r.sort_unstable();
                 r.dedup();
                 r
@@ -258,9 +254,7 @@ impl Topic for OutrangedCounts {
             });
         }
         for (team, lanes) in self.lanes.iter_mut().enumerate() {
-            if let Some(state) = bots.teams.get(team) {
-                *lanes = state.features.threat.spots.sniper_stats();
-            }
+            *lanes = bots.sides.of(two_teams::SIDES[team]).features.threat.spots.sniper_stats();
         }
         let now = crate::v026g::bots::threat::sniper_way_tally::counted();
         let from = *self.ways_from.get_or_insert(now);
