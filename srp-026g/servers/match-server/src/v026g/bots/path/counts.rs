@@ -5,6 +5,9 @@
 use mapdata::Search;
 #[cfg(test)]
 use mapdata::regions::Stage;
+use super::super::side::Side;
+#[cfg(test)]
+use super::super::side::two_teams;
 
 /// The searches of this thread so far, for the tests' counts.
 #[cfg(test)]
@@ -108,7 +111,7 @@ pub(crate) fn take_last_no_route() -> Option<NoRoute> {
 
 /// A tick of a bot with a goal and no route, counted by why.
 #[cfg(test)]
-pub(crate) fn no_route(team: u8, why: NoRoute) {
+pub(crate) fn no_route(side: Side, why: NoRoute) {
     LAST_NO_ROUTE.with(|c| c.set(Some(why)));
     NO_ROUTE.with(|c| {
         let mut n = c.get();
@@ -117,13 +120,13 @@ pub(crate) fn no_route(team: u8, why: NoRoute) {
     });
     NO_ROUTE_BY_TEAM.with(|c| {
         let mut n = c.get();
-        n[usize::from(team & 1)][why as usize] += 1;
+        n[two_teams::index(side)][why as usize] += 1;
         c.set(n);
     });
 }
 
 #[cfg(not(test))]
-pub(crate) fn no_route(_: u8, _: NoRoute) {}
+pub(crate) fn no_route(_: Side, _: NoRoute) {}
 
 /// The ticks counted by [`no_route`] so far, by team and [`NoRoute`] in order.
 #[cfg(test)]

@@ -146,11 +146,12 @@ fn metres(m: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     fn owner_at(feet: Vec3, yaw: f32) -> Body {
         Body {
             place: 0,
-            team: 0,
+            side: Side::FIRST,
             alive: true,
             feet,
             health: 1.0,

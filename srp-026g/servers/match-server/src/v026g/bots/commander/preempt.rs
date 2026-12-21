@@ -13,11 +13,11 @@ impl CommanderPass<'_> {
 
     /// The holds a push, a strike or a support pivot takes its bots from.
     pub(super) fn stage_preempt(&mut self) {
-        let Self { team, now, tuning, .. } = *self;
+        let Self { side, slot, now, tuning, .. } = *self;
         // Those of the bots asked that the objective keeps busy (a push or a strike does not pre-empt them).
         let busy_places: Vec<super::super::Place> =
             self.asked.iter().map(|(place, ..)| *place).filter(|&place| self.busy_with_objective(place)).collect();
-        let state = &self.teams[usize::from(team)];
+        let state = &self.teams[slot];
         // [fix-team push] Active Push takers/escorts preempt non-alarm holds (while staying below Survival and Rank::Alarm).
         if tuning.mods.push.is_some() {
             for (place, candidates, current) in &mut self.asked {
@@ -29,7 +29,7 @@ impl CommanderPass<'_> {
                 if apply_push_preemption(role, candidates, current.as_ref(), &mut commit, busy) {
                     self.commits.retain(|(p, _)| p != place);
                     log::debug!(
-                        "commander: team {team} bot {place} push {role:?} preempts non-alarm hold at {now} ms"
+                        "commander: {side} bot {place} push {role:?} preempts non-alarm hold at {now} ms"
                     );
                 }
             }
@@ -45,7 +45,7 @@ impl CommanderPass<'_> {
                 if apply_tdm_strike_preemption(role, candidates, current.as_ref(), &mut commit, busy) {
                     self.commits.retain(|(p, _)| p != place);
                     log::debug!(
-                        "commander: team {team} bot {place} tdm_strike {role:?} preempts passive hold at {now} ms"
+                        "commander: {side} bot {place} tdm_strike {role:?} preempts passive hold at {now} ms"
                     );
                 }
             }

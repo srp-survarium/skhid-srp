@@ -14,6 +14,7 @@
 //!   bleeding or a teammate human's bullet are never counted. The estimate mends as the game's pools do, after
 //!   their 8 s timeout (`body_part::regenerate` 0x32A4B0, PROVEN; `standin_damage.rs`).
 
+use super::side::Side;
 use super::view::{MatchView, Place};
 
 use super::know::TeamKnowledge;
@@ -187,7 +188,7 @@ impl Known {
     pub(super) fn of_enemies(
         view: &MatchView,
         team: Option<&TeamKnowledge>,
-        (mine, asker): (u8, Place),
+        (mine, asker): (Side, Place),
         now: u32,
         told_ms: u32,
     ) -> Vec<Self> {

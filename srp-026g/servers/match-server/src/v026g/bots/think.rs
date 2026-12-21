@@ -8,6 +8,7 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
+use super::side::two_teams;
 use know::{LookOutcome, Miss};
 use smoke_uses::smoke_uses;
 use tick::TickCtx;
@@ -33,10 +34,10 @@ impl Bots {
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
-        let Some(team) = self.bots[index].as_ref().map(|bot| bot.team) else {
+        let Some(side) = self.bots[index].as_ref().map(|bot| bot.side) else {
             return;
         };
-        let tuning = self.tuning_for(index, team);
+        let tuning = self.tuning_for(index, side);
         let now = view.clock;
         let Some(bot) = self.bots[index].as_mut() else {
             return;
@@ -69,7 +70,7 @@ impl Bots {
             return;
         };
         bench!(bot.bench.life_thought(now, bot.playing.assignment.is_some()));
-        let team = usize::from(bot.team & 1);
+        let team = two_teams::index(bot.side);
         let due = Due {
             now,
             view,
@@ -105,9 +106,9 @@ impl Bots {
                 });
                 let fresh_ms = tuning.cheats.forget_ms.max(tuning.sense.forget_ms);
                 let veil = view.smoke.veil(view.clock, &tuning.smoke);
-                let (place, bot_team) = (bot.place, bot.team);
+                let (place, bot_side) = (bot.place, bot.side);
                 reflex::SightsUp::pick(&bot.memory, me.eye(), me.feet, &corners, (window, reach_m, fresh_ms), now, |from, to| {
-                    !veil.hides(from, to) && rays.take(place, bot_team) && aimpoint::sight_line(&tactics.world.sight, from, to)
+                    !veil.hides(from, to) && rays.take(place, bot_side) && aimpoint::sight_line(&tactics.world.sight, from, to)
                 })
             }
             _ => None,
@@ -174,10 +175,10 @@ impl Bots {
         view: &MatchView,
         made: &mut Vec<Made>,
     ) {
-        let Some(team) = self.bots[index].as_ref().map(|bot| bot.team) else {
+        let Some(side) = self.bots[index].as_ref().map(|bot| bot.side) else {
             return;
         };
-        let tuning = self.tuning_for(index, team);
+        let tuning = self.tuning_for(index, side);
         let Some(bot) = self.bots[index].as_mut() else {
             return;
         };
@@ -192,7 +193,7 @@ impl Bots {
         let press = &mut self.features.press;
         press.token.begin(clock.clock);
         let mut ctx = TickCtx {
-            team,
+            side,
             tuning: &tuning,
             clock,
             view,
@@ -266,7 +267,7 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
         tactics,
         tuning,
     } = *due;
-    let enemies: Vec<Place> = view.enemies_of(bot.team).map(|p| p.place).collect();
+    let enemies: Vec<Place> = view.enemies_of(bot.side).map(|p| p.place).collect();
     let live: Vec<(Place, u32)> = bot.memory.live_sights().collect();
     // The sights it has are looked at again first, then the enemies it has
     // not looked at the longest (research B5).
@@ -296,7 +297,7 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
             view::SoundKind::Switch => know::VulnerableKind::Switch,
             _ => continue,
         };
-        let Some(enemy) = view.place(sound.from).filter(|p| p.alive && p.team != me.team) else {
+        let Some(enemy) = view.place(sound.from).filter(|p| p.alive && p.side != me.side) else {
             continue;
         };
         if view.deaths.iter().any(|d| d.place == sound.from && sound.time <= d.time) {
@@ -357,7 +358,7 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
                 bot.reflex.note_smoke(format!("lost player {who} to smoke (a look)"));
             }
             bench!(super::smoke::tally::add(
-                bot.team,
+                bot.side,
                 if had { super::smoke::tally::Event::SightLost } else { super::smoke::tally::Event::NotSeen },
             ));
         }
@@ -460,7 +461,7 @@ fn share(
         }
     }
     percepts.extend(cheats::cheat_percepts(
-        bot.team,
+        bot.side,
         view,
         &state.knowledge.stolen.thefts,
         &tuning.cheats,
@@ -542,7 +543,7 @@ fn sense_batteries(
     // sees become its team's knowledge.
     if !tuning.cheats.batteries && view.objective().has_items() {
         // Spawners only while some battery is missing.
-        let missing = plays::batteries_unaccounted(view, bot.team, &state.knowledge) > 0;
+        let missing = plays::batteries_unaccounted(view, bot.side, &state.knowledge) > 0;
         let worth: Vec<bool> = (0..tactics.world.map.battery_spawners.len())
             .map(|index| {
                 missing
@@ -634,7 +635,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     let (eye, feet, yaw, view_deg) = (me.eye(), me.feet, me.yaw, tuning.sense.view_deg);
     let who = super::smoke::Watcher {
         me: bot.place,
-        team: bot.team,
+        side: bot.side,
         eye,
     };
     // A cloud is seen in the view, within `see_m`, along a clear line on the map no other cloud hides.
@@ -648,7 +649,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     #[cfg(test)]
     for (source, &n) in super::smoke::CloudSource::ALL.iter().zip(&_learnt) {
         for _ in 0..n {
-            super::smoke::tally::add(bot.team, super::smoke::tally::Event::learnt(*source));
+            super::smoke::tally::add(bot.side, super::smoke::tally::Event::learnt(*source));
         }
     }
     let Some(watch) = bot.smokes.clouds.edge_to_watch(who, feet, &view.smoke, view.clock, t) else {
@@ -656,7 +657,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     };
     let shown = bot.reflex.watch_smoke(watch.at, now, now + t.watch_ms);
     bench!(super::smoke::tally::add(
-        bot.team,
+        bot.side,
         if shown { super::smoke::tally::Event::EdgeWatch } else { super::smoke::tally::Event::WatchBusy },
     ));
     if shown && watch.first {
@@ -912,7 +913,7 @@ fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<No
         life_ms: now.saturating_sub(me.spawned),
         match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
         carrying: me.carrying.is_some(),
-        tickets: view.objective().tickets(view, bot.team),
+        tickets: view.objective().tickets(view, bot.side),
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: state.features.stuck.self_kills.len() as u32,
     };
@@ -1291,12 +1292,13 @@ mod phase_tests {
     use super::*;
 
     use crate::v026g::bots::know::{Percept, SIGHT_GRACE_MS};
+    use crate::v026g::bots::side::{Side, Team};
     use crate::v026g::bots::view::Mode;
 
     fn enemy(place: Place, spawned: u32) -> PlaceView {
         PlaceView {
             place,
-            team: 1,
+            side: Side::SECOND,
             bot: true,
             present: true,
             alive: true,
@@ -1324,7 +1326,7 @@ mod phase_tests {
     /// The bot itself, place 0 (the view is indexed by place).
     fn us() -> PlaceView {
         PlaceView {
-            team: 0,
+            side: Side::FIRST,
             ..enemy(0, 0)
         }
     }
@@ -1423,7 +1425,7 @@ mod phase_tests {
 
     fn bot(entered: Option<u32>, next_think: u32) -> (Bot, Tuning) {
         let tuning = Tuning::default();
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = entered;
         bot.clocks.next_think = next_think;
         (bot, tuning)
@@ -1436,7 +1438,7 @@ mod phase_tests {
     #[test]
     fn an_smg_rusher_is_an_smg_whatever_its_role_is_called() {
         let tuning = Tuning::all_off();
-        let mut rusher = Bot::new(1, 3, 0, Some("rusher"), &tuning);
+        let mut rusher = Bot::new(1, 3, Side::FIRST, Some("rusher"), &tuning);
         rusher.reflex = reflex::Reflex::armed(None);
         assert_eq!(tuning.personalities[rusher.personality].name, "rusher");
         let mut weapons = vec![None; 4];
@@ -1572,8 +1574,8 @@ mod phase_tests {
         let spot_at = Vec3::new(35.0, 0.0, 20.0);
         let cover_a = Vec3::new(22.0, 0.0, 16.0);
         let cover_b = Vec3::new(22.0, 0.0, 24.0);
-        let mut c0 = Bot::new(1, 0, 0, None, &tuning);
-        let mut c1 = Bot::new(2, 2, 0, None, &tuning);
+        let mut c0 = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut c1 = Bot::new(2, 2, Side::FIRST, None, &tuning);
         c0.life.entered = Some(0);
         c1.life.entered = Some(0);
         c0.reflex.set_smoke_key(Some(key::QUICK[3]));
@@ -1633,9 +1635,9 @@ mod phase_tests {
         // Use z = 32 (past the field's x = 40, z in 0..25 wall) so the held shooter sees the target.
         let target_at = Vec3::new(35.0, 0.0, 32.0);
         let shooter_at = Vec3::new(45.0, 0.0, 32.0);
-        let mut taker = Bot::new(1, 0, 0, None, &tuning);
-        let mut escort_a = Bot::new(2, 2, 0, None, &tuning);
-        let mut escort_b = Bot::new(3, 4, 0, None, &tuning);
+        let mut taker = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut escort_a = Bot::new(2, 2, Side::FIRST, None, &tuning);
+        let mut escort_b = Bot::new(3, 4, Side::FIRST, None, &tuning);
         for b in [&mut taker, &mut escort_a, &mut escort_b] {
             b.life.entered = Some(0);
             b.reflex.set_smoke_key(Some(key::QUICK[3]));
@@ -1706,8 +1708,8 @@ mod phase_tests {
         });
         let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
         let route = path::Route::new(vec![wp(28.0, 10.0), wp(4.0, 10.0)]);
-        let mut b0 = Bot::new(1, 0, 0, None, &tuning);
-        let mut b1 = Bot::new(2, 2, 0, None, &tuning);
+        let mut b0 = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut b1 = Bot::new(2, 2, Side::FIRST, None, &tuning);
         for b in [&mut b0, &mut b1] {
             b.life.entered = Some(0);
             b.reflex.set_smoke_key(Some(key::QUICK[3]));
@@ -1762,8 +1764,8 @@ mod phase_tests {
         tuning.skill.tactics = None;
 
         let container_at = Vec3::new(30.0, 0.0, 32.0);
-        let mut b0 = Bot::new(1, 0, 0, None, &tuning);
-        let mut b1 = Bot::new(2, 2, 0, None, &tuning);
+        let mut b0 = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut b1 = Bot::new(2, 2, Side::FIRST, None, &tuning);
         for b in [&mut b0, &mut b1] {
             b.life.entered = Some(0);
             b.map_side = Some(0);
@@ -1787,7 +1789,7 @@ mod phase_tests {
         view.mode = super::super::view::Mode::Batteries;
         view.containers.push(super::super::view::ContainerView {
             id: 1,
-            team: 1,
+            team: Team::Second,
             at: container_at,
             batteries: 0,
         });
@@ -1857,7 +1859,7 @@ mod phase_tests {
             Some(4_500),
         );
         knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = Some(0);
         bot.map_side = Some(0);
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
@@ -1901,7 +1903,7 @@ mod phase_tests {
         if let Some(ref mut st) = tuning.skill.tactics {
             st.smoke = TacticRow { floor: 0.0, top: 1.0 };
         }
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = Some(0);
         bot.skill = 0.0;
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
@@ -1974,7 +1976,7 @@ mod phase_tests {
         // 1. Non-HeldLine TdmStrike::Commit uses living Track::own within 14..=45 m + 1 sees ray.
         let anchor = Vec3::new(30.0, 0.0, 32.0);
         let shooter_at = Vec3::new(55.0, 0.0, 32.0); // 25 m from anchor (inside 14..=45 m), no HeldLine!
-        let mut striker = Bot::new(1, 0, 0, None, &tuning);
+        let mut striker = Bot::new(1, 0, Side::FIRST, None, &tuning);
         striker.life.entered = Some(0);
         striker.reflex.set_smoke_key(Some(key::QUICK[3]));
         striker.memory.update(
@@ -2030,7 +2032,7 @@ mod phase_tests {
         if let Some(ref mut st) = culled_tuning.skill.tactics {
             st.smoke = TacticRow { floor: 0.0, top: 1.0 };
         }
-        let mut breacher = Bot::new(1, 0, 0, None, &culled_tuning);
+        let mut breacher = Bot::new(1, 0, Side::FIRST, None, &culled_tuning);
         breacher.life.entered = Some(0);
         breacher.skill = 0.0;
         assert!(!signals::life_uses(
@@ -2110,9 +2112,9 @@ mod phase_tests {
             view::Sound { from: 1, kind: view::SoundKind::PinPull, at: e1.feet, time: 4_950, reach_m: None },
             view::Sound { from: 2, kind: view::SoundKind::Reload, at: e2.feet, time: 4_950, reach_m: None },
         ];
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let mut state = mk_state();
-        let tracker = view::Tracker::new(Mode::TeamDeathmatch, &[0, 1, 1], &[true, false, false], vec![]);
+        let tracker = view::Tracker::new(Mode::TeamDeathmatch, &[Side::FIRST, Side::SECOND, Side::SECOND], &[true, false, false], vec![]);
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         let mut rays = sense::RayBudget::new(50);
         let sensed = sense(&due, &mut bot, &mut rays);
@@ -2251,7 +2253,7 @@ mod phase_tests {
         state
             .knowledge
             .set_battery(0, Some(know::KnownBattery { at, time: 4_000, hud: false }));
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let mut notes = Vec::new();
         for tick in 0..3 {
             let now = 5_000 + tick * 1_000;

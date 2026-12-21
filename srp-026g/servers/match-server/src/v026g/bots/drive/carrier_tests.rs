@@ -2,6 +2,7 @@ use super::lip::LipAsk;
 use super::lip_keys::guard_keys;
 use super::route_rules::OFF_SPIN_AGE_MS;
 use super::*;
+use crate::v026g::bots::side::Side;
 
 /// [A331] A battery carrier's keys lose SPRINT and nothing else; a body that carries nothing keeps them.
 #[test]
@@ -172,7 +173,7 @@ fn blast_around_way_out_avoids_own_traps() {
     let tactics = Tactics::new(world.clone(), 1.0);
     let grid = &world.grid;
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let feet = Vec3::new(23.0, 0.0, 20.0);
     let rest = Vec3::new(20.0, 0.0, 20.0);
     let me = PlaceView { feet, velocity: [0.0, 0.0], known_at: 1_000, seen_at: 1_000, ..super::tests::on_the_slab(23.0, 0.0, 0.0) };
@@ -316,7 +317,7 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
     let next = super::path::Waypoint { at: grid.position(b), node: b, jump: None, low: false };
 
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None, None));
     let hard = RouteFilter::open().shutting_walks(bot.stuck.shut_walks(10_000));
     assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
@@ -404,7 +405,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
 
     // Start a smoke throw in Turning phase while a teammate stands 0.4 m to the side:
     // active throw must suppress non-emergency `apart::key_away` sideways nudges.
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.reflex.set_smoke_key(Some(key::QUICK[3]));
     let target = Vec3::new(30.0, 0.0, 42.0);
     let smoke_plan = super::smoke::SmokePlan {
@@ -425,7 +426,7 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
     };
     let close_mate = PlaceView {
         place: 2,
-        team: 0,
+        side: Side::FIRST,
         feet: Vec3::new(30.4, 0.0, 30.0),
         ..me.clone()
     };
@@ -455,13 +456,13 @@ fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_th
     );
 
     // Emergency live grenade right at the bot's feet cancels the unpressed Turning throw once noticed.
-    let mut bot2 = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot2 = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot2.reflex.set_smoke_key(Some(key::QUICK[3]));
     assert!(bot2.reflex.start_smoke(smoke_plan, 2_000, None));
     let mut threat_view = view.clone();
     threat_view.grenades.push(LiveGrenade {
         by: 9,
-        team: 1,
+        side: Side::SECOND,
         press: 500,
         phase: Phase::Flying {
             launched: 1_400,
@@ -499,7 +500,7 @@ fn lip_guard_exempts_forecast_placement_taps() {
     let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
     let tactics = Tactics::new(world, 1.0);
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.motor.feel.lip_guard_ticks = 2;
     bot.motor.test_line_up();
     let me = super::tests::on_the_slab(0.3, kin::yaw_of([1.0, 0.0]), 0.0);
@@ -523,7 +524,7 @@ fn the_drives_filters_judge_trap_links_by_the_feet_and_the_goal() {
     let along = Vec3::new((top.x - low.x) / length, 0.0, (top.z - low.z) / length);
     let trap = Vec3::new(top.x + along.x * 0.3, low.y, top.z + along.z * 0.3);
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.features.traps.field = std::sync::Arc::new(TrapField::round_within(vec![trap], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid));
     let goal = grid.locate(Vec3::new(19.0, 2.0, 2.0), 1.5);
     let far = Vec3::new(0.0, 4.0, 2.0);

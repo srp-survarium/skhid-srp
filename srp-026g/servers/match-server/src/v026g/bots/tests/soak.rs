@@ -73,7 +73,7 @@ pub(crate) fn soak_volume(
         0x50AC + seed as u32,
         mode,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &driven,
         &roles,
         Arc::new(tuning),

@@ -18,6 +18,7 @@ mod units;
 
 use mapdata::Vec3;
 
+use super::side::{Side, two_teams};
 use super::view::{BatteryState, MatchView, Place};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
@@ -974,7 +975,7 @@ impl TeamKnowledge {
         self.set_battery(battery, known);
     }
 
-    /// The batteries on the HUD of team `team`, from two worlds' states
+    /// The batteries on `side`'s HUD, from two worlds' states
     /// (`player_bots_behaviour.md` §2). The client (PROVEN in 0.21d's
     /// `gather_victory_items_rule::fill_match_hud_state` 0x1FBDF4 and
     /// `victory_item_core::initialize`/`deactivate`, the same in 0.26g's
@@ -1001,7 +1002,7 @@ impl TeamKnowledge {
     /// A view without the masks (a tool or test that gives none) reckons
     /// the HUD from the states: our carrier's drop is ours, and a battery
     /// that moved more than 1 m between two worlds left the HUD.
-    /// The commander's poll: what team `team`'s bots know of each enemy
+    /// The commander's poll: what `side`'s bots know of each enemy
     /// human goes into [`EnemyRecord::humans`] (CG-12). His places from their
     /// own senses and callouts (`tracks`: the bots' memories; the latest of
     /// each human, within [`LANE_CELL_M`] of error), the thefts the HUD
@@ -1010,19 +1011,19 @@ impl TeamKnowledge {
     #[cfg(test)]
     fn learn_humans<'a>(
         &mut self,
-        team: u8,
+        side: Side,
         view: &MatchView,
         tracks: impl Iterator<Item = &'a Track>,
         now: u32,
     ) {
-        self.learn_humans_as(team, view, tracks, now, false);
+        self.learn_humans_as(side, view, tracks, now, false);
     }
 
     /// [`Self::learn_humans`], with every body of the other team taken for a human if `enemy_all` (the bench's model of
     /// Player vs Bots, where every enemy of a bot is one: `SRP_BENCH_ENEMY_HUMAN_LANES`; only the lanes read it).
     pub(super) fn learn_humans_as<'a>(
         &mut self,
-        team: u8,
+        side: Side,
         view: &MatchView,
         tracks: impl Iterator<Item = &'a Track>,
         now: u32,
@@ -1030,7 +1031,7 @@ impl TeamKnowledge {
     ) {
         let human = |who: Place| {
             view.place(who)
-                .is_some_and(|p| (enemy_all || !p.bot) && p.team & 1 != team & 1)
+                .is_some_and(|p| (enemy_all || !p.bot) && p.side != side)
         };
         let mut latest: Vec<(Place, Vec3, u32, f32)> = Vec::new();
         for t in tracks {
@@ -1066,21 +1067,21 @@ impl TeamKnowledge {
     }
 
     #[cfg(test)]
-    fn hud_update(&mut self, team: u8, before: &MatchView, after: &MatchView, time: u32) {
-        self.hud_update_on(team, before, after, time, None);
+    fn hud_update(&mut self, side: Side, before: &MatchView, after: &MatchView, time: u32) {
+        self.hud_update_on(side, before, after, time, None);
     }
 
     /// [`Self::hud_update`], with `on_floor` (`take.drop_impossible`): whether a floor can hold a battery lying at a spot. A HUD
     /// spot none can is no belief: the team forgets the battery there and looks where the HUD last showed it on a floor.
     pub(super) fn hud_update_on(
         &mut self,
-        team: u8,
+        side: Side,
         before: &MatchView,
         after: &MatchView,
         time: u32,
         on_floor: Option<&dyn Fn(Vec3) -> bool>,
     ) {
-        let team_of = |carrier: Option<Place>| carrier.and_then(|p| after.place(p)).map(|p| p.team);
+        let side_of = |carrier: Option<Place>| carrier.and_then(|p| after.place(p)).map(|p| p.side);
         if on_floor.is_some() && self.loose.floor_beliefs.len() < after.batteries.len() {
             self.loose.floor_beliefs.resize(after.batteries.len(), FloorBelief::Unknown);
         }
@@ -1091,13 +1092,13 @@ impl TeamKnowledge {
                 BatteryState::Free(at) => {
                     let hud = match (after.marks.get(battery), was) {
                         // The client's own HUD.
-                        (Some(&mask), _) => mask & (1 << (team & 1)) != 0,
+                        (Some(&mask), _) => mask & (1 << two_teams::index(side)) != 0,
                         // Lying still: as it was.
                         (None, Some(BatteryState::Free(then))) if then.distance_xz(at) <= 1.0 => {
                             known.is_some_and(|k| k.hud)
                         }
                         (None, Some(BatteryState::Carried(carrier))) => {
-                            team_of(carrier) == Some(team)
+                            side_of(carrier) == Some(side)
                         }
                         // New, moved unseen, or out of a container.
                         _ => false,
@@ -1131,7 +1132,7 @@ impl TeamKnowledge {
                     if let Some(belief) = self.loose.floor_beliefs.get_mut(battery) {
                         *belief = FloorBelief::Unknown;
                     }
-                    if known.is_some_and(|k| k.hud) || team_of(carrier) == Some(team) {
+                    if known.is_some_and(|k| k.hud) || side_of(carrier) == Some(side) {
                         self.change_battery(battery, None, || match carrier {
                             Some(p) => format!("carried by player {p}"),
                             None => "carried".into(),
@@ -1303,12 +1304,12 @@ impl TeamKnowledge {
 
     /// Whether an enemy currently carries a battery stolen from OUR container (`self.thefts`).
     /// Ignores neutral spawner batteries carried by enemies so `Push` never deadlocks on neutral pickups.
-    pub(super) fn has_stolen_carrier(&self, view: &MatchView, team: u8) -> bool {
+    pub(super) fn has_stolen_carrier(&self, view: &MatchView, side: Side) -> bool {
         self.stolen.thefts.iter().any(|theft| {
             matches!(
                 view.batteries.get(theft.battery),
                 Some(BatteryState::Carried(carrier))
-                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && v.team != team))
+                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && v.side != side))
             )
         })
     }
@@ -1392,10 +1393,10 @@ impl TeamKnowledge {
         }));
     }
 
-    /// The look spots still worth a look for team `team`: not the ones
+    /// The look spots still worth a look for `side`: not the ones
     /// whose battery the team knows of now (seen lying, on its HUD, home,
     /// or carried by a teammate).
-    pub(super) fn settle_looks(&mut self, team: u8, view: &MatchView) {
+    pub(super) fn settle_looks(&mut self, side: Side, view: &MatchView) {
         if self.loose.looks.is_empty() {
             return;
         }
@@ -1405,7 +1406,7 @@ impl TeamKnowledge {
                     || match view.batteries[b] {
                         BatteryState::Home(_) => true,
                         BatteryState::Carried(Some(p)) => {
-                            view.place(p).is_some_and(|p| p.team == team)
+                            view.place(p).is_some_and(|p| p.side == side)
                         }
                         _ => false,
                     }

@@ -1012,7 +1012,7 @@ pub(super) fn draw(
         Ok((way, c2, shut)) => {
             let points2 = way.points(tactics);
             let stretches = [own_stretch(&points1, &points2, away), own_stretch(&points2, &points1, away)];
-            let bodies: Vec<Place> = view.team(me.team).map(|p| p.place).collect();
+            let bodies: Vec<Place> = view.team(me.side).map(|p| p.place).collect();
             let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &bodies);
             let (number, covered) = (number(bot.life.life_key, walk.goal), cover(mates));
             let split_boost = !keeps_with_group(play);
@@ -1073,7 +1073,7 @@ fn flank(
     {
         return None;
     }
-    let enemy_at = |p: Place| view.enemies_of(me.team).find(|e| e.place == p).map(|e| e.feet);
+    let enemy_at = |p: Place| view.enemies_of(me.side).find(|e| e.place == p).map(|e| e.feet);
     let near = |a: Place, b: Place| enemy_at(a).zip(enemy_at(b)).is_some_and(|(x, y)| x.distance_xz(y) <= pincer::CLUSTER_M);
     let (mate, mate_goal, ahead, mate_lane) = lanes.pincer_mate(bot.place, |o| objective.same(o, near, away))?;
     let (grid, regions) = (&tactics.world.grid, tactics.regions());
@@ -1180,6 +1180,7 @@ pub(super) fn over_cap_line(goal: Vec3, length: f32, jumps: u32, cap: Cap) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     /// The odds are the humans' bins as measured: each bin's weight is its legs over the first bin's, the cap cuts them, and deaths
     /// weigh a lane down.
@@ -1558,7 +1559,7 @@ mod tests {
 
         let pv = |place: Place, team: u8, feet: Vec3| PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -1631,7 +1632,7 @@ mod tests {
         let ends_fast = (grid.locate(fast_feet, 1.5).unwrap(), grid.locate(goal, 1.5).unwrap());
         let fast_way = region_way(&tactics, regions.of(ends_fast.0), regions.of(ends_fast.1), open).unwrap();
         let fast_c1 = fast_way.cost_between(&tactics, grid.position(ends_fast.0), grid.position(ends_fast.1));
-        let mut bot2 = Bot::new(1, 2, 0, None, &tuning);
+        let mut bot2 = Bot::new(1, 2, Side::FIRST, None, &tuning);
         let mut lanes = setup_lanes(1, goal, vec![mate_feet, goal], fast_c1);
         let walk = Walk {
             ends: ends_fast,
@@ -1655,7 +1656,7 @@ mod tests {
         let ends_same = (grid.locate(same_feet, 1.5).unwrap(), grid.locate(goal_gap, 1.5).unwrap());
         let same_way = region_way(&tactics, regions.of(ends_same.0), regions.of(ends_same.1), open).unwrap();
         let same_c1 = same_way.cost_between(&tactics, grid.position(ends_same.0), grid.position(ends_same.1));
-        let mut bot3 = Bot::new(2, 3, 0, None, &tuning);
+        let mut bot3 = Bot::new(2, 3, Side::FIRST, None, &tuning);
         let mut lanes_same = setup_lanes(4, goal_gap, mate_gap_way.points(&tactics), same_c1);
         let walk_same = Walk {
             ends: ends_same,
@@ -1671,7 +1672,7 @@ mod tests {
 
         // 3. Disjoint prong with arrival gap > 4.0 s (fast_c1 + 20 m -> ~6.5 s > 4.0 s):
         //    rejected by tight SWING_HOLD_CAP_MS even though < 10.6 s.
-        let mut bot2_late = Bot::new(3, 2, 0, None, &tuning);
+        let mut bot2_late = Bot::new(3, 2, Side::FIRST, None, &tuning);
         let mut lanes_late = setup_lanes(1, goal, vec![mate_feet, goal], fast_c1 + 20.0);
         let walk_late = Walk {
             ends: ends_fast,

@@ -16,13 +16,13 @@
 use std::collections::VecDeque;
 
 use super::curve::Input;
+use super::side::Side;
 use super::tuning::{BotTier, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, PlaceView};
 
-/// What the commander of `team` reads of the match.
+/// What a side's commander reads of the match.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct MatchSignals {
-    team: u8,
     mode: Option<Mode>,
     pub(super) score_gap: f32,
     pub(super) time_left_s: f32,
@@ -40,24 +40,23 @@ pub(super) struct MatchSignals {
 impl MatchSignals {
     /// `back`: a dead place counted as alive ([Gap 13] its respawn time has come, `think.respawn_times`).
     #[cfg(test)]
-    pub(super) fn read(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
-        Self::read_full_at(view, team, since_theft_s, back, None)
+    pub(super) fn read(view: &MatchView, side: Side, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
+        Self::read_full_at(view, side, since_theft_s, back, None)
     }
 
     /// [`Self::read`] with Team Deathmatch's gap fully behind at `full_tickets` ([fix-team 4] `tdm.gap_full_tickets`,
     /// `ObjectiveMap::score_gap_full_at`; `None`: a tenth a ticket).
-    pub(super) fn read_full_at(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full_tickets: Option<f32>) -> Self {
+    pub(super) fn read_full_at(view: &MatchView, side: Side, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full_tickets: Option<f32>) -> Self {
         let count = |ours: bool, alive: bool| {
             view.places
                 .iter()
-                .filter(|p| p.present && (p.team == team) == ours && (!alive || p.alive || back(p)))
+                .filter(|p| p.present && (p.side == side) == ours && (!alive || p.alive || back(p)))
                 .count()
         };
         let theirs_all = count(false, false).max(1);
         Self {
-            team,
             mode: Some(view.mode),
-            score_gap: view.objective().score_gap_full_at(view, team, full_tickets),
+            score_gap: view.objective().score_gap_full_at(view, side, full_tickets),
             time_left_s: view.time_left_s,
             progress: if view.total_s > 0.0 {
                 (1.0 - view.time_left_s / view.total_s).clamp(0.0, 1.0)
@@ -507,8 +506,8 @@ mod tests {
         };
         let mut view_t1 = view_t0.clone();
         view_t1.points = [2, 4];
-        let sig_t0 = MatchSignals::read(&view_t0, 0, 1e6, |_| false);
-        let sig_t1 = MatchSignals::read(&view_t1, 1, 1e6, |_| false);
+        let sig_t0 = MatchSignals::read(&view_t0, Side::FIRST, 1e6, |_| false);
+        let sig_t1 = MatchSignals::read(&view_t1, Side::SECOND, 1e6, |_| false);
         assert_eq!(sig_t0.score_gap, 2.0);
         assert_eq!(sig_t1.score_gap, 2.0);
         let (mut m0, mut m1) = (Mods::default(), Mods::default());

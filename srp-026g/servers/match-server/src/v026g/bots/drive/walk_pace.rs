@@ -13,7 +13,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if plan.is_none() {
         return ControlFlow::Continue(());
     }
-    bench!(bot.bench.on_route(bot.team, bot.routing.route.is_some(), time));
+    bench!(bot.bench.on_route(bot.side, bot.routing.route.is_some(), time));
     // [sprint link] The route's next jump one only a sprint gets up, within the sprint's line-up, with the goal on its landing:
     // the play's slow pace or crouch gives way to it (`sprint_link_pace`).
     // The play's own pace only: not the reflex's legs nor the trap reaction's, nor while it aims, fires or uses. Read

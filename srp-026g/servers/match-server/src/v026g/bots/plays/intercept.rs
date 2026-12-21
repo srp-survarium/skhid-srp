@@ -137,7 +137,7 @@ impl Ctx<'_> {
     fn intercept_is_enemy(&self, place: Place) -> bool {
         self.view
             .place(place)
-            .is_some_and(|p| p.team != self.me.team)
+            .is_some_and(|p| p.side != self.me.side)
     }
 
     /// [Gap 2] The carrier of `battery` as this bot may know him: the view's (the world names every carrier) for its own
@@ -215,14 +215,14 @@ impl Ctx<'_> {
 
     /// His container: his team's, else the one not ours.
     fn intercept_home(&self, carry: &Carry) -> Option<Vec3> {
-        let team = carry
+        let side = carry
             .carrier
             .and_then(|p| self.view.place(p))
-            .map(|p| p.team);
+            .map(|p| p.side);
         self.view
             .containers
             .iter()
-            .find(|c| team.map_or(c.team != self.me.team, |team| c.team == team))
+            .find(|c| side.map_or(!c.is_of(self.me.side), |side| c.is_of(side)))
             .map(|c| c.at)
     }
 
@@ -312,7 +312,7 @@ impl Ctx<'_> {
         ) else {
             return false;
         };
-        let (Some(ours), Some(his)) = (self.view.container_of(self.me.team), self.intercept_home(carry))
+        let (Some(ours), Some(his)) = (self.view.container_of(self.me.side), self.intercept_home(carry))
         else {
             return false;
         };

@@ -18,6 +18,7 @@
 //!   and the pools. The stand-in applies it to its bullets and its grenades' blasts ([`Shield::scale`]).
 
 use super::super::protection::{self, Base};
+use super::super::side::Team;
 use mapdata::Vec3;
 
 /// A body's protection as its damage model holds it: `end` `None` for the game's -1.
@@ -72,7 +73,7 @@ impl Rule {
 
     /// A tick of a living body of `team` with its feet at `feet`: each of its own team's bases it is inside.
     pub(crate) fn tick(&self, shield: &mut Shield, team: u8, feet: Vec3, now: u32) {
-        for base in self.bases.iter().filter(|base| base.team == team && base.contains(feet)) {
+        for base in self.bases.iter().filter(|base| Team::of(team) == Some(base.team) && base.contains(feet)) {
             shield.in_base(base, now);
         }
     }
@@ -102,7 +103,7 @@ mod tests {
     use mapdata::Rotation;
     use mapdata::project::{Shape, ShapeKind};
 
-    fn base(team: u8) -> Base {
+    fn base(team: Team) -> Base {
         let shape = Shape { kind: ShapeKind::Sphere, center: Vec3::ZERO, rotation: Rotation::IDENTITY, half: Vec3::new(5.0, 5.0, 5.0) };
         Base { team, duration_ms: 2_000, fade_ms: 2_000, shapes: vec![shape] }
     }
@@ -120,7 +121,7 @@ mod tests {
     /// until the next spawn.
     #[test]
     fn a_shot_ends_it_and_the_base_never_gives_it_back() {
-        let rule = Rule { spawn_ms: [Some(6_000); 2], bases: vec![base(0), base(1)] };
+        let rule = Rule { spawn_ms: [Some(6_000); 2], bases: vec![base(Team::First), base(Team::Second)] };
         let mut shield = rule.spawn(0, 10_000);
         rule.tick(&mut shield, 0, Vec3::new(1.0, 0.0, 0.0), 20_000);
         assert_eq!(shield.scale(22_000), None);

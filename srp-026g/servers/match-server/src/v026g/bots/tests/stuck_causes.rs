@@ -376,7 +376,7 @@ fn a_body_wedged_on_a_top_with_no_escape_arms_a_hop_along_it() {
     let run = || {
         let tuning = Tuning::default();
         let teams = [0u8, 1];
-        let mut bots = Bots::new(0x4E51, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
+        let mut bots = Bots::new(0x4E51, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
         bots.map_ready(world.clone());
         bots.entered(0, true, 0);
         let mut armed = Vec::new();

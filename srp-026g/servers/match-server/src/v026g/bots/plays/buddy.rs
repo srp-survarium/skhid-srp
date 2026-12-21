@@ -115,7 +115,7 @@ pub(super) fn leader<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
     }
     cx.view
         .place(partner)
-        .filter(|p| p.present && p.alive && p.team == cx.me.team)
+        .filter(|p| p.present && p.alive && p.side == cx.me.side)
         .filter(|p| !just_respawned(cx, p))
 }
 
@@ -152,7 +152,7 @@ pub(super) fn lagging<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
     let num = |number| cx.num(number);
     cx.view
         .place(partner)
-        .filter(|p| p.present && p.alive && p.team == cx.me.team)
+        .filter(|p| p.present && p.alive && p.side == cx.me.side)
         .filter(|p| {
             let d = p.feet.distance_xz(cx.me.feet);
             d > num(n::WAIT_M) && d < num(n::WAIT_MAX_M)
@@ -254,7 +254,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     let Some(him) = cx
         .view
         .place(place)
-        .filter(|p| p.present && p.alive && p.team == cx.me.team)
+        .filter(|p| p.present && p.alive && p.side == cx.me.side)
     else {
         return Step::Done("the partner is down");
     };

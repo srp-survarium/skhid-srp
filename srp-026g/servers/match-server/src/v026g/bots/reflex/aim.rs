@@ -379,7 +379,7 @@ impl Reflex {
                 self.smoke.smoke_notes.push(format!("lost player {who} to smoke (the aim's look)"));
             }
             #[cfg(test)]
-            super::super::smoke::tally::add(me.team, super::super::smoke::tally::Event::AimLost);
+            super::super::smoke::tally::add(me.side, super::super::smoke::tally::Event::AimLost);
         }
         if looked.is_some_and(|look| look.fresh) {
             self.smoke.smoke_lost = smoked;

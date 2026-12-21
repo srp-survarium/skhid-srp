@@ -4,7 +4,7 @@
 use super::super::plays::capture::{ErrandMap, Payer, priced_stand_of};
 use super::super::research_plan::{self, PlanInput, ResearchPlan, Station};
 use super::super::unit_spots::Ground;
-use super::super::view::UnitsShown;
+use super::super::view::{UnitsShown, team_of};
 use super::super::zone_cost::Budget;
 use super::super::{Vec3, plays};
 use super::CommanderPass;
@@ -41,7 +41,7 @@ pub(super) fn home_of(map: &mapdata::project::MapData, side: Option<i32>) -> Opt
 impl CommanderPass<'_> {
     /// Research's team plan over the units; none in another mode or before the units' spots are made.
     pub(super) fn stage_research_plan(&mut self) {
-        let Self { team, view, tactics, tuning, research_units, memo, .. } = *self;
+        let Self { side, slot, view, tactics, tuning, research_units, memo, .. } = *self;
         let (Some(params), Some(shown)) = (research_units, view.research.as_ref()) else {
             return;
         };
@@ -49,7 +49,7 @@ impl CommanderPass<'_> {
             Some(_) => {
                 // The team's living bots.
                 let team_bots: Vec<&super::super::Bot> =
-                    self.bots.iter().flatten().filter(|b| b.team == team && b.life.entered.is_some()).collect();
+                    self.bots.iter().flatten().filter(|b| b.side == side && b.life.entered.is_some()).collect();
                 // The bench's stand-in is a human to the plays: no Capture of the plan's.
                 #[cfg(test)]
                 let team_bots: Vec<&super::super::Bot> =
@@ -60,23 +60,23 @@ impl CommanderPass<'_> {
                 let payers: Vec<Payer> = living
                     .iter()
                     .map(|(b, p)| Payer {
-                        team,
+                        team: team_of(side),
                         side: b.map_side,
                         budget: Budget::of_bot(p.health, b.features.stock.pools, &b.features.crossing.armour),
                         armour: &b.features.crossing.armour,
                     })
                     .collect();
                 let stations = stations_of(&ErrandMap { tactics, memo, tuning }, shown, &payers);
-                let humans_inside = research_plan::humans_inside(view, team);
-                let side = team_bots.iter().find_map(|b| b.map_side);
-                match home_of(&tactics.world.map, side) {
+                let humans_inside = research_plan::humans_inside(view, side);
+                let map_side = team_bots.iter().find_map(|b| b.map_side);
+                match home_of(&tactics.world.map, map_side) {
                     Some(home) => research_plan::plan(&PlanInput {
                         params,
                         shown,
-                        team,
+                        team: team_of(side),
                         stations: &stations,
                         bots: &bots,
-                        enemies: &self.known_enemies(team),
+                        enemies: &self.known_enemies(side),
                         home,
                         time_left_s: view.time_left_s,
                         numbers: plays::capture::plan_numbers(tuning),
@@ -87,10 +87,10 @@ impl CommanderPass<'_> {
             }
             _ => ResearchPlan::default(),
         };
-        let orders = &mut self.teams[usize::from(team)].knowledge.orders;
+        let orders = &mut self.teams[slot].knowledge.orders;
         if orders.research != plan {
             log::debug!(
-                "commander: team {team} research plan {:?} (expected {:.2} points) at {} ms",
+                "commander: {side} research plan {:?} (expected {:.2} points) at {} ms",
                 (0..shown.units.len()).map(|unit| plan.slots(unit)).collect::<Vec<_>>(),
                 plan.value(),
                 view.clock

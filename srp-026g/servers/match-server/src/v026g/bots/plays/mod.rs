@@ -73,6 +73,7 @@ use super::know::{Memory, Source, TeamKnowledge, Track};
 use super::reflex::WeaponKind;
 use super::rng::Rng;
 use super::pools::Pools;
+use super::side::{Side, two_teams};
 use super::signals::{MatchSignals, Mods};
 use super::stock::Pantry;
 use super::tactics::Tactics;
@@ -792,7 +793,7 @@ impl Ctx<'_> {
         grid.locate(at, 1.5)
             .and_then(|node| grid.pocket_of(node))
             .is_none_or(|pocket| {
-                super::escape::way_out(grid, &self.tactics.escapes, self.me.team, pocket, carrying)
+                super::escape::way_out(grid, &self.tactics.escapes, self.me.side, pocket, carrying)
             })
     }
 
@@ -868,14 +869,14 @@ impl Ctx<'_> {
     /// known (the HUD shows it); an enemy's only through the memory.
     fn known_place(&self, place: Place) -> Option<Vec3> {
         let p = self.view.place(place)?;
-        if p.team == self.me.team {
+        if p.side == self.me.side {
             return p.alive.then_some(p.feet);
         }
         self.memory
             .tracks()
             .iter()
             .find(|t| t.who == place)
-            .inspect(|t| fairness::read(self.me.team, fairness::Site::Place, t, self.now))
+            .inspect(|t| fairness::read(self.me.side, fairness::Site::Place, t, self.now))
             .map(|t| t.at)
             .or_else(|| {
                 // The memory forgot him; a Crossfire on his place goes on
@@ -925,7 +926,7 @@ impl Ctx<'_> {
     /// With the battery cheat off: the batteries the team cannot place
     /// ([`batteries_unaccounted`]).
     fn batteries_unaccounted(&self) -> usize {
-        batteries_unaccounted(self.view, self.me.team, self.team)
+        batteries_unaccounted(self.view, self.me.side, self.team)
     }
 
     /// With the battery cheat off: whether battery spawner `index`'s spot
@@ -1203,7 +1204,7 @@ impl Ctx<'_> {
         let mine = self.me.feet.distance_xz(to);
         !self
             .view
-            .team(self.me.team)
+            .team(self.me.side)
             .any(|p| p.place != self.me.place && p.alive && p.feet.distance_xz(to) <= mine + extra)
     }
 
@@ -1268,7 +1269,7 @@ impl Ctx<'_> {
             self.view.place(who).filter(|enemy| {
                 enemy.alive
                     && enemy.present
-                    && enemy.team != self.me.team
+                    && enemy.side != self.me.side
                     && !self.reloading(who, reload_ms)
             })
         };
@@ -1305,7 +1306,7 @@ impl Ctx<'_> {
                 if !close_same_storey && !has_sightline {
                     continue;
                 }
-                fairness::read(self.me.team, fairness::Site::Near, track, self.now);
+                fairness::read(self.me.side, fairness::Site::Near, track, self.now);
                 threats.push((TakeThreat { who: track.who, by: ThreatBy::Spot { at, sensed: time } }, spot_eye));
             }
         }
@@ -1356,7 +1357,7 @@ impl Ctx<'_> {
     /// The teammates who may keep an enemy busy for a take ([`Self::take_threat`]): all but the bot and a carrier.
     fn coverers(&self) -> Vec<&PlaceView> {
         self.view
-            .team(self.me.team)
+            .team(self.me.side)
             .filter(|mate| mate.place != self.me.place && !self.view.objective().carries(mate))
             .collect()
     }
@@ -1380,7 +1381,7 @@ impl Ctx<'_> {
             .tracks()
             .iter()
             .filter(|t| t.at.distance_xz(at) < m)
-            .inspect(|t| fairness::read(self.me.team, fairness::Site::Near, t, self.now))
+            .inspect(|t| fairness::read(self.me.side, fairness::Site::Near, t, self.now))
             .count()
     }
 
@@ -1404,7 +1405,7 @@ impl Ctx<'_> {
         let members = push.members();
         let mates = self
             .view
-            .team(self.me.team)
+            .team(self.me.side)
             .filter(|p| {
                 p.place != self.me.place && p.alive && members.contains(&p.place) && p.feet.distance_xz(self.me.feet) < rule.group_m
             })
@@ -1428,7 +1429,7 @@ impl Ctx<'_> {
     /// Teammates (alive) within `m` of `at`, the bot itself not counted.
     fn friends_near(&self, at: Vec3, m: f32) -> usize {
         self.view
-            .team(self.me.team)
+            .team(self.me.side)
             .filter(|p| p.place != self.me.place && p.feet.distance_xz(at) < m)
             .count()
     }
@@ -1438,7 +1439,7 @@ impl Ctx<'_> {
         let mut tracks: Vec<&Track> = self.memory.tracks().iter().collect();
         #[cfg(test)]
         for track in &tracks {
-            fairness::read(self.me.team, fairness::Site::Threats, track, self.now);
+            fairness::read(self.me.side, fairness::Site::Threats, track, self.now);
         }
         tracks.sort_by(|a, b| {
             a.at.distance_xz(self.me.feet)
@@ -1550,7 +1551,7 @@ impl Ctx<'_> {
                 }
                 .to_string();
             }
-            if self.view.team(self.me.team).all(|p| p.place == self.me.place) {
+            if self.view.team(self.me.side).all(|p| p.place == self.me.place) {
                 return "crossfire: no teammate alive".to_string();
             }
         }
@@ -1618,7 +1619,7 @@ impl Ctx<'_> {
             return 1.0;
         };
         let exposed_m = self.sniper_way_m(to);
-        super::threat::sniper_way_tally::weighed(self.me.team, exposed_m);
+        super::threat::sniper_way_tally::weighed(self.me.side, exposed_m);
         memory.way_weight(exposed_m)
     }
 
@@ -1659,7 +1660,7 @@ impl Ctx<'_> {
         } else {
             return 1.0;
         };
-        tally(self.me.team, weighed);
+        tally(self.me.side, weighed);
         concede.objective_weight()
     }
 
@@ -1821,10 +1822,10 @@ impl Ctx<'_> {
     }
 }
 
-/// With the battery cheat off: the batteries team `team` cannot place, of
+/// With the battery cheat off: the batteries `side` cannot place, of
 /// the mode's count (on the HUD): neither in a container (the HUD's
 /// counts), nor carried by a teammate, nor believed lying somewhere.
-pub(super) fn batteries_unaccounted(view: &MatchView, team: u8, known: &TeamKnowledge) -> usize {
+pub(super) fn batteries_unaccounted(view: &MatchView, side: Side, known: &TeamKnowledge) -> usize {
     use super::view::BatteryState;
     let home: usize = view.containers.iter().map(|c| c.batteries).sum();
     let mut placed = 0;
@@ -1833,7 +1834,7 @@ pub(super) fn batteries_unaccounted(view: &MatchView, team: u8, known: &TeamKnow
             // Counted by its container already.
             BatteryState::Home(_) => {}
             BatteryState::Carried(Some(carrier))
-                if view.place(carrier).is_some_and(|p| p.team == team) =>
+                if view.place(carrier).is_some_and(|p| p.side == side) =>
             {
                 placed += 1;
             }
@@ -2024,7 +2025,7 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     if cx.view.objective().score() != crate::v026g::bots::objective::ScoreKind::Tickets {
         return;
     }
-    let team = usize::from(cx.me.team & 1);
+    let team = two_teams::index(cx.me.side);
     let behind = rule.behind(cx.view.points[team], cx.view.points[1 - team]);
     if behind <= 0.0 {
         return;

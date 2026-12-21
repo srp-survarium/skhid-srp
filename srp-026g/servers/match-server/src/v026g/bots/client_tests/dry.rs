@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::{At, Body, Frame, Link, Output, Owner, Provenance, Runner, Size, Step, Todo, group_of};
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::view::Place;
 
 /// A frame with the owner (place 0, team 0) and no bots, batteries or notes: the starting point of a made-up match.
@@ -15,7 +16,7 @@ pub(super) fn frame_at(clock: u32, owner: Body) -> Frame {
 }
 
 pub(super) fn body(place: Place, team: u8, at: mapdata::Vec3) -> Body {
-    Body { place, team, alive: true, feet: at, health: 1.0, kills: 0, deaths: 0, crouched: false, keys: 0, yaw: 0.0, pitch: 0.0, speed: 0.0 }
+    Body { place, side: Side::of_byte(team), alive: true, feet: at, health: 1.0, kills: 0, deaths: 0, crouched: false, keys: 0, yaw: 0.0, pitch: 0.0, speed: 0.0 }
 }
 
 /// Runs `step` (alone, in a match of its own group) for `seconds` of match time, a frame every 50 ms, `make(clock_ms)` the match then;
@@ -29,7 +30,7 @@ pub(super) fn run(step: Step, seconds: u32, mut make: impl FnMut(u32) -> Frame) 
         Size::Any => 2,
     };
     let teams: Vec<u8> = std::iter::repeat_n(0, per_team).chain(std::iter::repeat_n(1, per_team)).collect();
-    let played = group_of(step.group.level, step.group.mode, &teams);
+    let played = group_of(step.group.level, step.group.mode, &Side::of_bytes(&teams));
     let provenance = Provenance { sha: "dry".into(), tuning: 0, tuning_source: "tuning=defaults".into() };
     let output = Arc::new(Output::new(&dir, "dry").unwrap());
     let mut link = Link::new(Runner::new(1, provenance, played, vec![Todo::new(step)], None), output);

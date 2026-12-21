@@ -13,26 +13,26 @@ use survarium::v026g::loadouts::{KitScope, KitSwitches, new_kit};
 use super::*;
 
 /// The team that keeps the process's upgrades (`SRP_BENCH_UPGRADES_ONLY=0` or `1`); the other has none. Unset: both as the process.
-fn only() -> Option<u8> {
-    static ONLY: std::sync::OnceLock<Option<u8>> = std::sync::OnceLock::new();
+fn only() -> Option<Side> {
+    static ONLY: std::sync::OnceLock<Option<Side>> = std::sync::OnceLock::new();
     *ONLY.get_or_init(|| match bench_settings().var("SRP_BENCH_UPGRADES_ONLY").as_deref() {
         Err(_) | Ok("both") => None,
-        Ok("0") => Some(0),
-        Ok("1") => Some(1),
+        Ok("0") => Some(Side::FIRST),
+        Ok("1") => Some(Side::SECOND),
         Ok(other) => panic!("SRP_BENCH_UPGRADES_ONLY={other:?}: 0, 1 or both"),
     })
 }
 
-/// Whether the bots of `team` have the upgrades in this run: the process's switch, unless the other team is the one that keeps them.
-pub(crate) fn has_upgrades(team: u8) -> bool {
-    survarium::v026g::loadouts::KitSwitches::current().upgrades && only().is_none_or(|kept| kept == team & 1)
+/// Whether the bots of `side` have the upgrades in this run: the process's switch, unless the other team is the one that keeps them.
+pub(crate) fn has_upgrades(side: Side) -> bool {
+    survarium::v026g::loadouts::KitSwitches::current().upgrades && only().is_none_or(|kept| kept == side)
 }
 
-/// The kit switches `team`'s things are built under until the guard is dropped: the upgrades off for the team that does not keep
-/// them, nothing changed otherwise. Hold it in a variable (`let _kit = scope(team);`).
+/// The kit switches `side`'s things are built under until the guard is dropped: the upgrades off for the team that does not keep
+/// them, nothing changed otherwise. Hold it in a variable (`let _kit = scope(side);`).
 #[must_use = "the switches are the scope's only while it is held"]
-pub(crate) fn scope(team: u8) -> Option<KitScope> {
-    (!has_upgrades(team)).then(|| KitSwitches { kit: new_kit(), upgrades: false }.scope())
+pub(crate) fn scope(side: Side) -> Option<KitScope> {
+    (!has_upgrades(side)).then(|| KitSwitches { kit: new_kit(), upgrades: false }.scope())
 }
 
 /// The carriers' deaths by the upgrade state of the killer's team and of the carrier's, with the carrier's bar and weight cost at
@@ -51,8 +51,8 @@ pub(crate) struct CarrierDeaths {
 
 impl CarrierDeaths {
     /// One death: `killer` shot the carrier `body`.
-    pub(crate) fn add(&mut self, killer_team: u8, body: &Body) {
-        self.by_state[usize::from(has_upgrades(killer_team))][usize::from(has_upgrades(body.team))] += 1;
+    pub(crate) fn add(&mut self, killer_side: Side, body: &Body) {
+        self.by_state[usize::from(has_upgrades(killer_side))][usize::from(has_upgrades(Side::of_byte(body.team)))] += 1;
         self.bar += body.stamina.value();
         self.low += u32::from(body.stamina.low());
         self.weight_cost += body.stamina.weight_cost();
@@ -87,15 +87,15 @@ mod tests {
         // The environment of the tests does not set it.
         assert_eq!(only(), None);
         let process = KitSwitches::current().upgrades;
-        assert_eq!((has_upgrades(0), has_upgrades(1)), (process, process));
-        assert_eq!(scope(0).is_none(), process);
+        assert_eq!((has_upgrades(Side::FIRST), has_upgrades(Side::SECOND)), (process, process));
+        assert_eq!(scope(Side::FIRST).is_none(), process);
     }
 
     #[test]
     fn a_carrier_death_is_counted_by_the_two_upgrade_states() {
         let mut deaths = CarrierDeaths::default();
         let game = Game::new(soak_world(), &[0, 1], 1, None, None);
-        deaths.add(0, &game.bodies[1]);
+        deaths.add(Side::FIRST, &game.bodies[1]);
         let process = KitSwitches::current().upgrades;
         let json = deaths.json();
         assert_eq!(json["deaths"], 1);

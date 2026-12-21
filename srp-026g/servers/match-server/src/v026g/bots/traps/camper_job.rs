@@ -4,6 +4,7 @@ use mapdata::Vec3;
 
 use super::super::Bot;
 use super::super::plays::PlayKind;
+use super::super::side::{Side, Team};
 use super::super::tuning::TrapTuning;
 use super::habit::urgent;
 #[cfg(test)]
@@ -62,7 +63,8 @@ impl NoWayIn {
 /// [A318, fx-gear-2; A324; bot traps] The way back to a held `spot` from `home` (a floor of his side's spawns), as a body walks it
 /// at a time not known yet ([`super::tactics::Tactics::route_all_match`]: the zones that switch off, those on all match shut).
 /// Asked only where a way may be ([`super::tactics::Tactics::reach`] from home, side none as anyone walks it): a place no way
-/// leads to is told at once, with no search. One whole search ([`approach_way_ask`] with no bound on its floors).
+/// leads to is told at once, with no search. One whole search ([`approach_way_ask`] with no bound on its floors): it ends in
+/// its ask, so whose it is says nothing.
 pub fn approach_way(
     tactics: &super::super::tactics::Tactics,
     home: Vec3,
@@ -70,7 +72,7 @@ pub fn approach_way(
 ) -> Result<super::super::path::Route, NoWayIn> {
     let mut iters = usize::MAX;
     // An ask with no bound on its floors ends its search.
-    approach_way_ask(tactics, home, spot, 0, &mut iters).map_or(Err(NoWayIn::NoRoute), |(way, _)| way)
+    approach_way_ask(tactics, home, spot, Side::Team(Team::First), &mut iters).map_or(Err(NoWayIn::NoRoute), |(way, _)| way)
 }
 
 /// [sliced way-in] A camper ask's answer once its search ended: the answer, and the asks and floors the search took (none when
@@ -78,13 +80,13 @@ pub fn approach_way(
 type Answered<T> = (Result<T, NoWayIn>, Option<(u32, usize)>);
 
 /// [sliced way-in] [`approach_way`] with at most `iters` floors of its search popped
-/// ([`super::tactics::Tactics::route_all_match_ask`], kept for team `owner`): none while the search goes on (it is kept for the
+/// ([`super::tactics::Tactics::route_all_match_ask`], kept for `side`): none while the search goes on (it is kept for the
 /// next ask) or waits for a free slot; else the answer.
 fn approach_way_ask(
     tactics: &super::super::tactics::Tactics,
     home: Vec3,
     spot: Vec3,
-    owner: u8,
+    side: Side,
     iters: &mut usize,
 ) -> Option<Answered<super::super::path::Route>> {
     use super::super::tactics::{AllMatchAsk, WayTo};
@@ -97,7 +99,7 @@ fn approach_way_ask(
         WayTo::CrossingOnly => return Some((Err(NoWayIn::BehindFixedZone), None)),
         WayTo::Plain => {}
     }
-    match tactics.route_all_match_ask(from, to, None, owner, iters) {
+    match tactics.route_all_match_ask(from, to, None, side.byte(), iters) {
         AllMatchAsk::Ended {
             route,
             asks,
@@ -106,7 +108,7 @@ fn approach_way_ask(
         AllMatchAsk::Pending => None,
         AllMatchAsk::Waiting => {
             #[cfg(test)]
-            camper::count(owner, camper::WAY_IN_WAITED);
+            camper::count(side, camper::WAY_IN_WAITED);
             None
         }
     }
@@ -140,17 +142,17 @@ pub fn approach_points(tactics: &super::super::tactics::Tactics, home: Vec3, spo
 /// [A324] The way-in point of a place `held`: the first point of his way there from `home`, `near_m`..`far_m` before it, out of
 /// his sight both ways for a placer crouched there ([`out_of_his_sight`]: the `TrapSpot` play stays on it crouched), and in no
 /// side's spawn area (his side's has no way for the walk, the team's own is no place for a trap). Else why there is none.
-/// [sliced way-in] At most `iters` floors of its search popped ([`approach_way_ask`], kept for team `owner`): none while the
+/// [sliced way-in] At most `iters` floors of its search popped ([`approach_way_ask`], kept for `side`): none while the
 /// search goes on; else the answer.
 fn way_in_ask(
     tactics: &super::super::tactics::Tactics,
     home: Vec3,
     held: Vec3,
     j: &super::super::tuning::CamperJob,
-    owner: u8,
+    side: Side,
     iters: &mut usize,
 ) -> Option<Answered<Vec3>> {
-    let (way, searched) = approach_way_ask(tactics, home, held, owner, iters)?;
+    let (way, searched) = approach_way_ask(tactics, home, held, side, iters)?;
     Some((
         way.and_then(|route| way_in_on(tactics, &route, held, j)),
         searched,
@@ -220,7 +222,7 @@ pub(crate) fn camper_tick(
     view: &super::super::view::MatchView,
     tactics: &super::super::tactics::Tactics,
     t: &TrapTuning,
-    team: u8,
+    side: Side,
     sources: &[super::super::threat::HeldLine],
     now: u32,
     commander_ms: u32,
@@ -232,7 +234,7 @@ pub(crate) fn camper_tick(
         knowledge.trapping.camper_no_way.clear();
         return;
     };
-    let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
+    let map_side = bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
     let mut said = Vec::new();
     let bot_of = |p: super::super::view::Place| bots.iter().flatten().find(|b| b.place == p);
     let alive = |p: super::super::view::Place| view.place(p).is_some_and(|b| b.alive);
@@ -245,11 +247,11 @@ pub(crate) fn camper_tick(
         };
         if bot_of(placer).is_some_and(|b| b.features.traps.habit.placed_this_life() > placed_before) {
             #[cfg(test)]
-            camper::count(team, camper::PLACED);
+            camper::count(side, camper::PLACED);
             #[cfg(test)]
-            eprintln!("  camper life: team {team} spot {} {:?} placed t {now} placer {placer} walked {:.1}", c.spot, c.kind, now.saturating_sub(since) as f32 / 1000.0);
+            eprintln!("  camper life: {side} spot {} {:?} placed t {now} placer {placer} walked {:.1}", c.spot, c.kind, now.saturating_sub(since) as f32 / 1000.0);
             said.push(format!(
-                "team {team}: bot {placer} put its trap on {}'s way in at {} ({:?} of player {}); at the point its gate refused {} thinks for an enemy seen ({}); the place is trapped while its trap stands",
+                "{side}: bot {placer} put its trap on {}'s way in at {} ({:?} of player {}); at the point its gate refused {} thinks for an enemy seen ({}); the place is trapped while its trap stands",
                 c.spot,
                 xyz(c.at),
                 c.kind,
@@ -262,8 +264,8 @@ pub(crate) fn camper_tick(
         }
         let body = view.place(placer).filter(|b| b.alive && b.carrying.is_none());
         #[cfg(test)]
-        if body.is_some_and(|b| b.feet.distance_xz(c.at) <= j.within_m + t.reach_m + 1.0) && camper::arrived(team, c.spot, since) {
-            eprintln!("  camper life: team {team} spot {} {:?} arrived t {now} placer {placer} walked {:.1}", c.spot, c.kind, now.saturating_sub(since) as f32 / 1000.0);
+        if body.is_some_and(|b| b.feet.distance_xz(c.at) <= j.within_m + t.reach_m + 1.0) && camper::arrived(side, c.spot, since) {
+            eprintln!("  camper life: {side} spot {} {:?} arrived t {now} placer {placer} walked {:.1}", c.spot, c.kind, now.saturating_sub(since) as f32 / 1000.0);
         }
         // [#2081] A bot that left the job's play is let go: the job stayed sent to it while it ran another (12 of 26 sends of the
         // bench's m7: Retreat, Flank, Ambush, Trade, PairUp, none). Past its first thinks ([`LEFT_PLAY_GRACE_MS`]).
@@ -282,7 +284,7 @@ pub(crate) fn camper_tick(
             #[cfg(test)]
             {
                 eprintln!(
-                    "  camper life: team {team} spot {} {:?} let_go t {now} placer {placer} walked {:.1} why {} left {:.1} {}",
+                    "  camper life: {side} spot {} {:?} let_go t {now} placer {placer} walked {:.1} why {} left {:.1} {}",
                     c.spot,
                     c.kind,
                     now.saturating_sub(since) as f32 / 1000.0,
@@ -290,18 +292,18 @@ pub(crate) fn camper_tick(
                     view.place(placer).map_or(-1.0, |b| b.feet.distance_xz(c.at)),
                     camper::walk_state(bot_of(placer), c.at)
                 );
-                camper::count(team, camper::GAVE_UP);
+                camper::count(side, camper::GAVE_UP);
                 let playing = bot_of(placer).and_then(|b| b.playing.assignment.as_ref()).is_some_and(|a| a.kind == PlayKind::TrapSpot);
                 let near = view.place(placer).is_some_and(|b| b.feet.distance_xz(c.at) <= j.within_m + t.reach_m + 1.0);
                 if why == "dead" {
                     let at = view.deaths.iter().rev().find(|d| d.place == placer).map(|d| d.at);
-                    camper::died(team, placer, now, c.kind, at.map(|at| {
+                    camper::died(side, placer, now, c.kind, at.map(|at| {
                         let seen = super::super::aimpoint::body_shows(&tactics.world.sight, super::super::lane_ahead::camper_eye(c.held), at, false);
                         (at.distance_xz(c.at), at.distance_xz(c.held), seen)
                     }), c.shooter);
                 }
                 camper::count(
-                    team,
+                    side,
                     if why == "dead" {
                         camper::GAVE_UP_DEAD
                     } else if !playing {
@@ -314,7 +316,7 @@ pub(crate) fn camper_tick(
                 );
             }
             said.push(format!(
-                "team {team}: bot {placer} let go of {}'s way in at {}: {why}; at the point its gate refused {} thinks for an enemy seen ({})",
+                "{side}: bot {placer} let go of {}'s way in at {}: {why}; at the point its gate refused {} thinks for an enemy seen ({})",
                 c.spot,
                 xyz(c.at),
                 c.seen.total(),
@@ -339,12 +341,12 @@ pub(crate) fn camper_tick(
                 c.hold = CamperHold::Over { since: now };
                 if let CamperTrapState::Sent { placer, .. } = c.state {
                     c.state = CamperTrapState::Open;
-                    said.push(format!("team {team}: {}'s way in at {}: its place is no longer held; bot {placer} is let go", c.spot, xyz(c.at)));
+                    said.push(format!("{side}: {}'s way in at {}: its place is no longer held; bot {placer} is let go", c.spot, xyz(c.at)));
                 }
                 #[cfg(test)]
-                camper::count(team, camper::KEPT);
+                camper::count(side, camper::KEPT);
                 said.push(format!(
-                    "team {team}: {}'s way in at {}: the place is no longer held; the point is kept {:.0} s for a mate's walk past it",
+                    "{side}: {}'s way in at {}: the place is no longer held; the point is kept {:.0} s for a mate's walk past it",
                     c.spot,
                     xyz(c.at),
                     super::super::threat::CAMP_KILLS_KEPT_MS as f32 / 1000.0
@@ -358,19 +360,19 @@ pub(crate) fn camper_tick(
         match c.state {
             CamperTrapState::Open if over.is_none() && trap_on => {
                 c.state = CamperTrapState::Trapped;
-                said.push(format!("team {team}: {}'s way in at {}: a trap of the team stands on it; trapped while it stands", c.spot, xyz(c.at)));
+                said.push(format!("{side}: {}'s way in at {}: a trap of the team stands on it; trapped while it stands", c.spot, xyz(c.at)));
             }
             CamperTrapState::Trapped if over.is_none() && !trap_on => {
                 c.state = CamperTrapState::Open;
                 #[cfg(test)]
-                camper::count(team, camper::TRAP_GONE);
-                said.push(format!("team {team}: {}'s way in at {}: its trap is gone; it wants another", c.spot, xyz(c.at)));
+                camper::count(side, camper::TRAP_GONE);
+                said.push(format!("{side}: {}'s way in at {}: its trap is gone; it wants another", c.spot, xyz(c.at)));
             }
             _ => {}
         }
         if let Some(why) = over {
             #[cfg(test)]
-            camper::count(team, camper::DROPPED);
+            camper::count(side, camper::DROPPED);
             #[cfg(test)]
             {
                 let sent = match c.state {
@@ -383,9 +385,9 @@ pub(crate) fn camper_tick(
                     CamperTrapState::Open => "open".to_string(),
                     CamperTrapState::Trapped => "trapped".to_string(),
                 };
-                eprintln!("  camper life: team {team} spot {} {:?} dropped t {now} {sent}", c.spot, c.kind);
+                eprintln!("  camper life: {side} spot {} {:?} dropped t {now} {sent}", c.spot, c.kind);
             }
-            said.push(format!("team {team}: {}'s way in at {} dropped: {why}", c.spot, xyz(c.at)));
+            said.push(format!("{side}: {}'s way in at {} dropped: {why}", c.spot, xyz(c.at)));
         }
         over.is_none()
     });
@@ -394,7 +396,7 @@ pub(crate) fn camper_tick(
     // equal share of `ROUTE_ALL_MATCH_PASS` floors a pass (`way_in_share`: at most `ROUTE_ALL_MATCH_SLICE`); past as many places
     // as the pass has shares, they take turns pass by pass. A place whose search goes on, or waits for a slot or its turn, is
     // asked again next pass.
-    let homes: Vec<Vec3> = tactics.world.map.spawns.iter().filter(|s| Some(s.team) != side).map(|s| s.position).collect();
+    let homes: Vec<Vec3> = tactics.world.map.spawns.iter().filter(|s| Some(s.team) != map_side).map(|s| s.position).collect();
     let nearest_home = |at: Vec3| homes.iter().copied().min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at)));
     let asks = |line: &super::super::threat::HeldLine| {
         !knowledge.trapping.camper_traps.iter().any(|c| c.spot == line.id) && !knowledge.trapping.camper_no_way.contains(&line.id)
@@ -420,14 +422,14 @@ pub(crate) fn camper_tick(
                 let mut slice = given;
                 #[cfg(test)]
                 let cpu = super::super::cpu_time::thread();
-                let asked = way_in_ask(tactics, home, line.at, &j, team, &mut slice);
+                let asked = way_in_ask(tactics, home, line.at, &j, side, &mut slice);
                 // A pass of a search (floors popped): its cost, for the bench's camper line.
                 #[cfg(test)]
                 if slice < given {
                     let us = u64::try_from(super::super::cpu_time::thread().saturating_sub(cpu).as_micros()).unwrap_or(u64::MAX);
-                    camper::count(team, camper::WAY_IN_ASKS);
-                    camper::add(team, camper::WAY_IN_ASK_US, us);
-                    camper::max(team, camper::WAY_IN_ASK_MAX_US, us);
+                    camper::count(side, camper::WAY_IN_ASKS);
+                    camper::add(side, camper::WAY_IN_ASK_US, us);
+                    camper::max(side, camper::WAY_IN_ASK_MAX_US, us);
                 }
                 if asked.is_none()
                     && let Some(ends) = way_in_ends(tactics, home, line.at)
@@ -435,11 +437,11 @@ pub(crate) fn camper_tick(
                     wanted.push(ends);
                     // [sliced way-in] A pass that left its search not under way (no free slot of the team's: not kept) or
                     // out of its turn: the passes it has waited, at 1, 2, 4, 8, .. of them.
-                    let waited = given == 0 || !tactics.route_all_match_under_way(team, ends);
-                    let passes = tactics.route_all_match_waits(team, ends, waited);
+                    let waited = given == 0 || !tactics.route_all_match_under_way(side.byte(), ends);
+                    let passes = tactics.route_all_match_waits(side.byte(), ends, waited);
                     if waited && passes.is_power_of_two() {
                         let why = if given == 0 { "its turn for the pass's floors" } else { "a free search slot of the team's" };
-                        said.push(format!("team {team}: {kind:?} {}'s way in waits for {why}: {passes} passes", line.id));
+                        said.push(format!("{side}: {kind:?} {}'s way in waits for {why}: {passes} passes", line.id));
                     }
                 }
                 asked
@@ -453,10 +455,10 @@ pub(crate) fn camper_tick(
         if let Some((asks, popped)) = searched.filter(|&(asks, _)| asks > 1) {
             #[cfg(test)]
             {
-                camper::count(team, camper::WAY_IN_SLICED);
-                camper::add(team, camper::WAY_IN_SLICES, u64::from(asks));
+                camper::count(side, camper::WAY_IN_SLICED);
+                camper::add(side, camper::WAY_IN_SLICES, u64::from(asks));
             }
-            said.push(format!("team {team}: {kind:?} {}'s way in searched over {asks} passes, {popped} floors", line.id));
+            said.push(format!("{side}: {kind:?} {}'s way in searched over {asks} passes, {popped} floors", line.id));
         }
         match way_in {
             Ok(at) => {
@@ -465,11 +467,11 @@ pub(crate) fn camper_tick(
                 if let Some(other) = knowledge.trapping.camper_traps.iter().position(|c| c.at.distance_xz(at) <= t.near_own_m) {
                     let o = &knowledge.trapping.camper_traps[other];
                     if matches!(o.hold, CamperHold::Over { .. }) && !matches!(o.state, CamperTrapState::Sent { .. }) {
-                        said.push(format!("team {team}: {}'s kept way in at {} gives way to {}'s", o.spot, xyz(o.at), line.id));
+                        said.push(format!("{side}: {}'s kept way in at {} gives way to {}'s", o.spot, xyz(o.at), line.id));
                         knowledge.trapping.camper_traps.remove(other);
                     } else {
                         said.push(format!(
-                            "team {team}: {:?} {} held by player {} at {}: its way in at {} is {}'s point",
+                            "{side}: {:?} {} held by player {} at {}: its way in at {} is {}'s point",
                             kind,
                             line.id,
                             line.shooter,
@@ -492,31 +494,31 @@ pub(crate) fn camper_tick(
                     seen: SeenRefusals::default(),
                 });
                 #[cfg(test)]
-                camper::count(team, if kind == CamperTrapKind::Battery { camper::NOTED_BATTERY } else { camper::NOTED_JOB });
+                camper::count(side, if kind == CamperTrapKind::Battery { camper::NOTED_BATTERY } else { camper::NOTED_JOB });
                 #[cfg(test)]
                 eprintln!(
-                    "  camper life: team {team} spot {} {:?} noted t {now} seen_age {}",
+                    "  camper life: {side} spot {} {:?} noted t {now} seen_age {}",
                     line.id,
                     kind,
                     line.seen.map_or("-".to_string(), |s| format!("{:.1}", now.saturating_sub(s) as f32 / 1000.0))
                 );
-                said.push(format!("team {team}: {:?} {} held by player {} at {}: his way in at {} wants a trap", kind, line.id, line.shooter, xyz(line.at), xyz(at)));
+                said.push(format!("{side}: {:?} {} held by player {} at {}: his way in at {} wants a trap", kind, line.id, line.shooter, xyz(line.at), xyz(at)));
             }
             Err(why) => {
                 knowledge.trapping.camper_no_way.push(line.id);
                 #[cfg(test)]
                 {
-                    camper::count(team, camper::NO_WAY);
-                    camper::count(team, why.count_kind());
+                    camper::count(side, camper::NO_WAY);
+                    camper::count(side, why.count_kind());
                 }
-                said.push(format!("team {team}: {:?} {} held by player {} at {}: no way in: {}", kind, line.id, line.shooter, xyz(line.at), why.words()));
+                said.push(format!("{side}: {:?} {} held by player {} at {}: no way in: {}", kind, line.id, line.shooter, xyz(line.at), why.words()));
             }
         }
     }
     // [sliced way-in] The team's searches under way for places it no longer asks (no longer held, or answered) are freed.
-    let freed = tactics.route_all_match_keep(team, &wanted);
+    let freed = tactics.route_all_match_keep(side.byte(), &wanted);
     #[cfg(test)]
-    camper::add(team, camper::WAY_IN_FREED, freed as u64);
+    camper::add(side, camper::WAY_IN_FREED, freed as u64);
     #[cfg(not(test))]
     let _ = freed;
     // Who goes: [bot traps T1] to an open point of a place still held only (a kept point is laid in passing, `think`).
@@ -532,7 +534,7 @@ pub(crate) fn camper_tick(
         let pick = bots
             .iter()
             .flatten()
-            .filter(|b| b.team == team && !taken.contains(&b.place))
+            .filter(|b| b.side == side && !taken.contains(&b.place))
             .filter(|b| b.features.traps.habit.may_plan(t).is_ok())
             .filter(|b| b.playing.assignment.as_ref().is_none_or(|a| !urgent(a.kind) && !matches!(a.kind, PlayKind::Flank | PlayKind::Crossfire | PlayKind::Breach)))
             .filter_map(|b| {
@@ -543,26 +545,26 @@ pub(crate) fn camper_tick(
             .min_by(|a, b| a.1.total_cmp(&b.1));
         let Some((b, d)) = pick else {
             #[cfg(test)]
-            camper::count(team, camper::NO_PLACER);
+            camper::count(side, camper::NO_PLACER);
             continue;
         };
         c.state = CamperTrapState::Sent { placer: b.place, since: now, placed_before: b.features.traps.habit.placed_this_life() };
         c.seen = SeenRefusals::default();
         taken.push(b.place);
         #[cfg(test)]
-        camper::count(team, camper::SENT);
+        camper::count(side, camper::SENT);
         #[cfg(test)]
         {
             let seen = sources.iter().find(|l| l.id == c.spot).and_then(|l| l.seen);
             eprintln!(
-                "  camper life: team {team} spot {} {:?} sent t {now} placer {} d {d:.1} seen_age {}",
+                "  camper life: {side} spot {} {:?} sent t {now} placer {} d {d:.1} seen_age {}",
                 c.spot,
                 c.kind,
                 b.place,
                 seen.map_or("-".to_string(), |s| format!("{:.1}", now.saturating_sub(s) as f32 / 1000.0))
             );
         }
-        said.push(format!("team {team}: bot {} sent to trap {}'s way in at {} ({:?} of player {}), {d:.1} m off", b.place, c.spot, xyz(c.at), c.kind, c.shooter));
+        said.push(format!("{side}: bot {} sent to trap {}'s way in at {} ({:?} of player {}), {d:.1} m off", b.place, c.spot, xyz(c.at), c.kind, c.shooter));
     }
     for text in said {
         notes.push(super::super::Note::decision(usize::MAX, now, text));

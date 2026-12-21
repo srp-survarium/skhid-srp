@@ -7,6 +7,7 @@ use mapdata::Vec3;
 use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::{Bots, body, stamina, stock, trap_know, view};
+use crate::v026g::bots::side::Side;
 use crate::v026g::drive::key;
 
 fn objects_with_trap(at: Vec3, state: u8, placed_ms: u32) -> Vec<u8> {
@@ -51,7 +52,7 @@ fn bots_stamina_propagates_low_stamina_to_human_tracker() {
             0x9001,
             survarium::v026g::maps::RuleMode::Batteries,
             0,
-            &[0, 1],
+            &[Side::FIRST, Side::SECOND],
             &[true, false],
             &[Some("flanker"), None],
             Arc::new(tuning.clone()),
@@ -84,7 +85,7 @@ fn human_teammate_bear_trap_is_attributed_to_human_team() {
         0x9002,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &[0, 0, 1],
+        &[Side::FIRST, Side::FIRST, Side::SECOND],
         &[true, false, true],
         &[Some("flanker"), None, Some("flanker")],
         Arc::new(Tuning::default()),
@@ -119,7 +120,7 @@ fn worn_kit_syncs_pantry_to_new_kit() {
         0x9003,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0],
+        &[Side::FIRST],
         &[true],
         &[Some("flanker")],
         Arc::new(Tuning::default()),

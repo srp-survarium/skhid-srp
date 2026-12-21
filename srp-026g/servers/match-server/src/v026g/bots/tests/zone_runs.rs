@@ -123,7 +123,7 @@ fn drive(run: Run) -> Seen {
         0xA70A,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true],
         &[None],
         Arc::new(run.tuning.clone()),
@@ -359,7 +359,7 @@ fn a_line_from_a_zone_may_leave_it_not_cross_its_core() {
     let world = field(&[], vec![big]);
     let teams = [0u8];
     let tuning = Tuning::default();
-    let mut bots = Bots::new(0xA70A, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0xA70A, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
@@ -394,7 +394,7 @@ fn a_jump_over_a_shut_floor_does_not_shut_the_route() {
     let big = zone("big", Vec3::new(30.0, 1.0, 20.0), Vec3::new(4.0, 1.0, 4.0));
     let world = field(&[], vec![big]);
     let teams = [0u8];
-    let mut bots = Bots::new(0xA70C, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
+    let mut bots = Bots::new(0xA70C, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
@@ -438,7 +438,7 @@ fn a_route_proven_to_have_no_way_past_zones_always_on_is_the_searchs_answer() {
     for gap in [false, true] {
         let world = field(&[], ring(gap));
         let teams = [0u8];
-        let mut bots = Bots::new(0xA70D, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
+        let mut bots = Bots::new(0xA70D, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
         bots.map_ready(world.clone());
         let tactics = bots.tactics.as_ref().unwrap();
         let grid = &tactics.world.grid;
@@ -477,7 +477,7 @@ fn a_walk_out_follows_no_held_route_across_the_zone() {
     let world = field(&[], vec![big]);
     let teams = [0u8];
     let tuning = Tuning::default();
-    let mut bots = Bots::new(0xA70B, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0xA70B, survarium::v026g::maps::RuleMode::Batteries, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();
     let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
@@ -505,7 +505,7 @@ fn a_new_life_ends_the_zone_walk_without_a_note() {
         0x7EA6,
         Mode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true],
         &[None],
         crate::v026g::bots::tuning::TeamTunings::new(Arc::new(Tuning::default())),

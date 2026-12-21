@@ -7,6 +7,7 @@ use crate::v026g::drive::key;
 use super::Place;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ObjectiveMap};
+use super::super::side::{Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -110,7 +111,7 @@ pub(crate) enum BatteryState {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PlaceView {
     pub(crate) place: Place,
-    pub(crate) team: u8,
+    pub(crate) side: Side,
     pub(crate) bot: bool,
     /// Entered and not left.
     pub(crate) present: bool,
@@ -294,9 +295,16 @@ impl StationsInPlay {
 pub(crate) struct ContainerView {
     pub(crate) id: u8,
     /// The team it belongs to.
-    pub(crate) team: u8,
+    pub(crate) team: Team,
     pub(crate) at: Vec3,
     pub(crate) batteries: usize,
+}
+
+impl ContainerView {
+    /// Whether it is `side`'s. A lone side has none.
+    pub(crate) fn is_of(&self, side: Side) -> bool {
+        Side::Team(self.team) == side
+    }
 }
 
 /// The match at one moment.
@@ -349,20 +357,20 @@ impl MatchView {
         self.mode.objective()
     }
 
-    /// The living players of `team` (or not of it).
-    pub(crate) fn team(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
+    /// The living players of `side` ([`Self::enemies_of`]: not of it).
+    pub(crate) fn team(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
-            .filter(move |p| p.present && p.alive && p.team == team)
+            .filter(move |p| p.present && p.alive && p.side == side)
     }
 
-    pub(crate) fn enemies_of(&self, team: u8) -> impl Iterator<Item = &PlaceView> {
+    pub(crate) fn enemies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
-            .filter(move |p| p.present && p.alive && p.team != team)
+            .filter(move |p| p.present && p.alive && p.side != side)
     }
 
-    pub(crate) fn container_of(&self, team: u8) -> Option<&ContainerView> {
-        self.containers.iter().find(|c| c.team == team)
+    pub(crate) fn container_of(&self, side: Side) -> Option<&ContainerView> {
+        self.containers.iter().find(|c| c.is_of(side))
     }
 }

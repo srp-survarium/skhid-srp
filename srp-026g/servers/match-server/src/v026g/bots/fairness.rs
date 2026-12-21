@@ -11,6 +11,9 @@
 //! **hud**) or on a cheat (**cheat**).
 
 use super::know::{Source, Track};
+use super::side::Side;
+#[cfg(test)]
+use super::side::two_teams;
 
 /// A track not sensed by the team's own senses within this long is not a basis for a decision, ms.
 pub(super) const UNSEEN_MS: u32 = 15_000;
@@ -96,14 +99,14 @@ pub(super) fn by_play() -> ByPlay {
     BY_PLAY_COUNTS.with(std::cell::Cell::get)
 }
 
-/// A decision of a bot of `team` read `track`'s position at `now`.
+/// A decision of a bot of `side` read `track`'s position at `now`.
 #[cfg(test)]
 #[inline(always)]
-pub(super) fn read(team: u8, site: Site, track: &Track, now: u32) {
+pub(super) fn read(side: Side, site: Site, track: &Track, now: u32) {
     let basis = Basis::of(track, now);
     COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][site as usize][basis as usize] += 1;
+        counts[two_teams::index(side)][site as usize][basis as usize] += 1;
         c.set(counts);
     });
     let s = match site {
@@ -114,14 +117,14 @@ pub(super) fn read(team: u8, site: Site, track: &Track, now: u32) {
     let play = SCORING.with(std::cell::Cell::get);
     BY_PLAY_COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[usize::from(team & 1)][s][play][basis as usize] += 1;
+        counts[two_teams::index(side)][s][play][basis as usize] += 1;
         c.set(counts);
     });
 }
 
 #[cfg(not(test))]
 #[inline(always)]
-pub(super) fn read(_: u8, _: Site, _: &Track, _: u32) {}
+pub(super) fn read(_: Side, _: Site, _: &Track, _: u32) {}
 
 /// The counts so far on this thread.
 #[cfg(test)]
@@ -164,7 +167,7 @@ mod tests {
     #[test]
     fn a_read_is_counted_by_team_site_and_basis() {
         let before = counts();
-        read(1, Site::Near, &track(Source::Hud, 0), 1_000);
+        read(Side::SECOND, Site::Near, &track(Source::Hud, 0), 1_000);
         let after = counts();
         assert_eq!(after[1][Site::Near as usize][Basis::Hud as usize], before[1][Site::Near as usize][Basis::Hud as usize] + 1);
         assert_eq!(after[0], before[0]);

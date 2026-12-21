@@ -318,7 +318,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     },
                     time,
                 );
-                path::no_route(bot.team, path::NoRoute::Ended);
+                path::no_route(bot.side, path::NoRoute::Ended);
             }
             // [press forecast] A world ended a press's hold showing the body up on the landing where the reckoning had it
             // down (`Motor::take_held_up`): the route is planned again from the body, as for a world `REPLAN_ERROR_M` off.
@@ -337,7 +337,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             decision
         }
         None => {
-            path::no_route(bot.team, no_route);
+            path::no_route(bot.side, no_route);
             match aim {
                 Some(aim) => {
                     *aiming_still = true;

@@ -108,7 +108,7 @@ fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
     use crate::v026g::bots::view::{Mode, PlaceView};
     let place = |place: Place, team: u8| PlaceView {
         place,
-        team,
+        side: Side::of_byte(team),
         bot: true,
         present: true,
         alive: true,
@@ -168,8 +168,8 @@ fn the_hud_shows_what_the_team_last_carried_and_drops_it_when_taken() {
     let mut theirs = TeamKnowledge::default();
     let step = |ours: &mut TeamKnowledge, theirs: &mut TeamKnowledge, from, to| {
         let (before, after) = (battery_view(from), battery_view(to));
-        ours.hud_update(0, &before, &after, 1);
-        theirs.hud_update(1, &before, &after, 1);
+        ours.hud_update(Side::FIRST, &before, &after, 1);
+        theirs.hud_update(Side::SECOND, &before, &after, 1);
     };
     // It appears: nobody's HUD.
     step(&mut ours, &mut theirs, vec![], vec![BatteryState::Free(a)]);
@@ -261,7 +261,7 @@ fn a_battery_the_hud_shows_under_every_floor_is_forgotten_and_looked_for() {
         let mut ours = TeamKnowledge::default();
         let test: Option<&dyn Fn(Vec3) -> bool> = if on { Some(&on_floor) } else { None };
         let step = |ours: &mut TeamKnowledge, from: BatteryState, to: BatteryState, time: u32| {
-            ours.hud_update_on(0, &view(from), &view(to), time, test);
+            ours.hud_update_on(Side::FIRST, &view(from), &view(to), time, test);
         };
         step(&mut ours, BatteryState::Carried(Some(0)), BatteryState::Free(floor), 1_000);
         assert_eq!(ours.battery(0).map(|k| k.at), Some(floor));
@@ -298,7 +298,7 @@ fn the_hud_follows_the_worlds_mask_through_a_fall_and_a_reset() {
     let mut teams = [TeamKnowledge::default(), TeamKnowledge::default()];
     let mut step = |from: &MatchView, to: &MatchView, time| {
         for (team, knowledge) in teams.iter_mut().enumerate() {
-            knowledge.hud_update(team as u8, from, to, time);
+            knowledge.hud_update(Side::of_byte(team as u8), from, to, time);
         }
         teams.clone().map(|k| k.battery(0).copied())
     };
@@ -467,7 +467,7 @@ fn an_enemy_humans_places_make_his_lanes_and_fade() {
     for (place, team) in [(2, 1), (3, 0)] {
         let mut p = view.places[1].clone();
         p.place = place;
-        p.team = team;
+        p.side = Side::of_byte(team);
         p.bot = false;
         view.places.push(p);
     }
@@ -491,23 +491,23 @@ fn an_enemy_humans_places_make_his_lanes_and_fade() {
         track(3, 1.0, 1_000, Source::Seen, 0.5),
         track(2, 30.0, 1_000, Source::Heard, 10.0),
     ];
-    team.learn_humans(0, &view, tracks.iter(), 1_000);
+    team.learn_humans(Side::FIRST, &view, tracks.iter(), 1_000);
     // Another bot's sight 0.4 s later is the same second: not counted.
     let later = [track(2, 3.0, 1_400, Source::Told { by: 4 }, 2.0)];
-    team.learn_humans(0, &view, later.iter(), 1_400);
+    team.learn_humans(Side::FIRST, &view, later.iter(), 1_400);
     assert_eq!(team.enemies.humans.humans.len(), 1, "{:?}", team.enemies.humans);
     let him = team.enemies.humans.get(2).unwrap();
     assert_eq!(him.cells.len(), 1);
     assert_eq!(him.cells[0].count, 1.0);
     // A second later in the same cell: counted, at the mean.
     let again = [track(2, 3.0, 2_000, Source::Told { by: 4 }, 2.0)];
-    team.learn_humans(0, &view, again.iter(), 2_000);
+    team.learn_humans(Side::FIRST, &view, again.iter(), 2_000);
     let cell = team.enemies.humans.get(2).unwrap().cells[0];
     assert!((cell.count - 2.0).abs() < 0.01, "{cell:?}");
     assert!((cell.at.x - 2.0).abs() < 0.01, "{cell:?}");
     // A cheat's place is not the team's knowledge.
     let cheat = [track(2, 50.0, 4_000, Source::Cheat(CheatKind::Radar), 0.0)];
-    team.learn_humans(0, &view, cheat.iter(), 4_000);
+    team.learn_humans(Side::FIRST, &view, cheat.iter(), 4_000);
     assert_eq!(team.enemies.humans.get(2).unwrap().cells.len(), 1);
     // Half of it 3 minutes on.
     let half = cell.count_at(2_000 + LANE_HALF_LIFE_MS);
@@ -874,7 +874,7 @@ fn has_stolen_carrier_ignores_neutral_spawner_batteries_and_dead_thieves() {
     let mut team = TeamKnowledge::default();
     // Even if we saw enemy 1 carrying neutral battery 0, it is NOT a stolen carrier.
     team.carriers.carriers_seen.push(CarrierSeen { who: 1, battery: 0, at: Vec3::new(30.0, 0.0, 30.0), time: 9_000 });
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
 
     // Theft of battery 1 from our container while still carried by living enemy 1 -> true.
     team.stolen.thefts.push(Theft {
@@ -884,18 +884,18 @@ fn has_stolen_carrier_ignores_neutral_spawner_batteries_and_dead_thieves() {
         thief: Some(1),
     });
     view.batteries[1] = BatteryState::Carried(Some(1));
-    assert!(team.has_stolen_carrier(&view, 0));
+    assert!(team.has_stolen_carrier(&view, Side::FIRST));
 
     // Enemy 1 died or battery carried by our teammate 0 or dropped -> false.
     view.places[1].alive = false;
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
     view.batteries[1] = BatteryState::Carried(Some(0));
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
     view.batteries[1] = BatteryState::Free(Vec3::new(20.0, 0.0, 20.0));
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
     // Unattributed enemy carrier on a known theft -> true.
     view.batteries[1] = BatteryState::Carried(None);
-    assert!(team.has_stolen_carrier(&view, 0));
+    assert!(team.has_stolen_carrier(&view, Side::FIRST));
 }
 
 #[test]

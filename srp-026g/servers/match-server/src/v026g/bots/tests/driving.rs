@@ -24,7 +24,7 @@ pub(crate) fn the_side_step_weaves_a_walk_along_the_view() {
 pub(crate) fn a_crossing_with_no_route_left_does_not_hold_a_carriers_way_out() {
     use super::path::{Route, Waypoint};
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, Some("support"), &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, Some("support"), &tuning);
     let home = Vec3::new(10.0, 0.0, 10.0);
     bot.features.crossing.goal = Some(home);
     assert_eq!(walks_crossing(&bot), None);
@@ -47,7 +47,7 @@ pub(crate) fn a_crossing_with_no_route_left_does_not_hold_a_carriers_way_out() {
 pub(crate) fn a_switch_to_another_target_of_the_same_play_keeps_its_cooldown() {
     use super::plays::{PlayKind, Running, crossfire};
     let tuning = Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, Some("support"), &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, Some("support"), &tuning);
     bot.playing.last_ran.push((PlayKind::Crossfire, 1_000));
     bot.playing.running = Some(Running::Crossfire(crossfire::State::NoSpot));
     bot.give_way(PlayKind::Crossfire, 60_000);
@@ -70,7 +70,7 @@ pub(crate) fn a_jump_lets_the_trigger_go_and_is_traced() {
     let tuning = Tuning::default();
     let at = Vec3::new(1.0, 0.0, 2.0);
     let walk = key::FORWARD | key::FIRE;
-    let mut bot = Bot::new(1, 0, 0, Some("support"), &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, Some("support"), &tuning);
     bot.logs.tracing = true;
     assert_eq!(jumping(&mut bot, walk, None, at, 1_000), walk);
     let hold = (JUMP_HOLD_MS / TICK_MS) as usize;
@@ -92,7 +92,7 @@ pub(crate) fn a_jump_lets_the_trigger_go_and_is_traced() {
     assert!(bot.jumping.jump_watch.is_none());
 
     // Not firing: one tick, as before.
-    let mut bot = Bot::new(1, 0, 0, Some("support"), &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, Some("support"), &tuning);
     let walk = key::FORWARD;
     assert_eq!(
         jumping(&mut bot, walk | key::JUMP, Some("route"), at, 1_000),
@@ -125,7 +125,7 @@ pub(crate) fn a_route_jump_up_by_the_reckoning_is_up_in_the_log() {
     let watched = |bot: &mut Bot| {
         bot.jumping.jump_watch = Some(JumpWatch { by: "route", at: 1_000, from: take_off, route: Some(route), up: None, up_reckoned: None, landed: None, start: None });
     };
-    let mut bot = Bot::new(1, 0, 0, Some("support"), &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, Some("support"), &tuning);
     watched(&mut bot);
     bot.jump_reckoned(1_500, Vec3::new(0.6, 1.3, 0.0), false);
     assert_eq!(bot.jumping.jump_watch.and_then(|w| w.up_reckoned), None, "over the landing in the air is not up");
@@ -136,7 +136,7 @@ pub(crate) fn a_route_jump_up_by_the_reckoning_is_up_in_the_log() {
     let lines = bot.logs.nav_log.take();
     assert!(lines.iter().any(|(_, l, _)| l.starts_with("nav: route jump up:") && l.contains("up by the reckoning only, 900 ms after the press")), "{lines:?}");
 
-    let mut bot = Bot::new(1, 0, 0, Some("support"), &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, Some("support"), &tuning);
     watched(&mut bot);
     bot.jump_reckoned(1_900, Vec3::new(0.1, 0.0, 0.0), true);
     bot.jump_followed(4_000, Some(Vec3::new(0.1, 0.0, 0.0)), "went on");

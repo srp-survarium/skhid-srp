@@ -1,6 +1,7 @@
 //! A stage of the commander pass (`commander.rs`): the team's coordinated strike in Team Deathmatch (`tdm.strike`): its picture and its one transition.
 
 use super::super::{Place, Vec3, objective, threat};
+use super::super::side::two_teams;
 use super::{
     PUSH_FRAG_TARGET_M, CommanderPass, FragCx, bot_archetype, collect_idle_strike_targets, strike_free, strike_gather_spot,
     target_flushed_for, trigger_strike_commit_frag,
@@ -9,22 +10,22 @@ use super::{
 impl CommanderPass<'_> {
     /// The team's coordinated strike in Team Deathmatch (`tdm.strike`): its picture and its one transition.
     pub(super) fn stage_team_strike(&mut self) {
-        let Self { team, now, view, tactics, tuning, .. } = *self;
+        let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left.
         if let Some(rule) = tuning.tdm.strike {
             let tdm_can_respawn =
-                view.objective().score() == objective::ScoreKind::Tickets && view.objective().may_respawn(view, team);
-            let ticket_gap = view.points[usize::from(team & 1)] as f32
-                - view.points[usize::from(!team & 1)] as f32;
-            let time_left_s = self.teams[usize::from(team)].signals.time_left_s;
-            let is_idle = self.teams[usize::from(team)].knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
+                view.objective().score() == objective::ScoreKind::Tickets && view.objective().may_respawn(view, side);
+            let ticket_gap = view.points[slot] as f32
+                - view.points[two_teams::index(two_teams::other(side))] as f32;
+            let time_left_s = self.teams[slot].signals.time_left_s;
+            let is_idle = self.teams[slot].knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
             if !is_idle || (tdm_can_respawn && super::super::tdm_strike::trailing_for_strike(ticket_gap, time_left_s, &rule)) {
-                let team_state = &self.teams[usize::from(team)];
+                let team_state = &self.teams[slot];
                 let strike_bots: Vec<super::super::tdm_strike::Member> = self
                     .bots
                     .iter()
                     .flatten()
-                    .filter(|b| b.team == team && b.life.entered.is_some())
+                    .filter(|b| b.side == side && b.life.entered.is_some())
                     .filter_map(|b| {
                         let p = view.place(b.place).filter(|p| p.alive)?;
                         let in_enemy_sight = b.reflex.target().is_some()
@@ -42,11 +43,11 @@ impl CommanderPass<'_> {
                     .collect();
                 let sensed_ms = (rule.sensed_s.max(0.0) * 1000.0) as u32;
                 let mut fresh_enemies: Vec<(Place, Vec3, u32)> = Vec::new();
-                for bot in self.bots.iter().flatten().filter(|b| b.team == team) {
+                for bot in self.bots.iter().flatten().filter(|b| b.side == side) {
                     for t in bot.memory.tracks() {
                         if let Some((at, time)) = t.own
                             && now.saturating_sub(time) <= sensed_ms
-                            && view.place(t.who).is_some_and(|p| p.alive && p.team != team)
+                            && view.place(t.who).is_some_and(|p| p.alive && p.side != side)
                         {
                             match fresh_enemies.iter_mut().find(|k| k.0 == t.who) {
                                 Some(k) if k.2 < time => *k = (t.who, at, time),
@@ -58,8 +59,8 @@ impl CommanderPass<'_> {
                 }
                 fresh_enemies.sort_by_key(|a| std::cmp::Reverse(a.2));
                 let known_enemies: Vec<(Place, Vec3)> = fresh_enemies.iter().map(|&(p, at, _)| (p, at)).collect();
-                let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
-                let enemy_side = side.map(|s| 1 - s);
+                let map_side = self.bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
+                let enemy_side = map_side.map(|s| 1 - s);
                 // Priority 1: active enemy HeldLine (kills >= 1) not currently in a Breach.
                 let mut raw_targets: Vec<super::super::tdm_strike::StrikeTarget> = {
                     let mut lines: Vec<&threat::HeldLine> = team_state
@@ -107,9 +108,9 @@ impl CommanderPass<'_> {
                     super::super::tdm_strike::TdmStrike::Idle | super::super::tdm_strike::TdmStrike::Resting { .. } => None,
                 };
                 let targets: Vec<(super::super::tdm_strike::StrikeTarget, Vec3)> = if is_idle {
-                    let mut rng = super::super::rng::Rng::new((u64::from(now) << 8) ^ u64::from(team) ^ 0x57A1);
+                    let mut rng = super::super::rng::Rng::new((u64::from(now) << 8) ^ u64::from(side.byte()) ^ 0x57A1);
                     collect_idle_strike_targets(raw_targets, |target| {
-                        strike_gather_spot(tactics, target.at(), centroid, side, now, &mut rng)
+                        strike_gather_spot(tactics, target.at(), centroid, map_side, now, &mut rng)
                     })
                 } else if let Some(gather_at) = existing_gather {
                     raw_targets.into_iter().map(|target| (target, gather_at)).collect()
@@ -118,7 +119,7 @@ impl CommanderPass<'_> {
                 };
                 let (mut kills, mut losses) = (Vec::new(), Vec::new());
                 for d in &view.deaths {
-                    match view.place(d.place).map(|p| p.team == team) {
+                    match view.place(d.place).map(|p| p.side == side) {
                         Some(true) => losses.push((d.at, d.time)),
                         Some(false) => kills.push((d.at, d.time)),
                         None => {}
@@ -142,11 +143,11 @@ impl CommanderPass<'_> {
                     losses: &losses,
                     enemies_dead_share: team_state.signals.enemies_dead,
                 };
-                let state = &mut self.teams[usize::from(team)];
+                let state = &mut self.teams[slot];
                 let before = std::mem::take(&mut state.knowledge.orders.tdm_strike);
                 let (next, event) = before.clone().next(&picture, &rule);
                 if let Some(ev) = event {
-                    log::debug!("commander: team {team} tdm_strike at {now} ms: {ev:?} (gap={ticket_gap:.1}, left={time_left_s:.0}s)");
+                    log::debug!("commander: {side} tdm_strike at {now} ms: {ev:?} (gap={ticket_gap:.1}, left={time_left_s:.0}s)");
                 }
                 let committed_now = match (&before, &next) {
                     (
@@ -158,7 +159,7 @@ impl CommanderPass<'_> {
                 state.knowledge.orders.tdm_strike = next;
                 if let Some((target, members)) = committed_now {
                     let cx = FragCx { view, knowledge: &state.knowledge, combat: &tuning.aim.combat, now };
-                    trigger_strike_commit_frag(self.bots, cx, team, target, &members);
+                    trigger_strike_commit_frag(self.bots, cx, side, target, &members);
                 }
             }
         }

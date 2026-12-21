@@ -54,12 +54,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         .filter(|f| f.goal.distance_xz(at) <= REPLAN_MOVED_M);
     // Its own search under way: for this goal, else no longer
     // wanted.
-    let waiting = match searching.own_under_way(bot.team, bot.place) {
+    let waiting = match searching.own_under_way(bot.side, bot.place) {
         Some(goal) => {
             let still = goal.distance_xz(at) <= REPLAN_MOVED_M;
             if !still {
                 bot.routing.dropped.dropped(time, goal, at);
-                searching.drop_own(bot.team);
+                searching.drop_own(bot.side);
             }
             still
         }
@@ -105,9 +105,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         // [N1] In the air (a fall, a drift's drop, a jump): no search from there; the route it has meanwhile.
         bench!(in_flight_counts::held_tick());
         no_route = path::NoRoute::Searching;
-    } else if waiting || (replan && !searching.may_start(bot.team)) {
-        bench!(bot.bench.starved(waiting, bot.team));
-        bench!(searching.starved(waiting, bot.team));
+    } else if waiting || (replan && !searching.may_start(bot.side)) {
+        bench!(bot.bench.starved(waiting, bot.side));
+        bench!(searching.starved(waiting, bot.side));
         // Its search goes on, or none left to this poll: the old
         // route meanwhile.
         no_route = if waiting {
@@ -115,7 +115,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         } else {
             path::NoRoute::Starved
         };
-    } else if let Some(grant) = replan.then(|| searching.grant(bot.team, bot.place)).flatten() {
+    } else if let Some(grant) = replan.then(|| searching.grant(bot.side, bot.place)).flatten() {
         let tick = DriveTick { me, tactics, tuning, time };
         let mut search = ctx::SearchCtx::open(bot, tick, view, lanes, here, intent, zone_out, *plan, route_from, grant);
         for stage in SEARCH_STAGES {

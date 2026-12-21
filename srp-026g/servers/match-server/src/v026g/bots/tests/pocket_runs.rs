@@ -128,7 +128,7 @@ fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: 
         0xB17,
         survarium::v026g::maps::RuleMode::Batteries,
         level,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true],
         &[None],
         Arc::new(tuning),
@@ -203,7 +203,7 @@ fn drive_tuned(world: Arc<World>, level: u8, tuning: Tuning, start: Vec3, goal: 
 
 /// The bot of place 0, team 0 at `feet`, every link of the grid open to it, for [`escape::tick`].
 fn escaper(feet: Vec3, may_jump: bool, grounded: bool) -> escape::Body {
-    escape::Body { place: 0, team: 0, feet, may_jump, grounded, reach: mapdata::Reach::FULL }
+    escape::Body { place: 0, side: Side::FIRST, feet, may_jump, grounded, reach: mapdata::Reach::FULL }
 }
 
 /// The rock-overhung pit 0.9 m deep (a standing exit no press flies, [`overhung_pit`]): the bot in it tries the exit.
@@ -346,13 +346,13 @@ fn a_way_out_is_known_once_the_team_got_out_by_it() {
     let pocket = grid.pocket_of(bottom).unwrap();
     let exits = grid.pocket_exits(bottom);
     assert!(!exits.is_empty() && exits.iter().all(|e| e.jump != mapdata::ExitJump::Standing));
-    assert!(!escape::way_out(grid, &board, 0, pocket, false));
-    board.learn_for_test(0, pocket, exits[0]);
-    assert!(escape::way_out(grid, &board, 0, pocket, false));
-    assert!(!escape::way_out(grid, &board, 1, pocket, false));
+    assert!(!escape::way_out(grid, &board, Side::FIRST, pocket, false));
+    board.learn_for_test(Side::FIRST, pocket, exits[0]);
+    assert!(escape::way_out(grid, &board, Side::FIRST, pocket, false));
+    assert!(!escape::way_out(grid, &board, Side::SECOND, pocket, false));
     // Not for a carrier: it cannot sprint, and a sprint rim is no way
     // out it is known to make.
-    assert!(!escape::way_out(grid, &board, 0, pocket, true));
+    assert!(!escape::way_out(grid, &board, Side::FIRST, pocket, true));
 }
 
 /// A pocket with a steep climb out (a step up onto steep ground) has a
@@ -366,11 +366,11 @@ fn a_steep_exit_is_a_way_out_but_not_a_carriers() {
     let bottom = grid.locate(Vec3::new(32.0, -2.0, 20.0), 0.3).unwrap();
     let pocket = grid.pocket_of(bottom).unwrap();
     let board = escape::Board::default();
-    assert!(!escape::way_out(grid, &board, 0, pocket, false));
+    assert!(!escape::way_out(grid, &board, Side::FIRST, pocket, false));
     board.set_jump_exits_for_test(pocket, false, true);
     assert!(escape::standing_exit(grid, &board, pocket));
-    assert!(escape::way_out(grid, &board, 0, pocket, false));
-    assert!(!escape::way_out(grid, &board, 0, pocket, true));
+    assert!(escape::way_out(grid, &board, Side::FIRST, pocket, false));
+    assert!(!escape::way_out(grid, &board, Side::FIRST, pocket, true));
 }
 
 /// A pit 0.9 m deep is no pocket: the rim jumps fly the client's press out of it (a GapJump onto the rim, S10c step 3), the bot
@@ -450,7 +450,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
         0xB17,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true],
         &[None],
         Arc::new(tuning),

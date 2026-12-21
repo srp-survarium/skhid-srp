@@ -21,6 +21,7 @@ use std::sync::Arc;
 use mapdata::{NodeId, Vec3};
 
 use super::{Ctx, Intent, Look, Pace, Step, TargetRef};
+use super::super::side::two_teams;
 use crate::v026g::bots::anomalies::EnergyCore;
 use crate::v026g::bots::guns::HandTimes;
 use crate::v026g::bots::nav_log::{self, Kind, PREFIX};
@@ -258,7 +259,7 @@ fn forecast_out(cx: &Ctx, core: EnergyCore, way: &[NodeId], along: usize, others
 
 /// This team's points over the other's.
 fn score_gap(cx: &Ctx) -> f32 {
-    let team = usize::from(cx.me.team & 1);
+    let team = two_teams::index(cx.me.side);
     cx.view.points[team] as f32 - cx.view.points[1 - team] as f32
 }
 

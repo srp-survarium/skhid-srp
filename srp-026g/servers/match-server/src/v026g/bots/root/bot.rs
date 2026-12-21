@@ -22,6 +22,7 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
+use super::super::side::Side;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
 use super::super::tuning::Tuning;
@@ -31,7 +32,7 @@ use super::super::{Bot, Note, Unstick, UnstickKind, UnstickPress, bot_state, gun
 use super::super::{bench_probe, hold_trace, tests};
 
 impl Bot {
-    pub(crate) fn new(match_id: u32, place: Place, team: u8, role: Option<&str>, tuning: &Tuning) -> Self {
+    pub(crate) fn new(match_id: u32, place: Place, side: Side, role: Option<&str>, tuning: &Tuning) -> Self {
         let mut rng = Rng::for_bot(match_id, place);
         let motor = Motor::new(tuning.feel.clone(), &mut rng);
         // The personality of its role (play 14: the lobby gave it that
@@ -67,7 +68,7 @@ impl Bot {
             });
         Self {
             place,
-            team,
+            side,
             rng,
             encoder: Encoder::default(),
             motor,
@@ -121,7 +122,7 @@ impl Bot {
     pub(super) fn arm(&mut self, equipment: BotEquipment) {
         // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
         #[cfg(test)]
-        let _kit = tests::team_kit_scope(self.team);
+        let _kit = tests::team_kit_scope(self.side);
         let kits = Self::kits_of(self.role.map(BotRole::name), equipment);
         if kits.is_empty() {
             return;
@@ -486,8 +487,8 @@ impl Bot {
         self.memory = Memory::default();
         self.skill = skill;
         self.features.new_life(&Life { kit: self.gear.kit });
-        if self.map_side.is_none() {
-            self.map_side = tactics.and_then(|tactics| tactics.side_at(feet));
+        if let Some(tactics) = tactics {
+            self.learn_map_side(tactics, feet);
         }
     }
 
@@ -496,9 +497,20 @@ impl Bot {
         if self.map_side.is_some() {
             return false;
         }
-        self.map_side = self.life.first_feet.and_then(|feet| tactics.side_at(feet));
+        if let Some(feet) = self.life.first_feet {
+            self.learn_map_side(tactics, feet);
+        }
         self.map_side.is_some()
     }
+
+    /// The side of the map it plays from, if it has none yet: that of the spawn point nearest `feet`, where a life of it began. A
+    /// lone side has none, whatever team that point is of.
+    fn learn_map_side(&mut self, tactics: &Tactics, feet: Vec3) {
+        if self.map_side.is_none() && self.side.team().is_some() {
+            self.map_side = tactics.side_at(feet);
+        }
+    }
+
     /// Puts `intent` in place, made for the play it has now.
     pub(crate) fn set_intent(&mut self, intent: Intent) {
         self.playing.set_intent(intent);

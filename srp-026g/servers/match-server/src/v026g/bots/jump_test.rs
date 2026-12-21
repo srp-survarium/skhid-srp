@@ -63,6 +63,7 @@ use survarium::v026g::match_msgs::players;
 use super::encode::Decision;
 use super::kin::{TICK_S, forward, wrap, yaw_of};
 use super::plays::{Go, Intent, Pace};
+use super::side::{Side, two_teams};
 use super::view::{MatchView, Place};
 use super::Bot;
 use super::motor::RoutePress;
@@ -851,9 +852,9 @@ fn walk_to_start_m(world: &World, costs: Option<&mapdata::grid::DistanceMap>, fe
 
 /// [`budget_ms`] for a team's bot and the start of `def`: from the nearest spawn of its team by the walk (the grid's
 /// cost to the start), else by the straight line.
-fn suicide_budget_ms(world: &World, team: u8, def: &TryDef, costs: Option<&mapdata::grid::DistanceMap>) -> u32 {
+fn suicide_budget_ms(world: &World, side: Side, def: &TryDef, costs: Option<&mapdata::grid::DistanceMap>) -> u32 {
     let start = start_of(def);
-    let spawns = |own: bool| world.map.spawns.iter().filter(move |s| !own || s.team == i32::from(team));
+    let spawns = |own: bool| world.map.spawns.iter().filter(move |s| !own || side.team().is_some_and(|team| s.team == team.index() as i32));
     let by_walk = |own: bool| {
         costs.and_then(|c| {
             spawns(own)
@@ -901,9 +902,9 @@ struct Active {
     /// Motor-driven tries: each press the motor made, and whether the top was reached.
     presses: Vec<serde_json::Value>,
     reached: Option<bool>,
-    /// The team of the bot working it (enemies collide, teammates pass through each other: a ledge takes
+    /// The side of the bot working it (enemies collide, teammates pass through each other: a ledge takes
     /// one team's tries at a time).
-    team: u8,
+    side: Side,
     /// How far the reckoning stood off the body (x, z, m) at the last rest that did not fit: the walk to the start
     /// aims the reckoning there, so the body, not the reckoning, comes to the start. Zero until a rest misfit, and
     /// when the reckoning was lost (more than [`SHIFT_MAX_M`] off: the next ordinary world puts it right).
@@ -952,7 +953,7 @@ pub(crate) struct JumpTest {
     checked: HashMap<(i32, i32), Option<String>>,
     /// The team that works each ledge of the file (by its site): the ledges nearer a team's spawns are its own, half
     /// each, so the teams do not cross on the way (enemies collide). Empty with one ledge or a team without spawns.
-    sides: HashMap<(i32, i32), u8>,
+    sides: HashMap<(i32, i32), Side>,
     /// Ledges whose start no bot reached twice: no try is taken on them (their base, before any lane).
     bad_sites: Vec<Vec3>,
     /// Bots not in the test rest (no fire, no plays); `SRP_JUMP_TEST_IDLE_OTHERS=0` lets them play.
@@ -1202,18 +1203,18 @@ impl JumpTest {
             .iter()
             .filter(|(p, _)| **p != place)
             .filter_map(|(_, r)| r.active.as_ref())
-            .map(|a| Zone::of(&a.def, a.team, matches!(a.phase, Phase::Settle { .. } | Phase::Run(_) | Phase::Record { .. } | Phase::Motor { .. })))
+            .map(|a| Zone::of(&a.def, a.side, matches!(a.phase, Phase::Settle { .. } | Phase::Run(_) | Phase::Record { .. } | Phase::Motor { .. })))
             .collect()
     }
 
     /// The bots with a try in a phase where another body near them spoils it, and their team.
     #[cfg(test)]
-    pub(super) fn trying(&self) -> Vec<(Place, u8)> {
+    pub(super) fn trying(&self) -> Vec<(Place, Side)> {
         self.runners
             .iter()
             .filter_map(|(&place, r)| {
                 let a = r.active.as_ref()?;
-                matches!(a.phase, Phase::Settle { .. } | Phase::Run(_) | Phase::Record { .. } | Phase::Motor { .. }).then_some((place, a.team))
+                matches!(a.phase, Phase::Settle { .. } | Phase::Run(_) | Phase::Record { .. } | Phase::Motor { .. }).then_some((place, a.side))
             })
             .collect()
     }
@@ -1241,12 +1242,12 @@ impl JumpTest {
 
     /// The next pool try a free bot can take: the first with a free lane on its face (the lane is set
     /// and the site shifted along the face); a try whose faces are all taken waits.
-    fn take_from_pool(&mut self, place: Place, team: u8) -> Option<TryDef> {
+    fn take_from_pool(&mut self, place: Place, side: Side) -> Option<TryDef> {
         let taken: Vec<Taken> = self
             .runners
             .values()
             .filter_map(|r| r.active.as_ref())
-            .map(|a| (base_of(&a.def), a.def.lane, a.team, Zone::of(&a.def, a.team, true)))
+            .map(|a| (base_of(&a.def), a.def.lane, a.side, Zone::of(&a.def, a.side, true)))
             .collect();
         let (index, lane) = self
             .pool
@@ -1254,8 +1255,8 @@ impl JumpTest {
             .enumerate()
             .filter(|(_, def)| !self.no_route.contains(&(place, site_key(def))))
             // A ledge on the other team's side is not this team's to work.
-            .filter(|(_, def)| self.sides.get(&site_key(def)).is_none_or(|&side| side == team & 1))
-            .find_map(|(i, def)| free_lane(def, &taken, team).map(|lane| (i, lane)))?;
+            .filter(|(_, def)| self.sides.get(&site_key(def)).is_none_or(|&worked_by| worked_by == side))
+            .find_map(|(i, def)| free_lane(def, &taken, side).map(|lane| (i, lane)))?;
         let mut def = self.pool[index].clone();
         self.pool[index].repeat -= 1;
         if self.pool[index].repeat == 0 {
@@ -1300,7 +1301,7 @@ impl JumpTest {
         if free
             && alive
             && self.active_count() < self.max_active
-            && let Some(def) = self.take_from_pool(bot.place, bot.team)
+            && let Some(def) = self.take_from_pool(bot.place, bot.side)
             && let Some(runner) = self.runners.get_mut(&bot.place)
         {
             runner.pending.push_back(def);
@@ -1314,7 +1315,7 @@ impl JumpTest {
             if let Some(active) = runner.active.take() {
                 if let Phase::Suicide { walked_ms, budget_ms, .. } = active.phase {
                     let line = serde_json::json!({
-                        "id": active.def.id, "bot": bot.place, "team": active.team, "suicide": true, "elapsed_ms": walked_ms, "budget_ms": budget_ms,
+                        "id": active.def.id, "bot": bot.place, "team": active.side.byte(), "suicide": true, "elapsed_ms": walked_ms, "budget_ms": budget_ms,
                     });
                     Self::line(&mut self.tries_log, &line);
                 }
@@ -1347,7 +1348,7 @@ impl JumpTest {
             self.yielding.remove(&bot.place);
             self.yield_first.remove(&bot.place);
             let rest = if def.speed == Speed::MotorRun { Phase::Rest { until: now + REST_BEFORE_SPRINT_MS } } else { Phase::Go { since: now } };
-            runner.active = Some(Active { def, n, phase: rest, redone: 0, began: now, presses: Vec::new(), reached: None, team: bot.team, shift: [0.0, 0.0] });
+            runner.active = Some(Active { def, n, phase: rest, redone: 0, began: now, presses: Vec::new(), reached: None, side: bot.side, shift: [0.0, 0.0] });
         }
         let Some(active) = runner.active.as_mut() else {
             keep_clear(&zones, world, bot, me.feet);
@@ -1359,7 +1360,7 @@ impl JumpTest {
                 if now > *since + SUICIDE_WAIT_MS {
                     // Still alive (a helmet took the hit): no second try, the bot walks.
                     let line = serde_json::json!({
-                        "id": active.def.id, "bot": bot.place, "team": active.team, "suicide_failed": true, "elapsed_ms": *walked_ms, "budget_ms": *budget_ms,
+                        "id": active.def.id, "bot": bot.place, "team": active.side.byte(), "suicide_failed": true, "elapsed_ms": *walked_ms, "budget_ms": *budget_ms,
                     });
                     Self::line(&mut self.tries_log, &line);
                     active.phase = Phase::Go { since: now };
@@ -1371,7 +1372,7 @@ impl JumpTest {
                 }
             }
             Phase::Go { since } => {
-                if !yield_to(&zones, bot.team, me.feet) {
+                if !yield_to(&zones, bot.side, me.feet) {
                     // Clear of enemy tries: the next encounter waits its own while.
                     self.yielding.remove(&bot.place);
                 }
@@ -1397,7 +1398,7 @@ impl JumpTest {
                     // The bot's own planner finds no way from here (it spawned in a part the other side's spawn
                     // areas cut off): the try goes to another bot, and this one takes none on that site.
                     let line = serde_json::json!({
-                        "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.team, "released": "no way from here",
+                        "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.side.byte(), "released": "no way from here",
                         "start": start.to_array(), "from": me.feet.to_array(),
                     });
                     Self::line(&mut self.tries_log, &line);
@@ -1407,7 +1408,7 @@ impl JumpTest {
                         back_to_pool(&mut self.pool, def);
                     }
                     runner.active = None;
-                } else if yield_to(&zones, bot.team, me.feet)
+                } else if yield_to(&zones, bot.side, me.feet)
                     && now.saturating_sub(*self.yielding.entry(bot.place).or_insert(now)) < YIELD_MAX_MS
                     && now.saturating_sub(*self.yield_first.entry(bot.place).or_insert(now)) < YIELD_MAX_MS
                 {
@@ -1416,31 +1417,31 @@ impl JumpTest {
                     bot.playing.intent.fire = false;
                     *since = (*since).max(now.saturating_sub(GO_MAX_MS - 5_000));
                     // Already on the ground of that try (it was not live yet when the bot came): walk off it.
-                    let enemy: Vec<Zone> = zones.iter().filter(|z| z.live && z.team != bot.team).copied().collect();
+                    let enemy: Vec<Zone> = zones.iter().filter(|z| z.live && z.side != bot.side).copied().collect();
                     if enemy.iter().any(|z| z.nearest(me.feet).1 < INSIDE_M) {
                         keep_clear(&enemy, world, bot, me.feet);
                     }
                 } else if active.def.suicides == 0
-                    && self.suicides[usize::from(bot.team & 1)] < SUICIDE_CAP
+                    && self.suicides[two_teams::index(bot.side)] < SUICIDE_CAP
                     && now - *since > 8_000
                     && {
                         let costs = start_costs(&mut self.start_costs, world, &active.def);
-                        let budget = suicide_budget_ms(world, bot.team, &active.def, costs);
+                        let budget = suicide_budget_ms(world, bot.side, &active.def, costs);
                         now - *since > budget && remaining_ms(walk_to_start_m(world, costs, me.feet, start)) > budget
                     }
                 {
                     // The walk takes longer than dying and walking from a spawn: once.
                     let costs = start_costs(&mut self.start_costs, world, &active.def);
-                    let (walked_ms, budget_ms) = (now - *since, suicide_budget_ms(world, bot.team, &active.def, costs));
+                    let (walked_ms, budget_ms) = (now - *since, suicide_budget_ms(world, bot.side, &active.def, costs));
                     active.def.suicides += 1;
-                    self.suicides[usize::from(bot.team & 1)] += 1;
+                    self.suicides[two_teams::index(bot.side)] += 1;
                     active.phase = Phase::Suicide { since: now, walked_ms, budget_ms };
                 } else if now > *since + GO_MAX_MS {
                     log::warn!("jump test: bot {} could not walk to the start of {}", bot.place, active.def.id);
                     if Self::start_missed(&mut self.missed, &mut self.no_route, bot.place, &active.def) {
                         // Not reached by two bots: the try is void, and so is every try on that ledge.
                         let line = serde_json::json!({
-                            "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.team, "void": "start not reached",
+                            "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.side.byte(), "void": "start not reached",
                             "start": start.to_array(), "from": me.feet.to_array(),
                         });
                         Self::line(&mut self.tries_log, &line);
@@ -1451,7 +1452,7 @@ impl JumpTest {
                     } else {
                         // The first miss: another bot (one that is near, or on the right side of the map) takes it.
                         let line = serde_json::json!({
-                            "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.team, "released": "start not reached in time",
+                            "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.side.byte(), "released": "start not reached in time",
                             "start": start.to_array(), "from": me.feet.to_array(),
                         });
                         Self::line(&mut self.tries_log, &line);
@@ -1552,7 +1553,7 @@ impl JumpTest {
                                 active.phase = Phase::Go { since: now };
                             } else {
                                 let line = serde_json::json!({
-                                    "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.team, "void": "start does not fit",
+                                    "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.side.byte(), "void": "start does not fit",
                                     "rest": row.feet.to_array(), "start": start.to_array(), "yaw": row.yaw, "heading": heading,
                                 });
                                 Self::line(&mut self.tries_log, &line);
@@ -1567,7 +1568,7 @@ impl JumpTest {
                     active.redone += 1;
                     if active.redone >= 3 {
                         let line = serde_json::json!({
-                            "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.team, "void": "no rest",
+                            "id": active.def.id, "n": active.n, "bot": bot.place, "team": active.side.byte(), "void": "no rest",
                             "start": start.to_array(),
                         });
                         Self::line(&mut self.tries_log, &line);
@@ -1600,7 +1601,7 @@ impl JumpTest {
                 if time >= *until {
                     let plan = plan.clone();
                     let def = active.def.clone();
-                    let (n, began, redone, team) = (active.n, active.began, active.redone, active.team);
+                    let (n, began, redone, side) = (active.n, active.began, active.redone, active.side);
                     let motor = def.speed.is_motor().then(|| {
                         serde_json::json!({
                             "route_end": top_of(&def).to_array(), "reached": active.reached,
@@ -1610,7 +1611,7 @@ impl JumpTest {
                     let place = bot.place;
                     let mut line = self.summary(place, &def, n, &plan, began, redone);
                     if let Some(obj) = line.as_object_mut() {
-                        obj.insert("team".into(), team.into());
+                        obj.insert("team".into(), side.byte().into());
                         if let Some(motor) = motor {
                             obj.insert("motor".into(), motor);
                         }
@@ -1785,7 +1786,7 @@ fn redo_shift(shift: [f32; 2], start: Vec3, rest: Vec3) -> [f32; 2] {
 /// Which team works each ledge: `sites` (key, start) sorted by how much nearer team 0's spawns are than team 1's; the
 /// nearer half is team 0's, the rest team 1's. None (everyone takes any) with fewer than two ledges or a team with no
 /// spawn.
-fn split_sites(spawns: &[(Vec3, u8)], sites: Vec<((i32, i32), Vec3)>) -> HashMap<(i32, i32), u8> {
+fn split_sites(spawns: &[(Vec3, u8)], sites: Vec<((i32, i32), Vec3)>) -> HashMap<(i32, i32), Side> {
     let nearest = |team: u8, at: Vec3| spawns.iter().filter(|s| s.1 == team).map(|s| s.0.distance_xz(at)).fold(f32::MAX, f32::min);
     if sites.len() < 2 || nearest(0, Vec3::ZERO) == f32::MAX || nearest(1, Vec3::ZERO) == f32::MAX {
         return HashMap::new();
@@ -1793,7 +1794,7 @@ fn split_sites(spawns: &[(Vec3, u8)], sites: Vec<((i32, i32), Vec3)>) -> HashMap
     let mut by_lean: Vec<((i32, i32), f32)> = sites.into_iter().map(|(key, at)| (key, nearest(0, at) - nearest(1, at))).collect();
     by_lean.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
     let own = by_lean.len() / 2;
-    by_lean.into_iter().enumerate().map(|(i, (key, _))| (key, u8::from(i >= own))).collect()
+    by_lean.into_iter().enumerate().map(|(i, (key, _))| (key, two_teams::SIDES[usize::from(i >= own)])).collect()
 }
 
 /// Gives a ledge up: its tries leave the pool and no later one is taken.
@@ -1828,16 +1829,16 @@ struct Zone {
     centre: [f32; 2],
     /// The far end of the ground past the face a try takes ([`BEYOND_M`] on).
     beyond: [f32; 2],
-    /// The team of the bot working it, and whether it is in the part another body near spoils.
-    team: u8,
+    /// The side of the bot working it, and whether it is in the part another body near spoils.
+    side: Side,
     live: bool,
 }
 
 impl Zone {
-    fn of(def: &TryDef, team: u8, live: bool) -> Self {
+    fn of(def: &TryDef, side: Side, live: bool) -> Self {
         let centre = def.site.centre();
         let t = def.site.toward;
-        Self { start: start_of(def), centre, beyond: [centre[0] + t[0] * BEYOND_M, centre[1] + t[1] * BEYOND_M], team, live }
+        Self { start: start_of(def), centre, beyond: [centre[0] + t[0] * BEYOND_M, centre[1] + t[1] * BEYOND_M], side, live }
     }
 
     /// The least distance between this ground and another's (sampled along both lines).
@@ -1874,8 +1875,8 @@ const YIELD_MAX_MS: u32 = 60_000;
 /// Within this of an enemy's live try a waiting bot walks off instead of standing.
 const INSIDE_M: f32 = 3.0;
 
-fn yield_to(zones: &[Zone], team: u8, feet: Vec3) -> bool {
-    zones.iter().any(|z| z.live && z.team != team && z.nearest(feet).1 < YIELD_M)
+fn yield_to(zones: &[Zone], side: Side, feet: Vec3) -> bool {
+    zones.iter().any(|z| z.live && z.side != side && z.nearest(feet).1 < YIELD_M)
 }
 
 /// A bot with no try that stands within [`CLEAR_M`] of a try under way walks off, straight away from it
@@ -2051,16 +2052,16 @@ fn base_of(def: &TryDef) -> Vec3 {
     Vec3::new(def.site.lower.x - perp[0] * def.lane, def.site.lower.y, def.site.lower.z - perp[1] * def.lane)
 }
 
-/// The nearest free lane for a try of `team` on its face, given the (face, lane, team) of the tries under
+/// The nearest free lane for a try of `side` on its face, given the (face, lane, side) of the tries under
 /// way; none while the other team has a try on the face (enemies collide: a ledge and its lanes take one
 /// team at a time). Lanes: 0,
 /// then 2.5 m either side, and so on, as far as the ledge is wide minus what the approach drifts
 /// sideways; none when every lane of the face within reach is taken.
-fn free_lane(def: &TryDef, taken: &[Taken], team: u8) -> Option<f32> {
+fn free_lane(def: &TryDef, taken: &[Taken], side: Side) -> Option<f32> {
     let drift = (def.runup + def.edge.max(0.0)) * def.angle.to_radians().sin().abs();
     let reach = def.site.half - 1.0 - drift;
     let base = base_of(def);
-    if taken.iter().any(|(b, _, other, _)| *other != team && b.distance_xz(base) < 0.5) {
+    if taken.iter().any(|(b, _, other, _)| *other != side && b.distance_xz(base) < 0.5) {
         return None;
     }
     let busy = |lane: f32| taken.iter().any(|(b, l, _, _)| b.distance_xz(base) < 0.5 && (l - lane).abs() < LANE_GAP_M);
@@ -2070,8 +2071,8 @@ fn free_lane(def: &TryDef, taken: &[Taken], team: u8) -> Option<f32> {
         let perp = [-def.site.toward[1], def.site.toward[0]];
         let mut shifted = def.clone();
         shifted.site.lower = Vec3::new(def.site.lower.x + perp[0] * lane, def.site.lower.y, def.site.lower.z + perp[1] * lane);
-        let mine = Zone::of(&shifted, team, true);
-        taken.iter().any(|(_, _, other, zone)| *other != team && mine.apart_from(zone) < LOCK_M)
+        let mine = Zone::of(&shifted, side, true);
+        taken.iter().any(|(_, _, other, zone)| *other != side && mine.apart_from(zone) < LOCK_M)
     };
     (0..)
         .map(|k| {
@@ -2083,7 +2084,7 @@ fn free_lane(def: &TryDef, taken: &[Taken], team: u8) -> Option<f32> {
 }
 
 /// The tries under way as the pool sees them: the base of the site, the lane, the team, the ground.
-type Taken = (Vec3, f32, u8, Zone);
+type Taken = (Vec3, f32, Side, Zone);
 
 /// Another team's try this near (m), ground to ground, locks a ledge: enemies collide.
 const LOCK_M: f32 = 4.0;
@@ -2356,7 +2357,8 @@ mod tests {
     }
 
     fn t4(d: &TryDef, lane: f32, team: u8) -> Taken {
-        (base_of(d), lane, team, Zone::of(d, team, true))
+        let side = Side::of_byte(team);
+        (base_of(d), lane, side, Zone::of(d, side, true))
     }
 
     fn wide_def(angle: f32, runup: f32) -> TryDef {
@@ -2451,7 +2453,7 @@ mod tests {
     #[test]
     fn a_zone_is_the_start_the_run_up_and_the_top() {
         let d = def(0.8, 0.0, Face::Along, 3.5, Speed::Walk, Mid::Hold);
-        let zone = Zone::of(&d, 0, true);
+        let zone = Zone::of(&d, Side::FIRST, true);
         let mid = Vec3::new((zone.start.x + zone.centre[0]) / 2.0, zone.start.y, (zone.start.z + zone.centre[1]) / 2.0);
         assert!(zone.nearest(zone.start).1 < 0.01);
         assert!(zone.nearest(mid).1 < 0.01);
@@ -2467,14 +2469,14 @@ mod tests {
     #[test]
     fn a_bot_waits_short_of_an_enemy_try_in_its_sensitive_part_and_a_lost_try_goes_back_to_the_pool() {
         let d = def(0.8, 0.0, Face::Along, 3.5, Speed::Walk, Mid::Hold);
-        let zone = Zone::of(&d, 1, true);
+        let zone = Zone::of(&d, Side::SECOND, true);
         let near = Vec3::new(zone.start.x + 2.0, zone.start.y, zone.start.z);
         let far = Vec3::new(zone.start.x + 4.0, zone.start.y, zone.start.z);
-        assert!(yield_to(&[zone], 0, near));
-        assert!(!yield_to(&[zone], 0, far));
+        assert!(yield_to(&[zone], Side::FIRST, near));
+        assert!(!yield_to(&[zone], Side::FIRST, far));
         // A teammate's try, and an enemy's that is only walking to its start, are not waited for.
-        assert!(!yield_to(&[Zone::of(&d, 0, true)], 0, near));
-        assert!(!yield_to(&[Zone::of(&d, 1, false)], 0, near));
+        assert!(!yield_to(&[Zone::of(&d, Side::FIRST, true)], Side::FIRST, near));
+        assert!(!yield_to(&[Zone::of(&d, Side::SECOND, false)], Side::FIRST, near));
         // The lost try is one more repeat of its row, on its own face again.
         let mut pool = VecDeque::from([TryDef { repeat: 2, ..wide_def(0.0, 5.5) }]);
         let mut lost = wide_def(0.0, 5.5);
@@ -2506,43 +2508,43 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
     fn lanes_on_a_wide_face_are_two_and_a_half_metres_apart_and_a_narrow_ledge_has_one() {
         let d = wide_def(0.0, 5.5);
         let base = base_of(&d);
-        assert_eq!(free_lane(&d, &[], 0), Some(0.0));
-        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0)], 0), Some(2.5));
-        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0), t4(&d, 2.5, 0)], 0), Some(-2.5));
+        assert_eq!(free_lane(&d, &[], Side::FIRST), Some(0.0));
+        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0)], Side::FIRST), Some(2.5));
+        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0), t4(&d, 2.5, 0)], Side::FIRST), Some(-2.5));
         // The other team on the face locks it, whatever the lane.
-        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], 0), None);
-        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], 1), Some(0.0));
+        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], Side::FIRST), None);
+        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], Side::SECOND), Some(0.0));
         // So does an enemy try on another face 1 m off (the two sides of one wall), not one 40 m off.
         let mut next_door = d.clone();
         next_door.site.lower = Vec3::new(d.site.lower.x, d.site.lower.y, d.site.lower.z + 1.0);
         assert!(base_of(&next_door).distance_xz(base) > 0.5);
         // Its lanes within 4 m of the enemy's ground are shut; one further along the wall is free.
-        assert!(free_lane(&d, &[t4(&next_door, 0.0, 1)], 0).is_some_and(|lane| lane.abs() >= 5.0));
-        assert_eq!(free_lane(&d, &[t4(&next_door, 0.0, 0)], 0), Some(0.0));
+        assert!(free_lane(&d, &[t4(&next_door, 0.0, 1)], Side::FIRST).is_some_and(|lane| lane.abs() >= 5.0));
+        assert_eq!(free_lane(&d, &[t4(&next_door, 0.0, 0)], Side::FIRST), Some(0.0));
         // Another face is not in the way.
         let mut far = d.clone();
         far.site.lower = Vec3::new(d.site.lower.x + 40.0, d.site.lower.y, d.site.lower.z);
-        assert_eq!(free_lane(&d, &[t4(&far, 0.0, 1)], 0), Some(0.0));
+        assert_eq!(free_lane(&d, &[t4(&far, 0.0, 1)], Side::FIRST), Some(0.0));
         // A 60 degree run-up drifts 4.8 m sideways: the lanes of a 12 m wall are one.
         let wall = TryDef { site: named_site("chem125a", &HashMap::new()).expect("a site"), ..wide_def(60.0, 5.5) };
-        assert_eq!(free_lane(&wall, &[], 0), Some(0.0));
-        assert_eq!(free_lane(&wall, &[t4(&wall, 0.0, 0)], 0), None);
+        assert_eq!(free_lane(&wall, &[], Side::FIRST), Some(0.0));
+        assert_eq!(free_lane(&wall, &[t4(&wall, 0.0, 0)], Side::FIRST), None);
         // A 1.2 m ledge has no lane but the middle.
         let narrow = TryDef { site: named_site("chem060a", &HashMap::new()).expect("a site"), ..wide_def(0.0, 3.5) };
-        assert_eq!(free_lane(&narrow, &[t4(&narrow, 0.0, 0)], 0), None);
+        assert_eq!(free_lane(&narrow, &[t4(&narrow, 0.0, 0)], Side::FIRST), None);
     }
 
     #[test]
     fn a_free_bot_takes_the_next_pool_try_on_a_free_lane_and_the_site_moves_along_the_face() {
         let mut jt = JumpTest::new(PathBuf::from("none"), PathBuf::from("none"), "t".into(), 120);
         jt.pool.push_back(wide_def(0.0, 5.5));
-        let first = jt.take_from_pool(3, 0).expect("a try");
+        let first = jt.take_from_pool(3, Side::FIRST).expect("a try");
         assert_eq!(first.lane, 0.0);
         assert_eq!(jt.pool[0].repeat, 2);
-        jt.runners.entry(3).or_default().active = Some(Active { def: first.clone(), n: 1, phase: Phase::Rest { until: 0 }, redone: 0, began: 0, presses: Vec::new(), reached: None, team: 0, shift: [0.0, 0.0] });
-        let second = jt.take_from_pool(4, 0).expect("a try");
+        jt.runners.entry(3).or_default().active = Some(Active { def: first.clone(), n: 1, phase: Phase::Rest { until: 0 }, redone: 0, began: 0, presses: Vec::new(), reached: None, side: Side::FIRST, shift: [0.0, 0.0] });
+        let second = jt.take_from_pool(4, Side::FIRST).expect("a try");
         // An enemy bot finds the ledge locked.
-        assert!(jt.take_from_pool(7, 1).is_none());
+        assert!(jt.take_from_pool(7, Side::SECOND).is_none());
         assert_eq!(second.lane, 2.5);
         // The shift is along the face: chem125c faces -x, so the lane moves z.
         assert!((second.site.lower.x - first.site.lower.x).abs() < 1e-4);
@@ -2553,8 +2555,8 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
         jt.pool.push_back(wide_def(0.0, 5.5));
         jt.runners.clear();
         jt.no_route.insert((6, site_key(&second)));
-        assert!(jt.take_from_pool(6, 0).is_none());
-        assert!(jt.take_from_pool(5, 0).is_some());
+        assert!(jt.take_from_pool(6, Side::FIRST).is_none());
+        assert!(jt.take_from_pool(5, Side::FIRST).is_some());
     }
 
     #[test]
@@ -2637,10 +2639,10 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
         let spawns = [(Vec3::new(0.0, 0.0, 0.0), 0), (Vec3::new(100.0, 0.0, 0.0), 1)];
         let site = |x: f32| ((x as i32 * 10, 0), Vec3::new(x, 0.0, 5.0));
         let sides = split_sites(&spawns, vec![site(10.0), site(90.0), site(40.0), site(70.0)]);
-        assert_eq!(sides[&site(10.0).0], 0);
-        assert_eq!(sides[&site(40.0).0], 0);
-        assert_eq!(sides[&site(70.0).0], 1);
-        assert_eq!(sides[&site(90.0).0], 1);
+        assert_eq!(sides[&site(10.0).0], Side::FIRST);
+        assert_eq!(sides[&site(40.0).0], Side::FIRST);
+        assert_eq!(sides[&site(70.0).0], Side::SECOND);
+        assert_eq!(sides[&site(90.0).0], Side::SECOND);
         // One ledge, or one team's spawns only: no split.
         assert!(split_sites(&spawns, vec![site(10.0)]).is_empty());
         assert!(split_sites(&spawns[..1], vec![site(10.0), site(90.0)]).is_empty());
@@ -2650,9 +2652,9 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
         let mut b = TryDef { id: "b".into(), ..wide_def(0.0, 5.5) };
         b.site.lower = Vec3::new(b.site.lower.x + 80.0, b.site.lower.y, b.site.lower.z);
         jt.pool.extend([a.clone(), b.clone()]);
-        jt.sides = HashMap::from([(site_key(&a), 0), (site_key(&b), 1)]);
-        assert_eq!(jt.take_from_pool(1, 1).expect("a try").id, "b");
-        assert_eq!(jt.take_from_pool(2, 0).expect("a try").id, "a");
+        jt.sides = HashMap::from([(site_key(&a), Side::FIRST), (site_key(&b), Side::SECOND)]);
+        assert_eq!(jt.take_from_pool(1, Side::SECOND).expect("a try").id, "b");
+        assert_eq!(jt.take_from_pool(2, Side::FIRST).expect("a try").id, "a");
     }
 
     #[test]
@@ -2917,7 +2919,7 @@ m2 3 chem060a 0.8 0 along 3.5 motor_run crouch_jump 3
         assert!(!jt.wants_world(1_000), "no try, no request");
         let d = def(0.8, 0.0, Face::Along, 3.5, Speed::Walk, Mid::Hold);
         let plan = plan_from(&d, Vec3::new(-78.9, 4.35, 51.15), heading_of(&d), 10_000, &RunTable::default()).unwrap();
-        jt.runners.entry(3).or_default().active = Some(Active { def: d, n: 1, phase: Phase::Run(plan), redone: 0, began: 0, presses: Vec::new(), reached: None, team: 0, shift: [0.0, 0.0] });
+        jt.runners.entry(3).or_default().active = Some(Active { def: d, n: 1, phase: Phase::Run(plan), redone: 0, began: 0, presses: Vec::new(), reached: None, side: Side::FIRST, shift: [0.0, 0.0] });
         assert!(jt.wants_world(9_500));
         // One at a time: not again until answered or forgotten.
         assert!(!jt.wants_world(9_700));

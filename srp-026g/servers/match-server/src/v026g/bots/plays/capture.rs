@@ -49,7 +49,7 @@ use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::{Tuning, ZoneErrand};
 use crate::v026g::bots::unit_spots::{Ground, Stand, UnitSpot};
 use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
-use crate::v026g::bots::view::{MatchView, PlaceView, Shown, UnitShown, UnitsShown};
+use crate::v026g::bots::view::{MatchView, PlaceView, Shown, UnitShown, UnitsShown, team_of};
 
 super::num::numbers! { Capture {
     /// Enemies known within this of a unit's station are near it, m: no restore then, and a second body goes inside an
@@ -237,7 +237,7 @@ pub(crate) fn priced_stand_of(map: &ErrandMap, shown: &UnitsShown, index: usize,
 /// [`priced_stand_of`] for the bot of `cx`.
 fn priced_stand(cx: &Ctx, index: usize, spot: &UnitSpot, skip: usize) -> Option<Floor> {
     let shown = cx.view.research.as_ref()?;
-    let payer = Payer { team: cx.me.team, side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    let payer = Payer { team: team_of(cx.me.side), side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
     priced_stand_of(&ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }, shown, index, spot, &payer, skip)
 }
 
@@ -246,7 +246,7 @@ fn priced_stand(cx: &Ctx, index: usize, spot: &UnitSpot, skip: usize) -> Option<
 fn bears_staying(cx: &Ctx, stand: Floor) -> bool {
     let (armour, hurt) = (cx.zone_armour(), cx.rules().hurt);
     let per_s = cx.tactics.hazards.hurt_cost_per_s(&cx.tactics.world.grid, stand.node, armour, hurt);
-    let payer = Payer { team: cx.me.team, side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    let payer = Payer { team: team_of(cx.me.side), side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
     // No crossing known: the stand's own price alone (the motor walks it out by its own rule).
     let out = ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }
         .crossing(stand.at, &payer)
@@ -273,7 +273,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let (Some(shown), Some(spots)) = (cx.view.research.as_ref(), cx.memo.unit_spots()) else {
         return;
     };
-    let mine = cx.me.team;
+    let mine = team_of(cx.me.side);
     // The plan is the bots': a human (the bench's stand-in) goes for a unit of his own choice.
     let planned = cx.me.bot;
     // The unit of the Capture the bot still walks to: it keeps it, no other unit's is offered until it arrives.
@@ -349,7 +349,7 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mu
         return State::Unplaced;
     };
     let second = slot.is_some_and(|slot| slot.key % SLOTS == 1);
-    let enemys = unit.owner.is_some_and(|owner| owner != cx.me.team);
+    let enemys = unit.owner.is_some_and(|owner| owner != team_of(cx.me.side));
     let inside = !second || (enemys && enemies_near(cx, spot.station));
     if inside {
         // A stand apart from each mate's in the unit (one bot a stand); with none of no price, the zone errand's.
@@ -397,7 +397,7 @@ fn cover_look(cx: &Ctx, station: Vec3, watch: Floor, way_in: Option<Vec3>) -> Lo
 /// Whether a bot going inside `unit` has the time for a longer way: the unit is not ours (a restore is), no enemy's ring runs on it
 /// and none is known near its `station`.
 fn quiet(cx: &Ctx, unit: &UnitShown, station: Vec3) -> bool {
-    let mine = cx.me.team;
+    let mine = team_of(cx.me.side);
     unit.owner != Some(mine) && !matches!(unit.shown, Shown::Advancing { by, .. } if by != mine) && !enemies_near(cx, station)
 }
 
@@ -407,7 +407,7 @@ pub(super) fn watch_point(cx: &Ctx, station: Vec3, from: Vec3) -> Vec3 {
     if let Some(track) = cx.threats().first() {
         return track.at;
     }
-    let mates: Vec<Vec3> = cx.view.team(cx.me.team).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
+    let mates: Vec<Vec3> = cx.view.team(cx.me.side).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
     let ours = if mates.is_empty() { from } else { mates.iter().fold(Vec3::ZERO, |sum, &at| sum + at) * (1.0 / mates.len() as f32) };
     let away = Vec3::new(station.x - ours.x, 0.0, station.z - ours.z);
     let length = away.length();
@@ -421,7 +421,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some((index, unit, spot)) = unit(cx, target) else {
         return Step::Failed("no such unit");
     };
-    let mine = cx.me.team;
+    let mine = team_of(cx.me.side);
     if ours_and_full(unit, mine) {
         return Step::Done("the unit is ours and full");
     }
@@ -498,7 +498,7 @@ pub(super) fn hold(stand: Floor, unit: &UnitShown, inside: Option<u8>, station: 
     };
     Step::Continue(on(
         stand,
-        match (advancing_by(unit, cx.me.team), inside) {
+        match (advancing_by(unit, team_of(cx.me.side)), inside) {
             (true, Some(index)) => intent.crouched().leashed(index),
             (true, None) => intent.crouched(),
             (false, _) => intent,
@@ -522,7 +522,8 @@ fn advancing_by(unit: &UnitShown, team: u8) -> bool {
 pub(super) fn capturing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
     matches!(state, State::Holding { .. })
         && unit(cx, target).is_some_and(|(_, unit, _)| {
-            unit.own_inside(cx.me.team) >> cx.me.place & 1 != 0 && advancing_by(unit, cx.me.team)
+            let mine = team_of(cx.me.side);
+            unit.own_inside(mine) >> cx.me.place & 1 != 0 && advancing_by(unit, mine)
         })
 }
 
@@ -551,7 +552,7 @@ pub(super) fn at_post(state: &State, target: TargetRef, me: &PlaceView, view: &M
         return false;
     };
     let shown = view.research.as_ref().and_then(|shown| shown.units.get(usize::from(unit)));
-    me.feet.distance_xz(watch.at) < WATCH_M && shown.is_some_and(|unit| unit.own_inside(me.team) & !(1 << me.place) != 0)
+    me.feet.distance_xz(watch.at) < WATCH_M && shown.is_some_and(|unit| unit.own_inside(team_of(me.side)) & !(1 << me.place) != 0)
 }
 
 /// Whether a running Capture holds a stand (on it, inside or not yet): busy for the team's jobs.
@@ -566,6 +567,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::research_plan::{self, PlanInput, Station};
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::{field_units, zone_over_b};
     use crate::v026g::bots::view::{Mode, UnitsShown};
@@ -712,7 +714,7 @@ mod tests {
                 humans_inside,
             })
         };
-        let humans_inside = research_plan::humans_inside(&s.view, 0);
+        let humans_inside = research_plan::humans_inside(&s.view, Side::FIRST);
         assert_eq!(humans_inside, [1, 0, 0]);
         s.team.orders.research = plan_with(&s, &humans_inside);
         assert_eq!(capture_slots(&s), [(TargetRef::Unit(0), 1)]);

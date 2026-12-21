@@ -218,7 +218,7 @@ impl RouteTally {
             let run = &mut self.run;
             let bot = bots.bots[place].as_ref();
             if let Some(bot) = bot {
-                run.teams[place] = Some(bot.team);
+                run.teams[place] = Some(bot.side.byte());
             }
             let before = std::mem::replace(&mut run.feet[place], body.alive.then_some(body.feet));
             let exact_now = bot.is_some_and(|bot| bot.motor.steering.exact_end.is_some());

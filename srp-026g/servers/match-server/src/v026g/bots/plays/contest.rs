@@ -17,6 +17,7 @@ use super::{Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Ra
 use crate::v026g::bots::curve::Input;
 use crate::v026g::bots::know::{Advancer, Seen};
 use crate::v026g::bots::unit_answers::AnswerTuning;
+use crate::v026g::bots::view::team_of;
 
 super::num::numbers! { Contest {
     /// The chance a team answers an attack on one of its units: one draw an attack (fitted to the humans' table).
@@ -149,7 +150,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             if !capture::usable(cx, stand.node, stand.ground) {
                 return Step::Done("its stand's zone comes on");
             }
-            let inside_now = unit.own_inside(cx.me.team) >> cx.me.place & 1 != 0;
+            let inside_now = unit.own_inside(team_of(cx.me.side)) >> cx.me.place & 1 != 0;
             inside(stand, inside_now.then_some(index as u8), spot.station, cx)
         }
     }

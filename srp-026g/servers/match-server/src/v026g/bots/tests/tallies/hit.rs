@@ -155,7 +155,7 @@ impl HitTally {
             .bots
             .iter()
             .flatten()
-            .filter(|b| b.place != victim && b.team == dead.team)
+            .filter(|b| b.place != victim && b.side == Side::of_byte(dead.team))
             .filter(|b| game.bodies[b.place].alive)
             .filter(|b| game.bodies[b.place].feet.distance_xz(dead.feet) <= 30.0)
             .map(|b| {

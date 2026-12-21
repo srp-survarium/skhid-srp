@@ -642,9 +642,10 @@ mod tests {
 
     use super::super::{Trace, Tuning, guns};
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     fn bots(match_id: u32) -> Bots {
-        Bots::new(match_id, survarium::v026g::maps::RuleMode::Batteries, 0, &[0, 1], &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0))
+        Bots::new(match_id, survarium::v026g::maps::RuleMode::Batteries, 0, &[Side::FIRST, Side::SECOND], &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0))
     }
 
     /// `n` of a plain counter, of one with a reader of its own, and of one kept in parts.

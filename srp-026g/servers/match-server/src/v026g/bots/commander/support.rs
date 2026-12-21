@@ -6,7 +6,7 @@ use super::CommanderPass;
 impl CommanderPass<'_> {
     /// The team's fights and who answers each, quiet holders among them.
     pub(super) fn stage_support(&mut self) {
-        let Self { team, now, view, tuning, .. } = *self;
+        let Self { side, slot, now, view, tuning, .. } = *self;
         // [fix-team 3 `threat.support`] A mate's fight is answered in every mode by
         // the support rules (play 21's cover in the fight band, `plays/trade.rs`).
         let support = tuning.threat.support;
@@ -27,7 +27,7 @@ impl CommanderPass<'_> {
                         .bots
                         .iter()
                         .flatten()
-                        .filter(|b| b.team == team)
+                        .filter(|b| b.side == side)
                         .filter_map(|b| view.place(b.place).filter(|p| p.alive).map(|me| (b, me)))
                         .flat_map(|(b, me)| {
                             let window_ms = (rule.window_s.get() * 1000.0) as u32;
@@ -51,11 +51,11 @@ impl CommanderPass<'_> {
                     .bots
                     .iter()
                     .flatten()
-                    .filter(|b| b.team == team && view.place(b.place).is_some_and(|p| p.alive))
+                    .filter(|b| b.side == side && view.place(b.place).is_some_and(|p| p.alive))
                     .filter_map(|b| b.reflex.target().map(|enemy| (b.place, enemy)))
                     .collect(),
             };
-            group::fighting(&targets, &self.teams[usize::from(team)].knowledge.fights.fighting, now)
+            group::fighting(&targets, &self.teams[slot].knowledge.fights.fighting, now)
         } else {
             Vec::new()
         };
@@ -63,7 +63,7 @@ impl CommanderPass<'_> {
         // not holding an angle: `Play::holds_angle`).
         // When trailing (`behind > 0.3`) under `threat.support`, quiet `Crossfire`/`HoldExit`/`Cut` holders (no enemy seen
         // for >= 8 s) may pivot within 18 m so losing TDM teams can refrag instead of watching mates die beside them.
-        let behind_share = self.teams[usize::from(team)].signals.behind();
+        let behind_share = self.teams[slot].signals.behind();
         let mut idle_hold_candidates: Vec<Place> = Vec::new();
         let answers = match support.map(|g| g.answer_m.get()) {
             Some(answer_m) => {
@@ -74,7 +74,7 @@ impl CommanderPass<'_> {
                     .bots
                     .iter()
                     .flatten()
-                    .filter(|b| b.team == team && !fighting.iter().any(|f| f.mate == b.place))
+                    .filter(|b| b.side == side && !fighting.iter().any(|f| f.mate == b.place))
                     .filter(|b| may_support(b))
                 {
                     let Some(p) = view.place(b.place).filter(|p| p.alive && p.carrying.is_none()) else {
@@ -132,10 +132,10 @@ impl CommanderPass<'_> {
             .collect();
         for &(bot_place, mate) in &idle_hold_pivots {
             log::debug!(
-                "commander: team {team} idle holder {bot_place} pivots to support mate {mate} at {now} ms (behind={behind_share:.2})"
+                "commander: {side} idle holder {bot_place} pivots to support mate {mate} at {now} ms (behind={behind_share:.2})"
             );
         }
-        let k = &mut self.teams[usize::from(team)].knowledge;
+        let k = &mut self.teams[slot].knowledge;
         k.fights.fighting = fighting;
         k.fights.answers = answers;
         self.idle_hold_pivots = idle_hold_pivots;

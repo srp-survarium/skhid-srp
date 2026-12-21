@@ -6,8 +6,8 @@ use super::CommanderPass;
 impl CommanderPass<'_> {
     /// The attacks the comeback rule holds back or lets go (`mods.comeback`).
     pub(super) fn stage_comeback(&mut self) {
-        let Self { team, now, view, tuning, .. } = *self;
-        let state = &self.teams[usize::from(team)];
+        let Self { side, slot, now, view, tuning, .. } = *self;
+        let state = &self.teams[slot];
         // [fix-team 4 `mods.comeback`] By each attack's local confidence: outnumbered there, no new attack (a running one goes
         // on); its group decimated or the target held by clearly more known enemies, a running one is let go too (Killzone 3's
         // decimated attack reported up; Days Gone's fall back).
@@ -16,7 +16,7 @@ impl CommanderPass<'_> {
                 plays::TargetRef::Container(id) => view.containers.iter().find(|k| k.id == id).map(|k| k.at),
                 _ => None,
             };
-            let mates: Vec<(Place, Vec3)> = view.team(team).filter(|p| p.alive).map(|p| (p.place, p.feet)).collect();
+            let mates: Vec<(Place, Vec3)> = view.team(side).filter(|p| p.alive).map(|p| (p.place, p.feet)).collect();
             let raiders: Vec<(Place, Vec3, Vec3)> = self
                 .asked
                 .iter()
@@ -25,11 +25,11 @@ impl CommanderPass<'_> {
                     Some((*place, view.place(*place).filter(|p| p.alive)?.feet, container_at(a.target)?))
                 })
                 .collect();
-            let enemies = self.known_enemies(team);
+            let enemies = self.known_enemies(side);
             // The kill feed's deaths: an enemy's is our kill, ours a loss.
             let (mut kills, mut losses) = (Vec::new(), Vec::new());
             for d in &view.deaths {
-                match view.place(d.place).map(|p| p.team == team) {
+                match view.place(d.place).map(|p| p.side == side) {
                     Some(true) => losses.push((d.at, d.time)),
                     Some(false) => kills.push((d.at, d.time)),
                     None => {}
@@ -54,7 +54,7 @@ impl CommanderPass<'_> {
                         let gate = rule.gate(team::local_confidence(&picture, *place, feet, target, &rule));
                         if gate != tuning::AttackGate::Open {
                             log::debug!(
-                                "commander: team {team} bot {place} push taker exempted from mods.comeback {gate:?} on {:?} at {now} ms",
+                                "commander: {side} bot {place} push taker exempted from mods.comeback {gate:?} on {:?} at {now} ms",
                                 c.target
                             );
                         }

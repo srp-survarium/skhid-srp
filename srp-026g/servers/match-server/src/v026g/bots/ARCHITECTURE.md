@@ -49,6 +49,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### The match as the bots get it: view, body, map
 
+- `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; `two_teams`, the bridge to the code that still knows two teams only.
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
 - `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary); `view/tests.rs` holds the unit tests.
 - `body.rs`: where a bot's body is between two worlds: a world's word on it (`Fix`) and the reckoning's own (`Estimate`).
@@ -392,7 +393,7 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    `tickets`, `score_gap`,
    `enemy_spent`; and `TeamObjectiveView`.
 3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)
-   and `may_respawn(view, team)` each answer one thing, from the mode's `Shape`. A mode with items but no tickets, or
+   and `may_respawn(view, side)` each answer one thing, from the mode's `Shape`. A mode with items but no tickets, or
    with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)
    for what the new mode means by it.
 4. Offer it only once it is benched: the mode joins `session::v026g::pvb::bots_play` (the lobby's) and its projects

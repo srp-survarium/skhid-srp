@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use mapdata::Vec3;
 
 use super::*;
+use crate::v026g::bots;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::reflex::{Gates, Legs, LegsWhy, Override};
 use crate::v026g::bots::view::Place;
@@ -22,7 +23,7 @@ fn dir(tag: &str) -> PathBuf {
 fn body(place: Place, team: u8, at: Vec3) -> Body {
     Body {
         place,
-        team,
+        side: bots::Side::of_byte(team),
         alive: true,
         feet: at,
         health: 1.0,
@@ -127,7 +128,7 @@ fn provenance() -> Provenance {
 fn link_for(tag: &str, steps: Vec<Step>, next: Option<Group>) -> (Link, PathBuf) {
     let dir = dir(tag);
     let output = Arc::new(Output::new(&dir, "unit").unwrap());
-    let played = group_of(2, BATTERIES, &teams(2));
+    let played = group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(2)));
     let todo = steps.into_iter().map(Todo::new).collect();
     (Link::new(Runner::new(0xBEEF, provenance(), played, todo, next), output), dir)
 }
@@ -481,10 +482,10 @@ fn the_plan_groups_steps_by_map_and_mode() {
     assert_eq!(plan.matches()[0].1.len(), 4, "the check, b-1 and a-2 ride with b-2");
 
     let output = Output::new(&dir("plan"), "p").unwrap();
-    let small = group_of(2, BATTERIES, &teams(4));
+    let small = group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(4)));
     let todo: Vec<&str> = plan.todo_for(small, &output).iter().map(|t| t.step.id).collect();
     assert_eq!(todo, ["check-message", "b-1", "a-2"], "any-size steps fit a 4-a-side match, the 8-a-side one does not");
-    let eight = group_of(2, BATTERIES, &teams(8));
+    let eight = group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(8)));
     let todo: Vec<&str> = plan.todo_for(eight, &output).iter().map(|t| t.step.id).collect();
     assert_eq!(todo, ["check-message", "b-1", "a-2", "b-2"]);
     assert_eq!(plan.next_group(small, &output), Some(g(2, BATTERIES).of_size(8)));
@@ -680,9 +681,9 @@ fn a_step_can_ask_for_the_role_of_a_bot() {
     let step = |id: &'static str, role| Step::new(id, group(), "x").seat(Side::Enemies, 1, role).end(&[End::OwnerDied]);
     step("a-1", Camper).check().unwrap();
     let plan = Plan::parse("all", vec![step("a-1", Camper), Step::new("a-2", group(), "x").end(&[End::OwnerDied])]).unwrap();
-    let roster = plan.roster_for(group_of(2, BATTERIES, &teams(2)));
+    let roster = plan.roster_for(group_of(2, BATTERIES, &bots::Side::of_bytes(&teams(2))));
     assert_eq!(roster, [Seat { side: Side::Enemies, nth: 1, role: Camper }]);
-    assert!(plan.roster_for(group_of(7, TEAM_DEATHMATCH, &teams(2))).is_empty(), "another match has no seats");
+    assert!(plan.roster_for(group_of(7, TEAM_DEATHMATCH, &bots::Side::of_bytes(&teams(2)))).is_empty(), "another match has no seats");
     let clash = Plan::parse("all", vec![step("a-1", Camper), step("a-2", Rusher)]).unwrap_err();
     assert!(clash.contains("a-1") && clash.contains("a-2"), "{clash}");
     // The same role twice is no clash.

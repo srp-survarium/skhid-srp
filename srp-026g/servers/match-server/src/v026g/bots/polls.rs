@@ -211,6 +211,7 @@ impl Bots {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     #[test]
     fn the_gap_histogram_gives_the_longest_gap_and_the_p99() {
@@ -235,9 +236,9 @@ mod tests {
     fn a_poll_that_was_refused_a_ray_is_binding_and_counted_by_team() {
         let mut stats = PollStats::default();
         let mut rays = RayBudget::new(1);
-        assert!(rays.take(3, 1));
-        assert!(!rays.take(3, 1));
-        assert!(!rays.take(12, 0));
+        assert!(rays.take(3, Side::SECOND));
+        assert!(!rays.take(3, Side::SECOND));
+        assert!(!rays.take(12, Side::FIRST));
         stats.record(100, &rays);
         stats.record(200, &RayBudget::new(400));
         assert_eq!(stats.binding, 1);
@@ -255,7 +256,7 @@ mod tests {
     fn a_players_ping_band_is_how_late_his_inputs_come() {
         let mut body = PlaceView {
             place: 1,
-            team: 1,
+            side: Side::SECOND,
             bot: false,
             present: true,
             alive: true,

@@ -19,6 +19,7 @@ use mapdata::Vec3;
 
 use super::*;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
+use crate::v026g::bots::side::Team;
 use crate::v026g::bots::signals::{MatchSignals, Mods};
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::Tuning;
@@ -102,13 +103,13 @@ impl Scenario {
             containers: vec![
                 ContainerView {
                     id: 0,
-                    team: 0,
+                    team: Team::First,
                     at: Vec3::new(12.0, 0.0, 30.0),
                     batteries: 0,
                 },
                 ContainerView {
                     id: 1,
-                    team: 1,
+                    team: Team::Second,
                     at: Vec3::new(68.0, 0.0, 30.0),
                     batteries: 0,
                 },
@@ -161,7 +162,7 @@ impl Scenario {
             let n = self.view.places.len();
             self.view.places.push(PlaceView {
                 place: n,
-                team: 0,
+                side: Side::FIRST,
                 bot: false,
                 present: false,
                 alive: false,
@@ -186,7 +187,7 @@ impl Scenario {
             });
         }
         let p = &mut self.view.places[place];
-        p.team = team;
+        p.side = Side::of_byte(team);
         p.bot = bot;
         p.present = true;
         p.alive = true;
@@ -286,7 +287,7 @@ impl Scenario {
     /// The signals of team 0 as the view now has them, and the modifiers
     /// settled to them.
     pub(super) fn signals(&mut self) {
-        self.sig = MatchSignals::read(&self.view, 0, 1e6, |_| false);
+        self.sig = MatchSignals::read(&self.view, Side::FIRST, 1e6, |_| false);
         for _ in 0..40 {
             self.mods.update(&self.sig, &self.tuning.mods);
         }
@@ -665,7 +666,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
     s.view.points = [10, 15];
     s.sig = MatchSignals::read_full_at(
         &s.view,
-        0,
+        Side::FIRST,
         1e6,
         |_| false,
         s.tuning.tdm.gap_full_tickets.map(|t| t.get()),

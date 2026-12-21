@@ -5,6 +5,7 @@ use mapdata::{LinkKind, NodeId};
 
 use super::*;
 use crate::v026g::bots::reflex::LegsWhy;
+use crate::v026g::bots::side::Side;
 
 /// The moving counts: counted as the match runs, kept for [`OwnerTally::finish`].
 #[derive(Default)]
@@ -1453,7 +1454,7 @@ pub(crate) fn a_bot_reads_as_stood_only_with_a_goal_and_no_route() {
         0xBE7C,
         survarium::v026g::maps::RuleMode::Batteries,
         6,
-        &[0, 1],
+        &[Side::FIRST, Side::SECOND],
         &[true, true],
         &[None, None],
         std::sync::Arc::new(Tuning::default()),

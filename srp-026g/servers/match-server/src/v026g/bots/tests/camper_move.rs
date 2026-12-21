@@ -1463,7 +1463,7 @@ mod tests {
     fn me_at(at: Vec3, kills: u32, health: f32, spawned: u32) -> PlaceView {
         PlaceView {
             place: 0,
-            team: 0,
+            side: Side::FIRST,
             bot: true,
             present: true,
             alive: true,

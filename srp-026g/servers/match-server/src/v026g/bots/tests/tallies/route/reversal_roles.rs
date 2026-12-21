@@ -98,7 +98,7 @@ fn reversals_are_split_by_role_and_counted_near_a_rushers() {
         1,
         survarium::v026g::maps::RuleMode::Batteries,
         6,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 3],
         &roles,
         Arc::new(crate::v026g::bots::Tuning::default()),

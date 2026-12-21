@@ -1025,7 +1025,7 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
     }
     let mates: Vec<&PlaceView> = due
         .view
-        .team(me.team)
+        .team(me.side)
         .filter(|p| p.place != me.place)
         .collect();
     if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
@@ -1239,7 +1239,7 @@ fn start_shot(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) 
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
     let mates: Vec<&PlaceView> = due
         .view
-        .team(me.team)
+        .team(me.side)
         .filter(|p| p.place != me.place)
         .collect();
     if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
@@ -1296,7 +1296,7 @@ pub(super) fn drive(
     let (key, at) = bot.features.traps.react.reaction.target()?;
     let by_hand = bot.features.traps.react.reaction.by_hand();
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
-    let mates: Vec<&PlaceView> = view.team(me.team).filter(|p| p.place != me.place).collect();
+    let mates: Vec<&PlaceView> = view.team(me.side).filter(|p| p.place != me.place).collect();
     // A hit since the hand defuse began calls the bot away; the shot is not
     // so ended (its own rule above).
     let hit = by_hand
@@ -1374,6 +1374,7 @@ mod tests {
     use crate::v026g::bots::cheats::CheatClock;
     use crate::v026g::bots::features::TeamFeatures;
     use crate::v026g::bots::know::TeamKnowledge;
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::signals::{MatchSignals, Mods, Skill};
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::tuning::{BotTier, Tuning};
@@ -1391,7 +1392,7 @@ mod tests {
     fn me_at(feet: Vec3, yaw: f32) -> PlaceView {
         PlaceView {
             place: 0,
-            team: 0,
+            side: Side::FIRST,
             bot: true,
             feet,
             yaw,
@@ -1446,7 +1447,7 @@ mod tests {
         tuning.traps.react.shoot_m = 0.0;
         tuning.traps.react.defuse_p = 0.0;
 
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = Some(0);
         bot.map_side = Some(0);
         let me = me_at(Vec3::new(35.0, 0.0, 10.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
@@ -1477,7 +1478,7 @@ mod tests {
         tuning.traps.react.defuse_p = 1.0;
         tuning.traps.react.defuse_stand_m = 0.85;
 
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = Some(0);
         bot.map_side = Some(0);
         let me = me_at(Vec3::new(20.0, 0.0, 32.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));

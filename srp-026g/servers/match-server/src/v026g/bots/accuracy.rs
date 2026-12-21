@@ -39,6 +39,7 @@ use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, WeaponCounts, event};
 
 use super::guns::WeaponClass;
+use super::side::Side;
 use super::view::Place;
 
 /// The most presses a bot keeps untaken (a match whose worlds never come keeps the last ones only).
@@ -116,11 +117,11 @@ pub(super) enum Occupant {
     Other,
 }
 
-/// A bot at a world: its team, its life's skill, the class of the weapon in its hands, and its rounds pressed at humans
+/// A bot at a world: its side, its life's skill, the class of the weapon in its hands, and its rounds pressed at humans
 /// and at bots up to the world's time and since the world before.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct BotNow {
-    pub(super) team: u8,
+    pub(super) side: Side,
     pub(super) skill: f32,
     pub(super) held: WeaponClass,
     pub(super) aimed: Aimed,
@@ -226,8 +227,8 @@ pub(super) struct Accuracy {
     share: Vec<Aimed>,
     /// By (bot place, weapon class, skill band in hundredths).
     rows: BTreeMap<(Place, &'static str, u32), Row>,
-    /// By bot place: its team at its last counted world, and its bullets and hits under dict id 0.
-    teams: BTreeMap<Place, u8>,
+    /// By bot place: its side at its last counted world, and its bullets and hits under dict id 0.
+    sides: BTreeMap<Place, Side>,
     /// Counted bot places that changed hands since (a bot that left gives its place to a late joiner and never comes
     /// back, `Bots::entered`; or another team's): their counts are several entries', their last events the last one's.
     changed: BTreeSet<Place>,
@@ -254,12 +255,12 @@ impl Accuracy {
         for (shooter, now) in counts.iter().enumerate() {
             let Some(Occupant::Bot(bot)) = who.get(shooter).copied() else {
                 self.share[shooter] = Aimed::default();
-                if self.teams.contains_key(&shooter) {
+                if self.sides.contains_key(&shooter) {
                     self.changed.insert(shooter);
                 }
                 continue;
             };
-            if self.teams.get(&shooter).is_some_and(|&team| team != bot.team) {
+            if self.sides.get(&shooter).is_some_and(|&side| side != bot.side) {
                 self.changed.insert(shooter);
             }
             // The first world, or a count that fell: no rise to put to anyone; a new entry's share.
@@ -320,7 +321,7 @@ impl Accuracy {
                 };
                 self.rows.entry((shooter, class_label(class), band(bot.skill))).or_default().add(&row);
             }
-            self.teams.insert(shooter, bot.team);
+            self.sides.insert(shooter, bot.side);
         }
     }
 
@@ -485,7 +486,7 @@ impl Accuracy {
                 .map(|(place, rows)| {
                     serde_json::json!({
                         "bot": place,
-                        "team": self.teams.get(&place),
+                        "team": self.sides.get(&place).map(|side| side.byte()),
                         "rows": rows,
                         "no_weapon": self.no_weapon.get(&place).copied().map(tally),
                         "events": self.events(place).map(tally),
@@ -513,7 +514,7 @@ mod tests {
     }
 
     fn bot(team: u8, skill: f32, humans: u32, bots: u32) -> Occupant {
-        Occupant::Bot(BotNow { team, skill, held: WeaponClass::Rifle, aimed: Aimed { humans, bots } })
+        Occupant::Bot(BotNow { side: Side::of_byte(team), skill, held: WeaponClass::Rifle, aimed: Aimed { humans, bots } })
     }
 
     fn counts(fired: u32, hits: u32, weapons: &[(u16, u32, u32)], received_from: &[f32]) -> PlaceCounts {

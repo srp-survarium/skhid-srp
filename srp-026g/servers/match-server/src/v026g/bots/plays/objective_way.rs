@@ -203,7 +203,7 @@ fn weight(cx: &Ctx, side: i32, route: usize, way: &[Vec3], ratio: f32) -> f32 {
     let mates = cx
         .team
         .route_claims_of_others(cx.me.place, side, route, cx.now, fresh_ms)
-        .filter(|claim| cx.view.team(cx.me.team).any(|mate| mate.place == claim.who))
+        .filter(|claim| cx.view.team(cx.me.side).any(|mate| mate.place == claim.who))
         .count();
     let on = num(roam::n::ON_ROUTE_M);
     let deaths = cx

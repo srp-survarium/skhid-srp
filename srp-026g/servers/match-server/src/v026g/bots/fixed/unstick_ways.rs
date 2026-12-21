@@ -129,7 +129,7 @@ impl Bots {
                 time,
                 format!("unstick_ledge: forward jump up a ledge of {rise:.2} m"),
             );
-            bench!(bot.bench.unstuck(bot.team, time));
+            bench!(bot.bench.unstuck(bot.side, time));
         }
         Some(Ledge { jump, ledge })
     }

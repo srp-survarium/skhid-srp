@@ -3,6 +3,7 @@
 
 use super::super::motor::Hurt;
 use super::super::pools::{LimbMax, Pools};
+use super::super::side::{Side, Team, two_teams};
 use super::super::view::Place;
 use super::super::{Bots, FallSave, Note, accuracy, body, guns, hands, hit_share, legs, pockets, protection, reflex, sprint_gates, stamina, stock};
 
@@ -41,17 +42,17 @@ impl Bots {
     /// `cheats.enemy_protection_exact`): after a world.
     /// Returns each base entry that added an enemy to a bot's list or moved his end later (bot, enemy, his base's team,
     /// until), for the log; counted for the match's end ([`Self::base_report`]).
-    pub(crate) fn share_protection(&mut self) -> Vec<(Place, Place, u8, u32)> {
+    pub(crate) fn share_protection(&mut self) -> Vec<(Place, Place, Team, u32)> {
         let mut changes = Vec::new();
         for bot in self.bots.iter_mut().flatten() {
-            let mut list = self.tracker.protected_enemies(bot.team, false);
+            let mut list = self.tracker.protected_enemies(bot.side, false);
             // [item 4] An enemy its own senses (or its team's word) last put inside his team's base is protected for the
             // base's duration after that: the fair rule.
             for track in bot.memory.tracks() {
                 let Some((at, time)) = track.own else {
                     continue;
                 };
-                let Some(team) = self.tracker.living_team(track.who).filter(|&team| team != bot.team) else {
+                let Some(team) = self.tracker.living_side(track.who).filter(|&side| side != bot.side).and_then(Side::team) else {
                     continue;
                 };
                 let Some(until) = protection::base_until(&self.bases, team, at, time) else {
@@ -314,7 +315,7 @@ impl Bots {
         let bots = &self.bots;
         self.hit_share.world(counts, |place| {
             Some(match bots.get(place).and_then(Option::as_ref) {
-                Some(bot) => hit_share::Shooter::Bot { team: bot.team, skill: bot.skill },
+                Some(bot) => hit_share::Shooter::Bot { side: bot.side, skill: bot.skill },
                 None => hit_share::Shooter::Human,
             })
         });
@@ -339,7 +340,7 @@ impl Bots {
                         }
                     }
                     accuracy::Occupant::Bot(accuracy::BotNow {
-                        team: bot.team,
+                        side: bot.side,
                         skill: bot.skill,
                         held: bot.reflex.held_gun().class,
                         aimed,
@@ -372,8 +373,8 @@ impl Bots {
         // Per enemy team: the bot that fired at him last, within its tuning's window, and the weapon's nominal damage.
         let mut best: [Option<(u32, Place, f32)>; 2] = [None, None];
         for bot in self.bots.iter().flatten() {
-            let team = usize::from(bot.team & 1);
-            let window = self.tunings.of(bot.team & 1).aim.combat.worth.credit_ms;
+            let team = two_teams::index(bot.side);
+            let window = self.tunings.of(bot.side).aim.combat.worth.credit_ms;
             // [Gap 9] Its own hit marker went in the interval.
             let marked = self.hit_marked.get(bot.place).copied().unwrap_or(false);
             if marked

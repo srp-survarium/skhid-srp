@@ -72,7 +72,7 @@ pub(crate) fn the_bots_rest_through_the_start_countdown() {
         0x50AC,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 4],
         &[None; 4],
         Arc::new(Tuning::default()),

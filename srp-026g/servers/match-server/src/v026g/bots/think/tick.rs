@@ -4,15 +4,15 @@
 #[cfg(feature = "jump-test")]
 use super::super::jump_test::JumpTest;
 use super::super::{
-    Clock, Made, MatchView, PlaceView, PlayerInput, Searching, Tactics, TeamState, Tracker, Tuning, World, body,
+    Clock, Made, MatchView, PlaceView, PlayerInput, Searching, Side, Tactics, TeamState, Tracker, Tuning, World, body,
 };
 
 /// What the ticks of one bot work on besides the bot itself: borrowed once for all its ticks of the poll, and named as in
 /// [`super::Bots`].
 pub(super) struct TickCtx<'a> {
-    /// The bot's team.
-    pub(super) team: u8,
-    /// The tuning of its team.
+    /// The bot's side.
+    pub(super) side: Side,
+    /// The tuning of its side.
     pub(super) tuning: &'a Tuning,
     pub(super) clock: &'a Clock,
     pub(super) view: &'a MatchView,

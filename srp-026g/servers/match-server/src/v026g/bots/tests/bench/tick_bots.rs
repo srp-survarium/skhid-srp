@@ -31,7 +31,7 @@ fn at_its_play(by: &mut ByPlay, bot: &Bot, body: &Body) {
             .playing.assignment
             .as_ref()
             .map_or("none".to_owned(), |a| format!("{:?}", a.kind));
-        *play_ticks.entry(format!("{kind}/{}", bot.team)).or_default() += 1;
+        *play_ticks.entry(format!("{kind}/{}", bot.side.byte())).or_default() += 1;
     }
     let searching = bot.playing.assignment.as_ref().is_some_and(|a| {
         a.kind == super::super::plays::PlayKind::Collect

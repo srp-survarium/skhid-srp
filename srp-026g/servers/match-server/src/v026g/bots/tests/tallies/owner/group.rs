@@ -13,6 +13,7 @@
 
 use super::*;
 use crate::v026g::bots::group;
+use crate::v026g::bots::side::two_teams;
 
 /// A teammate's death this near and this recent makes a death group-fed, m and ms.
 const FED_M: f32 = 8.0;
@@ -54,7 +55,7 @@ pub(super) struct GroupCounts {
     /// By kill: (tick, killer, victim, the victim's mates targeting the killer, the killer's team targeting the victim).
     on_killer: Vec<(u32, Place, Place, u32, u32)>,
     /// By place: its bot's team and play at the latest tick read ("Cover" for a Trade on a mate, the switch's cover).
-    doing: Vec<Option<(u8, String)>>,
+    doing: Vec<Option<(usize, String)>>,
     /// By team: bot-ticks in a cover; bot-ticks with the stand-in human for target.
     cover_ticks: [u64; 2],
     on_human_ticks: [u64; 2],
@@ -141,16 +142,16 @@ impl Topic for GroupCounts {
                 Some(a) => format!("{:?}", a.kind),
                 None => "none".to_string(),
             };
-            (b.team & 1, play)
+            (two_teams::index(b.side), play)
         });
         if let Some(Some((team, play))) = self.doing.get(place) {
-            let t = usize::from(*team);
+            let t = *team;
             self.cover_ticks[t] += u64::from(play == "Cover");
             self.on_human_ticks[t] += u64::from(self.human.is_some() && self.targets[place] == self.human);
         }
         // [A310 measure] The team's fights on the human: begun, bots on him in the first window, a cover in it.
         if let (Some(human), Some(Some((team, play)))) = (self.human, self.doing.get(place)) {
-            let t = usize::from(*team);
+            let t = *team;
             let on = self.targets[place] == Some(human);
             let covering = play == "Cover";
             let bit = 1u64 << (place.min(63));
@@ -195,7 +196,7 @@ impl Topic for GroupCounts {
             if self.human == Some(victim)
                 && let Some(Some((team, play))) = self.doing.get(killer)
             {
-                *self.human_killed_by[usize::from(*team)].entry(play.clone()).or_default() += 1;
+                *self.human_killed_by[*team].entry(play.clone()).or_default() += 1;
             }
             self.on_killer.push((t, killer, victim, on_killer, on_victim));
         }

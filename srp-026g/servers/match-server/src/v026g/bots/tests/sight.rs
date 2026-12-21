@@ -67,7 +67,7 @@ pub(crate) fn the_thinks_due_are_counted_from_the_bots_that_have_entered_and_are
         0x51647,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 4],
         &[None; 4],
         Arc::new(Tuning::all_off()),

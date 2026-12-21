@@ -293,7 +293,7 @@ pub(super) fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
         .view
         .containers
         .iter()
-        .find(|c| c.team != cx.me.team)
+        .find(|c| !c.is_of(cx.me.side))
         .is_some_and(|c| me.distance_xz(c.at) <= 35.0)
         || cx.tactics.progress_at(me, side) >= 0.65;
     if direct == 0 && !deep_in_enemy {

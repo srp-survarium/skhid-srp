@@ -29,7 +29,7 @@ pub(super) fn why(m: &mut MatchBench, _: &mut Report) {
             eprintln!(
                 "  bot {} team {} side {:?} at {me:?} goal {goal:?} objective {} from {from:?} to {to:?}: path open {open:?}, allowed {allowed:?}, objective-allowed {objective:?}; play {:?}",
                 bot.place,
-                bot.team,
+                bot.side.byte(),
                 bot.map_side,
                 bot.playing.intent.objective,
                 bot.playing.assignment.as_ref().map(|a| (a.kind, a.target)),

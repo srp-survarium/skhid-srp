@@ -40,6 +40,7 @@ use mapdata::{RayTree, Vec3, World};
 use super::arc::Grenade;
 use super::body::{self, BodyTrack, Fix};
 use super::kin::{Kinematics, SpeedBonuses};
+use super::side::{Side, Team, two_teams};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -51,7 +52,7 @@ pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, StationsInPlay,
     close_fix_contact, eye_height, still_eye,
 };
-pub(crate) use research::{Shown, UnitShown, UnitsShown};
+pub(crate) use research::{Shown, UnitShown, UnitsShown, team_of};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -178,9 +179,9 @@ struct HumanProjection {
     projected: Option<body::Estimate>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 struct PlaceState {
-    team: u8,
+    side: Side,
     bot: bool,
     present: bool,
     body: BodyTrack,
@@ -216,6 +217,34 @@ struct PlaceState {
 }
 
 impl PlaceState {
+    /// A place nothing is known of yet but whose it is.
+    fn new(side: Side, bot: bool) -> Self {
+        Self {
+            side,
+            bot,
+            present: false,
+            body: BodyTrack::default(),
+            prior_level: None,
+            speed_candidates: Vec::new(),
+            none_speed_level: None,
+            speed_bonuses: SpeedBonuses::default(),
+            quiet_steps: 0.0,
+            projected: std::cell::RefCell::default(),
+            keys: 0,
+            last_input: None,
+            late: None,
+            alive: false,
+            health: 1.0,
+            spawned: 0,
+            stats: (0, 0, 0),
+            uses: VecDeque::new(),
+            throws: Throws::unread(Player::of(bot)),
+            last_throw: None,
+            last_shot: None,
+            death_spotted: None,
+        }
+    }
+
     /// Mutable access to `body`, invalidating any cached human projection.
     fn body_mut(&mut self) -> &mut BodyTrack {
         *self.projected.borrow_mut() = None;
@@ -232,7 +261,7 @@ pub(super) struct Tracker {
     places: Vec<PlaceState>,
     mode: Mode,
     /// Container id → (team, place on the map).
-    containers: Vec<(u8, Vec3)>,
+    containers: Vec<(Team, Vec3)>,
     batteries: Vec<BatteryState>,
     marks: Vec<u32>,
     carries: Vec<Carry>,
@@ -329,20 +358,10 @@ pub(super) struct Tracker {
 const JITTER_STEP_MS: i32 = 14;
 
 impl Tracker {
-    /// `teams[place]`, `bots[place]`; `containers[id]` = (team, place).
-    pub(super) fn new(mode: Mode, teams: &[u8], bots: &[bool], containers: Vec<(u8, Vec3)>) -> Self {
+    /// `sides[place]`, `bots[place]`; `containers[id]` = (team, place).
+    pub(super) fn new(mode: Mode, sides: &[Side], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
         Self {
-            places: teams
-                .iter()
-                .zip(bots)
-                .map(|(&team, &bot)| PlaceState {
-                    team,
-                    bot,
-                    health: 1.0,
-                    throws: Throws::unread(Player::of(bot)),
-                    ..PlaceState::default()
-                })
-                .collect(),
+            places: sides.iter().zip(bots).map(|(&side, &bot)| PlaceState::new(side, bot)).collect(),
             mode,
             container_counts: vec![0; containers.len()],
             containers,
@@ -415,7 +434,7 @@ impl Tracker {
     }
 
     /// The map's containers: by id, (team, place).
-    pub(super) fn containers(&self) -> &[(u8, Vec3)] {
+    pub(super) fn containers(&self) -> &[(Team, Vec3)] {
         &self.containers
     }
 
@@ -426,7 +445,7 @@ impl Tracker {
     }
 
     /// The map's containers: by id, (team, place).
-    pub(super) fn set_containers(&mut self, containers: Vec<(u8, Vec3)>) {
+    pub(super) fn set_containers(&mut self, containers: Vec<(Team, Vec3)>) {
         self.container_counts.resize(containers.len(), 0);
         self.containers = containers;
     }
@@ -483,12 +502,8 @@ impl Tracker {
     }
 
     /// A place added (a late joiner).
-    pub(super) fn push_place(&mut self, team: u8) {
-        self.places.push(PlaceState {
-            team,
-            health: 1.0,
-            ..PlaceState::default()
-        });
+    pub(super) fn push_place(&mut self, side: Side) {
+        self.places.push(PlaceState::new(side, false));
     }
 
     pub(super) fn entered(&mut self, place: Place, entered: bool) {
@@ -524,7 +539,7 @@ impl Tracker {
     /// step): how far in the plane, metres, and whether it is a friend of `place` or an enemy. Enemies block a
     /// body in the game, friends pass through it (the J0 bodies files).
     pub(super) fn neighbour_of(&self, place: Place, feet: Vec3) -> Option<Beside> {
-        let mine = self.places.get(place)?.team;
+        let mine = self.places.get(place)?.side;
         self.places
             .iter()
             .enumerate()
@@ -534,7 +549,7 @@ impl Tracker {
                 ((at.y - feet.y).abs() < NEAR_FLOOR_M).then(|| Beside {
                     place: other,
                     distance_m: at.distance_xz(feet),
-                    enemy: state.team != mine,
+                    enemy: state.side != mine,
                 })
             })
             .min_by(|a, b| a.distance_m.total_cmp(&b.distance_m))
@@ -705,9 +720,9 @@ impl Tracker {
         self.activity.get()
     }
 
-    fn count_activity(&self, team: u8, count: impl FnOnce(&mut SenseActivity)) {
+    fn count_activity(&self, side: Side, count: impl FnOnce(&mut SenseActivity)) {
         let mut all = self.activity.get();
-        count(&mut all[usize::from(team & 1)]);
+        count(&mut all[two_teams::index(side)]);
         self.activity.set(all);
     }
 
@@ -869,13 +884,13 @@ impl Tracker {
                     state.last_throw = Some(time);
                     if self.listing_notes {
                         self.notes.push(format!(
-                            "grenade listed: place {place} team {} pressed {pressed:#x} at {time}, kit {kit}, {whose:?}",
-                            state.team
+                            "grenade listed: place {place} {} pressed {pressed:#x} at {time}, kit {kit}, {whose:?}",
+                            state.side
                         ));
                     }
                     self.grenades.push(LiveGrenade {
                         by: place,
-                        team: state.team,
+                        side: state.side,
                         press: time,
                         phase: Phase::Pressed { keys: pressed & THROW_KEYS, release: None },
                         grenade,
@@ -886,12 +901,12 @@ impl Tracker {
                     heard(SoundKind::PinPull);
                     self.throws.smoke += 1;
                     state.last_throw = Some(time);
-                    self.smoke_counts.thrown[usize::from(state.team & 1)] += 1;
+                    self.smoke_counts.thrown[two_teams::index(state.side)] += 1;
                     let mut grenade = *SmokeGrenade::of_game_data();
                     grenade.cloud = grenade.cloud.thrown_by(technical);
                     grenade = grenade.thrown_with(power);
-                    self.smoke_counts.held[usize::from(state.team & 1)] += u32::from(grenade.cloud.held_ms() > 0);
-                    self.smoke_counts.toxic[usize::from(state.team & 1)] += u32::from(grenade.cloud.toxic.is_some());
+                    self.smoke_counts.held[two_teams::index(state.side)] += u32::from(grenade.cloud.held_ms() > 0);
+                    self.smoke_counts.toxic[two_teams::index(state.side)] += u32::from(grenade.cloud.toxic.is_some());
                     if self.listing_notes && (grenade.cloud.held_ms() > 0 || grenade.cloud.toxic.is_some()) {
                         self.notes.push(format!(
                             "smoke of a technical thrower: place {place} at {time}, held {} ms longer, toxic {:?}",
@@ -901,7 +916,7 @@ impl Tracker {
                     }
                     self.smoke_throws.push(SmokeThrow {
                         by: place,
-                        team: state.team,
+                        side: state.side,
                         press: MatchMs(time),
                         keys: pressed & THROW_KEYS,
                         release: None,
@@ -954,7 +969,7 @@ impl Tracker {
         let Some((_, feet)) = state.body.last_alive() else {
             return;
         };
-        let team = state.team;
+        let side = state.side;
         let grenade = SmokeGrenade::of_game_data();
         let tick = Tick { now: on_grid(time), length: survarium::v026g::match_msgs::TICK_MS };
         let pours = tick.fuse_end(u16::try_from(grenade.cloud.fuse_ms).unwrap_or(u16::MAX));
@@ -963,8 +978,8 @@ impl Tracker {
             .and_then(|world| super::smoke::floor_under(&world.sight, drop))
             .map_or(drop, |y| Vec3::new(drop.x, y, drop.z));
         let shape = grenade.cloud.thrown_by(skills);
-        self.smoke_counts.switch[usize::from(team & 1)] += 1;
-        self.smoke_counts.clouds[usize::from(team & 1)] += 1;
+        self.smoke_counts.switch[two_teams::index(side)] += 1;
+        self.smoke_counts.clouds[two_teams::index(side)] += 1;
         if self.listing_notes {
             self.notes.push(format!(
                 "Dead Man's Switch: place {place} at {time}, a smoke at ({:.1}, {:.1}, {:.1}) going off at {pours}",
@@ -973,7 +988,7 @@ impl Tracker {
         }
         self.clouds.push(Cloud {
             by: place,
-            team,
+            side,
             placed: super::smoke::Placed::Switch,
             centre,
             thrown: MatchMs(tick.now),
@@ -988,8 +1003,8 @@ impl Tracker {
     }
 
     /// The alive human player nearest `at` within `within` metres on the same floor (`|dy| < NEAR_FLOOR_M`),
-    /// returning `(place, team)`: used to attribute a newly appeared armed bear trap to its human placer's team.
-    pub(super) fn nearest_human(&self, at: Vec3, within: f32) -> Option<(Place, u8)> {
+    /// returning `(place, side)`: used to attribute a newly appeared armed bear trap to its human placer's side.
+    pub(super) fn nearest_human(&self, at: Vec3, within: f32) -> Option<(Place, Side)> {
         self.places
             .iter()
             .enumerate()
@@ -997,10 +1012,10 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let feet = state.body.estimate()?.feet;
                 let d = feet.distance_xz(at);
-                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, state.team, d))
+                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, state.side, d))
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
-            .map(|(place, team, _)| (place, team))
+            .map(|(place, side, _)| (place, side))
     }
 
     /// The sounds of keys held: fire held is a shot every 150 ms, a sprint
@@ -1063,7 +1078,7 @@ impl Tracker {
                 .rev()
                 .take_while(|sound| sound.time + 500 > clock)
                 .any(|sound| sound.from == place && sound.kind == SoundKind::Sprint);
-            let team = usize::from(state.team & 1);
+            let team = two_teams::index(state.side);
             if sprinting && !heard_lately {
                 self.sounds.push_back(Sound {
                     from: place,
@@ -1149,7 +1164,7 @@ impl Tracker {
         body.fixed_among(fix, kin, world.map(|world| &*world.grid), &mut enemies)
     }
 
-    /// [enemy pair reset] The live enemies of `place` (another team, alive in the worlds) with their reckoned feet at the start and
+    /// [enemy pair reset] The live enemies of `place` (another side, alive in the worlds) with their reckoned feet at the start and
     /// the end of the tick ending at `time` ([`BodyTrack::feet_by`]): the bodies the world puts `place`'s back against.
     fn enemies_at(&self, place: Place, time: u32) -> Vec<super::body::Enemy> {
         self.enemies_of(place)
@@ -1167,13 +1182,13 @@ impl Tracker {
         super::body::EnemyFeet::of(self.enemies_of(place).map(|state| state.body.feet_track(since)).collect())
     }
 
-    /// The places of another team than `place`'s that the worlds show alive.
+    /// The places of another side than `place`'s that the worlds show alive.
     fn enemies_of(&self, place: Place) -> impl Iterator<Item = &PlaceState> {
-        let team = self.places.get(place).map(|state| state.team);
+        let side = self.places.get(place).map(|state| state.side);
         self.places
             .iter()
             .enumerate()
-            .filter(move |&(other, state)| other != place && Some(state.team) != team && state.alive)
+            .filter(move |&(other, state)| other != place && Some(state.side) != side && state.alive)
             .map(|(_, state)| state)
     }
 
@@ -1290,22 +1305,22 @@ impl Tracker {
         self.stations_in_play = Some(in_play);
     }
 
-    /// [item 4] The team of a living place; `None` for a dead or unknown one.
-    pub(super) fn living_team(&self, place: Place) -> Option<u8> {
-        self.places.get(place).filter(|state| state.alive).map(|state| state.team)
+    /// [item 4] The side of a living place; `None` for a dead or unknown one.
+    pub(super) fn living_side(&self, place: Place) -> Option<Side> {
+        self.places.get(place).filter(|state| state.alive).map(|state| state.side)
     }
 
-    /// [Gap 8] The living enemies of team `team` that cannot be hurt and until when (exclusive): by their life's start
+    /// [Gap 8] The living enemies of `side` that cannot be hurt and until when (exclusive): by their life's start
     /// and their points' time, or with `exact` by their world's end ([`super::protection::fully_until`]).
-    pub(super) fn protected_enemies(&self, team: u8, exact: bool) -> Vec<(Place, u32)> {
+    pub(super) fn protected_enemies(&self, side: Side, exact: bool) -> Vec<(Place, u32)> {
         self.places
             .iter()
             .enumerate()
-            .filter(|(_, state)| state.alive && state.team != team)
+            .filter(|(_, state)| state.alive && state.side != side)
             .filter_map(|(place, state)| {
                 let (end, _) = self.protection.get(place).copied().unwrap_or((None, 0));
                 let spawned = (state.spawned != u32::MAX && state.spawned != 0).then_some(state.spawned);
-                let point_ms = self.spawn_protection_ms.get(usize::from(state.team & 1)).copied().flatten();
+                let point_ms = self.spawn_protection_ms[two_teams::index(state.side)];
                 super::protection::fully_until(exact, end, spawned, point_ms).map(|until| (place, until))
             })
             .collect()
@@ -1332,21 +1347,21 @@ impl Tracker {
         self.plain_respawn_ms = Some(ms);
     }
 
-    /// [Gap 13] Whether a dead place counts as back at `view.clock` for team `team`: a teammate at the world's respawn
+    /// [Gap 13] Whether a dead place counts as back at `view.clock` for `side`: a teammate at the world's respawn
     /// time; an enemy, with `exact` (`cheats.enemy_respawn_exact`) the same, else as a player can know it: his team may
     /// still respawn (the score shows its tickets), and his last death in the kill feed is the mode's plain respawn
     /// delay ago (`plain_respawn_ms`; a death no world placed, or no delay known: not before a world shows him).
-    pub(super) fn back(&self, view: &MatchView, team: u8, place: &PlaceView, exact: bool) -> bool {
+    pub(super) fn back(&self, view: &MatchView, side: Side, place: &PlaceView, exact: bool) -> bool {
         if place.alive {
             return false;
         }
-        if place.team == team || exact {
+        if place.side == side || exact {
             return self.respawn_at(place.place).is_some_and(|at| at <= view.clock);
         }
         let Some(plain) = self.plain_respawn_ms else {
             return false;
         };
-        view.can_respawn[usize::from(place.team & 1)]
+        view.can_respawn[two_teams::index(place.side)]
             && view
                 .deaths
                 .iter()
@@ -1444,7 +1459,7 @@ impl Tracker {
                     .position(|carry| carry.carrier == Some(place));
                 PlaceView {
                     place,
-                    team: state.team,
+                    side: state.side,
                     bot: state.bot,
                     present: state.present,
                     alive: state.alive && estimate.is_some(),

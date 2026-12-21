@@ -197,7 +197,7 @@ fn human_traps(m: &mut MatchBench, _: &mut Tick) {
         let known = bench_settings().var("SRP_BENCH_HUMAN_TRAPS_KNOWN").as_deref() == Ok("on");
         for laid in std::mem::take(&mut habit.laid) {
             if known {
-                bots.bench_team_knows_trap(laid.team, laid.place, laid.at, laid.tick);
+                bots.bench_team_knows_trap(Side::of_byte(laid.team), laid.place, laid.at, laid.tick);
             } else {
                 bots.bench_placer_knows_trap(laid.place, laid.at, laid.tick);
             }

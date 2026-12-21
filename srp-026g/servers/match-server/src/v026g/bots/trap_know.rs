@@ -36,6 +36,7 @@ use std::sync::Arc;
 use mapdata::{NodeId, Vec3, WalkGrid};
 use survarium::v026g::match_msgs::traps::{PlacedTrap, TrapState};
 
+use super::side::Side;
 #[cfg(test)]
 use super::trap_clear::off_route_m;
 use super::trap_clear::TrapLinks;
@@ -94,8 +95,8 @@ pub(crate) struct WentOff {
     pub(crate) placed_ms: u32,
     /// The body nearest it as the bots' view shows it (within 3 m), if any.
     pub(crate) under: Option<Place>,
-    /// Whose it was, if a team of bots knows it: the team and the placer.
-    pub(crate) by: Option<(u8, Place)>,
+    /// Whose it was, if a team of bots knows it: its side and the placer.
+    pub(crate) by: Option<(Side, Place)>,
 }
 
 /// Where a team's trap is in its life.

@@ -21,6 +21,7 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
 use super::trade::{CoverCounts, NoCover};
+use super::super::side::{Side, two_teams};
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::view::Place;
@@ -1271,10 +1272,10 @@ impl Memo {
         self.covers.lock().unwrap_or_else(PoisonError::into_inner).retain(|k| k.key != (bot, mate, enemy));
     }
 
-    /// [PL1] The cover Trades' counts of `team` (0 or 1; a higher team counts as 1) changed by `count`.
-    pub(super) fn count_cover(&self, team: u8, count: impl FnOnce(&mut CoverCounts)) {
+    /// [PL1] The cover Trades' counts of `side` changed by `count`.
+    pub(super) fn count_cover(&self, side: Side, count: impl FnOnce(&mut CoverCounts)) {
         let mut counts = self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner);
-        count(&mut counts[usize::from(team.min(1))]);
+        count(&mut counts[two_teams::index(side)]);
     }
 
     /// [PL1] The cover Trades' counts so far, by team.

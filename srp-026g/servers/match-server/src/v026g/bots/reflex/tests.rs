@@ -91,6 +91,7 @@ use super::smoke::{SmokePhase, SmokeThrowing};
 use super::stats::GRENADE_SOURCES;
 use super::target::Threat;
 use crate::v026g::bots::pools::Pools;
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tuning::FireTuning;
 use std::sync::Arc;
 
@@ -170,7 +171,7 @@ fn the_error_angles_follow_the_zoom_of_the_sights() {
 fn body(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
     PlaceView {
         place,
-        team,
+        side: Side::of_byte(team),
         bot: true,
         present: true,
         alive: true,
@@ -3798,7 +3799,7 @@ fn a_thrower_holds_short_of_its_crossing_until_its_cloud_hides_the_line() {
     // The cloud hides the line: it walks on.
     let cloud = Cloud {
         by: 0,
-        team: 0,
+        side: Side::FIRST,
         placed: Placed::Arc,
         centre: Vec3::new(20.0, 0.0, 20.0),
         thrown: MatchMs(0),
@@ -7581,7 +7582,7 @@ fn fire_through_blocks_live_smoke_veil_and_refuses_buckshot_shotguns() {
     let mut smoked_view = view.clone();
     smoked_view.smoke = Clouds::new(vec![Cloud {
         by: 2,
-        team: 1,
+        side: Side::SECOND,
         placed: Placed::Arc,
         centre: Vec3::new(0.0, 0.0, 10.0),
         thrown: MatchMs(0),
@@ -7948,7 +7949,7 @@ fn suppress_edge_fires_two_bounded_bursts_onto_cached_edge_and_enforces_guards()
     smoked_view.clock = 5_000;
     smoked_view.smoke = super::super::smoke::Clouds::new(vec![super::super::smoke::Cloud {
         by: 2,
-        team: 0,
+        side: Side::FIRST,
         placed: super::super::smoke::Placed::Arc,
         centre: Vec3::new(0.0, 0.0, 10.0),
         thrown: super::super::smoke::MatchMs(0),
@@ -8029,6 +8030,7 @@ fn smoke_throw_waits_for_coasting_settle_and_aborts_on_blocked_or_short_reverify
         mesh: &open_world.sight,
         grenade: SmokeGrenade::RDG_M,
         thrower: arc::Thrower { feet: Vec3::ZERO, crouched: false, launch_ms: arc::launch_after_ms(c.smoke_hold_ms) },
+        side: Side::FIRST,
     };
     let smoke_aim = reach.aim(target).expect("open smoke aim");
     let plan = SmokePlan {
@@ -8192,6 +8194,7 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
             crouched: false,
             launch_ms: arc::launch_after_ms(c.smoke_hold_ms),
         },
+        side: Side::FIRST,
     };
     let floor_aim = Vec3::new(0.0, 0.0, 14.0);
     let planned_aim = reach.aim(floor_aim).expect("planned open smoke");

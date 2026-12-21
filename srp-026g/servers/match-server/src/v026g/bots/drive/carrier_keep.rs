@@ -12,7 +12,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     if reacts && !held {
         let carriers = bot.memory.all_seen(time, view.clock).into_iter().filter_map(|track| {
             let him = view.place(track.who())?;
-            (him.team != me.team && him.carrying.is_some()).then_some((track.who(), track.at()))
+            (him.side != me.side && him.carrying.is_some()).then_some((track.who(), track.at()))
         });
         let reach = carrier_strike::reach_m(carrier_strike::melee_distance_m(), tactics.world.grid.body().radius);
         let keep = carrier_strike::keep_off(me.feet, carriers, reach);

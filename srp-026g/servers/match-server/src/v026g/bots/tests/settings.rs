@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 use std::env::VarError;
 use std::ffi::OsString;
 use std::sync::OnceLock;
+use crate::v026g::bots::side::Side;
 
 /// One setting: its name, what it is when unset, and what it does.
 pub(crate) struct Setting {
@@ -399,7 +400,7 @@ pub(crate) enum EnemyLanes {
     Both,
     /// The bots of this team only. In Player vs Bots the one human is on team 0, so team 1's bots meet a human and team 0's
     /// meet bots: `team1` is that match; both teams placing traps twice a match was the over-count of an-gear-moves 3.3.
-    OnlyTeam(u8),
+    OnlyTeam(Side),
 }
 
 /// A setting that is a number: unset is none, a value that is not a number is an error.
@@ -416,8 +417,8 @@ impl EnemyLanes {
     pub(crate) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value.map(str::trim) {
             None | Some("off" | "0") => Ok(Self::Off),
-            Some("team0") => Ok(Self::OnlyTeam(0)),
-            Some("team1") => Ok(Self::OnlyTeam(1)),
+            Some("team0") => Ok(Self::OnlyTeam(Side::FIRST)),
+            Some("team1") => Ok(Self::OnlyTeam(Side::SECOND)),
             Some("on" | "1" | "both" | "") => Ok(Self::Both),
             Some(other) => Err(format!("SRP_BENCH_ENEMY_HUMAN_LANES={other:?}: off, team0, team1 or on")),
         }
@@ -427,12 +428,12 @@ impl EnemyLanes {
         Self::parse(bench_settings().var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// Whether the bots of `team` take every body of the other team for a human.
-    pub(crate) fn applies_to(self, team: u8) -> bool {
+    /// Whether the bots of `side` take every body of the other team for a human.
+    pub(crate) fn applies_to(self, side: Side) -> bool {
         match self {
             Self::Off => false,
             Self::Both => true,
-            Self::OnlyTeam(only) => only & 1 == team & 1,
+            Self::OnlyTeam(only) => only == side,
         }
     }
 }
@@ -505,7 +506,7 @@ mod tests {
         assert!(!zero.is_on("SRP_BENCH_WEAPONS"));
         let own = BenchSettings::from_pairs(&[("SRP_BENCH_BODY_BLOCK_M", "0.5"), ("SRP_BENCH_ENEMY_HUMAN_LANES", "team1")]).with_live_defaults();
         assert_eq!(own.number::<f32>("SRP_BENCH_BODY_BLOCK_M"), Some(0.5));
-        assert_eq!(EnemyLanes::parse(own.var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()), Ok(EnemyLanes::OnlyTeam(1)));
+        assert_eq!(EnemyLanes::parse(own.var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()), Ok(EnemyLanes::OnlyTeam(Side::SECOND)));
     }
 
     /// The table words each live default as the value the code gives, and the models line shows the value the run has.

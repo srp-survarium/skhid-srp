@@ -6,12 +6,13 @@ use super::super::{
 };
 #[cfg(test)]
 use super::super::Tuning;
+use super::super::side::{Side, two_teams};
 use super::{CommanderPass, FragCx, assign_breach_throw_first, bot_facts, job_busy};
 
 impl CommanderPass<'_> {
     /// The threat spots with the jobs and Breaches on them, and the suspended plays whose bot died.
     pub(super) fn stage_threats(&mut self) {
-        let Self { team, view, .. } = *self;
+        let Self { slot, view, .. } = *self;
         // Where a shooter kills from, and the regions his line covers (K1).
         {
             // The bench's stand-in camper's place (`SRP_BENCH_CAMPER`); none live.
@@ -22,7 +23,7 @@ impl CommanderPass<'_> {
             threat_tick(self, camper);
         }
         // [fix-team 2] A suspended play goes with its bot's life.
-        self.teams[usize::from(team)].suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
+        self.teams[slot].suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
     }
 }
 
@@ -39,7 +40,7 @@ type BreachGo = (u32, Vec3, [Option<Place>; 3]);
 fn breach_tick(
     tactics: &Tactics,
     threat: &mut threat::TeamThreat,
-    team: u8,
+    side: Side,
     view: &MatchView,
     now: u32,
     rules: &breach::BreachRules,
@@ -48,7 +49,7 @@ fn breach_tick(
     in_fight: &[Place],
     areas: &[Vec3],
     objective: objective::ObjectiveMap,
-    side: Option<i32>,
+    map_side: Option<i32>,
     flushed_zones: [(Vec3, u32, u32); 4],
     notes: &mut Vec<Note>,
 ) -> Vec<BreachGo> {
@@ -59,21 +60,21 @@ fn breach_tick(
     let mut plan = |line: &threat::HeldLine, feet: [Vec3; breach::CROSSERS], allow_own_spawn: bool| {
         #[cfg(test)]
         let started = std::time::Instant::now();
-        let mut rng = super::super::rng::Rng::new((u64::from(line.id) << 32) ^ u64::from(now) ^ u64::from(team));
-        let planned = breach::plan(tactics, line, held, feet, side, now, rules, allow_own_spawn, &mut rng);
+        let mut rng = super::super::rng::Rng::new((u64::from(line.id) << 32) ^ u64::from(now) ^ u64::from(side.byte()));
+        let planned = breach::plan(tactics, line, held, feet, map_side, now, rules, allow_own_spawn, &mut rng);
         // [take.clear_first] The planner's runs and time (the bench's CPU line, the Breach tally).
         #[cfg(test)]
-        breach::tally::planned(team, started.elapsed());
+        breach::tally::planned(side, started.elapsed());
         planned
     };
-    let points = (objective.score() == objective::ScoreKind::Items).then(|| [view.points[usize::from(team & 1)], view.points[usize::from(1 - (team & 1))]]);
-    let breach_team = breach::Team { mates, size: view.team(team).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
+    let points = (objective.score() == objective::ScoreKind::Items).then(|| [side, two_teams::other(side)].map(|side| view.points[two_teams::index(side)]));
+    let breach_team = breach::Team { mates, size: view.team(side).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {
         #[cfg(test)]
-        breach::tally::event(team, &event);
+        breach::tally::event(side, &event);
         // [A391] Each Breach's start, gather and go at debug (its note line goes to the log at info as before).
-        log::debug!("team {team} at {now} ms: Breach {}", event.note());
+        log::debug!("{side} at {now} ms: Breach {}", event.note());
         match event {
             // [take.clear_first] A battery's line refused: it rests (the caller, which knows the bots free).
             breach::Event::NotOpened { spot, .. } if spot >= threat::BATTERY_LINE_ID => threat.battery_refused_now.push(spot),
@@ -90,7 +91,7 @@ fn breach_tick(
                     if threat.jobs[i].spot != spot {
                         threat.breach_counts.battery_takeovers += 1;
                         log::debug!(
-                            "team {team} at {now} ms: Breach on battery line {spot} takes over the Flank job on spot {} of player {}",
+                            "{side} at {now} ms: Breach on battery line {spot} takes over the Flank job on spot {} of player {}",
                             threat.jobs[i].spot,
                             threat.jobs[i].shooter
                         );
@@ -100,9 +101,9 @@ fn breach_tick(
                     threat.rested.push((job.spot, now + threat::JOB_REST_MS));
                     let ended =
                         threat::JobEvent::Ended { spot: job.spot, shooter: job.shooter, end: threat::JobEnd::Breached, life_ms: now.saturating_sub(job.since) };
-                    threat::job_tally(team, threat::JobTally::EndBreached);
-                    threat::job_life(team, now.saturating_sub(job.since));
-                    notes.push(Note::decision(usize::MAX, now, format!("team {team}: {ended}")));
+                    threat::job_tally(side, threat::JobTally::EndBreached);
+                    threat::job_life(side, now.saturating_sub(job.since));
+                    notes.push(Note::decision(usize::MAX, now, format!("{side}: {ended}")));
                 }
             }
             breach::Event::Stepped { spot, step: breach::Step::Ended(_), .. } => {
@@ -111,7 +112,7 @@ fn breach_tick(
             }
             _ => {}
         }
-        notes.push(Note::decision(usize::MAX, now, format!("team {team}: {}", event.note())));
+        notes.push(Note::decision(usize::MAX, now, format!("{side}: {}", event.note())));
     }
     went
 }
@@ -122,10 +123,10 @@ fn breach_tick(
 /// team's bots when they changed, a note per spot event (F4), and the
 /// team's jobs on held spots (K2) with what the plays read of them.
 fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
-    let CommanderPass { team, now, view, tactics, tuning, memo, mode, .. } = *pass;
+    let CommanderPass { side, slot, now, view, tactics, tuning, memo, mode, .. } = *pass;
     let objective = mode.objective();
     let (bots, notes) = (&mut *pass.bots, &mut *pass.notes);
-    let state = &mut pass.teams[usize::from(team)];
+    let state = &mut pass.teams[slot];
     let weapons = &pass.features.weapons;
     let rules = threat::SpotRules::of(&tuning.threat);
     let kept = Kept::of(&tuning.threat);
@@ -139,7 +140,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             notes.push(Note::decision(
                 usize::MAX,
                 now,
-                format!("team {team}: player {who} kills through smoke: no smoke against him, no way under a cloud in his lanes"),
+                format!("{side}: player {who} kills through smoke: no smoke against him, no way under a cloud in his lanes"),
             ));
         }
         state.knowledge.orders.sees_through_smoke = sees_through.clone();
@@ -164,7 +165,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     let eye = Vec3::new(0.0, view::eye_height(false, 0.0, 0.0), 0.0);
     // Who may see a spot empty: each teammate's eye and his view cone.
     let watchers: Vec<threat::Watcher> = view
-        .team(team)
+        .team(side)
         .map(|p| threat::Watcher {
             eye: p.feet + eye,
             view: threat::View::Facing { yaw: p.yaw, view_deg: tuning.sense.view_deg },
@@ -173,7 +174,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     // [threat.concede.keep_after_death] A shooter sensed back in an area whose tries his death kept takes them up.
     let keep = tuning.threat.concede.map(|c| c.rules()).filter(|r| r.keep_ms.is_some());
     let mut enemies = Vec::new();
-    for bot in bots.iter().flatten().filter(|b| b.team == team) {
+    for bot in bots.iter().flatten().filter(|b| b.side == side) {
         for track in bot.memory.tracks() {
             if let Some((at, time)) = track.own
                 && now.saturating_sub(time) <= threat::NOW_MS
@@ -181,12 +182,12 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 enemies.push(at);
                 threat.spots.shooter_sensed(track.who, at, time, rules);
                 if let Some(keep) = &keep {
-                    super::super::concede::shooter_sensed(threat, team, track.who, at, now, keep);
+                    super::super::concede::shooter_sensed(threat, side, track.who, at, now, keep);
                 }
                 // [#1861] The kind the team knows of him (a sight, a heard shot).
                 let kind = state.knowledge.enemies.weapons.kind(track.who);
                 if sniper_spots && kind.is_none() && weapons.get(track.who).copied().flatten() == Some(reflex::WeaponKind::Sniper) {
-                    log::debug!("team {team}: player {} sensed, his weapon (a sniper's) not known to the team: no sniper spot", track.who);
+                    log::debug!("{side}: player {} sensed, his weapon (a sniper's) not known to the team: no sniper spot", track.who);
                 }
                 if sniper_spots && kind == Some(reflex::WeaponKind::Sniper) {
                     let combat = &tuning.aim.combat;
@@ -210,7 +211,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         let newest = |who: Place| {
             bots.iter()
                 .flatten()
-                .filter(|b| b.team == team)
+                .filter(|b| b.side == side)
                 .flat_map(|b| b.memory.tracks().iter().filter(move |t| t.who == who).filter_map(|t| t.own))
                 .max_by_key(|&(_, time)| time)
         };
@@ -223,7 +224,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             let keep = know::keep_hold(h, alive, newest(h.who), empty, now, tuning.sense.drop_ms, exposed_m);
             if h.look == know::HoldLook::Cleared && was != know::HoldLook::Cleared {
                 cleared += 1;
-                log::debug!("team {team} at {now} ms: player {}'s spot {:?} by battery {} seen empty: cleared", h.who, h.at, h.battery);
+                log::debug!("{side} at {now} ms: player {}'s spot {:?} by battery {} seen empty: cleared", h.who, h.at, h.battery);
             }
             keep
         });
@@ -239,11 +240,11 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     // [smoke] The held lanes, for a smoke across one.
     let lanes: Arc<[threat::HeldLane]> =
         threat.spots.lanes_kept(now, kept.smoke).into_iter().filter(|l| !sees_through.contains(&l.shooter)).collect::<Vec<_>>().into();
-    for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+    for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
         bot.dangers.lanes = lanes.clone();
     }
     for event in threat.spots.take_events() {
-        notes.push(Note::decision(usize::MAX, event.time, format!("team {team}: {event}")));
+        notes.push(Note::decision(usize::MAX, event.time, format!("{side}: {event}")));
     }
     // The jobs (K2) and the picture the plays read, every tick (the bots
     // move).
@@ -274,7 +275,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         let mates: Vec<threat::Mate> = bots
             .iter()
             .flatten()
-            .filter(|b| b.team == team)
+            .filter(|b| b.side == side)
             .filter_map(|b| {
                 // The bench's stand-in camper (`camper`, none live) never
                 // steps its plays (it holds its spot): it is given no role,
@@ -295,7 +296,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.dangers.offers.last(role).map(|offer| (role, offer)));
                 let busy = job_busy(b, objective.busy_with_objective(p, b.playing.running.as_ref()), p.health, playing.is_some(), strike, now);
                 if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
-                    log::trace!("commander: team {team} bot {} not free for jobs at {now} ms ({why})", b.place);
+                    log::trace!("commander: {side} bot {} not free for jobs at {now} ms ({why})", b.place);
                 }
                 Some(threat::Mate { place: b.place, feet: p.feet, busy, playing, offer })
             })
@@ -310,7 +311,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             threat.cued_seen.retain(|id| held.iter().any(|l| l.id == *id));
             threat.cued_seen.extend(holds.iter().map(|l| l.id).filter(|id| !threat.cued_seen.contains(id)).collect::<Vec<_>>());
             if new {
-                for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+                for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
                     bot.features.threat.cue_due = true;
                 }
             }
@@ -322,7 +323,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         let breach_rules = tuning.threat.breach.map(|b| b.rules());
         let flank_mates: Vec<threat::Mate> = mates.iter().copied().filter(|m| breach::role_in(&threat.breaches, m.place).is_none()).collect();
         let breach_roles = threat.breaches.iter().filter(|b| !b.objective).map(|b| b.places().count()).sum();
-        let size = view.team(team).count();
+        let size = view.team(side).count();
         let job_team = threat::JobTeam {
             mates: &flank_mates,
             size,
@@ -390,11 +391,11 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         threat.deaths.retain(|d| now.saturating_sub(d.time) <= threat::DEATH_KEPT_MS);
         for event in events {
             threat::count_job(event);
-            let mut text = format!("team {team}: {event}");
+            let mut text = format!("{side}: {event}");
             match event {
                 threat::JobEvent::Ended { end, life_ms, shooter, .. } => {
-                    threat::job_tally(team, threat::JobTally::of_end(end));
-                    threat::job_life(team, life_ms);
+                    threat::job_tally(side, threat::JobTally::of_end(end));
+                    threat::job_life(side, life_ms);
                     // A holder down: whom to (the job outcome, by team).
                     if let threat::JobEnd::HolderDown { place, .. } = end {
                         let killer = threat.deaths.iter().rev().find(|d| d.victim == place).and_then(|d| d.killer);
@@ -403,7 +404,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                             Some(k) => (threat::JobTally::DownByOther, format!("another enemy ({k})")),
                             None => (threat::JobTally::DownUnknown, "not known".to_string()),
                         };
-                        threat::job_tally(team, by);
+                        threat::job_tally(side, by);
                         text.push_str(&format!(", killed by {said}"));
                     }
                 }
@@ -419,7 +420,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                         .find(|l| l.id == spot)
                         .is_some_and(|l| l.seen.is_none_or(|t| now.saturating_sub(t) > threat::SEEN_MS));
                     if stale {
-                        threat::job_tally(team, threat::JobTally::GivenUnsensed);
+                        threat::job_tally(side, threat::JobTally::GivenUnsensed);
                     }
                 }
                 threat::JobEvent::Passed { role, place, why: threat::PassedWhy::NoPlay, .. } => {
@@ -432,7 +433,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                     }
                 }
                 threat::JobEvent::NoSpot { .. } => {
-                    threat::job_tally(team, threat::JobTally::NoSpot);
+                    threat::job_tally(side, threat::JobTally::NoSpot);
                 }
                 threat::JobEvent::Passed { role, place, .. } => {
                     // [A391] Let go for not being free: its last offer goes with it.
@@ -454,7 +455,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 };
                 if let Some(spot) = due.filter(|spot| !threat.breach_due.iter().any(|d| d.spot == *spot)) {
                     threat.breach_due.push(breach::Due::flank(spot, now + breach::DUE_MS));
-                    bench!(breach::tally::due(team));
+                    bench!(breach::tally::due(side));
                 }
             }
             notes.push(Note::decision(usize::MAX, now, text));
@@ -470,7 +471,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 view,
                 tactics,
                 &tuning.traps,
-                team,
+                side,
                 &sources,
                 now,
                 tuning.think.commander_ms,
@@ -478,12 +479,12 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             );
         }
         if let Some(rules) = breach_rules {
-            let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
+            let map_side = bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
             // Its bots in a fight: a reflex target, or a bullet hit lately.
             let in_fight: Vec<Place> = bots
                 .iter()
                 .flatten()
-                .filter(|b| b.team == team)
+                .filter(|b| b.side == side)
                 .filter(|b| b.reflex.target().is_some() || b.hits.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS)))
                 .map(|b| b.place)
                 .collect();
@@ -491,7 +492,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             // whose lanes cover one of the team's own spawn points (the way out of its spawn) is due a Breach at once.
             {
                 let own: Vec<Vec3> =
-                    tactics.world.map.spawns.iter().filter(|s| Some(s.team) == side).map(|s| s.position).collect();
+                    tactics.world.map.spawns.iter().filter(|s| Some(s.team) == map_side).map(|s| s.position).collect();
                 for line in held.iter().filter(|l| l.kills >= tuning.threat.job_kills as usize) {
                     let fresh = !threat.breach_due.iter().any(|d| d.spot == line.id)
                         && !threat.breaches.iter().any(|b| b.spot == line.id)
@@ -500,7 +501,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                         threat.breach_due.push(breach::Due::spawn_exit(line.id, now + breach::DUE_MS));
                         threat.breach_counts.spawn_exit_due += 1;
                         log::debug!(
-                            "team {team} at {now} ms: held spot {} ({} kills) covers the team's spawn exit: due a Breach",
+                            "{side} at {now} ms: held spot {} ({} kills) covers the team's spawn exit: due a Breach",
                             line.id,
                             line.kills
                         );
@@ -523,7 +524,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                     threat.breach_due.push(breach::Due::battery(line.id, now + breach::DUE_MS));
                     threat.breach_counts.battery_due += 1;
                     log::debug!(
-                        "team {team} at {now} ms: player {} holds battery {:?} at {:?}: due a Breach",
+                        "{side} at {now} ms: player {} holds battery {:?} at {:?}: due a Breach",
                         line.shooter,
                         line.battery,
                         line.at
@@ -534,7 +535,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             let held_b: Vec<threat::HeldLine> = held.iter().chain(&battery_lines).cloned().collect();
             let flushed_zones = state.knowledge.combat.flushed_zones;
             let went =
-                breach_tick(tactics, threat, team, view, now, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, side, flushed_zones, notes);
+                breach_tick(tactics, threat, side, view, now, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, map_side, flushed_zones, notes);
             // [take.clear_first] The battery lines refused this tick rest until what they were refused for changes.
             for spot in std::mem::take(&mut threat.battery_refused_now) {
                 if let Some(line) = battery_lines.iter().find(|l| l.id == spot) {
@@ -555,7 +556,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                     now.saturating_add(rules.go_ms),
                 ) {
                     threat.breach_counts.throws_asked += 1;
-                    log::debug!("team {team} at {now} ms: Breach on spot {spot} went: player {place} throws first");
+                    log::debug!("{side} at {now} ms: Breach on spot {spot} went: player {place} throws first");
                 }
             }
             // [measure] The frags the Breaches' bots let go at the held spot while in a job.
@@ -567,7 +568,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                     .flat_map(|b| b.places().collect::<Vec<_>>())
                     .filter_map(|p| bots.iter().flatten().find(|b| b.place == p).map(|b| (p, b.reflex.grenade_stats().thrown_at_spots())))
                     .collect();
-                breach::tally::frags(team, &readings);
+                breach::tally::frags(side, &readings);
             }
         }
     }
@@ -583,7 +584,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     }
     // [smoke] A region a cloud hides from the spot's shooter is not his while it stands: routes cross under it
     // (the detour weighs the lanes) and no lane smoke is planned for it.
-    let planning = view.smoke.planning(now, team, super::super::smoke::Forming::of(&tuning.smoke));
+    let planning = view.smoke.planning(now, side, super::super::smoke::Forming::of(&tuning.smoke));
     let mut regions = if !planning.is_empty() {
         let (grid, map) = (&tactics.world.grid, tactics.regions());
         let chest = Vec3::new(0.0, 1.3, 0.0);
@@ -594,7 +595,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         // The regions opened are counted by the bench only (crossings under a cloud).
         #[cfg(test)]
         if !opened.is_empty() {
-            under_cloud(bots, team, grid, map, &opened, tuning, now);
+            under_cloud(bots, side, grid, map, &opened, tuning, now);
         }
         #[cfg(not(test))]
         let _ = opened;
@@ -639,20 +640,20 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
         threat.covered_kills = kills_regions.and_then(build);
     }
     if same_as(&threat.covered, &regions) {
-        kept.tell(bots, team, threat);
+        kept.tell(bots, side, threat);
         return;
     }
     notes.push(Note::decision(
         usize::MAX,
         now,
         format!(
-            "team {team}: threat spots keep {} regions out of the routes ({} held)",
+            "{side}: threat spots keep {} regions out of the routes ({} held)",
             regions.len(),
             threat.spots.held(now).count()
         ),
     ));
     threat.covered = build(regions);
-    kept.tell(bots, team, threat);
+    kept.tell(bots, side, threat);
 }
 
 /// [threat.sniper_memory] Which held spots each consumer of the covered regions reads (`SniperMemory`'s switches; all of
@@ -674,7 +675,7 @@ impl Kept {
     }
 
     /// The team's bots told their covered regions, each consumer's.
-    fn tell(self, bots: &mut [Option<Bot>], team: u8, threat: &threat::TeamThreat) {
+    fn tell(self, bots: &mut [Option<Bot>], side: Side, threat: &threat::TeamThreat) {
         let pick = |kept| {
             match kept {
                 threat::KeptOut::All => &threat.covered,
@@ -684,7 +685,7 @@ impl Kept {
             .unwrap_or_default()
         };
         let (routes, sprint, smoke) = (pick(self.routes), pick(self.sprint), pick(self.smoke));
-        for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+        for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
             bot.dangers.threat = routes.clone();
             bot.dangers.sprint_threat = sprint.clone();
             bot.dangers.smoke_threat = smoke.clone();
@@ -697,14 +698,14 @@ impl Kept {
 #[cfg(test)]
 fn under_cloud(
     bots: &mut [Option<Bot>],
-    team: u8,
+    side: Side,
     grid: &mapdata::WalkGrid,
     map: &mapdata::regions::Regions,
     opened: &[u32],
     tuning: &Tuning,
     now: u32,
 ) {
-    for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+    for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
         let Some((route, _)) = bot.routing.route.as_ref() else {
             continue;
         };
@@ -717,7 +718,7 @@ fn under_cloud(
             .filter_map(|s| grid.locate(route.at(s, heights), 1.5))
             .any(|n| opened.binary_search(&map.of(n)).is_ok());
         if enters {
-            super::super::smoke::tally::under_cloud(bot.place, bot.team, now);
+            super::super::smoke::tally::under_cloud(bot.place, bot.side, now);
         }
     }
 }

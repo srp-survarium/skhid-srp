@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::v026g::bots::reflex::OutrangedStats;
+use crate::v026g::bots::side::two_teams;
 use crate::v026g::bots::tests::Lying;
 
 /// A death this soon after a sighting of the rule's case counts as after it, ms.
@@ -174,7 +175,7 @@ impl Topic for OutrangedCounts {
         let Some(bot) = bot else {
             return;
         };
-        let (team, stats) = (usize::from(bot.team).min(1), bot.reflex.outranged_stats());
+        let (team, stats) = (two_teams::index(bot.side), bot.reflex.outranged_stats());
         // A reflex younger than the last reading is a new life: the last one is banked.
         let mut before = self.now[place].map(|(_, s)| s).unwrap_or_default();
         if let Some((last_team, last)) = self.now[place]
@@ -231,7 +232,7 @@ impl Topic for OutrangedCounts {
             let Some(bot) = bots.bots.get(place).and_then(Option::as_ref) else {
                 continue;
             };
-            let team = usize::from(bot.team).min(1);
+            let team = two_teams::index(bot.side);
             let round = rounded_at(place);
             let mut taken = None;
             if let Some((at, m)) = round {

@@ -27,7 +27,7 @@ fn low_wall(x: f32, height: f32) -> [Triangle; 2] {
 fn place(feet: Vec3, keys: u32, velocity: [f32; 2], pitch: f32) -> PlaceView {
     PlaceView {
         place: 0,
-        team: 0,
+        side: Side::FIRST,
         bot: true,
         present: true,
         alive: true,

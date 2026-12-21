@@ -73,7 +73,7 @@ fn a_match(id: u32, base: &Arc<tactics::TacticsBase>, tuning: &tuning::Tuning) -
         id,
         survarium::v026g::maps::RuleMode::Batteries,
         6,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 16],
         &[None; 16],
         Arc::new(tuning.clone()),

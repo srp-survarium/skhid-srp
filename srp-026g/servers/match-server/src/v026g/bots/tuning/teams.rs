@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use super::Tuning;
+use super::super::side::Side;
 
 /// The tunings of the two teams of a match.
 pub(crate) struct TeamTunings {
@@ -29,11 +30,11 @@ impl TeamTunings {
         }
     }
 
-    /// The tuning team `team` plays by: every decision of one of its bots or of its commander reads this.
+    /// The tuning `side` plays by: every decision of one of its bots or of its commander reads this.
     #[cfg_attr(not(test), allow(unused_variables))]
-    pub(crate) fn of(&self, team: u8) -> &Arc<Tuning> {
+    pub(crate) fn of(&self, side: Side) -> &Arc<Tuning> {
         #[cfg(test)]
-        if let Some(tuning) = self.team1.as_ref().filter(|_| team == 1) {
+        if let Some(tuning) = self.team1.as_ref().filter(|_| side == Side::SECOND) {
             return tuning;
         }
         &self.team0
@@ -61,11 +62,11 @@ mod tests {
     #[test]
     fn team_1_has_its_own_tuning_only_when_given() {
         let mut tunings = TeamTunings::new(Arc::new(Tuning::default()));
-        assert!(Arc::ptr_eq(tunings.of(0), tunings.of(1)));
+        assert!(Arc::ptr_eq(tunings.of(Side::FIRST), tunings.of(Side::SECOND)));
         let mut other = Tuning::default();
         other.feel.landing_cancel_deg = 0.0;
         tunings.give_team1(Arc::new(other));
-        assert_ne!(tunings.of(0).feel.landing_cancel_deg, tunings.of(1).feel.landing_cancel_deg);
-        assert_eq!(tunings.match_wide().feel.landing_cancel_deg, tunings.of(0).feel.landing_cancel_deg);
+        assert_ne!(tunings.of(Side::FIRST).feel.landing_cancel_deg, tunings.of(Side::SECOND).feel.landing_cancel_deg);
+        assert_eq!(tunings.match_wide().feel.landing_cancel_deg, tunings.of(Side::FIRST).feel.landing_cancel_deg);
     }
 }

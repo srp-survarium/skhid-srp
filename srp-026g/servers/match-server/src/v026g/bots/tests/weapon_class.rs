@@ -15,6 +15,7 @@ use super::super::tuning::{CombatTuning, FireTuning};
 use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::Bots;
+use crate::v026g::bots::side::Side;
 
 /// A weapon row of the given family: the AK-74U's numbers with the type, the
 /// category, the fire mode and the bolt changed.
@@ -171,7 +172,7 @@ fn bots_with(roles: &[Option<&str>]) -> (Bots, Arc<Tuning>) {
         0x5a5,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &driven,
         roles,
         Arc::clone(&tuning),

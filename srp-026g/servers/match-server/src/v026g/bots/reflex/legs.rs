@@ -164,7 +164,7 @@ impl Reflex {
             let Some(enemy) = view.place(sound.from) else {
                 continue;
             };
-            if enemy.team == me.team || !enemy.alive {
+            if enemy.side == me.side || !enemy.alive {
                 continue;
             }
             let Some(track) = memory.tracks().iter().find(|t| t.who == sound.from) else {
@@ -217,7 +217,7 @@ impl Reflex {
             && self.maneuver.push.is_none_or(|p| now >= p.until)
             && let Some(team) = sit.team
             && let Some(cue) = team.nearest_vulnerable(me.feet, now, VULN_SEEN_MAX_M)
-            && view.place(cue.who).is_some_and(|e| e.team != me.team && e.alive)
+            && view.place(cue.who).is_some_and(|e| e.side != me.side && e.alive)
             && let Some(track) = memory.tracks().iter().find(|t| {
                 t.who == cue.who
                     && t.source.own()
@@ -275,11 +275,11 @@ impl Reflex {
         {
             return;
         }
-        let can_respawn = sit.view.objective().may_respawn(sit.view, me.team);
+        let can_respawn = sit.view.objective().may_respawn(sit.view, me.side);
         let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
         let mate_near = sit
             .view
-            .team(me.team)
+            .team(me.side)
             .any(|p| p.place != me.place && p.feet.distance_xz(me.feet) <= PAIRED_FINISH_MATE_M);
         if !(can_respawn && urgent && mate_near) {
             return;
@@ -289,7 +289,7 @@ impl Reflex {
         let (Some(team), Some((victim, fired))) = (sit.team, self.shots.last_fired) else {
             return;
         };
-        let Some(enemy) = sit.view.place(victim).filter(|p| p.alive && p.team != me.team) else {
+        let Some(enemy) = sit.view.place(victim).filter(|p| p.alive && p.side != me.side) else {
             return;
         };
         let Some(last_hit) = team.enemies.wounds.last_hit(victim, enemy.spawned, now, me.place, w.told_ms) else {
@@ -311,7 +311,7 @@ impl Reflex {
         }) else {
             return;
         };
-        super::super::fairness::read(me.team, super::super::fairness::Site::Push, track, now);
+        super::super::fairness::read(me.side, super::super::fairness::Site::Push, track, now);
         let at = track.own.map_or(track.at, |(at, _)| at);
         if at.distance_xz(me.feet) > push_m {
             return;
