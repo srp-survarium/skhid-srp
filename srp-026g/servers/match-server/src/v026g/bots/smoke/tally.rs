@@ -162,7 +162,7 @@ pub(crate) const SEE_MATES_M: f32 = 80.0;
 /// A plan's thrower is followed this long, ms.
 const LANDING_FOLLOW_MS: u32 = 15_000;
 pub(crate) type Landings = [[[u64; LANDING_SLOTS]; super::SmokeUse::ALL.len()]; 2];
-/// A plan whose thrower is followed: (place, team, use, shooter, begun, the shooter's height to the crossing).
+/// A plan whose thrower is followed: (place, side, use, shooter, begun, the shooter's height to the crossing).
 type Followed = (usize, Side, super::SmokeUse, Option<usize>, u32, super::Height);
 
 thread_local! {
@@ -232,7 +232,7 @@ pub(crate) fn landing_tick(place: usize, hidden: bool, blocked: usize, mates: us
     height_add(side, height, 9, u64::from(hidden));
 }
 
-/// The followed plan of the thrower at `place`, if any: (team, use, shooter, height).
+/// The followed plan of the thrower at `place`, if any: (side, use, shooter, height).
 pub(crate) fn landing_followed(place: usize) -> Option<(Side, super::SmokeUse, Option<usize>, super::Height)> {
     LANDING_OPEN.with(|o| o.borrow().iter().find(|&&(p, ..)| p == place).map(|&(_, side, u, shooter, _, h)| (side, u, shooter, h)))
 }
@@ -283,7 +283,7 @@ pub(crate) fn heights() -> Heights {
 pub(crate) const SHOOTER_SLOTS: usize = 3;
 const SHOOTER_MOVED_M: f32 = 3.0;
 pub(crate) type Shooters = [[[u64; SHOOTER_SLOTS]; 2]; 2];
-/// (shooter, team, on him, begun, where he stood at begun + 5 s, moved).
+/// (shooter, side, on him, begun, where he stood at begun + 5 s, moved).
 type Watched = (usize, Side, bool, u32, Option<super::Vec3>, bool);
 
 thread_local! {

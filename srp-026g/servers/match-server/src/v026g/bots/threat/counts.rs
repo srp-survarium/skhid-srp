@@ -313,7 +313,7 @@ impl JobTally {
     }
 }
 
-/// Team `team`'s job outcome `t` (the bench's count; nothing live).
+/// `side`'s job outcome `t` (the bench's count; nothing live).
 #[cfg(test)]
 pub(crate) fn job_tally(side: Side, t: JobTally) {
     JOB_COUNTED.with(|cell| {

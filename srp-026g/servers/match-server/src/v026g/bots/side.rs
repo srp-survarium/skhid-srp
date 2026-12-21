@@ -1,5 +1,5 @@
 //! Whom a place of the match plays for ([`Side`]): one of two teams, or itself alone. `game/driven.rs` reads the roster's team
-//! byte once ([`Side::of`]); nothing behind it sees a team number.
+//! byte once ([`Side::of`]); nothing behind it sees that byte.
 
 use std::fmt;
 

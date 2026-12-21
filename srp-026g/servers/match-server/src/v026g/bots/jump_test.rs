@@ -2052,7 +2052,7 @@ fn base_of(def: &TryDef) -> Vec3 {
     Vec3::new(def.site.lower.x - perp[0] * def.lane, def.site.lower.y, def.site.lower.z - perp[1] * def.lane)
 }
 
-/// The nearest free lane for a try of `team` on its face, given the (face, lane, team) of the tries under
+/// The nearest free lane for a try of `side` on its face, given the (face, lane, side) of the tries under
 /// way; none while the other team has a try on the face (enemies collide: a ledge and its lanes take one
 /// team at a time). Lanes: 0,
 /// then 2.5 m either side, and so on, as far as the ledge is wide minus what the approach drifts

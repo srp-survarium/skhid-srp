@@ -975,7 +975,7 @@ impl TeamKnowledge {
         self.set_battery(battery, known);
     }
 
-    /// The batteries on the HUD of team `team`, from two worlds' states
+    /// The batteries on `side`'s HUD, from two worlds' states
     /// (`player_bots_behaviour.md` §2). The client (PROVEN in 0.21d's
     /// `gather_victory_items_rule::fill_match_hud_state` 0x1FBDF4 and
     /// `victory_item_core::initialize`/`deactivate`, the same in 0.26g's
@@ -1002,7 +1002,7 @@ impl TeamKnowledge {
     /// A view without the masks (a tool or test that gives none) reckons
     /// the HUD from the states: our carrier's drop is ours, and a battery
     /// that moved more than 1 m between two worlds left the HUD.
-    /// The commander's poll: what team `team`'s bots know of each enemy
+    /// The commander's poll: what `side`'s bots know of each enemy
     /// human goes into [`EnemyRecord::humans`] (CG-12). His places from their
     /// own senses and callouts (`tracks`: the bots' memories; the latest of
     /// each human, within [`LANE_CELL_M`] of error), the thefts the HUD

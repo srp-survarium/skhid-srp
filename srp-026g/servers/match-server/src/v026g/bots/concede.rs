@@ -266,7 +266,7 @@ thread_local! {
     static TALLIED: std::cell::Cell<[[u64; TALLIES.len()]; 2]> = const { std::cell::Cell::new([[0; TALLIES.len()]; 2]) };
 }
 
-/// Team `team`'s `t` happened once (the bench's count; nothing live).
+/// `side`'s `t` happened once (the bench's count; nothing live).
 #[cfg(test)]
 pub(super) fn tally(side: Side, t: Tally) {
     TALLIED.with(|cell| {
@@ -305,7 +305,7 @@ thread_local! {
     static LOGGED: std::cell::RefCell<Vec<Logged>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Team `team`'s memory `memory` changed `area` by `change` (none: nothing logged).
+/// `side`'s memory `memory` changed `area` by `change` (none: nothing logged).
 #[cfg(test)]
 fn log(memory: &SpotMemory, side: Side, shooter: Place, area: AreaId, cause: &'static str, change: Change, now: u32) {
     let Some(a) = memory.get(area).filter(|_| change != Change::None) else {
@@ -391,7 +391,7 @@ fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &ConcedeR
     }
 }
 
-/// A bot of team `team` died at `from` to `shooter`, whom the team sensed at `at` lately (the K1 spot's rule,
+/// A bot of `side` died at `from` to `shooter`, whom the team sensed at `at` lately (the K1 spot's rule,
 /// `ThreatSpots::died`), his spot a hold already (`camper-decision-map.md` §2: the deaths that make the hold are how the
 /// team finds him, `facts.rs` counts them apart): a failed try on his area, the one record of a death. A bot that held a
 /// role of a job on his spot (a Flank job, or a Breach on him) failed that job ([`Failed::HolderDown`]); any other failed
@@ -427,7 +427,7 @@ pub(super) fn died(threat: &mut TeamThreat, side: Side, victim: Place, from: Vec
     }
 }
 
-/// A bot of team `team` died at `from` to `shooter`, sensed at `at`, before his spot was a hold: how the team found him,
+/// A bot of `side` died at `from` to `shooter`, sensed at `at`, before his spot was a hold: how the team found him,
 /// counted toward no concede, but the last try on his area, so the next must differ ([`SpotEvent::Found`]).
 pub(super) fn found(threat: &mut TeamThreat, side: Side, from: Vec3, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     let memory = &mut threat.spot_memory;
@@ -456,7 +456,7 @@ pub(super) fn like_last(picture: &Picture, to: Vec3, feet: Vec3, kind: TryKind, 
     })
 }
 
-/// Enemy `shooter` died at `now`: team `team`'s areas of his are open again, or keep their tries ([`SpotState::Down`]).
+/// Enemy `shooter` died at `now`: `side`'s areas of his are open again, or keep their tries ([`SpotState::Down`]).
 pub(super) fn shooter_died(threat: &mut TeamThreat, side: Side, shooter: Place, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]
     let areas = threat.spot_memory.areas_of(shooter);
@@ -474,7 +474,7 @@ pub(super) fn shooter_died(threat: &mut TeamThreat, side: Side, shooter: Place, 
     }
 }
 
-/// Team `team` sensed enemy `shooter` at `at` at `now` (its own senses, as K1's `ThreatSpots::shooter_sensed`): an area of
+/// `side` sensed enemy `shooter` at `at` at `now` (its own senses, as K1's `ThreatSpots::shooter_sensed`): an area of
 /// his that keeps its tries since his death, with `at` in it, takes them up ([`SpotEvent::Returned`]).
 pub(super) fn shooter_sensed(threat: &mut TeamThreat, side: Side, shooter: Place, at: Vec3, now: u32, rules: &ConcedeRules) {
     #[cfg(test)]

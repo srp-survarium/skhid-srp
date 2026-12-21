@@ -1272,7 +1272,7 @@ impl Memo {
         self.covers.lock().unwrap_or_else(PoisonError::into_inner).retain(|k| k.key != (bot, mate, enemy));
     }
 
-    /// [PL1] The cover Trades' counts of `team` (0 or 1; a higher team counts as 1) changed by `count`.
+    /// [PL1] The cover Trades' counts of `side` changed by `count`.
     pub(super) fn count_cover(&self, side: Side, count: impl FnOnce(&mut CoverCounts)) {
         let mut counts = self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner);
         count(&mut counts[two_teams::index(side)]);

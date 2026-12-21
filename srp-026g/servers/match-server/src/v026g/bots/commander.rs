@@ -116,7 +116,7 @@ const COMMANDER_STAGES: &[fn(&mut CommanderPass<'_>)] = &[
 ];
 
 impl CommanderPass<'_> {
-    /// The enemies team `team` knows by its own senses (sight, hearing, callouts), each where it last had him.
+    /// The enemies `side` knows by its own senses (sight, hearing, callouts), each where it last had him.
     fn known_enemies(&self, side: Side) -> Vec<Vec3> {
         self.known_enemies_by(side).into_iter().map(|(_, at)| at).collect()
     }
@@ -940,7 +940,7 @@ fn trigger_strike_commit_frag(
     Some(pick)
 }
 
-/// [unstick.dead_links] A commander tick's dead links for `team` (`Bots::commander`): the links its bots failed, for the match
+/// [unstick.dead_links] A commander tick's dead links for `side` (`Bots::commander`): the links its bots failed, for the match
 /// (one failed `after` times, whichever bots, is shut to every search of the team's bots for the rest of the match, and the map's
 /// list goes to the log), the links a world showed them up made again, and the match's shut links shared back to each of them.
 /// [held link] Its own function so a walk test can poll it as the commander does, without the commander's plays.
