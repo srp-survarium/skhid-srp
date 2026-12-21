@@ -3,6 +3,7 @@
 //! zones a crossing goes through is the bots' `crossing.rs`.
 
 use super::super::{Ctx, Pace, Tactics, Vec3, memo};
+use super::super::super::side::{Side, two_teams};
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
@@ -178,7 +179,7 @@ pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneE
     if view.research.is_some() {
         ZoneErrand::Capture
     } else if me.carrying.is_some() {
-        let team = usize::from(me.team & 1);
+        let team = two_teams::index(me.side);
         let score_gap = view.points[team] as f32 - view.points[1 - team] as f32;
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
     } else {
@@ -479,14 +480,14 @@ pub(crate) fn needs_crossing_at(tactics: &Tactics, stand: Vec3) -> bool {
     tactics.walkable(goal) && !(past(goal) || grid.entered_from(goal, past) || tactics.band_way_from(goal, past))
 }
 
-/// `ask` with the damage-zone counters of the bench filed under `team` (tests only).
+/// `ask` with the damage-zone counters of the bench filed under `side`'s team (tests only).
 #[cfg(test)]
-fn counted_for<R>(team: u8, ask: impl FnOnce() -> R) -> R {
-    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(team, ask)
+fn counted_for<R>(side: Side, ask: impl FnOnce() -> R) -> R {
+    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(side.byte(), ask)
 }
 
 #[cfg(not(test))]
-fn counted_for<R>(_team: u8, ask: impl FnOnce() -> R) -> R {
+fn counted_for<R>(_side: Side, ask: impl FnOnce() -> R) -> R {
     ask()
 }
 
@@ -559,7 +560,7 @@ impl Ctx<'_> {
             return CrossingAsk::Known(None);
         }
         // Kept for the match (`memo::Memo::crossing_ask`): the same answer, once it is worked out.
-        counted_for(self.me.team, || {
+        counted_for(self.me.side, || {
             self.memo.crossing_ask(
                 self.tactics,
                 stand,

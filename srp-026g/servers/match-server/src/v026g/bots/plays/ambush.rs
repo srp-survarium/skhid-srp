@@ -159,7 +159,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             BatteryState::Free(_) if running => true,
             BatteryState::Carried(carrier) if running => carrier
                 .and_then(|p| cx.view.place(p))
-                .is_none_or(|p| p.team != cx.me.team),
+                .is_none_or(|p| p.side != cx.me.side),
             _ if !running => cx
                 .battery_lying(battery)
                 .is_some_and(|at| cx.can_take(at) && cx.ambush_worth(at)),
@@ -247,7 +247,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if !matches!(lying, Some(BatteryState::Free(_))) =>
         {
             let (pickup, until) = (*pickup, *until);
-            let ours = |p: Place| cx.view.place(p).is_some_and(|p| p.team == cx.me.team);
+            let ours = |p: Place| cx.view.place(p).is_some_and(|p| p.side == cx.me.side);
             match lying {
                 Some(BatteryState::Carried(carrier)) if !carrier.is_some_and(ours) => {
                     let more = rng.range(num(n::AFTER_PICKUP_MIN_S), num(n::AFTER_PICKUP_MAX_S));

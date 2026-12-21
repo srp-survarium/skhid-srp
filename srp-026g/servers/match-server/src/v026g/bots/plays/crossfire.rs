@@ -206,7 +206,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         out.extend(cx.job_offer(Role::Pinner, PlayKind::Crossfire, target, JOB_KEY + b.spot, JOB_HEALTH, has_spot));
     }
     // A crossfire needs two: some teammate alive, and the bot must pass bot-level gates before scanning chokes.
-    if cx.view.team(cx.me.team).all(|p| p.place == cx.me.place)
+    if cx.view.team(cx.me.side).all(|p| p.place == cx.me.place)
         || !cx.bot_can_offer(PlayKind::Crossfire)
         || cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0
     {
@@ -228,7 +228,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             // within the owner's 15 s rule (`fairness::Basis::Fresh`); a running one keeps its choke below.
             if Basis::of(track, cx.now) != Basis::Fresh {
                 #[cfg(test)]
-                bench::refused(cx.me.team);
+                bench::refused(cx.me.side);
                 continue;
             }
             has_track_choke = true;
@@ -327,7 +327,7 @@ fn round(choke: Vec3, a: Vec3, b: Vec3) -> f32 {
 /// at (its claim, else its feet), within `partner_m` of the choke.
 fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
     let near = cx.num(n::PARTNER_M);
-    let mates = cx.view.team(cx.me.team).filter(|p| p.place != cx.me.place);
+    let mates = cx.view.team(cx.me.side).filter(|p| p.place != cx.me.place);
     mates
         .filter(|p| cx.team.running.crossfiring.contains(&(p.place, choke.target)))
         .map(|p| {
@@ -621,16 +621,18 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
 pub(crate) mod bench {
     use std::cell::RefCell;
 
+    use crate::v026g::bots::side::{Side, two_teams};
+
     thread_local! {
         static ARRIVED: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
         static REFUSED: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
     }
 
-    /// A last known place a bot of `team` left out as a new crossfire's choke: not sensed within 15 s.
-    pub(super) fn refused(team: u8) {
+    /// A last known place a bot of `side` left out as a new crossfire's choke: not sensed within 15 s.
+    pub(super) fn refused(side: Side) {
         REFUSED.with(|r| {
             let mut n = r.get();
-            n[usize::from(team & 1)] += 1;
+            n[two_teams::index(side)] += 1;
             r.set(n);
         });
     }

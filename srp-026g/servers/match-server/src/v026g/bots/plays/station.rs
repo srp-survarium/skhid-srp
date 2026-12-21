@@ -138,7 +138,7 @@ fn came_elsewhere(cx: &Ctx, station: Vec3, before: KnownLying) -> bool {
 /// The mate carrying `battery`, if one does (the HUD shows a mate's carry).
 fn mate_carrying(cx: &Ctx, battery: usize) -> Option<Vec3> {
     cx.view
-        .team(cx.me.team)
+        .team(cx.me.side)
         .find(|p| p.place != cx.me.place && p.carrying == Some(battery))
         .map(|p| p.feet)
 }
@@ -155,7 +155,7 @@ fn watch_point(cx: &Ctx, station: Vec3, spot: Vec3) -> Vec3 {
     if let Some(track) = cx.threats().first() {
         return track.at;
     }
-    let mates: Vec<Vec3> = cx.view.team(cx.me.team).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
+    let mates: Vec<Vec3> = cx.view.team(cx.me.side).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
     let ours = if mates.is_empty() {
         spot
     } else {

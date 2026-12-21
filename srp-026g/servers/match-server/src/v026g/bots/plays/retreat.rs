@@ -132,7 +132,7 @@ const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
 /// Never overrides survival when `!can_respawn` in TDM.
 fn entry_below(cx: &Ctx) -> f32 {
     let base = cx.num(n::BELOW);
-    let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.team);
+    let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.side);
     if !can_respawn {
         return base;
     }

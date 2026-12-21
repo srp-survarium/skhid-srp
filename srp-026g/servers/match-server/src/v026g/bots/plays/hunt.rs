@@ -78,11 +78,11 @@ pub(super) const PLAY: Play = Play {
 /// Whether the enemies of `cx`'s bot can no longer respawn in a Team
 /// Deathmatch.
 fn endgame(cx: &Ctx) -> bool {
-    cx.view.objective().enemy_spent(cx.view, cx.me.team)
+    cx.view.objective().enemy_spent(cx.view, cx.me.side)
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !endgame(cx) || cx.view.enemies_of(cx.me.team).next().is_none() {
+    if !endgame(cx) || cx.view.enemies_of(cx.me.side).next().is_none() {
         return;
     }
     out.extend(cx.candidate(PlayKind::Hunt, TargetRef::None, None));
@@ -306,7 +306,7 @@ fn takes_over<'a>(cx: &'a Ctx, centre: Vec3, radius_m: f32, sensed: Sensed) -> O
 }
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    if !endgame(cx) || cx.view.enemies_of(cx.me.team).next().is_none() {
+    if !endgame(cx) || cx.view.enemies_of(cx.me.side).next().is_none() {
         // [PL4] The hunt's length, for the endgame's read (taken: `BotFacts::current`).
         if let Some((PlayKind::Hunt, _, since)) = cx.bot.current {
             cx.lines.push(

@@ -92,7 +92,7 @@ pub(super) fn waits_for_breach(cx: &Ctx, to: Vec3) -> bool {
         });
     #[cfg(test)]
     if waits {
-        breach::tally::add(cx.me.team, breach::tally::OBJECTIVE_WAITS, 1);
+        breach::tally::add(cx.me.side, breach::tally::OBJECTIVE_WAITS, 1);
     }
     waits
 }

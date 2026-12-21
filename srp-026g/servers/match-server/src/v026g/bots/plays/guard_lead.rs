@@ -178,7 +178,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
-    let Some(ours) = cx.view.container_of(cx.me.team) else {
+    let Some(ours) = cx.view.container_of(cx.me.side) else {
         return;
     };
     out.extend(holder_candidate(cx, ours.id, ours.at));
@@ -191,7 +191,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         .view
         .places
         .iter()
-        .filter(|p| p.present && p.team == cx.me.team)
+        .filter(|p| p.present && p.side == cx.me.side)
         .count();
     let max_slots = if (cx.sig.score_gap >= 3.0 && cx.sig.time_left_s > 60.0) || team_size <= 5 {
         1
@@ -212,7 +212,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 /// none): [`HOLDER_STAKES`] times [`HOLDER_THEFTS`], decaying after
 /// `holder_quiet_s` with no recent theft or nearby enemy.
 fn holder_need(cx: &Ctx, container: Vec3) -> Option<f32> {
-    let ours = cx.view.container_of(cx.me.team)?;
+    let ours = cx.view.container_of(cx.me.side)?;
     if ours.batteries == 0 {
         return None;
     }
@@ -243,7 +243,7 @@ fn holder_candidate(cx: &Ctx, id: u8, at: Vec3) -> Option<Candidate> {
     let need = holder_need(cx, at)?;
     // Temporary, until the role budget (CG-13) gives the same and a test
     // pins it there: the last two never hold while a battery lies loose.
-    let alive = cx.view.team(cx.me.team).count();
+    let alive = cx.view.team(cx.me.side).count();
     let loose = (0..cx.view.batteries.len()).any(|b| cx.battery_lying(b).is_some());
     if alive <= 2 && loose {
         return None;
@@ -411,7 +411,7 @@ impl Ctx<'_> {
             .view
             .containers
             .iter()
-            .find(|c| c.team != self.me.team)
+            .find(|c| !c.is_of(self.me.side))
             .map(|c| c.at);
         let Some(theirs) = theirs else {
             return container;

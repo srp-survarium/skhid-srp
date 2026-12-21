@@ -113,7 +113,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {
         return;
     }
-    let Some(theirs) = cx.view.containers.iter().find(|c| c.team != cx.me.team) else {
+    let Some(theirs) = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side)) else {
         return;
     };
     let target = TargetRef::Container(theirs.id);
@@ -394,7 +394,7 @@ impl Ctx<'_> {
     /// few drawn, each on its floor with a way that may ever lead there (as [`Self::sneak_via`]'s).
     fn sneak_out(&self, from: Vec3, came: Vec3, rng: &mut Rng) -> Option<Vec3> {
         let num = |number| self.num(number);
-        let home = self.view.container_of(self.me.team)?.at;
+        let home = self.view.container_of(self.me.side)?.at;
         let toward = (home.z - from.z).atan2(home.x - from.x);
         let spread = num(n::LEAVE_SPREAD_DEG).to_radians();
         let mut best: Option<(f32, Vec3)> = None;

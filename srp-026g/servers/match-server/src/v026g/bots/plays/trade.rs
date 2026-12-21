@@ -582,7 +582,7 @@ fn cover_for(cx: &Ctx, rules: &GroupUp, mate: Place) -> Result<(Place, Vec3), No
     let search = || {
         let mut rng = Rng::new(cover_seed(cx.me.place, mate, enemy, cx.now));
         let answer = cover_spot(cx, rules, mate_at, enemy_at, &mut rng);
-        cx.memo.count_cover(cx.me.team, |c| c.searched(answer));
+        cx.memo.count_cover(cx.me.side, |c| c.searched(answer));
         answer
     };
     let kept = cx.memo.cover(cx.me.place, mate, enemy, cx.now, search)?;
@@ -624,12 +624,12 @@ fn start_cover(cx: &Ctx, rules: &GroupUp, mate: Place) -> State {
     match cover_for(cx, rules, mate) {
         Ok((enemy, spot)) => {
             count(Count::CoverTaken);
-            cx.memo.count_cover(cx.me.team, |c| c.taken += 1);
+            cx.memo.count_cover(cx.me.side, |c| c.taken += 1);
             State::Cover { mate, enemy, spot, until: cx.now + (rules.max_s.get() * 1000.0) as u32, quiet_since: None }
         }
         Err(why) => {
             count(Count::NoCoverAtTake);
-            cx.memo.count_cover(cx.me.team, |c| c.none_at_take += 1);
+            cx.memo.count_cover(cx.me.side, |c| c.none_at_take += 1);
             log::debug!("player {} (the server's bot) at {} ms: no cover Trade for mate {mate} at the take: {}", cx.me.place, cx.now, why.word());
             State::NoCover
         }
@@ -646,11 +646,11 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
         return Step::Failed("not a cover");
     };
     if cx.now >= *until {
-        cx.memo.count_cover(cx.me.team, |c| c.long_enough += 1);
+        cx.memo.count_cover(cx.me.side, |c| c.long_enough += 1);
         return Step::Done("covered long enough");
     }
     if cx.known_place(*mate).is_none() {
-        cx.memo.count_cover(cx.me.team, |c| c.mate_down += 1);
+        cx.memo.count_cover(cx.me.side, |c| c.mate_down += 1);
         return Step::Done("mate down");
     }
     let fighting = cx.team.fights.fighting.iter().any(|f| f.mate == *mate);
@@ -662,7 +662,7 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
             // [PL1] Its enemy killed since the cover began (the kill feed's), for the match-end line.
             let began = until.saturating_sub((rules.max_s.get() * 1000.0) as u32);
             let killed = cx.view.deaths.iter().any(|d| d.place == *enemy && d.time >= began);
-            cx.memo.count_cover(cx.me.team, |c| if killed { c.enemy_down += 1 } else { c.fight_over += 1 });
+            cx.memo.count_cover(cx.me.side, |c| if killed { c.enemy_down += 1 } else { c.fight_over += 1 });
             return Step::Done("mate's fight over");
         }
     }

@@ -134,7 +134,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() {
         return;
     }
-    let Some(theirs) = cx.view.containers.iter().find(|c| c.team != cx.me.team) else {
+    let Some(theirs) = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side)) else {
         return;
     };
     let target = TargetRef::Container(theirs.id);

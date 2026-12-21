@@ -124,7 +124,7 @@ impl TopRule {
 /// The scoreboard's top enemy, if he stands out.
 fn top_player(cx: &Ctx) -> Option<Place> {
     TopRule::of(|number| cx.num(number))
-        .top(cx.view.places.iter().filter(|p| p.present && p.team != cx.me.team).map(|p| (p.place, p.kills, p.streak)))
+        .top(cx.view.places.iter().filter(|p| p.present && p.side != cx.me.side).map(|p| (p.place, p.kills, p.streak)))
 }
 
 /// The teammate to join against him at `at`: alive, nearer to him than
@@ -140,7 +140,7 @@ fn mate_where<'a>(cx: &Ctx<'a>, at: Vec3, hidden: bool) -> Option<&'a PlaceView>
     let num = |number| cx.num(number);
     let mine = cx.me.feet.distance_xz(at);
     cx.view
-        .team(cx.me.team)
+        .team(cx.me.side)
         .filter(|p| {
             p.place != cx.me.place
                 && p.feet.distance_xz(at) + num(n::NEARER_BY_M) <= mine
@@ -300,7 +300,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
         State::Pair { mate, join } => {
             let Some(mate) = cx
                 .view
-                .team(cx.me.team)
+                .team(cx.me.side)
                 .find(|p| p.place == *mate)
                 .map(|p| p.feet)
                 .filter(|at| at.distance_xz(cx.me.feet) <= num(n::MATE_MAX_M))

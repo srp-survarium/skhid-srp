@@ -345,7 +345,7 @@ impl Task {
             .filter(|state| match state {
                 BatteryState::Home(_) => false,
                 BatteryState::Carried(Some(carrier)) => {
-                    cx.view.place(*carrier).is_none_or(|p| p.team != cx.me.team)
+                    cx.view.place(*carrier).is_none_or(|p| p.side != cx.me.side)
                 }
                 _ => true,
             })
@@ -481,7 +481,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             // Teammates out on it (not those still about the bot).
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.team)
+                .team(cx.me.side)
                 .filter(|p| {
                     p.place != cx.me.place
                         && Some(p.place) != cx.bot.partner
@@ -497,7 +497,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                     .filter(|c| {
                         Some(c.who) != cx.bot.partner
                             && !standing.contains(&c.who)
-                            && cx.view.team(cx.me.team).any(|p| p.place == c.who)
+                            && cx.view.team(cx.me.side).any(|p| p.place == c.who)
                     })
                     .count()
             } else {
@@ -570,7 +570,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
         super::super::route_twins::claims(plain[index].1, best.is_some_and(|b| b != index && plain[b].1 > 0));
     }
     #[cfg(test)]
-    super::super::route_twins::drawn(cx.me.place, i32::from(cx.me.team), cx.bot.partner, side, index, cx.now);
+    super::super::route_twins::drawn(cx.me.place, cx.me.side, cx.bot.partner, side, index, cx.now);
     #[cfg(test)]
     if tol.is_finite() && start_index(cx, points, side, num(n::REACH_M), f32::INFINITY) != Some(first) {
         super::super::pair_counts::joined_elsewhere();
