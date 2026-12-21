@@ -108,7 +108,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "[A320] `1`: the writer's short routes (starts 25-45 m out, firing floors 8-18 m, routes of 60 m at most; a human route keeps its last 60 m)",
     ),
     s("SRP_WRITE_FLANK_ROUTES", "off", "[A320] a path: `write_flank_routes` (tests/flank_build.rs) writes the flank-route table there"),
-    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits.rs, to `data/`)"),
+    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits/faction_arms.rs, to `data/`)"),
     // The bots' side: tuning of the bench's bots.
     s("SRP_BENCH_BATTERY_SIGHT_M", "the tuning's", "SenseTuning::battery_sight_m"),
     s("SRP_BENCH_CAMPER", "unset", "the place of the stand-in camper"),
