@@ -242,7 +242,7 @@ the engine finds every other constant and texture by name.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@6` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@7` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -262,7 +262,7 @@ column 1919 and the last column must be black. Repeat with axes swapped.
 The directional output on unsupported depth is neutral (0.5, 0.5, 0.5, 0).
 
 For an isolated rail at the edge (#4453), use a 128×128 target, both
-projection scales 1, AO strength 1 and radius 1 m. Set the encoded normal
+projection scales 1, AO strength 1 and ao_radius 1. Set the encoded normal
 to (0.5, 0.5), the depth in column 127 to 4 m, columns 0–124 to 3.65 m
 and the gap to sky depth (1,498 m). Repeat with projection scales 0.5
 at 256×256, shifting the rail and the end of the nearer surface by 64
@@ -328,3 +328,19 @@ darkened beside the gun as it moved. `horizon-ao@6` takes no sample
 nearer than 1.25 n as an occluder of a receiver beyond it; the first
 person still occludes itself. Nothing else changes; the filter is the
 same program.
+
+The reach (#4508, the owner's 2026-12-21 "shadows still randomly appear
+when I move"): up to `horizon-ao@6` the search took the map's
+`ao_radius` as its radius in metres (1.25 m on `level_04` and
+`level_07`), four times the release's contact reach (a quarter of it,
+times z / (z + 1)). A blocker that far from a receiver is often one the
+view does not show whole: the depth target holds only its front, the
+thin probe reads one pixel beside it, and a step moves it across what
+is behind. On `level_07/day_5` at (73.696, 25.730, -32.395) the corridor
+wall beside a door arch darkened and cleared as the eye stepped 6 cm a
+frame. `horizon-ao@7` searches half the radius (0.625 m there). To see
+it, stand there with Horizon AO on and step sideways: the wall right of
+the arch no longer shades and clears from frame to frame. What it gives up: the
+shade from geometry 0.6 to 1.25 m away, such as a 0.4 m slot behind
+crates (`level_04/evening_2` at (-38.085, 4.004, 27.965)), which is now
+lighter than the release's contact line.

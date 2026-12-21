@@ -1,6 +1,6 @@
 // Patch 240, techniques 6 and 7. Two view-space slices, both half arcs.
 // DIRECTIONAL adds the first angular moment in the game's SSDO encoding.
-float4 ao_parameters; // saturation, radius in metres
+float4 ao_parameters; // saturation, radius (the search reaches half, in metres)
 
 cbuffer static_globals : register(b1)
 {
@@ -135,7 +135,12 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float3 n = face(p, pixel, size, invProjection);
     float3 v = -normalize(p);
     float a = max(dot(n, v), 0.0001);
-    float radius = lerp(0.3, ao_parameters.y, saturate((p.z - 0.25) * 2));
+    // Half the map's ao_radius, in metres (0.625 m on level_04 and
+    // level_07). Beyond that a blocker counted by what the view shows
+    // of it: the depth hides what is behind it, and the thin probe
+    // reads one pixel beside it. With the whole radius a corridor wall
+    // beside a door arch shaded and cleared as the eye stepped.
+    float radius = lerp(0.3, 0.5 * ao_parameters.y, saturate((p.z - 0.25) * 2));
     float2 reach = size * (0.5 * radius / p.z) / invProjection;
     uint2 xy = uint2(position.xy) & 3;
     uint cell = xy.x + 4 * xy.y;
