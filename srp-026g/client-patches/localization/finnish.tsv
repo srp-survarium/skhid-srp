@@ -5148,7 +5148,7 @@ st_srp_weight_penalty	%1$s% painohaitta
 st_srp_weight_speed	Liikenopeus
 st_srp_weight_sprint_stamina	Kestävyyden kulutus sprintatessa
 st_srp_weight_title	Painon vaikutukset
-st_srp_wide_bloom_hint	Levittää kirkkaiden valojen hohdetta.\n+ Tasaisempi hohde liikkeessä.\n- Pehmeämmät kiillot. Käynnistä peli uudelleen.
+st_srp_wide_bloom_hint	Levittää kirkkaiden valojen hohdetta.\n+ Tasaisempi hohde liikkeessä.\n- Pehmeämmät kiillot.
 st_srp_wide_bloom_option	Laaja hohde
 st_srp_world_fov_option	Maailman FOV
 st_stamina_boost_name	Uusi puhti

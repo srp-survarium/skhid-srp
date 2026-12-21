@@ -5148,7 +5148,7 @@ st_srp_weight_penalty	%1$s% штраф за вагу
 st_srp_weight_speed	Хуткасць перамяшчэння
 st_srp_weight_sprint_stamina	Выдаткі энергіі на спрынт
 st_srp_weight_title	Уплыў вагі
-st_srp_wide_bloom_hint	Пашырае арэол вакол яркіх агнёў.\n+ Больш плыўнае ззянне ў руху.\n- Мякчэйшыя блікі. Патрэбны перазапуск.
+st_srp_wide_bloom_hint	Пашырае арэол вакол яркіх агнёў.\n+ Больш плыўнае ззянне ў руху.\n- Мякчэйшыя блікі.
 st_srp_wide_bloom_option	Шырокае ззянне
 st_srp_world_fov_option	Поле зроку свету
 st_stamina_boost_name	Другое дыханне

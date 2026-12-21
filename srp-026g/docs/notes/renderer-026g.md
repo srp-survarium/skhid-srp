@@ -1731,8 +1731,12 @@ masked flare into rt 39. In step 5 the three adapted shaders add it before expos
 See `v011-weather.md` for the different order of the original engine's reductions.
 
 **Wide bloom (#4289, optional).** Patch 83 reads `srp_wide_bloom`
-at startup. When enabled, patch 350 adds techniques 6 through 18 to
-the bloom effect after the three native and three 0.11e techniques.
+at startup and publishes a new choice on Apply (#4467). Patch 350
+always adds techniques 6 through 18 after the three native and three
+0.11e techniques. An off setting incurs this extra shader setup too.
+Only a native wide gather selects the wide blur. The render thread
+keeps that decision across the flare draw, including when Apply
+arrives in between. The next gather sees the new choice.
 Each of the two compilers repeats just the first technique for every
 new pass. The hook at 0x1D4A64 skips to the end of the effect after each.
 There are 32 slots in res_effect (0x3DF6E1).

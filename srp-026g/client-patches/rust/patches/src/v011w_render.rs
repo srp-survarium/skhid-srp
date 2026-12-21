@@ -790,10 +790,9 @@ pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// compiler may be collecting names or building the effect on this thread.
 pub fn on_bloom_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomCompiledExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomCompiled);
-    let wide = crate::hud_options::wide_bloom(ctx.thread());
     let next = ROUNDS_NOW.with(ctx.thread(), |rounds| {
         rounds.end_rounds(compiler, Twins::Bloom, |round| match round {
-            Twins::Bloom if wide => Some(Twins::Wide(WidePass::First)),
+            Twins::Bloom => Some(Twins::Wide(WidePass::First)),
             Twins::Wide(pass) => pass.next().map(Twins::Wide),
             _ => None,
         })
@@ -854,14 +853,22 @@ pub fn on_bloom_flare_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderO
     Flow::Continue
 }
 
+// Both paths are compiled. The render thread picks one when the gather
+// starts, before the optional flare. Apply can run on the UI thread in
+// between the two draws, so the blur consumes this gather's choice.
+static WIDE_GATHERED: Lock<bool> = Lock::new(false);
+
 pub fn on_postprocess_bloom_gather(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomGatherExit> {
     use vostok::V011WRenderOnPostprocessBloomGatherExit as Exit;
-    match look(ctx, StageSite::BloomGather) {
+    let profile = look(ctx, StageSite::BloomGather);
+    let wide = matches!(profile, Look::Native) && crate::hud_options::wide_bloom(ctx.thread());
+    WIDE_GATHERED.with(ctx.thread(), |gathered| *gathered = wide);
+    match profile {
         Look::V011w(Profile { post: Post::Filmic(_), .. }) => {
             render_stage::gather_highlights(ctx);
             Flow::Exit(Exit::Blur)
         }
-        Look::Native if crate::hud_options::wide_bloom(ctx.thread()) => {
+        Look::Native if wide => {
             render_stage::gather_wide(ctx);
             Flow::Exit(Exit::FlareGate)
         }
@@ -871,7 +878,7 @@ pub fn on_postprocess_bloom_gather(ctx: &mut Context<'_>) -> Flow<vostok::V011WR
 
 pub fn on_postprocess_bloom_blur(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomBlurExit> {
     use vostok::V011WRenderOnPostprocessBloomBlurExit as Exit;
-    if crate::hud_options::wide_bloom(ctx.thread()) && matches!(look(ctx, StageSite::BloomBlur), Look::Native) {
+    if WIDE_GATHERED.with(ctx.thread(), core::mem::take) {
         Flow::Exit(match render_stage::resolve_wide(ctx) {
             Levels::Three => Exit::Short,
             Levels::Six => Exit::Long,

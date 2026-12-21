@@ -5148,7 +5148,7 @@ st_srp_weight_penalty	%1$s% de penalidade de peso
 st_srp_weight_speed	Velocidade de movimento
 st_srp_weight_sprint_stamina	Gasto de estamina na corrida
 st_srp_weight_title	Efeitos do peso
-st_srp_wide_bloom_hint	Amplia o brilho ao redor das luzes fortes.\n+ Brilho mais estável em movimento.\n- Reflexos suaves. Reinicie o jogo.
+st_srp_wide_bloom_hint	Amplia o brilho ao redor das luzes fortes.\n+ Brilho mais estável em movimento.\n- Reflexos suaves.
 st_srp_wide_bloom_option	Brilho amplo
 st_srp_world_fov_option	FOV do mundo
 st_stamina_boost_name	Segundo vento
