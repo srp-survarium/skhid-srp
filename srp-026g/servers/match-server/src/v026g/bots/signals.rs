@@ -249,6 +249,12 @@ impl Skill {
         self.new_duels += 1;
     }
 
+    /// The duels it keeps, for the tests of who books one.
+    #[cfg(test)]
+    pub(super) fn duels_kept(&self) -> usize {
+        self.duels.len()
+    }
+
     /// The bots' K/D against humans over the window, and how many duels.
     fn kd(&self, now: u32, window_ms: u32) -> (f32, u32) {
         let recent = self.duels.iter().filter(|d| d.time + window_ms >= now);

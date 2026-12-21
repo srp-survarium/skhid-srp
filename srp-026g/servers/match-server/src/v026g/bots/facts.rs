@@ -1,6 +1,6 @@
 use super::{
     BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Side, Source, Vec3, WorldFacts,
-    death_log, know, plays, threat, two_teams, view,
+    death_log, know, plays, threat, view,
 };
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
@@ -134,8 +134,9 @@ impl Bots {
                 continue;
             }
             let side = a.side;
-            let enemy = two_teams::other(side);
-            let (team, other) = (self.sides.slot_of(side), self.sides.slot_of(enemy));
+            // The dead's side's state: none for a lone human, who keeps nothing. What the death tells his enemies goes to each
+            // enemy side's state (`SideStates::enemies`): two teams, the other team's.
+            let team = self.sides.slot(side);
             // [fix-team logging] The death's record, for the match log and the bot trace (`death_log.rs`): logging only.
             let record = self.death_record(a.place, side, (&before, &after), &kill_kinds, new_deaths.iter().find(|d| d.place == a.place), time);
             self.trace.line(record.json());
@@ -144,7 +145,9 @@ impl Bots {
             // (the world showing the death has it without feet, and was
             // fixed first: `before` has none). A body never placed gives
             // no spot.
-            if let Some(death) = new_deaths.iter().find(|d| d.place == a.place) {
+            if let Some(team) = team
+                && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
+            {
                 self.sides.side_mut(team).knowledge.combat.danger.push(DangerSpot {
                     at: death.at,
                     time,
@@ -171,33 +174,36 @@ impl Bots {
             // Threat spots (K1): the killer the team sensed lately, if the
             // kill feed gave one (one enemy's kills rose), is where this
             // death adds to a spot; a dead shooter's spots keep half.
-            self.sides.side_mut(other).features.threat.spots.shooter_died(a.place, time);
-            // [threat.breach] The killing team's kill feed: the enemy it killed, and its killer when one's kills rose.
-            let winners = self.sides.tuning(other);
-            if winners.threat.breach.is_some() {
-                let killers: Vec<Place> = after
-                    .places
-                    .iter()
-                    .zip(&before.places)
-                    .filter(|(now, was)| now.side != side && now.kills > was.kills)
-                    .map(|(now, _)| now.place)
-                    .collect();
-                let kills = &mut self.sides.side_mut(other).features.threat.kills;
-                kills.retain(|k| time.saturating_sub(k.time) <= threat::DEATH_KEPT_MS);
-                kills.push(super::breach::Kill {
-                    victim: a.place,
-                    killer: match killers[..] {
-                        [killer] => Some(killer),
-                        _ => None,
-                    },
-                    time,
-                });
+            for other in self.sides.enemies(side) {
+                self.sides.side_mut(other).features.threat.spots.shooter_died(a.place, time);
+                // [threat.breach] The killing team's kill feed: the enemy it killed, and its killer when one's kills rose.
+                let winners = self.sides.tuning(other);
+                if winners.threat.breach.is_some() {
+                    let killers: Vec<Place> = after
+                        .places
+                        .iter()
+                        .zip(&before.places)
+                        .filter(|(now, was)| now.side != side && now.kills > was.kills)
+                        .map(|(now, _)| now.place)
+                        .collect();
+                    let kills = &mut self.sides.side_mut(other).features.threat.kills;
+                    kills.retain(|k| time.saturating_sub(k.time) <= threat::DEATH_KEPT_MS);
+                    kills.push(super::breach::Kill {
+                        victim: a.place,
+                        killer: match killers[..] {
+                            [killer] => Some(killer),
+                            _ => None,
+                        },
+                        time,
+                    });
+                }
+                // [threat.concede] His death opens his areas in the enemies' memory of their tries (design-p1c §3).
+                if let Some(concede) = self.sides.tuning(other).threat.concede {
+                    let enemy = self.sides.side(other).side;
+                    super::concede::shooter_died(&mut self.sides.side_mut(other).features.threat, enemy, a.place, time, &concede.rules());
+                }
             }
-            // [threat.concede] His death opens his areas in the enemies' memory of their tries (design-p1c §3).
-            if let Some(concede) = self.sides.tuning(other).threat.concede {
-                super::concede::shooter_died(&mut self.sides.side_mut(other).features.threat, enemy, a.place, time, &concede.rules());
-            }
-            {
+            if let Some(team) = team {
                 let killers: Vec<Place> = after
                     .places
                     .iter()
@@ -250,8 +256,11 @@ impl Bots {
             // An enemy known to carry a battery died: his team's HUD shows
             // where it fell, ours does not. The team looks where it last
             // sensed him itself (never the thief cheat's place).
-            if !self.sides.tuning(other).cheats.batteries {
-                self.lost_carrier(a.place, enemy, (&before, &after), time, &mut notes);
+            for other in self.sides.enemies(side) {
+                if !self.sides.tuning(other).cheats.batteries {
+                    let enemy = self.sides.side(other).side;
+                    self.lost_carrier(a.place, enemy, (&before, &after), time, &mut notes);
+                }
             }
             // Self-balancing counts duels between bots and humans.
             // [A392 `skill.duel_by_killer`] Only when the death's killer is the other side: the enemies whose kills rose since
@@ -266,7 +275,7 @@ impl Bots {
             let killed_by = |bots: bool| !killers.is_empty() && killers.iter().all(|&(_, bot)| bot == bots);
             if is_bot(a) {
                 let booked = killed_by(false);
-                if booked {
+                if booked && let Some(team) = team {
                     self.sides.crew_of_mut(team).dial.duel(Duel {
                         time,
                         bot_won: false,
@@ -279,19 +288,26 @@ impl Bots {
                     if booked { "booked (a human killed it)" } else { "not booked" }
                 );
             } else {
+                // Booked once for each crew whose bots killed him (the dial is a crew's): two teams, the other team's.
                 let booked = killed_by(true);
-                if booked {
-                    self.sides.crew_of_mut(other).dial.duel(Duel {
-                        time,
-                        bot_won: true,
-                    });
+                let mut crews = Vec::new();
+                for other in self.sides.enemies(side) {
+                    let (enemy, crew) = (self.sides.side(other).side, self.sides.side(other).crew);
+                    let theirs = booked && killers.iter().any(|&(k, _)| after.place(k).is_some_and(|p| p.side == enemy));
+                    if theirs && !crews.contains(&crew) {
+                        crews.push(crew);
+                        self.sides.crew_of_mut(other).dial.duel(Duel {
+                            time,
+                            bot_won: true,
+                        });
+                    }
+                    log::debug!(
+                        "{enemy} at {time} ms: human {} died, killers {:?}: duel {}",
+                        a.place,
+                        killers,
+                        if theirs { "booked (a bot killed him)" } else { "not booked" }
+                    );
                 }
-                log::debug!(
-                    "{enemy} at {time} ms: human {} died, killers {:?}: duel {}",
-                    a.place,
-                    killers,
-                    if booked { "booked (a bot killed him)" } else { "not booked" }
-                );
             }
             for bot in self.bots.iter_mut().flatten() {
                 bot.memory.forget(a.place);
@@ -362,7 +378,8 @@ impl Bots {
                 BatteryState::Carried(Some(thief))
                     if after.place(thief).is_some_and(|p| p.alive) =>
                 {
-                    let Some(side) = after.place(thief).map(|p| two_teams::other(p.side)) else {
+                    // Stolen from the other team's container: a lone thief steals from no one's.
+                    let Some(side) = after.place(thief).and_then(|p| p.side.team()).map(|team| Side::Team(team.other())) else {
                         continue;
                     };
                     let Some(theft) = self.sides.of(side)
@@ -658,5 +675,24 @@ mod tests {
         let line = death_line(&bots.facts(stats(1_500, vec![(0, 1, 0), (1, 1, 0)])), 0);
         assert!(line.starts_with("death: bot 0 killed by bot 1 at 20.0 m, "), "{line}");
         assert!(line.contains("killer standing, 1.5 m/s, "), "{line}");
+    }
+
+    /// Every player alone (no mode makes such a match yet; the facts read it by side alone): a human killed by a bot books the
+    /// duel once, in the bots' one crew, not once for each of his three enemy sides. His own side keeps nothing.
+    #[test]
+    fn a_lone_human_killed_by_a_bot_books_one_duel() {
+        let sides = [Side::Lone(0), Side::Lone(1), Side::Lone(2), Side::Lone(3)];
+        let tuning = Arc::new(Tuning::default());
+        let mut bots = Bots::new(0x7A1, survarium::v026g::maps::RuleMode::Batteries, 0, &sides, &[false, true, true, true], &[None; 4], tuning, Trace::none(0));
+        for place in 0..4 {
+            bots.entered(place, true, 100);
+            bots.fixed(place, body(1_000, 10.0 * place as f32, 1.0, true), Some(1.0));
+        }
+        bots.facts(stats(1_000, vec![(0, 0, 0); 4]));
+        bots.fixed(0, body(1_500, 0.0, 0.0, false), Some(0.0));
+        bots.facts(stats(1_500, vec![(0, 1, 0), (1, 0, 1), (0, 0, 0), (0, 0, 0)]));
+        assert_eq!(bots.sides.crews().count(), 1);
+        assert_eq!(bots.sides.crew_of(bots.sides.slot_of(Side::Lone(1))).dial.duels_kept(), 1);
+        assert_eq!(bots.sides.slot(Side::Lone(0)), None, "a human's side has no state");
     }
 }
