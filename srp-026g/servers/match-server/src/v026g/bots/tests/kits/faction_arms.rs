@@ -162,7 +162,7 @@ fn made_up(guns: &mut Guns, text: &mut String) {
     for (what, profile) in [("every modifier set", apart), ("one ammunition for both kits", shared)] {
         let mut bots = Bots::new(
             0x41D, survarium::v026g::maps::RuleMode::Batteries, 1,
-            &[0], &[true], &[Some("flanker")], Arc::new(Tuning::default()), Trace::none(0),
+            &[Side::FIRST], &[true], &[Some("flanker")], Arc::new(Tuning::default()), Trace::none(0),
         )
         .with_faction_kits(std::slice::from_ref(&profile), tier)
         .expect("a bot can use both kits");
@@ -187,7 +187,7 @@ fn meeting_text(tier: BotTier, teams: Teams, guns: &mut Guns, text: &mut String)
     let roles: Vec<_> = seats.iter().map(|(_, role)| Some(role.name())).collect();
     let mut bots = Bots::new(
         0x41C, survarium::v026g::maps::RuleMode::Batteries, 1,
-        &sides, &vec![true; seats.len()], &roles, Arc::new(Tuning::default()), Trace::none(0),
+        &Side::of_bytes(&sides), &vec![true; seats.len()], &roles, Arc::new(Tuning::default()), Trace::none(0),
     )
     .with_faction_kits(&profiles, tier)
     .expect("a bot can use both issued kits");
@@ -197,7 +197,7 @@ fn meeting_text(tier: BotTier, teams: Teams, guns: &mut Guns, text: &mut String)
         for (place, &(side, role)) in seats.iter().enumerate().filter(|(_, seat)| usize::from(seat.0) == team) {
             let bot = bots.bots[place].as_ref().unwrap();
             let who = format!("  skill: {:?}\n", bot.skill);
-            assert_eq!((bot.team, bot.role), (side, Some(role)), "the arming keeps who the bot is");
+            assert_eq!((bot.side, bot.role), (Side::of_byte(side), Some(role)), "the arming keeps who the bot is");
             assert_eq!(bot.personality(&Tuning::default()).name, role.name(), "the arming keeps who the bot is");
             let bot = who + &bot_text(&mut bots, place, &profiles[place], guns);
             match same.iter_mut().find(|(_, known)| *known == bot) {
