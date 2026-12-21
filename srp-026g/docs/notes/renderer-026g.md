@@ -394,10 +394,54 @@ rows at the median, and are 0.42 and 0.59; its width 45.7 and 45.6 pixels. The p
 the number: `private/renders/shader-review/grass/`. Not measured: the GPU's time (four reads of one
 texture more for each magnified grass pixel, a `resinfo` and two derivatives for every one).
 
-**What the pack does not change.** Without a temporal filter a patch at 5 to 20 m changes by more
-than 24 of 255 in 3 to 7 % of its pixels from one picture to the next 0.3 s later (wind alone; the
-released exe and the test build, anti-aliasing off and SMAA alike): a blade there is thinner than a
-pixel and the test is yes or no. The temporal anti-aliasing brings it to 0.25 %. With it, close blades
+**Far away (version 2).** Without a temporal filter a patch at 5 to 20 m changes by more than 24 of
+255 in 3 to 7 % of its pixels from one picture to the next 0.3 s later (wind alone; the released exe and
+the test build, anti-aliasing off and SMAA alike); the temporal anti-aliasing brings it to 0.25 %.
+Measured at play-like frame times (the test build, SMAA, his settings; a lab pack, never shipped, drew
+the grass's wind from the eye's x, so that consecutive frames of a headless burst are 1/60 s of wind
+apart, and carried a selector to the pixel programs through the near plane; the grass's shadow stood
+still): from one frame to the next 0.5 to 1.2 % of a patch's pixels at 10 to 30 m change by more than
+24 of 255, and in a second a fifth to a third of them do (0.3 to 0.6 times a pixel). It grows with the
+time between frames as the sway does (field, 10-15 m: 0.76 % a frame, 1.47 % over two, 2.14 % over
+three, 9.5 % over 18): the wind carries the blades' edges over the pixels. A blade there is 3 pixels
+wide (the median; quartiles 1 and 5), a gap 1; the texture is read at 2 to 8 texels a pixel (mips 1 to
+3), where its blades are opaque (3 to 10 % of the passing texels are under 0.3) and its mips keep
+the mean alpha (box-filtered; the share passing 0.15 grows with the level); 73 to 95 % of the patch is
+covered, so two thirds of the changes are a pixel that is grass before and after (the edge of a blade in
+front moving over one behind) and a third one that goes in or out of a gap. MEASURED (the field, the door
+and a meadow on map 100 `level_07/evening_3`; private/renders/shader-review/grass-far/measurements.txt).
+
+From 10 m of view depth (`SV_Position.w`, which the programs now read), reaching its whole at 15 m
+(W 0 to 1), the base read is one mip level coarser (W levels, `sample_b`), alpha_ref goes to 0.15 of
+itself (0.0225 for 0.15) and the colour to 1 - 0.5 W (1 - alpha) of itself. The coarser, lower test
+closes the blades into a cover with few gaps to open; a pixel that only just passes is drawn half as
+bright. Nothing under 10 m changes (view depth is never more than the distance). A frame to the next,
+the share changing by more than 24 (as it is, then version 2; covered share in brackets):
+
+| | 10-15 m | 15-20 m | 20-30 m | over 30 m |
+|---|---:|---:|---:|---:|
+| field (5 to 20 m) | 0.73 → 0.28 % (91 → 95) | 0.94 → 0.29 % (73 → 96) | | |
+| meadow (0 to 40 m) | 0.91 → 0.72 % (95 → 98) | 0.72 → 0.37 % (78 → 96) | 1.21 → 0.30 % (72 → 93) | 0.50 → 0.15 % (79 → 96) |
+
+In half a second 15 to 23 % of the pixels at 15 to 30 m changed so at least once, 6 to 9 % now. Every
+pixel covered before still is, and more are: a prone player hidden at 30 m stays hidden. The far
+patch is darker where the gaps showed lit ground (mean luma at 15 to 30 m 51 to 60 → 47 to 49). Per
+alpha-tested grass pixel: nine arithmetic instructions more, the base read `sample_b` one level
+coarser, no other read; more far grass pixels pass the test (overdraw). The other ways, measured the
+same (the field at 10-15 and 15-20 m, as it is 0.73 and 0.94 %): the darker edges alone (no coarser
+mip, no lower test, floor 0.15; version 2's first draft) 0.56 and 0.73, covered as before; the closed
+cover with no darkening 0.36 and 0.37, as bright as before (brighter at 20 to 30 m); with floor 0.15
+0.25 and 0.33, darker (luma 37 at 15-20 m); without the coarser mip 0.35 and 0.62; half the sway
+beyond 15 m (the vertex programs, not in the pack) 0.64 and 0.76, with the darker edges 0.50 and 0.52
+(the meadow at 20-30 m 0.29). Rejected: two mips coarser alone loses the far branch cards (covered 75
+→ 38 % at 15-20 m: their thin twigs meet the atlas's empty space at the coarse levels); normals turned
+up (brighter, no steadier), the colour three mips coarser (−10 %), alpha_ref raised to 0.5 (thinner,
+no steadier). None comes near the temporal filter. The jagged edges of the far blades stay (the share
+of strong edge steps taken in one pixel, 35 to 41 % at 10 to 20 m, is the same in every way tried).
+The 0.21d port's grass on School (`ported/v021d/flora/grass_l0x`) is not drawn by vertex type 11:
+neither version changes it.
+
+**What the pack does not change.** With the temporal anti-aliasing, close blades
 moving in the wind have speckled outlines and leave dotted trails instead (the released exe too; the
 black among the speckles was the sharpen's, 10.3). LIKELY the cause: grass writes no motion
 (`accumulate_motion_vectors`' two lists hold the skinned and the moved models, 10.1; the resources
