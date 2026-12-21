@@ -29,7 +29,7 @@ impl Bots {
         }
         let new_life = self
             .tracker
-            .fixed(place, fix, health, &self.tunings.match_wide().kin, world.as_deref());
+            .fixed(place, fix, health, &self.sides.match_wide().kin, world.as_deref());
         // A294: what the tracker knows of this world for the drift line (its gap, the way the keys meant and the span's ticks
         // (A302), the nearest body).
         let drift_view = feet.map(|feet| {

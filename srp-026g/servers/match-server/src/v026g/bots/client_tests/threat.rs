@@ -11,7 +11,7 @@
 //! carries (`Frame::exits`, from `Tactics::exits`): the owner finds the way out of the enemy spawn and holds it.
 
 use super::{
-    At, BATTERIES, Cond, CustomMeter, End, EndWhen, Frame, Group, Mark, Measure, Progress, Side, Span, Spot, Step,
+    At, BATTERIES, Camp, Cond, CustomMeter, End, EndWhen, Frame, Group, Mark, Measure, Progress, Span, Spot, Step,
     Test, TryStart, WaitFor,
 };
 use crate::v026g::bots::view::{BatteryState, Place};
@@ -73,14 +73,14 @@ fn two_kills(frame: &Frame, _since: Span) -> bool {
 /// The enemy bots that fell between two frames, with where each stood at the frame before.
 fn fallen(before: &[(Place, bool, Vec3)], frame: &Frame) -> Vec<Vec3> {
     frame
-        .side(Side::Enemies)
+        .side(Camp::Enemies)
         .filter(|b| !b.body.alive)
         .filter_map(|b| before.iter().find(|(p, alive, _)| *p == b.body.place && *alive).map(|(_, _, at)| *at))
         .collect()
 }
 
 fn enemy_positions(frame: &Frame) -> Vec<(Place, bool, Vec3)> {
-    frame.side(Side::Enemies).map(|b| (b.body.place, b.body.alive, b.body.feet)).collect()
+    frame.side(Camp::Enemies).map(|b| (b.body.place, b.body.alive, b.body.feet)).collect()
 }
 
 /// The shared part of the hold meters: his victims' bearings, the time of his 2nd kill since the try began, the moments of his kills.
@@ -165,7 +165,7 @@ impl CustomMeter for FlankMeter {
                 self.take = self.hold.since_second_kill(heard.time);
             }
         }
-        for bot in frame.side(Side::Enemies).filter(|b| b.body.alive) {
+        for bot in frame.side(Camp::Enemies).filter(|b| b.body.alive) {
             if bot.body.feet.distance_xz(owner) <= FLANK_M
                 && self.hold.off_lanes(flat_bearing_deg(owner, bot.body.feet), FLANK_DEG)
                 && !self.arrived.contains(&bot.body.place)
@@ -221,7 +221,7 @@ impl CustomMeter for LaneMeter {
         self.recasts += frame.heard.iter().filter(|h| h.text.contains("cast again (a kill off its lanes)")).count() as u32;
         self.moved += frame.heard.iter().filter(|h| h.text.contains("its centre moved")).count() as u32;
         let mut now = Vec::new();
-        for bot in frame.side(Side::Enemies).filter(|b| b.body.alive) {
+        for bot in frame.side(Camp::Enemies).filter(|b| b.body.alive) {
             let inside = bot.body.feet.distance_xz(owner) <= LANE_M && self.hold.in_lane(flat_bearing_deg(owner, bot.body.feet));
             if inside {
                 now.push(bot.body.place);
@@ -363,7 +363,7 @@ impl CustomMeter for BaitMeter {
             return;
         };
         self.deaths += fallen(&self.before, frame).into_iter().filter(|at| at.distance_xz(battery) <= 25.0).count() as u32;
-        for bot in frame.side(Side::Enemies).filter(|b| b.body.alive && b.body.feet.distance_xz(battery) <= 8.0) {
+        for bot in frame.side(Camp::Enemies).filter(|b| b.body.alive && b.body.feet.distance_xz(battery) <= 8.0) {
             if !self.arrived.contains(&bot.body.place) {
                 self.arrived.push(bot.body.place);
                 self.first_arrival.get_or_insert(frame.clock);
@@ -634,12 +634,12 @@ fn died_twice() -> End {
 mod tests {
     use super::super::{Body, BotView, Heard, Mind, Owner};
     use super::*;
-    use crate::v026g::bots;
     use crate::v026g::bots::pools::Pools;
     use crate::v026g::bots::reflex::Gates;
+    use crate::v026g::bots::side::Side;
 
     fn body(place: Place, team: u8, alive: bool, at: Vec3, kills: u32, crouched: bool) -> Body {
-        Body { place, side: bots::Side::of_byte(team), alive, feet: at, health: 1.0, kills, deaths: 0, crouched, keys: 0, yaw: 0.0, pitch: 0.0, speed: 0.0 }
+        Body { place, side: Side::of_byte(team), alive, feet: at, health: 1.0, kills, deaths: 0, crouched, keys: 0, yaw: 0.0, pitch: 0.0, speed: 0.0 }
     }
 
     fn bot(place: Place, alive: bool, at: Vec3) -> BotView {
@@ -786,7 +786,7 @@ mod tests {
     fn the_contest_meter_counts_mate_takes_and_the_pickup() {
         let mate = |place| {
             let mut b = bot(place, true, Vec3::new(10.0, 0.0, 0.0));
-            b.body.side = bots::Side::FIRST;
+            b.body.side = Side::FIRST;
             b
         };
         let mut meter = ContestMeter::make(&start());
@@ -929,7 +929,7 @@ mod tests {
             let mut f = dry_frame(ms, owner_at(Vec3::ZERO, 0, false));
             let mate = |place| {
                 let mut b = bot(place, true, Vec3::new(10.0, 0.0, 0.0));
-                b.body.side = bots::Side::FIRST;
+                b.body.side = Side::FIRST;
                 b
             };
             f.bots = vec![mate(1), mate(2), bot(10, true, Vec3::new(30.0, 0.0, 0.0))];

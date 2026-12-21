@@ -9,7 +9,7 @@
 //! (ASK OWNER in the sheet). Where the map is not built a share is none and the hit is not classed.
 
 use super::{
-    At, BATTERIES, Body, Cond, CustomMeter, End, Frame, Group, Measure, Side, Span, Step, Test, TryStart, WaitFor,
+    At, BATTERIES, Body, Camp, Cond, CustomMeter, End, Frame, Group, Measure, Span, Step, Test, TryStart, WaitFor,
 };
 use crate::v026g::bots::view::Place;
 use crate::v026g::drive::key;
@@ -75,7 +75,7 @@ impl CustomMeter for PenMeter {
             self.fired_at = Some(frame.clock);
         }
         let fired = self.fired_at.is_some_and(|at| frame.clock.0.saturating_sub(at.0) <= FIRED_WITHIN_MS);
-        for bot in frame.side(Side::Enemies) {
+        for bot in frame.side(Camp::Enemies) {
             let was = self.health.iter().find(|(p, _)| *p == bot.body.place).map(|(_, h)| *h);
             if let Some(was) = was
                 && fired
@@ -171,7 +171,7 @@ impl CustomMeter for StillMeter {
             if owner.body.health < health - 1e-4 {
                 self.hits += 1;
                 let best = frame
-                    .side(Side::Enemies)
+                    .side(Camp::Enemies)
                     .filter(|b| b.body.alive && b.mind.target == Some(owner.body.place) && b.body.keys & key::FIRE != 0)
                     .filter_map(|b| frame.damage_share(eye_of(&b.body), chest_of(&owner.body), PIERCE_AK))
                     .reduce(f32::max);
@@ -222,7 +222,7 @@ impl CustomMeter for SpotMeter {
             return;
         };
         self.seen = true;
-        for bot in frame.side(Side::Enemies).filter(|b| b.body.alive) {
+        for bot in frame.side(Camp::Enemies).filter(|b| b.body.alive) {
             let dist = bot.body.feet.distance_xz(owner.body.feet);
             let clear = dist <= SEE_M && frame.clear_line(eye_of(&bot.body), chest_of(&owner.body)).unwrap_or(true);
             let place = bot.body.place;
@@ -285,7 +285,7 @@ impl CustomMeter for GrassMeter {
         let dt = f64::from(self.last.map_or(0, |at| frame.clock.0.saturating_sub(at.0)));
         self.first.get_or_insert(frame.clock);
         self.last = Some(frame.clock);
-        for bot in frame.side(Side::Enemies).filter(|b| b.body.alive) {
+        for bot in frame.side(Camp::Enemies).filter(|b| b.body.alive) {
             let clear = bot.body.feet.distance_xz(owner.body.feet) <= SEE_M && frame.clear_line(eye_of(&bot.body), chest_of(&owner.body)).unwrap_or(true);
             if clear && self.shot.is_none() {
                 self.exposed_ms += dt;

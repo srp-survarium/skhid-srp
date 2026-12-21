@@ -348,7 +348,7 @@ impl Walkers {
             &sides,
             &driven,
             &roles,
-            crate::v026g::bots::tuning::TeamTunings::new(tuning),
+            crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
         .with_container_teams(formed.played.map().container_teams)
@@ -1818,6 +1818,25 @@ mod tests {
     use crate::v026g::bots::live_grenades::KitPockets;
     use super::*;
     use survarium::v026g::loadouts::{BotEquipment, BotMask, BotRole, BotTier, RusherKit, bot_profile};
+
+    /// A team byte that is no side of its match leaves the match without bots: `Walkers::new` reads every place's byte before it
+    /// makes them, and the match goes on. The same roster as the seating made it has its bots.
+    #[test]
+    fn a_team_byte_that_is_no_side_leaves_the_match_without_bots() {
+        use crate::v026g::tests as harness;
+        let registry = crate::v026g::registry::MatchRegistry::new("127.0.0.1", 1236);
+        let mut setup = harness::setup(4, harness::MAP_TDM);
+        for player in setup.players.iter_mut().skip(1) {
+            (player.driven, player.session_id, player.account_id) = (true, 0, 0);
+        }
+        let ticket = registry.create(setup).expect("a match");
+        let formed = registry.formed(ticket.match_id).expect("its roster");
+        let settings = Settings { maps: Some(Maps::new(None)), ..Settings::default() };
+        assert!(Walkers::new(&formed, &settings).is_some(), "the match as seated has its bots");
+        let mut bad = (*formed).clone();
+        bad.places[2].team = 9;
+        assert!(Walkers::new(&bad, &settings).is_none(), "team 9 is no side of a match of two teams");
+    }
 
     /// [owner-14 row 1] The bots' entry waits while their map is built, and only then: a map ready at the first poll holds
     /// nothing; one being built holds until it is ready, the countdown begins without them, or the cap passes; released,

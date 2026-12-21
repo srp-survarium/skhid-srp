@@ -7,7 +7,7 @@ impl CommanderPass<'_> {
     /// Each living bot asked for its candidates, and how its running play is held.
     pub(super) fn stage_candidates(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
-        let state = &self.teams[slot];
+        let (state, crew) = (self.sides.side(slot), self.sides.crew_of(slot));
         let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
         let mut asked_lines: Vec<(Place, Vec<super::super::nav_log::Line>)> = Vec::new();
         let mut asked_offers: Vec<(Place, Vec<(threat::Role, threat::Offer)>)> = Vec::new();
@@ -26,7 +26,7 @@ impl CommanderPass<'_> {
             let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
                 continue;
             };
-            let no_way = bot.routing.no_ways.no_ways_with_team(&state.features.stuck.no_ways, now);
+            let no_way = bot.routing.no_ways.no_ways_with_team(&crew.ground.no_ways, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,

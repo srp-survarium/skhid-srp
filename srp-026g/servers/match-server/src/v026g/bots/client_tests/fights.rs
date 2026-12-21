@@ -11,7 +11,7 @@
 //! came.
 
 use super::{
-    At, BATTERIES, BotView, Cond, CustomMeter, End, EndWhen, Frame, Group, Measure, Progress, Side, Span, Step,
+    At, BATTERIES, BotView, Camp, Cond, CustomMeter, End, EndWhen, Frame, Group, Measure, Progress, Span, Step,
     TEAM_DEATHMATCH, Test, TryStart, WaitFor,
 };
 use mapdata::Vec3;
@@ -94,7 +94,7 @@ impl CustomMeter for StealMeter {
         let dt = f64::from(self.last.map_or(0, |at| frame.clock.0.saturating_sub(at.0)));
         self.first.get_or_insert(frame.clock);
         self.last = Some(frame.clock);
-        for bot in frame.side(Side::Enemies) {
+        for bot in frame.side(Camp::Enemies) {
             if !sees_owner(frame, bot, chest, NEAR_M) {
                 continue;
             }
@@ -160,7 +160,7 @@ fn hurt_and_hidden(frame: &Frame, _since: Span) -> bool {
         return false;
     };
     let hurt = frame.owner.as_ref().and_then(|o| o.pools).is_some_and(|p| p.pain < HURT_PAIN);
-    hurt && !frame.side(Side::Enemies).any(|b| sees_owner(frame, b, chest, SEES_M))
+    hurt && !frame.side(Camp::Enemies).any(|b| sees_owner(frame, b, chest, SEES_M))
 }
 
 /// F2: what the enemy bots did after the owner, hurt, broke sight (the try starts at that moment). Names: `first_push_s` (the first
@@ -191,7 +191,7 @@ impl CustomMeter for HurtMeter {
         }
         if frame.clock.0.saturating_sub(start.0) <= 8_000 {
             let near = frame
-                .side(Side::Enemies)
+                .side(Camp::Enemies)
                 .filter(|b| b.body.alive)
                 .map(|b| b.body.feet.distance_xz(owner.body.feet))
                 .fold(None, |m: Option<f32>, d| Some(m.map_or(d, |m| m.min(d))));
@@ -257,7 +257,7 @@ impl CustomMeter for RangeMeter {
             return;
         };
         let now: Vec<(Place, bool, Vec3, bool)> = frame
-            .side(Side::Enemies)
+            .side(Camp::Enemies)
             .map(|b| (b.body.place, b.body.alive, b.body.feet, b.mind.legs == Some(LegsWhy::Range)))
             .collect();
         if let Some((owner_alive, owner_feet)) = self.owner_before {
@@ -358,7 +358,7 @@ pub(super) fn steps() -> Vec<Step> {
         .end(&[End::OwnerDied])
         .measure(hurt_measure())
         .measure(Measure::Notes { name: "pushers", contains: "pushes on hurt enemy" })
-        .measure(Measure::NearestBotM(Side::Enemies))
+        .measure(Measure::NearestBotM(Camp::Enemies))
         // The ON run's bar (the OFF run is the baseline and shows none): one or two push, the first within 3 s, one within 10 m by 8 s.
         .bar("pushers", Test::Within(1.0, 2.0))
         .bar("first_push_s", Test::AtMost(3.0))
@@ -392,12 +392,12 @@ pub(super) fn steps() -> Vec<Step> {
 mod tests {
     use super::super::{Body, Heard, Mind, Owner};
     use super::*;
-    use crate::v026g::bots;
     use crate::v026g::bots::pools::Pools;
     use crate::v026g::bots::reflex::Gates;
+    use crate::v026g::bots::side::Side;
 
     fn body(place: Place, team: u8, alive: bool, at: Vec3, keys: u32) -> Body {
-        Body { place, side: bots::Side::of_byte(team), alive, feet: at, health: 1.0, kills: 0, deaths: 0, crouched: false, keys, yaw: 0.0, pitch: 0.0, speed: 0.0 }
+        Body { place, side: Side::of_byte(team), alive, feet: at, health: 1.0, kills: 0, deaths: 0, crouched: false, keys, yaw: 0.0, pitch: 0.0, speed: 0.0 }
     }
 
     fn bot(place: Place, alive: bool, at: Vec3, target: Option<Place>, keys: u32, legs: Option<LegsWhy>) -> BotView {

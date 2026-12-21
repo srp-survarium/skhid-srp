@@ -64,7 +64,7 @@ fn routes_run(bots: &Bots) -> Vec<Option<usize>> {
 
 fn claimed(bots: &Bots, now: u32) -> usize {
     (0..2)
-        .map(|route| bots.teams[0].knowledge.route_claims_of_others(usize::MAX, 0, route, now, 600_000).count())
+        .map(|route| bots.sides.of(Side::FIRST).knowledge.route_claims_of_others(usize::MAX, 0, route, now, 600_000).count())
         .sum()
 }
 
@@ -119,8 +119,8 @@ fn the_claims_go_with_the_runs() {
     bots.bots[ender].as_mut().unwrap().end_play(3_050, "test", &mut notes);
     poll(&mut bots, &mut game, 3_050, true);
     let held: Vec<bool> = (0..6)
-        .map(|p| bots.teams[0].knowledge.route_claims_of_others(usize::MAX - 1, 0, 0, 3_050, 600_000).any(|c| c.who == p)
-            || bots.teams[0].knowledge.route_claims_of_others(usize::MAX - 1, 0, 1, 3_050, 600_000).any(|c| c.who == p))
+        .map(|p| bots.sides.of(Side::FIRST).knowledge.route_claims_of_others(usize::MAX - 1, 0, 0, 3_050, 600_000).any(|c| c.who == p)
+            || bots.sides.of(Side::FIRST).knowledge.route_claims_of_others(usize::MAX - 1, 0, 1, 3_050, 600_000).any(|c| c.who == p))
         .collect();
     assert!(!held[ender], "the bot that ended its run holds no route: {held:?}");
 }

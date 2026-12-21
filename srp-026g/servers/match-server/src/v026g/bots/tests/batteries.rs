@@ -637,7 +637,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && !bots.teams[0].knowledge.loose.looks.is_empty() {
+        if out.look.is_none() && !bots.sides.of(Side::FIRST).knowledge.loose.looks.is_empty() {
             out.look = Some(clock);
         }
         let (made, _) = bots.poll(Clock {
@@ -834,12 +834,12 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
                 bots.facts(facts);
             }
         }
-        if out.look.is_none() && bots.teams[0].knowledge.loose.looks.iter().any(|l| l.theft) {
+        if out.look.is_none() && bots.sides.of(Side::FIRST).knowledge.loose.looks.iter().any(|l| l.theft) {
             out.look = Some(clock);
         }
         if out.seen.is_none()
             && out.dropped.is_some()
-            && bots.teams[0].knowledge.battery(0).is_some()
+            && bots.sides.of(Side::FIRST).knowledge.battery(0).is_some()
         {
             out.seen = Some(clock);
         }

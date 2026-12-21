@@ -10,7 +10,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_assign(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         let notes = &mut *self.notes;
-        let state = &self.teams[slot];
+        let state = self.sides.side(slot);
         let (asked, commits) = (&self.asked, &self.commits);
         let asking = asked
             .iter()
@@ -72,14 +72,14 @@ impl CommanderPass<'_> {
                 continue;
             };
             // [PL2] The match-end line's counts.
-            self.teams[slot].features.threat.play_counts.add(&decision, bot.playing.assignment.as_ref(), now);
+            self.sides.side_mut(slot).features.threat.play_counts.add(&decision, bot.playing.assignment.as_ref(), now);
             let team::Decision { place, assignment, changed, ranked, .. } = decision;
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
             // interrupter's, and ends with the play resumed or another taken. Check `was_held` from `commits` rather than
             // `team::held_kind` so all `Commit::Held` plays (including `tdm_strike` and `pincer`) suspend cleanly.
             let was_held = commits.iter().any(|&(p, c)| p == place && c == team::Commit::Held);
             update_suspended(
-                &mut self.teams[slot].suspended,
+                &mut self.sides.side_mut(slot).suspended,
                 place,
                 &assignment,
                 changed,
@@ -129,8 +129,8 @@ impl CommanderPass<'_> {
             // The new play starts.
             bot.give_way(assignment.kind, now);
             // (Per start: a claim made by an earlier start of this pass is seen by the next.)
-            let state = &self.teams[slot];
-            let no_way = bot.routing.no_ways.no_ways_with_team(&state.features.stuck.no_ways, now);
+            let (state, crew) = (self.sides.side(slot), self.sides.crew_of(slot));
+            let no_way = bot.routing.no_ways.no_ways_with_team(&crew.ground.no_ways, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
                 now,
@@ -260,7 +260,7 @@ impl CommanderPass<'_> {
                     "ended": ended.json(was.map(|was| was.kind), now),
                     "top": top,
                     "mods": [state.mods.aggression, state.mods.risk, state.mods.objective_urgency],
-                    "skill": state.skill.skill,
+                    "skill": crew.dial.skill,
                 }));
             }
             bot.playing.held_choke = held_choke;
@@ -274,7 +274,7 @@ impl CommanderPass<'_> {
             // its first drive tick on the new play goes for the new play's goal (`Bot::intent_is_current`).
             bot.clocks.next_think = bot.clocks.next_think.min(now);
             bench!(super::super::intent_counts::count(super::super::intent_counts::GIVEN));
-            let knowledge = &mut self.teams[slot].knowledge;
+            let knowledge = &mut self.sides.side_mut(slot).knowledge;
             match (claim, bot.map_side) {
                 (Some((route, drawn)), Some(map_side)) => {
                     knowledge.claim_route(place, map_side, route, drawn, now);

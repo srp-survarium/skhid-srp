@@ -2,7 +2,7 @@
 
 use mapdata::Vec3;
 
-use super::super::{Bot, TeamState};
+use super::super::{Bot, SideState};
 use super::super::know::Track;
 use super::super::plays::PlayKind;
 use super::super::think::Due;
@@ -25,7 +25,7 @@ use super::spot::{choose, forward_share, homes_of};
 const STANDING_MS: f32 = 0.5;
 
 /// A think: whether this bot starts to put a trap down.
-pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut Vec<super::super::Note>) {
+pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut Vec<super::super::Note>) {
     let t = &due.tuning.traps;
     let me = due.me;
     // [A292] The notes of its ticks since the last think (presses, looks ended), at their own times.

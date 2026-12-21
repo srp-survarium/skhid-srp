@@ -7,7 +7,7 @@ use mapdata::Vec3;
 use survarium::v026g::match_msgs::traps::PlacedTrap;
 use survarium::v026g::match_msgs::traps::TrapState;
 
-use super::super::side::{Side, two_teams};
+use super::super::side::Side;
 use super::super::view::Clock;
 #[cfg(test)]
 use super::super::view::Place;
@@ -85,7 +85,7 @@ impl Bots {
     #[cfg(test)]
     pub(crate) fn bench_team_knows_trap(&mut self, side: Side, by: Place, at: Vec3, released: u32) {
         let (ring_m, keep_off) = (self.tuning_of(side).traps.ring_m, self.tuning_of(side).traps.keep_off);
-        let state = &mut self.teams[two_teams::index(side)];
+        let state = self.sides.of_mut(side);
         state.knowledge.trapping.traps.promise(by, at, released);
         if let Some(tactics) = self.tactics.as_ref() {
             state.refresh_traps(&tactics.world.grid, ring_m, Some(keep_off));
@@ -101,9 +101,9 @@ impl Bots {
             return;
         };
         bot.features.traps.mine.promise(place, at, released);
-        let tuning = self.tunings.of(bot.side).clone();
+        let tuning = self.sides.tuning_of(bot.side).clone();
         if let Some(tactics) = self.tactics.as_ref() {
-            traps::take_fields(bot, &self.teams[two_teams::index(bot.side)], &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
+            traps::take_fields(bot, self.sides.of(bot.side), &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
         }
     }
 
@@ -113,7 +113,7 @@ impl Bots {
     /// that human's team. Returns the traps the world shows (0 while no bot or
     /// human trap tracking is active).
     pub(crate) fn traps_from_world(&mut self, objects: &[u8], time: u32) -> usize {
-        let own = self.teams.iter().any(|team| !team.knowledge.trapping.traps.all().is_empty());
+        let own = self.sides.iter().any(|state| !state.knowledge.trapping.traps.all().is_empty());
         // [G61] A bot that put down traps only it knows (the bench's stand-in human).
         let mine = self.bots.iter().flatten().any(|bot| !bot.features.traps.mine.all().is_empty());
         let found = survarium::v026g::match_msgs::traps::find(objects, time);
@@ -132,16 +132,12 @@ impl Bots {
         let armed = Arc::new(trap_react::armed_of(&found));
         let mut went_off: Vec<(Side, Vec3)> = Vec::new();
         let match_m = 2.0 * trap_know::DEPLOY_M;
-        let rings = two_teams::SIDES.map(|side| {
-            let tuning = self.tuning_of(side);
-            (tuning.traps.ring_m, Some(tuning.traps.keep_off))
-        });
-        for ((side, state), (ring_m, keep_off)) in two_teams::SIDES.into_iter().zip(&mut self.teams).zip(rings) {
+        for (state, crew) in self.sides.iter_with_crews_mut() {
             if own {
                 let fired = state.knowledge.trapping.traps.sync(time, &found, match_m);
-                went_off.extend(fired.into_iter().map(|at| (side, at)));
+                went_off.extend(fired.into_iter().map(|at| (state.side, at)));
                 if let Some(tactics) = self.tactics.as_ref() {
-                    state.refresh_traps(&tactics.world.grid, ring_m, keep_off);
+                    state.refresh_traps(&tactics.world.grid, crew.tuning.traps.ring_m, Some(crew.tuning.traps.keep_off));
                 }
             }
             state.features.traps.world_traps = armed.clone();
@@ -167,7 +163,7 @@ impl Bots {
             const SAME_TRAP_M: f32 = 0.3;
             /// Maximum age of a newly appeared trap in a world (covers 1-5 s world intervals).
             const NEW_TRAP_MAX_AGE_MS: u32 = 6_000;
-            let mut attributed = [false; 2];
+            let mut attributed = Vec::new();
             for trap in found.iter().filter(|t| t.state == TrapState::Armed) {
                 let at = Vec3::from_array(trap.position);
                 if time.saturating_sub(trap.placed_ms) > NEW_TRAP_MAX_AGE_MS {
@@ -176,8 +172,8 @@ impl Bots {
                 if prev_armed.iter().any(|p| p.distance_xz(at) < SAME_TRAP_M && (p.y - at.y).abs() < 1.5) {
                     continue;
                 }
-                let known_team = self.teams.iter().any(|team| {
-                    team.knowledge
+                let known_team = self.sides.iter().any(|state| {
+                    state.knowledge
                         .trapping.traps
                         .all()
                         .iter()
@@ -194,24 +190,22 @@ impl Bots {
                 if known_team || known_mine {
                     continue;
                 }
-                if let Some((placer, side)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M) {
-                    let slot = two_teams::index(side);
-                    self.teams[slot].knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
-                    attributed[slot] = true;
+                if let Some((placer, side)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M)
+                    && let Some(slot) = self.sides.slot(side)
+                {
+                    self.sides.side_mut(slot).knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
+                    attributed.push(slot);
                     log::debug!(
                         "traps: attributed human bear trap at ({:.1}, {:.1}, {:.1}) (placed {} ms) to player {placer} ({side})",
                         at.x, at.y, at.z, trap.placed_ms
                     );
                 }
             }
-            for (team, did) in attributed.into_iter().enumerate() {
-                if !did {
-                    continue;
-                }
-                let state = &mut self.teams[team];
+            for slot in self.sides.slots().filter(|slot| attributed.contains(slot)) {
+                let (state, crew) = self.sides.parts_mut(slot);
                 let _ = state.knowledge.trapping.traps.sync(time, &found, match_m);
                 if let Some(tactics) = self.tactics.as_ref() {
-                    state.refresh_traps(&tactics.world.grid, rings[team].0, rings[team].1);
+                    state.refresh_traps(&tactics.world.grid, crew.tuning.traps.ring_m, Some(crew.tuning.traps.keep_off));
                 }
             }
         }
@@ -226,7 +220,7 @@ impl Bots {
     /// (`SoundKind::Trap`, `traps.react.hear`). A disarmed trap makes none.
     fn hear_snaps(&mut self, found: &[PlacedTrap], time: u32) {
         let at = |trap: &PlacedTrap| Vec3::new(trap.position[0], trap.position[1], trap.position[2]);
-        let near = self.tunings.match_wide().traps.react.snap_near_m;
+        let near = self.sides.match_wide().traps.react.snap_near_m;
         for fired in found.iter().filter(|trap| trap.state == TrapState::Fired) {
             let spot = at(fired);
             if !self.features.snaps.armed.iter().any(|armed| armed.distance_xz(spot) < trap_know::MATCH_M)
@@ -255,14 +249,14 @@ impl Bots {
             if !self.features.trap_log.armed.iter().any(|armed| armed.distance_xz(spot) < trap_know::MATCH_M) {
                 continue;
             }
-            let by = two_teams::SIDES.into_iter().zip(&self.teams).find_map(|(side, state)| {
+            let by = self.sides.iter().find_map(|state| {
                 state
                     .knowledge
                     .trapping.traps
                     .all()
                     .iter()
                     .find(|known| known.at.distance_xz(spot) < trap_know::MATCH_M)
-                    .map(|known| (side, known.by))
+                    .map(|known| (state.side, known.by))
             });
             went_off.push(trap_know::WentOff {
                 time,
@@ -302,7 +296,7 @@ impl Bots {
         };
         let view = self
             .tracker
-            .view(&clock, &self.tunings.match_wide().kin, world.as_deref());
+            .view(&clock, &self.sides.match_wide().kin, world.as_deref());
         for &(side, at) in went_off {
             self.features.own_traps.fired += 1;
             let caught = self
@@ -315,7 +309,7 @@ impl Bots {
             // its press.
             #[cfg(test)]
             {
-                let by = self.teams[two_teams::index(side)].knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.sides.of(side).knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let pressed = by
                     .and_then(|by| self.bots.iter().flatten().find(|b| b.place == by))
                     .and_then(|b| b.features.traps.pressed)
@@ -346,7 +340,7 @@ impl Bots {
                 let Some(me) = view.place(bot.place).filter(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M) else {
                     continue;
                 };
-                let by = self.teams[two_teams::index(side)].knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.sides.of(side).knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let press = by.and_then(|by| self.bots.iter().flatten().find(|b| b.place == by)).and_then(|b| b.features.traps.pressed).filter(|(landed, _, _)| landed.distance_xz(at) < 1.0);
                 let who = if by == Some(bot.place) { "placer" } else { "mate" };
                 let (after, heading) = match press {
@@ -365,7 +359,7 @@ impl Bots {
                     plays::Go::To { at: to, .. } => format!("to {:.1} m off (target {:.1} m from the trap)", to.distance_xz(me.feet), to.distance_xz(at)),
                 };
                 // [#2081 FIX 1] The team's known traps within 3 m of the one that fired: promised or confirmed, and how far off.
-                let known_near: Vec<String> = self.teams[two_teams::index(side)]
+                let known_near: Vec<String> = self.sides.of(side)
                     .knowledge
                     .trapping.traps
                     .all()
@@ -391,7 +385,7 @@ impl Bots {
                     .is_some_and(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M)
                     && bot.features.traps.near.is_some_and(|(trap, _, _)| trap.distance_xz(at) < 1.0)
                 {
-                    let placer = self.teams[two_teams::index(side)]
+                    let placer = self.sides.of(side)
                         .knowledge
                         .trapping.traps
                         .all()

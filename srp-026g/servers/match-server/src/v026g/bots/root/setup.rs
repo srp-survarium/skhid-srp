@@ -8,20 +8,16 @@ use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::super::cheats::CheatClock;
-use super::super::commander::TeamState;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
-use super::super::features::TeamFeatures;
-use super::super::know::TeamKnowledge;
 use super::super::layers::MapLayers;
 use super::super::objective::Mode;
 use super::super::search::SearchMemory;
-use super::super::side::{Side, two_teams};
-use super::super::signals::MatchSignals;
-use super::super::signals::Mods;
+use super::super::side::Side;
+use super::super::side_states::SideStates;
 use super::super::signals::Skill;
 use super::super::trace::Trace;
+#[cfg(test)]
 use super::super::tuning::Tuning;
 use super::super::view::Place;
 use super::super::view::Tracker;
@@ -49,10 +45,10 @@ impl Bots {
         trace: Trace,
     ) -> Self {
         let mode = Mode::of_rules(mode).expect("a test names a mode the bots play");
-        Self::new_with(match_id, mode, level, sides, driven, roles, tuning::TeamTunings::new(tuning), trace)
+        Self::new_with(match_id, mode, level, sides, driven, roles, tuning::CrewTunings::new(tuning), trace)
     }
 
-    /// [`Self::new`] with the tuning each team plays by (the bench's one-sided runs give team 1 another).
+    /// [`Self::new`] with the tuning each crew plays by (the bench's one-sided runs give team 1 another).
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
     pub(crate) fn new_with(
         match_id: u32,
@@ -61,28 +57,18 @@ impl Bots {
         sides: &[Side],
         driven: &[bool],
         roles: &[Option<&str>],
-        tunings: tuning::TeamTunings,
+        tunings: tuning::CrewTunings,
         trace: Trace,
     ) -> Self {
-        let team_state = |tuning: &Tuning| TeamState {
-            knowledge: TeamKnowledge::default(),
-            mods: Mods::default(),
-            skill: Skill::new(&tuning.skill, BotTier::default()),
-            cheats: CheatClock::default(),
-            signals: MatchSignals::default(),
-            next_commander: 0,
-            last_commander: None,
-            commander_deferred: 0,
-            features: TeamFeatures::default(),
-            suspended: Vec::new(),
-        };
+        let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
+        let states = SideStates::new(&places, tunings);
         let bots = sides
             .iter()
             .zip(driven)
             .enumerate()
             .map(|(place, (&side, &driven))| {
                 let role = roles.get(place).copied().flatten();
-                driven.then(|| Bot::new(match_id, place, side, role, tunings.of(side)))
+                driven.then(|| Bot::new(match_id, place, side, role, states.tuning_of(side)))
             })
             .collect();
         Self {
@@ -91,7 +77,7 @@ impl Bots {
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(mode, sides, driven, Vec::new()).with_use_ray_m(tunings.match_wide().sense.use_ray_m),
+            tracker: Tracker::new(mode, sides, driven, Vec::new()).with_use_ray_m(states.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
@@ -108,10 +94,9 @@ impl Bots {
             shot_ends: 0,
             memo: Default::default(),
             kit_armours: Vec::new(),
-            teams: two_teams::SIDES.map(|side| team_state(tunings.of(side))),
+            sides: states,
             bots,
             trace,
-            tunings,
             #[cfg(test)]
             bench_human: None,
             #[cfg(test)]
@@ -120,7 +105,6 @@ impl Bots {
             bench_human_dial: false,
             #[cfg(test)]
             bench_enemy_lanes: tests::EnemyLanes::Off,
-            opened: [false; 2],
             opening_pass: false,
             #[cfg(test)]
             bench_camper: None,
@@ -159,14 +143,14 @@ impl Bots {
     }
 
     /// The bots' tier (the equipment band of the kits the lobby gave
-    /// them): each team's skill starts at the tier's and keeps above its
+    /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
-        for (side, state) in two_teams::SIDES.into_iter().zip(&mut self.teams) {
-            state.skill = Skill::new(&self.tunings.of(side).skill, tier);
+        for crew in self.sides.crews_mut() {
+            crew.dial = Skill::new(&crew.tuning.skill, tier);
         }
         for bot in self.bots.iter_mut().flatten() {
-            bot.skill = self.tunings.of(bot.side).skill.of_tier(tier).start;
+            bot.skill = self.sides.tuning_of(bot.side).skill.of_tier(tier).start;
         }
         self
     }

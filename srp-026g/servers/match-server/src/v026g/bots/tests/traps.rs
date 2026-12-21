@@ -63,7 +63,7 @@ pub(super) fn run_on(
         for z in (0..=36).step_by(6) {
             who += 1;
             for k in 0..8 {
-                bots.teams[0].knowledge.enemies.humans.knew(
+                bots.sides.of_mut(Side::FIRST).knowledge.enemies.humans.knew(
                     who,
                     Vec3::new(x as f32, 0.0, z as f32),
                     k * 1_000,
@@ -142,7 +142,7 @@ pub(crate) fn a_bot_that_carries_traps_puts_one_down_with_one_pulse_of_the_key()
     assert_eq!(bots.place_counts().placed, 1);
     assert_eq!(bots.place_counts().died_placing, 0);
     assert!(bots.react_counts().line().starts_with("trap react: rolls "));
-    assert_eq!(bots.teams[0].knowledge.trapping.traps.all().len(), 1);
+    assert_eq!(bots.sides.of(Side::FIRST).knowledge.trapping.traps.all().len(), 1);
     // None without the kit.
     let (sent, _) = run(None, Tuning::all_off(), 40);
     assert!(sent.iter().all(|s| s.1 & key == 0));
@@ -176,8 +176,8 @@ pub(crate) fn with_the_defaults_a_bot_still_places_its_trap_and_it_lands_away_fr
 pub(crate) fn the_landing_rule_is_read_from_the_bots_own_teams_tuning() {
     let mut other = Tuning::default();
     other.traps.press_landing_m = 0.5;
-    let mut tunings = crate::v026g::bots::tuning::TeamTunings::new(Arc::new(Tuning::default()));
-    tunings.give_team1(Arc::new(other));
+    let mut tunings = crate::v026g::bots::tuning::CrewTunings::new(Arc::new(Tuning::default()));
+    tunings.give_second(Arc::new(other));
     let bots = Bots::new_with(
         0x7A96,
         Mode::TeamDeathmatch,
@@ -221,7 +221,7 @@ pub(crate) fn a_world_confirms_the_promise_and_a_world_without_it_takes_it_away(
         key: key::QUICK[1],
     };
     let (_, mut bots) = run(Some(kit), Tuning::all_off(), 40);
-    let promised = bots.teams[0].knowledge.trapping.traps.all()[0];
+    let promised = bots.sides.of(Side::FIRST).knowledge.trapping.traps.all()[0];
     let Phase::Promised { released } = promised.phase else {
         panic!("{promised:?}");
     };
@@ -229,16 +229,16 @@ pub(crate) fn a_world_confirms_the_promise_and_a_world_without_it_takes_it_away(
     let exact = promised.at + Vec3::new(0.1, 0.0, 0.05);
     let shown = bots.traps_from_world(&objects_with(exact, 1, released + 200), 41_000);
     assert_eq!(shown, 1);
-    let trap = bots.teams[0].knowledge.trapping.traps.all()[0];
+    let trap = bots.sides.of(Side::FIRST).knowledge.trapping.traps.all()[0];
     assert_eq!((trap.phase, trap.at), (Phase::Armed, exact));
-    assert_eq!(bots.teams[0].knowledge.trapping.traps.confirmed, 1);
-    assert!(!bots.teams[0].features.traps.field.is_empty());
+    assert_eq!(bots.sides.of(Side::FIRST).knowledge.trapping.traps.confirmed, 1);
+    assert!(!bots.sides.of(Side::FIRST).features.traps.field.is_empty());
     // The other team's list stays empty: it is not their trap.
-    assert!(bots.teams[1].knowledge.trapping.traps.all().is_empty());
+    assert!(bots.sides.of(Side::SECOND).knowledge.trapping.traps.all().is_empty());
     // Fired: spent, the floors are open again; the team's trap went off,
     // and nobody with a broken leg is near it.
     bots.traps_from_world(&objects_with(exact, 2, released + 200), 45_000);
-    assert!(bots.teams[0].features.traps.field.is_empty());
+    assert!(bots.sides.of(Side::FIRST).features.traps.field.is_empty());
     assert_eq!(bots.own_trap_counts().fired, 1);
     assert_eq!(bots.own_trap_counts().own_team_caught, 0);
     // [A302] The match log has it once, whose it was and when it was placed.
@@ -248,7 +248,7 @@ pub(crate) fn a_world_confirms_the_promise_and_a_world_without_it_takes_it_away(
     assert!(bots.take_traps_went_off().is_empty());
     // A world without it: gone.
     bots.traps_from_world(&[0u8; 20], 60_000);
-    assert!(bots.teams[0].knowledge.trapping.traps.all().is_empty());
+    assert!(bots.sides.of(Side::FIRST).knowledge.trapping.traps.all().is_empty());
 }
 
 /// [A302] A trap no team of bots knows (a human's) is logged when it goes off too, whatever the tuning: armed in one world,
@@ -273,14 +273,14 @@ fn a_trap_that_went_off_is_logged_whoever_put_it() {
 pub(crate) fn a_trap_of_the_stand_in_human_is_in_his_teams_list() {
     let (_, mut bots) = run(None, Tuning::all_off(), 4);
     let at = Vec3::new(25.0, 0.0, 10.0);
-    assert!(bots.teams[0].knowledge.trapping.traps.all().is_empty() && bots.teams[1].knowledge.trapping.traps.all().is_empty());
+    assert!(bots.sides.of(Side::FIRST).knowledge.trapping.traps.all().is_empty() && bots.sides.of(Side::SECOND).knowledge.trapping.traps.all().is_empty());
     bots.bench_team_knows_trap(Side::FIRST, 0, at, 5_000);
-    assert_eq!(bots.teams[0].knowledge.trapping.traps.standing_count(), 1);
-    assert!(bots.teams[1].knowledge.trapping.traps.all().is_empty(), "the other team does not know it");
-    assert!(!bots.teams[0].features.traps.field.is_empty(), "the team keeps off its floors");
+    assert_eq!(bots.sides.of(Side::FIRST).knowledge.trapping.traps.standing_count(), 1);
+    assert!(bots.sides.of(Side::SECOND).knowledge.trapping.traps.all().is_empty(), "the other team does not know it");
+    assert!(!bots.sides.of(Side::FIRST).features.traps.field.is_empty(), "the team keeps off its floors");
     // The world that shows it (placed at the release) confirms it at its exact place.
     bots.traps_from_world(&objects_with(at + Vec3::new(0.2, 0.0, 0.0), 1, 5_000), 5_500);
-    let known = bots.teams[0].knowledge.trapping.traps.all();
+    let known = bots.sides.of(Side::FIRST).knowledge.trapping.traps.all();
     assert_eq!(known.len(), 1);
     assert_eq!((known[0].by, known[0].placed_ms, known[0].phase), (0, 5_000, crate::v026g::bots::trap_know::Phase::Armed));
 }
@@ -291,14 +291,14 @@ pub(crate) fn a_trap_of_the_stand_in_human_is_in_his_teams_list() {
 fn a_trap_only_its_placer_knows_is_in_his_field_alone() {
     let (_, mut bots) = run(None, Tuning::all_off(), 4);
     let at = Vec3::new(25.0, 0.0, 10.0);
-    let team = two_teams::index(bots.bots[0].as_ref().expect("a bot at 0").side);
+    let side = bots.bots[0].as_ref().expect("a bot at 0").side;
     bots.bench_placer_knows_trap(0, at, 5_000);
     let placer = bots.bots[0].as_ref().expect("a bot at 0");
     assert_eq!(placer.features.traps.mine.standing_count(), 1);
     assert_eq!(placer.features.traps.field.discs(), &[at][..], "he keeps off it");
-    assert!(bots.teams[team].knowledge.trapping.traps.all().is_empty(), "his team is not told");
+    assert!(bots.sides.of(side).knowledge.trapping.traps.all().is_empty(), "his team is not told");
     // The team's field is what every other bot of the team is given (`traps::take_fields` with nothing of its own).
-    assert!(bots.teams[team].features.traps.field.is_empty(), "nor does a mate keep off it");
+    assert!(bots.sides.of(side).features.traps.field.is_empty(), "nor does a mate keep off it");
     bots.traps_from_world(&objects_with(at + Vec3::new(0.2, 0.0, 0.0), 1, 5_000), 5_500);
     let mine = bots.bots[0].as_ref().expect("a bot at 0").features.traps.mine.all();
     assert_eq!((mine.len(), mine[0].phase), (1, crate::v026g::bots::trap_know::Phase::Armed));
@@ -347,13 +347,13 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
     let think = |bots: &mut Bots, place: usize, notes: &mut Vec<_>| {
         let me = view.place(place).unwrap().clone();
         let due = crate::v026g::bots::think::Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
-        let state = &mut bots.teams[usize::from(team)];
+        let state = bots.sides.of_mut(Side::of_byte(team));
         crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, state, notes);
     };
     assert!(!bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at));
     bots.bots[0].as_mut().unwrap().features.traps.placed = Some((at, 4_900));
     think(&mut bots, 0, &mut notes);
-    assert!(bots.teams[usize::from(team)].features.traps.field.discs().contains(&at), "the team's field has it");
+    assert!(bots.sides.of(Side::of_byte(team)).features.traps.field.discs().contains(&at), "the team's field has it");
     assert!(!bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at), "the mate has not thought yet");
     think(&mut bots, mate, &mut notes);
     assert!(bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at), "the mate keeps off it at its next think");

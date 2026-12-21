@@ -1,13 +1,13 @@
 //! The tick's decision: the jump test's script, or the drive of the play's intent and the reflex.
 
 use super::super::drive::{DriveShared, DriveTick};
-use super::super::{Bot, Decision, PlaceView, drive_tick, path, two_teams, unreachable};
+use super::super::{Bot, Decision, PlaceView, drive_tick, path, unreachable};
 use super::tick::{Reckoned, TickCtx};
 
 impl TickCtx<'_> {
     /// What the bot does this tick; the motor rests when nothing drives it.
     pub(super) fn drive(&mut self, bot: &mut Bot, time: u32, reckoned: &Reckoned) -> Decision {
-        let Self { side, tuning, clock, view, .. } = *self;
+        let Self { tuning, clock, view, .. } = *self;
         let Reckoned { estimate, me, .. } = *reckoned;
         let searching = &mut *self.searching;
         let press = &mut *self.press;
@@ -47,7 +47,7 @@ impl TickCtx<'_> {
                     let drive_span = super::super::bench_cpu::Span::begin();
                     // [bot traps] A goal the drive's own search failed to reach to the end this tick goes on cool-down.
                     path::mark_ends();
-                    let team_state = &mut self.teams[two_teams::index(side)];
+                    let team_state = &mut *self.state;
                     let mut shared = DriveShared { searching, press, lanes: &mut team_state.features.lanes };
                     let tick = DriveTick { me: &me, tactics, tuning, time };
                     let decision = drive_tick(bot, tick, view, &mut shared, &team_state.knowledge.orders.threat);

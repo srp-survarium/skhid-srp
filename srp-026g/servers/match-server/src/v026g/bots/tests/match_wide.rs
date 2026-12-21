@@ -1,4 +1,4 @@
-//! [A278] The match-wide keys of the tuning: everything `TeamTunings::match_wide` feeds, which the match reads from team 0's
+//! [A278] The match-wide keys of the tuning: everything `SideStates::match_wide` feeds, which the match reads from team 0's
 //! tuning for both teams. The bench's one-sided runs (`SRP_BENCH_ONE_SIDE`) refuse two tunings that set one apart
 //! (`bench.rs`, `one_sided_refusal`): one side's value would run for both, and the two runs of a head-to-head would not be
 //! alike but for what is under test. What reads each key:
@@ -92,8 +92,7 @@ fn every_read_of_the_match_wide_tuning_in_the_source_is_listed() {
             files.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
             continue;
         }
-        // `teams.rs`'s own tests read per-team keys from it to show whose tuning it is.
-        if path.extension().is_none_or(|e| e != "rs") || path.ends_with("bots/tuning/teams.rs") {
+        if path.extension().is_none_or(|e| e != "rs") {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();

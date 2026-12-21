@@ -19,7 +19,7 @@ use super::side::Side;
 use super::tuning::CheatTuning;
 use super::view::{BatteryState, MatchView, Place};
 
-/// When each cheat last spoke, per team.
+/// When each cheat last spoke, a side's (`SideState::cheats`).
 #[derive(Clone, Debug, Default)]
 pub(super) struct CheatClock {
     thief: u32,
@@ -34,18 +34,22 @@ fn blur(at: Vec3, error: f32, rng: &mut Rng) -> Vec3 {
 
 /// The cheat percepts of `side` at `view.clock`. `thefts` are the batteries stolen from `side`'s container
 /// (`TeamKnowledge::thefts`): only enemies carrying one of those are pinged as thieves (not neutral batteries).
-/// `quiet`: whether the bot senses no enemy now (the radar speaks only then).
+/// `quiet`: whether the bot senses no enemy now (the radar speaks only then). `clock`: none for a side that gets no cheat (a
+/// lone side's): no percept.
 #[allow(clippy::too_many_arguments, reason = "one think's call: the cheats, their clock and what they look at")]
 pub(super) fn cheat_percepts(
     side: Side,
     view: &MatchView,
     thefts: &[Theft],
     tuning: &CheatTuning,
-    clock: &mut CheatClock,
+    clock: Option<&mut CheatClock>,
     near_to: Vec3,
     quiet: bool,
     rng: &mut Rng,
 ) -> Vec<Percept> {
+    let Some(clock) = clock else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     let now = view.clock;
     if tuning.thief_every_ms > 0 && now >= clock.thief + tuning.thief_every_ms {
@@ -149,7 +153,7 @@ mod tests {
         let thefts = [Theft { battery: 0, at: Vec3::ZERO, time: 9_000, thief: Some(1) }];
         // Neutral battery carried by an enemy (not in `thefts`): never pinged as a thief.
         let mut neutral_clock = CheatClock::default();
-        let neutral = cheat_percepts(Side::FIRST, &view, &[], &tuning, &mut neutral_clock, Vec3::ZERO, false, &mut Rng::new(2));
+        let neutral = cheat_percepts(Side::FIRST, &view, &[], &tuning, Some(&mut neutral_clock), Vec3::ZERO, false, &mut Rng::new(2));
         assert!(neutral.is_empty(), "neutral enemy carrier must not trigger thief cheat");
         let mut clock = CheatClock::default();
         let percepts = cheat_percepts(
@@ -157,7 +161,7 @@ mod tests {
             &view,
             &thefts,
             &tuning,
-            &mut clock,
+            Some(&mut clock),
             Vec3::ZERO,
             true,
             &mut Rng::new(2),
@@ -179,7 +183,7 @@ mod tests {
                 &view,
                 &thefts,
                 &tuning,
-                &mut clock,
+                Some(&mut clock),
                 Vec3::ZERO,
                 true,
                 &mut Rng::new(2)
@@ -192,11 +196,13 @@ mod tests {
             &view,
             &thefts,
             &tuning,
-            &mut other,
+            Some(&mut other),
             Vec3::ZERO,
             false,
             &mut Rng::new(2),
         );
         assert!(theirs.is_empty());
+        // A side with no clock (a lone side's) gets none, even when both would speak.
+        assert!(cheat_percepts(Side::FIRST, &view, &thefts, &tuning, None, Vec3::ZERO, true, &mut Rng::new(2)).is_empty());
     }
 }

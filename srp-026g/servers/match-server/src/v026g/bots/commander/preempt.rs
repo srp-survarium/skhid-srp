@@ -17,7 +17,7 @@ impl CommanderPass<'_> {
         // Those of the bots asked that the objective keeps busy (a push or a strike does not pre-empt them).
         let busy_places: Vec<super::super::Place> =
             self.asked.iter().map(|(place, ..)| *place).filter(|&place| self.busy_with_objective(place)).collect();
-        let state = &self.teams[slot];
+        let state = self.sides.side(slot);
         // [fix-team push] Active Push takers/escorts preempt non-alarm holds (while staying below Survival and Rank::Alarm).
         if tuning.mods.push.is_some() {
             for (place, candidates, current) in &mut self.asked {

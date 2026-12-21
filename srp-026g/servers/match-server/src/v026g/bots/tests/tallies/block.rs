@@ -220,7 +220,7 @@ impl BlockTally {
             let distance = target.feet.distance_xz(me.feet);
             if let Some(held) = bot.reflex.held_for() {
                 e.held += 1;
-                let t = bots.tunings.of(bot.side).aim.friends;
+                let t = bots.sides.tuning_of(bot.side).aim.friends;
                 let base = super::tuning::FriendlyFireTuning {
                     touch_m: 0.0,
                     past_target_m: 2.0,

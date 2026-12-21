@@ -7,7 +7,7 @@ impl CommanderPass<'_> {
     /// The attacks the comeback rule holds back or lets go (`mods.comeback`).
     pub(super) fn stage_comeback(&mut self) {
         let Self { side, slot, now, view, tuning, .. } = *self;
-        let state = &self.teams[slot];
+        let state = self.sides.side(slot);
         // [fix-team 4 `mods.comeback`] By each attack's local confidence: outnumbered there, no new attack (a running one goes
         // on); its group decimated or the target held by clearly more known enemies, a running one is let go too (Killzone 3's
         // decimated attack reported up; Days Gone's fall back).

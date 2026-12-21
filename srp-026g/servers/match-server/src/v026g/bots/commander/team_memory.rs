@@ -10,7 +10,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_team_memory(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         let notes = &mut *self.notes;
-        let state = &mut self.teams[slot];
+        let (state, crew) = self.sides.parts_mut(slot);
         state.knowledge.forget_old(now);
         state.knowledge.settle_looks(side, view);
         state.refresh_traps(&tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
@@ -19,13 +19,13 @@ impl CommanderPass<'_> {
         }
         // What a bot of the team proved no way to lately, the whole team
         // leaves for longer, from the proof on.
-        state.features.stuck.no_ways.drop_old_no_ways(now);
+        crew.ground.no_ways.drop_old_no_ways(now);
         for bot in self.bots.iter_mut().flatten().filter(|b| b.side == side) {
-            state.features.stuck.no_ways.learn_no_ways(bot.routing.no_ways.proven_no_ways(), now);
-            state.features.stuck.spots.learn(now, &bot.stuck.tell());
+            crew.ground.no_ways.learn_no_ways(bot.routing.no_ways.proven_no_ways(), now);
+            crew.ground.spots.learn(now, &bot.stuck.tell());
         }
         // Where its bots got stuck or fell, every bot keeps clear of.
-        let spots = state.features.stuck.spots.avoided();
+        let spots = crew.ground.spots.avoided();
         for bot in self.bots.iter_mut().flatten().filter(|b| b.side == side) {
             bot.stuck.share(spots.clone());
         }

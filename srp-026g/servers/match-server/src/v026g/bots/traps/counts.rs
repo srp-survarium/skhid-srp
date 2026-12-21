@@ -1,6 +1,6 @@
 //! The bench's counts of the trap code, one module a subject. No decision reads them.
 
-use super::super::{Bot, TeamState};
+use super::super::{Bot, SideState};
 use super::super::think::Due;
 use super::super::trap_clear::off_route_m;
 use super::super::tuning::TrapTuning;
@@ -701,7 +701,7 @@ pub(crate) mod passes {
 
     use mapdata::Vec3;
 
-    use super::{Bot, Due, FIELD_M, TeamState, route_hits};
+    use super::{Bot, Due, FIELD_M, SideState, route_hits};
 
     /// route (none, clear, over a disc) x field has the trap x goal in the disc.
     const CLASSES: usize = 12;
@@ -736,7 +736,7 @@ pub(crate) mod passes {
 
     /// [#2081 v6 measure] Before the keep-off check: whether it has a route, and the route ahead's nearest approach to the nearest
     /// standing own trap within 2 m of the feet.
-    pub(crate) fn route_near(bot: &Bot, due: &Due, state: &TeamState) -> (bool, Option<f32>) {
+    pub(crate) fn route_near(bot: &Bot, due: &Due, state: &SideState) -> (bool, Option<f32>) {
         let feet = due.me.feet;
         let trap = state.knowledge.trapping.traps.standing().map(|k| k.at).filter(|at| at.distance_xz(feet) < 2.0).min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)));
         let near = trap.and_then(|at| {
@@ -749,7 +749,7 @@ pub(crate) mod passes {
         (bot.routing.route.is_some(), near)
     }
 
-    pub(crate) fn observe(bot: &mut Bot, due: &Due, state: &TeamState, pre: (bool, Option<f32>)) {
+    pub(crate) fn observe(bot: &mut Bot, due: &Due, state: &SideState, pre: (bool, Option<f32>)) {
         let feet = due.me.feet;
         // [#2081 FIX 2] Within 3 m of a standing own trap, with a route: the feet off it, by mover.
         if let Some((route, _)) = bot.routing.route.as_ref()

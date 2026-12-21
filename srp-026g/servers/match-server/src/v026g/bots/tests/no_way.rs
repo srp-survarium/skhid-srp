@@ -165,7 +165,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
                         }
                     }
                     proved = Some((clock, a.kind, a.target, at));
-                    bots.teams[0].next_commander = clock + 10_000;
+                    bots.sides.of_mut(Side::FIRST).clock.next = clock + 10_000;
                 }
             }
             _ => {}

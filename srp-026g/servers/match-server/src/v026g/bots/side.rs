@@ -1,5 +1,5 @@
 //! Whom a place of the match plays for ([`Side`]): one of two teams, or itself alone. `game/driven.rs` reads the roster's team
-//! byte once ([`Side::of`]); nothing behind it sees that byte.
+//! byte once ([`Side::of`]); nothing behind it sees that byte. And which bots share a tuning and a dial ([`Crew`]).
 
 use std::fmt;
 
@@ -76,6 +76,30 @@ impl fmt::Display for BadSide {
 }
 
 impl std::error::Error for BadSide {}
+
+/// The bots that play by one tuning and share one difficulty dial and one memory of bad ground (`side_states::CrewState`). In a
+/// match of two teams a team's bots are a crew; where every player is alone, all the bots are one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Crew(u8);
+
+impl Crew {
+    /// The most crews a match has: the columns of a count kept by crew.
+    pub(crate) const MOST: usize = 2;
+
+    /// The crew of `side`'s bots. Only `SideStates::new` asks, so that a match's crews are made in one place.
+    pub(super) fn of(side: Side) -> Self {
+        match side {
+            Side::Team(Team::First) => Self(0),
+            Side::Team(Team::Second) => Self(1),
+            Side::Lone(_) => Self(0),
+        }
+    }
+
+    /// Its place among the match's crews, below [`Self::MOST`].
+    pub(crate) fn index(self) -> usize {
+        usize::from(self.0)
+    }
+}
 
 /// The bridge to the code that still keeps two of a thing, one a team (`[T; 2]`), or asks for "the other team". PR S5 of the
 /// plan for Free for All with bots, which changes the last of that code, deletes it. Until then no match has a lone side: only
@@ -177,6 +201,14 @@ mod tests {
         assert_eq!(Side::FIRST.to_string(), "team 0");
         assert_eq!(Side::SECOND.to_string(), "team 1");
         assert_eq!(Side::Lone(7).to_string(), "place 7");
+    }
+
+    /// A team's bots are a crew of their own; all the lone sides' bots are one.
+    #[test]
+    fn a_crew_is_a_teams_or_every_lone_bots() {
+        assert_eq!([Side::FIRST, Side::SECOND].map(|side| Crew::of(side).index()), [0, 1]);
+        assert!((0..srp_validate::MAX_PLAYERS).all(|place| Crew::of(Side::Lone(place)) == Crew::of(Side::Lone(0))));
+        assert!(Crew::of(Side::SECOND).index() < Crew::MOST);
     }
 
     #[test]

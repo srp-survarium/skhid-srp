@@ -1,5 +1,5 @@
 //! A one-sided run (`SRP_BENCH_ONE_SIDE`, the head-to-head benches) gives team 1 another tuning. Every decision of a team reads
-//! its own team's ([`TeamTunings::of`]): a read of team 0's for team 1's bots would mix the rules of the two sides without a
+//! its own team's (`SideStates::tuning`): a read of team 0's for team 1's bots would mix the rules of the two sides without a
 //! sound. These tests give team 1 a setting that team 0 does not have, at each place that reads a tuning, and look for it
 //! in team 1's results only. The plays and the reflex take the `&Tuning` that the think and the commander hand them
 //! (`Ctx::tuning`, `Reflex::think_with`), so the think and the commander are their inputs here.
@@ -8,11 +8,11 @@ use super::*;
 use crate::v026g::bots::objective::Mode;
 use crate::v026g::bots::pools::LimbMax;
 
-use crate::v026g::bots::tuning::TeamTunings;
+use crate::v026g::bots::tuning::CrewTunings;
 
-fn tunings(team0: Tuning, team1: Tuning) -> TeamTunings {
-    let mut tunings = TeamTunings::new(Arc::new(team0));
-    tunings.give_team1(Arc::new(team1));
+fn tunings(team0: Tuning, team1: Tuning) -> CrewTunings {
+    let mut tunings = CrewTunings::new(Arc::new(team0));
+    tunings.give_second(Arc::new(team1));
     tunings
 }
 
@@ -61,8 +61,8 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
     team1.think.think_ms = (700, 700);
     let (bots, now) = after_one_poll(team0, team1);
     // The commander (`commander.rs`): when its team's next pass is.
-    assert_eq!(bots.teams[0].next_commander, now + 2_000);
-    assert_eq!(bots.teams[1].next_commander, now + 9_000);
+    assert_eq!(bots.sides.of(Side::FIRST).clock.next, now + 2_000);
+    assert_eq!(bots.sides.of(Side::SECOND).clock.next, now + 9_000);
     // The think (`think::schedule`): when each bot's next think is.
     for place in [0, 1] {
         assert_eq!(bots.bots[place].as_ref().unwrap().clocks.next_think, now + 100, "team 0 bot {place}");
@@ -88,11 +88,11 @@ fn matching_cadence_commanders_stagger_team_1_by_half_period() {
     team0.think.commander_ms = 500;
     let team1 = team0.clone();
     let (mut bots, now) = after_one_poll(team0, team1);
-    assert_eq!(bots.teams[0].next_commander, now + 500);
-    assert_eq!(bots.teams[1].next_commander, now + 250);
+    assert_eq!(bots.sides.of(Side::FIRST).clock.next, now + 500);
+    assert_eq!(bots.sides.of(Side::SECOND).clock.next, now + 250);
     bots.poll(Clock { clock: now + 250, time_left_s: 600.0, total_s: 900.0, playing: true });
-    assert_eq!(bots.teams[0].next_commander, now + 500, "team 0 unchanged at +250 ms");
-    assert_eq!(bots.teams[1].next_commander, now + 750, "team 1 advances by full 500 ms");
+    assert_eq!(bots.sides.of(Side::FIRST).clock.next, now + 500, "team 0 unchanged at +250 ms");
+    assert_eq!(bots.sides.of(Side::SECOND).clock.next, now + 750, "team 1 advances by full 500 ms");
 }
 
 /// A simultaneous wake-up (`next_commander = time` on both teams) after the opening pass defers team 1
@@ -104,28 +104,28 @@ fn simultaneous_wakeup_defers_team_1_off_team_0_tick_and_restaggers() {
     team0.think.commander_ms = 500;
     let team1 = team0.clone();
     let (mut bots, now) = after_one_poll(team0, team1);
-    assert_eq!(bots.teams[0].last_commander, Some(now));
-    assert_eq!(bots.teams[1].last_commander, Some(now));
+    assert_eq!(bots.sides.of(Side::FIRST).clock.last, Some(now));
+    assert_eq!(bots.sides.of(Side::SECOND).clock.last, Some(now));
 
     let wake = now + 200;
-    bots.teams[0].next_commander = wake;
-    bots.teams[1].next_commander = wake;
+    bots.sides.of_mut(Side::FIRST).clock.next = wake;
+    bots.sides.of_mut(Side::SECOND).clock.next = wake;
     bots.poll(Clock { clock: wake, time_left_s: 600.0, total_s: 900.0, playing: true });
-    assert_eq!(bots.teams[0].last_commander, Some(wake), "team 0 runs on the wake-up poll");
-    assert_eq!(bots.teams[0].next_commander, wake + 500);
-    assert_eq!(bots.teams[1].last_commander, Some(now), "team 1 must not collide with team 0 on the same poll");
+    assert_eq!(bots.sides.of(Side::FIRST).clock.last, Some(wake), "team 0 runs on the wake-up poll");
+    assert_eq!(bots.sides.of(Side::FIRST).clock.next, wake + 500);
+    assert_eq!(bots.sides.of(Side::SECOND).clock.last, Some(now), "team 1 must not collide with team 0 on the same poll");
     assert_eq!(
-        bots.teams[1].next_commander,
+        bots.sides.of(Side::SECOND).clock.next,
         wake + survarium::v026g::match_msgs::TICK_MS,
         "team 1 deferred by one tick"
     );
 
     let next_tick = wake + survarium::v026g::match_msgs::TICK_MS;
     bots.poll(Clock { clock: next_tick, time_left_s: 600.0, total_s: 900.0, playing: true });
-    assert_eq!(bots.teams[0].last_commander, Some(wake), "team 0 does not re-run at +50 ms");
-    assert_eq!(bots.teams[1].last_commander, Some(next_tick), "team 1 runs on the next tick");
+    assert_eq!(bots.sides.of(Side::FIRST).clock.last, Some(wake), "team 0 does not re-run at +50 ms");
+    assert_eq!(bots.sides.of(Side::SECOND).clock.last, Some(next_tick), "team 1 runs on the next tick");
     assert_eq!(
-        bots.teams[1].next_commander,
+        bots.sides.of(Side::SECOND).clock.next,
         next_tick + 500 - 250,
         "team 1 re-staggers by half a period off team 0's next tick"
     );
@@ -137,11 +137,11 @@ fn simultaneous_wakeup_defers_team_1_off_team_0_tick_and_restaggers() {
     mixed1.think.commander_ms = 1_000;
     let (mut mixed, mnow) = after_one_poll(mixed0, mixed1);
     let mwake = mnow + 200;
-    mixed.teams[0].next_commander = mwake;
-    mixed.teams[1].next_commander = mwake;
+    mixed.sides.of_mut(Side::FIRST).clock.next = mwake;
+    mixed.sides.of_mut(Side::SECOND).clock.next = mwake;
     mixed.poll(Clock { clock: mwake, time_left_s: 600.0, total_s: 900.0, playing: true });
-    assert_eq!(mixed.teams[0].last_commander, Some(mwake));
-    assert_eq!(mixed.teams[1].last_commander, Some(mwake), "mixed cadence is not deferred");
+    assert_eq!(mixed.sides.of(Side::FIRST).clock.last, Some(mwake));
+    assert_eq!(mixed.sides.of(Side::SECOND).clock.last, Some(mwake), "mixed cadence is not deferred");
 }
 
 /// The bots of a team are made of its tuning: the skill a tier starts at, and the motor's feel (`Bots::new_with`).
@@ -181,7 +181,7 @@ fn the_bench_reads_every_bodys_pockets_from_its_profile() {
     for (place, (throws, profile)) in throws.iter().zip(&roster.profiles).enumerate() {
         assert!(matches!(throws, Throws::Bot(_)), "place {place}: {throws:?}");
         let (equipment, role) = bot_equipment_of(profile).expect("a bot");
-        let first = bot_kits_kit(equipment, role, tunings.of(Side::of_byte(teams[place])).kit.pockets())[0];
+        let first = bot_kits_kit(equipment, role, tunings.of_side(Side::of_byte(teams[place])).kit.pockets())[0];
         // The frags: the kit's grenades but its smoke (`kit.smoke`, radio_place by default), thrown with its own key.
         let dictionary = survarium::v026g::dictionary::Dictionary::shared();
         let smokes: u32 = first
@@ -335,7 +335,7 @@ fn the_facts_read_the_battery_cheat_of_the_team_they_are_for() {
         bots.facts(lying(1_000, Vec3::new(-14.0, 21.7, -61.4), 0));
         bots.facts(WorldFacts { time: 2_000, batteries: vec![BatteryState::Carried(None)], marks: vec![0], ..WorldFacts::default() });
         bots.facts(lying(3_000, Vec3::new(-43.58, 19.55, 3.80), 2));
-        bots.teams[1].knowledge.battery(0).is_some_and(|k| k.hud)
+        bots.sides.of(Side::SECOND).knowledge.battery(0).is_some_and(|k| k.hud)
     };
     assert!(hud_of_team_1(true, false), "team 1's cheat is off: its HUD shows the battery");
     assert!(!hud_of_team_1(false, true), "team 1's cheat is on: no HUD, whatever team 0's is");
@@ -555,7 +555,7 @@ fn only_the_team_whose_tuning_has_kit_frags_carries_them() {
     let teams: Vec<u8> = (0..16).map(|k| u8::from(k >= 8)).collect();
     let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
     let tunings = tunings(team0, team1);
-    assert_eq!((tunings.of(Side::FIRST).kit.frags, tunings.of(Side::SECOND).kit.frags), (KitFrags::Off, KitFrags::SupportAndCamper));
+    assert_eq!((tunings.of_side(Side::FIRST).kit.frags, tunings.of_side(Side::SECOND).kit.frags), (KitFrags::Off, KitFrags::SupportAndCamper));
     let roster = bench_roster(&teams, equipment, &tunings);
     let throws = crate::v026g::bots::tests::bench::bench_throws(&roster, &tunings);
     let roles = survarium::v026g::loadouts::bot_roles(&teams);
@@ -608,14 +608,14 @@ fn the_team_jobs_open_by_their_teams_job_kills() {
     for (team, shooter) in [(0usize, 2), (1, 0)] {
         let rules = crate::v026g::bots::threat::SpotRules::of(&bots.tuning_of(Side::of_byte(team as u8)).threat);
         for (i, victim) in [Vec3::new(40.0, 0.0, 20.0), Vec3::new(43.0, 0.0, 20.0)].into_iter().enumerate() {
-            bots.teams[team].features.threat.spots.died(victim, shooter, spot, now, now + i as u32, rules);
+            bots.sides.of_mut(Side::of_byte(team as u8)).features.threat.spots.died(victim, shooter, spot, now, now + i as u32, rules);
         }
     }
     for clock in (now + 100..=now + 1_500).step_by(100) {
         bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
     }
-    assert!(bots.teams[0].features.threat.jobs.is_empty(), "team 0: two kills are no hold by its job_kills 3");
-    assert_eq!(bots.teams[1].features.threat.jobs.len(), 1, "team 1: a hold by its job_kills 2");
+    assert!(bots.sides.of(Side::FIRST).features.threat.jobs.is_empty(), "team 0: two kills are no hold by its job_kills 3");
+    assert_eq!(bots.sides.of(Side::SECOND).features.threat.jobs.len(), 1, "team 1: a hold by its job_kills 2");
 }
 
 /// The worth of a seen enemy (`worth.rs`): a hit is the team's by its own tuning's `worth.credit_ms`. A bot of each team fired at the
@@ -645,19 +645,19 @@ fn a_hit_is_a_teams_own_by_its_own_credit_window() {
         bots.bullet_hit(place, 10_000);
     }
     // Team 0 (the default window) saw the hit on bot 1; team 1 (1 ms) did not see the one on bot 0.
-    assert!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_000, 0, 400) > 0.0);
-    assert_eq!(bots.teams[1].knowledge.enemies.wounds.hurt(0, 0, 10_000, 1, 400), 0.0);
+    assert!(bots.sides.of(Side::FIRST).knowledge.enemies.wounds.hurt(1, 0, 10_000, 0, 400) > 0.0);
+    assert_eq!(bots.sides.of(Side::SECOND).knowledge.enemies.wounds.hurt(0, 0, 10_000, 1, 400), 0.0);
     // A bullet that left long after the hit is not the hit's: no credit for a second one.
-    let one = bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400);
+    let one = bots.sides.of(Side::FIRST).knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400);
     bots.bots[0].as_mut().unwrap().reflex.fired_on(1, 12_000);
     bots.bullet_hit(1, 10_500);
-    assert_eq!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400), one);
+    assert_eq!(bots.sides.of(Side::FIRST).knowledge.enemies.wounds.hurt(1, 0, 10_500, 0, 400), one);
     // [Gap 9] A hit its marker did not show (a zone's, a fall's, a mate's): fired at him just before, still no credit.
     bots.hit_markers(&[1, 1]);
-    let before = bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400);
+    let before = bots.sides.of(Side::FIRST).knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400);
     bots.bots[0].as_mut().unwrap().reflex.fired_on(1, 13_900);
     bots.bullet_hit(1, 14_000);
-    assert_eq!(bots.teams[0].knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400), before);
+    assert_eq!(bots.sides.of(Side::FIRST).knowledge.enemies.wounds.hurt(1, 0, 14_000, 0, 400), before);
 }
 
 /// [Gap 14] A bot's fight decisions go by its last hit only when the worlds show it was an enemy's (its received damage

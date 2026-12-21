@@ -1,5 +1,5 @@
+use super::super::commander::Wake;
 use super::super::{Bots, Recovery, Rng, RouteEnd, UnstickKind, kin, stuck};
-use super::super::side::two_teams;
 use super::{Escape, Ledge, OnRoute, Press, Stop, WorldFix};
 
 impl Bots {
@@ -81,7 +81,7 @@ impl Bots {
         let Escape { dropped, .. } = escape;
         let Press { keys, hop_turn } = press;
         let bot = self.bots.get_mut(place)?.as_mut()?;
-        let team = two_teams::index(bot.side);
+        let slot = self.sides.slot_of(bot.side);
         let ticks = |rng: &mut Rng, s: (f32, f32)| (rng.range(s.0, s.1) / kin::TICK_S) as u32;
         let kind = if dropped.is_some() {
             UnstickKind::LedgeDrop
@@ -103,7 +103,7 @@ impl Bots {
                 let hold = ticks(&mut bot.rng, (0.8, 1.3));
                 bot.arm_step(keys, hop_turn, hold, start, kind);
                 bot.end_play(time, "stuck twice there", &mut ctx.notes);
-                self.teams[team].next_commander = time;
+                self.sides.side_mut(slot).clock.wake(Wake::At(time));
             }
             // [NV1] The play was ended at the side step: the hop (or the escape) and the route planned again from where it
             // lands, as a back-off's.

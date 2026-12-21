@@ -87,7 +87,7 @@ impl CommanderPass<'_> {
             }
             _ => ResearchPlan::default(),
         };
-        let orders = &mut self.teams[slot].knowledge.orders;
+        let orders = &mut self.sides.side_mut(slot).knowledge.orders;
         if orders.research != plan {
             log::debug!(
                 "commander: {side} research plan {:?} (expected {:.2} points) at {} ms",

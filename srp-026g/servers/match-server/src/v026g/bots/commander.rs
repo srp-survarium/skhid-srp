@@ -19,47 +19,27 @@ mod trap_lanes;
 mod unit_answers;
 
 use super::{
-    Assignment, Bot, BotFacts, Bots, CheatClock, MatchSignals, MatchView, Mode, Mods, Note, Place,
-    PlaceView, Rng, Skill, Tactics, TeamFeatures, TeamKnowledge, Tuning, Vec3,
-    breach, objective, plays, reflex, tactics, team, threat, tuning, view, walks_crossing,
+    Assignment, Bot, BotFacts, Bots, MatchView, Mode, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
+    breach, objective, plays, reflex, tactics, team, threat, view, walks_crossing,
 };
-use super::side::{Side, two_teams};
+use super::side::Side;
+use super::side_states::{SideSlot, SideStates};
 
-/// A team's shared state: knowledge, modifiers, skill, the commander's
-/// clock.
-pub(super) struct TeamState {
-    pub(super) knowledge: TeamKnowledge,
-    pub(super) mods: Mods,
-    pub(super) skill: Skill,
-    pub(super) cheats: CheatClock,
-    pub(super) signals: MatchSignals,
-    pub(super) next_commander: u32,
-    /// Last match clock ms at which this team's commander ran (`None` before its opening pass).
-    pub(super) last_commander: Option<u32>,
-    /// Consecutive polls team 1 deferred to avoid colliding with team 0 on the same tick.
-    pub(super) commander_deferred: u8,
-    /// What each feature keeps of the team ([`features`]).
-    pub(super) features: TeamFeatures,
-    /// [fix-team 2 `commit.hold_started`] Its bots' held plays an interrupter suspended (`team::Commit::Resumes`): one a bot
-    /// at most, kept while the bot's play is the interrupter's (`team::INTERRUPT_REASON`), gone with the bot's life.
-    pub(super) suspended: Vec<team::Suspended>,
-}
+pub(super) use clock::{CommanderClock, Wake};
 
-/// One pass of a team's commander: what it reads and writes of the bots ([`Bots`]), each field borrowed by itself so that
+/// One pass of a side's commander: what it reads and writes of the bots ([`Bots`]), each field borrowed by itself so that
 /// the tactics stay read while the bots change, and what a stage leaves for the ones after it.
 struct CommanderPass<'a> {
     side: Side,
-    /// The side's place in `teams`.
-    slot: usize,
+    /// The side's slot in `sides`.
+    slot: SideSlot,
     /// The match clock of `view`.
     now: u32,
     /// The match as the plays see it (the bench's stand-in counted as a human).
     view: &'a MatchView,
     tactics: &'a Tactics,
-    /// The team's tuning.
+    /// The side's tuning.
     tuning: &'a Tuning,
-    /// Both teams' tunings, for the cadence they may share.
-    tunings: &'a tuning::TeamTunings,
     level: u8,
     mode: Mode,
     opening_pass: bool,
@@ -75,7 +55,7 @@ struct CommanderPass<'a> {
     bench_camper: &'a Option<super::tests::BenchCamper>,
     tracker: &'a view::Tracker,
     memo: &'a plays::memo::Memo,
-    teams: &'a mut [TeamState; 2],
+    sides: &'a mut SideStates,
     bots: &'a mut [Option<Bot>],
     features: &'a mut super::MatchFeatures,
     trace: &'a mut super::Trace,
@@ -140,19 +120,16 @@ impl CommanderPass<'_> {
 }
 
 impl Bots {
-    /// [PL2] The match-end line `the bots' plays: ...`: how each team's commander gave, replaced and kept its bots' plays
+    /// [PL2] The match-end line `the bots' plays: ...`: how each side's commander gave, replaced and kept its bots' plays
     /// (`team::PlayCounts`).
     pub(crate) fn play_report(&self) -> String {
-        format!(
-            "team 0: {}; team 1: {}",
-            self.teams[0].features.threat.play_counts,
-            self.teams[1].features.threat.play_counts
-        )
+        let line = |state: &super::side_states::SideState| format!("{}: {}", state.side, state.features.threat.play_counts);
+        self.sides.iter().map(line).collect::<Vec<_>>().join("; ")
     }
 
-    /// A team's commander tick: signals, modifiers, skill, and a play for
+    /// A side's commander tick: signals, modifiers, skill, and a play for
     /// each living bot ([`COMMANDER_STAGES`]).
-    pub(super) fn commander(&mut self, side: Side, view: &MatchView, notes: &mut Vec<Note>) {
+    pub(super) fn commander(&mut self, slot: SideSlot, view: &MatchView, notes: &mut Vec<Note>) {
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
@@ -174,17 +151,17 @@ impl Bots {
             }
             None => view,
         };
-        let tuning = self.tuning_of(side);
+        let side = self.sides.side(slot).side;
+        let tuning = self.sides.tuning(slot).clone();
         let now = view.clock;
         let enemy_human_lanes = self.bench_enemy_human_lanes(side);
         let mut pass = CommanderPass {
             side,
-            slot: two_teams::index(side),
+            slot,
             now,
             view,
             tactics,
             tuning: &tuning,
-            tunings: &self.tunings,
             level: self.level,
             mode: self.mode,
             opening_pass: self.opening_pass,
@@ -198,7 +175,7 @@ impl Bots {
             bench_camper: &self.bench_camper,
             tracker: &self.tracker,
             memo: &self.memo,
-            teams: &mut self.teams,
+            sides: &mut self.sides,
             bots: &mut self.bots,
             features: &mut self.features,
             trace: &mut self.trace,

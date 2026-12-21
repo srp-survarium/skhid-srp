@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use mapdata::{Vec3, WalkGrid};
 
-use super::super::TeamState;
+use super::super::SideState;
 use super::super::know::{HumanLanes, Track, LANE_CELL_M};
 use super::super::side::Side;
 use super::super::trap_clear::{OTHER_FLOOR_M, off_route_m};
@@ -156,7 +156,7 @@ pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, side: Side, view: &s
 
 /// The lanes the spot score reads (`TrapTuning::lanes`; [fix-team PvB traps] `facing` by whether the team faces an enemy human, the
 /// humans' lanes before the commander's first tick).
-pub(super) fn lanes_of<'a>(_t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
+pub(super) fn lanes_of<'a>(_t: &TrapTuning, state: &'a SideState) -> &'a HumanLanes {
     match LaneSource::facing(state.features.traps.faces_humans.unwrap_or(true)) {
         LaneSource::Humans => &state.knowledge.enemies.humans,
         LaneSource::Enemies => &state.features.traps.lanes,
