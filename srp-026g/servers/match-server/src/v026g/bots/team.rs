@@ -2110,7 +2110,7 @@ mod tests {
 
     fn capped(asking: Vec<Asking>, partners: &[(Place, Place)], tally: &GangTally) -> Vec<Decision> {
         let gang = GangUp { rule: rule(), partners, focus: &[], tally };
-        assign_given_up(asking, 1_000, &Bands::default(), 0.0, &[], &[], Pass { gang: Some(&gang), held_in_pass: false })
+        assign_given_up(asking, 1_000, &Bands::default(), Some(0.0), &[], &[], Pass { gang: Some(&gang), held_in_pass: false })
     }
 
     #[test]
@@ -2124,7 +2124,7 @@ mod tests {
             three_on_a_top(),
             1_000,
             &Bands::default(),
-            0.0,
+            Some(0.0),
             &[],
             &[],
             Pass { gang: Some(&gang), held_in_pass: false },
@@ -2146,7 +2146,7 @@ mod tests {
             asking,
             1_000,
             &Bands::default(),
-            -2.0,
+            Some(-2.0),
             &[],
             &[],
             Pass { gang: Some(&gang), held_in_pass: false },
@@ -2169,7 +2169,7 @@ mod tests {
             four,
             1_000,
             &Bands::default(),
-            -2.0,
+            Some(-2.0),
             &[],
             &[],
             Pass { gang: Some(&gang), held_in_pass: false },
@@ -2213,7 +2213,7 @@ mod tests {
         assert_eq!(tally.chosen_on[pair_up].each_ref().map(|c| c.load(Relaxed)), [1, 0, 0, 0]);
         // Passes, enemies aimed at and enemies with 3+ at the end of the pass: 2 enemies, none with 3.
         assert_eq!([&tally.passes, &tally.enemies_aimed, &tally.enemies_3plus].map(|c| c.load(Relaxed)), [1, 2, 0]);
-        let today = assign_given_up(three_on_a_top(), 1_000, &Bands::default(), 0.0, &[], &[], Pass::default());
+        let today = assign_given_up(three_on_a_top(), 1_000, &Bands::default(), Some(0.0), &[], &[], Pass::default());
         assert!(targets(&today).iter().all(|&(_, t)| t == TargetRef::Place(10)), "without the cap all three go");
     }
 

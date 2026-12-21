@@ -879,9 +879,9 @@ mod tests {
             s.view.standing.set_points([30, 10]);
             s.view.battery_clock = Some(clock_at_12s());
             assert_eq!(objective.tickets(&s.view, Side::SECOND), tdm.then_some(10), "{mode:?}");
-            assert_eq!(objective.score_gap(&s.view, Side::FIRST), if tdm { 2.0 } else { 20.0 }, "{mode:?}");
+            assert_eq!(objective.score_gap(&s.view, Side::FIRST), Some(if tdm { 2.0 } else { 20.0 }), "{mode:?}");
             let at_five = objective.score_gap_full_at(&s.view, Side::SECOND, Some(5.0));
-            assert_eq!(at_five, if tdm { -20.0 * full / 5.0 } else { -20.0 }, "{mode:?}");
+            assert_eq!(at_five, Some(if tdm { -20.0 * full / 5.0 } else { -20.0 }), "{mode:?}");
             let clock = if timed { ObjectiveClock::Next { at_ms: 12_000, give_ms: 1_000 } } else { ObjectiveClock::Never };
             assert_eq!(objective.clock(&s.view), clock, "{mode:?}");
             for can in [true, false] {
@@ -906,8 +906,8 @@ mod tests {
         s.view.standing.set_points([30, 70]);
         s.view.battery_clock = Some(clock_at_12s());
         assert_eq!(objective.tickets(&s.view, Side::FIRST), None);
-        assert_eq!(objective.score_gap(&s.view, Side::FIRST), -4.0);
-        assert_eq!(objective.score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), 4.0);
+        assert_eq!(objective.score_gap(&s.view, Side::FIRST), Some(-4.0));
+        assert_eq!(objective.score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), Some(4.0));
         assert_eq!(objective.clock(&s.view), ObjectiveClock::Never);
         for can in [[true, true], [false, false]] {
             s.view.standing.set_can_respawn(can);
@@ -1018,9 +1018,9 @@ mod tests {
     fn tickets_count_a_tenth_in_the_gap() {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         s.view.standing.set_points([30, 10]);
-        assert_eq!(Mode::TeamDeathmatch.objective().score_gap(&s.view, Side::FIRST), 2.0);
-        assert_eq!(Mode::TeamDeathmatch.objective().score_gap(&s.view, Side::SECOND), -2.0);
-        assert_eq!(Mode::Batteries.objective().score_gap(&s.view, Side::FIRST), 20.0);
+        assert_eq!(Mode::TeamDeathmatch.objective().score_gap(&s.view, Side::FIRST), Some(2.0));
+        assert_eq!(Mode::TeamDeathmatch.objective().score_gap(&s.view, Side::SECOND), Some(-2.0));
+        assert_eq!(Mode::Batteries.objective().score_gap(&s.view, Side::FIRST), Some(20.0));
         assert_eq!(Mode::TeamDeathmatch.objective().tickets(&s.view, Side::SECOND), Some(10));
         assert_eq!(Mode::Batteries.objective().tickets(&s.view, Side::SECOND), None);
     }
@@ -1031,9 +1031,25 @@ mod tests {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         s.view.standing.set_points([30, 35]);
         let full = crate::v026g::bots::signals::BEHIND_FULL;
-        assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), -full);
-        assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), full);
-        assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::FIRST, None), -0.5);
-        assert_eq!(Mode::Batteries.objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), -5.0);
+        assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), Some(-full));
+        assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), Some(full));
+        assert_eq!(Mode::TeamDeathmatch.objective().score_gap_full_at(&s.view, Side::FIRST, None), Some(-0.5));
+        assert_eq!(Mode::Batteries.objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), Some(-5.0));
+    }
+
+    /// A lone side's answers, written out for every mode (no mode makes a lone match yet): no tickets and no gap (no one enemy),
+    /// its dead always come back, and its enemies are never spent.
+    #[test]
+    fn a_lone_side_has_no_gap_and_always_respawns() {
+        for mode in Mode::ALL {
+            let mut s = Scenario::field(mode);
+            s.view.standing = super::super::view::Standing::Lone;
+            let (objective, side) = (mode.objective(), Side::Lone(3));
+            assert_eq!(objective.tickets(&s.view, side), None, "{mode:?}");
+            assert_eq!(objective.score_gap(&s.view, side), None, "{mode:?}");
+            assert_eq!(objective.score_gap_full_at(&s.view, side, Some(5.0)), None, "{mode:?}");
+            assert!(objective.may_respawn(&s.view, side), "{mode:?}");
+            assert!(!objective.enemy_spent(&s.view, side), "{mode:?}");
+        }
     }
 }

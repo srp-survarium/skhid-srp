@@ -1035,3 +1035,48 @@ fn an_enemys_track_from_the_world_on_answers_the_replay_as_the_whole_trail() {
         }
     }
 }
+
+/// The standing a match starts with is the shape of its mode: two teams level and both may respawn; every player alone, no team
+/// score. Every mode the bots play is one of two teams.
+#[test]
+fn every_mode_starts_its_matchs_standing() {
+    for mode in Mode::ALL {
+        let tracker = Tracker::new(mode, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+        let view = tracker.view(&Clock { clock: 0, time_left_s: 0.0, total_s: 0.0, playing: true }, &Kinematics::default(), None);
+        assert_eq!(view.standing, Standing::Teams { points: [0, 0], can_respawn: [true, true] }, "{mode:?}");
+    }
+    assert_eq!(Standing::start(survarium::v026g::maps::Sides::Own), Standing::Lone);
+}
+
+/// A world's word on the score stands until another says otherwise, each of the two apart; a lone match's standing takes none.
+#[test]
+fn the_standing_keeps_each_worlds_last_word() {
+    let mut standing = Standing::start(survarium::v026g::maps::Sides::Teams);
+    standing.read(Some([3, 1]), None);
+    standing.read(None, Some([false, true]));
+    assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
+    standing.read(None, None);
+    assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
+    let mut lone = Standing::Lone;
+    lone.read(Some([3, 1]), Some([false, false]));
+    assert_eq!(lone, Standing::Lone);
+}
+
+/// A team reads its points against the other team's and its own right to respawn; a lone side has no one enemy and always
+/// respawns.
+#[test]
+fn a_side_reads_the_standing_as_its_own() {
+    let standing = Standing::Teams { points: [3, 7], can_respawn: [false, true] };
+    assert_eq!(standing.points(Side::FIRST), Some(TeamPoints { ours: 3, theirs: 7 }));
+    assert_eq!(standing.points(Side::SECOND), Some(TeamPoints { ours: 7, theirs: 3 }));
+    assert_eq!([Side::FIRST, Side::SECOND].map(|side| standing.points(side).map(TeamPoints::gap)), [Some(-4.0), Some(4.0)]);
+    assert_eq!([Side::FIRST, Side::SECOND].map(|side| standing.may_respawn(side)), [false, true]);
+    assert_eq!(Standing::Lone.points(Side::Lone(4)), None);
+    assert!(Standing::Lone.may_respawn(Side::Lone(4)));
+}
+
+#[test]
+#[should_panic(expected = "place 2 came to the standing of a match of the other shape")]
+fn a_side_of_the_other_shape_stops_the_match() {
+    Standing::start(survarium::v026g::maps::Sides::Teams).points(Side::Lone(2));
+}

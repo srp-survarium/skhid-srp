@@ -470,6 +470,9 @@ mod tests {
         assert!((at(-2.0) - 2.0 / 3.0).abs() < 1e-6);
         assert_eq!(at(-3.0), 1.0);
         assert_eq!(at(-6.0), 1.0);
+        // A lone side has no gap: never behind, and a consideration on the gap reads none.
+        let none = MatchSignals { score_gap: None, ..MatchSignals::default() };
+        assert_eq!((none.behind(), none.input(Input::ScoreGap)), (0.0, None));
     }
 
     #[test]
@@ -511,15 +514,15 @@ mod tests {
             world_time: 1_000,
             mode: Mode::Batteries,
             time_left_s: 800.0,
-            points: [4, 2],
+            standing: crate::v026g::bots::view::Standing::Teams { points: [4, 2], can_respawn: [true, true] },
             ..MatchView::for_test(1_000, Vec::new())
         };
         let mut view_t1 = view_t0.clone();
         view_t1.standing.set_points([2, 4]);
         let sig_t0 = MatchSignals::read(&view_t0, Side::FIRST, 1e6, |_| false);
         let sig_t1 = MatchSignals::read(&view_t1, Side::SECOND, 1e6, |_| false);
-        assert_eq!(sig_t0.score_gap, 2.0);
-        assert_eq!(sig_t1.score_gap, 2.0);
+        assert_eq!(sig_t0.score_gap, Some(2.0));
+        assert_eq!(sig_t1.score_gap, Some(2.0));
         let (mut m0, mut m1) = (Mods::default(), Mods::default());
         for _ in 0..40 {
             m0.update(&sig_t0, &tuning);

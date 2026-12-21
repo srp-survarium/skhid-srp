@@ -1183,7 +1183,7 @@ mod tests {
             mode: super::super::view::Mode::Batteries,
             time_left_s: 300.0,
             total_s: 600.0,
-            points: [0, 1],
+            standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },
             ..MatchView::for_test(clock, places)
         }
     }

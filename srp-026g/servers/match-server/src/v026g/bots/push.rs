@@ -1189,7 +1189,7 @@ mod tests {
             let stored_last = usize::from(matches!(last, BatteryState::Home(_)));
             s.container_count(0, ours.min(5) as usize).container_count(1, 4 + stored_last);
             s.points(ours, theirs);
-            let gap = s.view.objective().score_gap(&s.view, Side::FIRST);
+            let gap = s.view.objective().score_gap(&s.view, Side::FIRST).expect("a team has a gap");
             opening(&rule, gap, Stock::of(&s.view))
         };
         let home = BatteryState::Home(1);
