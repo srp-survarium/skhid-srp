@@ -1,0 +1,12 @@
+# Patch 436: a kept shadow face (a light with static shadows) holds every
+# caster, whatever the hi-Z occlusion answered for the camera when the face
+# was drawn (renderer-026g.md 4.3). The site is sites_026g.tsv's; see
+# kept_shadow_casters_026g.asm.
+name = "kept_shadow_casters"
+patch = 436
+
+[[hook]]
+site = "light_shadow.caster_occluded"
+source = "kept_shadow_casters_026g.asm"
+symbol = "kept_shadow_caster_occluded"
+limit = 32

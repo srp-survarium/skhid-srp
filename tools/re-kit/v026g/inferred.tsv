@@ -4222,6 +4222,7 @@ va	status	ref_021d	name
 0x000ea900	inferred-high		vostok::math::max<u64> [descriptive]
 0x001062b0	inferred-medium		vostok::platform::get_adapter_video_memory [descriptive]
 0x002a7fe0	inferred-high		survarium::post_process_game_effect_presenter::blend_environment [descriptive]
+0x001c9a40	inferred-high		vostok::render::light::create_static_shadow_buffers [descriptive]
 0x001c9c00	inferred-high		vostok::render::light::update_for_view [descriptive]
 0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
 0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]
