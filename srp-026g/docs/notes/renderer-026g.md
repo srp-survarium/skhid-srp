@@ -1412,9 +1412,20 @@ dimension is odd, the final cell also covers the unpaired row or column
 (#4458). At level L the last cell starts at (number of cells − 1) × 2^L
 and ends at the original image boundary. This rule holds independently
 on both axes. It lets a ray follow the right or bottom edge without
-spending visits on tiles that do not exist. An unresolved interval,
-a foreground blocker or an off-screen endpoint gives no reflection. A
-hit attenuates towards all four edges. The resolve uses the probe BRDF,
+spending visits on tiles that do not exist.
+
+After descending into a blocked cell, remember its exit along the ray
+if the depth at that exit already prevents a skip (#4460). Every
+remaining segment through that cell shares the endpoint. Ascending
+back to it before the exit would just pay for another descent. A nearer
+child may itself require subdivision, in which case remember that
+child instead. Forgetting the older exit can only cost another test.
+When the entry alone prevents the skip, retry normally. For a ray
+heading towards the eye, the next entry can be in front of the surface.
+
+An unresolved interval, a foreground blocker or an off-screen endpoint
+gives no reflection. A hit attenuates towards all four edges. The
+resolve uses the probe BRDF,
 with a fixed 3×3 blur weighted by roughness, depth, normals and confidence.
 The zero-alpha case keeps the specular layer. Forward glass cannot act as
 an opaque receiver. It does not write these G-buffer attributes.

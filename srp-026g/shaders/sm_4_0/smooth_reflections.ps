@@ -89,6 +89,7 @@ Hit main(float4 at : SV_POSITION, float2 uv : TEXCOORD0)
     // the far end of this interval is in front of its nearest surface.
     float t = 0.501;
     int level = 0;
+    float retryAfter = 0;
     [loop] for (int stepIndex = 0; stepIndex < 64; ++stepIndex)
     {
         float2 projected = at.xy + direction * t;
@@ -106,11 +107,16 @@ Hit main(float4 at : SV_POSITION, float2 uv : TEXCOORD0)
         if (max(a, b) < scene)
         {
             t = max(exitT, t) + 0.001;
-            level = min(level + 1, 6);
+            level = min(level + int(t >= retryAfter), 6);
             continue;
         }
         if (level > 0)
         {
+            // Every remaining segment in this same cell ends at b.
+            // If that endpoint alone prevents a skip, keep walking its
+            // children. When only a blocks a ray heading towards the
+            // camera, the next entry depth may pass the test.
+            retryAfter = b >= scene ? exitT : 0;
             --level;
             continue;
         }

@@ -242,12 +242,12 @@ the engine finds every other constant and texture by name.
 ## Smooth reflections on Lighting High (#4292)
 
 `tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
-builds `smooth-reflections@4`. The two sources produce five new SM4 families.
+builds `smooth-reflections@5`. The two sources produce five new SM4 families.
 Patch 423 selects them together at startup for the Reflections checkbox.
 `tools/check smooth-reflections` rebuilds all five, checks the manifest,
 and runs the two reduction programs, the mask and the trace on a software
 D3D11 device. It checks edge blockers at 191×1079 and traces a smooth
-floor with and without a wall.
+floor with and without a wall and with a narrow post beside the ray.
 `tools/check smooth-reflections-draw` covers the native effect, including a
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
 for targets, order and limits. Stock lighting, including the stock High
@@ -278,3 +278,9 @@ inclusive. Put a nearer occluder in the last column, last row and final
 corner in turn. At every level compare the minimum to the source region
 extending all the way to the edge. Also test 1632×918 and 1286×724, the
 two scaled sizes for 1920×1080.
+
+For #4460 place a vertical post at depth 0.75 m in column 110. The
+wall should still reflect on the floor in columns 64 through 95. These
+rays run parallel to the post. They share its 64-pixel cell but stay
+in the other 32-pixel child. At 191×1079 with the 64-visit limit,
+check all 15,232 eligible rays in the strip. Version 4 lost 3,488.
