@@ -198,7 +198,7 @@ fn mates_on_a_route_and_killed_by_it_make_it_rarer() {
 /// mate), each leg's length the floors' route's in place of the regions' cost.
 fn by_the_floors(s: &Scenario, from: Vec3, goal: Vec3) -> (usize, f32) {
     let (cx, set) = (s.cx(0), ObjectiveWayTuning::default());
-    let side = cx.bot.side.expect("a side");
+    let side = cx.bot.map_side.expect("a side");
     let regions = way_through(cx.tactics, &[from, goal], &|_| true).map(|way| way.points).unwrap_or_default();
     let leg_m = |leg: &[Vec3]| Some(cx.tactics.route(leg[0], leg[1], cx.now, Some(side))?.length());
     let floors = |stops: &[Vec3]| stops.windows(2).map(leg_m).sum::<Option<f32>>();

@@ -213,7 +213,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     }
     let mut chokes: Vec<TargetRef> = Vec::new();
-    if let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) {
+    if let Some(enemy) = cx.bot.map_side.and_then(|side| cx.enemy_side(side)) {
         chokes.extend((0..cx.tactics.exits(enemy).len()).map(TargetRef::Exit));
     }
     let far = cx.num(n::ENEMY_CHOKE_M);
@@ -351,7 +351,7 @@ fn spots_by(cx: &Ctx, choke: &Choke) -> std::sync::Arc<Vec<Vec3>> {
     let static_choke = matches!(choke.target, TargetRef::Exit(_) | TargetRef::Point(_));
     let (job, choke) = (choke.job, choke.at);
     let kind = PlayKind::Crossfire as u32 + if job.is_some() { 1_000 } else { 0 };
-    let key = Tactics::spot_key(kind, cx.bot.side, choke);
+    let key = Tactics::spot_key(kind, cx.bot.map_side, choke);
     let base_keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     let keep = if static_choke { base_keep } else { base_keep.min(15_000) };
     cx.tactics.spots_kept(key, cx.now, keep, || {
@@ -380,7 +380,7 @@ fn choke_query(cx: &Ctx, job: Option<&HeldLine>, choke: Vec3) -> SpotQuery {
         down_m: 0.0,
         // [fix-team D5] A job's pin spots on the ground round him, not only at his height.
         column_m: if job.is_some() { crate::v026g::bots::threat::JOB_LEVELS_M } else { 0.0 },
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: num(n::SAMPLES) as usize,
         exposure: Some(cx.tuning.cover.hold_exposure),
         ..SpotQuery::ring(choke, min_m, max_m)
@@ -464,7 +464,7 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
     let fails: Vec<&'static str> = spots_by(cx, choke)
         .iter()
         .map(|&at| {
-            if !cx.tactics.fine_goal(at, cx.now, cx.bot.side) {
+            if !cx.tactics.fine_goal(at, cx.now, cx.bot.map_side) {
                 "not_fine_goal"
             } else if out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some() {
                 "in_held_line"
@@ -499,7 +499,7 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
 /// Whether the bot may take `at` now: a fine goal it has a way to, `apart`
 /// degrees round the choke from every teammate in its ring (`others`).
 fn is_fine(cx: &Ctx, choke: &Choke, apart: f32, others: &[(Place, Vec3)], at: Vec3) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
         // Never in a held spot's lanes (K3, and a job's pin): where he
         // killed is where the next one dies.
         && !(out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some())

@@ -606,7 +606,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             .map
             .spawns
             .iter()
-            .filter(|s| match bot.side {
+            .filter(|s| match bot.map_side {
                 Some(own) => s.team != own,
                 None => s.team == i32::from(enemy_team),
             })

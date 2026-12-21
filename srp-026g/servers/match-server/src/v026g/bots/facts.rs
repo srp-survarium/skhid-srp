@@ -69,7 +69,7 @@ impl Bots {
         // The victim's spot is the kill feed's (where it was last reckoned alive) when the feed has the death.
         let victim_at = death.map(|d| d.at).or_else(|| victim_view.and_then(at));
         let victim_side = victim_view.map_or_else(
-            || death_log::Side {
+            || death_log::Party {
                 place: victim,
                 bot: false,
                 at: victim_at,
@@ -79,7 +79,7 @@ impl Bots {
                 weapon: weapon(victim),
                 hits: hits(victim, both),
             },
-            |p| death_log::Side::of(p, (victim_at, speed(victim)), weapon(victim), hits(victim, both)),
+            |p| death_log::Party::of(p, (victim_at, speed(victim)), weapon(victim), hits(victim, both)),
         );
         // No kinds in the world (no statistics, the bench's stand-in): the kind is not read.
         let kind = killer.filter(|_| !kinds.is_empty()).map(|(k, _)| {
@@ -97,7 +97,7 @@ impl Bots {
         death_log::Death {
             time,
             victim: victim_side,
-            killer: killer.map(|(k, p)| death_log::Side::of(p, (at(p), speed(k)), weapon(k), hits(k, both))),
+            killer: killer.map(|(k, p)| death_log::Party::of(p, (at(p), speed(k)), weapon(k), hits(k, both))),
             killers,
             kind,
             senses,

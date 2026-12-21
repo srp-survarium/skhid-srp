@@ -331,7 +331,7 @@ pub(super) fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static s
     let Some(core) = core_at(cx, stand) else {
         return Err("no energy core at its stand");
     };
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return Err("no side known");
     };
     let grid = &cx.tactics.world.grid;

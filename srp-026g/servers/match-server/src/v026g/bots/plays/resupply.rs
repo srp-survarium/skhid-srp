@@ -149,7 +149,7 @@ fn unsafe_here(cx: &Ctx) -> bool {
 /// The bot's team's resupply zones that have a stand, nearest stand first:
 /// the zone's index, the stand and the way to it, metres.
 fn zones(cx: &Ctx) -> Vec<(usize, UseStand, f32)> {
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return Vec::new();
     };
     let mut out: Vec<(usize, UseStand, f32)> = cx

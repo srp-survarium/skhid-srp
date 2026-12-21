@@ -33,7 +33,7 @@ pub(crate) struct Post {
 
 /// The post of a cover of the unit at `unit` (the module's doc); none with no way in known there, or no floor that sees it.
 pub(super) fn post(cx: &Ctx, unit: &UnitSpot, rng: &mut Rng) -> Option<Post> {
-    let enemy = cx.enemy_side(cx.bot.side?)?;
+    let enemy = cx.enemy_side(cx.bot.map_side?)?;
     let ways = ways_in(cx.tactics.routes_of(enemy), unit.station);
     let way_in = match cx.threats().first() {
         Some(known) => ways.into_iter().min_by(|a, b| a.distance_xz(known.at).total_cmp(&b.distance_xz(known.at))),
@@ -45,7 +45,7 @@ pub(super) fn post(cx: &Ctx, unit: &UnitSpot, rng: &mut Rng) -> Option<Post> {
         prefer_high: 0.3,
         up_m: cx.num(n::COVER_STOREY_M),
         down_m: cx.num(n::COVER_STOREY_M),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..SpotQuery::ring(unit.station, edge + cx.num(n::COVER_NEAR_M), edge + cx.num(n::COVER_FAR_M))
     };
     let grid = &cx.tactics.world.grid;

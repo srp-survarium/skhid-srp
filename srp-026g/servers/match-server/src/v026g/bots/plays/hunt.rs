@@ -139,7 +139,7 @@ fn spot_floor(cx: &Ctx, point: Vec3) -> Option<Vec3> {
     let at = goals::drive_goal(grid, point)?;
     let node = grid.locate(at, SPOT_LOCATE_M)?;
     (cx.tactics.walkable(node)
-        && cx.tactics.allowed(node, cx.now, cx.bot.side, true)
+        && cx.tactics.allowed(node, cx.now, cx.bot.map_side, true)
         && cx.way_ever(at, true)
         && !cx.no_way_lately(at))
     .then_some(at)
@@ -191,7 +191,7 @@ fn search_spots(cx: &Ctx, centre: Vec3, radius_m: f32) -> Vec<Vec3> {
 /// The enemy side's spawns a hunter who knows nothing walks ([`spot_floor`] each, one per [`SPOT_APART_M`]), in the
 /// order a walk from the bot takes them; none with no side (the old stand).
 fn sweep_spots(cx: &Ctx) -> Vec<Vec3> {
-    let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
+    let Some(enemy) = cx.bot.map_side.and_then(|side| cx.enemy_side(side)) else {
         return Vec::new();
     };
     let mut spots: Vec<Vec3> = Vec::new();

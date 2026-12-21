@@ -26,7 +26,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             // Syncs exact spots (`within_m == 0`) and tighter goals (`within_m < arrive_m`) so
             // `Motor::end_arrival` agrees with `Arrival::of`.
             bot.motor.steering.exact_end = exact_end_radius(&intent, *route_at, bot.motor.feel.arrive_m);
-            let side = bot.side;
+            let side = bot.map_side;
             let objective = intent.objective;
             // A body on a zone's floors walks its way out over them: the lines it tests may cross the refused
             // floors of their first stretch, within the way out and no further (`Feel::zone_lines`); else no

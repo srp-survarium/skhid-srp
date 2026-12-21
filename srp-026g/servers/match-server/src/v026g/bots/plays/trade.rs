@@ -207,7 +207,7 @@ fn has_partner_death_near(cx: &Ctx, at: Vec3) -> bool {
 fn strike_commit_spot(cx: &Ctx, target_at: Vec3, anchor: Option<Vec3>, samples: usize, rng: &mut Rng) -> Option<Vec3> {
     let query = SpotQuery {
         sight_to: Some(target_at),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples,
         ..SpotQuery::ring(target_at, 8.0, 20.0)
     };
@@ -217,7 +217,7 @@ fn strike_commit_spot(cx: &Ctx, target_at: Vec3, anchor: Option<Vec3>, samples: 
         .map(|s| s.at)
         .filter(|&at| {
             !cx.tactics.in_spawn_area(at, None)
-                && cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+                && cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
                 && cx.can_go(at)
         })
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)))
@@ -239,7 +239,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
                 strike_owned_target = Some(target);
                 if !cx.set_aside(PlayKind::Trade, target)
                     && cx.can_go(gather_at)
-                    && cx.tactics.fine_goal(gather_at, cx.now, cx.bot.side)
+                    && cx.tactics.fine_goal(gather_at, cx.now, cx.bot.map_side)
                 {
                     out.push(Candidate {
                         kind: PlayKind::Trade,
@@ -437,7 +437,7 @@ fn killer_near(cx: &Ctx, spot: Vec3) -> Option<Vec3> {
 fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng) -> Result<Vec3, NoCover> {
     let query = SpotQuery {
         sight_to: Some(enemy),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..SpotQuery::ring(mate, rules.min_m.get(), rules.max_m.get())
     };
     let spots = cx.tactics.spots(&query, cx.now, query.samples, rng);
@@ -693,7 +693,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 }
                 _ => return Step::Done("tdm strike gather ended"),
             }
-            if !cx.can_go(*gather_at) || !cx.tactics.fine_goal(*gather_at, cx.now, cx.bot.side) {
+            if !cx.can_go(*gather_at) || !cx.tactics.fine_goal(*gather_at, cx.now, cx.bot.map_side) {
                 log::debug!(
                     "trade: bot {} strike gather spot ({:.1}, {:.1}) shut at {} ms",
                     cx.me.place,

@@ -408,7 +408,7 @@ struct Bot {
     /// The skill it took at its last spawn.
     skill: f32,
     /// Its map side (the spawns' team it first came out of).
-    side: Option<i32>,
+    map_side: Option<i32>,
     /// Who has the body: its play, the bench's stand-in camper or a client test's script (`control.rs`).
     control: Driver,
     /// Its role, read from its gear (`Bots::new`'s `roles`).
@@ -981,7 +981,7 @@ impl Bots {
             return;
         }
         let knowledge = &mut self.teams[usize::from(bot.team)].knowledge;
-        match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.side) {
+        match (bot.playing.running.as_ref().and_then(Running::route_claim), bot.map_side) {
             (Some((route, drawn)), Some(side)) => knowledge.claim_route(bot.place, side, route, drawn, now),
             _ => knowledge.release_route(bot.place),
         }

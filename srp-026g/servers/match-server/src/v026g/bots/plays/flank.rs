@@ -153,7 +153,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         let has_spot = job_spot(cx, line);
         #[cfg(test)]
         if !has_spot {
-            let why = JOB_SPOTS_WHY.with(|m| m.borrow().get(&(cx.bot.side, line.id)).copied()).unwrap_or("unknown");
+            let why = JOB_SPOTS_WHY.with(|m| m.borrow().get(&(cx.bot.map_side, line.id)).copied()).unwrap_or("unknown");
             crate::v026g::bots::threat::no_spot_why(cx.me.place, Role::Flanker, why);
             crate::v026g::bots::threat::no_spot_centre(Role::Flanker, &cx.tactics.world.grid, line.at);
         }
@@ -260,7 +260,7 @@ pub(crate) fn job_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine) ->
     matches!(cx.bot.current, Some((PlayKind::Flank, TargetRef::ThreatSpot(id), _)) if id == line.id)
         || job_flank_spots(cx, line)
             .iter()
-            .any(|&at| cx.tactics.fine_goal(at, cx.now, cx.bot.side) && cx.can_go(at))
+            .any(|&at| cx.tactics.fine_goal(at, cx.now, cx.bot.map_side) && cx.can_go(at))
 }
 
 /// The job flank round the held spot `line` (its runtime flank spots), or `NoSpot`.
@@ -309,7 +309,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         let centre = Vec3::new(him.x + dir[0] * mid, him.y, him.z + dir[1] * mid);
         let query = SpotQuery {
             sight_to: Some(him),
-            side: cx.bot.side,
+            side: cx.bot.map_side,
             samples: 32,
             ..SpotQuery::ring(centre, 0.0, 10.0)
         };
@@ -322,7 +322,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
                 let d = at.distance_xz(him);
                 (8.0..=26.0).contains(&d)
                     && degrees_between(base_dir, [at.x - him.x, at.z - him.z]) >= rule.bearing_min_deg
-                    && cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
+                    && cx.tactics.fine_goal(*at, cx.now, cx.bot.map_side)
                     && !cx.tactics.in_spawn_area(*at, None)
             })
             .collect();
@@ -367,7 +367,7 @@ fn flank_query(cx: &Ctx, him: Vec3, centre: Vec3, job: Option<&crate::v026g::bot
         up_m: 0.0,
         down_m: 0.0,
         column_m: column,
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: num(n::SAMPLES) as usize / 2,
         ..SpotQuery::ring(centre, 0.0, (hi - lo) * 0.5 + 2.0)
     }
@@ -402,7 +402,7 @@ fn flank_spots_of(cx: &Ctx, him: Vec3, facing: [f32; 2], yaw: f32, job: Option<&
             let d = at.distance_xz(him);
             (lo..=hi).contains(&d)
                 && degrees_between(facing, [at.x - him.x, at.z - him.z]) >= num(n::OFF_FACING_DEG)
-                && cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
+                && cx.tactics.fine_goal(*at, cx.now, cx.bot.map_side)
                 && !cx.tactics.in_spawn_area(*at, None)
         })
         .collect()
@@ -415,7 +415,7 @@ fn flank_spots_of(cx: &Ctx, him: Vec3, facing: [f32; 2], yaw: f32, job: Option<&
 /// "no flank spot" ends, quick ends +129 %, p1-bench fd89b84f).
 fn job_flank_spots(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine) -> std::sync::Arc<Vec<Vec3>> {
     use crate::v026g::bots::tactics::Tactics;
-    let key = Tactics::spot_key(PlayKind::Flank as u32 + 1_000, cx.bot.side, line.at);
+    let key = Tactics::spot_key(PlayKind::Flank as u32 + 1_000, cx.bot.map_side, line.at);
     cx.tactics.spots_kept(key, cx.now, JOB_SPOTS_KEEP_MS, || {
         let facing = line.facing_dir();
         let mut rng = Rng::new(key ^ u64::from(cx.now));
@@ -430,7 +430,7 @@ fn job_flank_spots(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine) -> std
             // The bench's class of a spot with no flank spot: why flank_spots found none (its tests), or all in a
             // held line. A fresh sample of the query with its own rng: the play's spots are not touched.
             let why = if found > 0 { "in_held_line" } else { why_no_flank_spot(cx, line, key) };
-            JOB_SPOTS_WHY.with(|m| m.borrow_mut().insert((cx.bot.side, line.id), why));
+            JOB_SPOTS_WHY.with(|m| m.borrow_mut().insert((cx.bot.map_side, line.id), why));
         }
         spots
     })
@@ -467,7 +467,7 @@ fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key:
                 "out_of_band"
             } else if degrees_between(facing, [at.x - him.x, at.z - him.z]) < num(n::OFF_FACING_DEG) {
                 "in_his_facing"
-            } else if !cx.tactics.fine_goal(at, cx.now, cx.bot.side) {
+            } else if !cx.tactics.fine_goal(at, cx.now, cx.bot.map_side) {
                 "not_fine_goal"
             } else {
                 "in_spawn_area"
@@ -508,7 +508,7 @@ fn route_point_clear(cx: &Ctx, him: Vec3, p: Vec3, clear_m: f32) -> bool {
 /// Safe, hidden, off-axis mid/approach waypoint from an own-side `Flank | Attack | Perimeter`
 /// route that improves flank bearing toward `spot` around `him` within reasonable detour.
 fn route_flank_via(cx: &Ctx, him: Vec3, facing: [f32; 2], spot: Vec3) -> Option<Vec3> {
-    let side = cx.bot.side?;
+    let side = cx.bot.map_side?;
     let me = cx.me.feet;
     let direct = me.distance_xz(spot);
     if direct < 10.0 {
@@ -552,7 +552,7 @@ fn route_flank_via(cx: &Ctx, him: Vec3, facing: [f32; 2], spot: Vec3) -> Option<
 /// Fallback off-axis approach anchor from an own-side `Flank | Attack | Perimeter` route when
 /// the `SpotQuery` ring around `him` yielded no reachable firing spot.
 fn route_flank_anchor(cx: &Ctx, him: Vec3, facing: [f32; 2]) -> Option<Vec3> {
-    let side = cx.bot.side?;
+    let side = cx.bot.map_side?;
     let num = |number| cx.num(number);
     let (lo, hi) = (num(n::SPOT_MIN_M) * 0.8, num(n::SPOT_MAX_M) * 1.35);
     let off_min = num(n::OFF_FACING_DEG);
@@ -593,7 +593,7 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
     let spot = spots
         .iter()
         .copied()
-        .filter(|&at| cx.tactics.fine_goal(at, cx.now, cx.bot.side) && cx.can_go(at))
+        .filter(|&at| cx.tactics.fine_goal(at, cx.now, cx.bot.map_side) && cx.can_go(at))
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)));
     let Some(spot) = spot else {
         if let Some(anchor) = route_flank_anchor(cx, him, facing) {
@@ -629,7 +629,7 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
     let via_query = SpotQuery {
         unseen_by: Some(him),
         column_m: crate::v026g::bots::threat::JOB_LEVELS_M,
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: num(n::SAMPLES) as usize,
         ..SpotQuery::ring(spot, num(n::VIA_MIN_M), num(n::VIA_MAX_M))
     };
@@ -640,7 +640,7 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
         .map(|s| s.at)
         .filter(|at| {
             degrees_between(facing, [at.x - him.x, at.z - him.z]) >= num(n::OFF_FACING_DEG)
-                && cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
+                && cx.tactics.fine_goal(*at, cx.now, cx.bot.map_side)
         })
         .min_by(|a, b| {
             a.distance_xz(cx.me.feet)
@@ -707,7 +707,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
         State::NoSpot => Step::Failed("no flank spot round the held spot"),
         State::Via { via, spot } => {
             let (via, spot) = (*via, *spot);
-            if !cx.can_go(via) || !cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+            if !cx.can_go(via) || !cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) {
                 *state = State::Approach { spot };
                 return step(state, target, cx, rng);
             }

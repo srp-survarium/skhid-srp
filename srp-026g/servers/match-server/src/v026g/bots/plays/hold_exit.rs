@@ -128,7 +128,7 @@ const CAMP_HIGH_MIN_HOLD: f32 = 0.9;
 const CAMP_HIGH_MAX_OTHER_HOLDERS: usize = 2;
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
+    let Some(enemy) = cx.bot.map_side.and_then(|side| cx.enemy_side(side)) else {
         return;
     };
     // A carrier brings the battery home first.
@@ -225,10 +225,10 @@ fn weigh_camp_high(mut c: Candidate) -> Option<Candidate> {
 /// spawns; found once for the side and kept `spots_keep_s`.
 fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
     let num = |number| cx.num(number);
-    let key = Tactics::spot_key(PlayKind::HoldExit as u32, cx.bot.side, exit);
+    let key = Tactics::spot_key(PlayKind::HoldExit as u32, cx.bot.map_side, exit);
     let keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     cx.tactics.spots_kept(key, cx.now, keep, || {
-        let enemy = cx.bot.side.and_then(|side| cx.enemy_side(side));
+        let enemy = cx.bot.map_side.and_then(|side| cx.enemy_side(side));
         let spawns: Vec<Vec3> = cx
             .tactics
             .world
@@ -242,7 +242,7 @@ fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
             sight_to: Some(exit),
             prefer_high: num(n::PREFER_HIGH),
             up_m: num(n::UP_M),
-            side: cx.bot.side,
+            side: cx.bot.map_side,
             samples: num(n::SAMPLES) as usize,
             exposure: Some(cx.tuning.cover.hold_exposure),
             ..SpotQuery::ring(exit, num(n::SPOT_MIN_M), num(n::SPOT_MAX_M))
@@ -272,7 +272,7 @@ fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
 
 /// Whether a spot round `exit` is one this bot may take now, `moved` metres or more from its feet ([`fine_spots`]' test).
 fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
         && at.distance_xz(cx.me.feet) >= moved
         && !cx.spot_taken(at, super::goals::APART_M)
         && cx.can_go(at)

@@ -230,9 +230,9 @@ fn cuts(cx: &Ctx) -> Vec<(usize, Vec3, Vec3, f32)> {
     cuts_cached(cx).as_ref().clone()
 }
 
-/// Per-tick memoized [`cuts`] shared across all bots of `cx.bot.side` in one commander pass.
+/// Per-tick memoized [`cuts`] shared across all bots of `cx.bot.map_side` in one commander pass.
 fn cuts_cached(cx: &Ctx) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return std::sync::Arc::new(Vec::new());
     };
     let min = cx.num(n::CUT_PROGRESS);
@@ -389,14 +389,14 @@ fn spots_by(cx: &Ctx, at: Vec3, from: Vec3, try_: u32) -> std::sync::Arc<Vec<Vec
         1 => (num(n::SPOT_MIN_M), num(n::SPOT_MAX_M), 1.0),
         _ => (num(n::SPOT_MIN_M) * 0.6, num(n::SPOT_MAX_M) * 1.5, 1.0),
     };
-    let key = Tactics::spot_key(PlayKind::Cut as u32 + 64 * try_, cx.bot.side, at);
+    let key = Tactics::spot_key(PlayKind::Cut as u32 + 64 * try_, cx.bot.map_side, at);
     let keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     cx.tactics.spots_kept(key, cx.now, keep, || {
         let query = SpotQuery {
             sight_to: Some(at),
             prefer_high: num(n::PREFER_HIGH),
             up_m: num(n::UP_M),
-            side: cx.bot.side,
+            side: cx.bot.map_side,
             samples: num(n::SAMPLES) as usize,
             ..SpotQuery::ring(at, min_m, max_m)
         };
@@ -426,7 +426,7 @@ fn fine_spots(cx: &Ctx, at: Vec3, from: Vec3) -> Vec<Vec3> {
 
 /// Whether a spot of the ring round `at` is one this bot may take now ([`fine_spots`]' test).
 fn fine(cx: &Ctx, spot: Vec3, at: Vec3) -> bool {
-    cx.tactics.fine_goal(spot, cx.now, cx.bot.side)
+    cx.tactics.fine_goal(spot, cx.now, cx.bot.map_side)
         && !cx.spot_taken(spot, super::goals::APART_M)
         && cx.can_go(spot)
         && !cx.exposed_climb(spot, at)

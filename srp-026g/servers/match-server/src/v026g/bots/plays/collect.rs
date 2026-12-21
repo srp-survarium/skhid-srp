@@ -617,7 +617,7 @@ fn push_gather_cover(cx: &Ctx, at: Vec3, rng: &mut Rng) -> Option<Vec3> {
     let to = push_stage_m(cx).max(from + 6.0);
     let query = crate::v026g::bots::tactics::SpotQuery {
         unseen_by: Some(spot),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..crate::v026g::bots::tactics::SpotQuery::ring(spot, from, to)
     };
     cx.tactics
@@ -1113,7 +1113,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 while via.first().is_some_and(|&p| {
                     cx.me.feet.distance_xz(p) < reach
                         || cx.no_way_lately(p)
-                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                         || d_goal <= p.distance_xz(at) + 3.0
                         || cx
                             .team
@@ -1517,7 +1517,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                         let (walk, own_forecast) = match cached_why {
                             Some(cached) => cached,
                             None => {
-                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
+                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.map_side);
                                 let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
                                 let own = forecast_from_here(cx, home, max_hold_ms);
                                 (walk, own)
@@ -1589,7 +1589,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 while points.first().is_some_and(|&p| {
                     cx.me.feet.distance_xz(p) < reach
                         || cx.no_way_lately(p)
-                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                         || cx
                             .team
                             .danger_within(cx.now, 10_000)
