@@ -202,16 +202,6 @@ const TIKHAR_PARTS: &[&CStr] = &[
     c"weapons/attach/metro/ammo/tikhar_ball_05",
     c"weapons/attach/metro/ammo/tikhar_ball_06",
     c"weapons/attach/metro/ammo/tikhar_ball_07",
-    c"weapons/attach/metro/ammo/tikhar_ball_08",
-    c"weapons/attach/metro/ammo/tikhar_ball_09",
-    c"weapons/attach/metro/ammo/tikhar_ball_10",
-    c"weapons/attach/metro/ammo/tikhar_ball_11",
-    c"weapons/attach/metro/ammo/tikhar_ball_12",
-    c"weapons/attach/metro/ammo/tikhar_ball_13",
-    c"weapons/attach/metro/ammo/tikhar_ball_14",
-    c"weapons/attach/metro/ammo/tikhar_ball_15",
-    c"weapons/attach/metro/ammo/tikhar_ball_16",
-    c"weapons/attach/metro/ammo/tikhar_ball_17",
 ];
 
 const RAILGUN_PARTS: &[&CStr] = &[
@@ -970,9 +960,9 @@ impl LiveAmmo {
                 GunKind::Tikhar => AmmoMode::Tikhar {
                     // Exact `jn_tihar_pneumo_arrow` dial center in `metro_tikhar` offset space (`shift = [0, 0.108, -0.163]`)
                     needle_at: init_locator(1, Affine::translation(-0.0246, 0.1294, 0.0737)),
-                    // Parent 18 steel balls to canonical BFS bone `12` (`rotor_drum`, child of `magazin`, pivot = `jn_mag_rotor`)
-                    // so the steel balls rotate rigidly with the 6-chamber steel cage AND follow the left hand on reload!
-                    rotor_at: init_locator(12, Affine::IDENTITY),
+                    // Parent 8 steel balls directly to canonical BFS bone `3` (`magazin`, `loc_mag_makeshift_small`)
+                    // so the linear makeshift strip bearings ride rigidly with the magazine on reload!
+                    rotor_at: init_locator(3, Affine::IDENTITY),
                     lying_needle: None,
                     lying_rotor: None,
                     display_pressure: None,
@@ -1783,14 +1773,14 @@ impl LiveAmmo {
                     raw::engine_weapon_locator(nm.as_mut_ptr(), Some(needle_at.handle()), world, bones, needle_rot.as_ptr());
                 }
                 present_model(0, &nm);
-                // `rotor_at` is parented to bone 12 (`rotor_drum`), which rotates smoothly by 60 deg
-                // every 3 shots in `mechanism::submit_gatling_pose`, carrying both the steel cage and bearings rigidly.
+                // `rotor_at` is parented to bone 3 (`magazin`, `loc_mag_makeshift_small`), carrying
+                // the 8 linear steel bearings cleanly inside the open strip magazine and on reload.
                 let mut rm = [0.0f32; 16];
                 unsafe {
                     raw::engine_weapon_locator(rm.as_mut_ptr(), Some(rotor_at.handle()), world, bones, IDENTITY.as_ptr());
                 }
-                let count = if cap > 0 { usize::from(loaded).min(18) } else { 18 };
-                for k in 0..18 {
+                let count = if cap > 0 { usize::from(loaded).min(8) } else { 8 };
+                for k in 0..8 {
                     if k < count {
                         present_model(1 + k, &rm);
                     } else {
@@ -2307,8 +2297,8 @@ impl LiveAmmo {
                 }
                 if let Some(lr) = *lying_rotor {
                     let mat = lr.then(body).matrix();
-                    let count = if cap > 0 { usize::from(loaded).min(18) } else { 18 };
-                    for k in 0..18 {
+                    let count = if cap > 0 { usize::from(loaded).min(8) } else { 8 };
+                    for k in 0..8 {
                         if let Some(m) = models.get(1 + k) {
                             unsafe {
                                 if k < count {

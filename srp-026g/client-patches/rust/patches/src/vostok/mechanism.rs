@@ -164,18 +164,13 @@ impl Table {
 
 static MECHANISMS: Lock<Table> = Lock::new(Table::NEW);
 
-/// Visual-only Gatling continuous gear phase, damped tension needle, and Tikhar 6-chamber
-/// rotary magazine state (presentation only, never serialized).
+/// Visual-only Gatling continuous gear phase and damped tension needle
+/// (presentation only, never serialized).
 #[derive(Clone, Copy)]
 struct GearPhase {
     weapon: u32,
     phase: f32,
     display_pressure: f32,
-    rotor_angle: f32,
-    rotor_target: f32,
-    shots_mod3: u8,
-    prev_last_shot: u32,
-    prev_loaded: u8,
     last_ms: u32,
 }
 
@@ -191,7 +186,7 @@ pub fn ballistic_scale(kind: MechanismKind, pressure: u8) -> f32 {
                 let u = f32::from(pressure) / 204.0;
                 0.12 + 0.88 * u * (0.20 + 0.80 * u)
             } else {
-                1.0 + 0.20 * (f32::from(pressure - 204) / 51.0)
+                1.0 + 0.15 * (f32::from(pressure - 204) / 51.0)
             }
         }
         MechanismKind::Capacitor => {
@@ -257,6 +252,12 @@ pub fn step_mechanism(
             if state.pressure > 204 {
                 let bleed = grid_steps(prev_ms, now_ms, 400).min(u32::from(state.pressure - 204)) as u8;
                 state.pressure = state.pressure.saturating_sub(bleed);
+            } else if !spec.is_flamethrower && state.pressure > 120 {
+                // Base starter Tikhar uses Metro's standard (non-airtight) pneumatic valve:
+                // slow passive leak in the green zone (-1 per 1200 ms down to a 120 floor),
+                // encouraging periodic top-up pumping without draining the tank dry.
+                let leak = grid_steps(prev_ms, now_ms, 1200).min(u32::from(state.pressure - 120)) as u8;
+                state.pressure = state.pressure.saturating_sub(leak);
             }
             state.spin = 0;
             state.heat = 0;
@@ -346,8 +347,9 @@ pub(super) unsafe fn wants_pump(thread: &Thread, weapon: raw::Weapon) -> bool {
         let reserve = weapon.retained_ammo().map_or(0u16, |a| read(a.count()));
         (actions, loaded, cap, reserve)
     };
+    let quick = actions.intersection(ActionMask::QUICK_USE);
     if actions.intersection(ActionMask::PUMP) != ActionMask::NONE
-        && actions.intersection(ActionMask::QUICK_USE) == ActionMask::NONE
+        && (quick == ActionMask::NONE || quick == ActionMask::PUMP_QUICK)
     {
         return true;
     }
@@ -697,7 +699,9 @@ pub fn resolve_pump_input(
 ) -> ActionMask {
     const HOLD_THRESHOLD_MS: f32 = 280.0;
     let reload_held = actions.intersection(ActionMask::RELOAD) != ActionMask::NONE;
-    let chord_busy = actions.intersection(ActionMask::QUICK_USE) != ActionMask::NONE;
+    // Preserve any active chord set by earlier `input_builder.end` hooks (artefact quick-slots,
+    // weapon pickup, Return to Sender, or `tank_autostart` bit 29 at order 3).
+    let chord_busy = actions.intersection(ActionMask::QUICK_USE.union(ActionMask::PUMP)) != ActionMask::NONE;
     let mut out = actions;
     let mut want_pump = false;
     if reload_held {
@@ -729,13 +733,13 @@ pub fn resolve_pump_input(
     if key_pump || flame_rmb_pump {
         want_pump = true;
     }
-    // Clear `PUMP` mid-stroke (once State 314 has already entered and committed its bank) so
+    // Clear `PUMP_CHORD` mid-stroke (once State 314 has already entered and committed its bank) so
     // exiting State 314 back to `idle` while still holding R / RMB produces an immediate 0 -> 1
     // action-mask edge and chains the next pump stroke without stalling!
     if want_pump && !in_pump_mid && !chord_busy {
-        out = out.union(ActionMask::PUMP);
+        out = out.union(ActionMask::PUMP_CHORD);
     } else if !chord_busy {
-        out = out.without(ActionMask::PUMP);
+        out = out.without(ActionMask::PUMP_CHORD);
     }
     out
 }
@@ -854,79 +858,10 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
         let src_slice = core::slice::from_raw_parts(src.cast::<[f32; 16]>(), count);
         pose[..count].copy_from_slice(src_slice);
 
+        // Base starter Tikhar uses a static linear 8-round strip magazine (`mag_makeshift_small`)
+        // with no rotating drum; skip custom skeleton pose override for Tikhar.
         if is_tikhar {
-            // Tikhar 13-bone custom skeleton (`metro_tikhar.skeleton`) canonical BFS bone 12 = `rotor_drum`.
-            // 6 chambers x 3 bearings/chamber: index the steel rotor cage + parented bearings by 60 deg
-            // smoothly over ~0.15 s every 3rd shot so the bearings ride rigidly inside the drum channels.
-            const BONE_ROTOR_DRUM: usize = 12;
-            const CHAMBER_STEP: f32 = core::f32::consts::TAU / 6.0;
-            if count <= BONE_ROTOR_DRUM {
-                return false;
-            }
-            let now_ms = read(weapon.last_tick());
-            let last_shot = read(weapon.recoil_calculator().last_shot());
-            let loaded = read(weapon.loaded());
-            let rotor_angle = GEAR_PHASES.with(ctx.thread(), |slots| {
-                let entry = if let Some(e) = slots.iter_mut().find(|s| s.is_some_and(|p| p.weapon == weapon.address())) {
-                    e
-                } else if let Some(free) = slots.iter_mut().find(|s| s.is_none()) {
-                    *free = Some(GearPhase {
-                        weapon: weapon.address(),
-                        phase: 0.0,
-                        display_pressure: f32::from(snap.state.pressure),
-                        rotor_angle: 0.0,
-                        rotor_target: 0.0,
-                        shots_mod3: 0,
-                        prev_last_shot: last_shot,
-                        prev_loaded: loaded,
-                        last_ms: now_ms,
-                    });
-                    free
-                } else {
-                    return 0.0f32;
-                };
-                let Some(p) = entry.as_mut() else { return 0.0 };
-                let dt = if p.last_ms != u32::MAX && now_ms != u32::MAX {
-                    (now_ms.wrapping_sub(p.last_ms).min(100)) as f32 * 0.001
-                } else {
-                    0.0
-                };
-                p.last_ms = now_ms;
-                if loaded > p.prev_loaded {
-                    // Magazine reload: reset rotor alignment cleanly.
-                    p.shots_mod3 = 0;
-                    p.rotor_target = 0.0;
-                    p.rotor_angle = 0.0;
-                } else if last_shot != p.prev_last_shot && last_shot != u32::MAX {
-                    p.shots_mod3 = p.shots_mod3.saturating_add(1);
-                    if p.shots_mod3 >= 3 {
-                        p.shots_mod3 = 0;
-                        p.rotor_target += CHAMBER_STEP;
-                    }
-                }
-                p.prev_last_shot = last_shot;
-                p.prev_loaded = loaded;
-                let diff = p.rotor_target - p.rotor_angle;
-                if diff.abs() > 1e-4 && dt > 0.0 {
-                    let step = (CHAMBER_STEP / 0.15) * dt;
-                    if diff > 0.0 {
-                        p.rotor_angle = (p.rotor_angle + step).min(p.rotor_target);
-                    } else {
-                        p.rotor_angle = (p.rotor_angle - step).max(p.rotor_target);
-                    }
-                }
-                p.rotor_angle
-            });
-            rotate_bone_local_z(&mut pose[BONE_ROTOR_DRUM], rotor_angle);
-            let Some(scene_renderer) = renderer.scene_renderer() else { return false };
-            raw::engine_update_skeleton(
-                Some(scene_renderer),
-                Some(model.skinned()),
-                pose.as_ptr().cast(),
-                pose.as_ptr().cast(),
-                count as u32,
-            );
-            return true;
+            return false;
         }
 
         if snap.spec.is_flamethrower {
@@ -967,11 +902,6 @@ pub fn submit_gatling_pose(ctx: &Context<'_>) -> bool {
                     weapon: weapon.address(),
                     phase: 0.0,
                     display_pressure: target_p,
-                    rotor_angle: 0.0,
-                    rotor_target: 0.0,
-                    shots_mod3: 0,
-                    prev_last_shot: u32::MAX,
-                    prev_loaded: 0,
                     last_ms: now_ms,
                 });
                 free
@@ -1056,7 +986,7 @@ mod tests {
         assert!((ballistic_scale(MechanismKind::Pneumatic, 0) - 0.12).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Pneumatic, 102) - 0.384).abs() < 1e-3);
         assert!((ballistic_scale(MechanismKind::Pneumatic, 204) - 1.0).abs() < 1e-5);
-        assert!((ballistic_scale(MechanismKind::Pneumatic, 255) - 1.2).abs() < 1e-5);
+        assert!((ballistic_scale(MechanismKind::Pneumatic, 255) - 1.15).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Capacitor, 0) - 0.15).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Capacitor, 204) - 1.0).abs() < 1e-5);
         assert!((ballistic_scale(MechanismKind::Capacitor, 255) - 1.25).abs() < 1e-5);
@@ -1094,36 +1024,48 @@ mod tests {
             assert_eq!(m, ActionMask::NONE);
         }
         let pump = resolve_pump_input(ActionMask::RELOAD, false, false, false, false, &mut hold_ms, &mut was_held, 0.05);
-        assert_eq!(pump, ActionMask::PUMP);
+        assert_eq!(pump, ActionMask::PUMP_CHORD);
         let mid = resolve_pump_input(ActionMask::RELOAD, false, false, false, true, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(mid, ActionMask::NONE);
         let chain = resolve_pump_input(ActionMask::RELOAD, false, false, false, false, &mut hold_ms, &mut was_held, 0.05);
-        assert_eq!(chain, ActionMask::PUMP);
+        assert_eq!(chain, ActionMask::PUMP_CHORD);
         let done = resolve_pump_input(ActionMask::NONE, false, false, false, false, &mut hold_ms, &mut was_held, 0.05);
         assert_eq!(done, ActionMask::NONE);
         // Full mag -> 0 ms instant pump on frame 1.
         let instant = resolve_pump_input(ActionMask::RELOAD, false, false, true, false, &mut hold_ms, &mut was_held, 0.016);
-        assert_eq!(instant, ActionMask::PUMP);
+        assert_eq!(instant, ActionMask::PUMP_CHORD);
         let _ = resolve_pump_input(ActionMask::NONE, false, false, true, false, &mut hold_ms, &mut was_held, 0.016);
         // Flamethrower RMB pumps immediately on frame 1.
         let rmb = resolve_pump_input(ActionMask::AIM, false, true, false, false, &mut hold_ms, &mut was_held, 0.016);
-        assert_eq!(rmb, ActionMask::AIM.union(ActionMask::PUMP));
-        // Active artefact chord (`QUICK_USE != 0`) is never overwritten with PUMP.
+        assert_eq!(rmb, ActionMask::AIM.union(ActionMask::PUMP_CHORD));
+        // Active artefact chord (`QUICK_USE != 0`) and oxygen tank (`PUMP` bit 29) are never overwritten.
         let chord = ActionMask::from_bits(1 << 14).union(ActionMask::RELOAD);
         let guarded = resolve_pump_input(chord, false, false, true, false, &mut hold_ms, &mut was_held, 0.016);
         assert_eq!(guarded.intersection(ActionMask::PUMP), ActionMask::NONE);
+        let tank = ActionMask::PUMP.union(ActionMask::RELOAD);
+        let guarded_tank = resolve_pump_input(tank, false, false, true, false, &mut hold_ms, &mut was_held, 0.016);
+        assert_eq!(guarded_tank.intersection(ActionMask::QUICK_USE), ActionMask::NONE);
 
-        // Overpressure pneumatic red-zone bleed stops cleanly at 204.
+        // Overpressure pneumatic red-zone bleed stops cleanly at 204; standard Tikhar valve leaks
+        // slowly (-1 / 1200 ms) down to 120 in green zone while sealed Flamethrower holds steady.
         let pneu_spec = MechanismSpec {
             kind: MechanismKind::Pneumatic,
             hip_only: false,
             is_flamethrower: false,
-            shot_cost: 14,
+            shot_cost: 18,
             pump_gain: 44,
         };
         let high = MechanismState { pressure: 210, spin: 0, heat: 0 };
         let bled = step_mechanism(pneu_spec, high, 0, 4000, ActionMask::NONE);
         assert_eq!(bled.pressure, 204);
+        let green = MechanismState { pressure: 204, spin: 0, heat: 0 };
+        let leaked = step_mechanism(pneu_spec, green, 0, 12000, ActionMask::NONE);
+        assert_eq!(leaked.pressure, 194);
+        let low = MechanismState { pressure: 122, spin: 0, heat: 0 };
+        let floored = step_mechanism(pneu_spec, low, 0, 12000, ActionMask::NONE);
+        assert_eq!(floored.pressure, 120);
+        let flame_spec = MechanismSpec { is_flamethrower: true, ..pneu_spec };
+        assert_eq!(step_mechanism(flame_spec, green, 0, 12000, ActionMask::NONE).pressure, 204);
     }
 
     #[test]

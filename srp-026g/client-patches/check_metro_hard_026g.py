@@ -177,7 +177,7 @@ def run_checks(original):
     r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(100.0))
     r.deserialize_mech(W_TIKHAR, bytes([255, 0, 0]))
     r.site(MECH_SPEED, (MECH_SPEED_AFTER,), {UC_X86_REG_EBX: W_TIKHAR})
-    assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 120.0) < 0.05
+    assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 115.0) < 0.05
     r.site(MECH_COST, (MECH_COST_AFTER,), {UC_X86_REG_EBX: W_TIKHAR})
     assert r.serialize_mech(W_TIKHAR)[0] == 241
     r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(1.45))

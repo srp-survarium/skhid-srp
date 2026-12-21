@@ -270,8 +270,19 @@ impl Carry {
                     self.cancel(now);
                 }
                 let consumed_use = self.last_raw & USE != 0 && self.last_passed & USE == 0;
+                // Patch 419 weapon pump / crank chord (`CHORD | 0b11_1110 << 14`): strip `QUICK`
+                // so native quick-slots never fire, and preserve `CHORD` (bit 29) for `wants_pump`
+                // while not carrying an artefact. Does not collide with oxygen tank (`QUICK == 0`),
+                // artefact carry (`count_ones == 1`), pickup/corpse-shot (`PATTERNS[0..40]`), or
+                // throw-back (`0b11_1111`).
+                const PUMP_CHORD: u32 = CHORD | (0b11_1110 << 14);
+                let is_pump = (raw & (CHORD | QUICK)) == PUMP_CHORD;
                 self.last_raw = raw;
-                self.last_passed = raw & !CHORD;
+                self.last_passed = if is_pump && !self.active() {
+                    (raw & !QUICK) | CHORD
+                } else {
+                    raw & !CHORD
+                };
                 if self.active() { self.last_passed &= !BLOCKED; }
                 // A chord's quick keys never reach the game, even an ambiguous one.
                 if raw & CHORD != 0 { self.last_passed &= !QUICK; }

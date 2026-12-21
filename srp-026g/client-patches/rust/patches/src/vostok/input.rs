@@ -146,9 +146,12 @@ impl ActionMask {
     /// their own head.
     pub const SUICIDE: ActionMask = ActionMask(1 << 24);
     pub const MELEE: ActionMask = ActionMask(1 << 27);
-    /// Patch 419: manual pressure pump / dynamo crank / ratchet wind-up
-    /// (bit 29 with `QUICK_USE == 0`, srp_validate::messages::PUMP; bit 28 is stock `SPOT`).
+    /// Patch 419: manual pressure pump / dynamo crank / ratchet wind-up.
+    /// Wire input emits `PUMP_CHORD` (`CHORD | 0b11_1110 << 14`); `artefact-carry` strips
+    /// `QUICK_USE` and preserves `PUMP` (bit 29) into `user.actions()`.
     pub const PUMP: ActionMask = ActionMask(srp_validate::messages::PUMP);
+    pub const PUMP_QUICK: ActionMask = ActionMask(srp_validate::messages::PUMP_QUICK);
+    pub const PUMP_CHORD: ActionMask = ActionMask(srp_validate::messages::PUMP_CHORD);
     /// Patch 206: the second sight's switch, on the key's press only (bit
     /// 30, which the stock game neither sets nor reads;
     /// srp_validate::messages::SCOPE_NEXT).
