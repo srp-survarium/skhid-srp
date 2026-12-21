@@ -257,3 +257,21 @@ the added instructions. This preserves the weather branches. The engine's materi
 keeps the original inputs. The renderer owns the extra two slots and supplies the textures
 directly. Only `pane_light` needs a permutation mask, for the four shadow settings.
 See the renderer notes, section 9.3, for the four-layer limit, cost and fallback.
+
+### Vostok glass brick in the forward pass (#4472)
+
+```
+tools/dev python3 srp-026g/shaders/vostok_glass_pack.py <forward-glass-2> <new directory>
+```
+
+Layer `vostok-glass@1` over `forward-glass@2`. Both window detail levels on
+the antenna base use `ported/v011e/tiled/window/glass_tile`. The two tiles
+share normal and gloss maps, Fresnel and roughness range. The port uses its
+own window texture for diffuse colour and opacity. Check the source material,
+replace exactly these two references, and pin the original ported material
+in the operation. Keep cutouts, broken glass and other ports out of the list.
+
+Use the companion client to collect the extra tile in the same four layers.
+With a window in view the forward path can need extra draws, and its lighting
+can differ from deferred OLTA. See `docs/notes/v011-weather.md` for the
+two camera positions and the distinct earlier AO sampling problem.

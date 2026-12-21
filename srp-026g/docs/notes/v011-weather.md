@@ -116,6 +116,18 @@ already uses 250, so the three Research configs use 704–706.
   with the AO off. The hemisphere program drawn at 2 and 3 since draws none
   there, with or without that texel choice (no difference beyond the film
   grain), and quality 1 none either.
+- The later evening report (#4472) is on map 516, eye (-25.876, 6.738,
+  7.000), yaw 162.1, pitch 6.0. In that project's render_visuals[49],
+  `ported/v011w/level/03/antenna/antenna_base` uses the ported v011e
+  tile on window_s and lod1_window_s. On both meshes, centre rays from the
+  evening and day views enter a brick at 3.59 and 3.66 m respectively.
+  The original forward trial only replaced the stock path. That left this
+  surface drawing alternating OLTA rows even with the new AO filter.
+  Test `vostok-glass@1` with the matching client. Pan vertically and
+  horizontally at both positions, with and without AO and temporal AA.
+  Inspect the view through the bricks and at the adjoining cutout edges
+  too. The full-row path changes how lighting is applied to the glass.
+  It does not establish that all sources of moving lines are gone.
 - The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
   each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
   `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha

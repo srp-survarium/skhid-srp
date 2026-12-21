@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The second tile reuses the installed layered material and programs.
+set -euo pipefail
+. release/lib.sh
+load_env SKHID_PACKS_DIR
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tools/dev python3 srp-026g/shaders/vostok_glass_pack.py "$SKHID_PACKS_DIR/forward-glass-2" "$tmp/vostok-glass-1"
+diff -r "$tmp/vostok-glass-1" "$SKHID_PACKS_DIR/vostok-glass-1"
+expected=$(awk -F '\t' '$1 == "pack" && $2 == "vostok-glass@1" {print $3}' release/content.tsv)
+echo "$expected  $tmp/vostok-glass-1/pack.json" | sha256sum --check
