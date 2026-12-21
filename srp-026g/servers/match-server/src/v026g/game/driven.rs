@@ -282,18 +282,9 @@ impl Walkers {
         let project = session::v026g::pvb::bot_project(formed.played.map());
         maps.request(project);
         let teams: Vec<u8> = formed.places.iter().map(|place| place.team).collect();
-        let bots = match &formed.equipment {
-            Equipment::FactionWars { bots, .. } => bots.clone(),
-            _ => formed.profiles.iter().map(survarium::v026g::loadouts::bot_equipment_of).collect(),
-        };
-        let roles: Vec<Option<&str>> = bots
-            .iter()
-            .map(|bot| bot.map(|(_, role)| role.name()))
-            .collect();
-        let equipments: Vec<_> = bots
-            .iter()
-            .map(|bot| bot.map(|(equipment, _)| equipment))
-            .collect();
+        let identities = || formed.places.iter().map(|place| place.bot_identity);
+        let roles: Vec<Option<&str>> = identities().map(|bot| bot.map(|bot| bot.role.name())).collect();
+        let equipments: Vec<_> = identities().map(|bot| bot.map(|bot| bot.equipment)).collect();
         log::info!(
             "Match {id:#x}: the bots' roles by place {roles:?}, equipment {:?}",
             equipments
