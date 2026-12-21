@@ -207,12 +207,35 @@ mod tests {
     }
 
     #[test]
+    fn a_second_creation_neither_replaces_the_first_shader_nor_outlives_it_in_the_table() {
+        let mut table = Box::new(Table::new());
+        let first = Shader::made_up(0x1000);
+        let other = Shader::made_up(0x2000);
+        for (dying, remaining) in [(other, first), (first, other)] {
+            table.keep(program(7), first);
+            table.keep(program(7), other);
+            assert_eq!(table.sharing.pixel.kept, 1);
+            assert_eq!(table.share(program(7)), Some(first));
+            table.forget(dying);
+            assert_eq!(table.share(program(7)), (remaining == first).then_some(first));
+            table.forget(remaining);
+            assert_eq!(table.share(program(7)), None);
+            assert_eq!(table.sharing.pixel.kept, 0);
+        }
+        assert_eq!(table.sharing.pixel.requests, 3);
+    }
+
+    #[test]
     fn a_full_table_shares_what_it_has_and_counts_the_rest() {
         let mut table = Box::new(Table::new());
         for at in 0..TRACKED as u32 {
             table.keep(program(at), Shader::made_up(0x1000 + at));
         }
         let late = Shader::made_up(0xF000_0000);
+        // A duplicate is ignored even when the table is full.
+        table.keep(program(5), late);
+        assert_eq!(table.sharing.refused, 0);
+        table.forget(late);
         table.keep(program(u32::MAX), late);
         assert_eq!(table.sharing.refused, 1);
         assert_eq!(table.share(program(u32::MAX)), None);
@@ -223,6 +246,19 @@ mod tests {
         // a geometry shader's destructor is the pixel shaders': not kept either
         table.forget(Shader::made_up(0xE000_0000));
         assert_eq!(table.sharing.pixel.kept, TRACKED as u32);
+        // A destructor frees one slot. The next shader may use the
+        // same address for another stage, and the moved entry stays live.
+        let reused = Shader::made_up(0x1005);
+        let vertex = Program::made_up(Stage::Vertex, 1, 5);
+        table.forget(reused);
+        table.keep(vertex, reused);
+        assert_eq!(table.share(program(5)), None);
+        assert_eq!(table.share(vertex), Some(reused));
+        let end = TRACKED as u32 - 1;
+        assert_eq!(table.share(program(end)), Some(Shader::made_up(0x1000 + end)));
+        assert_eq!(table.sharing.vertex, Shared { kept: 1, requests: 1 });
+        assert_eq!(table.sharing.pixel, Shared { kept: end, requests: 2 });
+        assert_eq!(table.sharing.refused, 1);
     }
 
     /// The render's side of a shader: its references (the passes that hold
@@ -251,7 +287,8 @@ mod tests {
                 // own (never registered: every request comes to the table);
                 // more programs than the table keeps, so it is full a while
                 let which = random(3000) as u32;
-                let program = Program::made_up(if which % 4 == 0 { Stage::Vertex } else { Stage::Pixel }, which % 7, which);
+                let stage = if which.is_multiple_of(4) { Stage::Vertex } else { Stage::Pixel };
+                let program = Program::made_up(stage, which % 7, which);
                 match table.share(program) {
                     Some(shader) => {
                         let held = live.iter_mut().find(|held| held.shader == shader).expect("a shared shader is alive");
