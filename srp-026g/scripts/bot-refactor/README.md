@@ -60,6 +60,10 @@ the test names did not change.
 `know::units::Side` is `UnitOwner`, `death_log::Side` is `Party`), driven by `cargo check`; its header says how, and how a branch
 from before it uses it.
 
+`moves/ffa-s1-sides-in-tests.py` makes test code say a `Side` where it said a team byte, driven by `cargo check` in the same way:
+the production code's `team: u8` became a `side: Side` by hand, and a branch from before that runs this for its own tests after
+the merge.
+
 ## A branch from before the sub-states
 
 The fields of `Bot`, `Motor`, `Reflex` and `TeamKnowledge` are in sub-states now: `bot.route` is `bot.routing.route`.
