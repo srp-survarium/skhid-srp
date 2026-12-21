@@ -206,7 +206,7 @@ fn set_camper(run: &Run, map: &MapBench, per_team: usize, bots: &mut Bots, game:
             game.placed_start = Some(PlacedStart { place, at, walk_ms: 0 });
             game.spawn(place);
             if let Some(bot) = bots.bots[place].as_mut() {
-                bot.side = Some(side);
+                bot.map_side = Some(side);
             }
         }
     }

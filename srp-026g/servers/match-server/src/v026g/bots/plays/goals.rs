@@ -192,7 +192,7 @@ fn free_point(cx: &Ctx, point: Vec3) -> Option<Vec3> {
         .filter_map(|p| grid.locate(p, 1.5).map(|n| grid.position(n)))
         .filter(|p| (p.y - point.y).abs() < 1.0)
         .filter(|&p| {
-            cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+            cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                 && cx.can_go(p)
                 && !cx.tactics.in_spawn_area(p, None)
                 && !cx.spot_taken(p, APART_M)
@@ -392,13 +392,13 @@ impl Ctx<'_> {
                 .map
                 .spawns
                 .iter()
-                .filter(|s| Some(s.team) == self.bot.side)
+                .filter(|s| Some(s.team) == self.bot.map_side)
                 .find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;
         };
-        tactics.reach(from, self.bot.side, true).way(goal)
+        tactics.reach(from, self.bot.map_side, true).way(goal)
             != crate::v026g::bots::tactics::WayTo::Never
     }
 }
@@ -414,7 +414,7 @@ const CAMP_HIGH_APART_M: f32 = 15.0;
 /// Memoized per `(side, now)` in [`Memo`] so all bots and hold plays share one computation per tick.
 pub(super) fn camp_high_anchors(cx: &Ctx) -> std::sync::Arc<Vec<Vec3>> {
     use crate::v026g::bots::routes::RouteRole;
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return std::sync::Arc::new(Vec::new());
     };
     cx.memo.camp_high_anchors(cx.tactics, cx.now, side, || {
@@ -514,7 +514,7 @@ fn perch_first_of(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec
     perch_count_n(2, in_range.len());
     let mut candidates: Vec<(Vec3, f32)> = Vec::new();
     for p in in_range {
-        if !cx.tactics.fine_goal(p.at, cx.now, cx.bot.side) {
+        if !cx.tactics.fine_goal(p.at, cx.now, cx.bot.map_side) {
             perch_count(3);
             continue;
         }

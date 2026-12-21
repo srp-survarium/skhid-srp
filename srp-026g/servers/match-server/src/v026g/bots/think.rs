@@ -780,7 +780,7 @@ fn react(
         view,
         tactics: Some(tactics),
         team: Some(&state.knowledge),
-        side: bot.side,
+        side: bot.map_side,
         partner: bot.playing.partner,
         weapon: bot.weapon(weapons, tuning),
         weapons,
@@ -1048,7 +1048,7 @@ fn decide(
             personality: bot.personality(tuning),
             skill: bot.skill,
             weapon: bot.weapon(weapons, tuning),
-            side: bot.side,
+            map_side: bot.map_side,
             current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
             last_ran: &bot.playing.last_ran,
             partner: bot.playing.partner,
@@ -1766,7 +1766,7 @@ mod phase_tests {
         let mut b1 = Bot::new(2, 2, 0, None, &tuning);
         for b in [&mut b0, &mut b1] {
             b.life.entered = Some(0);
-            b.side = Some(0);
+            b.map_side = Some(0);
             b.reflex.set_smoke_key(Some(key::QUICK[3]));
             b.playing.assignment = Some(super::Assignment {
                 kind: PlayKind::Raid,
@@ -1859,7 +1859,7 @@ mod phase_tests {
         knowledge.orders.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         bot.life.entered = Some(0);
-        bot.side = Some(0);
+        bot.map_side = Some(0);
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
         let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
         let route = path::Route::new(vec![wp(28.0, 10.0), wp(4.0, 10.0)]);

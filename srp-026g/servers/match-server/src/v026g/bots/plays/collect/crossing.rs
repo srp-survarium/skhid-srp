@@ -534,7 +534,7 @@ impl Ctx<'_> {
                         .world
                         .grid
                         .locate(feet, 0.5)
-                        .is_some_and(|n| self.tactics.allowed(n, self.now, self.bot.side, false))
+                        .is_some_and(|n| self.tactics.allowed(n, self.now, self.bot.map_side, false))
             })
         {
             return Some(alt);
@@ -563,7 +563,7 @@ impl Ctx<'_> {
             self.memo.crossing_ask(
                 self.tactics,
                 stand,
-                self.bot.side,
+                self.bot.map_side,
                 stop_short(stand, at),
                 self.zone_armour(),
                 self.rules(),
@@ -643,7 +643,7 @@ impl Ctx<'_> {
         if !self.needs_crossing(me) {
             return None;
         }
-        crossing_to(self.tactics, me, self.bot.side, 0.0, self.zone_armour(), self.rules().hurt)
+        crossing_to(self.tactics, me, self.bot.map_side, 0.0, self.zone_armour(), self.rules().hurt)
     }
 
     /// The armour a crossing's cost is worked out with: the bot's worn armour.
@@ -656,7 +656,7 @@ impl Ctx<'_> {
 /// still leaves [`Ctx::zone_give_up_left`].
 pub(super) fn crossing_leaves_give_up(cx: &Ctx, _at: Vec3, edge: Vec3) -> bool {
     let me = cx.me.feet;
-    let out_cost = crossing_to(cx.tactics, me, cx.bot.side, 0.0, cx.zone_armour(), cx.rules().hurt)
+    let out_cost = crossing_to(cx.tactics, me, cx.bot.map_side, 0.0, cx.zone_armour(), cx.rules().hurt)
         .map_or_else(|| line_hurt(cx.tactics, me, edge, cx.zone_armour(), cx.rules().hurt), |out| out.leg);
     cx.budget().reserve.leaves(out_cost, cx.zone_give_up_left())
 }

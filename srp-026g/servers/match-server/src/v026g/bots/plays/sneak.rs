@@ -208,7 +208,7 @@ impl Ctx<'_> {
     /// tables) passing within [`ROUTE_NEAR_GOAL_M`] of `goal` and clear of known same-floor
     /// enemies and recent team deaths.
     fn sneak_route(&self, goal: Vec3, rng: &mut Rng) -> Option<Vec<Vec3>> {
-        let side = self.bot.side?;
+        let side = self.bot.map_side?;
         let num = |number| self.num(number);
         let me = self.me.feet;
         let straight = me.distance_xz(goal);
@@ -362,7 +362,7 @@ impl Ctx<'_> {
             let Some(via) = goals::drive_goal(grid, drawn) else {
                 continue;
             };
-            if !self.tactics.fine_goal(via, self.now, self.bot.side) {
+            if !self.tactics.fine_goal(via, self.now, self.bot.map_side) {
                 continue;
             }
             if !self.reachable_spot(via) {
@@ -407,7 +407,7 @@ impl Ctx<'_> {
             let Some(via) = goals::drive_goal(&self.tactics.world.grid, drawn) else {
                 continue;
             };
-            if !self.tactics.fine_goal(via, self.now, self.bot.side) || !self.way_ever(via, true) {
+            if !self.tactics.fine_goal(via, self.now, self.bot.map_side) || !self.way_ever(via, true) {
                 continue;
             }
             let worth = via.distance_xz(came) + self.sneak_clearance(via).min(30.0);
@@ -491,7 +491,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 let p = points[*next];
                 if me.distance_xz(p) <= via_reach {
                     *next += 1;
-                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.side) {
+                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side) {
                     log::debug!(
                         "sneak: bot {} skipping unsafe route waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
                         cx.me.place,

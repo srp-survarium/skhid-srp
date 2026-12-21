@@ -478,7 +478,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             );
         }
         if let Some(rules) = breach_rules {
-            let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
+            let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
             // Its bots in a fight: a reflex target, or a bullet hit lately.
             let in_fight: Vec<Place> = bots
                 .iter()

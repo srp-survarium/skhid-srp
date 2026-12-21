@@ -198,7 +198,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let query = SpotQuery {
         sight_to: Some(pickup),
         unseen_by: enemy.map(|t| t.at),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: num(n::SPOT_SAMPLES) as usize,
         ..SpotQuery::ring(pickup, num(n::HIDE_MIN_M), num(n::HIDE_MAX_M))
     };

@@ -19,7 +19,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         if let Some((_, to)) = keep {
             bot.measured.carrier_keep.ticks += 1;
             bot.measured.carrier_keep.began += u32::from(!bot.walking.carrier_keeping);
-            if tactics.fine_goal(to, time, bot.side) {
+            if tactics.fine_goal(to, time, bot.map_side) {
                 if bot.reflex.cancel_unpressed_throw("carrier_strike") {
                     *aim = None;
                     over.look_at = None;

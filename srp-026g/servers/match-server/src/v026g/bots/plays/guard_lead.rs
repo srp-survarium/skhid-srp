@@ -302,7 +302,7 @@ impl Ctx<'_> {
             sight_body: self.tactics.container_body(container),
             prefer_high: num(n::PREFER_HIGH),
             up_m: num(n::UP_M),
-            side: self.bot.side,
+            side: self.bot.map_side,
             samples: num(n::SPOT_SAMPLES) as usize,
             ..SpotQuery::ring(container, num(n::SPOT_MIN_M), num(n::SPOT_MAX_M))
         };

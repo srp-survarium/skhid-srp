@@ -244,7 +244,7 @@ fn hidden_near(cx: &Ctx, around: Vec3, min_m: f32, max_m: f32, him: Vec3, rng: &
     let query = SpotQuery {
         out_of_fire_of: Some(him),
         cover: Some(cx.tuning.cover.rule()),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: HIDE_SAMPLES,
         ..SpotQuery::ring(around, min_m, max_m)
     };
@@ -252,7 +252,7 @@ fn hidden_near(cx: &Ctx, around: Vec3, min_m: f32, max_m: f32, him: Vec3, rng: &
         .spots(&query, cx.now, 6, rng)
         .into_iter()
         .map(|s| s.at)
-        .filter(|at| cx.tactics.fine_goal(*at, cx.now, cx.bot.side) && cx.team.orders.threat.line_at(*at).is_none())
+        .filter(|at| cx.tactics.fine_goal(*at, cx.now, cx.bot.map_side) && cx.team.orders.threat.line_at(*at).is_none())
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)))
 }
 

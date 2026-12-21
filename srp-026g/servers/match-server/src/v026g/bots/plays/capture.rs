@@ -237,7 +237,7 @@ pub(crate) fn priced_stand_of(map: &ErrandMap, shown: &UnitsShown, index: usize,
 /// [`priced_stand_of`] for the bot of `cx`.
 fn priced_stand(cx: &Ctx, index: usize, spot: &UnitSpot, skip: usize) -> Option<Floor> {
     let shown = cx.view.research.as_ref()?;
-    let payer = Payer { team: cx.me.team, side: cx.bot.side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    let payer = Payer { team: cx.me.team, side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
     priced_stand_of(&ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }, shown, index, spot, &payer, skip)
 }
 
@@ -246,7 +246,7 @@ fn priced_stand(cx: &Ctx, index: usize, spot: &UnitSpot, skip: usize) -> Option<
 fn bears_staying(cx: &Ctx, stand: Floor) -> bool {
     let (armour, hurt) = (cx.zone_armour(), cx.rules().hurt);
     let per_s = cx.tactics.hazards.hurt_cost_per_s(&cx.tactics.world.grid, stand.node, armour, hurt);
-    let payer = Payer { team: cx.me.team, side: cx.bot.side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    let payer = Payer { team: cx.me.team, side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
     // No crossing known: the stand's own price alone (the motor walks it out by its own rule).
     let out = ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }
         .crossing(stand.at, &payer)

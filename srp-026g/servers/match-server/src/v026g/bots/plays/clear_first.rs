@@ -295,7 +295,7 @@ fn stand_for(cx: &Ctx, spot: Vec3, rng: &mut Rng) -> Stand {
     let from = cx.me.feet.distance_xz(spot).max(near_m);
     let query = SpotQuery {
         unseen_by: Some(spot),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..SpotQuery::ring(spot, from, exposed_m.max(from + near_m))
     };
     let me = cx.me.feet;

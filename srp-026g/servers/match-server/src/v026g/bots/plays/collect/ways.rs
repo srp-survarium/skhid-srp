@@ -85,7 +85,7 @@ fn way_danger_count(way: &[Vec3], dangers: &[Vec3], near: f32) -> usize {
 /// waypoints from an own-side `Flank | Attack | Steal | Sneak` route passing within 30 m of
 /// `goal`, within 1.45x detour and with 3D same-floor danger clearance.
 pub(super) fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3> {
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return Vec::new();
     };
     let me = cx.me.feet;
@@ -269,7 +269,7 @@ pub(super) fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3>
 /// safe stealth escape routes. None (the straight way) otherwise.
 pub(super) fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
     let num = |number| cx.num(number);
-    let Some(side) = cx.bot.side else {
+    let Some(side) = cx.bot.map_side else {
         return Vec::new();
     };
     let me = cx.me.feet;

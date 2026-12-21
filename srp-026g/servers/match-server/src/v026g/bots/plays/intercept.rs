@@ -240,7 +240,7 @@ impl Ctx<'_> {
         ) else {
             return false;
         };
-        if self.tactics.fine_goal(him, self.now, self.bot.side) {
+        if self.tactics.fine_goal(him, self.now, self.bot.map_side) {
             return false;
         }
         let age_ms = self.intercept_him_age(target, &carry);
@@ -377,7 +377,7 @@ impl Ctx<'_> {
     /// the straight way with the detour factor.
     fn intercept_meet_by(&self, him: Vec3, home: Vec3, lead_s: f32, routed: bool, age_ms: u32) -> Option<Vec3> {
         let num = |number| self.num(number);
-        let his_side = self.bot.side.and_then(|side| self.enemy_side(side));
+        let his_side = self.bot.map_side.and_then(|side| self.enemy_side(side));
         let step = num(n::MEET_STEP_M).max(0.5);
         let (his_speed, my_speed) = (num(n::CARRIER_SPEED), num(n::MY_SPEED));
         // Extrapolate stale carrier position forward along his way home so defenders cut off
@@ -421,7 +421,7 @@ impl Ctx<'_> {
             .into_iter()
             .find(|&(his_m, q)| {
                 self.path_dist(q) / my_speed + lead_s <= his_m / his_speed
-                    && self.tactics.fine_goal(q, self.now, self.bot.side)
+                    && self.tactics.fine_goal(q, self.now, self.bot.map_side)
             })
             .map(|(_, q)| q)
     }
@@ -636,7 +636,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                 .looking(Look::At(him)),
         ),
         State::Chase { .. } => {
-            if !cx.tactics.fine_goal(him, cx.now, cx.bot.side) {
+            if !cx.tactics.fine_goal(him, cx.now, cx.bot.map_side) {
                 return Step::Failed("he is in his base");
             }
             Step::Continue(Intent::to(him, Pace::Run).within(num(n::CHASE_REACH_M)))

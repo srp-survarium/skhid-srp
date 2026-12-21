@@ -134,7 +134,7 @@ impl Ctx<'_> {
         let Some(stand) = self.stand_to_take(at) else {
             return false;
         };
-        let side = self.bot.side;
+        let side = self.bot.map_side;
         // Not kept: no read, so the ways' line's misses stay the fetches' own. A read of a kept way counts there as an ask
         // served (`Tactics::carrier_ways_line`); `carry_way_read` counts these reads, so the fetches' asks served are the
         // difference.

@@ -36,7 +36,7 @@ impl Bots {
             bot.note(
                 &mut ctx.notes,
                 time,
-                format!("is alive at {:?} (side {:?})", feet.to_array(), bot.side),
+                format!("is alive at {:?} (side {:?})", feet.to_array(), bot.map_side),
             );
             return ControlFlow::Break(());
         }

@@ -305,7 +305,7 @@ impl Scenario {
                 weapon: self.weapon.or_else(|| {
                     WeaponKind::of_role(&self.tuning.personalities[self.personality].name)
                 }),
-                side: self.side,
+                map_side: self.side,
                 current: self.current,
                 last_ran: &self.last_ran,
                 partner: self.partner,

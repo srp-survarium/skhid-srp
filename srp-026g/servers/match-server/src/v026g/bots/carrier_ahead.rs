@@ -71,7 +71,7 @@ pub(super) struct CarrierAhead {
 
 impl CarrierAhead {
     /// The queue for the containers `containers` (by id, (team, place): each team's home is the first with it, as
-    /// `MatchView::container_of` finds it) and the (team, side) pairs of the bots (`Bot::side`), nothing listed yet.
+    /// `MatchView::container_of` finds it) and the (team, side) pairs of the bots (`Bot::map_side`), nothing listed yet.
     pub(super) fn begin(containers: &[(u8, Vec3)], sides: &[(u8, Option<i32>)]) -> Self {
         let mut homes: Vec<(u8, Vec3)> = Vec::new();
         for &(team, at) in containers {

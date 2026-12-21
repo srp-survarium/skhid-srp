@@ -61,14 +61,14 @@ impl CommanderPass<'_> {
                     .iter()
                     .map(|(b, p)| Payer {
                         team,
-                        side: b.side,
+                        side: b.map_side,
                         budget: Budget::of_bot(p.health, b.features.stock.pools, &b.features.crossing.armour),
                         armour: &b.features.crossing.armour,
                     })
                     .collect();
                 let stations = stations_of(&ErrandMap { tactics, memo, tuning }, shown, &payers);
                 let humans_inside = research_plan::humans_inside(view, team);
-                let side = team_bots.iter().find_map(|b| b.side);
+                let side = team_bots.iter().find_map(|b| b.map_side);
                 match home_of(&tactics.world.map, side) {
                     Some(home) => research_plan::plan(&PlanInput {
                         params,

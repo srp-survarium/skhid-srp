@@ -232,7 +232,7 @@ pub(crate) fn camper_tick(
         knowledge.trapping.camper_no_way.clear();
         return;
     };
-    let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
+    let side = bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
     let mut said = Vec::new();
     let bot_of = |p: super::super::view::Place| bots.iter().flatten().find(|b| b.place == p);
     let alive = |p: super::super::view::Place| view.place(p).is_some_and(|b| b.alive);

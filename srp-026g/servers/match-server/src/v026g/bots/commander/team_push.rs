@@ -107,7 +107,7 @@ impl CommanderPass<'_> {
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
             let wanted = self.teams[usize::from(team)].knowledge.orders.push.second_wanted(&targets, &rule);
             let escape = wanted.zip(home).map(|(target, home)| {
-                let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
+                let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
                 let held = &self.teams[usize::from(team)].knowledge.orders.threat.held;
                 push_escape(tactics, self.memo, tuning, now, side, target.at(), home, &known, held)
             });

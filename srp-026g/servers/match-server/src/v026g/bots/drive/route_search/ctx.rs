@@ -124,7 +124,7 @@ impl<'a> SearchCtx<'a> {
         bot.features.threat.planned_with = Some(bot.dangers.threat.clone());
         let grid = &tactics.world.grid;
         bench!(bot.bench.search_asked(time, here.is_some_and(|node| grid.in_pocket(node))));
-        let side = bot.side;
+        let side = bot.map_side;
         let objective = intent.objective;
         Self {
             bot,

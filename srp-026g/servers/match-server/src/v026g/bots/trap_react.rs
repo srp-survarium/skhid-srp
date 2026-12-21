@@ -1047,7 +1047,7 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
     );
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
     let spot_eye = super::view::still_eye(spot, true);
-    if !due.tactics.fine_goal(spot, due.now, bot.side)
+    if !due.tactics.fine_goal(spot, due.now, bot.map_side)
         || !sight_line(&due.tactics.world.sight, me.eye(), centre)
         || !sight_line(&due.tactics.world.sight, spot_eye, centre)
     {
@@ -1448,7 +1448,7 @@ mod tests {
 
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         bot.life.entered = Some(0);
-        bot.side = Some(0);
+        bot.map_side = Some(0);
         let me = me_at(Vec3::new(35.0, 0.0, 10.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let view = view_with(2_000, me.clone());
         let mut state = team_state(&tuning);
@@ -1479,7 +1479,7 @@ mod tests {
 
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         bot.life.entered = Some(0);
-        bot.side = Some(0);
+        bot.map_side = Some(0);
         let me = me_at(Vec3::new(20.0, 0.0, 32.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let trap = placed(24.0, 0.0, 32.0, 100);
         let view = view_with(2_000, me.clone());

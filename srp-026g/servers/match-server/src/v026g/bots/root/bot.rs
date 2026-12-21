@@ -76,7 +76,7 @@ impl Bot {
             stuck: Stuck::default(),
             personality,
             skill: tuning.skill.of_tier(BotTier::default()).start,
-            side: None,
+            map_side: None,
             control: Driver::Own,
             role: role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role)),
             smokes: bot_state::BotSmokes::new(),
@@ -486,18 +486,18 @@ impl Bot {
         self.memory = Memory::default();
         self.skill = skill;
         self.features.new_life(&Life { kit: self.gear.kit });
-        if self.side.is_none() {
-            self.side = tactics.and_then(|tactics| tactics.side_at(feet));
+        if self.map_side.is_none() {
+            self.map_side = tactics.and_then(|tactics| tactics.side_at(feet));
         }
     }
 
     /// The map came after its first spawn: its side from where that life began. Whether it was read now.
     pub(super) fn side_from_first_life(&mut self, tactics: &Tactics) -> bool {
-        if self.side.is_some() {
+        if self.map_side.is_some() {
             return false;
         }
-        self.side = self.life.first_feet.and_then(|feet| tactics.side_at(feet));
-        self.side.is_some()
+        self.map_side = self.life.first_feet.and_then(|feet| tactics.side_at(feet));
+        self.map_side.is_some()
     }
     /// Puts `intent` in place, made for the play it has now.
     pub(crate) fn set_intent(&mut self, intent: Intent) {

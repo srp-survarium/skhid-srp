@@ -56,6 +56,10 @@ line numbers). A branch still open when the move lands runs the script on its ow
 merges: git follows whole-file renames, but not a file split into several. The gate's `SAME_TESTS=1` check shows
 the test names did not change.
 
+`moves/ffa-p0-side-renames.py` renames the names that said "side" (`Bot::side` and `BotFacts::side` are `map_side`,
+`know::units::Side` is `UnitOwner`, `death_log::Side` is `Party`), driven by `cargo check`; its header says how, and how a branch
+from before it uses it.
+
 ## A branch from before the sub-states
 
 The fields of `Bot`, `Motor`, `Reflex` and `TeamKnowledge` are in sub-states now: `bot.route` is `bot.routing.route`.
