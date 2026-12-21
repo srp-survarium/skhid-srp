@@ -1,7 +1,6 @@
 //! A stage of the commander pass (`commander.rs`): the team's coordinated strike in Team Deathmatch (`tdm.strike`): its picture and its one transition.
 
 use super::super::{Place, Vec3, objective, threat};
-use super::super::side::two_teams;
 use super::{
     PUSH_FRAG_TARGET_M, CommanderPass, FragCx, bot_archetype, collect_idle_strike_targets, strike_free, strike_gather_spot,
     target_flushed_for, trigger_strike_commit_frag,
@@ -11,12 +10,14 @@ impl CommanderPass<'_> {
     /// The team's coordinated strike in Team Deathmatch (`tdm.strike`): its picture and its one transition.
     pub(super) fn stage_team_strike(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
-        // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left.
-        if let Some(rule) = tuning.tdm.strike {
+        // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left. A lone side has no
+        // tickets against one enemy, and no strike.
+        if let Some(rule) = tuning.tdm.strike
+            && let Some(points) = view.standing.points(side)
+        {
             let tdm_can_respawn =
                 view.objective().score() == objective::ScoreKind::Tickets && view.objective().may_respawn(view, side);
-            let ticket_gap = view.points[two_teams::index(side)] as f32
-                - view.points[two_teams::index(two_teams::other(side))] as f32;
+            let ticket_gap = points.gap();
             let time_left_s = self.sides.side(slot).signals.time_left_s;
             let is_idle = self.sides.side(slot).knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
             if !is_idle || (tdm_can_respawn && super::super::tdm_strike::trailing_for_strike(ticket_gap, time_left_s, &rule)) {

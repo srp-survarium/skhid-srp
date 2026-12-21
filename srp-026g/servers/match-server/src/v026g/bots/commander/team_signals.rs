@@ -1,7 +1,6 @@
 //! A stage of the commander pass (`commander.rs`): the match's signals, the modifiers and the skill balance they move.
 
 use super::super::{MatchSignals, Note, PlaceView};
-use super::super::side::two_teams;
 use super::CommanderPass;
 
 impl CommanderPass<'_> {
@@ -23,7 +22,7 @@ impl CommanderPass<'_> {
         state.mods.update(&state.signals, &tuning.mods);
         // A team that can no longer respawn (Team Deathmatch, its tickets
         // out) plays it safe.
-        if !view.can_respawn[two_teams::index(side)] {
+        if !view.standing.may_respawn(side) {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
         match crew.dial.balance(now, &tuning.skill) {

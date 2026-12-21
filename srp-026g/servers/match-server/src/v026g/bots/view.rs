@@ -49,8 +49,8 @@ use crate::v026g::drive::key;
 
 use carriers::{Carry, UsePress};
 pub(crate) use moment::{
-    BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, StationsInPlay,
-    close_fix_contact, eye_height, still_eye,
+    BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing, StationsInPlay,
+    TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 pub(crate) use research::{Shown, UnitShown, UnitsShown, team_of};
 
@@ -90,6 +90,8 @@ pub(crate) struct WorldFacts {
     pub(crate) time: u32,
     /// By place: (kills, deaths, streak).
     pub(crate) stats: Vec<(u32, u32, u32)>,
+    /// By team, as the world keeps them: the batteries home, the tickets, Research's points. The tracker reads them and
+    /// [`Self::can_respawn`] into the view's [`Standing`].
     pub(crate) points: Option<[u32; 2]>,
     /// By battery number.
     pub(crate) batteries: Vec<BatteryState>,
@@ -270,8 +272,7 @@ pub(super) struct Tracker {
     /// What the carriers' belief came to, for the log ([`Tracker::take_notes`]).
     notes: Vec<String>,
     container_counts: Vec<usize>,
-    points: [u32; 2],
-    can_respawn: [bool; 2],
+    standing: Standing,
     battery_clock: Option<BatteryClock>,
     research: Option<UnitsShown>,
     stations_in_play: Option<StationsInPlay>,
@@ -370,8 +371,7 @@ impl Tracker {
             carries: Vec::new(),
             batteries_time: 0,
             notes: Vec::new(),
-            points: [0, 0],
-            can_respawn: [true, true],
+            standing: Standing::start(mode.sides()),
             battery_clock: None,
             research: None,
             stations_in_play: None,
@@ -1247,12 +1247,7 @@ impl Tracker {
             }
             state.stats = *stats;
         }
-        if let Some(points) = facts.points {
-            self.points = points;
-        }
-        if let Some(can_respawn) = facts.can_respawn {
-            self.can_respawn = can_respawn;
-        }
+        self.standing.read(facts.points, facts.can_respawn);
         if facts.battery_clock.is_some() {
             self.battery_clock = facts.battery_clock;
         }
@@ -1361,7 +1356,7 @@ impl Tracker {
         let Some(plain) = self.plain_respawn_ms else {
             return false;
         };
-        view.can_respawn[two_teams::index(place.side)]
+        view.standing.may_respawn(place.side)
             && view
                 .deaths
                 .iter()
@@ -1521,7 +1516,7 @@ impl Tracker {
             mode: self.mode,
             time_left_s: clock.time_left_s,
             total_s: clock.total_s,
-            points: self.points,
+            standing: self.standing,
             places,
             batteries,
             marks: self.marks.clone(),
@@ -1529,7 +1524,6 @@ impl Tracker {
             sounds: self.sounds.iter().copied().collect(),
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
-            can_respawn: self.can_respawn,
             battery_clock: self.battery_clock,
             research: self.research.clone(),
             stations_in_play: self.stations_in_play,

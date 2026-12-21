@@ -73,7 +73,7 @@ use super::know::{Memory, Source, TeamKnowledge, Track};
 use super::reflex::WeaponKind;
 use super::rng::Rng;
 use super::pools::Pools;
-use super::side::{Side, two_teams};
+use super::side::Side;
 use super::signals::{MatchSignals, Mods};
 use super::stock::Pantry;
 use super::tactics::Tactics;
@@ -2025,8 +2025,10 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     if cx.view.objective().score() != crate::v026g::bots::objective::ScoreKind::Tickets {
         return;
     }
-    let team = two_teams::index(cx.me.side);
-    let behind = rule.behind(cx.view.points[team], cx.view.points[1 - team]);
+    let Some(points) = cx.view.standing.points(cx.me.side) else {
+        return;
+    };
+    let behind = rule.behind(points.ours, points.theirs);
     if behind <= 0.0 {
         return;
     }

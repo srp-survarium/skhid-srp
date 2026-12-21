@@ -33,7 +33,7 @@ use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
 use super::know::TeamKnowledge;
 #[cfg(test)]
 use super::view::Place;
-use super::side::{Side, two_teams};
+use super::side::Side;
 use super::view::{MatchView, PlaceView};
 
 /// The modes the bots play.
@@ -121,6 +121,11 @@ impl Mode {
     /// The questions about this mode's objective.
     pub(super) fn objective(self) -> ObjectiveMap {
         ObjectiveMap { mode: self, shape: Shape::of(self) }
+    }
+
+    /// Whether its places play in two teams or each alone: what the score display shows (`view::Standing::start`).
+    pub(super) fn sides(self) -> Sides {
+        Shape::of(self).sides
     }
 }
 
@@ -426,7 +431,7 @@ impl ObjectiveMap {
     pub(super) fn may_respawn(self, view: &MatchView, side: Side) -> bool {
         match self.shape.respawn {
             RespawnKind::Always => true,
-            RespawnKind::WhileTickets => view.can_respawn[two_teams::index(side)],
+            RespawnKind::WhileTickets => view.standing.may_respawn(side),
         }
     }
 
@@ -516,14 +521,15 @@ impl ObjectiveMap {
         }
     }
 
-    /// The team's tickets, where the match counts them (Team Deathmatch).
+    /// The team's tickets, where the match counts them (Team Deathmatch); none for a lone side.
     pub(super) fn tickets(self, view: &MatchView, side: Side) -> Option<u32> {
-        (self.shape.score == ScoreKind::Tickets).then(|| view.points[two_teams::index(side)])
+        view.standing.points(side).filter(|_| self.shape.score == ScoreKind::Tickets).map(|points| points.ours)
     }
 
-    /// Our points minus theirs, for `side` (tickets and Research's points count a tenth).
+    /// Our points minus theirs, for `side` (tickets and Research's points count a tenth); none for a lone side, which has no
+    /// one enemy to be behind.
     #[cfg(test)]
-    pub(super) fn score_gap(self, view: &MatchView, side: Side) -> f32 {
+    pub(super) fn score_gap(self, view: &MatchView, side: Side) -> Option<f32> {
         self.score_gap_full_at(view, side, None)
     }
 
@@ -532,21 +538,26 @@ impl ObjectiveMap {
     /// took 30 tickets, which a Team Deathmatch match seldom reaches (the 16 local matches at 9694ea576 ended 3, 4, 3 and 13
     /// tickets apart, the loser's gap read 0.4-1.8 of the 3). Research's whole points count a tenth: 30 behind, of a
     /// 100-point race, is fully behind.
-    pub(super) fn score_gap_full_at(self, view: &MatchView, side: Side, full_tickets: Option<f32>) -> f32 {
-        let [ours, theirs] = [side, two_teams::other(side)].map(|side| view.points[two_teams::index(side)]);
-        let gap = ours as f32 - theirs as f32;
-        match (self.shape.score, full_tickets) {
+    pub(super) fn score_gap_full_at(self, view: &MatchView, side: Side, full_tickets: Option<f32>) -> Option<f32> {
+        let gap = view.standing.points(side)?.gap();
+        Some(match (self.shape.score, full_tickets) {
             (ScoreKind::Tickets, Some(full)) => gap * super::signals::BEHIND_FULL / full,
             (ScoreKind::Tickets, None) => gap / 10.0,
             (ScoreKind::Items, _) => gap,
             (ScoreKind::Points, _) => gap / 10.0,
-        }
+        })
     }
 
     /// Whether the enemies of `side` cannot take part any more: no tickets
     /// to respawn by, so the match is the bodies still standing.
     pub(super) fn enemy_spent(self, view: &MatchView, side: Side) -> bool {
-        self.shape.respawn == RespawnKind::WhileTickets && !view.can_respawn[two_teams::index(two_teams::other(side))]
+        match side {
+            Side::Team(team) => {
+                self.shape.respawn == RespawnKind::WhileTickets && !view.standing.may_respawn(Side::Team(team.other()))
+            }
+            // Its enemies are many, and each respawns by the lone rule.
+            Side::Lone(_) => false,
+        }
     }
 
     /// One team's view of the objective ([`TeamObjectiveView`]).

@@ -136,7 +136,7 @@ fn entry_below(cx: &Ctx) -> f32 {
     if !can_respawn {
         return base;
     }
-    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap < 0.0;
+    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap.is_some_and(|gap| gap < 0.0);
     let push_commit_near = matches!(cx.team.orders.push, crate::v026g::bots::push::Push::Commit { .. })
         && cx.team.orders.push.role(cx.me.place).is_some()
         && cx
@@ -164,12 +164,12 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         if cx.health() < cx.num(n::BELOW) && cx.health() >= below {
             log::trace!(
-                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={:.1})",
+                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={})",
                 cx.me.place,
                 cx.health(),
                 below,
                 cx.sig.time_left_s,
-                cx.sig.score_gap,
+                cx.sig.score_gap.map_or("none".to_owned(), |gap| format!("{gap:.1}")),
             );
         }
         return;

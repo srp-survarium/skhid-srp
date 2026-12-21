@@ -24,7 +24,9 @@ use super::view::{MatchView, Mode, PlaceView};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct MatchSignals {
     mode: Option<Mode>,
-    pub(super) score_gap: f32,
+    /// Our points less the one enemy's (`ObjectiveMap::score_gap_full_at`); none for a lone side, which is behind no one, and
+    /// before the commander's first pass.
+    pub(super) score_gap: Option<f32>,
     pub(super) time_left_s: f32,
     /// `[0, 1]` of the play time gone.
     progress: f32,
@@ -71,11 +73,12 @@ impl MatchSignals {
         }
     }
 
-    /// A signal as a consideration's input.
+    /// A signal as a consideration's input; none where there is no gap (every caller then reads 0, as for an input that is
+    /// no signal).
     pub(super) fn input(&self, input: Input) -> Option<f32> {
         Some(match input {
             Input::TimeLeft => self.time_left_s,
-            Input::ScoreGap => self.score_gap,
+            Input::ScoreGap => self.score_gap?,
             Input::EnemiesDead => self.enemies_dead,
             Input::SinceTheft => self.since_theft_s,
             Input::BehindLate => self.behind_late(),
@@ -84,9 +87,9 @@ impl MatchSignals {
         })
     }
 
-    /// Behind on points, `[0, 1]`: 1 from [`BEHIND_FULL`] points down.
+    /// Behind on points, `[0, 1]`: 1 from [`BEHIND_FULL`] points down; 0 with no gap.
     pub(super) fn behind(&self) -> f32 {
-        (-self.score_gap / BEHIND_FULL).clamp(0.0, 1.0)
+        self.score_gap.map_or(0.0, |gap| (-gap / BEHIND_FULL).clamp(0.0, 1.0))
     }
 
     /// Behind on points, late in the match, `[0, 1]`: [`Self::behind`]
@@ -153,13 +156,14 @@ impl Mods {
         let step = |m: &mut f32, target: f32, min: f32| {
             *m += (target.clamp(min, tuning.max) - *m) * tuning.smoothing;
         };
-        let aggression_min = if signals.score_gap >= 2.0 {
+        let ahead = signals.score_gap.is_some_and(|gap| gap >= 2.0);
+        let aggression_min = if ahead {
             tuning.min.max(0.25).min(tuning.max)
         } else {
             tuning.min
         };
         step(&mut self.aggression, aggression, aggression_min);
-        if signals.score_gap >= 2.0 {
+        if ahead {
             self.aggression = self.aggression.max(aggression_min);
         }
         step(&mut self.risk, risk, tuning.min);

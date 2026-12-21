@@ -6,7 +6,7 @@ use super::super::{
 };
 #[cfg(test)]
 use super::super::Tuning;
-use super::super::side::{Side, two_teams};
+use super::super::side::Side;
 use super::{CommanderPass, FragCx, assign_breach_throw_first, bot_facts, job_busy};
 
 impl CommanderPass<'_> {
@@ -67,7 +67,7 @@ fn breach_tick(
         breach::tally::planned(side, started.elapsed());
         planned
     };
-    let points = (objective.score() == objective::ScoreKind::Items).then(|| [side, two_teams::other(side)].map(|side| view.points[two_teams::index(side)]));
+    let points = view.standing.points(side).filter(|_| objective.score() == objective::ScoreKind::Items).map(|p| [p.ours, p.theirs]);
     let breach_team = breach::Team { mates, size: view.team(side).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {

@@ -650,11 +650,11 @@ fn on_container(c: &Candidate, given: &[(PlayKind, TargetRef)]) -> bool {
 /// (`escape.rs`): a slot one holds goes to a teammate as a free one, even
 /// within [`COMMIT_M`] of its target, and none takes a slotted play. The
 /// bots of `shaky` (a way to their play failed lately, a carrier) have no
-/// [`HOLD_FRESH_MS`] hold on their slots.
+/// [`HOLD_FRESH_MS`] hold on their slots. With no `gap` (a lone side) the team is never behind.
 pub(super) fn assign_trapped(
     asking: Vec<Asking>,
     now: u32,
-    gap: f32,
+    gap: Option<f32>,
     given_up: &[Place],
     shaky: &[Place],
     pass: Pass,
@@ -670,7 +670,7 @@ fn assign_with(
     bands: &Bands,
     gap: f32,
 ) -> Vec<Decision> {
-    assign_given_up(asking, now, bands, gap, &[], &[], Pass::default())
+    assign_given_up(asking, now, bands, Some(gap), &[], &[], Pass::default())
 }
 
 /// The plays aimed at one enemy that the gang-up cap counts together (PairUp on a top, Crossfire on his last
@@ -765,13 +765,13 @@ fn assign_given_up(
     mut asking: Vec<Asking>,
     now: u32,
     bands: &Bands,
-    gap: f32,
+    gap: Option<f32>,
     given_up: &[Place],
     shaky: &[Place],
     pass: Pass,
 ) -> Vec<Decision> {
     let gang = pass.gang;
-    let behind = gap < 0.0;
+    let behind = gap.is_some_and(|gap| gap < 0.0);
     for bot in &mut asking {
         bot.candidates.sort_by(|a, b| bands.better(a, b, behind));
     }
