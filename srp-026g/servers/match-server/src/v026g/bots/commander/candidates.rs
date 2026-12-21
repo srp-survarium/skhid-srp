@@ -6,8 +6,8 @@ use super::{CommanderPass, bot_facts, push_commit};
 impl CommanderPass<'_> {
     /// Each living bot asked for its candidates, and how its running play is held.
     pub(super) fn stage_candidates(&mut self) {
-        let Self { team, now, view, tactics, tuning, .. } = *self;
-        let state = &self.teams[usize::from(team)];
+        let Self { side, slot, now, view, tactics, tuning, .. } = *self;
+        let state = &self.teams[slot];
         let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
         let mut asked_lines: Vec<(Place, Vec<super::super::nav_log::Line>)> = Vec::new();
         let mut asked_offers: Vec<(Place, Vec<(threat::Role, threat::Offer)>)> = Vec::new();
@@ -21,7 +21,7 @@ impl CommanderPass<'_> {
             .bots
             .iter()
             .flatten()
-            .filter(|b| b.team == team && b.life.entered.is_some())
+            .filter(|b| b.side == side && b.life.entered.is_some())
         {
             let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
                 continue;

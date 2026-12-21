@@ -9,15 +9,15 @@ use super::{
 impl CommanderPass<'_> {
     /// The team's push (`mods.push`): its picture and its one transition.
     pub(super) fn stage_team_push(&mut self) {
-        let Self { team, now, view, tactics, tuning, .. } = *self;
+        let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         // [fix-team push `mods.push`] The team's push: its picture this tick and its one transition (`push::Push::next`).
         if let Some(rule) = tuning.mods.push {
-            let team_state = &self.teams[usize::from(team)];
+            let team_state = &self.teams[slot];
             let bots: Vec<super::super::push::Member> = self
                 .bots
                 .iter()
                 .flatten()
-                .filter(|b| b.team == team && b.life.entered.is_some())
+                .filter(|b| b.side == side && b.life.entered.is_some())
                 .filter_map(|b| {
                     let p = view.place(b.place).filter(|p| p.alive)?;
                     let in_fight = b.reflex.target().is_some()
@@ -52,7 +52,7 @@ impl CommanderPass<'_> {
                     let free = !in_fight && !zone_walk && !in_breach && !finishing;
                     if !free && p.carrying.is_none() {
                         log::trace!(
-                            "commander: team {team} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} finish={finishing})",
+                            "commander: {side} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} finish={finishing})",
                             b.place
                         );
                     }
@@ -67,12 +67,12 @@ impl CommanderPass<'_> {
                     })
                 })
                 .collect();
-            let known = self.known_enemies_by(team);
+            let known = self.known_enemies_by(side);
             let enemies: Vec<Vec3> = known.iter().map(|&(_, at)| at).collect();
             let targets: Vec<(super::super::push::Target, usize)> = view
                 .containers
                 .iter()
-                .filter(|c| c.team != team && c.batteries > 0)
+                .filter(|c| !c.is_of(side) && c.batteries > 0)
                 .map(|c| {
                     let near = enemies.iter().filter(|e| e.distance_xz(c.at) < plays::ENEMIES_NEAR_M).count();
                     (super::super::push::Target::Container { id: c.id, at: c.at, batteries: c.batteries }, near)
@@ -87,7 +87,7 @@ impl CommanderPass<'_> {
                         _ => None,
                     }
                 } else {
-                    self.teams[usize::from(team)].knowledge.battery(i).map(|known| known.at)
+                    self.teams[slot].knowledge.battery(i).map(|known| known.at)
                 }
             };
             let mut targets = targets;
@@ -98,27 +98,27 @@ impl CommanderPass<'_> {
             }));
             let target_weak_sides: Vec<f32> = targets
                 .iter()
-                .map(|(t, _)| self.teams[usize::from(team)].knowledge.weak_side_at(tactics, t.at()))
+                .map(|(t, _)| self.teams[slot].knowledge.weak_side_at(tactics, t.at()))
                 .collect();
-            let enemy_carrier = self.teams[usize::from(team)]
+            let enemy_carrier = self.teams[slot]
                 .knowledge
-                .has_stolen_carrier(view, team);
-            let home = view.container_of(team).map(|c| c.at);
+                .has_stolen_carrier(view, side);
+            let home = view.container_of(side).map(|c| c.at);
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
-            let wanted = self.teams[usize::from(team)].knowledge.orders.push.second_wanted(&targets, &rule);
+            let wanted = self.teams[slot].knowledge.orders.push.second_wanted(&targets, &rule);
             let escape = wanted.zip(home).map(|(target, home)| {
-                let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
-                let held = &self.teams[usize::from(team)].knowledge.orders.threat.held;
-                push_escape(tactics, self.memo, tuning, now, side, target.at(), home, &known, held)
+                let map_side = self.bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
+                let held = &self.teams[slot].knowledge.orders.threat.held;
+                push_escape(tactics, self.memo, tuning, now, map_side, target.at(), home, &known, held)
             });
-            let state = &mut self.teams[usize::from(team)];
+            let state = &mut self.teams[slot];
             // [fix-team logging] The enemies alive where the worlds put them: the push lines count them by the target.
-            let alive_enemies: Vec<Vec3> = view.enemies_of(team).map(|p| p.feet).collect();
+            let alive_enemies: Vec<Vec3> = view.enemies_of(side).map(|p| p.feet).collect();
             let team_bots = self
                 .bots
                 .iter()
                 .flatten()
-                .filter(|b| b.team == team && b.life.entered.is_some())
+                .filter(|b| b.side == side && b.life.entered.is_some())
                 .count();
             let target_flushed = state
                 .knowledge
@@ -151,7 +151,7 @@ impl CommanderPass<'_> {
             // [fix-team push, item 3] One line a push event: target, group, defenders known, net count, outcome; a second
             // taker's pick, with its net count, its escape and why.
             for event in events {
-                self.notes.push(Note::decision(usize::MAX, now, format!("team {team}: {}", event.line(&before, &next, &picture))));
+                self.notes.push(Note::decision(usize::MAX, now, format!("{side}: {}", event.line(&before, &next, &picture))));
             }
             let committed_now = match (&before, &next) {
                 (super::super::push::Push::Gather { .. }, super::super::push::Push::Commit { taker, target, escorts, .. }) => {
@@ -162,7 +162,7 @@ impl CommanderPass<'_> {
             state.knowledge.orders.push = next;
             if let Some((taker, target, escorts)) = committed_now {
                 let cx = FragCx { view, knowledge: &state.knowledge, combat: &tuning.aim.combat, now };
-                trigger_push_commit_frag(self.bots, cx, team, target, &escorts, Some(taker));
+                trigger_push_commit_frag(self.bots, cx, side, target, &escorts, Some(taker));
             }
         }
     }

@@ -6,27 +6,27 @@ use super::CommanderPass;
 impl CommanderPass<'_> {
     /// What the team's senses teach it for the match: the enemy humans and the regions' danger.
     pub(super) fn stage_sightings(&mut self) {
-        let Self { team, now, view, tactics, .. } = *self;
+        let Self { side, slot, now, view, tactics, .. } = *self;
         // What the team knows of each enemy human, for the match (CG-12).
         let tracks = self
             .bots
             .iter()
             .flatten()
-            .filter(|b| b.team == team)
+            .filter(|b| b.side == side)
             .flat_map(|b| b.memory.tracks());
-        self.teams[usize::from(team)]
+        self.teams[slot]
             .knowledge
-            .learn_humans_as(team, view, tracks, now, self.enemy_human_lanes);
+            .learn_humans_as(side, view, tracks, now, self.enemy_human_lanes);
         // Compact per-region danger & live presence map (exponential ~20 s half-life decay, zero raycasts).
         {
-            let friendlies: Vec<Vec3> = view.team(team).filter(|p| p.alive).map(|p| p.feet).collect();
+            let friendlies: Vec<Vec3> = view.team(side).filter(|p| p.alive).map(|p| p.feet).collect();
             let mut region_tracks: Vec<(Place, Vec3, u32)> = Vec::new();
             let mut heavy_hits: Vec<(Vec3, u32)> = Vec::new();
-            for bot in self.bots.iter().flatten().filter(|b| b.team == team) {
+            for bot in self.bots.iter().flatten().filter(|b| b.side == side) {
                 for t in bot.memory.tracks() {
                     if let Some((at, time)) = t.own
                         && now.saturating_sub(time) <= 12_000
-                        && view.place(t.who).is_some_and(|p| p.alive && p.team != team)
+                        && view.place(t.who).is_some_and(|p| p.alive && p.side != side)
                     {
                         match region_tracks.iter_mut().find(|r| r.0 == t.who) {
                             Some(r) if r.2 < time => *r = (t.who, at, time),
@@ -42,7 +42,7 @@ impl CommanderPass<'_> {
                     heavy_hits.push((p.feet, hit_ms));
                 }
             }
-            self.teams[usize::from(team)]
+            self.teams[slot]
                 .knowledge
                 .update_region_field(tactics, now, &friendlies, &region_tracks, &heavy_hits);
         }
