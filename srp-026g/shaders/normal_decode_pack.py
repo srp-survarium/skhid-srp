@@ -48,6 +48,9 @@ def guarded(ops):
     needs the original correction. n.z = f/2-1 is ready in the raw vector.
     Use the original length scratch to select the path. The correction's
     multiply gives both the output mask and the permutation of the raw xyz.
+    The test is 1 >= z with the correction where it fails, so a NaN normal
+    (a NaN fails every comparison) keeps the original path too, whose clamps
+    turn it into -1s, as the stock programs draw it.
     """
     dot, rsq, mul, lo, hi = ops
     raw = dot[4]
@@ -76,7 +79,7 @@ def guarded(ops):
         if (op != ins(opcode, dst, arg, limit) or arg[1] != dst[1] or arg[0] & ~0xff0 != 0x100006
                 or any((arg[0] >> (4 + 2*i)) & 3 != i for i in components)):
             raise ValueError('unexpected clamp')
-    result = [ins(49, scratch, value(float_bits(1.)), scalar(raw, 2)), ins(0x4001f, length), *ops]
+    result = [ins(29, scratch, value(float_bits(1.)), scalar(raw, 2)), ins(0x1f, length), *ops]
     if dst != dest(raw, 7):
         result.extend((ins(18), ins(54, dst, src)))
     return result + [ins(21)]
@@ -150,7 +153,7 @@ def main():
     if counts != CHANGED or total != 1050:
         parser.error(f'unexpected normal decode coverage, {counts}, {total} sites')
     pack = {
-        'format_version': 1, 'id': 'normal-decode', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'normal-decode', 'version': '2', 'target_build': '0.26g',
         'description': 'Keep the Lambert normal inside its encoding disc. Built by '
                        'srp-026g/shaders/normal_decode_pack.py. SHA-256 of all 364 resources '
                        'in path order ' + sha(b''.join(outputs.values())),

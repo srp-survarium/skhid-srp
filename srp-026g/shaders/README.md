@@ -242,7 +242,7 @@ the engine finds every other constant and texture by name.
 ## Normal decode (#4275)
 
 `normal_decode_pack.py <stock resources.db> <the six folders below> <out>`
-produces `normal-decode@1` from the installed deferred programs. Pass
+produces `normal-decode@2` from the installed deferred programs. Pass
 `three-maps-021-lighting-29 london-probes-2 composition-v044a-1
 v011e-radar-composition-4 sun-shadow-1 light-skip-1` in that order.
 `tools/check normal-decode` checks the result.
@@ -250,8 +250,12 @@ v011e-radar-composition-4 sun-shadow-1 light-skip-1` in that order.
 The Lambert reconstruction has unit length up to float rounding **inside**
 the encoding disc. For example, at (0,0) its squared length is 17. On
 the rim, rounding a valid pair into RG16F can also put it outside. Use
-the original normalize and clamp for z > 1, the uncorrected normal
-otherwise. The 1,050 complete sequences include each weather arm and
-each of four reads in skin scattering. Exclude shorter forms without
-the final clamp and SSDO's split normalization. Rebase other changes
-to the same programs together.
+the uncorrected normal where 1 >= z, the original normalize and clamp
+otherwise. The test is written that way round for NaN: a NaN fails every
+comparison, so a NaN normal takes the original path, whose clamps make it
+-1s, as the stock programs draw it (@1 tested z > 1, which sent NaN down the
+unclamped path: in the game, map 81's lamp-lit shade under the tanks came
+out about half a level brighter than the release). The 1,050 complete
+sequences include each weather arm and each of four reads in skin
+scattering. Exclude shorter forms without the final clamp and SSDO's split
+normalization. Rebase other changes to the same programs together.
