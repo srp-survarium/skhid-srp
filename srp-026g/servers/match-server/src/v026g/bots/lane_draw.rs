@@ -1012,7 +1012,7 @@ pub(super) fn draw(
         Ok((way, c2, shut)) => {
             let points2 = way.points(tactics);
             let stretches = [own_stretch(&points1, &points2, away), own_stretch(&points2, &points1, away)];
-            let bodies: Vec<Place> = view.team(me.team).map(|p| p.place).collect();
+            let bodies: Vec<Place> = view.team(me.side).map(|p| p.place).collect();
             let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &bodies);
             let (number, covered) = (number(bot.life.life_key, walk.goal), cover(mates));
             let split_boost = !keeps_with_group(play);
@@ -1073,7 +1073,7 @@ fn flank(
     {
         return None;
     }
-    let enemy_at = |p: Place| view.enemies_of(me.team).find(|e| e.place == p).map(|e| e.feet);
+    let enemy_at = |p: Place| view.enemies_of(me.side).find(|e| e.place == p).map(|e| e.feet);
     let near = |a: Place, b: Place| enemy_at(a).zip(enemy_at(b)).is_some_and(|(x, y)| x.distance_xz(y) <= pincer::CLUSTER_M);
     let (mate, mate_goal, ahead, mate_lane) = lanes.pincer_mate(bot.place, |o| objective.same(o, near, away))?;
     let (grid, regions) = (&tactics.world.grid, tactics.regions());

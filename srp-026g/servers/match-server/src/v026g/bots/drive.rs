@@ -166,8 +166,7 @@ pub(super) fn drive_tick(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, s
     // died now (`lane_draw::TeamLanes::walking`).
     if tuning.spacing.lane_draw.is_some() {
         let keep_ms = (tuning.number(plays::roam::n::FRESH_S) * 1000.0) as u32;
-        let team = me.team;
-        shared.lanes.walking(bot.place, bot.features.lane.walking(), time, keep_ms, |p| view.team(team).any(|mate| mate.place == p));
+        shared.lanes.walking(bot.place, bot.features.lane.walking(), time, keep_ms, |p| view.team(me.side).any(|mate| mate.place == p));
         // [pincer] Its route's facts for a teammate's pincer, and its own pincer's phases (`pincer`).
         pincer_tick(bot, tick, view, shared.lanes, &mut route_prog);
     }

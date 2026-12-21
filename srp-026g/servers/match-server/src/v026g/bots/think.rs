@@ -8,6 +8,7 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
+use super::side::two_teams;
 use know::{LookOutcome, Miss};
 use smoke_uses::smoke_uses;
 use tick::TickCtx;
@@ -33,10 +34,10 @@ impl Bots {
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
-        let Some(team) = self.bots[index].as_ref().map(|bot| bot.team) else {
+        let Some(side) = self.bots[index].as_ref().map(|bot| bot.side) else {
             return;
         };
-        let tuning = self.tuning_for(index, team);
+        let tuning = self.tuning_for(index, side);
         let now = view.clock;
         let Some(bot) = self.bots[index].as_mut() else {
             return;
@@ -69,7 +70,7 @@ impl Bots {
             return;
         };
         bench!(bot.bench.life_thought(now, bot.playing.assignment.is_some()));
-        let team = usize::from(bot.team & 1);
+        let team = two_teams::index(bot.side);
         let due = Due {
             now,
             view,
@@ -105,9 +106,9 @@ impl Bots {
                 });
                 let fresh_ms = tuning.cheats.forget_ms.max(tuning.sense.forget_ms);
                 let veil = view.smoke.veil(view.clock, &tuning.smoke);
-                let (place, bot_team) = (bot.place, bot.team);
+                let (place, bot_side) = (bot.place, bot.side);
                 reflex::SightsUp::pick(&bot.memory, me.eye(), me.feet, &corners, (window, reach_m, fresh_ms), now, |from, to| {
-                    !veil.hides(from, to) && rays.take(place, bot_team) && aimpoint::sight_line(&tactics.world.sight, from, to)
+                    !veil.hides(from, to) && rays.take(place, bot_side) && aimpoint::sight_line(&tactics.world.sight, from, to)
                 })
             }
             _ => None,
@@ -174,10 +175,10 @@ impl Bots {
         view: &MatchView,
         made: &mut Vec<Made>,
     ) {
-        let Some(team) = self.bots[index].as_ref().map(|bot| bot.team) else {
+        let Some(side) = self.bots[index].as_ref().map(|bot| bot.side) else {
             return;
         };
-        let tuning = self.tuning_for(index, team);
+        let tuning = self.tuning_for(index, side);
         let Some(bot) = self.bots[index].as_mut() else {
             return;
         };
@@ -192,7 +193,7 @@ impl Bots {
         let press = &mut self.features.press;
         press.token.begin(clock.clock);
         let mut ctx = TickCtx {
-            team,
+            side,
             tuning: &tuning,
             clock,
             view,
@@ -266,7 +267,7 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
         tactics,
         tuning,
     } = *due;
-    let enemies: Vec<Place> = view.enemies_of(bot.team).map(|p| p.place).collect();
+    let enemies: Vec<Place> = view.enemies_of(bot.side).map(|p| p.place).collect();
     let live: Vec<(Place, u32)> = bot.memory.live_sights().collect();
     // The sights it has are looked at again first, then the enemies it has
     // not looked at the longest (research B5).
@@ -296,7 +297,7 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
             view::SoundKind::Switch => know::VulnerableKind::Switch,
             _ => continue,
         };
-        let Some(enemy) = view.place(sound.from).filter(|p| p.alive && p.team != me.team) else {
+        let Some(enemy) = view.place(sound.from).filter(|p| p.alive && p.side != me.side) else {
             continue;
         };
         if view.deaths.iter().any(|d| d.place == sound.from && sound.time <= d.time) {
@@ -357,7 +358,7 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
                 bot.reflex.note_smoke(format!("lost player {who} to smoke (a look)"));
             }
             bench!(super::smoke::tally::add(
-                bot.team,
+                bot.side,
                 if had { super::smoke::tally::Event::SightLost } else { super::smoke::tally::Event::NotSeen },
             ));
         }
@@ -460,7 +461,7 @@ fn share(
         }
     }
     percepts.extend(cheats::cheat_percepts(
-        bot.team,
+        bot.side,
         view,
         &state.knowledge.stolen.thefts,
         &tuning.cheats,
@@ -542,7 +543,7 @@ fn sense_batteries(
     // sees become its team's knowledge.
     if !tuning.cheats.batteries && view.objective().has_items() {
         // Spawners only while some battery is missing.
-        let missing = plays::batteries_unaccounted(view, bot.team, &state.knowledge) > 0;
+        let missing = plays::batteries_unaccounted(view, bot.side, &state.knowledge) > 0;
         let worth: Vec<bool> = (0..tactics.world.map.battery_spawners.len())
             .map(|index| {
                 missing
@@ -634,7 +635,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     let (eye, feet, yaw, view_deg) = (me.eye(), me.feet, me.yaw, tuning.sense.view_deg);
     let who = super::smoke::Watcher {
         me: bot.place,
-        team: bot.team,
+        side: bot.side,
         eye,
     };
     // A cloud is seen in the view, within `see_m`, along a clear line on the map no other cloud hides.
@@ -648,7 +649,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     #[cfg(test)]
     for (source, &n) in super::smoke::CloudSource::ALL.iter().zip(&_learnt) {
         for _ in 0..n {
-            super::smoke::tally::add(bot.team, super::smoke::tally::Event::learnt(*source));
+            super::smoke::tally::add(bot.side, super::smoke::tally::Event::learnt(*source));
         }
     }
     let Some(watch) = bot.smokes.clouds.edge_to_watch(who, feet, &view.smoke, view.clock, t) else {
@@ -656,7 +657,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     };
     let shown = bot.reflex.watch_smoke(watch.at, now, now + t.watch_ms);
     bench!(super::smoke::tally::add(
-        bot.team,
+        bot.side,
         if shown { super::smoke::tally::Event::EdgeWatch } else { super::smoke::tally::Event::WatchBusy },
     ));
     if shown && watch.first {
@@ -912,7 +913,7 @@ fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<No
         life_ms: now.saturating_sub(me.spawned),
         match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
         carrying: me.carrying.is_some(),
-        tickets: view.objective().tickets(view, bot.team),
+        tickets: view.objective().tickets(view, bot.side),
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: state.features.stuck.self_kills.len() as u32,
     };

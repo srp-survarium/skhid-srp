@@ -95,7 +95,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
                                 let h = bot.motor.heights();
                                 let (pm, rm) = (plain.length(), round.length());
                                 let near = (dp::near_m(plain, h, 0.0, pm, &known), dp::near_m(&round, h, 0.0, rm, &known));
-                                dp::record(bot.team, pm, rm, near.0, near.1);
+                                dp::record(bot.side, pm, rm, near.0, near.1);
                             }
                             threat::rounded(bot.place, time, round.length() - plain.length());
                             kept_m = less.metres;

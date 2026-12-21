@@ -20,7 +20,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     #[cfg(test)]
     if over.glance && bot.reflex.marker(time).is_some() {
         use super::super::reflex::hit_marks::{Mark, add};
-        add(me.team, if glance_yields { Mark::LookYielded } else if walks { Mark::LookWalking } else { Mark::LookStanding });
+        add(me.side, if glance_yields { Mark::LookYielded } else if walks { Mark::LookWalking } else { Mark::LookStanding });
     }
     // A use within its reach (a take of a battery, a put-in, a steal): the
     // play's view wins over the reflex's aim, and the reflex neither takes
