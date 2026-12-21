@@ -49,7 +49,9 @@ pub(super) fn walk(bot: &mut Bot, tick: DriveTick<'_>, intent: Intent, needs_sta
     if route.is_none() && trap_links_shut {
         bot.features.traps.fallback_first = Some(goal);
     }
-    if route.is_none() && !own_trap_refused && !trap_links_shut && (bot.stuck.no_way_is_proof(time) || was_unshut) {
+    // [zone errand] Nor while zones shut its goal's floor for the moment only.
+    let proof = bot.stuck.no_way_is_proof(time) || was_unshut;
+    if route.is_none() && !own_trap_refused && !trap_links_shut && proof && !tactics.shut_for_now(goal, me.feet, time) {
         bot.routing.no_ways.prove_no_way(goal, time);
     }
     bench!(bot.bench.answered(crossed));

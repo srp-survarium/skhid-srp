@@ -33,7 +33,7 @@ use crate::v026g::bots::zone_cost::{Cost, Reserve};
 /// bot takes in the live recordings). The bot's own: its kit's gun, its skill 104 ([`HandTimes`]; the longest of the game
 /// data's weapons with no skill for a bot whose kit is not known). The carry state's `take_time` (0.5 s,
 /// `states[0]/take_time`) plays after the carry and does not hold the body; Dexterous Hands (401) only speeds that.
-fn hold_ms(cx: &Ctx) -> u32 {
+pub(super) fn hold_ms(cx: &Ctx) -> u32 {
     hold_of(cx.bot.hands)
 }
 

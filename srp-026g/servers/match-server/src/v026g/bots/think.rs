@@ -1149,7 +1149,8 @@ fn decide(
             if let Some(a) = bot.playing.assignment.as_ref() {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
                 bot.features.memory.set_aside.push((a.kind, a.target, until));
-                take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
+                let end = way_end(tactics, state, a.target, me.feet, plays::collect::TakeEnd::NoWay, now);
+                take_ended(tuning, state, bot, a.kind, a.target, end, now, notes);
             }
             bot.end_play(now, "no way to its goal: the regions rule it out", notes);
             state.next_commander = now;
@@ -1167,7 +1168,8 @@ fn decide(
             if let Some(a) = bot.playing.assignment.as_ref() {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
                 bot.features.memory.set_aside.push((a.kind, a.target, until));
-                take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
+                let end = way_end(tactics, state, a.target, me.feet, plays::collect::TakeEnd::NoWay, now);
+                take_ended(tuning, state, bot, a.kind, a.target, end, now, notes);
             }
             bot.end_play(now, "no way to its goal", notes);
             state.next_commander = now;
@@ -1239,7 +1241,7 @@ fn decide(
                 } else if why.starts_with("could not take it") {
                     plays::collect::TakeEnd::StandsLeft
                 } else {
-                    plays::collect::TakeEnd::Failed
+                    way_end(tactics, state, a.target, me.feet, plays::collect::TakeEnd::Failed, now)
                 };
                 take_ended(tuning, state, bot, a.kind, a.target, end, now, notes);
             }
@@ -1248,6 +1250,28 @@ fn decide(
         }
     }
     Some(step_name)
+}
+
+/// [zone errand] How a play of `target` that ended `end`, for want of a way or by another failure, ended for the team: `end`, or only
+/// shut for now, when the zones round the battery shut it for a bot at `feet` for the moment.
+fn way_end(
+    tactics: &Tactics,
+    state: &TeamState,
+    target: plays::TargetRef,
+    feet: Vec3,
+    end: plays::collect::TakeEnd,
+    now: u32,
+) -> plays::collect::TakeEnd {
+    let battery = match target {
+        plays::TargetRef::Battery(battery) => state.knowledge.battery(battery),
+        _ => None,
+    };
+    let stand = battery.and_then(|known| tactics.stand_to_take(known.at));
+    if stand.is_some_and(|stand| tactics.shut_for_now(stand, feet, now)) {
+        plays::collect::TakeEnd::ShutForNow
+    } else {
+        end
+    }
 }
 
 /// [take.team_memory] A Collect play of `target` ended `end`: the team's memory of the battery hears it
@@ -2270,6 +2294,52 @@ mod phase_tests {
                 !state.knowledge.taking.takes.aside(0, at, now),
                 "personal health crossing refusal must never set battery aside for the team"
             );
+        }
+    }
+
+    /// [zone errand] A fetch that ended for want of a way while its battery's zones shut it for the moment only counts nothing for the
+    /// team (it set the battery aside for all of them, 52 times in 6 matches of Vostok's Timed Batteries); once the floors are open the
+    /// same end counts, and so does a take that left no stand at any time.
+    #[test]
+    fn a_battery_in_zones_shut_for_now_is_not_set_aside_for_the_team() {
+        use super::super::anomalies::tests::electra_map;
+        use plays::collect::TakeEnd;
+        let at = Vec3::new(20.0, 0.0, 20.0);
+        let world = tactics::tests::field_with(|map| {
+            map.zones = electra_map().zones;
+            map.anomalies = electra_map().anomalies;
+        });
+        let mut tactics = Tactics::new(world.clone(), 0.5);
+        tactics.hazards.attach(super::super::anomalies::Anomalies::new(&world.map, 0x8000_0042));
+        let mut tuning = Tuning::default();
+        tuning.take.team_memory.aside_after = 1;
+        // Shut from 15.15 to 22.25 s.
+        for (now, end, aside) in [
+            (18_000, TakeEnd::NoWay, false),
+            (18_000, TakeEnd::Failed, false),
+            (18_000, TakeEnd::NoStandLeft, true),
+            (25_000, TakeEnd::NoWay, true),
+        ] {
+            tactics.hazards.advance(now);
+            let mut state = commander::TeamState {
+                knowledge: know::TeamKnowledge::default(),
+                mods: Mods::default(),
+                skill: Skill::new(&tuning.skill, BotTier::default()),
+                cheats: CheatClock::default(),
+                signals: MatchSignals::default(),
+                next_commander: 0,
+                last_commander: None,
+                commander_deferred: 0,
+                features: TeamFeatures::default(),
+                suspended: Vec::new(),
+            };
+            state.knowledge.set_battery(0, Some(know::KnownBattery { at, time: now, hud: false }));
+            let mut bot = Bot::new(1, 0, 0, None, &tuning);
+            let target = plays::TargetRef::Battery(0);
+            let from = Vec3::new(10.0, 0.0, 20.0);
+            let end = if end == TakeEnd::NoStandLeft { end } else { way_end(&tactics, &state, target, from, end, now) };
+            take_ended(&tuning, &mut state, &mut bot, plays::PlayKind::Collect, target, end, now, &mut Vec::new());
+            assert_eq!(state.knowledge.taking.takes.aside(0, at, now), aside, "{end:?} at {now}");
         }
     }
 }

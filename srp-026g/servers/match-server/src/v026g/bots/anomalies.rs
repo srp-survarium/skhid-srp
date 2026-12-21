@@ -930,6 +930,13 @@ impl Anomalies {
             .flatten()
     }
 
+    /// Whether [`Self::schedule`] is `zone`'s clock whatever the players do: no core that switches it takes energy from bodies moving
+    /// in its zones or from its artefacts' taking. (Its own draws are known from its state in the last world.)
+    pub(super) fn clock_known(&self, zone: usize) -> bool {
+        let by_time = |core: &Core| core.per_second <= 0.0 && core.container_use == 0.0;
+        self.slots.get(zone).is_some_and(|slots| !slots.is_empty() && slots.iter().all(|slot| by_time(&self.cores[slot.core])))
+    }
+
     /// How `zone`'s activity is decided.
     pub(super) fn control(&self, zone: usize) -> Control {
         let slots = self.slots.get(zone).map_or(&[][..], Vec::as_slice);

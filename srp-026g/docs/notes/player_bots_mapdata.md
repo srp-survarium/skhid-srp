@@ -1607,6 +1607,17 @@ and lvl2 at 400) is always active; its higher states' zones (1000 and up)
 follow the energy the worlds give, falling between worlds. Every other
 zone is always active, as is every zone before `attach`.
 
+A zone on a clock the players cannot move (no core of it takes energy from
+moves or artefacts: `Anomalies::clock_known`) is asked for the time the
+body is on its floors, by the plays as by the route search
+(`zone_errand.rs`): the goal test at the soonest arrival, a battery's fetch
+at each floor of the way in, the take and the way out to the first dry
+floor. Shut then, but open for all of it within `collect.zone_wait_s`
+(20 s): the battery stays a candidate and the bot waits on that dry floor.
+A failed search or fetch while such a zone shuts the goal's floor proves
+nothing for the team. A cloud the players feed (level_02's fruit) and a
+live field have no such clock: asked as they are now, as before.
+
 ## 8. Not done, not proven
 
 - (Done 2026-10-14: the bots move by the files the match server loads, §6; `player_bots.md` §6, stage 2.)
