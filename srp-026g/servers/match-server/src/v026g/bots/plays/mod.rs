@@ -608,7 +608,7 @@ pub(super) struct BotFacts<'a> {
     /// The kind of its weapon 1 (`Bot::weapon`), where known.
     pub(super) weapon: Option<WeaponKind>,
     /// Its map side (spawn team), if known.
-    pub(super) side: Option<i32>,
+    pub(super) map_side: Option<i32>,
     /// Its present play, target and when it started.
     pub(super) current: Option<(PlayKind, TargetRef, u32)>,
     /// When it last ran each play.
@@ -838,7 +838,7 @@ impl Ctx<'_> {
                 .map(|c| c.at),
             TargetRef::Exit(index) => self
                 .bot
-                .side
+                .map_side
                 .and_then(|side| self.enemy_side(side))
                 .and_then(|enemy| self.tactics.exits(enemy).get(index).copied()),
             TargetRef::ThreatSpot(id) => self.team.orders.threat.line(id).map(|l| l.at),
@@ -981,7 +981,7 @@ impl Ctx<'_> {
         (past(goal) || grid.entered_from(goal, past) || self.tactics.band_way_from(goal, past))
             && grid.entered_from(goal, |b| {
                 Some(b) == start
-                    || self.tactics.allowed(b, self.now, self.bot.side, objective)
+                    || self.tactics.allowed(b, self.now, self.bot.map_side, objective)
                     || way_in.as_ref().is_some_and(|way| way.contains(&b))
             })
             && !self.search_refuses(at, walk_objective)
@@ -1008,7 +1008,7 @@ impl Ctx<'_> {
         let Some(goal) = path::goal_floor(grid, at) else {
             return false;
         };
-        let side = self.bot.side;
+        let side = self.bot.map_side;
         if start == goal
             || self.me.feet.y - grid.position(start).y > FEET_OVER_FLOOR_M
             || !tactics.allowed(start, self.now, side, objective)
@@ -1067,13 +1067,13 @@ impl Ctx<'_> {
                 .map
                 .spawns
                 .iter()
-                .filter(|s| Some(s.team) == self.bot.side)
+                .filter(|s| Some(s.team) == self.bot.map_side)
                 .find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;
         };
-        tactics.reach(from, self.bot.side, false).way(goal)
+        tactics.reach(from, self.bot.map_side, false).way(goal)
             != crate::v026g::bots::tactics::WayTo::Never
     }
 
@@ -1083,12 +1083,12 @@ impl Ctx<'_> {
         let tactics = self.tactics;
         let grid = &tactics.world.grid;
         let from = start.or_else(|| {
-            tactics.world.map.spawns.iter().filter(|s| Some(s.team) == self.bot.side).find_map(|s| grid.locate(s.position, 1.5))
+            tactics.world.map.spawns.iter().filter(|s| Some(s.team) == self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return false;
         };
-        let never = tactics.reach(from, self.bot.side, objective).way(goal) == crate::v026g::bots::tactics::WayTo::Never;
+        let never = tactics.reach(from, self.bot.map_side, objective).way(goal) == crate::v026g::bots::tactics::WayTo::Never;
         if never {
             #[cfg(test)]
             crate::v026g::bots::tactics::reach_counts::count(crate::v026g::bots::tactics::reach_counts::REFUSED_NEVER);

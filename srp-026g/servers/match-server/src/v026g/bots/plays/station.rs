@@ -203,7 +203,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         if !in_play(cx, index)
             || own.is_some_and(|own| own != at)
             || overdue_far(at)
-            || (!cx.tactics.fine_goal(at, cx.now, None) && !cx.tactics.fine_goal(at, cx.now, cx.bot.side))
+            || (!cx.tactics.fine_goal(at, cx.now, None) && !cx.tactics.fine_goal(at, cx.now, cx.bot.map_side))
         {
             continue;
         }
@@ -246,7 +246,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let query = SpotQuery {
         sight_to: Some(station),
         prefer_high: 0.3,
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..SpotQuery::ring(
             station,
             cx.num(n::SPOT_MIN_M),

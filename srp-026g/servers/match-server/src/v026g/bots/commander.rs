@@ -238,7 +238,7 @@ fn bot_facts<'a>(
         personality: bot.personality(tuning),
         skill: bot.skill,
         weapon: bot.weapon(weapons, tuning),
-        side: bot.side,
+        map_side: bot.map_side,
         current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
         last_ran: &bot.playing.last_ran,
         partner: bot.playing.partner,

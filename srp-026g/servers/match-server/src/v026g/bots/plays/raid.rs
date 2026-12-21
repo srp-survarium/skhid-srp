@@ -400,7 +400,7 @@ fn teammate_raider_entries(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots:
             entries.push(claim.at);
         }
     }
-    if let Some(side) = cx.bot.side {
+    if let Some(side) = cx.bot.map_side {
         for (route_idx, route) in cx.tactics.routes_of(side).enumerate() {
             let claimed = cx
                 .team
@@ -474,7 +474,7 @@ fn choose_approach(
     };
     let mut route_candidates: Vec<(f32, f32, usize, bool, Vec<Vec3>)> = cx
         .bot
-        .side
+        .map_side
         .into_iter()
         .flat_map(|side| cx.tactics.routes_of(side).enumerate().map(move |(idx, r)| (side, idx, r)))
         .filter_map(|(side, route_idx, route)| {
@@ -787,7 +787,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                 .world
                 .grid
                 .locate(p, 3.0)
-                .is_some_and(|node| !cx.tactics.allowed(node, cx.now, cx.bot.side, true))
+                .is_some_and(|node| !cx.tactics.allowed(node, cx.now, cx.bot.map_side, true))
             {
                 log::debug!(
                     "raid: bot {} skipping hazard waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",

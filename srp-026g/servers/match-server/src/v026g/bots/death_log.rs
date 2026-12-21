@@ -77,7 +77,7 @@ pub(super) type KillCounts = [u32; 4];
 
 /// One side of a death, as the worlds last showed it.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Side {
+pub(super) struct Party {
     pub(super) place: Place,
     pub(super) bot: bool,
     /// Where it was (alive); none when no world placed it.
@@ -91,10 +91,10 @@ pub(super) struct Side {
     pub(super) hits: Vec<u32>,
 }
 
-impl Side {
-    /// The side of `p` in the view, at `at` with `speed` (the body's, not the view's: [`Side::speed`]).
-    pub(super) fn of(p: &PlaceView, (at, speed): (Option<Vec3>, Option<AliveSpeed>), weapon: Option<WeaponKind>, hits: Vec<u32>) -> Side {
-        Side {
+impl Party {
+    /// The side of `p` in the view, at `at` with `speed` (the body's, not the view's: [`Party::speed`]).
+    pub(super) fn of(p: &PlaceView, (at, speed): (Option<Vec3>, Option<AliveSpeed>), weapon: Option<WeaponKind>, hits: Vec<u32>) -> Party {
+        Party {
             place: p.place,
             bot: p.bot,
             at,
@@ -183,9 +183,9 @@ impl FirstHit {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Death {
     pub(super) time: u32,
-    pub(super) victim: Side,
+    pub(super) victim: Party,
     /// The paired killer; none when the kill feed did not pair one (`killers` then lists whose kills rose).
-    pub(super) killer: Option<Side>,
+    pub(super) killer: Option<Party>,
     pub(super) killers: Vec<Place>,
     pub(super) kind: Option<KillKind>,
     pub(super) senses: Senses,
@@ -216,7 +216,7 @@ impl Death {
 
     /// The match log's line (after "the bots at T ms: ").
     pub(super) fn line(&self) -> String {
-        let hits = |s: &Side| match (s.hits.first(), s.hits.last()) {
+        let hits = |s: &Party| match (s.hits.first(), s.hits.last()) {
             (Some(a), Some(b)) => format!("{} hits taken {:.1}-{:.1} s before", s.hits.len(), (self.time.saturating_sub(*a)) as f32 / 1000.0, (self.time.saturating_sub(*b)) as f32 / 1000.0),
             _ => "no hit taken".to_string(),
         };
@@ -258,7 +258,7 @@ impl Death {
             "t": self.time,
             "death": {
                 "victim": self.victim.json(),
-                "killer": self.killer.as_ref().map(Side::json),
+                "killer": self.killer.as_ref().map(Party::json),
                 "killers": self.killers,
                 "range_m": self.range_m(),
                 "kind": self.kind.map(KillKind::name),
@@ -273,8 +273,8 @@ impl Death {
 mod tests {
     use super::*;
 
-    fn side(place: Place, bot: bool, x: f32, hits: Vec<u32>) -> Side {
-        Side {
+    fn side(place: Place, bot: bool, x: f32, hits: Vec<u32>) -> Party {
+        Party {
             place,
             bot,
             at: Some(Vec3::new(x, 0.0, 0.0)),

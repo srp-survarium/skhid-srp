@@ -58,7 +58,7 @@ impl CommanderPass<'_> {
                 }
                 fresh_enemies.sort_by_key(|a| std::cmp::Reverse(a.2));
                 let known_enemies: Vec<(Place, Vec3)> = fresh_enemies.iter().map(|&(p, at, _)| (p, at)).collect();
-                let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
+                let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.map_side);
                 let enemy_side = side.map(|s| 1 - s);
                 // Priority 1: active enemy HeldLine (kills >= 1) not currently in a Breach.
                 let mut raw_targets: Vec<super::super::tdm_strike::StrikeTarget> = {

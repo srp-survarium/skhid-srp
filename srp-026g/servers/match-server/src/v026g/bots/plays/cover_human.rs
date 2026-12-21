@@ -278,7 +278,7 @@ fn valid_clear_spot(cx: &Ctx, spot: Vec3, into_base: bool) -> bool {
     if into_base {
         cx.can_go_into_base(spot)
     } else {
-        cx.tactics.fine_goal(spot, cx.now, cx.bot.side)
+        cx.tactics.fine_goal(spot, cx.now, cx.bot.map_side)
             && !cx.tactics.in_spawn_area(spot, None)
             && cx.can_go(spot)
     }
@@ -297,7 +297,7 @@ fn push_clear_spot(
 ) -> Option<Vec3> {
     use crate::v026g::bots::pincer::apart_deg;
     use crate::v026g::bots::tactics::{SpotQuery, Tactics};
-    let key_side = if into_base { None } else { cx.bot.side };
+    let key_side = if into_base { None } else { cx.bot.map_side };
     let key = Tactics::spot_key(PUSH_CLEAR_SPOT_TAG, key_side, focus);
     let pool = cx.tactics.spots_kept(key, now, 12_000, || {
         let query = SpotQuery {
@@ -513,7 +513,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
         } else {
             him.feet
         }
-    } else if cx.tactics.fine_goal(wanted, cx.now, cx.bot.side)
+    } else if cx.tactics.fine_goal(wanted, cx.now, cx.bot.map_side)
         && !cx.tactics.in_spawn_area(wanted, None)
     {
         wanted

@@ -235,7 +235,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .iter()
         .map(|sp| sp.item)
         .collect();
-    let side = bot.side;
+    let side = bot.map_side;
     let make_ways = || carrier_ways_of(due.tactics, due.view, me.team, side, &spawners);
     let carrier_ways = CarrierWays::later(&make_ways);
     // [A324] A sent bot's point is the one wished spot (the calm habit wishes none: a camper's place is the job's); [bot traps
@@ -401,7 +401,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
             } else {
                 "lane"
             };
-            let homes: Vec<Vec3> = due.tactics.world.map.spawns.iter().filter(|s| Some(s.team) == bot.side).map(|s| s.position).collect();
+            let homes: Vec<Vec3> = due.tactics.world.map.spawns.iter().filter(|s| Some(s.team) == bot.map_side).map(|s| s.position).collect();
             let (way, to_home) = if homes.is_empty() {
                 ("unknown", 0.0)
             } else {
@@ -422,7 +422,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 };
                 (way, d)
             };
-            let share = homes_of(&due.tactics.world.map, bot.side).map_or(-1.0, |(own, enemy)| forward_share(own, enemy, chosen.spot));
+            let share = homes_of(&due.tactics.world.map, bot.map_side).map_or(-1.0, |(own, enemy)| forward_share(own, enemy, chosen.spot));
             bot.features.traps.planned_by = Some((source, way, to_home, share));
         }
         let play = bot.playing.assignment.as_ref().map(|a| a.kind);

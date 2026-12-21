@@ -151,7 +151,7 @@ impl Bots {
     }
 
     /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
-    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::side`, from its first life): the
+    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::map_side`, from its first life): the
     /// fetches ask with it. Whether it is begun.
     fn begin_carrier_ahead(&mut self) -> bool {
         if self.carrier_ahead.is_some() {
@@ -162,11 +162,11 @@ impl Bots {
         }
         let mut sides: Vec<(u8, Option<i32>)> = Vec::new();
         for bot in self.bots.iter().flatten() {
-            if bot.side.is_none() {
+            if bot.map_side.is_none() {
                 return false;
             }
-            if !sides.contains(&(bot.team, bot.side)) {
-                sides.push((bot.team, bot.side));
+            if !sides.contains(&(bot.team, bot.map_side)) {
+                sides.push((bot.team, bot.map_side));
             }
         }
         let ahead = carrier_ahead::CarrierAhead::begin(self.tracker.containers(), &sides);

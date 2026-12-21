@@ -2104,7 +2104,7 @@ fn a_fetch_from_a_stand_in_a_zone_on_all_match_prices_the_carriers_walk_out() {
     assert!(refused.refused() && refused.personal(), "{refused:?}");
     let home = s.view.container_of(0).unwrap().at;
     assert!(
-        matches!(s.tactics.carrier_static_way(stand, home, s.cx(0).bot.side, false), Some(Some(_))),
+        matches!(s.tactics.carrier_static_way(stand, home, s.cx(0).bot.map_side, false), Some(Some(_))),
         "the map keeps the way"
     );
     assert_eq!(s.cx(0).collect_block(at), None);
@@ -2351,7 +2351,7 @@ fn a_pit_carrys_price_counts_every_zone_floor_on_the_whole_way() {
         let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
         let stand = cx.stand_to_take(at).unwrap();
         let home = s.view.container_of(0).unwrap().at;
-        let way = s.tactics.carrier_static_way(stand, home, cx.bot.side, false).flatten();
+        let way = s.tactics.carrier_static_way(stand, home, cx.bot.map_side, false).flatten();
         (stepped, lines, way, s)
     };
     let (stepped, lines, way, s) = fetch(true);

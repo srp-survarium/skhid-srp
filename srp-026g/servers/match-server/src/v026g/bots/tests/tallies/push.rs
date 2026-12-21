@@ -109,7 +109,7 @@ impl PushTally {
             let body = &game.bodies[bot.place];
             let p = body
                 .alive
-                .then(|| self.progress(bot.side, body.feet))
+                .then(|| self.progress(bot.map_side, body.feet))
                 .flatten();
             self.last[bot.place] = p;
             if let Some(p) = p {

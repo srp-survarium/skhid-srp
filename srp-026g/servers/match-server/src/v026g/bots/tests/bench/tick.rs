@@ -98,7 +98,7 @@ fn camper_start(m: &mut MatchBench, _: &mut Tick) {
         && let Some(camper) = bots.bench_camper.as_mut()
         && let Some((spawned, died)) = game.bodies.get(camper.place()).filter(|b| !b.alive).map(|b| (b.spawned, b.dead_at))
     {
-        let side = bots.bots.get(camper.place()).and_then(|b| b.as_ref()).and_then(|b| b.side);
+        let side = bots.bots.get(camper.place()).and_then(|b| b.as_ref()).and_then(|b| b.map_side);
         let chosen = bots.tactics.as_ref().zip(side).and_then(|(tactics, side)| camper.start_after_death(tactics, side, spawned));
         let walk_ms = camper.walk_after_death(died);
         if let Some(start) = game.placed_start.as_mut() {

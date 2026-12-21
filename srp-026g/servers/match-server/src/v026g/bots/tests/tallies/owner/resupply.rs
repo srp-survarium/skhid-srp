@@ -98,7 +98,7 @@ pub(super) fn nearly_dry(bots: &Bots, bot: &super::super::Bot, feet: Vec3) -> Ne
         Go::To { at, .. } => at,
         Go::Stay => feet,
     };
-    let extra_m = bot.side.and_then(|side| {
+    let extra_m = bot.map_side.and_then(|side| {
         let world = &bots.tactics.as_ref()?.world;
         world
             .map

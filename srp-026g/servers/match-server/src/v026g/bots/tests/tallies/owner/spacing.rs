@@ -356,7 +356,7 @@ impl Topic for SpacingCounts {
 
     fn read(&mut self, place: Place, bot: Option<&Bot>, _tick: u32) {
         if let Some(side) = self.side.get_mut(place) {
-            *side = bot.and_then(|b| b.side);
+            *side = bot.and_then(|b| b.map_side);
         }
         if let Some(goal) = self.goal.get_mut(place) {
             *goal = bot.and_then(|b| b.routing.route.as_ref().map(|(route, _)| route.end()));

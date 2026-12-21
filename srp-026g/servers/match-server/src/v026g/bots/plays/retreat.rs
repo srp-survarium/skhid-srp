@@ -182,7 +182,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 
 /// Where to fall back to, and the resupply zone's index if it is one.
 fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
-    let side = cx.bot.side?;
+    let side = cx.bot.map_side?;
     let map = &cx.tactics.world.map;
     // The zone's pivot is 1-28 m from its box, and the use needs the ray on
     // the box: the goal is a stand of the box's own list
@@ -271,7 +271,7 @@ fn detour(cx: &Ctx, goal: Vec3) -> Option<Vec3> {
             me.y,
             me.z + uz * along - ux * side * offset,
         );
-        if cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) {
             return Some(via);
         }
         offset *= 0.5;
@@ -387,7 +387,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
         State::Nowhere => Step::Failed("nowhere to fall back to"),
         State::Via { via, goal, zone } => {
             let (via, goal, zone) = (*via, *goal, *zone);
-            if cx.me.feet.distance_xz(via) < 4.0 || !cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+            if cx.me.feet.distance_xz(via) < 4.0 || !cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) {
                 *state = State::Going { goal, zone };
                 return step(state, _target, cx, rng);
             }

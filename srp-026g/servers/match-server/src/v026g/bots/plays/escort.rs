@@ -118,7 +118,7 @@ impl Ctx<'_> {
     /// to). `None`: no dry floor that a walk reaches sees him.
     fn escort_post(&self, from: Vec3, dir: (f32, f32), m: f32) -> Option<Vec3> {
         let wanted = |m: f32| Vec3::new(from.x + dir.0 * m, from.y, from.z + dir.1 * m);
-        let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.side) && self.reaches(p);
+        let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.map_side) && self.reaches(p);
         let mut at = m;
         while at > 1.0 {
             if goal(wanted(at)) {
@@ -130,8 +130,8 @@ impl Ctx<'_> {
             return Some(from);
         }
         let target = wanted(m);
-        self.memo.escort_post(self.tactics, from, target, self.now, self.bot.side, || {
-            ring_post(self.tactics, from, target, self.now, self.bot.side)
+        self.memo.escort_post(self.tactics, from, target, self.now, self.bot.map_side, || {
+            ring_post(self.tactics, from, target, self.now, self.bot.map_side)
         })
     }
 }
@@ -257,7 +257,7 @@ fn count_post(cx: &Ctx, target: TargetRef) {
     let m = cx.num(if matches!(target, TargetRef::Battery(_)) { n::BEHIND_MIN_M } else { n::AHEAD_MIN_M });
     crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.team, || match cx.escort_post(him, dir, m) {
         None => count(Ev::PostNone),
-        Some(post) if cx.tactics.fine_goal(post, cx.now, cx.bot.side) && cx.tactics.fine_goal(him, cx.now, cx.bot.side) => {
+        Some(post) if cx.tactics.fine_goal(post, cx.now, cx.bot.map_side) && cx.tactics.fine_goal(him, cx.now, cx.bot.map_side) => {
             count(Ev::PostLine)
         }
         Some(post) if post.distance_xz(him) > 0.01 => count(Ev::PostPulled),
@@ -515,11 +515,11 @@ mod tests {
     fn a_post_for_a_carrier_in_a_zone_is_the_nearest_dry_floor_that_sees_him() {
         let s = carrier_in_a_zone(3.0);
         let cx = s.cx(0);
-        assert!(!s.tactics.fine_goal(CARRIER, cx.now, cx.bot.side), "he stands in the zone");
+        assert!(!s.tactics.fine_goal(CARRIER, cx.now, cx.bot.map_side), "he stands in the zone");
         let back = (1.0, 0.0);
         // A post 2 m along his line is in the zone too: the nearest dry floor that sees him, near it.
         let post = cx.escort_post(CARRIER, back, 2.0).expect("a post");
-        assert!(s.tactics.fine_goal(post, cx.now, cx.bot.side), "{post:?}");
+        assert!(s.tactics.fine_goal(post, cx.now, cx.bot.map_side), "{post:?}");
         assert!(post.distance_xz(CARRIER) > 3.5 && post.distance_xz(CARRIER) < 7.0, "{post:?}");
         // One on the line outside the zone is the line's.
         let far = cx.escort_post(CARRIER, back, 8.0).expect("a post");
@@ -571,7 +571,7 @@ mod tests {
         let on = carrier_on_an_island();
         let cx_on = on.cx(0);
         let new = cx_on.escort_post(island, (1.0, 0.0), 1.5).expect("a post outside");
-        assert!(cx_on.reaches(new) && cx_on.tactics.fine_goal(new, cx_on.now, cx_on.bot.side), "{new:?}");
+        assert!(cx_on.reaches(new) && cx_on.tactics.fine_goal(new, cx_on.now, cx_on.bot.map_side), "{new:?}");
         assert!(new.distance_xz(island) > 4.0, "outside the ring: {new:?}");
         // Bot 0 stands outside: offered with the reachable post; one standing on the island is offered none.
         assert_eq!(escorts(&on, 0).len(), 2);

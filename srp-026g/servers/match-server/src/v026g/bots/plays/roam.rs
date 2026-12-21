@@ -182,13 +182,13 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // Human routes: one candidate; the route is drawn when it starts.
     if cx
         .bot
-        .side
+        .map_side
         .is_some_and(|side| cx.tactics.routes_of(side).next().is_some())
     {
         out.extend(cx.candidate(PlayKind::Roam, TargetRef::None, None));
         return;
     }
-    let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
+    let Some(enemy) = cx.bot.map_side.and_then(|side| cx.enemy_side(side)) else {
         // No side known yet: anywhere ahead will do.
         out.extend(cx.candidate(PlayKind::Roam, TargetRef::None, None));
         return;
@@ -303,7 +303,7 @@ impl Ctx<'_> {
     /// toward the other side's spawns.
     fn roam_goal(&self, target: TargetRef) -> Option<Vec3> {
         self.point_of(target).or_else(|| {
-            let enemy = self.bot.side.and_then(|side| self.enemy_side(side))?;
+            let enemy = self.bot.map_side.and_then(|side| self.enemy_side(side))?;
             let spawns: Vec<Vec3> = self
                 .tactics
                 .world
@@ -392,7 +392,7 @@ fn follower_behind(cx: &Ctx, follower: &PlaceView, points: &[Vec3]) -> bool {
 /// A human route of the bot's side, drawn by weight (the module's doc);
 /// its points from the first one ahead of the bot.
 fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
-    let side = cx.bot.side?;
+    let side = cx.bot.map_side?;
     let num = |number| cx.num(number);
     let tol = num(n::BEHIND_TOL);
     let all: Vec<_> = cx.tactics.routes_of(side).collect();
@@ -636,7 +636,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         (0..32).find_map(|_| {
             let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
             ((20.0..=60.0).contains(&point.distance_xz(cx.me.feet))
-                && cx.tactics.fine_goal(point, cx.now, cx.bot.side))
+                && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side))
             .then_some(point)
         })
     });
@@ -663,7 +663,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             me.y,
             me.z + dz * t + dx / length * offset,
         );
-        if cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) {
             return State::Via { via, goal, headway };
         }
     }
@@ -689,7 +689,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
                 let p = points[*next];
                 if cx.me.feet.distance_xz(p) < reach {
                     *next += 1;
-                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.side) {
+                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side) {
                     log::debug!(
                         "roam: bot {} skipping unsafe waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
                         cx.me.place,

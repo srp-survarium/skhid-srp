@@ -140,7 +140,7 @@ impl CommanderPass<'_> {
                     personality: bot.personality(tuning),
                     skill: bot.skill,
                     weapon: bot.weapon(&self.features.weapons, tuning),
-                    side: bot.side,
+                    map_side: bot.map_side,
                     current: Some((assignment.kind, assignment.target, now)),
                     last_ran: &bot.playing.last_ran,
                     partner: bot.playing.partner,
@@ -275,7 +275,7 @@ impl CommanderPass<'_> {
             bot.clocks.next_think = bot.clocks.next_think.min(now);
             bench!(super::super::intent_counts::count(super::super::intent_counts::GIVEN));
             let knowledge = &mut self.teams[usize::from(team)].knowledge;
-            match (claim, bot.side) {
+            match (claim, bot.map_side) {
                 (Some((route, drawn)), Some(side)) => {
                     knowledge.claim_route(place, side, route, drawn, now);
                     // For the log: which path drew the route, the start countdown's opening pass or the commander's pass in play.

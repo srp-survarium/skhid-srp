@@ -19,18 +19,18 @@ pub(super) fn why(m: &mut MatchBench, _: &mut Report) {
             let to = goal.and_then(|g| grid.locate(g, 3.0));
             let open = from.zip(to).map(|(a, b)| path::plan(grid, a, b).is_some());
             let allowed = from.zip(to).map(|(a, b)| {
-                path::plan_where(grid, a, b, |n| tactics.allowed(n, clock, bot.side, false))
+                path::plan_where(grid, a, b, |n| tactics.allowed(n, clock, bot.map_side, false))
                     .is_some()
             });
             let objective = from.zip(to).map(|(a, b)| {
-                path::plan_where(grid, a, b, |n| tactics.allowed(n, clock, bot.side, true))
+                path::plan_where(grid, a, b, |n| tactics.allowed(n, clock, bot.map_side, true))
                     .is_some()
             });
             eprintln!(
                 "  bot {} team {} side {:?} at {me:?} goal {goal:?} objective {} from {from:?} to {to:?}: path open {open:?}, allowed {allowed:?}, objective-allowed {objective:?}; play {:?}",
                 bot.place,
                 bot.team,
-                bot.side,
+                bot.map_side,
                 bot.playing.intent.objective,
                 bot.playing.assignment.as_ref().map(|a| (a.kind, a.target)),
             );
