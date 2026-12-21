@@ -929,52 +929,6 @@ impl Bots {
         bench!(self.features.searching.count_idle());
     }
 
-    /// Whether `side`'s commander runs in this poll: when its time has come and play has begun; and, with `roam.fresh_claims` on, once
-    /// in the start countdown, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) before go,
-    /// while the bots rest (no think runs before play begins).
-    fn commander_due(&mut self, side: Side, clock: &Clock, view: &MatchView) -> bool {
-        let slot = two_teams::index(side);
-        if clock.clock < self.teams[slot].next_commander {
-            return false;
-        }
-        self.opening_pass = !clock.playing;
-        if clock.playing {
-            // Avoid running both teams' commanders on the exact same poll after a simultaneous
-            // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
-            // keeping the match-start opening pass symmetric (team 1 has not run yet).
-            if slot == 1
-                && self.teams[0].last_commander == Some(clock.clock)
-                && self.teams[1].last_commander.is_some()
-                && self.teams[1].commander_deferred < 2
-            {
-                let tick_ms = survarium::v026g::match_msgs::TICK_MS;
-                let [c0, c1] = two_teams::SIDES.map(|side| self.tuning_of(side).think.commander_ms);
-                if c0 == c1 && c0 > tick_ms {
-                    let deferred_to = clock.clock.saturating_add(tick_ms);
-                    self.teams[1].next_commander = deferred_to;
-                    self.teams[1].commander_deferred += 1;
-                    log::trace!(
-                        "commander: team 1 deferred from {} ms to {} ms (team 0 ran on this tick, deferred={})",
-                        clock.clock,
-                        deferred_to,
-                        self.teams[1].commander_deferred
-                    );
-                    return false;
-                }
-            }
-            return true;
-        }
-        // Once, when the team's bots are in the match (alive in the view), not before.
-        let opening = !self.opened[slot]
-            && self
-                .bots
-                .iter()
-                .flatten()
-                .any(|b| b.side == side && b.life.entered.is_some() && view.place(b.place).is_some_and(|p| p.alive));
-        self.opened[slot] |= opening;
-        opening
-    }
-
     /// A bot's drawn route is the team's to count while its run is on it, and not a moment after (`roam.fresh_claims`): the run
     /// ended for any reason (a new play, death, arrival, a replan), the claim goes in the same poll.
     fn sync_route_claim(&mut self, index: usize, now: u32, on: [bool; 2]) {
