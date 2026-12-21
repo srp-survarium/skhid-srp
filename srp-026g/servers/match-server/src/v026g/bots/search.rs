@@ -987,6 +987,199 @@ mod queue_tests {
         assert!(s.own_under_way(first, 0).is_none() && s.may_start(first) && s.may_start(second));
     }
 
+    /// Searches to leave under way in the property test: a real route search on a small grid, stopped after its first floor.
+    struct Searches {
+        tactics: super::super::tactics::Tactics,
+        ends: (NodeId, NodeId),
+    }
+
+    impl Searches {
+        fn new() -> Self {
+            let (a, b, c, d) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(12.0, 0.0, 0.0), Vec3::new(12.0, 0.0, 12.0), Vec3::new(0.0, 0.0, 12.0));
+            let tris = [
+                mapdata::Triangle { v: [a, c, b], walker: mapdata::WalkerBehaviour::default() },
+                mapdata::Triangle { v: [a, d, c], walker: mapdata::WalkerBehaviour::default() },
+            ];
+            let grid = mapdata::WalkGrid::build(&tris, [0.0, 0.0, 12.0, 12.0], 1.0, mapdata::Body::default());
+            let sight = mapdata::RayTree::build(&tris);
+            let world = Arc::new(mapdata::World::assemble(mapdata::MapData::default(), grid.into(), sight.into()));
+            let ends = (world.grid.locate(Vec3::new(2.0, 0.0, 6.0), 1.0).unwrap(), world.grid.locate(Vec3::new(10.0, 0.0, 6.0), 1.0).unwrap());
+            Self { tactics: super::super::tactics::Tactics::new(world, 1.0), ends }
+        }
+
+        /// A search for the bot at `place`, left under way.
+        fn under_way(&self, place: Place) -> Pending {
+            let access = Access { time: 0, side: Some(0), objective: false };
+            let mut one = 1;
+            let planning = self
+                .tactics
+                .start_route(self.ends.0, self.ends.1, access, &RouteFilter::open(), &mut one)
+                .expect_err("one floor leaves the search under way");
+            Pending {
+                place,
+                goal: self.tactics.world.grid.position(self.ends.1),
+                time: 0,
+                side: Some(0),
+                objective: false,
+                ends: self.ends,
+                filter: RouteFilter::open(),
+                hazards: 0,
+                planning,
+                body: crossing::CrossBody::searched(),
+                second: None,
+                unshut: None,
+                was_unshut: false,
+                falls_closed: Vec::new(),
+            }
+        }
+    }
+
+    /// A bot of the property test: its crew, the polls its search under way still goes on for, and the grants that went to
+    /// other bots of its crew while it asked for one.
+    struct Asker {
+        crew: Crew,
+        polls_left: u32,
+        passed: usize,
+        granted: usize,
+    }
+
+    /// The searches under way, in all and in the lane that holds the most.
+    fn under_way(s: &Searching) -> (usize, usize) {
+        let each = s.lanes.iter().map(|lane| lane.under_way.len());
+        (each.clone().sum(), each.max().unwrap_or(0))
+    }
+
+    /// Every search under way of `s` goes on if a search is left to the poll ([`Searching::resume`]), spending a floor and
+    /// a poll of its bot's; the count of those that went on is added to `spent`.
+    fn go_on(s: &mut Searching, askers: &mut [Asker], spent: &mut usize) {
+        for lane in s.lanes() {
+            for pending in s.take_under_way(lane) {
+                if let Some((pending, mut grant)) = s.resume(lane, pending) {
+                    *spent += 1;
+                    grant.floors -= grant.floors.min(1);
+                    let asker = &mut askers[pending.place];
+                    asker.polls_left -= 1;
+                    if asker.polls_left > 0 {
+                        grant.leave_under_way(pending);
+                    }
+                }
+            }
+        }
+    }
+
+    /// One match's polls on the queue alone: every bot asks for a search whenever its own is not under way. `draws` gives each
+    /// grant the polls its search stays under way (0: it ends inside the grant) and the floors it spends. `in_turn`: the floors
+    /// never run out, so a bot that asks is granted before its crew's other bots get as many grants as there are of them (where a
+    /// lane's floors run out, a lane whose bots have all gone may lend it more after a bot was turned down, as before crews).
+    fn play(
+        s: &mut Searching,
+        askers: &mut [Asker],
+        living: &[usize],
+        searches: &Searches,
+        in_turn: bool,
+        mut draws: impl FnMut() -> (u32, usize),
+    ) {
+        const FLOORS: usize = 10_000;
+        let all: usize = living.iter().sum();
+        let place_crews: Vec<Option<Crew>> = askers.iter().map(|asker| Some(asker.crew)).collect();
+        for poll in 0..240 {
+            s.new_poll(FLOORS, living);
+            let cap = s.cap();
+            let shares: Vec<usize> = s.lanes.iter().map(|lane| lane.floors).collect();
+            assert_eq!(shares.iter().sum::<usize>(), if all > 0 { FLOORS } else { 0 }, "the shares are the poll's floors: {living:?}");
+            let last = living.iter().rposition(|&n| n > 0);
+            for (k, &n) in living.iter().enumerate().filter(|&(k, _)| Some(k) != last) {
+                assert_eq!(shares[k], FLOORS * n / all, "lane {k} of {living:?}: its living bots' part");
+            }
+            // The poll's start: every search under way goes on, on one of the poll's searches.
+            let (at_start, most) = under_way(s);
+            assert!(at_start <= SEARCHES_PER_POLL as usize && most <= cap, "poll {poll}: {at_start} under way, {most} in a lane");
+            let mut spent = 0;
+            go_on(s, askers, &mut spent);
+            assert_eq!(spent, at_start, "poll {poll}: each search under way went on");
+            // The bots, in the queue's order: one that asks is granted, or starved.
+            let mut to_go = [0usize; Crew::MOST];
+            askers.iter().for_each(|asker| to_go[asker.crew.index()] += 1);
+            for place in s.order_of(&place_crews) {
+                let crew = askers[place].crew;
+                let waiting = s.own_under_way(crew, place).is_some();
+                assert_eq!(waiting, askers[place].polls_left > 0, "bot {place}: its own search is under way while it goes on");
+                if !waiting && let Some(mut grant) = s.grant(crew, place) {
+                    spent += 1;
+                    let (polls, floors) = draws();
+                    grant.floors -= grant.floors.min(floors);
+                    if polls > 0 {
+                        grant.leave_under_way(searches.under_way(place));
+                    }
+                    drop(grant);
+                    askers[place].polls_left = polls;
+                    askers[place].granted += 1;
+                    let size = askers.iter().filter(|other| other.crew == crew).count();
+                    for (other, asker) in askers.iter_mut().enumerate().filter(|&(other, _)| other != place) {
+                        if asker.crew == crew && asker.polls_left == 0 {
+                            asker.passed += 1;
+                            assert!(!in_turn || asker.passed < size, "bot {other} asked through {} grants of its crew of {size}", asker.passed);
+                        }
+                    }
+                    askers[place].passed = 0;
+                }
+                let (now, most) = under_way(s);
+                assert!(now <= SEARCHES_PER_POLL as usize && most <= cap, "poll {poll}, bot {place}: {now} under way, {most} in a lane");
+                let left = &mut to_go[crew.index()];
+                *left -= 1;
+                if *left == 0 {
+                    s.crew_done(crew);
+                }
+            }
+            // The poll's end: the searches under way go on with what is left.
+            go_on(s, askers, &mut spent);
+            assert!(spent <= SEARCHES_PER_POLL as usize, "poll {poll}: {spent} searches");
+        }
+        for (place, asker) in askers.iter().enumerate() {
+            assert!(asker.granted > 0, "bot {place} of {living:?} was never granted a search");
+        }
+    }
+
+    /// For one crew (every player alone) and two (teams, every split, also a team with no bot), 2 to 10 bots, searches that end
+    /// inside their grant or stay under way up to three polls: the lanes' shares are the poll's floors; never more searches under
+    /// way than the poll goes on with (two in all, a lane's cap in a lane), and every one of them goes on at each poll's start;
+    /// every bot is granted; and while the floors last, an asking bot is granted before its crew's other bots get as many grants
+    /// as there are of them.
+    #[test]
+    fn crews_share_the_polls_searches_by_lane() {
+        let searches = Searches::new();
+        for n in 2..=10usize {
+            let mut rosters: Vec<Vec<Side>> = vec![(0..n).map(Side::Lone).collect()];
+            rosters.extend((1..=n).map(|n0| (0..n).map(|place| if place < n0 { Side::FIRST } else { Side::SECOND }).collect()));
+            for roster in rosters {
+                let places: Vec<(Side, bool)> = roster.iter().map(|&side| (side, true)).collect();
+                let states = SideStates::new(&places, CrewTunings::new(Arc::new(Tuning::default())));
+                let crews: Vec<Crew> = roster.iter().map(|&side| states.of(side).crew).collect();
+                let mut living = vec![0; states.crews().count()];
+                crews.iter().for_each(|crew| living[crew.index()] += 1);
+                for kind in 0..3u64 {
+                    let mut s = Searching::default();
+                    let mut askers: Vec<Asker> =
+                        crews.iter().map(|&crew| Asker { crew, polls_left: 0, passed: 0, granted: 0 }).collect();
+                    // A fixed draw a grant (xorshift): searches that end inside it, or long ones, a floor each; or either, spending up
+                    // to most of a lane's floors.
+                    let mut x = 0x9E37_79B9_7F4A_7C15u64 ^ ((n as u64) << 8) ^ kind;
+                    let draws = move || {
+                        x ^= x << 13;
+                        x ^= x >> 7;
+                        x ^= x << 17;
+                        match kind {
+                            0 => (0, 1),
+                            1 => (1 + (x % 3) as u32, 1),
+                            _ => ((x % 4) as u32, [1, 2_000, 6_000][((x >> 8) % 3) as usize]),
+                        }
+                    };
+                    play(&mut s, &mut askers, &living, &searches, kind < 2, draws);
+                }
+            }
+        }
+    }
+
     /// Two concurrent matches on the same thread keep warm client-rest and sweep-memo entries when one starts or ends;
     /// both thread caches clear only when the last match with bots drops.
     #[test]
