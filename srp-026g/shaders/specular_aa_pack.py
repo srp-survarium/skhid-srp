@@ -4,8 +4,8 @@
     specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>
 
 Take the installed programs, including ported vertex blends and weapon
-decals. The option picks a family at effect compile time. The ordinary
-families, their masks and their instructions stay untouched.
+decals. The filtered families carry one uniform toggle for live
+comparison (#4485). The ordinary families and their masks stay untouched.
 """
 import argparse
 from collections import Counter
@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,8 @@ from post_blend_pack import HERE, STOCK_DB, dxbc_at, listed_pack
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 sys.path.insert(0, str(HERE.parent / 'scripts/research-mode'))
-from shaders import OUTPUT, Program, dest, float_bits, ins, scalar, swizzled, value, vector  # noqa: E402
+from shaders import (OUTPUT, Program, dest, float_bits, ins, resources, scalar, store, swizzled, uint, value, vector,  # noqa: E402
+                     words)
 import bcw  # noqa: E402
 
 ROOT = 'shaders/sm_4_0/'
@@ -98,10 +100,91 @@ def write_index(ops, register, mask):
     return matches[0]
 
 
+def control(p):
+    """Add one scalar in a separate buffer for the renderer's live binding.
+
+    Write the tables where fxc puts them: the resource rows at byte 28,
+    their names, the buffer rows, then each buffer's fields, and the
+    compiler's name after them. Microsoft's D3DReflect follows the offsets
+    wherever they point. Wine's takes the names from the bytes between
+    the resource rows and the buffer rows (the compiler's name when there
+    is no buffer) and faults on any other order.
+    Shader_constant_table enumerates buffers in order, as does the device
+    when the game binds them, so the new one takes the next slot in both.
+    """
+    r = p.chunks[b'RDEF']
+    count, buffers, n, table, profile, _, creator = struct.unpack_from('<7I', r)
+    slots = [slot for _, _, kind, slot, length in resources(r) if kind == 0 and length == 1]
+    declared = [op[2] for op in p.ops if op[0] & 2047 == 89]
+    names = table + n * 32
+    if not count:  # terrain: the first buffer's rows go before the compiler's name
+        buffers = creator
+    rows = buffers + count * 24
+    if (profile != 0xffff0400 or count > 4 or slots != list(range(count))
+            or declared != slots or len(r) % 4 or b'srp_gloss' in r
+            or table != 28 or not rows <= creator or count and buffers % 4
+            or not all(names <= at < buffers for _, at, *_ in resources(r))):
+        raise ValueError('unexpected G-buffer constant layout')
+
+    def aligned(at, text):
+        return text + b'\xab' * (-(at + len(text)) % 4)
+
+    # What goes in, in file order: a resource row, its name before the
+    # buffer rows, a buffer row, and the field with its name and type.
+    name_at = buffers + 32
+    name = aligned(name_at, b'srp_gloss_settings\0')
+    row_at = rows + 32 + len(name)
+    field_at = creator + 32 + len(name) + 24
+    pad = aligned(field_at, b'')
+    field_at += len(pad)
+    toggle_at = field_at + 24
+    toggle = aligned(toggle_at, b'srp_gloss_filter\0')
+    type_at = toggle_at + len(toggle)
+    # D3D_SVC_SCALAR, D3D_SVT_FLOAT, one row and column. The sole variable
+    # starts at byte zero, occupies four bytes and has D3D_SVF_USED set.
+    pieces = [
+        (names, words(name_at, 0, 0, 0, 0, count, 1, 0)),
+        (buffers, name),
+        (rows, words(name_at, 1, field_at, 16, 0, 0)),
+        (creator, pad + words(toggle_at, 0, 4, 2, type_at, 0) + toggle + struct.pack('<6HI', 0, 3, 1, 1, 0, 0, 0)),
+    ]
+
+    def move(at):
+        offset = uint(r, at)
+        if offset:
+            store(r, at, offset + sum(len(piece) for start, piece in pieces if start <= offset))
+
+    types = set()
+    for i in range(count):
+        row = buffers + i * 24
+        for j in range(uint(r, row + 4)):
+            field = uint(r, row + 8) + j * 24
+            types.add(uint(r, field + 16))
+            for at in (field, field + 16, field + 20):  # name, type, default
+                move(at)
+        move(row)
+        move(row + 8)
+    if any(struct.unpack_from('<H', r, at + 10)[0] for at in types):
+        raise ValueError('unexpected structure in a G-buffer constant')
+    for i in range(n):
+        move(table + i * 32)
+    move(24)
+    struct.pack_into('<4I', r, 0, count + 1, row_at - count * 24, n + 1, table)
+    for start, piece in reversed(pieces):
+        r[start:start] = piece
+    r.extend(b'\xab' * (-len(r) % 4))
+    # dcl_constantbuffer cbN[1], immediateIndexed. Preserve any leading
+    # global flags. STAT's instruction count excludes declarations.
+    at = next(i for i, op in enumerate(p.ops) if op[0] & 2047 not in (106, 89))
+    p.ops.insert(at, ins(89, [0x208e46, count, 1]))
+    p.original_ops += 1
+    return [0x20800a, count, 0]  # cbN[0].x
+
+
 @functools.cache
 def alternative(dx):
-    # The game skips each blob's source include records. New families
-    # carry zero records and retain all three original reflection tables.
+    # The game skips each blob's source include records. Keep the two
+    # signature tables. Only varying normals need the new binding.
     p = Program(bytes(4) + dx)
     ops = p.ops
     if ops[-1] != ins(62) or sum(op[0] & 2047 == 62 for op in ops) != 1:
@@ -117,7 +200,17 @@ def alternative(dx):
     n, work = p.temp(), p.temp()
     ops[i][1:3] = dest(n, 3)
     ops[j][1:3] = dest(work, 2)
-    ops[-1:-1] = [ins(54, dest(0, 3, OUTPUT), swizzled(n, 'xyxx')), *filter_ops(n, work)]
+    enabled = control(p)
+    # if_nz on a draw-uniform value. With the filter off move the untouched
+    # material channel. The other outputs and all texture reads are shared.
+    ops[-1:-1] = [
+        ins(54, dest(0, 3, OUTPUT), swizzled(n, 'xyxx')),
+        ins(31 | 0x40000, enabled),
+        *filter_ops(n, work),
+        ins(18),
+        ins(54, dest(2, 2, OUTPUT), scalar(work, 1)),
+        ins(21),
+    ]
     return p.finish()
 
 
@@ -184,8 +277,8 @@ def main():
     if changed != 7230:
         parser.error(f'unexpected number of varying normals, {changed}')
     pack = {
-        'format_version': 1, 'id': 'specular-aa', 'version': '1', 'target_build': '0.26g',
-        'description': 'Optional filtered G-buffer families built by srp-026g/shaders/specular_aa_pack.py. '
+        'format_version': 1, 'id': 'specular-aa', 'version': '3', 'target_build': '0.26g',
+        'description': 'Live specular AA on G-buffer materials and terrain built by srp-026g/shaders/specular_aa_pack.py. '
                        'SHA-256 of all 9118 resources in path order ' + digest.hexdigest(),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
     }

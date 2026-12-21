@@ -1175,6 +1175,7 @@ va	name	location	role	basis
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+4	renderer receiver	inferred
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+8	output-window pointer	inferred
 0x0013d010	vostok::render::renderer::render	stack+4	renderer receiver (EBX at 0x13D023); its float clock +2E4h is copied to context+4140h, the scene_time constant, at 0x13D249..0x13D257	observed
+0x0013d010	vostok::render::renderer::render	EDI at 0x13D2E4	scene view, frame at +1DE08h incremented after the output setup and before geometry	observed
 0x0013d010	vostok::render::renderer::render	stack+8	scene resource reference, dereferenced at 0x13D0A9..0x13D0AC and stored to context+416Ch at 0x13D210	observed
 0x0013d010	vostok::render::renderer::render	stack+12	scene-view resource reference, dereferenced at 0x13D0AE..0x13D0B1, set by set_scene_view at 0x13D244	observed
 0x0013d010	vostok::render::renderer::render	stack+16	output-window resource reference	inferred
@@ -1198,6 +1199,7 @@ va	name	location	role	basis
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	EAX	renderer receiver	inferred
 0x00141920	vostok::render::renderer::draw_top_dip_models_list	stack+4	UI world	inferred
 0x00148570	vostok::render::renderer_context::renderer_context	entry ESP+4	renderer context storage receiver	observed
+0x00148570	vostok::render::renderer_context::renderer_context	EBX at 0x1498A6	context, scene_time at +4140h registered as a scalar before entering the texture loop at 0x149920	observed
 0x00149a90	vostok::render::renderer_context::set_scene_view	ESI	renderer context receiver	observed
 0x00149a90	vostok::render::renderer_context::set_scene_view	entry ESP+4	scene-view pointer representation; temporary reference released	observed
 0x00149b90	vostok::render::renderer_context::get_view2shadow	EAX	renderer context receiver	observed
@@ -3912,7 +3914,7 @@ va	name	location	role	basis
 0x003bcbb0	vostok::render::resource_manager::release	ECX	resource_manager receiver	inferred
 0x003bcbb0	vostok::render::resource_manager::release	stack+4	shader_constant_table resource	inferred
 0x003bccc0	vostok::render::resource_manager::register_constant_binding	entry ESP+4	resource-manager receiver	observed
-0x003bccc0	vostok::render::resource_manager::register_constant_binding	EAX	shader constant binding reference	observed
+0x003bccc0	vostok::render::resource_manager::register_constant_binding	EAX	binding reference to data pointer, byte count, shared name, auxiliary and type (scene_time 0x1498A6..0x1498EB supplies &context+4140h, 4, name, 0, 4). The host keeps the address and byte count at 0x3BCD02..0x3BCD09	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	ECX	resource-manager receiver	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+4	texture name character pointer	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x28 low byte	force load even if cached resource exists	observed

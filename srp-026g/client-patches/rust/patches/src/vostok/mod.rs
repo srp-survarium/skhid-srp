@@ -115,6 +115,7 @@ pub mod renderer;
 pub mod user_folder;
 pub mod display;
 pub mod render_stage;
+pub mod gloss;
 pub mod probe_tiers;
 pub mod perf;
 pub mod ssao;

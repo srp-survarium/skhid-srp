@@ -5002,7 +5002,7 @@ st_srp_skill_points_anomalies	Bodovi poznavanja Šume
 st_srp_skill_points_survival	Bodovi vještina preživljavanja
 st_srp_skill_points_technical	Bodovi tehničkih vještina
 st_srp_skills	Vještine
-st_srp_specular_aa_hint	Širi odsjaje na neravnim površinama.\n+ Manje treperenja u pokretu.\n- Mekši odrazi. Ponovno pokreni igru.
+st_srp_specular_aa_hint	Širi odsjaje na neravnim površinama.\n+ Manje treperenja u pokretu.\n- Mekši odrazi.
 st_srp_specular_aa_option	Zaglađivanje sjaja
 st_srp_speed_label	Brzina
 st_srp_speed_title	Brzina kretanja: %1$s

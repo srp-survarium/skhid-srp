@@ -1,4 +1,4 @@
-# Patch 421. Use the filtered G-buffer writers when selected at startup.
+# Patch 421. Keep one filter choice throughout each rendered view.
 name = "specular_aa"
 patch = 421
 
@@ -6,3 +6,11 @@ patch = 421
 site = "material.begin_pass"
 handler = "on_material_pass"
 order = 4
+
+[[hook]]
+site = "specular.bound"
+handler = "on_bound"
+
+[[hook]]
+site = "specular.frame"
+handler = "on_frame"

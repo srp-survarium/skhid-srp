@@ -5002,7 +5002,7 @@ st_srp_skill_points_anomalies	Очки знания мира
 st_srp_skill_points_survival	Очки навыков выживания
 st_srp_skill_points_technical	Очки технических навыков
 st_srp_skills	Навыки
-st_srp_specular_aa_hint	Расширяет блики на неровных поверхностях.\n+ Меньше мерцания в движении.\n- Мягче отражения. Нужен перезапуск игры.
+st_srp_specular_aa_hint	Расширяет блики на неровных поверхностях.\n+ Меньше мерцания в движении.\n- Мягче отражения.
 st_srp_specular_aa_option	Сглаживание бликов
 st_srp_speed_label	Скорость
 st_srp_speed_title	Скорость движения: %1$s
