@@ -888,7 +888,7 @@ mod tests {
             0x7A95,
             survarium::v026g::maps::RuleMode::TeamDeathmatch,
             0,
-            &teams,
+            &Side::of_bytes(&teams),
             &[true, false],
             &[None, None],
             Arc::new(Tuning::all_off()),

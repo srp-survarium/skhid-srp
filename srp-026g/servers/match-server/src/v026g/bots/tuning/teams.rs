@@ -62,11 +62,11 @@ mod tests {
     #[test]
     fn team_1_has_its_own_tuning_only_when_given() {
         let mut tunings = TeamTunings::new(Arc::new(Tuning::default()));
-        assert!(Arc::ptr_eq(tunings.of(0), tunings.of(1)));
+        assert!(Arc::ptr_eq(tunings.of(Side::FIRST), tunings.of(Side::SECOND)));
         let mut other = Tuning::default();
         other.feel.landing_cancel_deg = 0.0;
         tunings.give_team1(Arc::new(other));
-        assert_ne!(tunings.of(0).feel.landing_cancel_deg, tunings.of(1).feel.landing_cancel_deg);
-        assert_eq!(tunings.match_wide().feel.landing_cancel_deg, tunings.of(0).feel.landing_cancel_deg);
+        assert_ne!(tunings.of(Side::FIRST).feel.landing_cancel_deg, tunings.of(Side::SECOND).feel.landing_cancel_deg);
+        assert_eq!(tunings.match_wide().feel.landing_cancel_deg, tunings.of(Side::FIRST).feel.landing_cancel_deg);
     }
 }

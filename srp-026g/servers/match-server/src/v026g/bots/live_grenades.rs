@@ -1044,7 +1044,7 @@ mod tests {
     /// `(0, bot)` and `(1, human)` standing at the origin facing +z, placed by a world at 500 ms.
     fn stand(pockets: Option<Pockets>) -> Tracker {
         let kin = Kinematics::default();
-        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         for place in 0..2 {
             tracker.entered(place, true);
             tracker.fixed(place, fix(500, 10), Some(1.0), &kin, None);
@@ -1065,7 +1065,7 @@ mod tests {
         press(&mut tracker, 0, 1_050, 0);
         let listed = tracker.live_grenades().to_vec();
         assert_eq!(listed.len(), 1);
-        assert_eq!((listed[0].by, listed[0].team, listed[0].press), (0, 0, 1_000));
+        assert_eq!((listed[0].by, listed[0].side, listed[0].press), (0, 0, 1_000));
         assert_eq!(listed[0].phase, Phase::Pressed { keys: key::GRENADE, release: Some(1_050) });
         assert_eq!(listed[0].blast_at(), 5_000);
         // Let go at 1050, before the pull-pin's end: the launch is press + 400 + 500. Before it, still in the hand.
@@ -1147,7 +1147,7 @@ mod tests {
         }
         let presses: Vec<u32> = tracker.live_grenades().iter().map(|g| g.press).collect();
         assert_eq!(presses, [2_000, 4_000]);
-        assert!(tracker.live_grenades().iter().all(|g| g.by == 1 && g.team == 1));
+        assert!(tracker.live_grenades().iter().all(|g| g.by == 1 && g.side == Side::SECOND));
         // The frags are spent: their pocket is still quick 2 and throws nothing, the smoke stays quick 3.
         press(&mut tracker, 1, 6_000, key::QUICK[1]);
         assert_eq!(tracker.live_grenades().len(), 2);
@@ -1196,7 +1196,7 @@ mod tests {
         let clouds = tracker.clouds().to_vec();
         assert_eq!(clouds.len(), 1);
         let cloud = clouds[0];
-        assert_eq!((cloud.by, cloud.team, cloud.thrown), (1, 1, MatchMs(1_000)));
+        assert_eq!((cloud.by, cloud.side, cloud.thrown), (1, 1, MatchMs(1_000)));
         // The fuse from the press (the game data's, else the RDG-M's 4 s), the rest 9-13 m ahead as a frag's, on the
         // line of the release point (`arc::RELEASE_RIGHT_M` to the thrower's right).
         let smoke = SmokeGrenade::of_game_data();
@@ -1268,7 +1268,7 @@ mod tests {
         use crate::v026g::bots::smoke::{Cloud, MatchMs, Placed, SmokeGrenade};
         Cloud {
             by,
-            team,
+            side: Side::of_byte(team),
             placed: Placed::Arc,
             centre: Vec3::from_array(centre),
             thrown: MatchMs(pours - 4_000),
@@ -1733,7 +1733,7 @@ mod tests {
         tracker.fixed(1, fix(4_000, 11), Some(1.0), &kin, None);
         press(&mut tracker, 1, 6_000, key::GRENADE);
         assert_eq!(tracker.live_grenades().len(), 2, "a new life, a full pocket");
-        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         tracker.fixed(1, fix(500, 10), Some(1.0), &kin, None);
         press(&mut tracker, 1, 1_000, key::GRENADE);
         assert!(tracker.live_grenades().is_empty());
@@ -1744,7 +1744,7 @@ mod tests {
     fn an_entry_is_live_to_a_moment_past_its_blast() {
         let g = LiveGrenade {
             by: 0,
-            team: 0,
+            side: Side::FIRST,
             press: 1_000,
             phase: Phase::Pressed { keys: key::GRENADE, release: None },
             grenade: *Grenade::bots(),
@@ -1812,7 +1812,7 @@ mod tests {
 
     fn stand_pockets(bot: Option<Pockets>, human: Option<KitPockets>) -> Tracker {
         let kin = Kinematics::default();
-        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         for place in 0..2 {
             tracker.entered(place, true);
             tracker.fixed(place, fix(500, 10), Some(1.0), &kin, None);
@@ -1858,7 +1858,7 @@ mod tests {
     #[test]
     fn a_place_nothing_was_told_of_has_its_throw_key_by_its_kind() {
         let kin = Kinematics::default();
-        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         for place in 0..2 {
             tracker.entered(place, true);
             tracker.fixed(place, fix(500, 10), Some(1.0), &kin, None);
@@ -2411,7 +2411,7 @@ mod tests {
                     }
                     let mut cloud = Cloud {
                         by,
-                        team,
+                        side: Side::of_byte(team),
                         placed: Placed::Arc,
                         centre,
                         thrown: MatchMs(pours - shape.fuse_ms),
@@ -2461,7 +2461,7 @@ mod tests {
                 .filter_map(|row| row.split(',').nth(2)?.parse().ok())
                 .collect();
             let blast_of: BTreeMap<u32, u32> = bodies.values().flatten().map(|b| (b.id.0, b.blast.0)).collect();
-            let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &teams, &bots, vec![]);
+            let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &Side::of_bytes(&teams), &bots, vec![]);
             let mut last: BTreeMap<(usize, u32), (Placed, u32)> = BTreeMap::new();
             let mut dropped = Vec::new();
             let mut notes = Vec::new();
@@ -2491,7 +2491,7 @@ mod tests {
                             let rest = flight.landing(&Mesh(&sight)).map_or_else(|| flight.position_at(flight.max_s), |l| l.rest);
                             tracker.add_listed_frag(LiveGrenade {
                                 by,
-                                team,
+                                side: Side::of_byte(team),
                                 press,
                                 phase: Phase::Flying { launched, lands: launched, rest },
                                 grenade,

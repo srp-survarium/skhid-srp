@@ -156,7 +156,7 @@ pub(super) fn storeys(m: &mut MatchBench, _: &mut Tick) {
         for bot in bots.bots.iter().flatten() {
             let body = &game.bodies[bot.place];
             if let Some(node) = body.alive.then(|| grid.locate(body.feet, 0.6)).flatten() {
-                let team = usize::from(bot.team).min(1);
+                let team = two_teams::index(bot.side);
                 on_floor_s[team] += 1;
                 upper_s[team] += u32::from(super::super::upper::storey_under(grid, node).is_some());
             }
@@ -191,7 +191,7 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
         if !body.alive || !holder(bots, bot.place) {
             continue;
         }
-        let team = usize::from(bot.team);
+        let team = two_teams::index(bot.side);
         holding[team] = true;
         holder_ticks[team] += 1;
         let home = game.containers.iter().find(|c| usize::from(c.0) == team);
@@ -230,7 +230,7 @@ pub(super) fn attacks(m: &mut MatchBench, t: &mut Tick) {
     let mut on_attack = [0u64; 2];
     for bot in bots.bots.iter().flatten() {
         if game.bodies[bot.place].alive && attacking(bots, bot.place) {
-            on_attack[usize::from(bot.team)] += 1;
+            on_attack[two_teams::index(bot.side)] += 1;
         }
     }
     for (side, n) in by_team.iter_mut().zip(on_attack) {
@@ -253,6 +253,6 @@ pub(super) fn carriers(m: &mut MatchBench, _: &mut Tick) {
     for (shooter, carrier) in new_carrier_kills {
         *carrier_kills.entry(play_of(bots, shooter)).or_default() += 1;
         carriers_killed[usize::from(game.bodies[carrier].team)] += 1;
-        carrier_deaths.add(game.bodies[shooter].team, &game.bodies[carrier]);
+        carrier_deaths.add(Side::of_byte(game.bodies[shooter].team), &game.bodies[carrier]);
     }
 }

@@ -746,16 +746,16 @@ mod tests {
     #[test]
     fn two_lone_deaths_to_a_shooter_concede_his_area_until_he_dies() {
         let mut threat = TeamThreat::default();
-        died(&mut threat, 1, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &RULES);
+        died(&mut threat, Side::SECOND, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &RULES);
         assert!(!threat.spot_memory.conceded_at(SPOT, 1_000), "one death");
         // Sensed 2 m off: his area, its centre moved; the answer play's try.
-        died(&mut threat, 1, 4, Vec3::new(21.0, 0.0, 3.0), 7, Vec3::new(2.0, 0.0, 0.0), TryKind::Answer, 5_000, &RULES);
+        died(&mut threat, Side::SECOND, 4, Vec3::new(21.0, 0.0, 3.0), 7, Vec3::new(2.0, 0.0, 0.0), TryKind::Answer, 5_000, &RULES);
         assert!(matches!(threat.spot_memory.last_try(threat.spot_memory.area_at(SPOT).expect("kept")), Some((TryKind::Answer, _, 5_000))));
         assert!(threat.spot_memory.conceded_at(SPOT, 5_000));
         assert!(threat.spot_memory.area_at(Vec3::new(30.0, 0.0, 0.0)).is_none(), "far from it: no area");
-        shooter_died(&mut threat, 1, 8, 6_000, &RULES);
+        shooter_died(&mut threat, Side::SECOND, 8, 6_000, &RULES);
         assert!(threat.spot_memory.conceded_at(SPOT, 6_000), "another enemy's death");
-        shooter_died(&mut threat, 1, 7, 7_000, &RULES);
+        shooter_died(&mut threat, Side::SECOND, 7, 7_000, &RULES);
         assert!(!threat.spot_memory.conceded_at(SPOT, 7_000), "his death opens it");
         assert_eq!(threat.spot_memory.offers(threat.spot_memory.area_at(SPOT).expect("kept"), 7_000), Offer::Any);
     }
@@ -764,14 +764,14 @@ mod tests {
     fn deaths_that_find_him_concede_nothing_but_are_the_last_try() {
         let mut threat = TeamThreat::default();
         for (k, at) in [(1_000, 0.0), (2_000, 1.0), (3_000, 2.0)] {
-            found(&mut threat, 0, Vec3::new(0.0, 0.0, 20.0), 7, Vec3::new(at, 0.0, 0.0), k, &RULES);
+            found(&mut threat, Side::FIRST, Vec3::new(0.0, 0.0, 20.0), 7, Vec3::new(at, 0.0, 0.0), k, &RULES);
         }
         let area = threat.spot_memory.area_at(SPOT).expect("kept");
         assert!(matches!(threat.spot_memory.state(area, 3_000), SpotState::Tried { fails: 0, .. }));
         assert!(matches!(threat.spot_memory.last_try(area), Some((TryKind::Peek, _, 3_000))));
-        died(&mut threat, 0, 3, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 4_000, &RULES);
+        died(&mut threat, Side::FIRST, 3, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 4_000, &RULES);
         assert!(!threat.spot_memory.conceded(area, 4_000), "one counted death");
-        died(&mut threat, 0, 4, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 5_000, &RULES);
+        died(&mut threat, Side::FIRST, 4, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 5_000, &RULES);
         assert!(threat.spot_memory.conceded(area, 5_000));
     }
 
@@ -819,10 +819,10 @@ mod tests {
     #[test]
     fn a_shooter_sensed_back_in_his_kept_area_concedes_it_again() {
         let mut threat = TeamThreat::default();
-        died(&mut threat, 1, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &KEEP);
-        died(&mut threat, 1, 4, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 5_000, &KEEP);
+        died(&mut threat, Side::SECOND, 3, Vec3::new(20.0, 0.0, 0.0), 7, SPOT, TryKind::Peek, 1_000, &KEEP);
+        died(&mut threat, Side::SECOND, 4, Vec3::new(0.0, 0.0, 20.0), 7, SPOT, TryKind::Peek, 5_000, &KEEP);
         let area = threat.spot_memory.area_at(SPOT).expect("kept");
-        shooter_died(&mut threat, 1, 7, 7_000, &KEEP);
+        shooter_died(&mut threat, Side::SECOND, 7, 7_000, &KEEP);
         assert_eq!(threat.spot_memory.offers(area, 7_000), Offer::Any, "he is down");
         let m = &mut threat.spot_memory;
         assert_eq!(m.shooter_sensed(8, SPOT, 40_000, &KEEP), Change::None, "another enemy there");

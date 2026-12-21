@@ -336,6 +336,7 @@ mod tests {
     use super::super::{Go, Place};
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::team::{Asking, Commit, assign};
     use crate::v026g::bots::view::{BatteryState, Mode};
 
@@ -383,7 +384,7 @@ mod tests {
         assert!(escorts(&s, 0).is_empty());
         // An enemy carrier is not ours to escort.
         let mut s = scene();
-        s.view.places[1].team = 1;
+        s.view.places[1].side = Side::SECOND;
         assert!(escorts(&s, 0).is_empty());
     }
 

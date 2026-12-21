@@ -66,7 +66,7 @@ fn a_sniper_the_kill_feed_showed_dead_is_smoked_against_no_more() {
 fn cloud(at: Vec3) -> Cloud {
     SmokeThrow {
         by: 0,
-        team: 0,
+        side: Side::FIRST,
         press: MatchMs(1_000),
         keys: 0,
         release: None,
@@ -153,14 +153,14 @@ fn a_bot_knows_the_clouds_it_sees_hears_or_is_told_of_and_watches_the_near_edge_
     // Team 0's (`cloud`, thrown by place 0) 30 m ahead; team 1's 30 m aside, thrown by place 4.
     let enemy = cloud(Vec3::new(0.0, 0.0, 30.0));
     let mate = Cloud {
-        team: 1,
+        side: Side::SECOND,
         by: 4,
         ..cloud(Vec3::new(30.0, 0.0, 0.0))
     };
     let clouds = Clouds::new(vec![enemy, mate]);
     let who = Watcher {
         me: 5,
-        team: 1,
+        side: Side::SECOND,
         eye: Vec3::new(0.0, 1.6, 0.0),
     };
     let pop = enemy.pours.0;

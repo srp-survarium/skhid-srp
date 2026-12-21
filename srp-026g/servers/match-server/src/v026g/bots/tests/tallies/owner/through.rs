@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::v026g::bots::reflex::ThroughStats;
+use crate::v026g::bots::side::two_teams;
 
 #[derive(Default)]
 pub(super) struct ThroughCounts {
@@ -25,7 +26,7 @@ impl Topic for ThroughCounts {
         let Some(bot) = bot else {
             return;
         };
-        let (team, stats) = (usize::from(bot.team).min(1), bot.reflex.through_stats());
+        let (team, stats) = (two_teams::index(bot.side), bot.reflex.through_stats());
         // A reflex younger than the last reading is a new life: the last one is banked.
         if let Some((last_team, last)) = self.now[place]
             && stats.total() < last.total()

@@ -405,7 +405,7 @@ pub(crate) fn a_mate_at_the_trap_is_waited_for_a_while_and_then_left_to() {
 fn mate_at(place: usize, feet: Vec3, yaw: f32) -> PlaceView {
     PlaceView {
         place,
-        team: 0,
+        side: Side::FIRST,
         bot: true,
         present: true,
         alive: true,

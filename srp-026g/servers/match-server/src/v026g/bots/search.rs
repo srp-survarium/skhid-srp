@@ -870,22 +870,22 @@ mod queue_tests {
         let mut s = Searching::default();
         s.new_poll(10_000, [3, 7]);
         assert_eq!(s.slots(), 2);
-        assert_eq!((s.available(0), s.available(1)), (3_000, 7_000));
-        let mut g = s.grant(0, 0).expect("team 0");
+        assert_eq!((s.available(Side::FIRST), s.available(Side::SECOND)), (3_000, 7_000));
+        let mut g = s.grant(Side::FIRST, 0).expect("team 0");
         assert_eq!(g.floors, 3_000);
         g.floors = 0;
         drop(g);
-        assert_eq!(s.available(0), 0);
-        s.team_done(1);
-        assert_eq!(s.available(0), 7_000, "team 1 done: its rest is team 0's to draw");
-        let mut g = s.grant(0, 1).expect("team 0 again, on team 1's rest");
+        assert_eq!(s.available(Side::FIRST), 0);
+        s.team_done(Side::SECOND);
+        assert_eq!(s.available(Side::FIRST), 7_000, "team 1 done: its rest is team 0's to draw");
+        let mut g = s.grant(Side::FIRST, 1).expect("team 0 again, on team 1's rest");
         g.floors -= 500;
         drop(g);
-        assert_eq!(s.available(1), 6_500, "taken off team 1's rest");
-        assert!(!s.may_start(0) && !s.may_start(1), "both searches spent");
+        assert_eq!(s.available(Side::SECOND), 6_500, "taken off team 1's rest");
+        assert!(!s.may_start(Side::FIRST) && !s.may_start(Side::SECOND), "both searches spent");
         // A botless team (the humans' side of a PvB match): the other's floors are the whole, and it is done.
         s.new_poll(10_000, [4, 0]);
-        assert_eq!((s.available(0), s.available(1)), (10_000, 0), "a botless team never draws");
+        assert_eq!((s.available(Side::FIRST), s.available(Side::SECOND)), (10_000, 0), "a botless team never draws");
     }
 
     /// Fair, round robin by grant: with every bot asking at every drive poll, each team's bots are served in turn (a
@@ -902,7 +902,7 @@ mod queue_tests {
                     s.new_poll(10_000, [n0, n1]);
                     for place in s.order_of(&place_teams) {
                         let team = place_teams[place].unwrap();
-                        if let Some(mut g) = s.grant(team, place) {
+                        if let Some(mut g) = s.grant(Side::of_byte(team), place) {
                             g.floors -= 1;
                             served[usize::from(team)].push(place);
                         }
@@ -931,7 +931,7 @@ mod queue_tests {
     fn fair_starts_with_each_teams_slot_free() {
         let mut s = Searching::default();
         s.new_poll(10_000, [2, 2]);
-        assert!(s.own_under_way(0, 0).is_none() && s.may_start(0) && s.may_start(1));
+        assert!(s.own_under_way(Side::FIRST, 0).is_none() && s.may_start(Side::FIRST) && s.may_start(Side::SECOND));
     }
 
     /// Two concurrent matches on the same thread keep warm client-rest and sweep-memo entries when one starts or ends;
@@ -988,7 +988,7 @@ mod queue_tests {
             1,
             survarium::v026g::maps::RuleMode::Batteries,
             1,
-            &[0],
+            &[Side::FIRST],
             &[true],
             &[None],
             tuning,
@@ -997,7 +997,7 @@ mod queue_tests {
         bots.tactics = Some(tactics);
         bots.features.searching.new_poll(10_000, [1, 0]);
         {
-            let mut grant = bots.features.searching.grant(0, 0).expect("grant");
+            let mut grant = bots.features.searching.grant(Side::FIRST, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal,
@@ -1038,7 +1038,7 @@ mod queue_tests {
             .expect_err("1-floor budget leaves search pending");
         bots.features.searching.new_poll(10_000, [1, 0]);
         {
-            let mut grant = bots.features.searching.grant(0, 0).expect("grant");
+            let mut grant = bots.features.searching.grant(Side::FIRST, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal,
@@ -1107,7 +1107,7 @@ mod queue_tests {
                 1,
                 survarium::v026g::maps::RuleMode::TeamDeathmatch,
                 1,
-                &[0],
+                &[Side::FIRST],
                 &[true],
                 &[None],
                 tuning,
@@ -1171,7 +1171,7 @@ mod queue_tests {
             .expect_err("1-floor budget leaves small search pending");
         small_bots.features.searching.new_poll(10_000, [1, 0]);
         {
-            let mut grant = small_bots.features.searching.grant(0, 0).expect("grant");
+            let mut grant = small_bots.features.searching.grant(Side::FIRST, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal: s_goal,
@@ -1223,7 +1223,7 @@ mod queue_tests {
         let initial_closed = mapdata::take_falls_closed();
         large_bots.features.searching.new_poll(10_000, [1, 0]);
         {
-            let mut grant = large_bots.features.searching.grant(0, 0).expect("grant");
+            let mut grant = large_bots.features.searching.grant(Side::FIRST, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal: l_goal,

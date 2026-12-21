@@ -586,7 +586,7 @@ mod tests {
             0x7A1,
             survarium::v026g::maps::RuleMode::Batteries,
             0,
-            &[0, 1],
+            &[Side::FIRST, Side::SECOND],
             &[true, true],
             &[None; 2],
             Arc::new(Tuning::default()),

@@ -985,6 +985,7 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     const HOME: Vec3 = Vec3::new(0.0, 0.0, 0.0);
     const THEIRS: Target = Target::Container { id: 1, at: Vec3::new(100.0, 0.0, 0.0), batteries: 1 };
@@ -1188,7 +1189,7 @@ mod tests {
             let stored_last = usize::from(matches!(last, BatteryState::Home(_)));
             s.container_count(0, ours.min(5) as usize).container_count(1, 4 + stored_last);
             s.points(ours, theirs);
-            let gap = s.view.objective().score_gap(&s.view, 0);
+            let gap = s.view.objective().score_gap(&s.view, Side::FIRST);
             opening(&rule, gap, Stock::of(&s.view))
         };
         let home = BatteryState::Home(1);

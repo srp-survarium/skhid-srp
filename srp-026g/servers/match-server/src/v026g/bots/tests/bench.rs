@@ -92,7 +92,7 @@ impl BenchEvents {
             if last.is_some() && last != self.3[bot.place] {
                 let feet = game.bodies[bot.place].feet;
                 let at = [feet.x, feet.y, feet.z].map(|c| (f64::from(c) * 10.0).round() / 10.0);
-                self.line(serde_json::json!({"t": last, "fast_fail": {"bot": bot.place, "team": bot.team, "at": at, "walks_shut": own, "dead_walks": dead}}));
+                self.line(serde_json::json!({"t": last, "fast_fail": {"bot": bot.place, "team": bot.side.byte(), "at": at, "walks_shut": own, "dead_walks": dead}}));
             }
             self.3[bot.place] = last;
         }
@@ -146,7 +146,7 @@ impl BenchEvents {
     pub(crate) fn concedes(&mut self) {
         for c in crate::v026g::bots::concede::take_logged() {
             let at = [(c.centre.x * 10.0).round() / 10.0, (c.centre.z * 10.0).round() / 10.0];
-            self.line(serde_json::json!({"t": c.at, "concede": {"team": c.team, "shooter": c.shooter, "cause": c.cause, "change": format!("{:?}", c.change), "at": at, "until": c.until}}));
+            self.line(serde_json::json!({"t": c.at, "concede": {"team": c.side.byte(), "shooter": c.shooter, "cause": c.cause, "change": format!("{:?}", c.change), "at": at, "until": c.until}}));
         }
     }
 
@@ -178,7 +178,7 @@ impl BenchEvents {
             let before = self.1[bot.place];
             let body = &game.bodies[bot.place];
             let at = [(body.feet.x * 10.0).round() / 10.0, (body.feet.z * 10.0).round() / 10.0];
-            let line = |kind: String| serde_json::json!({"t": clock, "bot": bot.place, "team": bot.team, "look": kind, "at": at});
+            let line = |kind: String| serde_json::json!({"t": clock, "bot": bot.place, "team": bot.side.byte(), "look": kind, "at": at});
             if looking && !before.looking {
                 self.line(line("start".into()));
             }
@@ -304,7 +304,7 @@ impl BenchEvents {
                 let goal = matches!(bot.playing.intent.go, Go::To { at, within_m } if body.feet.distance_xz(at) > within_m);
                 serde_json::json!([
                     bot.place,
-                    bot.team,
+                    bot.side.byte(),
                     body.alive,
                     (body.feet.x * 10.0).round() / 10.0,
                     (body.feet.z * 10.0).round() / 10.0,
@@ -841,7 +841,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
             let bot = bots.bots[index].as_ref();
             by_bot.push(BotTime {
                 index,
-                team: bot.map_or(0, |b| b.team),
+                team: bot.map_or(0, |b| b.side.byte()),
                 play: bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)),
                 think_us: thought.as_secs_f32() * 1e6,
                 think_work: std::array::from_fn(|k| (0..3).map(|r| between[r][k] - before[r][k]).sum()),
@@ -1214,8 +1214,8 @@ pub(crate) fn bench_roster(
         .zip(bot_roles(teams))
         .enumerate()
         .map(|(n, (&team, role))| {
-            let _kit = team_kit_scope(team);
-            bot_profile_kit(n + 1, team, role, equipment, tunings.of(team).kit.pockets())
+            let _kit = team_kit_scope(Side::of_byte(team));
+            bot_profile_kit(n + 1, team, role, equipment, tunings.of(Side::of_byte(team)).kit.pockets())
         })
         .collect();
     let bots: Vec<_> = profiles.iter().map(bot_equipment_of).collect();
@@ -1224,9 +1224,9 @@ pub(crate) fn bench_roster(
             .iter()
             .zip(teams)
             .map(|(bot, &team)| {
-                let _kit = team_kit_scope(team);
+                let _kit = team_kit_scope(Side::of_byte(team));
                 bot.map_or([standin_grenade::KitGrenades::default(); 3], |(equipment, role)| {
-                    let kits = survarium::v026g::loadouts::bot_kits_kit(equipment, role, tunings.of(team).kit.pockets());
+                    let kits = survarium::v026g::loadouts::bot_kits_kit(equipment, role, tunings.of(Side::of_byte(team)).kit.pockets());
                     std::array::from_fn(|k| frag_pockets(kits[k]))
                 })
             })
@@ -1261,7 +1261,7 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
                 0xBE7C,
                 survarium::v026g::maps::RuleMode::Batteries,
                 6,
-                &teams,
+                &Side::of_bytes(&teams),
                 &vec![true; teams.len()],
                 &roster.roles,
                 Arc::new(Tuning::default()),

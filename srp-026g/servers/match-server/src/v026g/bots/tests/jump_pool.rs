@@ -101,7 +101,7 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
     let teams: Vec<u8> = (0..2 * per_team).map(|p| u8::from(p >= per_team)).collect();
     let driven = vec![true; teams.len()];
     let roles: Vec<Option<&str>> = vec![None; teams.len()];
-    let mut bots = Bots::new(0xD27 + seed, mode, level, &teams, &driven, &roles, Arc::new(bench_tuning()), Trace::none(0));
+    let mut bots = Bots::new(0xD27 + seed, mode, level, &Side::of_bytes(&teams), &driven, &roles, Arc::new(bench_tuning()), Trace::none(0));
     bots.jump_test = Some(JumpTest::new(tries.to_path_buf(), out.to_path_buf(), "dry".into(), 120));
     bots.map_ready(world.clone());
     // The stand-in moves a body only from a floor of the grid: a seed whose spawns are all on one.

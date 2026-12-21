@@ -949,13 +949,14 @@ mod tests {
     use crate::v026g::bots::reflex::Reflex;
     use crate::v026g::bots::tuning::CombatTuning;
     use crate::v026g::bots::rng::Rng;
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tuning::{AimTuning, SenseTuning};
     use crate::v026g::drive::key;
 
     fn body(place: Place, team: u8, feet: Vec3, crouched: bool) -> PlaceView {
         PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -1225,7 +1226,7 @@ mod tests {
         let pours = MatchMs(hides_at.saturating_sub(crate::v026g::bots::smoke::Forming::of(smoke).ms(&shape)));
         view.smoke = Clouds::new(vec![Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: crate::v026g::bots::smoke::Placed::Arc,
             centre: Vec3::new(0.0, 0.0, 10.0),
             thrown: MatchMs(pours.0.saturating_sub(shape.fuse_ms)),
@@ -1937,7 +1938,7 @@ mod tests {
         use crate::v026g::bots::kin::Kinematics;
         use crate::v026g::bots::view::{Clock, Tracker};
         let kin = Kinematics::default();
-        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         tracker.entered(1, true);
         let start = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             time: 1_000,
@@ -2039,7 +2040,7 @@ mod tests {
         let smoke_tuning = SmokeTuning::default();
         let c = SmokeThrow {
             by: 0,
-            team: 0,
+            side: Side::FIRST,
             press: MatchMs(1_000),
             keys: 0,
             release: None,

@@ -365,7 +365,7 @@ mod tests {
     fn at(place: usize, team: u8, x: f32, z: f32) -> PlaceView {
         PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -676,7 +676,7 @@ mod tests {
         assert_eq!(queue(&behind, &view, 2.0, 1.1, 60.0, false), Give::None);
         let view = view_of(vec![behind.clone(), walking(1, 0.0, 2.5, 4.0)]);
         assert_eq!(queue(&behind, &view, 2.0, 1.1, 60.0, false), Give::None);
-        let view = view_of(vec![behind.clone(), PlaceView { team: 1, ..walking(1, 0.0, 0.8, 4.0) }]);
+        let view = view_of(vec![behind.clone(), PlaceView { side: Side::SECOND, ..walking(1, 0.0, 0.8, 4.0) }]);
         assert_eq!(queue(&behind, &view, 2.0, 1.1, 60.0, false), Give::None);
         let standing = at(0, 0, 0.0, 0.0);
         let view = view_of(vec![standing.clone(), walking(1, 0.0, 0.8, 4.0)]);

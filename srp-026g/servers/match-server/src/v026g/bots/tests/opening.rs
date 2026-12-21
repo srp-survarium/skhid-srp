@@ -15,7 +15,7 @@ fn bots_on(seed: u32) -> (Bots, Game, Arc<World>) {
     let roam = tuning.plays.entry(PlayKind::Roam).or_insert_with(|| default_tuning(PlayKind::Roam));
     roam.rank = Rank::Alarm;
     let teams = [0u8, 0, 0, 0, 0, 0, 1];
-    let mut bots = Bots::new(0xA111 + seed, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true; 7], &[None; 7], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0xA111 + seed, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true; 7], &[None; 7], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let route = |reward: f32, points: &[(f32, f32)]| HumanRoute {
         team: 0,

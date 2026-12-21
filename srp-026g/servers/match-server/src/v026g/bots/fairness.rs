@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn a_read_is_counted_by_team_site_and_basis() {
         let before = counts();
-        read(1, Site::Near, &track(Source::Hud, 0), 1_000);
+        read(Side::SECOND, Site::Near, &track(Source::Hud, 0), 1_000);
         let after = counts();
         assert_eq!(after[1][Site::Near as usize][Basis::Hud as usize], before[1][Site::Near as usize][Basis::Hud as usize] + 1);
         assert_eq!(after[0], before[0]);

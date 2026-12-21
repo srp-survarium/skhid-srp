@@ -56,7 +56,7 @@ fn faction_wars_bots_spawn_and_respawn_in_the_two_issued_kits() {
     assert_eq!(roles, [None, None, Some("flanker"), Some("flanker")]);
     let mut bots = Bots::new(
         formed.match_id, map.mode.rules(), map.level,
-        &[0, 1, 0, 1], &[false, false, true, true], &roles, Arc::new(Tuning::default()), Trace::none(0),
+        &[Side::FIRST, Side::SECOND, Side::FIRST, Side::SECOND], &[false, false, true, true], &roles, Arc::new(Tuning::default()), Trace::none(0),
     ).with_faction_kits(&formed.profiles, BotTier::Six).unwrap();
     for place in [2, 3] {
         let bot = bots.bots[place].as_mut().unwrap();
@@ -107,7 +107,7 @@ fn faction_wars_backpack_change_keeps_shared_storage() {
     profile.kits[1].slots[7..=9].copy_from_slice(&combat[7..=9]);
     let mut bots = Bots::new(
         0x417, survarium::v026g::maps::RuleMode::Batteries, 1,
-        &[0], &[true], &[Some("support")], Arc::new(Tuning::default()), Trace::none(0),
+        &[Side::FIRST], &[true], &[Some("support")], Arc::new(Tuning::default()), Trace::none(0),
     ).with_faction_kits(&[profile], BotTier::Low).unwrap();
     let bot = bots.bots[0].as_mut().unwrap();
     let start = bot.kit_left(0);
@@ -133,7 +133,7 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
         0x417,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0, 1],
+        &[Side::FIRST, Side::SECOND],
         &[true, true],
         &[Some("flanker"), Some("rusher")],
         Arc::new(Tuning::default()),
@@ -199,7 +199,7 @@ pub(crate) fn a_bot_with_its_first_kit_empty_picks_the_fullest() {
         0x418,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0],
+        &[Side::FIRST],
         &[true],
         &[Some("flanker")],
         Arc::new(Tuning::default()),
@@ -233,7 +233,7 @@ pub(crate) fn every_kit_low_the_bot_picks_the_fullest_once() {
         0x419,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0],
+        &[Side::FIRST],
         &[true],
         &[Some("flanker")],
         Arc::new(Tuning::default()),
@@ -277,7 +277,7 @@ pub(crate) fn a_bot_of_a_higher_tier_carries_that_tiers_kits() {
         0x41A,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0, 1, 1],
+        &[Side::FIRST, Side::SECOND, Side::SECOND],
         &[true, true, true],
         &[Some("support"), Some("camper"), None],
         Arc::new(Tuning::default()),
@@ -325,7 +325,7 @@ pub(crate) fn a_rusher_carries_the_kit_its_equipment_says() {
                 0x41B,
                 survarium::v026g::maps::RuleMode::Batteries,
                 0,
-                &[0, 0, 1, 1],
+                &[Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND],
                 &[true; 4],
                 &[
                     Some("rusher"),
@@ -411,7 +411,7 @@ pub(crate) fn a_top_up_moves_the_kits_storage_into_the_stack_and_nowhere_else() 
         0x418,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0],
+        &[Side::FIRST],
         &[true],
         &[Some("flanker")],
         Arc::new(Tuning::default()),
@@ -456,7 +456,7 @@ pub(crate) fn a_life_the_world_shows_in_another_kit_takes_that_kits_arms() {
             0x41A,
             survarium::v026g::maps::RuleMode::Batteries,
             0,
-            &[0],
+            &[Side::FIRST],
             &[true],
             &[Some("flanker")],
             Arc::new(tuning),

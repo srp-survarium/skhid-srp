@@ -1112,7 +1112,7 @@ mod tests {
             0x50AC,
             survarium::v026g::maps::RuleMode::Batteries,
             0,
-            &teams,
+            &Side::of_bytes(&teams),
             &[true; 8],
             &[None; 8],
             Arc::new(tuning),

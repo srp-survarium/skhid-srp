@@ -58,7 +58,7 @@ fn walk_thinking(
     think_ms: Option<u32>,
 ) -> Walk {
     let teams = [0u8, 1];
-    let mut bots = Bots::new(0x0B2E, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0));
+    let mut bots = Bots::new(0x0B2E, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;

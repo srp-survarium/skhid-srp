@@ -211,29 +211,29 @@ mod tests {
     #[test]
     fn a_teammate_on_the_same_route_within_the_window_is_a_twin() {
         reset();
-        drawn(1, 0, None, 0, 3, 1_000);
-        drawn(2, 0, None, 0, 3, 4_000); // 3 s: both windows
-        drawn(3, 0, None, 0, 3, 14_500); // 10.5 s after 2: 15 s only
-        drawn(4, 0, None, 0, 3, 40_000); // too late
-        drawn(5, 0, None, 0, 4, 40_500); // another route
-        drawn(6, 1, None, 0, 3, 40_600); // the other team
-        drawn(7, 0, Some(4), 0, 3, 41_000); // its partner is the one on the route
+        drawn(1, Side::FIRST, None, 0, 3, 1_000);
+        drawn(2, Side::FIRST, None, 0, 3, 4_000); // 3 s: both windows
+        drawn(3, Side::FIRST, None, 0, 3, 14_500); // 10.5 s after 2: 15 s only
+        drawn(4, Side::FIRST, None, 0, 3, 40_000); // too late
+        drawn(5, Side::FIRST, None, 0, 4, 40_500); // another route
+        drawn(6, Side::SECOND, None, 0, 3, 40_600); // the other team
+        drawn(7, Side::FIRST, Some(4), 0, 3, 41_000); // its partner is the one on the route
         assert_eq!(line(), "draws 7 twin5 1 twin15 2 pairs 2 stuck30 0 first 7 first5 1 first15 2 claimed_draws 0 claims 0 lost 0 draws_countdown/go/later 0/0/7");
     }
 
     #[test]
     fn twins_that_stay_within_20_m_for_over_30_s_are_counted_once() {
         reset();
-        drawn(1, 0, None, 0, 3, 0);
-        drawn(2, 0, None, 0, 3, 1_000);
+        drawn(1, Side::FIRST, None, 0, 3, 0);
+        drawn(2, Side::FIRST, None, 0, 3, 1_000);
         let near = |_p: usize| Some((mapdata::Vec3::new(0.0, 0.0, 0.0), true));
         for now in (1_000..=40_000).step_by(100) {
             tick(now, near);
         }
         assert_eq!(line(), "draws 2 twin5 1 twin15 1 pairs 1 stuck30 1 first 2 first5 1 first15 1 claimed_draws 0 claims 0 lost 0 draws_countdown/go/later 0/0/2");
         reset();
-        drawn(1, 0, None, 0, 3, 0);
-        drawn(2, 0, None, 0, 3, 1_000);
+        drawn(1, Side::FIRST, None, 0, 3, 0);
+        drawn(2, Side::FIRST, None, 0, 3, 1_000);
         let apart = |p: usize| Some((mapdata::Vec3::new(p as f32 * 30.0, 0.0, 0.0), true));
         for now in (1_000..=40_000).step_by(100) {
             tick(now, apart);
@@ -241,12 +241,12 @@ mod tests {
         assert_eq!(line(), "draws 2 twin5 1 twin15 1 pairs 1 stuck30 0 first 2 first5 1 first15 1 claimed_draws 0 claims 0 lost 0 draws_countdown/go/later 0/0/2");
         // A redraw by one of them ends the watch.
         reset();
-        drawn(1, 0, None, 0, 3, 0);
-        drawn(2, 0, None, 0, 3, 1_000);
+        drawn(1, Side::FIRST, None, 0, 3, 0);
+        drawn(2, Side::FIRST, None, 0, 3, 1_000);
         for now in (1_000..=20_000).step_by(100) {
             tick(now, near);
         }
-        drawn(1, 0, None, 0, 5, 20_000);
+        drawn(1, Side::FIRST, None, 0, 5, 20_000);
         for now in (20_000..=60_000).step_by(100) {
             tick(now, near);
         }

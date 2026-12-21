@@ -43,7 +43,7 @@ impl Seats {
             0xBE7C + per_team as u32 + seed * 1000,
             crate::v026g::bots::objective::Mode::of_rules(mode).unwrap(),
             level,
-            &teams,
+            &Side::of_bytes(&teams),
             &driven,
             roles,
             tunings,
@@ -150,7 +150,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster) {
             .iter()
             .map(|bot| {
                 let bot = bot.as_ref()?;
-                super::super::reflex::WeaponKind::of_role(&bot.personality(bots.tunings.of(bot.team)).name)
+                super::super::reflex::WeaponKind::of_role(&bot.personality(bots.tunings.of(bot.side)).name)
             })
             .collect();
         bots.set_weapons(weapons);

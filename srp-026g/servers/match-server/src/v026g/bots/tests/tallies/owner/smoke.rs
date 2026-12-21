@@ -31,6 +31,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::v026g::bots::aimpoint::Part as BodyPart;
 use crate::v026g::bots::know::Source;
+use crate::v026g::bots::side::{Side, two_teams};
 use crate::v026g::bots::smoke::{self, Cloud, Clouds, SmokeCounts as Thrown};
 use crate::v026g::bots::tuning::SmokeTuning;
 
@@ -315,9 +316,9 @@ impl SmokeCounts {
             let moved = him.feet.distance_xz(plan.eye) > SNIPER_MOVED_M;
             let chest = plan.crossing + Vec3::new(0.0, 1.3, 0.0);
             let line = crate::v026g::bots::aimpoint::sight_line(at.sight, Game::eye(him), chest);
-            let covered = Clouds::new(self.clouds.clone()).planning(plan.time, plan.team, smoke::Forming::Client).covers(plan.time, &client_eyes(), plan.eye, chest);
+            let covered = Clouds::new(self.clouds.clone()).planning(plan.time, plan.side, smoke::Forming::Client).covers(plan.time, &client_eyes(), plan.eye, chest);
             let second = plans.iter().any(|p| {
-                p.team == plan.team && p.who == plan.who && p.time < plan.time && plan.time - p.time <= SNIPER_SECOND_MS
+                p.side == plan.side && p.who == plan.who && p.time < plan.time && plan.time - p.time <= SNIPER_SECOND_MS
             });
             // [diagnosis] The two lines at the plan: from the eye the decision used, and from his eye in the game.
             let game_eye = Game::eye(him);
@@ -360,12 +361,12 @@ impl SmokeCounts {
             };
             match class {
                 Some(c) => {
-                    self.sniper_classes[usize::from(plan.team & 1)][c] += 1;
+                    self.sniper_classes[two_teams::index(plan.side)][c] += 1;
                     if crate::v026g::bots::tests::bench_settings().flag("SRP_BENCH_SMOKE_FAIR_DUMP") {
                         let him = &game.bodies[plan.who];
                         eprintln!(
                             "SNIPER-THROW team {} bot {} at {} class {} sniper {} alive {} gun {:?} moved {:.1} m crossing ({:.1},{:.1},{:.1}) resolved {} ms route left {:?}; {diag}",
-                            plan.team, plan.place, plan.time, SNIPER_CLASSES[c], plan.who, him.alive, him.gun.class,
+                            plan.side.byte(), plan.place, plan.time, SNIPER_CLASSES[c], plan.who, him.alive, him.gun.class,
                             him.feet.distance_xz(plan.eye), plan.crossing.x, plan.crossing.y, plan.crossing.z, tick.saturating_sub(plan.time),
                             route_left.map(|(t, why)| (t.saturating_sub(plan.time), why))
                         );
@@ -505,7 +506,7 @@ impl SmokeCounts {
                     .map(|c| {
                         format!(
                             "cloud by {} team {} centre ({:.1},{:.1},{:.1}) pours {} r(tick) {:?} r(sense) {:?}",
-                            c.by, c.team, c.centre.x, c.centre.y, c.centre.z, c.pours.0,
+                            c.by, c.side.byte(), c.centre.x, c.centre.y, c.centre.z, c.pours.0,
                             c.radius_at(smoke::MatchMs(tick)), c.radius_at(smoke::MatchMs(time))
                         )
                     })
@@ -825,7 +826,7 @@ impl Topic for SmokeCounts {
         let team = at.game.bodies[at.place].team;
         let by_cloud = at.rec.alive
             && self.clouds.iter().any(|c| {
-                c.team == team
+                c.side == Side::of_byte(team)
                     && c.radius_at(smoke::MatchMs(at.tick)).is_some_and(|r| c.centre.distance_xz(at.rec.feet) <= r + BY_CLOUD_M)
             });
         if by_cloud {
@@ -855,12 +856,13 @@ impl Topic for SmokeCounts {
 mod tests {
     use super::*;
     use crate::v026g::bots::know::Track;
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::smoke::{MatchMs, SmokeGrenade};
 
     fn cloud(x: f32, z: f32) -> Cloud {
         Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: crate::v026g::bots::smoke::Placed::Arc,
             centre: Vec3::new(x, 0.0, z),
             thrown: MatchMs(0),
@@ -958,7 +960,7 @@ mod tests {
             0x5E0E + seed as u32,
             survarium::v026g::maps::RuleMode::TeamDeathmatch,
             0,
-            &teams,
+            &Side::of_bytes(&teams),
             &[true; 4],
             &[None; 4],
             Arc::new(tuning),
@@ -979,7 +981,7 @@ mod tests {
         for x in [36.0, 40.0, 44.0] {
             bots.tracker.add_cloud(Cloud {
                 by: 0,
-                team: 0,
+                side: Side::FIRST,
                 placed: Placed::Arc,
                 centre: Vec3::new(x, 0.0, 32.5),
                 thrown: MatchMs(0),

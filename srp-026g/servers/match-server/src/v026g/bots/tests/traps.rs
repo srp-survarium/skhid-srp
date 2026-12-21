@@ -34,7 +34,7 @@ pub(super) fn run_on(
         0x7A95,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -182,14 +182,14 @@ pub(crate) fn the_landing_rule_is_read_from_the_bots_own_teams_tuning() {
         0x7A96,
         Mode::TeamDeathmatch,
         0,
-        &[0u8, 1],
+        &[Side::FIRST, Side::SECOND],
         &[true, true],
         &[None, None],
         tunings,
         Trace::none(0),
     );
-    assert_eq!(bots.tuning_of(0).traps.press_landing_m, 1.0);
-    assert_eq!(bots.tuning_of(1).traps.press_landing_m, 0.5);
+    assert_eq!(bots.tuning_of(Side::FIRST).traps.press_landing_m, 1.0);
+    assert_eq!(bots.tuning_of(Side::SECOND).traps.press_landing_m, 0.5);
 }
 
 /// A world's objects section with one placed trap in it (the record
@@ -274,7 +274,7 @@ pub(crate) fn a_trap_of_the_stand_in_human_is_in_his_teams_list() {
     let (_, mut bots) = run(None, Tuning::all_off(), 4);
     let at = Vec3::new(25.0, 0.0, 10.0);
     assert!(bots.teams[0].knowledge.trapping.traps.all().is_empty() && bots.teams[1].knowledge.trapping.traps.all().is_empty());
-    bots.bench_team_knows_trap(0, 0, at, 5_000);
+    bots.bench_team_knows_trap(Side::FIRST, 0, at, 5_000);
     assert_eq!(bots.teams[0].knowledge.trapping.traps.standing_count(), 1);
     assert!(bots.teams[1].knowledge.trapping.traps.all().is_empty(), "the other team does not know it");
     assert!(!bots.teams[0].features.traps.field.is_empty(), "the team keeps off its floors");
@@ -291,7 +291,7 @@ pub(crate) fn a_trap_of_the_stand_in_human_is_in_his_teams_list() {
 fn a_trap_only_its_placer_knows_is_in_his_field_alone() {
     let (_, mut bots) = run(None, Tuning::all_off(), 4);
     let at = Vec3::new(25.0, 0.0, 10.0);
-    let team = usize::from(bots.bots[0].as_ref().expect("a bot at 0").team);
+    let team = two_teams::index(bots.bots[0].as_ref().expect("a bot at 0").side);
     bots.bench_placer_knows_trap(0, at, 5_000);
     let placer = bots.bots[0].as_ref().expect("a bot at 0");
     assert_eq!(placer.features.traps.mine.standing_count(), 1);
@@ -313,7 +313,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
     let world = soak_world();
     let teams = [0u8, 0, 1];
     let tuning = Tuning::default();
-    let mut bots = Bots::new(0x7A96, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, true, false], &[None, None, None], Arc::new(tuning.clone()), Trace::none(0));
+    let mut bots = Bots::new(0x7A96, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true, true, false], &[None, None, None], Arc::new(tuning.clone()), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 5, Some(30), None);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
@@ -373,7 +373,7 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
     let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, world.as_deref());
     let feet = view.place(0).unwrap().feet;
-    let team = view.place(0).unwrap().team;
+    let team = view.place(0).unwrap().side;
     // A metre off its feet, a broken leg or not: not on the sensor, not caught (the old 8 m proxy counted it).
     bots.bots[0].as_mut().unwrap().hits.hurt.leg_broken = true;
     bots.count_own_traps(5_000, &[(team, feet + Vec3::new(1.0, 0.0, 0.0))]);
@@ -382,7 +382,7 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let at = feet + Vec3::new(0.3, 0.0, 0.0);
     bots.count_own_traps(5_000, &[(team, at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (2, 1));
-    bots.count_own_traps(5_000, &[(1 - team, at)]);
+    bots.count_own_traps(5_000, &[(Side::of_byte(1 - team), at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (3, 1));
     // Far from it: not caught.
     bots.count_own_traps(5_000, &[(team, at + Vec3::new(30.0, 0.0, 0.0))]);
@@ -425,7 +425,7 @@ pub(crate) fn a_bots_habit_is_armed_from_the_traps_in_its_kit() {
         0x41C,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[0, 0, 1, 1],
+        &[Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND],
         &[true; 4],
         &roles,
         Arc::new(Tuning::all_off()),

@@ -107,7 +107,7 @@ fn approach_way_ask(
         AllMatchAsk::Pending => None,
         AllMatchAsk::Waiting => {
             #[cfg(test)]
-            camper::count(owner, camper::WAY_IN_WAITED);
+            camper::count(Side::of_byte(owner), camper::WAY_IN_WAITED);
             None
         }
     }

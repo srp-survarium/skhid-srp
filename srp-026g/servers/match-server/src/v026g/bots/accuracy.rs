@@ -514,7 +514,7 @@ mod tests {
     }
 
     fn bot(team: u8, skill: f32, humans: u32, bots: u32) -> Occupant {
-        Occupant::Bot(BotNow { team, skill, held: WeaponClass::Rifle, aimed: Aimed { humans, bots } })
+        Occupant::Bot(BotNow { side: Side::of_byte(team), skill, held: WeaponClass::Rifle, aimed: Aimed { humans, bots } })
     }
 
     fn counts(fired: u32, hits: u32, weapons: &[(u16, u32, u32)], received_from: &[f32]) -> PlaceCounts {

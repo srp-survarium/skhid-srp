@@ -13,7 +13,7 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
         0x51A7,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(Tuning::default()),

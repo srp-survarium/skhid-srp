@@ -143,7 +143,7 @@ mod tests {
         let shooter = |skill: f32| {
             move |place: usize| match place {
                 0 => Some(Shooter::Human),
-                1 => Some(Shooter::Bot { team: 1, skill }),
+                1 => Some(Shooter::Bot { side: Side::SECOND, skill }),
                 _ => None,
             }
         };
@@ -151,15 +151,15 @@ mod tests {
         assert_eq!(share, HitShare { last: share.last.clone(), ..HitShare::default() }, "the first world puts nothing");
         share.world(&[(20, 6), (25, 4), (9, 9)], shooter(skill));
         assert_eq!(share.humans(), Tally { fired: 10, hits: 4 });
-        assert_eq!(share.bots(1, Band::Low), Tally { fired: 20, hits: 3 });
+        assert_eq!(share.bots(Side::SECOND, Band::Low), Tally { fired: 20, hits: 3 });
         skill = 0.8;
         share.world(&[(20, 6), (35, 6), (9, 9)], shooter(skill));
-        assert_eq!(share.bots(1, Band::High), Tally { fired: 10, hits: 2 });
+        assert_eq!(share.bots(Side::SECOND, Band::High), Tally { fired: 10, hits: 2 });
         // A new entry in the place: its counts start again; the next rise counts.
         share.world(&[(20, 6), (3, 0), (9, 9)], shooter(skill));
         share.world(&[(20, 6), (13, 1), (9, 9)], shooter(skill));
-        assert_eq!(share.bots(1, Band::High), Tally { fired: 20, hits: 3 });
-        assert_eq!(share.bots(0, Band::High), Tally::default());
+        assert_eq!(share.bots(Side::SECOND, Band::High), Tally { fired: 20, hits: 3 });
+        assert_eq!(share.bots(Side::FIRST, Band::High), Tally::default());
         let line = share.line();
         assert!(line.contains("team 1's bots skill under 0.45 3/20 15.0 %, skill 0.45-0.7 0/0, skill 0.7+ 3/20 15.0 %"), "{line}");
         assert!(line.ends_with("humans 4/10 40.0 %"), "{line}");

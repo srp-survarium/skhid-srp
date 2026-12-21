@@ -232,10 +232,10 @@ mod tests {
         use mapdata::project::{Shape, ShapeKind};
         use mapdata::{Rotation, Vec3};
         let sphere = |x: f32| Shape { kind: ShapeKind::Sphere, center: Vec3::new(x, 0.0, 0.0), rotation: Rotation::IDENTITY, half: Vec3::new(5.0, 5.0, 5.0) };
-        let bases = vec![Base { team: 0, duration_ms: 2_000, fade_ms: 2_000, shapes: vec![sphere(0.0)] }, Base { team: 1, duration_ms: 2_000, fade_ms: 2_000, shapes: vec![sphere(100.0)] }];
-        assert_eq!(base_until(&bases, 0, Vec3::new(1.0, 0.0, 0.0), 30_000), Some(32_001));
-        assert_eq!(base_until(&bases, 0, Vec3::new(50.0, 0.0, 0.0), 30_000), None);
-        assert_eq!(base_until(&bases, 1, Vec3::new(1.0, 0.0, 0.0), 30_000), None, "the other team's base");
+        let bases = vec![Base { team: Team::First, duration_ms: 2_000, fade_ms: 2_000, shapes: vec![sphere(0.0)] }, Base { team: Team::Second, duration_ms: 2_000, fade_ms: 2_000, shapes: vec![sphere(100.0)] }];
+        assert_eq!(base_until(&bases, Team::First, Vec3::new(1.0, 0.0, 0.0), 30_000), Some(32_001));
+        assert_eq!(base_until(&bases, Team::First, Vec3::new(50.0, 0.0, 0.0), 30_000), None);
+        assert_eq!(base_until(&bases, Team::Second, Vec3::new(1.0, 0.0, 0.0), 30_000), None, "the other team's base");
     }
 
     /// The fair rule: a spawn at 10 s with the points' 6 s is protected to 16 s inclusive; the exact rule the world's end.

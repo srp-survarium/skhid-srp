@@ -396,7 +396,7 @@ mod tests {
     use crate::v026g::bots::reflex::Gates;
 
     fn body(place: Place, team: u8, alive: bool, at: Vec3, keys: u32) -> Body {
-        Body { place, team, alive, feet: at, health: 1.0, kills: 0, deaths: 0, crouched: false, keys, yaw: 0.0, pitch: 0.0, speed: 0.0 }
+        Body { place, side: Side::of_byte(team), alive, feet: at, health: 1.0, kills: 0, deaths: 0, crouched: false, keys, yaw: 0.0, pitch: 0.0, speed: 0.0 }
     }
 
     fn bot(place: Place, alive: bool, at: Vec3, target: Option<Place>, keys: u32, legs: Option<LegsWhy>) -> BotView {

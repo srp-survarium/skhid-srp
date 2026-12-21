@@ -26,7 +26,7 @@ fn school_walk(world: &Arc<World>, delay: u32, until: u32) -> Walk {
         0x6E07,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),

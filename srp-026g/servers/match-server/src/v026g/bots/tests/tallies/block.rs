@@ -108,7 +108,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
     let body = &game.bodies[place];
     PlaceView {
         place,
-        team: body.team,
+        side: Side::of_byte(body.team),
         bot: true,
         present: true,
         alive: true,
@@ -220,7 +220,7 @@ impl BlockTally {
             let distance = target.feet.distance_xz(me.feet);
             if let Some(held) = bot.reflex.held_for() {
                 e.held += 1;
-                let t = bots.tunings.of(bot.team).aim.friends;
+                let t = bots.tunings.of(bot.side).aim.friends;
                 let base = super::tuning::FriendlyFireTuning {
                     touch_m: 0.0,
                     past_target_m: 2.0,
@@ -412,7 +412,7 @@ impl BlockTally {
             let body = &game.bodies[place];
             PlaceView {
                 place,
-                team: body.team,
+                side: Side::of_byte(body.team),
                 bot: true,
                 present: true,
                 alive: true,

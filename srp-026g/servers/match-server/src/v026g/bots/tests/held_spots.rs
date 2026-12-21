@@ -81,7 +81,7 @@ struct Run {
 fn run(world: &Arc<World>, start: Vec3, spot: Vec3, goal: Vec3) -> Run {
     let tuning = Tuning::default();
     let teams = [0u8, 1];
-    let mut bots = Bots::new(0x1005, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0x1005, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;

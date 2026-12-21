@@ -19,7 +19,7 @@ pub(crate) fn back_to_back_at_arms_length_each_takes_the_other_as_target() {
             0x6DA4,
             survarium::v026g::maps::RuleMode::TeamDeathmatch,
             0,
-            &teams,
+            &Side::of_bytes(&teams),
             &[true, true],
             &[None, None],
             Arc::new(tuning),

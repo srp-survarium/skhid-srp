@@ -9,6 +9,7 @@
 //! grenade list's (`the live grenade list: ...`).
 
 use super::*;
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::stock::PantryCounts;
 
 /// The bots' pantries, summed by team as the last tick left them (the pantry keeps its own counts).
@@ -76,7 +77,7 @@ pub(crate) fn the_pockets_topic_sums_the_pantries_by_team_and_the_old_store_has_
         0x70C4,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 2],
         &[None; 2],
         Arc::new(Tuning::default()),

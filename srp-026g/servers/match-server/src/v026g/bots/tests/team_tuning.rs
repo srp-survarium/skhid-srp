@@ -23,7 +23,7 @@ fn after_one_poll(team0: Tuning, team1: Tuning) -> (Bots, u32) {
         0x7EA3,
         Mode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 4],
         &[None; 4],
         tunings(team0, team1),
@@ -155,7 +155,7 @@ fn the_bots_of_team_1_are_made_of_team_1s_tuning() {
         0x7EA4,
         Mode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 2],
         &[None; 2],
         tunings(Tuning::default(), team1),
@@ -181,7 +181,7 @@ fn the_bench_reads_every_bodys_pockets_from_its_profile() {
     for (place, (throws, profile)) in throws.iter().zip(&roster.profiles).enumerate() {
         assert!(matches!(throws, Throws::Bot(_)), "place {place}: {throws:?}");
         let (equipment, role) = bot_equipment_of(profile).expect("a bot");
-        let first = bot_kits_kit(equipment, role, tunings.of(teams[place]).kit.pockets())[0];
+        let first = bot_kits_kit(equipment, role, tunings.of(Side::of_byte(teams[place])).kit.pockets())[0];
         // The frags: the kit's grenades but its smoke (`kit.smoke`, radio_place by default), thrown with its own key.
         let dictionary = survarium::v026g::dictionary::Dictionary::shared();
         let smokes: u32 = first
@@ -317,7 +317,7 @@ fn the_facts_read_the_battery_cheat_of_the_team_they_are_for() {
             0x7EA5,
             Mode::Batteries,
             0,
-            &[0, 1],
+            &[Side::FIRST, Side::SECOND],
             &[true, true],
             &[None; 2],
             tunings(team0, team1),
@@ -348,7 +348,7 @@ fn the_cover_rule_is_the_rule_of_the_team_that_asks() {
     team0.cover.spot_cost = crate::v026g::bots::tuning::SpotCost::of(0.5);
     team1.cover.spot_cost = crate::v026g::bots::tuning::SpotCost::of(1.0);
     let (bots, _) = after_one_poll(team0, team1);
-    let costs = [0u8, 1].map(|team| bots.tuning_of(team).cover.rule().spot_cost.get());
+    let costs = [0u8, 1].map(|team| bots.tuning_of(Side::of_byte(team)).cover.rule().spot_cost.get());
     assert_eq!(costs, [0.5, 1.0], "each team's own spot cost");
 }
 
@@ -360,7 +360,7 @@ fn facing_bots(team0: Tuning, team1: Tuning, seed: u32) -> Bots {
         seed,
         Mode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 4],
         &[None; 4],
         tunings(team0, team1),
@@ -391,7 +391,7 @@ fn across_middle(pours: u32) -> crate::v026g::bots::smoke::Cloud {
     use crate::v026g::bots::smoke::{Cloud, MatchMs, SmokeGrenade};
     Cloud {
         by: 2,
-        team: 1,
+        side: Side::SECOND,
         placed: crate::v026g::bots::smoke::Placed::Arc,
         centre: Vec3::new(35.0, 0.0, 30.0),
         thrown: MatchMs(pours.saturating_sub(4_000)),
@@ -453,7 +453,7 @@ fn the_spacing_switches_are_the_switches_of_the_team_that_asks() {
     let (team0, mut team1) = (Tuning::default(), Tuning::default());
     team1.spacing.lane_draw = None;
     let (bots, _) = after_one_poll(team0, team1);
-    assert_eq!([0u8, 1].map(|team| bots.tuning_of(team).spacing.lane_draw.is_some()), [true, false]);
+    assert_eq!([0u8, 1].map(|team| bots.tuning_of(Side::of_byte(team)).spacing.lane_draw.is_some()), [true, false]);
 }
 
 /// The gang-up cap (PR C item 20) is a team's switch: team 0 as today (on), team 1 without it. The commander of a team builds
@@ -463,7 +463,7 @@ fn the_gang_up_switch_is_the_switch_of_the_team_that_asks() {
     let (team0, mut team1) = (Tuning::default(), Tuning::default());
     team1.threat.gang_up = None;
     let (bots, _) = after_one_poll(team0, team1);
-    assert_eq!([0u8, 1].map(|team| bots.tuning_of(team).threat.gang_rule().is_some()), [true, false]);
+    assert_eq!([0u8, 1].map(|team| bots.tuning_of(Side::of_byte(team)).threat.gang_rule().is_some()), [true, false]);
 }
 
 /// Edge watch through the real poll: a cloud of each team between them from the start, nobody sees anybody.
@@ -477,7 +477,7 @@ fn each_team_watches_only_the_other_teams_clouds_near_edge() {
     bots.tracker.add_cloud(across_middle(0));
     bots.tracker.add_cloud(crate::v026g::bots::smoke::Cloud {
         by: 0,
-        team: 0,
+        side: Side::FIRST,
         centre: Vec3::new(35.0, 0.0, 42.0),
         ..across_middle(0)
     });
@@ -555,7 +555,7 @@ fn only_the_team_whose_tuning_has_kit_frags_carries_them() {
     let teams: Vec<u8> = (0..16).map(|k| u8::from(k >= 8)).collect();
     let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
     let tunings = tunings(team0, team1);
-    assert_eq!((tunings.of(0).kit.frags, tunings.of(1).kit.frags), (KitFrags::Off, KitFrags::SupportAndCamper));
+    assert_eq!((tunings.of(Side::FIRST).kit.frags, tunings.of(Side::SECOND).kit.frags), (KitFrags::Off, KitFrags::SupportAndCamper));
     let roster = bench_roster(&teams, equipment, &tunings);
     let throws = crate::v026g::bots::tests::bench::bench_throws(&roster, &tunings);
     let roles = survarium::v026g::loadouts::bot_roles(&teams);
@@ -606,7 +606,7 @@ fn the_team_jobs_open_by_their_teams_job_kills() {
     // lanes (the bots stand 40 degrees and more off them).
     let spot = Vec3::new(40.0, 0.0, 0.0);
     for (team, shooter) in [(0usize, 2), (1, 0)] {
-        let rules = crate::v026g::bots::threat::SpotRules::of(&bots.tuning_of(team as u8).threat);
+        let rules = crate::v026g::bots::threat::SpotRules::of(&bots.tuning_of(Side::of_byte(team as u8)).threat);
         for (i, victim) in [Vec3::new(40.0, 0.0, 20.0), Vec3::new(43.0, 0.0, 20.0)].into_iter().enumerate() {
             bots.teams[team].features.threat.spots.died(victim, shooter, spot, now, now + i as u32, rules);
         }
@@ -629,7 +629,7 @@ fn a_hit_is_a_teams_own_by_its_own_credit_window() {
         0x7EA6,
         Mode::Batteries,
         6,
-        &[0, 1],
+        &[Side::FIRST, Side::SECOND],
         &[true, true],
         &[None, None],
         tunings(Tuning::default(), other),
@@ -669,7 +669,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
         0x14A,
         Mode::Batteries,
         6,
-        &[0, 1],
+        &[Side::FIRST, Side::SECOND],
         &[true, true],
         &[None, None],
         tunings(Tuning::default(), Tuning::default()),

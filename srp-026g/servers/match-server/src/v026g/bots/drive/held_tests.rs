@@ -1,5 +1,6 @@
 use super::watches::{CROSSING_AHEAD_M, CROSSING_COS, HELD_BREAK_MS, HELD_FAIL_TICKS, HeldEnd, Hold, held_fail_fast, held_leg_text};
 use super::*;
+use crate::v026g::bots::side::Side;
 
 /// A ground at 0 (x 0-10) and a step 0.3 m up beside it (x 10-20): walk links up and down across x 10.
 fn step_grid() -> mapdata::WalkGrid {
@@ -143,7 +144,7 @@ fn held_fail_fast_fires_during_early_lining_up_but_skips_on_jump_line_or_takeoff
         wp(c, Some(super::super::path::Leap::Ledge)),
     ]);
     let make_bot = || {
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.routing.route = Some((route.clone(), route.end()));
         bot.walking.held = Held::Holding(Hold {
             since: 1_000,

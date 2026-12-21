@@ -16,7 +16,7 @@ use crate::v026g::bots::view::{MatchView, PlaceView};
 fn body(place: Place, team: u8, feet: Vec3) -> PlaceView {
     PlaceView {
         place,
-        team,
+        side: Side::of_byte(team),
         bot: place == 0,
         present: true,
         alive: true,
@@ -49,7 +49,7 @@ fn view(me: Vec3, him: Vec3, clouds: &[Vec3], clock: u32) -> MatchView {
                 .iter()
                 .map(|&centre| Cloud {
                     by: 1,
-                    team: 1,
+                    side: Side::SECOND,
                     placed: Placed::Arc,
                     centre,
                     thrown: MatchMs(0),
@@ -159,7 +159,7 @@ fn a_grenade_that_stopped_on_a_wall_makes_its_cloud_on_the_floor_under_it() {
     let mesh = RayTree::from_corners([[a, b, c], [a, c, d], [w0, w1, w2], [w0, w2, w3]]);
     let throw = SmokeThrow {
         by: 1,
-        team: 1,
+        side: Side::SECOND,
         press: MatchMs(0),
         keys: 0,
         release: None,
@@ -215,7 +215,7 @@ fn a_smoke_between_goes_as_near_the_threat_as_the_throw_reaches_and_covers_the_l
     // The cloud there hides the crossing from him.
     let cloud = Cloud {
         by: 0,
-        team: 0,
+        side: Side::FIRST,
         placed: Placed::Arc,
         centre: plan.at,
         thrown: MatchMs(0),
@@ -264,7 +264,7 @@ fn a_mid_line_smoke_leaves_a_near_shooter_outside_its_cloud_and_hides_the_crossi
     assert!(mid.covers_m > thin + PLAN_MARGIN_M, "{mid:?}");
     let cloud = Cloud {
         by: 0,
-        team: 0,
+        side: Side::FIRST,
         placed: Placed::Arc,
         centre: mid.at,
         thrown: MatchMs(0),
@@ -355,7 +355,7 @@ fn a_shooter_spot_smoke_rests_on_him_within_reach_and_not_beyond() {
     assert!(plan.at.distance_xz(near) <= rule.rest_within_m.get(), "{plan:?}");
     assert_eq!(plan.placed_by.name(), "shooter_spot");
     // His eye is inside the cloud.
-    let cloud = Cloud { by: 0, team: 0, placed: Placed::Arc, centre: plan.at, thrown: MatchMs(0), pours: MatchMs(0), shape: SmokeGrenade::RDG_M.cloud };
+    let cloud = Cloud { by: 0, side: Side::FIRST, placed: Placed::Arc, centre: plan.at, thrown: MatchMs(0), pours: MatchMs(0), shape: SmokeGrenade::RDG_M.cloud };
     assert!(cloud.holds(near, MatchMs(5_000)), "{plan:?}");
     // Beyond the throw's reach: none.
     assert_eq!(smoke_on_shooter(&reach, Vec3::new(0.0, 1.6, 80.0), crossing, SmokeUse::CrossLane, rule), None);
@@ -469,7 +469,7 @@ fn known_clouds_cost() {
     let t = SmokeTuning::default();
     let who = Watcher {
         me: 5,
-        team: 0,
+        side: Side::FIRST,
         eye: Vec3::new(0.0, 1.6, 0.0),
     };
     let at = [
@@ -508,7 +508,7 @@ fn known_clouds_cost() {
 fn a_plan_counts_clouds_forming_and_its_teams_in_the_air() {
     let cloud = |team: u8, pours: u32| Cloud {
         by: 0,
-        team,
+        side: Side::of_byte(team),
         placed: Placed::Arc,
         centre: Vec3::new(10.0, 0.0, 0.0),
         thrown: MatchMs(pours.saturating_sub(4_000)),
@@ -517,7 +517,7 @@ fn a_plan_counts_clouds_forming_and_its_teams_in_the_air() {
     };
     let t = SmokeTuning::default();
     let (eye, point) = (Vec3::new(0.0, 1.6, 0.0), Vec3::new(20.0, 1.3, 0.0));
-    let covers = |c: Cloud, team: u8, clock: u32| Clouds::new(vec![c]).planning(clock, team, Forming::of(&t)).covers(clock, &t, eye, point);
+    let covers = |c: Cloud, team: u8, clock: u32| Clouds::new(vec![c]).planning(clock, Side::of_byte(team), Forming::of(&t)).covers(clock, &t, eye, point);
     // In the air (pours later): its team's counts, the other's not; live clouds miss it.
     assert!(covers(cloud(0, 5_000), 0, 2_000), "own in the air");
     assert!(!covers(cloud(0, 5_000), 1, 2_000), "the other team's in the air");
@@ -581,7 +581,7 @@ fn overlapping_smoke_clouds_union_intervals_and_never_blind_within_thin_m() {
     let mk = |at: Vec3, by: Place| {
         SmokeThrow {
             by,
-            team: 0,
+            side: Side::FIRST,
             press: MatchMs(1_000),
             keys: 0,
             release: None,

@@ -1011,7 +1011,7 @@ impl Game {
             pools: standin_damage::Pools::default(),
             stock: standin_weapon::Stock::new(standin_weapon::Fill::guess(bench_tier(), gun)),
             stamina: {
-                let _kit = super::team_kit::scope(team);
+                let _kit = super::team_kit::scope(Side::of_byte(team));
                 standin_stamina::Stamina::new(0, bench_tier(), gun.item)
             },
             alive: false,
@@ -1227,7 +1227,7 @@ impl Game {
         let tier = self.damage.tier;
         let body = &mut self.bodies[place];
         // The team's kit switches (`SRP_BENCH_UPGRADES_ONLY`): its arms, ammo and stamina rates are built under them.
-        let _kit = super::team_kit::scope(body.team);
+        let _kit = super::team_kit::scope(Side::of_byte(body.team));
         body.feet = feet;
         body.node = node;
         // Facing the other side.
@@ -1356,7 +1356,7 @@ impl Game {
                 body.target = target;
                 // Another weapon taken, or a reload: no kick.
                 if gun.item != body.gun.item {
-                    let _kit = super::team_kit::scope(body.team);
+                    let _kit = super::team_kit::scope(Side::of_byte(body.team));
                     body.gun = gun;
                     body.recoil = Recoil::new(kick_of(gun.item));
                     // [A307] The client's kick takes the kit's recoil modifier (`SRP_BENCH_CLIENT_KIT_RECOIL`, off for now).

@@ -567,6 +567,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::research_plan::{self, PlanInput, Station};
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::{field_units, zone_over_b};
     use crate::v026g::bots::view::{Mode, UnitsShown};
@@ -713,7 +714,7 @@ mod tests {
                 humans_inside,
             })
         };
-        let humans_inside = research_plan::humans_inside(&s.view, 0);
+        let humans_inside = research_plan::humans_inside(&s.view, Side::FIRST);
         assert_eq!(humans_inside, [1, 0, 0]);
         s.team.orders.research = plan_with(&s, &humans_inside);
         assert_eq!(capture_slots(&s), [(TargetRef::Unit(0), 1)]);

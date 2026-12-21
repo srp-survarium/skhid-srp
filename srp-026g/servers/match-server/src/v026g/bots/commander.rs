@@ -1175,7 +1175,7 @@ mod tests {
     fn place_view(place: Place, team: u8, feet: Vec3) -> super::super::view::PlaceView {
         super::super::view::PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -1214,9 +1214,9 @@ mod tests {
     #[test]
     fn any_breach_gather_to_go_assigns_throw_first_to_first_frag_crosser() {
         let tuning = Tuning::default();
-        let mut b0 = Bot::new(1, 0, 0, None, &tuning);
-        let mut b1 = Bot::new(2, 1, 0, None, &tuning);
-        let mut b2 = Bot::new(3, 2, 0, None, &tuning);
+        let mut b0 = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut b1 = Bot::new(2, 1, Side::FIRST, None, &tuning);
+        let mut b2 = Bot::new(3, 2, Side::FIRST, None, &tuning);
         // Crosser 0 has no frags left; crosser 1 carries 1 frag; pinner 2 carries 2 frags.
         b0.reflex.set_frags_left(Some(0));
         b1.reflex.set_frags_left(Some(1));
@@ -1256,9 +1256,9 @@ mod tests {
         let tuning = Tuning::default();
         let target_at = Vec3::new(60.0, 0.0, 30.0);
         let target = Target::Battery { index: 0, at: target_at };
-        let mut taker = Bot::new(1, 0, 0, None, &tuning);
-        let mut escort_a = Bot::new(2, 1, 0, None, &tuning);
-        let mut escort_b = Bot::new(3, 2, 0, None, &tuning);
+        let mut taker = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut escort_a = Bot::new(2, 1, Side::FIRST, None, &tuning);
+        let mut escort_b = Bot::new(3, 2, Side::FIRST, None, &tuning);
         taker.reflex.set_frags_left(Some(1));
         escort_a.reflex.set_frags_left(Some(0)); // out of frags
         escort_b.reflex.set_frags_left(Some(1)); // carries frag
@@ -1288,16 +1288,16 @@ mod tests {
         );
         let knowledge = TeamKnowledge::default();
         // Only ONE escort with a frag within grenade_m triggers throw_first_at (escort 1 is empty -> escort 2 picked).
-        let picked = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0));
+        let picked = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0));
         assert_eq!(picked, Some(2));
         // Token gate: calling again while escort 2 holds active execute does not double-assign another escort.
         bots[1].as_mut().unwrap().reflex.set_frags_left(Some(1));
         assert_eq!(
-            trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, Side::FIRST, target, &[1, 2], Some(0)),
             None
         );
         // Stale track (> 10 s old) does not trigger.
-        let stale = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 20_000 }, 0, target, &[1, 2], Some(0));
+        let stale = trigger_push_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 20_000 }, Side::FIRST, target, &[1, 2], Some(0));
         assert_eq!(stale, None);
     }
 
@@ -1308,9 +1308,9 @@ mod tests {
         let tuning = Tuning::default();
         let target_at = Vec3::new(60.0, 0.0, 30.0);
         let target = StrikeTarget::Cluster { enemy: 5, at: target_at };
-        let mut pinner = Bot::new(1, 0, 0, None, &tuning);
-        let mut flanker_a = Bot::new(2, 1, 0, None, &tuning);
-        let mut flanker_b = Bot::new(3, 2, 0, None, &tuning);
+        let mut pinner = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let mut flanker_a = Bot::new(2, 1, Side::FIRST, None, &tuning);
+        let mut flanker_b = Bot::new(3, 2, Side::FIRST, None, &tuning);
         pinner.reflex.set_frags_left(Some(2));
         flanker_a.reflex.set_frags_left(Some(1));
         flanker_b.reflex.set_frags_left(Some(1));
@@ -1339,18 +1339,18 @@ mod tests {
         );
         let mut knowledge = TeamKnowledge::default();
         // Prefers flanker over slot 0 (Pinner) when flanker has a frag in range.
-        let picked = trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[0, 1, 2]);
+        let picked = trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[0, 1, 2]);
         assert_eq!(picked, Some(1));
         assert!(bots[1].as_ref().unwrap().reflex.has_active_frag_execute(10_000, 6_000));
         // Second call in same window is blocked by token gate (max 1 active frag execute per Strike token).
         assert_eq!(
-            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, 0, target, &[0, 1, 2]),
+            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_500 }, Side::FIRST, target, &[0, 1, 2]),
             None
         );
         // Team grenade claim also blocks a new Strike execute near the same corner.
         knowledge.claim_throw(9, target_at + Vec3::new(2.0, 0.0, 0.0), 17_000);
         assert_eq!(
-            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 17_500 }, 0, target, &[0, 1, 2]),
+            trigger_strike_commit_frag(&mut bots, FragCx { view: &view, knowledge: &knowledge, combat: &tuning.aim.combat, now: 17_500 }, Side::FIRST, target, &[0, 1, 2]),
             None
         );
     }
@@ -1420,7 +1420,7 @@ mod tests {
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
         use crate::v026g::bots::threat::Busy;
         let tuning = Tuning::default();
-        let mut bot = Bot::new(1, 6, 1, None, &tuning);
+        let mut bot = Bot::new(1, 6, Side::SECOND, None, &tuning);
         let idle = TdmStrike::Idle;
         let target = StrikeTarget::HeldLine { id: 47, shooter: 0, at: Vec3::new(27.3, 1.5, 117.7) };
         let strike = TdmStrike::Gather { target, members: vec![6, 8], gather_at: Vec3::new(41.4, 1.8, 92.1), since: 448_331 };
@@ -1448,7 +1448,7 @@ mod tests {
     #[test]
     fn the_strike_recruits_no_job_role_holder() {
         let tuning = Tuning::default();
-        let bot = Bot::new(1, 10, 1, None, &tuning);
+        let bot = Bot::new(1, 10, Side::SECOND, None, &tuning);
         let flanker = threat::Holder { place: 10, since: 421_156 };
         let other = threat::Holder { place: 12, since: 421_156 };
         assert!(strike_free(&bot, &[], &[], 425_717));
@@ -1518,9 +1518,9 @@ mod tests {
         let knowledge = TeamKnowledge::default();
 
         let setup = |skill: f32, defenders: &[Vec3]| {
-            let mut taker = Bot::new(1, 0, 0, None, &tuning);
-            let mut escort_a = Bot::new(2, 1, 0, None, &tuning);
-            let mut escort_b = Bot::new(3, 2, 0, None, &tuning);
+            let mut taker = Bot::new(1, 0, Side::FIRST, None, &tuning);
+            let mut escort_a = Bot::new(2, 1, Side::FIRST, None, &tuning);
+            let mut escort_b = Bot::new(3, 2, Side::FIRST, None, &tuning);
             taker.skill = skill;
             escort_a.skill = skill;
             escort_b.skill = skill;
@@ -1559,7 +1559,7 @@ mod tests {
         // 1. At skill == 0.60, exact 1-thrower behavior even against 2 spaced defenders.
         let (mut bots_06, view_06) = setup(0.60, &two_spaced);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_06, FragCx { view: &view_06, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_06, FragCx { view: &view_06, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         assert!(bots_06[1].as_ref().unwrap().reflex.throw_order().is_some());
@@ -1568,7 +1568,7 @@ mod tests {
         // 2. At skill == 0.75 vs only 1 defender, capped at 1 thrower.
         let (mut bots_one, view_one) = setup(0.75, &two_spaced[..1]);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_one, FragCx { view: &view_one, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_one, FragCx { view: &view_one, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         assert!(bots_one[1].as_ref().unwrap().reflex.throw_order().is_some());
@@ -1578,7 +1578,7 @@ mod tests {
         let two_close = [target_at + Vec3::new(4.0, 0.0, -1.5), target_at + Vec3::new(4.0, 0.0, 1.5)];
         let (mut bots_close, view_close) = setup(0.75, &two_close);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_close, FragCx { view: &view_close, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_close, FragCx { view: &view_close, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         assert!(bots_close[2].as_ref().unwrap().reflex.throw_order().is_none(), "too-close defenders cap at 1 thrower");
@@ -1586,7 +1586,7 @@ mod tests {
         // 4. At skill == 0.75 vs 2 spaced defenders (>= grenade_claim_m apart), BOTH escorts target distinct defenders!
         let (mut bots_075, view_075) = setup(0.75, &two_spaced);
         assert_eq!(
-            trigger_push_commit_frag(&mut bots_075, FragCx { view: &view_075, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, 0, target, &[1, 2], Some(0)),
+            trigger_push_commit_frag(&mut bots_075, FragCx { view: &view_075, knowledge: &knowledge, combat: &tuning.aim.combat, now: 10_000 }, Side::FIRST, target, &[1, 2], Some(0)),
             Some(1)
         );
         let ord_1 = bots_075[1].as_ref().unwrap().reflex.throw_order().expect("escort 1 active");

@@ -114,7 +114,7 @@ mod tests {
     fn the_thief_and_the_radar_speak_with_their_errors_and_never_as_sight() {
         let body = |place: Place, team: u8, feet: Vec3| PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: place == 0,
             present: true,
             alive: true,
@@ -149,11 +149,11 @@ mod tests {
         let thefts = [Theft { battery: 0, at: Vec3::ZERO, time: 9_000, thief: Some(1) }];
         // Neutral battery carried by an enemy (not in `thefts`): never pinged as a thief.
         let mut neutral_clock = CheatClock::default();
-        let neutral = cheat_percepts(0, &view, &[], &tuning, &mut neutral_clock, Vec3::ZERO, false, &mut Rng::new(2));
+        let neutral = cheat_percepts(Side::FIRST, &view, &[], &tuning, &mut neutral_clock, Vec3::ZERO, false, &mut Rng::new(2));
         assert!(neutral.is_empty(), "neutral enemy carrier must not trigger thief cheat");
         let mut clock = CheatClock::default();
         let percepts = cheat_percepts(
-            0,
+            Side::FIRST,
             &view,
             &thefts,
             &tuning,
@@ -175,7 +175,7 @@ mod tests {
         // Not again before their periods; never for the thief's own team.
         assert!(
             cheat_percepts(
-                0,
+                Side::FIRST,
                 &view,
                 &thefts,
                 &tuning,
@@ -188,7 +188,7 @@ mod tests {
         );
         let mut other = CheatClock::default();
         let theirs = cheat_percepts(
-            1,
+            Side::SECOND,
             &view,
             &thefts,
             &tuning,

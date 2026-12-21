@@ -863,6 +863,7 @@ impl super::features::Feature for Avoid {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     /// The surroundings of a test: whether a line is clear, and the floor to step to.
     struct Around {
@@ -883,7 +884,7 @@ mod tests {
     fn view(team: u8, feet: Vec3, velocity: [f32; 2]) -> PlaceView {
         PlaceView {
             place: 0,
-            team,
+            side: Side::of_byte(team),
             bot: true,
             present: true,
             alive: true,
@@ -913,7 +914,7 @@ mod tests {
     fn grenade() -> LiveGrenade {
         LiveGrenade {
             by: 7,
-            team: 0,
+            side: Side::FIRST,
             press: 1_000,
             phase: Phase::Flying {
                 launched: 2_100,
@@ -1313,7 +1314,7 @@ mod tests {
         // second in slice blasts sooner (press 1_200 -> blast 5_200).
         let later = LiveGrenade {
             by: 5,
-            team: 1,
+            side: Side::SECOND,
             press: 2_000,
             phase: Phase::Flying {
                 launched: 2_200,
@@ -1324,7 +1325,7 @@ mod tests {
         };
         let sooner = LiveGrenade {
             by: 6,
-            team: 1,
+            side: Side::SECOND,
             press: 1_200,
             phase: Phase::Flying {
                 launched: 1_400,
@@ -1348,7 +1349,7 @@ mod tests {
         let mut stats = AvoidStats::default();
         let far_clear = LiveGrenade {
             by: 7,
-            team: 0,
+            side: Side::FIRST,
             press: 2_000,
             phase: Phase::Flying {
                 launched: 2_100,
@@ -1359,7 +1360,7 @@ mod tests {
         };
         let second = LiveGrenade {
             by: 8,
-            team: 0,
+            side: Side::FIRST,
             press: 2_300,
             phase: Phase::Flying {
                 launched: 2_400,
@@ -1389,7 +1390,7 @@ mod tests {
         let mut stats = AvoidStats::default();
         let first = LiveGrenade {
             by: 9,
-            team: 0,
+            side: Side::FIRST,
             press: 2_000,
             phase: Phase::Flying {
                 launched: 2_100,
@@ -1400,7 +1401,7 @@ mod tests {
         };
         let on_escape = LiveGrenade {
             by: 10,
-            team: 0,
+            side: Side::FIRST,
             press: 1_500, // sooner blast!
             phase: Phase::Flying {
                 launched: 1_700,

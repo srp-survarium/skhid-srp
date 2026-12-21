@@ -339,7 +339,7 @@ mod tests {
         let tactics = Tactics::new(world(false), 1.0);
         let home = containers()[0].1;
         let keys = BATTERIES.map(|at| tactics.carrier_key(tactics.stand_to_take(at).unwrap(), home, Some(0)).unwrap());
-        let mut ahead = CarrierAhead::begin(&containers(), &[(0, Some(0))]);
+        let mut ahead = CarrierAhead::begin(&containers(), &[(Side::FIRST, Some(0))]);
         ahead.watch(&tactics, &BATTERIES.map(BatteryState::Free));
         ahead.run(&tactics, 37);
         let left = |ahead: &CarrierAhead| ahead.left.iter().copied().collect::<Vec<_>>();
@@ -373,7 +373,7 @@ mod tests {
         let asks = second.carrier_way_counts();
         assert_eq!((asks.kept, asks.ahead, asks.missed, asks.searched), (1, 0, 0, 0));
         assert_eq!(first.carrier_way_counts().searched, 1);
-        let mut ahead = CarrierAhead::begin(&containers(), &[(1, Some(1))]);
+        let mut ahead = CarrierAhead::begin(&containers(), &[(Side::SECOND, Some(1))]);
         ahead.watch(&first, &[BatteryState::Free(BATTERIES[1])]);
         run_out(&mut ahead, &first, 5_000);
         let stand1 = first.stand_to_take(BATTERIES[1]).unwrap();

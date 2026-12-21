@@ -638,7 +638,7 @@ mod tests {
     use crate::v026g::bots::reflex::Gates;
 
     fn body(place: Place, team: u8, alive: bool, at: Vec3, kills: u32, crouched: bool) -> Body {
-        Body { place, team, alive, feet: at, health: 1.0, kills, deaths: 0, crouched, keys: 0, yaw: 0.0, pitch: 0.0, speed: 0.0 }
+        Body { place, side: Side::of_byte(team), alive, feet: at, health: 1.0, kills, deaths: 0, crouched, keys: 0, yaw: 0.0, pitch: 0.0, speed: 0.0 }
     }
 
     fn bot(place: Place, alive: bool, at: Vec3) -> BotView {
@@ -785,7 +785,7 @@ mod tests {
     fn the_contest_meter_counts_mate_takes_and_the_pickup() {
         let mate = |place| {
             let mut b = bot(place, true, Vec3::new(10.0, 0.0, 0.0));
-            b.body.team = 0;
+            b.body.side = Side::FIRST;
             b
         };
         let mut meter = ContestMeter::make(&start());
@@ -928,7 +928,7 @@ mod tests {
             let mut f = dry_frame(ms, owner_at(Vec3::ZERO, 0, false));
             let mate = |place| {
                 let mut b = bot(place, true, Vec3::new(10.0, 0.0, 0.0));
-                b.body.team = 0;
+                b.body.side = Side::FIRST;
                 b
             };
             f.bots = vec![mate(1), mate(2), bot(10, true, Vec3::new(30.0, 0.0, 0.0))];

@@ -87,15 +87,15 @@ mod tests {
         // The environment of the tests does not set it.
         assert_eq!(only(), None);
         let process = KitSwitches::current().upgrades;
-        assert_eq!((has_upgrades(0), has_upgrades(1)), (process, process));
-        assert_eq!(scope(0).is_none(), process);
+        assert_eq!((has_upgrades(Side::FIRST), has_upgrades(Side::SECOND)), (process, process));
+        assert_eq!(scope(Side::FIRST).is_none(), process);
     }
 
     #[test]
     fn a_carrier_death_is_counted_by_the_two_upgrade_states() {
         let mut deaths = CarrierDeaths::default();
         let game = Game::new(soak_world(), &[0, 1], 1, None, None);
-        deaths.add(0, &game.bodies[1]);
+        deaths.add(Side::FIRST, &game.bodies[1]);
         let process = KitSwitches::current().upgrades;
         let json = deaths.json();
         assert_eq!(json["deaths"], 1);

@@ -506,8 +506,8 @@ mod tests {
         };
         let mut view_t1 = view_t0.clone();
         view_t1.points = [2, 4];
-        let sig_t0 = MatchSignals::read(&view_t0, 0, 1e6, |_| false);
-        let sig_t1 = MatchSignals::read(&view_t1, 1, 1e6, |_| false);
+        let sig_t0 = MatchSignals::read(&view_t0, Side::FIRST, 1e6, |_| false);
+        let sig_t1 = MatchSignals::read(&view_t1, Side::SECOND, 1e6, |_| false);
         assert_eq!(sig_t0.score_gap, 2.0);
         assert_eq!(sig_t1.score_gap, 2.0);
         let (mut m0, mut m1) = (Mods::default(), Mods::default());

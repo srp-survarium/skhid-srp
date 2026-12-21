@@ -2357,7 +2357,7 @@ mod tests {
     }
 
     fn t4(d: &TryDef, lane: f32, team: u8) -> Taken {
-        (base_of(d), lane, team, Zone::of(d, team, true))
+        (base_of(d), lane, Side::of_byte(team), Zone::of(d, Side::of_byte(team), true))
     }
 
     fn wide_def(angle: f32, runup: f32) -> TryDef {
@@ -2452,7 +2452,7 @@ mod tests {
     #[test]
     fn a_zone_is_the_start_the_run_up_and_the_top() {
         let d = def(0.8, 0.0, Face::Along, 3.5, Speed::Walk, Mid::Hold);
-        let zone = Zone::of(&d, 0, true);
+        let zone = Zone::of(&d, Side::FIRST, true);
         let mid = Vec3::new((zone.start.x + zone.centre[0]) / 2.0, zone.start.y, (zone.start.z + zone.centre[1]) / 2.0);
         assert!(zone.nearest(zone.start).1 < 0.01);
         assert!(zone.nearest(mid).1 < 0.01);
@@ -2468,14 +2468,14 @@ mod tests {
     #[test]
     fn a_bot_waits_short_of_an_enemy_try_in_its_sensitive_part_and_a_lost_try_goes_back_to_the_pool() {
         let d = def(0.8, 0.0, Face::Along, 3.5, Speed::Walk, Mid::Hold);
-        let zone = Zone::of(&d, 1, true);
+        let zone = Zone::of(&d, Side::SECOND, true);
         let near = Vec3::new(zone.start.x + 2.0, zone.start.y, zone.start.z);
         let far = Vec3::new(zone.start.x + 4.0, zone.start.y, zone.start.z);
-        assert!(yield_to(&[zone], 0, near));
-        assert!(!yield_to(&[zone], 0, far));
+        assert!(yield_to(&[zone], Side::FIRST, near));
+        assert!(!yield_to(&[zone], Side::FIRST, far));
         // A teammate's try, and an enemy's that is only walking to its start, are not waited for.
-        assert!(!yield_to(&[Zone::of(&d, 0, true)], 0, near));
-        assert!(!yield_to(&[Zone::of(&d, 1, false)], 0, near));
+        assert!(!yield_to(&[Zone::of(&d, Side::FIRST, true)], Side::FIRST, near));
+        assert!(!yield_to(&[Zone::of(&d, Side::SECOND, false)], Side::FIRST, near));
         // The lost try is one more repeat of its row, on its own face again.
         let mut pool = VecDeque::from([TryDef { repeat: 2, ..wide_def(0.0, 5.5) }]);
         let mut lost = wide_def(0.0, 5.5);
@@ -2507,43 +2507,43 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
     fn lanes_on_a_wide_face_are_two_and_a_half_metres_apart_and_a_narrow_ledge_has_one() {
         let d = wide_def(0.0, 5.5);
         let base = base_of(&d);
-        assert_eq!(free_lane(&d, &[], 0), Some(0.0));
-        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0)], 0), Some(2.5));
-        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0), t4(&d, 2.5, 0)], 0), Some(-2.5));
+        assert_eq!(free_lane(&d, &[], Side::FIRST), Some(0.0));
+        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0)], Side::FIRST), Some(2.5));
+        assert_eq!(free_lane(&d, &[t4(&d, 0.0, 0), t4(&d, 2.5, 0)], Side::FIRST), Some(-2.5));
         // The other team on the face locks it, whatever the lane.
-        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], 0), None);
-        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], 1), Some(0.0));
+        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], Side::FIRST), None);
+        assert_eq!(free_lane(&d, &[t4(&d, 5.0, 1)], Side::SECOND), Some(0.0));
         // So does an enemy try on another face 1 m off (the two sides of one wall), not one 40 m off.
         let mut next_door = d.clone();
         next_door.site.lower = Vec3::new(d.site.lower.x, d.site.lower.y, d.site.lower.z + 1.0);
         assert!(base_of(&next_door).distance_xz(base) > 0.5);
         // Its lanes within 4 m of the enemy's ground are shut; one further along the wall is free.
-        assert!(free_lane(&d, &[t4(&next_door, 0.0, 1)], 0).is_some_and(|lane| lane.abs() >= 5.0));
-        assert_eq!(free_lane(&d, &[t4(&next_door, 0.0, 0)], 0), Some(0.0));
+        assert!(free_lane(&d, &[t4(&next_door, 0.0, 1)], Side::FIRST).is_some_and(|lane| lane.abs() >= 5.0));
+        assert_eq!(free_lane(&d, &[t4(&next_door, 0.0, 0)], Side::FIRST), Some(0.0));
         // Another face is not in the way.
         let mut far = d.clone();
         far.site.lower = Vec3::new(d.site.lower.x + 40.0, d.site.lower.y, d.site.lower.z);
-        assert_eq!(free_lane(&d, &[t4(&far, 0.0, 1)], 0), Some(0.0));
+        assert_eq!(free_lane(&d, &[t4(&far, 0.0, 1)], Side::FIRST), Some(0.0));
         // A 60 degree run-up drifts 4.8 m sideways: the lanes of a 12 m wall are one.
         let wall = TryDef { site: named_site("chem125a", &HashMap::new()).expect("a site"), ..wide_def(60.0, 5.5) };
-        assert_eq!(free_lane(&wall, &[], 0), Some(0.0));
-        assert_eq!(free_lane(&wall, &[t4(&wall, 0.0, 0)], 0), None);
+        assert_eq!(free_lane(&wall, &[], Side::FIRST), Some(0.0));
+        assert_eq!(free_lane(&wall, &[t4(&wall, 0.0, 0)], Side::FIRST), None);
         // A 1.2 m ledge has no lane but the middle.
         let narrow = TryDef { site: named_site("chem060a", &HashMap::new()).expect("a site"), ..wide_def(0.0, 3.5) };
-        assert_eq!(free_lane(&narrow, &[t4(&narrow, 0.0, 0)], 0), None);
+        assert_eq!(free_lane(&narrow, &[t4(&narrow, 0.0, 0)], Side::FIRST), None);
     }
 
     #[test]
     fn a_free_bot_takes_the_next_pool_try_on_a_free_lane_and_the_site_moves_along_the_face() {
         let mut jt = JumpTest::new(PathBuf::from("none"), PathBuf::from("none"), "t".into(), 120);
         jt.pool.push_back(wide_def(0.0, 5.5));
-        let first = jt.take_from_pool(3, 0).expect("a try");
+        let first = jt.take_from_pool(3, Side::FIRST).expect("a try");
         assert_eq!(first.lane, 0.0);
         assert_eq!(jt.pool[0].repeat, 2);
-        jt.runners.entry(3).or_default().active = Some(Active { def: first.clone(), n: 1, phase: Phase::Rest { until: 0 }, redone: 0, began: 0, presses: Vec::new(), reached: None, team: 0, shift: [0.0, 0.0] });
-        let second = jt.take_from_pool(4, 0).expect("a try");
+        jt.runners.entry(3).or_default().active = Some(Active { def: first.clone(), n: 1, phase: Phase::Rest { until: 0 }, redone: 0, began: 0, presses: Vec::new(), reached: None, side: Side::FIRST, shift: [0.0, 0.0] });
+        let second = jt.take_from_pool(4, Side::FIRST).expect("a try");
         // An enemy bot finds the ledge locked.
-        assert!(jt.take_from_pool(7, 1).is_none());
+        assert!(jt.take_from_pool(7, Side::SECOND).is_none());
         assert_eq!(second.lane, 2.5);
         // The shift is along the face: chem125c faces -x, so the lane moves z.
         assert!((second.site.lower.x - first.site.lower.x).abs() < 1e-4);
@@ -2554,8 +2554,8 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
         jt.pool.push_back(wide_def(0.0, 5.5));
         jt.runners.clear();
         jt.no_route.insert((6, site_key(&second)));
-        assert!(jt.take_from_pool(6, 0).is_none());
-        assert!(jt.take_from_pool(5, 0).is_some());
+        assert!(jt.take_from_pool(6, Side::FIRST).is_none());
+        assert!(jt.take_from_pool(5, Side::FIRST).is_some());
     }
 
     #[test]
@@ -2638,10 +2638,10 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
         let spawns = [(Vec3::new(0.0, 0.0, 0.0), 0), (Vec3::new(100.0, 0.0, 0.0), 1)];
         let site = |x: f32| ((x as i32 * 10, 0), Vec3::new(x, 0.0, 5.0));
         let sides = split_sites(&spawns, vec![site(10.0), site(90.0), site(40.0), site(70.0)]);
-        assert_eq!(sides[&site(10.0).0], 0);
-        assert_eq!(sides[&site(40.0).0], 0);
-        assert_eq!(sides[&site(70.0).0], 1);
-        assert_eq!(sides[&site(90.0).0], 1);
+        assert_eq!(sides[&site(10.0).0], Side::FIRST);
+        assert_eq!(sides[&site(40.0).0], Side::FIRST);
+        assert_eq!(sides[&site(70.0).0], Side::SECOND);
+        assert_eq!(sides[&site(90.0).0], Side::SECOND);
         // One ledge, or one team's spawns only: no split.
         assert!(split_sites(&spawns, vec![site(10.0)]).is_empty());
         assert!(split_sites(&spawns[..1], vec![site(10.0), site(90.0)]).is_empty());
@@ -2652,8 +2652,8 @@ p3 7 chem125c 1.0 0 along 5.5 sprint hold 6
         b.site.lower = Vec3::new(b.site.lower.x + 80.0, b.site.lower.y, b.site.lower.z);
         jt.pool.extend([a.clone(), b.clone()]);
         jt.sides = HashMap::from([(site_key(&a), 0), (site_key(&b), 1)]);
-        assert_eq!(jt.take_from_pool(1, 1).expect("a try").id, "b");
-        assert_eq!(jt.take_from_pool(2, 0).expect("a try").id, "a");
+        assert_eq!(jt.take_from_pool(1, Side::SECOND).expect("a try").id, "b");
+        assert_eq!(jt.take_from_pool(2, Side::FIRST).expect("a try").id, "a");
     }
 
     #[test]
@@ -2918,7 +2918,7 @@ m2 3 chem060a 0.8 0 along 3.5 motor_run crouch_jump 3
         assert!(!jt.wants_world(1_000), "no try, no request");
         let d = def(0.8, 0.0, Face::Along, 3.5, Speed::Walk, Mid::Hold);
         let plan = plan_from(&d, Vec3::new(-78.9, 4.35, 51.15), heading_of(&d), 10_000, &RunTable::default()).unwrap();
-        jt.runners.entry(3).or_default().active = Some(Active { def: d, n: 1, phase: Phase::Run(plan), redone: 0, began: 0, presses: Vec::new(), reached: None, team: 0, shift: [0.0, 0.0] });
+        jt.runners.entry(3).or_default().active = Some(Active { def: d, n: 1, phase: Phase::Run(plan), redone: 0, began: 0, presses: Vec::new(), reached: None, side: Side::FIRST, shift: [0.0, 0.0] });
         assert!(jt.wants_world(9_500));
         // One at a time: not again until answered or forgotten.
         assert!(!jt.wants_world(9_700));

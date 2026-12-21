@@ -141,7 +141,7 @@ impl Topic for GroupCounts {
                 Some(a) => format!("{:?}", a.kind),
                 None => "none".to_string(),
             };
-            (b.team & 1, play)
+            (b.side & 1, play)
         });
         if let Some(Some((team, play))) = self.doing.get(place) {
             let t = usize::from(*team);

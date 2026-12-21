@@ -738,7 +738,7 @@ mod tests {
     fn place(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
         PlaceView {
             place,
-            team,
+            side: Side::of_byte(team),
             bot: place == 0,
             present: true,
             alive: true,
@@ -1370,7 +1370,7 @@ mod tests {
         let open = RayTree::build(&[]);
         v.smoke = Clouds::new(vec![Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: Placed::Arc,
             centre: Vec3::new(0.0, 0.0, 1.0),
             thrown: MatchMs(0),
@@ -1445,7 +1445,7 @@ mod tests {
         let open = RayTree::build(&[]);
         v.smoke = Clouds::new(vec![Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: Placed::Arc,
             centre: Vec3::new(0.0, 0.0, 1.0),
             thrown: MatchMs(0),
@@ -1546,7 +1546,7 @@ mod tests {
         let enemy = enemy_ahead(30.0);
         let cloud = |x: f32| Cloud {
             by: 1,
-            team: 1,
+            side: Side::SECOND,
             placed: crate::v026g::bots::smoke::Placed::Arc,
             centre: Vec3::new(x, 0.0, 15.0),
             thrown: MatchMs(0),
@@ -1921,7 +1921,7 @@ mod tests {
         let smoke_tuning = SmokeTuning::default();
         let c = SmokeThrow {
             by: 0,
-            team: 0,
+            side: Side::FIRST,
             press: MatchMs(1_000),
             keys: 0,
             release: None,
