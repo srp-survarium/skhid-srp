@@ -15,12 +15,12 @@ impl CommanderPass<'_> {
         if let Some(rule) = tuning.tdm.strike {
             let tdm_can_respawn =
                 view.objective().score() == objective::ScoreKind::Tickets && view.objective().may_respawn(view, side);
-            let ticket_gap = view.points[slot] as f32
+            let ticket_gap = view.points[two_teams::index(side)] as f32
                 - view.points[two_teams::index(two_teams::other(side))] as f32;
-            let time_left_s = self.teams[slot].signals.time_left_s;
-            let is_idle = self.teams[slot].knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
+            let time_left_s = self.sides.side(slot).signals.time_left_s;
+            let is_idle = self.sides.side(slot).knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
             if !is_idle || (tdm_can_respawn && super::super::tdm_strike::trailing_for_strike(ticket_gap, time_left_s, &rule)) {
-                let team_state = &self.teams[slot];
+                let team_state = self.sides.side(slot);
                 let strike_bots: Vec<super::super::tdm_strike::Member> = self
                     .bots
                     .iter()
@@ -143,7 +143,7 @@ impl CommanderPass<'_> {
                     losses: &losses,
                     enemies_dead_share: team_state.signals.enemies_dead,
                 };
-                let state = &mut self.teams[slot];
+                let state = self.sides.side_mut(slot);
                 let before = std::mem::take(&mut state.knowledge.orders.tdm_strike);
                 let (next, event) = before.clone().next(&picture, &rule);
                 if let Some(ev) = event {

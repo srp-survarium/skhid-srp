@@ -1371,10 +1371,10 @@ pub(super) mod unknown_meant {
     }
 }
 
-/// A team's stuck state, by feature ([`super::features`]).
+/// A crew's memory of bad ground (`side_states::CrewState::ground`): the map's flaws its bots found, which no side keeps secret.
 #[derive(Default)]
-pub(super) struct TeamStuck {
-    /// Goals a bot of the team proved no way to, and until when the team's plays leave them
+pub(super) struct CrewGround {
+    /// Goals a bot of the crew proved no way to, and until when the crew's plays leave them
     /// (`TEAM_NO_WAY_KEEP_MS`).
     pub(super) no_ways: super::unreachable::TeamNoWays,
     /// Where its bots got stuck or fell, for the match ([`TeamSpots`]).

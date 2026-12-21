@@ -348,7 +348,7 @@ impl Walkers {
             &sides,
             &driven,
             &roles,
-            crate::v026g::bots::tuning::TeamTunings::new(tuning),
+            crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
         .with_container_teams(formed.played.map().container_teams)

@@ -3,7 +3,8 @@
 
 use super::super::motor::Hurt;
 use super::super::pools::{LimbMax, Pools};
-use super::super::side::{Side, Team, two_teams};
+use super::super::side::{Side, Team};
+use super::super::side_states::SideSlot;
 use super::super::view::Place;
 use super::super::{Bots, FallSave, Note, accuracy, body, guns, hands, hit_share, legs, pockets, protection, reflex, sprint_gates, stamina, stock};
 
@@ -370,23 +371,26 @@ impl Bots {
             .body(victim)
             .and_then(|body| body.fix())
             .map_or(0, |fix| fix.inserted);
-        // Per enemy team: the bot that fired at him last, within its tuning's window, and the weapon's nominal damage.
-        let mut best: [Option<(u32, Place, f32)>; 2] = [None, None];
+        // Per side of bots: the bot that fired at him last, within its tuning's window, and the weapon's nominal damage.
+        let mut best: Vec<(SideSlot, u32, Place, f32)> = Vec::new();
         for bot in self.bots.iter().flatten() {
-            let team = two_teams::index(bot.side);
-            let window = self.tunings.of(bot.side).aim.combat.worth.credit_ms;
+            let slot = self.sides.slot_of(bot.side);
+            let window = self.sides.tuning(slot).aim.combat.worth.credit_ms;
             // [Gap 9] Its own hit marker went in the interval.
             let marked = self.hit_marked.get(bot.place).copied().unwrap_or(false);
             if marked
                 && let Some((at, share)) = bot.reflex.shot_landed(victim, hit_ms, window)
-                && best[team].is_none_or(|(last, ..)| at > last)
             {
-                best[team] = Some((at, bot.place, share));
+                match best.iter_mut().find(|(side, ..)| *side == slot) {
+                    Some(shot) if at > shot.1 => *shot = (slot, at, bot.place, share),
+                    Some(_) => {}
+                    None => best.push((slot, at, bot.place, share)),
+                }
             }
         }
-        for (team, shot) in self.teams.iter_mut().zip(best) {
-            if let Some((_, by, share)) = shot {
-                team.knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
+        for slot in self.sides.slots() {
+            if let Some(&(_, _, by, share)) = best.iter().find(|(side, ..)| *side == slot) {
+                self.sides.side_mut(slot).knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
             }
         }
     }

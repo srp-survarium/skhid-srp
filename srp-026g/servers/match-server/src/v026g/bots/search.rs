@@ -10,7 +10,7 @@ pub(super) const NO_WAY_RETRY_MS: u32 = 500;
 pub(super) const NO_WAY_KEEP_MS: u32 = 20_000;
 
 /// How long the whole team leaves a goal one of its bots proved no way to
-/// (`TeamStuck::no_ways`): in the owner's match of 2026-10-16 all six
+/// (`CrewGround::no_ways`): in the owner's match of 2026-10-16 all six
 /// bots tried one battery 183 times, each learning on its own, for 20 s.
 /// A pocket that zones on all match close is left for the match anyway
 /// (`Ctx::reachable`); this is for the rest (a switching zone's, a spawn
@@ -738,7 +738,7 @@ impl Bots {
         let last_end = super::path::last_end();
         // [lane draw] A search kept to a drawn lane's room (`lane_draw`) that found no way proves nothing of the goal: its bot
         // takes L1 for the goal and plans again at its next tick (no no-way line, no cool-down, no answer).
-        let lane_set = self.tunings.of(bot_side).spacing.lane_draw;
+        let lane_set = self.sides.tuning_of(bot_side).spacing.lane_draw;
         if route.is_none()
             && let (Some(set), Some(Some(bot))) = (lane_set, self.bots.get_mut(pending.place))
             && bot.features.lane.second_for(pending.goal, set.away_m.get())

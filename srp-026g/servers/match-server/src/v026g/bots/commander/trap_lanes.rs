@@ -11,7 +11,7 @@ impl CommanderPass<'_> {
         // [fix-team PvB traps] Whether an enemy human is in the match: `traps.lanes = facing` reads the humans' lanes then, every
         // enemy's otherwise. A line when it is first known (the match's start) and when it changes.
         let faces_humans = view.places.iter().any(|p| p.present && p.side != side && !p.bot);
-        let traps = &mut self.teams[slot].features.traps;
+        let traps = &mut self.sides.side_mut(slot).features.traps;
         if traps.faces_humans != Some(faces_humans) {
             let source = super::super::tuning::LaneSource::facing(faces_humans);
             let why = if faces_humans { "an enemy human in the match" } else { "enemy bots only" };
@@ -21,7 +21,7 @@ impl CommanderPass<'_> {
         // [A292 S1] The trap habit's own lanes of every sensed enemy.
         if super::super::tuning::LaneSource::facing(faces_humans) == super::super::tuning::LaneSource::Enemies {
             let tracks = self.bots.iter().flatten().filter(|b| b.side == side).flat_map(|b| b.memory.tracks());
-            traps::learn_enemy_lanes(&mut self.teams[slot].features.traps.lanes, side, view, tracks);
+            traps::learn_enemy_lanes(&mut self.sides.side_mut(slot).features.traps.lanes, side, view, tracks);
         }
     }
 }

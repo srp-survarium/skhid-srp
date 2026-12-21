@@ -1,0 +1,282 @@
+//! What the bots of a match keep by side ([`SideState`]: what they know of their enemies, their orders, when their commander
+//! runs) and by crew ([`CrewState`]: their tuning, the difficulty dial, the memory of bad ground), for any number of sides, in
+//! one owner ([`SideStates`]). Nothing else keeps a thing by side; a side's state is reached by its [`SideSlot`].
+
+use std::sync::Arc;
+
+use super::cheats::CheatClock;
+use super::commander::CommanderClock;
+use super::features::SideFeatures;
+use super::know::TeamKnowledge;
+use super::side::{Crew, Side, Team};
+use super::signals::{MatchSignals, Mods, Skill};
+use super::stuck::CrewGround;
+use super::team;
+use super::tuning::{BotTier, CrewTunings, Tuning};
+
+/// The place of a side's state in its match's [`SideStates`]. Only `SideStates` makes one, so it is always in range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SideSlot(usize);
+
+/// What the bots of one side share: what they know of their enemies, their orders, when their commander runs.
+pub(super) struct SideState {
+    pub(super) side: Side,
+    /// The crew its bots are of.
+    pub(super) crew: Crew,
+    /// What the side knows of the match. A lone side has all of it too: the parts only a team's stages write stay empty
+    /// (`bots/ARCHITECTURE.md`, "Each side's state").
+    pub(super) knowledge: TeamKnowledge,
+    pub(super) mods: Mods,
+    pub(super) signals: MatchSignals,
+    /// When each cheat last spoke. None: the side gets no cheat percept (a lone side's).
+    pub(super) cheats: Option<CheatClock>,
+    /// When its commander ran and runs next (`commander/clock.rs`).
+    pub(super) clock: CommanderClock,
+    /// What each feature keeps of the side ([`super::features`]).
+    pub(super) features: SideFeatures,
+    /// [fix-team 2 `commit.hold_started`] Its bots' held plays an interrupter suspended (`team::Commit::Resumes`): one a bot
+    /// at most, kept while the bot's play is the interrupter's (`team::INTERRUPT_REASON`), gone with the bot's life.
+    pub(super) suspended: Vec<team::Suspended>,
+}
+
+impl SideState {
+    /// A side at the match's start.
+    fn new(side: Side, crew: Crew) -> Self {
+        let cheats = match side {
+            Side::Team(_) => Some(CheatClock::default()),
+            Side::Lone(_) => None,
+        };
+        Self {
+            side,
+            crew,
+            knowledge: TeamKnowledge::default(),
+            mods: Mods::default(),
+            signals: MatchSignals::default(),
+            cheats,
+            clock: CommanderClock::default(),
+            features: SideFeatures::default(),
+            suspended: Vec::new(),
+        }
+    }
+}
+
+/// A side made alone, for the tests of what a think does with it.
+#[cfg(test)]
+impl SideState {
+    pub(super) fn fresh(side: Side) -> Self {
+        Self::new(side, Crew::of(side))
+    }
+}
+
+/// What a crew's bots share that is no knowledge of an enemy.
+pub(super) struct CrewState {
+    /// The tuning every decision of its bots and of their commanders reads.
+    pub(super) tuning: Arc<Tuning>,
+    /// The difficulty dial: the skill its bots play at, balanced by their duels with humans (`signals::Skill`).
+    pub(super) dial: Skill,
+    /// Where its bots got stuck or killed themselves, and the goals they proved no way to: flaws of the map's ground.
+    pub(super) ground: CrewGround,
+}
+
+impl CrewState {
+    /// A crew playing by `tuning`, its dial at the lowest tier's until the match's tier is known (`Bots::with_tiers`).
+    fn new(tuning: Arc<Tuning>) -> Self {
+        Self { dial: Skill::new(&tuning.skill, BotTier::default()), tuning, ground: CrewGround::default() }
+    }
+}
+
+/// Every side's state and every crew's, of one match.
+pub(super) struct SideStates {
+    /// A side's state a slot, in slot order.
+    sides: Vec<SideState>,
+    /// A crew's state by [`Crew::index`].
+    crews: Vec<CrewState>,
+    /// The tuning of what exists once for the match: the first crew's ([`Self::match_wide`]).
+    match_wide: Arc<Tuning>,
+}
+
+impl SideStates {
+    /// The states of a match whose places play for `places` (a place's side, and whether one of the server's bots plays it), its
+    /// crews by `tunings`. Two teams: a slot a team, by the team's index, both made also for a team with no bot. Every player
+    /// alone: a slot a bot, in place order, and none for a human (his side has nobody to share with).
+    pub(super) fn new(places: &[(Side, bool)], tunings: CrewTunings) -> Self {
+        let lone = places.iter().any(|(side, _)| side.team().is_none());
+        let sides: Vec<Side> = if lone {
+            places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| side).collect()
+        } else {
+            vec![Side::Team(Team::First), Side::Team(Team::Second)]
+        };
+        let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, Crew::of(side))).collect();
+        let mut crews: Vec<CrewState> = Vec::new();
+        for state in &sides {
+            if state.crew.index() == crews.len() {
+                crews.push(CrewState::new(tunings.of(state.crew).clone()));
+            }
+        }
+        assert!(sides.iter().all(|state| state.crew.index() < crews.len()), "the crews of a match are numbered from 0 in slot order");
+        Self { sides, crews, match_wide: tunings.match_wide().clone() }
+    }
+
+    /// The slot of `side`'s state; none for a side that has none (a lone human's).
+    pub(super) fn slot(&self, side: Side) -> Option<SideSlot> {
+        self.sides.iter().position(|state| state.side == side).map(SideSlot)
+    }
+
+    /// The slot of a side that has a state: a bot's own, a team's. Any other stops the match with its name.
+    pub(super) fn slot_of(&self, side: Side) -> SideSlot {
+        self.slot(side).unwrap_or_else(|| panic!("{side} came to code that knows the sides of the server's bots only"))
+    }
+
+    /// Every slot, in slot order. It borrows nothing: the states may change while it runs.
+    pub(super) fn slots(&self) -> impl Iterator<Item = SideSlot> + use<> {
+        (0..self.sides.len()).map(SideSlot)
+    }
+
+    pub(super) fn side(&self, slot: SideSlot) -> &SideState {
+        &self.sides[slot.0]
+    }
+
+    pub(super) fn side_mut(&mut self, slot: SideSlot) -> &mut SideState {
+        &mut self.sides[slot.0]
+    }
+
+    /// The state of a side that has one ([`Self::slot_of`]).
+    pub(super) fn of(&self, side: Side) -> &SideState {
+        self.side(self.slot_of(side))
+    }
+
+    pub(super) fn of_mut(&mut self, side: Side) -> &mut SideState {
+        self.side_mut(self.slot_of(side))
+    }
+
+    /// The state of `slot`'s crew.
+    pub(super) fn crew_of(&self, slot: SideSlot) -> &CrewState {
+        &self.crews[self.sides[slot.0].crew.index()]
+    }
+
+    pub(super) fn crew_of_mut(&mut self, slot: SideSlot) -> &mut CrewState {
+        &mut self.crews[self.sides[slot.0].crew.index()]
+    }
+
+    /// `slot`'s side and its crew, both to change.
+    pub(super) fn parts_mut(&mut self, slot: SideSlot) -> (&mut SideState, &mut CrewState) {
+        let state = &mut self.sides[slot.0];
+        let crew = &mut self.crews[state.crew.index()];
+        (state, crew)
+    }
+
+    /// Every side's state, in slot order.
+    pub(super) fn iter(&self) -> impl Iterator<Item = &SideState> {
+        self.sides.iter()
+    }
+
+    pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut SideState> {
+        self.sides.iter_mut()
+    }
+
+    /// Every side's state with its crew's, in slot order.
+    pub(super) fn iter_with_crews_mut(&mut self) -> impl Iterator<Item = (&mut SideState, &CrewState)> {
+        let crews = &self.crews;
+        self.sides.iter_mut().map(move |state| {
+            let crew = &crews[state.crew.index()];
+            (state, crew)
+        })
+    }
+
+    /// Every crew's state, in crew order.
+    pub(super) fn crews(&self) -> impl Iterator<Item = &CrewState> {
+        self.crews.iter()
+    }
+
+    pub(super) fn crews_mut(&mut self) -> impl Iterator<Item = &mut CrewState> {
+        self.crews.iter_mut()
+    }
+
+    /// The tuning `slot`'s side plays by: every decision of one of its bots or of its commander reads this.
+    pub(super) fn tuning(&self, slot: SideSlot) -> &Arc<Tuning> {
+        &self.crew_of(slot).tuning
+    }
+
+    /// [`Self::tuning`] of a side that has a state ([`Self::slot_of`]).
+    pub(super) fn tuning_of(&self, side: Side) -> &Arc<Tuning> {
+        self.tuning(self.slot_of(side))
+    }
+
+    /// The tuning of what exists once for the match: the map's tactics, the bodies' reckoning (`kin`), the ray budget of a poll,
+    /// the board of live zones and the use ray the tactics and the tracker count with. These cannot differ by crew (a one-sided
+    /// run has the first crew's for them), so no decision of a bot or a side reads this: that is [`Self::tuning`].
+    pub(super) fn match_wide(&self) -> &Tuning {
+        &self.match_wide
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tunings() -> CrewTunings {
+        CrewTunings::new(Arc::new(Tuning::default()))
+    }
+
+    /// Two teams have their two slots, by team, whoever plays: also a team of humans alone, or a team with no place.
+    #[test]
+    fn two_teams_have_a_slot_each_by_team() {
+        for places in [&[(Side::FIRST, true), (Side::SECOND, false)][..], &[(Side::SECOND, true)], &[]] {
+            let states = SideStates::new(places, tunings());
+            let sides: Vec<Side> = states.iter().map(|state| state.side).collect();
+            assert_eq!(sides, [Side::FIRST, Side::SECOND], "{places:?}");
+            assert_eq!(states.slots().map(|slot| states.side(slot).side).collect::<Vec<_>>(), sides);
+            assert_eq!([Side::FIRST, Side::SECOND].map(|side| states.slot(side)), [Some(SideSlot(0)), Some(SideSlot(1))]);
+            assert_eq!(states.iter().map(|state| state.crew.index()).collect::<Vec<_>>(), [0, 1], "a team is a crew");
+            assert!(states.iter().all(|state| state.cheats.is_some() && state.clock.last.is_none()));
+        }
+    }
+
+    /// Every player alone: a slot a bot, in place order, none for a human; one crew; no cheats.
+    #[test]
+    fn lone_sides_have_a_slot_a_bot_and_one_crew() {
+        let places = [(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), false), (Side::Lone(4), true)];
+        let states = SideStates::new(&places, tunings());
+        let sides: Vec<Side> = states.iter().map(|state| state.side).collect();
+        assert_eq!(sides, [Side::Lone(1), Side::Lone(2), Side::Lone(4)]);
+        assert_eq!(states.slot(Side::Lone(0)), None, "a human has no state");
+        assert_eq!(states.slot_of(Side::Lone(4)), SideSlot(2));
+        assert_eq!(states.crews().count(), 1);
+        assert!(states.iter().all(|state| state.crew == states.side(SideSlot(0)).crew && state.cheats.is_none()));
+    }
+
+    #[test]
+    #[should_panic(expected = "place 3 came to code that knows the sides of the server's bots only")]
+    fn a_side_with_no_state_stops_the_match_where_one_is_needed() {
+        let states = SideStates::new(&[(Side::Lone(1), true), (Side::Lone(3), false)], tunings());
+        states.slot_of(Side::Lone(3));
+    }
+
+    /// A side's crew is reached from its slot, also to change both at once.
+    #[test]
+    fn a_side_and_its_crew_are_changed_together() {
+        let mut states = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], tunings());
+        let second = states.slot_of(Side::SECOND);
+        let (state, crew) = states.parts_mut(second);
+        state.clock.next = 7;
+        crew.ground.self_kills.push(9);
+        assert_eq!(states.side(second).clock.next, 7);
+        assert_eq!(states.crew_of(second).ground.self_kills, [9]);
+        assert!(states.crew_of(states.slot_of(Side::FIRST)).ground.self_kills.is_empty(), "the other crew's is its own");
+    }
+
+    /// The match-wide tuning is the first crew's; the second crew plays by the first's until a one-sided run gives it another.
+    #[test]
+    fn the_second_crew_has_its_own_tuning_only_when_given() {
+        let states = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], tunings());
+        assert!(Arc::ptr_eq(states.tuning_of(Side::FIRST), states.tuning_of(Side::SECOND)));
+        let mut other = Tuning::default();
+        other.feel.landing_cancel_deg = 0.0;
+        let mut given = tunings();
+        given.give_second(Arc::new(other));
+        let states = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], given);
+        let [first, second] = [Side::FIRST, Side::SECOND].map(|side| states.tuning_of(side).feel.landing_cancel_deg);
+        assert_ne!(first, second);
+        assert!(std::ptr::eq(states.match_wide(), &**states.tuning_of(Side::FIRST)), "the first crew's");
+    }
+}

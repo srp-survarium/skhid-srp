@@ -7,7 +7,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_swing(&mut self) {
         let Self { slot, .. } = *self;
         {
-            let state = &mut self.teams[slot];
+            let state = self.sides.side_mut(slot);
             let mut swing = Vec::new();
             if let super::super::push::Push::Commit { target, .. } = &state.knowledge.orders.push {
                 let obj = super::super::pincer::Objective::of_push(*target);

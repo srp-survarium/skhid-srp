@@ -1,14 +1,15 @@
 use super::{
     Arc, BatteryState, Bot, BotFacts, Bots, Clock, Ctx, Go, Intent, Made, MatchView, Memory, NO_WAY_KEEP_MS, Note,
-    Percept, Place, PlaceView, PlayKind, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, TeamState,
-    Tracker, Tuning, Vec3, aimpoint, cheats, goal_shut, key, know, nav_log, plays, reflex, sense, signals, stuck,
-    threat, trap_react, traps, unreachable, view, walks_crossing,
+    Percept, Place, PlaceView, PlayKind, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, Tracker,
+    Tuning, Vec3, aimpoint, cheats, goal_shut, key, know, nav_log, plays, reflex, sense, signals, stuck, threat,
+    trap_react, traps, unreachable, view, walks_crossing,
 };
 #[cfg(any(test, feature = "client-test"))]
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
-use super::side::two_teams;
+use super::commander::Wake;
+use super::side_states::SideState;
 use know::{LookOutcome, Miss};
 use smoke_uses::smoke_uses;
 use tick::TickCtx;
@@ -70,7 +71,7 @@ impl Bots {
             return;
         };
         bench!(bot.bench.life_thought(now, bot.playing.assignment.is_some()));
-        let team = two_teams::index(bot.side);
+        let slot = self.sides.slot_of(bot.side);
         let due = Due {
             now,
             view,
@@ -91,7 +92,7 @@ impl Bots {
         // callouts and sounds made before he died.
         let mut sensed = sense(&due, bot, rays);
         sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
-        let state = &mut self.teams[team];
+        let (state, crew) = self.sides.parts_mut(slot);
         let percepts = know::living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons), view, bot.place);
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
@@ -122,7 +123,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
-        self_kill(&due, bot, state, notes);
+        self_kill(&due, bot, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
             return;
@@ -193,12 +194,11 @@ impl Bots {
         let press = &mut self.features.press;
         press.token.begin(clock.clock);
         let mut ctx = TickCtx {
-            side,
+            state: self.sides.of_mut(side),
             tuning: &tuning,
             clock,
             view,
             tracker: &mut self.tracker,
-            teams: &mut self.teams,
             tactics: &self.tactics,
             world: world.as_deref(),
             searching,
@@ -423,7 +423,7 @@ fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
 fn share(
     due: &Due,
     bot: &mut Bot,
-    state: &mut TeamState,
+    state: &mut SideState,
     tracker: &Tracker,
     sensed: Sensed,
     weapons: &[Option<reflex::WeaponKind>],
@@ -465,7 +465,7 @@ fn share(
         view,
         &state.knowledge.stolen.thefts,
         &tuning.cheats,
-        &mut state.cheats,
+        state.cheats.as_mut(),
         me.feet,
         quiet,
         &mut bot.rng,
@@ -528,7 +528,7 @@ fn share(
 fn sense_batteries(
     due: &Due,
     bot: &mut Bot,
-    state: &mut TeamState,
+    state: &mut SideState,
     rays: &mut RayBudget,
     notes: &mut Vec<Note>,
 ) {
@@ -677,7 +677,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
 fn react(
     due: &Due,
     bot: &mut Bot,
-    state: &mut TeamState,
+    state: &mut SideState,
     (weapons, shots): (&[Option<reflex::WeaponKind>], &[Option<reflex::EnemyShot>]),
     leashed: Option<reflex::Leashed<'_>>,
     notes: &mut Vec<Note>,
@@ -885,7 +885,7 @@ fn note_held_line_flushed(
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
 /// (`Encoder::self_kill`), as the owner decided; the facts are read here once, the rules are `stuck::self_kill_step`'s.
-fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<Note>) {
+fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &mut Vec<Note>) {
     let Due {
         now,
         view,
@@ -896,7 +896,7 @@ fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<No
     if tuning.unstick.suicide_after_ms.is_none() && bot.freeing.self_kill == stuck::SelfKill::default() {
         return;
     }
-    state.features.stuck.self_kills.retain(|&at| now < at.saturating_add(60_000));
+    ground.self_kills.retain(|&at| now < at.saturating_add(60_000));
     // The last time an enemy was sensed by the bot's own senses (a cheat's place does not count), or a bullet hit it.
     let sensed = bot
         .memory
@@ -915,7 +915,7 @@ fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<No
         carrying: me.carrying.is_some(),
         tickets: view.objective().tickets(view, bot.side),
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
-        team_last_minute: state.features.stuck.self_kills.len() as u32,
+        team_last_minute: ground.self_kills.len() as u32,
     };
     let (next, act) = stuck::self_kill_step(bot.freeing.self_kill, &facts, &tuning.unstick);
     // [self-kill facts] At each GiveUp of the stuck ladder: every fact the self-kill reads and the first rule that holds it back
@@ -967,7 +967,7 @@ fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<No
     bot.encoder.self_kill(tuning.unstick.suicide_ticks);
     if !again {
         bot.freeing.self_killed_at = Some(now);
-        state.features.stuck.self_kills.push(now);
+        ground.self_kills.push(now);
     }
     bench!(stuck::self_kills::count(usize::from(again)));
     #[cfg(test)]
@@ -1007,7 +1007,7 @@ fn self_kill(due: &Due, bot: &mut Bot, state: &mut TeamState, notes: &mut Vec<No
 fn decide(
     due: &Due,
     bot: &mut Bot,
-    state: &mut TeamState,
+    state: &mut SideState,
     memo: &plays::memo::Memo,
     weapons: &[Option<reflex::WeaponKind>],
     notes: &mut Vec<Note>,
@@ -1153,7 +1153,7 @@ fn decide(
                 take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
             }
             bot.end_play(now, "no way to its goal: the regions rule it out", notes);
-            state.next_commander = now;
+            state.clock.wake(Wake::At(now));
         }
         // Its goal one its own search proved no way to lately: the play
         // is left, set aside while the proof holds, for the commander to
@@ -1171,7 +1171,7 @@ fn decide(
                 take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
             }
             bot.end_play(now, "no way to its goal", notes);
-            state.next_commander = now;
+            state.clock.wake(Wake::At(now));
         }
         Step::Continue(mut intent) => {
             bot.keying.press |= intent.press;
@@ -1213,7 +1213,7 @@ fn decide(
         }
         Step::Done(why) => {
             bot.end_play(now, why, notes);
-            state.next_commander = now;
+            state.clock.wake(Wake::At(now));
         }
         Step::Failed(why) => {
             if let Some(a) = bot.playing.assignment.as_ref()
@@ -1245,7 +1245,7 @@ fn decide(
                 take_ended(tuning, state, bot, a.kind, a.target, end, now, notes);
             }
             bot.end_play(now, why, notes);
-            state.next_commander = now;
+            state.clock.wake(Wake::At(now));
         }
     }
     Some(step_name)
@@ -1256,7 +1256,7 @@ fn decide(
 #[allow(clippy::too_many_arguments, reason = "a play's end told to the team: three owners changed, and what ended")]
 fn take_ended(
     tuning: &Tuning,
-    state: &mut TeamState,
+    state: &mut SideState,
     bot: &mut Bot,
     kind: plays::PlayKind,
     target: plays::TargetRef,
@@ -1287,7 +1287,7 @@ fn take_ended(
 
 #[cfg(test)]
 mod phase_tests {
-    use super::super::{BotTier, CheatClock, MatchSignals, Mods, Skill, TeamFeatures, commander, path, tactics};
+    use super::super::{path, tactics};
     use super::smoke_uses::sniper_eyes;
     use super::*;
 
@@ -2085,18 +2085,7 @@ mod phase_tests {
         use super::super::threat::{HeldLine, Holder, Job};
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let tuning = Tuning::default();
-        let mk_state = || commander::TeamState {
-            knowledge: know::TeamKnowledge::default(),
-            mods: Mods::default(),
-            skill: Skill::new(&tuning.skill, BotTier::default()),
-            cheats: CheatClock::default(),
-            signals: MatchSignals::default(),
-            next_commander: 0,
-            last_commander: None,
-            commander_deferred: 0,
-            features: TeamFeatures::default(),
-            suspended: Vec::new(),
-        };
+        let mk_state = || SideState::fresh(Side::FIRST);
 
         // Enemy 1 pulls a pin behind bot 0 at 8 m (inside 9 m audible cull) and enemy 2 reloads at 12 m (unheard & unseen).
         let mut me = us();
@@ -2238,18 +2227,7 @@ mod phase_tests {
         view.batteries = vec![view::BatteryState::Free(at)];
         let memo = plays::memo::Memo::default();
         let weapons = vec![None; 2];
-        let mut state = commander::TeamState {
-            knowledge: know::TeamKnowledge::default(),
-            mods: Mods::default(),
-            skill: Skill::new(&tuning.skill, BotTier::default()),
-            cheats: CheatClock::default(),
-            signals: MatchSignals::default(),
-            next_commander: 0,
-            last_commander: None,
-            commander_deferred: 0,
-            features: TeamFeatures::default(),
-            suspended: Vec::new(),
-        };
+        let mut state = SideState::fresh(Side::FIRST);
         state
             .knowledge
             .set_battery(0, Some(know::KnownBattery { at, time: 4_000, hud: false }));

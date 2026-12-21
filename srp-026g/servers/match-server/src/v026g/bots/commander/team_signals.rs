@@ -1,6 +1,7 @@
 //! A stage of the commander pass (`commander.rs`): the match's signals, the modifiers and the skill balance they move.
 
 use super::super::{MatchSignals, Note, PlaceView};
+use super::super::side::two_teams;
 use super::CommanderPass;
 
 impl CommanderPass<'_> {
@@ -8,7 +9,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_team_signals(&mut self) {
         let Self { side, slot, now, view, tuning, .. } = *self;
         let notes = &mut *self.notes;
-        let state = &mut self.teams[slot];
+        let (state, crew) = self.sides.parts_mut(slot);
         let since_theft = state
             .knowledge
             .stolen.thefts
@@ -22,10 +23,10 @@ impl CommanderPass<'_> {
         state.mods.update(&state.signals, &tuning.mods);
         // A team that can no longer respawn (Team Deathmatch, its tickets
         // out) plays it safe.
-        if !view.can_respawn[slot] {
+        if !view.can_respawn[two_teams::index(side)] {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
-        match state.skill.balance(now, &tuning.skill) {
+        match crew.dial.balance(now, &tuning.skill) {
             Some(super::super::signals::Balance::Stepped { before, after, kd, new_duels }) => {
                 notes.push(Note::decision(
                     usize::MAX,
@@ -35,7 +36,7 @@ impl CommanderPass<'_> {
                     ),
                 ));
                 // [A392 `skill.step_reset`] The other way's step count set back by this step.
-                if let Some((way, count)) = state.skill.take_reset() {
+                if let Some((way, count)) = crew.dial.take_reset() {
                     log::debug!("{side} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
                 }
             }

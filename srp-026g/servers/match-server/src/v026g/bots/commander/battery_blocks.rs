@@ -10,7 +10,7 @@ impl CommanderPass<'_> {
         let notes = &mut *self.notes;
         // Why known batteries left a bot's Collect candidates, when it
         // changed (`collect::note_take_blocks`).
-        let knowledge = &mut self.teams[slot].knowledge;
+        let knowledge = &mut self.sides.side_mut(slot).knowledge;
         for (place, blocks) in std::mem::take(&mut self.blocks) {
             for text in plays::collect::note_take_blocks(knowledge, place, &blocks) {
                 notes.push(Note::decision(place, now, text));

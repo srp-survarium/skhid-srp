@@ -61,11 +61,7 @@ impl Bots {
                 c.spawn_exit_due, c.opened, c.went, c.throws_asked, c.battery_due, c.battery_refused, c.battery_takeovers, c.battery_cleared
             )
         };
-        format!(
-            "team 0: {}; team 1: {}",
-            line(&self.teams[0].features.threat.breach_counts),
-            line(&self.teams[1].features.threat.breach_counts)
-        )
+        self.sides.iter().map(|state| format!("{}: {}", state.side, line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; ")
     }
 
     /// [own base] The match-end smoke line: by team, the smoke keys seen, the clouds placed and those dropped (the
@@ -173,7 +169,7 @@ impl Bots {
                 continue;
             };
             let weapons = &self.features.weapons;
-            let tuning = self.tunings.of(bot.side);
+            let tuning = self.sides.tuning_of(bot.side);
             let kind = |by_data| bot.weapon_by(weapons, tuning, by_data);
             counts.add(arms.primary.0, kind(false) != kind(true));
         }

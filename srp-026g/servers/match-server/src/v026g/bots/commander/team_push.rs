@@ -12,7 +12,7 @@ impl CommanderPass<'_> {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         // [fix-team push `mods.push`] The team's push: its picture this tick and its one transition (`push::Push::next`).
         if let Some(rule) = tuning.mods.push {
-            let team_state = &self.teams[slot];
+            let (team_state, crew) = (self.sides.side(slot), self.sides.crew_of(slot));
             let bots: Vec<super::super::push::Member> = self
                 .bots
                 .iter()
@@ -29,7 +29,7 @@ impl CommanderPass<'_> {
                     let finishing = b.playing.assignment.as_ref().is_some_and(|a| {
                             a.kind == plays::PlayKind::Collect
                                 && b.playing.running.as_ref().is_some_and(|r| {
-                                    let no_way = b.routing.no_ways.no_ways_with_team(&team_state.features.stuck.no_ways, now);
+                                    let no_way = b.routing.no_ways.no_ways_with_team(&crew.ground.no_ways, now);
                                     let shut_landings: Vec<super::super::stuck::Shut> = b.stuck.shut_landings(now).collect();
                                     let cx = Ctx {
                                         now,
@@ -87,7 +87,7 @@ impl CommanderPass<'_> {
                         _ => None,
                     }
                 } else {
-                    self.teams[slot].knowledge.battery(i).map(|known| known.at)
+                    self.sides.side(slot).knowledge.battery(i).map(|known| known.at)
                 }
             };
             let mut targets = targets;
@@ -98,20 +98,20 @@ impl CommanderPass<'_> {
             }));
             let target_weak_sides: Vec<f32> = targets
                 .iter()
-                .map(|(t, _)| self.teams[slot].knowledge.weak_side_at(tactics, t.at()))
+                .map(|(t, _)| self.sides.side(slot).knowledge.weak_side_at(tactics, t.at()))
                 .collect();
-            let enemy_carrier = self.teams[slot]
+            let enemy_carrier = self.sides.side(slot)
                 .knowledge
                 .has_stolen_carrier(view, side);
             let home = view.container_of(side).map(|c| c.at);
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
-            let wanted = self.teams[slot].knowledge.orders.push.second_wanted(&targets, &rule);
+            let wanted = self.sides.side(slot).knowledge.orders.push.second_wanted(&targets, &rule);
             let escape = wanted.zip(home).map(|(target, home)| {
                 let map_side = self.bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
-                let held = &self.teams[slot].knowledge.orders.threat.held;
+                let held = &self.sides.side(slot).knowledge.orders.threat.held;
                 push_escape(tactics, self.memo, tuning, now, map_side, target.at(), home, &known, held)
             });
-            let state = &mut self.teams[slot];
+            let state = self.sides.side_mut(slot);
             // [fix-team logging] The enemies alive where the worlds put them: the push lines count them by the target.
             let alive_enemies: Vec<Vec3> = view.enemies_of(side).map(|p| p.feet).collect();
             let team_bots = self

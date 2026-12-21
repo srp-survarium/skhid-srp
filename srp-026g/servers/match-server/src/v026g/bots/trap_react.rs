@@ -53,7 +53,7 @@ use super::trap_know::TrapField;
 use super::traps::{FIELD_M, TRIGGER_M};
 use super::tuning::ReactTuning;
 use super::view::{PlaceView, Sound, SoundKind};
-use super::{Bot, Place, TeamState};
+use super::{Bot, Place, SideState};
 
 /// Rolls remembered at most.
 const SEEN_KEEP: usize = 8;
@@ -925,7 +925,7 @@ const SHOOTER_KEEP_MS: u32 = 1_500;
 
 /// A think of a bot: its pass against the armed traps of others, the roll
 /// for the nearest one in range, and the start of a shot at a noticed one.
-pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
+pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut SideState) {
     let t = &due.tuning.traps.react;
     let me = due.me;
     if !me.alive {
@@ -1190,7 +1190,7 @@ fn jumps_ahead(bot: &Bot, me: &PlaceView, now: u32, t: &ReactTuning) -> Vec<(Tra
 impl React {
     /// A bot that has begun shooting is put in the team's record; a second
     /// one starting on the same trap soon after is counted.
-    fn register(&mut self, key: TrapKey, place: Place, now: u32, state: &mut TeamState) {
+    fn register(&mut self, key: TrapKey, place: Place, now: u32, state: &mut SideState) {
         if !matches!(
             self.reaction,
             Reaction::Shoot { .. } | Reaction::Defuse { .. }
@@ -1371,13 +1371,9 @@ pub(super) fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::bots::cheats::CheatClock;
-    use crate::v026g::bots::features::TeamFeatures;
-    use crate::v026g::bots::know::TeamKnowledge;
     use crate::v026g::bots::side::Side;
-    use crate::v026g::bots::signals::{MatchSignals, Mods, Skill};
     use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::tuning::{BotTier, Tuning};
+    use crate::v026g::bots::tuning::Tuning;
     use crate::v026g::bots::view::MatchView;
 
     fn placed(x: f32, y: f32, z: f32, placed_ms: u32) -> PlacedTrap {
@@ -1421,19 +1417,8 @@ mod tests {
         MatchView { world_time: clock, ..MatchView::for_test(clock, vec![me]) }
     }
 
-    fn team_state(tuning: &Tuning) -> TeamState {
-        TeamState {
-            knowledge: TeamKnowledge::default(),
-            mods: Mods::default(),
-            skill: Skill::new(&tuning.skill, BotTier::default()),
-            cheats: CheatClock::default(),
-            signals: MatchSignals::default(),
-            next_commander: 0,
-            last_commander: None,
-            commander_deferred: 0,
-            features: TeamFeatures::default(),
-            suspended: Vec::new(),
-        }
+    fn team_state() -> SideState {
+        SideState::fresh(Side::FIRST)
     }
 
     #[test]
@@ -1452,7 +1437,7 @@ mod tests {
         bot.map_side = Some(0);
         let me = me_at(Vec3::new(35.0, 0.0, 10.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let view = view_with(2_000, me.clone());
-        let mut state = team_state(&tuning);
+        let mut state = team_state();
         // Own trap directly above the visible trap on another floor (y = 3.0): must NOT mask floor-0 enemy trap.
         state.knowledge.trapping.traps.promise(1, Vec3::new(39.0, 3.0, 10.0), 500);
         // Nearer enemy trap at (36, 3.0, 10) on another floor + nearer trap behind wall at (42, 0, 10)
@@ -1484,7 +1469,7 @@ mod tests {
         let me = me_at(Vec3::new(20.0, 0.0, 32.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let trap = placed(24.0, 0.0, 32.0, 100);
         let view = view_with(2_000, me.clone());
-        let mut state = team_state(&tuning);
+        let mut state = team_state();
         state.features.traps.world_traps = Arc::new(vec![trap]);
         let due = Due { now: 2_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         think(&mut bot, &due, &mut state);

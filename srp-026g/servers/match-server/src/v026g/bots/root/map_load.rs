@@ -8,7 +8,7 @@ use mapdata::Vec3;
 #[cfg(test)]
 use mapdata::World;
 
-use super::super::side::{Side, Team, two_teams};
+use super::super::side::{Side, Team};
 use super::super::tactics::Tactics;
 #[cfg(test)]
 use super::super::hazards;
@@ -21,7 +21,7 @@ impl Bots {
     /// ([`Self::tactics_ready`]). Returns a line for the log.
     #[cfg(test)]
     pub(crate) fn map_ready(&mut self, world: Arc<World>) -> String {
-        let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
+        let tactics = Tactics::new(world, hazards::Marking::of(&self.sides.match_wide().hazard));
         let line = self.tactics_ready(tactics);
         // [sliced load] Made at once, as the map's load was: the bots have their map now.
         let parts = self.finish_load_now();
@@ -100,7 +100,7 @@ impl Bots {
         // stands; the routed crossings' entries), run by the polls before the bots enter. The use stands are made at the
         // game's eyes and the match-wide tuning's use ray, which the tactics carry for every later ask (the tunings are fixed
         // from `Bots::new`), so they are those of the first ask.
-        let ray_m = self.tunings.match_wide().sense.use_ray_m;
+        let ray_m = self.sides.match_wide().sense.use_ray_m;
         tactics.use_ray_m = ray_m;
         let asks = self.crossing_asks(&tactics);
         let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m, self.load_units());
@@ -202,7 +202,7 @@ impl Bots {
     /// load alone, from the clock's 0, until it ends (the bench, before its match begins). The two lines.
     #[cfg(test)]
     pub(crate) fn map_ready_in_polls(&mut self, world: Arc<World>, poll_ms: u32) -> String {
-        let tactics = Tactics::new(world, hazards::Marking::of(&self.tunings.match_wide().hazard));
+        let tactics = Tactics::new(world, hazards::Marking::of(&self.sides.match_wide().hazard));
         let line = self.tactics_ready(tactics);
         let (mut notes, mut clock) = (Vec::new(), 0);
         while self.loading.is_some() {
@@ -219,11 +219,11 @@ impl Bots {
         self.loading.is_some()
     }
 
-    /// Research's units for the load, with the most priced stands of one either team's Captures ask a crossing to; none in
+    /// Research's units for the load, with the most priced stands of one any crew's Captures ask a crossing to; none in
     /// another mode.
     fn load_units(&self) -> Option<plays::memo::LoadUnits> {
-        let [first, second] = two_teams::SIDES.map(|side| plays::capture::priced_stands_asked(self.tunings.of(side)));
-        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands: first.max(second) })
+        let priced_stands = self.sides.crews().map(|crew| plays::capture::priced_stands_asked(&crew.tuning)).fold(0, usize::max);
+        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands })
     }
 
     /// [crossing prewarm] The (armour, rule) pairs the routed crossings' entries are made at map load for
@@ -235,7 +235,7 @@ impl Bots {
         let mut keys: Vec<(u64, plays::memo::RoutedRule)> = Vec::new();
         for (place, bot) in self.bots.iter().enumerate() {
             let Some(bot) = bot else { continue };
-            let tuning = self.tunings.of(bot.side);
+            let tuning = self.sides.tuning_of(bot.side);
             let rule = plays::memo::RoutedRule::of(&tuning.hazard, radius);
             let kits = self.kit_armours.get(place).map_or(&[][..], Vec::as_slice);
             for armour in std::iter::once(&bot.features.crossing.armour).chain(kits) {

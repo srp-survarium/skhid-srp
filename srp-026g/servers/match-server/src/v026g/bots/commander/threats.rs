@@ -23,7 +23,7 @@ impl CommanderPass<'_> {
             threat_tick(self, camper);
         }
         // [fix-team 2] A suspended play goes with its bot's life.
-        self.teams[slot].suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
+        self.sides.side_mut(slot).suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
     }
 }
 
@@ -126,7 +126,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
     let CommanderPass { side, slot, now, view, tactics, tuning, memo, mode, .. } = *pass;
     let objective = mode.objective();
     let (bots, notes) = (&mut *pass.bots, &mut *pass.notes);
-    let state = &mut pass.teams[slot];
+    let (state, crew) = pass.sides.parts_mut(slot);
     let weapons = &pass.features.weapons;
     let rules = threat::SpotRules::of(&tuning.threat);
     let kept = Kept::of(&tuning.threat);
@@ -346,7 +346,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             let now_picture = threat::Picture { held: held_now, ..(*state.knowledge.orders.threat).clone() };
             std::mem::replace(&mut state.knowledge.orders.threat, Arc::new(now_picture))
         });
-        let (knowledge, team_stuck) = (&state.knowledge, &state.features.stuck.no_ways);
+        let (knowledge, team_stuck) = (&state.knowledge, &crew.ground.no_ways);
         let (signals, mods) = (&state.signals, &state.mods);
         let bots_now: &[Option<Bot>] = bots;
         let mate_spot = |place: Place, role: threat::Role, line: &threat::HeldLine| -> bool {

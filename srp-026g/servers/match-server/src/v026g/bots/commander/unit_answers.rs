@@ -32,7 +32,7 @@ impl CommanderPass<'_> {
                 }
                 unit_answers::answers(&AnswerInput {
                     team: team_of(side),
-                    units: self.teams[slot].knowledge.units.units(),
+                    units: self.sides.side(slot).knowledge.units.units(),
                     stations: &stations,
                     free: &free,
                     answering: &answering,
@@ -42,7 +42,7 @@ impl CommanderPass<'_> {
             }
             _ => Answers::default(),
         };
-        let orders = &mut self.teams[slot].knowledge.orders;
+        let orders = &mut self.sides.side_mut(slot).knowledge.orders;
         if orders.answers != answers {
             log::debug!("commander: {side} answers {:?} at {now} ms", answers.sent().collect::<Vec<_>>());
         }

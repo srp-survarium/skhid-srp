@@ -132,7 +132,7 @@ pub(super) use cover::Exposure;
 use cover::Share;
 #[cfg(test)]
 pub(super) use cover::SpotCost;
-pub(crate) use crews::TeamTunings;
+pub(crate) use crews::CrewTunings;
 pub(super) use fire::FireTuning;
 pub(super) use friendly_fire::FriendlyFireTuning;
 #[cfg(test)]
