@@ -123,6 +123,7 @@ pub mod route_filter;
 pub mod routes;
 mod sense;
 pub(super) mod shot_reach;
+pub(super) mod side;
 mod signals;
 mod smoke;
 pub(super) mod sprint_gates;
