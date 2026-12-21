@@ -4621,7 +4621,7 @@ st_srp_mode_roulette_high	FFA: Roleta
 st_srp_mode_roulette_low	FFA: Roleta
 st_srp_mode_roulette_mid	FFA: Roleta
 st_srp_mode_team_deathmatch	Mata-Mata em Equipe
-st_srp_motion_blur_quality_hint	Desfoca objetos em movimento e a imagem ao virar a câmera.\n+ O movimento parece mais fluido com FPS baixo.\n- É mais difícil ver detalhes ao virar a câmera.\nRequer pós-processamento acima do mínimo.
+st_srp_motion_blur_quality_hint	Desfoca objetos em movimento e a imagem ao virar a câmera.\n+ O movimento parece mais fluido com FPS baixo.\n- É mais difícil ver detalhes ao virar a câmera.
 st_srp_mountain_rucksack_desc	Mochila de montanha de lona com dois bolsos laterais e fundo reforçado. Os anos de uso deixaram as alças lisas na altura dos ombros.
 st_srp_mountain_rucksack_name	Mochila da Bundeswehr, 35 L
 st_srp_mouse_accel_hint	Movimentos rápidos giram mais.
@@ -4633,6 +4633,7 @@ st_srp_mouse_lock_option	Travar sensibilidade vertical
 st_srp_mouse_scope_option	Sensibilidade da mira óptica
 st_srp_mouse_vertical_option	Sensibilidade vertical
 st_srp_muzzle_slot	Disp. de boca
+st_srp_needs	Requer: %1$s — %2$s.
 st_srp_no_muzzle_flash	Sem clarão
 st_srp_not_with	Não junto com: %1$s
 st_srp_occlusion	Descarte por oclusão

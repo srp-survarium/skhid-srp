@@ -79,9 +79,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   (`options_item_int::initialize` takes the index no further than the count) and draws as before.
 - Shadows: Low 3 cascades, 512 maps, filter radius 1, no grass shadows, smaller local maps; Medium 4
   cascades, 1024; High the filtered sun and 16-tap local shadows; Ultra High with 2048 sun maps.
-- Postprocessing: Minimal draws no motion vectors (TAA ghosts on moving things; no motion blur, whatever
-  Motion blur says), no sun rays; the AO's temporal filter works only at High. Motion blur's three
-  levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
+- Postprocessing: Minimal draws no motion vectors (TAA ghosts on moving things), no sun rays, and no
+  motion blur unless TAA is on (`stage_postprocess::execute`: TAA's path goes to the blur at 0x1B2FAE,
+  the others test the quality first at 0x1B2FA1); the AO's temporal filter works only at High. Motion
+  blur's three levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
 - Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
@@ -136,3 +137,41 @@ implementation of each effect remains in its individual draft.
 the page with and without HDR at UI scales 1, 1.5 and 2. Run the same
 geometry and interaction checks with the renderer's actual labels, choices,
 translated hints and timings when assembling a set of effects.
+
+## A choice that needs another row (#4482, 2026-12-21)
+
+The owner, 2026-12-21, on his saved 67 % render scale with antialiasing Off: "bad UX that I can change
+things which don't do anything". A choice that does nothing while another row holds some of its
+choices says so; nothing changes a saved choice, and Apply and Cancel work as before. The rules are
+one table in `SrpNeeds` (the code that decides each in brackets); the needed row's shown value counts,
+pending or saved.
+
+| Choice | Does nothing unless | Before | Now |
+| --- | --- | --- | --- |
+| Horizon AO (Extra effects) | Ambient occlusion HDAO or SSDO (`ssao::horizon_filter`) | switchable, the other AO drew; its hint's first line names High and Ultra | disabled with its value while unmet |
+| Reflections (Extra effects) | Lighting High (`options::use_ssr`, `>= 2`) | switchable, no reflection pass ran; its hint names High lighting | disabled with its value while unmet |
+| Motion blur | Postprocessing above Minimal, or TAA (`stage_postprocess::execute`, above) | changeable, no blur; its hint said "Requires postprocessing above Minimal" | disabled with its value while unmet |
+| 3D render scale 85 % and 67 % | Antialiasing TAA (`render_size::temporal_enabled`) | the scene drew at 100 % and the row showed 67 %; its hint said they need TAA | picking one sets Antialiasing to TAA; one shown without TAA is dimmed |
+
+- A row that needs another is disabled and dimmed with its value (its arrows and keys off, the pointer
+  kept for its tip) and comes back as soon as a row serves. Its explanation names the need: on the main
+  page a last line of its hint, on Extra effects a line under the cost in the help column.
+- Some choices of a row need another (render scale): picking one sets the needed row to its first
+  choice that serves, as a pending change the row shows (and blinks, the stepper's own glow); Cancel
+  takes both back. A saved 85 or 67 with another antialiasing stays saved: the list is dimmed and its
+  hint names TAA until TAA is picked. The render scale's choices are in `render_size.rs`'s
+  `Scale::ALL` order (100, 125, 150, 85, 67); a client without 85 and 67 never shows them.
+- The line is `st_srp_needs` ("Needs %1$s: %2$s."), with the needed row's own label and its choices
+  that serve, joined by " / ": "Needs Ambient occlusion quality: HDAO / SSDO." The combined client
+  gives it as entry 58 of `root.srp_hud_texts`, after #4480's 18 (patch 83's `TEXTS`); without it
+  nothing here acts. Motion blur's hint lost its fixed "Requires postprocessing above Minimal" line,
+  which was wrong with TAA.
+- Already so before: Borderless is disabled unless Fullscreen is ticked, the Vulkan options button
+  unless the Renderer shows Vulkan/DXVK. Not covered: with HDR output on, the run is borderless
+  whatever Borderless says (`hdr_output.rs`, only on an HDR display; its hint says "Fullscreen uses
+  borderless"); Wide bloom does nothing on the maps with Vostok 0.11e post (`v011w_render.rs`),
+  Horizon AO nothing on the 0.11e scenes, on maps with a negative AO radius and with the console's
+  `r_ssao_use_filtering off`: maps and a console switch, not rows.
+- `tools/check display-hints` (`SettingsHarness.checkNeeds`) checks each need in both states, the
+  render scale pick, Cancel and Apply, in English and Croatian (the longest lines) at UI scales 1, 1.5
+  and 2, and every language's lines inside the help column and the window.

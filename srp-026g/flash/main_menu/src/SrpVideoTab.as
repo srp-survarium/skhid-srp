@@ -73,7 +73,7 @@ package
             {
                 if (controls[i] is ToolTip)
                 {
-                    SrpRendererChoice.hint(controls[i], texts[i]);
+                    renderer.needs.hint(controls[i], texts[i]);
                 }
             }
         }
@@ -136,6 +136,7 @@ package
             }
             rows.splice(3, 0, renderer.limit.menu);
             renderer.layout(monitor, monitor.y + step, step, rows, optimal, limitY);
+            renderer.needs.bind();
         }
     }
 }

@@ -39,6 +39,7 @@ package
         public var menu:DropdownMenuSkinnedLabel;
         public var vulkan:SrpVulkanOptions;
         public var effects:SrpExtraEffects;
+        public var needs:SrpNeeds;
         public var limit:SrpFrameLimit;
         public static const RENDER_SCALE:String = "srp_render_scale";
         public var renderScale:SrpGraphicsList;
@@ -76,6 +77,9 @@ package
             effects = new SrpExtraEffects(content, show);
             limit = new SrpFrameLimit(content);
             renderScale = new SrpGraphicsList(content, RENDER_SCALE, "_srp_render_scale");
+            var lists:Object = {};
+            lists[RENDER_SCALE] = renderScale;
+            needs = new SrpNeeds(content, effects, lists);
             occlusion = new SrpOcclusion(content);
             borderless = new SrpBorderless(content);
             lowLatency = new SrpCheckOption(content, LOW_LATENCY, 0, 0, VIDEO_FRAME);
@@ -323,6 +327,8 @@ package
             lowLatency.box.visible = menu.visible && lowLatency.ready;
             note.visible = menu.visible && (saved != running || vulkan.restart || effects.restart || renderScale.restart || limit.restart || borderless.restart)
                 && note.text != "";
+            // a list's choice set without a pick (an answer, Cancel)
+            needs.update();
             effects.refresh();
         }
     }

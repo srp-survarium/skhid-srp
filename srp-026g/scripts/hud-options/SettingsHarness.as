@@ -1047,6 +1047,289 @@ package
                 c._select_monitor.visible && !c._texture_q.visible && !c.getChildByName("_srp_renderer_note").visible, "Esc restores the correct controls");
         }
 
+        // A choice that needs another row (SrpNeeds), in English and Croatian (its lines are the longest) at
+        // the three UI scales: Horizon AO and Reflections (Extra effects) and Motion blur disabled with their
+        // saved values while the rows they need do not serve, each explanation naming the need in that row's
+        // own texts; 67% TAA dimmed, its hint saying so; each back as soon as a row serves; picking 85% sets
+        // Antialiasing to TAA; Cancel and Apply as before, no saved choice changed. Then every language's
+        // lines inside the help column and the window. Shots (check.sh's need-*.png): English at UI scale 1
+        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Horizon AO.
+        // check.sh's texts from NEEDS: the line, the five rows' labels, Minimal, Low, Medium, High, FXAA,
+        // TAA, SSAO, HDAO, SSDO.
+        private static const NEEDS:int = 99;
+        private static const NEED_CASES:Array = [[1, 0], [1.5, 0], [2, 0], [1, 10], [1.5, 10], [2, 10]];
+        private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Horizon AO", "Wide bloom",
+            "Reflections", "Tone mapping"];
+
+        // The Graphics tab with the rows SrpNeeds reads in language `t` and the game's choices, Motion blur
+        // High, every effect on, 67% TAA saved; the combined client's texts with the need's line.
+        private function needsTab(settings:*, t:Array, aa:int, post:int, ao:int, lighting:int):void
+        {
+            var root:* = loader.content;
+            var quality:Array = [t[NEEDS + 6], t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]];
+            var rows:Object = {};
+            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[96], t[NEEDS + 10], t[NEEDS + 11], "SMAA 1x"], value: aa};
+            rows[12] = {label: t[NEEDS + 4], dataProvider: quality.slice(1), value: lighting};
+            rows[15] = {label: t[NEEDS + 2], dataProvider: quality, value: post};
+            rows[16] = {label: t[NEEDS + 3], dataProvider: [t[96], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
+            rows[18] = {label: t[NEEDS + 5], dataProvider: [t[96]].concat(quality.slice(1)), value: 3};
+            graphicsTab(settings, "0", "0", null, null, rows);
+            var hints:Array = [t[80], t[82], t[84], t[83], t[81], t[85], t[86]];
+            hudTexts(root, t, hints.concat(["Extra effects", "Back to quality"], t.slice(96, 98),
+                [t[98], t[98], t[98], t[98], t[98], t[4], t[4]], [t[NEEDS]]));
+            for (var i:int = 0; i < 5; i++) root.srp_check_option(EFFECTS[i], EFFECT_LABELS[i], "1", "1");
+            root.srp_check_option(EFFECTS[5], EFFECT_LABELS[5], "0", "0", "Classic", "Filmic");
+            root.srp_check_option(EFFECTS[6], "", "0", "0");
+            root.srp_check_option("srp_render_scale", "3D render scale", "4", "4", "100%", "125%", "150%", "85% TAA", "67% TAA");
+        }
+
+        private static function needLine(t:Array, label:String, choices:Array):String
+        {
+            return t[NEEDS].replace("%1$s", label).replace("%2$s", choices.join(" / "));
+        }
+
+        // A player's step of a native row to `index`.
+        private static function step(row:*, index:int):void
+        {
+            row.selectedIndex = index;
+            row.validateNow();
+        }
+
+        private function needsCase(settings:*, t:Array, calls:Array):void
+        {
+            var root:* = loader.content;
+            needsTab(settings, t, 0, 0, 1, 1);
+            var c:* = settings.settings_content;
+            var blur:* = c._motion_blur;
+            var scale:* = c.getChildByName("_srp_render_scale");
+            var blurHint:String = t[GRAPHICS_HINT + HINTED.indexOf("_motion_blur")];
+            var scaleHint:String = t[GRAPHICS_HINT + HINTED.indexOf("_srp_render_scale")];
+            var blurNeed:String = needLine(t, t[NEEDS + 2], [t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]]);
+            var scaleNeed:String = needLine(t, t[NEEDS + 1], [t[NEEDS + 11]]);
+            var blurOff:Function = function(why:String):void {
+                require(!blur.enabled && blur.alpha < 1 && blur.mouseEnabled && blur.selectedIndex == 3 && !blur.prevBtn.enabled
+                    && !blur.nextBtn.enabled && blur.tipData.name == blurHint + "\n" + blurNeed,
+                    "Motion blur disabled at High, its hint naming its need, " + why + " (" + blur.tipData.name + ")");
+            };
+            var blurOn:Function = function(why:String):void {
+                require(blur.enabled && blur.alpha == 1 && blur.selectedIndex == 3 && blur.prevBtn.enabled && !blur.nextBtn.enabled
+                    && blur.tipData.name == blurHint, "Motion blur back at High " + why);
+            };
+            var scaleOff:Function = function(why:String):void {
+                require(scale.visible && scale.alpha < 1 && scale.selectedIndex == 4 && scale.tipData.name == scaleHint + "\n" + scaleNeed,
+                    "67% TAA dimmed, its hint naming TAA, " + why + " (alpha " + scale.alpha + ", choice "
+                    + scale.selectedIndex + ", antialiasing " + c._antialias.selectedIndex + ": " + scale.tipData.name + ")");
+            };
+            blurOff("at Minimal post process without TAA");
+            scaleOff("without TAA");
+            step(c._post_process, 1);
+            blurOn("at Low post process");
+            step(c._post_process, 0);
+            blurOff("at Minimal again");
+            step(c._antialias, 3);
+            blurOff("with SMAA");
+            scaleOff("with SMAA");
+            step(c._antialias, 2);
+            blurOn("with TAA at Minimal");
+            require(scale.alpha == 1 && scale.tipData.name == scaleHint, "67% TAA in effect with TAA");
+            step(c._antialias, 0);
+            scaleOff("with antialiasing off again");
+
+            // The effects page: Horizon AO and Reflections need their rows.
+            var button:* = c.getChildByName("_srp_show_effects");
+            var page:* = c.getChildByName("_srp_effects_page");
+            click(button);
+            require(page.visible, "Extra effects opens");
+            var need:TextField = page.getChildByName("_srp_effect_need");
+            var cost:TextField = page.getChildByName("_srp_effect_cost");
+            var timing:TextField = page.getChildByName("_srp_effect_timing");
+            var detail:TextField = page.getChildByName("_srp_effect_detail");
+            var ao:* = page.getChildByName("srp_horizon_ao_row");
+            var reflections:* = page.getChildByName("srp_smooth_reflections_row");
+            var aoNeed:String = needLine(t, t[NEEDS + 3], [t[NEEDS + 13], t[NEEDS + 14]]);
+            var lightNeed:String = needLine(t, t[NEEDS + 4], [t[NEEDS + 9]]);
+            var off:Function = function(row:*, line:String, why:String):void {
+                require(row.visible && !row.picker.enabled && row.picker.alpha < 1 && row.picker.selectedIndex == 1 && row.need == line,
+                    row.name + " disabled at On " + why);
+                row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                require(need.visible && need.text == line && near(need.x, detail.x) && need.y >= cost.y + cost.height
+                    && need.textWidth <= need.width && need.textHeight <= need.height
+                    && need.y + need.height <= timing.y - 4, row.name + ": its need under its cost, above the timing ("
+                    + need.text + " at " + need.y + ".." + (need.y + need.height) + ", timing " + timing.y + ")");
+            };
+            var on:Function = function(row:*, why:String):void {
+                require(row.picker.enabled && row.picker.alpha == 1 && row.picker.selectedIndex == 1 && row.need == null, row.name + " back " + why);
+                row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                require(!need.visible, row.name + ": no need shown " + why);
+            };
+            off(ao, aoNeed, "at SSAO");
+            off(reflections, lightNeed, "at Medium lighting");
+            ao.getChildByName("srp_horizon_ao_quick").dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            require(ao.picker.selectedIndex == 1 && !settings.btn_accept.enabled, "A disabled effect ignores a press");
+            page.getChildByName("srp_sun_contact_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+            require(!need.visible, "An effect without a need shows none");
+            click(button);
+            step(c._ao_q, 2);
+            step(c._lighting_q, 2);
+            click(button);
+            on(ao, "at HDAO");
+            on(reflections, "at High lighting");
+            click(button);
+            step(c._ao_q, 3);
+            click(button);
+            on(ao, "at SSDO");
+            click(button);
+            step(c._ao_q, 0);
+            step(c._lighting_q, 0);
+            click(button);
+            off(ao, aoNeed, "at AO off");
+            off(reflections, lightNeed, "at Low lighting");
+            click(button);
+            require(!page.visible && blur.visible, "Back to quality");
+
+            // 85% picked without TAA sets TAA, which Cancel takes back with it.
+            step(c._ao_q, 1);
+            step(c._lighting_q, 1);
+            pick(scale, 3);
+            require(c._antialias.selectedIndex == 2 && scale.alpha == 1 && scale.tipData.name == scaleHint
+                && settings.btn_accept.enabled, "85% TAA sets Antialiasing to TAA, a change for Apply");
+            blurOn("once 85% set TAA");
+            click(settings.btn_cancel);
+            root.set_values(2, [{id: 4, value: 0}, {id: 15, value: 0}, {id: 16, value: 1}, {id: 12, value: 1}]);
+            require(scale.selectedIndex == 4, "Cancel keeps the saved 67%");
+            scaleOff("after Cancel");
+            blurOff("after Cancel");
+            pick(scale, 0);
+            require(c._antialias.selectedIndex == 0 && scale.alpha == 1 && scale.tipData.name == scaleHint, "100% needs nothing");
+            click(settings.btn_cancel);
+            // A change of a needed row: Apply saves it, the effects keep their saved On.
+            step(c._ao_q, 0);
+            click(settings.btn_accept);
+            require(calls.length == 0, "No saved effect or scale changed: " + calls);
+        }
+
+        // The window's scale before checkNeeds.
+        private var needScale:Array;
+
+        private function checkNeeds(settings:*, step:int, done:Function):void
+        {
+            var api:Object = loader.contentLoaderInfo.applicationDomain.getDefinition("SrpExe");
+            var calls:Array = [];
+            api.standIn = function(name:String, value:String):void {
+                if (value != null && name != "srp_hud_texts") calls.push(name + "=" + value);
+            };
+            if (step == 0) needScale = [settings.scaleX, settings.scaleY];
+            try
+            {
+                if (step == NEED_CASES.length)
+                {
+                    settings.scaleX = settings.scaleY = 1;
+                    checkNeedTips(settings, 0, function():void {
+                        api.standIn = null;
+                        settings.scaleX = needScale[0];
+                        settings.scaleY = needScale[1];
+                        trace("DISPLAY HINTS needs pass: 4 needs in both states, 2 languages, 3 scales; lines in "
+                            + texts.length + " languages");
+                        done();
+                    });
+                    return;
+                }
+                var language:int = NEED_CASES[step][1];
+                var t:Array = texts[language];
+                settings.scaleX = settings.scaleY = NEED_CASES[step][0];
+                needsCase(settings, t, calls);
+                trace("DISPLAY HINTS needs " + t[NEEDS] + " at UI scale " + NEED_CASES[step][0] + " pass");
+            }
+            catch (error:Error)
+            {
+                trace("DISPLAY HINTS fail: " + error.getStackTrace());
+                return;
+            }
+            if (step != 0 && step != 4)
+            {
+                checkNeeds(settings, step + 1, done);
+                return;
+            }
+            // The shots: the main page with Motion blur's hint, then Extra effects on Horizon AO.
+            var c:* = settings.settings_content;
+            var shot:String = language == 0 ? "en" : "hr";
+            c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+            setTimeout(function():void {
+                trace("DISPLAY HINTS NEED SHOT main-" + shot);
+                setTimeout(function():void {
+                    c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                    var button:* = c.getChildByName("_srp_show_effects");
+                    click(button);
+                    c.getChildByName("_srp_effects_page").getChildByName("srp_horizon_ao_row")
+                        .dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                    trace("DISPLAY HINTS NEED SHOT page-" + shot);
+                    setTimeout(function():void {
+                        click(button);
+                        checkNeeds(settings, step + 1, done);
+                    }, 1500);
+                }, 1500);
+            }, 600);
+        }
+
+        // Each language: Motion blur's and 67% TAA's hints with their needs shown inside the window, and
+        // Horizon AO's and Reflections' lines inside the help column (needsCase's checks at UI scale 1).
+        private function checkNeedTips(settings:*, language:int, done:Function):void
+        {
+            if (language == texts.length)
+            {
+                done();
+                return;
+            }
+            try
+            {
+                var t:Array = texts[language];
+                needsTab(settings, t, 0, 0, 1, 1);
+                var c:* = settings.settings_content;
+                var button:* = c.getChildByName("_srp_show_effects");
+                var page:* = c.getChildByName("_srp_effects_page");
+                click(button);
+                var need:TextField = page.getChildByName("_srp_effect_need");
+                var timing:TextField = page.getChildByName("_srp_effect_timing");
+                for each (var name:String in ["srp_horizon_ao", "srp_smooth_reflections"])
+                {
+                    page.getChildByName(name + "_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                    require(need.visible && need.textWidth <= need.width && need.y + need.height <= timing.y - 4,
+                        name + "'s need inside the help column in language " + language + ": " + need.text);
+                }
+                click(button);
+            }
+            catch (error:Error)
+            {
+                trace("DISPLAY HINTS fail: " + error.getStackTrace());
+                return;
+            }
+            var controls:Array = [c._motion_blur, c.getChildByName("_srp_render_scale")];
+            var next:Function = function(i:int):void {
+                if (i == controls.length)
+                {
+                    checkNeedTips(settings, language + 1, done);
+                    return;
+                }
+                var control:* = controls[i];
+                control.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+                setTimeout(function():void {
+                    try
+                    {
+                        var tip:* = tipOf(stage);
+                        require(tip && tip.data.name == control.tipData.name && tip.data.name.split("\n").length == 4,
+                            control.name + " shows its hint with its need in language " + language);
+                        var bounds:Rectangle = tip.getBounds(stage);
+                        require(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= stage.stageWidth
+                            && bounds.bottom <= stage.stageHeight, control.name + "'s hint inside the window (" + bounds + ")");
+                        control.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                        next(i + 1);
+                    }
+                    catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+                }, 400);
+            };
+            next(0);
+        }
+
         // The layout can be tested independently of the optional effects.
         // On the combined build we feed the actual translations and timing.
         private function checkEffectsPage(settings:*):void
@@ -1259,8 +1542,9 @@ package
 
         // The Graphics tab as the exe makes it: its 20 options (English labels, values as a game's), then
         // the Renderer list's answers (`saved`: "1" Vulkan) and the Vulkan options' (saved and running).
+        // `rows`: index -> {label, dataProvider, value} of rows a check gives its own.
         private function graphicsTab(settings:*, saved:String, running:String = "0", options:Array = null,
-            runningOptions:Array = null):void
+            runningOptions:Array = null, rows:Object = null):void
         {
             var root:* = loader.content;
             var labels:Array = ["Monitor", "Resolution", "Fullscreen", "Vertical sync", "Antialiasing", "Texture filtering",
@@ -1275,8 +1559,14 @@ package
                 else if (i == 4) option.dataProvider = ["Off", "2x", "4x"];
                 else if (i == 5) option.dataProvider = ["Bilinear", "Trilinear", "Anisotropic"];
                 else if (i != 2 && i != 3 && i != 6 && i != 7) option.dataProvider = ["Low", "Medium", "High"];
+                var own:Object = rows != null ? rows[i] : null;
+                if (own != null)
+                {
+                    option.label = own.label;
+                    option.dataProvider = own.dataProvider;
+                }
                 list.push(option);
-                values.push({id: i, value: i < 2 || i == 3 ? 0 : i == 2 ? 1 : i == 6 || i == 7 ? 0 : 2});
+                values.push({id: i, value: own != null ? own.value : i < 2 || i == 3 ? 0 : i == 2 ? 1 : i == 6 || i == 7 ? 0 : 2});
             }
             try
             {
@@ -2065,7 +2355,7 @@ package
                 api.standIn = null;
                 require(firstReply, "Distance detail needs its hint on the first reply");
                 checkEffectsPage(settings);
-                checkDisplayHint(0);
+                checkNeeds(settings, 0, function():void { checkDisplayHint(0); });
                 return;
             }
 

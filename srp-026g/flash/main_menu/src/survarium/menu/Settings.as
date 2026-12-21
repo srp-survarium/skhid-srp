@@ -453,6 +453,7 @@ package survarium.menu
             SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
             SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
             SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,values.slice(23));
+            this._renderer.needs.texts(values);
          }
       }
       

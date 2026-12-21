@@ -4621,7 +4621,7 @@ st_srp_mode_roulette_high	FFA: Ruletti
 st_srp_mode_roulette_low	FFA: Ruletti
 st_srp_mode_roulette_mid	FFA: Ruletti
 st_srp_mode_team_deathmatch	Joukkuetaistelu
-st_srp_motion_blur_quality_hint	Sumentaa liikkuvia esineitä ja kuvaa käännyttäessä.\n+ Liike näyttää tasaisemmalta pienellä kuvataajuudella.\n- Yksityiskohtia on vaikeampi nähdä käännyttäessä.\nJälkikäsittelyn on oltava pienintä tasoa korkeampi.
+st_srp_motion_blur_quality_hint	Sumentaa liikkuvia esineitä ja kuvaa käännyttäessä.\n+ Liike näyttää tasaisemmalta pienellä kuvataajuudella.\n- Yksityiskohtia on vaikeampi nähdä käännyttäessä.
 st_srp_mountain_rucksack_desc	Kankainen vuoristoreppu, jossa on kaksi sivutaskua ja vahvistettu pohja. Olkahihnat ovat kuluneet sileiksi vuosien käytössä.
 st_srp_mountain_rucksack_name	Bundeswehrin reppu, 35 l
 st_srp_mouse_accel_hint	Nopea liike kääntää enemmän.
@@ -4633,6 +4633,7 @@ st_srp_mouse_lock_option	Lukitse pystyherkkyys
 st_srp_mouse_scope_option	Kiikaritähtäimen herkkyys
 st_srp_mouse_vertical_option	Pystyherkkyys
 st_srp_muzzle_slot	Piipun suulaite
+st_srp_needs	Vaatii: %1$s — %2$s.
 st_srp_no_muzzle_flash	Ei suuliekkiä
 st_srp_not_with	Ei yhdessä tämän kanssa: %1$s
 st_srp_occlusion	Peitettyjen karsinta

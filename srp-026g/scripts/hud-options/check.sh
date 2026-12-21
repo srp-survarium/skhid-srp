@@ -42,7 +42,8 @@ set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 menu=$(readlink -f "$1")
 # With --display-hints only the Graphics hover tips run (every hinted row, every language), on the rebuilt menu alone;
-# a screenshot of one (display-hint.png) into the work dir.
+# a screenshot of one (display-hint.png) into the work dir, and of the choices that need another row in English and
+# Croatian (need-main-en.png, need-page-en.png, need-main-hr.png, need-page-hr.png: SettingsHarness.checkNeeds).
 if [[ $2 != --display-hints ]]; then hud=$(readlink -f "$2"); fi
 . "$here/../ruffle_harness.sh"
 harness_work "${3:-}"
@@ -83,7 +84,12 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
         'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint',
         'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast',
-        'st_options_off', 'st_options_on', 'st_options_apply')
+        'st_options_off', 'st_options_on', 'st_options_apply',
+        # a choice's need (SettingsHarness.NEEDS on): the line, the rows' labels and choices it names
+        'st_srp_needs', 'st_antialiasing_option', 'st_post_process_options', 'st_ambient_occlusion_options',
+        'st_lightning_quality_option', 'st_motion_blur_amount_options', 'st_options_minimum', 'st_options_low',
+        'st_options_medium', 'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao',
+        'st_options_hbao', 'st_options_ssdo')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
@@ -95,6 +101,11 @@ cp "$menu" "$work/main_menu.swf"
 if [[ $2 == --display-hints ]]; then
     harness_display 1280x720 ffmpeg-full
     harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf
+    for need in main-en page-en main-hr page-hr; do
+        wait_for SettingsHarness.log "DISPLAY HINTS NEED SHOT $need\|DISPLAY HINTS fail" || break
+        grep -q 'DISPLAY HINTS fail' "$work/SettingsHarness.log" && break
+        ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/need-$need.png"
+    done
     wait_for SettingsHarness.log 'DISPLAY HINTS SHOT' \
         && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/display-hint.png" || true
     wait_for SettingsHarness.log 'DISPLAY HINTS \(pass\|fail\)' || true

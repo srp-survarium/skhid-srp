@@ -4621,7 +4621,7 @@ st_srp_mode_roulette_high	FFA: Ruleta
 st_srp_mode_roulette_low	FFA: Ruleta
 st_srp_mode_roulette_mid	FFA: Ruleta
 st_srp_mode_team_deathmatch	Týmový deathmatch
-st_srp_motion_blur_quality_hint	Rozmazává pohybující se objekty a obraz při otáčení.\n+ Při nízké snímkové frekvenci vypadá pohyb plynuleji.\n- Při otáčení jsou hůře vidět detaily.\nVyžaduje následné zpracování nad minimem.
+st_srp_motion_blur_quality_hint	Rozmazává pohybující se objekty a obraz při otáčení.\n+ Při nízké snímkové frekvenci vypadá pohyb plynuleji.\n- Při otáčení jsou hůře vidět detaily.
 st_srp_mountain_rucksack_desc	Plátěný horský batoh se dvěma bočními kapsami a zesíleným dnem. Po letech nošení jsou ramenní popruhy ohlazené.
 st_srp_mountain_rucksack_name	Batoh Bundeswehru, 35 l
 st_srp_mouse_accel_hint	Rychlé pohyby otočí dál.
@@ -4633,6 +4633,7 @@ st_srp_mouse_lock_option	Zamknout svislou citlivost
 st_srp_mouse_scope_option	Citlivost v optice
 st_srp_mouse_vertical_option	Svislá citlivost
 st_srp_muzzle_slot	Úsťové zařízení
+st_srp_needs	Vyžaduje: %1$s — %2$s.
 st_srp_no_muzzle_flash	Bez záblesku
 st_srp_not_with	Nejde spolu s: %1$s
 st_srp_occlusion	Skrývání zakrytého

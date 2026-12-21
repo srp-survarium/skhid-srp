@@ -4621,7 +4621,7 @@ st_srp_mode_roulette_high	FFA: Rulet
 st_srp_mode_roulette_low	FFA: Rulet
 st_srp_mode_roulette_mid	FFA: Rulet
 st_srp_mode_team_deathmatch	Timska eliminacija
-st_srp_motion_blur_quality_hint	Zamućuje predmete u pokretu i sliku pri okretanju.\n+ Pokret deluje tečnije pri niskom FPS-u.\n- Pri okretanju je teže uočiti detalje.\nZahteva naknadnu obradu iznad minimuma.
+st_srp_motion_blur_quality_hint	Zamućuje predmete u pokretu i sliku pri okretanju.\n+ Pokret deluje tečnije pri niskom FPS-u.\n- Pri okretanju je teže uočiti detalje.
 st_srp_mountain_rucksack_desc	Platneni planinski ranac sa dva bočna džepa i ojačanim dnom. Naramenice su se tokom godina izlizale.
 st_srp_mountain_rucksack_name	Ranac Bundesvera, 35 l
 st_srp_mouse_accel_hint	Brzi pokreti okreću dalje.
@@ -4633,6 +4633,7 @@ st_srp_mouse_lock_option	Zaključaj vertikalnu osetljivost
 st_srp_mouse_scope_option	Osetljivost optike
 st_srp_mouse_vertical_option	Vertikalna osetljivost
 st_srp_muzzle_slot	Nastavak cevi
+st_srp_needs	Potrebno: %1$s — %2$s.
 st_srp_no_muzzle_flash	Bez bljeska
 st_srp_not_with	Ne ide zajedno sa: %1$s
 st_srp_occlusion	Skrivanje zaklonjenog
