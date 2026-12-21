@@ -1,4 +1,4 @@
-//! [A278] The match-wide keys of the tuning: everything `TeamTunings::match_wide` feeds, which the match reads from team 0's
+//! [A278] The match-wide keys of the tuning: everything `CrewTunings::match_wide` feeds, which the match reads from team 0's
 //! tuning for both teams. The bench's one-sided runs (`SRP_BENCH_ONE_SIDE`) refuse two tunings that set one apart
 //! (`bench.rs`, `one_sided_refusal`): one side's value would run for both, and the two runs of a head-to-head would not be
 //! alike but for what is under test. What reads each key:

@@ -82,7 +82,7 @@ fn no_way_found(stood: &mut Stood, game: &Game, bots: &Bots, bot: &Bot, body: &B
         if no_way_lines[bot.place] < 3 {
             no_way_lines[bot.place] += 1;
             // [#2081] The team's own known trap nearest the feet: how far from the feet and from the goal, and its phase.
-            let own_trap = bots.teams[usize::from(body.team)]
+            let own_trap = bots.sides.of(Side::of_byte(body.team))
                 .knowledge
                 .trapping.traps
                 .all()

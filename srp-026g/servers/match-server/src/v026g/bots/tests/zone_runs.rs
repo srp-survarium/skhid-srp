@@ -508,7 +508,7 @@ fn a_new_life_ends_the_zone_walk_without_a_note() {
         &Side::of_bytes(&teams),
         &[true],
         &[None],
-        crate::v026g::bots::tuning::TeamTunings::new(Arc::new(Tuning::default())),
+        crate::v026g::bots::tuning::CrewTunings::new(Arc::new(Tuning::default())),
         Trace::none(0),
     );
     let bot = bots.bots[0].as_mut().unwrap();

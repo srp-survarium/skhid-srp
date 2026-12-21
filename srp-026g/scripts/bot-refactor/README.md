@@ -64,6 +64,10 @@ from before it uses it.
 the production code's `team: u8` became a `side: Side` by hand, and a branch from before that runs this for its own tests after
 the merge.
 
+`moves/ffa-s2a-side-states-in-tests.py` makes test code reach a side's state through `SideStates` (`bots.teams[0]` is
+`bots.sides.of(Side::FIRST)`, a team's commander clock `clock.next`, `TeamTunings` `CrewTunings`), by its text alone; what it
+cannot tell (an index of a number of its own, a state changed through a method, an import) `cargo check` names for a hand.
+
 ## A branch from before the sub-states
 
 The fields of `Bot`, `Motor`, `Reflex` and `TeamKnowledge` are in sub-states now: `bot.route` is `bot.routing.route`.

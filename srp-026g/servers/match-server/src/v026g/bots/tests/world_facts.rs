@@ -190,7 +190,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
         "{:?}",
         view.deaths
     );
-    let danger = &bots.teams[0].knowledge.combat.danger;
+    let danger = &bots.sides.of(Side::FIRST).knowledge.combat.danger;
     assert_eq!(danger.len(), 1, "{danger:?}");
     assert_eq!(danger[0].victim, 1);
     assert!(danger[0].at.distance_xz(spots[1]) < 1.0, "{danger:?}");

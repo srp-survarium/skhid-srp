@@ -1012,7 +1012,7 @@ pub(crate) fn bench_tier() -> survarium::v026g::loadouts::BotTier {
 }
 
 /// [A278] A one-sided run (`SRP_BENCH_ONE_SIDE`) whose two tunings set a match-wide key apart is refused: the match takes
-/// every match-wide key from team 0's tuning (`TeamTunings::match_wide`, the list in `match_wide.rs`), so one
+/// every match-wide key from team 0's tuning (`CrewTunings::match_wide`, the list in `match_wide.rs`), so one
 /// side's value would run for both, and its two runs (team 0 the ON arm, then the OFF arm) would not be alike but for what is
 /// under test. A278 found all_off's `think.search_queue: first_come` serving team 0 (the OFF side) first in every such run
 /// that gave team 0 the OFF arm: the ON team was starved of route searches 3.1 times as often. The message names every key
@@ -1028,7 +1028,7 @@ fn one_sided_refusal(settings: &BenchSettings) -> Option<String> {
             differences.iter().map(|(key, zero, one)| format!("{key} (team 0 {zero}, team 1 {one})")).collect();
         format!(
             "SRP_BENCH_ONE_SIDE: SRP_BENCH_TUNING and SRP_BENCH_SIDE1_TUNING set {} match-wide key(s) apart, which the match \
-             takes from team 0's tuning alone (TeamTunings::match_wide): {}. Give both sides the same value (a by-side OFF arm \
+             takes from team 0's tuning alone (CrewTunings::match_wide): {}. Give both sides the same value (a by-side OFF arm \
              sets them to the ON arm's).",
             keys.len(),
             keys.join("; ")
@@ -1193,7 +1193,7 @@ fn frag_pockets(kit: &survarium::v026g::loadouts::Loadout) -> standin_grenade::K
 /// ([`super::live_grenades::Throws::of_profile`]), with the kit-in-use rule of the match-wide tuning (`avoid.kit_in_use`).
 pub(crate) fn bench_throws(
     roster: &BenchRoster,
-    _tunings: &super::tuning::TeamTunings,
+    _tunings: &super::tuning::CrewTunings,
 ) -> Vec<super::live_grenades::Throws> {
     use super::live_grenades::{Player, Throws};
     roster
@@ -1206,7 +1206,7 @@ pub(crate) fn bench_throws(
 pub(crate) fn bench_roster(
     teams: &[u8],
     equipment: survarium::v026g::loadouts::BotEquipment,
-    tunings: &super::tuning::TeamTunings,
+    tunings: &super::tuning::CrewTunings,
 ) -> BenchRoster {
     use survarium::v026g::loadouts::{bot_equipment_of, bot_profile_kit, bot_roles};
     let profiles: Vec<_> = teams
@@ -1215,7 +1215,7 @@ pub(crate) fn bench_roster(
         .enumerate()
         .map(|(n, (&team, role))| {
             let _kit = team_kit_scope(Side::of_byte(team));
-            bot_profile_kit(n + 1, team, role, equipment, tunings.of(Side::of_byte(team)).kit.pockets())
+            bot_profile_kit(n + 1, team, role, equipment, tunings.of_side(Side::of_byte(team)).kit.pockets())
         })
         .collect();
     let bots: Vec<_> = profiles.iter().map(bot_equipment_of).collect();
@@ -1226,7 +1226,7 @@ pub(crate) fn bench_roster(
             .map(|(bot, &team)| {
                 let _kit = team_kit_scope(Side::of_byte(team));
                 bot.map_or([standin_grenade::KitGrenades::default(); 3], |(equipment, role)| {
-                    let kits = survarium::v026g::loadouts::bot_kits_kit(equipment, role, tunings.of(Side::of_byte(team)).kit.pockets());
+                    let kits = survarium::v026g::loadouts::bot_kits_kit(equipment, role, tunings.of_side(Side::of_byte(team)).kit.pockets());
                     std::array::from_fn(|k| frag_pockets(kits[k]))
                 })
             })
@@ -1256,7 +1256,7 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
         let teams: Vec<u8> = (0..2 * per_team).map(|p| u8::from(p >= per_team)).collect();
         for tier in BotTier::ALL {
             let equipment = BotEquipment::of(tier, RusherKits::default());
-            let roster = bench_roster(&teams, equipment, &super::tuning::TeamTunings::new(Arc::new(Tuning::default())));
+            let roster = bench_roster(&teams, equipment, &super::tuning::CrewTunings::new(Arc::new(Tuning::default())));
             let mut bots = Bots::new(
                 0xBE7C,
                 survarium::v026g::maps::RuleMode::Batteries,

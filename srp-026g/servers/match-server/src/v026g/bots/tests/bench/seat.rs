@@ -30,9 +30,9 @@ impl Seats {
         // One-sided (`SRP_BENCH_ONE_SIDE`): team 1 by the
         // `SRP_BENCH_SIDE1_*` numbers, so a change given to team 0
         // alone shows in its K/D.
-        let mut tunings = super::super::tuning::TeamTunings::new(Arc::new(bench_tuning()));
+        let mut tunings = super::super::tuning::CrewTunings::new(Arc::new(bench_tuning()));
         if bench_settings().flag("SRP_BENCH_ONE_SIDE") {
-            tunings.give_team1(Arc::new(bench_tuning_of(true)));
+            tunings.give_second(Arc::new(bench_tuning_of(true)));
         }
         // The bots as the lobby gives them (`bench_roster`): each its role and the tier's kits, read back from its
         // profile as the match server does, built with its team's pocket store.
@@ -209,7 +209,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, factions: bool) {
                     let (arms, _) = bot.gear.kits.first()?;
                     return Some(super::super::reflex::WeaponKind::of_class(arms.primary.0.class));
                 }
-                super::super::reflex::WeaponKind::of_role(&bot.personality(bots.tunings.of(bot.side)).name)
+                super::super::reflex::WeaponKind::of_role(&bot.personality(bots.sides.tuning_of(bot.side)).name)
             })
             .collect();
         bots.set_weapons(weapons);
@@ -249,7 +249,7 @@ fn give_zone_armour(bots: &mut Bots, roster: &BenchRoster) {
 fn give_map(bots: &mut Bots, world: &Arc<World>) -> (String, Option<(u32, Tactics)>) {
     match bench_settings().number::<u32>("SRP_BENCH_MAP_LATE_MS") {
         Some(late_ms) => {
-            let tactics = Tactics::new(world.clone(), super::super::hazards::Marking::of(&bots.tunings.match_wide().hazard));
+            let tactics = Tactics::new(world.clone(), super::super::hazards::Marking::of(&bots.sides.match_wide().hazard));
             (format!("the map held to {late_ms} ms"), Some((late_ms, tactics)))
         }
         None => (bots.map_ready_in_polls(world.clone(), 5), None),
@@ -260,7 +260,7 @@ fn give_map(bots: &mut Bots, world: &Arc<World>) -> (String, Option<(u32, Tactic
 #[test]
 fn the_frags_of_a_profile_are_the_kits_own() {
     use survarium::v026g::loadouts::{BotEquipment, BotTier, RusherKits};
-    let tunings = super::super::tuning::TeamTunings::new(Arc::new(Tuning::default()));
+    let tunings = super::super::tuning::CrewTunings::new(Arc::new(Tuning::default()));
     for tier in BotTier::ALL {
         let roster = bench_roster(&[0, 0, 0, 0], BotEquipment::of(tier, RusherKits::default()), &tunings);
         let read: Vec<_> = roster.profiles.iter().map(frags_of).collect();
