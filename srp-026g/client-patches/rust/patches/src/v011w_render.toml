@@ -280,3 +280,12 @@ handler = "on_postprocess_bloom_combine"
 [[hook]]
 site = "postprocess.flare_target"
 handler = "on_postprocess_flare_target"
+[[hook]]
+site = "luminance.compiled"
+handler = "on_luminance_compiled"
+[[hook]]
+site = "luminance.reduced"
+handler = "on_luminance_reduced"
+[[hook]]
+site = "luminance.apply"
+handler = "on_luminance_apply"

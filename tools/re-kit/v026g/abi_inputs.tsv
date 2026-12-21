@@ -1908,6 +1908,8 @@ va	name	location	role	basis
 0x001b1160	vostok::render::stage_postprocess::clear_surface	stack+4	render-target handle	inferred
 0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	stack+4	postprocess receiver	inferred
 0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	stack+8	input frame texture	inferred
+0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	EBP at 0x1B128E	stage_postprocess from the first stack argument, receiver for the luminance draws	observed
+0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	EAX at 0x1B128E	stage+78h effect_gather_luminance, EBX=69..63. Writes technique 1 to +5620h then applies at 0x1B1298. EBX=62 goes through 0x1B1282 for technique 2	observed
 0x001b1400	vostok::render::stage_postprocess::compute_per_pixel_eye_adaptated_luminance	ESI	postprocess receiver	inferred
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EAX	postprocess receiver	inferred
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EDI	four-float output buffer	inferred
@@ -2171,6 +2173,7 @@ va	name	location	role	basis
 0x001d49a0	vostok::render::effect_gather_bloom::compile	entry ESP+4	effect compiler object	observed
 0x001d4c90	vostok::render::effect_gather_luminance::compile	entry ESP+4	effect compiler object	observed
 0x001d4c90	vostok::render::effect_gather_luminance::compile	ESP at 0x1D4D8F	technique 1 pixel shader name, pushed at 0x1D4D65 before begin_pass at 0x1D4D9B. Technique 0 and 2 have separate names at 0x1D4CCD and 0x1D4DFD.	observed
+0x001d4c90	vostok::render::effect_gather_luminance::compile	ESI at 0x1D4D39, 0x1D4D8F, 0x1D4DD1 and 0x1D4E69	effect compiler from [EBP+8] at 0x1D4C9B, EBX stays zero through the cache tests, end_technique returns with the same stack for all three techniques	observed
 0x001d4e80	vostok::render::effect_gather_luminance_histogram::compile	entry ESP+4	effect compiler object	observed
 0x001d5130	vostok::render::effect_copy_image::compile	entry ESP+4	effect compiler object	observed
 0x001d5370	vostok::render::effect_eye_adaptation::compile	entry ESP+4	effect compiler object	observed

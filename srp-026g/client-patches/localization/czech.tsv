@@ -5058,7 +5058,7 @@ st_srp_texture_filtering_hint	Ostrost textur při pohledu zešikma.\n+ Při 16x 
 st_srp_tone_mapping	Mapování tónů
 st_srp_tone_mapping_classic	Klasické
 st_srp_tone_mapping_filmic	Filmové
-st_srp_tone_mapping_hint	Přizpůsobí jas scény obrazovce.\n+ Filmové zachová jasné barvy a zmírní změny jasu.\n- Jiný kontrast. Vyžaduje restart hry.
+st_srp_tone_mapping_hint	Přizpůsobí jas scény obrazovce.\n+ Filmové zachová jasné barvy a zmírní změny jasu.\n- Jiný kontrast.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

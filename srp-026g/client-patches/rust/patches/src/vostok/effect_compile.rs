@@ -140,6 +140,9 @@ pub enum CompileSite {
     AberrationEnd,
     /// `post_blend_<ab>.compiled`: effect_complex_post_process_blend<a,b>::compile's epilogue.
     PostBlend00End,
+    LuminanceReduce,
+    LuminanceReduced,
+    LuminanceCompiled,
     PostBlend10End,
     PostBlend11End,
     /// `post_blend_<ab>.pass`: its one technique's begin_pass.
@@ -241,6 +244,9 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::TemporalEnd => raw::site::temporal_compiled::compiler(ctx),
             CompileSite::AberrationPass => raw::site::aberration_pass::compiler(ctx),
             CompileSite::AberrationEnd => raw::site::aberration_compiled::compiler(ctx),
+            CompileSite::LuminanceReduce => raw::site::luminance_reduce::compiler(ctx),
+            CompileSite::LuminanceReduced => raw::site::luminance_reduced::compiler(ctx),
+            CompileSite::LuminanceCompiled => raw::site::luminance_compiled::compiler(ctx),
             CompileSite::PostBlend00End => raw::site::post_blend_00_compiled::compiler(ctx),
             CompileSite::PostBlend10End => raw::site::post_blend_10_compiled::compiler(ctx),
             CompileSite::PostBlend11End => raw::site::post_blend_11_compiled::compiler(ctx),

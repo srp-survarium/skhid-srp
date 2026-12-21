@@ -421,15 +421,20 @@ def check_post_compiles(stock, patched):
             assert next(e[4] for e in native[0] if e[0] == "begin_pass") == "complex_post_process_blend"
             for _ in range(2):
                 ours = run_compile(patched, start, caching)
-                assert len(ours) == 2 and ours[0] == native[0], (name, len(ours))
+                assert len(ours) == 4 and ours[0] == native[0], (name, len(ours))
                 twin = [("begin_pass", e[1], e[2], e[3], shader, e[5]) if e[0] == "begin_pass"
                         else e for e in native[0]]
                 first = next(i for i, e in enumerate(twin) if e[0] == "set_texture")
                 twin.insert(first, ("set_texture", 0, "t_grain_noise", "engine/noise_64x64_v011w",
                                     (0, 0xFFFFFFFF, 0, 0x3F800000, 1)))
                 assert ours[1] == twin, (name, ours[1][first], twin[first])
+                weather = {"<0,0>": "filmic_weather", "<1,0>": "filmic_weather_dof",
+                           "<1,1>": "filmic_weather_bokeh"}[name]
+                for index, pixel in ((2, "filmic_blend"), (3, weather)):
+                    expected = [(*e[:4], pixel, e[5]) if e[0] == "begin_pass" else e for e in ours[index - 2]]
+                    assert ours[index] == expected, (name, index, caching)
         print(f"  ok effect_complex_post_process_blend{name}::compile (building, caching): its technique, then the"
-              f" twin with ps {shader} (0.11e noise, all other textures and states unchanged), twice")
+              f" twin with ps {shader}, and both Filmic variants with the same states, twice")
     for m in (stock, patched):
         m.stubs = {}
 
@@ -513,6 +518,7 @@ def check_aberration(stock, patched):
 
 
 def post_stage(m, drawn):
+    m.w(CONTEXT + 0x4170, VIEW)
     m.w(POST_STAGE + 4, CONTEXT)
     for index, effect in BLENDS.items():
         m.w(POST_STAGE + 0xA4 + 4 * index, effect)
@@ -532,7 +538,7 @@ def blend_apply(m, drawn, index, quality=3, grain=1):
     struct.pack_into("<4f", frame, 0x68, 0.25, 0.75, 0.06, 1.0)
     struct.pack_into("<If", frame, 0x318, grain, 0.09)
     _, sp = m.run(0x1B2A35, {0x1B2A3E}, regs={UC_X86_REG_EBP: POST_STAGE, UC_X86_REG_EAX: index}, frame=bytes(frame))
-    if m.emu.reg_read(UC_X86_REG_ECX) == 1:
+    if m.emu.reg_read(UC_X86_REG_ECX) in (1, 3):
         struct.pack_into("<f", frame, 0x70, 0.09 if grain and quality else 0.0)
         frame[0x318] = 0
         frame[0x324] = 1

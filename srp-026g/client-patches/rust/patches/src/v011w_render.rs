@@ -32,11 +32,12 @@
 
 use core::ffi::CStr;
 
+use crate::hud_options::{self, Tone};
 use crate::vostok::config::{ConfigTable, ConfigValue};
 use crate::vostok::effect_compile::{self, CloudEffect, CloudPass, CompileSite, End, MaterialPass, Pass, PassSite, Rounds, VertexInput};
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::project::{ProjectId, ProjectView};
-use crate::vostok::render_stage::{self, ApplySite, AtmosphereStage, RenderSceneId, StageSite};
+use crate::vostok::render_stage::{self, ApplySite, AtmosphereStage, RenderSceneId, StageSite, Technique, ToneSite, ViewFrame};
 use crate::vostok::{self, Context, Flow, Lock, NoExit};
 
 /// The key of a project config's root that makes its map a 0.11 weather: a
@@ -386,6 +387,9 @@ enum Twins {
     Temporal,
     Aberration,
     PostBlend,
+    FilmicBlend,
+    FilmicWeather,
+    Histogram,
     Skylight,
     Clouds,
     Copy,
@@ -667,11 +671,18 @@ pub fn on_sky_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnSkyApply
     }
 }
 
-/// An effect_complex_post_process_blend compile's end: the first time back to
-/// its start, for the twin; the second time its return.
+/// The native and weather techniques remain at 0 and 1. Append a Filmic
+/// version of each, using the same DOF variant and weather bindings.
 fn post_blend_end(ctx: &Context<'_>, site: CompileSite) -> End {
     let compiler = effect_compile::compiler_id(ctx, site);
-    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::PostBlend))
+    ROUNDS_NOW.with(ctx.thread(), |rounds| {
+        rounds.end_rounds(compiler, Twins::PostBlend, |round| match round {
+            Twins::PostBlend => Some(Twins::FilmicBlend),
+            Twins::FilmicBlend => Some(Twins::FilmicWeather),
+            Twins::FilmicWeather => None,
+            _ => unreachable!("a compiler compiles one effect at a time"),
+        })
+    })
 }
 
 pub fn on_post_blend_00_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostBlend00CompiledExit> {
@@ -749,7 +760,8 @@ pub fn on_aberration_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnA
 
 fn bind_grain(ctx: &Context<'_>, site: CompileSite) -> Flow<NoExit> {
     let compiler = effect_compile::compiler_id(ctx, site);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::PostBlend) {
+    let round = ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler));
+    if matches!(round, Some(Twins::PostBlend | Twins::FilmicWeather)) {
         effect_compile::bind_grain(ctx, site);
     }
     Flow::Continue
@@ -767,26 +779,66 @@ pub fn on_post_blend_11_grain(ctx: &mut Context<'_>) -> Flow<NoExit> {
     bind_grain(ctx, CompileSite::PostBlend11Grain)
 }
 
-/// Keep the first meter and the last 2x2 reduction. Technique 1 runs
-/// seven times on the same reduction targets, 128x128 down to 2x2.
-pub fn on_luminance_reduce(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if crate::hud_options::tone(ctx.thread()) == crate::hud_options::Tone::Filmic {
-        effect_compile::set_pixel_shader(ctx, PassSite::LuminanceReduce, c"filmic_histogram");
+/// Only repeat the middle technique, after all three stock ones. At the
+/// end of the repeated pass jump to the same epilogue to clear the round.
+pub fn on_luminance_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnLuminanceCompiledExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::LuminanceCompiled);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Histogram)) {
+        End::Twins => Flow::Exit(vostok::V011WRenderOnLuminanceCompiledExit::Begin),
+        End::Return => Flow::Continue,
     }
+}
+
+pub fn on_luminance_reduce(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::LuminanceReduce, PassSite::LuminanceReduce, Twins::Histogram, c"filmic_histogram");
     Flow::Continue
 }
 
-/// Both post techniques use the same launch choice as the meter. Each
-/// keeps its own bokeh mode, exposure profile, grading and lens settings.
+pub fn on_luminance_reduced(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnLuminanceReducedExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::LuminanceReduced);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::Histogram) => Flow::Exit(vostok::V011WRenderOnLuminanceReducedExit::Finish),
+        _ => Flow::Continue,
+    }
+}
+
+/// All seven reductions and the final blend use one choice. A different
+/// view, a new frame or a missing meter cannot consume an older choice.
+static METER: Lock<Option<(ViewFrame, Tone)>> = Lock::new(None);
+
+fn tone_for(ctx: &Context<'_>, site: ToneSite) -> Tone {
+    let frame = render_stage::tone_frame(ctx, site);
+    let choice = hud_options::tone(ctx.thread());
+    METER.with(ctx.thread(), |meter| {
+        let tone = match *meter {
+            Some((seen, tone)) if seen == frame => tone,
+            _ => choice,
+        };
+        *meter = match site {
+            ToneSite::Meter => Some((frame, tone)),
+            ToneSite::Blend => None,
+        };
+        tone
+    })
+}
+
+pub fn on_luminance_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnLuminanceApplyExit> {
+    match tone_for(ctx, ToneSite::Meter) {
+        Tone::Classic => Flow::Continue,
+        Tone::Filmic => {
+            render_stage::set_luminance_technique(ctx, Technique::new(3));
+            Flow::Exit(vostok::V011WRenderOnLuminanceApplyExit::Apply)
+        }
+    }
+}
+
 fn post_pass(ctx: &Context<'_>, site: CompileSite, pass: PassSite, classic: &'static CStr, filmic: &'static CStr) {
-    use crate::hud_options::{self, Tone};
     let compiler = effect_compile::compiler_id(ctx, site);
-    let round = ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler));
-    let name = match (hud_options::tone(ctx.thread()), round) {
-        (Tone::Classic, Some(Twins::PostBlend)) => classic,
-        (Tone::Classic, _) => return,
-        (Tone::Filmic, Some(Twins::PostBlend)) => filmic,
-        (Tone::Filmic, _) => c"filmic_blend",
+    let name = match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::PostBlend) => classic,
+        Some(Twins::FilmicBlend) => c"filmic_blend",
+        Some(Twins::FilmicWeather) => filmic,
+        _ => return,
     };
     effect_compile::set_pixel_shader(ctx, pass, name);
 }
@@ -971,16 +1023,20 @@ pub fn on_copy_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnCopyApp
     }
 }
 
-/// The post blend's pass: 0.11e's on the 0.11 weather's scene.
+/// Keep the authored weather curve and grain on both weather techniques.
 pub fn on_post_blend_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostBlendApplyExit> {
-    match look(ctx, StageSite::PostBlendApply) {
-        Look::V011w(Profile { post: Post::Filmic(_), .. }) => {
-            render_stage::prepare_alpha_post(ctx);
-            render_stage::apply_technique(ctx, ApplySite::PostBlend, render_stage::POST_V011W);
-            Flow::Exit(vostok::V011WRenderOnPostBlendApplyExit::Apply)
-        }
-        Look::V011w(Profile { post: Post::Native, .. }) | Look::Native => Flow::Continue,
+    let weather = look(ctx, StageSite::PostBlendApply).post_v011w();
+    let technique = match (tone_for(ctx, ToneSite::Blend), weather) {
+        (Tone::Classic, false) => return Flow::Continue,
+        (Tone::Classic, true) => render_stage::POST_V011W,
+        (Tone::Filmic, false) => Technique::new(2),
+        (Tone::Filmic, true) => Technique::new(3),
+    };
+    if weather {
+        render_stage::prepare_alpha_post(ctx);
     }
+    render_stage::apply_technique(ctx, ApplySite::PostBlend, technique);
+    Flow::Exit(vostok::V011WRenderOnPostBlendApplyExit::Apply)
 }
 
 /// Its constants set: on the 0.11 weather's scene the filmic curve, which

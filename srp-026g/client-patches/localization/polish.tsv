@@ -5058,7 +5058,7 @@ st_srp_texture_filtering_hint	Ostrość tekstur oglądanych pod kątem.\n+ Przy 
 st_srp_tone_mapping	Mapowanie tonów
 st_srp_tone_mapping_classic	Klasyczne
 st_srp_tone_mapping_filmic	Filmowe
-st_srp_tone_mapping_hint	Dopasowuje jasność sceny do ekranu.\n+ Tryb filmowy zachowuje żywe kolory i łagodzi zmiany jasności.\n- Inny kontrast. Uruchom grę ponownie.
+st_srp_tone_mapping_hint	Dopasowuje jasność sceny do ekranu.\n+ Tryb filmowy zachowuje żywe kolory i łagodzi zmiany jasności.\n- Inny kontrast.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d.
 st_srp_unit_hours	%1$s godz.

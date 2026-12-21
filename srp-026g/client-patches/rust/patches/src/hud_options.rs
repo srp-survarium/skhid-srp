@@ -181,7 +181,8 @@ const TONE_MAPPING: &CStr = c"srp_tone_mapping";
 static TONE_SAVED: ConsoleString<8> = ConsoleString::new();
 static TONE_RUNNING: Lock<Tone> = Lock::new(Tone::Classic);
 
-/// The launch choice lasts through both effect compilation paths.
+/// Startup seeds the choice. Only Apply publishes a new value. The
+/// renderer holds one choice across each frame's meter and blend.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Tone {
     Classic,
@@ -1379,6 +1380,7 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     if method == TONE_MAPPING {
         if let Some(value) = call.string_argument(0).and_then(Tone::of_index) {
             TONE_SAVED.set(thread, value.word().to_bytes());
+            TONE_RUNNING.with(thread, |choice| *choice = value);
             save_user_config(thread);
         }
         let saved = Tone::of_word(Some(TONE_SAVED.get(thread)));

@@ -49,8 +49,9 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 - Tone mapping (`srp_tone_mapping`) is also independent of the presets.
   Classic is the default. Filmic uses a trimmed luminance meter and maps
   luminance while keeping colour ratios before grading. Bright light and
-  dark corners can look different. Apply and restart to change the running
-  choice. See renderer-026g.md §10 for measurements.
+  dark corners can look different. Apply changes the meter and colour
+  curve together in the next frame, keeping the previous exposure as the
+  starting point. See renderer-026g.md §10 for measurements.
 - **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
   to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
   `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as

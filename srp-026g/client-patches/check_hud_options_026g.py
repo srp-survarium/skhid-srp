@@ -865,7 +865,7 @@ def main():
             before_others = others(name)
             invokes, count = ours.callback(name, argument)
             saved = ours.text(buffers[name][0]).decode()
-            running_index = 0 if name in ("srp_render_scale", "srp_tone_mapping") else index
+            running_index = 0 if name == "srp_render_scale" else index
             answer = (name, label, str(index), str(running_index)) + choices
             expect(invokes == [(language.MOVIE, "root.srp_check_option", answer)] and count == saves
                    and saved == words[index] and others(name) == before_others,

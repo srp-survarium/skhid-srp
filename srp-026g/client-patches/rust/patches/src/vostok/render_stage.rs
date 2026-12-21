@@ -1286,6 +1286,36 @@ unsafe fn view_frame(stage: raw::StagePostprocess) -> (raw::RendererContext, raw
     }
 }
 
+/// The view and frame shared by the luminance reductions and post blend.
+#[derive(Clone, Copy)]
+pub enum ToneSite {
+    Meter,
+    Blend,
+}
+
+pub fn tone_frame(ctx: &Context<'_>, site: ToneSite) -> ViewFrame {
+    // SAFETY: EBP at these two sites holds the stage_postprocess executing
+    // on the render thread, from measure_per_pixel_luminance's first stack
+    // argument or execute's own receiver, respectively.
+    unsafe {
+        let stage = match site {
+            ToneSite::Meter => raw::site::luminance_apply::stage(ctx),
+            ToneSite::Blend => raw::site::postprocess_blend_apply::stage(ctx),
+        };
+        view_frame(stage.expect("the post stage executing")).2
+    }
+}
+
+/// `luminance.apply` only. Take the apply exit to skip the write of 1.
+pub fn set_luminance_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: 0x1B127A has loaded EAX from this post stage's +78h effect.
+    // The displaced store is to that effect's +5620h just before apply_pass.
+    unsafe {
+        let effect = raw::site::luminance_apply::effect(ctx).expect("the stage's luminance effect");
+        effect.technique().write(technique.0);
+    }
+}
+
 /// `motion_vectors.accumulate`: the frame whose objects' motion
 /// accumulate_motion_vectors draws, as stage_postprocess::execute decided
 /// (0x1B2334..0x1B236F).
