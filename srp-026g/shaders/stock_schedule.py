@@ -150,15 +150,6 @@ def hemisphere(code, stats):
     code[756] = place(code[756], None, '-r4.xyzx')
 
 
-def resolve(code, stats):
-    # Both tables use corner = 3 - quadrant. Take it once before the
-    # shift instead of -(quadrant << 2) + 12 and a separate 3 - quadrant.
-    code[26] = place(code[47], None, None, '-r1.x')
-    code[49] = place(code[49], None, 'r2.xyzw', 'r1.xyzw')
-    del code[47], code[28]
-    adjust(stats, INTEGER, -2)
-
-
 def rain(code, stats):
     # Preserve the shipped evaluation order, including rounding. With v the
     # velocity, compute offset = 25 * (w + 1) and then
@@ -232,7 +223,7 @@ def terrain(code, stats):
 
 
 # STAT offsets, DWORDs. Program.finish accounts for the instruction total.
-INTEGER, MOVES = 5, 19
+MOVES = 19
 
 
 def adjust(stats, field, delta):
@@ -249,7 +240,6 @@ SCHEDULES = {
     '9c5d29b393f8d14f5923a6618bba06e1d03e585aad7007dd59da1d5ad7302fcb': probe,
     'cddeac8d1057d96e0b1deefef581971bba40341c36fb37f1760d74ac27f08625': fog,
     '338bb30d614f0981f76ee8d9536256ace396144b35b61fc47769197db48e5bee': hemisphere,
-    '7eed515ee434a6d4bddfe87591745e1f0c181e7add8dc69b501cd22d3ed119df': resolve,
     '185be7f2ebc4aec8d61a3d32e7e1dc0aa12f8a89bc2f64d026bbf9f8d3a35352': rain,
     '565ff332e17a17071fe825fa7db8b6d268b6ec9b0cdfa665b882fa8f56f7e545': terrain,
 }

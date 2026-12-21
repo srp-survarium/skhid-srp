@@ -17,6 +17,16 @@ material and quality macros already passed to the pixel program. The vertex prog
 own formulation. Compiling all 4,320 pixel variants gives 4,216 direct matches, including these
 130. The remaining 104 differ in placement of temporaries for two scrolled normal samples.
 
+## Particle resolve
+
+The unrolled loop in `resolve_particles.ps` assigns `corner = (3 - index) & 3` on
+each iteration. The index is already in 0..3. The compiler drops the mask and
+computes the corner once, before shifting it for the offset table. Reusing the
+corner after the loop and multiplying the depth weights by the bilinear row
+in a separate statement also reproduces the order of the product operands.
+This gives a direct match including the integer instruction count in STAT.
+The earlier experiments below describe the intermediate eight-line difference.
+
 ## Scheduled code
 
 The final comparison checks bytes, including literal bits and the container checksum. Printed
@@ -24,7 +34,7 @@ assembly rounds its literals. A listing diff missed a one-ULP difference in each
 phase (π) and probe normalization (2π). Both constants now have enough significant digits in
 HLSL. Simply counting opcodes or comparing printed listings would miss errors like these.
 
-`stock_schedule.py` takes the compiler output alone. The following nine SHDR inputs are pinned
+`stock_schedule.py` takes the compiler output alone. The following eight SHDR inputs are pinned
 by SHA-256. A changed input receives no transformation and the independent full comparison
 fails if it differs from stock. No stock instruction stream or expected output enters this step.
 
@@ -34,11 +44,10 @@ fails if it differs from stock. No stock instruction stream or expected output e
 | `filter_fog_ambient_occlusion.ps` | 1 | Pack both coordinates together in the inner loop. |
 | `fill_environment_probe_face_diffuse.ps` | 1 | Place each loop counter beside its sum and accumulate the colour before the count. |
 | `ssao_hemisphere_stable_radius.ps` | 1 | Issue the last direction's far tap before computing the expected depths. |
-| `resolve_particles.ps` | 1 | Evaluate `3 - quadrant` once before shifting it for the offset table. |
 | `rain_sprite_drops.vs` | 1 | Preserve the shipped multiplication order of the fall and offset. Reassociation can change rounding. |
 | `terrain_gbuffer_pass.ps` | 1 | Pack three parallax results in y,z,x and initialize the last layer in one move. Preserve the compiler's NaNs for this degenerate input. |
 
-The probe, terrain and particle resolve schedules also account for differences in the compiler's
+The probe and terrain schedules also account for differences in the compiler's
 STAT counters. The pack scripts do not rely on these schedules. A new pack must check the
 actual program it replaces. For a scheduled family, testing its direct compiler result alone
 does not establish that it draws the stock picture.
