@@ -150,7 +150,7 @@ mod live;
 mod rejoin_window;
 mod start;
 use desync_capture::{Captures, ReportLags};
-use late_join::{Admission, LoadingProfile};
+use late_join::{Admission, LoadingProfile, RetireOrder};
 
 /// A tick is final this long after it: the server's event horizon.
 const HORIZON_MS: u32 = 250;
@@ -1239,8 +1239,8 @@ struct Observed {
     standing: Option<Standing>,
     /// By place: what its player has left.
     supplies: Vec<Option<Supplies>>,
-    /// For public replacements, safe bot places in order of preference.
-    retire: [Vec<usize>; 2],
+    /// For public replacements, the bots that may leave, in order.
+    retire: RetireOrder,
 }
 
 /// Something relayed, kept for clients that start from a snapshot.

@@ -3,12 +3,16 @@
 //! clocks, histories and normal input relay while this state machine waits.
 
 use super::*;
-use session::matchmaking_policy::Closed;
+use crate::v026g::race::Race;
+use session::matchmaking_policy::{self as policy, Closed};
 use session::v026g::match_kind::{BotsFrom, MatchKind};
+use srp_validate::Team;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Proposal, Status};
 use survarium::v026g::match_msgs::{MAX_PLAYERS, id};
 
 mod retire;
+use retire::Replacements;
+pub(super) use retire::RetireOrder;
 
 const RETRY: Duration = Duration::from_secs(1);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -305,6 +309,10 @@ impl Game {
         if self.players() >= MAX_PLAYERS {
             return Some(Closed::Full);
         }
+        // For the rest of the match, unlike the reasons below.
+        if self.race_late() {
+            return Some(Closed::RaceLate);
+        }
         // One pending reservation at a time; a newcomer that failed by
         // itself (`failed_alone`) is settled (its place is installed on, as
         // one whose player left), and closes nothing.
@@ -361,6 +369,18 @@ impl Game {
             return Some(Closed::Joining);
         }
         None
+    }
+
+    /// Whether it is a match with bots where every player is alone, and its
+    /// leader is too near the goal for a newcomer ([`policy::OWN_JOIN_UNTIL`]).
+    /// Humans alone take joiners to the end's margin, as ever.
+    fn race_late(&self) -> bool {
+        self.formed.kind.vs_bots()
+            && self
+                .state
+                .as_ref()
+                .and_then(|state| Race::of(self.formed.played.map(), state.rules.as_ref()?))
+                .is_some_and(|race| policy::race_late(race.top, race.goal))
     }
 
     /// The newcomer of the place at `index` failed by itself: the place is
@@ -1008,12 +1028,23 @@ impl Game {
                 }
                 return;
             }
-            let Some(leaving) = self.replacements(&caught_up, clock) else {
-                let admission = self.admissions[caught_up[0]].as_mut().unwrap();
-                if !std::mem::replace(&mut admission.waits_for_balance, true) {
-                    log::info!("Match {:#x}: {caught_up:?} waiting for a safe bot departure", self.id);
+            let leaving = match self.replacements(&caught_up, clock) {
+                Replacements::Enter { leaving } => leaving,
+                Replacements::EnterBeside { leaving, over } => {
+                    log::info!(
+                        "Match {:#x}: {caught_up:?} enter {over} over the match's fill: every other \
+                         bot leads or holds the objective, and stays",
+                        self.id
+                    );
+                    leaving
                 }
-                return;
+                Replacements::Wait => {
+                    let admission = self.admissions[caught_up[0]].as_mut().unwrap();
+                    if !std::mem::replace(&mut admission.waits_for_balance, true) {
+                        log::info!("Match {:#x}: {caught_up:?} waiting for a safe bot departure", self.id);
+                    }
+                    return;
+                }
             };
             let mut at = grid_up(clock + ROSTER_LEAD_MS);
             for &index in &caught_up {
@@ -1062,20 +1093,21 @@ impl Game {
         if self.game_mode().sides() == Sides::Own {
             return Ok(());
         }
+        let team = |index: usize| Team::of(self.formed.places[index].team);
         let mut sides = [0usize; 2];
-        for (index, place) in self.formed.places.iter().enumerate() {
+        for index in 0..self.players() {
             let in_match = self.drives[index].is_some()
                 || !self.waiting_entry(index)
                 && self.peers[index]
                     .as_ref()
                     .is_some_and(|peer| peer.stage != Stage::Gone);
-            if in_match {
-                sides[usize::from(place.team.min(1))] += 1;
+            if in_match && let Some(team) = team(index) {
+                sides[team.index()] += 1;
             }
         }
         let before = sides[0].abs_diff(sides[1]);
-        for index in entering {
-            sides[usize::from(self.formed.places[*index].team.min(1))] += 1;
+        for team in entering.iter().filter_map(|&index| team(index)) {
+            sides[team.index()] += 1;
         }
         let after = sides[0].abs_diff(sides[1]);
         if after <= 1 || after <= before {
@@ -1341,5 +1373,57 @@ mod artefact_hunt_tests {
             rule = tick(rule, now);
         }
         assert_eq!(artefact_hunt_play_ends(&params, &rule, now), Some(now));
+    }
+}
+
+#[cfg(test)]
+mod race_tests {
+    use super::*;
+    use crate::v026g::race::fixtures::*;
+    use crate::v026g::tests::Bench;
+    use survarium::v026g::maps::GameMode;
+
+    /// Two thirds of each mode's goal: 20 of 30 kills, 120 of 180 s held, 20
+    /// of 30 ladder kills; one less leaves the match open.
+    #[test]
+    fn a_race_closes_at_two_thirds_of_each_modes_goal() {
+        let late = |race: Race| policy::race_late(race.top, race.goal);
+        assert!(!late(free_for_all(&[3, 19, 0])));
+        assert!(late(free_for_all(&[3, 20, 0])));
+        assert!(!late(catch_the_battery(&[5_000, 119_999], Some(1))));
+        assert!(late(catch_the_battery(&[5_000, 120_000], None)));
+        assert!(!late(arms_race(&[0, 19, 4])));
+        assert!(late(arms_race(&[0, 20, 4])));
+    }
+
+    fn kills_from_now(bench: &mut Bench, kills: u16) {
+        let at = bench.clock() / 50 * 50 + 100;
+        for client in &mut bench.clients {
+            client.sim.kills_from = Some((at, kills));
+        }
+        bench.run_long(12_000);
+    }
+
+    /// In a game: a free-for-all with bots takes joiners at 19 kills of 30
+    /// and none at 20, for the race is late; one of humans alone takes them
+    /// still.
+    #[test]
+    fn a_free_for_all_with_bots_closes_at_twenty_kills_and_one_of_humans_does_not() {
+        let map = map(GameMode::FreeForAll).id;
+        for with_bots in [true, false] {
+            let mut bench = if with_bots {
+                Bench::vs_bots(2, map, Settings::default(), &[])
+            } else {
+                Bench::growing(2, map, Settings::default())
+            };
+            bench.join_all();
+            bench.run_long(90_000);
+            kills_from_now(&mut bench, 19);
+            assert_eq!(bench.game().closed_to_joiners(), None);
+            kills_from_now(&mut bench, 20);
+            assert_eq!(bench.game().closed_to_joiners(), with_bots.then_some(Closed::RaceLate));
+            assert_eq!(bench.registry.closed(bench.match_id, bench.now()), with_bots.then_some(Closed::RaceLate));
+            bench.assert_no_faults();
+        }
     }
 }

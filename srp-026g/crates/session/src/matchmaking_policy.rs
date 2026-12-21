@@ -43,6 +43,24 @@ pub enum Closed {
     /// one passes again (`match.md` section 36); or kept newcomers out by
     /// not installing their places, until another game comes (section 33).
     NoWorld,
+    /// A match with bots where every player is alone, and its leader has
+    /// [`OWN_JOIN_UNTIL`] of the goal ([`race_late`]): whoever comes plays
+    /// the next match.
+    RaceLate,
+}
+
+/// The share of the goal, as numerator and denominator, at which the leader
+/// of a match with bots where every player is alone closes it to late
+/// joiners: two thirds, whatever the mode counts (20 of 30 kills, 120 of
+/// 180 s, 20 of 30 ladder kills).
+pub const OWN_JOIN_UNTIL: (u32, u32) = (2, 3);
+
+/// Whether a race whose leader has `leader` of `goal` is too far gone to
+/// join: [`OWN_JOIN_UNTIL`] of it or more. Both in the mode's own unit. A
+/// goal of 0 is none (`rules::ffa_finished` reads it so): never late.
+pub fn race_late(leader: u32, goal: u32) -> bool {
+    let (part, whole) = OWN_JOIN_UNTIL;
+    goal != 0 && u64::from(leader) * u64::from(whole) >= u64::from(goal) * u64::from(part)
 }
 
 /// The most players a side may be ahead of the other by after a strong late
@@ -193,11 +211,58 @@ pub fn place_open_joiner(
     })
 }
 
-/// Reserve fresh roster places for humans. A bot can leave only on a
-/// side that would exceed eight, including seats held for reconnects.
-pub fn retire_bots(total: [usize; 2], bots: [usize; 2]) -> Option<[usize; 2]> {
-    let excess = total.map(|n| n.saturating_sub(crate::v026g::rooms::BOT_SIDE));
-    (excess[0] <= bots[0] && excess[1] <= bots[1]).then_some(excess)
+/// How the server's bots fill a match, and when they make room for humans
+/// who come while it is played: by the match's sides
+/// (`survarium::v026g::maps::Sides`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BotFill {
+    Teams(TeamFill),
+    Own(OwnFill),
+}
+
+/// [`BotFill`] of a match of two teams: counted a side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TeamFill {
+    /// The players of a side at the start, bots with them.
+    pub start_a_side: usize,
+    /// The most players of a side, bots with them, seats held for
+    /// reconnects too.
+    pub cap_a_side: usize,
+}
+
+impl TeamFill {
+    /// A public bot round's.
+    pub const STANDING: Self = Self {
+        start_a_side: crate::v026g::rooms::BOT_START,
+        cap_a_side: crate::v026g::rooms::BOT_SIDE,
+    };
+
+    /// The bots of each side that leave for `total` players a side (`bots`
+    /// of them the server's): those past the cap, so a bot leaves only on a
+    /// side that would exceed it. `None`: a side has too few bots for it.
+    pub fn retire_bots(self, total: [usize; 2], bots: [usize; 2]) -> Option<[usize; 2]> {
+        let excess = total.map(|n| n.saturating_sub(self.cap_a_side));
+        (excess[0] <= bots[0] && excess[1] <= bots[1]).then_some(excess)
+    }
+}
+
+/// [`BotFill`] of a match where every player is alone: counted in all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnFill {
+    /// The players the bots fill the match to, humans with them.
+    pub start_in_all: usize,
+    /// The most players of the match.
+    pub cap_in_all: usize,
+}
+
+impl OwnFill {
+    /// The bots that leave for `humans` beside `bots`: one for each human
+    /// past the fill, while there are bots; humans past it simply play.
+    /// `None`: more humans than the match takes.
+    pub fn retire_bots(self, humans: usize, bots: usize) -> Option<usize> {
+        let excess = (humans + bots).saturating_sub(self.start_in_all);
+        (humans <= self.cap_in_all).then_some(excess.min(bots))
+    }
 }
 
 /// Prefer filling open slots, then even teams and even human counts.
@@ -223,7 +288,7 @@ pub fn place_with_bots(
             };
             let placement = placed(sides, joiner, side, &room)?;
             let total = std::array::from_fn(|i| placement.sides[i].players + rule.kept[i].players);
-            let retire = retire_bots(total, bots)?;
+            let retire = TeamFill::STANDING.retire_bots(total, bots)?;
             let apart = (total[0] - retire[0]).abs_diff(total[1] - retire[1]);
             // Keep a pair together at 8 v 7 if neither side can fit both.
             // An unaccompanied player fills the open place first.
@@ -322,6 +387,43 @@ fn placed(sides: [Worth; 2], joiner: Worth, side: usize, rule: &LateRule) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A public bot round's fill, for the standing room's tests.
+    fn retire_bots(total: [usize; 2], bots: [usize; 2]) -> Option<[usize; 2]> {
+        TeamFill::STANDING.retire_bots(total, bots)
+    }
+
+    /// Two thirds of each mode's goal, in its own unit: 30 kills, 180 s
+    /// held (in ms), 30 ladder kills; and of one three does not divide.
+    #[test]
+    fn a_race_is_late_from_two_thirds_of_its_goal() {
+        assert!(!race_late(19, 30));
+        assert!(race_late(20, 30));
+        assert!(!race_late(119_999, 180_000));
+        assert!(race_late(120_000, 180_000));
+        assert!(!race_late(16, 25));
+        assert!(race_late(17, 25));
+        assert!(!race_late(0, 30));
+        assert!(race_late(u32::MAX, u32::MAX));
+        // No goal: nobody is near it.
+        assert!(!race_late(0, 0));
+        assert!(!race_late(5, 0));
+    }
+
+    #[test]
+    fn alone_a_bot_leaves_for_each_human_past_the_fill() {
+        let fill = OwnFill { start_in_all: 10, cap_in_all: 12 };
+        // Below the fill (one left): the human takes the open place.
+        assert_eq!(fill.retire_bots(2, 8), Some(0));
+        assert_eq!(fill.retire_bots(2, 9), Some(1));
+        // Two who come together.
+        assert_eq!(fill.retire_bots(3, 9), Some(2));
+        // The last bot, then humans alone past the fill, up to the cap.
+        assert_eq!(fill.retire_bots(10, 1), Some(1));
+        assert_eq!(fill.retire_bots(11, 1), Some(1));
+        assert_eq!(fill.retire_bots(12, 0), Some(0));
+        assert_eq!(fill.retire_bots(13, 0), None);
+    }
 
     #[test]
     fn standing_room_grows_to_eight_then_replaces_four_bots() {

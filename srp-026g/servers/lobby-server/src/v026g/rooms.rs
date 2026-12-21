@@ -1805,14 +1805,7 @@ impl Core<'_> {
         Err(self
             .host
             .closed(running.ticket.match_id, now)
-            .map(|closed| match closed {
-                Closed::Joining => JoinHold::Joining,
-                Closed::Loading => JoinHold::Loading,
-                Closed::LastSeconds => JoinHold::LastSeconds,
-                Closed::Ending => JoinHold::Ending,
-                Closed::Full => JoinHold::Full,
-                Closed::NoWorld => JoinHold::NoWorld,
-            }))
+            .and_then(join_hold))
     }
 
     /// The member came while its room's match is played: seconds until it
@@ -3156,6 +3149,22 @@ impl Core<'_> {
     }
 }
 
+/// What a member who waits in its room is told of a match that takes nobody
+/// now. `None`: nothing, as the menu has no text for it.
+fn join_hold(closed: Closed) -> Option<JoinHold> {
+    match closed {
+        Closed::Joining => Some(JoinHold::Joining),
+        Closed::Loading => Some(JoinHold::Loading),
+        Closed::LastSeconds => Some(JoinHold::LastSeconds),
+        Closed::Ending => Some(JoinHold::Ending),
+        Closed::Full => Some(JoinHold::Full),
+        Closed::NoWorld => Some(JoinHold::NoWorld),
+        // No room plays such a match yet; the one that does brings the
+        // reason's number and its text. Another reason's would be untrue.
+        Closed::RaceLate => None,
+    }
+}
+
 /// One who goes into a match being played, and what it counts for there.
 struct Joiner {
     player: session::Player,
@@ -3196,6 +3205,23 @@ mod tests {
         assert_eq!(PublicBracket::of(10), PublicBracket::UpTo10);
         assert_eq!(PublicBracket::of(11), PublicBracket::UpTo15);
         assert_eq!(PublicBracket::of(15), PublicBracket::UpTo15);
+    }
+
+    /// A race too far gone has no text of its own yet: a member is told no
+    /// reason, never another one's.
+    #[test]
+    fn every_reason_but_a_late_race_is_told() {
+        for (closed, hold) in [
+            (Closed::Joining, Some(JoinHold::Joining)),
+            (Closed::Loading, Some(JoinHold::Loading)),
+            (Closed::LastSeconds, Some(JoinHold::LastSeconds)),
+            (Closed::Ending, Some(JoinHold::Ending)),
+            (Closed::Full, Some(JoinHold::Full)),
+            (Closed::NoWorld, Some(JoinHold::NoWorld)),
+            (Closed::RaceLate, None),
+        ] {
+            assert_eq!(join_hold(closed), hold, "{closed:?}");
+        }
     }
 
     #[test]
