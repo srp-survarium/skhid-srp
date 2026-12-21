@@ -204,9 +204,8 @@ class Run(display.Run):
 
     def map(self, a):
         assert a[1:5] == (STAGING, 0, 3, 0)
-        # One row. The white of the scene is already at 2 before
-        # F12. The movie replaced it by 1 before F11.
-        white = 1. if self.with_ui else 2.
+        # F12 sees the expanded scene, F11 sees the movie's white.
+        white = 1. if self.with_ui else 1. + self.gain
         row = struct.pack("<8e", white, white, white, 1., .50, .25, .125, 1.)
         self.emu.mem_write(MAPPED, row + b"~" * 16)
         self.emu.mem_write(a[5], struct.pack("<3I", MAPPED, 32, 32))
@@ -216,7 +215,9 @@ class Run(display.Run):
         self.sequence.append("unmap")
         assert self.read(MAPPED + 16, 16) == b"~" * 16
 
-    def shot(self, with_ui):
+    def shot(self, with_ui, levels=(2.5, 12.5, 1., 1.), ui_code=216):
+        self.gain = levels[2]
+        scene = [levels, FIRST] if self.gain else []
         self.with_ui = with_ui
         self.png = bytearray()
         self.word(0x1F1D310, display.ENGINE_WORLD)
@@ -228,9 +229,10 @@ class Run(display.Run):
         self.part(0x3B914B, 0x3B9151, {EAX: 1, EDI: KEYBOARD})
         self.sequence.clear()
         self.part(0x13CED0, 0x13CED6, args=(0, display.OUTPUT_WINDOW))
-        assert self.sequence == ([FIRST] if with_ui else [FIRST, "copy", "unmap"]), self.sequence
+        assert self.sequence == scene + ([] if with_ui else ["copy", "unmap"]), self.sequence
         self.part(0x3CF8FF, 0x3CF905, {ESI: OUTPUT, EAX: 0})
-        assert self.sequence == [FIRST, "copy", "unmap", (2.5, 12.5, 0., 0.), LAST]
+        finish = [LAST] if self.gain else [levels, LAST]
+        assert self.sequence == scene + ["copy", "unmap"] + finish, self.sequence
         assert self.held[STAGING] == 0
         assert self.png[:8] == b"\x89PNG\r\n\x1a\n", self.logged[-180:]
         assert struct.unpack_from(">IIBB", self.png, 16) == (2, 1, 8, 2)
@@ -242,7 +244,7 @@ class Run(display.Run):
             at += n + 12
         decoded = zlib.decompress(stream)
         # One Paeth row. Its second pixel is relative to the first.
-        expected = 216 if with_ui else 255
+        expected = ui_code if with_ui else 255
         assert decoded == bytes([4] + [expected] * 3 +
                                 [(c - expected) % 256 for c in (128, 64, 32)]), decoded
 
@@ -356,10 +358,10 @@ def main():
         assert r.option("0") == ((HDR, "HDR output", "0", str(index), *choices), 1)
         assert r.callback("srp_borderless")[0][0][2][-2:] == ("0", "0")
         for vsync in [0, 1]:
-            assert r.present_frame(vsync) == [FIRST, (choice / 80, 12.5, 0., 0.), LAST]
+            assert r.present_frame(vsync) == [(choice / 80, 12.5, 1., 1.), FIRST, LAST]
         r.resize_buffers()
         assert r.sequence == [("resize", 2, 1279, 719, 10, 0), ("space", 1)]
-        assert r.frame() == [FIRST, (choice / 80, 12.5, 0., 0.), LAST]
+        assert r.frame() == [(choice / 80, 12.5, 1., 1.), FIRST, LAST]
         r.part(0x3CF650, 0x3CF657, {ESI: OUTPUT})
         assert +r.held == Counter({CHAIN: 1}) and r.option() == (hidden, 0)
     print("ok  startup, menu, three paper whites, draw order, odd resize and destruction")
@@ -372,10 +374,42 @@ def main():
     r.shot(True)
     print("ok  F12 and F11 through the real keyboard, map and PNG encoder")
 
+    for choice, peak, steps in [(300, 240, 0), (300, 300, 0), (300, 300.01, 1),
+                                (100, 101, 10), (200, 300, 512), (200, 400, 1024),
+                                (300, 450, 512), (300, 10000, 1024)]:
+        r = Run(built, choice)
+        # MaxLuminance arrives from DXGI as a single-precision value.
+        r.peak, = struct.unpack("<f", struct.pack("<f", peak))
+        r.create()
+        gain = steps / 1024
+        raw = min(choice, r.peak) / 80, r.peak / 80, gain, 1 / gain if steps else 0
+        levels = struct.unpack("<4f", struct.pack("<4f", *raw))
+        expected = [levels, FIRST, LAST] if steps else [levels, LAST]
+        assert r.present_frame(1) == expected, (choice, peak, r.sequence)
+        assert r.frame() == expected
+    print("ok  scene headroom from zero to one unit, including a one-step FP16 shoulder")
+
+    # The first refresh happens at Present. A frame uses the same
+    # transfer throughout even if the display changes under the window.
+    for old, new in [(300., 450.), (450., 300.)]:
+        r = Run(built, 300)
+        r.peak = old
+        r.word(OUTPUT + 0x90, 2)
+        r.word(OUTPUT + 0x94, 1)
+        r.create()
+        r.peak = new
+        flat = (3.75, 3.75, 0., 0.)
+        half = (3.75, 5.625, .5, 2.)
+        assert r.frame() == ([flat, LAST] if old == 300 else [half, FIRST, LAST])
+        # Solve x + 0.5 * (4*x - 3)^2 = 1 for the half-strength UI capture.
+        for with_ui in (False, True):
+            r.shot(with_ui, flat if new == 300 else half, 255 if new == 300 else 223)
+    print("ok  monitor moves, F11 and F12 with no expansion or half expansion")
+
     r = Run(built)
     r.create()
     r.space = 0
-    assert r.frame()[0] == FIRST
+    assert r.frame() == [(2.5, 12.5, 1., 1.), FIRST, LAST]
     assert r.frame() == [(1., 1., 0., 0.), LAST]
     assert r.option() == (hidden, 0)
     r.space = 12

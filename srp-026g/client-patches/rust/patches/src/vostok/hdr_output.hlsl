@@ -6,6 +6,8 @@ cbuffer Display : register(b0)
 {
     float paper; // white and peak in scRGB units (1 is 80 cd/m^2)
     float peak;
+    float expansion; // at most one extra encoded unit
+    float inverse_expansion;
 };
 
 float4 draw_screen(uint id : SV_VertexID) : SV_Position
@@ -20,7 +22,8 @@ float brightest(float3 c)
 
 // Before Scaleform. The game's exposure, temporal filtering, colour
 // grading, gamma and resolution changes are already in the input.
-// Stretch only the top quarter, up to 2 for an all-white scene pixel.
+// Use at most the top quarter. With little headroom, preserve the
+// spacing between bright codes by limiting the extra encoded range.
 // The inverse used for SDR captures is in hdr_output.rs.
 float4 scene(float4 position : SV_Position) : SV_Target
 {
@@ -28,7 +31,7 @@ float4 scene(float4 position : SV_Position) : SV_Target
     float3 c = saturate(src.rgb);
     float m = brightest(c);
     float shoulder = saturate(4 * m - 3);
-    return float4(c * (1 + shoulder * shoulder / max(m, 0.75)), src.a);
+    return float4(c * (1 + expansion * shoulder * shoulder / max(m, 0.75)), src.a);
 }
 
 // After the movies. A full white UI pixel has replaced all three
@@ -42,5 +45,6 @@ float4 output_color(float4 position : SV_Position) : SV_Target
     float3 linear_rgb = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
     // Keep exact white even when the log/exp approximation rounds down.
     linear_rgb = c >= 1 ? 1 : linear_rgb;
-    return float4(linear_rgb * lerp(paper, peak, m - 1), 1);
+    float fraction = saturate((m - 1) * inverse_expansion);
+    return float4(linear_rgb * lerp(paper, peak, fraction), 1);
 }

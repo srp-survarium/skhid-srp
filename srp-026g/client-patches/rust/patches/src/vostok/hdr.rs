@@ -196,13 +196,13 @@ impl<'a> Output<'a> {
         containing(self.chain()?)
     }
 
-    pub(crate) fn expand(&self, passes: &Passes) {
-        if let Some(g) = Graphics::get() {
-            passes.scene(g.immediate);
-        }
+    pub(crate) fn expand(&self, passes: &Passes, levels: [f32; 4]) -> bool {
+        let Some(g) = Graphics::get() else { return false };
+        passes.scene(g.immediate, levels);
+        true
     }
 
-    pub(crate) fn finish(&self, passes: &Passes, levels: [f32; 4]) {
+    pub(crate) fn finish(&self, passes: &Passes, levels: Option<[f32; 4]>) {
         if let Some(g) = Graphics::get() {
             passes.output(g.immediate, levels);
         }
