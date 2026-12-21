@@ -85,16 +85,20 @@ enum Shown {
 
 impl Shown {
     /// What a match's options say: srp's block (the bytes after the
-    /// options' squads) with the private room entry, or not; an entry of
-    /// another tag or length is stepped over, a cut one ends the block.
+    /// options' squads) with one private room entry. Unknown tags are
+    /// skippable. A cut block or ambiguous permission grants neither view.
     fn of_match(mut rest: Reader) -> Shown {
         if rest.array::<4>() != Some(SRPX) {
             return Shown::Public;
         }
         let mut shown = Shown::Public;
-        while let (Some(tag), Some(len)) = (rest.u8(), rest.u8()) {
-            let Some(entry) = rest.take(usize::from(len)) else { break };
-            if (tag, entry) == (TAG_PRIVATE_ROOM, &[1][..]) {
+        while !rest.is_empty() {
+            let Some([tag, len]) = rest.array() else { return Shown::Public };
+            let Some(entry) = rest.take(usize::from(len)) else { return Shown::Public };
+            if tag == TAG_PRIVATE_ROOM {
+                if shown == Shown::PrivateRoom || entry != [1] {
+                    return Shown::Public;
+                }
                 shown = Shown::PrivateRoom;
             }
         }
@@ -962,6 +966,12 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The options read: the match shown from now on, and what the console is told of it.
 fn options_read(thread: &Thread, shown: Shown) -> Flow<NoExit> {
+    // Both views use this one read. Only collision is available in replays.
+    use crate::demorecord::{self, Access};
+    demorecord::new_match(thread, match shown {
+        Shown::PrivateRoom => Access::PinRoom,
+        Shown::Public | Shown::Replay => Access::Denied,
+    });
     if let Some(reply) = STATE.with(thread, |state| state.options_read(shown)) {
         for (text, suffix) in reply_lines(reply) {
             let mut line = Line::new();
@@ -1212,7 +1222,9 @@ mod tests {
         // No block, a block without it, another value or length, a cut entry,
         // another magic: a public match.
         for bytes in [&b""[..], b"SRPX", b"SRPX\x02\x01\x01", b"SRPX\x08\x01\x00", b"SRPX\x08\x02\x01\x01",
-                      b"SRPX\x08\x01", b"SRPY\x08\x01\x01", b"SRPX\x05\x03\x08\x01\x01"] {
+                      b"SRPX\x08\x01", b"SRPY\x08\x01\x01", b"SRPX\x05\x03\x08\x01\x01",
+                      b"SRPX\x08\x01\x01\x09", b"SRPX\x08\x01\x01\x09\x02x",
+                      b"SRPX\x08\x01\x01\x08\x01\x01", b"SRPX\x08\x01\x00\x08\x01\x01"] {
             assert_eq!(shown(bytes), Shown::Public, "{bytes:?}");
         }
         assert!(Shown::PrivateRoom.allows() && Shown::Replay.allows() && !Shown::Public.allows());

@@ -160,6 +160,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     private lobbies", then the line view too): every match of a room with a PIN, with bots or
     without (a room with bots and no PIN does not), tells its games so (the static info's private room entry, `MatchKind::pin_room`), and
     only there (and in replays) does the console's `collision` draw anything (`collision-view.md`).
+  - **Flying around the map** uses the same PIN entry, in live matches only. After spawning
+    in first person, open the console with `~`, enter `demorecord` and close the console.
+    Look with the mouse. Hold the left or right mouse button to fly forward or backward,
+    A/D to strafe and W/S to climb or descend. Hold Ctrl for speed, Shift for slow movement
+    or Alt for fine aim. Esc returns to the player. F9 toggles the interface independently.
+    The character stays in the match and can be killed. Flying gives the character no input,
+    so the [bot match inactivity limits](anti-afk.md) still apply.
 - **Play:** follows the bracket and scaling rules above, with no old search screen.
   A room's running match is joined through the existing late-join flow. A player
   with a seat in a match goes back to it.

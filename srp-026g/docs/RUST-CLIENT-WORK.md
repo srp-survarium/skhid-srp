@@ -3,6 +3,49 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-20 — Free camera in live PIN rooms
+
+Implemented after revision 111. Patch 420 adds `demorecord` and `demo_record`
+to the client. The permission comes from the same static options read as
+`collision`. PIN rooms with and without bots qualify. Replays, open rooms
+and regular matchmaking do not. Commands and Esc request the handoff.
+After input dispatch the world's camera director transfers control between
+the local player and the existing free camera. The character stays in play.
+There is no new match input, world field or recording format. See
+[controls](notes/rooms.md) and [the native sites](notes/client_patch.md#3158-free-flight-in-a-pin-room-patch-420-2026-12-20).
+
+The linked exe passed `tools/check demorecord` (8e1459424500). Unicorn
+ran the options and console, the director, input dispatch, release of a held
+player action, six directions, speed modifiers, mouse look, `where` with
+separate body and eye, Esc, the warmup handoff and teardown. Also passed
+`executable-report-native` (8caf1eddd3f6), `camera-walls` (63a01f6044e4),
+`collision-view` (e921b4f72d8c) and `hud-options` (e37d5a951fcf). The
+HUD fixture now includes the flight commands, current mouse and reticle
+controls and the offline mode lookup.
+
+`patches-crate` (36c6e372f9f7) passed 1,080 tests including the new state
+and permission cases, with five ignored and the existing `metro_ammo`
+full-turn cosine failure. Library Clippy passed. All-target Clippy flagged
+the existing `manual_is_multiple_of` in `shader_share.rs`. Two standalone
+Unicorn checks failed identically with the revision 111 arena and this
+build. `check_console_where_026g.py` misses the weapon-view log entry and
+uses the old map ID field. `check_tab_cursor_026g.py` passes 36 keyboard
+cases then reads unmapped memory in the HUD callback.
+
+Played locally under Wine with the `tools/test-build 111` exe (SHA-256
+`f2729c9d94bc2f7a0a16eb1d1ff62456aca9f57bd1e93c4465a306317f3d7352`).
+A temporary lobby driver created PIN rooms through the normal room requests.
+In an 8v8 on map 61 with 15 bots, countdown refused flight. After spawning,
+`where` showed the eye climb from 20.609 to 87.278 m with the body fixed
+at (68.372, 19.127, 49.587). Esc restored the original eye and direction,
+then D moved the player 2.15 m. Also checked mouse look and forward flight,
+Ctrl, Shift and `demo_record 1` / `demo_record 0`. On the same map with
+one player and no bots, I checked the toggle, explicit on and off, Esc,
+and flight while `collision` was on. At 120.716 m from the original eye
+the player was still at spawn. The camera returned to the original eye
+and direction. Both matches reported the test exe's hash. These were
+local controls and log checks on a private display. Unreleased.
+
 ## 2026-12-20 — Inspect and take a weapon at the shooting range
 
 Implemented after revision 110. The range uses the lobby's weapon list and attachment

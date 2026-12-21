@@ -1,5 +1,6 @@
 //! Freeze Tag's engine boundary. Scoped native handles; all retained rule
 //! state belongs to the shared snapshot codec, never to native pointers.
+use super::camera::clear_camera_input;
 use super::round_countdown::Play;
 use super::statistics::{Score, ScoreEvent};
 use super::world::{floats, read};
@@ -104,16 +105,6 @@ impl Camera {
                 _ => Self::Native,
             }
         }
-    }
-}
-
-/// # Safety
-/// The camera transition owns this live input handler for the current tick.
-unsafe fn clear_camera_input(handler: raw::PlayerInputHandler) {
-    unsafe {
-        handler.turn().write(0);
-        handler.actions().write(0);
-        handler.wheel().write(0.0);
     }
 }
 

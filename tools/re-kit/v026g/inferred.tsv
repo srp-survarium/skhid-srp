@@ -3896,7 +3896,6 @@ va	status	ref_021d	name
 0x00316630	inferred-high		survarium::blackboard::set<bool> [descriptive]
 0x00316700	inferred-high		survarium::player_respawn_rule_base::player_respawn_rule_base
 0x00317700	inferred-high		survarium::blackboard::get<bool> [descriptive]
-0x001f64c0	inferred-high		survarium::player_input_handler::input_changed [descriptive]
 0x00267810	inferred-high		survarium::tdm_rule::set_game_world_core [descriptive]
 0x002677f0	inferred-high		survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]
 0x00267820	inferred-high		survarium::tdm_rule::set_blackboard [descriptive]
@@ -3938,7 +3937,6 @@ va	status	ref_021d	name
 0x002f0b00	inferred-medium		survarium::player_params::load_movement_speed
 0x003d3220	inferred-medium		vostok::render::texture_pool::take [descriptive]
 0x001072e0	inferred-medium		vostok::math::aabb_plane::normalize [descriptive]
-0x001eede0	inferred-high		survarium::game_world::change_local_input [descriptive]
 0x0033efe0	inferred-high		survarium::armor::~armor
 0x0033f370	inferred-high		survarium::armor::add_modifiers_slot [descriptive]
 0x0033f830	inferred-high		survarium::booster::`scalar deleting destructor'

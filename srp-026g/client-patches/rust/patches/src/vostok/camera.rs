@@ -9,7 +9,8 @@ use core::cell::UnsafeCell;
 use ragdoll::math::{Quat, Vec3};
 
 use super::context::{Context, Reg};
-use super::world::{Player, floats, write_floats};
+use super::round_countdown::Play;
+use super::world::{GameWorld, Player, PlayerId, floats, read, write_floats};
 use crate::raw;
 
 /// The camera's player, and whether the view is given its own eye (the
@@ -53,7 +54,8 @@ static EYE: Eye = Eye(UnsafeCell::new([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0
 /// use) and the view's transform (its handler's +48h, a row-vector 4x4 as
 /// update_inverted_view writes it: the rows right, up, forward and the
 /// place). In first person (the handler's modes 0 and 4) the view is the
-/// eyes' (+44Ch, or patch 76's ragdoll eye); otherwise its third-person step.
+/// eyes' (+44Ch, or patch 76's ragdoll eye). In mode 1 the director shows
+/// the world's free camera instead of the player's orbit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CameraView {
     pub body: [f32; 3],
@@ -79,7 +81,16 @@ pub fn viewed(ctx: &Context<'_>) -> Option<CameraView> {
         let player = raw::site::camera_viewed::player(ctx)?;
         let handler = player.camera_handler()?;
         let body: [f32; 16] = floats(player.transform());
-        let view: [f32; 16] = floats(handler.view());
+        let view: [f32; 16] = if read(handler.mode()) == FREE {
+            let world = player.game_world()?;
+            let free = world.free_camera()?;
+            if world.director()?.current()?.address() != free.address() {
+                return None;
+            }
+            floats(free.view())
+        } else {
+            floats(handler.view())
+        };
         Some(CameraView {
             body: [body[12], body[13], body[14]],
             eye: [view[12], view[13], view[14]],
@@ -129,11 +140,9 @@ impl<'t> Director<'t> {
     }
 }
 
-/// The input handler's modes whose camera is the eyes' (update_camera's
-/// `test ecx,ecx` / `cmp ecx,4` at 0x1F34A3, update_inverted_view's at
-/// 0x2422CE): 0 the first person, 4 a spectator. Every other mode (3 the
-/// warmup before the start) orbits a pivot.
-const EYES_MODES: [u32; 2] = [0, 4];
+/// Only third-person and warmup use the handler's orbit. 0 and 4 use
+/// the eyes (0x1F34A3, 0x2422CE), 1 a different camera altogether.
+const ORBIT_MODES: [u32; 2] = [2, 3];
 
 /// The orbit camera at `camera.viewed`: update_inverted_view has turned the
 /// view about the pivot (the player's place raised 1.4 m along its up) and
@@ -157,7 +166,7 @@ impl<'t> Orbit<'t> {
         // SAFETY: as above.
         let view = unsafe { player.this.camera_handler() }?;
         // SAFETY: the handler's own field, read by update_camera this frame.
-        if EYES_MODES.contains(&unsafe { *view.mode() }) {
+        if !ORBIT_MODES.contains(&unsafe { *view.mode() }) {
             return None;
         }
         // SAFETY: the site's frame, update_camera's own; in the orbit modes
@@ -247,4 +256,136 @@ pub fn drawn(ctx: &Context<'_>) -> Option<Drawn> {
         (floats(context.eye()), floats(context.view()), floats(context.projection()))
     };
     Some(Drawn { eye, forward: [view[2], view[6], view[10]], jitter: [projection[8], projection[9]] })
+}
+
+/// Only clear input being built. The previous action mask (+344h) must
+/// survive so game_world::tick sends a release if e.g. fire was held.
+///
+/// # Safety
+/// The camera transition owns this live input handler for the current tick.
+pub(super) unsafe fn clear_camera_input(handler: raw::PlayerInputHandler) {
+    // SAFETY: the handler's three pending fields, owned by this thread.
+    unsafe {
+        handler.turn().write(0);
+        handler.actions().write(0);
+        handler.wheel().write(0.0);
+    }
+}
+
+const FREE: u32 = 1;
+
+/// The two views between which demorecord can switch. The game keeps
+/// ownership of warmup, spectators and any intervening native switch.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum View {
+    Player(PlayerId),
+    Flying(PlayerId),
+}
+
+/// The world's own cameras, borrowed for just this hook. The input list
+/// can be changed here after dispatch, never from a keyboard callback.
+pub(crate) struct Cameras<'t> {
+    world: raw::GameWorld,
+    handler: raw::PlayerInputHandler,
+    director: raw::CameraDirector,
+    free: raw::GameCamera,
+    view: View,
+    _thread: &'t super::Thread,
+}
+
+impl<'t> Cameras<'t> {
+    pub(crate) fn at_tick(ctx: &'t Context<'_>) -> Option<Self> {
+        // SAFETY: EBX is the world executing game_world::tick on its thread.
+        let world = unsafe { raw::site::demorecord_tick::world(ctx) }?;
+        Self::of(world, ctx.thread())
+    }
+
+    /// The current match, when a new set of options or a close arrives.
+    pub(crate) fn current(thread: &'t super::Thread) -> Option<Self> {
+        // SAFETY: the engine and its game's embedded world live for the run.
+        let world = unsafe { raw::image::engine_world().world()?.game()?.world() };
+        Self::of(world, thread)
+    }
+
+    fn of(world: raw::GameWorld, thread: &'t super::Thread) -> Option<Self> {
+        // SAFETY: both callers have the game's live world.
+        if unsafe { read(world.active()) == 0 || world.pvp_match().is_none() } {
+            return None;
+        }
+        let client = GameWorld::of(world, thread).network_client()?;
+        // SAFETY: the live client's first word, common to matches and replays.
+        if unsafe { read(client.this.vtable()) } != raw::image::NETWORK_CLIENT_VTABLE {
+            return None;
+        }
+        let local = client.local_player()?;
+        // SAFETY: the active world holds its two cameras and director for
+        // this tick. Match the handler against the local player's own.
+        let (handler, director, free, attached) = unsafe {
+            (world.player_input()?, world.director()?, world.free_camera()?, local.this.camera_handler()?)
+        };
+        if handler.address() != attached.address() {
+            return None;
+        }
+        // SAFETY: the director and handler above, read before any switch.
+        let (current, mode, player_camera) = unsafe {
+            (director.current()?.address(), read(handler.mode()), handler.camera().address())
+        };
+        let view = match mode {
+            0 if current == player_camera && local.alive() => {
+                // SAFETY: the live local player's simulation world.
+                if unsafe { Play::of(local.this.world_core()?) } != Play::InProcess {
+                    return None;
+                }
+                View::Player(local.id())
+            }
+            FREE if current == free.address() => View::Flying(local.id()),
+            _ => return None,
+        };
+        Some(Self { world, handler, director, free, view, _thread: thread })
+    }
+
+    pub(crate) fn view(&self) -> View {
+        self.view
+    }
+
+    pub(crate) fn detach(self) {
+        if let View::Player(_) = self.view {
+            // SAFETY: the live local player's handler belongs to this world.
+            // Match switch_to_free_fly_camera through 0x1F82C2 only. The tail
+            // detaches the first-person effects presenter from its player.
+            unsafe {
+                clear_camera_input(self.handler);
+                self.handler.mode_changed().write(1);
+                self.handler.mode().write(FREE);
+                raw::engine_switch_to_camera(Some(self.director), Some(self.free));
+            }
+            // SAFETY: both are the world's live 4x4 transforms. on_activate
+            // flattens the up vector, skewing a pitched view until movement.
+            // Keep the exact eye until the first native flight step.
+            unsafe { write_floats(self.free.view(), floats::<16>(self.director.view())) };
+        }
+    }
+
+    pub(crate) fn restore(self, pilot: PlayerId) {
+        if self.view == View::Flying(pilot) {
+            // SAFETY: still our local player and free camera. The stock
+            // switch resets mode and transfers input back to this handler.
+            unsafe {
+                clear_camera_input(self.handler);
+                raw::engine_switch_to_player_camera(Some(self.world), 1);
+            }
+        }
+    }
+}
+
+/// Flight reads physical scan codes. A toggle binding (or an unbound
+/// key, for which the binder leaves its out parameter untouched) must
+/// still move continuously while held.
+pub(crate) fn hold_flight_key(ctx: &mut Context<'_>) {
+    // SAFETY: the free camera's key callback's own local, live until the
+    // tests at 0x249545 and 0x249573 immediately after this hook.
+    if let Some(frame) = unsafe { raw::site::demorecord_binding::frame(ctx) } {
+        // SAFETY: the callback owns this u32 out parameter on its stack.
+        unsafe { frame.toggle().write(0) };
+    }
 }

@@ -3143,3 +3143,11 @@ survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_metho
 survarium::game	input_world	0x5358	ptr<vostok::input::input_world>	the input world: game::tick ticks it (0x1ECB56, [+5358h] vtable+0: the frame's keys, buttons and moves dispatched to its handlers); add_handler 0x3B7D60 and remove_handler 0x3B7E70 take handlers in and out of it
 survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movie's holder: update_ui advances it every call (0x220A00: [[+68Ch]+108h]+4)
 vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100
+survarium::image	network_client_vtable	0x9FFB14	u32	the live match client (network_client ctor 0x219E7C)
+survarium::game_world	director	0x98	ptr<survarium::camera_director>	switch_to_player_camera 0x1F824B and switch_to_free_fly_camera 0x1F82AD
+survarium::game_world	free_camera	0x4D50	ptr<survarium::game_camera>	the world's free_fly_camera, switch_to_free_fly_camera 0x1F82B3
+survarium::camera_director	current	0x84	ptr<survarium::game_camera>	switch_to_camera 0x243510 unregisters this camera, replaces it at 0x243545 and registers the new one
+survarium::player_input_handler	camera	0x4	obj<survarium::game_camera>	the camera interface given to the director by switch_to_player_camera (0x1F8251)
+survarium::player_input_handler	mode_changed	0x35C	u8	set when the mode changes (0x1F8234 and 0x1F829D)
+survarium::game_camera	view	0x44	f32	camera-to-world transform (16 floats, free_fly_camera::on_activate 0x249968, camera_director::apply 0x243440)
+survarium::free_fly_key_frame	toggle	0x10	u32	the binder's out parameter at 0x249503, tested for 1 on press and 0 on hold (0x249545 and 0x249573)

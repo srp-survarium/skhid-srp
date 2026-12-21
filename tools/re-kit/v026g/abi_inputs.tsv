@@ -2368,7 +2368,7 @@ va	name	location	role	basis
 0x001f8190	survarium::game_world::switch_to_warmup_camera	EDX	game-world receiver: input +4D58h; sets mode 3 at input+358h and the dirty byte +35Ch, attaches input+4 through camera_director::switch_to_camera at 1F81DA; ret	observed
 0x001f8200	survarium::game_world::switch_to_player_camera	EAX	game-world receiver: input +4D58h; camera interface input+4 passed at 1F824B..1F8254	observed
 0x001f8200	survarium::game_world::switch_to_player_camera	stack+4	first_person, a mode-selector Boolean: true mode 0, false mode 2 at input+358h; ret 4 at 1F826D	observed
-0x001f8270	survarium::game_world::switch_to_free_fly_camera	stack+4	game-world receiver	inferred
+0x001f8270	survarium::game_world::switch_to_free_fly_camera	entry ESP+4	game world, player handler at +4D58h, director at +98h, free camera at +4D50h (0x1F8272..0x1F82C2)	observed
 0x001f8360	survarium::game_world::switch_to_spectator_camera	EDX	game world: input +4D58h set to mode 4; camera interface input+4 (attached spectator)	observed
 0x001f83d0	survarium::game_world::set_game_project	EAX	project resource pointer reference	inferred
 0x001f83d0	survarium::game_world::set_game_project	stack+4	world receiver	inferred
@@ -2564,7 +2564,7 @@ va	name	location	role	basis
 0x00243370	survarium::camera_director::set_position_direction	stack+4	director receiver	inferred
 0x00243370	survarium::camera_director::set_position_direction	EAX	position vector reference	inferred
 0x00243370	survarium::camera_director::set_position_direction	ECX	direction vector reference	inferred
-0x00243440	survarium::camera_director::apply	stack+4	camera-director receiver	inferred
+0x00243440	survarium::camera_director::apply	entry ESP+4	director, current camera at +84h, copies its +44h transform to +4 (0x24344A..0x24346E)	observed
 0x00243510	survarium::camera_director::switch_to_camera	ESI	camera-director receiver; active camera interface +84h read then replaced at 243545	observed
 0x00243510	survarium::camera_director::switch_to_camera	EDI	next camera interface, stored at director+84h (243545)	observed
 0x002435b0	survarium::weapon_core::get_transform	ECX	whole weapon receiver	inferred
@@ -8847,3 +8847,38 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x0023dcb0	survarium::base_game_scene::tick [descriptive]	ECX	scene, director at +98h kicks current camera slot +10h (0x23DCD1), ret 0Ch at 0x23DD53	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	ESI	storage, camera vtable A047F0 at +0, input vtable A04808 at +94h (0x2493A3/0x2493A9)	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	EAX	game world, saved at +84h (0x249395)	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	entry ESP+4	camera director from world+98h, saved at +E0h (0x1F6B45, 0x2493FE)	observed
+0x00249360	survarium::free_fly_camera::free_fly_camera [descriptive]	entry ESP+8	effect presenter holder at world+1D90h (0x1F6B3E, 0x24944B)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	ECX	input interface at free camera+94h (0x2498BC)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	entry ESP+4	input world (unused)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	entry ESP+8	scan code passed to the binder in ESI (0x2494E6)	observed
+0x002494d0	survarium::free_fly_camera::on_keyboard_action [descriptive]	entry ESP+12	key state, 1 down, 3 held (0x249503/0x24956E)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	ECX	input interface at free camera+94h (0x2498BC)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	entry ESP+4	input world (unused)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	entry ESP+8	button code (0x24966A)	observed
+0x00249660	survarium::free_fly_camera::on_mouse_key_action [descriptive]	entry ESP+12	button state, 2 held (0x249660)	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	ECX	input interface at free camera+94h (0x2498BC)	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+4	input world (unused)	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+8	signed horizontal delta	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+12	signed vertical delta	observed
+0x002496a0	survarium::free_fly_camera::on_mouse_move [descriptive]	entry ESP+16	signed wheel delta	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+4	free camera, director at +E0h (0x24970F/0x249717)	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+8	pitch and yaw deltas in radians (0x249707/0x24973F/0x24974A)	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+12	step forward	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+16	step right	observed
+0x00249700	survarium::free_fly_camera::move [descriptive]	entry ESP+20	step up	observed
+0x002498b0	survarium::free_fly_camera::set_input_active [descriptive]	ECX	free camera, game world at +84h	observed
+0x002498b0	survarium::free_fly_camera::set_input_active [descriptive]	entry ESP+4	nonzero adds the handler, zero removes it (0x2498B0)	observed
+0x00249920	survarium::free_fly_camera::on_activate [descriptive]	ECX	free camera, game world at +84h	observed
+0x00249920	survarium::free_fly_camera::on_activate [descriptive]	entry ESP+4	director, transform at +4 (0x249925/0x24996B)	observed
+0x00249a10	survarium::free_fly_camera::on_deactivate [descriptive]	ECX	free camera, game world at +84h	observed
+0x00249a30	survarium::free_fly_camera::tick [descriptive]	ECX	free camera, game world at +84h	observed
+0x00242500	survarium::player_input_handler::set_input_active [descriptive]	ECX	camera at handler+4, subtracts 4 for the input registry at 0x24251F	observed
+0x00242500	survarium::player_input_handler::set_input_active [descriptive]	entry ESP+4	nonzero registers at input world slot +10h, zero removes at +14h	observed
+0x00242850	survarium::game_camera::on_activate [descriptive]	ECX	camera interface, view at +44h (0x24285D)	observed
+0x00242850	survarium::game_camera::on_activate [descriptive]	entry ESP+4	director, transform at +4 (0x24285A, 0x242865)	observed
+0x00243570	survarium::camera_director::set_input_active [descriptive]	ECX	director, current camera at +84h	observed
+0x00243570	survarium::camera_director::set_input_active [descriptive]	entry ESP+4	input active flag forwarded to camera slot +0Ch by tail jump 0x243584	observed
