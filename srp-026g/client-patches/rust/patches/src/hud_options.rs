@@ -150,8 +150,8 @@ pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_sr
 /// The Graphics tab's "Performance readout": the match hud shows patch 285's readout of what limits the frame
 /// rate (perf_readout.rs), at once.
 pub static PERF_READOUT: Setting = Setting::new(c"srp_perf_readout", c"st_srp_perf_readout_option");
-/// The saved choice takes effect at startup. Both effect compilation
-/// passes must use the same choice for the life of the renderer.
+/// The render thread only reads the published choice, seeded at
+/// process start and updated when the player applies this checkbox.
 static HORIZON_AO: Setting = Setting::new(c"srp_horizon_ao", c"st_srp_horizon_ao_option");
 static RUNNING_HORIZON_AO: Lock<bool> = Lock::new(false);
 
@@ -1332,6 +1332,9 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     if let Some(setting) = setting(method) {
         if let Some(on) = call.string_argument(0).and_then(choice) {
             setting.value.set(thread, on);
+            if core::ptr::eq(setting, &HORIZON_AO) {
+                RUNNING_HORIZON_AO.with(thread, |value| *value = on);
+            }
             save_user_config(thread);
         }
         let label = call.translate(setting.label, &mut label);

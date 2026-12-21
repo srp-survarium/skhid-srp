@@ -963,10 +963,10 @@ RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition 
 and by the point and spot light shaders (4.4). Only with `r_ambient_occlusion_quality` = 3 and
 `r_ssdo`. Both options are user graphics settings (`st_options_ssao`, `st_options_ssdo` strings).
 
-**Horizon AO (#4291, optional).** Patch 83 reads `srp_horizon_ao` once
-at startup. On that run patch 240 appends techniques 6 and 7 to SSAO,
-then technique 4 to each spatial filter. Both passes of the effect cook
-(request and build) use the same setting. Each filter compiler repeats
+**Horizon AO (#4291, #4468).** Patch 83 publishes `srp_horizon_ao` at
+startup and on Apply. Patch 240 always appends techniques 6 and 7 to
+SSAO and technique 4 to each spatial filter, including at startup with
+the setting off. Each filter compiler repeats
 only technique 2, using its original binding list. The shader names are
 in `horizon_ao_pack.py`. No original shader or index is replaced.
 
@@ -981,6 +981,13 @@ the two references and releases both after drawing. Without SSDO the
 stage takes 6 and only rt 20. Both use the spatial filter at 0x17DBBD,
 writing rt 21 and, for the directional version, rt 29. The light
 shaders, half-depth downsample and disabled-frame clears are unchanged.
+
+Switching back to the original temporal path needs a fresh history.
+The first invocation that would read history after a horizon draw
+uses the native spatial filter and skips the temporal mask. At
+0x17DDBB that one invocation enters the usual history copies at
+0x17DDD2. The next temporal frame reads these fresh results. Any
+intervening spatial-only draws leave the refresh pending.
 
 The horizon search takes eight depth samples on each side of two
 view-space slices. Each side integrates the cosine lobe from the eye to

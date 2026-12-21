@@ -4407,7 +4407,7 @@ st_srp_hit_slow	Usporenje od metaka
 st_srp_hold_move	Držanje ovog tastera je već dodeljeno: "%s". Premestiti?
 st_srp_hold_row	(držanje)
 st_srp_hold_time_option	Vreme držanja tastera, s
-st_srp_horizon_ao_hint	Senči uglove na visokim i ultra postavkama AO.\n+ Bez tragova senke u pokretu.\n- Može sniziti FPS. Ponovo pokreni igru.
+st_srp_horizon_ao_hint	Senči uglove na visokim i ultra postavkama AO.\n+ Bez tragova senke u pokretu.\n- Može sniziti FPS.
 st_srp_horizon_ao_option	Horizontsko AO
 st_srp_hud_add_friend	Dodaj u prijatelje
 st_srp_hud_artefact_hunt_carrying	Nosite artefakt

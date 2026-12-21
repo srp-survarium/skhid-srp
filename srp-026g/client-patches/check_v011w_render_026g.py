@@ -863,9 +863,10 @@ def check_occlusion(stock, patched):
         assert len(native) == 2
         for _ in range(2):
             tech = run_compile(patched, 0x1CE5D0, caching)
-            assert tech[:2] == native and len(tech) == 6
+            assert tech[:2] == native and len(tech) == 8
             for i, name in enumerate(("ssao_contact", "ssao_contact_hq",
-                                      "ssao_accumulation_hq_v011w", "ssao_accumulation_hq_v011w")):
+                                      "ssao_accumulation_hq_v011w", "ssao_accumulation_hq_v011w",
+                                      "horizon_ao", "horizon_ao_bent")):
                 expected = [(*e[:4], name, *e[5:]) if e[0] == "begin_pass" else e for e in native[i % 2]]
                 assert tech[i + 2] == expected, tech[i + 2]
     for m in (stock, patched):

@@ -221,6 +221,13 @@ pub fn horizon_filter(ctx: &Context<'_>) -> Option<Filter> {
     }
 }
 
+/// The game's temporal flag for this execution, before any override.
+pub fn temporal(ctx: &Context<'_>) -> bool {
+    // SAFETY: both paths to 0x17D92B initialized this stack local at
+    // ESP+14h (0x17D912, 0x17D925). The game compares it to zero.
+    unsafe { raw::site::ssao_decode_position::frame(ctx).expect("AO frame").temporal().read() != 0.0 }
+}
+
 /// Affect only the current invocation, including the mask and history copies.
 pub fn spatial_only(ctx: &Context<'_>) {
     // SAFETY: the initialized float at ESP+14h belongs to this call of

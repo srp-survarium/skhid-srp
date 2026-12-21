@@ -202,7 +202,7 @@ class Run:
             "stack pointer": emu.reg_read(UC_X86_REG_ESP) - SP,
         }
 
-    def decode(self, quality, ssdo, radius, ssao_passes, ssdo_pass):
+    def decode(self, quality, ssdo, radius, ssao_passes, ssdo_pass, temporal=None):
         emu = self.emu
         self.word(OPTIONS_SLOT, OPTIONS)
         emu.mem_write(OPTIONS + 0xEC, struct.pack("<I", quality))
@@ -220,6 +220,8 @@ class Run:
         regs = {UC_X86_REG_EAX: OPTIONS, UC_X86_REG_EBX: 0x11111101, UC_X86_REG_ECX: 0x55555555,
                 UC_X86_REG_EDX: 0x22222222, UC_X86_REG_ESI: 0, UC_X86_REG_EDI: 0x66666666,
                 UC_X86_REG_EBP: STAGE}
+        if temporal is not None:
+            self.word(SP + 0x14, bits(float(temporal)))
         out = self.run(DECODE, DECODE_PASS, regs, other_end=DOWNSAMPLE)
         out["effects"] = bytes(emu.mem_read(EFFECTS, EFFECTS_SIZE)) == made
         out["technique"] = struct.unpack("<I", bytes(emu.mem_read(DECODE_EFFECT + 0x5620, 4)))[0]
@@ -253,6 +255,23 @@ class Run:
         return out
 
 
+def chooser(ui, render, span, name):
+    """Run real Settings callbacks on the UI machine. Transfer only writes
+    to shared arena data, keeping any in-flight renderer state intact."""
+    start, size = span
+
+    def apply(value):
+        before = ui.emu.mem_read(start, size)
+        answer, saves = ui.callback(name, value)
+        assert saves == 1 and answer[0][2][2] == value, (saves, answer)
+        after = ui.emu.mem_read(start, size)
+        for i, (a, b) in enumerate(zip(before, after)):
+            if a != b:
+                render.emu.mem_write(start + i, bytes([b]))
+
+    return apply
+
+
 def check_horizon(original, built):
     import check_hud_options_026g as options
     import check_rain_v021d_026g as rig
@@ -281,10 +300,10 @@ def check_horizon(original, built):
                     techniques = rig.run_compile(game, entry, caching)
                     assert techniques[:len(native)] == native
                     if entry == 0x1CE5D0:
-                        assert len(techniques) == (8 if enabled else 6)
+                        assert len(techniques) == 8
                         additions = zip(native, techniques[6:], (name, name + "_bent"))
                     else:
-                        assert len(techniques) == (5 if enabled else 4)
+                        assert len(techniques) == 5
                         additions = zip(native[2:3], techniques[4:], (name,))
                     for ref, extra, ps in additions:
                         want = [(*e[:4], ps, *e[5:]) if e[0] == "begin_pass" else e for e in ref]
@@ -321,18 +340,26 @@ def check_horizon(original, built):
         rig.insert(game, weather.PROJECT)
         # Reuse the project table, and switch between this scene and the lobby.
         emu.mem_write(start, bytes(game.emu.mem_read(start, size)))
+        ui = options.Run(built)
+        ui.windows_world()
+        ui.start()
+        apply = chooser(ui, run, (start, size), "srp_horizon_ao")
+        stale = False
         for quality, ssdo, radius, filtering, alpha in (
                 (3, 1, 1.5, 1, False), (1, 1, 1.5, 1, False), (2, 1, 1.5, 1, False),
                 (3, 1, 1.5, 1, True), (3, 0, 1.5, 1, False), (3, 1, 1.5, 0, False),
                 (3, 1, -1.5, 1, False), (3, 1, float("nan"), 1, False), (3, 1, 1.5, 1, False)):
             run.word(CONTEXT + 0x416C, weather.RENDER_SCENE if alpha else weather.LOBBY_SCENE)
             emu.mem_write(OPTIONS + 0x12E, bytes([filtering]))
-            out = run.decode(quality, ssdo, radius, SSAO, STOCK_SSDO)
+            temporal = quality == 3
+            out = run.decode(quality, ssdo, radius, SSAO, STOCK_SSDO, temporal)
             active = enabled and quality >= 2 and filtering and radius >= 0 and not alpha
             use_ssdo = ssdo and quality == 3
             bent = use_ssdo and active
             assert out["end"] == (DECODE_PASS if use_ssdo and not bent else DOWNSAMPLE)
-            assert read(SP + 0x14) == (0 if active else 0x17161514)
+            prime = stale and temporal and not active
+            stale = active or (stale and not temporal)
+            assert read(SP + 0x14) == bits(float(temporal and not active and not prime))
             if use_ssdo:
                 out = run.run(0x17D9D5, 0x17D9DA, {UC_X86_REG_EBP: STAGE, UC_X86_REG_EBX: 1}, other_end=0x17DA15)
                 assert out["end"] == (0x17DA15 if bent else 0x17D9DA)
@@ -353,7 +380,28 @@ def check_horizon(original, built):
             assert (read(rt0), read(rt1)) == (3, 3)
             out = run.run(0x17DBBD, 0x17DBC2, {UC_X86_REG_EAX: EFFECT})
             assert out["registers"][UC_X86_REG_ECX] == (4 if active else 2)
-    print("  ok horizon AO startup, scalar and bent compiles, scene and filter switches, both target lifetimes")
+        # No new compile. Apply between the scalar/bent decision and the
+        # spatial filter. A spatial-only frame must retain the invalidation.
+        apply("1")
+        for quality in (2, 3):
+            run.decode(quality, 1, 1.5, SSAO, STOCK_SSDO, True)
+            assert read(SP + 0x14) == 0
+            apply("0")
+            spatial = run.run(0x17DBBD, 0x17DBC2, {UC_X86_REG_EAX: EFFECT})
+            assert spatial["registers"][UC_X86_REG_ECX] == 4
+            for temporal, use_history, write_history in (
+                    (False, False, False), (True, False, True), (True, True, True)):
+                run.decode(quality, 1, 1.5, SSAO, STOCK_SSDO, temporal)
+                assert read(SP + 0x14) == bits(float(use_history))
+                draw = run.run(0x17DB2D, 0x17DB44, {UC_X86_REG_EBP: STAGE, UC_X86_REG_EBX: 0},
+                               other_end=0x17DBC2)
+                assert draw["end"] == (0x17DB44 if use_history else 0x17DBC2)
+                if not use_history:
+                    assert draw["registers"][UC_X86_REG_ECX] == 2
+                save = run.run(0x17DDBB, 0x17DDD2, {}, other_end=0x17E011)
+                assert save["end"] == (0x17DDD2 if write_history else 0x17E011)
+            apply("1")
+    print("  ok live horizon AO, scalar and bent compiles, filter changes, fresh history and both target lifetimes")
 
 
 def main():
