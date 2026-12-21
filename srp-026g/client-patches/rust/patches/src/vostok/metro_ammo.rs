@@ -988,10 +988,10 @@ impl LiveAmmo {
                     // `metro_helsing.skeleton`) so it sits horizontally in the receiver cradle AND
                     // follows the left hand during drum-swap reloads!
                     drum_at: init_locator(8, Affine::IDENTITY),
-                    // Exact `loc_arrow` position on Helsing's top bolt rail in pre-HALF_TURN `offset`
-                    // space (`[-pv[0], pv[1], -pv[2]]` of Vostok `[0.0, 0.0717, -0.2466]`): places
-                    // bolt tip dead-on `loc_fire_point` (`-0.4155`) and rear nock at the bowstring!
-                    rail_at: init_locator(1, Affine::translation(0.0, 0.0717, 0.2466)),
+                    // Exact `loc_arrow` position on Helsing's top bolt rail in Vostok `offset` space
+                    // (`[0.0, 0.0717, -0.2466]`): places bolt tip dead-on `loc_fire_point` (`-0.4155`)
+                    // and rear nock at `bowstring_mid` (`Y = +0.0718`).
+                    rail_at: init_locator(1, Affine::translation(0.0, 0.0717, -0.2466)),
                     offset_at: init_locator(1, Affine::IDENTITY),
                     bowstring_at: init_locator(11, Affine::IDENTITY),
                     lying_drum: None,
