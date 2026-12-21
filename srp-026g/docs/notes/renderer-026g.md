@@ -982,6 +982,15 @@ stage takes 6 and only rt 20. Both use the spatial filter at 0x17DBBD,
 writing rt 21 and, for the directional version, rt 29. The light
 shaders, half-depth downsample and disabled-frame clears are unchanged.
 
+Targets 20 and 28 use the same integer dimensions as the half-size
+depth target (0x162EA4–0x162EE6, 0x163653–0x1636F8). On either axis
+`n = max(1, floor(N / 2))`. The two passes agree on receiver
+`min(2j + 1, N - 1)` for a half-size pixel j, including the last pixel
+when N is odd. Using a biased UV instead could assign that tap to the
+adjacent surface (#4451). The first of four taps at full pixel i is
+`floor((i + 0.5) * n / N - 1.5)`, clamped to keep the footprint inside
+the target. On axes shorter than four taps the last texel repeats.
+
 The horizon search takes eight depth samples on each side of two
 view-space slices. Each side integrates the cosine lobe from the eye to
 the first visible horizon. The reference arc ends on the local tangent

@@ -75,9 +75,9 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 #endif
     float2 size;
     t_position.GetDimensions(size.x, size.y);
-    // Even sizes put uv right between two pixels. Resolve interpolation
-    // roundoff towards the higher one, as in the resolve pass.
-    float2 pixel = floor(uv * size + 0.001);
+    // For N = 2n or 2n + 1, the centre of low pixel j maps to
+    // floor((j + 0.5) * N / n) = 2j + 1. Clamp a one-pixel axis to 0.
+    float2 pixel = min(position.xy * 2, size - 1);
     float2 invProjection = float2(1 / m_P[0][0], -1 / m_P[1][1]);
     float3 p = viewPoint(pixel, size, invProjection);
     [branch] if (p.z <= 0 || p.z >= 50 || ao_parameters.y <= 0 || ao_parameters.x <= 0)
