@@ -3,17 +3,30 @@
 // to the original R32F depth on the unpaired right and bottom edges.
 Texture2D t_source;
 
+float unpackDepth(float2 s)
+{
+#if FIRST
+    return s.x;
+#else
+    return s.x + s.y;
+#endif
+}
+
 float4 main(float4 at : SV_POSITION) : SV_Target
 {
     int3 p = int3(int2(at.xy) * 2, 0);
-    float d = min(min(t_source.Load(p).x, t_source.Load(p, int2(1, 0)).x),
-                  min(t_source.Load(p, int2(0, 1)).x, t_source.Load(p, int2(1, 1)).x));
-    // R11G11B10 at half resolution, RGBA16F thereafter. Round towards
-    // the camera by more than one ULP even when the target rounds up.
+    float d = min(min(unpackDepth(t_source.Load(p).xy),
+                      unpackDepth(t_source.Load(p, int2(1, 0)).xy)),
+                  min(unpackDepth(t_source.Load(p, int2(0, 1)).xy),
+                      unpackDepth(t_source.Load(p, int2(1, 1)).xy)));
 #if FIRST
-    d *= 0.98;
+    // Round positive view depth down once to the ten fraction bits
+    // of the later FP16 targets. At half size R11G11B10 has only six
+    // bits in red. Green holds the exact four-bit remainder.
+    float hi = asfloat(asuint(d) & 0xFFFE0000u);
+    float z = asfloat(asuint(d) & 0xFFFFE000u);
+    return float4(hi, z - hi, 0, 0);
 #else
-    d *= 0.998;
-#endif
     return float4(d, 0, 0, 0);
+#endif
 }

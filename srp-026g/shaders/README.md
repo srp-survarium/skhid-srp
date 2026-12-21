@@ -242,10 +242,17 @@ the engine finds every other constant and texture by name.
 ## Smooth reflections on Lighting High (#4292)
 
 `tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
-builds `smooth-reflections@1`. The two sources produce five new SM4 families.
+builds `smooth-reflections@2`. The two sources produce five new SM4 families.
 Patch 423 selects them together at startup for the Reflections checkbox.
 `tools/check smooth-reflections` rebuilds all five and checks the manifest.
 `tools/check smooth-reflections-draw` covers the native effect, including a
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
 for targets, order and limits. Stock lighting, including the stock High
 reflection pass, stays available with the option off.
+
+For #4455 test the actual formats as well as a float reference. Feed
+the first pass R32F depths in the range 0.05–1,500 m, including values
+immediately below and above half-float boundaries. Try both R11G11B10
+and RGBA16F at half size. At every complete cell the sum of red and green
+must equal the smallest source depth rounded down to FP16. Only red is
+nonzero after the half-size pass. A zero input stays zero.

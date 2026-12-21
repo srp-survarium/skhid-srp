@@ -45,7 +45,11 @@ float depthAt(int2 p, int level)
     float z = 0;
     [branch] if (level == 3) z = t_eighth.Load(int3(p, 0)).x;
     else [branch] if (level == 2) z = t_quarter.Load(int3(p, 0)).x;
-    else [branch] if (level == 1) z = t_half.Load(int3(p, 0)).x;
+    else [branch] if (level == 1)
+    {
+        float2 h = t_half.Load(int3(p, 0)).xy;
+        z = h.x + h.y;
+    }
     else z = t_position.Load(int3(p, 0)).x;
     return z;
 }
