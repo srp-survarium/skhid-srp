@@ -1543,8 +1543,35 @@ read_bot_data_list() {
     done <"$BOT_DATA_LIST"
 }
 
+# bot_data_names_every_map <listed path> <folder> <name in it>
+# Whether the bushes (mapdata/bot-foliage.json) or the grass (mapdata/bot-grass.json)
+# name every map the bots play on: the server plays on without a map's entry, and
+# its bots see through them there. Silent for any other path; else one line when
+# there is a problem, and it fails: what is missing with the command that adds it,
+# or why the file could not be checked.
+bot_data_names_every_map() {
+    local path=$1 dir=$2 name=$3 script=srp-026g/scripts/foliage-volumes/foliage_volumes.py options=() out status=0
+    case $path in
+    mapdata/bot-foliage.json) ;;
+    mapdata/bot-grass.json) options=(--grass) ;;
+    *) return 0 ;;
+    esac
+    out=$(python -I "$ROOT/$script" "${options[@]}" --check "$dir/$name" 2>&1) || status=$?
+    ((status)) || return 0
+    out=${out##*$'\n'}
+    if ((status == 3)); then # the script's MISSING
+        out=${out/<srp-game-data>/${SRP_GAME_DATA_BIN:-srp-026g/target/release/srp-game-data}}
+        [[ $name == "$path" ]] || path+=$(printf '=%s' "$name")
+        say "$out; then its row: release/bot-data add --replace $dir $path (<game folder>: one with this release's resources.db and patches)"
+    else
+        say "$name: could not be checked for the maps it names ($script --check, status $status): $out"
+    fi
+    return 1
+}
+
 # Every file of the list in <folder> (by its name there), its size and
-# sha256 as listed. Prints one line a problem; fails when there is one.
+# sha256 as listed, and the maps it must name (bot_data_names_every_map).
+# Prints one line a problem; fails when there is one.
 bot_data_check_folder() {
     local dir=$1 i f bad=0 size sha
     for i in "${!BD_PATH[@]}"; do
@@ -1562,6 +1589,7 @@ bot_data_check_folder() {
             say "${BD_SOURCE[i]}: sha256 ${sha:0:12}…, the list says ${BD_SHA[i]:0:12}…"
             bad=1
         fi
+        bot_data_names_every_map "${BD_PATH[i]}" "$dir" "${BD_SOURCE[i]}" || bad=1
     done
     return "$bad"
 }

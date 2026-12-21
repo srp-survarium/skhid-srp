@@ -1929,6 +1929,59 @@ expect_refused "bot-data add: a listed path with other bytes needs --replace" "-
     bash -c "printf 'map two\n' >$T/bot-data/other.mapdata && $here/bot-data add $T/bot-data mapdata/level_t_day_2.mapdata=other.mapdata"
 rm -f "$T/bot-data/other.mapdata"
 expect_refused "bot-data: a path that leaves the volume" "is not a path under the volume" "$here/bot-data" add "$T/bot-data" ../etc/passwd
+# The bushes and the grass name every map the bots play on (lib.sh's
+# bot_data_names_every_map). A folder and a list of their own: the two files
+# above and these. The list above has neither row: its runs are "as before".
+cp -r "$T/bot-data" "$T/names-data"
+names_env=$(changed_env "s|^SKHID_BOT_DATA=.*|SKHID_BOT_DATA=$T/names-data|; s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/names-list.tsv|")
+# names_files <JSON of the bushes' projects left out> <of the grass's levels>: both files so, and the list of the four.
+names_files() {
+    python3 -I - "$root" "$T/names-data/mapdata" "$@" <<'PY'
+import json, sys
+from pathlib import Path
+root, out = Path(sys.argv[1]), Path(sys.argv[2])
+rows = (root / 'srp-026g/crates/session/src/v026g/bot-projects.tsv').read_text(encoding='utf-8').splitlines()
+projects = [row.split('\t')[0] for row in rows if row and not row.startswith('#')]
+left_out, no_grass = json.loads(sys.argv[3]), json.loads(sys.argv[4])
+assert set(left_out) <= set(projects), left_out
+levels = {p.split('/')[0] for p in projects}
+for name, key, of, wanted, less in (('bot-foliage', 'projects', 'bushes', projects, left_out), ('bot-grass', 'levels', 'cells', levels, no_grass)):
+    entries = {n: {of: []} for n in sorted(wanted) if n not in less}
+    (out / f'{name}.json').write_text(json.dumps({'version': 1, key: entries}) + '\n', encoding='utf-8')
+PY
+    names_list
+}
+names_list() {
+    cp "$T/bot-data.tsv" "$T/names-list.tsv"
+    names_out=$(SKHID_RELEASE_ENV=$names_env SKHID_BOT_DATA_LIST=$T/names-list.tsv "$here/bot-data" add "$T/names-data" mapdata/bot-foliage.json mapdata/bot-grass.json 2>&1) ||
+        fail "bot-data add: $names_out"
+}
+names_files '[]' '[]'
+out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, the bushes and the grass whole: $out"
+check "bot-data check: the bushes and the grass name every map" has "$out" "$T/names-data: 4 file(s), each as listed"
+out=$(SKHID_RELEASE_ENV=$names_env setsid -w "$here/release.sh" </dev/null 2>&1) && fail "release: ran without a git user"
+check "release: the bushes and the grass name every map: the bots' data is fine" has "$out" "the bots' data: 4 file(s) in $T/names-data, each with the sha256 and size"
+names_files '["level_01/day_5", "level_08/day_5"]' '[]'
+missing="mapdata/bot-foliage.json lacks 2 of the [0-9]* projects of bot-projects.tsv (level_01/day_5, level_08/day_5): the bots there see through the bushes. Add them: python3 -I srp-026g/scripts/foliage-volumes/foliage_volumes.py --into $T/names-data/mapdata/bot-foliage.json [^ <]*srp-game-data <game folder> $T/names-data/mapdata/bot-foliage.json level_01/day_5 level_08/day_5; then its row: release/bot-data add --replace $T/names-data mapdata/bot-foliage.json "
+expect_refused "bot-data check: bushes without two maps: their names, what it means, the command" "$missing" \
+    env SKHID_RELEASE_ENV="$names_env" "$here/bot-data" check
+expect_refused "release: ... a problem of the preflight" "the bots' data: .*$missing" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"
+names_files '[]' '["level_05"]'
+expect_refused "bot-data check: grass without a level: the command names a project of it" \
+    "mapdata/bot-grass.json lacks 1 of the .* (level_05): the bots there see through the grass. Add them: .* --grass --into .* level_05/day_[0-9]; then its row" \
+    env SKHID_RELEASE_ENV="$names_env" "$here/bot-data" check
+names_files '[]' '[]'
+printf '{"version": 1, "projects": {' >"$T/names-data/mapdata/bot-foliage.json"
+names_list
+out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) && fail "bot-data check: passed a broken file"
+check "bot-data check: a broken file: could not be checked, and why" has "$out" "mapdata/bot-foliage.json: could not be checked for the maps it names (.*status 1): json.decoder.JSONDecodeError: "
+check "bot-data check: ... not said to lack maps" test -z "$(grep lacks <<<"$out")"
+expect_refused "release: ... a problem of the preflight" "the bots' data: mapdata/bot-foliage.json: could not be checked" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"
+cp "$T/bot-data.tsv" "$T/names-list.tsv"
+out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, no row of the bushes: $out"
+check "bot-data check: a list without the bushes' row says nothing of them, a broken file there or not" has "$out" "$T/names-data: 2 file(s), each as listed"
+out=$(bash -c ". '$here/lib.sh'; ROOT=$T/nowhere; bot_data_names_every_map mapdata/bot-foliage.json '$T/names-data' mapdata/bot-foliage.json" 2>&1) && fail "bot_data_names_every_map: passed without its script"
+check "lib.sh: no script to check with: could not be checked, and why" has "$out" "could not be checked for the maps it names (.*status 2): .*No such file or directory"
 git -C "$T/repo" config user.email owner@example.org
 git -C "$T/repo" config --unset user.useConfigOnly
 git -C "$T/repo" tag -a 026g-rev14 -m "left by a run" HEAD

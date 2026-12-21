@@ -13,7 +13,11 @@
 //! boxes in a 4 m bucket, and answers how many metres of a line lie inside
 //! them ([`Foliage::metres`]). Like the route table the file is private
 //! data read from the mapdata folder (`SRP_BOT_FOLIAGE` names another file;
-//! empty or `off`: none); without it no bush hides anyone.
+//! empty or `off`: none); without it no bush hides anyone. A map with no
+//! bushes is listed as empty, so a project the file leaves out is a mistake
+//! of the file: its bots see through the bushes, and the log says so as an
+//! error. A release's file is checked before it ships
+//! (`foliage_volumes.py --check`).
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -137,25 +141,25 @@ pub(crate) struct Foliage {
 }
 
 impl Foliage {
-    /// `project`'s bushes in `text` (the file); a project the file does not
-    /// list has none.
-    fn parse(text: &str, project: &str) -> Result<Self, String> {
+    /// `project`'s bushes in `text` (the file); none when the file does not list it.
+    fn parse(text: &str, project: &str) -> Result<Option<Self>, String> {
         let mut file: File = serde_json::from_str(text).map_err(|error| error.to_string())?;
         if file.version != 1 {
             return Err(format!("version {} (this reads 1)", file.version));
         }
-        let bushes = file
-            .projects
-            .remove(project)
-            .map_or_else(Vec::new, |p| p.bushes);
-        Ok(Self::of(bushes))
+        Ok(file.projects.remove(project).map(|listed| Self::of(listed.bushes)))
     }
 
-    /// `project`'s bushes in the file at `path`.
+    /// `project`'s bushes in the file at `path`; an error in the log, and no bushes, when the file does not list it: the match
+    /// goes on.
     pub(crate) fn load(path: &Path, project: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
-        Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))
+        let listed = Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(listed.unwrap_or_else(|| {
+            log::error!("{} does not list {project}: its bots see through the bushes (scripts/foliage-volumes)", path.display());
+            Self::default()
+        }))
     }
 
     fn of(bushes: Vec<Bush>) -> Self {
@@ -273,7 +277,7 @@ mod tests {
         "level_03/day_2":{"bushes":[]}}}"#;
 
     fn foliage() -> Foliage {
-        Foliage::parse(FILE, "level_01/day_2").unwrap()
+        Foliage::parse(FILE, "level_01/day_2").unwrap().unwrap()
     }
 
     /// A line through a box is cut by it: its length inside is the box's
@@ -427,10 +431,19 @@ mod tests {
         );
     }
 
+    /// Not listed is told apart from listed with no bushes; a match on it still loads, with none.
     #[test]
-    fn a_project_the_file_does_not_list_or_that_lists_none_has_no_bushes() {
-        assert!(Foliage::parse(FILE, "level_09/day_2").unwrap().is_empty());
-        let none = Foliage::parse(FILE, "level_03/day_2").unwrap();
+    fn a_project_the_file_does_not_list_is_told_and_plays_without_bushes() {
+        assert!(Foliage::parse(FILE, "level_09/day_2").unwrap().is_none());
+        let path = std::env::temp_dir().join(format!("srp-foliage-unlisted-{}.json", std::process::id()));
+        std::fs::write(&path, FILE).unwrap();
+        assert!(Foliage::load(&path, "level_09/day_2").unwrap().is_empty());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_project_that_lists_none_has_no_bushes() {
+        let none = Foliage::parse(FILE, "level_03/day_2").unwrap().unwrap();
         assert!(none.is_empty());
         assert_eq!(none.metres(Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0)), 0.0);
         assert_eq!(foliage().len(), 2);
