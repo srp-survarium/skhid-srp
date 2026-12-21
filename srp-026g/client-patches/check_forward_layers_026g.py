@@ -19,6 +19,7 @@ CONTEXT, VIEW, EFFECT = rig.HEAP + 0x480000, rig.HEAP + 0x490000, rig.HEAP + 0x5
 LIST = CALLER - 0x2318
 SLOTS = LIST + 12
 PANE = b"tiled/window/glass_tile"
+VOSTOK = b"ported/v011e/tiled/window/glass_tile"
 FACTORS = (1, 2, 3, 4)
 MASK = 0xfffcfdef
 REGULAR = (COLOUR, DEPTH, ORIGINAL, FACTORS, MASK, OLD0, OLD1)
@@ -231,7 +232,7 @@ def main():
         assert m.world(names) == ([((other, 0), COLOUR)] if names == [other] else [])
         assert not m.made and not m.cleared
     assert m.world(["surface"], True) == [(("surface", 0), COLOUR)] and not m.made
-    names = [other, PANE, "early", PANE, "off", "model", "surface"]
+    names = [other, PANE, "early", VOSTOK, "off", "model", "surface"]
     expected = [((names[i], i), target) for target in [COLOUR, RTV0, RTV1]
                 for i in ([0, 1, 3] if target == COLOUR else [1, 3])]
     assert m.world(names) == expected, m.draws
@@ -249,6 +250,13 @@ def main():
     m.size = (1920, 1080)
     assert m.world(names) == expected and len(m.made) == 14
     m.light(True)
+    # Both LODs of the Vostok window use this one material. Ported
+    # cutouts, other versions and suffix matches keep one ordinary draw.
+    assert m.world([VOSTOK]) == [((VOSTOK, 0), t) for t in (COLOUR, RTV0, RTV1)]
+    m.light(True)
+    for skip in [b"ported/v011e/tiled/window/glass", b"ported/v021d/" + PANE, VOSTOK + b"_broken"]:
+        assert m.world([skip]) == [((skip, 0), COLOUR)]
+        m.light(False)
     m.world([PANE])
     m.world([])
     m.light(False)

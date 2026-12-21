@@ -9,7 +9,12 @@ use super::back_buffer::Desc;
 use super::{Context, Thread};
 use crate::raw;
 
-const GLASS: &[u8] = b"tiled/window/glass_tile";
+// Both tiles use pane_base, pane_probe and pane_light. A cutout or a
+// similarly named port can still be an ordinary G-buffer material.
+fn glass_tile(name: &[u8]) -> bool {
+    matches!(name, b"tiled/window/glass_tile" | b"ported/v011e/tiled/window/glass_tile")
+}
+
 const FIRST: u32 = 126; // Last two SM4 texture slots. Materials use the low slots.
 
 #[derive(Clone, Copy, PartialEq)]
@@ -83,7 +88,7 @@ impl<'a> World<'a> {
             };
             // SAFETY: the material's inline 260-byte name (0x16AFC1).
             let name = unsafe { super::ui::c_string(material.material_name(), 260) }?;
-            if name.to_bytes() != GLASS { return None }
+            if !glass_tile(name.to_bytes()) { return None }
             // SAFETY: the same native material and type lookup as the
             // inlined 0x1AB441..0x1AB46E, with slot 15 at +64h.
             let record = unsafe { raw::engine_surface_material_effects(Some(surface)) }?;
