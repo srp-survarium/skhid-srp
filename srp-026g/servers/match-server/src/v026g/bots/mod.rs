@@ -190,6 +190,7 @@ use mapdata::NodeId;
 use mapdata::Vec3;
 use mapdata::World;
 use survarium::v026g::loadouts::BotRole;
+use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
@@ -876,15 +877,27 @@ impl Bots {
         (made, notes)
     }
 
-    /// The poll's commander passes: each side whose pass is due ([`Self::team_due`]), in slot order, given to `each` (which
-    /// runs it); none before the map is the bots'. The one loop of [`Self::poll`] and of the bench's timed copy of it.
+    /// The poll's commander passes, each given to `each` (which runs it) in the order they run; none before the map is the bots'.
+    /// Which sides, and in what order, is the commanders' clock's, by the match's shape (`commander/clock.rs`). The one loop of
+    /// [`Self::poll`] and of the bench's timed copy of it.
     fn commanders(&mut self, clock: &Clock, view: &MatchView, mut each: impl FnMut(&mut Bots, SideSlot)) {
         if self.tactics.is_none() {
             return;
         }
-        for slot in self.sides.slots() {
-            if self.team_due(slot, clock, view) {
-                each(self, slot);
+        match self.sides.shape() {
+            // In slot order, each asked right before its own pass: team 1's turn reads team 0's pass of this poll.
+            Sides::Teams => {
+                for slot in self.sides.slots() {
+                    if self.team_due(slot, clock, view) {
+                        each(self, slot);
+                    }
+                }
+            }
+            // Chosen before the first runs: a lone pass writes no other side's clock.
+            Sides::Own => {
+                for slot in self.lone_due(clock, view) {
+                    each(self, slot);
+                }
             }
         }
     }

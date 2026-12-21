@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use survarium::v026g::maps::Sides;
+
 use super::cheats::CheatClock;
 use super::commander::CommanderClock;
 use super::features::SideFeatures;
@@ -14,8 +16,9 @@ use super::stuck::CrewGround;
 use super::team;
 use super::tuning::{BotTier, CrewTunings, Tuning};
 
-/// The place of a side's state in its match's [`SideStates`]. Only `SideStates` makes one, so it is always in range.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The place of a side's state in its match's [`SideStates`]. Only `SideStates` makes one, so it is always in range. Slots compare in
+/// slot order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct SideSlot(usize);
 
 /// What the bots of one side share: what they know of their enemies, their orders, when their commander runs.
@@ -87,6 +90,9 @@ impl CrewState {
 
 /// Every side's state and every crew's, of one match.
 pub(super) struct SideStates {
+    /// The match's shape: two teams, or every player alone. The slots are made by it, and the commanders' clock asks it
+    /// (`commander/clock.rs`): the two shapes time their passes by rules of their own.
+    shape: Sides,
     /// A side's state a slot, in slot order.
     sides: Vec<SideState>,
     /// A crew's state by [`Crew::index`].
@@ -98,13 +104,12 @@ pub(super) struct SideStates {
 impl SideStates {
     /// The states of a match whose places play for `places` (a place's side, and whether one of the server's bots plays it), its
     /// crews by `tunings`. Two teams: a slot a team, by the team's index, both made also for a team with no bot. Every player
-    /// alone: a slot a bot, in place order, and none for a human (his side has nobody to share with).
+    /// alone (a lone side in the roster): a slot a bot, in place order, and none for a human (his side has nobody to share with).
     pub(super) fn new(places: &[(Side, bool)], tunings: CrewTunings) -> Self {
-        let lone = places.iter().any(|(side, _)| side.team().is_none());
-        let sides: Vec<Side> = if lone {
-            places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| side).collect()
-        } else {
-            vec![Side::Team(Team::First), Side::Team(Team::Second)]
+        let shape = if places.iter().any(|(side, _)| side.team().is_none()) { Sides::Own } else { Sides::Teams };
+        let sides: Vec<Side> = match shape {
+            Sides::Teams => vec![Side::Team(Team::First), Side::Team(Team::Second)],
+            Sides::Own => places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| side).collect(),
         };
         let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, Crew::of(side))).collect();
         let mut crews: Vec<CrewState> = Vec::new();
@@ -114,7 +119,12 @@ impl SideStates {
             }
         }
         assert!(sides.iter().all(|state| state.crew.index() < crews.len()), "the crews of a match are numbered from 0 in slot order");
-        Self { sides, crews, match_wide: tunings.match_wide().clone() }
+        Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
+    }
+
+    /// The match's shape: two teams, or every player alone.
+    pub(super) fn shape(&self) -> Sides {
+        self.shape
     }
 
     /// The slot of `side`'s state; none for a side that has none (a lone human's).
@@ -225,6 +235,7 @@ mod tests {
             let states = SideStates::new(places, tunings());
             let sides: Vec<Side> = states.iter().map(|state| state.side).collect();
             assert_eq!(sides, [Side::FIRST, Side::SECOND], "{places:?}");
+            assert_eq!(states.shape(), Sides::Teams);
             assert_eq!(states.slots().map(|slot| states.side(slot).side).collect::<Vec<_>>(), sides);
             assert_eq!([Side::FIRST, Side::SECOND].map(|side| states.slot(side)), [Some(SideSlot(0)), Some(SideSlot(1))]);
             assert_eq!(states.iter().map(|state| state.crew.index()).collect::<Vec<_>>(), [0, 1], "a team is a crew");
@@ -239,6 +250,7 @@ mod tests {
         let states = SideStates::new(&places, tunings());
         let sides: Vec<Side> = states.iter().map(|state| state.side).collect();
         assert_eq!(sides, [Side::Lone(1), Side::Lone(2), Side::Lone(4)]);
+        assert_eq!(states.shape(), Sides::Own);
         assert_eq!(states.slot(Side::Lone(0)), None, "a human has no state");
         assert_eq!(states.slot_of(Side::Lone(4)), SideSlot(2));
         assert_eq!(states.crews().count(), 1);
