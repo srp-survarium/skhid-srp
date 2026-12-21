@@ -896,7 +896,7 @@ impl ProjectObjects {
         }
         let solo_respawn_points = points
             .iter()
-            .filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(2))
+            .filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(SOLO_TEAM))
             .count();
         let containers = objects
             .filter(|_| with_batteries)
@@ -1420,6 +1420,21 @@ pub fn map_mode(id: MapId) -> Option<&'static MapMode> {
     all.binary_search_by_key(&id, |map| map.id)
         .ok()
         .map(|index| &all[index])
+}
+
+/// The team of the respawn points a mode of own sides ([`Sides::Own`]) spawns at: its exe patch spawns nobody at another.
+pub const SOLO_TEAM: i32 = 2;
+
+/// Who plays against whom on `project` (`level_01/day_8`), by its map's mode. A project no map of the game data plays yet
+/// is told by the `mode.mode` its name ends with. An error for one neither tells (`level_01/day_ah` with no such map).
+pub fn sides_of_project(project: &str) -> Result<Sides, ConfigError> {
+    if let Some(map) = all().iter().find(|map| map.project == project) {
+        return Ok(map.mode.sides());
+    }
+    let number = project.rsplit_once('_').and_then(|(_, mode)| mode.parse().ok());
+    number.and_then(RuleMode::of_config).map(RuleMode::sides).ok_or_else(|| {
+        ConfigError(format!("{project}: no map of the game data plays it, and its name ends with no mode srp plays"))
+    })
 }
 
 /// Every id a match may use, by id: the pools', rooms', votes' and bots' maps. A shooting range's map
@@ -2022,6 +2037,21 @@ mod tests {
         assert_eq!(GameMode::FreezeTag.lobby_number(), 12);
         for twist in [9, 10, 11] {
             assert_eq!(GameMode::of_lobby_number(twist), None);
+        }
+    }
+
+    #[test]
+    fn a_projects_sides_are_its_modes() {
+        let levels = (1..=8).map(|level| format!("level_{level:02}/day_8"));
+        let ports = ["v010b_cs_training_camp/day_8", "v010b_cs_mp_bath/day_8"].map(str::to_owned);
+        for project in levels.chain(ports) {
+            assert_eq!(sides_of_project(&project), Ok(Sides::Own), "{project}");
+        }
+        assert_eq!(sides_of_project("level_01/day_4"), Ok(Sides::Teams));
+        // No map plays these: the first's name tells its mode, the others' tell none.
+        assert_eq!(sides_of_project("level_99/day_4"), Ok(Sides::Teams));
+        for untold in ["level_99/day_ah", "level_99/day_0", "level_99"] {
+            assert!(sides_of_project(untold).is_err(), "{untold}");
         }
     }
 

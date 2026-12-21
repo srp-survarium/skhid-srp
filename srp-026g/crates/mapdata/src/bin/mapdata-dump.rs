@@ -14,6 +14,11 @@
 //! a patch has (London, level_09) is dumped with `--project`, since `--map`
 //! knows the stock maps only.
 //!
+//! A project of a mode of own sides (a free-for-all) keeps the solo respawn points alone. It is a copy of a team project and
+//! still has the teams' points, which no match of it spawns at; they may stand outside the arena, and the walk grid takes
+//! every point of the file for a place players come from (its play area, its floors kept, its main area). Whose sides a
+//! project's mode has is read from the game data `SRP_GAME_DATA` names (unset: the test archive's maps).
+//!
 //! The files are the game's content: keep them out of the repository.
 //! `--stats <cell>` also builds the walk grid and the sight tree of each
 //! project and prints counts and timings.
@@ -23,8 +28,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::Parser;
-use mapdata::{Body, MapData, Materials, Resources, Vec3, World, format};
-use survarium::v026g::maps;
+use mapdata::{Body, MapData, Materials, Resources, Spawn, Vec3, World, format};
+use survarium::v026g::{game_data, maps};
 
 #[derive(Parser)]
 #[command(about = "Dump 0.26g map data (spawns, objectives, collision) per project")]
@@ -65,6 +70,10 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
+    // Before any map table is read: the first read makes the test archive's the process's.
+    if std::env::var_os(game_data::GAME_DATA_ENV).is_some_and(|value| !value.is_empty()) {
+        game_data::init().map_err(|why| why.to_string())?;
+    }
     let mut projects: Vec<String> = cli.projects.clone();
     for &id in &cli.maps {
         let map = maps::map_mode(id)
@@ -98,6 +107,10 @@ fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
                 face.surface.armor = mapdata::FaceArmor::Unknown;
             }
         }
+        if maps::sides_of_project(project).map_err(|why| why.0)? == maps::Sides::Own {
+            let left_out = keep_solo_points(&mut map.spawns).map_err(|why| format!("{project}: {why}"))?;
+            println!("{project}: own sides: {} solo points kept, {left_out} of the teams left out", map.spawns.len());
+        }
         let load = t.elapsed().as_secs_f32();
         let path = cli.out.join(format::file_name(project));
         map.write(&path)?;
@@ -128,6 +141,17 @@ fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+/// Leaves the solo points alone in `spawns` and returns how many others there were. An error when there is no solo point: no
+/// match of own sides could spawn anybody there.
+fn keep_solo_points(spawns: &mut Vec<Spawn>) -> Result<usize, String> {
+    let all = spawns.len();
+    spawns.retain(|spawn| spawn.team == maps::SOLO_TEAM);
+    if spawns.is_empty() {
+        return Err(format!("a project of own sides without a solo respawn point ({all} of the teams)"));
+    }
+    Ok(all - spawns.len())
 }
 
 fn stats(map: MapData, cell: f32) {
@@ -254,5 +278,34 @@ fn stats(map: MapData, cell: f32) {
             t.elapsed().as_secs_f64() * 1e6 / rays.len() as f64,
             100.0 * clear as f64 / rays.len() as f64,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spawns(teams: &[i32]) -> Vec<Spawn> {
+        let spawn = |(id, &team): (usize, &i32)| Spawn {
+            position: Vec3::ZERO,
+            rotation: Vec3::ZERO,
+            team,
+            priority: 0,
+            point_id: id as i32,
+            layer: String::new(),
+        };
+        teams.iter().enumerate().map(spawn).collect()
+    }
+
+    #[test]
+    fn an_own_sides_project_keeps_its_solo_points_in_their_order() {
+        let mut points = spawns(&[0, 2, 1, 2]);
+        assert_eq!(keep_solo_points(&mut points), Ok(2));
+        assert_eq!(points.iter().map(|p| p.point_id).collect::<Vec<_>>(), [1, 3]);
+    }
+
+    #[test]
+    fn an_own_sides_project_without_a_solo_point_is_an_error() {
+        assert!(keep_solo_points(&mut spawns(&[0, 1])).is_err());
     }
 }
