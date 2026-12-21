@@ -457,12 +457,13 @@ fn smooth_pressure(cur: &mut Option<f32>, target_u8: u8, dt: f32) -> f32 {
 }
 
 /// Helsing 8-chamber drum rotation curve matching Metro `delta_helsing_reload_bolt_ammo_huge_rot.m2`:
-/// holds still during `0.00..0.45 s` (bowstring recoil + hand reaching cocking lever),
-/// rotates `+45 deg` CW over `0.45..0.90 s` (synchronized to State 304 `chamber_cock`)
-/// with a `+7.6 deg` mechanical ratchet overshoot peaking at `u = 0.72` (`52.6 deg`) before settling.
+/// holds still during `0.00..0.38 s` (`shoot_bow` 0.25 s + hand reaching lever 0.13 s),
+/// rotates `-45 deg` CW over `0.38..0.64 s` (synchronized directly to the bowstring draw stroke
+/// of State 304 `chamber_cock`) with a `+7.6 deg` mechanical ratchet overshoot peaking at `u = 0.72`
+/// (`52.6 deg`) before settling right as the bowstring latches.
 fn helsing_drum_angle(from: f32, to: f32, cock_age: f32) -> f32 {
-    const START_S: f32 = 0.45;
-    const DUR_S: f32 = 0.45; // 0.45..0.90 s
+    const START_S: f32 = 0.38;
+    const DUR_S: f32 = 0.26; // 0.38..0.64 s (during bowstring draw)
     const OVERSHOOT_FRAC: f32 = 7.6 / 45.0; // +7.6 deg overshoot on a 45 deg step
     if cock_age <= START_S {
         return from;
@@ -1843,19 +1844,20 @@ impl LiveAmmo {
                         chambers[prev_slot] = false;
                     }
                     if cur_count > 0 {
-                        // Index drum +45 deg CW (`+angle` in Vostok offset-space) to carry the next
-                        // bolt from 10:30 -> 12:00 with +7.6 deg overshoot over 0.45..0.90 s (State 304).
+                        // Index drum `-45 deg` CW in `engine_weapon_locator` (moving `ammo_k` from
+                        // 10:30 -> 12:00 directly beneath the shooting rail) with +7.6 deg overshoot
+                        // over 0.38..0.64 s, synchronized with the bowstring draw stroke.
                         let cur_ang = helsing_drum_angle(*angle_from, *angle_to, *cock_age);
                         *angle_from = cur_ang;
                         *drum_step = drum_step.wrapping_add(shots_fired as i32);
-                        *angle_to = (*drum_step as f32) * (TAU / 8.0);
+                        *angle_to = -(*drum_step as f32) * (TAU / 8.0);
                         *cock_age = 0.0;
                         let next_slot = drum_step.rem_euclid(8) as usize;
                         *pending_feed_slot = Some(next_slot);
                     }
                 }
                 if let Some(slot) = *pending_feed_slot
-                    && *cock_age >= 0.90
+                    && *cock_age >= 0.62
                 {
                     chambers[slot] = false;
                     *rail_loaded = true;
@@ -1896,8 +1898,8 @@ impl LiveAmmo {
                             }
                         }
                     }
-                    // On empty reload, chamber 0 feeds onto the rail during the final cocking-lever pull (~3.15 s).
-                    if *reload_swapped && !*reload_tactical && !*rail_loaded && *reload_age >= 3.15 && chambers[0] {
+                    // On empty reload, chamber 0 feeds onto the rail during the final cocking-lever pull (~3.10 s).
+                    if *reload_swapped && !*reload_tactical && !*rail_loaded && *reload_age >= 3.10 && chambers[0] {
                         chambers[0] = false;
                         *rail_loaded = true;
                     }
@@ -2305,11 +2307,11 @@ mod tests {
 
     #[test]
     fn helsing_drum_rotates_cw_with_overshoot_and_smooth_needle_slews() {
-        let step = TAU / 8.0; // +45 deg CW
+        let step = -(TAU / 8.0); // -45 deg CW in engine_weapon_locator (10:30 -> 12:00)
         assert!((helsing_drum_angle(0.0, step, 0.30) - 0.0).abs() < 1e-6);
-        let peak = helsing_drum_angle(0.0, step, 0.45 + 0.45 * 0.72);
-        assert!((peak.to_degrees() - 52.6).abs() < 0.2, "got {} deg", peak.to_degrees());
-        assert!((helsing_drum_angle(0.0, step, 0.95) - step).abs() < 1e-6);
+        let peak = helsing_drum_angle(0.0, step, 0.38 + 0.26 * 0.72);
+        assert!((peak.to_degrees() - (-52.6)).abs() < 0.2, "got {} deg", peak.to_degrees());
+        assert!((helsing_drum_angle(0.0, step, 0.65) - step).abs() < 1e-6);
 
         let mut disp = None;
         assert_eq!(smooth_pressure(&mut disp, 100, 0.016), 100.0);
