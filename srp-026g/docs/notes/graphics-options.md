@@ -105,3 +105,34 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     rate while you move. - Fast: what is behind a corner can appear a few frames late". The
     `display-hints` harness checks placement, labels, choices and tips in all twelve dictionaries.
     `distance-detail` exercises both arrows, presets, Apply, Cancel and reopening the tab.
+## Optional full-page effects layout (#4480)
+
+The combined 0.26g preview uses the same modal Settings window. **Extra effects**
+opens both columns together. The normal Graphics selectors move out of the hit
+and focus paths until Back or Esc. Each effect uses a quality selector. The
+name and value take a single click as well as the arrow buttons. Hover or
+keyboard focus shows the description, benefit, cost and when the choice
+takes effect. Changes stay pending across the two pages until Apply or Cancel.
+
+This movie can run with the released client. With its ordinary 40 entries in
+`root.srp_hud_texts`, there is no Extra effects button and the movie asks for
+no extra settings. The combined client appends 18 translated entries.
+
+| Zero-based entries | Contents |
+| --- | --- |
+| 40–46 | Three-line hints for Sun contact shadows, Specular AA, Horizon AO, Wide bloom, Reflections, Tone mapping and HDR output |
+| 47–48 | Extra effects and Back to quality |
+| 49–50 | Off and On |
+| 51–57 | The timing of each option in hint order, such as Changes on Apply or Applies after restart |
+
+The movie asks the seven names in `SrpExtraEffects.NAMES` on entry. Only
+answered rows appear. The checkboxes use the normal setting reply, optionally
+including the current process value. Tone mapping and HDR also return their
+choices, with a blank label and no choices to withdraw HDR when the output
+changes. Both pages share one list of pending changes. The runtime
+implementation of each effect remains in its individual draft.
+
+`tools/check display-hints` supplies example replies to the movie and checks
+the page with and without HDR at UI scales 1, 1.5 and 2. Run the same
+geometry and interaction checks with the renderer's actual labels, choices,
+translated hints and timings when assembling a set of effects.

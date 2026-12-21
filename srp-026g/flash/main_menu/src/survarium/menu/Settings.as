@@ -449,6 +449,7 @@ package survarium.menu
          }
          if(values.length >= 23 && this.settings_content.currentFrame == SrpVideoTab.VIDEO_FRAME)
          {
+            this._renderer.effects.texts(values.slice(40),values[8]);
             SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
             SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
             SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,values.slice(23));
@@ -1556,6 +1557,7 @@ package survarium.menu
          this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
          this._renderer.lowLatency.box.x = last.x;
          this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
+         this._renderer.effects.layout();
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

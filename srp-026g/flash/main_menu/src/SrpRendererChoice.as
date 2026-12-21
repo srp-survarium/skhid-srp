@@ -38,6 +38,7 @@ package
 
         public var menu:DropdownMenuSkinnedLabel;
         public var vulkan:SrpVulkanOptions;
+        public var effects:SrpExtraEffects;
         public var limit:SrpFrameLimit;
         public static const RENDER_SCALE:String = "srp_render_scale";
         public var renderScale:SrpGraphicsList;
@@ -72,6 +73,7 @@ package
             // the button is disabled and enabled again as the list's pick changes, before Apply
             menu.addEventListener(ListEvent.INDEX_CHANGE, onPick);
             vulkan = new SrpVulkanOptions(content);
+            effects = new SrpExtraEffects(content, show);
             limit = new SrpFrameLimit(content);
             renderScale = new SrpGraphicsList(content, RENDER_SCALE, "_srp_render_scale");
             occlusion = new SrpOcclusion(content);
@@ -118,6 +120,7 @@ package
         {
             menu.addEventListener(ListEvent.INDEX_CHANGE, handler);
             vulkan.listen(handler);
+            effects.listen(handler);
             limit.listen(handler);
             renderScale.listen(handler);
             occlusion.changed = handler;
@@ -151,6 +154,7 @@ package
             content.setChildIndex(limit.menu, content.numChildren - 1);
             content.setChildIndex(borderless.box, content.numChildren - 1);
             lowLatency.place();
+            effects.place();
             content.setChildIndex(vulkan.button, content.numChildren - 1);
             content.setChildIndex(vulkan.arrow, content.numChildren - 1);
             content.setChildIndex(menu, content.numChildren - 1);
@@ -191,6 +195,12 @@ package
         // the saved value and the running one (an option's choices after).
         public function answer(values:Array):void
         {
+            if (SrpExtraEffects.named(values[0]))
+            {
+                effects.answer(values);
+                show();
+                return;
+            }
             if (values[0] == RENDER_SCALE) {
                 renderScale.answer(values);
                 show();
@@ -241,13 +251,13 @@ package
         public static function named(name:String):Boolean
         {
             return name == NAME || name == RENDER_SCALE || name == SrpOcclusion.NAME || name == SrpFrameLimit.NAME || name == SrpBorderless.NAME
-                || name == LOW_LATENCY || SrpVulkanOptions.named(name);
+                || name == LOW_LATENCY || SrpVulkanOptions.named(name) || SrpExtraEffects.named(name);
         }
 
         // The choice is not the saved one, or an option is not: a change for Apply.
         public function get pending():Boolean
         {
-            return saved != "" && state() != saved || vulkan.pending || renderScale.pending || occlusion.pending || limit.pending
+            return saved != "" && state() != saved || vulkan.pending || effects.pending || renderScale.pending || occlusion.pending || limit.pending
                 || borderless.pending || lowLatency.pending;
         }
 
@@ -256,6 +266,7 @@ package
         public function save():void
         {
             vulkan.save();
+            effects.save();
             limit.save();
             renderScale.save();
             occlusion.save();
@@ -274,6 +285,7 @@ package
         {
             menu.selectedIndex = saved == "1" ? DXVK : DIRECTX;
             vulkan.revert();
+            effects.revert();
             limit.revert();
             renderScale.revert();
             occlusion.revert();
@@ -286,7 +298,7 @@ package
         // hidden); whether it was open.
         public function close():Boolean
         {
-            return vulkan.close();
+            return vulkan.close() || effects.close();
         }
 
         private function onPick(event:ListEvent):void
@@ -309,8 +321,9 @@ package
             occlusion.picker.visible = menu.visible && occlusion.ready;
             borderless.box.visible = menu.visible && borderless.ready;
             lowLatency.box.visible = menu.visible && lowLatency.ready;
-            note.visible = menu.visible && (saved != running || vulkan.restart || renderScale.restart || limit.restart || borderless.restart)
+            note.visible = menu.visible && (saved != running || vulkan.restart || effects.restart || renderScale.restart || limit.restart || borderless.restart)
                 && note.text != "";
+            effects.refresh();
         }
     }
 }

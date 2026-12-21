@@ -948,6 +948,139 @@ package
         private static const LOW_LATENCY_LABEL:int = 22;
         private static const LOW_LATENCY_HINT:int = 32;
 
+        private static const EFFECTS:Array = ["srp_sun_contact", "srp_specular_aa", "srp_horizon_ao",
+            "srp_wide_bloom", "srp_smooth_reflections", "srp_tone_mapping", "srp_hdr_output"];
+
+        private function exercisePage(settings:*, labels:Array, hints:Array, choices:Array, notices:Array, hasHdr:Boolean):void
+        {
+            var root:* = loader.content;
+            var c:* = settings.settings_content;
+            var button:* = c.getChildByName("_srp_show_effects");
+            var page:* = c.getChildByName("_srp_effects_page");
+            var i:int;
+            var preset:int = c._overall_graphics.selectedIndex;
+            for (i = 0; i < 5; i++) root.srp_check_option(EFFECTS[i], labels[i], "0", "0");
+            root.srp_check_option(EFFECTS[5], labels[5], "0", "0", labels[6], labels[7]);
+            if (hasHdr) root.srp_check_option(EFFECTS[6], labels[8], "0", "0", choices[0], "100", "200", "300");
+            else root.srp_check_option(EFFECTS[6], "", "0", "0");
+            require(button.visible && near(button.y, c.button_optimal_video.y) && !page.visible, "Effects at preset baseline");
+            require(c._select_monitor.visible && c._overall_graphics.visible, "Both graphics columns present");
+            click(button);
+            require(page.visible && !c._select_monitor.visible && !c._overall_graphics.visible &&
+                !c.getChildByName("_srp_render_scale").visible && !c.button_optimal_video.visible,
+                "The full page hides both columns");
+            var detail:TextField = page.getChildByName("_srp_effect_detail");
+            var timing:TextField = page.getChildByName("_srp_effect_timing");
+            var cost:TextField = page.getChildByName("_srp_effect_cost");
+            var benefit:TextField = page.getChildByName("_srp_effect_benefit");
+            var title:TextField = page.getChildByName("_srp_effect_title");
+            var last:Number = 32;
+            var prior:Number;
+            var step:Number;
+            for (i = 0; i < EFFECTS.length; i++)
+            {
+                var row:* = page.getChildByName(EFFECTS[i] + "_row");
+                var picker:* = row.picker;
+                if (i == 6 && !hasHdr)
+                {
+                    require(!row.visible, "No HDR row on SDR");
+                    break;
+                }
+                require(row.visible && picker.selectedIndex == 0, "Available picker " + i);
+                picker.validateNow();
+                var rect:Rectangle = row.getBounds(page);
+                require(near(rect.x, 0) && rect.width <= 287 && rect.top >= last + 4 &&
+                    rect.bottom <= button.y - 4, "Equal margins " + i + " " + rect + " below " + last);
+                if (i == 1) step = row.y - prior;
+                if (i >= 2) require(near(row.y - prior, step), "All rows on one step");
+                prior = row.y;
+                last = rect.bottom;
+                row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                require(title.text == picker.label && title.textHeight + 4 <= title.height &&
+                    near(title.x, detail.x) && near(title.x + page.x, button.x), "Focused heading " + title.text);
+                var hint:Array = hints[i].split("\n");
+                require(timing.text == notices[i] && detail.text == hint[0] && benefit.text == hint[1].substr(2) &&
+                    cost.text == hint[2].substr(2), "All three parts of the translated hint " + picker.label);
+                require(detail.y + detail.height < benefit.y && benefit.y + benefit.height < cost.y &&
+                    cost.y + cost.height <= timing.y - 12 && timing.y + timing.height <= button.y - 4,
+                    "Help stays above Back " + picker.label + " (cost bottom " + (cost.y+cost.height) + ", timing " +
+                    timing.y + ".." + (timing.y+timing.height) + " " + timing.text + ")");
+                var originalIndex:int = picker.selectedIndex;
+                for (var v:int = picker.dataProvider.length - 1; v >= 0; --v)
+                {
+                    picker.selectedIndex = v;
+                    picker.validateNow();
+                    require(picker.textField2.maxScrollV == 1 && picker.textField2.textHeight <= picker.textField2.height
+                        && picker.textField2.textWidth + 2 <= picker.textField2.width, "Value fits " + picker.textField2.text);
+                }
+                picker.selectedIndex = originalIndex;
+                picker.validateNow();
+                for each (var field:TextField in [picker.textField, picker.textField2, detail, benefit, cost])
+                {
+                    require(field.textWidth <= field.width && field.textHeight <= field.height && field.maxScrollV == 1,
+                        field.text + " fits " + field.width + "x" + field.height + " got " + field.textWidth + "x" + field.textHeight);
+                }
+            }
+            require(!settings.btn_accept.enabled, "Going back to original values needs no Apply");
+            var choice:* = page.getChildByName(EFFECTS[1] + "_row");
+            var quick:* = choice.getChildByName(EFFECTS[1] + "_quick");
+            quick.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            require(choice.picker.selectedIndex == 1 && settings.btn_accept.enabled, "One press enables Apply");
+            click(button);
+            require(!page.visible && c._overall_graphics.visible && c._select_monitor.visible &&
+                settings.btn_accept.enabled, "Pending edit survives Back");
+            click(settings.btn_cancel);
+            require(choice.picker.selectedIndex == 0 && !settings.btn_accept.enabled, "Cancel reverts hidden edit");
+            click(button);
+            quick.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            click(settings.btn_accept);
+            require(choice.picker.selectedIndex == 1 && !settings.btn_accept.enabled, "Apply saves the picker");
+            root.srp_check_option(EFFECTS[1], labels[1], "1", "1");
+            require(!page.getChildByName("_srp_effect_note").visible, "Live option has no restart warning");
+            root.srp_check_option(EFFECTS[5], labels[5], "1", "0", labels[6], labels[7]);
+            require(page.getChildByName("_srp_effect_note").visible, "An actual restart is shown");
+            root.srp_check_option(EFFECTS[5], labels[5], "0", "0", labels[6], labels[7]);
+            root.srp_check_option(EFFECTS[6], "", "0", "0");
+            require(!page.getChildByName(EFFECTS[6] + "_row").visible, "Remove HDR on monitor change");
+            require(c._overall_graphics.selectedIndex == preset, "A new effect does not select a different quality preset");
+            require(settings.closePanel() && !page.visible && c._overall_graphics.visible &&
+                c._select_monitor.visible && !c._texture_q.visible && !c.getChildByName("_srp_renderer_note").visible, "Esc restores the correct controls");
+        }
+
+        // The layout can be tested independently of the optional effects.
+        // On the combined build we feed the actual translations and timing.
+        private function checkEffectsPage(settings:*):void
+        {
+            var root:* = loader.content;
+            var originalX:Number = settings.scaleX;
+            var originalY:Number = settings.scaleY;
+            for each (var scale:Number in [1, 1.5, 2])
+            {
+                settings.scaleX = settings.scaleY = scale;
+                for (var i:int = 0; i < texts.length; i++)
+                {
+                    var t:Array = texts[i];
+                    graphicsTab(settings, String(i % 2), String(i % 2));
+                    var c:* = settings.settings_content;
+                    require(!c.getChildByName("_srp_show_effects").visible, "Ordinary client has no empty page");
+                    var hints:Array = [t[80], t[82], t[84], t[83], t[81], t[85], t[86]];
+                    var labels:Array = ["Sun contact shadows", "Specular AA", "Horizon AO", "Wide bloom",
+                        "Reflections", "Tone mapping", "Classic", "Filmic", "HDR output"];
+                    var nav:Array = ["Extra effects", "Back to quality"];
+                    var choices:Array = t.slice(96, 98);
+                    var notices:Array = [t[98], t[4], t[98], t[98], t[98], t[4], t[4]];
+                    hudTexts(root, t, hints.concat(nav, choices, notices));
+                    for each (var hdr:Boolean in [false, true])
+                    {
+                        exercisePage(settings, labels, hints, choices, notices, hdr);
+                    }
+                }
+            }
+            settings.scaleX = originalX;
+            settings.scaleY = originalY;
+            trace("DISPLAY HINTS effects page pass, SDR and HDR at three scales in " + texts.length + " languages");
+        }
+
         // "Reduce input lag" with each renderer (the Renderer list's DirectX 11, then Vulkan): a checkbox row of the
         // right column under Performance readout, from the exe's answer, enabled, at Performance readout's x (its
         // box and text), a checkbox row's step under it (Fullscreen's to Vertical sync's), above the window's
@@ -1100,12 +1233,12 @@ package
         }
 
         // root.srp_hud_texts as patch 83 answers it (its TEXTS), in the first dictionary.
-        private function hudTexts(root:*, row:Array = null):void
+        private function hudTexts(root:*, row:Array = null, extra:Array = null):void
         {
             var t:Array = row || texts[0];
             root.srp_hud_texts.apply(null, [t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
                 t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]]
-                .concat(t.slice(GRAPHICS_HINT, GRAPHICS_HINT + HINTED.length)));
+                .concat(t.slice(GRAPHICS_HINT, GRAPHICS_HINT + HINTED.length), extra || []));
         }
 
         // The Vulkan options as patch 83 names them, in the panel's order, and their values without a user.cfg
@@ -1931,6 +2064,7 @@ package
                 checkLowLatency();
                 api.standIn = null;
                 require(firstReply, "Distance detail needs its hint on the first reply");
+                checkEffectsPage(settings);
                 checkDisplayHint(0);
                 return;
             }
