@@ -110,7 +110,9 @@ package
                 var item:Object = first.dataProvider ? first.dataProvider[index] : null;
                 if (item != null) names.push(item is String ? item : item.label);
             }
-            return text.replace("%1$s", first.label).replace("%2$s", names.join(" / "));
+            // split and join: Scaleform's replace takes a string pattern as a RegExp, and "$" in
+            // "%1$s" then never matches (the line showed as written; Ruffle replaced it).
+            return text.split("%1$s").join(first.label).split("%2$s").join(names.join(" / "));
         }
 
         public function update():void
