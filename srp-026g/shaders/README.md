@@ -267,3 +267,14 @@ them through D3DReflect, and Wine's faults on tables appended after the
 compiler's name (version 2, never listed, did that).
 `tools/check specular-aa` rebuilds all 9,118 keys and both mask entries.
 A change to either underlying family needs a rebuild of this pack too.
+
+`wet_gloss_pack.py <stock resources.db> <v021d-renderer pack folder> <out>`
+produces `wet-gloss@1`: the two wet-pass programs (`wet_surface.ps` and
+the 0.21 maps' `wet_surface_v021d.ps`) with a roughness floor from the
+normals of neighbouring pixels behind the same `srp_gloss_filter` buffer
+(#4466; renderer-026g.md, "The wet pass"). Each gains five reads of the
+normal target at texel offsets, five temporaries and 58 instructions, 54
+of them inside the branch; the wet roughness goes to a temporary and the
+branch's other arm writes it as it was. A pack that replaces
+`wet_surface.ps` (a draft does) needs this one rebuilt over its program.
+`tools/check wet-gloss` rebuilds both.

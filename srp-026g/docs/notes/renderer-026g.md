@@ -319,9 +319,62 @@ Lambert-decoded normal before quantization, on a 2×2 pixel quad of the
 same primitive. The floor is min(0.55, 3.75 times the root sum of squares
 of the derivatives). A constant normal has no effect. The filter leaves
 coverage, position, albedo, normal and the other three material channels
-alone. It cannot cover changes made later by decals or the wet surface
-pass. It needs no new target or history. Test wet brick and moving weapon
-metal before selecting. See `shaders/specular_aa_pack.py`.
+alone. It cannot cover changes made later by decals. It needs no new
+target or history. Test wet brick and moving weapon metal before
+selecting. See `shaders/specular_aa_pack.py`.
+
+**The wet pass (#4466).** In rain `wet_surface.ps` (the 0.21 maps' twin
+`wet_surface_v021d.ps` of patch 130 the same way) reads the roughness r
+of `parameters_copy` and writes over it:
+
+```
+wetness = saturate(w * rain_shadow * rain_density) * N.y     N the world normal; w = 1 where N.y > 0, else 1 - r
+0.26g:  r' = 1 - saturate((1 - r) * (1 + 9 wetness) + 0.2 rain_shadow)
+0.21:   r' = 1 - saturate((1 - r + 0.1 rain_shadow) * (1 + 20 wetness * rain_density))
+```
+
+A surface facing up under open sky (wetness 1) leaves it at 0, a mirror
+of the sky: in 0.21's program whatever r was, in 0.26g's for any r up to
+0.92, so for every floor the filter above writes. PROVEN (both programs'
+bytecode). The top of a wet pipe is then a line of sky along it, about a
+fifth of the pipe's height. Measured on a rail of School v0.21 in rain
+(2560x1440, vertical field of view 80, the camera stepped an eighth of a
+pixel up at a time, no temporal antialiasing; the row's luma of 255 over
+a background of 77):
+
+| The rail | Before | With the filter |
+|---|---|---|
+| 1.2 pixels thick (40 m) | 86 to 151 (lit in two steps of eight) | 84 to 89 |
+| 4 pixels | 85 to 158 | 84 to 94 |
+| 7 pixels | 132 to 158 | 87 to 100 |
+| 16 pixels | 141 to 152 | 113 to 129 |
+
+The release draws the same: 85 to 156 with FXAA or no antialiasing; its
+TAA holds the far rail at 83 to 88 at rest.
+
+The pack `wet-gloss` adds a filter to both programs behind the same
+`srp_gloss_filter`. From the normal target as it was before the rain
+(the pass reads its copy), with l, r, u, b the pixel's neighbours:
+
+```
+across = max(|N - N.l|, |N - N.r|),  down = max(|N - N.u|, |N - N.b|)     0 for a neighbour off the screen
+r'     = max(r', min(0.55, 0.9 * sqrt(across^2 + down^2)))
+```
+
+It is the slope the filter above measures inside a primitive, taken
+between pixels, so it also sees a thing thinner than a pixel and the
+turn of a pipe a few pixels thick. A flat wet floor has none and keeps
+r' = 0. The gain is lower than 3.75: the wet highlight is the probes'
+reflection of the whole sky, which a roughness of 0.4 already dims by
+most (the probe program's mip and its BRDF table both take r; the rail
+7 pixels thick above); 0.9
+reaches the cap where one pixel's normals span the 35 degrees of a
+pipe's sky line. At 3.75 a pipe 16 pixels thick had no line left (84 to
+98). The row just inside a silhouette always has a far neighbour, so a
+pipe's line starts one row down, and shows from about ten pixels of
+thickness. On the same map's day nothing is wet and neither filter
+changes the rail: its sunlit top comes and goes as plain coverage (113
+to 163 over 107), which only TAA steadies. See `shaders/wet_gloss_pack.py`.
 
 ### 3.3 Emission (`gbuffer_emissive_pass.ps`)
 
