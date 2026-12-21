@@ -50,9 +50,9 @@ fn faction_wars_bots_spawn_and_respawn_in_the_two_issued_kits() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
     let ticket = registry.create(setup).unwrap();
     let formed = registry.formed(ticket.match_id).unwrap();
-    let Equipment::FactionWars { bots, .. } = &formed.equipment else { panic!("no faction draw") };
-    assert_eq!(bots[2].unwrap().0.tier, BotTier::Six);
-    let roles: Vec<_> = bots.iter().map(|bot| bot.map(|(_, role)| role.name())).collect();
+    let Equipment::FactionWars { .. } = &formed.equipment else { panic!("no faction draw") };
+    assert_eq!(formed.places[2].bot_identity.unwrap().equipment.tier, BotTier::Six);
+    let roles: Vec<_> = formed.places.iter().map(|place| place.bot_identity.map(|bot| bot.role.name())).collect();
     assert_eq!(roles, [None, None, Some("flanker"), Some("flanker")]);
     let mut bots = Bots::new(
         formed.match_id, map.mode.rules(), map.level,

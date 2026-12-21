@@ -20,6 +20,7 @@ fn places() -> Vec<Place> {
             team,
             bot: false,
             driven,
+            bot_identity: None,
         })
         .collect()
 }
