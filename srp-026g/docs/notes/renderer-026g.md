@@ -2382,6 +2382,43 @@ changed the first two temporal measures by at most 2%. Walking at
 to 3.55 and 5.70 to 5.36. The wall held its contrast through a turn.
 Foliage and the skyline softened, and wind varies between captures.
 
+**Grass in the wind** (`temporal-aa@24`, #4474). Grass writes no motion vector: of the
+G-buffer's surfaces `is_not_motion_vector_surface` (0x1B1840) lets only the skinned vertex keys
+through (8, 10h, 20h, 40h at 0x1B187C..0x1B1897), and a grass instance is not a model the scene
+moves; the three `motion_vectors_accumulation.ps` programs of its vertex type had no draw to
+reach them (none was counted). The wind moves
+it in the vertex program alone: a vertex at p (model space, the instance's scale `v9.w` x 10) goes
+by 0.125 |p| p.y x `wind_info_parameters.z` x sin(w (0.81 x + t)) cos(w (0.81 z + t)) along
+`wind_info_parameters.xy` (and down by as much), x and z its world place, w the vertex's own rate
+(`v6.w`), t
+`scene_time` (seconds: the renderer's clock, 0x141CF0). PROVEN (code, the blobs). So to the resolve a
+blade is the world, and with the camera at rest its edge is a still one.
+
+At rest, where the sampled surface at a world edge changed (the history's stamp has another depth,
+both frames saw an edge there), `@20`'s rule took the change for the jitter's and kept the old
+colour whole (`kept = 1`), at a tenth a frame. When a blade moved off a pixel whose new surface
+has depth steps of its own (other grass, twigs), its colour stayed there: a speck a frame for
+each pixel left, fading over some 20 frames, behind every blade moving a pixel a frame or more.
+`@24` keeps it whole only while a neighbour of the pixel is of the stamp's depth (the surface
+the history saw is still beside it, as the other side of a still edge always is); otherwise the
+old colour gets the bound like any history. Still edges keep their coverage; nothing drawn changes.
+What it costs: 48 instruction slots more of 1527 (eight depth codes, four `log`s), no read more
+(the eight depths are the ones the neighbourhood loop read), run only at rest at a world edge
+whose sample changed surface.
+
+How large, at a game's frame time (headless bursts, the scene's clock stepped 33.3 ms a frame,
+map 100 `level_07/evening_3`, 2560 x 1440, against the frames of the same clock and camera with
+anti-aliasing off; a speck is a pixel 24 of 255 off 2 px or more from every outline, in a piece of
+at most 24 px). At half a metre, the camera still: 32 specks a frame before, 21 after, in a patch
+of 1.8 million pixels; a cloud of faint dots beside a blade tip that moves 2 to 3 px a frame over
+twigs, 30 pixels a frame more than 12 of 255 off before, 18 after. At a metre 6 and 5. In a turn of
+2 degrees a second, 1 to 7 before and after: a moving camera resamples the history anyway. A
+still view where the wind moved nothing changes from frame to frame as before (0.98 and 0.99
+levels; 0.03 % of the pixels by more than 8). At 60 frames a second the wind moves a blade half as
+far a frame and the specks are fewer. The dots are faint at 1 : 1; what is left is mostly at a
+slow tip, where the blade is still beside the pixel it left (`private/renders/shader-review/grass-taa/`).
+OBSERVED.
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
