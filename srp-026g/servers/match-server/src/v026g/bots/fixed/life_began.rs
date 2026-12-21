@@ -1,6 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::super::{Bots, Rng, RouteEnd, signals, stamina};
+use super::super::side::two_teams;
 use super::WorldFix;
 
 impl Bots {
@@ -10,7 +11,7 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return ControlFlow::Break(());
         };
-        let team = usize::from(bot.team & 1);
+        let team = two_teams::index(bot.side);
         if new_life && let Some(feet) = feet {
             bot.jump_followed(time, None, "a new life");
             bot.effort.stamina.spawn(time);
@@ -30,7 +31,7 @@ impl Bots {
             bot.effort.pace.new_life();
             // Drawn from a stream of its own (the spawn's time and the place), so the bot's own random numbers, which every decision shares, are the same with or without the reserve.
             let mut draw = Rng::new(u64::from(time).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ place as u64);
-            bot.motor.reserve_for_life(Some(&self.tunings.of(bot.team).pace.reserve), &mut draw);
+            bot.motor.reserve_for_life(Some(&self.tunings.of(bot.side).pace.reserve), &mut draw);
             // A life begins: the frags its kit in use holds (the tracker refilled it with the world that began the life).
             bot.measured.frag_lives.spawn(self.tracker.frags_left(place));
             bot.note(

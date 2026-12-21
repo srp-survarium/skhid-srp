@@ -9,6 +9,7 @@ use super::super::arc::{self, Flight, Grenade, Mesh};
 #[cfg(test)]
 use super::super::live_grenades::LiveGrenade;
 use super::super::live_grenades::{Phase, ThrowCounts, Whose};
+use super::super::side::two_teams;
 use super::super::smoke::{Cloud, CloudKey, Flown, MatchMs, SmokeCounts};
 
 impl Tracker {
@@ -217,7 +218,7 @@ impl Tracker {
         let moved = cloud.centre.distance_xz(centre);
         let was = cloud.placed;
         let predicted = cloud.pours;
-        let team = usize::from(cloud.team & 1);
+        let team = two_teams::index(cloud.side);
         let dm = (moved * 10.0).round() as u32;
         let counts = &mut self.smoke_counts;
         match (was, moving) {
@@ -313,7 +314,7 @@ impl Tracker {
                 continue;
             };
             let cloud = self.clouds.remove(index);
-            self.smoke_counts.no_grenade[usize::from(cloud.team & 1)] += 1;
+            self.smoke_counts.no_grenade[two_teams::index(cloud.side)] += 1;
             let thrower = match self.places.get(cloud.by).map(|state| state.alive) {
                 Some(false) => match self.deaths.iter().rev().find(|death| death.place == cloud.by) {
                     Some(death) => format!("thrower dead since {} ms", death.time),
@@ -322,8 +323,8 @@ impl Tracker {
                 _ => "thrower alive".to_string(),
             };
             self.notes.push(format!(
-                "smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}) dropped at its blast at {} ms: no grenade in any world ({} worlds since the launch at {} ms; {thrower})",
-                cloud.by, cloud.team, cloud.centre.x, cloud.centre.y, cloud.centre.z, cloud.pours.0, flown.worlds, flown.launched.0
+                "smoke cloud by player {} ({}) at ({:.1}, {:.1}, {:.1}) dropped at its blast at {} ms: no grenade in any world ({} worlds since the launch at {} ms; {thrower})",
+                cloud.by, cloud.side, cloud.centre.x, cloud.centre.y, cloud.centre.z, cloud.pours.0, flown.worlds, flown.launched.0
             ));
         }
     }
@@ -400,8 +401,8 @@ impl Tracker {
                     }
                     Launch::Airburst { t, at, .. } => {
                         log::debug!(
-                            "airburst frag by player {} (team {}) at ({:.1}, {:.1}, {:.1}) after {:.2} s flight",
-                            grenade.by, grenade.team, at.x, at.y, at.z, t
+                            "airburst frag by player {} ({}) at ({:.1}, {:.1}, {:.1}) after {:.2} s flight",
+                            grenade.by, grenade.side, at.x, at.y, at.z, t
                         );
                         grenade.phase = Phase::Flying {
                             launched,
@@ -442,7 +443,7 @@ impl Tracker {
                 .release
                 .map(|release| arc::launch_at_with(throw.press.0, release.0, throw_mod))
                 .filter(|&launch| launch < pours.0);
-            let team = usize::from(throw.team & 1);
+            let team = two_teams::index(throw.side);
             // A thrower dead with the pin out: the smoke goes off in his hand ([`super::smoke::Placed::DeadHand`]).
             if !self.places.get(throw.by).is_some_and(|s| s.alive) {
                 match self.last_feet(throw.by) {
@@ -452,8 +453,8 @@ impl Tracker {
                         cloud.placed = super::super::smoke::Placed::DeadHand;
                         if cloud.live_at(now) {
                             self.notes.push(format!(
-                                "smoke cloud by player {} (team {}) in his dead hand at ({:.1}, {:.1}, {:.1}), pours at {} ms",
-                                cloud.by, cloud.team, cloud.centre.x, cloud.centre.y, cloud.centre.z, cloud.pours.0
+                                "smoke cloud by player {} ({}) in his dead hand at ({:.1}, {:.1}, {:.1}), pours at {} ms",
+                                cloud.by, cloud.side, cloud.centre.x, cloud.centre.y, cloud.centre.z, cloud.pours.0
                             ));
                             self.clouds.push(cloud);
                             self.smoke_counts.clouds[team] += 1;
@@ -473,12 +474,12 @@ impl Tracker {
                         if cloud.live_at(now) {
                             let c = cloud.centre;
                             log::debug!(
-                                "hand-cooked smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}), pours at {} ms",
-                                cloud.by, cloud.team, c.x, c.y, c.z, cloud.pours.0
+                                "hand-cooked smoke cloud by player {} ({}) at ({:.1}, {:.1}, {:.1}), pours at {} ms",
+                                cloud.by, cloud.side, c.x, c.y, c.z, cloud.pours.0
                             );
                             self.notes.push(format!(
-                                "smoke cloud by player {} (team {}) cooked in hand at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
-                                cloud.by, cloud.team, c.x, c.y, c.z, cloud.pours.0, cloud.ends().0
+                                "smoke cloud by player {} ({}) cooked in hand at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
+                                cloud.by, cloud.side, c.x, c.y, c.z, cloud.pours.0, cloud.ends().0
                             ));
                             self.clouds.push(cloud);
                             self.smoke_counts.clouds[team] += 1;
@@ -500,9 +501,9 @@ impl Tracker {
                     if cloud.live_at(now) {
                         let c = cloud.centre;
                         self.notes.push(format!(
-                            "smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
+                            "smoke cloud by player {} ({}) at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
                             cloud.by,
-                            cloud.team,
+                            cloud.side,
                             c.x,
                             c.y,
                             c.z,
@@ -520,12 +521,12 @@ impl Tracker {
                     if cloud.live_at(now) {
                         let c = cloud.centre;
                         log::debug!(
-                            "airburst smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}) after {:.2} s flight, pours at {} ms",
-                            cloud.by, cloud.team, c.x, c.y, c.z, t, cloud.pours.0
+                            "airburst smoke cloud by player {} ({}) at ({:.1}, {:.1}, {:.1}) after {:.2} s flight, pours at {} ms",
+                            cloud.by, cloud.side, c.x, c.y, c.z, t, cloud.pours.0
                         );
                         self.notes.push(format!(
-                            "smoke cloud by player {} (team {}) airburst at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
-                            cloud.by, cloud.team, c.x, c.y, c.z, cloud.pours.0, cloud.ends().0
+                            "smoke cloud by player {} ({}) airburst at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
+                            cloud.by, cloud.side, c.x, c.y, c.z, cloud.pours.0, cloud.ends().0
                         ));
                         let flown = self.flown_of(&cloud, launched, from);
                         self.flown.push(flown);

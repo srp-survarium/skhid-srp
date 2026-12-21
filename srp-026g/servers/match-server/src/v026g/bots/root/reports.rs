@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 use super::super::{trap_react, traps};
+use super::super::side::two_teams;
 #[cfg(any(test, feature = "client-test"))]
 use super::super::trap_know;
 use super::super::{Bots, guns, reflex, smoke, stock, threat};
@@ -19,7 +20,7 @@ impl Bots {
     pub(crate) fn gun_report(&self) -> String {
         let mut sums = [guns::GunReads::default(); 2];
         for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))] += bot.gun_reads();
+            sums[two_teams::index(bot.side)] += bot.gun_reads();
         }
         format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
     }
@@ -29,7 +30,7 @@ impl Bots {
     pub(crate) fn burst_report(&self) -> String {
         let mut sums = [reflex::BurstStats::default(); 2];
         for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))].add(&bot.burst_stats());
+            sums[two_teams::index(bot.side)].add(&bot.burst_stats());
         }
         format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
     }
@@ -39,7 +40,7 @@ impl Bots {
     pub(crate) fn landing_report(&self) -> String {
         let mut sums = [reflex::GrenadeStats::default(); 2];
         for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))].add(&bot.grenade_stats());
+            sums[two_teams::index(bot.side)].add(&bot.grenade_stats());
         }
         format!("team 0: {}; team 1: {}", sums[0].landing_line(), sums[1].landing_line())
     }
@@ -48,7 +49,7 @@ impl Bots {
     pub(crate) fn pantry_counts(&self) -> [stock::PantryCounts; 2] {
         let mut sums = [stock::PantryCounts::default(); 2];
         for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))] += bot.features.stock.pantry.counts();
+            sums[two_teams::index(bot.side)] += bot.features.stock.pantry.counts();
         }
         sums
     }
@@ -72,11 +73,12 @@ impl Bots {
     /// ours lying loose, by rule ([`smoke::SmokeRule`]).
     pub(crate) fn smoke_report(&self) -> String {
         let counts = self.tracker.smoke_counts();
-        (0..2u8)
-            .map(|team| {
-                let i = usize::from(team);
+        two_teams::SIDES
+            .into_iter()
+            .enumerate()
+            .map(|(i, side)| {
                 let refused = smoke::OwnBaseRefusals::sum(
-                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| &bot.smokes.own_base_smokes),
+                    self.bots.iter().flatten().filter(|bot| bot.side == side).map(|bot| &bot.smokes.own_base_smokes),
                 );
                 let by_rule = smoke::SmokeRule::ALL
                     .iter()
@@ -84,9 +86,9 @@ impl Bots {
                     .collect::<Vec<_>>()
                     .join(", ");
                 let toxic_ends: u32 =
-                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| bot.reflex.toxic_hold_ends()).sum();
+                    self.bots.iter().flatten().filter(|bot| bot.side == side).map(|bot| bot.reflex.toxic_hold_ends()).sum();
                 format!(
-                    "team {team}: smoke keys {}, clouds {}, dropped {} (patch 180: held by Dense Smoke {}, toxic {}, Dead Man's Switch {}; cloud holds a toxic cloud ended {toxic_ends}), where placed: {} on their grenade at rest, {} on a last sighting moving ({} at rest later), {} by a blast after the predicted pour, {} with no grenade (dropped at the blast), {} dead-hand; plans refused over our own container or batteries [{by_rule}]",
+                    "{side}: smoke keys {}, clouds {}, dropped {} (patch 180: held by Dense Smoke {}, toxic {}, Dead Man's Switch {}; cloud holds a toxic cloud ended {toxic_ends}), where placed: {} on their grenade at rest, {} on a last sighting moving ({} at rest later), {} by a blast after the predicted pour, {} with no grenade (dropped at the blast), {} dead-hand; plans refused over our own container or batteries [{by_rule}]",
                     counts.thrown[i],
                     counts.clouds[i],
                     counts.dropped[i],
@@ -171,7 +173,7 @@ impl Bots {
                 continue;
             };
             let weapons = &self.features.weapons;
-            let tuning = self.tunings.of(bot.team);
+            let tuning = self.tunings.of(bot.side);
             let kind = |by_data| bot.weapon_by(weapons, tuning, by_data);
             counts.add(arms.primary.0, kind(false) != kind(true));
         }

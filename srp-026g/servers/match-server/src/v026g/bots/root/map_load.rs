@@ -8,6 +8,7 @@ use mapdata::Vec3;
 #[cfg(test)]
 use mapdata::World;
 
+use super::super::side::{Side, Team, two_teams};
 use super::super::tactics::Tactics;
 #[cfg(test)]
 use super::super::hazards;
@@ -44,13 +45,14 @@ impl Bots {
         // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
         let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.mode));
         let teams = self.container_teams;
-        let mut containers: Vec<(u8, Vec3)> = Vec::new();
+        let mut containers: Vec<(Team, Vec3)> = Vec::new();
         for container in &tactics.world.map.containers {
             let id = container.id.max(0) as usize;
             if containers.len() <= id {
-                containers.resize(id + 1, (0, Vec3::ZERO));
+                containers.resize(id + 1, (Team::First, Vec3::ZERO));
             }
             let team = teams.map_or(container.team.clamp(0, 1) as u8, |teams| teams[id.min(1)]);
+            let team = Team::of(team).unwrap_or_else(|| panic!("the map's container {id} is of team {team}"));
             containers[id] = (team, container.use_point());
         }
         self.tracker.set_containers(containers);
@@ -160,13 +162,13 @@ impl Bots {
         if self.tactics.is_none() {
             return false;
         }
-        let mut sides: Vec<(u8, Option<i32>)> = Vec::new();
+        let mut sides: Vec<(Side, Option<i32>)> = Vec::new();
         for bot in self.bots.iter().flatten() {
             if bot.map_side.is_none() {
                 return false;
             }
-            if !sides.contains(&(bot.team, bot.map_side)) {
-                sides.push((bot.team, bot.map_side));
+            if !sides.contains(&(bot.side, bot.map_side)) {
+                sides.push((bot.side, bot.map_side));
             }
         }
         let ahead = carrier_ahead::CarrierAhead::begin(self.tracker.containers(), &sides);
@@ -220,8 +222,8 @@ impl Bots {
     /// Research's units for the load, with the most priced stands of one either team's Captures ask a crossing to; none in
     /// another mode.
     fn load_units(&self) -> Option<plays::memo::LoadUnits> {
-        let asked = |team| plays::capture::priced_stands_asked(self.tunings.of(team));
-        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands: asked(0).max(asked(1)) })
+        let [first, second] = two_teams::SIDES.map(|side| plays::capture::priced_stands_asked(self.tunings.of(side)));
+        self.research_units.map(|params| plays::memo::LoadUnits { params, priced_stands: first.max(second) })
     }
 
     /// [crossing prewarm] The (armour, rule) pairs the routed crossings' entries are made at map load for
@@ -233,7 +235,7 @@ impl Bots {
         let mut keys: Vec<(u64, plays::memo::RoutedRule)> = Vec::new();
         for (place, bot) in self.bots.iter().enumerate() {
             let Some(bot) = bot else { continue };
-            let tuning = self.tunings.of(bot.team);
+            let tuning = self.tunings.of(bot.side);
             let rule = plays::memo::RoutedRule::of(&tuning.hazard, radius);
             let kits = self.kit_armours.get(place).map_or(&[][..], Vec::as_slice);
             for armour in std::iter::once(&bot.features.crossing.armour).chain(kits) {

@@ -57,6 +57,7 @@ use crate::v026g::bots::foliage::{self, Foliage};
 use crate::v026g::bots::grass::{self, Grass};
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::trace::Trace;
@@ -249,6 +250,16 @@ impl Walkers {
                 return None;
             }
         };
+        let map_sides = formed.played.map().mode.sides();
+        let sides: Result<Vec<Side>, _> =
+            formed.places.iter().enumerate().map(|(index, place)| Side::of(map_sides, index, place.team)).collect();
+        let sides = match sides {
+            Ok(sides) => sides,
+            Err(error) => {
+                log::error!("Match {id:#x}: no bots: {error}");
+                return None;
+            }
+        };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
         let hash = tuning.hash();
@@ -281,7 +292,6 @@ impl Walkers {
         log::info!("Match {id:#x}: {}", switch_log::env_switches());
         let project = session::v026g::pvb::bot_project(formed.played.map());
         maps.request(project);
-        let teams: Vec<u8> = formed.places.iter().map(|place| place.team).collect();
         let identities = || formed.places.iter().map(|place| place.bot_identity);
         let roles: Vec<Option<&str>> = identities().map(|bot| bot.map(|bot| bot.role.name())).collect();
         let equipments: Vec<_> = identities().map(|bot| bot.map(|bot| bot.equipment)).collect();
@@ -335,7 +345,7 @@ impl Walkers {
             id,
             rules.mode,
             formed.played.map().level,
-            &teams,
+            &sides,
             &driven,
             &roles,
             crate::v026g::bots::tuning::TeamTunings::new(tuning),
@@ -906,10 +916,16 @@ impl Game {
     }
 
     /// A place a late joiner takes: never one of the server's bots.
+    ///
+    /// A team byte that is no side of a match with bots stops that match: its roster is wrong already, and the bots and the game
+    /// would count its places apart. No real match gets there: the seating refuses a team over 1 (`session::matchmaking`,
+    /// `seat_solo` and `late_seats`).
     pub(super) fn push_driven_place(&mut self, team: u8) {
+        let place = self.drives.len();
         self.drives.push(None);
         if let Some(walkers) = self.walkers.as_mut() {
-            walkers.bots.push_place(team);
+            let side = Side::of(self.formed.played.map().mode.sides(), place, team);
+            walkers.bots.push_place(side.unwrap_or_else(|error| panic!("a late joiner's {error}")));
         }
     }
 
@@ -1287,7 +1303,8 @@ impl Game {
         // [Gap 8] Each bot's enemies that cannot be hurt now.
         for (bot, enemy, team, until) in walkers.bots.share_protection() {
             log::debug!(
-                "Match {id:#x}: player {bot} (the server's bot) takes player {enemy} as protected by team {team}'s base until {until} ms (world {} ms)",
+                "Match {id:#x}: player {bot} (the server's bot) takes player {enemy} as protected by team {}'s base until {until} ms (world {} ms)",
+                team.index(),
                 snapshot.time
             );
         }
@@ -1298,7 +1315,7 @@ impl Game {
             .traps_from_world(decoded.sections.objects, snapshot.time);
         // [A302] Each trap that went off, with the body nearest it: the game's own log has no such event.
         for off in walkers.bots.take_traps_went_off() {
-            let by = off.by.map_or_else(|| "no bot's team knows whose".to_string(), |(team, place)| format!("player {place}'s (team {team})"));
+            let by = off.by.map_or_else(|| "no bot's team knows whose".to_string(), |(side, place)| format!("player {place}'s ({side})"));
             let under = off.under.map_or_else(|| "nobody seen within 3 m".to_string(), |place| format!("player {place}"));
             log::info!(
                 "Match {id:#x}: a trap went off at {} ms at ({:.1}, {:.1}, {:.1}), placed at {} ms, {by}; under it: {under}",

@@ -1,4 +1,5 @@
 use super::super::{Bots, Recovery, Rng, RouteEnd, UnstickKind, kin, stuck};
+use super::super::side::two_teams;
 use super::{Escape, Ledge, OnRoute, Press, Stop, WorldFix};
 
 impl Bots {
@@ -80,7 +81,7 @@ impl Bots {
         let Escape { dropped, .. } = escape;
         let Press { keys, hop_turn } = press;
         let bot = self.bots.get_mut(place)?.as_mut()?;
-        let team = usize::from(bot.team & 1);
+        let team = two_teams::index(bot.side);
         let ticks = |rng: &mut Rng, s: (f32, f32)| (rng.range(s.0, s.1) / kin::TICK_S) as u32;
         let kind = if dropped.is_some() {
             UnstickKind::LedgeDrop

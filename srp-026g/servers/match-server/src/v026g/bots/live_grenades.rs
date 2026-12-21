@@ -30,6 +30,7 @@ use survarium::v026g::weapons::is_grenade_item;
 
 use super::arc::Grenade;
 use super::pockets::{ProfilePockets, WorldStack, quick_key_pockets, quick_use_order};
+use super::side::{Side, two_teams};
 use super::stock::PRESS_LAG_MS;
 use super::view::Place;
 use crate::v026g::drive::key;
@@ -70,7 +71,7 @@ pub(super) const fn played_keys(actions: u32) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LiveGrenade {
     pub(super) by: Place,
-    pub(super) team: u8,
+    pub(super) side: Side,
     /// The match ms of the press.
     pub(super) press: u32,
     pub(super) phase: Phase,
@@ -871,7 +872,7 @@ impl super::Bots {
     pub(super) fn sway_taken(&self) -> [(u32, f32); 2] {
         let mut out = [(0, 0.0); 2];
         for bot in self.bots.iter().flatten() {
-            let team = &mut out[usize::from(bot.team.min(1))];
+            let team = &mut out[two_teams::index(bot.side)];
             team.0 += bot.measured.sway_taken.0 + bot.reflex.sway_taken().0;
             team.1 += bot.measured.sway_taken.1 + bot.reflex.sway_taken().1;
         }
@@ -886,7 +887,7 @@ impl super::Bots {
             if let Some(role) = bot.role
                 && let Some(at) = BotRole::ALL.iter().position(|&each| each == role)
             {
-                out[usize::from(bot.team.min(1))][at] += bot.measured.frag_rolls_refused + bot.reflex.refused_no_frag();
+                out[two_teams::index(bot.side)][at] += bot.measured.frag_rolls_refused + bot.reflex.refused_no_frag();
             }
         }
         out
@@ -902,7 +903,7 @@ impl super::Bots {
             {
                 let mut lives = bot.measured.frag_lives;
                 lives.thrown += u32::from(bot.reflex.grenades_thrown());
-                out[usize::from(bot.team.min(1))][at].add(&lives);
+                out[two_teams::index(bot.side)][at].add(&lives);
             }
         }
         out
@@ -912,7 +913,7 @@ impl super::Bots {
     pub(super) fn grenade_counts(&self) -> [[super::grenade_threat::AvoidStats; Whose::ALL.len()]; 2] {
         let mut by_team = [[super::grenade_threat::AvoidStats::default(); Whose::ALL.len()]; 2];
         for bot in self.bots.iter().flatten() {
-            for (sum, each) in by_team[usize::from(bot.team.min(1))].iter_mut().zip(&bot.features.avoid.by_whose) {
+            for (sum, each) in by_team[two_teams::index(bot.side)].iter_mut().zip(&bot.features.avoid.by_whose) {
                 sum.add(each);
             }
         }

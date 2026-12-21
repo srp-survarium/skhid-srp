@@ -30,6 +30,7 @@ use mapdata::grid::{Search, SlicedSearch};
 use mapdata::Vec3;
 
 use super::carrier_home::Key;
+use super::side::{Side, Team};
 use super::tactics::Tactics;
 use super::view::BatteryState;
 
@@ -61,8 +62,9 @@ struct Counts {
 
 /// The queue: each team's home and its bots' sides, the batteries' places seen, the keys left, the search under way.
 pub(super) struct CarrierAhead {
-    homes: Vec<(u8, Vec3)>,
-    sides: Vec<(u8, Option<i32>)>,
+    homes: Vec<(Team, Vec3)>,
+    /// The bots' sides, each with its side of the map.
+    sides: Vec<(Side, Option<i32>)>,
     lying: Vec<Option<Vec3>>,
     left: VecDeque<Key>,
     running: Option<(Key, SlicedSearch)>,
@@ -71,9 +73,9 @@ pub(super) struct CarrierAhead {
 
 impl CarrierAhead {
     /// The queue for the containers `containers` (by id, (team, place): each team's home is the first with it, as
-    /// `MatchView::container_of` finds it) and the (team, side) pairs of the bots (`Bot::map_side`), nothing listed yet.
-    pub(super) fn begin(containers: &[(u8, Vec3)], sides: &[(u8, Option<i32>)]) -> Self {
-        let mut homes: Vec<(u8, Vec3)> = Vec::new();
+    /// `MatchView::container_of` finds it) and the (side, map side) pairs of the bots (`Bot::map_side`), nothing listed yet.
+    pub(super) fn begin(containers: &[(Team, Vec3)], sides: &[(Side, Option<i32>)]) -> Self {
+        let mut homes: Vec<(Team, Vec3)> = Vec::new();
         for &(team, at) in containers {
             if !homes.iter().any(|(t, _)| *t == team) {
                 homes.push((team, at));
@@ -105,8 +107,8 @@ impl CarrierAhead {
                 continue;
             };
             for &(team, home) in &self.homes {
-                for &(_, side) in self.sides.iter().filter(|(t, _)| *t == team) {
-                    let Some(key) = tactics.carrier_key(stand, home, side) else {
+                for &(_, map_side) in self.sides.iter().filter(|(side, _)| *side == Side::Team(team)) {
+                    let Some(key) = tactics.carrier_key(stand, home, map_side) else {
                         continue;
                     };
                     let under_way = self.running.as_ref().is_some_and(|(k, _)| *k == key);

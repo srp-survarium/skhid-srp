@@ -12,6 +12,8 @@
 //!   an enemy is. So the bots take an enemy's protection by the rule a player can apply (his life's start and the
 //!   points' time), and the world's own end and fade only with `cheats.enemy_protection_exact`.
 
+use srp_validate::Team;
+
 use super::view::Place;
 
 /// A team's base: an `effect_zone` of the map with its team and its protection (`mapdata::project::Protection`, kept in
@@ -19,7 +21,7 @@ use super::view::Place;
 /// `duration_ms` every tick (`effect_zone_core::apply_invulnerability` 0x31ACA0, 0x31AD03..0x31AD15).
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Base {
-    pub(super) team: u8,
+    pub(super) team: Team,
     pub(super) duration_ms: u32,
     /// The zone's `invulnerability_attenuation`, ms: the fade after its end (the bench's stand-in game reads it).
     pub(super) fade_ms: u32,
@@ -33,7 +35,7 @@ impl Base {
             .iter()
             .filter_map(|zone| {
                 let protection = zone.protection?;
-                let team = u8::try_from(zone.team).ok().filter(|&team| team < 2)?;
+                let team = u8::try_from(zone.team).ok().and_then(Team::of)?;
                 Some(Self { team, duration_ms: protection.duration_ms, fade_ms: protection.attenuation_ms, shapes: zone.shapes.clone() })
             })
             .collect()
@@ -47,7 +49,7 @@ impl Base {
 /// Until when (exclusive, match ms) a body of `team` known at `at` at `time` (a player's own senses: seen, heard, told)
 /// is fully protected by his team's base: inside one of its bases at `time`, his end is at least `time` plus the base's
 /// duration (the zone sets it every tick he is inside), protected up to it inclusive. `None`: in none of his bases.
-pub(super) fn base_until(bases: &[Base], team: u8, at: mapdata::Vec3, time: u32) -> Option<u32> {
+pub(super) fn base_until(bases: &[Base], team: Team, at: mapdata::Vec3, time: u32) -> Option<u32> {
     bases
         .iter()
         .filter(|base| base.team == team && base.contains(at))

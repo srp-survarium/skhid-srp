@@ -17,6 +17,7 @@ use super::super::know::TeamKnowledge;
 use super::super::layers::MapLayers;
 use super::super::objective::Mode;
 use super::super::search::SearchMemory;
+use super::super::side::{Side, two_teams};
 use super::super::signals::MatchSignals;
 use super::super::signals::Mods;
 use super::super::signals::Skill;
@@ -33,7 +34,7 @@ use super::super::jump_test;
 use super::super::tests;
 
 impl Bots {
-    /// `teams[place]`, `driven[place]` (a bot's place), `roles[place]` (a
+    /// `sides[place]`, `driven[place]` (a bot's place), `roles[place]` (a
     /// bot's role by its gear); `mode` and `level` the map's. For tests that name the mode by its id.
     #[cfg(test)]
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named at each test's start")]
@@ -41,14 +42,14 @@ impl Bots {
         match_id: u32,
         mode: survarium::v026g::maps::RuleMode,
         level: u8,
-        teams: &[u8],
+        sides: &[Side],
         driven: &[bool],
         roles: &[Option<&str>],
         tuning: Arc<Tuning>,
         trace: Trace,
     ) -> Self {
         let mode = Mode::of_rules(mode).expect("a test names a mode the bots play");
-        Self::new_with(match_id, mode, level, teams, driven, roles, tuning::TeamTunings::new(tuning), trace)
+        Self::new_with(match_id, mode, level, sides, driven, roles, tuning::TeamTunings::new(tuning), trace)
     }
 
     /// [`Self::new`] with the tuning each team plays by (the bench's one-sided runs give team 1 another).
@@ -57,7 +58,7 @@ impl Bots {
         match_id: u32,
         mode: Mode,
         level: u8,
-        teams: &[u8],
+        sides: &[Side],
         driven: &[bool],
         roles: &[Option<&str>],
         tunings: tuning::TeamTunings,
@@ -75,13 +76,13 @@ impl Bots {
             features: TeamFeatures::default(),
             suspended: Vec::new(),
         };
-        let bots = teams
+        let bots = sides
             .iter()
             .zip(driven)
             .enumerate()
-            .map(|(place, (&team, &driven))| {
+            .map(|(place, (&side, &driven))| {
                 let role = roles.get(place).copied().flatten();
-                driven.then(|| Bot::new(match_id, place, team, role, tunings.of(team)))
+                driven.then(|| Bot::new(match_id, place, side, role, tunings.of(side)))
             })
             .collect();
         Self {
@@ -90,11 +91,11 @@ impl Bots {
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(mode, teams, driven, Vec::new()).with_use_ray_m(tunings.match_wide().sense.use_ray_m),
+            tracker: Tracker::new(mode, sides, driven, Vec::new()).with_use_ray_m(tunings.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
-            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, mode.id(), teams)),
+            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, mode.id(), sides)),
             #[cfg(all(test, not(feature = "client-test")))]
             client_tests: None,
             polls: Default::default(),
@@ -107,7 +108,7 @@ impl Bots {
             shot_ends: 0,
             memo: Default::default(),
             kit_armours: Vec::new(),
-            teams: [team_state(tunings.of(0)), team_state(tunings.of(1))],
+            teams: two_teams::SIDES.map(|side| team_state(tunings.of(side))),
             bots,
             trace,
             tunings,
@@ -161,11 +162,11 @@ impl Bots {
     /// them): each team's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
-        for (team, state) in (0u8..).zip(&mut self.teams) {
-            state.skill = Skill::new(&self.tunings.of(team).skill, tier);
+        for (side, state) in two_teams::SIDES.into_iter().zip(&mut self.teams) {
+            state.skill = Skill::new(&self.tunings.of(side).skill, tier);
         }
         for bot in self.bots.iter_mut().flatten() {
-            bot.skill = self.tunings.of(bot.team).skill.of_tier(tier).start;
+            bot.skill = self.tunings.of(bot.side).skill.of_tier(tier).start;
         }
         self
     }
@@ -330,9 +331,9 @@ impl Bots {
     }
 
     /// A place added to the match (a late joiner: never a bot).
-    pub(crate) fn push_place(&mut self, team: u8) {
+    pub(crate) fn push_place(&mut self, side: Side) {
         self.bots.push(None);
-        self.tracker.push_place(team);
+        self.tracker.push_place(side);
     }
 
     /// [Gap 8] The map's spawn protection by team (its respawn points' time, ms).
