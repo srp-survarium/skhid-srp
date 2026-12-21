@@ -43,7 +43,7 @@ def main():
             # New families, no include records or shader configuration mask.
             blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'smooth-reflections', 'version': '2', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'smooth-reflections', 'version': '3', 'target_build': '0.26g',
         'description': 'Optional deterministic reflections on smooth opaque surfaces at High lighting. '
                        'Built by srp-026g/shaders/smooth_reflections_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),

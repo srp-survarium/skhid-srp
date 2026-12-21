@@ -507,15 +507,12 @@ pub fn bind_grain(ctx: &Context<'_>, site: CompileSite) {
     }
 }
 
-/// All three targets already exist at composition time. The frame's
+/// All six targets already exist at composition time. The frame's
 /// bloom gather overwrites them later.
 pub(crate) fn bind_reflection_depths(ctx: &Context<'_>) {
     let compiler = compiler(ctx, CompileSite::ReflectionTrace);
-    for (slot, input) in [
-        (c"t_half", c"$user$bright_pixels_2x"),
-        (c"t_quarter", c"$user$bloom_4x"),
-        (c"t_eighth", c"$user$bloom_8x"),
-    ] {
+    for level in crate::smooth_reflections::levels() {
+        let (slot, input) = level.binding();
         // SAFETY: reflection.trace_inputs has a live open pass with the
         // compiler in EBX. Static names and the flags at 0x1D2E23.
         unsafe {

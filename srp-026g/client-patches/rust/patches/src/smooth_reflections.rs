@@ -1,6 +1,6 @@
 //! Patch 423. Change only the opaque reflections path of Lighting High.
 //! Its native MRT pass already has separate colour and confidence.
-//! Append three single-target techniques to the same effect. The saved
+//! Append six single-target techniques to the same effect. The saved
 //! setting is latched before either effect compiler round.
 
 #![forbid(unsafe_code)]
@@ -18,31 +18,56 @@ pub(crate) enum Level {
     Half = 4,
     Quarter,
     Eighth,
+    Sixteenth,
+    ThirtySecond,
+    SixtyFourth,
 }
 
 use Level::*;
+
+/// Compile, bind and draw the same chain, finest first.
+pub(crate) fn levels() -> impl Iterator<Item = Level> {
+    core::iter::successors(Some(Half), |level| level.next())
+}
 
 impl Level {
     fn next(self) -> Option<Level> {
         match self {
             Half => Some(Quarter),
             Quarter => Some(Eighth),
-            Eighth => None,
+            Eighth => Some(Sixteenth),
+            Sixteenth => Some(ThirtySecond),
+            ThirtySecond => Some(SixtyFourth),
+            SixtyFourth => None,
         }
     }
 
     fn program(self) -> &'static CStr {
         match self {
             Half => c"smooth_depth",
-            Quarter | Eighth => c"smooth_reduce",
+            Quarter | Eighth | Sixteenth | ThirtySecond | SixtyFourth => c"smooth_reduce",
         }
     }
 
     pub(crate) fn source(self) -> &'static CStr {
         match self {
             Half => c"$user$position",
-            Quarter => c"$user$bright_pixels_2x",
-            Eighth => c"$user$bloom_4x",
+            Quarter => Half.binding().1,
+            Eighth => Quarter.binding().1,
+            Sixteenth => Eighth.binding().1,
+            ThirtySecond => Sixteenth.binding().1,
+            SixtyFourth => ThirtySecond.binding().1,
+        }
+    }
+
+    pub(crate) fn binding(self) -> (&'static CStr, &'static CStr) {
+        match self {
+            Half => (c"t_half", c"$user$bright_pixels_2x"),
+            Quarter => (c"t_quarter", c"$user$bloom_4x"),
+            Eighth => (c"t_eighth", c"$user$bloom_8x"),
+            Sixteenth => (c"t_depth_16x", c"$user$bloom_16x"),
+            ThirtySecond => (c"t_depth_32x", c"$user$bloom_32x"),
+            SixtyFourth => (c"t_depth_64x", c"$user$bloom_64x"),
         }
     }
 
@@ -51,6 +76,9 @@ impl Level {
             Half => 38,
             Quarter => 40,
             Eighth => 41,
+            Sixteenth => 42,
+            ThirtySecond => 43,
+            SixtyFourth => 44,
         }
     }
 }
@@ -117,7 +145,7 @@ pub fn on_compose_inputs(ctx: &mut Context<'_>) -> Flow<vostok::SmoothReflection
 
 pub fn on_pyramid(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if hud_options::smooth_reflections(ctx.thread()) {
-        render_stage::reflection_depths(ctx, [Half, Quarter, Eighth]);
+        render_stage::reflection_depths(ctx);
     }
     Flow::Continue
 }

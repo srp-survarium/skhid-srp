@@ -31,6 +31,9 @@ float main(float4 at : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target
 Texture2D t_half;
 Texture2D t_quarter;
 Texture2D t_eighth;
+Texture2D t_depth_16x;
+Texture2D t_depth_32x;
+Texture2D t_depth_64x;
 Texture2D t_frame_color;
 Texture2D t_ssr_mask;
 
@@ -43,7 +46,10 @@ struct Hit
 float depthAt(int2 p, int level)
 {
     float z = 0;
-    [branch] if (level == 3) z = t_eighth.Load(int3(p, 0)).x;
+    [branch] if (level == 6) z = t_depth_64x.Load(int3(p, 0)).x;
+    else [branch] if (level == 5) z = t_depth_32x.Load(int3(p, 0)).x;
+    else [branch] if (level == 4) z = t_depth_16x.Load(int3(p, 0)).x;
+    else [branch] if (level == 3) z = t_eighth.Load(int3(p, 0)).x;
     else [branch] if (level == 2) z = t_quarter.Load(int3(p, 0)).x;
     else [branch] if (level == 1)
     {
@@ -91,7 +97,9 @@ Hit main(float4 at : SV_POSITION, float2 uv : TEXCOORD0)
         int2 tile = int2(projected) >> level;
         if (any((tile + 1) * cell > int2(size)))
         {
-            level = 0;
+            // The edge may still have a complete smaller tile.
+            // At level zero the in-bounds test above guarantees a fit.
+            --level;
             continue;
         }
         float2 border = (tile + positive) * cell;
@@ -102,7 +110,7 @@ Hit main(float4 at : SV_POSITION, float2 uv : TEXCOORD0)
         if (max(a, b) < scene)
         {
             t = max(exitT, t) + 0.001;
-            level = min(level + 1, 3);
+            level = min(level + 1, 6);
             continue;
         }
         if (level > 0)

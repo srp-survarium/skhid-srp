@@ -572,15 +572,15 @@ fn draw_post_target(context: raw::RendererContext, index: u32) {
 
 /// Only reached on the geometry path where High lighting already
 /// applies effect_ssr. The normal stencil setup follows these draws.
-pub(crate) fn reflection_depths(ctx: &Context<'_>, levels: [crate::smooth_reflections::Level; 3]) {
+pub(crate) fn reflection_depths(ctx: &Context<'_>) {
     // SAFETY: ESI holds stage_composition for process_ssr_and_compose_result.
     // The effect and context are owned for the duration of execute.
     let (effect, context) = unsafe {
         let stage = raw::site::reflection_pyramid::stage(ctx).expect("composition");
         (stage.reflections().expect("reflection effect"), stage.context().expect("context"))
     };
-    for level in levels {
-        // SAFETY: the enabled compiler appends these three single-pass
+    for level in crate::smooth_reflections::levels() {
+        // SAFETY: the enabled compiler appends these six single-pass
         // techniques after index 3. This thread owns the live effect.
         unsafe {
             effect.technique().write(level as u32);
