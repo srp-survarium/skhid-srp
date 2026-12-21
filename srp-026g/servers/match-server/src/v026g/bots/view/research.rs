@@ -9,6 +9,13 @@ use std::num::NonZeroU16;
 use research_rule::{self as rr, MAX_CAPTURE, MAX_ZONES, Params, Team};
 use survarium::v026g::match_msgs::snapshot::Research;
 
+use super::super::side::{Side, two_teams};
+
+/// The number a unit's owner, its ring and the plans know `side`'s team by: Research is a game of two teams.
+pub(crate) fn team_of(side: Side) -> u8 {
+    two_teams::index(side) as u8
+}
+
 /// A unit's ring: the capture of `team`, in thousandths (the HUD's progress, a tenth of a percent), drawn while the
 /// team taking it is below full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

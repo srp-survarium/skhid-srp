@@ -42,7 +42,8 @@
 use mapdata::Vec3;
 use research_rule::{MAX_ZONES, MICRO, Params};
 
-use super::view::{MatchView, UnitsShown};
+use super::side::Side;
+use super::view::{MatchView, UnitsShown, team_of};
 
 /// The plan's numbers: Capture's (`plays::capture::plan_numbers`, the study's), so the tuning holds them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -155,12 +156,12 @@ struct Unit {
 
 /// Our living humans inside each unit, as the HUD shows the team's own places inside (a bot's place is none), in the
 /// config's order; none in another mode.
-pub(crate) fn humans_inside(view: &MatchView, team: u8) -> Vec<u8> {
+pub(crate) fn humans_inside(view: &MatchView, side: Side) -> Vec<u8> {
     let Some(shown) = view.research.as_ref() else {
         return Vec::new();
     };
-    let humans = view.team(team).filter(|p| p.alive && !p.bot).fold(0u32, |mask, p| mask | 1 << p.place);
-    shown.units.iter().map(|unit| (unit.own_inside(team) & humans).count_ones() as u8).collect()
+    let humans = view.team(side).filter(|p| p.alive && !p.bot).fold(0u32, |mask, p| mask | 1 << p.place);
+    shown.units.iter().map(|unit| (unit.own_inside(team_of(side)) & humans).count_ones() as u8).collect()
 }
 
 /// Points a second for owning `owned` units.
