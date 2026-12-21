@@ -42,8 +42,22 @@ float3 face(float3 p, float2 at, float2 size, float2 invProjection)
 {
     float4 x = tangent(p, viewPoint(at - float2(1, 0), size, invProjection),
                           viewPoint(at + float2(1, 0), size, invProjection));
-    float4 y = tangent(p, viewPoint(at - float2(0, 1), size, invProjection),
-                          viewPoint(at + float2(0, 1), size, invProjection));
+    float3 above = viewPoint(at - float2(0, 1), size, invProjection);
+    float3 below = viewPoint(at + float2(0, 1), size, invProjection);
+    float4 y = tangent(p, above, below);
+    // Partially transparent G-buffer surfaces occupy odd rows only.
+    // At a local depth extremum the adjacent rows may both be the
+    // floor underneath. Try the gradient two rows away on our own layer.
+    [branch] if ((above.z - p.z) * (below.z - p.z) > 0)
+    {
+        float3 a = viewPoint(at - float2(0, 2), size, invProjection);
+        float3 b = viewPoint(at + float2(0, 2), size, invProjection);
+        float3 side = abs(p.z - a.z) < abs(b.z - p.z) ? p - a : b - p;
+        // A genuine slope brackets the receiver. Exclude distant
+        // samples and keep the existing fallback on thin silhouettes.
+        if ((a.z - p.z) * (b.z - p.z) <= 0 && abs(side.z) <= p.z * 0.01)
+            y = float4(side, 0);
+    }
     float3 shape = cross(x.xyz, y.xyz);
     // A rail only one pixel wide may have no neighbour on its own plane.
     if (x.w + y.w > 0 || dot(shape, shape) < 1e-20)

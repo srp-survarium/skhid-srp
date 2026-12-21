@@ -242,7 +242,7 @@ the engine finds every other constant and texture by name.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@3` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@4` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -271,3 +271,28 @@ rays now have a valid sky neighbour. Compare the middle 96 pixels of
 the original rail against their counterparts in the padded view. The
 half-size visibility should match and the R8 resolve should agree within
 one code. Transpose the scene for the lower edge.
+
+For glass over a floor (#4473), the half-size pass selects an odd
+row. At a transparent pixel both adjacent rows can be the floor, just
+behind the glass. Either difference gives a spuriously steep tangent.
+Only at a local depth extremum, try the rows two pixels away. Accept
+their slope if those depths bracket the centre and the nearer depth is
+within one percent. The horizontal difference, horizon taps, spatial
+filter and material are unchanged. This is a geometric test. It can also
+choose the wider difference at a corrugated opaque edge.
+
+To reproduce, use a 192×128 target and projection scales 2260/192 and
+2260/128. Set the encoded normal to (0.5, 0.5) and AO strength and radius
+to 1. For zero-based integer row `y`, fill R32F depth with
+
+```
+down = 0.248 + sqrt(1 - 0.248^2) * (y + 0.5 - 64) / 1130
+z = (1.396 - (y % 2) * 0.0174) / down
+```
+
+This models a sheet 17.4 mm above the floor, seen at a shallow angle.
+The middle 96×64 resolved visibility should be white, including at a
+6 mm gap. Directional alpha should be zero. Repeat with no gap as the
+solid floor control. In the 0.26g client try `level_07/evening_3` from
+(58.077, 22.174, −14.178), yaw 308.4°, pitch −18.4°, and turn slowly
+over the debris in the partition. Compare with the intact door panes.
