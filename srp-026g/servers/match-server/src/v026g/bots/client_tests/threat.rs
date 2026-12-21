@@ -479,7 +479,7 @@ impl CustomMeter for ContestMeter {
         };
         self.first.get_or_insert(frame.clock);
         for heard in &frame.heard {
-            let mate = frame.bot(heard.place).is_some_and(|b| b.body.team == owner.body.team);
+            let mate = frame.bot(heard.place).is_some_and(|b| b.body.side == owner.body.side);
             if mate && ["takes Collect", "takes Support", "takes Raid"].iter().any(|t| heard.text.contains(t)) {
                 self.takes += 1;
                 self.first_take.get_or_insert(heard.time);
