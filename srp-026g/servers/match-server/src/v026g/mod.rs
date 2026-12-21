@@ -148,6 +148,8 @@ pub mod check_bench;
 /// The input script of a bot: the test bot's (`srp-bot --drive`) and the
 /// server's own bot places' (`MatchPlayer::driven`).
 pub mod drive;
+/// How far each player is toward the goal where every player is alone.
+mod race;
 /// The shooting range's targets: stand, crouch and walk, and nothing else.
 mod range_targets;
 mod game;
