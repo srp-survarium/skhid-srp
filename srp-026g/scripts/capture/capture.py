@@ -56,6 +56,20 @@ the temporal anti-aliasing jitter in pixels, 0 without it). A run with a burst
 writes its pictures uncompressed (11 MB a 2560x1440 frame; "png": "deflate"
 in "capture" compresses them in the game, 0.1 to 0.2 s more a frame).
 
+"clock_ms" in "capture" (16.667 for 60 frames a second) steps the scene's
+clock, which the wind in grass and trees runs by, that much a frame drawn, in
+place of the wall clock: a headless game draws a frame in 0.1 s and saves one
+in 0.3 s, so without it the wind moves many times further between two frames
+than in play. With it every frame is what a game at that frame time shows. The
+clock starts from "clock_start_s" (0 if not given) as each part of a pose
+begins (its rest, its steady frames, its picture or burst), so a burst's
+frames and its camera count from the same frame and the same frame of a pose
+has the same camera and wind in every run (but the first picture, which can
+still be the rest's): a burst's table says which frame of the clock each
+picture is (clock_frame), a still's line in the log too. The
+wind is slow (a grass blade's sway takes seconds), so a short burst sees one
+part of it: "clock_start_s" picks which.
+
 --game is a game folder whose resources.db and patches are linked (never
 written); the owner's install's `game` by default. --content adds a built
 patch (release/build-content's `resources.db.patch_<n>`) over them, and its
@@ -100,6 +114,8 @@ SILENT = {'ALSOFT_DRIVERS': 'null', 'PULSE_SERVER': '/nonexistent', 'PIPEWIRE_RE
 NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}')
 # What an exe's patch 176 says when it reads `console`, `png` and `next` lines (capture.rs FORMAT).
 FORMAT_2 = b'capture script 2: console, png, next'
+# What an exe whose patch 176 reads a `clock` line holds (its refusal of a bad one).
+CLOCK = b'clock <frame ms> [<start s>]'
 # Settings a running game applies when its console sets them: changed between pictures. Any other
 # user_cfg key is read at the game's start only, so another value needs a new game (capture.md).
 LIVE = frozenset()
@@ -218,22 +234,32 @@ def script_of(spec, out, aspect, wait_ms=None, live_base=None):
         fail('"png": "deflate" (compressed in the game, as F12\'s) or "stored" (not compressed)')
     if png == 'stored' and live_base is not None:
         lines.append('png stored')
+    if 'clock_ms' in base:
+        if not float(base['clock_ms']) > 0:
+            fail('"clock_ms": the scene clock\'s step a frame, in ms (16.667 for 60 frames a second)')
+        lines.append(f"clock {float(base['clock_ms']):.6f} {float(base.get('clock_start_s', 0)):.6f}")
     return base, pictures, current, '\n'.join(lines) + '\n'
+
+
+# A picture's frame of its pose by a stepped clock: the pose, the burst's frame (0 for a still), the frame.
+CLOCK_LINE = re.compile(r'capture: clock (\S+) (\d+) frame (\d+)')
 
 
 def burst_cameras(lines, out, size):
     """Each burst frame's camera from the game's log lines into <out>/<name>.tsv."""
     w, h = size
     tables = {}
+    clocked = {(m[1], int(m[2])): m[3] for m in (CLOCK_LINE.search(line) for line in lines) if m}
     for line in lines:
         m = re.search(r'capture: frame (\S+) (\d+) ms (\d+) camera((?: 0x[0-9a-f]{8}){8})', line)
         if not m:
             continue
         x, y, z, fx, fy, fz, jx, jy = (struct.unpack('<f', int(v, 16).to_bytes(4, 'little'))[0] for v in m[4].split())
         tables.setdefault(m[1], []).append(
-            f'{int(m[2])}\t{int(m[3])}\t{x:.5f}\t{y:.5f}\t{z:.5f}\t{fx:.6f}\t{fy:.6f}\t{fz:.6f}\t{jx * w / 2:.4f}\t{jy * h / 2:.4f}')
+            f'{int(m[2])}\t{int(m[3])}\t{x:.5f}\t{y:.5f}\t{z:.5f}\t{fx:.6f}\t{fy:.6f}\t{fz:.6f}\t{jx * w / 2:.4f}\t{jy * h / 2:.4f}'
+            f'\t{clocked.get((m[1], int(m[2])), "")}')
     for name, rows in tables.items():
-        (out / f'{name}.tsv').write_text('frame\tms\teye_x\teye_y\teye_z\tforward_x\tforward_y\tforward_z\tjitter_x_px\tjitter_y_px\n'
+        (out / f'{name}.tsv').write_text('frame\tms\teye_x\teye_y\teye_z\tforward_x\tforward_y\tforward_z\tjitter_x_px\tjitter_y_px\tclock_frame\n'
                                          + '\n'.join(rows) + '\n')
 
 
@@ -384,6 +410,8 @@ class Plan:
         self.live = {k: v for k, v in cfg.items() if k in live}
         # the script once now, so a bad pose stops the run here
         script_of(self.spec, a.out, self.size[0] / self.size[1], live_base=dict(self.live) if self.sessions else None)
+        if 'clock_ms' in base and CLOCK not in exe:
+            fail(f'--exe {a.exe}: "clock_ms" needs an exe whose patch 176 reads a clock line')
         tools = Tools()
         tools.build()
         self.game_data = game_data_of(a, tools)
@@ -528,8 +556,11 @@ EndSection
 
 
 def print_lines(lines):
+    """The run's lines, without a burst's frames (their table has them)."""
+    bursts = {m[1] for m in (re.search(r'capture: frame (\S+) ', line) for line in lines) if m}
     for line in lines:
-        if 'capture:' in line and 'capture: frame ' not in line:
+        clock = CLOCK_LINE.search(line)
+        if 'capture:' in line and 'capture: frame ' not in line and not (clock and clock[1] in bursts):
             print('  ' + line[line.index('capture:'):])
 
 
