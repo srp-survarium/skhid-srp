@@ -786,18 +786,18 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let cpu_viewed = cpu_mark();
     let work_viewed = super::bench_work::totals();
     super::path::slowest::part("commander");
-    let mut commanders: Vec<(u8, f32, [u64; super::bench_work::KINDS])> = Vec::new();
+    let mut commanders: Vec<(Side, f32, [u64; super::bench_work::KINDS])> = Vec::new();
     super::route_twins::phase(clock.playing, now);
     if bots.tactics.is_some() {
-        for team in 0..2u8 {
-            if bots.commander_due(team, &clock, &view) {
-                commander_teams |= 1 << team;
+        for side in two_teams::SIDES {
+            if bots.commander_due(side, &clock, &view) {
+                commander_teams |= 1 << two_teams::index(side);
                 let (a, before) = (Instant::now(), super::bench_work::totals());
-                super::bench_work::set(super::bench_work::Who::Team(team));
-                bots.commander(team, &view, &mut notes);
+                super::bench_work::set(super::bench_work::Who::Side(side));
+                bots.commander(side, &view, &mut notes);
                 super::bench_work::set(super::bench_work::Who::Shared);
                 if spike.is_some() {
-                    commanders.push((team, a.elapsed().as_secs_f32() * 1e6, work_since(&before)));
+                    commanders.push((side, a.elapsed().as_secs_f32() * 1e6, work_since(&before)));
                 }
             }
         }
@@ -890,7 +890,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         let stage = |k: usize| searches_end.stage_cpu_us[k] - searches_start.stage_cpu_us[k];
         let top = top_bot.map(|(index, us)| {
             let bot = bots.bots[index].as_ref();
-            (index, bot.map_or(0, |b| b.team), bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)), us)
+            (index, bot.map_or(0, |b| b.side.byte()), bot.and_then(|b| b.playing.assignment.as_ref().map(|a| a.kind)), us)
         });
         WorstPoll::keep(
             &mut times.worst_polls,
@@ -923,7 +923,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
             std::array::from_fn(|k| by_bot.iter().map(|b| b.think_work[k] + b.ticks_work[k]).sum());
         let commanders_text: Vec<String> = commanders
             .iter()
-            .map(|(team, t, work)| format!("team {team} {t:.0} µs [{}]", work_text(*work)))
+            .map(|(side, t, work)| format!("{side} {t:.0} µs [{}]", work_text(*work)))
             .collect();
         eprintln!(
             "A276 spike at {} ms: poll {whole_us:.0} µs = view {:.0} [{}] + commander {:.0} ({}) + think {:.0} + ticks {:.0}; \
