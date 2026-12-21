@@ -876,14 +876,14 @@ impl Bots {
         (made, notes)
     }
 
-    /// The poll's commander passes: each side whose pass is due ([`Self::commander_due`]), in slot order, given to `each` (which
+    /// The poll's commander passes: each side whose pass is due ([`Self::team_due`]), in slot order, given to `each` (which
     /// runs it); none before the map is the bots'. The one loop of [`Self::poll`] and of the bench's timed copy of it.
     fn commanders(&mut self, clock: &Clock, view: &MatchView, mut each: impl FnMut(&mut Bots, SideSlot)) {
         if self.tactics.is_none() {
             return;
         }
         for slot in self.sides.slots() {
-            if self.commander_due(slot, clock, view) {
+            if self.team_due(slot, clock, view) {
                 each(self, slot);
             }
         }

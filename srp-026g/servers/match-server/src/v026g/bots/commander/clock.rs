@@ -1,4 +1,4 @@
-//! When a side's commander runs: its clock ([`CommanderClock`]), whether its pass is due in a poll ([`Bots::commander_due`]), and
+//! When a side's commander runs: its clock ([`CommanderClock`]), whether its pass is due in a poll ([`Bots::team_due`]), and
 //! the stage of the commander pass (`commander.rs`) that notes this pass and times the next one (team 1 staggered off team 0's).
 
 use super::super::side::two_teams;
@@ -39,8 +39,13 @@ impl CommanderClock {
 }
 
 impl CommanderPass<'_> {
-    /// The team's clock: this pass noted, the next one timed (team 1 staggered off team 0's).
+    /// The side's clock: this pass noted, the next one timed.
     pub(super) fn stage_clock(&mut self) {
+        self.team_ran();
+    }
+
+    /// Two teams: this pass noted, the next one timed (team 1 staggered off team 0's).
+    fn team_ran(&mut self) {
         let Self { side, slot, now, tuning, .. } = *self;
         let tick_ms = survarium::v026g::match_msgs::TICK_MS;
         let same_cadence = self.sides.tuning_of(two_teams::SIDES[0]).think.commander_ms == tuning.think.commander_ms;
@@ -71,10 +76,10 @@ impl CommanderPass<'_> {
 }
 
 impl Bots {
-    /// Whether `slot`'s commander runs in this poll: when its time has come and play has begun; and, with `roam.fresh_claims` on, once
-    /// in the start countdown, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) before go,
-    /// while the bots rest (no think runs before play begins).
-    pub(in super::super) fn commander_due(&mut self, slot: SideSlot, clock: &Clock, view: &MatchView) -> bool {
+    /// Two teams: whether `slot`'s commander runs in this poll: when its time has come and play has begun; and, with
+    /// `roam.fresh_claims` on, once in the start countdown, so the opening plays are chosen (and their routes drawn, each seeing the
+    /// picks before it) before go, while the bots rest (no think runs before play begins).
+    pub(in super::super) fn team_due(&mut self, slot: SideSlot, clock: &Clock, view: &MatchView) -> bool {
         let side = self.sides.side(slot).side;
         if clock.clock < self.sides.side(slot).clock.next {
             return false;
