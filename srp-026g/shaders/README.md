@@ -242,7 +242,7 @@ the engine finds every other constant and texture by name.
 ## Temporal reconstruction below native resolution (#4293)
 
 `tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
-builds `temporal-upscale@1`. Its one shader uses the projection, object flags,
+builds `temporal-upscale@2`. Its one shader uses the projection, object flags,
 depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
 Review those two shaders together when the temporal AA contract changes.
 
@@ -251,3 +251,31 @@ Review those two shaders together when the temporal AA contract changes.
 effect compilation, projection jitter, history, motion blur, final draw and
 fallback in Unicorn. See `docs/notes/renderer-026g.md` §10.1 for the choices
 and their test limits.
+
+### Fast, unmarked edges (#4448)
+
+Version 2 uses the four corner colours already read in each frame. If
+their mean differences point in opposite directions, a moving strip can
+have replaced one edge with the other while preserving the local mean.
+An isolated peak or trough in the old frame can give the same false
+match. Both tests increase the weight of the new frame. Gradients that
+point in the same direction weaken the peak test to retain fixed detail.
+This operates only on changed pixels without an object motion marker.
+The compiler reports 615 instructions (up from 577), still 27 temporary
+registers and the same texture operations.
+
+To reproduce the narrow-strip failure, shade a 64×44 scene into 97×65
+RGBA8. Set depth to four, velocities to zero, background to 18/255 and
+strip colour to 237/255. Use the eight projection phases twice. On frame
+`f` (starting at zero), show a 3.12 display-pixel-wide vertical strip
+centred at `0.15 * 97 + 3.5 * f`. After the first cycle, measure absolute
+error more than 1.8 pixels behind the strip. On RTX 3060 Ti DXVK the
+largest residual went from 206/255 to zero. A wider sweep of 234 speeds,
+widths and phases per axis at 67% still found peaks of 112 horizontally
+and 110 vertically, down from 207 and 208. The number of sampled pixels
+above 60/255 across those sweeps fell from 34 to five. At 85% neither
+version left such distant trails in this sweep. Over the same frames
+the 67% static checkerboard retained its 12.77/255 frame-to-frame RMS.
+The slower four-pixel strip lost its trail but its RMS against subpixel
+coverage rose from 17.60 to 18.17. Faint or equal-luminance edges can
+still evade the test. Review both moving particles and foliage in motion.

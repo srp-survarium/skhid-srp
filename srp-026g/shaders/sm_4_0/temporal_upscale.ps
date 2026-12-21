@@ -59,6 +59,7 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
     float3 sum = 0, sum2 = 0, low = c, high = c;
     float3 filtered = 0;
     float mass = 0;
+    float2 gradient = 0;
     bool edge = false;
     [unroll] for (int i = 0; i < 9; ++i)
     {
@@ -73,6 +74,7 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
         filtered += rgbTap * w;
         mass += w;
         float3 accepted = same ? rgbTap : c;
+        if (d.x != 0 && d.y != 0) gradient += d * luma(accepted);
         low = min(low, accepted);
         high = max(high, accepted);
         sum += accepted;
@@ -127,12 +129,35 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
     [branch] if (!marked && any(abs(current - prior) > 0.06))
     {
         float3 oldMean = 0;
+        float2 oldGradient = 0;
+        float oldLow = 1, oldHigh = 0;
         [unroll] for (int j = 4; j < 8; ++j)
         {
             float2 q = where + (0.75 * NEIGHBOURS[j] - fraction) * (float2(output) / source);
             float2 oldUV = clamp(q, 0.5, float2(output) - 0.5) / output;
-            oldMean += 0.25 * t_previous_frame_color.SampleLevel(s_linear, oldUV, 0).rgb;
+            float3 corner = t_previous_frame_color.SampleLevel(s_linear, oldUV, 0).rgb;
+            oldMean += 0.25 * corner;
+            float brightness = luma(corner);
+            oldGradient += NEIGHBOURS[j] * brightness;
+            oldLow = min(oldLow, brightness);
+            oldHigh = max(oldHigh, brightness);
         }
+        // A fast strip can replace its leading edge with its trailing
+        // edge in one frame (#4448). The means can agree while the edges
+        // face opposite ways. Each gradient is a difference of two sums
+        // of two corner taps. Compare the mean differences on both axes.
+        float reversed = -0.25 * dot(gradient, oldGradient);
+        // The old strip can also sit between two darker sides. Require
+        // both a peak outside all four corners and a large change toward
+        // the surrounding brightness. The same test covers a dark strip.
+        float oldCentre = luma(prior);
+        float contrast = oldCentre - luma(current);
+        float peak = min((oldCentre - oldHigh) * contrast, (oldCentre - oldLow) * contrast);
+        // Aligned gradients weaken the peak test. Otherwise a stationary
+        // grid can flicker as its corners move through the jitter cycle.
+        float reactive = max(reversed, peak + min(reversed, 0.0));
+        refresh = max(refresh, smoothstep(0.26, 0.33, reactive));
+
         float3 delta = abs(mean - oldMean);
         float changeInArea = max(delta.x, max(delta.y, delta.z));
         float3 uneven = max(abs(mean - c), abs(oldMean - prior));
