@@ -152,7 +152,14 @@ float4 main(Input input) : SV_TARGET
 #if SHARPEN
     float3 soft = t_frame_color_downsampled.SampleLevel(s_linear, uv, 0).rgb;
     soft *= soft;
-    colour = sqrt(aberration_parameters.z * (colour * colour - soft) + soft);
+    // 0.26g: colour = sqrt(z (colour^2 - soft) + soft), z the environment's sharpen_amount (0.9 to 1.5).
+    // A pixel under sqrt((z - 1) / z) of its surroundings (0.53 of them at 1.4) went below zero there:
+    // a NaN, drawn as 0 in each channel it happened in (the black and blue specks in every gap of a
+    // patch of grass, and beside a lit blade). The sharpen takes a pixel no further below itself than it
+    // can take one above: light / z, as light * z is the most it adds (renderer-026g.md 10.3).
+    float3 light = colour * colour;
+    float3 sharp = aberration_parameters.z * (light - soft) + soft;
+    colour = sqrt(max(sharp, light * (aberration_parameters.z > 1.0 ? 1.0 / aberration_parameters.z : 0.0)));
 #endif
 #if ABERRATION
     [branch] if (aberration_parameters.w > 0.5)
