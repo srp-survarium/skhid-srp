@@ -172,10 +172,18 @@ fn open_stands<'a>(cx: &'a Ctx, rule: &Params, at: Vec3) -> impl Iterator<Item =
     let (tactics, all) = (cx.tactics, cx.memo.artefact_stands(cx.tactics, rule, at));
     let open = move |feet: Vec3| {
         let floor = tactics.world.grid.locate(feet, 0.1);
-        let allowed = floor.is_some_and(|floor| tactics.allowed(floor, cx.now, cx.bot.map_side, false));
-        allowed && cx.can_go(feet) && !cx.search_refuses(feet, true)
+        let allowed = floor.is_some_and(|floor| tactics.allowed_on_arrival(floor, cx.me.feet, cx.now, cx.bot.map_side, false));
+        allowed && goes(cx, feet) && !cx.search_refuses(feet, true)
     };
     (0..all.len()).map(move |k| all[k]).filter(move |stand| open(stand.feet))
+}
+
+/// Whether this bot has a way to the stand at `feet` ([`Ctx::can_go`]). In zones that go on and off by a known clock (level_03's electric
+/// core: on for a second in every 21) a search that found none proves nothing: it met them on, though it be another bot's, and the
+/// whole crew would leave the artefact there for a minute. What counts there is whether they are off as this bot comes.
+fn goes(cx: &Ctx, feet: Vec3) -> bool {
+    let floor = cx.tactics.world.grid.locate(feet, 0.1);
+    if floor.is_some_and(|floor| cx.tactics.hazards.clock_known(floor)) { cx.reachable(feet, false) } else { cx.can_go(feet) }
 }
 
 /// Those of [`open_stands`] to try, in this order: standing before crouched, then the nearest to the bot; one of each neighbourhood,
@@ -303,7 +311,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     }
     // The drive found no way to it: those it can go to now, from the first.
     if let State::Take { stand: Some(stand), .. } = *state
-        && !cx.can_go(stand.feet)
+        && !goes(cx, stand.feet)
     {
         *state = State::take(cx, rule, at, 0);
     }
