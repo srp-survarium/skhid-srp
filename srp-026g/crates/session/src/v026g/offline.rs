@@ -16,7 +16,9 @@ use survarium::v026g::maps::{self, MapId, MapMode};
 use survarium::v026g::quests::FACTIONS;
 
 use super::account::Account;
+use super::match_kind::{BotsFrom, Entry};
 use super::pay;
+use super::pvb;
 use super::rewards::{self, Terms};
 
 pub use super::persist::offline::{
@@ -211,7 +213,7 @@ pub enum Refusal {
     /// No record of [`BotMatch::record`].
     Unreadable,
     MoreThanOneDrop,
-    /// Its map is no map played against bots (`pvb::MAPS`).
+    /// Its map is no map an offline server's match against bots is played on ([`MADE_AT`]).
     NotABotMap,
     /// Shorter than [`SHORTEST`].
     TooShort,
@@ -259,6 +261,10 @@ impl Verdict {
         }
     }
 }
+
+/// Where an offline server's matches against bots are made: Player vs Bots and the rooms its player makes. It has no
+/// public rooms (`lobby_server::v026g::Profile::Offline`), so none is [`BotsFrom::Standing`]'s.
+const MADE_AT: [BotsFrom; 3] = [BotsFrom::Play, BotsFrom::Room(Entry::Pin), BotsFrom::Room(Entry::Open)];
 
 /// The shortest match taken: a match against bots pays only at its own end
 /// (`rewards::MatchEnd::is_own_end`), and no mode ends sooner.
@@ -364,8 +370,10 @@ pub fn take(
 
 /// Why `record` is refused, if it is (its drop is judged apart, [`take`]).
 fn refuses(record: &BotMatch, overlaps: bool, terms: &Terms) -> Option<Refusal> {
-    let Some(map) = super::pvb::MAPS
-        .contains(&record.map)
+    // The record names the map alone, not the version of a free-for-all: `pvb::maps`, not `pvb::plays`.
+    let Some(map) = MADE_AT
+        .iter()
+        .any(|&from| pvb::maps(from).contains(&record.map))
         .then(|| maps::map_mode(record.map))
         .flatten()
     else {
@@ -404,4 +412,29 @@ fn give(account: &mut Account, record: &BotMatch, drop: Option<&drops::Drop>, rn
         rewards::give_drop(account, drop, rng);
     }
     account.sync_kits();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A record is taken on the maps an offline server's match against bots is played on, those of before the bots'
+    /// table (`pvb`'s tests write them out), and on no other.
+    #[test]
+    fn a_record_on_a_map_without_bots_is_refused() {
+        let terms = Terms::at(0);
+        for map in maps::all() {
+            let record = BotMatch {
+                start: UnixTime(1_000),
+                end: UnixTime(1_000 + SHORTEST),
+                map: map.id,
+                silver: 0,
+                experience: 0,
+                reputation: None,
+                drop: None,
+            };
+            let refusal = (!pvb::MAPS.contains(&map.id)).then_some(Refusal::NotABotMap);
+            assert_eq!(refuses(&record, false, &terms), refusal, "{}", map.id);
+        }
+    }
 }

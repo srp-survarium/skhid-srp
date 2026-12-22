@@ -12,7 +12,7 @@ fn with_maps() -> World {
         .map(|entry| entry.map_id)
         .take(4)
         .collect();
-    assert_eq!(world.core.settings.pvb.bot_maps_ready().len(), 4);
+    assert_eq!(world.core.settings.pvb.bot_maps_ready(&[BotsFrom::Standing]).len(), 4);
     world
 }
 
@@ -146,7 +146,7 @@ fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
         .iter()
         .map(|entry| entry.map_id)
         .collect();
-    let ready = world.core.settings.pvb.bot_maps_ready();
+    let ready = world.core.settings.pvb.bot_maps_ready(&[BotsFrom::Standing]);
     assert!(ready.len() > PUBLIC_CARDS);
     assert!(ready.len() < world.core.settings.pvb.bot_maps.len());
     // A built map that the lobby does not list would have a blank card.

@@ -1,6 +1,6 @@
-//! "Player vs Bots": the settings of the mode that more than one server
-//! reads (the lobby, the match server, the rewards). The mode itself is the
-//! lobby's (`lobby_server::v026g::pvb`, which documents every setting).
+//! What the server's bots play, and where ([`BOT_PLAYS`], asked by [`plays`]), and the settings of
+//! "Player vs Bots" that more than one server reads (the lobby, the match server, the rewards). The
+//! mode itself is the lobby's (`lobby_server::v026g::pvb`, which documents every setting).
 //!
 //! - `SRP_PVB` (default on): whether the mode is offered at all;
 //! - `SRP_PVB_MAX_MATCHES` (default 5, 1 to 20): the most matches against
@@ -14,7 +14,10 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use survarium::v026g::maps::{self, GameMode, MapId, MapMode};
+use survarium::v026g::maps::{self, GameMode, MapId, MapMode, MatchMap, Sides};
+use survarium::v026g::twist::{self, Pick, Played, Version};
+
+use super::match_kind::{BotsFrom, Entry};
 
 /// Each project belongs to exactly one group. Every member points directly
 /// at the first project, including the first itself. No chains or cycles.
@@ -40,43 +43,167 @@ pub fn bot_project(map: &MapMode) -> &'static str {
     PROJECTS.get(map.project).copied().unwrap_or(map.project)
 }
 
-/// Modes offered to players with bots. The match server also checks its objective rules (`bots::objective`), and
-/// `bots::tests::pvb_modes` that every mode offered here is played there. The project list selects the layouts and
-/// weathers available in each mode.
-pub fn bots_play(mode: GameMode) -> bool {
-    matches!(
-        mode,
-        GameMode::Batteries
-            | GameMode::TimedBatteries
-            | GameMode::TeamDeathmatch
-            | GameMode::Blackout
-            | GameMode::FactionWars
-            | GameMode::Research
-    )
+/// A match the server's bots play, and where players can make it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BotPlay {
+    what: What,
+    from: &'static [BotsFrom],
 }
 
-/// A listed port can have a different level id. Its exact source must be
-/// playable in the same place and mode.
-pub static MAPS: LazyLock<Vec<MapId>> = LazyLock::new(|| {
-    let mut choices: Vec<_> = maps::playable()
-        .filter(|map| bots_play(map.mode))
-        .filter(|map| {
-            PROJECTS.get(map.project).is_some_and(|&source| {
-                maps::playable_in(map.mode).any(|other| other.project == source && other.place() == map.place())
-            })
-        })
-        .collect();
-    // School v0.21 rain has ids 1 and 2. Keep the existing menu first for
-    // older clients and group each new port's weathers in room menu order.
-    choices.sort_by_key(|map| {
-        (map.build == maps::Build::V021).then_some((map.level, maps::weather::list_place(map.weather)))
-    });
-    choices.into_iter().map(|map| map.id).collect()
-});
+/// What a match plays, as the bots' table names it: each match one way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum What {
+    /// A mode of two teams. A row's is made by [`Self::team`].
+    Team(GameMode),
+    /// A version of the free-for-all.
+    Lone(Version),
+}
 
-/// Player choices, retaining each weather and mode's actual dictionary entry.
+impl What {
+    /// A row's mode of two teams. A mode where each player is alone does not compile here: it is a [`Self::Lone`].
+    pub const fn team(mode: GameMode) -> Self {
+        assert!(matches!(mode.sides(), Sides::Teams), "each player alone: `What::Lone` names its version");
+        Self::Team(mode)
+    }
+
+    pub fn of(played: &Played) -> Self {
+        played.version().map_or(Self::Team(played.mode()), Self::Lone)
+    }
+
+    /// The mode of the map it is played on.
+    const fn mode(self) -> GameMode {
+        match self {
+            Self::Team(mode) => mode,
+            Self::Lone(version) => version.mode(),
+        }
+    }
+}
+
+/// Everywhere a match with the server's bots is made.
+pub const EVERYWHERE: &[BotsFrom] =
+    &[BotsFrom::Play, BotsFrom::Room(Entry::Pin), BotsFrom::Room(Entry::Open), BotsFrom::Standing];
+
+/// What the server's bots play, and where: the one list. A row taken out is gone from the Player vs Bots menu, the
+/// rooms' bot cards, the match server and the offline server alike. The maps are those of the row's mode whose bot
+/// project is in `bot-projects.tsv`. The match server also checks its objective rules (`bots::objective`), and
+/// `bots::tests::pvb_modes` that every mode here is played there.
+pub const BOT_PLAYS: &[BotPlay] = &[
+    BotPlay { what: What::team(GameMode::Batteries), from: EVERYWHERE },
+    BotPlay { what: What::team(GameMode::TimedBatteries), from: EVERYWHERE },
+    BotPlay { what: What::team(GameMode::TeamDeathmatch), from: EVERYWHERE },
+    BotPlay { what: What::team(GameMode::Blackout), from: EVERYWHERE },
+    BotPlay { what: What::team(GameMode::FactionWars), from: EVERYWHERE },
+    BotPlay { what: What::team(GameMode::Research), from: EVERYWHERE },
+];
+
+/// A room of any equipment level ([`twist::choices`]).
+const ANY_LEVEL: u8 = 0;
+
+/// The table and the bot projects it is read with: the server's ([`OFFER`]), or a test's.
+struct Offer<'a> {
+    plays: &'a [BotPlay],
+    projects: &'a HashMap<&'static str, &'static str>,
+}
+
+static OFFER: LazyLock<Offer<'static>> = LazyLock::new(|| Offer { plays: BOT_PLAYS, projects: &PROJECTS });
+
+impl Offer<'_> {
+    fn offers(&self, what: What, from: BotsFrom) -> bool {
+        self.plays.iter().any(|play| play.what == what && play.from.contains(&from))
+    }
+
+    /// Whether the bots have a project for `map`. A listed port can have a different level id. Its exact source must
+    /// be playable in the same place and mode.
+    fn has_project(&self, map: &MapMode) -> bool {
+        self.projects.get(map.project).is_some_and(|&source| {
+            maps::playable_in(map.mode).any(|other| other.project == source && other.place() == map.place())
+        })
+    }
+
+    fn plays(&self, played: &Played, from: BotsFrom) -> bool {
+        self.offers(What::of(played), from) && self.has_project(played.map())
+    }
+
+    fn versions(&self, map: MatchMap, max_level: u8, from: BotsFrom) -> impl Iterator<Item = Pick> {
+        let has_project = self.has_project(map.map());
+        twist::choices(map, max_level)
+            .map(|(pick, _)| pick)
+            .filter(move |pick| has_project && self.offers(What::Lone(pick.version()), from))
+    }
+
+    /// Whether [`maps`] has `map`: a free-for-all's by what its card may draw on it, any other by its own mode.
+    fn has_map(&self, map: MatchMap, from: BotsFrom) -> bool {
+        let as_it_is = Played::plain(map);
+        match What::of(&as_it_is) {
+            What::Lone(Version::Plain) => self.versions(map, ANY_LEVEL, from).next().is_some(),
+            What::Team(_) | What::Lone(Version::Twist(_) | Version::CatchTheBattery | Version::ArmsRace) => {
+                self.plays(&as_it_is, from)
+            }
+        }
+    }
+
+    /// The maps with bots from any of `places`.
+    fn maps(&self, places: &[BotsFrom]) -> Vec<MapId> {
+        let mut choices: Vec<_> = maps::playable()
+            .filter(|map| {
+                MatchMap::of(map.id).is_some_and(|map| places.iter().any(|&from| self.has_map(map, from)))
+            })
+            .collect();
+        // School v0.21 rain has ids 1 and 2. Keep the existing menu first for
+        // older clients and group each new port's weathers in room menu order.
+        choices.sort_by_key(|map| {
+            (map.build == maps::Build::V021).then_some((map.level, maps::weather::list_place(map.weather)))
+        });
+        choices.into_iter().map(|map| map.id).collect()
+    }
+}
+
+/// Whether the server's bots play `played` in a match made at `from`: the one question of whoever makes or takes
+/// such a match, each with its own `from`.
+pub fn plays(played: &Played, from: BotsFrom) -> bool {
+    OFFER.plays(played, from)
+}
+
+/// Whether the table has `what` at `from`, whatever the map: for a card not dealt yet, which draws its version on a
+/// map of [`maps`]. A match made is asked by [`plays`].
+pub fn offers(what: What, from: BotsFrom) -> bool {
+    OFFER.offers(what, from)
+}
+
+/// The free-for-all's versions offered with bots at `from` on `map`, in a room of `max_level` (0: any): what a card of
+/// players could draw there ([`twist::choices`]), cut to the table's rows. None on another mode's map.
+pub fn versions(map: MatchMap, max_level: u8, from: BotsFrom) -> impl Iterator<Item = Pick> {
+    OFFER.versions(map, max_level, from)
+}
+
+/// The maps offered with bots at `from`: every map a match there is played on, and every free-for-all map a card
+/// there may draw a version on (Catch the Battery's and Arms Race's cards are drawn on it and play their own).
+pub fn maps(from: BotsFrom) -> &'static [MapId] {
+    static PLAY: LazyLock<Vec<MapId>> = LazyLock::new(|| OFFER.maps(&[BotsFrom::Play]));
+    static PIN_ROOM: LazyLock<Vec<MapId>> = LazyLock::new(|| OFFER.maps(&[BotsFrom::Room(Entry::Pin)]));
+    static OPEN_ROOM: LazyLock<Vec<MapId>> = LazyLock::new(|| OFFER.maps(&[BotsFrom::Room(Entry::Open)]));
+    static STANDING: LazyLock<Vec<MapId>> = LazyLock::new(|| OFFER.maps(&[BotsFrom::Standing]));
+    match from {
+        BotsFrom::Play => &PLAY,
+        BotsFrom::Room(Entry::Pin) => &PIN_ROOM,
+        BotsFrom::Room(Entry::Open) => &OPEN_ROOM,
+        BotsFrom::Standing => &STANDING,
+    }
+}
+
+/// The maps of [`maps`] of every `from` together: whose bot files are kept, and the boards of matches played. Whether a
+/// match may be made is [`plays`]' to say.
+pub static MAPS: LazyLock<Vec<MapId>> = LazyLock::new(|| OFFER.maps(EVERYWHERE));
+
+/// [`MAPS`], retaining each weather and mode's actual dictionary entry.
 pub fn offered_maps() -> impl Iterator<Item = &'static MapMode> {
     MAPS.iter().filter_map(|&id| maps::map_mode(id))
+}
+
+/// Whether the table has a row of `mode`: for a list of modes (`bots::tests::pvb_modes`). Whether a match may be made is
+/// [`plays`]' to say.
+pub fn bots_play(mode: GameMode) -> bool {
+    BOT_PLAYS.iter().any(|play| play.what.mode() == mode)
 }
 
 /// All source projects needed by the server and offline updater, once each.
@@ -184,7 +311,162 @@ pub fn maps_at_once(at_once: usize, enabled: bool, max_matches: usize) -> usize 
 
 #[cfg(test)]
 mod tests {
+    use std::ops::RangeInclusive;
+
+    use survarium::v026g::cowboy::Variation;
+    use survarium::v026g::twist::{Armed, OpenPlay, Twist};
+
     use super::*;
+
+    const RACKET: Version = Version::Twist(Twist::Racket);
+
+    /// The maps offered with bots before the table was (2026-12-22), as that code listed them: the test data's.
+    const BEFORE: &[RangeInclusive<u16>] = &[61..=106, 109..=110, 117..=140, 219..=242, 724..=747];
+    /// The same on revision 103's game data: then School's, Chemical Plant's and Rudnya's v0.21 ports, by weather.
+    const BEFORE_ON_103: &[RangeInclusive<u16>] = &[
+        61..=106, 109..=110, 117..=140, 145..=149, 181..=203, 206..=207, 219..=242, 245..=246, 272..=287, 290..=298,
+        515..=517, 707..=708, 724..=748, 751..=753, 765..=767, 9..=9, 174..=174, 176..=176, 755..=755, 3..=4,
+        719..=719, 756..=756, 1..=2, 720..=720, 757..=757, 266..=267, 721..=721, 762..=762, 270..=271, 722..=722,
+        763..=763, 268..=269, 723..=723, 764..=764,
+    ];
+
+    fn offered_as(before: &[RangeInclusive<u16>]) {
+        let before: Vec<u16> = before.iter().cloned().flatten().collect();
+        let ids = |maps: &[MapId]| maps.iter().map(|id| id.get()).collect::<Vec<_>>();
+        for &from in EVERYWHERE {
+            assert_eq!(ids(maps(from)), before, "{from:?}");
+        }
+        assert_eq!(ids(&MAPS), before, "everywhere together");
+    }
+
+    #[test]
+    fn every_room_kind_offers_the_maps_it_did_before_the_table() {
+        offered_as(BEFORE);
+    }
+
+    /// `SRP_GAME_DATA=<revision 103's server-game-data.db> cargo test -p session --lib -- --ignored --exact
+    /// v026g::pvb::tests::every_room_kind_offers_the_maps_it_did_on_revision_103`.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA: revision 103's server game data; run alone"]
+    fn every_room_kind_offers_the_maps_it_did_on_revision_103() {
+        let path = std::env::var_os(survarium::v026g::game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
+        survarium::v026g::game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
+        offered_as(BEFORE_ON_103);
+        a_match_is_played_where_its_map_is_offered();
+    }
+
+    /// The question of a match and the list of maps agree on every map there is, and no version of a free-for-all is
+    /// played with bots anywhere: with the server's projects, and with Rudnya's Batteries alone.
+    #[test]
+    fn a_match_is_played_where_its_map_is_offered() {
+        let rudnya = PROJECTS.iter().filter(|(_, source)| **source == "level_01/day_2");
+        let rudnya: HashMap<_, _> = rudnya.map(|(&project, &source)| (project, source)).collect();
+        let cut = Offer { plays: BOT_PLAYS, projects: &rudnya };
+        assert!(!cut.maps(EVERYWHERE).is_empty() && cut.maps(EVERYWHERE).len() < MAPS.len());
+        for offer in [&*OFFER, &cut] {
+            for &from in EVERYWHERE {
+                let offered = offer.maps(&[from]);
+                for map in maps::all().iter().filter_map(|map| MatchMap::of(map.id)) {
+                    let id = map.map().id;
+                    assert_eq!(offer.plays(&Played::plain(map), from), offered.contains(&id), "{id} {from:?}");
+                    assert_eq!(offer.versions(map, ANY_LEVEL, from).count(), 0, "{id} {from:?}");
+                    if let Some(saloon) = Played::twisted(map, Armed::Cowboy(Variation::Colt)) {
+                        assert!(!offer.plays(&saloon, from), "{id} {from:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Each row has a match of its own, so taking it out takes the match out, and is offered somewhere. The modes are
+    /// those of before the table.
+    #[test]
+    fn the_table_names_each_match_once() {
+        for (n, play) in BOT_PLAYS.iter().enumerate() {
+            assert!(BOT_PLAYS[..n].iter().all(|other| other.what != play.what), "{:?} twice", play.what);
+            assert!(!play.from.is_empty(), "{:?} is offered nowhere", play.what);
+        }
+        let modes: Vec<GameMode> = GameMode::ALL.into_iter().filter(|&mode| bots_play(mode)).collect();
+        use GameMode::{Batteries, Blackout, FactionWars, Research, TeamDeathmatch, TimedBatteries};
+        assert_eq!(modes, [Batteries, TimedBatteries, TeamDeathmatch, Research, Blackout, FactionWars]);
+    }
+
+    /// In [`BOT_PLAYS`] the refusal is the compiler's: the row is a constant.
+    #[test]
+    fn a_mode_of_each_player_alone_is_no_team_row() {
+        for mode in GameMode::ALL {
+            let made = std::panic::catch_unwind(|| What::team(mode)).is_ok();
+            assert_eq!(made, mode.sides() == Sides::Teams, "{mode:?}");
+        }
+    }
+
+    /// The free-for-all maps of the test data, each its own bot project: the real list has none of them.
+    fn lone_projects() -> HashMap<&'static str, &'static str> {
+        maps::playable_in(GameMode::FreeForAll).map(|map| (map.project, map.project)).collect()
+    }
+
+    fn free_for_all(open: OpenPlay) -> MatchMap {
+        let map = maps::playable_in(GameMode::FreeForAll).find(|map| map.open_play == open).expect("such a map");
+        MatchMap::of(map.id).expect("it is playable")
+    }
+
+    /// A made-up table with one version at one place: it is offered there alone, by every question, and no other
+    /// version is.
+    #[test]
+    fn a_row_offers_its_version_at_its_own_places_alone() {
+        let projects = lone_projects();
+        let ffa = free_for_all(OpenPlay::Any);
+        let racket = Played::twisted(ffa, Armed::Racket(survarium::v026g::racket::Gun::Ak12)).unwrap();
+        let all: Vec<MapId> = maps::playable_in(GameMode::FreeForAll).map(|map| map.id).collect();
+        for place in EVERYWHERE {
+            let plays = [BotPlay { what: What::Lone(RACKET), from: std::slice::from_ref(place) }];
+            let offer = Offer { plays: &plays, projects: &projects };
+            for from in EVERYWHERE {
+                let here = from == place;
+                assert_eq!(offer.offers(What::Lone(RACKET), *from), here, "{place:?} {from:?}");
+                assert_eq!(offer.plays(&racket, *from), here, "{place:?} {from:?}");
+                assert!(!offer.plays(&Played::plain(ffa), *from), "the plain one has no row");
+                let versions: Vec<Pick> = offer.versions(ffa, 15, *from).collect();
+                assert_eq!(versions, if here { vec![Pick::Racket] } else { Vec::new() }, "{place:?} {from:?}");
+                assert_eq!(offer.maps(&[*from]), if here { all.clone() } else { Vec::new() }, "{place:?} {from:?}");
+            }
+            assert_eq!(offer.maps(EVERYWHERE), all);
+            // Without the bots' project of its map it is offered nowhere.
+            let no_projects = HashMap::new();
+            let offer = Offer { plays: &plays, projects: &no_projects };
+            assert!(!offer.plays(&racket, *place) && offer.maps(&[*place]).is_empty());
+        }
+    }
+
+    /// A version is offered on the maps and at the levels a card of players could draw it: a map played with a twist
+    /// only is no map of the plain version's, a room below every band has no Pistols. A map is offered if some room
+    /// could draw the version on it.
+    #[test]
+    fn a_version_is_offered_where_a_card_could_draw_it() {
+        let projects = lone_projects();
+        let from = BotsFrom::Play;
+        let of = |version| [BotPlay { what: What::Lone(version), from: EVERYWHERE }];
+        let (any, twisted) = (free_for_all(OpenPlay::Any), free_for_all(OpenPlay::Twisted));
+
+        let plain = of(Version::Plain);
+        let offer = Offer { plays: &plain, projects: &projects };
+        assert_eq!(offer.versions(any, 15, from).collect::<Vec<_>>(), [Pick::Plain]);
+        assert_eq!(offer.versions(twisted, 15, from).count(), 0);
+        let maps = offer.maps(&[from]);
+        assert!(maps.contains(&any.map().id) && !maps.contains(&twisted.map().id));
+
+        let pistols = of(Version::Twist(Twist::Pistols));
+        let offer = Offer { plays: &pistols, projects: &projects };
+        assert_eq!(offer.versions(any, 15, from).collect::<Vec<_>>(), [Pick::Pistols]);
+        assert_eq!(offer.versions(any, 4, from).count(), 0);
+        assert!(offer.maps(&[from]).contains(&any.map().id));
+
+        // Both Saloons are one version.
+        let saloon = of(Version::Twist(Twist::Cowboy));
+        let offer = Offer { plays: &saloon, projects: &projects };
+        let both = [Pick::Cowboy(Variation::WinchesterAndColt), Pick::Cowboy(Variation::Colt)];
+        assert_eq!(offer.versions(any, 15, from).collect::<Vec<_>>(), both);
+    }
 
     #[test]
     fn the_settings_read_as_documented() {

@@ -3257,6 +3257,7 @@ fn private_bot_room_selects_mode(mode: maps::GameMode) {
 #[test]
 fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     use crate::v026g::pvb::{BuiltMaps, MAPS, MapFiles};
+    use session::v026g::match_kind::BotsFrom;
     use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
     use survarium::v026g::maps::{self, GameMode};
 
@@ -3295,7 +3296,8 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
         ],
     });
     // Only supported PvB maps whose built files exist are reported as ready.
-    let ready = world.core.settings.pvb.bot_maps_ready();
+    let made_with_a_pin = [BotsFrom::Room(Entry::Pin)];
+    let ready = world.core.settings.pvb.bot_maps_ready(&made_with_a_pin);
     assert_eq!(ready, [bat_id, tdm_id, blackout, evening]);
 
     let index_of = |id: MapId| {
@@ -3345,7 +3347,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
 
     // Delete the built files after room creation: starting the room must be refused.
     std::fs::remove_file(dir.join("bat.grid")).unwrap();
-    assert_eq!(world.core.settings.pvb.bot_maps_ready(), [tdm_id]);
+    assert_eq!(world.core.settings.pvb.bot_maps_ready(&made_with_a_pin), [tdm_id]);
     std::fs::remove_file(dir.join("tdm.grid")).unwrap();
     world.take(alice);
     assert!(

@@ -167,7 +167,7 @@ fn a_room_with_bots_holds_no_free_for_all() {
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = free_for_alls();
     assert!(!world.core.settings.pvb.bot_maps.is_empty());
-    assert!(world.core.settings.pvb.bot_maps_ready().is_empty());
+    assert!(world.core.settings.pvb.bot_maps_ready(session::v026g::pvb::EVERYWHERE).is_empty());
 }
 
 /// A private room's owner starts a free-for-all alone: a match of one, the

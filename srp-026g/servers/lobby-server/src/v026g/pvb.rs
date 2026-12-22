@@ -67,6 +67,7 @@
 
 use std::time::{Duration, Instant};
 
+use session::v026g::match_kind::BotsFrom;
 use session::v026g::{matchmaking, quests};
 use session::{LockExt, QueuePool};
 use survarium::v026g::loadouts::{Masks, RusherKits};
@@ -82,7 +83,8 @@ use super::core::{Core, Who};
 /// Play-like press it could not carry out (the clan team's ready, `clans`).
 pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
-/// The same maps are eligible for the PvB menu, public bot votes and private bot rooms.
+/// What the server's bots play, by where the match is made ([`BotsFrom`]): the menu here asks with
+/// [`BotsFrom::Play`], the rooms with their own.
 pub use session::v026g::pvb::{MAPS, bot_project, bots_play, offered_maps};
 /// Default `SRP_PVB_MAX_TEAM_SIZE`: at most 8 players per side (8 v 8) unless overridden.
 pub const DEFAULT_MAX_TEAM_SIZE: u8 = 8;
@@ -115,8 +117,8 @@ pub struct Config {
     /// rusher bots of each tier wear; `SRP_PVB_MASKS` (default `top`; `off`): whether every bot wears the respirator
     /// the top players of its tier wear.
     pub rusher_kits: RusherKits,
-    /// The maps a private room with bots may hold ([`bot_maps`]); none with
-    /// the mode off.
+    /// The maps rooms with bots may hold ([`bot_maps`]), each kind of room its own of them
+    /// ([`Self::bot_maps_ready`]); none with the mode off.
     pub bot_maps: Vec<MapId>,
     /// [A197] Which maps have the bots' built files ([`MapFiles`]): only those are offered or played against bots.
     pub map_files: MapFiles,
@@ -338,11 +340,7 @@ impl Config {
             .bot_maps
             .iter()
             .copied()
-            .filter(|&id| {
-                MAPS.contains(&id)
-                    && maps::map_mode(id)
-                        .is_some_and(|map| bots_play(map.mode) && map_files.ready(map).is_ok())
-            })
+            .filter(|&id| maps::map_mode(id).is_some_and(|map| is_offered(map) && map_files.ready(map).is_ok()))
             .collect();
         if self.enabled {
             let mut offered = Vec::new();
@@ -362,21 +360,18 @@ impl Config {
         Self { bot_maps, map_files, ..self }
     }
 
-    /// [A197] The maps a room with bots may hold now: [`Self::bot_maps`] restricted to the offered PvB maps
-    /// ([`MAPS`]) in the bots' modes ([`bots_play`]: a setting that names another is not taken) whose bots' built
+    /// [A197] The maps a room whose bots are from one of `places` may hold now: [`Self::bot_maps`] restricted to the maps
+    /// offered there (`session::v026g::pvb::maps`: a setting that names another is not taken) whose bots' built
     /// files are there at this call; empty when the mode is off.
-    pub fn bot_maps_ready(&self) -> Vec<MapId> {
+    pub fn bot_maps_ready(&self, places: &[BotsFrom]) -> Vec<MapId> {
         if !self.enabled {
             return Vec::new();
         }
         self.bot_maps
             .iter()
             .copied()
-            .filter(|&id| {
-                MAPS.contains(&id)
-                    && maps::map_mode(id)
-                        .is_some_and(|map| bots_play(map.mode) && self.map_files.ready(map).is_ok())
-            })
+            .filter(|id| places.iter().any(|&from| session::v026g::pvb::maps(from).contains(id)))
+            .filter(|&id| maps::map_mode(id).is_some_and(|map| self.map_files.ready(map).is_ok()))
             .collect()
     }
 }
@@ -396,15 +391,21 @@ fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
     }
 }
 
+/// Whether `map` is offered against bots somewhere: whose files are looked for.
+fn is_offered(map: &MapMode) -> bool {
+    offered_maps().any(|offered| offered == map)
+}
+
+/// The maps Player vs Bots offers, whether their bots' built files are there or not.
+fn menu_maps() -> impl Iterator<Item = &'static MapMode> {
+    session::v026g::pvb::maps(BotsFrom::Play).iter().filter_map(|&id| maps::map_mode(id))
+}
+
 /// Offered maps whose shared bot project has a file in `dir` (`SRP_MAPDATA_DIR`).
 pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Path) -> Vec<MapId> {
-    maps.filter(|map| {
-        MAPS.contains(&map.id)
-            && bots_play(map.mode)
-            && dir.join(mapdata::format::file_name(bot_project(map))).is_file()
-    })
-    .map(|map| map.id)
-    .collect()
+    maps.filter(|map| is_offered(map) && dir.join(mapdata::format::file_name(bot_project(map))).is_file())
+        .map(|map| map.id)
+        .collect()
 }
 
 /// A choice held for a player's Play.
@@ -548,7 +549,7 @@ impl Core<'_> {
         } else {
             0
         };
-        let maps: Vec<PvbMap> = offered_maps()
+        let maps: Vec<PvbMap> = menu_maps()
             .filter(|map| map.is_playable() && self.settings.pvb.map_files.ready(map).is_ok())
             .map(|map| PvbMap {
                 map_id: map.id,
@@ -586,7 +587,7 @@ impl Core<'_> {
         self.pvb_holds.remove(&who.account_id);
         let offer = self.settings.pvb.offer();
         let choice = lobby::pvb_choice(start).and_then(|(n, map_id)| {
-            let map = offered_maps().find(|map| map.id == map_id)?;
+            let map = menu_maps().find(|map| map.id == map_id)?;
             Some((RoomSize::parse(map.mode.sides(), n, &offer)?, map_id))
         });
         // [A197] A map whose bots' built files are not there is not played against bots (not offered: a choice of it is a
@@ -666,7 +667,7 @@ impl Core<'_> {
             return Ok(map_id);
         }
         let why = maps::map_mode(map_id).map_or_else(|| "no such map".to_owned(), |map| files.ready(map).err().unwrap_or_default());
-        std::iter::once(DEFAULT_MAP).chain(MAPS.iter().copied()).find(|&id| ready(id)).ok_or(why)
+        std::iter::once(DEFAULT_MAP).chain(menu_maps().map(|map| map.id)).find(|&id| ready(id)).ok_or(why)
     }
 
     /// Play with a choice held (`hold`, live): the rule is checked again,
@@ -754,6 +755,8 @@ impl Core<'_> {
 
 #[cfg(test)]
 mod tests {
+    use session::v026g::pvb::EVERYWHERE;
+
     use super::*;
 
     #[test]
@@ -976,13 +979,13 @@ mod tests {
             bot_maps: unoffered,
             ..Config::default()
         };
-        assert!(config.bot_maps_ready().is_empty());
+        assert!(config.bot_maps_ready(EVERYWHERE).is_empty());
         let disabled = Config {
             enabled: false,
             bot_maps: MAPS.to_vec(),
             ..Config::default()
         };
-        assert!(disabled.bot_maps_ready().is_empty());
+        assert!(disabled.bot_maps_ready(EVERYWHERE).is_empty());
         // Free for All stays unavailable. Both variants share Batteries files.
         let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
         let free_for_all = of(maps::GameMode::FreeForAll);
@@ -1024,7 +1027,7 @@ mod tests {
             bot_maps: timed.iter().map(|map| map.id).collect(),
             ..Config::default()
         };
-        assert_eq!(config.bot_maps_ready(), offered);
+        assert_eq!(config.bot_maps_ready(EVERYWHERE), offered);
     }
 
     /// Artifact Hunt is none of the bots' modes: a map of it with a bots' map
