@@ -229,7 +229,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                         .map(|(_, point)| point.at);
                     bot.stuck.failed_jump(time, take_off, landing);
                     if let Some(landing) = landing {
-                        if tuning.unstick.keep_off {
+                        if tuning.unstick.keeps_off(bot.side) {
                             bot.stuck.keep_failed_jump(&tactics.world.grid, take_off, landing);
                             if bot.motor.no_press_lands(take_off) && jumps_as_the_others(me, bot.hits.hurt.leg_damage.at(time)) {
                                 bot.stuck.tell_link_at_fault(take_off, landing);
@@ -268,7 +268,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     }) {
                         failed_landing_counts::end_on_landing(goal_on_landing);
                     }
-                    let kept = tuning.unstick.keep_off;
+                    let kept = tuning.unstick.keeps_off(bot.side);
                     let line = super::super::nav_log::failed_jump_line(take_off, landing, me.feet, super::super::stuck::JUMP_SHUT_MS, kept, goal_on_landing);
                     let link = landing.unwrap_or(take_off);
                     let key = super::super::nav_log::key(("failed jump", take_off.x.to_bits(), take_off.z.to_bits(), link.x.to_bits(), link.z.to_bits(), time / super::super::stuck::JUMP_SHUT_MS));

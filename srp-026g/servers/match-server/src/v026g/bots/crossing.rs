@@ -134,7 +134,7 @@ impl CrossBody {
             left: spend.left,
             give_up_left: rows.give_up_left,
             battery_hurt: None,
-            deadly: if tuning.unstick.keep_off { super::tactics::Deadly::Last } else { super::tactics::Deadly::AsAny },
+            deadly: if tuning.unstick.keeps_off(me.side) { super::tactics::Deadly::Last } else { super::tactics::Deadly::AsAny },
         }
     }
 
