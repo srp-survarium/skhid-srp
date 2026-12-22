@@ -206,12 +206,10 @@ already uses 250, so the three Research configs use 704–706.
   the velocity vector and divides by 12. This also affects still views. The 0.26g object
   flag keeps stationary foreground objects out of camera blur. The normal
   off and pause gates still bypass the entire stage.
-  A tap nearer than the pixel is replaced by the pixel. One-layer glass is in
-  the depth on odd rows only, so an even row between two of its rows had the
-  room's depth, kept the glass rows' taps out and stayed sharper than the
-  glass rows in a turn, which takes taps across rows where the view moves
-  up or down. Such a row (both rows beside it nearer by over 1 % and on one
-  line) is blurred at their mean depth, the glass's (#4472).
+  A tap nearer than the pixel is replaced by the pixel, at every pixel alike
+  (`v011e-radar-fog@21` to `@24` blurred a row between two nearer rows at their
+  mean depth, for the stipple's glass rows, #4472; `@25` does not: the glass
+  layer, #4569, leaves the depth one real surface on every row).
 - Grain belongs between the filmic curve and colour grading. Bind the alpha
   64×64 noise texture under a separate name. Use the original intensity
   (0.08 day and rain, 0.09 evening) and frequency 2. At sky depth alone use
