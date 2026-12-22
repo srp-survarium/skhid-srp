@@ -55,7 +55,7 @@ impl Ctx<'_> {
     fn zone_leg(&self, stand: Vec3) -> Option<Vec<(NodeId, Vec3, f32)>> {
         let (grid, hazards) = (&self.tactics.world.grid, &self.tactics.hazards);
         let node = grid.locate(stand, 3.0).filter(|&node| hazards.clock_known(node))?;
-        let home = self.view.container_of(self.me.side)?.at;
+        let home = self.own_container()?.at;
         let way = self.tactics.carrier_static_way(stand, home, self.bot.map_side, false)??;
         let mut leg = vec![(node, stand, 0.0)];
         let mut out_m = 0.0;

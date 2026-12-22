@@ -179,7 +179,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
-    let Some(ours) = cx.view.container_of(cx.me.side) else {
+    let Some(ours) = cx.own_container() else {
         return;
     };
     out.extend(holder_candidate(cx, ours.id, ours.at));
@@ -213,7 +213,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 /// none): [`HOLDER_STAKES`] times [`HOLDER_THEFTS`], decaying after
 /// `holder_quiet_s` with no recent theft or nearby enemy.
 fn holder_need(cx: &Ctx, container: Vec3) -> Option<f32> {
-    let ours = cx.view.container_of(cx.me.side)?;
+    let ours = cx.own_container()?;
     if ours.batteries == 0 {
         return None;
     }

@@ -128,7 +128,7 @@ impl Ctx<'_> {
     /// once it lies on another floor or the zones that never switch off change (another key), or the map's kept ways let this
     /// one go (`carrier_home::KEPT`).
     fn no_way_home_kept(&self, at: Vec3) -> bool {
-        let Some(home) = self.view.container_of(self.me.side).map(|c| c.at) else {
+        let Some(home) = self.own_container().map(|c| c.at) else {
             return false;
         };
         let Some(stand) = self.stand_to_take(at) else {

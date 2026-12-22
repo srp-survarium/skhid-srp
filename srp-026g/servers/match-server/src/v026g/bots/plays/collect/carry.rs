@@ -40,7 +40,7 @@ pub(super) fn carry_forecast(
     if search && way_home_due(cx, stand) {
         return None;
     }
-    let home = cx.view.container_of(cx.me.side)?.at;
+    let home = cx.own_container()?.at;
     let taken = crate::v026g::bots::hazards::arrival(cx.now, (stand - cx.me.feet).length());
     let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
     let (forecast, way) = cx.tactics.carrier_forecast_way(
@@ -161,8 +161,7 @@ pub(super) fn carry_forecast(
 /// [carrier ahead] Whether the way home from `stand` for this bot's carrier is still to come from the queue
 /// ([`Memo::carrier_way_due`](super::super::memo::Memo::carrier_way_due)).
 fn way_home_due(cx: &Ctx, stand: Vec3) -> bool {
-    cx.view
-        .container_of(cx.me.side)
+    cx.own_container()
         .is_some_and(|home| cx.memo.carrier_way_due(cx.tactics, stand, home.at, cx.bot.map_side))
 }
 
@@ -297,7 +296,7 @@ pub(super) fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
 /// the ground it stands on.
 pub(super) fn stand_in_line(cx: &Ctx) -> Option<UseStand> {
     use crate::v026g::bots::{motor, traps};
-    let container = cx.view.container_of(cx.me.side)?.id;
+    let container = cx.own_container()?.id;
     let discs: Vec<Vec3> = cx.team.trapping.traps.standing().map(|t| t.at).collect();
     let away = |stand: &UseStand| cx.me.feet.distance_xz(stand.feet);
     cx.use_stands(container)
@@ -327,7 +326,7 @@ pub(super) fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
     if !traps::near_own_trap(&discs, home, traps::OWN_TRAP_CLEAR_M + 0.5) {
         return None;
     }
-    let container = cx.view.container_of(cx.me.side)?.id;
+    let container = cx.own_container()?.id;
     cx.use_stands(container)
         .iter()
         .filter(|stand| {

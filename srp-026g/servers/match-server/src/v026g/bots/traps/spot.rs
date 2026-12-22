@@ -333,7 +333,7 @@ pub(super) fn carrier_ways_of(
     map_side: Option<i32>,
     spawners: &[Vec3],
 ) -> Vec<Arc<Vec<Vec3>>> {
-    let Some(home) = view.container_of(side).map(|c| c.at) else {
+    let Some(home) = side.team().and_then(|team| view.container_of(team)).map(|c| c.at) else {
         return Vec::new();
     };
     let lying = view.batteries.iter().filter_map(|b| match b {
