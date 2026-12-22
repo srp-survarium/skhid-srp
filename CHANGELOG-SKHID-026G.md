@@ -9,6 +9,14 @@ release that made it what it is now.
 
 ---
 
+## 21 Dec, 23:56 — Bots: Vostok's electric anomaly, and bushes in Research
+
+<!-- A server update on revision 111 (no new revision, no game update), released 2026-12-21 23:56 UTC. -->
+
+- **On Vostok Radar Station, bots no longer walk into the electric anomaly at the transformer and die there.** A bot that wants something inside it stops at its edge, waits for the discharge and goes in right after it. A bot that stands still at that edge for up to 20 seconds is waiting, not stuck.
+- **In Research, bots no longer see you through bushes**, as in the other modes.
+- No game update. The launcher downloads a small update of the game folder (about 36 MB) for offline mode. If you play against bots offline, leave the launcher open after it says the game is up to date: it then downloads the bots' new files (about 84 MB). Until they are in, Vostok Radar Station is missing from Player vs Bots offline.
+
 ## 20 Dec, 13:47 — TODO: the owner's words (update required)
 
 <!-- Revision 111 (026g-rev111), released 2026-12-20 13:47 UTC. To be worded for players; what it shipped: -->

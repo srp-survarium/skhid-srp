@@ -28,6 +28,7 @@ mod stand;
 mod take;
 mod take_block;
 pub(super) mod ways;
+mod zone_wait;
 
 use super::{
     Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,
@@ -309,7 +310,7 @@ const WRONG_FLOOR: &str = "no way down to its floor";
 /// Whether a play that failed for `why` sets its target aside however long
 /// it had run: it proved the target out of reach for now.
 pub(crate) fn fails_aside(why: &str) -> bool {
-    why == WRONG_FLOOR || why == NO_WAY_HOME_FROM_IT
+    why == WRONG_FLOOR || why == NO_WAY_HOME_FROM_IT || why == zone_wait::ZONE_WAIT_OVER
 }
 
 super::num::numbers! { Collect {
@@ -349,6 +350,11 @@ super::num::numbers! { Collect {
     STANDS = 4.0,
     STAND_WALK_S = 5.0,
     GIVE_UP_S = 120.0,
+    /// [zone errand] The longest a fetch waits on the last dry floor for its battery's zones to open the way in and out. What waiting
+    /// replaces: the battery set aside for `take.team_memory.aside_s` (20 s), so no longer than that. The longest need on the
+    /// offered maps: Vostok's transformer Electra leaves 14 s of every 21.2 s, and the farthest of its batteries takes about 12 s in
+    /// and out, so a bot that comes at the worst moment waits 19 s. A zone on for 40-60 s is waited for in its last 20 s only.
+    ZONE_WAIT_S = 20.0,
     /// A spawner's spot weighs this times the chance a missing battery lies
     /// in sight of it (missing batteries x spots worth a look within
     /// `cluster_m` of it / all spots worth a look), at least `search_min`.
@@ -925,8 +931,10 @@ pub(crate) enum State {
         stand: Option<Vec3>,
     },
     /// Walking to the battery's stand. [pit carry] `walk_in`: the pit stand whose pit this fetch reached, the gate passed ([`WalkIn`]).
+    /// [zone errand] `gate`: where it is with the battery's zones that open and shut.
     Fetch {
         walk_in: WalkIn,
+        gate: zone_wait::Gate,
     },
     Take {
         /// Uses pressed at this stand.
@@ -994,7 +1002,7 @@ pub(crate) enum State {
 impl State {
     /// A fetch not begun ([`State::Fetch`] with no walk in yet).
     pub(crate) fn fetch() -> Self {
-        State::Fetch { walk_in: None }
+        State::Fetch { walk_in: None, gate: zone_wait::Gate::Unasked }
     }
 
     /// The put-in begun, at `stand` (none: one chosen there).
@@ -1214,10 +1222,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             } else {
                 stand
             };
-            if !cx.can_go(stand) {
-                return Step::Failed("no way to it");
-            }
-            Step::Continue(Intent::to(stand, cx.pace_toward(stand)).within(num(n::REACH_M) * 0.6))
+            zone_wait::to_look(cx, at, stand)
         }
         State::Fetch { .. } => {
             let Some(at) = cx.point_of(target) else {
@@ -1291,12 +1296,16 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 None
             };
             let _ = routed;
+            // [zone errand] Its zones shut for now: waited for on the last dry floor.
+            if crossing.is_none() && let Some(wait) = zone_wait::before_the_walk_in(cx, state, at, stand) {
+                return wait;
+            }
             // [bot traps] Taken from its plain stand (not a crossing's edge, not a zone take's walk in, whose rules weigh the
             // zones): the forecast of its carry home (`carrier_home.rs`), asked before the walk in (a stand the side's floors
             // shut off from home may shut the taker in too). Taken when the way is open or a zone on it opens within the
             // carrier's wait, left when no way home opens; a line for each verdict.
             let mut walk_in = match state {
-                State::Fetch { walk_in } => *walk_in,
+                State::Fetch { walk_in, .. } => *walk_in,
                 _ => None,
             };
             // [carrier ahead] No forecast while its way home is still to come from the queue, a few polls: the walk in goes on
@@ -1304,7 +1313,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if crossing.is_none()
                 && let Some((forecast, rest)) = carry_forecast(cx, stand, true, &mut walk_in)
             {
-                if let State::Fetch { walk_in: kept } = state {
+                if let State::Fetch { walk_in: kept, .. } = state {
                     *kept = walk_in;
                 }
                 // [pit carry] Its line says when only the rest of the way was priced.

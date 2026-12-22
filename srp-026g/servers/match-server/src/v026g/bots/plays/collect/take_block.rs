@@ -212,7 +212,8 @@ impl Ctx<'_> {
             }
             crossing.edge
         } else {
-            stand
+            // [zone errand] In zones shut for now: by the dry floor its fetch waits on.
+            self.zone_wait(stand, false).map_or(stand, |wait| wait.edge)
         };
         self.take_block_from(at, stand)
     }
