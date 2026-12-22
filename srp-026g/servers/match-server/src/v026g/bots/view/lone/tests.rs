@@ -45,11 +45,11 @@ fn a_recorded_catch_shows_the_artefact_and_the_seconds_held() {
 }
 
 /// The ladder as the Tab list shows it in worlds the game wrote, and the battery in the hands of the one who made every gun's kills;
-/// the win adds no kill to it.
+/// the strike that won is his 31st (`arms_race_rule::LADDER_KILLS`).
 #[test]
 fn a_recorded_race_shows_the_ladder_and_who_has_the_battery() {
     for (hex, climbed, battery) in
-        [(RACE_CLIMB, [2, 4, 0, 3], None), (RACE_BATTERY, [17, 16, 8, 30], Some(3)), (RACE_WON, [20, 17, 8, 30], Some(3))]
+        [(RACE_CLIMB, [2, 4, 0, 3], None), (RACE_BATTERY, [17, 16, 8, 30], Some(3)), (RACE_WON, [20, 17, 8, 31], Some(3))]
     {
         let read = survarium::v026g::arms_race::Rule::read_back(&bytes(hex)).expect("the game's own bytes");
         let shown = LoneShown::of_race(&read.rule);
