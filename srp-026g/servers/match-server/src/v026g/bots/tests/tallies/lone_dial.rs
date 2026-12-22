@@ -9,6 +9,8 @@ use survarium::v026g::maps::Sides;
 pub(super) struct DialTally {
     /// The K/D of the bots against humans, from and to, at which the dial stays where it is.
     band: (f32, f32),
+    /// The last look read. A look's K/D is read once, at the first tick after it: later the window holds duels the look did not have.
+    looked: u32,
     /// The first look of the dial that found its window's K/D inside the band, ms. Its own looks alone: the K/D of the match so far
     /// crosses any band by chance.
     in_band_at: Option<u32>,
@@ -22,8 +24,9 @@ impl DialTally {
         let (tuning, dial) = (&crew.tuning.skill, &crew.dial);
         self.band = tuning.kd_band(Sides::Own);
         self.outside_bracket_polls += u32::from(!dial.in_bracket());
-        if let (None, (at, Some(kd))) = (self.in_band_at, dial.last_look(tuning)) {
-            self.in_band_at = (self.band.0..=self.band.1).contains(&kd).then_some(at);
+        let (at, kd) = dial.last_look(tuning);
+        if at != std::mem::replace(&mut self.looked, at) && self.in_band_at.is_none() {
+            self.in_band_at = kd.filter(|kd| (self.band.0..=self.band.1).contains(kd)).map(|_| at);
         }
     }
 
@@ -64,6 +67,6 @@ mod tests {
         }
         let (low, high) = tuning.skill.kd_band(Sides::Own);
         assert!(low < 4.0 / 6.0 && 4.0 / 6.0 < high, "{low} to {high}");
-        assert_eq!(tally, DialTally { band: (low, high), in_band_at: Some(120_000), outside_bracket_polls: 0 });
+        assert_eq!(tally, DialTally { band: (low, high), looked: 120_000, in_band_at: Some(120_000), outside_bracket_polls: 0 });
     }
 }
