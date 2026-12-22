@@ -694,7 +694,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@2` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@3` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -1009,3 +1009,14 @@ texture set to 255 except for zero in its last column. The depth of tap
 stay white. Repeat at 1920×10 with 960×5 visibility. Now tap 959 uses
 column 1919 and the last column must be black. Repeat with axes swapped.
 The directional output on unsupported depth is neutral (0.5, 0.5, 0.5, 0).
+
+For an isolated rail at the edge (#4453), use a 128×128 target, both
+projection scales 1, AO strength 1 and radius 1 m. Set the encoded normal
+to (0.5, 0.5), the depth in column 127 to 4 m, columns 0–124 to 3.65 m
+and the gap to sky depth (1,498 m). Repeat with projection scales 0.5
+at 256×256, shifting the rail and the end of the nearer surface by 64
+pixels and filling the extra space to the right with sky. The same view
+rays now have a valid sky neighbour. Compare the middle 96 pixels of
+the original rail against their counterparts in the padded view. The
+half-size visibility should match and the R8 resolve should agree within
+one code. Transpose the scene for the lower edge.

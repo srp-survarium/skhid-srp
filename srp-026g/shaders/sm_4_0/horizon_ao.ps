@@ -24,15 +24,17 @@ float3 viewPoint(float2 pixel, float2 size, float2 invProjection)
     return float3(((pixel + 0.5) * (2 / size) - 1) * invProjection, 1) * z;
 }
 
-// Pick the difference on this surface at a discontinuity. Out-of-bounds
-// loads return zero, so the interior neighbour wins at the image edge.
+// Pick the difference on this surface at a discontinuity.
 float4 tangent(float3 p, float3 a, float3 b)
 {
     float3 l = p - a, r = b - p;
     float3 side = abs(l.z) < abs(r.z) ? l : r;
-    // A steep plane can change rapidly, yet is monotone across the pixel.
-    // Only fall back at an extremum with two valid, separated neighbours.
-    bool isolated = a.z > 0 && b.z > 0 && l.z * r.z < 0 && abs(side.z) > p.z * 0.01;
+    // A steep plane is monotone across the pixel. At a local extremum
+    // with no close neighbour, use the stored normal. Treat a missing
+    // sample (zero) like the sky behind a rail at the edge of the view.
+    float2 depth = float2(a.z, b.z);
+    bool2 nearer = depth > 0 && depth < p.z;
+    bool isolated = nearer.x == nearer.y && abs(side.z) > p.z * 0.01;
     return float4(side, isolated ? 1 : 0);
 }
 
