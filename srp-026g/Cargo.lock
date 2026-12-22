@@ -530,6 +530,7 @@ dependencies = [
  "client-body",
  "crc32fast",
  "ffa-spawn",
+ "flate2",
  "getrandom",
  "libc",
  "log",

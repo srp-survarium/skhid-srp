@@ -176,7 +176,7 @@ GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), o
 - `<path>` is under the mapdata folder, `/` between its parts, each part of `A-Z a-z 0-9 . _ -`,
   never `.` or `..` (the server lists no other): `<project>.mapdata` (`level_01_day_4.mapdata`)
   and `built/{grid,sight,tactics}-<16 hex>.bin` of each offered map whose built files are there,
-  then `bot-routes.json`, `bot-foliage.json`, `bot-grass.json` when the bots read them. About
+  then `bot-routes.json`, `bot-leaves.bin`, `bot-grass.json` when the bots read them. About
   1.45 GB in all (`release/bot-data.tsv`).
 - The updater puts each file at `game\offline\mapdata\<path>` (`/` as `\`) and checks its sha256.
 - `game\offline\mapdata\bot-data.txt` is the updater's ledger of the files in place: one line a

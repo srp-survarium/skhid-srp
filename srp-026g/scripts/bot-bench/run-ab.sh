@@ -14,7 +14,7 @@
 #
 # Optional environment variables:
 #   SRP_BOT_ROUTES        override bot-routes.json (unset: <SRP_MAPDATA_DIR>/bot-routes.json)
-#   SRP_BOT_FOLIAGE       override bot-foliage.json (unset: <SRP_MAPDATA_DIR>/bot-foliage.json)
+#   SRP_BOT_LEAVES        override bot-leaves.bin (unset: <SRP_MAPDATA_DIR>/bot-leaves.bin, which must be there; off: none)
 #   SRP_BOT_GRASS         override bot-grass.json (unset: <SRP_MAPDATA_DIR>/bot-grass.json)
 #   SRP_BENCH_GRID_CACHE  shared folder of cached bench grids (strongly recommended)
 #   SRP_BENCH_TUNING_A    JSON merge patch for Arm A
@@ -263,7 +263,7 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
     echo "mapdata $SRP_MAPDATA_DIR"
     echo "game_data $SRP_GAME_DATA"
     [[ -z ${SRP_BOT_ROUTES:-} ]] || echo "routes $SRP_BOT_ROUTES"
-    [[ -z ${SRP_BOT_FOLIAGE:-} ]] || echo "foliage $SRP_BOT_FOLIAGE"
+    [[ -z ${SRP_BOT_LEAVES:-} ]] || echo "leaves $SRP_BOT_LEAVES"
     [[ -z ${SRP_BOT_GRASS:-} ]] || echo "grass $SRP_BOT_GRASS"
     [[ -z ${SRP_BENCH_GRID_CACHE:-} ]] || echo "grid_cache $SRP_BENCH_GRID_CACHE"
     [[ -z ${SRP_BENCH_TUNING_A:-} ]] || echo "tuning_A $SRP_BENCH_TUNING_A"
@@ -308,7 +308,7 @@ export BENCH_OUT="$OUT_DIR"
 export BENCH_MAPDATA="$SRP_MAPDATA_DIR"
 export BENCH_GAMEDATA="$SRP_GAME_DATA"
 export BENCH_ROUTES="${SRP_BOT_ROUTES:-}"
-export BENCH_FOLIAGE="${SRP_BOT_FOLIAGE:-}"
+export BENCH_LEAVES="${SRP_BOT_LEAVES:-}"
 export BENCH_GRASS="${SRP_BOT_GRASS:-}"
 export BENCH_GRID_CACHE="${SRP_BENCH_GRID_CACHE:-}"
 export BENCH_TUNING_A="${SRP_BENCH_TUNING_A:-}"
@@ -370,7 +370,7 @@ cell_settings() {
     export SRP_MAPDATA_DIR="$BENCH_MAPDATA"
     export SRP_GAME_DATA="$BENCH_GAMEDATA"
     [[ -z $BENCH_ROUTES ]] || export SRP_BOT_ROUTES="$BENCH_ROUTES"
-    [[ -z $BENCH_FOLIAGE ]] || export SRP_BOT_FOLIAGE="$BENCH_FOLIAGE"
+    [[ -z $BENCH_LEAVES ]] || export SRP_BOT_LEAVES="$BENCH_LEAVES"
     [[ -z $BENCH_GRASS ]] || export SRP_BOT_GRASS="$BENCH_GRASS"
     [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
     [[ -z $BENCH_GRID_MEMO ]] || export SRP_BENCH_GRID_MEMO="$BENCH_GRID_MEMO"

@@ -18,6 +18,8 @@ test-support = []
 
 [dependencies]
 crc32fast = { workspace = true }
+# The bots' leaves file, a map a zlib stream (`v026g::bots::leaves`).
+flate2 = { workspace = true }
 # The voice wire's channel byte, as the games' DLL has it (`v026g::voice`).
 voice-abi = { path = "../../crates/voice-abi" }
 log = { workspace = true }

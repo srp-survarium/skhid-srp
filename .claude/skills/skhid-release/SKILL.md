@@ -77,7 +77,7 @@ Then ask, in this order:
    build inputs with the target's tree and builds the image when they
    differ; the owner may know better (`--server-code yes|no`).
 3. **Did a bot-data file change** (a newly benched map, routes table or
-   foliage)? Its row in `release/bot-data.tsv` is changed or added by the PR
+   leaves)? Its row in `release/bot-data.tsv` is changed or added by the PR
    that benched it (`release/bot-data add`, below); the release ships what the
    list says from `$SKHID_BOT_DATA` and stops when the owner's folder does not
    have it. `release/bot-data check` says so before the dry run.
@@ -394,8 +394,8 @@ sha256.
 
 The bots read private data from the data volume's `mapdata/` folder: the
 maps (`<project>.mapdata`, game data), the routes humans took
-(`bot-routes.json`, play 17, Cut, Crossfire) and, with #544, the foliage
-(`bot-foliage.json`). They were copied by hand, so what live had was nobody's
+(`bot-routes.json`, play 17, Cut, Crossfire), the leaves (`bot-leaves.bin`) and
+the grass (`bot-grass.json`). They were copied by hand, so what live had was nobody's
 record: on 2026-10-26 live had **no routes table at all**, while every bench
 had one. `release/bot-data.tsv` now lists what was benched (the ledger's F2,
 F3, F7): one row a file, its path under the volume, sha256 and size, and the
@@ -423,7 +423,7 @@ release/bot-data add --replace <folder> <path>...  # a newly benched file with o
 release/bot-data list
 ```
 
-`check` and `add` also refuse a `bot-foliage.json` or `bot-grass.json` that
+`check` and `add` also refuse a `bot-leaves.bin` or `bot-grass.json` that
 leaves out a map the bots play on, and name the command that adds it. The
 preflight's check is the same one.
 
@@ -476,7 +476,7 @@ volume by the release but is **not read** until `feat/bots-tiers-combined` lands
 (its `DEFAULT_FILE` `<MAPDATA>/bot-routes.json`, formats 1 and 2). The 16
 `.mapdata` files take effect at once.
 
-A new data file (the foliage) is one row; whoever lands its behaviour adds it
+A new data file is one row; whoever lands its behaviour adds it
 with the PR that benched it. **The maps' built grids, sight trees and tactics**
 (`mapdata/built/`, srp's cache, keyed by this checkout's grid, sight and tactics
 rules and the map file) ship as rows of the list: `release/build-bot-maps` builds

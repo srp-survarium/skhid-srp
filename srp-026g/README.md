@@ -72,7 +72,7 @@ test bot stands in for the second (`docs/SRP-026G.md`, "A match alone").
 | `docs/MATCH-SYNC-026G.md` | How a match stays in step: uploads, hash phases, resync |
 | `docs/CLIENT-FACTS-026G.md` | Proven facts about the 0.26g client, with addresses |
 | `docs/DEPLOY.md` | Hosting in Docker: the files, the ports, the settings, updating |
-| `docs/BOT-MAPS-AND-BENCH.md` | End-to-end local bot map build, foliage/grass/routes generation, A/B benching and release gate |
+| `docs/BOT-MAPS-AND-BENCH.md` | End-to-end local bot map build, leaves/grass/routes generation, A/B benching and release gate |
 | `docs/notes/` | The protocol and client research, message by message (`README.md` first) |
 | `client-patches/` | The patch tools for the original exe, the login certificate, and what each patch does |
 | `Dockerfile`, `docker-compose.yml`, `deploy/env-026g.example` | The Docker files |

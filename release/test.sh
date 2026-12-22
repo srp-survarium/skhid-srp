@@ -1934,20 +1934,21 @@ expect_refused "bot-data: a path that leaves the volume" "is not a path under th
 # above and these. The list above has neither row: its runs are "as before".
 cp -r "$T/bot-data" "$T/names-data"
 names_env=$(changed_env "s|^SKHID_BOT_DATA=.*|SKHID_BOT_DATA=$T/names-data|; s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/names-list.tsv|")
-# names_files <JSON of the bushes' projects left out> <of the grass's levels>: both files so, and the list of the four.
+# names_files <JSON of the leaves' projects left out> <of the grass's levels>: both files so, and the list of the four.
 names_files() {
     python3 -I - "$root" "$T/names-data/mapdata" "$@" <<'PY'
-import json, sys
+import json, struct, sys
 from pathlib import Path
 root, out = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root / 'srp-026g/scripts/foliage-volumes'))
+import foliage_volumes
 rows = (root / 'srp-026g/crates/session/src/v026g/bot-projects.tsv').read_text(encoding='utf-8').splitlines()
 projects = [row.split('\t')[0] for row in rows if row and not row.startswith('#')]
 left_out, no_grass = json.loads(sys.argv[3]), json.loads(sys.argv[4])
 assert set(left_out) <= set(projects), left_out
 levels = {p.split('/')[0] for p in projects}
-for name, key, of, wanted, less in (('bot-foliage', 'projects', 'bushes', projects, left_out), ('bot-grass', 'levels', 'cells', levels, no_grass)):
-    entries = {n: {of: []} for n in sorted(wanted) if n not in less}
-    (out / f'{name}.json').write_text(json.dumps({'version': 1, key: entries}) + '\n', encoding='utf-8')
+foliage_volumes.write_leaves(out / 'bot-leaves.bin', {n: struct.pack('<II', 0, 0) for n in sorted(projects) if n not in left_out}, None)
+foliage_volumes.write_grass(out / 'bot-grass.json', {n: {'cells': []} for n in sorted(levels) if n not in no_grass}, None)
 PY
     names_list
 }
@@ -1955,7 +1956,7 @@ PY
 names_list() {
     local file
     cp "$T/bot-data.tsv" "$T/names-list.tsv"
-    for file in mapdata/bot-foliage.json mapdata/bot-grass.json; do
+    for file in mapdata/bot-leaves.bin mapdata/bot-grass.json; do
         printf '%s\t%s\t%s\n' "$file" "$(sha256sum <"$T/names-data/$file" | cut -d' ' -f1)" "$(wc -c <"$T/names-data/$file")" >>"$T/names-list.tsv"
     done
 }
@@ -1963,21 +1964,21 @@ names_list() {
 sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/names-added.tsv|" "$names_env" >"$T/names-add.env"
 names_add() {
     cp "$T/bot-data.tsv" "$T/names-added.tsv"
-    SKHID_RELEASE_ENV=$T/names-add.env "$here/bot-data" add "$T/names-data" mapdata/bot-foliage.json mapdata/bot-grass.json
+    SKHID_RELEASE_ENV=$T/names-add.env "$here/bot-data" add "$T/names-data" mapdata/bot-leaves.bin mapdata/bot-grass.json
 }
 names_files '[]' '[]'
 out=$(names_add 2>&1) || fail "bot-data add: $out"
-check "bot-data add: bushes and grass that name every map are listed" cmp -s "$T/names-list.tsv" "$T/names-added.tsv"
-out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, the bushes and the grass whole: $out"
-check "bot-data check: the bushes and the grass name every map" has "$out" "$T/names-data: 4 file(s), each as listed"
+check "bot-data add: leaves and grass that name every map are listed" cmp -s "$T/names-list.tsv" "$T/names-added.tsv"
+out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, the leaves and the grass whole: $out"
+check "bot-data check: the leaves and the grass name every map" has "$out" "$T/names-data: 4 file(s), each as listed"
 out=$(SKHID_RELEASE_ENV=$names_env setsid -w "$here/release.sh" </dev/null 2>&1) && fail "release: ran without a git user"
-check "release: the bushes and the grass name every map: the bots' data is fine" has "$out" "the bots' data: 4 file(s) in $T/names-data, each with the sha256 and size"
+check "release: the leaves and the grass name every map: the bots' data is fine" has "$out" "the bots' data: 4 file(s) in $T/names-data, each with the sha256 and size"
 names_files '["level_01/day_5", "level_08/day_5"]' '[]'
-missing="mapdata/bot-foliage.json lacks 2 of the [0-9]* projects of bot-projects.tsv (level_01/day_5, level_08/day_5): the bots there see through the bushes. Add them: python3 -I srp-026g/scripts/foliage-volumes/foliage_volumes.py --into $T/names-data/mapdata/bot-foliage.json [^ <]*srp-game-data <game folder> $T/names-data/mapdata/bot-foliage.json level_01/day_5 level_08/day_5; then its row: release/bot-data add --replace $T/names-data mapdata/bot-foliage.json "
-expect_refused "bot-data check: bushes without two maps: their names, what it means, the command" "$missing" \
+missing="mapdata/bot-leaves.bin lacks 2 of the [0-9]* projects of bot-projects.tsv (level_01/day_5, level_08/day_5): the bots there see through the leaves. Add them: python3 -I srp-026g/scripts/foliage-volumes/foliage_volumes.py --into $T/names-data/mapdata/bot-leaves.bin [^ <]*srp-game-data <game folder> $T/names-data/mapdata/bot-leaves.bin level_01/day_5 level_08/day_5; then its row: release/bot-data add --replace $T/names-data mapdata/bot-leaves.bin "
+expect_refused "bot-data check: leaves without two maps: their names, what it means, the command" "$missing" \
     env SKHID_RELEASE_ENV="$names_env" "$here/bot-data" check
 expect_refused "release: ... a problem of the preflight" "the bots' data: .*$missing" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"
-out=$(names_add 2>&1) && fail "bot-data add: listed bushes without two maps"
+out=$(names_add 2>&1) && fail "bot-data add: listed leaves without two maps"
 check "bot-data add: ... refused, in the same words" has "$out" "$missing"
 check "bot-data add: ... the list as it was" cmp -s "$T/bot-data.tsv" "$T/names-added.tsv"
 names_files '[]' '["level_05"]'
@@ -1985,17 +1986,17 @@ expect_refused "bot-data check: grass without a level: the command names a proje
     "mapdata/bot-grass.json lacks 1 of the .* (level_05): the bots there see through the grass. Add them: .* --grass --into .* level_05/day_[0-9]; then its row" \
     env SKHID_RELEASE_ENV="$names_env" "$here/bot-data" check
 names_files '[]' '[]'
-printf '{"version": 1, "projects": {' >"$T/names-data/mapdata/bot-foliage.json"
+printf 'SRPLEAF' >"$T/names-data/mapdata/bot-leaves.bin"
 names_list
 out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) && fail "bot-data check: passed a broken file"
-check "bot-data check: a broken file: could not be checked, and why" has "$out" "mapdata/bot-foliage.json: could not be checked for the maps it names (.*status 1): json.decoder.JSONDecodeError: "
+check "bot-data check: a broken file: could not be checked, and why" has "$out" "mapdata/bot-leaves.bin: could not be checked for the maps it names (.*status 1): not a bot-leaves.bin of version 1"
 check "bot-data check: ... not said to lack maps" test -z "$(grep lacks <<<"$out")"
-expect_refused "release: ... a problem of the preflight" "the bots' data: mapdata/bot-foliage.json: could not be checked" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"
+expect_refused "release: ... a problem of the preflight" "the bots' data: mapdata/bot-leaves.bin: could not be checked" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"
 cp "$T/bot-data.tsv" "$T/names-list.tsv"
-out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, no row of the bushes: $out"
-check "bot-data check: a list without the bushes' row does not look at them, a broken file there or not" has "$out" "$T/names-data: 2 file(s), each as listed"
-check "bot-data check: ... and says that there is no row" has "$out" "note: $T/names-list.tsv has no row of mapdata/bot-foliage.json: it is not checked"
-out=$(bash -c ". '$here/lib.sh'; ROOT=$T/nowhere; bot_data_names_every_map mapdata/bot-foliage.json '$T/names-data' mapdata/bot-foliage.json" 2>&1) && fail "bot_data_names_every_map: passed without its script"
+out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, no row of the leaves: $out"
+check "bot-data check: a list without the leaves' row does not look at them, a broken file there or not" has "$out" "$T/names-data: 2 file(s), each as listed"
+check "bot-data check: ... and says that there is no row" has "$out" "note: $T/names-list.tsv has no row of mapdata/bot-leaves.bin: it is not checked"
+out=$(bash -c ". '$here/lib.sh'; ROOT=$T/nowhere; bot_data_names_every_map mapdata/bot-leaves.bin '$T/names-data' mapdata/bot-leaves.bin" 2>&1) && fail "bot_data_names_every_map: passed without its script"
 check "lib.sh: no script to check with: could not be checked, and why" has "$out" "could not be checked for the maps it names (.*status 2): .*No such file or directory"
 git -C "$T/repo" config user.email owner@example.org
 git -C "$T/repo" config --unset user.useConfigOnly
