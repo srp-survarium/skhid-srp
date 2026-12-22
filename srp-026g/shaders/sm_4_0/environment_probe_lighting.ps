@@ -8,6 +8,11 @@
 // TIER 1, 2, 3: environment_probe_tier_weight, _damp, _light (patch 203, docs/notes/probe-tiers-069d.md);
 // with TIER_FALLOFF 1 environment_probe_tier_falloff_weight, _damp, _light: the same programs drawing a
 // tiered probe's whole 0.69d falloff (its power and gradient) and its tier, local or detail.
+// /D SRP_BOX_PARALLAX=1 (TIER 0, pack probe-parallax): the box probe's reflection read where the
+// reflected ray leaves the probe's box, as 0.69d's box probes and reflection_069d read it.
+#ifndef SRP_BOX_PARALLAX
+#define SRP_BOX_PARALLAX 0
+#endif
 #ifndef LIGHTING_QUALITY
 #define LIGHTING_QUALITY 3
 #endif
@@ -311,6 +316,16 @@ light_accumulator native( pixel_shader_input input )
 #if TIER == 3
 	output.specular.rgb		= reflection_069d( position, normal, reflected, n_dot_v, parameters )*ssao;
 	return					output;
+#endif
+#if SRP_BOX_PARALLAX
+	// The cube is the room seen from the probe's centre. Read along the reflected direction itself it
+	// is a mirror at infinity: what a flat gloss shows then depends only on the view's angle to it, so
+	// it changes on a circle round the eye (Vector's broken glass on the floor took the hall's windows
+	// inside about 8 m and the wall below them past it). Read it where the ray from this point leaves
+	// the box, seen from the probe's centre.
+	float3 along			= mul( world_to_outer_probe, float4( reflected, 0.0f ) ).xyz;
+	float3 exits			= max( ( 1.0f - p )/along, ( -1.0f - p )/along );
+	reflected				= position + reflected*min( min( exits.x, exits.y ), exits.z ) - probe_location;
 #endif
 	float mip				= parameters.y*( 1.0f/rsqrt( n_dot_v ) )*( float )( num_mips - 1 );
 	float2 brdf				= t_probe_brdf.SampleLevel( s_material1, float2( n_dot_v, parameters.y ), 0 ).xy;
