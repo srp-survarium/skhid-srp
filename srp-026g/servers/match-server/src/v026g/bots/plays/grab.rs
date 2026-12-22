@@ -5,26 +5,29 @@
 //! - **Whether** ([`candidates`]): how much the bot needs it ([`need`], the Tab list's held times) times its chance to be there
 //!   first ([`first`], its walk against that of each enemy it knows of). A bot far behind another leaves it: under the bar of an
 //!   objective (`team::Bands`) the play gives way to the fights, and the taker is hunted by his dot. Not offered where its walk
-//!   takes longer than the artefact still lies there.
+//!   takes longer than the artefact still lies there, or where it can get to no stand.
 //! - **Taking it** is the mode's own rule, asked by the drive on every tick ([`view_takes`], `drive::press_on_meet`): USE with the
 //!   view entering its sphere within the key's reach, nothing of the level before it. No time passes: the press is the take. So the
 //!   bot walks in looking at it and presses as it comes within reach, at a run; it never stands for it unless that failed.
 //! - **After the press** it goes as the carrier goes ([`super::evade`]), for a world that shows who has the artefact comes up to 2 s
 //!   later. One that shows it lying there still sends the bot back, to another stand.
-//! - **The stand** ([`stands`]): a floor from which the rule takes it (it may lie on a shelf or a crate), the nearest first.
+//! - **The stand** ([`stands`], [`open_stands`]): a floor from which the rule takes it (it may lie on a shelf or a crate no way leads
+//!   onto) and to which this bot can go, the nearest first. The next one as the drive finds no way there, after a while at it
+//!   without a press, or without getting nearer.
 
 use catch_battery_rule::{Params, Position, REACH, View};
 
 use super::collect::use_seen;
 use super::{
     Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, UseOn, Vec3,
-    considerations, evade, goals,
+    considerations, evade,
 };
 use crate::v026g::bots::curve::Score;
 use crate::v026g::bots::objective::Progress;
 use crate::v026g::bots::pitch::Pitch;
-use crate::v026g::bots::rays;
+use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::view::{ArtefactShown, LoneShown, Standing, still_eye};
+use crate::v026g::bots::{path, rays};
 
 super::num::numbers! { Grab {
     /// The play's switch, for the bench alone: 1 on, 0 off (nobody goes for the artefact but by chance).
@@ -36,8 +39,10 @@ super::num::numbers! { Grab {
     ODDS_M = 8.0,
     /// An enemy known this long ago still counts where he was, s.
     KNOWN_S = 6.0,
-    /// A stand is given up this long after it is reached without a press, s.
+    /// A stand is given up this long after it is reached without a press, s ...
     STAND_S = 1.5,
+    /// ... and this long after the bot last got nearer to it, a few metres off, s.
+    STALLED_S = 5.0,
 }}
 
 fn tuning() -> PlayTuning {
@@ -82,7 +87,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.num(n::ON) <= 0.0 {
         return;
     }
-    let Some(Lying { at, returns_at, .. }) = lying(cx) else {
+    let Some(Lying { at, returns_at, rule }) = lying(cx) else {
         return;
     };
     // The walk to it takes longer than it lies there.
@@ -94,7 +99,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     // The way there last: it costs the most.
-    if !goals::drive_goal(&cx.tactics.world.grid, at).is_some_and(|floor| cx.can_go(floor)) {
+    if open_stands(cx, rule, at).next().is_none() {
         return;
     }
     candidate.score = Score::new(candidate.score.get() * need(cx) * first(cx, at));
@@ -119,28 +124,24 @@ fn first(cx: &Ctx, at: Vec3) -> f32 {
     let known_ms = (cx.num(n::KNOWN_S) * 1000.0) as u32;
     let mine = cx.path_dist(at);
     let odds = |enemy: Vec3| {
-        let lead = enemy.distance_xz(at) * DETOUR - mine;
+        let lead = cx.walk_of(enemy, at) - mine;
         1.0 / (1.0 + 3f32.powf(-lead / cx.num(n::ODDS_M)))
     };
-    let known = cx.memory.tracks().iter().filter(|track| cx.now.saturating_sub(track.time) <= known_ms);
+    let known = cx.threats().into_iter().filter(|track| cx.now.saturating_sub(track.time) <= known_ms);
     known.map(|track| odds(track.at)).fold(1.0, f32::min)
 }
-
-/// A walk's length over the ground between its ends (`Ctx::path_dist`'s own, which is the bot's alone).
-const DETOUR: f32 = 1.25;
 
 /// A stand to take the artefact from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Stand {
-    feet: Vec3,
+    pub(crate) feet: Vec3,
     crouch: bool,
 }
 
-/// The stands the artefact lying at `at` is taken from by the view straight at it, from as far off as the walk to a stand may end
-/// ([`AT_STAND_M`]) too; the bot's best first: standing before crouched, then the nearest to it.
-fn stands(cx: &Ctx, rule: &Params, at: Vec3) -> Vec<Stand> {
-    let (tactics, r) = (cx.tactics, REACH);
-    let grid = &tactics.world.grid;
+/// The map's floors the artefact lying at `at` is taken from by the view straight at it, from as far off as the walk to a stand may
+/// end ([`AT_STAND_M`]) too. No lip: the drive ends no walk there (`path::off_lip`). For every bot (`Memo::artefact_stands`).
+pub(in super::super) fn stands(tactics: &Tactics, rule: &Params, at: Vec3) -> Vec<Stand> {
+    let (grid, r) = (&tactics.world.grid, REACH);
     // The steepest the view goes down.
     let steepest = Pitch::new(-1.0).elevation();
     let takes = |stand: &Stand| {
@@ -150,15 +151,31 @@ fn stands(cx: &Ctx, rule: &Params, at: Vec3) -> Vec<Stand> {
         let takes_from = |eye: Vec3| view_takes(rule, &tactics.world.sight, eye, forward, at);
         to.y.atan2(to.x.hypot(to.z)) > steepest && takes_from(eye) && takes_from(eye - forward * AT_STAND_M)
     };
-    let mut stands: Vec<Stand> = grid
-        .floors_in([at.x - r, at.z - r, at.x + r, at.z + r])
-        .filter(|&node| tactics.walkable(node) && tactics.allowed(node, cx.now, cx.bot.map_side, false))
-        .flat_map(|node| [false, true].map(|crouch| Stand { feet: grid.position(node), crouch }))
+    grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r])
+        .filter(|&node| tactics.walkable(node))
+        .map(|node| grid.position(node))
+        .filter(|&feet| path::off_lip(grid, feet).is_none())
+        .flat_map(|feet| [false, true].map(|crouch| Stand { feet, crouch }))
         .filter(takes)
-        .collect();
+        .collect()
+}
+
+/// Those of [`stands`] this bot can go to now.
+fn open_stands<'a>(cx: &'a Ctx, rule: &Params, at: Vec3) -> impl Iterator<Item = Stand> + 'a {
+    let (tactics, all) = (cx.tactics, cx.memo.artefact_stands(cx.tactics, rule, at));
+    let open = |feet: Vec3| {
+        let floor = tactics.world.grid.locate(feet, 0.1);
+        floor.is_some_and(|floor| tactics.allowed(floor, cx.now, cx.bot.map_side, false)) && cx.can_go(feet) && !cx.search_refuses(feet, true)
+    };
+    (0..all.len()).map(move |k| all[k]).filter(move |stand| open(stand.feet))
+}
+
+/// Those of [`open_stands`] to try, in this order: standing before crouched, then the nearest to the bot; one of each neighbourhood,
+/// for the next is tried because this one failed.
+fn stands_to_try(cx: &Ctx, rule: &Params, at: Vec3) -> Vec<Stand> {
+    let mut stands: Vec<Stand> = open_stands(cx, rule, at).collect();
     let from = |stand: &Stand| stand.feet.distance_xz(cx.me.feet);
     stands.sort_by(|a, b| a.crouch.cmp(&b.crouch).then(from(a).total_cmp(&from(b))));
-    // One of each neighbourhood: the next stand is tried because this one failed.
     let mut apart: Vec<Stand> = Vec::new();
     for stand in stands {
         if !apart.iter().any(|other| other.crouch == stand.crouch && other.feet.distance_xz(stand.feet) < STANDS_APART_M) {
@@ -180,27 +197,54 @@ pub(in super::super) fn view_takes(rule: &Params, sight: &mapdata::RayTree, eye:
 }
 
 /// The play's state.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
-    /// To the stand `tried` stands down the list, or at it since `there`; the drive presses on the way.
-    Take { stand: Option<Stand>, tried: usize, there: Option<u32> },
+    /// To the stand `tried` stands down the list, or at it; the drive presses on the way.
+    Take { stand: Option<Stand>, tried: usize, headway: Headway },
     /// Pressed at `at_ms`; no world after it yet.
     Pressed { at_ms: u32, tried: usize, away: evade::State },
+}
+
+/// How the walk to a stand gets on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Headway {
+    /// The nearest the bot was to it, metres, and since when.
+    nearest_m: f32,
+    since: u32,
+}
+
+/// Nearer by this is headway, metres.
+const HEADWAY_M: f32 = 0.3;
+
+impl Headway {
+    fn new(now: u32) -> Self {
+        Self { nearest_m: f32::INFINITY, since: now }
+    }
+
+    /// The bot is `far_m` from its stand now; whether to give that stand up.
+    fn given_up(&mut self, cx: &Ctx, far_m: f32) -> bool {
+        // A long way there may lead away from it first: that is the drive's to judge.
+        if far_m > LOOK_M || far_m < self.nearest_m - HEADWAY_M {
+            *self = Self { nearest_m: far_m, since: cx.now };
+        }
+        let patience_s = if far_m <= AT_STAND_M * 2.0 { cx.num(n::STAND_S) } else { cx.num(n::STALLED_S) };
+        cx.now.saturating_sub(self.since) > (patience_s * 1000.0) as u32
+    }
 }
 
 impl State {
     /// To the next stand after `tried` of them, round and round: the artefact returns elsewhere within a minute.
     fn take(cx: &Ctx, rule: &Params, at: Vec3, tried: usize) -> Self {
-        let stands = stands(cx, rule, at);
+        let stands = stands_to_try(cx, rule, at);
         let stand = (!stands.is_empty()).then(|| stands[tried % stands.len()]);
-        Self::Take { stand, tried, there: None }
+        Self::Take { stand, tried, headway: Headway::new(cx.now) }
     }
 }
 
 pub(super) fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     match (target, lying(cx)) {
         (TargetRef::Point(at), Some(lying)) => State::take(cx, lying.rule, at, 0),
-        _ => State::Take { stand: None, tried: 0, there: None },
+        _ => State::Take { stand: None, tried: 0, headway: Headway::new(cx.now) },
     }
 }
 
@@ -226,7 +270,13 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         }
         *state = State::take(cx, rule, at, tried + 1);
     }
-    let State::Take { stand: Some(stand), tried, ref mut there } = *state else {
+    // The drive found no way to it: those it can go to now, from the first.
+    if let State::Take { stand: Some(stand), .. } = *state
+        && !cx.can_go(stand.feet)
+    {
+        *state = State::take(cx, rule, at, 0);
+    }
+    let State::Take { stand: Some(stand), tried, ref mut headway } = *state else {
         return Step::Failed("no stand takes it");
     };
     if let Some(press) = cx.bot.use_pressed.filter(|press| press.at == at) {
@@ -235,11 +285,8 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         *state = State::Pressed { at_ms: press.last, tried, away };
         return Step::Continue(intent);
     }
-    if cx.me.feet.distance_xz(stand.feet) <= AT_STAND_M * 2.0 {
-        let since = *there.get_or_insert(cx.now);
-        if cx.now.saturating_sub(since) > (cx.num(n::STAND_S) * 1000.0) as u32 {
-            *state = State::take(cx, rule, at, tried + 1);
-        }
+    if headway.given_up(cx, cx.me.feet.distance_xz(stand.feet)) {
+        *state = State::take(cx, rule, at, tried + 1);
     }
     let near = (at - cx.me.eye()).length() <= LOOK_M;
     let go = Intent::to(stand.feet, Pace::Run).within(AT_STAND_M).using_on_meet(UseOn::Artefact { at, rule });

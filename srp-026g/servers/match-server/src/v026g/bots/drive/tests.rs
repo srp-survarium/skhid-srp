@@ -1097,7 +1097,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     // A press the tick's keys lost (the escape's strip) is not kept as one.
     let mut stripped = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let pressed = press_on_meet(&mut stripped, &me, me.eye(), &asks, true, &s.tactics, 7_000);
-    assert_eq!(pressed, Some(at));
+    assert_eq!(pressed, Some(plays::UseOn::Battery(at)));
     keep_use_press(&mut stripped, &me, me.eye(), pressed, 0, 7_000);
     assert_eq!(stripped.playing.use_pressed, None);
 }

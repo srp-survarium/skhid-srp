@@ -56,8 +56,6 @@ const CORNERS_ASKED: usize = 5;
 const COVER_M: (f32, f32) = (1.5, 14.0);
 /// Of the men it knows of, the nearest so many are weighed: each asks for sight lines and a walk over the map.
 const MEN_WEIGHED: usize = 4;
-/// A walk is this much longer than the straight line, at the least.
-const DETOUR: f32 = 1.25;
 /// The way to a man is looked over for his sight every so far, at so many points at most.
 const LOOK_STEP_M: f32 = 1.5;
 const LOOKS_MOST: usize = 10;

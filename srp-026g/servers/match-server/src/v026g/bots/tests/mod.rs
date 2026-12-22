@@ -64,6 +64,7 @@ use crate::v026g::registry::BotIdentity;
 
 mod architecture;
 mod arrival_height;
+mod artefact_stands;
 mod batteries;
 mod bench;
 mod bench_spread;

@@ -55,7 +55,7 @@ pub(super) struct DriveCtx<'a> {
     /// [`super::look`]: a use within its reach has the view.
     pub(super) using: bool,
     /// [`super::look`]: the battery whose take was pressed on the move.
-    pub(super) pressed_on_meet: Option<Vec3>,
+    pub(super) pressed_on_meet: Option<super::plays::UseOn>,
     /// [`super::look`]: the yaw and pitch the view turns to, if it leaves the course.
     pub(super) aim: Option<(f32, f32)>,
     /// [`super::trap_habit`]: whether the control lets the bot react.

@@ -1,5 +1,14 @@
-//! The map's look spots, and when one bot last saw the ground at each: where a player alone goes to look when it knows of nobody
-//! (`prowl.rs`).
+//! The ground as the plays of a player alone ask it.
+//!
+//! - **The look spots** ([`LookSpots`], [`Seen`]): where it goes to look when it knows of nobody (`prowl.rs`), and when one bot last
+//!   saw the ground at each.
+//! - **Walks over places joined by ways**: how far each place is from someone ([`walks`]), and whether a place has two ways out
+//!   ([`two_ways_out`]). The places are the map's regions (`mapdata::regions`: the floors of an 8 m block that reach each other, a
+//!   few thousand on a map), by number under `places`; `ways` gives each place a walk may go on to and its length, metres. A walk's
+//!   ways may hang on how long it is by there: so one goes on only where he is before another (`evade.rs`).
+
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 
 use mapdata::Vec3;
 use mapdata::grid::LinkKind;
@@ -112,24 +121,136 @@ impl Eyes<'_> {
 /// places, not for a route); infinite where no way leads. One search a choice: the walks to a hundred spots together, where
 /// `Tactics::walk_estimate` makes one search for each goal.
 pub(super) fn walks_from(regions: &Regions, from: u32) -> Vec<f32> {
-    use std::cmp::Reverse;
-    let mut walks = vec![f32::INFINITY; regions.len()];
-    walks[from as usize] = 0.0;
-    let mut heap = std::collections::BinaryHeap::from([Reverse((0f32.to_bits(), from))]);
-    while let Some(Reverse((bits, region))) = heap.pop() {
-        let walked = f32::from_bits(bits);
-        if walked > walks[region as usize] {
+    walks(regions.len(), [from], f32::INFINITY, |region, _| regions.out(region).iter().copied())
+}
+
+/// By place, the walk to it from the nearest of `from`, metres; infinite past `far_m` and where no way leads.
+pub(super) fn walks<W: Iterator<Item = (u32, f32)>>(
+    places: usize,
+    from: impl IntoIterator<Item = u32>,
+    far_m: f32,
+    ways: impl Fn(u32, f32) -> W,
+) -> Vec<f32> {
+    let mut walk = vec![f32::INFINITY; places];
+    let mut next: BinaryHeap<Reverse<(Metres, u32)>> = BinaryHeap::new();
+    for place in from {
+        walk[place as usize] = 0.0;
+        next.push(Reverse((Metres(0.0), place)));
+    }
+    while let Some(Reverse((Metres(so_far), place))) = next.pop() {
+        if so_far > walk[place as usize] {
             continue;
         }
-        for &(to, cost) in regions.out(region) {
-            let next = walked + cost;
-            if next < walks[to as usize] {
-                walks[to as usize] = next;
-                heap.push(Reverse((next.to_bits(), to)));
+        for (to, step) in ways(place, so_far) {
+            let there = so_far + step;
+            if there <= far_m && there < walk[to as usize] {
+                walk[to as usize] = there;
+                next.push(Reverse((Metres(there), to)));
             }
         }
     }
-    walks
+    walk
+}
+
+/// A walk's length as an order (`f32::total_cmp`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Metres(f32);
+
+impl Eq for Metres {}
+
+impl Ord for Metres {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for Metres {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Whether two ways that share no place but `from` lead out of it to the ground beyond (a walk of `beyond_m` or more): whoever comes
+/// in by one leaves the other. Menger's theorem: one way is found, then a second that may take over a part of the first the other way
+/// round (a flow of two over places that each let one way through).
+pub(super) fn two_ways_out<W: Iterator<Item = (u32, f32)>>(
+    places: usize,
+    from: u32,
+    beyond_m: f32,
+    ways: impl Fn(u32) -> W,
+) -> bool {
+    // A place past the first ring beyond is never needed: a way ends as it gets beyond.
+    let near = walks(places, [from], beyond_m, |place, _| ways(place));
+    let beyond = |place: u32| near[place as usize].is_infinite();
+    let Some(first) = way_beyond(from, &beyond, &ways) else {
+        return false;
+    };
+    // The first way, by place: the one before it.
+    let before: HashMap<u32, u32> = first.windows(2).map(|pair| (pair[1], pair[0])).collect();
+    // A second way stands at a place's entry (it may go on through it only where the first does not) or at its exit.
+    let mut seen: HashSet<(u32, Door)> = HashSet::from([(from, Door::Exit)]);
+    let mut next = VecDeque::from([(from, Door::Exit)]);
+    while let Some((place, door)) = next.pop_front() {
+        let mut go = |to: (u32, Door)| {
+            if seen.insert(to) {
+                next.push_back(to);
+            }
+        };
+        match door {
+            Door::Entry => match before.get(&place) {
+                // On the first way: back along it, which then leaves this stretch to the second.
+                Some(&back) => go((back, Door::Exit)),
+                None if beyond(place) => return true,
+                None => go((place, Door::Exit)),
+            },
+            Door::Exit => {
+                for (to, _) in ways(place) {
+                    if to != from && before.get(&to) != Some(&place) {
+                        go((to, Door::Entry));
+                    }
+                }
+                if before.contains_key(&place) {
+                    go((place, Door::Entry));
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Where in a place the second way of [`two_ways_out`] stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Door {
+    Entry,
+    Exit,
+}
+
+/// The way of the fewest places from `from` to one `beyond`, both ends in it.
+fn way_beyond<W: Iterator<Item = (u32, f32)>>(
+    from: u32,
+    beyond: &impl Fn(u32) -> bool,
+    ways: &impl Fn(u32) -> W,
+) -> Option<Vec<u32>> {
+    let mut before: HashMap<u32, u32> = HashMap::new();
+    let mut next = VecDeque::from([from]);
+    while let Some(place) = next.pop_front() {
+        for (to, _) in ways(place) {
+            if to == from || before.contains_key(&to) {
+                continue;
+            }
+            before.insert(to, place);
+            if beyond(to) {
+                let mut way = vec![to];
+                while let Some(&back) = way.last().and_then(|last| before.get(last)) {
+                    way.push(back);
+                }
+                way.reverse();
+                return Some(way);
+            }
+            next.push_back(to);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -175,5 +296,60 @@ mod tests {
         assert!(walks.iter().all(|walk| walk.is_finite()));
         let (across, along) = (walks[region(44.0, 4.0) as usize], walks[region(28.0, 4.0) as usize]);
         assert!(across > 40.0 && along < 12.0, "across the wall {across}, along it {along}");
+    }
+
+    /// Places joined both ways, each way 8 m long.
+    fn joined(pairs: &[(u32, u32)]) -> impl Fn(u32) -> std::vec::IntoIter<(u32, f32)> {
+        let pairs = pairs.to_vec();
+        move |place| {
+            let ways = pairs.iter().filter_map(|&(a, b)| match place {
+                _ if place == a => Some((b, 8.0)),
+                _ if place == b => Some((a, 8.0)),
+                _ => None,
+            });
+            ways.collect::<Vec<_>>().into_iter()
+        }
+    }
+
+    /// The shortest walk from the nearest of those it starts at, nothing past its longest, and no way back up a way down.
+    #[test]
+    fn a_walk_is_the_shortest_from_the_nearest() {
+        let ring = joined(&[(0, 1), (1, 2), (2, 3), (3, 4), (4, 0), (4, 5)]);
+        assert_eq!(walks(7, [0], 100.0, |place, _| ring(place)), [0.0, 8.0, 16.0, 16.0, 8.0, 16.0, f32::INFINITY]);
+        assert_eq!(walks(7, [0, 3], 100.0, |place, _| ring(place)), [0.0, 8.0, 8.0, 0.0, 8.0, 16.0, f32::INFINITY]);
+        assert_eq!(walks(7, [0], 8.0, |place, _| ring(place))[2..4], [f32::INFINITY; 2]);
+        let down = |place: u32, _| (place == 0).then_some((1, 3.0)).into_iter();
+        assert_eq!((walks(2, [0], 9.0, down), walks(2, [1], 9.0, down)), (vec![0.0, 3.0], vec![f32::INFINITY, 0.0]));
+    }
+
+    /// Ways that hang on the walk so far: one that may be at 2 no later than 8 m comes to 3 round the ring's other side.
+    #[test]
+    fn a_walk_goes_only_where_it_is_in_time() {
+        let ring = joined(&[(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]);
+        let in_time = |place, so_far: f32| ring(place).filter(move |&(to, step)| to != 2 || so_far + step <= 8.0);
+        assert_eq!(walks(5, [0], 100.0, in_time), [0.0, 8.0, f32::INFINITY, 16.0, 8.0]);
+    }
+
+    /// The end of a corridor and a room of one door have one way out; a corridor open at both ends and a room of two doors have two. A
+    /// spot that every way passes makes them one, however many lead to it.
+    #[test]
+    fn a_dead_end_has_one_way_out() {
+        let two = |pairs: &[(u32, u32)], from| two_ways_out(12, from, 16.0, joined(pairs));
+        let corridor = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6)];
+        assert!(!two(&corridor, 0) && !two(&corridor, 1));
+        assert!(two(&corridor, 3));
+        // A room of 0, 1 and 2 whose door is 3; then a second door, 7, from 2.
+        let room = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (4, 5), (3, 6)];
+        assert!(!two(&room, 0));
+        assert!(two(&[&room[..], &[(2, 7), (7, 8), (8, 9)]].concat(), 0));
+    }
+
+    /// The second way takes over a part of the first where the shortest first way crosses both: 0-1-2-3 is found first, and only
+    /// 0-1-5-6 with 0-4-2-3 are two.
+    #[test]
+    fn a_first_way_across_both_is_given_up_in_part() {
+        let crossed = [(0, 1), (1, 2), (2, 3), (0, 4), (4, 2), (1, 5), (5, 6)];
+        assert!(two_ways_out(7, 0, 16.0, joined(&crossed)));
+        assert!(!two_ways_out(7, 0, 16.0, joined(&crossed[..5])));
     }
 }
