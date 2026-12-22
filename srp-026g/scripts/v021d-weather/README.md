@@ -215,5 +215,6 @@ materials with a 0.21d original have such a twin). For three anomaly materials 0
 effect, and the 0.21 maps showed 0.26g's: Fort's crystals red (glow multiplier 1 for 0.21d's 0.1,
 flicker, scroll, subsurface scattering), Rudnya's swamp anomaly clouds warping (uv distortion and an
 emissive map 0.21d's material lacks), the stalactite anomaly flickering. Edit list
-`v021d-anomaly-materials-1.json` sets those values back on the ported copies. The other twins'
+`v021d-anomaly-materials-1.json` sets those values back on the ported copies, the crystals' glow
+excepted: red and flickering as the port first had it (the owner's pick), at multiplier 0.25. The other twins'
 differences are 0.26g's surface retunes (fresnel, roughness) and are left.
