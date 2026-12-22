@@ -54,7 +54,8 @@ Per level (the `.veg` files have no weather in their path; the script stops if t
 cells that hold grass: `[x, z, ground_y, height_cm, clumps]`, from layers whose models stand 0.6 m or taller (a lower grass
 hides nobody): the mean ground height of the cell's instances, the mean height of the tallest layer in it (the model's LOD0
 height times the layer's scale) and the number of instances. The model, yaw and scale of each blade are the client's own random
-draws, so the file holds a mean, not each blade. Stock 0.26g: Rudnya 14,606 cells, School 12,364, Vostok Radar Station 13,689,
+draws, so the file holds a mean, not each blade. A level without such grass is listed as empty: the bots of a level left
+out see through its grass (the server logs an error and plays on). Stock 0.26g: Rudnya 14,606 cells, School 12,364, Vostok Radar Station 13,689,
 Chemical Plant 10,369, Tarakanovsky Fort 3,669, Mamayev Kurgan 12,249, Vector Laboratory 1,618, Cologne 2,930 (1.4 MB).
 Put it in the mapdata folder; `SRP_BOT_GRASS` names another file, empty or `off` reads none; `sense.grass_notice` (0: off)
 turns the effect on.

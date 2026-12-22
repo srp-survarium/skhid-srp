@@ -17,7 +17,10 @@
 //! lower than the blades, each counted by the share of the cell the clumps
 //! cover. Like the bushes the file is private data read from the mapdata
 //! folder (`SRP_BOT_GRASS` names another file; empty or `off`: none);
-//! without it no grass hides anyone.
+//! without it no grass hides anyone. A level with no such grass is listed as
+//! empty, so a level the file leaves out is a mistake of the file: its bots see
+//! through the grass, and the log says so as an error. A release's file is
+//! checked before it ships (`foliage_volumes.py --grass --check`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -94,25 +97,29 @@ impl Grass {
         project.split('/').next().unwrap_or(project)
     }
 
-    /// `project`'s grass in `text` (the file); a level the file does not
-    /// list has none.
-    fn parse(text: &str, project: &str) -> Result<Self, String> {
+    /// `project`'s grass in `text` (the file); none when the file does not list its level.
+    fn parse(text: &str, project: &str) -> Result<Option<Self>, String> {
         let mut file: File = serde_json::from_str(text).map_err(|error| error.to_string())?;
         if file.version != 1 {
             return Err(format!("version {} (this reads 1)", file.version));
         }
-        let cells = file
-            .levels
-            .remove(Self::level_of(project))
-            .map_or_else(Vec::new, |level| level.cells);
-        Ok(Self::of(cells))
+        Ok(file.levels.remove(Self::level_of(project)).map(|listed| Self::of(listed.cells)))
     }
 
-    /// `project`'s grass in the file at `path`.
+    /// `project`'s grass in the file at `path`; an error in the log, and no grass, when the file does not list its level: the
+    /// match goes on.
     pub(crate) fn load(path: &Path, project: &str) -> Result<Self, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
-        Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))
+        let listed = Self::parse(&text, project).map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(listed.unwrap_or_else(|| {
+            log::error!(
+                "{} does not list {}, the level of {project}: its bots see through the grass (scripts/foliage-volumes)",
+                path.display(),
+                Self::level_of(project)
+            );
+            Self::default()
+        }))
     }
 
     fn of(cells: Vec<(i32, i32, f32, u32, u32)>) -> Self {
@@ -206,7 +213,7 @@ mod tests {
         "level_03":{"cells":[]}}}"#;
 
     fn grass() -> Grass {
-        Grass::parse(FILE, "level_01/rain_3").unwrap()
+        Grass::parse(FILE, "level_01/rain_3").unwrap().unwrap()
     }
 
     /// A line inside the blades counts the metres of the cells it runs
@@ -253,6 +260,7 @@ mod tests {
             r#"{"version":1,"levels":{"level_01":{"cells":[[10,0,1.0,90,3],[11,0,1.0,90,3]]}}}"#,
             "level_01/day_2",
         )
+        .unwrap()
         .unwrap();
         let eye = Vec3::new(0.0, 2.6, 0.5);
         let feet = Vec3::new(12.0, 1.0, 0.5);
@@ -299,13 +307,22 @@ mod tests {
         std::fs::remove_dir(&dir).unwrap();
     }
 
-    /// Weathers of a level share the grass; a level the file lacks, or no
+    /// Not listed is told apart from listed with no grass; a match on it still loads, with none.
+    #[test]
+    fn a_level_the_file_does_not_list_is_told_and_plays_without_grass() {
+        assert!(Grass::parse(FILE, "level_09/day_2").unwrap().is_none());
+        let path = std::env::temp_dir().join(format!("srp-grass-unlisted-{}.json", std::process::id()));
+        std::fs::write(&path, FILE).unwrap();
+        assert!(Grass::load(&path, "level_09/day_2").unwrap().is_empty());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    /// Weathers of a level share the grass; a level listed with none, or no
     /// file, has none; the version is checked.
     #[test]
     fn the_level_is_read_whatever_the_weather() {
-        assert_eq!(Grass::parse(FILE, "level_01/day_2").unwrap().len(), 4);
-        assert!(Grass::parse(FILE, "level_03/day_2").unwrap().is_empty());
-        assert!(Grass::parse(FILE, "level_09/day_2").unwrap().is_empty());
+        assert_eq!(Grass::parse(FILE, "level_01/day_2").unwrap().unwrap().len(), 4);
+        assert!(Grass::parse(FILE, "level_03/day_2").unwrap().unwrap().is_empty());
         assert_eq!(
             Grass::none().metres(Vec3::new(0.0, 1.0, 0.0), Vec3::new(9.0, 1.0, 0.0)),
             0.0
