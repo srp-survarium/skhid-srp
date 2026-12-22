@@ -647,3 +647,16 @@ and corresponding lower quality programs exactly. The installed lower
 quality program then provides the ready-made combination with the same
 weather profiles for 420 keys. The builder checks the interface and keeps
 each destination's own include records.
+## Lit particle shadows (#4321)
+
+`particle_shadow_pack.py <forward-effects-1> <out>` produces `particle-shadow@1`
+from the installed extended particle programs. At High and Ultra, keep
+the projection centred on the receiver in all three cascades. Use a
+fixed square of comparisons in the first two, with the corresponding
+lower-quality offsets in texels, and the original single comparison in
+the third. Leave local light sampling alone.
+
+`tools/check particle-shadow` rebuilds all 540 changed keys. In a moving
+view check the width of a shadow on translucent debris and the change
+between cascades. This pack also writes keys used by the lit SubUV trial.
+Rebuild the two together before selecting both.
