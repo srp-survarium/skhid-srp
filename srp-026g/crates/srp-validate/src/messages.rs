@@ -121,10 +121,23 @@ pub const EXACT_WORLDS: u8 = 0x04;
 pub const CARRIED_REPLAY: u8 = 0x08;
 
 /// Bit 30 of an input's actions: the second sight's switch key
-/// (`scope_next`, client patch 206), on its press only. With bit 29 (client
-/// patches 78 and 85's command marker) and bit 31 (the native per-input flag)
+/// (`scope_next`, client patch 206), on its press only. With bit 28 (stock
+/// `Action::SPOT`), bit 29 (shared between client patches 78/85's chord
+/// marker when `QUICK_USE != 0` and client patch 420's weapon pump / wind
+/// action when `QUICK_USE == 0`), and bit 31 (the native per-input flag),
 /// every bit of the mask is an action a client sends.
 pub const SCOPE_NEXT: u32 = 1 << 30;
+
+/// Bit 29 of an input's actions: post-filter manual pneumatic pump / capacitor
+/// dynamo / clockwork spring crank flag (`pump_weapon`, client patch 420).
+/// On the wire, the client sends [`PUMP_CHORD`] (bit 29 + free 6-bit chord
+/// pattern `0b11_1110` in `QUICK_USE`) so it never collides with oxygen tank
+/// (`CHORD` with `QUICK == 0`), artefact carry (1-bit `QUICK`), weapon pickup /
+/// corpse shot (`PATTERNS[0..40]`), or Return to Sender (`0b11_1111`).
+/// `artefact-carry` strips `QUICK` and preserves bit 29 when not carrying.
+pub const PUMP: u32 = 1 << 29;
+pub const PUMP_QUICK: u32 = 0b11_1110 << 14;
+pub const PUMP_CHORD: u32 = PUMP | PUMP_QUICK;
 
 /// A half float's exponent field, and that of 1024.0.
 const HALF_EXPONENT: u16 = 0x7C00;

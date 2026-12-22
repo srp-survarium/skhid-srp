@@ -8322,3 +8322,108 @@ fn a_leash_ends_what_would_take_the_legs_off_the_units_stands() {
     r.keep_on_leash(leashed);
     assert_eq!(r.maneuver.cover, on_a_stand);
 }
+
+/// Defensive guards for mechanism weapons (`4510` Tikhar, `4513` Flamethrower, `4514` Gatling):
+/// - Flamethrower clamps engagement range to `10.5 m` and holds continuously with `pause = 0`.
+/// - Gatling excludes `550 ms` cold spin-up from `Gun::shots_held` and holds `>= 550 + 900 ms` with `pause = 0`.
+/// - `needs_pump` guns emit `srp_validate::messages::PUMP` (`1 << 28`) for `1,600 ms` when out of
+///   combat and cover-safe after `>= 8` shots.
+#[test]
+fn mechanism_weapons_enforce_range_cap_spin_up_and_out_of_combat_pumping() {
+    use super::super::guns::{
+        DICT_METRO_FLAMETHROWER, DICT_METRO_GATLING, DICT_METRO_TIKHAR, Gun,
+    };
+    use super::gun::{PUMP_AFTER_SHOTS, PUMP_HOLD_MS};
+
+    let base_params = survarium::v026g::weapons::all()
+        .iter()
+        .find(|w| w.automatic() && w.magazine_capacity >= 30)
+        .expect("an automatic weapon in game data");
+
+    // 1. Flamethrower (4513): 10.5 m range cap, continuous stream, needs_pump.
+    let mut flame_params = *base_params;
+    flame_params.dict_id = DICT_METRO_FLAMETHROWER;
+    flame_params.rounds_per_minute = 900;
+    flame_params.magazine_capacity = 115;
+    let flame = Gun::of(&flame_params);
+    assert_eq!(flame.max_engage_m, Some(10.5));
+    assert_eq!(flame.spin_up_ms, 0);
+    assert!(flame.needs_pump);
+    assert!(flame.continuous_fire);
+
+    let aim = AimTuning::default();
+    assert_eq!(aim.combat.fire_range_m(&flame, 80.0), 10.5);
+    assert_eq!(aim.combat.fire_range_m(&flame, 8.0), 8.0);
+
+    // 2. Gatling (4514): 550 ms spin-up excluded from shots_held, sustained hold >= 1450 ms, pause = 0.
+    let mut gatling_params = *base_params;
+    gatling_params.dict_id = DICT_METRO_GATLING;
+    gatling_params.rounds_per_minute = 600;
+    gatling_params.magazine_capacity = 75;
+    let gatling = Gun::of(&gatling_params);
+    assert_eq!(gatling.max_engage_m, None);
+    assert_eq!(gatling.spin_up_ms, 550);
+    assert!(gatling.needs_pump);
+    assert_eq!(gatling.shots_held(0), 0);
+    assert_eq!(gatling.shots_held(550), 0, "spin-up time spends no rounds");
+    assert_eq!(gatling.shots_held(600), 1, "first 50 ms past spin-up fires 1 round");
+    assert_eq!(gatling.shots_held(1_450), 9, "900 ms at 600 RPM = 9 rounds");
+
+    let mut rng = Rng::new(42);
+    let mut r_gatling = Reflex::default();
+    assert!(r_gatling.shot_wanted(&gatling, 2_000, 25.0, (&aim, 0.5), &mut rng));
+    assert!(
+        r_gatling.bursts.burst_until >= 2_000 + 550 + 900,
+        "Gatling burst must clear spin-up + 900 ms: {}",
+        r_gatling.bursts.burst_until - 2_000
+    );
+    assert_eq!(
+        r_gatling.bursts.pause_until, r_gatling.bursts.burst_until,
+        "Gatling pause_ms must be 0"
+    );
+
+    let mut r_flame = Reflex::default();
+    assert!(r_flame.shot_wanted(&flame, 2_000, 8.0, (&aim, 0.5), &mut rng));
+    assert!(r_flame.bursts.burst_until >= 2_900);
+    assert_eq!(
+        r_flame.bursts.pause_until, r_flame.bursts.burst_until,
+        "Flamethrower pause_ms must be 0"
+    );
+
+    // 3. Tikhar (4510): needs_pump emits PUMP (1 << 28) for 1,600 ms when out of combat & cover-safe after >= 8 shots.
+    let mut tikhar_params = *base_params;
+    tikhar_params.dict_id = DICT_METRO_TIKHAR;
+    tikhar_params.first_fire_mode = 1;
+    tikhar_params.rounds_per_minute = 300;
+    tikhar_params.magazine_capacity = 18;
+    let tikhar: &'static Gun = Box::leak(Box::new(Gun::of(&tikhar_params)));
+    assert!(tikhar.needs_pump);
+    assert_eq!(tikhar.max_engage_m, None);
+    assert_eq!(tikhar.spin_up_ms, 0);
+
+    let arms: &'static Arms = Box::leak(Box::new(Arms {
+        primary: (tikhar, 72),
+        pistol: None,
+        reserve: 72,
+    }));
+    let mut r = Reflex::armed(Some(arms));
+    // Raise reload_some_share so tactical magazine reload does not preempt the pump check at 8/18 shots.
+    let c = CombatTuning {
+        reload_some_share: 0.9,
+        ..CombatTuning::default()
+    };
+    r.hands();
+    r.gun.shots_since_pump = PUMP_AFTER_SHOTS - 1;
+    assert_eq!(r.reload(false, 5_000, &c), 0, "under 8 shots: no pump");
+    r.gun.shots_since_pump = PUMP_AFTER_SHOTS;
+    assert_eq!(r.reload(true, 5_000, &c), 0, "enemy in sight: no pump");
+    // Unsafe line of fire: no pump.
+    r.cover_reload.known_line = Some((1, Vec3::new(10.0, 0.0, 0.0)));
+    assert_eq!(r.reload(false, 5_000, &c), 0, "exposed line of fire: no pump");
+    r.cover_reload.known_line = None;
+    // Out of combat and cover-safe: emits PUMP for 1,600 ms.
+    assert_eq!(r.reload(false, 5_000, &c), srp_validate::messages::PUMP);
+    assert_eq!(r.gun.shots_since_pump, 0);
+    assert_eq!(r.reload(false, 5_000 + PUMP_HOLD_MS - 50, &c), srp_validate::messages::PUMP);
+    assert_eq!(r.reload(false, 5_000 + PUMP_HOLD_MS, &c), 0, "pump hold finishes after 1,600 ms");
+}

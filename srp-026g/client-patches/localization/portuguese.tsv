@@ -265,6 +265,16 @@ st_ammo_bags_description	Você começa a partida com munição extra.
 st_ammo_bags_name	Munição
 st_ammo_equipped_label	Mochila
 st_ammo_label	Munição
+st_ammo_metro_15mm_ball_descr	Esferas pesadas de aço de 15 mm usinadas para o rifle pneumático Tikhar. Confiáveis e silenciosas, com queda acentuada sob baixa pressão.
+st_ammo_metro_15mm_ball_name	Esfera de aço 15 mm
+st_ammo_metro_15mm_ferro_descr	Projéteis ferromagnéticos de 15 mm para o rifle eletromagnético Sopro do Inferno. Causam forte choque elétrico no impacto.
+st_ammo_metro_15mm_ferro_name	Projétil ferro 15 mm
+st_ammo_metro_545_box75_descr	Caixa metálica pesada de cartuchos 5.45x39 para a Gatling de Corda. Feita para alimentar fogo contínuo de cano duplo.
+st_ammo_metro_545_box75_name	Caixa 5.45x39
+st_ammo_metro_bolt_descr	Virotes de aço pesados com aletas estabilizadoras para a Helsing. Silenciosos em voo e com forte penetração de armadura a curta e média distância.
+st_ammo_metro_bolt_name	Virote de aço
+st_ammo_metro_napalm_descr	Cilindro pressurizado de mistura combustível espessa para o Lança-chamas de Oficina. Gera um jato aderente em chamas que incendeia alvos e queima o chão.
+st_ammo_metro_napalm_name	Mistura combustível
 st_ammo_pab9_description	Descrição ainda não disponível.
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	Descrição ainda não disponível.
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27M "Raio"
 st_jackhammer_description	Escopeta automática americana, munição: 12/70. Bullpup com tambor rotativo; dispara apenas no automático.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Pular
+st_kb_pump_weapon	Bombear / dar corda na arma
 st_kedr_description	Submetralhadora soviética, munição: 9x18 PM. Projetada por Yevgeny Dragunov no início dos anos 1970; a produção em série só começou nos anos 1990, para o Ministério do Interior russo e a polícia. Possui modo de disparo único e automático.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
@@ -5377,6 +5388,16 @@ st_winchester1894_description	Desenvolvido por um engenheiro americano em 1894, 
 st_winchester1894_name	Winchester 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Lança-chamas artesanal pressurizado, munição: mistura combustível. Construído para limpar túneis tomados pela vegetação e salas fortificadas, lança um jato em chamas que incendeia alvos e carboniza o solo. Disparo apenas do quadril; mantenha a pressão.
+st_wpn_metro_flamethrower_name	Lança-chamas de Oficina
+st_wpn_metro_gatling_descr	Metralhadora artesanal de cano duplo movida a mola, munição: caixa 5.45x39. Uma mola de torção e engrenagens planetárias acionam dois ferrolhos alternados. Embale o mecanismo antes de abrir fogo contínuo do quadril.
+st_wpn_metro_gatling_name	Gatling de Corda
+st_wpn_metro_helsing_descr	Besta artesanal de repetição, munição: virote de aço. Equipada com hastes compostas duplas e tambor giratório armado por alavanca traseira. Dispara virotes pesados em arco quase sem ruído. Apenas disparo único.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Rifle eletromagnético experimental, munição: projétil ferro 15 mm. Reconstruído sobre armação pneumática com dois trilhos aceleradores de cobre e bateria recarregável. Dispara projéteis de choque em alta velocidade após carregar o capacitor. Apenas disparo único.
+st_wpn_metro_railgun_name	Sopro do Inferno
+st_wpn_metro_tikhar_descr	Rifle pneumático artesanal, munição: esfera de aço 15 mm. Construído em oficinas subterrâneas com cilindro de ar reaproveitado e bomba manual. Quase silencioso, atinge mais forte com pressão máxima. Apenas disparo único.
+st_wpn_metro_tikhar_name	Tikhar
 st_wrong_skill_points_count	Número errado de pontos de habilidade
 st_wrong_symbol_clan_string	O texto possui caracteres não válidos
 st_you_have_no_voucher_for_premium	Você não tem um cupom para ativar o Premium

@@ -265,6 +265,16 @@ st_ammo_bags_description	Kapsz egy extra lőszertáskát.
 st_ammo_bags_name	Lőszer
 st_ammo_equipped_label	Hátizsák
 st_ammo_label	Lőszer
+st_ammo_metro_15mm_ball_descr	Nehéz 15 mm-es acélgolyók a Tihar légpuskához. Megbízhatóak és halkak, alacsony nyomáson meredek röppályával.
+st_ammo_metro_15mm_ball_name	15 mm-es acélgolyó
+st_ammo_metro_15mm_ferro_descr	Ferromágneses 15 mm-es lövedékek a Pokollehelet elektromágneses puskához. Becsapódáskor erős áramütést okoznak.
+st_ammo_metro_15mm_ferro_name	15 mm-es ferrolövedék
+st_ammo_metro_545_box75_descr	Nehéz fémdoboz 5.45x39-es lőszerrel az Óraműves Gatlinghoz. Sűrű, kétcsövű tüzeléshez készült.
+st_ammo_metro_545_box75_name	5.45x39 doboz
+st_ammo_metro_bolt_descr	Súlyozott acél számszeríj-nyílvesszők stabilizáló tollakkal a Helsinghez. Hangtalanul repülnek és közelről-középtávon erősen páncéltörők.
+st_ammo_metro_bolt_name	Acél nyílvessző
+st_ammo_metro_napalm_descr	Nyomás alatti, sűrített gyújtókeverék-tartály a Műhely-lángszóróhoz. Tapadó lángsugarat ad, amely meggyújtja a célpontokat és a talajon is ég.
+st_ammo_metro_napalm_name	Gyújtókeverék
 st_ammo_pab9_description	A leírás még nem érhető el.
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	A leírás még nem érhető el.
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Amerikai automata sörétes puska, lőszer: 12/70. Bullpup dobtárral, csak sorozatot lő.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Ugrás
+st_kb_pump_weapon	Fegyver pumpálása / felhúzása
 st_kedr_description	Szovjet géppisztoly, 9x18 PM lőszerrel. Jevgenyij Dragunov tervezte az 1970-es évek elején. Sorozatgyártása csak az 1990-es években indult az orosz belügyminisztérium és rendőrség számára. Egyes és sorozatlövés.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
@@ -5377,6 +5388,16 @@ st_winchester1894_description	Egy amerikai mérnök 1894-es terve, amelyet 2006-
 st_winchester1894_name	Winchester Model 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Kézzel készített nyomásos lángszóró, lőszer: gyújtókeverék. Benőtt alagutak és megerősített helyiségek megtisztítására készült, lángsugara meggyújtja a célpontokat és felperzseli a talajt. Csak csípőből tüzelhető; tartsd fent a nyomást.
+st_wpn_metro_flamethrower_name	Műhely-lángszóró
+st_wpn_metro_gatling_descr	Kézzel készített rugóhajtású, kétcsövű géppuska, lőszer: 5.45x39 doboz. Felhúzott torziós rugó és bolygómű hajt két váltakozó zártestet. Pörgesd fel a szerkezetet, mielőtt csípőből folyamatos tüzet nyitsz.
+st_wpn_metro_gatling_name	Óraműves Gatling
+st_wpn_metro_helsing_descr	Kézzel készített ismétlő számszeríj, lőszer: acél nyílvessző. Kettős csigás karokkal és hátsó felhúzókarral forgatott tárral szerelve. Szinte teljesen hangtalanul lő ki nehéz nyílvesszőket íves pályán. Csak egyes lövés.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Kísérleti elektromágneses puska, lőszer: 15 mm-es ferrolövedék. Légpuska-vázra építve, két réz gyorsítósínnel és tölthető akkumulátorral. A kondenzátor feltöltése után nagy sebességű sokklövedékeket lő ki. Csak egyes lövés.
+st_wpn_metro_railgun_name	Pokollehelet
+st_wpn_metro_tikhar_descr	Kézzel készített légpuska, lőszer: 15 mm-es acélgolyó. Föld alatti műhelyekben épült mentett légtartályból és kézi pumpából. Szinte hangtalan, teljes nyomásra pumpálva üt a legnagyobbat. Csak egyes lövés.
+st_wpn_metro_tikhar_name	Tihar
 st_wrong_skill_points_count	Hibás képességpontszám
 st_wrong_symbol_clan_string	A szöveg nem nyomtatható karaktert tartalmaz
 st_you_have_no_voucher_for_premium	Nincs prémiumaktiváló utalványod

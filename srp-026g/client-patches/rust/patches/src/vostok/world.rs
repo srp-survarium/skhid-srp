@@ -730,6 +730,10 @@ impl<'t> PhysicsWorld<'t> {
         super::project::PhysicsId::of(self.this)
     }
 
+    pub(super) fn raw(&self) -> raw::BulletPhysicsWorld {
+        self.this
+    }
+
     /// bullet_physics_world::ray_test from `origin` along the unit
     /// `direction`, `length` long, with the filter `group`/`mask` (an object
     /// is tried when its mask has a bit of the group and its group a bit of

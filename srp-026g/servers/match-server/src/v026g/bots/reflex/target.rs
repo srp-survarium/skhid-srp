@@ -120,14 +120,15 @@ impl Reflex {
     }
 
     /// Maximum acquisition / firing ceiling for the currently held weapon:
-    /// `bolt_range_m` for bolt-action rifles, `aim.range_m` otherwise.
+    /// `bolt_range_m` for bolt-action rifles, `aim.range_m` otherwise, capped by `gun.max_engage_m`.
     pub(super) fn target_ceiling_m(&self, aim: &AimTuning) -> f32 {
         let gun = self.held_gun();
-        if gun.handling == Handling::Bolt {
+        let ceiling = if gun.handling == Handling::Bolt {
             aim.combat.fire.bolt_range_m.max(aim.range_m)
         } else {
             aim.range_m
-        }
+        };
+        gun.max_engage_m.map_or(ceiling, |cap| ceiling.min(cap))
     }
 
     /// Effective shootable range for the currently held weapon at `now`

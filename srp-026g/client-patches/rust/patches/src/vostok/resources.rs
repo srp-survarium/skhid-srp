@@ -52,6 +52,9 @@ const BUS_WORD: u32 = 0;
 const EFFECT_WORD: u32 = 1;
 const PARTICLES_WORD: u32 = 2;
 const ASSETS_WORD: u32 = 3;
+/// High-bit tag prefix for single-model pool queries (Patch 422) and tagged particle queries (Patch 421).
+const MODEL_BIT: u32 = 1u32 << 30;
+const PARTICLE_TAG_BIT: u32 = 1u32 << 31;
 
 /// A track query's number, never a word of another tag (0 and 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,12 +83,24 @@ pub enum QueryTag {
     Particles,
     /// A model and its particles (patch 171's artefact).
     Assets,
+    /// A single static model instance (patch 422 projectile pools).
+    Model(Serial),
+    /// A single particle system instance with serial (patch 421 fire pools).
+    Particle(Serial),
     Track(Serial),
 }
 
 impl QueryTag {
     /// The callback's bound word, as the game hands it back.
     pub(super) fn from_raw(word: u32) -> QueryTag {
+        if word & PARTICLE_TAG_BIT != 0 {
+            return NonZeroU32::new(word & !PARTICLE_TAG_BIT)
+                .map_or(QueryTag::Bus, |n| QueryTag::Particle(Serial(n)));
+        }
+        if word & MODEL_BIT != 0 {
+            return NonZeroU32::new(word & !MODEL_BIT)
+                .map_or(QueryTag::Bus, |n| QueryTag::Model(Serial(n)));
+        }
         match word {
             BUS_WORD => QueryTag::Bus,
             EFFECT_WORD => QueryTag::Effect,
@@ -101,6 +116,8 @@ impl QueryTag {
             QueryTag::Effect => EFFECT_WORD,
             QueryTag::Particles => PARTICLES_WORD,
             QueryTag::Assets => ASSETS_WORD,
+            QueryTag::Model(serial) => MODEL_BIT | serial.0.get(),
+            QueryTag::Particle(serial) => PARTICLE_TAG_BIT | serial.0.get(),
             QueryTag::Track(serial) => serial.0.get(),
         }
     }
@@ -112,6 +129,8 @@ impl QueryTag {
 pub enum Arrived {
     Bus(Option<BusScene>),
     Track(Serial, Option<Emitter>),
+    Model(Serial, Option<KeptModel>),
+    Particle(Serial, Option<KeptParticle>),
     /// Kept for the process (a game effect is played until the game exits).
     Effects(ArrivedEffects),
     /// Particle systems, each kept for the process.
@@ -227,6 +246,14 @@ impl<'t> QueryResults<'t> {
                     // SAFETY: the reference just taken is the Emitter's.
                     Emitter::owning(emitter)
                 })),
+                QueryTag::Model(serial) => Arrived::Model(serial, first.and_then(|r| r.results().at(0).model()).map(|model| {
+                    AtomicU32::from_ptr(model.references()).fetch_add(1, Ordering::AcqRel);
+                    KeptModel(model)
+                })),
+                QueryTag::Particle(serial) => Arrived::Particle(serial, first.and_then(|r| r.results().at(0).particle()).map(|particle| {
+                    AtomicU32::from_ptr(particle.references()).fetch_add(1, Ordering::AcqRel);
+                    KeptParticle(particle)
+                })),
                 // SAFETY: a model for the first request, a particle system
                 // for each after it (the classes asked), alive for the
                 // callback; one reference of ours each, kept for the process.
@@ -308,6 +335,16 @@ pub fn query_bus(_: &Thread, callback: QueryCallback) {
 /// at `path` (`music/lobby_theme`: sounds/single/music/lobby_theme.*).
 pub fn query_track(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
     query(path, SINGLE_SOUND_CLASS, None, QueryTag::Track(serial), callback);
+}
+
+/// Asks for a single static model instance (class 15) tagged with `serial`.
+pub fn query_model(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
+    query(path, MODEL_CLASS, None, QueryTag::Model(serial), callback);
+}
+
+/// Asks for a single particle system instance (class 61) tagged with `serial`.
+pub fn query_particle(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
+    query(path, PARTICLE_CLASS, None, QueryTag::Particle(serial), callback);
 }
 
 /// Asks for a sound collection (class 258) at `path`
@@ -410,7 +447,8 @@ fn query(path: &CStr, class: u32, params: Option<raw::SceneParamsVariant>, tag: 
         let u = user.handle();
         u.set_variant(params);
         let allocator = raw::image::game_allocator().allocator();
-        raw::engine_query_one(Some(r), 1, Some(f), allocator, Some(u), null(), ASYNCHRONOUS);
+        let user_data = params.is_some().then_some(u);
+        raw::engine_query_one(Some(r), 1, Some(f), allocator, user_data, null(), ASYNCHRONOUS);
     }
 }
 

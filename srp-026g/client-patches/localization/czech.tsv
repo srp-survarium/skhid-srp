@@ -265,6 +265,16 @@ st_ammo_bags_description	Získáš další sumku na munici.
 st_ammo_bags_name	Munice
 st_ammo_equipped_label	Batoh
 st_ammo_label	Munice
+st_ammo_metro_15mm_ball_descr	Těžké 15mm ocelové kuličky pro pneumatickou pušku Tichar. Spolehlivé a tiché, s výrazným propadem při nízkém tlaku.
+st_ammo_metro_15mm_ball_name	15mm ocelová kulička
+st_ammo_metro_15mm_ferro_descr	Feromagnetické 15mm střely pro elektromagnetickou pušku Pekelný dech. Při zásahu způsobují silný elektrický šok.
+st_ammo_metro_15mm_ferro_name	15mm feromagnetická střela
+st_ammo_metro_545_box75_descr	Těžká kovová schránka s náboji 5.45x39 pro Hodinový Gatling. Stavěná pro hustou dvouhlavňovou palbu.
+st_ammo_metro_545_box75_name	Schránka 5.45x39
+st_ammo_metro_bolt_descr	Vyvážené ocelové šipky se stabilizátory pro Helsing. V letu nehlučné, s dobrou průrazností na blízkou a střední vzdálenost.
+st_ammo_metro_bolt_name	Ocelová šipka
+st_ammo_metro_napalm_descr	Tlaková nádoba se zahuštěnou zápalnou směsí pro Dílenský plamenomet. Vytváří lepivý hořící proud, který zapaluje cíle a hoří na zemi.
+st_ammo_metro_napalm_name	Zápalná směs
 st_ammo_pab9_description	Popis zatím není k dispozici.
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	Popis zatím není k dispozici.
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Americká automatická brokovnice, náboj: 12/70. Bullpup s bubnem, střílí jen dávkami.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Skok
+st_kb_pump_weapon	Napumpovat / natáhnout zbraň
 st_kedr_description	Sovětský samopal na náboje 9x18 PM. Navrhl ho Jevgenij Dragunov začátkem 70. let, sériová výroba ale začala až v 90. letech pro ruské ministerstvo vnitra a policii. Střílí jednotlivě i automaticky.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
@@ -5377,6 +5388,16 @@ st_winchester1894_description	Puška navržená americkým inženýrem roku 1894
 st_winchester1894_name	Winchester Model 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Podomácku vyrobený tlakový plamenomet, palivo: zápalná směs. Navržený k čištění zarostlých tunelů a opevněných místností, vrhá hořící proud, který zapaluje cíle a spaluje zem. Střelba jen od boku; udržujte tlak.
+st_wpn_metro_flamethrower_name	Dílenský plamenomet
+st_wpn_metro_gatling_descr	Podomácku vyrobený dvouhlavňový kulomet s pružinovým pohonem, náboj: schránka 5.45x39. Natažená torzní pružina a planetová převodovka střídavě pohánějí dva závěry. Roztočte mechanismus před souvislou palbou od boku.
+st_wpn_metro_gatling_name	Hodinový Gatling
+st_wpn_metro_helsing_descr	Podomácku vyrobená opakovací kuše, náboj: ocelová šipka. Osazená zdvojenými kladkovými rameny a otočným bubnem natahovaným zadní pákou. Téměř bezhlučně střílí těžké šipky po obloukové dráze. Pouze jednotlivé rány.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Experimentální elektromagnetická puška, náboj: 15mm feromagnetická střela. Přestavěná na pneumatickém rámu se dvěma měděnými urychlovacími kolejnicemi a akumulátorem. Po nabití kondenzátoru vystřeluje extrémně rychlé šokové střely. Pouze jednotlivé rány.
+st_wpn_metro_railgun_name	Pekelný dech
+st_wpn_metro_tikhar_descr	Podomácku vyrobená pneumatická puška, náboj: 15mm ocelová kulička. Postavená v podzemních dílnách z tlakové láhve a ruční pumpy. Téměř bezhlučná, nejsilněji zasahuje při plném tlaku. Pouze jednotlivé rány.
+st_wpn_metro_tikhar_name	Tichar
 st_wrong_skill_points_count	Nesprávný počet bodů dovedností
 st_wrong_symbol_clan_string	Text obsahuje netisknutelný znak
 st_you_have_no_voucher_for_premium	Nemáš poukaz na aktivaci Premium

@@ -1856,7 +1856,7 @@ def test_item_hotkeys(original, image, before):
           and all(cstr(r[0]) == key[3:-7].encode() for r, (_, key) in zip(moved[game:], added))
           and [(cstr(r[0]), r[1], r[2], r[3], stock.read(r[4], 3)) for r in scope]
           == [(b"scope_next", 0x5A, 5, 0, b"kY\0"), (b"ptt_all", 0x5B, 8, 0, b"kI\0")]
-          and [(cstr(r[0]), r[1], r[2], r[3], cstr(r[4])) for r in moved[game + len(added) + 2:]]
+          and [(cstr(r[0]), r[1], r[2], r[3], cstr(r[4]) if r[4] else b"") for r in moved[game + len(added) + 2:]]
           == [
               (b"reticle_next", 0x5C, 5, 0, b"kPRIOR"),
               (b"reticle_size", 0x5D, 5, 0, b"kEND"),
@@ -1864,6 +1864,7 @@ def test_item_hotkeys(original, image, before):
               (b"reticle_brighter", 0x5F, 5, 0, b"kINSERT"),
               (b"reticle_dimmer", 0x60, 5, 0, b"kDELETE"),
               (b"reticle_previous", 0x61, 5, 0, b"kNEXT"),
+              (b"pump_weapon", 0x62, 5, 0, b""),
           ],
           "the game's 60 rows (artefact's default key kH; hide_interface kF9, screenshot kF11, screenshot_no_ui "
           "kF12; ptt_nearby kind 8), then use_onyx .. use_next_medkit, 4Ah..59h, kinds 5, "

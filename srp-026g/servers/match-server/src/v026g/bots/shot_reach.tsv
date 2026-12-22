@@ -45,6 +45,11 @@ wpn_l85a2	25	80
 wpn_m4a1	21	240
 wpn_magnum	25	240
 wpn_mauser_m712	85	240
+wpn_metro_flamethrower	35
+wpn_metro_gatling	85	240
+wpn_metro_helsing	12
+wpn_metro_railgun	60	240
+wpn_metro_tikhar	18
 wpn_mosin_nagant	35	240
 wpn_mp443	25	240
 wpn_mp5a1	25	240
