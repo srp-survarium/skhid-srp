@@ -294,7 +294,7 @@ the code; LIKELY that +2DCh is the weather's wetness.
 The G-buffer compiler (`effect_gstage_default_materials::compile` 0x1DDD50) also binds
 `uv_scrolling_parameters0/1` (0x1E10E1, 0x1E10F0): animated UVs exist; their use was not read.
 
-**Specular antialiasing (#4288, patch 421).** The name of the material
+**Specular antialiasing (#4288, patch 438).** The name of the material
 constant is misleading if applied to the stored channel. The native sun
 and local light programs use the green byte directly as roughness r
 (after the sun's roughness multiplier). Their GGX alpha is 0.1 r + 0.5 r⁶.
@@ -306,7 +306,7 @@ highlights.
 
 The material and terrain compilers both call compile_begin (0x1DE6E7,
 0x1E4A65). After material overrides, for both shader request and effect
-creation, patch 421 selects gbuffer_spec_aa or terrain_gbuffer_spec_aa.
+creation, patch 438 selects gbuffer_spec_aa or terrain_gbuffer_spec_aa.
 The renderer context registers srp_gloss_filter just after scene_time at
 0x149919. As with the time binding, register_constant_binding (0x3BCCC0)
 keeps the float's address. The name holder lasts through that call and
@@ -1687,7 +1687,7 @@ ssdo_factor = (1.5 - 0.5*sat(dot(-L, ssdo.xyz*2-1)*0.5+0.5 ...))^6-style term fr
 depends on the environment flag (LIKELY on for outdoor maps). So the sun is lit here,
 not in `stage_lights`.
 
-#### Opaque screen-space reflections (High, patch 423)
+#### Opaque screen-space reflections (High, patch 440)
 
 At 0x1A87B3 the SSR arm calls `process_ssr_and_compose_result` (0x1A7E80).
 This exists in stock 0.26g. Water in slot 14 has its own effect. The ambient
@@ -2247,7 +2247,7 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      LUT: c = srgb_decode(LUT3D(srgb_encode(c) * 15/16 + 1/32))
      vignette if image_grain.w > 0.1: c *= min(pow(1 - |uv - 0.5|^2, w + 1), 1)
    DOF / bokeh variants (39254d25, a62ce2b4) when the scene uses them
-6 AA: r_antialiasing_method (opt+F0h) 1 FXAA, 2 temporal, 3 SMAA 1x, 4 SMAA T2x (patch 422).
+6 AA: r_antialiasing_method (opt+F0h) 1 FXAA, 2 temporal, 3 SMAA 1x, 4 SMAA T2x (patch 439).
    The stock MLAA and SRAA programs have no selector in stage_postprocess::execute.
 7 sharpen ("L:sharpen", post_process_post_sharpen.ps f6e6e71d...8a59a0):
      c = 0.98*c + 0.02*(9c - 8 neighbours); then sRGB-style encode
@@ -2255,7 +2255,7 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
 8 copy_rewrite -> present (rt 52, RGBA8); present.ps is a plain copy
 ```
 
-**SMAA 1x (#4294, patch 422).** At 0x1B22EB the command is read
+**SMAA 1x (#4294, patch 439).** At 0x1B22EB the command is read
 once. Stock sets ESP+13h for 2, ESP+16h and +15h for 1, all three clear
 otherwise. The MLAA compiler at 0x1D57B0 names two targets the active
 pipeline never creates. The SMAA choices (3, SMAA 1x, and 4, SMAA T2x) store 3 at +16h and clear
@@ -2364,7 +2364,7 @@ light no sample took, and as the camera moves the gaps move along the
 rod. present.ps's resolve keeps them too.
 
 So SMAA T2x takes a second sample, a choice of its own (r_antialiasing_method 4,
-the owner 2026-12-22; SMAA 1x, 3, stays one sample a pixel and sharper). Patch 422 lets
+the owner 2026-12-22; SMAA 1x, 3, stays one sample a pixel and sharper). Patch 439 lets
 the frame through the TAA's three gates with SMAA T2x chosen: the jitter (renderer::render's
 `cmp [eax+0F0h],2`, `render.jitter_gate`; the stock pair (0.25, −0.25),
 (−0.25, 0.25), which taa_accumulate keeps for the two-sample path), the
@@ -2456,7 +2456,7 @@ again at 1/30 s. The constructor registers `elapsed_time` at +128h and
 0x1B1496 supply the capped time and that time divided by the environment's time
 constant T. The caller at 0x1B16B8..0x1B16E3 skips this pass when |T| < 0.05 s.
 
-Patch 420 saves the ratio of the first pair of times before the scene multiplier
+Patch 437 saves the ratio of the first pair of times before the scene multiplier
 load at 0x13D204. It computes the second ratio at 0x1B1464, just after the game
 saved the delta for `adaptation_factor`. The two ratios multiply to the fraction of
 elapsed time needed to undo both caps. The formerly unused `elapsed_time` carries

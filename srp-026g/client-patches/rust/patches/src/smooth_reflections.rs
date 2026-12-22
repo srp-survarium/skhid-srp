@@ -1,4 +1,4 @@
-//! Patch 423. Change only the opaque reflections path of Lighting High.
+//! Patch 440. Change only the opaque reflections path of Lighting High.
 //! Its native MRT pass already has separate colour and confidence.
 //! Prepare both the original and the smooth techniques. The ambient
 //! mask latches one choice until that view's resolve.

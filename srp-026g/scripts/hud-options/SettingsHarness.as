@@ -1118,7 +1118,7 @@ package
             blurOn("at Low post process");
             step(c._post_process, 0);
             blurOff("at Minimal again");
-            // patch 422's list: Off, SMAA 1x, FXAA, SMAA T2x, TAA
+            // patch 439's list: Off, SMAA 1x, FXAA, SMAA T2x, TAA
             step(c._antialias, 1);
             blurOff("with SMAA 1x");
             scaleOff("with SMAA 1x");

@@ -701,7 +701,7 @@ the rim, rounding a valid pair into RG16F can also put it outside. Use
 `specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>`
 produces `specular-aa@3`. Its two new families use the original masks and
 the final programs of ten overlays. New files omit source include records.
-The ordinary families stay in place. After material overrides patch 421
+The ordinary families stay in place. After material overrides patch 438
 uses the switchable versions for both shader request and pass creation.
 Apply changes `srp_specular_aa` for the next view without loading a
 different program. The default is off.
@@ -837,7 +837,7 @@ builds `smooth-reflections@5`. The two sources produce five new SM4 families.
 and runs the two reduction programs, the mask and the trace on a software
 D3D11 device. It checks edge blockers at 191×1079 and traces a smooth
 floor with and without a wall and with a narrow post beside the ray.
-Patch 423 builds both choices at startup. The mask selects the set for
+Patch 440 builds both choices at startup. The mask selects the set for
 one render of one view. Apply changes the next mask without a restart.
 `tools/check smooth-reflections-draw` covers the native effect, including a
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1

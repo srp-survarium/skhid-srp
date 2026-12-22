@@ -310,7 +310,7 @@ and the startup-memory entry in the work log.
 
 ### Private match free camera (2026-12-20)
 
-Patch 420 implements `demorecord` in the Rust client. It shares the live
+Patch 441 implements `demorecord` in the Rust client. It shares the live
 PIN-room permission read with `collision` and gives camera input back to
 the game at a frame boundary. The client uses the existing native director
 and free camera. No transport, world, simulation or replay format changes.

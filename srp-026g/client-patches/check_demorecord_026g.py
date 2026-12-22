@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """check_demorecord_026g.py <original 0.26g exe>
 
-Exercise patch 420 in the linked image. Run the real console, live and replay
+Exercise patch 441 in the linked image. Run the real console, live and replay
 options chains, game_world::tick through its player input test, camera director,
 input registration and dispatch, motion and player::update_camera. Stand in
 for the physical devices, display and the rest of the world simulation.

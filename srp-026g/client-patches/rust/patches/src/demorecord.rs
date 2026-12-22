@@ -1,4 +1,4 @@
-//! Patch 420. A room with a PIN can lend its local player the world's free
+//! Patch 441. A room with a PIN can lend its local player the world's free
 //! camera. Commands and Escape only request a switch. game_world::tick
 //! transfers input after dispatch and before submitting the player's actions.
 //! The body stays in the match and the game can reclaim the camera at any time.

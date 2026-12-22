@@ -1,6 +1,6 @@
-# Patch 421. Keep one filter choice throughout each rendered view.
+# Patch 438. Keep one filter choice throughout each rendered view.
 name = "specular_aa"
-patch = 421
+patch = 438
 
 [[hook]]
 site = "material.begin_pass"

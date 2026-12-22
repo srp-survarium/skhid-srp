@@ -1,6 +1,6 @@
-# Patch 420. The eye pass receives how much of the frame its two caps lost.
+# Patch 437. The eye pass receives how much of the frame its two caps lost.
 name = "eye_clock"
-patch = 420
+patch = 437
 
 [[hook]]
 site = "renderer.clock_scale"

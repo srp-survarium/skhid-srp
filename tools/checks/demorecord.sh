@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 420. The two flight commands and the native camera and input transitions.
+# Patch 441. The two flight commands and the native camera and input transitions.
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

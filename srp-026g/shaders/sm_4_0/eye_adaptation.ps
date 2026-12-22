@@ -5,7 +5,7 @@ Texture2D t_current_luminanace : register(t1);
 SamplerState s_accumulator : register(s0);
 
 float adaptation_factor;  // the engine's capped frame time divided by the environment time
-float elapsed_time;        // patch 420 supplies full / capped. Older clients supply at most 1/30.
+float elapsed_time;        // patch 437 supplies full / capped. Older clients supply at most 1/30.
 
 cbuffer static_globals : register(b1)
 {

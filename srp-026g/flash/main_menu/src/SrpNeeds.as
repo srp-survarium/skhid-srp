@@ -20,7 +20,7 @@ package
     public class SrpNeeds
     {
         public static const TEXT:int = 58;
-        // The Antialiasing row's places of SMAA T2x and TAA: patch 422 lists Off, SMAA 1x, FXAA, SMAA T2x,
+        // The Antialiasing row's places of SMAA T2x and TAA: patch 439 lists Off, SMAA 1x, FXAA, SMAA T2x,
         // TAA, the sharpest picture first (smaa.rs LIST; the menu's index is the place, not the method).
         public static const SMAA_T2X:int = 3;
         public static const TAA:int = 4;
@@ -38,7 +38,7 @@ package
         private static const ROWS:Array = [
             // ssao::horizon_filter (patch 240): ambient occlusion 2 (HDAO) or 3 (SSDO).
             {dependent: "srp_horizon_ao", needs: [row("_ao_q", 2, 3)]},
-            // options::use_ssr (0x3CD460): lighting 2 and above (patch 423 draws in its pass).
+            // options::use_ssr (0x3CD460): lighting 2 and above (patch 440 draws in its pass).
             {dependent: "srp_smooth_reflections", needs: [row("_lighting_q", 2)]},
             // stage_postprocess::execute: without the TAA flag (TAA, SMAA T2x), post process 0 skips the blur
             // (0x1B2E52, 0x1B2FA1).

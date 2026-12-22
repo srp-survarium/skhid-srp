@@ -1,7 +1,7 @@
-# Patch 422. SMAA 1x and SMAA T2x in the Antialiasing row, which lists its
+# Patch 439. SMAA 1x and SMAA T2x in the Antialiasing row, which lists its
 # choices from the sharpest picture to the steadiest.
 name = "smaa"
-patch = 422
+patch = 439
 
 [[hook]]
 site = "options.aa_choices"

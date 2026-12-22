@@ -7065,7 +7065,7 @@ compared one by one.
 - **Seen**: `SKHID_MEMORY_PROFILE=on` writes `shaders <vertex kept> <requests answered> <pixel kept> <requests answered> <not kept>` into each snapshot (`memory-profile.md`).
 - **Checked:** `cargo test shader_share` (the table: a program's shader until its destructor, other stages, families and code, the full table, and 40,000 random requests and releases against the game's reference counts). **Not run:** Unicorn over the six sites, a game, the measurement (`renderer-026g.md` section 12).
 
-### 3.158 Free flight in a PIN room (patch 420, 2026-12-20)
+### 3.158 Free flight in a PIN room (patch 441, 2026-12-20)
 
 After spawning in first person, enter `demorecord` or `demo_record` in the
 console and close it. The command toggles the camera. Either spelling accepts

@@ -1,7 +1,7 @@
-# Patch 420. The private-room entry already read by collision_view supplies
+# Patch 441. The private-room entry already read by collision_view supplies
 # the permission. Switch cameras only between input dispatch and player input.
 name = "demorecord"
-patch = 420
+patch = 441
 
 [[hook]]
 site = "configs.start"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 423. Run startup, both compilers and the opaque SSR stage in Unicorn.
+"""Patch 440. Run startup, both compilers and the opaque SSR stage in Unicorn.
 
     python check_smooth_reflections_026g.py <original survarium.exe>
 """

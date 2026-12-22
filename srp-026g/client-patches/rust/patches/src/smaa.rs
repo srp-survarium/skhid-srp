@@ -1,4 +1,4 @@
-//! Patch 422. SMAA 1x and SMAA T2x are choices of the existing AA list.
+//! Patch 439. SMAA 1x and SMAA T2x are choices of the existing AA list.
 //! The stage already owns a spatial AA effect. Keep its FXAA technique
 //! at index zero and append three compiled with the same vertex shader.
 //!

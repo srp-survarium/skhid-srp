@@ -2445,7 +2445,7 @@ vostok::render::postprocess_frame	bloom_green	0x34C	f32	environment+23Ch
 vostok::render::postprocess_frame	bloom_blue	0x350	f32	environment+240h
 vostok::render::postprocess_frame	spatial_aa	0x16	u8	Spatial AA choice read at 0x1B2C7E, 0 bypass, 1 FXAA, 3 SMAA
 vostok::render::postprocess_frame	sharpen	0x15	u8	Second FXAA step set at 0x1B230F and read at 0x1B2D20
-vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+13h]: 1 while r_antialiasing_method (render options +F0h) is 2, temporal anti-aliasing (sete bl at 0x1B22F4) or 4, SMAA T2x (patch 422); rewritten after the TAA, at 0x1B3357
+vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+13h]: 1 while r_antialiasing_method (render options +F0h) is 2, temporal anti-aliasing (sete bl at 0x1B22F4) or 4, SMAA T2x (patch 439); rewritten after the TAA, at 0x1B3357
 vostok::render::postprocess_frame	final_c	0x318	u8	its copy of the scene view's environment (+118h, copied by 0x2A0D0 at 0x1B23B6 into [esp+110h]), byte +208h: on, the last pass (an aberration effect into the post scratch (RT 32 with patch 427) and its copy into $user$present, 0x1B33D4..0x1B34E1) runs at any post-process quality (mov al,[esp+318h], 0x1B337D)
 vostok::render::postprocess_frame	final_a	0x324	u8	the environment copy's byte +214h: on, the last pass runs from post-process quality 1 (cmp byte [esp+324h],0 at 0x1B334F)
 vostok::render::postprocess_frame	final_b	0x334	u8	the environment copy's byte +224h: on, the last pass runs from post-process quality 1, after a downsample of $user$present (cmp byte [esp+334h],0 at 0x1B3368)
@@ -2464,7 +2464,7 @@ vostok::render::render_options	shadow_quality	0x9C	u32	r_shadow_quality (registe
 vostok::render::render_options	texture_quality	0xC8	u32	r_texture_quality (0x3CE40D, 0..2; the menu's low, medium, high, 0x2629C2)
 vostok::render::render_options	geometry_quality	0xD4	u32	r_geometry_quality (0x3CEA48, console 0..5; the menu's medium, high, 0x262A00)
 vostok::render::render_options	ambient_occlusion_quality	0xEC	u32	r_ambient_occlusion_quality (0x3CF001, console 0..100; the menu's off, ssao, hbao, ssdo, 0x262B74; renderer-026g.md 3)
-vostok::render::render_options	antialiasing_method	0xF0	u32	r_antialiasing_method (0x3CF084, console 0..100; the menu's off, fxaa, 2xtaa, 0x262864; stage_postprocess::execute 0x1B22F1: 1 FXAA, 2 TAA, patch 422 adds 3 SMAA 1x and 4 SMAA T2x, and lists them Off, SMAA 1x, FXAA, SMAA T2x, TAA)
+vostok::render::render_options	antialiasing_method	0xF0	u32	r_antialiasing_method (0x3CF084, console 0..100; the menu's off, fxaa, 2xtaa, 0x262864; stage_postprocess::execute 0x1B22F1: 1 FXAA, 2 TAA, patch 439 adds 3 SMAA 1x and 4 SMAA T2x, and lists them Off, SMAA 1x, FXAA, SMAA T2x, TAA)
 vostok::render::render_options	decorations_quality	0xF4	u32	r_decorations_quality (0x3CF107, console 0..100; the menu's low, medium, high, 0x262AF8)
 vostok::render::render_options	graphics_quality	0xF8	u32	r_graphics_quality (0x3CF18A, console 0..100; the menu's minimum..ultra and custom, 0x262989)
 vostok::render::render_options	resolution_x	0xFC	u32	r_resolution_x (0x3CEBBB)

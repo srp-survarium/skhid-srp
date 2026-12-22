@@ -248,9 +248,9 @@ pub mod first_person_emission;
 pub mod taa_input_direct;
 // patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
 pub mod taa_accumulate;
-// patch 422: SMAA 1x in the antialiasing selector
+// patch 439: SMAA 1x in the antialiasing selector
 pub mod smaa;
-// patch 423: optional current-frame reflection trace
+// patch 440: optional current-frame reflection trace
 pub mod smooth_reflections;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
 pub mod simd_dispatch;

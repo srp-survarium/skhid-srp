@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 422. Run the menu, FXAA effect compiler and spatial AA draw in Unicorn.
+"""Patch 439. Run the menu, FXAA effect compiler and spatial AA draw in Unicorn.
 
     python check_smaa_026g.py <original survarium.exe>
 """
@@ -15,7 +15,7 @@ from check_rain_v021d_026g import Machine, compile_stubs, run_compile, HEAP, RET
 from check_v011w_render_026g import POST_STAGE, EFFECT, TARGET, GET_RT, stubs
 
 
-# The render options' global (`mov eax,[2260498h]`), which patch 422's gates read.
+# The render options' global (`mov eax,[2260498h]`), which patch 439's gates read.
 OPTIONS = 0x2260498
 
 

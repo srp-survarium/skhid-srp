@@ -11,7 +11,7 @@ the engine's begin_pass and set_texture stubbed and recorded):
 - effect_material_base::compile_begin (0x1CD0B0) whole, for PS families with a material
   whose srp_pixel_shader replaces that family, one that replaces another, a malformed key and
   none: begin_pass gets the material's family exactly when `from` is the pass's own, else patch
-  421's switchable family on G-buffer writers or the original elsewhere; the shader configuration as the original's; set_constant<float4> (0x1A8900) is
+  438's switchable family on G-buffer writers or the original elsewhere; the shader configuration as the original's; set_constant<float4> (0x1A8900) is
   called with each well-formed srp_constants entry (its name and four values, in order, after
   the pass began) and never for a material without the key; compile_begin returns as the
   original (ret 18h, the callee-saved registers);

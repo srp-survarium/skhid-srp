@@ -1,6 +1,6 @@
-# Patch 423. Opaque reflection mask and current-frame depth pyramid.
+# Patch 440. Opaque reflection mask and current-frame depth pyramid.
 name = "smooth_reflections"
-patch = 423
+patch = 440
 
 [[hook]]
 site = "reflection.mask"

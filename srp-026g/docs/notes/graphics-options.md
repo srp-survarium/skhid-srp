@@ -31,7 +31,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   index is the command's value. Defaults (`render::options::set_default_values` 0x3CD4D0): the quality
   rows at the Medium preset, `r_antialiasing_method` 2 (TAA; the stock label "2xTAA" until 2026-12-11), `r_max_anisotropic` 4 (16x),
   `r_graphics_quality` 2.
-- Patch 422 extends the **Antialiasing** list to five choices ("Antialiasing: five choices, the
+- Patch 439 extends the **Antialiasing** list to five choices ("Antialiasing: five choices, the
   sharpest picture first" below). The labels and count reach options_item_int on the stack at
   0x26286D. The default stays TAA. The performance report keeps its current wire format and
   represents 3 and 4 as unknown (FFh) so an older receiver can still parse the report. See
@@ -80,7 +80,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   renderer-026g.md section 10. The Ruffle test covers all twelve
   languages. Scaleform still needs a game test.
 - **Reflections** changes the opaque reflection pass on Lighting High.
-  Patch 423 starts from the saved `srp_smooth_reflections` choice.
+  Patch 440 starts from the saved `srp_smooth_reflections` choice.
   It defaults to off, including for old user.cfg files with Lighting 3.
   Low and Medium do not run the opaque reflection pass. The independent
   switch avoids opting old Ultra users in by accident. Apply changes the
@@ -142,7 +142,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   the others test the quality first at 0x1B2FA1); the AO's temporal filter works only at High. Motion
   blur's three levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
 - Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
-- **Antialiasing: five choices, the sharpest picture first** (patch 422; the owner, 2026-12-22, of SMAA
+- **Antialiasing: five choices, the sharpest picture first** (patch 439; the owner, 2026-12-22, of SMAA
   T2x: its own choice, "all need explanations for people to know what they choose", "good UX").
   - The list: Off, SMAA 1x, FXAA, SMAA T2x, TAA (`smaa.rs` LIST). `r_antialiasing_method` keeps the
     method's value (Off 0, FXAA 1, TAA 2, SMAA 1x 3, SMAA T2x 4), so a saved stock value means what it

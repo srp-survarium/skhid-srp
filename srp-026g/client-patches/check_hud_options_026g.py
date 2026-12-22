@@ -812,7 +812,7 @@ def main():
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6) follows the mouse sliders. Then come patch 66's voice variables
     # (order 7), the game volume's and patch 156's `collision`, patch 219's five (order 10),
-    # patch 258's hold settings (order 11) and patch 420's two flight commands at the head.
+    # patch 258's hold settings (order 11) and patch 441's two flight commands at the head.
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}

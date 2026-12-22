@@ -1,4 +1,4 @@
-//! Patch 421. Both the material and terrain effects call compile_begin
+//! Patch 438. Both the material and terrain effects call compile_begin
 //! (0x1DE6E7 and 0x1E4A65). Use the same switchable
 //! G-buffer writers on both the file request and pass creation rounds.
 //! The material's own override (patch 221) gets first choice.

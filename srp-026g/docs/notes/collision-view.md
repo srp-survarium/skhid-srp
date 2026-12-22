@@ -63,7 +63,7 @@ and artefacts".
   view whatever they say. The options last read decide until the next are read, as for Blackout's
   and Free for All's entries. Every patch steps over a tag it does not know, so an older game
   ignores the entry. An older server sends none, so the view is refused.
-  The live permission read is shared with [`demorecord`](client_patch.md#3158-free-flight-in-a-pin-room-patch-420-2026-12-20).
+  The live permission read is shared with [`demorecord`](client_patch.md#3158-free-flight-in-a-pin-room-patch-441-2026-12-20).
   A cut block or a duplicate or malformed PIN-room entry grants neither command.
 - **Spectating** a live match (a dead player's camera on another player, a spectator) is that
   match: the view only if it is a private room's.

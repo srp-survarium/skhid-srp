@@ -1,4 +1,4 @@
-//! Patch 420. Recover the full time step for the eye pass alone.
+//! Patch 437. Recover the full time step for the eye pass alone.
 //!
 //! The renderer caps its delta before multiplying by the scene's time
 //! scale. The eye pass caps that product again. Each site has both sides
