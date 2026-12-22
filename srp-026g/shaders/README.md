@@ -800,3 +800,15 @@ Patch 423 selects them together at startup for the Reflections checkbox.
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
 for targets, order and limits. Stock lighting, including the stock High
 reflection pass, stays available with the option off.
+## Temporal reconstruction below native resolution (#4293)
+
+`tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
+builds `temporal-upscale@1`. Its one shader uses the projection, object flags,
+depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
+Review those two shaders together when the temporal AA contract changes.
+
+`tools/check temporal-upscale` compares the rebuilt pack with the pinned one.
+`tools/check temporal-upscale-draw` runs startup, the render-window hooks,
+effect compilation, projection jitter, history, motion blur, final draw and
+fallback in Unicorn. See `docs/notes/renderer-026g.md` §10.1 for the choices
+and their test limits.

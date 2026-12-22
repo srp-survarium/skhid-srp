@@ -1,14 +1,39 @@
-//! Supersampling of the scene before the native-size HUD.
+//! Scene scaling before the native-size HUD. Only TAA can render below native.
 #![forbid(unsafe_code)]
 
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread, ThreadBound};
 use crate::vostok::log::{line, Piece::*};
-use crate::vostok::render_size::{self, DepthTarget, Size, TargetsSize};
+use crate::vostok::render_size::{self, DepthTarget, FinalTarget, OutputSlot, Size, TargetsSize};
+use crate::vostok::HudOptionsOnFinalOutputExit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scale {
     Native,
+    Scaled(Mode),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
     Supersample(Factor),
+    Temporal(Ratio),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ratio {
+    Percent85,
+    Percent67,
+}
+
+impl Ratio {
+    fn size(self, output: Size) -> Option<Size> {
+        let percent = match self { Self::Percent85 => 85, Self::Percent67 => 67 };
+        let side = |n: u32| {
+            if n > 8192 { return None }
+            let pixels = (n * percent + 100) / 200 * 2;
+            (pixels >= 16).then_some(pixels)
+        };
+        Some(Size { width: side(output.width)?, height: side(output.height)? })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,23 +55,89 @@ impl Factor {
     }
 }
 
+struct Reconstruction {
+    scene: DepthTarget,
+    output: FinalTarget,
+}
+
 enum Frame {
     Native,
-    Requested(Factor),
-    Unavailable(Factor),
-    Scaled(Factor, ThreadBound<DepthTarget>),
+    Requested(Mode),
+    Unavailable(Mode),
+    WaitingForTaa(Ratio),
+    Supersampling(Factor, ThreadBound<DepthTarget>),
+    Reconstructing(Ratio, ThreadBound<Reconstruction>),
 }
 
 impl Frame {
+    fn mode(&self) -> Option<Mode> {
+        match self {
+            Self::Native => None,
+            Self::Requested(mode) | Self::Unavailable(mode) => Some(*mode),
+            Self::WaitingForTaa(r) | Self::Reconstructing(r, _) => Some(Mode::Temporal(*r)),
+            Self::Supersampling(f, _) => Some(Mode::Supersample(*f)),
+        }
+    }
+
     fn depth(&self, thread: &Thread) -> Option<&DepthTarget> {
-        match self { Self::Scaled(_, target) => target.get(thread), _ => None }
+        match self {
+            Self::Supersampling(_, d) => d.get(thread),
+            Self::Reconstructing(_, pair) => Some(&pair.get(thread)?.scene),
+            _ => None,
+        }
+    }
+
+    fn output(&self, thread: &Thread) -> Option<&FinalTarget> {
+        match self {
+            Self::Reconstructing(_, pair) => Some(&pair.get(thread)?.output),
+            _ => None,
+        }
+    }
+
+    fn rebuild(&self, taa: bool) -> bool {
+        match self {
+            Self::Requested(_) => true,
+            Self::WaitingForTaa(_) => taa,
+            Self::Reconstructing(..) => !taa,
+            Self::Native | Self::Unavailable(_) | Self::Supersampling(..) => false,
+        }
+    }
+}
+
+impl Mode {
+    fn allocate(self, thread: &Thread, targets: &TargetsSize<'_>) -> Option<Frame> {
+        let output = targets.asked();
+        Some(match self {
+            Self::Supersample(f) => {
+                let depth = DepthTarget::make(thread, f.size(output)?)?;
+                Frame::Supersampling(f, ThreadBound::new(thread, depth))
+            }
+            Self::Temporal(r) if !render_size::temporal_enabled(thread) => Frame::WaitingForTaa(r),
+            Self::Temporal(r) => {
+                // Commit to different sizes only after both allocations.
+                let scene = DepthTarget::make(thread, r.size(output)?)?;
+                let output = FinalTarget::make(thread, targets)?;
+                Frame::Reconstructing(r, ThreadBound::new(thread, Reconstruction { scene, output }))
+            }
+        })
     }
 }
 
 static OWNER: Lock<Frame> = Lock::new(Frame::Native);
 
+/// The launch choice cannot change between the two compiler rounds.
+/// A dormant or unavailable request also compiles the new techniques.
+pub(crate) fn temporal_requested(thread: &Thread) -> bool {
+    OWNER.with(thread, |f| matches!(f.mode(), Some(Mode::Temporal(_))))
+}
+
+/// The actual frame can use those techniques only after both allocations.
+pub(crate) fn upscaling(thread: &Thread) -> bool {
+    OWNER.with(thread, |f| f.output(thread).is_some())
+}
+
 pub(super) fn start(thread: &Thread, scale: Scale) {
-    if let Scale::Supersample(scale) = scale {
+    if let Scale::Scaled(scale) = scale {
         if render_size::install(thread).is_ok() {
             OWNER.with(thread, |frame| *frame = Frame::Requested(scale));
         } else {
@@ -58,43 +149,66 @@ pub(super) fn start(thread: &Thread, scale: Scale) {
 pub fn on_targets_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(targets) = TargetsSize::at(ctx) else { return Flow::Continue };
-    OWNER.with(thread, |frame| {
-        let scale = match frame {
-            Frame::Native => return,
-            Frame::Requested(scale) | Frame::Unavailable(scale) | Frame::Scaled(scale, _) => *scale,
-        };
+    let Some(mode) = OWNER.with(thread, |frame| frame.mode()) else { return Flow::Continue };
+    let next = mode.allocate(thread, &targets).unwrap_or(Frame::Unavailable(mode));
+    if matches!(mode, Mode::Temporal(_)) {
+        targets.force();
+        crate::taa_accumulate::targets_replaced(thread);
+    }
+    if let Some(depth) = next.depth(thread) {
+        let size = depth.size();
         let output = targets.asked();
-        let depth = scale.size(output).and_then(|size| DepthTarget::make(thread, size));
-        let next = match depth {
-            Some(depth) => {
-                let size = depth.size();
-                targets.make_at(size);
-                line(&[Text("render scale: scene "), Dec(size.width), Text("x"), Dec(size.height),
-                       Text(", output "), Dec(output.width), Text("x"), Dec(output.height)]);
-                Frame::Scaled(scale, ThreadBound::new(thread, depth))
-            }
-            None => {
-                line(&[Text("render scale: cannot allocate scene depth, using native resolution")]);
-                Frame::Unavailable(scale)
-            }
-        };
-        if let Frame::Scaled(_, old) = core::mem::replace(frame, next) {
-            drop(old.into_inner(thread));
+        targets.make_at(size);
+        line(&[Text("render scale: scene "), Dec(size.width), Text("x"), Dec(size.height),
+               Text(", output "), Dec(output.width), Text("x"), Dec(output.height)]);
+    } else if matches!(next, Frame::Unavailable(_)) {
+        line(&[Text("render scale: cannot allocate scene targets, using native resolution")]);
+    }
+    // ThreadBound drops on this owning render thread, outside the lock.
+    drop(OWNER.with(thread, |frame| core::mem::replace(frame, next)));
+    Flow::Continue
+}
+
+/// Recreate the scene on first use and once per change into or out of
+/// temporal AA. Native, FXAA and other AA choices keep window resolution.
+pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let pending = OWNER.with(thread, |frame| frame.rebuild(render_size::temporal_enabled(thread)));
+    if pending && let Some(output) = render_size::remake_targets(ctx) {
+        let scene = OWNER.with(thread, |frame| frame.depth(thread).map(DepthTarget::size));
+        render_size::resized_scene(ctx, scene.unwrap_or(output));
+    }
+    Flow::Continue
+}
+
+fn output_size(ctx: &Context<'_>, slot: OutputSlot) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    OWNER.with(thread, |owner| {
+        if let Some(output) = owner.output(thread) {
+            output.set_size(ctx, slot);
         }
     });
     Flow::Continue
 }
 
-/// The window constructor can create native targets before set_size has to resize it.
-/// Force the ordinary resize once in that case, before the first scene is bound.
-pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let pending = OWNER.with(ctx.thread(), |frame| matches!(frame, Frame::Requested(_)));
-    if pending {
-        // set_size constructs the targets and transitions Requested. A frame
-        // without a window leaves the request ready for the first real frame.
-        render_size::remake_targets(ctx);
-    }
-    Flow::Continue
+pub fn on_present_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    output_size(ctx, OutputSlot::Present)
+}
+
+pub fn on_history_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    output_size(ctx, OutputSlot::History)
+}
+
+pub fn on_final_output(ctx: &mut Context<'_>) -> Flow<HudOptionsOnFinalOutputExit> {
+    let thread = ctx.thread();
+    OWNER.with(thread, |owner| {
+        if let Some(output) = owner.output(thread) {
+            output.draw_and_copy(ctx);
+            Flow::Exit(HudOptionsOnFinalOutputExit::Copied)
+        } else {
+            Flow::Continue
+        }
+    })
 }
 
 /// The temporal projection and texture streamer use pixels of the rendered scene.
@@ -142,25 +256,31 @@ pub fn on_present_stage(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+use Mode::{Supersample, Temporal};
 
 impl super::ListChoice for Scale {
     const ALL: &'static [Self] = &[
-        Self::Native, Self::Supersample(Factor::Percent125), Self::Supersample(Factor::Percent150),
+        Self::Native, Self::Scaled(Supersample(Factor::Percent125)), Self::Scaled(Supersample(Factor::Percent150)),
+        Self::Scaled(Temporal(Ratio::Percent85)), Self::Scaled(Temporal(Ratio::Percent67)),
     ];
 
     fn word(self) -> &'static core::ffi::CStr {
         match self {
             Self::Native => c"100",
-            Self::Supersample(Factor::Percent125) => c"125",
-            Self::Supersample(Factor::Percent150) => c"150",
+            Self::Scaled(Supersample(Factor::Percent125)) => c"125",
+            Self::Scaled(Supersample(Factor::Percent150)) => c"150",
+            Self::Scaled(Temporal(Ratio::Percent85)) => c"85",
+            Self::Scaled(Temporal(Ratio::Percent67)) => c"67",
         }
     }
 
     fn text(self) -> super::ChoiceText {
         super::ChoiceText::Plain(match self {
             Self::Native => c"100%",
-            Self::Supersample(Factor::Percent125) => c"125%",
-            Self::Supersample(Factor::Percent150) => c"150%",
+            Self::Scaled(Supersample(Factor::Percent125)) => c"125%",
+            Self::Scaled(Supersample(Factor::Percent150)) => c"150%",
+            Self::Scaled(Temporal(Ratio::Percent85)) => c"85% TAA",
+            Self::Scaled(Temporal(Ratio::Percent67)) => c"67% TAA",
         })
     }
 }
@@ -169,13 +289,32 @@ impl super::ListChoice for Scale {
 pub(super) fn running(thread: &Thread) -> Scale {
     OWNER.with(thread, |frame| match frame {
         Frame::Native | Frame::Requested(_) | Frame::Unavailable(_) => Scale::Native,
-        Frame::Scaled(scale, _) => Scale::Supersample(*scale),
+        Frame::Supersampling(scale, _) => Scale::Scaled(Supersample(*scale)),
+        Frame::WaitingForTaa(r) | Frame::Reconstructing(r, _) => Scale::Scaled(Temporal(*r)),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temporal_scales_round_once_and_resume_only_with_taa() {
+        let hd = Size { width: 1920, height: 1080 };
+        assert_eq!(Ratio::Percent85.size(hd), Some(Size { width: 1632, height: 918 }));
+        assert_eq!(Ratio::Percent67.size(hd), Some(Size { width: 1286, height: 724 }));
+        assert_eq!(Ratio::Percent67.size(Size { width: 1919, height: 1079 }), Some(Size { width: 1286, height: 722 }));
+        assert_eq!(Ratio::Percent67.size(Size { width: u32::MAX, height: 768 }), None);
+        let mode = Temporal(Ratio::Percent85);
+        // These empty states own no resources. Keep the game-only
+        // destructor for allocated frames out of the host test binary.
+        use core::mem::ManuallyDrop;
+        for taa in [true, false] {
+            assert!(ManuallyDrop::new(Frame::Requested(mode)).rebuild(taa));
+            assert_eq!(ManuallyDrop::new(Frame::WaitingForTaa(Ratio::Percent85)).rebuild(taa), taa);
+            assert!(!ManuallyDrop::new(Frame::Unavailable(mode)).rebuild(taa));
+        }
+    }
+
     #[test]
     fn supersampling_uses_even_targets_within_the_device_limit() {
         let hd = Size { width: 1920, height: 1080 };

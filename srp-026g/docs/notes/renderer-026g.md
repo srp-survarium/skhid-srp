@@ -2602,6 +2602,57 @@ brightness threshold.
 mark disappears. It compares all pixels of the next frame over eight
 jitter phases with camera and mesh motion, a second sight, a mark at the
 viewport edge and an unlit control.
+#### Below native resolution (#4293)
+
+`srp_render_scale 85` or `67` selects `temporal-upscale@1` at restart.
+Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
+or 1286×724. Round to the nearest even dimension for the half-size targets.
+Use native resolution for dimensions outside 16–8192 or if either the scene
+depth buffer or the window-size last-pass colour scratch cannot be made.
+
+- The startup setting installs the render-scale sites before device creation.
+  Both effect compiler paths keep their existing techniques, appending resolve
+  2 and the filmic maps' motion technique 5 for either below-native request.
+  They are available even if TAA is off at that point. A frame actually
+  selects them only while its pair of private targets is live.
+- The window still owns the HUD depth. At 0x119B2B the scene gets its smaller
+  depth and targets. In the same window's `create_targets`, only 52 and 54
+  (present and previous_present, RGBA8) get their window dimensions back,
+  at 0x16322F and 0x163255. Force replacement even when two output sizes
+  round to the same scene. A resize discards history, even on address reuse.
+  Entering or leaving TAA remakes the targets before the next scene. Update
+  the two dimensions saved at 0x13D101 for that frame's jitter and streaming.
+- The gamma pass at 0x1B2E3E always writes the small albedo (13). Omit the
+  52→13 copy even if there is no final pass. Patch 347 supplies eight places,
+  camera cut, object validity and projected reticle fields on every map.
+  The resolve writes 52 at the window size and copies that into 54.
+  On a filmic map this replaces the two-sample pass while scaled. Its motion
+  draw reads that new 54 directly, avoiding a second 52→13 copy.
+- If the final effect runs, draw it into the private full-size RGBA8 target
+  and copy that to 52 at 0x1B346F..0x1B34E3. Albedo is too small there.
+  Presentation and Scaleform run at the window size. `present.ps` still
+  supplies opaque alpha and the history predates the final effect.
+
+`temporal_upscale.ps` reconstructs a scene colour from a 3×3 depth-gated
+footprint around the jittered sample. Each of four history taps has to pass
+the depth and object test before normalization. Bound history by the local
+range and deviation. Refresh rapidly on moving surfaces. For changes with
+no vector compare a wider, reprojected patch of history to the current
+neighbourhood. Prefer the current frame for a new area of colour while
+keeping history on isolated thin features. Scope marks bypass history.
+
+An isolated 97×65 sequence with 16 frames per case tested moving silhouettes,
+a held mesh, stale object motion, a camera cut and a moving bright layer with
+no depth or vector. Over frames 9–16 the reduced paths had no residual in the
+test strip beyond 1.8 pixels behind the layer or loss over 1.5 pixels inside.
+A subpixel wire remains a harder case. On DXVK with an RTX 3060 Ti its
+frame-to-frame RMS in 8-bit levels was 6.71 at native, 9.20 at 85% and 15.68
+at 67%. The same jittered inputs enlarged bilinearly gave 46.75 and 54.97.
+In isolated 1280×720 draws on that card the median resolve alone took
+0.125–0.141 ms, versus 0.232–0.287 ms at native across flat, bars and noise
+inputs. These are synthetic workloads. Check characters crossing cover,
+reticles, particles, foliage, camera cuts and map weather in play on both
+renderers before deciding which scales to keep.
 
 ### 10.2 Motion blur
 

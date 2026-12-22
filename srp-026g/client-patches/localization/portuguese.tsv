@@ -4775,7 +4775,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneração de estamina
 st_srp_regeneration_to	Regeneração até %1$s em
 st_srp_render_scale	Escala de renderização 3D
-st_srp_render_scale_hint	Resolução da cena 3D após reiniciar o jogo.\n+ Acima de 100%, as bordas ficam mais suaves. A interface mantém o tamanho.\n- Em 150%, a placa de vídeo processa 2,25 vezes mais pixels.
+st_srp_render_scale_hint	Reinicie para alterar a escala 3D. A interface mantém o tamanho.\n+ 67% e 85% exigem TAA e desenham menos pixels.\n- Bordas finas podem piscar. Acima de 100% é mais suave e lento.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Como o jogo controla a placa de vídeo. Vale após reiniciar.\n+ Vulkan: mais fluido em alguns PCs\n- Vulkan usa mais memória e pode travar em algumas placas AMD

@@ -1175,6 +1175,8 @@ va	name	location	role	basis
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+4	renderer receiver	inferred
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+8	output-window pointer	inferred
 0x0013d010	vostok::render::renderer::render	stack+4	renderer receiver (EBX at 0x13D023); its float clock +2E4h is copied to context+4140h, the scene_time constant, at 0x13D249..0x13D257. The difference +2E8h minus +2E4h, capped to 1/15 s and scaled by the scene, goes to +413Ch at 0x13D26B and 0x13DBBA	observed
+0x0013d010	vostok::render::renderer::render	stack+4	renderer receiver (EBX at 0x13D023); its float clock +2E4h is copied to context+4140h, the scene_time constant, at 0x13D249..0x13D257	observed
+0x0013d010	vostok::render::renderer::render	ESP+30h/+34h at 0x13D273	saved height/width from 0x13D105/0x13D101, consumed by jitter at 0x13D3D0/0x13D3B3 and streaming at 0x13D42D/0x13D437	observed
 0x0013d010	vostok::render::renderer::render	stack+8	scene resource reference, dereferenced at 0x13D0A9..0x13D0AC and stored to context+416Ch at 0x13D210	observed
 0x0013d010	vostok::render::renderer::render	stack+12	scene-view resource reference, dereferenced at 0x13D0AE..0x13D0B1, set by set_scene_view at 0x13D244	observed
 0x0013d010	vostok::render::renderer::render	stack+16	output-window resource reference	inferred
@@ -1571,6 +1573,7 @@ va	name	location	role	basis
 0x00162b20	vostok::render::renderer_context_targets::new_lt	entry ESP+4	width	observed
 0x00162b20	vostok::render::renderer_context_targets::new_lt	entry ESP+8	height	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	EAX	owner	observed
+0x00162da0	vostok::render::renderer_context_targets::create_targets	EDI at 0x16322F and 0x163255	target table, ESP and ESP+4 hold the width and height for new_rt indices 52 and 54 before pushing format 28	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	DL	estimate-only flag	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	entry ESP+4 low byte	force	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	entry ESP+8	width	observed
@@ -1951,6 +1954,7 @@ va	name	location	role	basis
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+8	environment postprocess parameters	inferred
 0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B2C7E	stage +BCh is FXAA. ESP+16h and +15h are both set for method 1 alone at 0x1B230A. FXAA draws to 55 from 56. BL selects 55 for the copy at 0x1B2DBA when +13h is zero.	observed
 0x001b2270	vostok::render::stage_postprocess::execute	ECX	postprocess receiver, copied to EBP at 0x1B2280; renderer context at +4 (0x1B22CF)	observed
+0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B346F	post stage after last constants, fill 13 and copy 13 to 52 complete at 0x1B34E3	observed
 0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B2F19	stage +4 -> context +4170h -> scene view +1DE08h, frame counter incremented at 0x13D2E4 and masked to parity at 0x1B2F05..0x1B2F11. Same context's target table +225Ch is the history texture (get_t index 36h at 0x1B2F64)	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	entry ESP+4	receiver copied to EBX	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	EAX	base-context value stored receiver+4 before AL overwritten	observed
