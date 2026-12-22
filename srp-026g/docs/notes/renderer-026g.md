@@ -488,6 +488,11 @@ logged in a game on the ported Fort, 2026-12-21):
   torch's shadow "appears only if you move close", "and never disappears after"). Patch 436
   (`kept_shadow_casters`, `light_shadow.caster_occluded` 0x190E6A) draws every caster into a kept
   face; a face drawn every frame keeps the game's test.
+- Every face, kept or not, also leaves out a caster whose screen factor for the camera (+58h) is
+  under the light's `min_screen_factor_for_shadow_casting` (+368h; 0x190E4E..0x190E59): its shadow
+  comes in as the camera comes near, and a kept face holds the casters of the camera's distance at
+  its draw. Distance detail decides it since patch 19's `detail_light_shadow_threshold`: Maximum
+  keeps every caster, as 0.21d (`client_patch.md`, "Local lights' shadows"). PROVEN (disassembly).
 
 **Samplers** (`register_samplers` 0x157730): `s_shmap_local` = filter 95h
 `COMPARISON_MIN_MAG_MIP_LINEAR` (a bilinear 2x2 compare per tap), address CLAMP; `s_shmap`
