@@ -140,7 +140,7 @@ struct Trail {
     before: Vec<Vec3>,
 }
 
-/// The bot's stay at the place it got to last ([`n::HEADWAY_M`] on from the one before).
+/// The bot's stay at the place it got to last ([`n::HEADWAY_M`] on from the one before, across or up or down).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stay {
     at: Vec3,
@@ -156,7 +156,8 @@ impl Trail {
     /// count and takes nothing back either.
     fn think(&mut self, feet: Vec3, tries: bool, now: u32, headway_m: f32) {
         match &mut self.at {
-            Some(stay) if stay.at.distance_xz(feet) < headway_m => {
+            // Up or down as far is on too: a stair about its well leads a storey on over a few metres of the map.
+            Some(stay) if stay.at.distance_xz(feet) < headway_m && (stay.at.y - feet.y).abs() < headway_m => {
                 stay.tried_before_ms = stay.tried_ms;
                 stay.tried_ms += if tries { now.saturating_sub(stay.thought) } else { 0 };
                 stay.thought = now;
@@ -989,6 +990,21 @@ mod tests {
             }
         };
         assert_ne!(Some(next), wanted, "to the same look spot at once");
+    }
+
+    /// Down a stair about its well it gets on, though the map shows it at one spot; hopping on that spot it does not.
+    #[test]
+    fn down_a_stair_about_its_well_it_gets_on() {
+        let steps_back = |height: fn(u32) -> f32| {
+            let mut trail = Trail::default();
+            let at = |now: u32| Vec3::new(12.0 + (now as f32 / 1_000.0).sin(), height(now), 35.0 + (now as f32 / 1_000.0).cos());
+            (0..80).map(|k| k * 250).any(|now| {
+                trail.think(at(now), true, now, 3.0);
+                trail.gets_nowhere(6_000).is_some()
+            })
+        };
+        assert!(!steps_back(|now| 28.0 - now as f32 / 1_000.0), "a metre down a second");
+        assert!(steps_back(|now| if now % 1_000 < 500 { 28.0 } else { 29.0 }), "hops");
     }
 
     /// Its first two steps of getting nowhere, the body held at `held` whatever it does: how it walks in each.
