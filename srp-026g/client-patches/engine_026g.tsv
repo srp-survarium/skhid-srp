@@ -682,3 +682,4 @@ engine_context_set_blend	ID3D11DeviceContext+0x8c	-	void engine_context_set_blen
 engine_context_clear_target	ID3D11DeviceContext+0xc8	-	void engine_context_clear_target(struct immediate_context *context, void *target, const float *colour)	com
 engine_pane_context	ID3D11Device+0xa0	-	void engine_pane_context(void *device, struct immediate_context **context)	com
 engine_pane_release	ID3D11DeviceContext+0x8	-	unsigned int engine_pane_release(struct immediate_context *context)	com
+engine_forward_probe_pass	0x191370	ESP+4:owner ESP+8:instance ESP+12:probe	void engine_forward_probe_pass(struct stage_lights *owner, struct render_surface_instance *instance, struct environment_probe *probe)	stdcall	

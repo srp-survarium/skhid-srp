@@ -3243,3 +3243,15 @@ vostok::render::backend	pixel_program_stamp	0x2A3C	u32	matched against the host'
 survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h used for the blast's particle transform (0x248765, 0x248795 and 0x2488E4..0x2488EF)
 vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)
 vostok::render::stage_lights	shadow_width	0x220	f32	shadow_map_size after scaling the 1024 texel map (0x1937EF..0x193808 and 0x193EFB..0x193F01), supplied to the host at +180h
+vostok::render::forward_lighting_frame	stage	0x8	ptr<vostok::render::stage_lights>	stage_lights::render_forward_lighting's (0x192D10, push ebp / mov ebp,esp) EBP frame: its first argument, the stage (mov ecx,[ebp+8] at 0x1930B4)
+vostok::render::environment_probe	outer_transform	0x234	f32	the probe's outer transform, a row-vector 4x4, 16 f32: the object's (rows 0 to 2 a box's half sides, row 3 its centre); render_forward_lighting meets a surface's box with it for a box (0x192FF3), the ambient stage draws the unit cube under it (renderer-026g.md 5.3)
+vostok::render::environment_probe	inner_transform	0x274	f32	the inner transform, 16 f32: the outer with each row shorter by probe_side_width (object_environment_probe::insert 0x2903BA..0x290417); the row lengths are inner_cube_side_sizes
+vostok::render::environment_probe	location	0x314	f32	the probe's place, 3 f32: probe_location of the ambient stage's sphere pass, probe_parameters0.xyz of the forward pass (render_model_probe_lighting 0x191483)
+vostok::render::environment_probe	ready	0x339	u8	render_forward_lighting takes a probe for a surface only with this set (0x192E5E) and both cubes loaded
+vostok::render::environment_probe	specular_cube	0x36C	ptr<vostok::render::res_texture>	the probe's cube (t_probe_cubemap of the forward pass, 0x19140E); +370h its diffuse cube
+vostok::render::environment_probe	diffuse_cube	0x370	ptr<vostok::render::res_texture>	the probe's diffuse cube (0x1913C5)
+vostok::render::res_texture	loaded	0x8	u8	set once the texture is made: render_forward_lighting takes a probe only with it set on both cubes (0x192E79, 0x192E9E)
+vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView, 0 none (render_forward_lighting 0x192E83, 0x192EA8)
+vostok::render::scene_view	sorted_probes_end	0x16CF8	ptr<vostok::render::probe_slot>	the end of the frame's sorted probes (+16CF4h)
+vostok::render::scene_view	gloss_multiplier	0x2DC	f32	what stage_gbuffer::render_models sends its programs as smoothness_multiplier (0x17758C), LIKELY the weather's wetness (renderer-026g.md 3.2)
+vostok::render::render_options	plain_gloss	0xE8	u32	not 0: stage_gbuffer::render_models sends smoothness_multiplier 1.0 instead of scene_view+2DCh (0x17757A); which console option it is was not read
