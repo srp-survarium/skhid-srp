@@ -417,8 +417,8 @@ impl fmt::Display for ModeError {
 impl std::error::Error for ModeError {}
 
 impl ModeRules {
-    /// The rules of a match on `map`, of every mode the bots play. Which maps the server's bots are put on is
-    /// `session::v026g::pvb::MAPS` (`registry.rs` refuses them on any other map, and on a map this refuses).
+    /// The rules of a match on `map`, of every mode the bots play. Whether they may be in a match is also
+    /// `session::v026g::pvb::plays`' to say, by what it plays and where it was made: `registry.rs` asks both.
     pub(crate) fn of(map: &MapMode) -> Result<Self, ModeError> {
         let game = map.mode;
         let mode = Mode::of_game(game)?;

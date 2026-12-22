@@ -457,9 +457,9 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
 4. Offer it only once it is benched: the mode gets its row in `session::v026g::pvb::BOT_PLAYS` (`What::team`, or
    `What::Lone` for a version of the free-for-all, and the places it is offered from) and its projects
    (their own lines, or a variant of a benched project) join `crates/session/src/v026g/bot-projects.tsv`; together they
-   give `pvb::MAPS`. `registry.rs` refuses a match with server bots on a map outside that list, and in a mode
-   `ModeRules::of` refuses. `tests/pvb_modes.rs` then fails by name for each place the mode is
-   still missing: `Mode::ALL`, `run-ab.sh`'s cells, the mode's row in the lobby's `Modes.tsv`.
+   give `pvb::MAPS`. `registry.rs` refuses a match with server bots that `pvb::plays` refuses (what it plays, on its map,
+   for the place it was made at), or whose mode `ModeRules::of` refuses. `tests/pvb_modes.rs` then fails by name for each
+   place the mode is still missing: `Mode::ALL`, `run-ab.sh`'s cells, the mode's row in the lobby's `Modes.tsv`.
 5. The new field of `ByMode` does not compile until every play that has a number by mode names its own: a `WEIGHT_<MODE>` in
    the play's `numbers!` and its place in `WEIGHT` (Flank, Crossfire, HoldExit, Cut), and the mode's hold times in `HOLD_S`
    (Crossfire, HoldExit, Cut). Add the mode to `objective.rs`'s `every_play_table_has_every_modes_keys`, which has each mode's
