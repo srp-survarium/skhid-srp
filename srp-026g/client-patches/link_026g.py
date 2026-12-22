@@ -518,6 +518,14 @@ def crate_lock(root, what):
         yield
 
 
+def into(out, deps=None):
+    """rustc's arguments that name its output (and its dep-info): the same for a build that is kept and for one that is not. With `-o`
+    the objects in an archive are called after the file (`libragdoll.ragdoll...`), so after the crate (`ragdoll.ragdoll...`), and the
+    machine code depends on those names: the same source gave two exes, the release's (SRP_ARENA_CACHE=off) and every other
+    build's. And without --out-dir, simultaneous rustc invocations can overwrite or delete each other's .rcgu.o in cwd."""
+    return ["--out-dir", str(out.parent), f"--emit=link={out}" + (f",dep-info={deps}" if deps else "")]
+
+
 def rustc_built(tools, args, what, out, identity, env_extra=None):
     """rustc `args` with its output in `out`: taken from the cache when the
     same compiler was given the same `identity` (its arguments without the
@@ -525,7 +533,7 @@ def rustc_built(tools, args, what, out, identity, env_extra=None):
     environment; built and kept otherwise."""
     root = cache_root()
     if root is None:
-        rustc(tools, [*args, "-o", str(out)], what, env_extra)
+        rustc(tools, [*args, *into(out)], what, env_extra)
         return
     key = hashlib.sha256(json.dumps([tool_identity(tools), identity], sort_keys=True).encode()).hexdigest()
     folder = root / "rustc" / key
@@ -540,9 +548,7 @@ def rustc_built(tools, args, what, out, identity, env_extra=None):
 def build_and_keep(tools, args, what, out, env_extra, root, folder):
     deps = out.with_name(out.name + ".d")
     started = time.time()
-    # --emit names the final files only. Without --out-dir, simultaneous
-    # rustc invocations can overwrite or delete each other's .rcgu.o in cwd.
-    rustc(tools, [*args, "--out-dir", str(out.parent), f"--emit=link={out},dep-info={deps}"], what, env_extra)
+    rustc(tools, [*args, *into(out, deps)], what, env_extra)
     files, env = dep_info(deps.read_text())
     deps.unlink()
     if not files or None in files.values():
