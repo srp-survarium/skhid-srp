@@ -4,6 +4,9 @@
 //! everyone he knows of to the next. He keeps his gun and his sprint, so the reflex fights whoever he meets; the play only says
 //! where the legs go.
 //!
+//! - **In a fight** ([`fights`]) they go nowhere: a man who walks off from an enemy who sees him near by is shot in the back, or aims
+//!   worse than the other.
+//!
 //! - **Where** ([`pick`]): within a leg's walk, the place farthest by the walk from the nearest enemy he knows of, less his own walk to
 //!   it, more for walls about it ([`shelter`]); before any other one he comes to by a way on which he is everywhere before those
 //!   enemies. Ground he left a short while ago is worth less ([`State::stale`]): to and fro between two rooms is no way to keep
@@ -13,7 +16,7 @@
 //! - **Again** as he gets there, without a stop, and on a proof: no way leads there, or an enemy he knows of is nearer it than he. That
 //!   proof waits till the leg is [`n::HOLD_S`] old: a man who turns about at every sound gets nowhere.
 
-use super::{Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use super::{goals, ground};
 use crate::v026g::bots::{path, rays, view};
 
@@ -38,6 +41,8 @@ super::num::numbers! { Evade {
     KNOWN_S = 15.0,
     /// A leg is kept this long against an enemy nearer its end, s.
     HOLD_S = 3.0,
+    /// An enemy he sees within this is fought where he stands, metres; one farther off or only heard he walks away from (0: all).
+    FIGHT_M = 25.0,
     /// What going back to ground he has just left costs, metres of the enemy's walk; it wears off over [`n::STALE_S`].
     STALE_M = 40.0,
     STALE_S = 60.0,
@@ -105,7 +110,14 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     if !carries(cx) {
         return Step::Done("it has the artefact no more");
     }
-    Step::Continue(state.away(cx))
+    let away = state.away(cx);
+    Step::Continue(fights(cx, cx.num(n::FIGHT_M)).unwrap_or(away))
+}
+
+/// The bot stands and faces the nearest enemy it sees, if he is within `within_m`; the reflex fights.
+pub(super) fn fights(cx: &Ctx, within_m: f32) -> Option<Intent> {
+    let seen = cx.threats().into_iter().find(|track| cx.memory.seen(track.who, cx.now, cx.view.clock).is_some())?;
+    (seen.at.distance_xz(cx.me.feet) <= within_m).then(|| Intent::stay().looking(Look::At(seen.at)))
 }
 
 /// A place is reached within this, metres: the next leg begins without a stop.
