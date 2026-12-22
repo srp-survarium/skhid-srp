@@ -289,6 +289,8 @@ projects one after another:
 - **Grids** are half a metre a cell by default now (they are read by moving things, not by walls),
   the far grid as before; a grid of the same geometry and layout as a project before is written
   again without a bake.
+- **The pack.** `crates/ao-bake/pack.py <pack folder> <version>` writes the manifest over what a run with
+  `--out <pack folder>/files` left (one pack for the two levels, `baked-ao-maps`).
 - **Threads.** A third of the machine's by default (`--threads`); run it at the lowest priority.
 
 The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects) and the 0.11 Vostok
