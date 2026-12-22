@@ -440,6 +440,15 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
         let whole = matches!((&state.grid, map), (Grid::Ready(..), Some(map)) if state.switch == Switch::On && drawn == Some(map.scene));
+        // A map's surface is about to be recorded by programs of which one does not write the record: the game
+        // data's G-buffer programs are not the pack surface-id's. The game stops, saying which.
+        if whole && matches!(state.texels, Texels::Ready(_)) {
+            if let Some((name, len)) = WITHOUT_RECORD.with(ctx.thread(), |first| *first) {
+                let name = core::str::from_utf8(&name[..len]).unwrap_or("?");
+                log::line(&[Piece::Text("baked_ao: the G-buffer program "), Piece::Text(name), Piece::Text(" does not write the triangle's record (no SV_Target3): the pack surface-id is not whole in this game data")]);
+                panic!("a G-buffer pixel program without the record's output");
+            }
+        }
         state.recorded = match &state.texels {
             Texels::Ready(surface) if whole => {
                 let size = surface::frame_size(ctx);
@@ -465,6 +474,36 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             surface::not_drawing(ctx);
         }
     });
+    Flow::Continue
+}
+
+/// The families of pixel programs the G-buffer stage draws models, grass, particles and terrain with: each must
+/// write the triangle's record into the fourth target (the pack surface-id, shaders/surface_id_pack.py).
+const RECORDING: [&[u8]; 5] = [b"gbuffer_pass", b"gbuffer_spec_aa", b"gbuffer_nomaterial_pass", b"terrain_gbuffer_pass", b"terrain_gbuffer_spec_aa"];
+
+/// A G-buffer program's name, as much of it as the log line takes.
+type ProgramName = ([u8; 40], usize);
+
+/// The first G-buffer pixel program the game made that does not write the record: with one, a pixel it draws
+/// would keep the record of whatever was drawn there before.
+static WITHOUT_RECORD: Lock<Option<ProgramName>> = Lock::new(None);
+
+/// `shader_share.pixel_created`: a G-buffer pixel program without the record's output is remembered.
+pub fn on_pixel_created(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let without = crate::vostok::shaders::created_pixel_code(ctx, |name, program| {
+        let family = name.strip_suffix(b".ps").unwrap_or(name);
+        (RECORDING.contains(&family) && !ao_grid::surface::writes_record(program)).then(|| {
+            let mut kept = [0; 40];
+            let len = name.len().min(kept.len());
+            kept[..len].copy_from_slice(&name[..len]);
+            (kept, len)
+        })
+    });
+    if let Some(Some(name)) = without {
+        WITHOUT_RECORD.with(ctx.thread(), |first| {
+            first.get_or_insert(name);
+        });
+    }
     Flow::Continue
 }
 

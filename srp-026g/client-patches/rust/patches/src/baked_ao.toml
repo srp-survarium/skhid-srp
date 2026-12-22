@@ -56,6 +56,12 @@ filter = "baked_draw_bound"
 site = "gbuffer.models_drawn"
 handler = "on_models_drawn"
 
+# a G-buffer pixel program without the record's output is remembered (after patch shader_share's own hook)
+[[hook]]
+site = "shader_share.pixel_created"
+handler = "on_pixel_created"
+order = 2
+
 # the command's object: a copy of cc_delegate's vtable, execute ours
 [[vtable]]
 name = "methods"

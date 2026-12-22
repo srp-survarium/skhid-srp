@@ -79,6 +79,10 @@ struct Arguments {
     /// `--out` (`baked_ao/store/`, `baked_ao/<project>.aosurf`), and no grids.
     #[arg(long)]
     texels: Option<f32>,
+    /// Only say of each of these shader files (as resources.db holds them: the include records, then the program)
+    /// whether the game would take it for a G-buffer program that writes the triangle's record.
+    #[arg(long, num_args = 1..)]
+    writes_record: Vec<PathBuf>,
     /// Only chart the project's solid surfaces at this texel spacing, metres, and say what the charts come to.
     #[arg(long)]
     charts: Option<f32>,
@@ -88,12 +92,22 @@ struct Arguments {
     /// Also say how much surface the box holds, sampled at each of these spacings in metres.
     #[arg(long)]
     surface: Vec<f32>,
-    #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, usize::from))]
+    /// Threads to cast rays on: a third of the machine's unless told otherwise (a bake runs beside other work).
+    #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, |all| (usize::from(all) / 3).max(1)))]
     threads: usize,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = Arguments::parse();
+    if !arguments.writes_record.is_empty() {
+        for path in &arguments.writes_record {
+            let bytes = std::fs::read(path)?;
+            // The file starts with its include records' count, each record 264 bytes.
+            let program = bytes.get(..4).map(|count| 4 + 264 * u32::from_le_bytes(count.try_into().unwrap()) as usize).and_then(|at| bytes.get(at..)).unwrap_or(&[]);
+            println!("{}\t{}", if ao_grid::surface::writes_record(program) { "writes the record" } else { "no record" }, path.display());
+        }
+        return Ok(());
+    }
     let mut resources = match (&arguments.game, &arguments.db) {
         (Some(game), _) => Resources::of_game(game)?,
         (None, Some(db)) => {

@@ -551,6 +551,38 @@ impl<'a> Block<'a> {
     }
 }
 
+fn word_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))
+}
+
+/// Whether a pixel program (DXBC) writes the triangle's record: its output signature has an element `SV_Target`
+/// of index 3 at register 3 (the pack surface-id's edit). A container that does not read has none. The game asks
+/// this of every G-buffer pixel program it makes.
+pub fn writes_record(program: &[u8]) -> bool {
+    let found = (|| {
+        if program.get(..4)? != b"DXBC" {
+            return None;
+        }
+        for chunk in 0..word_at(program, 28)? as usize {
+            let at = word_at(program, 32 + 4 * chunk)? as usize;
+            if program.get(at..at.checked_add(4)?)? != b"OSGN" {
+                continue;
+            }
+            let data = program.get(at + 8..(at + 8).checked_add(word_at(program, at + 4)? as usize)?)?;
+            for element in 0..word_at(data, 0)? as usize {
+                let entry = 8 + 24 * element;
+                let name = data.get(word_at(data, entry)? as usize..)?.split(|&byte| byte == 0).next()?;
+                if name.eq_ignore_ascii_case(b"SV_Target") && word_at(data, entry + 4)? == 3 && word_at(data, entry + 16)? == 3 {
+                    return Some(true);
+                }
+            }
+            return Some(false);
+        }
+        Some(false)
+    })();
+    found == Some(true)
+}
+
 /// A bundle's first [`BUNDLE_HEADER_LEN`] bytes.
 pub fn bundle_header(blocks: u32) -> [u8; BUNDLE_HEADER_LEN] {
     let mut out = [0; BUNDLE_HEADER_LEN];
@@ -641,6 +673,36 @@ mod tests {
         let mut broken = bundle.clone();
         broken[at + 8 + 4] = 6;
         assert_eq!(block_at(&broken, BUNDLE_HEADER_LEN as u32), Err(Error::Layout));
+    }
+
+    #[test]
+    fn a_program_writes_the_record_when_its_output_signature_has_the_fourth_target() {
+        // A container of one chunk, OSGN, with `targets` elements SV_Target 0.. at registers 0..
+        let program = |targets: u32| {
+            let mut osgn = Vec::new();
+            osgn.extend_from_slice(&targets.to_le_bytes());
+            osgn.extend_from_slice(&8u32.to_le_bytes());
+            let names = 8 + 24 * targets;
+            for index in 0..targets {
+                for value in [names, index, 0, 3, index, 0x0E01] {
+                    osgn.extend_from_slice(&value.to_le_bytes());
+                }
+            }
+            osgn.extend_from_slice(b"SV_Target\0\0\0");
+            let mut bytes = b"DXBC".to_vec();
+            bytes.extend_from_slice(&[0; 16]);
+            for value in [1u32, 36 + 8 + osgn.len() as u32, 1, 36] {
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            bytes.extend_from_slice(b"OSGN");
+            bytes.extend_from_slice(&(osgn.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&osgn);
+            bytes
+        };
+        assert!(writes_record(&program(4)));
+        assert!(!writes_record(&program(3)));
+        assert!(!writes_record(&program(4)[..60]));
+        assert!(!writes_record(b"not a program"));
     }
 
     #[test]
