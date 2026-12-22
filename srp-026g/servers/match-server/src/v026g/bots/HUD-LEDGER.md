@@ -144,13 +144,15 @@ reads the floor).
 - `Standing::artefact_carrier` → `know::carrier_dot` (`know/minimap.rs`): at each think the carrier's place as a percept of
   `Source::Hud`, for every other side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
+- `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
+  `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).
 
 ## `HeldTimes`
 
 Catch the Artifact: each player's held time, m:ss, on the Tab list, and the goal of 3:00 in the message at the start.
 
 - `LoneShown::Catch` (`held_ms`, to the whole second as shown; `to_win_ms`) → `ObjectiveMap::progress` → `ObjectiveMap::quarry`
-  (how near the carrier is to winning).
+  (how near the carrier is to winning), and → `plays::grab` (how much the bot needs the artefact).
 
 ## `LadderKills`
 

@@ -38,8 +38,10 @@ mod cover_spot;
 pub(super) mod crossfire;
 pub(super) mod cut;
 mod escort;
+mod evade;
 pub(super) mod flank;
 pub(super) mod goals;
+pub(super) mod grab;
 pub(super) mod guard_lead;
 pub(super) mod heal;
 pub(super) mod hold_exit;
@@ -229,6 +231,10 @@ plays! {
     Capture(capture, slot),
     /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
     Contest(contest),
+    /// Catch the Artifact: take the artefact where it lies.
+    Grab(grab),
+    /// Catch the Artifact: carry the artefact and stay alive.
+    Evade(evade),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -422,6 +428,16 @@ pub(super) struct Leash {
     pub(super) unit: u8,
 }
 
+/// What lies there to be used by a view that meets it ([`Intent::use_on_meet`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum UseOn {
+    /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
+    Battery(Vec3),
+    /// Catch the Artifact's artefact lying `at`: its sphere, by the mode's own rule (`grab::view_takes`). One press is asked at a
+    /// time: the press is the take, and one more could pick up a gun that lies there.
+    Artefact { at: Vec3, rule: &'static catch_battery_rule::Params },
+}
+
 /// What a play wants of the body until its next step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Intent {
@@ -463,11 +479,11 @@ pub(super) struct Intent {
     /// How near an exact spot (a goal within 0) the walk goes on to, metres: `None` ends it where every walk ends
     /// ([`Feel::arrive_m`]). The jump test's walk to a start asks for a body within 0.3 m of it.
     pub(super) exact_arrive_m: Option<f32>,
-    /// [take.on_the_move, take.press_on_meet] The position of a lying battery to press USE at on every tick the view ray meets
-    /// its box, the key let go on the tick after each press (`drive::press_on_meet`, tested each tick only while this is set):
-    /// the client starts a use on the key's down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0,
-    /// `detect_usable_object` 0x2D84C0, PROVEN), so the press is the tick's, not the play step's.
-    pub(super) use_on_meet: Option<Vec3>,
+    /// [take.on_the_move, take.press_on_meet] What to press USE at on every tick the view ray meets it, the key let go on the tick
+    /// after each press (`drive::press_on_meet`, tested each tick only while this is set): the client starts a use on the key's
+    /// down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0, `detect_usable_object` 0x2D84C0, PROVEN), so
+    /// the press is the tick's, not the play step's.
+    pub(super) use_on_meet: Option<UseOn>,
     /// [Research] The unit the reflex keeps the bot inside ([`Leash`]); none for every play but a Capture with its ring
     /// running.
     pub(super) leash: Option<Leash>,
@@ -540,10 +556,12 @@ impl Intent {
     /// [take.on_the_move, take.press_on_meet] USE pressed on every tick the view ray meets the battery lying at `at`, let go on
     /// the tick after each press ([`Self::use_on_meet`], `drive::press_on_meet`).
     pub(super) fn pressing_use_on_meet(self, at: Vec3) -> Self {
-        Self {
-            use_on_meet: Some(at),
-            ..self
-        }
+        self.using_on_meet(UseOn::Battery(at))
+    }
+
+    /// USE pressed at `on` as the view meets it ([`Self::use_on_meet`]).
+    pub(super) fn using_on_meet(self, on: UseOn) -> Self {
+        Self { use_on_meet: Some(on), ..self }
     }
 
     pub(super) fn within(self, within_m: f32) -> Self {
@@ -1999,7 +2017,8 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
-        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest, _) => None,
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
+        | PlayKind::Grab | PlayKind::Evade, _) => None,
     }
 }
 
