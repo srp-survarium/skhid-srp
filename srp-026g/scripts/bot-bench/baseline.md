@@ -97,7 +97,8 @@ with both arms by place (`ARMS=by-place`).
 | memory of the offline program | at most 1500 MB | | `--offline-peak-mb` | peak of a 10-place offline match on the largest new map | a 32-bit program has 2 GB; a quarter kept free |
 | bots without a play | 0 | | both | times a living bot had no play past one commander pass | the solo loop's rule |
 | traps near a spawn | 0 | | both | traps laid within the lone clear radius of a spawn point | the trap rule |
-| stranded lives | 0 | | both | lives of 10 s or more that never stand on a floor with a way back to the map's main area, every offered map; how far they walk says nothing (a cut-off roof can be 463 m2) | no spawn point without a way off is accepted |
+| stranded lives | 0 | | both | lives of 10 s or more that never stand on a floor with a way back to the map's main area, every offered map; how far they walk says nothing (a cut-off roof can be 463 m2) | a bot that cannot get to the match is no player in it |
+| spawns with no way off | 0 | | both | lives that begin on such a floor, however short, every offered map | no spawn point without a way off is accepted |
 | lives ended in 10 s | at most 19 % | | rooms | of the deaths, short cells, all maps | the humans' highest group: rooms of 7-9 (18.6 %) |
 | deaths out of rounds | at most 2 % | GUESS | rooms | of a room's deaths, the worst room | above it a dry bot needs a play of its own |
 | knows of no enemy | at most 25 % | GUESS | rooms | of the living time, the worst map | humans' lives are 24-38 s, their fights at 15 m |

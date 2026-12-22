@@ -18,9 +18,9 @@ GATE = {gate.name: gate for gate in lone_read.GATES}
 EVENTS_SEEN = Evidence(no_way_verdict="SPREAD")
 
 
-def crew(places: int, kills: int, **fields: float) -> dict[str, float]:
-    """One crew's numbers in a 240 s match that meets every limit."""
-    return {
+def crew(places: int, kills: int, **fields: float | None) -> dict[str, float]:
+    """One crew's numbers in a 240 s match that meets every limit. A None in `fields` takes a number out."""
+    numbers = {
         "places": places,
         "kills": kills,
         "deaths": kills,
@@ -29,6 +29,7 @@ def crew(places: int, kills: int, **fields: float) -> dict[str, float]:
         "lives_ended": kills,
         "short_lives": 0,
         "stranded": 0,
+        "closed_spawns": 0,
         "dry_deaths": 0,
         "no_enemy_s": 20.0 * places,
         "no_play_runs": 0,
@@ -36,6 +37,7 @@ def crew(places: int, kills: int, **fields: float) -> dict[str, float]:
         "traps_laid": 1,
         "traps_near_spawn": 0,
     } | fields
+    return {field: number for field, number in numbers.items() if number is not None}
 
 
 def lone_log(
@@ -44,7 +46,7 @@ def lone_log(
     arms: str = "one",
     crews: list[dict[str, float]] | None = None,
     kills: int = 40,
-    fields: dict[str, float] | None = None,
+    fields: dict[str, float | None] | None = None,
     ended_by: str = "clock",
     played_s: float = 240.0,
     models: str = "ZONE_DAMAGE=1",
@@ -188,11 +190,24 @@ class Rooms(LoneReadTest):
         self.assertIn("not in this run: mixed room, pace (read in a run of by-place)", out.getvalue())
         self.assertRegex(out.getvalue(), r"m3 of 10 +\d\.\d\d +11\.7 min +3/3  rusher")
 
+    def test_stranded_lives_counted_by_the_way_they_went_are_not_measured(self) -> None:
+        self.rooms(b={"fields": {"closed_spawns": None}}, end=False)
+        verdict = self.folder.read()
+        for gate in ("stranded lives", "spawns with no way off"):
+            self.assertEqual(self.status(verdict, gate), "NOT-MEASURED")
+        self.assertEqual(verdict.word, "INCOMPLETE")
+
+    def test_one_pair_of_matches_has_no_spread(self) -> None:
+        self.folder.rooms("ffa8-m3-s1")
+        over = {result.gate.name: result.reading.over for result in self.folder.read().results if result.reading}
+        self.assertEqual(over["room against room, pace"], "80 kills, one pair, so no spread")
+
     def test_each_limit_on_a_crews_numbers_fails_alone(self) -> None:
         for gate, fields in {
             "bots without a play": {"no_play_runs": 1},
             "traps near a spawn": {"traps_near_spawn": 1},
             "stranded lives": {"stranded": 1},
+            "spawns with no way off": {"closed_spawns": 1},
             "lives ended in 10 s": {"short_lives": 8},
             "deaths out of rounds": {"dry_deaths": 1},
             "knows of no enemy": {"no_enemy_s": 600.0},
