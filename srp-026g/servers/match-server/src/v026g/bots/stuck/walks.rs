@@ -251,8 +251,8 @@ impl Stuck {
     /// - its steps: the leg's own step when the leg is a grid walk; on a pulled leg (no grid link of any kind between its points,
     ///   its next point more than [`PULLED_LEG_CELLS`] cells on) the walk steps the held body pushes across toward it
     ///   (`drive::crossing_steps`), shut to nothing here; a body that slides ([`HeldBy::Slides`]) may stand short of the face, and good steps
-    ///   lie between: of a pulled leg the one step counts by which it climbs over the body (`drive::climb_over`), with its foot as near as a
-    ///   leg's own start. With none, or a leg to its own floor or a neighbour, nothing counts;
+    ///   lie between: of a pulled leg the one step counts by which it goes up a face ahead of the body (`drive::climb_over`), its foot as near
+    ///   as a leg's own start. With none, or a leg to its own floor or a neighbour, nothing counts;
     /// - each is told to the match as a walk it failed (`FailedKind::Walk`). The match counts a walk once a bot, so two bots must
     ///   give it up for the match to shut it (`DeadLinks::learn`); a world showing a body across it makes it again;
     /// - each counts one of this body's own give-ups there, two ([`OWN_FAILS`]) shutting it to this body's searches for the match

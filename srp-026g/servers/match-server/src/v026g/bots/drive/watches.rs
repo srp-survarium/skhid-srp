@@ -358,17 +358,20 @@ pub(crate) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -
     steps.into_iter().map(|(_, a, b)| (a, b)).collect()
 }
 
-/// [slid step] The walk step by which the straight leg from the floor `from` to the floor `to` leaves a body at `feet` under it: its links
-/// followed from cell to cell under the line, as the pull laid it (`WalkGrid::walks_straight`), the first that lands more than
-/// [`path::UNDER_LEG_M`] over the feet. None where none does, where the leg starts that high, or where no walk goes on under the line.
+/// [slid step] The walk step up a face by which the straight leg from the floor `from` to the floor `to` leaves a body at `feet` under it: its
+/// links followed from cell to cell under the line, as the pull laid it (`WalkGrid::walks_straight`), the first that
+/// - goes from a floor the body may stand at to one more than [`path::UNDER_LEG_M`] over its feet,
+/// - rises more than that itself: on a slope or a stair the floor that high is only where the slope gets there, past what holds the body, and
+/// - lands ahead of the feet along the leg (more than [`CROSSING_AHEAD_M`]): a kerb the body is over holds it no more.
+///
+/// None where no step does, or where no walk goes on under the line.
 pub(crate) fn climb_over(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId, feet: Vec3) -> Option<(NodeId, NodeId)> {
     let (a, b) = (grid.position(from), grid.position(to));
-    let over = |floor: NodeId| grid.position(floor).y - feet.y > super::super::path::UNDER_LEG_M;
-    if over(from) {
+    let (half, length) = (grid.cell_size() * 0.5, a.distance_xz(b));
+    if length < 1e-3 {
         return None;
     }
-    let half = grid.cell_size() * 0.5;
-    let count = (a.distance_xz(b) / half).ceil().max(1.0) as usize;
+    let count = (length / half).ceil().max(1.0) as usize;
     let mut floor = from;
     for k in 1..=count {
         let t = k as f32 / count as f32;
@@ -381,7 +384,10 @@ pub(crate) fn climb_over(grid: &mapdata::WalkGrid, from: NodeId, to: NodeId, fee
             continue;
         }
         let (next, _) = grid.links(floor).find(|&(next, kind)| kind == mapdata::LinkKind::Walk && here(next))?;
-        if over(next) {
+        let (foot, top) = (grid.position(floor), grid.position(next));
+        let over = |at: Vec3| at.y - feet.y > super::super::path::UNDER_LEG_M;
+        let ahead = ((top.x - feet.x) * (b.x - a.x) + (top.z - feet.z) * (b.z - a.z)) / length;
+        if !over(foot) && over(top) && top.y - foot.y > super::super::path::UNDER_LEG_M && ahead > CROSSING_AHEAD_M {
             return Some((floor, next));
         }
         floor = next;

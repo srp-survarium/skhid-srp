@@ -1606,6 +1606,8 @@ fn a_climb_far_from_the_body_is_not_blamed() {
     assert_eq!(climb(&grid, far, near, grid.position(far)), None, "level");
     assert_eq!(climb(&grid, near, top, grid.position(top)), None, "the body is up");
     assert_eq!(climb(&grid, near, top, grid.position(near) - Vec3::new(0.0, 0.5, 0.0)), None, "the leg starts over it");
+    assert_eq!(climb(&grid, near, top, Vec3::new(10.625, 0.0, 5.125)), None, "over the step, at the foot of what is past it");
+    assert_eq!(climb(&grid, near, near, grid.position(near)), None, "no length");
     let point = |node| Waypoint { at: grid.position(node), node, jump: None, low: false };
     let (from, next) = (point(far), point(top));
     let yaw = Some(super::super::kin::yaw_of([1.0, 0.0]));
@@ -1614,6 +1616,21 @@ fn a_climb_far_from_the_body_is_not_blamed() {
     assert!(stuck.tell_failed_links().is_empty(), "6.75 m before the step");
     stuck.shut_walk_on_give_up(20_000, &grid, Vec3::new(9.2, 0.0, 5.125), from, next, Some(HeldBy::Slides), None, None, yaw);
     assert_eq!(stuck.tell_failed_links().len(), 1, "at its foot, the leg's start 6 m back");
+}
+
+/// [slid step] A slope gets over the feet too, a little with each step: the one that passes 0.3 m is no face, and is not blamed.
+#[test]
+fn a_slope_has_no_step_that_climbs_over_the_body() {
+    let quad = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        let (a, b, c, d) = (Vec3::new(x0, y0, 0.0), Vec3::new(x1, y1, 0.0), Vec3::new(x1, y1, 10.0), Vec3::new(x0, y0, 10.0));
+        [[a, b, c], [a, c, d]].map(|v| mapdata::Triangle { v, walker: mapdata::WalkerBehaviour::BySlope })
+    };
+    let triangles = [quad(0.0, 0.0, 4.0, 0.0), quad(4.0, 0.0, 6.0, 1.0), quad(6.0, 1.0, 10.0, 1.0)].concat();
+    let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 10.0, 10.0], 0.25, mapdata::Body::default());
+    let floor = |x: f32, y: f32| grid.locate(Vec3::new(x, y, 5.125), 0.05).expect("a floor");
+    let (foot, top) = (floor(3.625, 0.0), floor(6.375, 1.0));
+    assert!(super::super::path::straight(&grid, foot, top) && grid.position(top).y - grid.position(foot).y > 0.9, "one leg up the slope");
+    assert_eq!(super::super::drive::climb_over(&grid, foot, top, grid.position(foot)), None);
 }
 
 /// [slid step] A body that turns between three goals at one spot is caught before another step each time: none of them holds it, though the spot
