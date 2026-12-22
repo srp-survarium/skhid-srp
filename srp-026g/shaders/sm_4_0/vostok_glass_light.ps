@@ -4,6 +4,8 @@
 //   forward pass reads them (four comparisons, texel from the map's size). It adds to the ambient
 //   light; the G-buffer's sum of the two is 0.11e's, in square roots (what the bricks give up);
 // - a point or spot light: its light as the forward pass computes it, unshadowed.
+// No fog: 0.11e's factor on a lit surface is 1 - depth/(10 x the inscatter distance), and the pass
+// reads no fog table.
 // Compiled in a folder holding stock/sm_4_0 (vostok_glass_pack.py) with the brick's permutation.
 
 #include "common.h"
@@ -35,8 +37,6 @@ Texture2D	t_cascaded_shadow_map0;
 Texture2D	t_cascaded_shadow_map1;
 Texture2D	t_cascaded_shadow_map2;
 Texture2D	t_cascaded_shadow_map3;
-Texture2D	t_rayleigh_scattering;
-
 #include "vostok_glass.h"
 
 bool inside_cascade( float3 tc )
@@ -106,7 +106,6 @@ float4 main( in vertex_output_struct input ) : SV_TARGET0
 		added.specular		= accumulator.specular.rgb;
 	}
 
-	float4 fog				= vostok_glass_fog( parameters.world_position, parameters.world_view_position.z );
-	float3 colour			= s.opacity*vostok_glass_colour( s, added )*fog.w;
+	float3 colour			= s.opacity*vostok_glass_colour( s, added );
 	return float4( colour, solid_transparency*saturate( parameters.color.a ) );
 }

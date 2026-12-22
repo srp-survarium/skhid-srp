@@ -10,6 +10,7 @@ order = 4
 [[hook]]
 site = "specular.bound"
 handler = "on_bound"
+order = 0
 
 [[hook]]
 site = "specular.frame"

@@ -75,6 +75,8 @@ def material(port, forward):
                  'constant_specular_color_multiplier'):
         if stock['lighting']['effect'][name]['value'] != original[name]['value']:
             raise ValueError(f'the port tile differs from the stock one in {name}')
+    if [round(x, 6) for x in original['constant_diffuse']['value']] != [1, 1, 1, 1]:
+        raise ValueError('the programs take the tile\'s colour as 1')
     if original['texture_diffuse']['value'] != TEXTURE or original['texture_transparency']['value'] != TEXTURE:
         raise ValueError('expected the port tile to read its own window texture')
     result = bytearray(forward)
