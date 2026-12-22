@@ -1798,8 +1798,8 @@ fn route_table(
 }
 
 /// The leaves of `project`'s plants a match's bots get ([`leaves::file`]): `var` is `SRP_BOT_LEAVES`, `mapdata` the mapdata
-/// folder. A file that is missing or fails to load is an error: the lobby offers no such map against bots
-/// (`bot_map_files`), so only a file changed under the running server comes here.
+/// folder. A file that is missing, cut short or does not list the project is an error: the lobby offers no such map against
+/// bots (`bot_map_files`), so only one changed under the running server or damaged inside a map comes here.
 fn plants_of(
     id: u32,
     project: &str,

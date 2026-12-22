@@ -9,7 +9,7 @@ leaves.rs`, which asks three lines to a body).
 
 What counts as leaves: the LOD0 surfaces with an alpha test whose material is `flora` or `grass`, or whose picture is a flora
 one; of a bush no bullet meets, its wood too, which is in no other mesh. Left out are the trunks of the ported levels, which
-stand in the level's own collision (`WOOD`)."""
+stand in the level's own collision (`WOOD`). A hedge that is a wall to a bullet (`flora/vine/bush_*`) counts by `WALL_SHARE`."""
 import struct
 
 import numpy as np
@@ -23,6 +23,13 @@ PIXEL_M = 0.03
 DENSEST = 8.0
 # A brick is this many cells a side: the file and the server keep the cells by bricks, each with a bit a cell.
 BRICK = 8
+# A bush whose collision a bullet meets is a wall where that mesh holds at least this share of its leaves.
+WALLED = 0.9
+# What the leaves of such a wall count. Its mesh is the cards its leaves are on, and a line the mesh stops is not asked for
+# leaves; one that is asked goes by the cards, where fewer leaves stand than in the cell as a whole. Against the leaves drawn
+# before a man on 4,638 looks of live matches on the two levels of such hedges: men in the open called hidden 0.8 % with 0,
+# 0.9 % with a quarter, 1.5 % with 1; hidden men called seen 2.0, 1.0 and 0.9 %.
+WALL_SHARE = 0.25
 
 
 class Picture:
@@ -119,9 +126,9 @@ def spread(count):
     return of, a[:, None], b[:, None]
 
 
-def cells(surfaces, rows, scale, at):
+def cells(surfaces, rows, scale, at, share=1.0):
     """The leaves of a plant of `surfaces` placed at `at`, turned by `rows` (the rotation's rows i, j, k) and scaled: the keys of
-    its cells and the density of each."""
+    its cells and the density of each, times `share`."""
     rows, scale, at = np.array(rows), np.array(scale), np.array(at)
     found = []
     for s in surfaces:
@@ -144,7 +151,7 @@ def cells(surfaces, rows, scale, at):
                 k = np.nonzero(level == n)[0]
                 leaf[k] = s.picture.opaque(n, on[k, 0], on[k, 1], s.ref)
             points, weight = points[leaf], weight[leaf]
-        found.append((key(np.floor(points / CELL_M).astype(np.int64)), weight / CELL_M ** 3 / 2))
+        found.append((key(np.floor(points / CELL_M).astype(np.int64)), weight * share / CELL_M ** 3 / 2))
     return together(found)
 
 
@@ -181,3 +188,16 @@ def packed(plants):
     byte = np.clip(np.ceil(np.sqrt(np.minimum(dens, DENSEST) / DENSEST) * 255), 1, 255).astype(np.uint8)
     return b''.join([struct.pack('<II', len(bits), len(byte)), brick[first].T.astype('<i2').tobytes(),
                      np.packbits(bits, axis=1, bitorder='little').tobytes(), byte.tobytes()])
+
+
+def walled(surfaces, vertices):
+    """Whether the collision mesh with these `vertices` (its file) holds a bush's leaves: a wall of leaves, not a stem."""
+    n = struct.unpack_from('<I', vertices, 4)[0] // 4
+    mesh = np.frombuffer(vertices, '<f4', n, 8).reshape(-1, 3)
+    inside = whole = 0.0
+    for s in surfaces:
+        t = s.points[s.triangles]
+        size, middle = area(t), t.mean(1)
+        whole += size.sum()
+        inside += size[((middle >= mesh.min(0) - 0.05) & (middle <= mesh.max(0) + 0.05)).all(1)].sum()
+    return whole > 0 and inside / whole >= WALLED

@@ -1974,7 +1974,7 @@ check "bot-data check: the leaves and the grass name every map" has "$out" "$T/n
 out=$(SKHID_RELEASE_ENV=$names_env setsid -w "$here/release.sh" </dev/null 2>&1) && fail "release: ran without a git user"
 check "release: the leaves and the grass name every map: the bots' data is fine" has "$out" "the bots' data: 4 file(s) in $T/names-data, each with the sha256 and size"
 names_files '["level_01/day_5", "level_08/day_5"]' '[]'
-missing="mapdata/bot-leaves.bin lacks 2 of the [0-9]* projects of bot-projects.tsv (level_01/day_5, level_08/day_5): the bots there see through the leaves. Add them: python3 -I srp-026g/scripts/foliage-volumes/foliage_volumes.py --into $T/names-data/mapdata/bot-leaves.bin [^ <]*srp-game-data <game folder> $T/names-data/mapdata/bot-leaves.bin level_01/day_5 level_08/day_5; then its row: release/bot-data add --replace $T/names-data mapdata/bot-leaves.bin "
+missing="mapdata/bot-leaves.bin lacks 2 of the [0-9]* projects of bot-projects.tsv (level_01/day_5, level_08/day_5): these maps are not offered against bots. Add them: python3 -I srp-026g/scripts/foliage-volumes/foliage_volumes.py --into $T/names-data/mapdata/bot-leaves.bin [^ <]*srp-game-data <game folder> $T/names-data/mapdata/bot-leaves.bin level_01/day_5 level_08/day_5; then its row: release/bot-data add --replace $T/names-data mapdata/bot-leaves.bin "
 expect_refused "bot-data check: leaves without two maps: their names, what it means, the command" "$missing" \
     env SKHID_RELEASE_ENV="$names_env" "$here/bot-data" check
 expect_refused "release: ... a problem of the preflight" "the bots' data: .*$missing" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"

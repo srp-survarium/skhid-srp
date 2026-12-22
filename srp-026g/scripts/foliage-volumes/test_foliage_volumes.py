@@ -78,8 +78,21 @@ class Files(unittest.TestCase):
         short = {project: BUSH for project in projects if project != 'level_01/day_5'}
         file = self.leaves('short.bin', short)
         why = self.refused(file, False)
-        self.assertIn('(level_01/day_5): the bots there see through the leaves', why)
+        self.assertIn('(level_01/day_5): these maps are not offered against bots', why)
         self.assertTrue(why.endswith(f'.py --into {file} <srp-game-data> <game folder> {file} level_01/day_5'), why)
+
+    def test_check_with_the_games_data_names_the_projects_whose_plants_changed(self):
+        whole = {project: BUSH for project in fv.bot_projects()}
+        file = self.leaves('whole.bin', whole)
+        self.addCleanup(setattr, fv, 'made_leaves', fv.made_leaves)
+        fv.made_leaves = lambda tool, db, projects: {project: whole[project] for project in projects}
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            fv.check(file, False, ['tool', 'game'])
+        self.assertIn(f'all {len(whole)} are as game has them', said.getvalue())
+        whole['level_01/day_5'] = NONE
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stop:
+            fv.check(file, False, ['tool', 'game'])
+        self.assertIn(f'1 of {len(whole)} are not as game has them, make them again: level_01/day_5', stop.exception.code)
 
     def test_a_file_that_cannot_be_read_is_not_one_with_projects_missing(self):
         whole = self.leaves('whole.bin', {'a/day_2': BUSH}).read_bytes()
@@ -163,6 +176,20 @@ class Leaves(unittest.TestCase):
     def test_the_same_plant_gives_the_same_cells(self):
         surface = lc.Surface(self.CARD, picture([[1, 0, 1, 0]] * 4), 0.5)
         self.assertEqual(self.cells(surface), self.cells(surface))
+
+    def test_a_hedge_in_its_collision_mesh_is_a_wall_and_a_stem_is_not(self):
+        def box(low, high):
+            points = [(x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])]
+            return struct.pack('<II', 0x19, 12 * len(points)) + b''.join(struct.pack('<3f', *p) for p in points)
+        card = [lc.Surface(self.CARD)]
+        self.assertTrue(lc.walled(card, box((0, 0, 0), (0.2, 1, 1))))
+        self.assertFalse(lc.walled(card, box((0, 0, 0.4), (0.2, 1, 0.6))))
+
+    def test_a_share_of_the_leaves_is_that_share_of_every_cell(self):
+        whole = self.cells(lc.Surface(self.CARD))
+        keys, dens = lc.cells([lc.Surface(self.CARD)], fv.rotation((0.0, 0.0, 0.0)), (1.0, 1.0, 1.0), (0.0, 0.0, 0.0), 0.25)
+        self.assertEqual(len(keys), len(whole))
+        self.assertAlmostEqual(float(dens.sum()), sum(whole.values()) / 4)
 
     def test_a_leaf_ends_where_its_material_says(self):
         def material(base, picture, test):
