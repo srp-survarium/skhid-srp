@@ -14,6 +14,7 @@ handler = "on_release_views"
 [[hook]]
 site = "render_output.closing"
 handler = "on_close"
+order = 0
 
 # Before F12. The capture and screenshot hooks both invert the same
 # highlight expansion that F11 sees after the movies.

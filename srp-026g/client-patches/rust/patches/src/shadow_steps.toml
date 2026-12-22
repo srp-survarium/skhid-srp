@@ -5,7 +5,7 @@ patch = 435
 [[hook]]
 site = "stage_lights.constructed"
 handler = "on_constructed"
-order = 1
+order = 2
 
 [[hook]]
 site = "shadow_steps.spot"

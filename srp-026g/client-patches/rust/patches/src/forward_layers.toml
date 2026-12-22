@@ -28,3 +28,4 @@ order = 3
 [[hook]]
 site = "render_output.closing"
 handler = "on_close"
+order = 1
