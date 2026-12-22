@@ -18,7 +18,7 @@
 //! where the dead come back. Rank `Fight`; Roam's side-less arm is under it, for a bot with nothing left to fire.
 
 use super::goals;
-use super::ground::{LookSpots, Seen, sees_ground, walks_from};
+use super::ground::{Eyes, LookSpots, Seen, walks_from};
 use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, walk_to};
 use super::{
     Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
@@ -29,7 +29,7 @@ use crate::v026g::bots::protection::ShotsKnown;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tactics::Tactics;
-use crate::v026g::bots::view::{Place, PlaceView};
+use crate::v026g::bots::view::{MatchView, Place, PlaceView};
 
 super::num::numbers! { Prowl {
     /// Inside this of the place it goes to it walks (quiet), farther it runs, metres.
@@ -170,6 +170,7 @@ struct Heard {
 /// What a think knows, for [`Prowling::think`].
 pub(crate) struct Watch<'a> {
     pub(crate) now: u32,
+    pub(crate) view: &'a MatchView,
     pub(crate) me: &'a PlaceView,
     pub(crate) tactics: &'a Tactics,
     pub(crate) memo: &'a super::memo::Memo,
@@ -182,8 +183,9 @@ impl Prowling {
     /// A think of a player alone, after its memory took what it sensed: the ground it sees now, and the shooters it hears. One it has
     /// not heard for [`n::CROWD_S`] is heard anew, and taken into the choice after a delay the bot draws.
     pub(crate) fn think(&mut self, watch: &Watch<'_>, rng: &mut Rng) {
-        let Watch { now, me, tactics, memo, tuning, memory, shots } = *watch;
-        self.seen.look(memo.look_spots(tactics), tactics, me, tuning.sense.view_deg, now);
+        let Watch { now, view, me, tactics, memo, tuning, memory, shots } = *watch;
+        let eyes = Eyes { me, view_deg: tuning.sense.view_deg, tactics, smoke: view.smoke.veil(view.clock, &tuning.smoke) };
+        self.seen.look(memo.look_spots(tactics), &eyes, now);
         let in_sight = memory.tracks().iter().any(|t| t.sight_since.is_some());
         self.trail.think(me.feet, in_sight, now, tuning.number(n::HEADWAY_M));
         let fresh_ms = ms(tuning.number(n::CROWD_S));
@@ -488,7 +490,9 @@ fn go_for(state: &mut State, mut past: Past, track: &Track, cx: &Ctx) -> Result<
         && search.sensed.0 == track.who
         && !search.left_by(track)
     {
-        search.drop_spots(|at| sees_ground(cx.tactics, cx.me, cx.tuning.sense.view_deg, at));
+        let smoke = cx.view.smoke.veil(cx.view.clock, &cx.tuning.smoke);
+        let eyes = Eyes { me: cx.me, view_deg: cx.tuning.sense.view_deg, tactics: cx.tactics, smoke };
+        search.drop_spots(|at| eyes.see_ground(at));
         return next_open_spot(cx, search).map(|at| walk_to(cx, at, near_m)).ok_or_else(|| {
             past.aside.push(Aside::Searched((track.who, track.time)));
             past
@@ -685,7 +689,7 @@ mod tests {
     /// that way.
     fn think(s: &mut Scenario, shots: &ShotsKnown, state: &mut State, rng: &mut Rng, ms: u32) -> Step {
         let mut prowling = std::mem::take(&mut s.prowling);
-        let watch = Watch { now: s.view.clock, me: &s.view.places[0], tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots };
+        let watch = Watch { now: s.view.clock, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots };
         prowling.think(&watch, rng);
         s.prowling = prowling;
         let step = step(state, TargetRef::None, &s.cx(0), rng);

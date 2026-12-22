@@ -8,6 +8,7 @@ use mapdata::regions::Regions;
 use super::goals;
 use super::memo::STOREY_GAP_M;
 use crate::v026g::bots::sense::in_view;
+use crate::v026g::bots::smoke::Veil;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::view::PlaceView;
 
@@ -71,11 +72,11 @@ impl LookSpots {
 pub(crate) struct Seen(Vec<Option<u32>>);
 
 impl Seen {
-    /// What `me` sees of the ground at `now`, looking `view_deg` wide.
-    pub(super) fn look(&mut self, spots: &LookSpots, tactics: &Tactics, me: &PlaceView, view_deg: f32, now: u32) {
+    /// What `eyes` see of the ground at `now`.
+    pub(super) fn look(&mut self, spots: &LookSpots, eyes: &Eyes<'_>, now: u32) {
         self.0.resize(spots.0.len(), None);
         for (spot, seen) in spots.0.iter().zip(&mut self.0) {
-            if seen.is_none_or(|at| at.saturating_add(LOOK_AGAIN_MS) <= now) && sees_ground(tactics, me, view_deg, spot.at) {
+            if seen.is_none_or(|at| at.saturating_add(LOOK_AGAIN_MS) <= now) && eyes.see_ground(spot.at) {
                 *seen = Some(now);
             }
         }
@@ -87,13 +88,25 @@ impl Seen {
     }
 }
 
-/// Whether `me`, looking `view_deg` wide, sees the ground at `at`: a man standing there would show.
-pub(super) fn sees_ground(tactics: &Tactics, me: &PlaceView, view_deg: f32, at: Vec3) -> bool {
-    let far = me.feet.distance_xz(at);
-    if far <= AT_M && (at.y - me.feet.y).abs() < STOREY_GAP_M {
-        return true;
+/// The bot's eyes: where it stands and looks, and what may be in between.
+pub(super) struct Eyes<'a> {
+    pub(super) me: &'a PlaceView,
+    pub(super) view_deg: f32,
+    pub(super) tactics: &'a Tactics,
+    pub(super) smoke: Veil<'a>,
+}
+
+impl Eyes<'_> {
+    /// Whether they see the ground at `at`: a man standing there would show.
+    pub(super) fn see_ground(&self, at: Vec3) -> bool {
+        let Self { me, view_deg, tactics, smoke } = *self;
+        let far = me.feet.distance_xz(at);
+        if far <= AT_M && (at.y - me.feet.y).abs() < STOREY_GAP_M {
+            return true;
+        }
+        let (eye, chest) = (me.eye(), at + Vec3::new(0.0, CHEST_M, 0.0));
+        far <= SEE_M && in_view(me.feet, me.yaw, at, view_deg) && !smoke.hides(eye, chest) && tactics.sees(eye, chest)
     }
-    far <= SEE_M && in_view(me.feet, me.yaw, at, view_deg) && tactics.sees(me.eye(), at + Vec3::new(0.0, CHEST_M, 0.0))
 }
 
 /// The walk from region `from` to every region along the directed links, in the regions' own metres (coarse: for choosing between
@@ -144,7 +157,7 @@ mod tests {
         let mut sees = |to: Vec3, look_at: Vec3| {
             let me = &mut s.view.places[0];
             me.yaw = yaw_to(me.feet, look_at);
-            sees_ground(&s.tactics, me, 90.0, to)
+            Eyes { me, view_deg: 90.0, tactics: &s.tactics, smoke: Veil::Clear }.see_ground(to)
         };
         let (behind_wall, open) = (Vec3::new(50.0, 0.0, 10.0), Vec3::new(20.0, 0.0, 10.0));
         assert!(!sees(behind_wall, behind_wall));
