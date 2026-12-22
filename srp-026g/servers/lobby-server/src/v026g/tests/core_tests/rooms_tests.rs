@@ -17,6 +17,7 @@ use super::pvb_tests::with_gear;
 use super::*;
 use crate::v026g::LiveView;
 
+mod alone_with_bots;
 mod free_for_all;
 mod scaling;
 mod squads;
@@ -1673,6 +1674,7 @@ fn a_member_who_cannot_go_into_the_match_is_told_why() {
         (Closed::Full, "J;-1;4"),
         (Closed::Ending, "J;-1;6"),
         (Closed::NoWorld, "J;-1;8"),
+        (Closed::RaceLate, "J;-1;9"),
     ];
     world.host.closed.locked().insert(ticket, Closed::Loading);
     let joined = rows(&mut world, erin, ROOM_JOIN_BASE + key, 1);

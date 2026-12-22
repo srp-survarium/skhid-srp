@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use udp_transport::relay::Peer;
 
-use session::matchmaking_policy::{self as policy, LateRule, Worth};
+use session::matchmaking_policy::{self as policy, BotSeats, LateRule, Worth};
 use session::v026g::level_stats;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
@@ -37,6 +37,7 @@ use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::faces::{Face, Faces};
 use survarium::v026g::loadouts::{self, BotEquipment, BotRole, BotTier};
 use survarium::v026g::lobby::requests::id;
+use survarium::v026g::lobby::rooms::RoomSize;
 use survarium::v026g::lobby::{self, ClientState, limits};
 use survarium::v026g::maps;
 use survarium::v026g::twist::Played;
@@ -1060,7 +1061,8 @@ impl Core<'_> {
     /// A room's match (`rooms`) is on the map its vote chose. A match
     /// against bots (`pvb`, [`Core::pvb_launching`]) has the map chosen and
     /// 2N − 1 of the server's bots for its one player ([`server_bot_teams`]
-    /// puts N − 1 of them on the player's side), and counts towards no
+    /// puts N − 1 of them on the player's side; where every player is alone,
+    /// its size in all less the player), and counts towards no
     /// player's map rotation. A clan match is on a map of the pool drawn at
     /// random.
     pub(super) fn launch(&mut self, match_id: u32) -> bool {
@@ -1138,17 +1140,14 @@ impl Core<'_> {
                 let bots = choice.size.places().saturating_sub(formed.seats.len());
                 server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots)
             }
-            (
-                None,
-                Some(RoomLaunch {
-                    kind: RoomKind::WithBots { bots: [first, second], .. }
-                        | RoomKind::Standing { bots: [first, second] },
-                    ..
-                }),
-            ) => std::iter::repeat_n(0, first)
-                .chain(std::iter::repeat_n(1, second))
-                .take(session::MAX_PLAYERS_PER_MATCH.saturating_sub(seat_teams.len()))
-                .collect(),
+            (None, Some(RoomLaunch { kind: RoomKind::WithBots { bots, .. }, .. })) => match bots {
+                BotSeats::Teams([first, second]) => std::iter::repeat_n(0, first)
+                    .chain(std::iter::repeat_n(1, second))
+                    .take(session::MAX_PLAYERS_PER_MATCH.saturating_sub(seat_teams.len()))
+                    .collect(),
+                // Listed on the shorter side, as everyone alone is: only the lobby's seating.
+                BotSeats::Own(bots) => server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots),
+            },
             (None, _) => Vec::new(),
         };
         // Against bots, a room's with bots too: paid as against bots; a room
@@ -1156,20 +1155,28 @@ impl Core<'_> {
         // collision view, `collision-view.md`).
         let kind = match (pvb, room.map(|room| room.kind)) {
             (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
-            (None, Some(RoomKind::WithBots { entry, .. })) => MatchKind::WithBots(BotsFrom::Room(entry)),
+            (None, Some(RoomKind::WithBots { from, .. })) => MatchKind::WithBots(from),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
-            (None, Some(RoomKind::Standing { .. })) => MatchKind::WithBots(BotsFrom::Standing),
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };
         let bots = bot_teams.len();
-        let bot_roles = survarium::v026g::loadouts::bot_roles(&bot_teams);
+        let bot_sides = match (pvb, room_played) {
+            (Some(choice), _) => choice.size.sides(),
+            (None, Some(played)) => played.mode().sides(),
+            (None, None) => maps::Sides::Teams,
+        };
+        let bot_roles: Vec<BotRole> = match bot_sides {
+            maps::Sides::Teams => survarium::v026g::loadouts::bot_roles(&bot_teams),
+            // Each alone: dealt as one list, not a list a side of the seating.
+            maps::Sides::Own => (0..bots).map(BotRole::nth).collect(),
+        };
         // TEST ONLY: a client test may choose the roles (`client_test.rs`).
         #[cfg(feature = "client-test")]
         let bot_roles = super::client_test::roles(
             pvb.and_then(|choice| match choice.size {
-                survarium::v026g::lobby::rooms::RoomSize::ASide(per_team) => Some((per_team, choice.map_id)),
+                RoomSize::ASide(per_team) => Some((per_team, choice.map_id)),
                 // The hook chooses roles for two teams.
-                survarium::v026g::lobby::rooms::RoomSize::InAll(_) => None,
+                RoomSize::InAll(_) => None,
             }),
             &bot_teams,
             bot_roles,
@@ -1286,8 +1293,15 @@ impl Core<'_> {
                 );
                 if let Some(choice) = pvb {
                     let mode = played.mode().lobby_number();
+                    let beside = match choice.size {
+                        RoomSize::ASide(side) => format!(
+                            "{} of the server's bots against {side}",
+                            usize::from(side).saturating_sub(formed.seats.len())
+                        ),
+                        RoomSize::InAll(_) => format!("{bots} of the server's bots, each alone"),
+                    };
                     log::info!(
-                        "Match {:#x} vs bots: {} with {} of the server's bots against {}, {} \
+                        "Match {:#x} vs bots: {} with {beside}, {} \
                          on map {map_id} (level_{map:02}, mode {mode}); {} bot matches of {} at \
                          most",
                         ticket.match_id,
@@ -1296,8 +1310,6 @@ impl Core<'_> {
                             .first()
                             .or(sides[1].1.first())
                             .map_or("?", String::as_str),
-                        usize::from(choice.size.number()).saturating_sub(formed.seats.len()),
-                        choice.size.number(),
                         choice.size,
                         self.pvb_running() + 1,
                         self.settings.pvb.max_matches
