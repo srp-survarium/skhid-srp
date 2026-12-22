@@ -239,6 +239,11 @@ impl Aside {
         Self::NoWay { who: track.who, at: track.at, until: cx.now.saturating_add(NO_WAY_MS) }
     }
 
+    /// For this think alone: one in sight may step onto a floor with a way the next moment.
+    fn no_way_now(cx: &Ctx, track: &Track) -> Self {
+        Self::NoWay { who: track.who, at: track.at, until: cx.now.saturating_add(1) }
+    }
+
     /// Whether it keeps the bot from going for `track` at `now`.
     fn holds(&self, track: &Track, now: u32) -> bool {
         match *self {
@@ -465,7 +470,7 @@ fn go_for(state: &mut State, mut past: Past, track: &Track, cx: &Ctx) -> Result<
     let near_m = cx.num(n::NEAR_M);
     if cx.memory.seen(track.who, cx.now, cx.view.clock).is_some() {
         let Some(step) = close_in(cx, track) else {
-            past.aside.push(Aside::no_way(cx, track));
+            past.aside.push(Aside::no_way_now(cx, track));
             return Err(past);
         };
         *state = State::Fight { who: track.who, past };
