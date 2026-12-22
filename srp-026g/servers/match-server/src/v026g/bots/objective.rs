@@ -1318,6 +1318,9 @@ mod tests {
             assert!(objective.may_respawn(&s.view, side), "{lone:?}");
             assert!(!objective.enemy_spent(&s.view, side), "{lone:?}");
             assert_eq!(objective.quarry(&s.view, 0), None, "{lone:?}");
+            let with_battery = PlaceView { carrying: Some(0), ..body.clone() };
+            assert!(!objective.wins_by_strike(body), "{lone:?}");
+            assert_eq!(objective.wins_by_strike(&with_battery), lone == LoneMode::ArmsRace, "{lone:?}");
         }
     }
 
