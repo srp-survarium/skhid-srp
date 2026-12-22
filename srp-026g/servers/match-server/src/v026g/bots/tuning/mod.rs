@@ -133,6 +133,8 @@ use cover::Share;
 #[cfg(test)]
 pub(super) use cover::SpotCost;
 pub(crate) use crews::CrewTunings;
+#[cfg(test)]
+pub(crate) use crews::FirstHas;
 pub(super) use fire::FireTuning;
 pub(super) use friendly_fire::FriendlyFireTuning;
 #[cfg(test)]

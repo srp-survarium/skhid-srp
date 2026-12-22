@@ -111,14 +111,10 @@ impl SideStates {
             Sides::Teams => vec![Side::Team(Team::First), Side::Team(Team::Second)],
             Sides::Own => places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| side).collect(),
         };
-        let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, Crew::of(side))).collect();
-        let mut crews: Vec<CrewState> = Vec::new();
-        for state in &sides {
-            if state.crew.index() == crews.len() {
-                crews.push(CrewState::new(tunings.of(state.crew).clone()));
-            }
-        }
-        assert!(sides.iter().all(|state| state.crew.index() < crews.len()), "the crews of a match are numbered from 0 in slot order");
+        let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, tunings.crew_of(side))).collect();
+        // The crews up to the last one a side is of, whichever of them the first slot's is.
+        let count = sides.iter().map(|state| state.crew.index() + 1).max().unwrap_or(0);
+        let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone())).collect();
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
     }
 
@@ -230,6 +226,7 @@ impl SideStates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::tuning::FirstHas;
 
     fn tunings() -> CrewTunings {
         CrewTunings::new(Arc::new(Tuning::default()))
@@ -262,6 +259,26 @@ mod tests {
         assert_eq!(states.slot_of(Side::Lone(4)), SideSlot(2));
         assert_eq!(states.crews().count(), 1);
         assert!(states.iter().all(|state| state.crew == states.side(SideSlot(0)).crew && state.cheats.is_none()));
+    }
+
+    /// The bench's two arms in one room: a crew an arm, by place, each with its own tuning, whichever arm has the first place.
+    #[test]
+    fn two_arms_split_a_lone_room_by_place() {
+        let mut other = Tuning::default();
+        other.feel.landing_cancel_deg = 0.0;
+        let places: Vec<(Side, bool)> = (0..5).map(|place| (Side::Lone(place), true)).collect();
+        for (first_has, crews) in [(FirstHas::Even, [0, 1, 0, 1, 0]), (FirstHas::Odd, [1, 0, 1, 0, 1])] {
+            let mut given = tunings();
+            given.give_second(Arc::new(other.clone()));
+            given.split_by_place(first_has);
+            let states = SideStates::new(&places, given);
+            assert_eq!(states.iter().map(|state| state.crew.index()).collect::<Vec<_>>(), crews, "{first_has:?}");
+            assert_eq!(states.crews().count(), 2);
+            for (state, crew) in states.iter().zip(crews) {
+                assert_eq!(states.tuning_of(state.side).feel.landing_cancel_deg == 0.0, crew == 1, "{first_has:?} {}", state.side);
+            }
+            assert_ne!(states.match_wide().feel.landing_cancel_deg, 0.0, "the first crew's");
+        }
     }
 
     /// A side's enemies: two teams, the other team; every player alone, every other bot's side, and all of them for a human.

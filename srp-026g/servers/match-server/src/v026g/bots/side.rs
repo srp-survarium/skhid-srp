@@ -86,7 +86,11 @@ impl Crew {
     /// The most crews a match has: the columns of a count kept by crew.
     pub(crate) const MOST: usize = 2;
 
-    /// The crew of `side`'s bots. Only `SideStates::new` asks, so that a match's crews are made in one place.
+    /// The crews a match may have, by [`Self::index`].
+    pub(super) const ALL: [Self; Self::MOST] = [Self(0), Self(1)];
+
+    /// The crew of `side`'s bots. Only the match's tunings ask (`CrewTunings::crew_of`), so that a match's crews are made in one
+    /// place.
     pub(super) fn of(side: Side) -> Self {
         match side {
             Side::Team(Team::First) => Self(0),
