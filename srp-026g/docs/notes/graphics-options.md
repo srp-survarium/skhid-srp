@@ -4,6 +4,9 @@ The owner (2026-12-09), finding his own settings had anti-aliasing off and textu
 way we shouldn't have options which make the game look bad, or at least it needs to be explained
 clearly"; "we also have +/- for Vulkan options, maybe we can have the same for those too".
 
+What each render feature needs, what it reads that the picture does not hold, and the work that
+supplies it: [render-inputs.md](render-inputs.md).
+
 ## Hints
 
 - Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
