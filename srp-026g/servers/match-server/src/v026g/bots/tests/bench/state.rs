@@ -86,10 +86,12 @@ pub(super) struct Worlds {
     pub(super) worlds_fed: u32,
     pub(super) world_bots_max: Duration,
     pub(super) world_max_at: (u32, [Duration; 3]),
+    /// The kit in use each place was last shown with (`world.rs`, `kits_in_use`).
+    pub(super) kits_shown: Vec<usize>,
 }
 
 impl Worlds {
-    pub(super) fn start(world_ms: u32, refresh: Duration, next_world: u32) -> Self {
+    pub(super) fn start(world_ms: u32, refresh: Duration, next_world: u32, places: usize) -> Self {
         Self {
             world_ms,
             refresh,
@@ -99,6 +101,7 @@ impl Worlds {
             worlds_fed: 0,
             world_bots_max: Duration::ZERO,
             world_max_at: (0, [Duration::ZERO; 3]),
+            kits_shown: vec![0; places],
         }
     }
 }

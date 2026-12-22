@@ -92,7 +92,7 @@ fn lone_rule(run: &Run, map: &MapBench, size: RoomSize, seated: &Seats) -> Optio
             Kits::Race(ladder) => {
                 (Goal::Race(RaceRule::new(*ladder, &seated.roster.profiles)), format!("{} ladder kills win", RaceRule::GOAL))
             }
-            Kits::Lobbys | Kits::Factions | Kits::Twist => panic!("an Arms Race with no ladder"),
+            Kits::Lobbys | Kits::Factions | Kits::Twist(_) => panic!("an Arms Race with no ladder"),
         },
         RuleMode::Batteries
         | RuleMode::TimedBatteries

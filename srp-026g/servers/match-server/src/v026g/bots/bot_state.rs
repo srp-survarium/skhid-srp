@@ -692,6 +692,16 @@ impl LadderArms {
     }
 }
 
+/// How a bot comes to another kit for its next life ([`Bot::pick_kit`](super::Bot::pick_kit)).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum NextKit {
+    /// When the one it has is spent: the fullest of the others.
+    WhenSpent,
+    /// By a draw in every life, kit `n` with `shares[n]`: the match deals everyone the same kits ([`Bots::with_twist`](super::Bots::with_twist)).
+    /// `drawn`: this life's draw is made.
+    Drawn { shares: [f32; MAX_KITS], drawn: bool },
+}
+
 /// Its kits, the one in hand and the next.
 pub(super) struct BotGear {
     /// Its kits by the world's number, the profile's (a world's `current_index`, a kit choice's value). `None`: the match does
@@ -712,6 +722,7 @@ pub(super) struct BotGear {
     /// choice, 0xF3, takes effect at the spawn).
     pub(super) kit: usize,
     pub(super) kit_chosen: usize,
+    pub(super) next_kit: NextKit,
     /// The resupply holds it finished this match (`Intent::resupplied`).
     pub(super) resupplies: u32,
 }
@@ -727,6 +738,7 @@ impl BotGear {
             client_sway: recoil::ClientSway::Absent,
             kit: 0,
             kit_chosen: 0,
+            next_kit: NextKit::WhenSpent,
             resupplies: 0,
         }
     }
@@ -759,8 +771,12 @@ impl BotGear {
             kit,
             // The kit it picked stays picked until it picks another.
             kit_chosen,
+            next_kit,
             resupplies: _,
         } = self;
+        if let NextKit::Drawn { drawn, .. } = next_kit {
+            *drawn = false;
+        }
         // A bot of no role keeps the rounds it was made with.
         let Some(over) = kits[*kit] else { return };
         for (number, each) in kits.iter_mut().enumerate() {

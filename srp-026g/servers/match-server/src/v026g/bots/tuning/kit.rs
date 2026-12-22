@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 use survarium::v026g::loadouts::{BotPocketKit, KitFrags, KitMedkit, KitSmoke, PocketStore};
+use survarium::v026g::match_msgs::static_info::MAX_KITS;
 
 /// What the bots' kits are built with (`survarium::v026g::loadouts`), read where a match is made
-/// (`MatchRegistry::with_bot_pockets`) and where the bench builds its bots' profiles, each team by its own tuning.
+/// (`MatchRegistry::with_bot_pockets`) and where the bench builds its bots' profiles, each team by its own tuning; and how they
+/// change them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct KitTuning {
@@ -46,6 +48,10 @@ pub struct KitTuning {
     ///
     /// Off until its bench: `SRP_BENCH_TUNING={"kit":{"issued":true}}`.
     pub(crate) issued: bool,
+    /// [dealt hand] In a twist that deals one hand of kits to everyone (Roulette, Pistols), the share of a bot's lives it draws
+    /// each kit for, by the kit's number (`NextKit::Drawn`), among those the match loads. The players', measured
+    /// (`docs/notes/ffa.md`, "With the server's bots").
+    pub(crate) hand_shares: [f32; MAX_KITS],
 }
 
 impl Default for KitTuning {
@@ -55,6 +61,7 @@ impl Default for KitTuning {
             frags: KitFrags::SupportAndCamper,
             medkit: KitMedkit::Military,
             issued: false,
+            hand_shares: [0.69, 0.21, 0.10],
         }
     }
 }

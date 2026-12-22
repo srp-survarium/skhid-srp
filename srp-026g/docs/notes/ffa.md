@@ -774,6 +774,10 @@ and spatial review; they still need multiplayer playtesting for balance.
     default one whatever its own size (`rooms.md`, "With bots"); in Player vs Bots the player picks it. Game data without
     these two keys offers no free-for-all with bots.
   - Every other living place, bot or human, is a bot's target. A bot has no mates and hears no callouts; what it knows is its own.
+  - In Roulette and Pistols everyone has the same kits, and a bot draws one of them for every life (`Bots::with_twist`): the first for
+    69 lives in 100, the second for 21, the third for 10 (`kit.hand_shares`), of those the match loads. They are the players'
+    (MEASURED: 828 lives in the 12 recorded matches of the twists with one hand for everyone, December 2026). Its first life is in
+    the first kit, as everyone's who chose none.
 - A live server with `SRP_MATCH_MODES` set must name 8 for it to be played.
 - **The site's live table** shows a free-for-all's players in all, not "N v N".
 

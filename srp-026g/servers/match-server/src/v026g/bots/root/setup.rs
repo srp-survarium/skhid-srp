@@ -8,9 +8,11 @@ use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::maps::{Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
+use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
+use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
 use super::super::guns::ArmError;
@@ -217,6 +219,18 @@ impl Bots {
             armed.map_err(|why| (bot.place, why))?;
         }
         Ok(self)
+    }
+
+    /// How the bots change kits in a match of `twist` (`None`: of no twist). One that deals everyone the same kits has a bot draw
+    /// one of them for every life, as the players there do; a bot that kept the first until it was spent would hold one gun from
+    /// the match's start to its end, and so would every other. After [`Self::with_issued_kits`].
+    pub(crate) fn with_twist(mut self, twist: Option<Armed>) -> Self {
+        if twist.is_some_and(|twist| !twist.keeps_own_items()) {
+            for bot in self.bots.iter_mut().flatten() {
+                bot.gear.next_kit = NextKit::Drawn { shares: self.sides.tuning_of(bot.side).kit.hand_shares, drawn: false };
+            }
+        }
+        self
     }
 
     /// The speed level each place's profile gives, by place
