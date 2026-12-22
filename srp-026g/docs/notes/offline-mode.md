@@ -13,6 +13,9 @@ The owner's design, 2026-12-13:
   gets a new account, made locally.
 - Offline, everything a bot match does works as it does online: rewards, drops, buying in the shop,
   changing equipment. All of it lives in the local copy.
+- **Not the quests and the daily bonus:** an offline match counts for neither (`rewards::Counts::PayAlone`). The real
+  server takes a match's pay alone and its copy of the account replaces the local one at the next sign-in, so a quest
+  met offline would be open again, and each sign-in would give the day three more doubled victories.
 - **Only the bot rewards of offline matches go back to the real account**: the silver, the experience
   and the items dropped. Purchases, equipment changes and anything else do not.
 - They go back once the real server can be reached. The real server applies them after **light

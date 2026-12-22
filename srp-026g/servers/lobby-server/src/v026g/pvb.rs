@@ -34,8 +34,8 @@
 //!
 //! A match against bots takes no late joiner (its teams are fixed:
 //! `play::late_admission`). Its rewards are
-//! the same base pay and item levels as PvP. No quests, daily bonuses
-//! or rating. It pays nothing
+//! the same base pay and item levels as PvP, quests and the daily bonus
+//! too; no rating. It pays nothing, and counts for no quest and no daily bonus,
 //! unless the match came to its own end (the mode's rule or the time limit)
 //! with its player in it: left, lost or stalled, it pays nothing
 //! (`rewards::Reward::forfeited`). The match server

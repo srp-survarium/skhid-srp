@@ -582,11 +582,11 @@ movie (`lobby.md` §2.16.2); its Play then makes the match at once:
 - at most `SRP_PVB_MAX_MATCHES` (5) run at once, counting the choices held
   for players who have not pressed Play yet: the sixth is refused (code
   7), and each map's `free` in the status says how many more may start;
-- the same base rewards as PvP, with a score and activity requirement for a drop,
-  no quest, no daily bonus, no rating and no balance rating, and only for
+- the same base rewards, quests and daily bonus as PvP, with a score and activity requirement for a drop,
+  no rating and no balance rating, and only for
   a match that came to its own end (the mode's rule or the time limit)
   with its player in it: one left, lost or stalled pays nothing, not even
-  a drop or a drop card (`results.md`; `session::v026g::rewards`,
+  a drop or a drop card, and counts for no quest and no daily bonus (`results.md`; `session::v026g::rewards`,
   `Reward::forfeited`).
 
 The log: one line for the choice (`<name>: vs bots, 8 v 8 on map 61: ok,

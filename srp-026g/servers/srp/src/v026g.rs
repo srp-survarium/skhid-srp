@@ -422,6 +422,8 @@ impl matches::ResultsSink for Settler {
         // nobody's (the rewards take the same, `settle`).
         let result = result.latest_places();
         let terms = Terms::at(quests::now());
+        // `srp_offline` alone has a journal: its matches pay and count for nothing else.
+        let terms = if self.journal.is_some() { terms.offline() } else { terms };
         match self
             .results
             .settle(&result, &self.accounts, &terms, &mut self.rng)

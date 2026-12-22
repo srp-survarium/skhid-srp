@@ -36,6 +36,7 @@ fn historical_terms(row: usize) -> Terms {
         kill: pay::KILL,
         finish_silver: 0,
         pvb_min_actions: 0,
+        counts: Counts::QuestsAndDailyBonus,
     }
 }
 
@@ -2422,91 +2423,288 @@ fn a_report_whose_screen_may_be_open_is_kept_past_the_last_ones() {
 
 // ---- test bots (`bots`, `SRP_BOT_ACCOUNTS`) ----
 
-/// A match of one player against the server's bots ("Player vs Bots"):
-/// the same base silver and experience, no quest counted and
-/// no daily bonus, no balance rating moved. Bob is one of the server's bots.
+/// `account_id` before its first match of the day, holding one quest, `quest`, and offered no other.
+fn hold_a_quest(store: &GameAccounts, account_id: u32, quest: &survarium::v026g::quests::Quest) {
+    let account = store.get(account_id).unwrap();
+    let mut account = account.locked();
+    account.extras.bonus = Default::default();
+    quests::choose_faction(&mut account, quest.faction).unwrap();
+    account.quests = vec![QuestInstance {
+        instance_id: 50,
+        quest_id: quest.id,
+        games: 0,
+        expires_at: NOW + 10_000,
+    }];
+    account.next_quest_instance = 51;
+    no_new_quests(&mut account);
+}
+
+/// A match of one player against the server's bots ("Player vs Bots"), played to its end, is settled as the same match
+/// of players is, number by number: the pay, the quest it meets, the day's victory and its doubling. Only the balance
+/// rating is not moved (a bot of the server's is in it).
 #[test]
-fn a_match_against_bots_pays_full_rates_and_counts_no_quest() {
-    let mut players = alice_and_bob();
-    players[1].driven = true;
-    players[1].account_id = 0;
-    players[1].session_id = 0;
-    let mut outcome = result(players.clone());
-    outcome.trusted_by = 1;
+fn a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match() {
+    // Win with the base not robbed: this match meets it.
     let quest = Quests::shared().quest(10101).unwrap();
-    // Alice has not played today, takes the Scavengers' quests and holds
-    // their first (win with the base not robbed), which this match meets.
-    let fresh = || {
-        let store = accounts(&players[..1]);
-        let alice = store.get(10).unwrap();
-        let mut alice = alice.locked();
-        alice.extras.bonus = Default::default();
-        quests::choose_faction(&mut alice, 1).unwrap();
-        alice.quests = vec![QuestInstance {
-            instance_id: 50,
-            quest_id: quest.id,
-            games: 0,
-            expires_at: NOW + 10_000,
-        }];
-        alice.next_quest_instance = 51;
-        drop(alice);
-        store
+    let settle = |paid_as: PaidAs, fresh_day: bool| {
+        let store = accounts(&alice_and_bob()[..1]);
+        hold_a_quest(&store, 10, quest);
+        if !fresh_day {
+            store.get(10).unwrap().locked().extras.bonus = spent_day();
+        }
+        let outcome = MatchResult { paid_as, ..against_bots(MatchEnd::ModeRule, true) };
+        let report = Results::new()
+            .settle(&outcome, &store, &terms(), &mut Rng::new(1))
+            .unwrap();
+        // The screen of the player comes out.
+        assert!(report.screen_for(10).unwrap().is_ok());
+        (report.players[0].clone(), account(&store, 10))
     };
+    for fresh_day in [true, false] {
+        let (alice, after) = settle(PaidAs::WithBots, fresh_day);
+        let (plain, plain_after) = settle(PaidAs::Normal, fresh_day);
+        assert_eq!(alice.reward, plain.reward);
+        assert_eq!(alice.full, plain.full);
+        assert_eq!(alice.notices, plain.notices);
+        assert_eq!(after.extras.bonus, plain_after.extras.bonus);
+        assert_eq!(after.quests, plain_after.quests);
+        assert_eq!(after.quest_cooldowns, plain_after.quest_cooldowns);
+        assert_eq!(
+            (after.generic_money, after.exp_total, after.reputation(1)),
+            (plain_after.generic_money, plain_after.exp_total, plain_after.reputation(1))
+        );
+        assert_eq!(after.balance, Default::default());
+    }
 
-    // The same match as any other: the quest is paid, the day's first
-    // victory doubled.
-    let store = fresh();
-    let plain = Results::new()
-        .settle(&outcome, &store, &terms(), &mut Rng::new(1))
-        .unwrap();
-    let plain = &plain.players[0].reward;
-    assert!(plain.daily_bonus && plain.quest_money >= quest.money);
+    let (doubled, after) = settle(PaidAs::WithBots, true);
+    let (plain, _) = settle(PaidAs::WithBots, false);
+    // The quest: paid in the day's first victory and past its third, its reputation twice in the first.
+    let (_, points) = quest.reputation[0];
+    for (alice, times) in [(&doubled, 2), (&plain, 1)] {
+        assert_eq!(alice.reward.quest_money, quest.money);
+        assert_eq!(alice.full.quest_money, quest.money);
+        assert_eq!(alice.reward.quest_reputation, [(1, times * points)]);
+        assert!(alice.notices.contains(&(QUEST_MESSAGE, "#q![50][10101]".to_owned())));
+    }
+    // The day's first victory: the rows' experience and reputation once more, no silver.
+    assert!(doubled.reward.won && doubled.reward.daily_bonus && !plain.reward.daily_bonus);
+    assert_eq!(crate::v026g::bonus::progress(&after), 1);
+    assert_eq!(doubled.reward.money, plain.reward.money);
+    assert!(plain.reward.experience > 0 && plain.reward.reputation > 0);
+    assert_eq!(doubled.reward.experience, 2 * plain.reward.experience);
+    assert_eq!(doubled.reward.reputation, 2 * plain.reward.reputation);
+}
 
-    // Against bots: no daily bonus, the quest held as it was.
-    outcome.paid_as = PaidAs::WithBots;
-    let store = fresh();
-    let report = Results::new()
-        .settle(&outcome, &store, &terms(), &mut Rng::new(1))
-        .unwrap();
-    let alice = &report.players[0];
-    assert!(alice.reward.won && !alice.reward.daily_bonus);
-    assert_eq!(alice.reward.quest_money, 0);
-    assert!(alice.reward.quest_reputation.is_empty());
-    assert_eq!(alice.full.quest_money, 0);
-    assert!(!alice.notices.iter().any(|(kind, _)| *kind == QUEST_MESSAGE));
-    let after = account(&store, 10);
+/// Of a match against bots that did not come to its own end, or that its player was not in at its end, neither the
+/// quests nor the daily bonus count anything: no quest is paid or moved on, and the day is not even begun.
+#[test]
+fn a_match_against_bots_not_played_to_its_end_counts_no_quest_and_no_daily_bonus() {
+    let quest = Quests::shared().quest(10101).unwrap();
+    let cases = [
+        // Left, or removed as idle, with nobody else in it: the match is over at once.
+        (MatchEnd::Deserted, false),
+        // Stood still (`SRP_PVB_STALL_S`), or its world lost.
+        (MatchEnd::Deserted, true),
+        // Left, or removed as idle, and the match went on to its end without it.
+        (MatchEnd::TimeLimit, false),
+        (MatchEnd::ModeRule, false),
+    ];
+    for (end, present) in cases {
+        let case = format!("{end:?}, present {present}");
+        let store = accounts(&alice_and_bob()[..1]);
+        hold_a_quest(&store, 10, quest);
+        let before = account(&store, 10);
+        let report = Results::new()
+            .settle(&against_bots(end, present), &store, &terms(), &mut Rng::new(1))
+            .unwrap();
+        let alice = &report.players[0];
+        // Its side won, and the base was not robbed.
+        assert!(alice.reward.won && alice.reward.forfeited, "{case}");
+        assert_eq!((alice.reward.quest_money, alice.full.quest_money), (0, 0), "{case}");
+        assert!(alice.reward.quest_reputation.is_empty() && !alice.reward.daily_bonus, "{case}");
+        assert!(alice.notices.is_empty(), "{case}");
+        let after = account(&store, 10);
+        assert_eq!((after.quests, after.quest_cooldowns), (before.quests, before.quest_cooldowns), "{case}");
+        assert_eq!(after.extras.bonus, Default::default(), "{case}");
+    }
+}
+
+/// A room with bots and two people: the one who stayed to the end has its quest and the day's victory, the one who left
+/// before has neither, though its side won. In a match of players the quests of one who left count, as they always did.
+#[test]
+fn of_two_people_against_bots_the_one_who_left_has_no_quest_and_no_daily_bonus() {
+    let quest = Quests::shared().quest(10101).unwrap();
+    let mut outcome = against_bots(MatchEnd::ModeRule, true);
+    let mut carol = player(2, 0, "Carol", counters_of(0, &[(event::KILL, 5)]));
+    (carol.left, carol.present_at_end) = (true, false);
+    outcome.players.push(carol.clone());
+    for paid_as in [PaidAs::WithBots, PaidAs::Normal] {
+        let store = accounts(&[outcome.players[0].clone(), carol.clone()]);
+        hold_a_quest(&store, 10, quest);
+        hold_a_quest(&store, 12, quest);
+        let outcome = MatchResult { paid_as, ..outcome.clone() };
+        let report = Results::new()
+            .settle(&outcome, &store, &terms(), &mut Rng::new(1))
+            .unwrap();
+        let (alice, carol) = (&report.players[0].reward, &report.players[2].reward);
+        assert_eq!((alice.quest_money, alice.daily_bonus), (quest.money, true), "{paid_as:?}");
+        assert_eq!((carol.standing, carol.won), (Standing::Left, true), "{paid_as:?}");
+        let quests = if paid_as == PaidAs::WithBots { 0 } else { quest.money };
+        assert_eq!((carol.quest_money, carol.daily_bonus), (quests, false), "{paid_as:?}");
+        assert_eq!(account(&store, 12).extras.bonus, Default::default(), "{paid_as:?}");
+    }
+}
+
+/// The least number of actions is for the flat silver and the drop alone: a player who did nothing in a match against
+/// bots, and stayed to its end, has its quest and the day's victory.
+#[test]
+fn the_least_number_of_actions_against_bots_is_not_asked_for_quests_and_the_daily_bonus() {
+    let quest = Quests::shared().quest(10101).unwrap();
+    let store = accounts(&alice_and_bob()[..1]);
+    hold_a_quest(&store, 10, quest);
+    let mut outcome = against_bots(MatchEnd::ModeRule, true);
+    outcome.players[0] = player(0, 0, "Alice", counters_of(0, &[(event::DEATH, 2)]));
+    let common = Terms { pvb_min_actions: 8, finish_silver: pay::FINISH_SILVER, ..terms() };
+    let report = Results::new().settle(&outcome, &store, &common, &mut Rng::new(1)).unwrap();
+    let alice = &report.players[0].reward;
+    assert_eq!((alice.score, alice.drop), (0, None));
+    assert!(alice.money < pay::FINISH_SILVER, "{alice:?}");
+    assert_eq!((alice.quest_money, alice.daily_bonus), (quest.money, true));
+}
+
+/// On a player's own server ([`Terms::offline`]) the same match counts for neither, and pays what it pays past the day's
+/// third victory.
+#[test]
+fn an_offline_match_against_bots_counts_no_quest_and_no_daily_bonus() {
+    let quest = Quests::shared().quest(10101).unwrap();
+    let settle = |common: Terms, bonus: crate::v026g::extras::DailyBonus| {
+        let store = accounts(&alice_and_bob()[..1]);
+        hold_a_quest(&store, 10, quest);
+        store.get(10).unwrap().locked().extras.bonus = bonus;
+        let before = account(&store, 10);
+        let report = Results::new()
+            .settle(&against_bots(MatchEnd::ModeRule, true), &store, &common, &mut Rng::new(1))
+            .unwrap();
+        (report.players[0].reward.clone(), before, account(&store, 10))
+    };
+    let (offline, before, after) = settle(terms().offline(), Default::default());
+    assert!(offline.won && !offline.daily_bonus);
+    assert_eq!((offline.quest_money, offline.quest_reputation.len()), (0, 0));
+    assert_eq!((after.quests, after.quest_cooldowns), (before.quests, before.quest_cooldowns));
     assert_eq!(after.extras.bonus, Default::default());
-    assert_eq!(after.quests.len(), 1);
+    let (online, ..) = settle(terms(), spent_day());
+    assert!(!online.daily_bonus && online.quest_money > 0);
     assert_eq!(
-        (after.quests[0].quest_id, after.quests[0].games),
-        (10101, 0)
+        (offline.money, offline.experience, offline.reputation),
+        (online.money, online.experience, online.reputation)
     );
-    // No balance rating moves (a bot of the server's is in it).
-    assert_eq!(after.balance, Default::default());
+}
 
-    // With no quest or daily bonus the base payout matches, cell by cell.
-    let store = accounts(&players[..1]);
-    quests::choose_faction(&mut store.get(10).unwrap().locked(), 1).unwrap();
-    let mut reference = outcome.clone();
-    reference.paid_as = PaidAs::Normal;
-    let reference = Results::new()
-        .settle(&reference, &store, &terms(), &mut Rng::new(1))
-        .unwrap();
-    let reference = &reference.players[0];
-    assert_eq!(alice.reward.money, reference.reward.money);
-    assert!(alice.reward.money > 0);
-    assert_eq!(alice.reward.reputation, reference.reward.reputation);
-    assert_eq!(alice.full.components, reference.full.components);
-    assert_eq!(alice.reward.experience, reference.reward.experience);
-    assert!(alice.reward.experience > 0);
-    assert!(alice.reward.experience < plain.experience);
-    assert_eq!(alice.reward.money, plain.money);
-    // The screen of the player still comes out.
-    assert!(report.screen_for(10).is_some());
+/// The day's three doubled victories and the run of days are one count for matches of players and matches against bots.
+#[test]
+fn victories_against_bots_run_through_the_days_as_any_do() {
+    let store = accounts(&alice_and_bob()[..1]);
+    store.get(10).unwrap().locked().extras.bonus = Default::default();
+    let results = Results::new();
+    let mut settled = 0;
+    let mut settle = |day: u64, outcome: MatchResult| {
+        settled += 1;
+        let outcome = MatchResult { match_id: MATCH + settled, ..outcome };
+        let common = Terms { now: NOW + day * 86_400, ..terms() };
+        let report = results.settle(&outcome, &store, &common, &mut Rng::new(1)).unwrap();
+        let after = account(&store, 10);
+        let place = after.extras.bonus.day;
+        (report.players[0].reward.daily_bonus, place, crate::v026g::bonus::progress(&after))
+    };
+    let won = |paid_as| MatchResult { paid_as, ..against_bots(MatchEnd::ModeRule, true) };
+    // The first day: its three victories, made in either kind, and a fourth that is a plain one.
+    assert_eq!(settle(0, won(PaidAs::WithBots)), (true, 1, 1));
+    assert_eq!(settle(0, won(PaidAs::Normal)), (true, 1, 2));
+    assert_eq!(settle(0, won(PaidAs::WithBots)), (true, 1, 3));
+    assert_eq!(settle(0, won(PaidAs::WithBots)), (false, 1, 3));
+    // The next day begins with a match against bots played to its end, lost too; not with one left.
+    assert_eq!(settle(1, against_bots(MatchEnd::Deserted, false)), (false, 1, 3));
+    let lost = MatchResult { winner: Some(1), ..won(PaidAs::WithBots) };
+    assert_eq!(settle(1, lost), (false, 2, 0));
+    assert_eq!(settle(1, won(PaidAs::WithBots)), (true, 2, 1));
+    // Three were not made: the place is played for again.
+    assert_eq!(settle(2, won(PaidAs::WithBots)), (true, 2, 1));
+}
+
+/// In the modes where every player is alone a quest is met against bots as against players: a victory is the first place
+/// by the mode's own measure (the most kills, the longest held battery, the highest climb), the kills are the player's
+/// own whatever its place, and the battery goals are met by nobody.
+#[test]
+fn a_lone_match_against_bots_meets_the_quests_a_lone_match_of_players_meets() {
+    use survarium::v026g::quests::kind;
+    let of = |wanted: u32| {
+        Quests::shared()
+            .quests
+            .iter()
+            .filter(|quest| quest.faction == 1 && quest.kind == wanted)
+            .min_by_key(|quest| quest.n)
+            .expect("one of the Scavengers'")
+    };
+    let kills = of(kind::KILL_ENEMIES);
+    let enough = u16::try_from(kills.n).unwrap();
+    // Alice alone against one bot, first in the mode's own order or not; the kills say it in a free-for-all alone.
+    let lone = |mode: GameMode, first: bool, paid_as: PaidAs| {
+        let bots = if (mode == GameMode::FreeForAll) == first { enough - 1 } else { enough + 1 };
+        let mut players = ffa_players(&[("Alice", enough, 2), ("Bot", bots, 2)]);
+        (players[1].driven, players[1].account_id, players[1].session_id) = (true, 0, 0);
+        match mode {
+            GameMode::CatchTheBattery => {
+                let held = |seconds| Some(catch_battery::Limits::new(seconds, 1).unwrap().target());
+                players[0].held = held(if first { 60 } else { 20 });
+                players[1].held = held(40);
+            }
+            GameMode::ArmsRace => {
+                players[0].climb = Some(if first { Climb::Won } else { Climb::Climbing { progress: 3 } });
+                players[1].climb = Some(Climb::Climbing { progress: 9 });
+            }
+            _ => {}
+        }
+        MatchResult { mode, paid_as, trusted_by: 1, ..ffa_result(players) }
+    };
+    for mode in [GameMode::FreeForAll, GameMode::CatchTheBattery, GameMode::ArmsRace] {
+        for first in [true, false] {
+            for wanted in kind::NAMES.map(|(wanted, _)| wanted) {
+                if !Quests::shared().quests.iter().any(|quest| quest.faction == 1 && quest.kind == wanted) {
+                    continue;
+                }
+                let quest = of(wanted);
+                let settle = |paid_as: PaidAs| {
+                    let outcome = lone(mode, first, paid_as);
+                    let store = accounts(&outcome.players[..1]);
+                    hold_a_quest(&store, 10, quest);
+                    let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(1)).unwrap();
+                    let after = account(&store, 10);
+                    let games = after.quests.iter().find(|held| held.instance_id == 50).map(|held| held.games);
+                    (report.players[0].reward.clone(), games)
+                };
+                let case = format!("{mode:?}, first {first}, {}", quest.name);
+                let (alice, games) = settle(PaidAs::WithBots);
+                assert_eq!((alice.clone(), games), settle(PaidAs::Normal), "{case}");
+                assert_eq!((alice.won, alice.daily_bonus), (first, first), "{case}");
+                let met = alice.quest_money > 0;
+                assert_eq!(met, games.is_none(), "{case}");
+                match wanted {
+                    kind::KILL_ENEMIES => assert!(met, "{case}"),
+                    kind::WIN_GAMES => assert!(met == (first && quest.max_games == 1), "{case}"),
+                    kind::BRING_ITEMS | kind::STEAL_BOX | kind::WIN_SCORE | kind::DEFEND_ITEMS => assert!(!met, "{case}"),
+                    // The others ask for what these two did not do, or for a ratio.
+                    _ => assert!(first || !quest.needs_win() || !met, "{case}"),
+                }
+                if wanted == kind::WIN_GAMES && quest.max_games > 1 {
+                    assert_eq!(games, Some(u32::from(first)), "{case}");
+                }
+            }
+        }
+    }
 }
 
 /// Alice alone against Bob, one of the server's bots: the match against
-/// bots of [`a_match_against_bots_pays_full_rates_and_counts_no_quest`], ended
+/// bots of [`a_match_against_bots_counts_quests_and_the_daily_bonus_as_any_match`], ended
 /// by `end` with Alice in it at the end or not.
 fn against_bots(end: MatchEnd, present_at_end: bool) -> MatchResult {
     let mut players = alice_and_bob();
