@@ -48,7 +48,7 @@
 //! charts and tiles count from 0, its places are inside its own images; the game adds the block's bases):
 //!
 //! - a triangle's: its chart's index + 1, or [`BAKED`] for one that has no texels but is among the bake's occluders
-//!   (a masked card); 0 is for what is not in the bake at all, which no file holds: the game writes it for it;
+//!   (a masked card); for what is not in the bake at all the game writes [`MOVER`], [`FIRST_PERSON`] or 0;
 //! - a chart's ([`Chart`]): the axis it is seen along, and either its one tile's four words in place, or its
 //!   tiles' table (the first tile's indices, how many across and down, the first record);
 //! - a tile's ([`Tile`]): the fine rectangle's place and level, its lattice points, the coarse rectangle's place,
@@ -61,6 +61,10 @@ pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
 pub const VERSION: u32 = 2;
 /// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
 pub const BAKED: u32 = u32::MAX;
+/// The record of a model that is not in the bake (a player, a prop, a door, a breakable lamp), and of the first
+/// person's: the game writes them, no file holds them. 0 is a draw without a model (grass, particles).
+pub const MOVER: u32 = u32::MAX - 1;
+pub const FIRST_PERSON: u32 = u32::MAX - 2;
 /// The most triangles a mesh of an occluding render visual has (the game's window of [`BAKED`] is as long).
 pub const MOST_TRIANGLES: u32 = 1 << 17;
 pub const INDEX_HEADER_LEN: usize = 88;

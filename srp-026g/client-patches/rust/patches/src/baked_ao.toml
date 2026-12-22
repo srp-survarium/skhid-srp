@@ -53,6 +53,12 @@ handler = "on_draw"
 source = "baked_draw_026g.asm"
 filter = "baked_draw_bound"
 
+# a model enters the scene, maybe at the address of one that left
+[[hook]]
+site = "model.added"
+handler = "on_model_added"
+order = 9
+
 [[hook]]
 site = "gbuffer.models_drawn"
 handler = "on_models_drawn"

@@ -18,12 +18,13 @@
 //! the G-buffer pass writes each pixel's triangle record into a fourth target (`gbuffer.targets_set`,
 //! `gbuffer.draw` with `baked_draw_026g.asm`, `gbuffer.models_drawn`), and the stage's draw reads the texel by it.
 //!
-//! What is not in the bake (players, props, doors, breakable lamps) is stitched in: the stage's search, in such a
-//! frame `baked_ao_movers.ps`, looks for those alone, told by the pixels' records and by the class the motion pass
-//! wrote (patch 450), and the draw takes their share off what the bake leaves open. An occluder is in the bake or
-//! found by the search, never both.
+//! What is not in the bake (players, corpses, items, props, breakable lamps) casts by its own shape and pose
+//! (`vostok::movers`): capsules on a person's bones, boxes fitted to any other model's mesh
+//! (`baked_ao/movers.shapes`, `ao-bake`'s `mover-shapes`). The draw takes the share each closes off what the bake
+//! leaves open. Nothing of it depends on the view: a mover behind the camera, or behind a wall, casts as one in
+//! sight does.
 //!
-//! A map has its baked occlusion whole or not at all: with no grid file or no index, a file this build does not
+//! A map has its baked occlusion whole or not at all: with no grid file, no index or no shapes' file, a file this build does not
 //! read, a model that is not the baked one, or the switch off, the stage runs as on any map.
 //!
 //! The Graphics page's Baked occlusion (patch 83's `srp_baked_ao`, on until switched off; the console sets it
@@ -35,9 +36,10 @@
 use core::ffi::CStr;
 
 use crate::vostok::baked_ao::{self as stage, Fill, Filled, GridFile, Refused, Textures};
-use crate::vostok::baked_surface::{self as surface, BundleFile, ClassView, Drawn, Fed, IdTarget, IndexFile, Loading, ProjectVisuals, Surface};
+use crate::vostok::baked_surface::{self as surface, BundleFile, Drawn, Fed, IdTarget, IndexFile, Loading, ProjectVisuals, Surface};
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Line};
 use crate::vostok::log::{self, Piece};
+use crate::vostok::movers::{self, Movers, ShapesFile};
 use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::{self, RenderSceneId, StageSite};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
@@ -48,11 +50,6 @@ use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao
 const NAME: &CStr = c"srp_baked_ao_status";
 
 static COMMAND: Command = Command::new();
-
-/// A build's choice: whether the shade of what is not in the bake is looked for in what the frame shows of it.
-/// That share depends on the view (a thing past the view's edge, or behind another, casts none), which the bake's
-/// own never does. False: such things take the bake's shade and cast none, and nothing needs the frame's classes.
-pub(crate) const SEARCH_MOVERS: bool = true;
 
 /// The bytes of layers the render thread sends a frame while a texture fills.
 const FRAME_BYTES: usize = 2 << 20;
@@ -81,7 +78,15 @@ enum Texels {
     /// The index's bytes are in; the render thread has yet to make the pages and tables.
     Indexed(IndexFile),
     Loading(Loading, Bundle),
-    Ready(Surface),
+    Ready(Surface, Movers),
+}
+
+/// The movers' shapes: one file for every map, asked for with the first map and kept.
+enum Shapes {
+    NotAsked,
+    Asked(Serial),
+    Without,
+    In(ShapesFile),
 }
 
 /// The bundle a loading surface wants.
@@ -140,19 +145,15 @@ struct State {
     /// What the occlusion target holds for "open" in the frame being drawn from the grids; none in any other frame.
     drawing: Option<f32>,
     texels: Texels,
+    shapes: Shapes,
     /// A surface whose map is gone: the render thread lets it go (its views may be bound until then).
     leaving: Option<Surface>,
     /// The G-buffer's fourth target, made when a map's surface is first drawn, made again at another size.
     id: Option<IdTarget>,
     /// Whether this frame's G-buffer wrote the triangles' records: the map's surface is drawn.
     recorded: bool,
-    /// Whether this frame's class target was cleared for the baked occlusion to read (`reads_class_from`): the motion
-    /// pass writes it after the G-buffer.
-    class: bool,
     /// How many `render_models` are still to draw with the fourth target bound in this frame's G-buffer stage.
     recording: Recording,
-    /// Frames the surface was drawn, for the draws' table's upkeep.
-    frames: u32,
 }
 
 static STATE: Lock<State> = Lock::new(State {
@@ -160,12 +161,11 @@ static STATE: Lock<State> = Lock::new(State {
     serial: Serial::FIRST,
     drawing: None,
     texels: Texels::None,
+    shapes: Shapes::NotAsked,
     leaving: None,
     id: None,
     recorded: false,
-    class: false,
     recording: Recording::Done,
-    frames: 0,
 });
 
 /// `stage_gbuffer::execute` draws the first person's models, the grass and the particles, then the world's models
@@ -190,6 +190,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     stage::register_hosts(ctx);
     surface::register_hosts(ctx);
+    movers::register_hosts(ctx);
     Flow::Continue
 }
 
@@ -207,6 +208,9 @@ fn path<'a>(name: &[u8], ending: &[u8], room: &'a mut [u8; PATH]) -> Option<&'a 
     CStr::from_bytes_until_nul(&room[..at]).ok()
 }
 
+/// The movers' shapes in the game data.
+const SHAPES: &CStr = c"resources/baked_ao/movers.shapes";
+
 /// project.insert: a match's project asks for its grid. (The lobby's scenes are no map: nothing is asked.)
 pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
@@ -216,23 +220,31 @@ pub fn on_project_insert(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let (mut room, mut index_room) = ([0; PATH], [0; PATH]);
     let name = loaded.name().as_bytes();
     let (Some(path), Some(index_path)) = (path(name, b".aogrid\0", &mut room), path(name, b".aosurf\0", &mut index_room)) else { return Flow::Continue };
-    let (serial, index_serial) = STATE.with(thread, |state| {
+    let (serial, index_serial, shapes_serial) = STATE.with(thread, |state| {
         let serial = state.serial;
         let index_serial = serial.next();
-        state.serial = index_serial.next();
+        let shapes_serial = index_serial.next();
+        state.serial = shapes_serial.next();
         state.grid = Grid::Asked(Map { project: project.id(), scene, visuals: project.baked_visuals() }, serial);
         retire(state);
         state.texels = Texels::Asked(index_serial);
-        (serial, index_serial)
+        let ask = matches!(state.shapes, Shapes::NotAsked);
+        if ask {
+            state.shapes = Shapes::Asked(shapes_serial);
+        }
+        (serial, index_serial, ask.then_some(shapes_serial))
     });
     resources::query_data(thread, path, serial, crate::vostok::baked_ao_on_loaded_entry());
     resources::query_data(thread, index_path, index_serial, crate::vostok::baked_ao_on_loaded_entry());
+    if let Some(serial) = shapes_serial {
+        resources::query_data(thread, SHAPES, serial, crate::vostok::baked_ao_on_loaded_entry());
+    }
     Flow::Continue
 }
 
 /// The map's texels are let go: a surface that may be drawn goes to the render thread for that.
 fn retire(state: &mut State) {
-    if let Texels::Ready(surface) = core::mem::replace(&mut state.texels, Texels::None) {
+    if let Texels::Ready(surface, _) = core::mem::replace(&mut state.texels, Texels::None) {
         if let Some(older) = state.leaving.replace(surface) {
             // Two maps gone with no frame drawn between them: the older one's views may still be bound, so it
             // is never released rather than released under the render thread.
@@ -273,13 +285,15 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let Arrived::Data(serial) = results.arrived(tag) else { return };
     let thread = results.thread();
-    // Which of the map's files this is: the index, a bundle, or the grids (a query of a map since gone is none).
+    // Which of the map's files this is: the index, a bundle, the grids or the shapes (a query of a map since gone is none).
     enum Asked {
         Index,
         Bundle,
         Grids,
+        Shapes,
     }
     let asked = STATE.with(thread, |state| match (&state.texels, &state.grid) {
+        _ if matches!(state.shapes, Shapes::Asked(asked) if asked == serial) => Some(Asked::Shapes),
         (Texels::Asked(asked), _) if *asked == serial => Some(Asked::Index),
         (Texels::Loading(_, Bundle::Asked(asked)), _) if *asked == serial => Some(Asked::Bundle),
         (_, Grid::Asked(_, asked)) if *asked == serial => Some(Asked::Grids),
@@ -314,6 +328,22 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
                     (other, _) => other,
                 };
             });
+            return;
+        }
+        Some(Asked::Shapes) => {
+            let file = results.data(tag, |bytes| bytes.map(ShapesFile::copy_of));
+            let shapes = match file {
+                Some(Ok(file)) => Shapes::In(file),
+                None => {
+                    log::line(&[Piece::Text("baked_ao: no movers.shapes in the game data; every map's occlusion is the screen's")]);
+                    Shapes::Without
+                }
+                Some(Err(_)) => {
+                    log::line(&[Piece::Text("baked_ao: movers.shapes is not one this build reads; every map's occlusion is the screen's")]);
+                    Shapes::Without
+                }
+            };
+            STATE.with(thread, |state| state.shapes = shapes);
             return;
         }
         Some(Asked::Grids) => {}
@@ -411,38 +441,32 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
                         Fed::More(bytes) if sent + bytes < FRAME_BYTES => sent += bytes,
                         Fed::More(_) => break Texels::Loading(loading, Bundle::Arrived(file)),
                         Fed::Bundle if loading.wanted().is_some() => break Texels::Loading(loading, Bundle::Wanted),
-                        Fed::Bundle => {
-                            let surface = loading.finish();
-                            log::line(&[Piece::Text("baked_ao: the map's surface is loaded, video memory KiB "), Piece::Dec((surface.bytes() >> 10) as u32)]);
-                            break Texels::Ready(surface);
-                        }
+                        Fed::Bundle => break ready(ctx, loading),
                         Fed::Lost => break no_texels(NoTexels::DeviceLost),
                         Fed::Refused(refused) => break no_texels(NoTexels::Refused(refused)),
                     }
                 }
             }
             // A map with an index and no bundle at all has nothing to wait for.
-            Texels::Loading(loading, Bundle::Wanted) if loading.wanted().is_none() => Texels::Ready(loading.finish()),
-            Texels::Ready(surface) if !surface.usable(ctx) => {
+            Texels::Loading(loading, Bundle::Wanted) if loading.wanted().is_none() => ready(ctx, loading),
+            Texels::Ready(surface, _) if !surface.usable(ctx) => {
                 surface::not_drawing(ctx);
                 no_texels(NoTexels::DeviceLost)
             }
             other => other,
         };
         // The grids and the surface are one bake's: of the same geometry.
-        if let (Grid::Ready(_, textures), Texels::Ready(surface)) = (&state.grid, &state.texels) {
+        if let (Grid::Ready(_, textures), Texels::Ready(surface, _)) = (&state.grid, &state.texels) {
             if textures.geometry() != surface.geometry() {
                 surface::not_drawing(ctx);
                 state.texels = no_texels(NoTexels::Refused(surface::Refused::Project));
             }
         }
-        let on = crate::hud_options::baked_ao(ctx.thread());
-        // The stitch reads each pixel's class: a frame whose class target is not made for it (the first with the map
-        // whole) is not the bake's yet.
-        let whole = state.class && matches!((&state.grid, map), (Grid::Ready(..), Some(map)) if on && drawn == Some(map.scene));
+        let on = crate::hud_options::baked_ao(ctx.thread()) && ssao::drawn();
+        let whole = matches!((&state.grid, &state.shapes, map), (Grid::Ready(..), Shapes::In(_), Some(map)) if on && drawn == Some(map.scene));
         // A map's surface is about to be recorded by programs of which one does not write the record: the game
         // data's G-buffer programs are not the pack surface-id's. The game stops, saying which.
-        if whole && matches!(state.texels, Texels::Ready(_)) {
+        if whole && matches!(state.texels, Texels::Ready(..)) {
             if let Some((name, len)) = WITHOUT_RECORD.with(ctx.thread(), |first| *first) {
                 let name = core::str::from_utf8(&name[..len]).unwrap_or("?");
                 log::line(&[Piece::Text("baked_ao: the G-buffer program "), Piece::Text(name), Piece::Text(" does not write the triangle's record (no SV_Target3): the pack surface-id is not whole in this game data")]);
@@ -450,7 +474,7 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
         state.recorded = match &state.texels {
-            Texels::Ready(surface) if whole => {
+            Texels::Ready(surface, _) if whole => {
                 let size = surface::frame_size(ctx);
                 if state.id.as_ref().map(IdTarget::size) != size {
                     state.id = size.and_then(|size| IdTarget::make(ctx, size));
@@ -458,10 +482,6 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 match &state.id {
                     Some(id) if surface.drawing(ctx) => {
                         id.bind(ctx);
-                        state.frames = state.frames.wrapping_add(1);
-                        if state.frames % 64 == 0 {
-                            surface::forget_empty(ctx);
-                        }
                         true
                     }
                     _ => false,
@@ -472,6 +492,28 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
         state.recording = if state.recorded { Recording::FirstPerson } else { Recording::Done };
         if !state.recorded {
             surface::not_drawing(ctx);
+        }
+    });
+    Flow::Continue
+}
+
+/// Every bundle is in: the surface, and room for the movers of its map.
+fn ready(ctx: &Context<'_>, loading: Loading) -> Texels {
+    let surface = loading.finish();
+    match Movers::make(ctx, &surface) {
+        Ok(movers) => {
+            log::line(&[Piece::Text("baked_ao: the map's surface is loaded, video memory KiB "), Piece::Dec(((surface.bytes() + movers.bytes()) >> 10) as u32)]);
+            Texels::Ready(surface, movers)
+        }
+        Err(refused) => no_texels(NoTexels::Refused(refused)),
+    }
+}
+
+/// `model.added`: a model enters the scene.
+pub fn on_model_added(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    STATE.with(ctx.thread(), |state| {
+        if let Texels::Ready(_, movers) = &mut state.texels {
+            movers.added(ctx);
         }
     });
     Flow::Continue
@@ -510,8 +552,8 @@ pub fn on_pixel_created(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `gbuffer.draw` for a surface instance `baked_draw_026g.asm` does not know: its window is found and bound.
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     STATE.with(ctx.thread(), |state| {
-        let (Texels::Ready(surface), Some(map)) = (&mut state.texels, state.grid.map()) else { return };
-        if let Drawn::Refused(refused) = surface.drawn(ctx, map.visuals) {
+        let (Texels::Ready(surface, movers), Some(map)) = (&mut state.texels, state.grid.map()) else { return };
+        if let Drawn::Refused(refused) = surface.drawn(ctx, map.visuals, movers) {
             // On the render thread: nothing of the surface is bound once this returns.
             surface::not_drawing(ctx);
             state.recorded = false;
@@ -523,11 +565,14 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// `gbuffer.models_drawn`: what the stage draws after a `render_models` reads no window.
 pub fn on_models_drawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    surface::models_drawn(ctx);
     STATE.with(ctx.thread(), |state| {
         state.recording = match state.recording {
-            Recording::FirstPerson => Recording::World,
+            Recording::FirstPerson => {
+                surface::first_person_drawn(ctx);
+                Recording::World
+            }
             Recording::World => {
+                surface::world_drawn(ctx);
                 surface::recorded(ctx);
                 Recording::Done
             }
@@ -589,45 +634,19 @@ pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool
     })
 }
 
-/// At the class target's clear, the frame's start (`motion_vectors.clear_gate`, patch 450): whether this frame's
-/// occlusion will read it. From here to the frame's occlusion [`reads_class`] gives the same answer.
-pub(crate) fn reads_class_from(ctx: &Context<'_>) -> bool {
-    let on = crate::hud_options::baked_ao(ctx.thread()) && ssao::drawn();
-    STATE.with(ctx.thread(), |state| {
-        state.class = on && matches!((&state.grid, &state.texels), (Grid::Ready(..), Texels::Ready(_)));
-        state.class && SEARCH_MOVERS
-    })
-}
-
-/// Whether this frame's occlusion reads the class target: the motion pass is drawn for it.
-pub(crate) fn reads_class(ctx: &Context<'_>) -> bool {
-    SEARCH_MOVERS && STATE.with(ctx.thread(), |state| state.class)
-}
-
-/// The search for what is not in the bake: its program is bound (`ssao.parameters` in a frame [`frame`] answered true
-/// for). In the glass layer's run (patch 447) it searches nothing: the frame's records and classes there are of what
-/// is behind the panes.
-pub(crate) fn search(ctx: &Context<'_>) {
-    let scene = !crate::glass_layer::lighting(ctx.thread());
-    let class = ClassView::at_search(ctx).expect("the frame's class target");
-    STATE.with(ctx.thread(), |state| {
-        if let (Texels::Ready(surface), Some(id)) = (&state.texels, &state.id) {
-            surface.stitch(ctx, id, class, scene);
-        }
-    });
-}
-
 /// The baked draw's program is bound (`ssao.filter_applied` in a frame [`frame`] answered true for): it gets the
-/// grids and its constants.
+/// grids, the surface, the movers and its constants. In the glass layer's run (patch 447) the frame's records are of
+/// what is behind the panes: a pane reads the grids at its place, and takes the movers' shade there.
 pub(crate) fn shade(ctx: &Context<'_>) {
     let scene = !crate::glass_layer::lighting(ctx.thread());
-    let class = ClassView::at_resolve(ctx).expect("the frame's class target");
     STATE.with(ctx.thread(), |state| {
-        if let (Grid::Ready(_, textures), Some(encode)) = (&state.grid, state.drawing) {
-            stage::shade(ctx, textures, encode);
-            if let (Texels::Ready(surface), Some(id)) = (&state.texels, &state.id) {
-                surface.shade(ctx, id, class, scene);
-            }
+        let (Grid::Ready(map, textures), Some(encode)) = (&state.grid, state.drawing) else { return };
+        stage::shade(ctx, textures, encode);
+        let (Texels::Ready(surface, movers), Shapes::In(shapes), Some(id)) = (&mut state.texels, &state.shapes, &state.id) else { return };
+        surface.shade(ctx, id, scene);
+        if let Err(refused) = movers.cast(ctx, surface, map.visuals, shapes, id, scene) {
+            // This frame is drawn without them; the next ones are the screen's.
+            state.texels = no_texels(NoTexels::Refused(refused));
         }
     });
 }
@@ -636,6 +655,7 @@ pub(crate) fn shade(ctx: &Context<'_>) {
 pub(crate) fn drawn(ctx: &Context<'_>) {
     stage::unbound(ctx);
     surface::unbound(ctx);
+    movers::unbound(ctx);
 }
 
 /// What the console is told of the loaded map's grid.
@@ -688,11 +708,21 @@ fn describe(state: &State, on: bool, line: &mut Line) {
             line.push("the map's surface is loading, bundles left ");
             line.number(loading.left());
         }
-        Texels::Ready(surface) => {
+        Texels::Ready(surface, _) => {
             line.push("the map's surface is loaded, ");
             line.number((surface.bytes() >> 20) as u32);
             line.push(" MiB of video memory");
             line.push(if state.recorded { "; its records are drawn" } else { "; not drawn" });
+        }
+    }
+    line.push("; ");
+    match &state.shapes {
+        Shapes::NotAsked => line.push("no movers' shapes asked for"),
+        Shapes::Asked(_) => line.push("the movers' shapes are being read"),
+        Shapes::Without => line.push("no movers' shapes (screen-space occlusion; the log says why)"),
+        Shapes::In(file) => {
+            line.push("the movers' shapes are in, KiB ");
+            line.number((file.size() >> 10) as u32);
         }
     }
 }

@@ -42,6 +42,10 @@ site = "ssao.directional"
 handler = "on_directional"
 
 [[hook]]
+site = "ssao.search"
+handler = "on_search"
+
+[[hook]]
 site = "ssao.targets"
 handler = "on_targets"
 

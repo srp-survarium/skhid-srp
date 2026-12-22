@@ -12,7 +12,7 @@ own code runs the rest: on_configs_loaded's start and the console's execute. Che
   vtable is our copy of cc_delegate's (RTTI and every slot the game's but execute, ours in the arena); the
   original has no such command;
 - the line with no map loaded and the option at its default: "baked occlusion: on; no map loaded; no surface
-  asked for", to the game's log and to srp_patches.log; the original logs "unknown command [%s]".
+  asked for; no movers' shapes asked for", to the game's log and to srp_patches.log; the original logs "unknown command [%s]".
 
 Says nothing about a map's files, the render device or the stage's draw: those need a game (the headless loads
 of docs/notes/baked-ao.md).
@@ -25,7 +25,7 @@ import check_language_026g as language
 from check_console_where_026g import check
 
 NAME = "srp_baked_ao_status"
-LINE = b"baked occlusion: on; no map loaded; no surface asked for"
+LINE = b"baked occlusion: on; no map loaded; no surface asked for; no movers' shapes asked for"
 
 
 def main():

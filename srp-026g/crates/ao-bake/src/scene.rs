@@ -484,6 +484,195 @@ fn float3(value: &ConfigValue, key: &str) -> Option<Vec3> {
         .map(Vec3::from_array)
 }
 
+/// A model as a thing that may move: what it casts its occlusion by.
+pub struct Movable {
+    /// Its bounds as the game's model holds them (render_model::load_properties 0x1582C0 and set_children
+    /// 0x158630): its own `bounding_box` and every surface's, joined; the lowest corner first.
+    pub bounds: [f32; 6],
+    /// Every surface's triangle count, of every level.
+    pub counts: Vec<u32>,
+    /// How many bones its bind pose has, 0 without one.
+    pub bones: usize,
+    /// The triangles of its most detailed level that are not blended, each with the bone that moves its first
+    /// corner the most.
+    pub triangles: Vec<([Vec3; 3], u8)>,
+}
+
+/// The rigging scene's exports, which the game gives a box of its own (0x158309).
+const RIGGING: &str = "pm_rigging.mb";
+
+fn bounding_box(resources: &mut Resources, folder: &str) -> Result<Option<(Vec3, Vec3)>, Error> {
+    let Some(properties) = resources.config(&format!("{folder}/export_properties"))? else {
+        return Ok(None);
+    };
+    if properties.get("src_filename").and_then(ConfigValue::as_str) == Some(RIGGING) {
+        return Ok(Some((
+            Vec3::new(-0.1, -0.1, -0.1),
+            Vec3::new(0.1, 0.1, 0.1),
+        )));
+    }
+    let bounds = properties.get("bounding_box");
+    Ok(bounds.and_then(|bounds| float3(bounds, "min").zip(float3(bounds, "max"))))
+}
+
+impl Resources {
+    /// Every model's folder (`models/....model`, `.skinned_model`).
+    pub fn models(&self) -> Vec<String> {
+        let ending = "/render/export_properties";
+        let mut models: Vec<String> = self
+            .paths
+            .keys()
+            .filter_map(|path| path.strip_suffix(ending))
+            .filter(|path| path.starts_with("models/") && path.ends_with("model"))
+            .map(str::to_owned)
+            .collect();
+        models.sort();
+        models
+    }
+
+    /// The model of `folder` as a thing that may move; none without bounds.
+    pub fn movable(&mut self, folder: &str, surfaces: &[String]) -> Result<Option<Movable>, Error> {
+        let Some((mut low, mut high)) = bounding_box(self, &format!("{folder}/render"))? else {
+            return Ok(None);
+        };
+        let mut counts = Vec::new();
+        for surface in surfaces {
+            let mesh = self.read(&format!("{folder}/render/{surface}/converted_model"))?;
+            counts.extend(mesh.as_deref().and_then(triangle_count));
+            if let Some((l, h)) = bounding_box(self, &format!("{folder}/render/{surface}"))? {
+                (low, high) = (low.min(l), high.max(h));
+            }
+        }
+        let bones = self
+            .read(&format!("{folder}/render/bind_pose"))?
+            .and_then(|bytes| {
+                Some(usize::from(u16::from_le_bytes([
+                    *bytes.first()?,
+                    *bytes.get(1)?,
+                ])))
+            })
+            .unwrap_or(0);
+        let settings = self.config(&format!("{folder}/settings"))?;
+        let detailed: Vec<String> = settings
+            .as_ref()
+            .and_then(|settings| settings.get("lod_hierrarchy"))
+            .and_then(|lods| lods.get("LOD0"))
+            .and_then(|lod| lod.get("surfaces"))
+            .map(ConfigValue::children)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect();
+        let mut textures = Textures::default();
+        let mut triangles = Vec::new();
+        for surface in detailed {
+            let material = settings
+                .as_ref()
+                .and_then(|settings| settings.get("material_settings"))
+                .and_then(|materials| materials.get(&surface))
+                .and_then(|entry| entry.get("material_name"))
+                .and_then(ConfigValue::as_str)
+                .unwrap_or("");
+            if material_of(self, &mut textures, material)? == Material::Clear {
+                continue;
+            }
+            let path = format!("{folder}/render/{surface}/converted_model");
+            let Some(data) = self.read(&path)? else {
+                continue;
+            };
+            match parse_mesh(&data) {
+                Ok(mesh) => triangles.extend(
+                    mesh.triangles
+                        .iter()
+                        .map(|t| (t.map(|index| mesh.vertices[usize::from(index)]), 0)),
+                ),
+                Err(_) => triangles.extend(
+                    skinned_triangles(&data)
+                        .ok_or_else(|| Error(format!("{path}: not a mesh this reads")))?,
+                ),
+            }
+        }
+        let [low, high] = [low.array(), high.array()];
+        let bounds = [low[0], low[1], low[2], high[0], high[1], high[2]];
+        Ok(Some(Movable {
+            bounds,
+            counts,
+            bones,
+            triangles,
+        }))
+    }
+
+    /// Each model's surfaces (every level's), by the model's folder.
+    pub fn surfaces(&self) -> HashMap<String, Vec<String>> {
+        let mut surfaces: HashMap<String, Vec<String>> = HashMap::new();
+        for path in self.paths.keys() {
+            if let Some((folder, surface)) = path
+                .strip_suffix("/export_properties")
+                .and_then(|path| path.rsplit_once("/render/"))
+            {
+                surfaces
+                    .entry(folder.to_owned())
+                    .or_default()
+                    .push(surface.to_owned());
+            }
+        }
+        surfaces
+    }
+}
+
+/// How many triangles a mesh's index chunk has.
+fn triangle_count(data: &[u8]) -> Option<u32> {
+    let word = |at: usize| Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?));
+    let indices = 8 + word(4)? as usize;
+    (word(0)? == 3 && word(indices)? == 4)
+        .then(|| word(indices + 8))?
+        .map(|count| count / 3)
+}
+
+/// A skinned mesh's triangles: a vertex is its position, four bone indices, 0 to 3 weights by the stride (36 to 48
+/// bytes; the last weight is the rest of 1), then its normal, tangent and texture coordinate.
+fn skinned_triangles(data: &[u8]) -> Option<Vec<([Vec3; 3], u8)>> {
+    let word = |at: usize| Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?));
+    let (kind, size, count) = (word(0)?, word(4)? as usize, word(8)? as usize);
+    let stride = size.checked_sub(4)?.checked_div(count)?;
+    if kind != 3 || !matches!(stride, 36 | 40 | 44 | 48) {
+        return None;
+    }
+    let vertices: Vec<(Vec3, u8)> = data
+        .get(12..12 + count * stride)?
+        .chunks_exact(stride)
+        .map(|vertex| {
+            let float = |at: usize| f32::from_le_bytes(vertex[at..at + 4].try_into().unwrap());
+            let given = (stride - 36) / 4;
+            let mut weights = [0.0f32; 4];
+            for (at, weight) in weights.iter_mut().enumerate().take(given) {
+                *weight = float(16 + 4 * at);
+            }
+            weights[given] = 1.0 - weights[..given].iter().sum::<f32>();
+            let most = (0..4)
+                .max_by(|&a, &b| weights[a].total_cmp(&weights[b]))
+                .unwrap_or(0);
+            (Vec3::new(float(0), float(4), float(8)), vertex[12 + most])
+        })
+        .collect();
+    if word(8 + size)? != 4 {
+        return None;
+    }
+    let indices = word(16 + size)? as usize;
+    data.get(20 + size..20 + size + 2 * indices)?
+        .chunks_exact(6)
+        .map(|t| {
+            let corner = |at: usize| {
+                vertices
+                    .get(usize::from(u16::from_le_bytes([t[at], t[at + 1]])))
+                    .copied()
+            };
+            let [a, b, c] = [corner(0)?, corner(2)?, corner(4)?];
+            Some(([a.0, b.0, c.0], a.1))
+        })
+        .collect()
+}
+
 /// A placed model's surface whose material is solid: one the game draws whole, which gets texels of its own.
 #[derive(Clone, Debug)]
 pub struct Placed {

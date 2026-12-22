@@ -449,7 +449,7 @@ pub fn on_hosts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// `gbuffer.executed`: the frame's depth is drawn: the motion pass.
 pub fn on_gbuffer_executed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if motion_vectors::has_reader() || crate::baked_ao::reads_class(ctx) {
+    if motion_vectors::has_reader() {
         motion_vectors::draw_pass(ctx);
     }
     Flow::Continue
@@ -546,10 +546,8 @@ pub fn on_post_gate(ctx: &mut Context<'_>) -> Flow<vostok::MotionDataOnPostGateE
 
 /// `motion_vectors.clear_gate` (before SMAA T2x's): the target is cleared
 /// for every frame the pass is drawn in, whatever the Postprocessing level.
-pub fn on_clear_gate(ctx: &mut Context<'_>) -> Flow<vostok::MotionDataOnClearGateExit> {
-    // Both are asked: the baked occlusion settles here whether it reads this frame's classes.
-    let baked = crate::baked_ao::reads_class_from(ctx);
-    if motion_vectors::has_reader() || baked {
+pub fn on_clear_gate(_: &mut Context<'_>) -> Flow<vostok::MotionDataOnClearGateExit> {
+    if motion_vectors::has_reader() {
         Flow::Exit(vostok::MotionDataOnClearGateExit::Clear)
     } else {
         Flow::Continue
