@@ -211,7 +211,6 @@ class Rooms(LoneReadTest):
             "traps near a spawn": {"traps_near_spawn": 1},
             "stranded lives": {"stranded": 1},
             "spawns with no way off": {"closed_spawns": 1},
-            "lives given up in a match": {"gave_up": 2},
             "lives ended in 10 s": {"short_lives": 8},
             "deaths out of rounds": {"dry_deaths": 1},
             "knows of no enemy": {"no_enemy_s": 600.0},
@@ -221,6 +220,23 @@ class Rooms(LoneReadTest):
                 self.folder.files[0].clear(), self.folder.files[1].clear()
                 self.rooms(b={"fields": fields}, end=False)
                 self.assert_only_failure(self.folder.read(), gate)
+
+    def test_one_life_given_up_is_no_miss_but_two_in_a_match_or_one_in_many_are(self) -> None:
+        for given_up, missed in (
+            ({"ffa8-m3-s1": 1}, None),
+            ({"ffa8-m3-s1": 2}, "lives given up in a match"),
+            ({"ffa8-m3-s1": 1, "ffa10-m6-s2": 1}, "matches with a life given up"),
+        ):
+            with self.subTest(given_up):
+                self.folder.files[0].clear(), self.folder.files[1].clear()
+                self.rooms(end=False)
+                for cell, lives in given_up.items():
+                    self.folder.put("B", cell, lone_log(cell, fields={"gave_up": lives}))
+                verdict = self.folder.read()
+                if missed:
+                    self.assert_only_failure(verdict, missed)
+                else:
+                    self.assertEqual(verdict.word, "PASS")
 
     def test_what_the_off_arm_misses_is_not_the_changes(self) -> None:
         self.rooms(a={"fields": {"stranded": 1, "short_lives": 30}, "zone_deaths": 1, "commander_passes_max": 9}, end=False)
