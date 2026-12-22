@@ -134,7 +134,8 @@ fn the_burst_pause_is_on_by_default_and_an_empty_patch_is_the_players_numbers() 
 
 use crate::v026g::bots::guns;
 use crate::v026g::bots::know::{DangerSpot, Percept};
-use crate::v026g::bots::view::{Mode, Sound};
+use crate::v026g::bots::objective::{Mode, TeamMode};
+use crate::v026g::bots::view::Sound;
 
 /// The combat tuning with the owner's options off (the bots as they were): what a test of an option's effect starts from.
 /// The throw numbers before the habit of the live players (A159): the geometry of the tests below is made for
@@ -197,7 +198,7 @@ fn body(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
 }
 
 fn view_of(places: Vec<PlaceView>) -> MatchView {
-    MatchView { mode: Mode::Batteries, ..MatchView::for_test(0, places) }
+    MatchView { mode: Mode::Teams(TeamMode::Batteries), ..MatchView::for_test(0, places) }
 }
 
 fn percept(who: Place, at: Vec3, time: u32, source: Source) -> Percept {
@@ -7271,7 +7272,7 @@ fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_an
 
     let setup = |places: Vec<PlaceView>, can_respawn: bool, tempo: CombatTempo, held_kills: usize| -> Option<(Place, u32)> {
         let mut view = view_of(places);
-        view.mode = super::super::view::Mode::TeamDeathmatch;
+        view.mode = super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::TeamDeathmatch);
         view.standing.set_can_respawn([can_respawn, true]);
         view.clock = 5_000;
         let mut team = TeamKnowledge::default();

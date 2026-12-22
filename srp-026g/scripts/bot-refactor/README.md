@@ -72,6 +72,10 @@ cannot tell (an index of a number of its own, a state changed through a method, 
 `s.view.standing.set_points(X)`, the same for `can_respawn`) and give the score gap as an `Option` (`score_gap: Some(2.0)`), by
 its text alone; a `MatchView` literal's `points`, an assertion on a gap and an import `cargo check` names for a hand.
 
+`moves/ffa-m1a-mode-nested.py` nests the bots' `Mode` by the match's shape (`Mode::Batteries` is
+`Mode::Teams(TeamMode::Batteries)`) with its imports, by its text alone: nothing is left for a hand. A branch from before it runs it
+on its own lines after the merge.
+
 ## A branch from before the sub-states
 
 The fields of `Bot`, `Motor`, `Reflex` and `TeamKnowledge` are in sub-states now: `bot.route` is `bot.routing.route`.

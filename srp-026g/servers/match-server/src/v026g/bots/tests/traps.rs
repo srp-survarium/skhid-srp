@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::traps::{Habit, TrapKit};
 
 /// One bot of team 0 on the stand-in field, with a human of team 1 far off,
@@ -180,7 +180,7 @@ pub(crate) fn the_landing_rule_is_read_from_the_bots_own_teams_tuning() {
     tunings.give_second(Arc::new(other));
     let bots = Bots::new_with(
         0x7A96,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &[Side::FIRST, Side::SECOND],
         &[true, true],

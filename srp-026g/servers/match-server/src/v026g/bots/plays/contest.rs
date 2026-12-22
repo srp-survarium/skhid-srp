@@ -54,6 +54,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -180,7 +181,8 @@ mod tests {
     use crate::v026g::bots::unit_answers::{self, AnswerInput};
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::field_units;
-    use crate::v026g::bots::view::{Mode, UnitsShown};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::UnitsShown;
     use research_rule::{self as rr, Team};
 
     /// The field's three units (`unit_spots`' A, B and C at x 25, 40 and 55, z 20): A ours at `permille` of full, one of
@@ -208,7 +210,7 @@ mod tests {
 
     /// Team 0's bot at place 0 west of A, A attacked.
     fn field() -> Scenario {
-        let mut s = Scenario::field(Mode::Research);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Research));
         s.memo.keep_unit_spots(UnitSpots::build(&s.tactics, &field_units()));
         show(&mut s, attacked(1000, true));
         s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
@@ -274,7 +276,7 @@ mod tests {
         let s = field();
         let a = &s.memo.unit_spots().unwrap().units()[0];
         let stand = Floor { node: a.stands[0].node, at: a.stands[0].at, ground: a.stands[0].ground };
-        let mut s2 = Scenario::field(Mode::Research);
+        let mut s2 = Scenario::field(Mode::Teams(TeamMode::Research));
         s2.memo.keep_unit_spots(UnitSpots::build(&s2.tactics, &field_units()));
         s2.bot(0, 0, stand.at);
         let cx = s2.cx(0);

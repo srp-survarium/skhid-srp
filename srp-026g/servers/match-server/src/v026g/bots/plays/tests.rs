@@ -4,7 +4,7 @@
 //! and build on this.
 //!
 //! ```ignore
-//! let mut s = Scenario::field(Mode::Batteries);
+//! let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
 //! s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
 //! s.enemy(1, 1, Vec3::new(60.0, 0.0, 10.0));
 //! s.time_left(90.0).points(2, 3);
@@ -23,7 +23,8 @@ use crate::v026g::bots::side::Team;
 use crate::v026g::bots::signals::{MatchSignals, Mods};
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::Tuning;
-use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, Mode, PlaceView};
+use crate::v026g::bots::objective::{Mode, TeamMode};
+use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView, Standing};
 
 /// A match in miniature for one play's test.
 pub(crate) struct Scenario {
@@ -77,7 +78,8 @@ impl Scenario {
     /// a container of team 0 at (12, 0, 30) and of team 1 at (68, 0, 30),
     /// at 600 s left of 900. The batteries a test places are known to the
     /// bot (the battery cheat on); the fair battery knowledge has its own
-    /// tests (`collect`, `know`, `sense`).
+    /// tests (`collect`, `know`, `sense`). In a lone mode every place is a side of its own, whatever team a test names, and
+    /// there is no container and no map side.
     pub(crate) fn field(mode: Mode) -> Self {
         // The two containers have their use boxes (a metre over each), as
         // the maps' do.
@@ -98,22 +100,15 @@ impl Scenario {
             }
         });
         let tactics = Tactics::new(world, 1.0);
+        let container = |id, team, x| ContainerView { id, team, at: Vec3::new(x, 0.0, 30.0), batteries: 0 };
+        let (containers, map_side) = match mode {
+            Mode::Teams(_) => (vec![container(0, Team::First, 12.0), container(1, Team::Second, 68.0)], Some(0)),
+            Mode::Lone(_) => (Vec::new(), None),
+        };
         let view = MatchView {
             mode,
-            containers: vec![
-                ContainerView {
-                    id: 0,
-                    team: Team::First,
-                    at: Vec3::new(12.0, 0.0, 30.0),
-                    batteries: 0,
-                },
-                ContainerView {
-                    id: 1,
-                    team: Team::Second,
-                    at: Vec3::new(68.0, 0.0, 30.0),
-                    batteries: 0,
-                },
-            ],
+            standing: Standing::start(&mode.into(), survarium::v026g::match_msgs::MAX_PLAYERS),
+            containers,
             world_time: 299_000,
             ..MatchView::for_test(300_000, Vec::new())
         };
@@ -129,7 +124,7 @@ impl Scenario {
             tactics,
             tuning,
             memo: Default::default(),
-            side: Some(0),
+            side: map_side,
             current: None,
             slot: None,
             last_ran: Vec::new(),
@@ -187,7 +182,10 @@ impl Scenario {
             });
         }
         let p = &mut self.view.places[place];
-        p.side = Side::of_byte(team);
+        p.side = match self.view.mode {
+            Mode::Teams(_) => Side::of_byte(team),
+            Mode::Lone(_) => Side::Lone(place),
+        };
         p.bot = bot;
         p.present = true;
         p.alive = true;
@@ -287,7 +285,11 @@ impl Scenario {
     /// The signals of team 0 as the view now has them, and the modifiers
     /// settled to them.
     pub(super) fn signals(&mut self) {
-        self.sig = MatchSignals::read(&self.view, Side::FIRST, 1e6, |_| false);
+        let side = match self.view.mode {
+            Mode::Teams(_) => Side::FIRST,
+            Mode::Lone(_) => Side::Lone(0),
+        };
+        self.sig = MatchSignals::read(&self.view, side, 1e6, |_| false);
         for _ in 0..40 {
             self.mods.update(&self.sig, &self.tuning.mods);
         }
@@ -396,7 +398,7 @@ impl Scenario {
 
 #[test]
 fn late_denial_is_taken_behind_late_and_never_two_ahead() {
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
     s.container_count(1, 3).time_left(90.0).points(2, 3);
     let best = s.candidates(0);
@@ -420,7 +422,7 @@ fn late_denial_is_taken_behind_late_and_never_two_ahead() {
 
 #[test]
 fn late_denial_goes_there_steals_and_drops() {
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.bot(0, 0, Vec3::new(60.0, 0.0, 30.0));
     s.container_count(1, 2).time_left(90.0).points(2, 3);
     let steps = s.run(
@@ -456,7 +458,7 @@ fn late_denial_goes_there_steals_and_drops() {
 /// of the last enemy; it still collects a battery and roams.
 #[test]
 fn a_dry_bot_takes_no_fight_play_and_still_collects() {
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     s.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
     s.view.standing.set_can_respawn([true, false]);
@@ -464,7 +466,7 @@ fn a_dry_bot_takes_no_fight_play_and_still_collects() {
     s.dry = true;
     let best = s.candidates(0);
     assert!(best.iter().all(|c| !c.kind.seeks_fight()), "{best:#?}");
-    let mut b = Scenario::field(Mode::Batteries);
+    let mut b = Scenario::field(Mode::Teams(TeamMode::Batteries));
     b.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     b.battery(BatteryState::Free(Vec3::new(30.0, 0.0, 35.0)));
     b.dry = true;
@@ -475,7 +477,7 @@ fn a_dry_bot_takes_no_fight_play_and_still_collects() {
 
 #[test]
 fn collect_fetches_a_known_battery_and_roam_heads_for_an_exit() {
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     s.battery(BatteryState::Free(Vec3::new(30.0, 0.0, 35.0)));
     let best = s.candidates(0);
@@ -536,7 +538,7 @@ fn friends_near_a_held_target_count_the_other_contender() {
         s.cx(place)
             .input(Input::FriendsNearTarget, PlayKind::Cut, target)
     };
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     // A third teammate near the target; a dead one and an absent one at it;
     // an enemy at it.
     s.bot(2, 0, Vec3::new(25.0, 0.0, 10.0));
@@ -567,7 +569,7 @@ fn a_conceded_area_weighs_the_objective() {
     use crate::v026g::bots::threat::{HeldLine, Picture};
     use crate::v026g::bots::tuning::Concede;
     let battery = Vec3::new(30.0, 0.0, 35.0);
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     // Late enough for a try 40 s before.
     s.view.clock = s.view.clock.max(60_000);
     s.tuning.threat.concede = Some(Concede::default());
@@ -622,7 +624,7 @@ fn a_remembered_snipers_lanes_on_the_way_score_an_objective_down_not_out() {
     use crate::v026g::bots::threat::Picture;
     use crate::v026g::bots::tuning::SniperMemory;
     let battery = Vec3::new(30.0, 0.0, 35.0);
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     // The scenarios start from every switch off (`Tuning::all_off`): the memory on, as by default.
     s.tuning.threat.sniper_memory = Some(SniperMemory::default());
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
@@ -655,7 +657,7 @@ fn a_remembered_snipers_lanes_on_the_way_score_an_objective_down_not_out() {
 
 #[test]
 fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_on() {
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.tuning.tdm = Tuning::default().tdm;
     assert!(s.tuning.tdm.behind_holds.is_some());
     s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
@@ -692,7 +694,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
         "expected TDM hold candidates when behind late: {cands:#?}"
     );
     // In Batteries mode, `BehindLate` still zeroes `not_behind_late()` as designed.
-    let mut b = Scenario::field(Mode::Batteries);
+    let mut b = Scenario::field(Mode::Teams(TeamMode::Batteries));
     b.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
     b.time_left(100.0).points(0, 3);
     let b_in = b.cx(0).input(Input::BehindLate, PlayKind::Crossfire, TargetRef::Point(Vec3::new(40.0, 0.0, 30.0)));
@@ -703,7 +705,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
 #[test]
 fn lone_into_cued_exempts_threat_spot_jobs() {
     use crate::v026g::bots::threat::{HeldLine, Picture};
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.tuning.threat.no_lone_m = Some(10.0);
     s.bot(0, 0, Vec3::new(10.0, 0.0, 20.0));
     s.enemy(15, 1, Vec3::new(40.0, 0.0, 20.0), Some(Source::Seen));
@@ -724,7 +726,7 @@ fn lane_goal_weight_skips_set_aside_alternative_battery() {
     use crate::v026g::bots::know::KnownBattery;
     use crate::v026g::bots::threat::{HeldLine, Picture};
     use crate::v026g::bots::view::BatteryState;
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.tuning.threat.lane_goal_weight = Some(0.4);
     s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
     let bat0 = Vec3::new(30.0, 0.0, 20.0); // in held line lanes
@@ -767,4 +769,5 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(PlayKind::takes_post), [Crossfire, HoldExit, Cut]);
     assert_eq!(of(PlayKind::keeps_alive), [Retreat, Heal]);
     assert_eq!(of(PlayKind::attacks_container), [Sneak, LateDenial, Raid]);
+    assert_eq!(of(|k| k.play().lone), [Roam, Heal, TrapSpot]);
 }

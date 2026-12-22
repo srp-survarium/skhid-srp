@@ -1,5 +1,5 @@
 use super::*;
-use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::plays::tests::Scenario;
 use research_rule::{ShapeKind, prepare};
 
@@ -35,7 +35,7 @@ pub(crate) fn field_units() -> Params {
 /// both sides reach the stands; the stands are inside and the watch spots outside the unit.
 #[test]
 fn every_unit_has_stands_inside_and_watch_spots_around_it() {
-    let s = Scenario::field(Mode::Research);
+    let s = Scenario::field(Mode::Teams(TeamMode::Research));
     let units = field_units();
     let spots = UnitSpots::build(&s.tactics, &units);
     assert_eq!(spots.units().len(), 3);
@@ -58,7 +58,7 @@ fn every_unit_has_stands_inside_and_watch_spots_around_it() {
 /// A run a few floors at a time makes what a run at once makes.
 #[test]
 fn a_build_in_slices_makes_what_one_at_once_does() {
-    let s = Scenario::field(Mode::Research);
+    let s = Scenario::field(Mode::Teams(TeamMode::Research));
     let units = field_units();
     let whole = UnitSpots::build(&s.tactics, &units);
     let mut build = UnitSpotsBuild::begin(&units);
@@ -78,7 +78,7 @@ fn a_build_in_slices_makes_what_one_at_once_does() {
 /// A unit off every floor has no stand: the build check names it.
 #[test]
 fn a_unit_with_no_stand_fails_the_check() {
-    let s = Scenario::field(Mode::Research);
+    let s = Scenario::field(Mode::Teams(TeamMode::Research));
     let mut units = field_units();
     units.zones[1].position = [40.0, 30.0, 20.0];
     units.zones[1].shapes[0].centre = [40.0, 30.0, 20.0];
@@ -91,7 +91,7 @@ fn a_unit_with_no_stand_fails_the_check() {
 /// hit).
 pub(crate) fn zone_over_b(damage: Option<mapdata::Damage>) -> Scenario {
     use mapdata::{Rotation, Shape, Zone, ZoneKind};
-    let mut s = Scenario::field(Mode::Research);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Research));
     let world = crate::v026g::bots::tactics::tests::field_with(|map| {
         map.zones.push(Zone {
             kind: ZoneKind::Damage,
@@ -152,7 +152,7 @@ fn a_unit_in_a_zone_has_stands_only_at_a_known_hit_or_while_it_is_off() {
 #[test]
 fn the_maps_load_makes_them_only_with_units() {
     use crate::v026g::bots::plays::memo::{LoadBudget, LoadUnits, MapLoad, Memo, stand_eyes};
-    let mut s = Scenario::field(Mode::Research);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Research));
     let units = field_units();
     let load = |s: &mut Scenario, units: Option<&Params>| {
         let memo = Memo::default();

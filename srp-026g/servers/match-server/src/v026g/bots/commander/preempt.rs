@@ -8,7 +8,7 @@ impl CommanderPass<'_> {
     /// answer with it): a push or a strike does not pre-empt it.
     fn busy_with_objective(&self, place: super::super::Place) -> bool {
         let play = self.bots.iter().flatten().find(|b| b.place == place).and_then(|b| b.playing.running.as_ref());
-        self.view.place(place).is_some_and(|me| self.view.objective().busy_with_objective(me, play).is_some())
+        self.view.place(place).is_some_and(|me| self.view.objective().busy_with_objective(self.view, me, play).is_some())
     }
 
     /// The holds a push, a strike or a support pivot takes its bots from.

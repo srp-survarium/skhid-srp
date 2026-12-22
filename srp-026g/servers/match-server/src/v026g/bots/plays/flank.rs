@@ -112,6 +112,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -120,7 +121,7 @@ pub(super) const PLAY: Play = Play {
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
 fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT)?);
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
@@ -761,7 +762,7 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{Percept, Source};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The enemy at `who` seen without a break for the last `ms`.
     fn watched(s: &mut Scenario, who: Place, ms: u32) {
@@ -790,7 +791,7 @@ mod tests {
     /// Bot 0 at (25, 0, 32); enemy 1 at (55, 0, 30) facing -x (at the bot),
     /// crouched, aiming, still, seen 2 s.
     fn holder() -> Scenario {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), None);
         let p = &mut s.view.places[1];
@@ -833,13 +834,13 @@ mod tests {
         s.view.places[1].velocity = [2.0, 0.0];
         assert!(flank_of(&s).is_none(), "moving");
         // Seen only a moment: not yet "a while".
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), Some(Source::Seen));
         s.view.places[1].keys = key::CROUCH | key::AIM;
         assert!(flank_of(&s).is_none(), "seen 0.4 s");
         // Heard: his keys are not his to read.
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), Some(Source::Heard));
         s.view.places[1].keys = key::CROUCH | key::AIM;
@@ -850,7 +851,7 @@ mod tests {
     fn team_deathmatch_favours_a_flank() {
         let tdm = flank_of(&holder()).unwrap().score.get();
         let mut s = holder();
-        s.view.mode = Mode::Batteries;
+        s.view.mode = Mode::Teams(TeamMode::Batteries);
         let batteries = flank_of(&s).unwrap().score.get();
         assert!(batteries < tdm * 0.9, "{tdm} {batteries}");
     }
@@ -858,7 +859,7 @@ mod tests {
     #[test]
     fn with_his_facing_unknown_it_waits_watching_him() {
         // Not seen at the start (heard only): his facing is not known.
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), Some(Source::Heard));
         let mut rng = Rng::new(4);
@@ -883,7 +884,7 @@ mod tests {
     fn a_job_offer_writes_its_outcome_to_the_log_once() {
         use crate::v026g::bots::nav_log::{Kind, Lines, NavLog};
         use crate::v026g::bots::threat::{HeldLine, Holder, Job, Picture};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let me = Vec3::new(20.0, 0.0, 35.0);
         let him = Vec3::new(60.0, 0.0, 12.0);
         s.bot(0, 0, me);
@@ -914,7 +915,7 @@ mod tests {
     #[test]
     fn a_cued_spots_lanes_weigh_goals_in_them_and_hold_a_lone_counter() {
         use crate::v026g::bots::threat::{HeldLine, Picture};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let him = Vec3::new(60.0, 0.0, 20.0);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
         let line = HeldLine::for_test(7, 15, him, &[Vec3::new(30.0, 0.0, 20.0), Vec3::new(30.0, 0.0, 21.0)], Some(s.view.clock));
@@ -958,7 +959,7 @@ mod tests {
     #[test]
     fn flank_uses_hidden_off_axis_flank_attack_route_waypoint_as_via() {
         use crate::v026g::bots::routes::HumanRoute;
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         // Enemy at (55, 0, 10) facing south ([0, -1]); wall sits at x = 40, z = 0..25.
         let him = Vec3::new(55.0, 0.0, 10.0);
         let facing = [0.0, -1.0];
@@ -997,7 +998,7 @@ mod tests {
     #[test]
     fn tdm_strike_commit_flanker_does_not_quick_end_on_standing_moving_enemy() {
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         s.bot(2, 0, Vec3::new(22.0, 0.0, 30.0));
@@ -1029,7 +1030,7 @@ mod tests {
     #[test]
     fn tdm_strike_commit_flanker_skips_dead_unreachable_and_set_aside_target() {
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         s.bot(2, 0, Vec3::new(22.0, 0.0, 30.0));
@@ -1070,7 +1071,7 @@ mod tests {
         use crate::v026g::bots::live_zones::{FieldId, FieldKind, FieldPhase, WorldField};
         use crate::v026g::bots::threat::HeldLine;
         use mapdata::{Rotation, Shape, ShapeKind};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         let line = HeldLine::for_test(4, 1, Vec3::new(45.0, 0.0, 30.0), &[Vec3::new(20.0, 0.0, 30.0)], Some(s.view.clock));
         let cached = job_flank_spots(&s.cx(0), &line);
@@ -1106,7 +1107,7 @@ mod tests {
     #[test]
     fn flank_upgrades_pace_to_run_when_vulnerable_or_strike_flushed_near() {
         use crate::v026g::bots::know::{VulnerableCue, VulnerableKind};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(28.0, 0.0, 22.0));
         let him = Vec3::new(35.0, 0.0, 32.0); // 12.2 m away (<= 14 m vulnerable rush band)
         s.enemy(1, 1, him, Some(Source::Heard));
