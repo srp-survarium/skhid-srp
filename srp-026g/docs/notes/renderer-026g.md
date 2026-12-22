@@ -1221,6 +1221,11 @@ Varying weights at discontinuities can leave shimmer. No history is read.
 The first person lies in the position target within 1.14 near planes of
 the eye (its viewport ends at depth 0.12, `foreground_begin` 0x13E010);
 from `horizon-ao@6` it occludes only itself (#4508).
+The search reaches half the map's `ao_radius` in metres from
+`horizon-ao@7` (0.625 m on `level_04` and `level_07`): with the whole
+radius, blockers up to 1.25 m from a receiver counted by what the view
+showed of them, and a corridor wall beside a door arch shaded and
+cleared as the eye stepped (#4508).
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
