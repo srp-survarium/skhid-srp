@@ -40,16 +40,17 @@ albedo.rgb, a move that becomes a choice with the same source: the alpha test's 
 before the test.
 
 Both programs of the one-layer resolve (olta_blend.ps, the game's) become
-sm_4_0/glass_composite.ps, which the mode at slot 125 gives three forms: a step adds the
-lit layer to the prefix of the layers before it (slot 124) by the albedo's alpha where
-that is a see-through texel's, the last fill lays the prefix over the kept frame (slot
-123), and with nothing bound it is the frame as it is. Its reflection is the same source's
+sm_4_0/glass_composite.ps, which the mode at slot 125 gives three forms: the first fill
+writes the lit glass times the albedo's alpha, and that alpha, where the albedo as the
+sheets' draw left it (slot 122, before the decals) has a see-through texel's; the second
+lays it (slot 124) over the kept frame (slot 123); a fill before the sheets is 1, for the
+albedo's alpha alone; with nothing bound it is the frame as it is. Its reflection is the same source's
 with the engine's two textures alone, at the game's slots. It loads texels and reads no
 constant, so the game's sampler and constant buffer are not in it.
 
 The reflection's stencil mark (effect_ssr's technique 1, ssr_stencil_mask.ps, the
 game's own program on both the game's and patch 440's path) is the game's source with
-SRP_GLASS_LAYER: in the layer's run, where the exe binds the mode at slot 125 and the
+SRP_GLASS_LAYER: in the layer's run, where the exe binds the mode at slot 125 and that
 albedo at slot 124, it marks the see-through texels alone, so the trace runs on the
 glass and not again on every reflective pixel of the view. Its instructions follow
 the new ones unchanged, and its reflection is the game's.
@@ -117,9 +118,9 @@ LAYERS = (
 COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
 INPUTS = '69a5bb62e03c5c61b8fc0c4f02ab43692927bb166d4499d40dbd0ae627a25a14'
 # What the exe binds for a layer's run: to the G-buffer programs the mode, the nearest sheet's view depth
-# and the opaque depth, to the stencil mark the mode and the albedo, to the composite the mode, the prefix
-# and the kept frame.
-MODE_SLOT, ALBEDO_SLOT, PREFIX_SLOT, NEAREST_SLOT, KEPT_SLOT, OPAQUE_SLOT = 125, 124, 124, 123, 123, 122
+# and the opaque depth, to the stencil mark the mode and the albedo before the decals, to the composite the
+# mode, that albedo, the lit glass and the kept frame.
+MODE_SLOT, ALBEDO_SLOT, LIT_SLOT, NEAREST_SLOT, KEPT_SLOT, OPAQUE_SLOT, SHEET_SLOT = 125, 124, 124, 123, 123, 122, 122
 # And after the layer, to what is drawn over it: the pane's light and opacity, its view depth, the draw's class.
 PANE_SLOT, CLASS_SLOT = 124, 122
 LAYER_MODE = 0.75  # above it the layer's draw, from it down to 0 the depth draw
@@ -451,7 +452,7 @@ def fog(dx, defines):
 
 
 def composite():
-    """glass_composite.ps, with the reflection of its build without the exe's three textures."""
+    """glass_composite.ps, with the reflection of its build without the exe's four textures."""
     built = []
     for reflection in (0, 1):
         program, error = Fxc(1).compile(COMPOSITE, 'ps_4_0', [('REFLECTION', str(reflection))])
@@ -459,7 +460,7 @@ def composite():
             raise ValueError(error)
         built.append(Program(bytes(4) + program.data))
     p, engine = built
-    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, KEPT_SLOT, PREFIX_SLOT, MODE_SLOT] or
+    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, SHEET_SLOT, KEPT_SLOT, LIT_SLOT, MODE_SLOT] or
             [op[2] for op in engine.ops if op[0] & 2047 == RESOURCE] != [0, 1] or
             any(p.chunks[tag] != engine.chunks[tag] for tag in (b'ISGN', b'OSGN'))):
         raise ValueError('unexpected composite')

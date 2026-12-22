@@ -689,6 +689,7 @@ engine_set_render_targets	0x11b650	ECX:slot0 EDX:slot1 ESI:slot2 EDI:slot3 ESP+4
 engine_reset_render_targets	0x139310	EAX:backend	void engine_reset_render_targets(struct backend *backend)	thunk	
 engine_clear_render_targets	0x3c8880	ESP+4:backend ESP+8:color	void engine_clear_render_targets(struct backend *backend, unsigned int color)	stdcall	
 engine_gbuffer_render_models	0x1773c0	EAX:vector ESP+4:receiver ESP+8:counter ESP+12:flag ESP+16:filter	void engine_gbuffer_render_models(const void *vector, struct stage *receiver, unsigned int *counter, unsigned int flag, unsigned int filter)	thunk	
+engine_gbuffer_render_forward_models	0x1771a0	ESP+4:receiver	void engine_gbuffer_render_forward_models(struct stage *receiver)	thunk	
 engine_gbuffer_fill_surface	0x176940	ESP+4:target ESP+8:context	void engine_gbuffer_fill_surface(struct render_target *target, struct renderer_context *context)	cdecl	
 engine_system_fill_surface	0x11d950	ESP+4:owner ESP+8:target0 ESP+12:target1 ESP+16:target2 ESP+20:target3 ESP+24:depth ESP+28:flag	void engine_system_fill_surface(struct system_renderer *owner, struct render_target *target0, struct render_target *target1, struct render_target *target2, struct render_target *target3, struct render_target *depth, unsigned int flag)	stdcall	
 engine_stage_clear_surfaces	vostok::render::stage+0x10	ECX:receiver	void engine_stage_clear_surfaces(struct stage *stage)	virtual	

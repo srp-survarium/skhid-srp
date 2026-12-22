@@ -11,13 +11,14 @@ use super::back_buffer::Desc;
 use super::render_size::{LayerTarget, Size};
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::{Ball, Blend, Class, Rect, Region, Volume};
+use crate::glass_layer::{Ball, Blend, Class, Decal, Rect, Region, Volume};
 use crate::raw;
 
-/// The stages executed again over the layer, in the frame's order: decals,
-/// pre-rain, AO, ambient, lights, sun mask, composition, fog.
-const AGAIN: [usize; 8] = [2, 4, 5, 6, 7, 9, 11, 12];
+/// The stages executed again over the layer after the decals, in the frame's
+/// order: pre-rain, AO, ambient, lights, sun mask, composition, fog.
+const AGAIN: [usize; 7] = [4, 5, 6, 7, 9, 11, 12];
 const GBUFFER: usize = 1;
+const DECALS: usize = 2;
 const AO: usize = 5;
 const AMBIENT: usize = 6;
 const SUN_MASK: usize = 9;
@@ -32,12 +33,14 @@ const DISTORTION: usize = 19;
 /// fragment's view depth, under `STEP` the G-buffer, of the fragments in the
 /// plane of the nearest (the least view depth at 123) and not behind the
 /// opaque depth (at 122). The reflection's mark keeps to glass, which it
-/// tells by the albedo's alpha at 124. The composite accumulates the layer
-/// under `STEP` and lays the kept frame (at 123) under the accumulated (at
-/// 124) under `LAST`.
+/// tells by the alpha of the albedo before the decals at 124. The composite
+/// writes the lit glass by its opacity under `STEP`, where that albedo (at
+/// 122) has glass, lays it (at 124) over the kept frame (at 123) under
+/// `LAST`, and is 1 under `SLATE`.
 const FIRST_SLOT: u32 = 122;
 const STEP: u8 = 255;
 const LAST: u8 = 128;
+const SLATE: u8 = 64;
 
 // Render targets by their index in the context's table (renderer-026g.md 1.1).
 const HALF_DEPTH: usize = 0;
@@ -391,6 +394,17 @@ impl Frame {
         unsafe { floats(self.backend.viewport()) }
     }
 
+    /// The one-layer resolve's pass applied: its program is the pack's composite.
+    fn composite(&self) {
+        // SAFETY: the distortion stage's effect_olta, compiled with the
+        // stage; its one technique, applied as its stage applies it.
+        unsafe {
+            let effect = self.stage(DISTORTION).and_then(|stage| stage.resolve()).expect("glass_layer: the resolve's effect");
+            write(effect.technique(), 0);
+            raw::engine_apply_effect_pass(Some(effect));
+        }
+    }
+
     /// A fill of `target` alone, without depth, by the pass applied.
     fn fill(&self, target: raw::RenderTarget) {
         // SAFETY: the system renderer's fill of one target, which lets go of
@@ -404,21 +418,80 @@ impl Frame {
     }
 }
 
-/// A MIN blend of every target: the least value written stays.
-fn least_blend(device: *mut c_void) -> Option<Com> {
-    // A D3D11_BLEND_DESC: no alpha to coverage, one blend for all targets,
-    // then eight records of eight: enabled, source, destination and
-    // operation for colour and for alpha, the write mask. The first: ONE (2),
-    // ONE, MIN (4). The others, which that one stands for, as a new
-    // descriptor has them: off, ONE, ZERO (1), ADD (1).
-    let mut desc = [0u32; 66];
-    desc[2..].chunks_exact_mut(8).for_each(|record| record.copy_from_slice(&[0, 2, 1, 1, 2, 1, 1, 0x0F]));
-    desc[2..10].copy_from_slice(&[1, 2, 2, 4, 2, 2, 4, 0x0F]);
+/// A D3D11_BLEND_DESC's record of a target: enabled, source, destination and
+/// operation for colour and for alpha, the write mask.
+type BlendRecord = [u32; 8];
+
+/// A D3D11_BLEND_DESC: alpha to coverage, whether each target has its own
+/// record (or all the first's), eight records.
+type BlendDesc = [u32; 66];
+
+/// A blend of the run's own: not one of the engine's, whose cache holds 32
+/// and stops the game at the next.
+fn blend_state(device: *mut c_void, desc: &BlendDesc) -> Option<Com> {
     let mut state = null_mut();
     // SAFETY: a full descriptor, read in the call, and one output.
     let hr = unsafe { raw::engine_device_create_blend_state(device, desc.as_ptr().cast(), &mut state) };
     // SAFETY: the preceding CreateBlendState returned this pair.
     unsafe { Com::take(hr, state) }
+}
+
+fn on_every_target(record: BlendRecord) -> BlendDesc {
+    let mut desc = [0; 66];
+    desc[2..].chunks_exact_mut(8).for_each(|place| place.copy_from_slice(&record));
+    desc
+}
+
+/// The alpha alone is written.
+const ALPHA: BlendRecord = [0, 2, 1, 1, 2, 1, 1, 0x08];
+/// The least value written stays: ONE, ONE, MIN (4).
+const LEAST: BlendRecord = [1, 2, 2, 4, 2, 2, 4, 0x0F];
+/// The game's blend of a decal with one thing changed, the albedo's alpha
+/// (the glass's opacity): covered or kept. The colour, the other targets
+/// (the normal, the parameters) and every write mask are the game's.
+fn decal_blend(mut desc: BlendDesc, decal: Decal) -> BlendDesc {
+    if desc[1] == 0 {
+        // One record for all: the same, said for each.
+        let first: BlendRecord = core::array::from_fn(|at| desc[2 + at]);
+        desc = on_every_target(first);
+        desc[1] = 1;
+    }
+    // Source, destination, operation of target 0's alpha: ZERO 1, ONE 2, INV_SRC_ALPHA 6, ADD 1.
+    desc[6..9].copy_from_slice(&match decal {
+        Decal::Covers => [2, 6, 1],
+        Decal::Tints => [1, 2, 1],
+    });
+    desc
+}
+
+/// The decals' blends made, each with the game's it was made from (its cache
+/// holds 32).
+type DecalBlends = [Option<(u32, Com)>; 32];
+
+static DECAL_BLENDS: Lock<Option<ThreadBound<DecalBlends>>> = Lock::new(None);
+
+/// The run's blend for a decal drawn with the game's `source`.
+fn on_glass(thread: &Thread, source: u32, decal: Decal) -> u32 {
+    let mut made = DECAL_BLENDS
+        .with(thread, |slot| slot.take())
+        .and_then(|bound| bound.into_inner(thread).ok())
+        .unwrap_or([const { None }; 32]);
+    let place = made.iter_mut().find(|place| place.as_ref().is_none_or(|(from, _)| *from == source));
+    let (_, own) = place.expect("glass_layer: more blends than the game keeps").get_or_insert_with(|| {
+        // SAFETY: the render thread: the device is the frame's.
+        let device = unsafe { raw::image::device_global().device().map(|device| device.d3d()) }.expect("glass_layer: the device").cast();
+        (source, blend_state(device, &decal_blend(blend_desc(source), decal)).expect("glass_layer: a decal's blend"))
+    });
+    let own = own.ptr() as usize as u32;
+    DECAL_BLENDS.with(thread, |slot| *slot = Some(ThreadBound::new(thread, made)));
+    own
+}
+
+fn blend_desc(state: u32) -> BlendDesc {
+    let mut desc = [0u32; 66];
+    // SAFETY: a live ID3D11BlendState and room for its descriptor.
+    unsafe { raw::engine_blend_state_get_desc(state as usize as *mut c_void, desc.as_mut_ptr().cast()) };
+    desc
 }
 
 /// Depth and stencil written by every fragment the program keeps: no test
@@ -443,6 +516,9 @@ struct Kept {
     depth: Viewed,
     half_depth: Twin,
     sun: Twin,
+    /// The albedo as the sheets' draw left it: its alpha tells the glass
+    /// from the rest, which a decal's opacity on it later does not.
+    sheet: Viewed,
     /// The AO's history: the first layer's while the layer's is in the targets.
     ao_first: [Twin; 4],
     ao_layer: [Twin; 4],
@@ -454,6 +530,8 @@ struct Kept {
     glass: LayerTarget,
     step: Viewed,
     last: Viewed,
+    slate: Viewed,
+    alpha: Com,
     least: Com,
     painter: Com,
     /// What a later draw's blend is to its program, by `Class`.
@@ -472,6 +550,7 @@ impl Kept {
             depth: Viewed::view_of(frame.device, Twin::of(frame.device, depth)?, Some(R24_UNORM_X8))?,
             half_depth: twin(HALF_DEPTH)?,
             sun: twin(SUN_SHADOW)?,
+            sheet: Viewed::view_of(frame.device, twin(ALBEDO)?, None)?,
             ao_first: four(())?,
             ao_layer: four(())?,
             ao_frame: None,
@@ -479,7 +558,9 @@ impl Kept {
             glass: LayerTarget::accumulated(thread, size)?,
             step: mode_texture(frame.device, STEP)?,
             last: mode_texture(frame.device, LAST)?,
-            least: least_blend(frame.device)?,
+            slate: mode_texture(frame.device, SLATE)?,
+            alpha: blend_state(frame.device, &on_every_target(ALPHA))?,
+            least: blend_state(frame.device, &on_every_target(LEAST))?,
             painter: last_depth(frame.device)?,
             // The pane's light counts once (red), by the fragment's alpha
             // (green), or not; blue says the texel is there.
@@ -498,6 +579,7 @@ impl Kept {
             && self.depth.twin.fits(depth)
             && fits(&self.half_depth, HALF_DEPTH)
             && fits(&self.sun, SUN_SHADOW)
+            && fits(&self.sheet.twin, ALBEDO)
             && self.ao_first.iter().zip(AO_HISTORY).all(|(twin, index)| fits(twin, index))
     }
 }
@@ -507,11 +589,13 @@ static KEPT: Lock<Option<ThreadBound<Kept>>> = Lock::new(None);
 /// The render output closes: the device's textures go with it.
 pub fn close(thread: &Thread) {
     KEPT.with(thread, |slot| *slot = None);
+    DECAL_BLENDS.with(thread, |slot| *slot = None);
 }
 
-/// The two state objects of the run's own, as addresses, while it runs.
+/// The state objects of the run's own, as addresses, while it runs.
 #[derive(Clone, Copy)]
 struct Own {
+    alpha: u32,
     least: u32,
     painter: u32,
 }
@@ -527,16 +611,20 @@ unsafe impl Sync for Shown {}
 
 static SHOWN: Shown = Shown(UnsafeCell::new([0; 5]));
 
-/// Which of a pass's states one of the glass's own draws replaces.
+/// What one of the run's own draws replaces of a pass's states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Replaced {
+    /// The blend: the alpha alone is written (the albedo's, before the sheets).
+    Alpha,
     /// The blend: the least value written stays (the nearest sheet's depth).
-    Blend,
+    Least,
+    /// The blend: a decal's on glass.
+    Decal(Decal),
     /// The depth-stencil: the last fragment kept stays.
     Depth,
 }
 
-/// At `glass_layer.states` during one of the glass's two draws: the
+/// At `glass_layer.states` during one of the run's own draws: the
 /// backend takes the pass's states with one of them replaced by the run's.
 pub fn show(ctx: &mut Context<'_>, replaced: Replaced) {
     let own = OWN.with(ctx.thread(), |own| *own).expect("glass_layer: a draw of the run's outside the run");
@@ -547,7 +635,9 @@ pub fn show(ctx: &mut Context<'_>, replaced: Replaced) {
         (read(state.rasterizer()), read(state.depth_stencil()), read(state.blend()), read(state.stencil_ref()))
     };
     let shown = match replaced {
-        Replaced::Blend => [0, rasterizer, depth_stencil, own.least, stencil_ref],
+        Replaced::Alpha => [0, rasterizer, depth_stencil, own.alpha, stencil_ref],
+        Replaced::Least => [0, rasterizer, depth_stencil, own.least, stencil_ref],
+        Replaced::Decal(decal) => [0, rasterizer, depth_stencil, on_glass(ctx.thread(), blend, decal), stencil_ref],
         Replaced::Depth => [0, rasterizer, own.painter, blend, stencil_ref],
     };
     // SAFETY: `Shown`'s rule: this hook, on the render thread.
@@ -580,10 +670,16 @@ impl Pass {
             Some(kept) if kept.fits(&frame, depth.0) => kept,
             other => {
                 drop(other);
+                DECAL_BLENDS.with(thread, |slot| *slot = None);
                 Kept::make(thread, &frame, depth.0).expect("glass_layer: the kept targets")
             }
         };
-        let own = Own { least: kept.least.ptr() as usize as u32, painter: kept.painter.ptr() as usize as u32 };
+        let address = |state: &Com| state.ptr() as usize as u32;
+        let own = Own {
+            alpha: address(&kept.alpha),
+            least: address(&kept.least),
+            painter: address(&kept.painter),
+        };
         OWN.with(thread, |slot| *slot = Some(own));
         // One order for every frame: a later sheet wins a tie with an earlier.
         DRAWN.with(thread, |sheets| sheets.surfaces[..sheets.count].sort_unstable());
@@ -655,9 +751,20 @@ impl Pass {
         unsafe { raw::engine_gbuffer_render_models(range.as_ptr().cast(), Some(self.gbuffer), &mut draws, 0, 0) };
     }
 
+    /// The albedo's alpha 1 over the region (`Replaced::Alpha`): the sheets'
+    /// is then the only other value there. A decal the frame drew into the
+    /// albedo (`draw_to_gbuffer`) left its own.
+    pub fn slate(&self) {
+        let frame = &self.frame;
+        self.confine();
+        frame.slots([null_mut(), null_mut(), null_mut(), self.kept.slate.view.ptr()]);
+        frame.composite();
+        frame.fill(frame.target(ALBEDO).expect("glass_layer: the albedo"));
+    }
+
     /// The view depth of the nearest see-through fragment at each pixel:
     /// every sheet drawn with no depth buffer, the least depth staying
-    /// (`Replaced::Blend`). A 32-bit float tells sheets apart that the
+    /// (`Replaced::Least`). A 32-bit float tells sheets apart that the
     /// 24-bit depth cannot.
     pub fn nearest(&self, ctx: &Context<'_>) {
         let frame = &self.frame;
@@ -689,23 +796,39 @@ impl Pass {
         frame.slots([self.kept.depth.view.ptr(), nearest as usize as *mut c_void, null_mut(), self.kept.step.view.ptr()]);
         self.draw(ctx);
         frame.slots([null_mut(), null_mut(), null_mut(), self.kept.step.view.ptr()]);
+        frame.copy_part(self.kept.sheet.twin.texture.0, frame.texture(ALBEDO).expect("glass_layer: the albedo"), self.region.rect);
     }
 
-    /// Target 9 from the depth the glass wrote, then the lighting stages
-    /// again, over the glass.
-    pub fn light(&self, ctx: &Context<'_>) {
+    /// Target 9 from the depth the glass wrote, then the decals on the glass
+    /// (`Replaced::Decal`): the materials drawn into the albedo, as the
+    /// G-buffer stage draws them after that copy (0x177D30), and the decals'
+    /// stage. The first have no stencil test and darken the albedo beside the
+    /// glass once more, which nothing reads after the frame's composition.
+    pub fn decals(&self, ctx: &Context<'_>) {
+        position(ctx, &self.frame, self.gbuffer);
+        self.confine();
+        // SAFETY: the G-buffer stage's own draw of the view's list, as its
+        // execute calls it: it binds the albedo and the base depth itself.
+        unsafe { raw::engine_gbuffer_render_forward_models(Some(self.gbuffer)) };
+        self.confine();
+        if let Some(stage) = self.frame.stage(DECALS) {
+            // SAFETY: the stage's own execute, as execute_stages calls it.
+            unsafe { raw::engine_stage_execute(Some(stage)) };
+        }
+    }
+
+    /// The lighting stages again, over the glass.
+    pub fn light(&self) {
         let frame = &self.frame;
         let step = self.kept.step.view.ptr();
-        position(ctx, frame, self.gbuffer);
-        // SAFETY: the albedo target's own shader view, alive with the target.
-        let albedo = unsafe { read(frame.target(ALBEDO).and_then(|target| target.texture()).expect("glass_layer: the albedo").shader_view()) };
+        let sheet = self.kept.sheet.view.ptr();
         // A place without a stage is passed over, as execute_stages passes it.
         for (slot, stage) in AGAIN.into_iter().filter_map(|slot| Some((slot, frame.stage(slot)?))) {
             // A stage leaves the rectangle of its last viewport; each begins
             // under the region's.
             self.confine();
             if slot == COMPOSITION {
-                frame.slots([null_mut(), null_mut(), albedo as usize as *mut c_void, step]);
+                frame.slots([null_mut(), null_mut(), sheet, step]);
             }
             // SAFETY: the stage's own execute, as execute_stages calls it.
             unsafe { raw::engine_stage_execute(Some(stage)) };
@@ -722,27 +845,19 @@ impl Pass {
         let texture = |index| frame.texture(index).expect("glass_layer: a frame target");
         frame.scissor(region.in_viewport(&frame.viewport()));
 
-        // The glass's light by its opacity (albedo alpha), then the kept
-        // frame under it, through the resolve's effect: its program is the
+        // The glass's light by its opacity (the albedo's alpha), then that
+        // over the kept frame, through the resolve's effect: its program is the
         // pack's composite. A pixel outside the region has no glass.
         let glass = kept.glass.target();
-        // SAFETY: the distortion stage's effect_olta, compiled with the stage.
-        let effect = unsafe { frame.stage(DISTORTION).and_then(|stage| stage.resolve()) }.expect("glass_layer: the resolve's effect");
-        let composite = || {
-            // SAFETY: effect_olta's one technique, applied as its stage applies it.
-            unsafe {
-                write(effect.technique(), 0);
-                raw::engine_apply_effect_pass(Some(effect));
-            }
-        };
         frame.bind([Some(glass), None, None, None]);
         // SAFETY: the backend's clear of the bound target.
         unsafe { raw::engine_clear_render_targets(Some(frame.backend), 0) };
         let lit = kept.glass.shader_view();
-        composite();
+        frame.slots([kept.sheet.view.ptr(), null_mut(), null_mut(), kept.step.view.ptr()]);
+        frame.composite();
         frame.fill(glass);
         frame.slots([null_mut(), kept.frame.view.ptr(), lit as usize as *mut c_void, kept.last.view.ptr()]);
-        composite();
+        frame.composite();
         frame.fill(frame.target(GENERIC0).expect("glass_layer: generic0"));
         frame.slots([null_mut(); 4]);
 
@@ -815,11 +930,7 @@ pub fn blend(ctx: &Context<'_>) -> Blend {
         if let Some((_, blend)) = known[..*count].iter().find(|(address, _)| *address == state) {
             return *blend;
         }
-        // A D3D11_BLEND_DESC: two flags, then target 0's record: enabled,
-        // source, destination, operation (colour), then alpha's and the mask.
-        let mut desc = [0u32; 66];
-        // SAFETY: a live ID3D11BlendState and room for its descriptor.
-        unsafe { raw::engine_blend_state_get_desc(state as usize as *mut c_void, desc.as_mut_ptr().cast()) };
+        let desc = blend_desc(state);
         let blend = Blend { enabled: desc[2] != 0, source: desc[3], destination: desc[4], operation: desc[5] };
         if *count < known.len() {
             known[*count] = (state, blend);

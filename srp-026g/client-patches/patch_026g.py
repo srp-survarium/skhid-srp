@@ -3057,6 +3057,14 @@ HIZ_DEPTH_RANGE = tuple((va, bytes.fromhex("6a36"), bytes.fromhex("6a0a"))
 # 0. The first run marks the pixels it always did.
 SUN_MASK_DRAWN_ONLY = (0x1D1BE1, bytes.fromhex("b908000000"), bytes.fromhex("b902000000"))
 
+# The scope lenses (forward group 1, forward_default_view_angle_dependent) after the water and the
+# glass (patch 447). stage_forward::execute (0x1AB900) draws that group, the world's and the first
+# person's, in the forward sky's stage (mode 1, slot 13); here in the opaque forward stage (mode 0,
+# slot 15), before its own draws: a lens in front of a pane or of water is then drawn over it, and one
+# behind a pane as under it. render_forward_models binds its own target and depth, and its return
+# addresses, by which patch 386 knows its callers, stay.
+LENSES_AFTER_WATER = (0x1ABB02, bytes.fromhex("7530"), bytes.fromhex("7430"))
+
 # create_targets passes its HDR colour format to new_rt for target 18,
 # $user$object_motion_vectors. R11G11B10_FLOAT loses negative velocities.
 # Use the engine's signed RGBA16_FLOAT format (10) on both feature paths.
@@ -4022,8 +4030,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000,
 # and the rendering drafts of release/next (the shader review's options, AO, reflections,
 # upscaling, particles and smoke) to 0x450000, and the baked occlusion over the
-# glass layer and the motion data (patches 446, 447, 450) to 0x470000.
-ARENA_LIMIT = 0x470000
+# glass layer and the motion data (patches 446, 447, 450) to 0x480000.
+ARENA_LIMIT = 0x480000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -5325,6 +5333,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for change in HIZ_DEPTH_RANGE:
                     patch(data, *change)
                 patch(data, *SUN_MASK_DRAWN_ONLY)
+                patch(data, *LENSES_AFTER_WATER)
                 patch(data, *SIGNED_OBJECT_MOTION)
                 patch(data, *TAA_HISTORY_RGBA)
                 patch(data, *STREAMING_MIP_AHEAD)

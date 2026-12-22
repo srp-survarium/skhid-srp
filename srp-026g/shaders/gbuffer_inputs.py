@@ -58,6 +58,7 @@ def installed(db, packs, families, dependencies, digest, bases=None):
     if tuple(layers) != dependencies or collections.Counter(p.split('/')[2] for p in files) != families:
         raise ValueError('unexpected shader layers or coverage')
     files = dict(sorted(files.items()))
-    if sha(b''.join(p.encode() + hashlib.sha256(b).digest() for p, b in files.items())) != digest:
-        raise ValueError('shader inputs changed, review the substitutions before converting')
+    found = sha(b''.join(p.encode() + hashlib.sha256(b).digest() for p, b in files.items()))
+    if found != digest:
+        raise ValueError(f'shader inputs changed ({found}), review the substitutions before converting')
     return files

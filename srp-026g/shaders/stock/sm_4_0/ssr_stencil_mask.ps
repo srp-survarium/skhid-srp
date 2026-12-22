@@ -5,7 +5,7 @@ Texture2D	t_ssr_mask;
 #ifdef SRP_GLASS_LAYER
 // The glass layer's run of the stages (#4569, glass_layer_pack.py): the exe binds both, and the
 // engine's reflection of the program names neither.
-Texture2D	srp_glass_albedo	: register( t124 );	// .a a see-through texel's opacity, 1 elsewhere
+Texture2D	srp_glass_albedo	: register( t124 );	// before the decals; .a a see-through texel's opacity, 1 elsewhere
 Texture2D	srp_glass_mode		: register( t125 );	// nonzero in the layer's run; unbound, 0
 #endif
 
