@@ -17,8 +17,9 @@ the main menu movie (`flash/main_menu/src/SrpLanguage.as`).
 - **Apply saves a pick**, as any option of the tab: a pick enables Apply and Cancel; Apply sends it
   to the exe, which writes user.cfg at once (not only when the game closes); Cancel, or leaving the
   tab or Settings without Apply, puts the saved language back.
-- **Applies after restart:** the note "Applies after restart." shows while the saved language is not
-  the running one. No live switch: the engine reads its language once, before the dictionary, the
+- **Applies after restart:** the Settings window's "Applies after restart." left of Apply (on every tab,
+  shared with the Graphics settings read at the start: dxvk-option.md) shows while the saved language
+  is not the running one. No live switch: the engine reads its language once, before the dictionary, the
   Flash texts, the swear filter and the chat language load.
 - **Stored in user.cfg** (`game\user\user.cfg`), as the console variable `localization`
   (`localization czech`): the engine's own saved string variable, saved and read as every other
