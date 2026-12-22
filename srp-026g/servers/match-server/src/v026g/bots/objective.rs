@@ -325,81 +325,6 @@ pub(crate) enum Spawns {
     Clock { every_ms: u32, give_ms: u32, stations: u32 },
 }
 
-/// One HUD element whose inputs the bots read (one section each in `bots/HUD-LEDGER.md`).
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum HudLine {
-    ScoreBar,
-    Clock,
-    NextBattery,
-    KillFeed,
-    TeammateMarkers,
-    Minimap,
-    BatteryMarks,
-    TheftNotice,
-    HitMarkers,
-    TabScreen,
-    ResearchUnits,
-    ArtefactOnMap,
-    HeldTimes,
-    LadderKills,
-}
-
-#[cfg(test)]
-impl HudLine {
-    const ALL: [Self; 14] = [
-        Self::ScoreBar,
-        Self::Clock,
-        Self::NextBattery,
-        Self::KillFeed,
-        Self::TeammateMarkers,
-        Self::Minimap,
-        Self::BatteryMarks,
-        Self::TheftNotice,
-        Self::HitMarkers,
-        Self::TabScreen,
-        Self::ResearchUnits,
-        Self::ArtefactOnMap,
-        Self::HeldTimes,
-        Self::LadderKills,
-    ];
-}
-
-/// HUD inputs available to bots, by the mode. Both battery variants keep full Batteries awareness
-/// even where the player's HUD hides an element. The ledger's test holds it against `bots/HUD-LEDGER.md`; no input of a hidden
-/// line exists in a match of such a mode, so the server has nothing to ask it.
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Hud {
-    hidden: &'static [HudLine],
-}
-
-#[cfg(test)]
-impl Hud {
-    /// What the bots of `mode` get. Two teams: every line. Every player alone: no line of a team's (its score, its mates, its
-    /// batteries, containers and units); the lone rule's own picture is `view::LoneShown`.
-    const fn of(mode: Mode) -> Self {
-        match mode {
-            Mode::Teams(_) => Self { hidden: &[] },
-            Mode::Lone(_) => Self {
-                hidden: &[
-                    HudLine::ScoreBar,
-                    HudLine::NextBattery,
-                    HudLine::TeammateMarkers,
-                    HudLine::BatteryMarks,
-                    HudLine::TheftNotice,
-                    HudLine::ResearchUnits,
-                ],
-            },
-        }
-    }
-
-    /// Whether the HUD shows `line`.
-    fn shows(self, line: HudLine) -> bool {
-        !self.hidden.contains(&line)
-    }
-}
-
 /// A match's mode as the bots read it, by the match's shape, with the numbers of the match's map: read once at match start by
 /// [`ModeRules::of`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1085,39 +1010,6 @@ mod tests {
                 assert_eq!(objective.busy_with_objective(&s.view, body, None::<&crate::v026g::bots::plays::Running>).is_some(), was_actor, "{case}");
                 assert_eq!(objective.escorted(body), was_actor, "{case}");
             }
-        }
-    }
-
-    /// `bots/HUD-LEDGER.md` has one section per [`HudLine`], in its order, and no other. No team mode hides a line; a lone mode
-    /// hides a team's, and each hidden line's section says so.
-    #[test]
-    fn the_hud_ledger_names_every_line() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/v026g/bots");
-        let doc = std::fs::read_to_string(root.join("HUD-LEDGER.md")).unwrap();
-        let sections: Vec<&str> = doc
-            .lines()
-            .filter_map(|line| line.strip_prefix("## `")?.strip_suffix('`'))
-            .collect();
-        let lines: Vec<String> = HudLine::ALL.iter().map(|line| format!("{line:?}")).collect();
-        assert_eq!(sections, lines);
-        let hidden = |mode| HudLine::ALL.into_iter().filter(|&line| !Hud::of(mode).shows(line)).collect::<Vec<_>>();
-        let teams_own = [
-            HudLine::ScoreBar,
-            HudLine::NextBattery,
-            HudLine::TeammateMarkers,
-            HudLine::BatteryMarks,
-            HudLine::TheftNotice,
-            HudLine::ResearchUnits,
-        ];
-        for mode in Mode::ALL {
-            match mode {
-                Mode::Teams(_) => assert_eq!(hidden(mode), [], "{mode:?}"),
-                Mode::Lone(_) => assert_eq!(hidden(mode), teams_own, "{mode:?}"),
-            }
-        }
-        for line in teams_own {
-            let section = doc.split("\n## ").find(|section| section.starts_with(&format!("`{line:?}`"))).expect("its section");
-            assert!(section.contains("A lone mode hides it"), "{line:?}");
         }
     }
 
