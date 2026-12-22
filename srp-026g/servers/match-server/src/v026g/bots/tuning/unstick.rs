@@ -78,7 +78,7 @@ pub(crate) struct UnstickTuning {
     /// [slid step] A give-up at a spot hopeless already shuts the walk step before the body, though the body does not stand still there,
     /// when it was caught before that step three times (`stuck::Stuck::held_at_step`): on a slope it slides to and fro before a step its
     /// walk does not make, and its searches gave it the same step again. The way out of a zone keeps off the steps shut to the body too,
-    /// which it did not (`crossing::GivenUp::walks`). Off until its benches: 252 starts in level 6's hollow, then the teams.
+    /// which it did not (`crossing::GivenUp::walks`): all of them, those its walk was held at and the match's dead walks as well. Off until its benches: 252 starts in level 6's hollow, then the teams.
     pub(crate) shut_slid_walks: bool,
 }
 

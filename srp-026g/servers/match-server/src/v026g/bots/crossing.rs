@@ -524,8 +524,9 @@ impl GivenUp {
     }
 }
 
-/// [`escape_borne_past`] the walk steps the body gave up, or over them when there is no other way: shut steps are a preference, as in its
-/// other searches.
+/// [`escape_borne_past`] the walk steps the body gave up. When there is no such way, or it would not leave the body its give-up
+/// (`CrossBody::leaves`: long through a zone that hurts), the way over them is searched too, and taken when it leaves more in the tightest
+/// pool: shut steps are a preference, as in its other searches.
 pub(super) fn escape_borne(
     tactics: &Tactics,
     from: NodeId,
@@ -536,9 +537,16 @@ pub(super) fn escape_borne(
     given_up: &GivenUp,
 ) -> (Option<Route>, Option<(String, NoteKind)>) {
     let past = |walks| escape_borne_past(tactics, from, goal, access, (hard, walks), body, &given_up.spent);
-    match (past(given_up.walks.as_ref()), &given_up.walks) {
-        ((None, _), Some(_)) => past(None),
-        (found, _) => found,
+    let cost = |route: &Route| hurt(tactics, route, 0.0, route.length(), body.armour());
+    let found = past(given_up.walks.as_ref());
+    if given_up.walks.is_none() || found.0.as_ref().is_some_and(|route| body.leaves(cost(route))) {
+        return found;
+    }
+    let over = past(None);
+    match (&found.0, &over.0) {
+        (Some(_), None) => found,
+        (Some(round), Some(way)) if body.tightest_left(cost(way)) <= body.tightest_left(cost(round)) => found,
+        _ => over,
     }
 }
 
