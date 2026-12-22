@@ -59,17 +59,20 @@ impl ZoneRule {
 
     /// Whether a body at `from` may step to `to`.
     pub(crate) fn lets_step(self, tactics: &Tactics, from: Vec3, to: Vec3, time: u32) -> bool {
-        match self {
-            Self::Free => tactics.zone_free_step(from, to, time),
-            Self::NoWorse => (1..=3).all(|k| tactics.no_worse_at(from, from + (to - from) * (k as f32 / 3.0), time)),
-        }
+        self.lets_pass(tactics, from, [from, to], time)
     }
 
-    /// Whether a body at `from` may come down at `on`.
+    /// Whether a body at `from` may come down at `on`: the ground under its whole way there, not only where it lands, as it may come down
+    /// sooner. [`Self::lets_step`] does not see that ground: it looks a metre down.
     pub(crate) fn lets_land(self, tactics: &Tactics, from: Vec3, on: Vec3, time: u32) -> bool {
+        self.lets_pass(tactics, from, [Vec3::new(from.x, on.y, from.z), on], time)
+    }
+
+    /// Whether a body that stands at `from` may be on the floors from `a` to `b`.
+    fn lets_pass(self, tactics: &Tactics, from: Vec3, [a, b]: [Vec3; 2], time: u32) -> bool {
         match self {
-            Self::Free => tactics.zone_free_step(on, on, time),
-            Self::NoWorse => tactics.no_worse_at(from, on, time),
+            Self::Free => tactics.zone_free_step(a, b, time),
+            Self::NoWorse => (1..=3).all(|k| tactics.no_worse_at(from, a + (b - a) * (k as f32 / 3.0), time)),
         }
     }
 }
