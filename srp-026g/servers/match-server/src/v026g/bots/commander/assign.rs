@@ -261,7 +261,8 @@ impl CommanderPass<'_> {
                     "ended": ended.json(was.map(|was| was.kind), now),
                     "top": top,
                     "mods": [state.mods.aggression, state.mods.risk, state.mods.objective_urgency],
-                    "skill": crew.dial.skill,
+                    // The dial's now, and what this life plays at since its spawn: its aim and its tactics.
+                    "skill": crew.dial.skill, "life_skill": bot.skill, "life_tactics_skill": bot.tactics_skill.get(),
                 }));
             }
             bot.playing.held_choke = held_choke;
