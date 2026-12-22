@@ -587,6 +587,8 @@ pub(crate) struct Game {
     pub(crate) stats: Vec<(u32, u32, u32)>,
     /// [Gap 9] By place, the tick of its last kill of an enemy (the statistics' `last_killed_enemy_ms`; 0 none).
     pub(crate) last_kills: Vec<u32>,
+    /// Who killed whom, counted as the game counts it (exe patch 165's table).
+    pub(crate) deaths: srp_validate::world::death_block::Table,
     pub(crate) points: [u32; 2],
     /// Team Deathmatch's tickets.
     pub(crate) tickets: Option<[u32; 2]>,
@@ -1063,6 +1065,7 @@ impl Game {
             containers,
             stats: vec![(0, 0, 0); teams.len()],
             last_kills: vec![0; teams.len()],
+            deaths: srp_validate::world::death_block::Table::NONE,
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
             timed,
@@ -2783,12 +2786,11 @@ impl Game {
             self.kill_log.push((tick, killer, target));
         }
         self.kills_all.push((tick, killer, target));
-        self.stats[target].1 += 1;
-        self.stats[target].2 = 0;
         if let Some(tickets) = self.tickets.as_mut() {
             let team = usize::from(other.team);
             tickets[team] = tickets[team].saturating_sub(1);
         }
+        self.book_death(target, Some(killer));
         match kind {
             Kill::Mate => {
                 self.team_kills += 1;
@@ -2812,6 +2814,16 @@ impl Game {
                 }
             }
             Kill::Own => {}
+        }
+    }
+
+    /// `victim` died at `by`'s hand (its own too), or the world's: its statistics, and the table by the game's own count.
+    fn book_death(&mut self, victim: Place, by: Option<Place>) {
+        self.stats[victim].1 += 1;
+        self.stats[victim].2 = 0;
+        let place = |place: Place| u8::try_from(place).ok().and_then(srp_validate::Place::new);
+        if let Some(victim) = place(victim) {
+            self.deaths.count(victim, srp_validate::world::Death { killer: by.and_then(place), ..Default::default() });
         }
     }
 
@@ -2941,8 +2953,7 @@ impl Game {
             let team = usize::from(body.team);
             self.zone_deaths += 1;
             self.fields.stats.deaths += u32::from(per_live >= per_baked);
-            self.stats[place].1 += 1;
-            self.stats[place].2 = 0;
+            self.book_death(place, None);
             if let Some(tickets) = self.tickets.as_mut() {
                 tickets[team] = tickets[team].saturating_sub(1);
             }
@@ -3161,8 +3172,7 @@ impl Game {
             self.zone_deaths += 1;
             self.zone_pool_deaths[which] += 1;
             self.fields.stats.deaths += u32::from(per_live > 0.0 && baked_cost.most() <= 0.0);
-            self.stats[place].1 += 1;
-            self.stats[place].2 = 0;
+            self.book_death(place, None);
             if let Some(tickets) = self.tickets.as_mut() {
                 tickets[team] = tickets[team].saturating_sub(1);
             }
@@ -3510,6 +3520,7 @@ impl Game {
             kill_kinds: Vec::new(),
             time: self.tick,
             stats: self.stats.clone(),
+            kills: Some(self.deaths.places().iter().take(self.bodies.len()).copied().collect()),
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),

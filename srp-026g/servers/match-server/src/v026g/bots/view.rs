@@ -28,6 +28,7 @@
 //!   walked off with unaware.)
 
 mod carriers;
+mod kill_feed;
 mod moment;
 pub(super) mod research;
 mod throws;
@@ -36,6 +37,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use mapdata::{RayTree, Vec3, World};
+use srp_validate::world::PlaceDeaths;
 
 use super::arc::Grenade;
 use super::body::{self, BodyTrack, Fix};
@@ -48,6 +50,7 @@ use super::smoke::{Cloud, Clouds, Flown, MatchMs, SmokeCounts, SmokeGrenade, Smo
 use crate::v026g::drive::key;
 
 use carriers::{Carry, UsePress};
+pub(super) use kill_feed::{Kill, KillFeed, killers_of};
 pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing, StationsInPlay,
     TeamPoints, close_fix_contact, eye_height, still_eye,
@@ -90,6 +93,9 @@ pub(crate) struct WorldFacts {
     pub(crate) time: u32,
     /// By place: (kills, deaths, streak).
     pub(crate) stats: Vec<(u32, u32, u32)>,
+    /// By victim, its deaths by the hand that dealt them, over the match (exe patch 165's table); `None`: the world has no such
+    /// table. [`KillFeed`] reads the kills since the last world out of it.
+    pub(crate) kills: Option<Vec<PlaceDeaths>>,
     /// By team, as the world keeps them: the batteries home, the tickets, Research's points. The tracker reads them and
     /// [`Self::can_respawn`] into the view's [`Standing`].
     pub(crate) points: Option<[u32; 2]>,
@@ -258,6 +264,14 @@ impl PlaceState {
 /// (a second or so of play).
 const LATE_MEAN_INPUTS: f32 = 16.0;
 
+/// What a world told that the one before had not.
+pub(super) struct News {
+    /// The deaths whose spot is known, a victim each.
+    pub(super) deaths: Vec<Death>,
+    /// Every death, by whose hand.
+    pub(super) kills: Vec<Kill>,
+}
+
 /// The view's keeper.
 pub(super) struct Tracker {
     places: Vec<PlaceState>,
@@ -310,6 +324,7 @@ pub(super) struct Tracker {
     /// the getter 0x2D5AE0); `None` until the match sets it.
     plain_respawn_ms: Option<u32>,
     deaths: VecDeque<Death>,
+    kill_feed: KillFeed,
     world_time: u32,
     /// [A318] The map's walker-mesh walls for the jump arc ([`body::walker_walls`]): the map's tactics' own, handed over with them
     /// ([`Self::set_walker_walls`], `Bots::tactics_ready`), built off the match loop; built here at the first use only for a
@@ -391,6 +406,7 @@ impl Tracker {
             spawn_protection_ms: [None, None],
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
+            kill_feed: KillFeed::of(mode.sides(), false),
             world_time: 0,
             activity: Default::default(),
             #[cfg(test)]
@@ -413,6 +429,12 @@ impl Tracker {
     /// The tracker with the use ray `m` metres long for its carrier guess (the match-wide `SenseTuning::use_ray_m`).
     pub(super) fn with_use_ray_m(mut self, m: f32) -> Self {
         self.use_ray_m = m;
+        self
+    }
+
+    /// The tracker with the match's own kill feed, before its first world.
+    pub(super) fn with_kill_feed(mut self, feed: KillFeed) -> Self {
+        self.kill_feed = feed;
         self
     }
 
@@ -1193,29 +1215,9 @@ impl Tracker {
     }
 
     /// The rest of a trusted world: statistics (deaths become events),
-    /// batteries and containers (carriers worked out). Returns the deaths
-    /// it put in the kill feed.
-    pub(super) fn facts(&mut self, facts: WorldFacts) -> Vec<Death> {
-        let mut new_deaths = Vec::new();
-        // [Gap 9] One killer and one victim since the world before: the death at the killer's kill time, if it falls in
-        // the interval (a later world's kill of the same place would be another).
-        let rose = |by: fn(&(u32, u32, u32)) -> u32| -> Vec<Place> {
-            facts
-                .stats
-                .iter()
-                .enumerate()
-                .filter(|(place, now)| self.places.get(*place).is_some_and(|state| by(now) > by(&state.stats)))
-                .map(|(place, _)| place)
-                .collect()
-        };
-        let killed_at = match (&rose(|s| s.0)[..], &rose(|s| s.1)[..]) {
-            ([killer], [_]) => facts
-                .kill_times
-                .get(*killer)
-                .copied()
-                .filter(|&at| at > self.world_time && at <= facts.time),
-            _ => None,
-        };
+    /// batteries and containers (carriers worked out).
+    pub(super) fn facts(&mut self, facts: WorldFacts) -> News {
+        let mut news = News { deaths: Vec::new(), kills: self.kill_feed.read(&facts, &self.places, self.world_time) };
         self.world_time = self.world_time.max(facts.time);
         for flown in &mut self.flown {
             flown.world(facts.time);
@@ -1238,10 +1240,11 @@ impl Tracker {
                     let death = Death {
                         place,
                         at,
-                        time: killed_at.unwrap_or(facts.time),
+                        // [Gap 9] At its killer's kill time, where the feed can tell it.
+                        time: news.kills.iter().find(|kill| kill.victim == place).and_then(|kill| kill.time).unwrap_or(facts.time),
                     };
                     self.deaths.push_back(death);
-                    new_deaths.push(death);
+                    news.deaths.push(death);
                 }
                 state.alive = false;
             }
@@ -1267,14 +1270,14 @@ impl Tracker {
             self.container_counts = facts.container_counts;
         }
         if facts.batteries.is_empty() {
-            return new_deaths;
+            return news;
         }
         self.carriers_seen(&facts.batteries, &facts.holders, facts.time);
         self.carriers_named(&facts.batteries, &facts.holders);
         self.batteries = facts.batteries;
         self.batteries_time = facts.time;
         self.marks = facts.marks;
-        new_deaths
+        news
     }
 
     /// [Gap 13] When the last world's respawn rule has `place` respawn (absolute match ms), if it waits for one.

@@ -19,6 +19,7 @@ switches OFF grid: keep_last_resorts
 switches OFF grid: landing_walk_on
 switches OFF mods: raid_replan
 switches OFF mods: risk_alive.invert
+switches OFF skill: kills_from_table
 switches OFF threat: cue_merge_m
 switches OFF threat: lane_goal_weight
 switches OFF threat: no_lone_m

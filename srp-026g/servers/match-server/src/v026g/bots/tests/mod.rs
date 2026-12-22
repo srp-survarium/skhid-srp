@@ -89,6 +89,7 @@ mod hump_deck;
 mod job_spot_stages;
 #[cfg(feature = "jump-test")]
 mod jump_pool;
+pub(super) mod kill_feed;
 mod kits;
 mod late_map;
 mod layer_table;
