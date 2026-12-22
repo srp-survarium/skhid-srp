@@ -175,12 +175,18 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     heldSeen /= total;
 
     // Keep the shade that frame saw beyond this one's, as far as the part
-    // of the search this frame misses could hold it: at most half that
-    // share of occlusion. A frame that sees more darkness takes it.
-    float slack = 0.5 * max(heldSeen - seen, 0);
-    float kept = clamp(held, visibility - slack, visibility);
-    float t = visibility - held > 1e-4 ? saturate((visibility - kept) / (visibility - held)) : 0;
-    result.visibility = kept;
+    // of the search this frame misses could hold it: at most that share
+    // of occlusion. Kept whole, the earlier share goes on with it, so a
+    // still view holds it; kept in part (something that shaded has gone),
+    // the share falls towards this frame's, and the rest goes in a few
+    // frames. A frame that sees less of the search but more darkness is
+    // taken half way each frame: something new shades in three or four
+    // frames, and the frame's own unrest does not ratchet the held shade
+    // darker.
+    float slack = max(heldSeen - seen, 0);
+    float kept = max(held, visibility - slack);
+    float t = held < visibility ? saturate((visibility - kept) / (visibility - held)) : slack > 0 ? 0.5 : 0;
+    result.visibility = lerp(visibility, held, t);
     result.seen = lerp(seen, heldSeen, t);
 #if DIRECTIONAL
     result.directional = lerp(directional, heldDirectional / total, t);

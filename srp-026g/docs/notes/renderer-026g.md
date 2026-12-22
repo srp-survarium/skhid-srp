@@ -1017,6 +1017,22 @@ frame while the blocker was in view), and the probe calls a blocker thin
 only where the surface beyond it is lower over the receiver's plane, not
 deeper (#4521). A blocker out of the view or behind the first person is
 not in the target; its shade goes when it leaves.
+From `horizon-ao@9`, with temporal filtering (opt+12Fh and post-processing
+3, the stage's flag at ESP+14h), the stage keeps its temporal path for
+Horizon AO: technique 1 (temporal_mask.ps into rt 22) as before, then
+technique 5 of the filter effect (`ssao.temporal_filter` 0x17DBB6 in place
+of `mov ecx,3`), `horizon_temporal(_bent).ps` compiled in the extra round
+with the temporal technique's binding list (t_position,
+t_ssao_accumulator, t_ssdo_accumulator, t_ssao_prev_result rt 23,
+t_ssao_prev_counts_result rt 25, t_ssao_prev_z rt 27, t_ssdo_prev_result
+rt 30, t_frame_depth_downsampled, t_ssao_temporal_mask; PS name pushed at
+0x17E496 and 0x17F006), into rt 21, 24, 26 and 29, copied to 23, 25, 27
+and 30 at 0x17DDBB on. The history targets are made at startup with the
+others, unconditionally (`create_targets` 0x163460..0x16373D: 23 R8, 24
+and 25 R8, 26 and 27 R16_FLOAT, 30 RGBA8, full size; no branch there).
+The count target holds the share of the search the output saw; the
+resolve keeps an earlier frame's shade where the current frame sees less
+of the search (#4521, `srp-026g/shaders/README.md`).
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
