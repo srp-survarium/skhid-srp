@@ -489,7 +489,7 @@ impl MatchView {
             .filter(move |p| p.present && p.alive && p.side != side)
     }
 
-    pub(crate) fn container_of(&self, side: Side) -> Option<&ContainerView> {
-        self.containers.iter().find(|c| c.is_of(side))
+    pub(crate) fn container_of(&self, team: Team) -> Option<&ContainerView> {
+        self.containers.iter().find(|c| c.team == team)
     }
 }

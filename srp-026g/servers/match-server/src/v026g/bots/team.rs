@@ -618,6 +618,18 @@ impl PlayCounts {
     }
 }
 
+impl std::ops::AddAssign for PlayCounts {
+    fn add_assign(&mut self, other: Self) {
+        self.taken += other.taken;
+        self.replaced += other.replaced;
+        self.replaced_under_3s += other.replaced_under_3s;
+        self.margin += other.margin;
+        self.ran_out += other.ran_out;
+        self.interrupted += other.interrupted;
+        self.kept_fresh += other.kept_fresh;
+    }
+}
+
 impl std::fmt::Display for PlayCounts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
@@ -1700,6 +1712,9 @@ mod tests {
             counts.to_string(),
             "taken 4, replaced 3 (2 under 3 s): by the margin 1, a higher band or no longer a candidate 1, interrupted 1; fresh plays kept 1"
         );
+        let mut both = counts;
+        both += counts;
+        assert_eq!(both, PlayCounts { taken: 8, replaced: 6, replaced_under_3s: 4, margin: 2, ran_out: 2, interrupted: 2, kept_fresh: 2 });
     }
 
     #[test]

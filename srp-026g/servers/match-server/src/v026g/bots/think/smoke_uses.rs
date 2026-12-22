@@ -1,4 +1,3 @@
-use super::super::side::Side;
 use super::{BatteryState, Bot, Due, Note, Vec3, key, know, plays, reflex, signals};
 
 /// [smoke] How far past a lane's crossing the open stretch is looked for, metres (`smoke.lane_open_m`'s test).
@@ -471,7 +470,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
             }
             super::super::push::Push::Home { carrier, escorts, .. } if escorts.contains(&bot.place) => {
                 let him = view.place(*carrier).filter(|p| p.alive)?;
-                let home = view.container_of(bot.side).map(|c| c.at)?;
+                let home = view.container_of(bot.side.team()?)?.at;
                 let left = him.feet.distance_xz(home);
                 let exit = if left > 1.0 {
                     let f = (left.min(8.0) / left).min(1.0);
@@ -594,7 +593,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if !assigned_steal {
             return None;
         }
-        let enemy_box = view.container_of(Side::Team(bot.side.team()?.other()))?;
+        let enemy_box = view.container_of(bot.side.team()?.other())?;
         if enemy_box.batteries == 0 {
             return None;
         }
@@ -602,16 +601,14 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if !(6.0..=26.0).contains(&box_dist) {
             return None;
         }
-        let enemy_spawns = tactics
-            .spawns
-            .points()
-            .iter()
-            .filter(|s| match bot.map_side {
-                Some(own) => s.team != own,
-                None => s.team == enemy_box.team.index() as i32,
-            })
-            .map(|s| s.position);
-        let target = smoke::enemy_container_smoke_target(enemy_box.at, enemy_spawns);
+        let target = match bot.map_side {
+            Some(own) => smoke::enemy_container_smoke_target(enemy_box.at, tactics.spawns.of_others(Some(own)).map(|s| s.position)),
+            // Not placed yet: the map side of the container's team has its number.
+            None => {
+                let theirs = enemy_box.team.index() as i32;
+                smoke::enemy_container_smoke_target(enemy_box.at, tactics.spawns.of_side(Some(theirs)).map(|s| s.position))
+            }
+        };
         if !(4.0..=28.0).contains(&me.feet.distance_xz(target)) {
             return None;
         }
@@ -650,8 +647,8 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // a refused plan leaves the next rule to try, and none at all leaves the bot to its play (another crossing later, a
     // frag, the wait, the team's job).
     let exposed_m = tuning.number(plays::collect::n::EXPOSED_M);
-    let own: Vec<(smoke::OwnSpot, Vec3)> = view
-        .container_of(bot.side)
+    let own_box = bot.side.team().and_then(|team| view.container_of(team));
+    let own: Vec<(smoke::OwnSpot, Vec3)> = own_box
         .map(|c| (smoke::OwnSpot::Container, c.at))
         .into_iter()
         // Where the team knows a stolen battery lies (its HUD or a bot's sight, as Collect's `battery_lying`): a battery the

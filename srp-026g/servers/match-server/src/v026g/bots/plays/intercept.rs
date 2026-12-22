@@ -313,7 +313,7 @@ impl Ctx<'_> {
         ) else {
             return false;
         };
-        let (Some(ours), Some(his)) = (self.view.container_of(self.me.side), self.intercept_home(carry))
+        let (Some(ours), Some(his)) = (self.own_container(), self.intercept_home(carry))
         else {
             return false;
         };

@@ -405,7 +405,7 @@ const THEFT_LOOK_SLOT: u32 = 0x3_0000;
 /// Where `at` lies between the team's container (0) and the enemy's (1),
 /// along the line between them; none without both containers.
 fn toward_enemy(cx: &Ctx, at: Vec3) -> Option<f32> {
-    let ours = cx.view.container_of(cx.me.side)?.at;
+    let ours = cx.own_container()?.at;
     let theirs = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side))?.at;
     let (dx, dz) = (theirs.x - ours.x, theirs.z - ours.z);
     let length = dx * dx + dz * dz;
@@ -1073,7 +1073,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     {
         return Step::Failed("took too long");
     }
-    let home = cx.view.container_of(cx.me.side).map(|c| c.at);
+    let home = cx.own_container().map(|c| c.at);
     match state {
         State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carrying.is_some() => {
             if matches!(state, State::Fetch { .. } | State::Take { .. }) {
@@ -1714,7 +1714,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if *n >= tries && seen {
                 return Step::Failed("could not put it in");
             }
-            let container = cx.view.container_of(cx.me.side).map(|c| c.id);
+            let container = cx.own_container().map(|c| c.id);
             let mut intent = Intent::stay().hold_fire();
             let mut aimed = container.is_none();
             let mut aim = None;

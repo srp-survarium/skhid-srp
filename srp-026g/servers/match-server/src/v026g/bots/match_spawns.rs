@@ -3,8 +3,8 @@
 //!
 //! The list alone does not say who spawns where: a team's match uses every point, each its team's; where every player is
 //! alone they spawn at the solo points, and a point of a team in the same file (a project copied from a team mode's) is nobody's.
-//! So no other file of `bots/` reads the list (`tests/spawn_readers.rs`), but the build of a map's base
-//! (`tactics/base.rs`), which knows a map and no match.
+//! So no other file of `bots/` reads the list (`tests/spawn_readers.rs`), but two that have a map and no match's points: the build of
+//! a map's base (`tactics/base.rs`), and the real client's jump test (`jump_test.rs`), which runs on the battery maps.
 
 use std::sync::Arc;
 

@@ -6156,11 +6156,9 @@ impl Game {
                 self.id,
                 walkers.bots.pocket_report()
             );
-            log::info!(
-                "Match {:#x}: the bots' Breaches: {}",
-                self.id,
-                walkers.bots.breach_report()
-            );
+            if let Some(breaches) = walkers.bots.breach_report() {
+                log::info!("Match {:#x}: the bots' Breaches: {breaches}", self.id);
+            }
             log::info!(
                 "Match {:#x}: the bots' cover Trades: {}",
                 self.id,

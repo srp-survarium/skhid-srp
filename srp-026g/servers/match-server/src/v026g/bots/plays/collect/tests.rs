@@ -2207,7 +2207,7 @@ fn a_fetch_from_a_stand_in_a_zone_on_all_match_prices_the_carriers_walk_out() {
     let stand = s.cx(0).stand_to_take(at).unwrap();
     let (refused, _) = carry_forecast(&s.cx(0), stand, true, &mut None).unwrap();
     assert!(refused.refused() && refused.personal(), "{refused:?}");
-    let home = s.view.container_of(Side::FIRST).unwrap().at;
+    let home = s.view.container_of(Team::First).unwrap().at;
     assert!(
         matches!(s.tactics.carrier_static_way(stand, home, s.cx(0).bot.map_side, false), Some(Some(_))),
         "the map keeps the way"
@@ -2455,7 +2455,7 @@ fn a_pit_carrys_price_counts_every_zone_floor_on_the_whole_way() {
         let stepped = step(&mut state, target, &cx, &mut rng);
         let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
         let stand = cx.stand_to_take(at).unwrap();
-        let home = s.view.container_of(Side::FIRST).unwrap().at;
+        let home = s.view.container_of(Team::First).unwrap().at;
         let way = s.tactics.carrier_static_way(stand, home, cx.bot.map_side, false).flatten();
         (stepped, lines, way, s)
     };
@@ -3467,7 +3467,7 @@ fn a_fetch_over_its_stand_walks_on() {
 /// point), from where it stands.
 fn face_use_box(s: &mut Scenario) {
     use crate::v026g::bots::kin::yaw_of;
-    let home = s.view.container_of(Side::FIRST).expect("a container").at;
+    let home = s.view.container_of(Team::First).expect("a container").at;
     let me = &mut s.view.places[0];
     let eye = me.eye();
     let aim = home + Vec3::new(0.0, 1.0, 0.0);
@@ -3555,7 +3555,7 @@ fn a_carrier_with_no_way_home_waits_a_bound_and_lets_go_and_a_way_found_puts_it_
     let target = TargetRef::Battery(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
     let mut rng = Rng::new(1);
-    let at = s.view.container_of(Side::FIRST).map(|c| c.at).expect("our container");
+    let at = s.view.container_of(Team::First).map(|c| c.at).expect("our container");
     s.tuning.unstick.home_no_way_ms = Some(20_000);
     let wait = 20_000;
     let mut state = State::Bring { via: None };
@@ -3617,7 +3617,7 @@ fn a_proof_ten_seconds_old_strands_a_carrier_only_without_the_gate_wait() {
     let target = TargetRef::Battery(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
     s.tuning.unstick.home_no_way_ms = Some(20_000);
-    let at = s.view.container_of(Side::FIRST).map(|c| c.at).expect("our container");
+    let at = s.view.container_of(Team::First).map(|c| c.at).expect("our container");
     let mut rng = Rng::new(1);
     let old = crate::v026g::bots::search::NO_WAY_KEEP_MS - 10_000;
     s.no_way_to = vec![(at, s.view.clock + old)];
@@ -3688,7 +3688,7 @@ fn a_carrier_whose_way_home_is_a_gate_waits_for_the_schedule_not_the_bound() {
     s.tuning.unstick.home_no_way_ms = Some(20_000);
     s.tuning.unstick.home_gate_max_ms = Some(90_000);
     let mut rng = Rng::new(1);
-    let at = s.view.container_of(Side::FIRST).map(|c| c.at).expect("our container");
+    let at = s.view.container_of(Team::First).map(|c| c.at).expect("our container");
     let keep = crate::v026g::bots::search::NO_WAY_KEEP_MS;
     let failed = |s: &mut Scenario| s.no_way_to = vec![(at, s.view.clock + keep)];
     let before = dzf::counts()[0];
@@ -4635,7 +4635,7 @@ fn take_wait_ignores_distant_behind_wall_spot_and_aborts_on_close_spot_timeout()
 #[test]
 fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding() {
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
-    let home = s.view.container_of(Side::FIRST).expect("team 0 container").at;
+    let home = s.view.container_of(Team::First).expect("team 0 container").at;
     s.battery(BatteryState::Carried(Some(0)));
     s.bot(0, 0, home + Vec3::new(10.0, 0.0, 0.0)).carrying = Some(0);
     // Own trap sits 0.75 m east of container, blocking direct `home` (recorded in `no_way_to`).
@@ -4698,7 +4698,7 @@ fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding
 #[test]
 fn a_carrier_with_no_way_to_the_containers_floor_puts_in_from_a_stand_in_a_line() {
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
-    let home = s.view.container_of(Side::FIRST).expect("team 0 container").at;
+    let home = s.view.container_of(Team::First).expect("team 0 container").at;
     s.battery(BatteryState::Carried(Some(0)));
     s.bot(0, 0, home + Vec3::new(3.0, 0.0, 0.0)).carrying = Some(0);
     s.tuning.unstick.home_no_way_ms = Some(20_000);
