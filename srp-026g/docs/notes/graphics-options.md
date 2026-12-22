@@ -85,11 +85,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   renderer-026g.md section 10. The Ruffle test covers all twelve
   languages. Scaleform still needs a game test.
 - **Reflections** changes the opaque reflection pass on Lighting High.
-  Patch 423 uses the saved `srp_smooth_reflections on` at process start.
+  Patch 423 starts from the saved `srp_smooth_reflections` choice.
   It defaults to off, including for old user.cfg files with Lighting 3.
   Low and Medium do not run the opaque reflection pass. The independent
-  switch avoids opting old Ultra users in by accident. Apply and restart
-  to change the effect. Presets leave it alone. The DirectX and Vulkan
+  switch avoids opting old Ultra users in by accident. Apply changes the
+  next mask. Presets leave it alone. The DirectX and Vulkan
   choices use the same shaders. Check the edges of wet ground in motion,
   especially in front of other players. The GPU cost depends on how much
   of the picture is glossy.

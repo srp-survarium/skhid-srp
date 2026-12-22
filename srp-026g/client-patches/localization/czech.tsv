@@ -5020,7 +5020,7 @@ st_srp_skill_points_technical	Body technických dovedností
 st_srp_skills	Dovednosti
 st_srp_specular_aa_hint	Rozšíří odlesky na nerovných plochách.\n+ Méně blikání v pohybu.\n- Měkčí odrazy. Vyžaduje restart hry.
 st_srp_specular_aa_option	Vyhlazení odlesků
-st_srp_smooth_reflections_hint	Sleduje odrazy na hladkých površích při vysoké kvalitě osvětlení.\n+ Více detailů na mokrých ulicích a podlahách.\n- Mezery na okrajích obrazu. Vyžaduje restart hry.
+st_srp_smooth_reflections_hint	Sleduje odrazy na hladkých površích při vysoké kvalitě osvětlení.\n+ Více detailů na mokrých ulicích a podlahách.\n- Mezery na okrajích obrazu.
 st_srp_smooth_reflections_option	Odrazy
 st_srp_speed_label	Rychlost
 st_srp_speed_title	Rychlost pohybu: %1$s

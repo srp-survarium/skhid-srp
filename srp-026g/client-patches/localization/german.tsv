@@ -5020,7 +5020,7 @@ st_srp_skill_points_technical	Fertigkeitspunkte: Technik
 st_srp_skills	Fähigkeiten
 st_srp_specular_aa_hint	Verbreitert Glanzlichter auf unebenen Flächen.\n+ Weniger Flimmern in Bewegung.\n- Weichere Reflexe. Neustart nötig.
 st_srp_specular_aa_option	Glanzlichtglättung
-st_srp_smooth_reflections_hint	Berechnet Spiegelungen auf glatten Flächen bei hoher Beleuchtungsqualität.\n+ Mehr Details auf nassen Straßen und Böden.\n- Lücken am Bildrand. Neustart nötig.
+st_srp_smooth_reflections_hint	Berechnet Spiegelungen auf glatten Flächen bei hoher Beleuchtungsqualität.\n+ Mehr Details auf nassen Straßen und Böden.\n- Lücken am Bildrand.
 st_srp_smooth_reflections_option	Spiegelungen
 st_srp_speed_label	Tempo
 st_srp_speed_title	Bewegungstempo: %1$s

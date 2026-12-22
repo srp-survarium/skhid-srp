@@ -794,11 +794,12 @@ response of the existing effect. Thin occluders and motion need game review.
 
 `tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py <new folder>`
 builds `smooth-reflections@5`. The two sources produce five new SM4 families.
-Patch 423 selects them together at startup for the Reflections checkbox.
 `tools/check smooth-reflections` rebuilds all five, checks the manifest,
 and runs the two reduction programs, the mask and the trace on a software
 D3D11 device. It checks edge blockers at 191×1079 and traces a smooth
 floor with and without a wall and with a narrow post beside the ray.
+Patch 423 builds both choices at startup. The mask selects the set for
+one render of one view. Apply changes the next mask without a restart.
 `tools/check smooth-reflections-draw` covers the native effect, including a
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
 for targets, order and limits. Stock lighting, including the stock High

@@ -33,3 +33,31 @@ handler = "on_compiled"
 [[hook]]
 site = "reflection.pyramid"
 handler = "on_pyramid"
+
+[[hook]]
+site = "reflection.after_mask"
+handler = "on_after_mask"
+
+[[hook]]
+site = "reflection.mask_compiled"
+handler = "on_mask_compiled"
+
+[[hook]]
+site = "reflection.after_trace"
+handler = "on_after_trace"
+
+[[hook]]
+site = "reflection.after_resolve"
+handler = "on_after_resolve"
+
+[[hook]]
+site = "reflection.draw_mask"
+handler = "on_draw_mask"
+
+[[hook]]
+site = "reflection.draw_trace"
+handler = "on_draw_trace"
+
+[[hook]]
+site = "reflection.draw_resolve"
+handler = "on_draw_resolve"

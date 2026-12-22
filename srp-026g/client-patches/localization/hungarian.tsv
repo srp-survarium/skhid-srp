@@ -5020,7 +5020,7 @@ st_srp_skill_points_technical	Műszaki képességpontok
 st_srp_skills	Képességek
 st_srp_specular_aa_hint	Szélesíti a fényfoltokat az érdes felületeken.\n+ Kevesebb villódzás mozgáskor.\n- Lágyabb tükröződés. Újraindítás kell.
 st_srp_specular_aa_option	Csillogás simítása
-st_srp_smooth_reflections_hint	Sima felületek tükröződését számítja ki magas megvilágítási minőségnél.\n+ Több részlet a nedves utakon és padlókon.\n- Hézagok a kép szélén. Újraindítás kell.
+st_srp_smooth_reflections_hint	Sima felületek tükröződését számítja ki magas megvilágítási minőségnél.\n+ Több részlet a nedves utakon és padlókon.\n- Hézagok a kép szélén.
 st_srp_smooth_reflections_option	Tükröződés
 st_srp_speed_label	Sebesség
 st_srp_speed_title	Mozgási sebesség: %1$s
