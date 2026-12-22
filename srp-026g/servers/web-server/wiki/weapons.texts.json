@@ -630,6 +630,22 @@
 },
 {
 "game": {
+"en": "Helsing",
+"uk": "Гельсінг",
+"ru": "Хельсинг",
+"de": "Helsing",
+"pl": "Helsing",
+"sr": "Helsing",
+"cs": "Helsing",
+"hu": "Helsing",
+"fi": "Helsing",
+"be": "Хельсінг",
+"hr": "Helsing",
+"pt": "Helsing"
+}
+},
+{
+"game": {
 "en": "KRISS Vector",
 "uk": "KRISS Vector",
 "ru": "KRISS Vector",
@@ -1298,6 +1314,22 @@
 "be": "ТТ-33",
 "hr": "TT-33",
 "pt": "TT-33"
+}
+},
+{
+"game": {
+"en": "Tikhar",
+"uk": "Тихар",
+"ru": "Тихарь",
+"de": "Tikhar",
+"pl": "Tichar",
+"sr": "Tihar",
+"cs": "Tichar",
+"hu": "Tihar",
+"fi": "Tikhar",
+"be": "Ціхар",
+"hr": "Tihar",
+"pt": "Tikhar"
 }
 },
 {
@@ -2126,6 +2158,38 @@
 "be": "9x21 СП-10",
 "hr": "9x21 SP-10",
 "pt": "9x21 SP-10"
+}
+},
+{
+"game": {
+"en": "15 mm steel ball",
+"uk": "15-мм сталева кулька",
+"ru": "15-мм стальной шарик",
+"de": "15-mm-Stahlkugel",
+"pl": "Kulka stalowa 15 mm",
+"sr": "Čelična kuglica 15 mm",
+"cs": "15mm ocelová kulička",
+"hu": "15 mm-es acélgolyó",
+"fi": "15 mm teräskuula",
+"be": "15-мм сталёвы шарык",
+"hr": "Čelična kuglica 15 mm",
+"pt": "Esfera de aço 15 mm"
+}
+},
+{
+"game": {
+"en": "Steel bolt",
+"uk": "Сталевий болт",
+"ru": "Стальной болт",
+"de": "Stahlbolzen",
+"pl": "Bełt stalowy",
+"sr": "Čelična strela",
+"cs": "Ocelová šipka",
+"hu": "Acél nyílvessző",
+"fi": "Teräsvasama",
+"be": "Сталёвы болт",
+"hr": "Čelična strijela",
+"pt": "Virote de aço"
 }
 },
 {

@@ -9,6 +9,48 @@ release that made it what it is now.
 
 ---
 
+## 22 Dec, 23:54 — Free for All with bots (update required)
+
+<!-- Revision 113 (026g-rev113), released 2026-12-22 23:54 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 133 MB).
+
+### Free for All with bots
+- **You can play Free for All with bots now, in every version**: Free for all, Racket, Saloon, Saloon (Winchester), Roulette, Pistols, Catch the Artifact and Arms Race.
+- **Player vs Bots:** pick the version in the mode list, then the map and the size: 8 or 10 players in all, you among them. Arms Race is on the list from equipment level 7.
+- **Rooms:** the bot votes of public rooms can have it, and so can a private room with bots. Bots fill the match to 10 players.
+- A public room's vote draws its four maps with bots from seven modes now, not six, so each of the other modes comes up a little less often.
+- **Offline mode** has it too, in Player vs Bots and in your own rooms with bots.
+- **Ten maps**: Rudnya, School, Vostok Radar Station, Chemical Plant, Tarakanovsky Fort, Mamayev Kurgan, Vector Laboratory and Cologne by day, in the evening and in rain; Experimental Pool and Training Camp by day.
+- **Every bot is on its own.** It has no teammates, and it fights the other bots just as it fights you.
+- **You can join a room's match while it is played.** A bot leaves for you: the one in last place, never the leader or whoever has the artifact. Once the leader is two thirds of the way to winning (20 of 30 kills), you wait in the room for the next match.
+- **Catch the Artifact:** bots run for the artifact when it lies on the ground. The one who has it keeps moving away from the others and shoots whoever it meets. The others see it on the map, as you do, and go after it.
+- **Arms Race:** bots climb the same ladder as you. On the last step a bot has only the battery in its hands, so it comes up from where you don't see it and strikes. The other bots back away from a player with the battery and keep shooting.
+- Bots set traps here too: at most four stand at a time, and none right at a spawn point.
+
+### How bots play
+- **Leaves and tall grass hide you from bots** by how much of you they really cover, as they do from people. Trees count too. Until now a bush or grass only made a bot a little slower to notice you. Now a bot notices you late if you are well hidden and quiet. A thin bush that covers little of you doesn't help.
+- **What gives you away:** shoot at a bot, hit it or come within 5 metres of it, and it sees you at once, as if you stood in the open. After any shot of yours the other bots notice you sooner too, and leaves don't keep bots from hearing you. Once a bot has seen you, a bush alone won't shake it off: stay well covered and hold your fire for about five seconds, then slip away. The bot knows where it saw you last and comes to look.
+- **One bush is no fortress.** Bots remember where they saw or heard you, and for a minute a bush you fired from. There the leaves hide you less, and less again if you keep firing. Move on under cover, and you are hidden as before.
+- Bots are hidden from each other the same way. All of this goes for every mode with bots, offline too.
+- **Bots hear ten guns from farther away**, up to 240 m instead of 150 m, as they do other loud guns: the first nine workshop weapons and the AK-74 Tactical. This goes for every mode where these guns turn up, Faction Wars too.
+- **In team matches with bots, the score counts.** The bots of a team that falls behind play better. The bots of a team that is clearly ahead aim and react worse, but they go for the objective and work together as before. The bigger the lead and the closer the end, the stronger both are; when the teams are level again, both fade. It works the same for both teams, yours and the other one, and a bot changes when it respawns. Free for All, Catch the Artifact and Arms Race don't have this.
+
+### Other changes
+- **Quests and the daily bonus count in matches against bots too**, at the normal rate: in Player vs Bots, in rooms with bots and in every version of Free for All. The daily bonus is double experience and reputation for your first three wins of the day. Play the match to its end: if you leave, you get neither. If you join a match already under way, you also need at least 3 minutes in it. In offline mode neither counts.
+- **The "Find and bring batteries" quest counts the batteries you find in every match now.** Until now, from your second battery match on, it often counted only stolen ones. You also get the 5 points for finding a battery again. A battery that another player carried first still doesn't count.
+- **Chemical Plant and School of update 0.21:** bots bring batteries to their own base now. On Chemical Plant they carried them to the enemy's, on School they mostly failed to put them in.
+- **Pay for repeated kills.** Killing the same enemy pays for the first 10 kills, and for 2 more with each kill that enemy makes. Kills that happened at the same moment as others used to slip past this limit; now they count. It also works in Free for All, Catch the Artifact and Arms Race for the first time. Your score, the kills you see and your quests count every kill. If you are the only human in a match with bots, there is no limit.
+- **Arms Race, Roulette and Faction Wars no longer give out unfinished weapons.** Since the last update, three weapons that are not in the game yet could turn up there. The two Faction Wars meetings this changed have their earlier guns back.
+- **Two spawn points are gone** from Free for All, Catch the Artifact and Arms Race: one on Training Camp, high up, with no way down that didn't hurt, and one on a closed roof on Vostok Radar Station.
+- **Faction Wars:** bots pump the Tikhar now, so its shots no longer get weaker and weaker.
+
+### Offline mode
+- **Offline bots are as strong as online ones now.** Until now they were weaker.
+- **To play against bots offline, leave the launcher open** after it says the game is up to date: it then downloads the bots' new files (about 950 MB). The first 15 MB of them are needed for every map: until they are in, there are no matches against bots offline. The new maps of Free for All come last, and so do Chemical Plant and School of update 0.21, whose files are new. You can press PLAY at any time; the download goes on the next time you start the launcher.
+
+Replays recorded before update 113 won’t play on this version.
+
 ## 22 Dec, 04:36 — Two new workshop guns, and new materials for the first nine (update required)
 
 <!-- Revision 112 (026g-rev112), released 2026-12-22 04:36 UTC. -->
