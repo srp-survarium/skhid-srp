@@ -65,10 +65,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   for limits. The Ruffle test checks labels, tips, state and placement in twelve languages.
 - **Specular AA** widens highlights on uneven surfaces to reduce sparkle
   in motion. Off by default. Apply saves `srp_specular_aa on` or `off`
-  to user.cfg. Restart the game to change the shader family. Both renderer
-  choices use the same setting. Presets leave it alone. Cancel keeps the
-  saved choice. Patch 83 reads the running choice at process start, before
-  either compilation round, so already loaded materials and new ones agree.
+  to user.cfg and switches the filter at the next view, including materials
+  already on screen. Both renderer choices use the same setting. Presets
+  leave it alone. Cancel keeps the saved choice. The renderer reads the
+  initial value from patch 83 and holds one value throughout each view.
   The Ruffle test exercises both renderer choices and all twelve dictionaries.
   Scaleform and moving geometry still need a game test.
 - **Horizon AO** is off by default. Apply saves `srp_horizon_ao on`

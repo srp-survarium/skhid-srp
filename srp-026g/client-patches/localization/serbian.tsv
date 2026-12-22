@@ -5018,7 +5018,7 @@ st_srp_skill_points_anomalies	Poeni poznavanja Šume
 st_srp_skill_points_survival	Poeni veština preživljavanja
 st_srp_skill_points_technical	Poeni tehničkih veština
 st_srp_skills	Veštine
-st_srp_specular_aa_hint	Širi odsjaje na neravnim površinama.\n+ Manje treperenja u pokretu.\n- Mekši odrazi. Ponovo pokreni igru.
+st_srp_specular_aa_hint	Širi odsjaje na neravnim površinama.\n+ Manje treperenja u pokretu.\n- Mekši odrazi.
 st_srp_specular_aa_option	Ublažavanje sjaja
 st_srp_smooth_reflections_hint	Prati odraze na glatkim površinama pri visokom kvalitetu osvetljenja.\n+ Više detalja na mokrim ulicama i podovima.\n- Praznine na ivicama ekrana.
 st_srp_smooth_reflections_option	Odrazi

@@ -5018,7 +5018,7 @@ st_srp_skill_points_anomalies	Punkty wiedzy o świecie
 st_srp_skill_points_survival	Punkty umiejętności przetrwania
 st_srp_skill_points_technical	Punkty umiejętności technicznych
 st_srp_skills	Umiejętności
-st_srp_specular_aa_hint	Poszerza odblaski na nierównych powierzchniach.\n+ Mniej migotania w ruchu.\n- Łagodniejsze odbicia. Uruchom grę ponownie.
+st_srp_specular_aa_hint	Poszerza odblaski na nierównych powierzchniach.\n+ Mniej migotania w ruchu.\n- Łagodniejsze odbicia.
 st_srp_specular_aa_option	Wygładzanie blików
 st_srp_smooth_reflections_hint	Śledzi odbicia na gładkich powierzchniach przy wysokiej jakości oświetlenia.\n+ Więcej szczegółów na mokrych ulicach i podłogach.\n- Luki na krawędziach obrazu.
 st_srp_smooth_reflections_option	Odbicia

@@ -5018,7 +5018,7 @@ st_srp_skill_points_anomalies	Metsän tuntemuksen pisteet
 st_srp_skill_points_survival	Selviytymistaitopisteet
 st_srp_skill_points_technical	Teknisten taitojen pisteet
 st_srp_skills	Taidot
-st_srp_specular_aa_hint	Leventää kiiltoja epätasaisilla pinnoilla.\n+ Vähemmän välkettä liikkeessä.\n- Pehmeämmät heijastukset. Vaatii uudelleenkäynnistyksen.
+st_srp_specular_aa_hint	Leventää kiiltoja epätasaisilla pinnoilla.\n+ Vähemmän välkettä liikkeessä.\n- Pehmeämmät heijastukset.
 st_srp_specular_aa_option	Kiiltojen pehmennys
 st_srp_smooth_reflections_hint	Laskee sileiden pintojen heijastukset, kun valaistuksen laatu on korkea.\n+ Tarkemmat märät kadut ja lattiat.\n- Aukkoja kuvan reunoilla.
 st_srp_smooth_reflections_option	Heijastukset

@@ -679,16 +679,29 @@ to the same programs together.
 ## Specular AA (#4288)
 
 `specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>`
-produces `specular-aa@1`. Its two new families use the original masks and
+produces `specular-aa@3`. Its two new families use the original masks and
 the final programs of ten overlays. New files omit source include records.
-The ordinary families stay in place. Patch 421 selects their alternatives
-only when `srp_specular_aa on` was set before the game started.
+The ordinary families stay in place. After material overrides patch 421
+uses the switchable versions for both shader request and pass creation.
+Apply changes `srp_specular_aa` for the next view without loading a
+different program. The default is off.
 
 The compiler's final full-precision normal and material writes are each
 unconditional. Keep the normal and material y for the derivative filter.
-Every other output, input signature, constant and texture slot stays as
+Every other output, input signature and existing resource slot stays as
 it was. 1,888 constant-normal keys use their exact original DXBC. The
-other 7,230 have two extra temporaries and 16 extra instructions.
+other 7,230 have two extra temporaries and 20 extra instructions. A new
+16-byte constant buffer in the next free slot holds the scalar
+`srp_gloss_filter`. The draw-uniform branch skips the derivatives and
+copies the original material channel when disabled. In the enabled case
+the floor is identical to version 1. The filter adds a binding and an
+extra move and branch even to draws where the player leaves it off.
+The aggregate DXBC size for all 9,118 keys is 47,440,392 bytes, up
+1,417,924 from version 1. The 1,738 distinct programs account for
+9,877,220 bytes, up 261,036. These are bytecode sizes on disk.
+The buffer's reflection rows sit where fxc writes them. The game reads
+them through D3DReflect, and Wine's faults on tables appended after the
+compiler's name (version 2, never listed, did that).
 `tools/check specular-aa` rebuilds all 9,118 keys and both mask entries.
 A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)

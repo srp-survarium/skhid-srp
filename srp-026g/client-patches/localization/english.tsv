@@ -5018,7 +5018,7 @@ st_srp_skill_points_anomalies	Forest knowledge points
 st_srp_skill_points_survival	Survival skill points
 st_srp_skill_points_technical	Technical skill points
 st_srp_skills	Skills
-st_srp_specular_aa_hint	Widens small highlights on bumpy surfaces.\n+ Less sparkle in motion.\n- Softer reflections. Restart required.
+st_srp_specular_aa_hint	Widens small highlights on bumpy surfaces.\n+ Less sparkle in motion.\n- Softer reflections.
 st_srp_specular_aa_option	Specular AA
 st_srp_smooth_reflections_hint	Trace reflections on smooth surfaces with High lighting.\n+ More detail on wet streets and floors.\n- Gaps at screen edges.
 st_srp_smooth_reflections_option	Reflections

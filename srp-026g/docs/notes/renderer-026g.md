@@ -306,8 +306,16 @@ highlights.
 
 The material and terrain compilers both call compile_begin (0x1DE6E7,
 0x1E4A65). After material overrides, for both shader request and effect
-creation, patch 421 selects gbuffer_spec_aa or terrain_gbuffer_spec_aa
-when enabled at startup. The programs compute both derivatives of the
+creation, patch 421 selects gbuffer_spec_aa or terrain_gbuffer_spec_aa.
+The renderer context registers srp_gloss_filter just after scene_time at
+0x149919. As with the time binding, register_constant_binding (0x3BCCC0)
+keeps the float's address. The name holder lasts through that call and
+the float lives for the process. The menu publishes the new choice on
+Apply. At the view counter increment (0x13D2E4), the render thread
+copies the latest choice to the float. Already loaded and newly loaded
+materials therefore use one choice throughout the view.
+
+With the switch enabled, the programs compute both derivatives of the
 Lambert-decoded normal before quantization, on a 2×2 pixel quad of the
 same primitive. The floor is min(0.55, 3.75 times the root sum of squares
 of the derivatives). A constant normal has no effect. The filter leaves
