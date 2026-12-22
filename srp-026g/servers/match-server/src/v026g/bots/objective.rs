@@ -75,7 +75,8 @@ pub(crate) enum TeamMode {
 pub(crate) enum LoneMode {
     /// The first to the map's kills wins (`docs/notes/ffa.md`); its kit twists too.
     FreeForAll,
-    /// Whoever holds the artefact longest: the first to hold it so long in all wins (`docs/notes/catch-the-battery.md`).
+    /// Catch the Artifact, as the players know it (the types, the crate and the maps' configs keep its first name): the first to hold
+    /// the artefact so long in all wins (`docs/notes/catch-the-battery.md`).
     CatchTheBattery,
     /// Up a ladder of guns by kills, then one kill with the battery's strike (`docs/notes/arms-race.md`).
     ArmsRace,
@@ -263,7 +264,7 @@ struct TeamShape {
 pub(crate) enum LoneGoal {
     /// So many kills (`MapMode::kills_to_win`).
     Kills { to_win: u32 },
-    /// The artefact held so long in all, ms (Catch the Battery's `seconds_to_win`).
+    /// The artefact held so long in all, ms (Catch the Artifact's `seconds_to_win`).
     Held { to_win_ms: u32 },
     /// `kills_a_gun` kills with each of the ladder's `guns`, then one kill with the battery's strike (Arms Race).
     Ladder { guns: u8, kills_a_gun: u8 },
@@ -571,7 +572,7 @@ impl ObjectiveMap {
 
     /// Whether the mode has items the bodies carry to a home (a team's container): the battery modes. Not whether
     /// it scores by tickets ([`Self::score`]) nor whether the dead come back ([`Self::may_respawn`]). No lone mode has any:
-    /// Catch the Battery's artefact is held, never brought to a home.
+    /// Catch the Artifact's artefact is held, never brought to a home.
     pub(super) fn has_items(self) -> bool {
         match self.mode {
             Mode::Teams(mode) => mode.shape().items.is_some(),
@@ -657,7 +658,7 @@ impl ObjectiveMap {
 
     /// What keeps the body busy with the objective, if anything: busy for the threat jobs, and not pre-empted by a push or a
     /// strike. Its item (the battery carrier), or its running play holding it at the objective (`play`, the play's own
-    /// answer: a Research capturer on its unit's stand). In a lone mode the holder of Catch the Battery's artefact, and an Arms
+    /// answer: a Research capturer on its unit's stand). In a lone mode the holder of Catch the Artifact's artefact, and an Arms
     /// Race body with the battery in its hands. The one question the jobs and both pre-emptions ask.
     pub(super) fn busy_with_objective(
         self,
@@ -667,7 +668,7 @@ impl ObjectiveMap {
     ) -> Option<ObjectiveBusy> {
         let carrying = match self.mode {
             Mode::Teams(_) => self.carrier(body),
-            // Not `body.carrying`: Catch the Battery's carrier has his gun in the hands.
+            // Not `body.carrying`: Catch the Artifact's carrier has his gun in the hands.
             Mode::Lone(_) => view.standing.holds_the_prize(body.place),
         };
         if carrying {
@@ -767,7 +768,7 @@ impl ObjectiveMap {
     }
 
     /// How near `place` is to winning, where the mode's rule makes him worth more than a kill to everyone else: Catch the
-    /// Battery's carrier, and an Arms Race body with the battery in his hands (one strike from the win; several may be). None for
+    /// Artifact's carrier, and an Arms Race body with the battery in his hands (one strike from the win; several may be). None for
     /// anyone else, in the plain free-for-all, and in a team mode, whose thief and carrier are their plays' own.
     pub(crate) fn quarry(self, view: &MatchView, place: Place) -> Option<Progress> {
         view.standing.holds_the_prize(place).then(|| self.progress(view, place)).flatten()
@@ -793,6 +794,12 @@ impl Progress {
     /// Its share of the goal: 0 at the start, 1 at the win.
     pub(crate) fn share(self) -> f32 {
         self.done as f32 / self.goal as f32
+    }
+
+    /// How much of what a quarry is worth beyond a kill ([`ObjectiveMap::quarry`]) one this far is worth: half of it from the start (he
+    /// must be stopped, and every player goes for him), all of it as he is about to win. The aim's and Prowl's one rule.
+    pub(crate) fn quarry_share(self) -> f32 {
+        (1.0 + self.share()) / 2.0
     }
 }
 
@@ -1346,7 +1353,7 @@ mod tests {
         }
     }
 
-    /// Busy with a lone objective: Catch the Battery's holder by the artefact's dot, an Arms Race body by its ladder kills (every
+    /// Busy with a lone objective: Catch the Artifact's holder by the artefact's dot, an Arms Race body by its ladder kills (every
     /// gun's made: the battery is in its hands), nobody in the plain free-for-all.
     #[test]
     fn a_lone_modes_holder_is_busy_with_the_objective() {

@@ -183,9 +183,9 @@ pub(super) struct Known {
     who: Place,
     /// How hurt the asking bot knows him ([`Wounds::hurt`]), `[0, 1]`.
     hurt: f32,
-    /// The rule makes him worth more than a kill: how near he is to winning by it, `[0, 1]`
+    /// The rule makes him worth more than a kill: how far he has come to winning by it
     /// ([`super::objective::ObjectiveMap::quarry`]).
-    quarry: Option<f32>,
+    quarry: Option<Progress>,
 }
 
 impl Known {
@@ -205,7 +205,7 @@ impl Known {
                 hurt: team.map_or(0.0, |team| {
                     team.enemies.wounds.hurt(enemy.place, enemy.spawned, now, asker, told_ms)
                 }),
-                quarry: objective.quarry(view, enemy.place).map(Progress::share),
+                quarry: objective.quarry(view, enemy.place),
             })
             .collect()
     }
@@ -311,10 +311,9 @@ impl Worth<'_> {
         (self.hurt_m > 0.0 && known.hurt > 0.0).then_some(Why::Hurt)
     }
 
-    /// Metres `known` counts nearer as the rule's quarry: half of `quarry_m` from the start (he must be stopped, and every player
-    /// goes for him), all of it as he is about to win.
+    /// Metres `known` counts nearer as the rule's quarry: his share of `quarry_m` ([`Progress::quarry_share`]).
     fn quarry_worth(&self, known: &Known) -> f32 {
-        known.quarry.map_or(0.0, |near| self.quarry_m * (1.0 + near) / 2.0)
+        known.quarry.map_or(0.0, |progress| self.quarry_m * progress.quarry_share())
     }
 
     /// Metres of nearness `who` counts for: his hurt, and the rule's quarry.
@@ -396,7 +395,8 @@ mod tests {
     fn a_quarry_is_worth_more_the_nearer_he_is_to_winning() {
         let view = MatchView::for_test(10_000, (0..4).map(|place| PlaceView::for_test(place, Side::Lone(place), mapdata::Vec3::ZERO)).collect());
         let known = |who, hurt, quarry| Known { who, hurt, quarry };
-        let known = [known(1, 0.0, Some(0.0)), known(2, 0.5, Some(1.0)), known(3, 0.5, None)];
+        let held = |done| Some(Progress { done, goal: 180 });
+        let known = [known(1, 0.0, held(0)), known(2, 0.5, held(180)), known(3, 0.5, None)];
         let worth = |quarry_m| Worth { view: &view, known: &known, hurt_m: 20.0, quarry_m };
         assert_eq!([1, 2, 3].map(|who| worth(30.0).of(who)), [15.0, 40.0, 10.0]);
         assert_eq!([1, 2, 3].map(|who| worth(30.0).why(who)), [Some(Why::Actor), Some(Why::Actor), Some(Why::Hurt)]);

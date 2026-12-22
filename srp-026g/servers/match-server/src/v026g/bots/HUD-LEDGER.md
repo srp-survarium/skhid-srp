@@ -145,14 +145,16 @@ Never how many enemies are inside, nor who.
 
 Catch the Artifact: the artefact on every player's corner minimap and Tab map all match long (`docs/notes/catch-the-battery.md`,
 "Always on the map"): where it lies, with the countdown to its next place under the match clock, or the dot of the player who
-carries it, seen or not. The maps show no height; the bots take the artefact's and the carrier's own (a player who knows the map
-reads the floor).
+carries it, seen or not. The maps show no height. Of the carrier's dot a bot takes the place across and guesses the floor; where the
+artefact lies it takes with its height (a player who knows the map's places reads the floor).
 
 - `view::LoneShown::of` (`view/lone.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`, the map's
   `MapMode::catch_battery`) → `WorldFacts::lone` → `MatchView::standing` (`Standing::Lone`, `LoneShown::Catch`: `ArtefactShown`). A
   world tells it, so a take or a drop is known to the bots up to a world's gap (about 2 s) after the players' own HUDs show it.
 - `Standing::artefact_carrier` → `know::carrier_dot` (`know/minimap.rs`): at each think the carrier's place as a percept of
   `Source::Hud`, for every other side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
+  Its height is the floor there nearest to where the bot last had him; with nothing known, the lowest; not one it has in sight
+  without him.
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
 - `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
   `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).

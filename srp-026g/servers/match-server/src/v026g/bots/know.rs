@@ -6,8 +6,9 @@
 //!   and only from a sight older than the noticing delay: "never aim at
 //!   what no sense gave" and "never react faster than noticing" cannot be
 //!   broken by a play;
-//! - a teammate's word ([`Source::Told`]) and the cheats
-//!   ([`Source::Cheat`]) steer routes and where to look, never a shot;
+//! - a teammate's word ([`Source::Told`]), what everyone's minimap shows
+//!   of an enemy ([`Source::Hud`]) and the cheats ([`Source::Cheat`]) steer
+//!   routes and where to look, never a shot;
 //! - an enemy not sensed for a while becomes a last known position that
 //!   fades, then is dropped.
 

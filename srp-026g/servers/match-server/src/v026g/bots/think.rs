@@ -428,8 +428,20 @@ fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
     true
 }
 
+/// Whether the bot has a man who stands at `at` in its sight now, were he there: in its view, near enough, no wall and no smoke before
+/// his chest.
+fn man_in_sight(due: &Due, at: Vec3) -> bool {
+    let Due { view, me, tactics, tuning, .. } = *due;
+    let (eye, chest) = (me.eye(), at + Vec3::new(0.0, super::foliage::CHEST_M, 0.0));
+    (chest - eye).length() <= tuning.sense.sight_m
+        && sense::in_view(me.feet, me.yaw, at, tuning.sense.view_deg)
+        && !view.smoke.veil(view.clock, &tuning.smoke).hides(eye, chest)
+        && tactics.sees(eye, chest)
+}
+
 /// What the bot's team learns from what it sensed and what the team tells the bot: the callouts, an enemy carrying a battery, the
-/// cheats' percepts, a fall by a battery, the teammates' callouts. Gives all the percepts of this think.
+/// cheats' percepts, what the minimap shows of an enemy, a fall by a battery, the teammates' callouts. Gives all the percepts of
+/// this think.
 fn share(
     due: &Due,
     bot: &mut Bot,
@@ -442,6 +454,7 @@ fn share(
         now,
         view,
         me,
+        tactics,
         tuning,
         ..
     } = *due;
@@ -461,8 +474,9 @@ fn share(
         state
             .knowledge
             .call_out(bot.place, percept, tuning.sense.callout_ms);
-        // An enemy seen carrying a battery (it is in his hands).
+        // An enemy seen carrying one of the mode's batteries (it is in his hands).
         if percept.source == Source::Seen
+            && view.objective().has_items()
             && let Some(battery) = view.place(percept.who).and_then(|p| p.carrying)
         {
             state
@@ -480,7 +494,7 @@ fn share(
         quiet,
         &mut bot.rng,
     ));
-    percepts.extend(know::carrier_dot(view, bot.side));
+    percepts.extend(know::carrier_dot(view, me, &bot.memory, tactics, |at| man_in_sight(due, at)));
     // An enemy carrier's place, first-hand or the thief cheat's (a
     // callout is a teammate's own): whether he stays put (Intercept's
     // camping carrier). For `Source::Heard`, only update when the team
@@ -1330,6 +1344,18 @@ mod phase_tests {
     use crate::v026g::bots::know::{Percept, SIGHT_GRACE_MS};
     use crate::v026g::bots::side::{Side, Team};
     use crate::v026g::bots::objective::{Mode, TeamMode};
+
+    /// A man would be in sight before the bot over open ground; not behind its back, nor past a wall.
+    #[test]
+    fn a_man_would_be_in_sight_in_the_view_with_nothing_between() {
+        let tactics = tactics::Tactics::new(tactics::tests::field(), 1.0);
+        let tuning = Tuning::default();
+        let at = |x: f32| Vec3::new(x, 0.0, 10.0);
+        let me = PlaceView { yaw: super::super::geom::yaw_to(at(25.0), at(35.0)), ..PlaceView::for_test(0, Side::Lone(0), at(25.0)) };
+        let view = MatchView::for_test(10_000, vec![me.clone()]);
+        let due = Due { now: 10_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        assert_eq!([35.0, 15.0, 45.0].map(|x| man_in_sight(&due, at(x))), [true, false, false], "before it, behind it, past the wall at 40 m");
+    }
 
     fn enemy(place: Place, spawned: u32) -> PlaceView {
         PlaceView {
