@@ -356,13 +356,28 @@ lobby? We don't load big maps".
 - **Sharp first, nearest the pointer.** A fresh look is parked in the order of the pieces near.
 - **The lobby's own slots.** While the lobby parks looks and a large pool is full, patch 182 makes a
   slot of the lobby's own for a texture that wants one (192 MiB of them at most; its own budget is
-  apart). From a match's connect (and the lobby's hiding) none is made, and at each streaming
+  apart). From a match's connect (and the lobby's hiding) none of the lobby's is made, and at each streaming
   batch (`streaming.batch`, process_streaming before it gives its requests slots: no slot is
   promised then) each pool's last slot goes when it is free and one of the lobby's is still
   counted: its texture and its two views released as the pool's own clear releases them
   (0x3D31D1..0x3D3204), the pool's end one slot back. A texture's release finds its slot by the
   slot's texture (0x3D3570) and the take scans the pool (0x3D3240), so nothing holds a slot's
   place. When all are gone, growth is as before.
+- **A match makes its slots meanwhile** (2026-12-22; the owner, of a UAZ two metres away on
+  Vostok Radar Station (v0.11): "I remember that red insignia being high quality", "now it is very
+  pixelated"). Until then no slot at all was made while one of the lobby's was still counted, and
+  one can be counted to the match's end: a lobby slot is made for whichever texture asks, the
+  lobby's scene keeps its textures through a match, and the gun shown in it is the one played
+  with. His game's memory 1 s after a connect (2560x1440, the Room, an AK-74N; a crash dump of
+  12-22 12:39, another fault's): the lobby's textures in all 31 slots of 2048 x 2048 BC3 and 45
+  of the 60 of BC1, the one lobby slot the 31st of BC3 with `weapons/assault/ak_74n/ak74n_nmap`
+  in it, the state `Release`. So through a match every texture that wanted a size with no free
+  slot stepped down to one that had (of 2048 x 2048 none of BC3 and 15 of BC1 were left for the
+  map, of 1024 x 1024 BC1 47), the car's 2048 x 2048 body to about 256 x 256 by the picture's
+  texels. Now a match's request makes its slot from patch 182's 256 MiB as with no lobby slot
+  counted, the lobby's bytes still held counted in it
+  (`texture_pool::budget`); the lobby's go as before, each when its pool's last slot is free,
+  whichever slot that is. Read in the code and in that dump; not run in a game.
 
 ### The limit: a look is the whole kit
 

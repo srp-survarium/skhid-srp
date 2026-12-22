@@ -41,20 +41,14 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
     let want = request.want();
     let grown = GROWN.load(Ordering::Relaxed);
     let more = want.wanted.mips > want.resident.mips;
-    let lobby = lobby_mode();
-    let outcome = match slot_bytes(want.wanted, want.format) {
-        // the lobby's own slots, let go at a match's connect
-        Some(bytes) if more && lobby == Lobby::Grow && lobby_grown() + bytes <= LOBBY_BUDGET && request.grow(want.wanted) => {
-            note_lobby_slot(thread, request.pool_ref(want.wanted), bytes);
-            Outcome::Grew
-        }
-        // the lobby's slots are being let go: nothing grows meanwhile (they must stay the last)
-        Some(_) if lobby == Lobby::Release => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
-            Some(level) => Outcome::Took(level),
-            None => Outcome::Stays,
-        },
-        Some(bytes) if more && grown + bytes <= GROWN_BUDGET && request.grow(want.wanted) => {
-            GROWN.store(grown + bytes, Ordering::Relaxed);
+    let slot = slot_bytes(want.wanted, want.format).filter(|_| more);
+    let made = slot.and_then(|bytes| budget(lobby_mode(), bytes, grown, lobby_grown()).map(|from| (bytes, from)));
+    let outcome = match made {
+        Some((bytes, from)) if request.grow(want.wanted) => {
+            match from {
+                Budget::Lobby => note_lobby_slot(thread, request.pool_ref(want.wanted), bytes),
+                Budget::Match => GROWN.store(grown + bytes, Ordering::Relaxed),
+            }
             Outcome::Grew
         }
         _ => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
@@ -80,6 +74,29 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
 /// as patch 70 keeps of them (KEPT_BYTES).
 const GROWN_BUDGET: u64 = 256 << 20;
 
+/// Whose budget a new slot is made from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Budget {
+    /// The lobby's own: the slot is let go after a match's connect.
+    Lobby,
+    /// [`GROWN_BUDGET`]: the slot stays.
+    Match,
+}
+
+/// The budget with room for a slot of `bytes`, `grown` and `lobby_grown` being what the slots
+/// made so far take of each. While the lobby's slots are let go, those still held count as the
+/// match's: one of them goes only when its pool's last slot is free, and a texture that lives
+/// through the match can hold that slot to the match's end (the lobby's scene keeps its textures,
+/// and the gun shown in it is the one played with).
+fn budget(lobby: Lobby, bytes: u64, grown: u64, lobby_grown: u64) -> Option<Budget> {
+    let held = match lobby {
+        Lobby::Grow if lobby_grown + bytes <= LOBBY_BUDGET => return Some(Budget::Lobby),
+        Lobby::Release => lobby_grown,
+        Lobby::Grow | Lobby::Off => 0,
+    };
+    (grown + held + bytes <= GROWN_BUDGET).then_some(Budget::Match)
+}
+
 /// The bytes the slots made so far take: written by the render thread alone (a request with
 /// no slot), read by the lobby's timing on the game's.
 static GROWN: AtomicU64 = AtomicU64::new(0);
@@ -101,7 +118,7 @@ pub enum Lobby {
     /// The lobby is shown: a request with no slot of its size may get one of the lobby's.
     Grow,
     /// A match was connected to: each of the lobby's slots goes at a batch when it is free; none
-    /// is made meanwhile.
+    /// of the lobby's is made meanwhile, and the match makes its own ([`budget`]).
     Release,
 }
 
@@ -412,6 +429,19 @@ mod tests {
         assert_eq!(slot_bytes(level(2048, 2048, 12), 0x46), Some(2_796_216));
         assert_eq!(slot_bytes(level(1024, 512, 2), 0x4C), Some(512 << 10 | 128 << 10));
         assert_eq!(slot_bytes(level(64, 64, 1), 0x1C), None);
+    }
+
+    #[test]
+    fn a_match_makes_slots_while_the_lobbys_are_let_go() {
+        let slot = slot_bytes(level(2048, 2048, 10), 0x4C).unwrap();
+        assert_eq!(budget(Lobby::Grow, slot, 0, 0), Some(Budget::Lobby));
+        assert_eq!(budget(Lobby::Grow, slot, 0, LOBBY_BUDGET), Some(Budget::Match));
+        assert_eq!(budget(Lobby::Off, slot, GROWN_BUDGET - slot, 0), Some(Budget::Match));
+        assert_eq!(budget(Lobby::Off, slot, GROWN_BUDGET, 0), None);
+        // one slot of the lobby's held through the match by the gun's normal map
+        assert_eq!(budget(Lobby::Release, slot, 0, slot), Some(Budget::Match));
+        assert_eq!(budget(Lobby::Release, slot, GROWN_BUDGET - 2 * slot, slot), Some(Budget::Match));
+        assert_eq!(budget(Lobby::Release, slot, GROWN_BUDGET - slot, slot), None);
     }
 
     #[test]
