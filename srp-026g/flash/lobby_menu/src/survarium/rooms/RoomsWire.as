@@ -108,6 +108,13 @@ package survarium.rooms
             }
         }
 
+        // The pool's pages, by its first one: `total` entries in all, `rows` of them on page 0 (a
+        // whole page unless it is the only one: the server's POOL_PAGE_ROWS).
+        public static function poolPages(total:int, rows:int):int
+        {
+            return rows > 0 ? int(Math.ceil(total / rows)) : 1;
+        }
+
         // Whether pool entry `index` is in by a form's `bits` (chunk n's bits at bits[n]).
         public static function bitIn(bits:Array, index:int):Boolean
         {

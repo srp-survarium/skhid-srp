@@ -101,8 +101,11 @@ package survarium.rooms
         // with a twist only: Military Warehouses), in no create window: the
         // cards, rooms and matches on them are named and drawn by these.
         internal var _onlyShown:Array = [];
-        // Both lists' rows.
+        // Both lists' rows; -1 until the pool is in.
         internal var _poolTotal:int = -1;
+        // The pool on its way (`takePool`): each page's rows by its number, from page 0's answer
+        // until every page is in; null otherwise.
+        private var _poolPages:Array = null;
         // The team sizes a room with bots may have, and the one its create
         // window shows first (the pool's header, `S1;M`).
         internal var _botSizes:Array = [];
@@ -281,6 +284,10 @@ package survarium.rooms
                 createView.notMade();
             }
             _account = account;
+            // The lobby link is up: the pool now, not at the timer's next try (asks made before
+            // the sign-in reach no one).
+            if (!poolIn() && _poolPages == null)
+                askPool();
             wantForm();
         }
 
@@ -782,11 +789,11 @@ package survarium.rooms
                 applyPlay();
             }
             var fast:Boolean = _now < _fastUntil;
-            // The pool names and draws every card: fetched once, whatever the view.
-            if (_poolTotal < 0 && _steps.length == 0 && _now - _poolAskedAt >= 3000)
+            // The pool names and draws every card: fetched once, whatever the view; asked again
+            // after 3 s with no page of it.
+            if (!poolIn() && _steps.length == 0 && _now - _poolAskedAt >= 3000)
             {
-                _poolAskedAt = _now;
-                ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
+                askPool();
                 return;
             }
             // The create window's start, once the pool is in, until answered.
@@ -824,10 +831,17 @@ package survarium.rooms
                 roomView.banner();
         }
 
-        // Every page of the pool is in.
-        private function poolIn():Boolean
+        // The pool from its first page (`takePool` asks for the others).
+        private function askPool():void
         {
-            return _poolTotal >= 0 && _pool.length + _onlyShown.length >= _poolTotal;
+            _poolAskedAt = getTimer();
+            ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
+        }
+
+        // Every page of the pool is in: its lists are made.
+        internal function poolIn():Boolean
+        {
+            return _poolTotal >= 0;
         }
 
         // The form is wanted anew: asked now if the pool is in (it names
@@ -861,6 +875,67 @@ package survarium.rooms
                 _busyAt = 0;
                 _redraw = true;
             }
+        }
+
+        // A page of the pool: `S1;M;<total>;<page>;<bot sizes>;<bot size>`, then a row an entry.
+        // Page 0 says how many pages there are, and the others are all asked for at once: they
+        // leave on one lobby tick, where each asked as the one before it came waited for a tick of
+        // its own (500 ms a page: 8.8 s for the 17 pages of 2026-12-22, the create window's pool
+        // growing as they came; the owner's: "why private rooms load takes so long"). The lists
+        // are made when the last page is in: a window draws the whole pool or none of it.
+        private function takePool(head:Array, rows:Array):void
+        {
+            var page:int = int(head[3]);
+            _poolAskedAt = getTimer();
+            if (page == 0)
+            {
+                _poolPages = new Array(RoomsWire.poolPages(int(head[2]), rows.length - 1));
+                for (var n:int = 1; n < _poolPages.length; n++)
+                    ask(RoomsWire.POOL + n, RoomsWire.POOL_ASK_ROWS);
+            }
+            if (_poolPages == null || page >= _poolPages.length)
+                return;
+            _poolPages[page] = rows;
+            var k:int;
+            for (k = 0; k < _poolPages.length; k++)
+                if (_poolPages[k] == null)
+                    return;
+            var first:Boolean = !poolIn();
+            _pool = [];
+            _onlyShown = [];
+            for (k = 0; k < _poolPages.length; k++)
+                for (var j:int = 1; j < _poolPages[k].length; j++)
+                {
+                    var p:Array = RoomsWire.fields(_poolPages[k][j]);
+                    if (p.length < 6)
+                        continue;
+                    // `offered` 0: only shown; a server before it offers every row.
+                    var offered:Boolean = p.length < 8 || p[7] != "0";
+                    (offered ? _pool : _onlyShown).push({"index": int(p[0]), "map": int(p[1]), "level": int(p[2]),
+                        "weather": int(p[3]), "mode": int(p[4]), "extra": p[5] == "1", "bots": p[6] == "1"});
+                }
+            _poolPages = null;
+            _poolTotal = int(head[2]);
+            if (head.length > 5)
+            {
+                _botSizes = [];
+                var sizes:Array = String(head[4]).split(".");
+                for (var bs:int = 0; bs < sizes.length; bs++)
+                    if (int(sizes[bs]) > 0)
+                        _botSizes.push(int(sizes[bs]));
+                _botSize = int(head[5]);
+            }
+            if (first)
+            {
+                // A create window opened before the pool: its tiles as the defaults have them
+                // (none were shown to choose).
+                createView.defaultPool();
+                // The pool names the form's tiles: the form now.
+                if (_formWanted)
+                    askForm();
+            }
+            if (_view == "create" || _view == "room")
+                render();
         }
 
         private function answer(rows:Array):void
@@ -923,47 +998,7 @@ package survarium.rooms
                 _listSig = sig;
             }
             else if (kind == "M")
-            {
-                _poolTotal = int(head[2]);
-                var page:int = int(head[3]);
-                if (head.length > 5)
-                {
-                    _botSizes = [];
-                    var sizes:Array = String(head[4]).split(".");
-                    for (var bs:int = 0; bs < sizes.length; bs++)
-                        if (int(sizes[bs]) > 0)
-                            _botSizes.push(int(sizes[bs]));
-                    _botSize = int(head[5]);
-                }
-                if (page == 0)
-                {
-                    _pool = [];
-                    _onlyShown = [];
-                }
-                for (var j:int = 1; j < rows.length; j++)
-                {
-                    var p:Array = RoomsWire.fields(rows[j]);
-                    if (p.length < 6 || hasEntry(int(p[0])))
-                        continue;
-                    // `offered` 0: only shown; a server before it offers every row.
-                    var offered:Boolean = p.length < 8 || p[7] != "0";
-                    (offered ? _pool : _onlyShown).push({"index": int(p[0]), "map": int(p[1]), "level": int(p[2]),
-                        "weather": int(p[3]), "mode": int(p[4]), "extra": p[5] == "1", "bots": p[6] == "1"});
-                }
-                if (_pool.length + _onlyShown.length < _poolTotal && rows.length > 1)
-                    ask(RoomsWire.POOL + page + 1, RoomsWire.POOL_ASK_ROWS);
-                else
-                {
-                    // A create window opened before the pool: its tiles as
-                    // the defaults have them (none were shown to choose).
-                    createView.defaultPool();
-                    // The pool names the form's tiles: the form now.
-                    if (_formWanted)
-                        askForm();
-                }
-                if (_view == "create" || _view == "room")
-                    render();
-            }
+                takePool(head, rows);
             else if (kind == "F")
             {
                 // `S1;F;<saved>;<size>;<min side>;<max level>;<wait>;<modes off>;<pin>`,
@@ -1140,16 +1175,6 @@ package survarium.rooms
             if (room.phase == RoomPhase.IN_MATCH)
                 return say("st_srp_rooms_in_match") + " " + RoomsText.clock(room.secs);
             return say("st_srp_rooms_waiting_short");
-        }
-
-        // A row of the pool by its index, either list's.
-        internal function hasEntry(index:int):Boolean
-        {
-            for each (var list:Array in [_pool, _onlyShown])
-                for (var i:int = 0; i < list.length; i++)
-                    if (list[i].index == index)
-                        return true;
-            return false;
         }
 
         // A map by its maps_dict id: a private room's or one only an open

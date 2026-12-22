@@ -137,6 +137,7 @@ package
             finish("fail: " + step + ": " + err);
             return;
          }
+         checkPoolPages();
          // 5 members; the asker the first (the owner) or the second.
          var seen:Object = check("private, owner, waiting", 1001, true, true, 0, "01010", true, 5,
             "Press Start when everyone is in.", false);
@@ -1685,6 +1686,70 @@ package
          if(!tile || !counted)
             failures.push("create: Military Warehouses offered: tile " + tile + ", in the pool's count " + counted);
          trace("ROOMS create: Military Warehouses offered has its tile: " + (tile && counted ? "yes" : "no"));
+      }
+
+      // The pool comes whole (the owner's of 2026-12-22: "why private rooms load takes so long", the
+      // create window's pool growing a page each 500 ms, "all/none buttons there are broken during
+      // the load"). Page 0 names the pages to come (RoomsWire.poolPages: the movie asks for them all
+      // at once); until the last is in, the create window draws no tile and its All and None are
+      // off. Then every tile at once, the defaults' experimental ones out, whatever order the pages
+      // came in, and None and All take them all. A pool told again replaces it whole too: the one
+      // drawn stays until its last page, and what was chosen stays chosen.
+      private function checkPoolPages() : void
+      {
+         var Wire:Object = loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsWire");
+         var counts:Array = [Wire.poolPages(505, 30), Wire.poolPages(60, 30), Wire.poolPages(61, 30), Wire.poolPages(7, 7), Wire.poolPages(0, 0)];
+         if(counts.join(",") != "17,2,3,1,1")
+            failures.push("pool pages: " + counts.join(",") + ", not 17,2,3,1,1");
+         Object(win).show(true);
+         if(!pressButton("Private room"))
+            return;
+         poolShows("no page", "0 / 0", false);
+         // 70 entries, a tile each, the last five experimental: three pages of 30, 30 and 10.
+         var pages:Array = [["S1;M;70;0"], ["S1;M;70;1"], ["S1;M;70;2"]];
+         for(var i:int = 0; i < 70; i++)
+            pages[int(i / 30)].push([i, 400 + i, 101 + i, 1, 2, i < 65 ? 0 : 1, 0, 1].join(";"));
+         tell(pages[0]);
+         poolShows("page 0 of 3", "0 / 0", false);
+         tell(pages[2]);
+         poolShows("pages 0 and 2 of 3", "0 / 0", false);
+         tell(pages[1]);
+         poolShows("every page", "65 / 70", true);
+         pressButton("None");
+         poolShows("None", "0 / 70", true);
+         pressButton("All");
+         poolShows("All", "70 / 70", true);
+         pressButton("None");
+         // Told again, two pages of its first 40: the 70 stay until the second, None kept.
+         tell(["S1;M;40;0"].concat(pages[0].slice(1)));
+         poolShows("told again, page 0 of 2", "0 / 70", true);
+         tell(["S1;M;40;1"].concat(pages[1].slice(1, 11)));
+         poolShows("told again, every page", "0 / 40", true);
+         trace("ROOMS pool: " + counts[0] + " pages for 505 entries; no tile and no All or None until the last page, "
+            + "then all at once with the defaults; told again, replaced whole with the choice kept");
+         // As the checks after this one start: no map in the pool, the window not up.
+         pressButton("All");
+         tell(["S1;M;0;0"]);
+         pressButton("Back");
+         Object(win).show(false);
+      }
+
+      // The create window's pool reads `count` ("in / all") and its All and None are on (`buttons`).
+      private function poolShows(what:String, count:String, buttons:Boolean) : void
+      {
+         var texts:Array = [];
+         var made:Array = [];
+         walk(win,[],texts,0,0,made);
+         var shown:String = null;
+         for each(var t:Object in texts)
+            if(String(t.text).indexOf("POOL: ") == 0)
+               shown = String(t.text).substr(6);
+         var on:Array = [];
+         for each(var b:* in made)
+            if(b.label == "All" || b.label == "None")
+               on.push(b.enabled);
+         if(shown != count || on.join(",") != buttons + "," + buttons)
+            failures.push("create's pool, " + what + ": " + shown + " (not " + count + "), All and None on: " + on.join(","));
       }
 
       // Presses the window's button labelled `label`.

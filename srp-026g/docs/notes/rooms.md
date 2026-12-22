@@ -116,6 +116,16 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     the PIN, With bots and the pool's entries at once (the game's player search carries the
     text, `lobby.md` §2.16.3) and the room comes with its answer, about half a second later
     (the game's lobby tick, then the round trip); 4 to 8 s before, a request a step.
+  - **The pool at once** (the owner's of 2026-12-22: "why private rooms load takes so long",
+    "all/none buttons there are broken during the load"): the movie fetches the pool once, at
+    the lobby sign-in. Page 0's answer says how many pages there are and the movie asks for
+    all the others at once: they leave on one lobby tick, and the pool is in about half a second
+    after its first page. Its lists are made when the last page is in, so the window draws the
+    whole pool or none of it: until then no tile, All and None off; then every tile, the defaults
+    applied once. Before, a page was asked for as the one before it came, each waiting for the
+    game's 500 ms lobby tick: 17 pages of 505 entries took 8.8 s (measured on a local server,
+    2026-12-22), the window's pool growing by a page each half second, None and All taking
+    only the tiles in so far and the last page putting the defaults back over the choice.
   - **The STALKER maps last** (the owner's of 2026-11-15: "also when creating private
     rooms, stalker maps should be at the bottom of the list"): the window lists the maps in
     the order of the server's pool (`Core::room_entries`, the match pool then the
