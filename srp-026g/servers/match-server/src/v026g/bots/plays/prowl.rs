@@ -19,6 +19,7 @@
 
 use super::goals;
 use super::ground::{Eyes, LookSpots, Seen, walks_from};
+use super::memo::STOREY_GAP_M;
 use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, walk_to};
 use super::{
     Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
@@ -559,7 +560,8 @@ fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
 impl Walk {
     fn done(self, feet: Vec3) -> bool {
         match self {
-            Self::Way(at) => feet.distance_xz(at) <= SPOT_REACH_M,
+            // On its own storey: the places it came by on a stair about its well lie over one another.
+            Self::Way(at) => feet.distance_xz(at) <= SPOT_REACH_M && (feet.y - at.y).abs() < STOREY_GAP_M,
             Self::Keys { to, .. } => feet.distance_xz(to) <= STEP_OFF_REACH_M,
             Self::Stand => false,
         }
@@ -1009,6 +1011,15 @@ mod tests {
         };
         assert!(!steps_back(|now| 28.0 - now as f32 / 1_000.0), "a metre down a second");
         assert!(steps_back(|now| if now % 1_000 < 500 { 28.0 } else { 29.0 }), "hops");
+    }
+
+    /// Under the place it goes back to, on the storey below, it is not there yet.
+    #[test]
+    fn the_way_back_ends_on_its_own_storey() {
+        let to = Vec3::new(12.0, 28.0, 35.0);
+        let done = |down: f32| Walk::Way(to).done(to + Vec3::new(1.0, -down, 0.0));
+        assert!(done(0.0) && done(1.0), "a step or two under it");
+        assert!(!done(3.0), "a storey under it");
     }
 
     /// Its first two steps of getting nowhere, the body held at `held` whatever it does: how it walks in each.
