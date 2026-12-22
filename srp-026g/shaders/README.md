@@ -477,3 +477,10 @@ scratch value and colour against the old marker table. This removes
 program. It updates instruction, temporary and texture counters. Other
 compiler estimates in STAT remain the estimates the original adapters
 preserved.
+## Skipping inactive water shadow maps
+
+With `SRP_SKIP_OUTSIDE_WATER_SHADOWS`, test each projected receiver before sampling the map. A miss supplies 1. The four factors are still multiplied from cascade 0 through 3 in that order. `SampleCmpLevelZero` needs no implicit derivatives, so a lane can skip its reads even when its neighbour samples. This retains the existing multiplication of two penumbras in an overlap.
+
+`water_shadow_pack.py <stock resources.db> <lighting pack> <new directory>` builds `water-skip`. It first compares every quality-3 program with the shipped DXBC. Shading quality 0 and the separate water family for 0.69 scenes stay as installed.
+
+For the eight static-mesh programs, the lighting adapter replaces the final 56 instructions before the return. The builder checks the native prefix against the installed one and requires the new compile to have the identical 57-instruction suffix. Keep the four registers reserved by the adapter, the original weather selector and both fog paths, including the native fallback. Run `tools/check water-skip` to rebuild and compare all 60 resources.
