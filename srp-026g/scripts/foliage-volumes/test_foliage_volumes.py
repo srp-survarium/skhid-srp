@@ -164,14 +164,6 @@ class Leaves(unittest.TestCase):
         surface = lc.Surface(self.CARD, picture([[1, 0, 1, 0]] * 4), 0.5)
         self.assertEqual(self.cells(surface), self.cells(surface))
 
-    def test_a_hedge_in_its_collision_mesh_is_a_wall_and_a_stem_is_not(self):
-        def box(low, high):
-            points = [(x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])]
-            return struct.pack('<II', 0x19, 12 * len(points)) + b''.join(struct.pack('<3f', *p) for p in points)
-        card = [lc.Surface(self.CARD)]
-        self.assertTrue(lc.walled(card, box((0, 0, 0), (0.2, 1, 1))))
-        self.assertFalse(lc.walled(card, box((0, 0, 0.4), (0.2, 1, 0.6))))
-
     def test_a_leaf_ends_where_its_material_says(self):
         def material(base, picture, test):
             return {'material': {'instance': {'base_material': base}, 'g_stage': {'effect': {

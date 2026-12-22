@@ -37,10 +37,10 @@ card's points come from a fixed sequence, not from chance: the same plant always
 few plants differ only there. Projects whose plants stand alike share one map in the file.
 
 What counts: the LOD0 surfaces with an alpha test whose material is `flora` or `grass`, or whose picture is a flora one (moss, too:
-without it the file misses most of what hides a man on Cologne); of a bush no bullet meets, its wood as well. What does not:
+without it the file misses most of what hides a man on Cologne); of a bush no bullet meets, its wood as well. The hedges of
+Vector Laboratory and Tarakanovsky Fort (`flora/vine/bush_*`) count though a bullet meets them: a line past their collision
+mesh still runs through their outer leaves. What does not:
 
-- hedges that are a wall to a bullet (`flora/vine/bush_*` of Vector Laboratory and Tarakanovsky Fort: their collision mesh holds
-  all their leaves). `grey_kruch`, whose mesh is its stem, counts;
 - bark, stumps and planks of the maps ported from S.T.A.L.K.E.R. (`WOOD`), which draw their trees as part of the level and stand
   in its collision. A foliage picture on neither list stops the script by its name;
 - wind, the coarser models of the client's low settings, and the second set of leaves some plants have.
