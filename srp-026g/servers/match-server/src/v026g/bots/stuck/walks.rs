@@ -284,11 +284,13 @@ impl Stuck {
         if alone && facing {
             let counts = if self.hopeless_here(time, feet) { OWN_FAILS } else { 1 };
             for &(a, b) in &steps {
-                self.failed_links.push(super::super::dead_links::FailedLink {
+                let link = super::super::dead_links::FailedLink {
                     kind: super::super::dead_links::FailedKind::Walk,
                     take_off: grid.position(a),
                     landing: grid.position(b),
-                });
+                };
+                self.failed_links.push(link);
+                self.keep_fail(time, link);
                 self.count_own_fail(time, a, b, counts);
             }
         }

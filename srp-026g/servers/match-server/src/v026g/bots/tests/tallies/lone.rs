@@ -83,13 +83,15 @@ struct Counts {
     /// (`TrapTuning::lone_clear_m`). The stand-in human's are not counted: he lays his where live players do.
     traps_laid: u32,
     traps_near_spawn: u32,
+    /// The lives the bots gave up, stuck beyond doubt (`stuck::Nowhere`).
+    gave_up: u32,
 }
 
 impl Counts {
     fn add(&mut self, other: &Self) {
         let Self {
             living_ticks, lives, lives_ended, short_lives, stranded, closed_spawns, slow_to_leave, dry_deaths, piled_deaths, no_enemy_ticks, no_play_runs, no_play_ms_max,
-            shots, traps_laid, traps_near_spawn,
+            shots, traps_laid, traps_near_spawn, gave_up,
         } = *other;
         self.living_ticks += living_ticks;
         self.lives += lives;
@@ -106,6 +108,7 @@ impl Counts {
         self.shots += shots;
         self.traps_laid += traps_laid;
         self.traps_near_spawn += traps_near_spawn;
+        self.gave_up += gave_up;
     }
 }
 
@@ -185,6 +188,7 @@ impl LoneTally {
         self.traps(game, bots.match_wide_tuning().traps.lone_clear_m);
         for (place, body) in game.bodies.iter().enumerate() {
             let (life, counts) = (&mut self.lives[place], &mut self.counts[place]);
+            counts.gave_up = bots.bots[place].as_ref().map_or(0, |bot| bot.bench.gave_up);
             if life.alive && !body.alive {
                 life.alive = false;
                 counts.lives_ended += 1;
@@ -282,7 +286,7 @@ impl LoneTally {
                     "short_lives": sum.short_lives, "stranded": sum.stranded, "closed_spawns": sum.closed_spawns, "slow_to_leave": sum.slow_to_leave, "dry_deaths": sum.dry_deaths,
                     "piled_deaths": sum.piled_deaths, "no_enemy_s": seconds(sum.no_enemy_ticks),
                     "no_play_runs": sum.no_play_runs, "no_play_ms_max": sum.no_play_ms_max, "spawn_fallbacks": crowded,
-                    "shots": sum.shots, "traps_laid": sum.traps_laid, "traps_near_spawn": sum.traps_near_spawn,
+                    "shots": sum.shots, "traps_laid": sum.traps_laid, "traps_near_spawn": sum.traps_near_spawn, "gave_up": sum.gave_up,
                 })
             })
             .collect();

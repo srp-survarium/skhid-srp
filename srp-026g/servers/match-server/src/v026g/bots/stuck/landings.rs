@@ -205,7 +205,9 @@ impl Stuck {
         self.mark_failed_link(time, at, false);
         if let Some(landing) = landing {
             self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
-            self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
+            let link = super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing };
+            self.failed_links.push(link);
+            self.keep_fail(time, link);
             if !self.spent.iter().any(|&old| on_landing(old, landing)) {
                 self.spent.push(landing);
             }
@@ -259,7 +261,9 @@ impl Stuck {
             self.shut(Shut { kind: ShutKind::Drop, landing, lasts: Lasts::Until(time + kept_ms) }, time);
         }
         if let Some((take_off, landing)) = taken {
-            self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Drop, take_off, landing });
+            let link = super::super::dead_links::FailedLink { kind: FailedKind::Drop, take_off, landing };
+            self.failed_links.push(link);
+            self.keep_fail(time, link);
         }
         #[cfg(test)]
         {
@@ -295,6 +299,7 @@ impl Stuck {
             .retain(|shut| !(matches!(shut.kind, ShutKind::Jump | ShutKind::JumpSibling) && shut.covers(landing)));
         self.spent.retain(|&old| !on_landing(old, landing));
         self.failed_links.retain(|failed| !failed.same(&link));
+        self.fails.retain(|(_, failed)| !failed.same(&link));
         if !self.made_links.iter().any(|made| made.same(&link)) {
             self.made_links.push(link);
         }

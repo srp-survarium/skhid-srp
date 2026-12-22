@@ -105,6 +105,8 @@ pub(super) struct Probe {
     pub(super) why: u16,
     route: u16,
     found_ring: bool,
+    /// The lives it gave up, stuck beyond doubt (`stuck::Nowhere`), of the match.
+    pub(super) gave_up: u32,
 }
 
 impl Probe {
@@ -128,6 +130,7 @@ impl Probe {
             est: VecDeque::new(),
             mirror: VecDeque::new(),
             asked: asks::Asked::default(),
+            gave_up: 0,
             shut_in: false,
             replan: "none",
             way_ahead: None,

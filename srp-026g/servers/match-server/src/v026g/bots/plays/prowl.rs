@@ -228,6 +228,16 @@ impl Prowling {
         }
     }
 
+    /// How often it stepped back from the place it is at, having got nowhere there.
+    pub(crate) fn steps_back(&self, tuning: &super::Tuning) -> u32 {
+        self.trail.at.map_or(0, |stay| stay.tried_ms / ms(tuning.number(n::HEADWAY_S)).max(1))
+    }
+
+    /// The place it came to this one from.
+    pub(crate) fn came_from(&self) -> Option<Vec3> {
+        self.trail.before.last().copied()
+    }
+
     /// A new life begins elsewhere: no way it came.
     pub(crate) fn new_life(&mut self) {
         self.trail = Trail::default();
