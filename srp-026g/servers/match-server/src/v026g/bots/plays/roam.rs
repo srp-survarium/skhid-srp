@@ -597,9 +597,9 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             headway: Headway::new(cx),
         };
     }
-    // A player alone starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again.
+    // A player alone starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again, nor by one.
     let open = |at: Vec3| match cx.me.side {
-        Side::Lone(_) => cx.can_go(at) && !cx.search_refuses(at, false),
+        Side::Lone(_) => cx.can_go(at),
         Side::Team(_) => true,
     };
     // The exit or the way ahead; with no side known, a floor 20-60 m off.
@@ -636,7 +636,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             me.y,
             me.z + dz * t + dx / length * offset,
         );
-        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) {
+        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) && open(via) {
             return State::Via { via, goal, headway };
         }
     }
@@ -806,7 +806,8 @@ mod tests {
         s.no_way_to = proofs.map(|at| (at, s.view.clock + 20_000)).collect();
         for seed in 0..30 {
             match start(TargetRef::None, &s.cx(0), &mut Rng::new(seed)) {
-                State::Via { goal, .. } | State::Going { goal, .. } => assert!(!shut(goal), "{goal:?}"),
+                State::Via { via, goal, .. } => assert!(!shut(via) && !shut(goal), "{via:?} {goal:?}"),
+                State::Going { goal, .. } => assert!(!shut(goal), "{goal:?}"),
                 State::Looking { .. } => {}
                 other => panic!("{other:?}"),
             }
