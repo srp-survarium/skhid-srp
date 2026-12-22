@@ -848,6 +848,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         bots.ticks(index, &clock, &view, &mut made);
         bots.zone_walk_note(index, now, &mut notes);
         bots.nav_notes(index, &mut notes);
+        bots.next_kit(index, &clock, &mut notes);
         let bot_us = a.elapsed().as_secs_f32() * 1e6;
         if top_bot.is_none_or(|(_, us)| bot_us > us) {
             top_bot = Some((index, bot_us));
