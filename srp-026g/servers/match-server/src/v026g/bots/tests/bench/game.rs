@@ -90,7 +90,9 @@ fn lone_rule(run: &Run, map: &MapBench, size: RoomSize, seated: &Seats) -> Optio
         }
         RuleMode::ArmsRace => match &seated.kits {
             Kits::Race(ladder) => {
-                (Goal::Race(RaceRule::new(*ladder, &seated.roster.profiles)), format!("{} ladder kills win", RaceRule::GOAL))
+                let made = bench_settings().number_or_refuse("SRP_BENCH_RACE_KILLS").unwrap_or(0);
+                let rule = RaceRule::new(*ladder, &seated.roster.profiles).after_kills(made);
+                (Goal::Race(rule), format!("{} ladder kills win, {made} made", RaceRule::GOAL))
             }
             Kits::Lobbys | Kits::Factions | Kits::Twist => panic!("an Arms Race with no ladder"),
         },

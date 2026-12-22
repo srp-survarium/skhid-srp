@@ -2,11 +2,12 @@
 //! by crew and by place, in whole counts and seconds, so that a reader pools cells before it divides. The limits it is held to are
 //! `scripts/bot-bench/baseline.md`'s.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
+use super::super::standin::KillWith;
 use super::super::standin_catch::CatchRule;
 use super::super::standin_ffa::{Goal, LoneRule};
-use super::super::standin_race::RaceRule;
+use super::super::standin_race::{BatteryLifeEnd, Miss, RaceRule};
 use super::super::standin_traps::Event as TrapEvent;
 use super::fight_tally::ShotFact;
 use super::lone_dial::DialTally;
@@ -348,8 +349,9 @@ fn catch_json(rule: &CatchRule, now: u32, human: Option<Place>, places: usize, c
     })
 }
 
-/// Arms Race's own counts: when the first body had the battery (s; null: none), the strikes, the deaths on that rung and the ticks fired
-/// with a stale gun, by crew, and each place's kills on the ladder at the end.
+/// Arms Race's own counts: when the first body had the battery (s; null: none), the strikes and why they missed ([`Miss`]), the deaths on
+/// that rung and the ticks fired with a stale gun, by crew; each life with the battery (whose, from when to when, s, and what ended it);
+/// and each place's kills on the ladder at the end.
 fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -> serde_json::Value {
     let mut sums = [[0u32; 2]; 4];
     for (place, climbed) in rule.climbed.iter().enumerate() {
@@ -359,9 +361,28 @@ fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -
         }
     }
     let [pressed, landed, deaths, stale] = sums;
+    let missed = Miss::ALL.map(|why| {
+        let mut by_crew = [0u32; 2];
+        for (place, climbed) in rule.climbed.iter().enumerate() {
+            by_crew[crew_of(place)] += climbed.strikes_missed[why as usize];
+        }
+        (why.name(), by_crew)
+    });
+    let seconds = |ms: u32| f64::from(ms) / 1000.0;
+    let lives = rule.battery_lives.iter().map(|life| {
+        let how = match life.ended.map(|(_, end)| end) {
+            None => "alive",
+            Some(BatteryLifeEnd::Won) => "won",
+            Some(BatteryLifeEnd::Died(KillWith::Gun)) => "shot",
+            Some(BatteryLifeEnd::Died(KillWith::Blast)) => "blast",
+            Some(BatteryLifeEnd::Died(KillWith::Strike)) => "strike",
+        };
+        serde_json::json!([life.place, seconds(life.from), life.ended.map(|(at, _)| seconds(at)), how])
+    });
     serde_json::json!({
-        "battery_rung_at_s": rule.battery_rung_at.map(|at| f64::from(at) / 1000.0),
-        "strikes_pressed": pressed, "strikes_landed": landed, "battery_rung_deaths": deaths, "stale_gun_ticks": stale,
+        "battery_rung_at_s": rule.battery_rung_at.map(seconds),
+        "strikes_pressed": pressed, "strikes_landed": landed, "strikes_missed": BTreeMap::from(missed), "battery_rung_deaths": deaths,
+        "battery_lives": lives.collect::<Vec<_>>(), "stale_gun_ticks": stale,
         "rungs": (0..places).map(|place| rule.ladder_kills(place)).collect::<Vec<_>>(),
     })
 }
