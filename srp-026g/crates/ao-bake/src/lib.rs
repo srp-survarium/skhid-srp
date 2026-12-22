@@ -8,6 +8,7 @@ pub mod bvh;
 pub mod charts;
 pub mod dds;
 pub mod math;
+pub mod movers;
 pub mod picture;
 pub mod scene;
 pub mod surface;

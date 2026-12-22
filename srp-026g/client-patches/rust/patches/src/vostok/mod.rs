@@ -153,6 +153,7 @@ pub mod baked_ao;
 pub mod baked_surface;
 pub mod shadow_steps;
 pub mod movement;
+pub mod movers;
 pub mod srp_modifiers;
 pub mod sponge;
 pub mod coil;

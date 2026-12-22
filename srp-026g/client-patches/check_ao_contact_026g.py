@@ -300,9 +300,8 @@ def check_horizon(original, built):
                     techniques = rig.run_compile(game, entry, caching)
                     assert techniques[:len(native)] == native
                     if entry == 0x1CE5D0:
-                        assert len(techniques) == 10
-                        movers = "baked_ao_movers"
-                        additions = zip(native * 2, techniques[6:], (name, name + "_bent", movers, movers + "_bent"))
+                        assert len(techniques) == 8
+                        additions = zip(native, techniques[6:], (name, name + "_bent"))
                     else:
                         assert len(techniques) == 6
                         additions = zip(native[2:3] * 2, techniques[4:], (name, name.replace("horizon_filter", "baked_ao_resolve")))

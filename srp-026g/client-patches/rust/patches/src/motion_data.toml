@@ -47,6 +47,7 @@ handler = "on_previous"
 [[hook]]
 site = "model.added"
 handler = "on_model_added"
+order = 10
 [[hook]]
 site = "model.moved"
 handler = "on_model_moved"

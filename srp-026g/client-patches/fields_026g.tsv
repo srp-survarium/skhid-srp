@@ -326,6 +326,7 @@ survarium::scene_model	references	0xD0	u32	a model holder the scene renderer tak
 survarium::scene_model	render_instance	0x108	obj<vostok::render::scene_model_ref>	its render reference, what add/update/remove_model take (0x244EDB)
 survarium::scene_model	skinned	0x108	obj<vostok::render::render_model_instance>	the same reference as update_skeleton takes it (weapon::draw 0x244F4E..0x244F5A: &[weapon+1810h]+108h)
 vostok::render::scene_model_ref	instance	0x0	ptr<vostok::render::model_instance>	the retained render model instance
+vostok::render::scene_model_ref	size	0x4	size	a reference: a pointer (the scene's models step 4, push_back 0x1525E0)
 vostok::render::model_instance	in_scene	0x10D	u8	renderer add/remove bookkeeping, 0x244EE7
 vostok::render::model_instance	seen	0x110	u32	the renderer's frame count plus one at its last frame that drew a surface of it (stage_visibility::execute_stage 0x1B6AAE..0x1B6ABB: xchg, for each surface kept in the camera's list); player::mt_draw makes no bones for a player with an item whose model's is below the frame count (0x247513, 0x24757C)
 vostok::render::model_instance	foreground	0x114	u8	drawn in the first-person pass, after the world and over it (weapon::set_foreground 0x243D40 for the gun, its optic's two models; weapon::on_show 0x243F63 sets it to [user+0F4E1h] == 0); 0: a world model
@@ -1919,6 +1920,8 @@ vostok::query_result	model	0x0	ptr<survarium::scene_model>	the result's resource
 survarium::weapon_draw_frame	world	0x8	ptr<f32>	weapon::draw 0x244E10's [ebp+8]: the weapon's world matrix (calculate_locator's second argument at 0x244E51)
 survarium::weapon_draw_frame	bones	0xC	ptr<f32>	its [ebp+0Ch]: the model-space bone matrices (calculate_locator's third, 0x244E4D)
 vostok::render::skeleton_instance	vtable	0x0	u32	its vtable: survarium::image::skeleton_instance_vtable for a skeleton_render_model_instance
+vostok::render::skeleton_instance	surface_count	0x62D0	u8	its surface records' count, the original's +130h (assign_original 0x15A366)
+vostok::render::skeleton_instance	surfaces	0x62D4	ptr<vostok::render::render_surface_instance>	its surface records, one for each of the original's surfaces in their order (assign_original 0x15A376..0x15A3CD, as the static instance's)
 survarium::image	skeleton_instance_vtable	0x9F0F24	u32	skeleton_render_model_instance's vtable (written at 0x15A111, 0x15A220): +24h get_locator 0x15A9C0, a tail jump through the original model (+62B4h)'s vtable +28h
 survarium::weapon_cook_frame	scope_path	-0x14	ptr<u8>	on_weapon_config_loaded's scope: the config path of the scope item the weapon names, 0 for none (cleared at 0x24AA15; the game's own from addons/rifle_scope_dict_id's dictionary entry +118h, 0x24AA67..0x24AA75; pushed first, class 4Dh, when not 0: 0x24AACC..0x24AAE7)
 survarium::weapon_cook_frame	requests_count	-0xC	u32	the requests it will push (the shells, the shot effects and one; one more with a scope, 0x24AA72): what the alloca is sized by at 0x24AAB4
@@ -2503,6 +2506,7 @@ vostok::render::scene_view	ao_radius	0x28C	f32	the environment's ao_radius (envi
 vostok::render::stage_ambient_occlusion	context	0x4	ptr<vostok::render::renderer_context>	stage_ambient_occlusion::execute uses [ebp+4] for the scene view at 0x17D8C4 and clear_surfaces uses [edi+4] at 0x17D7BB
 vostok::render::stage_ambient_occlusion	ssao_effect	0x14	ptr<vostok::render::res_effect>	its effect_ssao_accumulation (0x1CE5D0; the constructor 0x17CEC0): execute writes the SSAO pass's technique into it and applies it (mov eax,[ebp+14h] 0x17DA3E, 0x17DA44..0x17DA4A)
 vostok::render::stage_ambient_occlusion	ssdo_effect	0x1C	ptr<vostok::render::res_effect>	its effect_ssdo (0x1CE930): execute applies its technique 0 while options::use_ssdo is true (mov eax,[ebp+1Ch] / xor ecx,ecx / res_effect::apply 0x11C1B0, 0x17D9D5..0x17D9DA)
+vostok::render::stage_ambient_occlusion	owner	0x8	ptr<vostok::render::stage_owner>	the renderer, as every stage's +8
 vostok::render::render_options	ssao_filtering	0x12E	u8	r_ssao_use_filtering at 0x17DB20. Zero bypasses the spatial resolve.
 vostok::render::ssao_stage_frame	temporal	0x14	f32	[esp+14h] at 0x17D92B initialized at 0x17D912 or 0x17D925. The mask, filter and history use this frame-local copy.
 vostok::render::ssao_draw_frame	second	0x4	ptr<u8>	[esp+4] at 0x17DAAB, zeroed at 0x17DAA9. The owned RT1 reference passed to fill_surface 0x17D260.
@@ -3240,6 +3244,8 @@ vostok::render::scene_view	wind_x	0x2F8	f32	wind_info_parameters.x, the wind's d
 vostok::render::scene_view	wind_y	0x300	f32	wind_info_parameters.y, the wind's direction z (the environment's +1E8h: 0x17750C, 0x1CCC80)
 vostok::render::scene_view	wind_strength	0x304	f32	wind_info_parameters.z, the wind's strength (0x17751A, 0x1CCC6C)
 vostok::render::scene	grass_world	0x9B768C	ptr<vostok::render::grass_world>	the scene's grass (stage_gbuffer::render_grass 0x177F69 draws it when not 0)
+vostok::render::scene	models	0x9B358C	ptr<vostok::render::scene_model_ref>	its model instances, a vector's begin (add_model 0x14FE67 pushes one, a reference held; remove_model 0x14FF7D finds and erases it), whether or not a view sees them; on the render thread
+vostok::render::scene	models_end	0x9B3590	u32	their end (remove_model 0x14FF77)
 vostok::render::grass_world	wind_host	0x1C8	ptr<vostok::render::constant_host>	its wind_info_parameters host (set_wind_parameters 0x15FE3E)
 vostok::render::render_stages	postprocess	0x5C	ptr<vostok::render::stage_postprocess>	slot 23, the post-process stage (renderer's constructor 0x13AA7E)
 vostok::render::stage_gbuffer	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (execute 0x177C24 on)
@@ -3301,6 +3307,7 @@ vostok::render::stage_forward	owner	0x8	ptr<vostok::render::stage_owner>	the ren
 vostok::render::stage_owner	foreground_near	0xA0	f32	the first person's near plane (foreground_begin 0x13E0A9)
 vostok::render::stage_owner	foreground_far	0xA4	f32	the first person's far plane (foreground_begin 0x13E0A1)
 vostok::render::stage_owner	foreground_depth	0xA8	f32	the greatest depth of the first person's viewport (foreground_begin 0x13E083)
+vostok::render::stage_owner	frame_count	0x1D8	ptr<vostok::render::frame_count>	the render's frame count (stage_visibility::execute_stage 0x1B6AA8..0x1B6AB4 marks the models it draws with its +28h plus one)
 vostok::render::renderer_context	projections_top	0x4990	u32	one past the last projection pushed on the context's stack (16 f32 each; push 0x141F70 on +498Ch): push_jittering pushes the frame's own and the frame's end takes it back (0x13D486..0x13D495)
 vostok::render::render_target_table	adapted_luminance	0x257C	ptr<vostok::render::res_texture>	get_t(3Bh), the eye's adapted luminance of the last frame, 1x1: compute_per_pixel_eye_adaptated_luminance reads it as t_previous_luminance (0x1B14FB) and copies the new one into it at its end (0x1B1622)
 vostok::render::scene_view	gbuffer_surfaces	0x84AC	u8	the frame's opaque surfaces, a vector's begin (its end at +84B0h): render_opaque_models walks it (0x1AB5B5..0x1AB5C6)
@@ -3312,6 +3319,7 @@ vostok::render::static_render_model_instance	original	0x290	ptr<vostok::render::
 vostok::render::static_render_model_instance	surface_count	0x294	u8	its surface records' count, the original's (0x16EDDC)
 vostok::render::static_render_model_instance	surfaces	0x298	ptr<vostok::render::render_surface_instance>	its surface records, one for each of the original's surfaces in their order, every level of detail (0x16EDEC..0x16EE28: record k's surface is original->surfaces[k])
 vostok::render::static_render_model	lods	0x128	ptr<vostok::render::model_lods>	its levels of detail (get_surfaces 0x16F472..0x16F478)
+vostok::render::static_render_model	bounds	0x108	f32	the model's box, 6 f32, min then max: its export_properties' bounding_box (load_properties 0x1582C0) joined with every surface's (set_children 0x158630)
 vostok::render::model_lods	counts	0x0	u8	how many surfaces each of its levels 0 to 3 has, a byte each (get_surfaces 0x16F486: mov cl,[edx+ecx])
 vostok::render::model_lods	list0	0x4	ptr<u8>	level 0's surface record indices, a byte each (get_surfaces 0x16F482: mov ebp,[ecx+edx*4+4])
 vostok::render::model_lods	list1	0x8	ptr<u8>	level 1's (as list0)

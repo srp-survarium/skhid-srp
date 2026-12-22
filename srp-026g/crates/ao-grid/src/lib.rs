@@ -45,6 +45,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod casting;
+pub mod movers;
 pub mod surface;
 
 pub const MAGIC: [u8; 8] = *b"SRPAOGRD";

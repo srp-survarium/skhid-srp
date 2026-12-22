@@ -160,7 +160,7 @@ What the resolve's path has to pass, from the disassembly (not built):
   `ao_parameters` (0x17DA8B) and the eye ray (the stage's hosts +3Ch and +40h), then the stage's fill
   0x17D260 into target 20 (get_rt 14h; its second argument the vacant holder patch 240 fills with
   target 28). A site at 0x17DA1A (`mov eax,[ebp+4]` / `mov edi,[eax+4170h]`, 9 bytes, no relocation)
-  with an exit to 0x17DAC6 (built, then taken out again: the search draws section 7's stitch) would pass over the whole search with its profile marks (0x5044B9 at
+  with an exit to 0x17DAC6 (`ssao.search`; a baked frame takes it) passes over the whole search with its profile marks (0x5044B9 at
   0x17DA2D, 0x5044C9 at 0x17DAC1) balanced; ESI is 0 at both ends (xor at 0x17D894, again at
   0x17DAA7), EDI is loaded anew at 0x17DAEF.
 - 0x17DB20: `r_ssao_use_filtering` (opt+12Eh) off jumps to 0x17DD28, past the filters: the resolve
@@ -266,12 +266,14 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   view at t126 unless it is the bound one, a miss calls the handler, which finds the instance's
   render visual (the project's visual whose model holder's render instance it is), checks the model
   (each baked surface's place in its level's list is a record of as many triangles) and enters the
-  record's view (that of `BAKED` for an occluder without texels), or none. `gbuffer.models_drawn` empties the slot. Entries without a view are
-  forgotten every 64 frames (a model that loads later may get a freed model's record addresses).
+  record's view (that of `BAKED` for an occluder without texels, of `MOVER` for what is not in the bake).
+  While the first person's models are drawn the table is unpublished and every one of them writes
+  `FIRST_PERSON`. `gbuffer.models_drawn` empties the slot. A model that enters the scene
+  (`model.added`) has its records' entries forgotten: it may have a freed model's addresses.
 - **The resolve** reads the id target at t44 and the tables and pages at t45..t49; a pixel with a
   record takes its values from the pages, any other from the grids.
-- **A map is whole or off:** `frame` answers true only with the grids ready, the surface ready and
-  this frame's G-buffer recorded.
+- **A map is whole or off:** `frame` answers true only with the grids ready, the surface ready, the
+  movers' shapes (section 7) read and this frame's G-buffer recorded.
 
 ### 6.4 A level's projects in one run (2026-12-22; code, not yet run on a map)
 
@@ -312,40 +314,95 @@ Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
   them: those were edited and checked again, none refused, 6 read back by fxc. The pack over the split's
   programs is still to be built.
 
-## 7. What is not in the bake (code, compiled; not yet run)
+## 7. What is not in the bake (compiled and linked 2026-12-23; not yet run in the game)
 
-A player, a prop, a door, a breakable lamp has no part in the bake. The occlusion stage's search, which
-a baked frame passed over before, now draws `baked_ao_movers.ps` (patch 240's techniques 8 and 9): it
-looks for those alone, and the resolve takes their share off what the bake leaves open.
+A player, a corpse, an item, a prop, a door, a breakable lamp has no part in the bake. It casts by its own shape and
+pose: the shade on a point is a function of that shape and pose and of the point's place and normal, never of the
+view. A mover behind the camera or behind a wall casts as one in sight does. The occlusion stage's search is not
+drawn in a baked frame (`ssao.search`).
 
-- **In the bake or not, by the record.** The class (target 18, #4579) says what a surface is, not whether
-  the bake has it: a prop at rest and a wall are both class 0. The record says it: a chart's index + 1
-  (texels), `BAKED` (0xFFFFFFFF: no texels, but among the bake's occluders: a masked card), or 0 (not in
-  the bake). The index lists the occluders, a bit for each render visual (format 2, with the bake's two
-  distances); the game binds a window of `BAKED` for one without texels. So each opaque surface is an
-  occluder of the bake or of the search, never of both.
-- **The class leaves two out** of the records of 0: grass, which casts none, and the first person, whose
-  projection is its own: its place is not where its depth says. The first person takes the grids at the
-  eye and nothing from the search, and shades nothing.
-- **The motion pass is drawn for it.** `motion_data.rs` draws the pass and clears its target also in a
-  frame whose occlusion reads it, whatever the anti-aliasing and the motion blur are.
-- **What a tap gives.** 24 taps on a spiral over the reach (2 m), half resolution. One that lands on such a
-  surface is a piece of it: its place by its depth, its facing by its normal, its area by the ring the tap
-  stands for. It takes the disc's form factor of that piece from the receiver's cosine-weighted half sphere,
-  by the bake's own rule of distance. Pieces seen from their side towards the receiver and from the other
-  side are summed apart and the larger sum taken: a closed body covers the same directions with both.
-- **The resolve** averages the 4 x 4 pattern over the pixels on its own surface (`horizon_filter.ps`'s
-  weights), or runs the 16 cells itself where none is, and writes `baked * (1 - covered)`; the covered
-  directions join the blocked direction of target 29.
-- **Glass** (#4569's second run of the lighting stages): the frame's records there are of what is behind the
-  pane, so a pane reads the grids at its place, no texels, and no stitch.
+**The shapes** are stand-ins for the meshes, not the meshes:
 
-What it gives up, known: only what the view shows of a mover shades. Against rays cast at a box on a floor
-(the program's arithmetic redone outside the game, 2 points in front, 3.6 to 4.0 m from the eye) it finds
-0.07 to 0.19 where the truth is 0.09 to 0.23, and beside or behind the box an eighth to two fifths of the truth;
-it was never over it. A mover off the screen or behind something shades nothing, so its shade depends on
-the view where the map's does not. Two movers that cover one direction count twice there (at most the whole
-half sphere).
+- A person: 16 capsules (a radius at each end) on 16 bones, one set for every outfit
+  (`ao_grid::movers::PERSON`), fitted by `scripts/mover-shapes/{pose,fit_person}.py` to samples of every outfit's
+  mesh. Off the mesh by 10 (feet) to 36 mm (pelvis) rms. Backpacks are not in it. All playable outfits
+  share the first 69 bones and their order (475 of 476 models; the other is the stock `base_character_full`).
+  A player is one skeleton instance of up to 20 parts, so one set each.
+- Any other model: 1 to 6 oriented boxes fitted to its mesh by `ao-bake`'s `mover-shapes`, each following the bone
+  that moves its triangles, each with the share of the rays through it that the mesh stops (`solid`).
+  `baked_ao/movers.shapes` holds them for every model of the game data (769 KB; 5,648 models, 21,208
+  boxes), found by a key of the model's bounds and its surfaces' triangle counts, which the game's model holds
+  too. **It is built again when a release changes or adds a model**; a model it lacks casts nothing and is named by its key
+  in the log.
+
+**The closed forms** (`shaders/sm_4_0/baked_ao_shapes.h`, `ao_bake::movers`): the cosine-weighted share of the half
+sphere that a box closes is its polygon's clipped at the horizon (Lambert's formula), exact; a capsule's is that of
+the hull of its two end balls' discs, near exact. Each is multiplied by the bake's rule of distance (full to 1 m,
+none from 2 m) at the part's nearest point.
+
+**Counted once:**
+
+- One body: o = (sum of (share x near x solid)^1.35)^(1/1.35). 1 would add parts that hide each other, infinity
+  take the largest. Fitted to counted rays of posed people: mean error 0.003 to 0.008, against 0.012 to 0.048 for
+  the largest alone and 0.018 to 0.065 for the sum.
+- With the bake: the map leaves the share `open` with a mean blocked direction B. Of a body in direction d it still
+  loses o x saturate(open - 4 B.d), at most `open`: a body in front of what the wall already closes adds nothing.
+- Several bodies: one after another, each takes its share of what is left. Two that cover the same directions
+  count too much, by at most the product of the two shares.
+
+**Who receives and casts,** by the pixel's record (target slot 3, section 6.3):
+
+| Pixel | Receives | Casts |
+|---|---|---|
+| the map (texels or `BAKED`) | every mover | in the bake |
+| grass, particles (0) | every mover | nothing |
+| glass pane (its own run) | every mover, at the pane | in the bake as the bake has it |
+| player, item, prop (`MOVER`) | people's capsules, its own body's too; no boxes | its shape |
+| hands and held weapon (`FIRST_PERSON`) | the grids at the eye | nothing |
+
+An item or prop takes no shade from boxes, because a box is not its mesh: a point of the mesh is inside its own box. A point
+inside a capsule (cloth outside the fit) is taken on the capsule's surface. The player's own body is a person like
+the others where the scene has its model.
+
+**Pose and list** (`vostok/movers.rs`). The scene's models are the vector at scene+9B358Ch (`add_model` 0x14FE60,
+`remove_model` 0x14FF60, render thread), whether or not the view has them. World matrix instance+14Ch, palette
+skeleton+229Ch (inverse bind x bone, 0x15A590): what this frame's G-buffer was drawn with, ragdolls too. The logic makes no bones
+for a player whose held item no view drew (`player::mt_draw` 0x247513, instance+110h), so a mover within 4 m of the
+view is marked seen: its pose is right from the next frame.
+
+Each frame the list goes into a 512-wide RGBA32F texture at t50 (256 KB, doubled when full): a head for each 64 x 64
+pixel tile, then the bodies. **The cull is safe:** a body is left out of a tile only where its whole share is
+provably under 1/512: each part's is at most (r/d)^2, and nothing past 2 m counts. So no tile edge or reach edge can
+step by one of 255.
+
+**Errors, by `mover-check`** (2048 rays a point, the same rule of distance; share of the half sphere, 0 to 1):
+
+| | mean | 95 % | worst |
+|---|---|---|---|
+| box 0.5 m on a floor | 0.0006 | 0.0021 | 0.005 |
+| capsule standing on a floor | 0.0024 | 0.0078 | 0.009 |
+| capsule 2 cm off a wall | 0.0011 | 0.0028 | 0.009 |
+| capsule 60 cm off a wall | 0.0021 | 0.0045 | 0.006 |
+| posed people's meshes, the floor | 0.0031 | 0.0114 | 0.386, under a foot |
+| the same, a wall 10 cm off | 0.0078 | 0.0374 | 0.155 |
+| the same, a wall 80 cm off | 0.0042 | 0.0185 | 0.032 |
+| the same, on the body itself | 0.098 | 0.375 | |
+
+Items against their own mesh, mean error on the floor within 25 cm: rifle 0.009, electric box 0.025, tube lamp 0.013,
+cage lamp 0.015, trap 0.006. Touching under them 0.05 to 0.15. The worst found is the battery, a hollow frame of 2.2 x 2.4 x
+0.8 m: 0.043 beside it and 0.26 under it, too dark.
+
+The compiled program run outside the game over a list `ao_grid::casting` packed gives the Rust formula to 6e-5; 1,227
+instructions, 1,263 executed at a median pixel of that crowded list and 5,298 at the worst. Not timed on a GPU.
+
+**What a hidden player's shade shows.** A standing person takes about 4 % of a floor's ambient light at 1 m, 1.5 % at
+1.5 m, nothing at 2 m; sunlight and lamps are not touched. It is there on the visible side of a corner, as a real
+one is. The formula does not know that a wall stands between: through a thin wall (4 cm) where a real one gives 0 it
+leaves at most 2 % (body touching the wall; mean 0.3 %), 0.9 % with the body 40 cm off. The reach is the bake's
+(`ao-bake`'s distances, in the map's index).
+
+**Without a bake** a map has the game's own occlusion (patch 240's choice), whole, movers with it. A game without
+`movers.shapes` draws every map so, and the log says it.
 
 The sky's share is baked and has no reader yet: the skylight and the probes' diffuse take the received
 share as they took the screen's.

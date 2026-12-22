@@ -1,10 +1,10 @@
 ; gbuffer.draw, before a surface's render_indexed. EDX is the surface
-; instance. While a map's baked surface is drawn, the pixel shader's buffer
-; slot 126 holds the window of the map's triangle records that belongs to
-; the drawn surface, or nothing (baked_ao.rs, vostok/baked_surface.rs).
+; instance. While the world's models are drawn on a map with a bake, the pixel
+; shader's buffer slot 126 holds the window of records that belongs to the
+; drawn surface (baked_ao.rs, vostok/baked_surface.rs).
 ;
-; SRP_BAKED_DRAW's first dword is the draws' table, 0 while no baked
-; surface is drawn:
+; SRP_BAKED_DRAW's first dword is the draws' table, 0 while the
+; slot is to stay as it is:
 ;   +0   the render device's immediate context (ID3D11DeviceContext)
 ;   +4   the view bound at slot 126 now (0 none)
 ;   +8   the entries, 8 bytes each: the surface instance's address, its view
