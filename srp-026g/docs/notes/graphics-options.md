@@ -23,6 +23,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Wide bloom.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Reflections.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Tone mapping.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and HDR output.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -165,3 +166,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     rate while you move. - Fast: what is behind a corner can appear a few frames late". The
     `display-hints` harness checks placement, labels, choices and tips in all twelve dictionaries.
     `distance-detail` exercises both arrows, presets, Apply, Cancel and reopening the tab.
+
+- **HDR output** (patch 428) appears when the output reports an attached HDR desktop and
+  a usable peak. Apply saves `srp_hdr_output off|100|200|300` in user.cfg. Off is the
+  default. The other choices are paper white in cd/m², capped at the display's peak.
+  Restart to change the swap chain. An HDR launch uses a window or borderless fullscreen.
+  The Borderless checkbox still saves the preference for SDR. Moving to an SDR monitor
+  hides the row on the next refresh without deleting the saved HDR choice.
+  See [the display path](renderer-026g.md#hdr-output) for requirements and limits.

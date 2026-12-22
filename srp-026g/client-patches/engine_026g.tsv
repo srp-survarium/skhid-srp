@@ -640,3 +640,31 @@ engine_source_voice_set_frequency_ratio	IXAudio2SourceVoice+0x68	-	unsigned int 
 engine_bullet_add_decal	0x321fa0	EAX:manager ESP+4:decal ESP+8:size ESP+12:second ESP+16:position ESP+20:direction ESP+24:normal ESP+28:argument ESP+32:flag	void engine_bullet_add_decal(struct bullet_manager *manager, const void *decal, float size, float second_size, const float *position, const float *direction, const float *normal, const void *body, unsigned int flag)	thunk
 engine_scene_add_light	0x024750	ESP+4:receiver ESP+8:scene ESP+12:ID ESP+16:light_props	void engine_scene_add_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id, const void *props)	stdcall
 engine_scene_remove_light	0x024890	ESP+4:receiver ESP+8:scene ESP+12:ID	void engine_scene_remove_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id)	stdcall
+engine_hdr_chain_query	-	-	unsigned int engine_hdr_chain_query(struct swap_chain *chain, const void *iid, void **out)	dynamic
+engine_hdr_chain_release	IDXGISwapChain+0x8	-	unsigned int engine_hdr_chain_release(struct swap_chain *chain)	com
+engine_hdr_chain_resize	IDXGISwapChain+0x34	-	unsigned int engine_hdr_chain_resize(struct swap_chain *chain, unsigned int count, unsigned int width, unsigned int height, unsigned int format, unsigned int flags)	com
+engine_hdr_chain_output	IDXGISwapChain+0x3c	-	unsigned int engine_hdr_chain_output(struct swap_chain *chain, void **out)	com
+engine_hdr_check_colour	IDXGISwapChain3+0x94	-	unsigned int engine_hdr_check_colour(void *swap, unsigned int space, unsigned int *supported)	com
+engine_hdr_set_colour	IDXGISwapChain3+0x98	-	unsigned int engine_hdr_set_colour(void *swap, unsigned int space)	com
+engine_hdr_output_desc	IDXGIOutput6+0x6c	-	unsigned int engine_hdr_output_desc(void *output, void *desc)	com
+engine_hdr_compile	-	-	unsigned int engine_hdr_compile(const void *src, unsigned int size, const char *name, const void *defines, void *include, const char *entry, const char *profile, unsigned int flags, unsigned int effect, void **code, void **error)	dynamic
+engine_hdr_data	ID3DBlob+0xc	-	void *engine_hdr_data(void *blob)	com
+engine_hdr_length	ID3DBlob+0x10	-	unsigned int engine_hdr_length(void *blob)	com
+engine_hdr_constants	ID3D11Device+0xc	-	unsigned int engine_hdr_constants(void *device, const void *desc, const void *initial, void **buffer)	com
+engine_hdr_make_srv	ID3D11Device+0x1c	-	unsigned int engine_hdr_make_srv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_hdr_make_rtv	ID3D11Device+0x24	-	unsigned int engine_hdr_make_rtv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_hdr_make_vs	ID3D11Device+0x30	-	unsigned int engine_hdr_make_vs(void *device, const void *shader, unsigned int size, void *linkage, void **out)	com
+engine_hdr_make_ps	ID3D11Device+0x3c	-	unsigned int engine_hdr_make_ps(void *device, const void *shader, unsigned int size, void *linkage, void **out)	com
+engine_hdr_deferred	ID3D11Device+0x6c	-	unsigned int engine_hdr_deferred(void *device, unsigned int flags, struct immediate_context **context)	com
+engine_hdr_release_context	IUnknown+0x8	-	unsigned int engine_hdr_release_context(struct immediate_context *context)	com
+engine_hdr_ps	ID3D11DeviceContext+0x24	-	void engine_hdr_ps(struct immediate_context *context, void *shader, void *classes, unsigned int count)	com
+engine_hdr_vs	ID3D11DeviceContext+0x2c	-	void engine_hdr_vs(struct immediate_context *context, void *shader, void *classes, unsigned int count)	com
+engine_hdr_draw	ID3D11DeviceContext+0x34	-	void engine_hdr_draw(struct immediate_context *context, unsigned int count, unsigned int start)	com
+engine_hdr_inputs	ID3D11DeviceContext+0x40	-	void engine_hdr_inputs(struct immediate_context *context, unsigned int start, unsigned int count, void *const *buffers)	com
+engine_hdr_topology	ID3D11DeviceContext+0x60	-	void engine_hdr_topology(struct immediate_context *context, unsigned int kind)	com
+engine_hdr_target	ID3D11DeviceContext+0x84	-	void engine_hdr_target(struct immediate_context *context, unsigned int count, void *const *targets, void *depth)	com
+engine_hdr_viewport	ID3D11DeviceContext+0xb0	-	void engine_hdr_viewport(struct immediate_context *context, unsigned int count, const void *views)	com
+engine_hdr_update	ID3D11DeviceContext+0xc0	-	void engine_hdr_update(struct immediate_context *context, void *dest, unsigned int subresource, const void *area, const void *data, unsigned int row, unsigned int depth)	com
+engine_hdr_execute	ID3D11DeviceContext+0xe8	-	void engine_hdr_execute(struct immediate_context *context, void *list, unsigned int restore)	com
+engine_hdr_flush	ID3D11DeviceContext+0x1bc	-	void engine_hdr_flush(struct immediate_context *context)	com
+engine_hdr_finish	ID3D11DeviceContext+0x1c8	-	unsigned int engine_hdr_finish(struct immediate_context *context, unsigned int restore, void **out)	com

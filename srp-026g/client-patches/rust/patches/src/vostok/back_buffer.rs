@@ -21,7 +21,7 @@ use super::context::Context;
 use crate::raw;
 
 /// IID_ID3D11Texture2D, {6F15AAF2-D208-4E89-9AB4-489535D34F9C}.
-const TEXTURE2D_IID: [u8; 16] =
+pub(super) const TEXTURE2D_IID: [u8; 16] =
     [0xF2, 0xAA, 0x15, 0x6F, 0x08, 0xD2, 0x89, 0x4E, 0x9A, 0xB4, 0x48, 0x95, 0x35, 0xD3, 0x4F, 0x9C];
 
 /// D3D11_USAGE_STAGING.
@@ -113,7 +113,7 @@ impl Drop for Held {
 /// the thread that draws, alive for the hook.
 pub struct Output<'t> {
     output: raw::ResRenderOutput,
-    site: PhantomData<&'t ()>,
+    thread: &'t super::Thread,
 }
 
 impl<'t> Output<'t> {
@@ -124,7 +124,7 @@ impl<'t> Output<'t> {
         // second argument the output window the frame's draw presents to,
         // alive for the frame, on the thread that draws.
         let output = unsafe { raw::site::render_flash_ui::frame(ctx)?.window()?.output() }?;
-        Some(Output { output, site: PhantomData })
+        Some(Output { output, thread: ctx.thread() })
     }
 
     /// At `render_output.present`: everything the frame draws is on the back
@@ -133,7 +133,7 @@ impl<'t> Output<'t> {
         // SAFETY: the context is this site's: ESI the render output present
         // runs on, alive while it runs, on the thread that draws.
         let output = unsafe { raw::site::render_output_present::output(ctx) }?;
-        Some(Output { output, site: PhantomData })
+        Some(Output { output, thread: ctx.thread() })
     }
 
     /// The back buffer as it is now, copied and mapped. Waits for the GPU to
@@ -162,7 +162,10 @@ impl<'t> Output<'t> {
         // SAFETY: ID3D11Texture2D::GetDesc of the texture held above: it
         // writes a D3D11_TEXTURE2D_DESC, which `desc` is.
         unsafe { raw::engine_texture2d_get_desc(Some(buffer.0), (&raw mut desc).cast()) };
-        let channels = Channels::of(desc.format).filter(|_| {
+        let conversion = (desc.format == 10)
+            .then(|| crate::hdr_output::capture(self.thread, super::hdr::Output::identity(self.output)))
+            .flatten();
+        let channels = conversion.map(|_| Channels::Rgb).or_else(|| Channels::of(desc.format)).filter(|_| {
             desc.samples == 1 && (1..=MOST).contains(&desc.width) && (1..=MOST).contains(&desc.height)
         });
         let Some(channels) = channels else {
@@ -174,12 +177,18 @@ impl<'t> Output<'t> {
             });
         };
 
+        // The HDR copy alone is mapped for reading and writing. Compact
+        // FP16 to ordinary SDR pixels in the staging rows before encoding.
+        let (access, map, stride) = match conversion {
+            Some(_) => (CPU_READ | (1 << 16), 3, 8), // CPU_ACCESS_WRITE, MAP_READ_WRITE
+            None => (CPU_READ, MAP_READ, 4),
+        };
         let staging_desc = Desc {
             mip_levels: 1,
             array_size: 1,
             usage: STAGING,
             bind: 0,
-            cpu_access: CPU_READ,
+            cpu_access: access,
             misc: 0,
             ..desc
         };
@@ -206,15 +215,32 @@ impl<'t> Output<'t> {
         let mut mapped = MappedData { data: null_mut(), row_pitch: 0, depth_pitch: 0 };
         // SAFETY: the immediate context on its thread: CopyResource between
         // two textures of one size and format, both held; Map of the staging
-        // (CPU read) for reading, waiting for the copy, into `mapped`.
+        // with its chosen access, waiting for the copy, into `mapped`.
         let got = unsafe {
             raw::engine_context_copy_resource(Some(context), Some(staging.0), Some(buffer.0));
-            raw::engine_context_map(Some(context), Some(staging.0), 0, MAP_READ, 0, (&raw mut mapped).cast())
+            raw::engine_context_map(Some(context), Some(staging.0), 0, map, 0, (&raw mut mapped).cast())
         };
-        let data = NonNull::new(mapped.data.cast::<u8>()).filter(|_| succeeded(got));
-        // a row holds its pixels (a driver's pitch is never less)
-        let data = data.filter(|_| mapped.row_pitch / 4 >= desc.width);
-        let Some(data) = data else { return Err(ReadError::Refused(Call::Map, got)) };
+        if !succeeded(got) { return Err(ReadError::Refused(Call::Map, got)) }
+        let data = NonNull::new(mapped.data.cast::<u8>()).filter(|_| {
+            mapped.row_pitch >= stride * desc.width
+                && u64::from(mapped.row_pitch) * u64::from(desc.height) <= isize::MAX as u64
+        });
+        let Some(data) = data else {
+            // SAFETY: Map succeeded. No Picture will own the unmap on this path.
+            unsafe { raw::engine_context_unmap(Some(context), Some(staging.0), 0) };
+            return Err(ReadError::Refused(Call::Map, got));
+        };
+        if let Some(image) = conversion {
+            for y in 0..desc.height {
+                // SAFETY: exclusive READ_WRITE staging map. Its checked pitch
+                // covers this row. Only the pixel bytes are initialized.
+                let row = unsafe {
+                    core::slice::from_raw_parts_mut(data.as_ptr().add((mapped.row_pitch * y) as usize),
+                                                    (desc.width * stride) as usize)
+                };
+                image.sdr(row);
+            }
+        }
         Ok(Picture {
             context,
             staging,

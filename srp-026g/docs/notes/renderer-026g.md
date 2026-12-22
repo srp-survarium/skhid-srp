@@ -3327,3 +3327,49 @@ from the following offscreen measurements.
   1.8% slower. Each uses 21 alternating GPU timestamp pairs. This measures
   those draws only. Check actual decal layers, dark materials, wet ground,
   glass edges, both history paths and final effects in game before choosing.
+## HDR output
+
+Patch 428 is an opt-in display transform. The scene keeps its existing exposure, tone
+mapping, antialiasing and final resolve. The transform expands already bright display
+codes. It cannot recover radiance lost to earlier clamping or introduce wider-gamut
+source colours. The interface still blends in its usual display-encoded space.
+
+At `initialize_swap_chain` (0x3CF6DB), patch 275 asks for HDR first only when the launch
+choice is 100, 200 or 300. For fullscreen, the monitor is the one the game selected.
+In a window, GetContainingOutput supplies it. Require an attached desktop in HDR10 with
+a finite peak of 100 to 10000 cd/m² from
+[IDXGIOutput6](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_6/ns-dxgi1_6-dxgi_output_desc1).
+A speculative two-buffer windowed FLIP_DISCARD chain uses R16G16B16A16_FLOAT.
+It must advertise and accept [scRGB presentation](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiswapchain3-setcolorspace1).
+Only publish it after recording both draws with the system D3DCompiler_47. On a
+failure, release the candidate and let the existing window, exclusive or borderless
+path make its own chain from the untouched description.
+
+The two command lists in `vostok/hdr/draw.rs` each copy buffer 0 into the same scratch
+texture and draw a triangle back into the buffer. D3D11
+[restores the immediate context](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-executecommandlist)
+after each list. No render-target, viewport or material cache adjustment is needed.
+The game rebinds the target after a flip as in patch 275. At 1920×1080 the two FP16
+buffers and one scratch together account for about 47.5 MiB before driver overhead.
+
+1. `render.flash_ui` (0x13CED0) before F12 and capture. For peak encoded component
+   `m` in [0,1], lift it to `m + max(4m - 3, 0)²` by scaling RGB together. Preserve
+   alpha. Only the upper quarter is affected. Movies then draw into that same buffer.
+2. `render_output.present` (0x3CF8FF) after F11. Divide RGB by the brightest component
+   if above one, decode sRGB, then scale white linearly from paper to panel peak as
+   this component goes from one to two. An opaque white movie pixel stays at paper
+   white. [One scRGB unit is 80 cd/m²](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range).
+   On an SDR monitor the next refresh disables expansion and sets both levels to 1.
+   Refresh at first present, every 120 presents, and on buffer changes.
+
+Drop both lists and the constant buffer at 0x3CFC3C before ResizeBuffers. Rebuild at
+0x3CFF0C before the game's first GetBuffer. On failure request an 8-bit SDR resize
+while the game still has no views. The destructor at 0x3CF650 releases the current
+generation. Screenshots remain [SDR PNGs](screenshots.md).
+
+`tools/check hdr-output` compiles the three HLSL entries and exercises the installed
+code with stub DXGI, D3D11 and Win32 calls. A separate 32-bit D3D11 test on DXVK
+checked actual shader compilation, state restoration, repeated Present, resize and
+readback. Xvfb's Vulkan surface was SDR even with a simulated HDR desktop. Verify a
+real monitor, OS HDR toggle, focus and monitor changes, translucent UI and capture
+in both renderers before considering this for players.

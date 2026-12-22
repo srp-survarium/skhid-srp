@@ -9,6 +9,11 @@ after Alt+Tab", "Refresh rate and fullscreen exits").
 
 ## The rules
 
+[HDR output](renderer-026g.md#hdr-output) overrides the fullscreen mode while it owns a
+flip chain. It uses the borderless placement and focus rules with two buffers and no
+tearing flag, including under DXVK. The checkbox retains its startup meaning for SDR.
+When HDR setup fails, the rules below apply unchanged.
+
 - **Three modes, one setting.** Fullscreen unticked: a window (the engine's). Fullscreen ticked: the
   exclusive fullscreen (the engine's), or, with "Borderless" ticked, the borderless window. `srp_borderless`
   (user.cfg, off by default) is read once at the start with the Renderer (patch 83); a change applies after a
