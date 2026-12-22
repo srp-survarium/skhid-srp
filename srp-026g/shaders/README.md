@@ -481,6 +481,21 @@ preserved.
 
 With `SRP_SKIP_OUTSIDE_WATER_SHADOWS`, test each projected receiver before sampling the map. A miss supplies 1. The four factors are still multiplied from cascade 0 through 3 in that order. `SampleCmpLevelZero` needs no implicit derivatives, so a lane can skip its reads even when its neighbour samples. This retains the existing multiplication of two penumbras in an overlap.
 
-`water_shadow_pack.py <stock resources.db> <lighting pack> <new directory>` builds `water-skip`. It first compares every quality-3 program with the shipped DXBC. Shading quality 0 and the separate water family for 0.69 scenes stay as installed.
+`water_shadow_pack.py --pack water-skip <stock resources.db> <lighting pack> <new directory>` builds `water-skip`. It first compares every quality-3 program with the shipped DXBC. Shading quality 0 and the separate water family for 0.69 scenes stay as installed.
 
 For the eight static-mesh programs, the lighting adapter replaces the final 56 instructions before the return. The builder checks the native prefix against the installed one and requires the new compile to have the identical 57-instruction suffix. Keep the four registers reserved by the adapter, the original weather selector and both fog paths, including the native fallback. Run `tools/check water-skip` to rebuild and compare all 60 resources.
+### Rain on sheltered water (#4376)
+
+`water_shadow_pack.py --pack water-rain <stock resources.db> <three-maps-021-lighting folder> <out>`
+builds `water-rain@1` for the 60 shading-quality-3 programs. In
+`forward_water.ps`, `SRP_WATER_SKIP_SHELTER` tests the projected point before
+reading the rain shadow map. Points on the border still sample. Only a
+positive rain contribution reads the ring volume. Both kinds of sample
+use explicit level zero so the branches need no neighbouring derivatives.
+
+The eight installed static programs keep the lighting pack's fog selection.
+The builder checks the native fog code, scratch registers, input and output
+signatures and reflection before replacing any of them. Run
+`tools/check water-rain` to rebuild from the two pinned inputs.
+This proposal overlaps the water shadow alternatives in #4322. Rebuild
+one combined pack if choosing both changes.

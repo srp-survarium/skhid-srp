@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Water skips the shadow taps of cascades outside the receiver.
+"""Water's sun shadow and rain reads, one pack a define.
 
-    water_shadow_pack.py <stock resources.db> <three-maps-021-lighting folder> <out>
+    water_shadow_pack.py --pack <water-skip|water-rain> <stock resources.db> <three-maps-021-lighting folder> <out>
+
+water-skip skips the shadow taps of cascades outside the receiver; water-rain skips
+rain shadow reads outside their map and puddle rings under shelter.
 
 Build the 60 quality-3 water programs. Keep the 18 weather profiles on
 the eight static-mesh programs and check the fog boundary on every join.
@@ -23,8 +26,10 @@ from shaders import Program  # noqa: E402
 FAMILY = 'forward_water.ps'
 PREFIX = f'shaders/sm_4_0/{FAMILY}/'
 SOURCE = HERE / 'stock/sm_4_0' / FAMILY
-DEFINE = 'SRP_SKIP_OUTSIDE_WATER_SHADOWS'
-PACK = 'water-skip'
+PACKS = {
+    'water-skip': ('SRP_SKIP_OUTSIDE_WATER_SHADOWS', 'Water skips the shadow taps of cascades outside the receiver.'),
+    'water-rain': ('SRP_WATER_SKIP_SHELTER', 'Skip rain shadow reads outside their map and puddle rings under shelter.'),
+}
 
 
 def sha(data):
@@ -68,12 +73,14 @@ def with_weather(stock, installed, compiled):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pack', choices=PACKS, required=True)
     parser.add_argument('stock', type=Path)
     parser.add_argument('lighting', type=Path)
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
+    define, description = PACKS[args.pack]
     lighting = listed_pack(args.lighting, LIGHTING)
     installed = {op['path']: op for op in lighting['operations']
                  if op['op'] == 'replace_file' and op['path'].startswith(PREFIX)}
@@ -87,7 +94,7 @@ def main():
         jobs = []
         for key in keys:
             defines = db.registry.defines(FAMILY, key)
-            jobs.extend([(SOURCE, 'ps_4_0', defines), (SOURCE, 'ps_4_0', defines + [(DEFINE, '1')])])
+            jobs.extend([(SOURCE, 'ps_4_0', defines), (SOURCE, 'ps_4_0', defines + [(define, '1')])])
         programs = iter(compiler.map(jobs))
         for key in keys:
             path = PREFIX + key
@@ -114,8 +121,8 @@ def main():
     if installed:
         parser.error('unhandled water program in the lighting pack')
     pack = {
-        'format_version': 1, 'id': PACK, 'version': '1', 'target_build': '0.26g',
-        'description': 'Water skips the shadow taps of cascades outside the receiver. Built by srp-026g/shaders/water_shadow_pack.py. '
+        'format_version': 1, 'id': args.pack, 'version': '1', 'target_build': '0.26g',
+        'description': description + ' Built by srp-026g/shaders/water_shadow_pack.py. '
                        'SHA-256 of all 60 resources in path order ' + sha(b''.join(outputs.values())),
         'base_db_sha256': STOCK_DB, 'requires': [LIGHTING], 'operations': operations,
     }
