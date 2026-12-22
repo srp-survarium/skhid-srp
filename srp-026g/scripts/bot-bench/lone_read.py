@@ -311,6 +311,11 @@ class Pace:
         spread = ratio * math.sqrt(n / (n - 1) * sum(e * e for e in errors)) if n > 1 else math.inf
         return Pace(ratio, spread, off_k + on_k)
 
+    @property
+    def over(self) -> str:
+        spread = f"spread {Unit.SHARE.show(self.spread)}" if math.isfinite(self.spread) else "one pair, so no spread"
+        return f"{self.kills:.0f} kills, {spread}"
+
 
 def pace(run: Run) -> Pace:
     pairs = run.parts()
@@ -328,12 +333,12 @@ def pace_by_map(run: Run) -> dict[str, Pace]:
 
 def read_pace(run: Run) -> Reading:
     p = pace(run)
-    return Reading(p.ratio, f"{p.kills:.0f} kills, spread {Unit.SHARE.show(p.spread)}")
+    return Reading(p.ratio, p.over)
 
 
 def read_worst_map_pace(run: Run) -> Reading:
     where, p = min(pace_by_map(run).items(), key=lambda row: row[1].ratio)
-    return Reading(p.ratio, f"{p.kills:.0f} kills, spread {Unit.SHARE.show(p.spread)}", where)
+    return Reading(p.ratio, p.over, where)
 
 
 def read_level(run: Run) -> Reading:
@@ -405,6 +410,12 @@ def counted(run: Run, field: str) -> Reading:
     total = sum(part.total(field) for part in parts)
     worst = max(parts, key=lambda part: part.total(field))
     return Reading(total, f"{sum(part.total('lives') for part in parts):.0f} lives", worst.match.cell.room if total else "")
+
+
+def read_stranded(run: Run) -> Reading:
+    """A log without `closed_spawns` counts by how far a life went from its spawn, which says nothing."""
+    counted(run, "closed_spawns")
+    return counted(run, "stranded")
 
 
 def read_offline(run: Run) -> Reading:
@@ -584,7 +595,8 @@ GATES: tuple[Gate, ...] = (
     Gate("memory of the offline program", at_most(1500, Unit.MEGABYTES), read_offline, needs=Needs.OFFLINE),
     Gate("bots without a play", NONE, lambda run: counted(run, "no_play_runs"), kinds=BOTH_KINDS, needs=Needs.ANY),
     Gate("traps near a spawn", NONE, lambda run: counted(run, "traps_near_spawn"), kinds=BOTH_KINDS, needs=Needs.ANY),
-    Gate("stranded lives", NONE, lambda run: counted(run, "stranded"), kinds=BOTH_KINDS, needs=Needs.ANY),
+    Gate("stranded lives", NONE, read_stranded, kinds=BOTH_KINDS, needs=Needs.ANY),
+    Gate("spawns with no way off", NONE, lambda run: counted(run, "closed_spawns"), kinds=BOTH_KINDS, needs=Needs.ANY),
     Gate("lives ended in 10 s", at_most(0.19, Unit.SHARE), read_short_lives),
     Gate("deaths out of rounds", at_most(0.02, Unit.SHARE),
          lambda run: worst_share(run.on(), by_room, "dry_deaths", "lives_ended", "deaths"), guess=True),

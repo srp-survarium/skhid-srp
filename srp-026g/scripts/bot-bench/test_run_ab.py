@@ -114,14 +114,24 @@ class RunAb(unittest.TestCase):
         self.assertEqual((cells["A-ffa8-m3-s1"]["SEED"], cells["B-ffa8-m3-s1"]["SEED"]), ("1", "101"))
         self.assertIn("CHANGE=aa", text)
 
-    def test_the_tier_and_mode_numbers_of_the_rule_modes(self) -> None:
-        _, text, out = self.run_ab(
-            BIN_B=str(self.binary), CELLS="cells-ffa.env", LENGTHS="short", MODES="catch race", MAPS="3", PLACES="8", SEEDS="1", EVENTS="0",
-        )
+    def test_a_versions_mode_number_twist_and_tier(self) -> None:
+        both = {"BIN_B": str(self.binary), "CELLS": "cells-ffa.env", "LENGTHS": "short", "MAPS": "3", "PLACES": "8", "SEEDS": "1", "EVENTS": "0"}
+        versions = "ffa racket cowboy roulette pistols catch race"
+        _, text, out = self.run_ab(**both, MODES=versions)
         cells = self.cells(out)
-        self.assertEqual((cells["A-catch8-m3-s1"]["MAPS"], cells["A-race8-m3-s1"]["MAPS"]), ("3/19", "3/20"), text)
-        self.assertEqual(cells["A-race8-m3-s1"]["TIER"], "9-10")
-        self.assertNotIn("TIER", cells["A-catch8-m3-s1"])
+        told = {name: tuple(cells[f"A-{name}8-m3-s1"].get(key) for key in ("MAPS", "TWIST", "TIER")) for name in versions.split()}
+        # The lowest tier's rooms are dealt no Roulette, no Pistols and no Arms Race.
+        self.assertEqual(told, {
+            "ffa": ("3/8", None, None),
+            "racket": ("3/8", "racket", None),
+            "cowboy": ("3/8", "cowboy", None),
+            "roulette": ("3/8", "roulette", "9-10"),
+            "pistols": ("3/8", "pistols", "9-10"),
+            "catch": ("3/19", None, None),
+            "race": ("3/20", None, "9-10"),
+        }, text)
+        _, text, out = self.run_ab(**both, MODES="roulette", SRP_BENCH_TIER="13-15")
+        self.assertEqual(self.cells(out)["A-roulette8-m3-s1"]["TIER"], "13-15", text)
 
     def test_a_run_that_would_read_wrong_is_refused(self) -> None:
         both, mixed = {"BIN_B": str(self.binary)}, {"MODES": "ffa", "ARMS": "by-place"}
