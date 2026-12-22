@@ -60,7 +60,13 @@ float inverseDepth(float2 pixel)
 // off the floor's line by e/h of its 1/z. The receiver is on another
 // layer than its adjacent rows when it is off their line, and the
 // rows two away continue its own line, or each of them is on its
-// layer or on the adjacent rows' line.
+// layer or on the adjacent rows' line, or over that line as it is by
+// up to three times as much: another sheet over the same floor
+// (level_07's debris glass is three sheets 18, 24 and 26 mm over one
+// floor, 10 mm in places). Such a row two away left a sheet lower than
+// a hundredth of the eye's height over it to the depth's normal: dark
+// past (e - h / 100) x the focal length in pixels, a line across the
+// floor that walked with the eye (#4528).
 bool layered(float2 at, float2 size)
 {
     // At the top and bottom of the view ask the row two in, its layer.
@@ -74,7 +80,9 @@ bool layered(float2 at, float2 size)
         float2 off = far - (1.5 * w.xz - 0.5 * w.zx);
         float within = 0.25 * abs(gap);
         bool own = abs(far.x + far.y - 2 * w.y) < within;
-        found = all(far > 0) && (own || all(min(abs(off), abs(off - gap)) < within));
+        // No plane has a gap of 0.2 %: the depth's steps are far finer.
+        bool sheets = gap > w.y * 2e-3 && all(off > -within && off < 3 * gap);
+        found = all(far > 0) && (own || all(min(abs(off), abs(off - gap)) < within) || sheets);
     }
     return found;
 }
@@ -94,6 +102,18 @@ float3 face(float3 p, float2 at, float2 size, float2 invProjection)
         shape = float3(e * sqrt(abs(1 - f * 0.25)), f * 0.5 - 1);
     }
     return normalize(dot(shape, p) > 0 ? -shape : shape);
+}
+
+// One-layer glass is on odd rows only; the even row over a pixel shows
+// what is behind it there. The search takes what occludes from even
+// rows alone, so a sheet of glass is not in it: read on every row, the
+// glass and the floor under it alternated down a line of taps, a sheet
+// two fingers over a floor shaded that floor like a slab, by which rows
+// the taps fell on, and the shade moved with the eye (#4528). The
+// receivers are the odd rows (the glass, with its stored normal).
+float2 evenRow(float2 at)
+{
+    return float2(at.x, 2 * floor(at.y * 0.5));
 }
 
 // How far along offset from the pixel centre c the view goes, in units
@@ -156,7 +176,7 @@ Edge edgeOf(float2 c, float2 offset, float last, float2 size)
     float spacing = 2 * length(offset);
     [unroll] for (int i = 0; i < 2; ++i)
     {
-        float2 s = e + along * (clamp(floor(a + (2 * i - 1) * spacing), BASE, dot(size, along) - 1 - BASE) - a);
+        float2 s = evenRow(e + along * (clamp(floor(a + (2 * i - 1) * spacing), BASE, dot(size, along) - 1 - BASE) - a));
         float w = inverseDepth(s);
         float2 across = float2(inverseDepth(s - BASE * along), inverseDepth(s + BASE * along));
         float2 inward = float2(inverseDepth(s - BASE * edge.outward), inverseDepth(s - 2 * BASE * edge.outward));
@@ -173,7 +193,7 @@ Edge edgeOf(float2 c, float2 offset, float last, float2 size)
 float3 beyondPoint(Edge edge, float2 at, float2 size, float2 invProjection)
 {
     // The tap's column on the edge, and BASE and twice BASE inward.
-    float2 foot = clamp(at, 0, size - 1);
+    float2 foot = evenRow(clamp(at, 0, size - 1));
     float w0 = inverseDepth(foot);
     float wi = inverseDepth(foot - BASE * edge.outward);
     float own = w0 + flatter(w0 - wi, wi - inverseDepth(foot - 2 * BASE * edge.outward))
@@ -205,7 +225,7 @@ float3 surface(Edge edge, float2 at, float2 size, float2 invProjection)
     [branch] if (outside(at, size))
         q = beyondPoint(edge, at, size, invProjection);
     else
-        q = viewPoint(at, size, invProjection);
+        q = viewPoint(evenRow(at), size, invProjection);
     return q;
 }
 

@@ -37,7 +37,7 @@ def main():
                 # New families, no include records or shader configuration mask.
                 blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'horizon-ao', 'version': '11', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'horizon-ao', 'version': '14', 'target_build': '0.26g',
         'description': 'Optional horizon occlusion and its spatial and temporal resolves, with or without the directional target. '
                        'Built by srp-026g/shaders/horizon_ao_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),

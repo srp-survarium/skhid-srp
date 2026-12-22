@@ -242,7 +242,7 @@ the engine finds every other constant and texture by name.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@11` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@14` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -288,6 +288,65 @@ normal, as an isolated rail does. A plane is on the line. A crease or a
 smooth curve leaves the rows two away off both lines, and so does an
 ordinary silhouette. The horizontal difference, horizon taps, spatial
 filter and material are unchanged.
+
+One-layer glass in Horizon AO (#4528, `horizon-ao@14`). level_07's
+debris glass is three sheets of `tiled/window/glass` laid over each
+other, 18, 24 and 26 mm over the hall's tiled floor (10 mm in places)
+and 34 to 42 mm over the lower floor beside it.
+
+- **The line** (`horizon_filter.ps`, and the same taps in
+  `horizon_temporal.ps`). The resolve weighs its 16 half-size taps by
+  how near their depth is to the pixel's, within 0.025 + 0.015 z, and a
+  pixel with no tap in that took no shade at all (visibility 1). The
+  taps are the odd rows. The floor seen through the glass is on even
+  rows and e·z/h deeper than every glass row beside it; only the row
+  three up comes back within reach, where three rows of the floor's
+  slope make the difference up. Under the sheets 34 to 42 mm over the
+  lower floor that is beyond 6 m of view depth at 1440 rows and beyond
+  8 m at render scale 125: nearer, the floor under the shards had no
+  shade, beyond it the glass's, on a line square to the view that
+  walked with the eye. Every tap now keeps a weight of 0.0001, so such
+  a pixel takes the mean of the taps around it; a tap at the pixel's
+  depth outweighs the others ten thousand times as before. In the model
+  below, with every receiver's visibility set to 0.6 (a shaded place),
+  17 to 62 % of the floor's pixels under the three sheets had
+  visibility 1 from 2 to 6 m at 1440 rows (16 to 81 % from 2 to 8 m at
+  render scale 125) and under 2 % beyond; with the least weight none
+  has, at any depth to 20 m. The cost: a pixel of a thing too thin to
+  hold a tap of its own (a wire, a blade of grass off the odd rows and
+  columns, with nothing of its depth within four pixels) takes the
+  shade of what is behind it where it took none.
+- **Its normal.** A row two away on another sheet is on neither line,
+  so such a receiver was left to `tangent`'s rule for an isolated pixel,
+  which asks 1 % of the depth to the nearer adjacent row: a sheet e
+  over the floor seen from h has that only to (e - h/100)·F, 4.4 m for
+  the 18 mm sheet from a standing eye at 1440 rows (5.5 m at render
+  scale 125, none at all for a sheet under h/100). Past that line of
+  equal view depth, which walks with the eye, the receiver took the
+  slope from the glass to the floor under it. `layered()` now also takes
+  a receiver that is off the adjacent rows' line by more than 0.2 % of
+  its 1/z (no plane is: the depth's steps are far finer), with each row
+  two away over that line on its side by up to three times as much. A
+  crease, a curve and a silhouette put a row two away on the other side.
+- **What occludes.** The search read the depth on every row, so down a
+  line of taps the glass (odd rows) and the floor under it (even rows)
+  alternated: a sheet two fingers over a floor shaded the floor beside
+  and under it like a slab, by which rows the taps fell on. It now takes
+  what occludes, the thin probe and the edge's continuation from even
+  rows alone (`evenRow`): one-layer glass is not in the search, and the
+  receivers (odd rows, the glass with its stored normal) see what is
+  behind it. The cost: a thing one row high on an odd row occludes
+  nothing until it is on an even one; a pane of glass shades nothing at
+  its foot.
+
+In a model of this source (numpy; the material's cut-out and opacity
+textures, the three sheets, a 24-bit depth, 2560×1440, the eye 1.41 m
+over the floor), `horizon-ao@11` with the first rule alone leaves no
+receiver of the glass to the depth from 2 to 11 m, and after the filter
+the glass has 0.96 to 1.00 of its light, the floor seen through it 0.86
+to 0.99 and the floor between the shards 0.70 to 0.99, changing from one
+half metre of view depth to the next. With both, all three are 0.995 to
+1.000 from 1.5 to 20 m over either floor. Not drawn by a game yet.
 
 `horizon-ao@4` took the rows two away only at a depth extremum and
 within one percent of the depth. Two rows of a floor differ by about
