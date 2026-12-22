@@ -1,0 +1,123 @@
+{
+ "_about": "Missing materials 1 (the owner, 2026-12-22: no red line in the log, \"it should be adapted for real proper data\"; docs/notes/missing-textures.md, \"Missing materials\"): render surfaces of placed models whose settings name no material, or one no archive has, or whose settings do not match the model's surfaces. A surface whose material_settings name is empty asks for 'nomaterial' (render_model_cook::query_materail_effects 0x124758), which no archive has, and is drawn with the engine's own fallback (render_surface::get_material_effects 0x158870: gbuffer_nomaterial_pass, every G-buffer target 0.5); each load logged \"material not loaded: nomaterial\" and \"material not loaded for <model>/render : <surface>\". Each surface here takes a material the data has and that a surface of the same vertex type (and stride) already draws on the same map, so no other program is asked for. (1) The level borders' stand-in render meshes (the border is their walker collision), 30 to 40 m under the ground: level/02/level_02_border and its v0.21 port (a 5 m slab at y -33), level/04/level_border and its v0.21 port (a 2 m box at y -34), every build since 0.20e as it is: the level's underground material, generic/underground_black_mat (school_underground draws with it); ported/v011e/level/04/level_border (Chemical Plant v0.11, y -39), whose mesh names ported/v011e/anomaly/anomaly_moss: that material (the map's moss models draw with it). Nothing seen changes. (2) house_2 (level 1 and its v0.21 port): coll_wood_silent_s, a 1.4 m handrail piece on the balcony's posts (16 vertices at y 22.9, UVs in wood_planks_10's), shading group named for its collision material and in no LOD list since 0.21d (0.20e has no such surface): tiled/wood/wood_planks_10, the posts' material; it stays in no LOD list, drawn as before (not at all). (3) Stock level 4's background terrain (level/04/terrrain_back): 0.26 re-exported the second surface as walk_ (its bytes are 0.21d's initialshadinggroup's) and left the settings naming initialshadinggroup, so the settings no longer matched the surfaces (on_model_settings_loaded 0x123A43: \"Incompatible model settings\", every surface without a material, the backdrop hills drawn with the fallback) and LOD0 named a surface the model lacks (arrange_surfaces_by_lod 0x124D07: \"Incorrect model LOD settings\"). The key is walk_ again (its material generic/underground_black_mat, as 0.21d's), and LOD0 lists asaaasg alone, as the game drew it: the hills take their settings' terrain/04_base_final (level 4's terrain draws with it, same vertex type), and walk_, a black ground plane under the plant that 0.26g never drew, stays undrawn. (4) Chemical Plant v0.11's railroad switch and signal (ported/v011e/props/railroad/railroad_switch_01, railroad_traffic_lights_01): the sign plate and the signal board, which 0.11e's artist textured with a desktop checker and never gave a material (no other build has the models): the props' own painted metal, ported/v011e/tiled/metal/metal_column_02. (5) Chemical Plant v0.21's empty lamp (ported/v021d/props/light/green_lamp_empty) names props/light/lamp_greenhouse_clone, a material 0.21d never shipped (only 0.11e has one by that name, emissive): ported/v021d/props/light/lamp_lights, 0.21d's material of the texture its mesh names (props/light/lamp_lights), as 0.26 gave its own green_lamp_empty, and as the map's green_lamp_with_wire_not_lamp draws. (6) Vostok Radar Station v0.21's arsenal (ported/v021d/level/03/arsenal): lod1_metal_column_03_burned_s_vc, the far version of a burned beam, has no material in 0.21d's settings too: its LOD0 surface's, ported/v021d/tiled/stucco/stucco_cement_burned_vc (both vertex-colour surfaces). (7) Training Camp's X-Ray campfire logs (ported/v010b/ported/cs/training_camp/training_camp_002): the converter emptied their material to hide them under its native bonfires (resource-porter campfire.rs, 'as on native invisible surfaces'), but 0.26g draws an empty material with the fallback: they take their own converted material back, ported/v010b/ported/cs/training_camp/shader_0004 (every switch and constant as shader_0002, 0003, 0005 and 0006, which the map's other surfaces draw). (8) School v0.21 in rain: its projects' block decals name ported/v021d/decals/block_decal_rain, which the port never made (\"material not loaded: ported/v021d/decals/block_decal_rain\"): made as the port made ported/v021d/decals/block_decal, 0.26g's decals/block_decal_rain (value for value 0.21d's) with 0.21d's smoothness map ported/v021d/decal/block_decal_smap.",
+ "copy": [
+  {
+   "files": "material_instances/decals/block_decal_rain.material",
+   "from": "material_instances/decals/",
+   "to": "material_instances/ported/v021d/decals/"
+  }
+ ],
+ "set_string": [
+  {
+   "file": "models/level/02/level_02_border.model/settings",
+   "path": "material_settings/initialshadinggroup/material_name",
+   "from": "",
+   "to": "generic/underground_black_mat"
+  },
+  {
+   "file": "models/ported/v021d/level/02/level_02_border.model/settings",
+   "path": "material_settings/initialshadinggroup/material_name",
+   "from": "",
+   "to": "ported/v021d/generic/underground_black_mat"
+  },
+  {
+   "file": "models/level/04/level_border.model/settings",
+   "path": "material_settings/donotwalkhere_sg/material_name",
+   "from": "",
+   "to": "generic/underground_black_mat"
+  },
+  {
+   "file": "models/ported/v021d/level/04/level_border.model/settings",
+   "path": "material_settings/donotwalkhere_sg/material_name",
+   "from": "",
+   "to": "ported/v021d/generic/underground_black_mat"
+  },
+  {
+   "file": "models/ported/v011e/level/04/level_border.model/settings",
+   "path": "material_settings/anomaly_moss_base_sg/material_name",
+   "from": "",
+   "to": "ported/v011e/anomaly/anomaly_moss"
+  },
+  {
+   "file": "models/level/01/house_2.model/settings",
+   "path": "material_settings/coll_wood_silent_s/material_name",
+   "from": "",
+   "to": "tiled/wood/wood_planks_10"
+  },
+  {
+   "file": "models/ported/v021d/level/01/house_2.model/settings",
+   "path": "material_settings/coll_wood_silent_s/material_name",
+   "from": "",
+   "to": "tiled/wood/wood_planks_10"
+  },
+  {
+   "file": "models/ported/v011e/props/railroad/railroad_switch_01.model/settings",
+   "path": "material_settings/checker1024x1024_s/material_name",
+   "from": "",
+   "to": "ported/v011e/tiled/metal/metal_column_02"
+  },
+  {
+   "file": "models/ported/v011e/props/railroad/railroad_traffic_lights_01.model/settings",
+   "path": "material_settings/checker1024x1024_s/material_name",
+   "from": "",
+   "to": "ported/v011e/tiled/metal/metal_column_02"
+  },
+  {
+   "file": "models/ported/v021d/props/light/green_lamp_empty.model/settings",
+   "path": "material_settings/lamp_lights_s/material_name",
+   "from": "props/light/lamp_greenhouse_clone",
+   "to": "ported/v021d/props/light/lamp_lights"
+  },
+  {
+   "file": "models/ported/v021d/level/03/arsenal.model/settings",
+   "path": "material_settings/lod1_metal_column_03_burned_s_vc/material_name",
+   "from": "",
+   "to": "ported/v021d/tiled/stucco/stucco_cement_burned_vc"
+  },
+  {
+   "file": "models/ported/v010b/ported/cs/training_camp/training_camp_002.model/settings",
+   "path": "material_settings/shader_0004_part_000/material_name",
+   "from": "",
+   "to": "ported/v010b/ported/cs/training_camp/shader_0004"
+  },
+  {
+   "file": "material_instances/ported/v021d/decals/block_decal_rain.material",
+   "path": "material/decals/effect/texture_smoothness/value",
+   "from": "decal/block_decal_smap",
+   "to": "ported/v021d/decal/block_decal_smap"
+  },
+  {
+   "file": "material_instances/ported/v021d/decals/block_decal_rain.material",
+   "path": "material/decals/effect/texture_specular_mask/value",
+   "from": "decal/block_decal_smap",
+   "to": "ported/v021d/decal/block_decal_smap"
+  },
+  {
+   "file": "material_instances/ported/v021d/decals/block_decal_rain.material",
+   "path": "material/decals/effect/texture_fresnel/value",
+   "from": "decal/block_decal_smap",
+   "to": "ported/v021d/decal/block_decal_smap"
+  }
+ ],
+ "remove_key": [
+  {
+   "files": "models/level/04/terrrain_back.model/settings",
+   "keys": ["material_settings/initialshadinggroup"]
+  }
+ ],
+ "add_value": [
+  {
+   "files": ["models/level/04/terrrain_back.model/settings"],
+   "table": "material_settings",
+   "key": "walk_",
+   "value": {"material_name": "generic/underground_black_mat", "used_in_portals": false}
+  }
+ ],
+ "remove_item": [
+  {
+   "file": "models/level/04/terrrain_back.model/settings",
+   "path": "lod_hierrarchy/LOD0/surfaces",
+   "value": "initialshadinggroup"
+  }
+ ]
+}

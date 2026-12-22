@@ -39,9 +39,10 @@ programs).
   (`props/covers/tyres_smap`, green 0.02 on average). The look changes to 0.11e's.
 - The other two lines are one surface: `ported/v011e/level/03/level_border`'s `backsg` names no
   material (0.11e's model too), so render_model_cook::query_materail_effects (0x124758) asks for
-  `nomaterial`. It is a slab 14 m under the ground (y -14.5); v011e-level-border-1.json gives it its
-  mesh's own texture's material, `ported/v011e/terrain/03_background_mountains` (the same scene's
-  background mountains: same vertex layout, same program). Nothing seen changes.
+  `nomaterial`. It is a slab 14 m under the ground (y -14.5), drawn with the engine's fallback (below,
+  "Missing materials"); v011e-level-border-1.json gives it its mesh's own texture's material,
+  `ported/v011e/terrain/03_background_mountains` (the same scene's background mountains: same vertex
+  layout, same program). Nothing seen changes.
 - `terrain/debrisstone_bump` (stock `tiled/trash/debrisstone_s`: Vector Laboratory's
   `level/07/centre_lab`, level 5; and its v0.21 port; parallax on) and
   `fx/level_05_anomaly/uran_crystals/uran_smap` (stock level 5's uranium crystals, roughness): every
@@ -130,3 +131,43 @@ of the bake cache, not of the data: left for its own change (`baked-textures.md`
   and `weapons/attach/acog/acog` (lighting_default), the v0.21 level_01 border's
   `test/renaissance_heavy_10._torso`; the forward, water and terrain parameters #466 listed.
 - Alternative material sets (`material_settings_1`: the kamaz, azlk, ford models): never drawn.
+
+## Missing materials (2026-12-22)
+
+The owner's live logs (100 games) and a static scan of every model the offered projects place:
+render surfaces whose settings name no material, one no archive has, or settings that do not match
+the model's surfaces. missing-materials-1.json fixes every one an offered map places; each surface
+takes a material that a surface of the same vertex type (and stride) already draws on that map, so
+no other program is asked for.
+
+- **What an empty material does.** render_model_cook::query_materail_effects (0x124758) asks for
+  `nomaterial` in its place; no archive has it ("material not loaded: nomaterial", then
+  finish_model_creation's "material not loaded for <model>/render : <surface>", 0x1253DB). The
+  surface is made without material effects, and render_surface::get_material_effects (0x158870)
+  then hands out the engine's own per-vertex-type fallback (material::initialize_nomaterial_material
+  0x14EA60, `gbuffer_nomaterial_pass.ps`: every G-buffer target 0.5): a flat mid-grey surface, drawn
+  wherever its LOD is. An empty name is not "invisible".
+- **Settings that do not match.** on_model_settings_loaded (0x123850) takes the settings only when
+  `material_settings` has exactly the render surfaces' names (0x123A43..0x123ACC), else "Incompatible
+  model settings" and no surface gets a material. arrange_surfaces_by_lod (0x1249C0) skips a LOD
+  name no surface has ("Incorrect model LOD settings", 0x124D07); a surface no LOD names is never
+  drawn, though its material is still asked for (house_2's).
+
+| model (maps) | surface | what it is | today | now |
+|---|---|---|---|---|
+| `level/02/level_02_border`, its v0.21 port (School) | `initialshadinggroup` | the border's stand-in render mesh (the border is its walker collision), a 5 m slab at y -33, 40 m under the lowest surface; every build alike | grey, unseen | `generic/underground_black_mat` (v0.21: `ported/v021d/...`), as `school_underground` |
+| `level/04/level_border`, its v0.21 port (Chemical Plant) | `donotwalkhere_sg` | a 2 m collision box exported into the render model, y -34, 30 m under the ground | grey, unseen | the same underground material |
+| `ported/v011e/level/04/level_border` (Chemical Plant v0.11) | `anomaly_moss_base_sg` | stand-in at y -39, its mesh textured `anomaly_moss` | grey, unseen | `ported/v011e/anomaly/anomaly_moss`, as the map's moss models |
+| `level/01/house_2`, its v0.21 port | `coll_wood_silent_s` | a 1.4 m handrail piece on the balcony posts, shading group named for its collision material, in no LOD list since 0.21d (0.20e has no such surface) | not drawn | `tiled/wood/wood_planks_10` (the posts'), still in no LOD |
+| `level/04/terrrain_back` (stock Chemical Plant) | `asaaasg`, `walk_` | the background hills, and a ground plane under the plant; 0.26 renamed the second surface walk_ (0.21d's `initialshadinggroup`, the same bytes) and left the settings | the hills grey; walk_ not drawn | the key is walk_ (`generic/underground_black_mat`, as 0.21d's) and LOD0 lists `asaaasg` alone: the hills draw with their settings' `terrain/04_base_final` (the map's terrain draws with it), walk_ stays undrawn as in 0.26g |
+| `ported/v011e/props/railroad/railroad_switch_01`, `railroad_traffic_lights_01` (Chemical Plant v0.11) | `checker1024x1024_s` | the switch's sign plate and the signal's board, which 0.11e's artist textured with a desktop checker; no other build has the models | grey | the props' own `ported/v011e/tiled/metal/metal_column_02` |
+| `ported/v021d/props/light/green_lamp_empty` (Chemical Plant v0.21) | `lamp_lights_s` | names `props/light/lamp_greenhouse_clone`, which 0.21d never shipped (0.11e's, emissive, is the only one) | grey | `ported/v021d/props/light/lamp_lights`, the material of the texture its mesh names, as 0.26 gave its own green_lamp_empty |
+| `ported/v021d/level/03/arsenal` (Vostok v0.21) | `lod1_metal_column_03_burned_s_vc` | the far version of a burned beam, no material in 0.21d too | grey at LOD1 | its LOD0 surface's `ported/v021d/tiled/stucco/stucco_cement_burned_vc` |
+| `ported/v010b/ported/cs/training_camp/training_camp_002` (Training Camp) | `shader_0004_part_000` | the four X-Ray campfire log piles; the converter emptied their material to hide them under its native bonfires (resource-porter `campfire.rs`) | grey | their own `ported/v010b/ported/cs/training_camp/shader_0004` (every switch as the map's shader_0002, 3, 5, 6) |
+| School v0.21 rain projects (decals) | `ported/v021d/decals/block_decal_rain` | the port named it and never made it | the decals without their material | made as the port made `block_decal`: 0.26g's `decals/block_decal_rain` (value for value 0.21d's) with 0.21d's `ported/v021d/decal/block_decal_smap` |
+
+Not placed by an offered map, left as they are: `srp/training_camp_border` (training-camp-arena-1's
+copy of level 4's border) and `ported/v010b/srp/cs_mp_firestation_ramps`, both `donotwalkhere_sg`
+without a material; `v069d_rudnya/srp_cluster/*` (Rudnya v0.69, retired: no project places it).
+If the X-Ray campfire logs should not draw at all, as the converter meant, that takes them out of
+LOD0 (a model with no drawn surface, untried) or the visual out of the Training Camp projects.

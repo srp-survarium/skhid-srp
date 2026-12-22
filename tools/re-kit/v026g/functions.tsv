@@ -1129,6 +1129,7 @@ va	status	ref_021d	name
 0x002c89a0	reviewed	0x001c5fff	survarium::items_dictionary_cook::delete_resource
 0x002c8aa0	reviewed	0x001c60d8	survarium::items_dictionary_cook::on_configs_loaded
 0x002c95d0	reviewed	0x001c6acd	survarium::items_dictionary_cook::on_subresources_loaded
+0x002ca000	observed		survarium::items_dictionary_cook::build_item_modifications
 0x002ca360	reviewed	0x001c6c6d	survarium::items_dictionary::items_dictionary
 0x002ca640	reviewed	0x001c6de5	survarium::items_dictionary::`scalar deleting destructor'
 0x002ca660	reviewed	0x001c6e01	survarium::items_dictionary::~items_dictionary
