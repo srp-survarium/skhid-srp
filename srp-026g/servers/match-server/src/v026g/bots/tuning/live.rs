@@ -1290,6 +1290,48 @@ mod tests {
         assert_eq!(parts(), (0.2, 0.0));
     }
 
+    /// What the score gives and takes with brackets as an operator sets them, higher than the defaults: at 13-15 the ceiling is the
+    /// scale's top, so a crew there gains nothing and one at its start 0.25; the side ahead aims 0.20 worse and keeps its tactics.
+    #[test]
+    fn the_score_moves_a_skill_within_the_brackets_the_page_sets() {
+        use crate::v026g::bots::signals::Skill;
+        use survarium::v026g::loadouts::BotTier;
+        use survarium::v026g::maps::Sides;
+        let live = LiveTuning::default();
+        let brackets = [
+            ("skill.tiers.4-5.start", "0.5"),
+            ("skill.tiers.4-5.max", "0.9"),
+            ("skill.tiers.9-10.start", "0.6"),
+            ("skill.tiers.9-10.max", "1"),
+            ("skill.tiers.13-15.start", "0.75"),
+            ("skill.tiers.13-15.max", "1"),
+        ];
+        assert_eq!(set(&live, &brackets).unwrap().len(), brackets.len());
+        let loaded = live.for_match();
+        let tuning = &loaded.tuning().skill;
+        // (tier, start, ceiling, the start's skill far behind, the ceiling's)
+        let tiers = [
+            (BotTier::Low, 0.5, 0.9, 0.8, 1.0),
+            (BotTier::Six, 0.5, 0.9, 0.8, 1.0),
+            (BotTier::Mid, 0.6, 1.0, 0.9, 1.0),
+            (BotTier::High, 0.75, 1.0, 1.0, 1.0),
+        ];
+        for (tier, start, ceiling, start_behind, ceiling_behind) in tiers {
+            for (skill, behind) in [(start, start_behind), (ceiling, ceiling_behind)] {
+                let mut dial = Skill::new(tuning, tier, Sides::Teams);
+                assert_eq!(dial.skill, start, "{tier:?}");
+                dial.skill = skill;
+                let is = |part: f32, aim: f32, tactics: f32| {
+                    let life = dial.life(part);
+                    let near = (life.aim - aim).abs() < 1e-6 && (life.tactics.get() - tactics).abs() < 1e-6;
+                    assert!(near, "{tier:?} at {skill}, part {part}: {life:?}, not {aim} and {tactics}");
+                };
+                is(tuning.score.behind_gain, behind, behind);
+                is(-tuning.score.ahead_loss, skill - 0.2, skill);
+            }
+        }
+    }
+
     /// The three brackets cover equipment 0-6 0.0-0.6 from 0.3, 7-10 0.2-0.8 from 0.5, 11-15
     /// 0.3-0.9 from 0.6. The page moves a band's floor and start inside its ceiling, and a match's team then
     /// starts there.

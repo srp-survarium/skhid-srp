@@ -9,12 +9,16 @@ use crate::v026g::bots::tuning::CrewTunings;
 
 /// Four places of a match of `mode`, two a team or each alone, the server's bots where `driven`, in play after one poll.
 fn in_play(mode: Mode, driven: [bool; 4], tuning: Tuning) -> Bots {
+    in_play_traced(mode, driven, tuning, Trace::none(0))
+}
+
+fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -> Bots {
     let (sides, world) = match mode {
         Mode::Teams(_) => ([Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND], soak_world()),
         Mode::Lone(_) => ([0, 1, 2, 3].map(Side::Lone), lone_field()),
     };
     let tunings = CrewTunings::new(Arc::new(tuning));
-    let mut bots = Bots::new_with(0x5C0E, mode, 0, &sides, &driven, &[None; 4], tunings, Trace::none(0));
+    let mut bots = Bots::new_with(0x5C0E, mode, 0, &sides, &driven, &[None; 4], tunings, trace);
     bots.map_ready(world);
     for place in 0..4 {
         bots.entered(place, true, 0);
@@ -33,10 +37,11 @@ fn body(place: usize, time: u32, inserted: u32, alive: bool) -> Fix {
     }
 }
 
-/// `looks` looks at a score of `points` by team with seven and a half minutes left: what the commanders' log said of it.
-fn looked(bots: &mut Bots, looks: u32, points: [u32; 2]) -> Vec<String> {
+/// The looks of these numbers, 30 s apart, at a score of `points` by team with seven and a half minutes left: what the commanders'
+/// log said of it.
+fn looked(bots: &mut Bots, looks: std::ops::RangeInclusive<u32>, points: [u32; 2]) -> Vec<String> {
     let mut notes = Vec::new();
-    for look in 1..=looks {
+    for look in looks {
         // Two polls a tick apart: team 1's pass is put off a tick where both are due at once.
         for clock in [look * 30_000, look * 30_000 + TICK_MS] {
             let clock = Clock { clock, time_left_s: 450.0, total_s: 900.0, playing: true };
@@ -81,7 +86,7 @@ fn the_side_behind_plays_better_and_the_side_ahead_aims_worse_from_the_next_life
             let start = Tuning::default().skill.of_tier(BotTier::default()).start;
             let at_start = driven.map(|bot| bot.then_some((start, start)));
             assert_eq!(skills(&bots), at_start, "{case}");
-            let said = looked(&mut bots, 4, points(mode));
+            let said = looked(&mut bots, 1..=4, points(mode));
             let of = |team: &str| said.iter().filter(|line| line.starts_with(team)).collect::<Vec<_>>();
             assert_eq!((of("team 0's").len(), of("team 1's").len(), said.len()), (3, 2, 5), "{case}: a line a step: {said:#?}");
             let first = of("team 0's")[0];
@@ -104,18 +109,55 @@ fn nobody_gets_it_without_a_bot_a_number_or_a_team() {
     let parts = |bots: &Bots| bots.sides.crews().map(|crew| crew.by_score.part()).collect::<Vec<_>>();
     let batteries = Mode::Teams(TeamMode::Batteries);
     let mut humans_ahead = in_play(batteries, [true, true, false, false], Tuning::default());
-    let said = looked(&mut humans_ahead, 4, [1, 8]);
+    let said = looked(&mut humans_ahead, 1..=4, [1, 8]);
     assert!(said.len() == 3 && said.iter().all(|line| line.starts_with("team 0's")), "{said:#?}");
     assert_eq!(parts(&humans_ahead)[1], 0.0);
 
     let mut off = in_play(batteries, [true; 4], Tuning::bench());
     let at_start = skills(&off);
-    assert_eq!((looked(&mut off, 4, [1, 8]), parts(&off)), (Vec::new(), vec![0.0; 2]));
+    assert_eq!((looked(&mut off, 1..=4, [1, 8]), parts(&off)), (Vec::new(), vec![0.0; 2]));
     new_lives(&mut off);
     assert_eq!(skills(&off), at_start, "the dial's, bit for bit");
 
     for mode in LoneMode::ALL {
         let mut alone = in_play(Mode::Lone(mode), [false, true, true, true], Tuning::default());
-        assert_eq!((looked(&mut alone, 4, [0, 0]), parts(&alone)), (Vec::new(), vec![0.0]), "{mode:?}");
+        assert_eq!((looked(&mut alone, 1..=4, [0, 0]), parts(&alone)), (Vec::new(), vec![0.0]), "{mode:?}");
     }
+}
+
+/// The trace has a line a team at every look, with the rule off too; and the line of a new play says what this life plays at beside
+/// the dial's skill, which the score does not move.
+#[test]
+fn the_trace_tells_every_look_and_what_a_life_plays_at() {
+    let dir = std::env::temp_dir().join(format!("srp-score-skill-{}", std::process::id()));
+    let start = Tuning::default().skill.of_tier(BotTier::default()).start;
+    for (tuning, offsets) in [(Tuning::default(), [0.3, -0.2]), (Tuning::bench(), [0.0, 0.0])] {
+        let trace = Trace::open(&dir, 0x5C0E, 0, u64::MAX);
+        let mut bots = in_play_traced(Mode::Teams(TeamMode::Batteries), [true; 4], tuning, trace);
+        looked(&mut bots, 1..=4, [1, 8]);
+        new_lives(&mut bots);
+        looked(&mut bots, 11..=11, [1, 8]);
+        // The file is whole once the match is gone.
+        drop(bots);
+        let text = std::fs::read_to_string(dir.join("bots_00005c0e.jsonl")).unwrap();
+        let lines: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        for (team, offset) in offsets.into_iter().enumerate() {
+            let of_team: Vec<&serde_json::Value> = lines.iter().filter(|line| line["team"] == team).collect();
+            let near = |value: &serde_json::Value, wanted: f32| value.as_f64().is_some_and(|x| (x - f64::from(wanted)).abs() < 1e-4);
+            let (aim, tactics) = (start + offset, start + offset.max(0.0));
+            let looks: Vec<_> = of_team.iter().map(|line| &line["score_rule"]).filter(|look| !look.is_null()).collect();
+            assert_eq!(looks.len(), 5, "team {team}, a line a look: {looks:?}");
+            let (last, lead) = (looks[4], [-7.0, 7.0][team]);
+            assert!(near(&last["lead"], lead) && near(&last["left_min"], 7.5) && near(&last["share"], 1.0), "team {team}: {last}");
+            assert!(near(&last["offset"], offset), "team {team}: {last}");
+            assert!(near(&last["skill"], aim) && near(&last["tactics_skill"], tactics), "team {team}: {last}");
+            let plays: Vec<_> = of_team.iter().filter(|line| line["t"].as_u64() >= Some(330_000) && line["takes"].is_string()).collect();
+            assert!(!plays.is_empty(), "team {team}: a new life takes a play");
+            for play in plays {
+                assert!(near(&play["skill"], start), "team {team}: {play}");
+                assert!(near(&play["life_skill"], aim) && near(&play["life_tactics_skill"], tactics), "team {team}: {play}");
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
