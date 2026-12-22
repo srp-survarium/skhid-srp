@@ -665,7 +665,10 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 - [Base pay and equipment drops](equipment-levels.md) match PvP for qualifying finishes.
   Quests and the daily bonus count as in PvP, for a player who played the
   match to its own end (below), whatever it did there (`SRP_PVB_MIN_ACTIONS`
-  is for the flat silver and the drop alone). As with
+  is for the flat silver and the drop alone). One that came into a running
+  match must have been in it for 3 minutes, over all its stays, those before
+  it left and came back too (`rewards::COUNTED_STAY_MS`); one in it from the
+  start always counts, however short the match. As with
   every match against bots (a room's with bots too, `rooms.md`) it moves
   no rating and no balance rating. Its one player has no farm caps
   (`reward_caps.rs` `Farming`); a match against bots with a second human
