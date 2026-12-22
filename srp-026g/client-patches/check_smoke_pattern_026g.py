@@ -24,6 +24,7 @@ ACTIONS, POOL = EMITTER + 0x3000, EMITTER + 0x10000
 ORIGIN = (32.0, -2.0, 7.5)
 SMOKE = "fx/explosions/smoke_grenade_no_light"
 TOXIC = SMOKE + "_toxic"
+LIT = "fx/explosions/smoke_grenade_lit"
 
 
 def curve(m, header, points, values):
@@ -123,7 +124,7 @@ def append(m, name, count, life, seed, *, world=1, bursts=1, variance=0, limit=N
     return (m.r(0xAA48F8), m.r(0xA83DBC)), [bytes(emu.mem_read(a, 0x17C)) for a in made]
 
 
-def check_walls(m, toxic):
+def check_walls(m, toxic, lit):
     """Run the play, two native append loops and the destructor.
 
     Level geometry is a wall and a low ceiling. Only the ray query is
@@ -134,6 +135,7 @@ def check_walls(m, toxic):
     stack, grenade, physics = base + 0x7000, base + 0x8000, base + 0x9000
     grey, green, other = (base + i * 0x1000 for i in (10, 11, 12))
     system, material = (green, TOXIC) if toxic else (grey, SMOKE)
+    if lit: material = LIT + ("_toxic" if toxic else "")
     m.emu.mem_write(base, bytes(0x10000))
     m.w(player + 0x6B8, profile)
     m.w(player + 0x350, physics)
@@ -222,7 +224,7 @@ def main():
     built, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(), None,
                           Path(base.late_join_bin()).read_bytes())
     stock, patched = rig.Machine(original), rig.Machine(bytes(built))
-    for name in (SMOKE, TOXIC):
+    for name in (SMOKE, TOXIC, LIT, LIT + "_toxic"):
         for count, life in ((5, 25), (50, 29)):
             stable = None
             previous = None
@@ -263,7 +265,8 @@ def main():
         args = name, count, life, 100
         assert append(stock, *args, **settings) == append(patched, *args, **settings)
     for toxic in (False, True):
-        check_walls(patched, toxic)
+        for lit in (False, True):
+            check_walls(patched, toxic, lit)
     print("Both bursts, both materials, varying RNG and clock, partial pools, world positions and unrelated particles OK")
 
 

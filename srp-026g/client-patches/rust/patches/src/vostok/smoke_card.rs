@@ -52,6 +52,7 @@ pub(crate) fn arrange(ctx: &Context<'_>) {
     if !matches!(
         material.to_bytes(),
         b"fx/explosions/smoke_grenade_no_light" | b"fx/explosions/smoke_grenade_no_light_toxic"
+            | b"fx/explosions/smoke_grenade_lit" | b"fx/explosions/smoke_grenade_lit_toxic"
     ) {
         return;
     }
