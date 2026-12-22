@@ -394,7 +394,7 @@ impl Skill {
 }
 
 /// Smooth `[0, 1]` high-skill readiness ramp across `skill` `0.60 -> 0.75`: exact `0.0` at
-/// `skill <= 0.60` (preserving Tier 3 `0.60` baseline identity) and `1.0` from `skill >= 0.75`.
+/// `skill <= 0.60` (the play before the ramp) and `1.0` from `skill >= 0.75`, where the bots of levels 11-15 start.
 pub(super) fn high_skill_readiness(skill: TacticsSkill) -> f32 {
     let skill = skill.get();
     if skill.is_nan() || skill <= 0.60 {
@@ -464,7 +464,7 @@ mod tests {
         assert!((tactic_share(0.9, 0.6, 0.9, row) - 1.3).abs() < 1e-6 && tactic_share(1.0, 0.6, 0.9, row) == tactic_share(0.9, 0.6, 0.9, row));
         let steps: Vec<f32> = (0..=10).map(|i| tactic_share(i as f32 / 10.0, 0.6, 0.9, row)).collect();
         assert!(steps.windows(2).all(|w| w[0] <= w[1]), "{steps:?}");
-        // The tier starts: Low 0.3 and Mid 0.5 below 1, High 0.6 at 1.
+        // Between the floor and 1: halfway up at half of today, close under 1 at the lowest tier's start (0.5).
         assert!((tactic_share(0.3, 0.6, 0.9, row) - 0.65).abs() < 1e-6);
         assert!(tactic_share(0.5, 0.6, 0.9, row) > 0.9 && tactic_share(0.5, 0.6, 0.9, row) < 1.0);
     }
@@ -694,7 +694,7 @@ mod tests {
                 assert_eq!(dial.life(0.0), LifeSkill::even(skill), "{tier:?} at {skill}");
                 let behind = dial.life(0.3);
                 assert_eq!(behind, LifeSkill::even((skill + 0.3).min(row.max + 0.1).min(1.0)), "{tier:?} at {skill}");
-                assert!(behind.aim > skill, "{tier:?} at {skill}: also over the ceiling");
+                assert!(behind.aim > skill || skill == 1.0, "{tier:?} at {skill}: also over a ceiling under the scale's top");
                 let ahead = dial.life(-0.2);
                 assert_eq!((ahead.aim, ahead.tactics), ((skill - 0.2).max(0.0), TacticsSkill(skill)), "{tier:?} at {skill}");
                 for part in [-1.0, -0.2, 0.2, 1.0] {
@@ -770,10 +770,10 @@ mod tests {
         let tuning = SkillTuning::default();
         // Level 6 shares the lower bracket, including its floor and ceiling.
         for (tier, start, floor, ceiling) in [
-            (BotTier::Low, 0.3, 0.0, 0.6),
-            (BotTier::Six, 0.3, 0.0, 0.6),
-            (BotTier::Mid, 0.5, 0.2, 0.8),
-            (BotTier::High, 0.6, 0.3, 0.9),
+            (BotTier::Low, 0.5, 0.2, 0.9),
+            (BotTier::Six, 0.5, 0.2, 0.9),
+            (BotTier::Mid, 0.6, 0.2, 1.0),
+            (BotTier::High, 0.75, 0.3, 1.0),
         ] {
             let mut skill = Skill::new(&tuning, tier, Sides::Teams);
             assert_eq!(skill.skill, start, "{tier:?}");

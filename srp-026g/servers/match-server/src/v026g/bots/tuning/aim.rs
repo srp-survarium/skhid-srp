@@ -591,10 +591,12 @@ pub(crate) struct SkillTuning {
     pub(crate) max: f32,
     /// [A244] By the bots' tier ([`BotTier`]), its bracket: where a team's
     /// skill starts, and the floor and the ceiling the self-balancing keeps
-    /// it between (players of level 0-6 skill 0.0-0.6
-    /// from 0.3; 7-10 0.2-0.8 from 0.5; 11-15 0.3-0.9 from 0.6). On A243's
+    /// it between (players of level 0-6 skill 0.2-0.9
+    /// from 0.5; 7-10 0.2-1.0 from 0.6; 11-15 0.3-1.0 from 0.75: the live
+    /// server's since 2026-12-03, offline plays by them too). On A243's
     /// line a skill is a hit rate (automatics 10.2 % at 0 to 18-20 % at 1),
-    /// so a ceiling caps how well a tier's bots shoot. Before A244 (and
+    /// so a ceiling caps how well a tier's bots shoot. Before that 0.0-0.6
+    /// from 0.3, 0.2-0.8 from 0.5 and 0.3-0.9 from 0.6. Before A244 (and
     /// `all_off/skill.json`): 4-5 from 0.6, floor 0.3; 9-10 from 0.75, floor 0.5;
     /// 13-15 from 0.85, floor 0.65; one ceiling, `max`, for every tier.
     pub(crate) tiers: BTreeMap<SkillBracket, TierSkill>,
@@ -613,7 +615,7 @@ pub(crate) struct SkillTuning {
     pub(crate) min_events: u32,
     /// [fix-team 5] The skill scales how often a bot uses the advanced tactics (`LOSING-TEAM-ROOT-CAUSE.md` §6, the design
     /// chosen 2026-11-18): the team play (job roles, the hold of a started play, the support, the comeback) is the same at
-    /// every skill; the advanced tactics are used as today at `today` (0.6, the High tier's start), less below it down to each
+    /// every skill; the advanced tactics are used as today at `today` (0.6), less below it down to each
     /// row's floor at skill 0, a little more above it up to its top at `top_at`. `None`: every tactic as today at every skill.
     pub(crate) tactics: Option<SkillTactics>,
     /// What the score adds to a team's skill, or takes from it (`score_skill.rs`): a team behind plays better, one clearly ahead aims
@@ -635,9 +637,10 @@ pub(crate) struct TacticRow {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct SkillTactics {
-    /// The skill where every share is 1 (today's play): the High tier's start.
+    /// The skill where every share is 1: 0.6, the start of the levels 11-15 when the shares were set. The live server has its tiers
+    /// higher and plays with this one.
     today: f32,
-    /// The skill where every share reaches its `top`: the highest bracket ceiling.
+    /// The skill where every share reaches its `top`, and stays there up to 1.
     top_at: f32,
     /// T1, a flank of its own (play 8 on an enemy, not a job role).
     flank: TacticRow,
@@ -715,9 +718,9 @@ impl Default for SkillTuning {
             min: 0.0,
             max: 1.0,
             tiers: [
-                (SkillBracket::Low, TierSkill { start: 0.3, min: 0.0, max: 0.6 }),
-                (SkillBracket::Mid, TierSkill { start: 0.5, min: 0.2, max: 0.8 }),
-                (SkillBracket::High, TierSkill { start: 0.6, min: 0.3, max: 0.9 }),
+                (SkillBracket::Low, TierSkill { start: 0.5, min: 0.2, max: 0.9 }),
+                (SkillBracket::Mid, TierSkill { start: 0.6, min: 0.2, max: 1.0 }),
+                (SkillBracket::High, TierSkill { start: 0.75, min: 0.3, max: 1.0 }),
             ]
             .into_iter()
             .collect(),

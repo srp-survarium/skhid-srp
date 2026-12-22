@@ -323,9 +323,13 @@ their median.
     never an error of 0.
 - **Tiers** (`SkillTuning::tiers`; JSON `"skill": {"tiers": {"9-10":
   {"start": .., "min": ..}}}`):
-  - Starts: 4-5 0.6, 9-10 0.75, 13-15 0.85.
-  - Floors: 0.3, 0.5, 0.65.
-  - Most: 1 for every tier.
+  - Starts: 4-5 0.5, 9-10 0.6, 13-15 0.75.
+  - Floors: 0.2, 0.2, 0.3. Ceilings: 0.9, 1, 1.
+  - These are the numbers the live server has played with since 2026-12-03
+    (set on its admin page), the defaults of every server and of offline
+    matches from 2026-12-22 on. The defaults before: starts 0.3 / 0.5 / 0.6,
+    floors 0 / 0.2 / 0.3, ceilings 0.6 / 0.8 / 0.9; at first (still the
+    reference with everything off): 0.6 / 0.75 / 0.85, 0.3 / 0.5 / 0.65, 1.
   - The tier reaches the bots through `Bots::with_tier(BotTier)`; the default
     is 4-5.
   - `start` and `min` are used for a tier with no row. With the default rows,

@@ -1223,7 +1223,7 @@ mod tests {
             &[("skill.tiers.4-5.start", "1.2")],
             &[("skill.tiers.9-10.min", "0.8")],
             &[("skill.tiers.13-15.start", "0.2")],
-            &[("skill.tiers.13-15.start", "0.95")],
+            &[("skill.tiers.4-5.start", "0.95")],
             &[("skill.tiers.9-10.max", "0.4")],
             &[("skill.max", "0.9")],
             &[("aim.error_deg", "1")],
@@ -1290,36 +1290,22 @@ mod tests {
         assert_eq!(parts(), (0.2, 0.0));
     }
 
-    /// What the score gives and takes with brackets as an operator sets them, higher than the defaults: at 13-15 the ceiling is the
-    /// scale's top, so a crew there gains nothing and one at its start 0.25; the side ahead aims 0.20 worse and keeps its tactics.
+    /// What the score gives and takes within the brackets: at the levels 7-15 the ceiling is the scale's top, so a crew there gains
+    /// nothing and one at the start of 11-15 0.25; the side ahead aims 0.20 worse and keeps its tactics. A ceiling the page lowers
+    /// takes the cut a tenth over it down with it.
     #[test]
     fn the_score_moves_a_skill_within_the_brackets_the_page_sets() {
         use crate::v026g::bots::signals::Skill;
         use survarium::v026g::loadouts::BotTier;
         use survarium::v026g::maps::Sides;
         let live = LiveTuning::default();
-        let brackets = [
-            ("skill.tiers.4-5.start", "0.5"),
-            ("skill.tiers.4-5.max", "0.9"),
-            ("skill.tiers.9-10.start", "0.6"),
-            ("skill.tiers.9-10.max", "1"),
-            ("skill.tiers.13-15.start", "0.75"),
-            ("skill.tiers.13-15.max", "1"),
-        ];
-        assert_eq!(set(&live, &brackets).unwrap().len(), brackets.len());
-        let loaded = live.for_match();
-        let tuning = &loaded.tuning().skill;
         // (tier, start, ceiling, the start's skill far behind, the ceiling's)
-        let tiers = [
-            (BotTier::Low, 0.5, 0.9, 0.8, 1.0),
-            (BotTier::Six, 0.5, 0.9, 0.8, 1.0),
-            (BotTier::Mid, 0.6, 1.0, 0.9, 1.0),
-            (BotTier::High, 0.75, 1.0, 1.0, 1.0),
-        ];
-        for (tier, start, ceiling, start_behind, ceiling_behind) in tiers {
+        let moves = |(tier, start, ceiling, start_behind, ceiling_behind): (BotTier, f32, f32, f32, f32)| {
+            let loaded = live.for_match();
+            let tuning = &loaded.tuning().skill;
             for (skill, behind) in [(start, start_behind), (ceiling, ceiling_behind)] {
                 let mut dial = Skill::new(tuning, tier, Sides::Teams);
-                assert_eq!(dial.skill, start, "{tier:?}");
+                assert_eq!((dial.skill, tuning.of_tier(tier).max), (start, ceiling), "{tier:?}");
                 dial.skill = skill;
                 let is = |part: f32, aim: f32, tactics: f32| {
                     let life = dial.life(part);
@@ -1329,17 +1315,24 @@ mod tests {
                 is(tuning.score.behind_gain, behind, behind);
                 is(-tuning.score.ahead_loss, skill - 0.2, skill);
             }
-        }
+        };
+        moves((BotTier::Low, 0.5, 0.9, 0.8, 1.0));
+        moves((BotTier::Six, 0.5, 0.9, 0.8, 1.0));
+        moves((BotTier::Mid, 0.6, 1.0, 0.9, 1.0));
+        moves((BotTier::High, 0.75, 1.0, 1.0, 1.0));
+        set(&live, &[("skill.tiers.13-15.start", "0.6"), ("skill.tiers.13-15.max", "0.7")]).unwrap();
+        moves((BotTier::High, 0.6, 0.7, 0.8, 0.8));
+        moves((BotTier::Mid, 0.6, 1.0, 0.9, 1.0));
     }
 
-    /// The three brackets cover equipment 0-6 0.0-0.6 from 0.3, 7-10 0.2-0.8 from 0.5, 11-15
-    /// 0.3-0.9 from 0.6. The page moves a band's floor and start inside its ceiling, and a match's team then
+    /// The three brackets cover equipment 0-6 0.2-0.9 from 0.5, 7-10 0.2-1.0 from 0.6, 11-15
+    /// 0.3-1.0 from 0.75. The page moves a band's floor and start inside its ceiling, and a match's team then
     /// starts there.
     #[test]
     fn the_page_sets_the_brackets_floor_and_start_in_their_order() {
         let live = LiveTuning::default();
         let shipped: Vec<_> = SkillBracket::ALL.iter().map(|&tier| live.for_match().tuning().skill.bracket(tier)).map(|row| (row.min, row.start, row.max)).collect();
-        assert_eq!(shipped, [(0.0, 0.3, 0.6), (0.2, 0.5, 0.8), (0.3, 0.6, 0.9)]);
+        assert_eq!(shipped, [(0.2, 0.5, 0.9), (0.2, 0.6, 1.0), (0.3, 0.75, 1.0)]);
         // The floors and starts before A244, each inside its band's ceiling.
         let made = set(
             &live,
@@ -1512,7 +1505,7 @@ mod tests {
         let rates = &view.rates;
         assert_eq!(rates.source, shipped.calibration.source);
         let skills: Vec<f32> = rates.points.iter().map(|point| point.skill).collect();
-        assert_eq!(skills, [0.0, 0.5, 1.0, 0.0, 0.3, 0.6, 0.2, 0.5, 0.8, 0.3, 0.6, 0.9]);
+        assert_eq!(skills, [0.0, 0.5, 1.0, 0.2, 0.5, 0.9, 0.2, 0.6, 1.0, 0.3, 0.75, 1.0]);
         let hits = view.groups.iter().find(|group| group.key == "hits").unwrap();
         let mut on_steps = 0;
         for (label, class, steps, rows) in measured {
@@ -1535,8 +1528,8 @@ mod tests {
             let knob = hits.knobs.iter().find(|knob| knob.label.en == label).unwrap();
             assert_eq!(knob.value, format!("{:.1}", shown[2]), "{label}");
         }
-        // On the steps: 0, 0.5, 1 and the bands' 0.0 and 0.5, a type.
-        assert_eq!(on_steps, 7 * 5);
+        // On the steps: 0, 0.5, 1 and the bands' 0.5, 1.0 and 1.0, a type.
+        assert_eq!(on_steps, 7 * 6);
         // Every type on its own numbers; the MGs' line ends over their bar, said so in the rates table too.
         assert!(rates.classes.iter().all(|class| matches!(class.line, ClassLine::Own(_))), "{rates:?}");
         let mg = rates.classes.iter().find(|class| class.label.en == "Machine guns").unwrap();
@@ -1566,7 +1559,7 @@ mod tests {
         assert_eq!(preview.before, live.view().rates);
         assert_eq!(preview.after.points, preview.before.points);
         let change = 19.0 - before[2];
-        let weights = [0.0, 0.0, 1.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.6, 0.0, 0.2, 0.8];
+        let weights = [0.0, 0.0, 1.0, 0.0, 0.0, 0.8, 0.0, 0.2, 1.0, 0.0, 0.5, 1.0];
         for ((old, new), weight) in before.iter().zip(&after).zip(weights) {
             assert!((new - old - change * weight).abs() < 1e-3, "{before:?} -> {after:?}");
         }
@@ -1577,14 +1570,14 @@ mod tests {
         assert_eq!(live.for_match(), LoadedTuning::default());
         assert_eq!(live.view().rates, preview.before);
         assert!(live.view().audit.is_empty());
-        // A bracket: the 7-10 band's ceiling 0.8 -> 0.9, each class read there (as at the 11-15 ceiling, 0.9).
+        // A bracket: the 7-10 band's ceiling 1 -> 0.9, each class read there (as at the 0-6 ceiling, 0.9).
         let preview = live.preview(&asked(&[("skill.tiers.9-10.max", "0.9")])).unwrap();
-        assert_eq!(preview.edits, [edit("skill.tiers.9-10.max", "0.8", "0.9")]);
-        let ceiling = 8;
-        assert_eq!((preview.before.points[ceiling].skill, preview.after.points[ceiling].skill), (0.8, 0.9));
+        assert_eq!(preview.edits, [edit("skill.tiers.9-10.max", "1", "0.9")]);
+        let (ceiling, lower) = (8, 5);
+        assert_eq!((preview.before.points[ceiling].skill, preview.after.points[ceiling].skill), (1.0, 0.9));
         for class in ["SMGs", "Shotguns (a pellet)", "DMRs", "Bolt actions"] {
             let (before, after) = (line(&preview.before, class), line(&preview.after, class));
-            assert_eq!(after[ceiling], after[11], "{class}");
+            assert_eq!(after[ceiling], after[lower], "{class}");
             assert_ne!(after[ceiling], before[ceiling], "{class}");
             let others = |at: &[f32]| -> Vec<f32> { at.iter().enumerate().filter(|(i, _)| *i != ceiling).map(|(_, x)| *x).collect() };
             assert_eq!(others(&after), others(&before), "{class}");
@@ -1639,6 +1632,42 @@ mod tests {
         let audit = std::fs::read_to_string(audit_path(&changes)).unwrap();
         assert_eq!(audit.lines().count(), 4);
         assert!(audit.lines().last().unwrap().contains(r#""from":"192.0.2.2""#), "{audit}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A changes file whose values are the defaults, as an older server kept them (each tier's row, two of them without the floor):
+    /// read without a complaint, the matches run on the defaults' numbers, and neither the same value set again nor a reset is a
+    /// change.
+    #[test]
+    fn a_changes_file_of_the_defaults_own_values_is_no_change() {
+        let dir = dir("same");
+        let changes = dir.join("bot-admin-tuning.json");
+        let rows = r#"{"skill": {"tiers": {"13-15": {"max": 1.0, "start": 0.75}, "4-5": {"max": 0.9, "min": 0.2, "start": 0.5},
+            "9-10": {"max": 1.0, "start": 0.6}}}}"#;
+        std::fs::write(&changes, rows).unwrap();
+        let live = LiveTuning::new(LoadedTuning::default(), Some(changes.clone()));
+        let shipped = Tuning::default();
+        let plays = |live: &LiveTuning| {
+            let loaded = live.for_match();
+            (loaded.tuning().hash(), **loaded.tuning() == shipped)
+        };
+        assert_eq!(plays(&live), (shipped.hash(), true));
+        assert_eq!(live.at_start().hash(), shipped.hash());
+        let view = live.view();
+        assert_eq!(view.refused, None);
+        assert!(view.audit.is_empty());
+        for knob in view.groups.iter().flat_map(|group| &group.knobs) {
+            assert_eq!(knob.value, knob.default, "{}", knob.key);
+        }
+        // Every row said again as the page says it: no change.
+        assert_eq!(set(&live, &[("skill.tiers.4-5.start", "0.5"), ("skill.tiers.9-10.max", "1")]), Ok(Vec::new()));
+        // Another knob's change is that change alone; then the brackets' reset has nothing to change.
+        let made = set(&live, &[("skill.step", "0.2")]).unwrap();
+        assert_eq!(made.iter().map(|c| (c.key.as_str(), c.old.as_str(), c.new.as_str())).collect::<Vec<_>>(), [("skill.step", "0.15", "0.2")]);
+        assert_eq!(live.reset(Some("brackets"), "192.0.2.6"), Ok(Vec::new()));
+        assert_eq!(live.reset(None, "192.0.2.6").unwrap().len(), 1);
+        assert_eq!(live.for_match(), LoadedTuning::default());
+        assert_eq!(std::fs::read_to_string(&changes).unwrap(), "{}\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

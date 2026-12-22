@@ -47,13 +47,15 @@ mod tests {
     use super::super::super::side::Side;
     use super::super::super::side_states::SideStates;
     use super::super::super::signals::Duel;
-    use super::super::super::tuning::CrewTunings;
+    use super::super::super::tuning::{CrewTunings, SkillBracket};
     use super::*;
 
     /// The first look with duels enough and a K/D inside the band is the one told, not a moment between two looks.
     #[test]
     fn the_first_look_inside_the_band_is_told() {
-        let tuning = Tuning::default();
+        let mut tuning = Tuning::default();
+        // The top tier's floor over the skill this dial comes to.
+        tuning.skill.tiers.get_mut(&SkillBracket::High).unwrap().min = 0.6;
         let mut sides = SideStates::new(&[(Side::Lone(0), true), (Side::Lone(1), true)], CrewTunings::new(Arc::new(tuning.clone())));
         let slot = sides.slot_of(Side::Lone(0));
         let mut tally = DialTally::default();

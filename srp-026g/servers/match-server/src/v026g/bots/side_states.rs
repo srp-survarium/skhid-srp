@@ -379,7 +379,7 @@ mod tests {
     /// The log names whose dial it is: a team's, the room's, or a crew's where the room has two.
     #[test]
     fn a_dial_is_named_by_its_crew_where_the_match_has_two() {
-        let path = "from 0.30 to 0.30 in 0 steps (lowest 0.30, highest 0.30)";
+        let path = "from 0.50 to 0.50 in 0 steps (lowest 0.50, highest 0.50)";
         let lone = [(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true)];
         assert_eq!(SideStates::new(&lone, tunings()).dial_line(), format!("the room's {path}"));
         let mut arms = tunings();

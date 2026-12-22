@@ -1,5 +1,5 @@
 tier 4-5, faction 2 against 1, flanker, support, rusher, camper
-  skill: 0.3
+  skill: 0.5
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
@@ -21,7 +21,7 @@ tier 4-5, faction 2 against 1, flanker, support, rusher, camper
     drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
 
 tier 4-5, faction 1 against 2, flanker, support, rusher, camper
-  skill: 0.3
+  skill: 0.5
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
@@ -43,7 +43,7 @@ tier 4-5, faction 1 against 2, flanker, support, rusher, camper
     drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
 
 tier 9-10, faction 4 against 3, flanker, support, rusher, camper
-  skill: 0.5
+  skill: 0.6
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
@@ -65,7 +65,7 @@ tier 9-10, faction 4 against 3, flanker, support, rusher, camper
     drugs (what, quick key, in hand): [(Medkit, 0, 3)]
 
 tier 9-10, faction 3 against 4, flanker, support, rusher, camper
-  skill: 0.5
+  skill: 0.6
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
@@ -87,7 +87,7 @@ tier 9-10, faction 3 against 4, flanker, support, rusher, camper
     drugs (what, quick key, in hand): [(Medkit, 0, 3), (Bandages, 1, 3)]
 
 tier 13-15, faction 4 against 3, flanker, support, rusher, camper
-  skill: 0.6
+  skill: 0.75
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
@@ -109,7 +109,7 @@ tier 13-15, faction 4 against 3, flanker, support, rusher, camper
     drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
 
 tier 13-15, faction 3 against 4, flanker, support, rusher, camper
-  skill: 0.6
+  skill: 0.75
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
@@ -131,7 +131,7 @@ tier 13-15, faction 3 against 4, flanker, support, rusher, camper
     drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
 
 tier 6, faction 2 against 1, flanker, support, rusher, camper
-  skill: 0.3
+  skill: 0.5
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
@@ -153,7 +153,7 @@ tier 6, faction 2 against 1, flanker, support, rusher, camper
     drugs (what, quick key, in hand): [(Medkit, 0, 3), (Antitoxin, 1, 3)]
 
 tier 6, faction 1 against 2, flanker, support, rusher, camper
-  skill: 0.3
+  skill: 0.5
   reserves: each kit's own
   fall scale: Some(1.0)
   hands: HandTimes { holster_ms: 696, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
