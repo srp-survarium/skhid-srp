@@ -547,13 +547,13 @@ impl CamperCounts {
             (runs, kills, longest)
         };
         let mut by_shooter: BTreeMap<Place, Vec<Kill>> = BTreeMap::new();
-        let mut by_team: BTreeMap<Place, Vec<Kill>> = BTreeMap::new();
+        let mut by_crew: BTreeMap<usize, Vec<Kill>> = BTreeMap::new();
         for k in &self.kills {
             by_shooter.entry(k.shooter).or_default().push(*k);
-            by_team.entry(usize::from(k.side.byte())).or_default().push(*k);
+            by_crew.entry(game.column(k.shooter)).or_default().push(*k);
         }
         let (camp_runs, camp_run_kills, camp_longest) = in_runs(&by_shooter, None);
-        let (in_row, _, in_row_longest) = in_runs(&by_team, None);
+        let (in_row, _, in_row_longest) = in_runs(&by_crew, None);
         let fatal = |e: &Entry| {
             self.kills
                 .iter()
@@ -608,7 +608,7 @@ impl CamperCounts {
         }
         let camper = run.camper.map(|c| {
             let (runs, run_kills, longest) = in_runs(&by_shooter, Some(c));
-            let (row, _, row_longest) = in_runs(&by_team, Some(c));
+            let (row, _, row_longest) = in_runs(&by_crew, Some(c));
             let into: Vec<&Entry> = self.entries.iter().filter(|e| e.shooter == c).collect();
             let killed = held_killed(Some(c));
             serde_json::json!({

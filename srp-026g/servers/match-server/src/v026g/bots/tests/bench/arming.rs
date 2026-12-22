@@ -6,7 +6,9 @@ use super::*;
 use crate::v026g::registry::Equipment;
 use survarium::v026g::arms_race::{Ladder, Tier};
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::faction_wars::Teams;
+use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::maps::{self, GameMode, MatchMap, RuleMode, weather};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::twist::{self, Played, Twist, Version};
@@ -40,6 +42,11 @@ pub(super) fn deal(roster: &mut BenchRoster, run: &Run, map: &MapBench) -> Kits 
     deal_kits(roster, (level, mode), run.seed, twist_of(bench_settings()), bench_settings().is_on("SRP_BENCH_FACTION_WARS"))
 }
 
+/// The highest level a room of `tier`'s bots lets in: a room is of an equipment level, whose cap can be over the tier's own top.
+fn room_cap(tier: BotTier) -> u8 {
+    EquipmentLevel::from_grade(*tier.levels().end()).cap()
+}
+
 fn deal_kits(
     roster: &mut BenchRoster,
     (level, mode): (u8, RuleMode),
@@ -47,7 +54,7 @@ fn deal_kits(
     twist: Option<(&'static str, Twist)>,
     factions: bool,
 ) -> Kits {
-    let room_level = *roster.identities.iter().flatten().map(|bot| bot.equipment.tier).max().unwrap_or_default().levels().end();
+    let room_level = room_cap(roster.identities.iter().flatten().map(|bot| bot.equipment.tier).max().unwrap_or_default());
     // Every draw of the server's by the map and the seed: a pair of runs is dealt the same.
     let mut rng = Rng::new((u64::from(level) * 1000 + u64::from(seed)) ^ 0x7157);
     let mut below = |n: usize| rng.below(n.max(1));
@@ -129,7 +136,7 @@ fn guns_of(profile: &MatchProfile) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use survarium::v026g::loadouts::{BotEquipment, BotTier, RusherKits};
+    use survarium::v026g::loadouts::{BotEquipment, RusherKits};
     use survarium::v026g::lobby::rooms::RoomSize;
 
     /// Eight lone players of `tier` with the lobby's kits.
@@ -146,6 +153,15 @@ mod tests {
 
     fn guns(roster: &BenchRoster) -> Vec<Vec<&'static str>> {
         roster.profiles.iter().map(guns_of).collect()
+    }
+
+    /// The room is of the bots' equipment level, not of their own top: the lowest tier's lets in level 6, from which Roulette and
+    /// Pistols have a band.
+    #[test]
+    fn a_room_lets_in_its_equipment_levels_cap() {
+        assert_eq!([BotTier::Low, BotTier::Six, BotTier::Mid, BotTier::High].map(room_cap), [6, 6, 10, 15]);
+        assert!(survarium::v026g::roulette::Band::allowed(room_cap(BotTier::Low)).next().is_some());
+        assert!(survarium::v026g::pistols::Band::allowed(room_cap(BotTier::Low)).next().is_some());
     }
 
     /// A twist and a ladder give the whole room the same guns, but for Racket, which gives its own for a player's sniper rifles and

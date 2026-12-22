@@ -6,6 +6,7 @@ use super::standin_race::{self, RaceRule};
 use super::tuning::CrewTunings;
 use survarium::v026g::arms_race::{self, Race, Tier};
 use survarium::v026g::lobby::rooms::RoomSize;
+use survarium::v026g::twist::Armed;
 
 /// A match of `per_team` bots a side to `win` batteries (Team Deathmatch
 /// when `win` is 0: the most kills when time is up), for at most
@@ -119,13 +120,27 @@ pub(crate) fn soak_volume(
 const ARTEFACT_PLACES: [[f32; 3]; 4] = [[12.0, 0.0, 30.0], [30.0, 0.0, 8.0], [52.0, 0.0, 32.0], [68.0, 0.0, 10.0]];
 const ARTEFACT_GOAL_S: u32 = 10;
 
-/// A match of `mode`, one of every player alone, with `size` players on the soak's field ([`lone_field`]) by `tunings`, to its end or
-/// `limit_s`: how it went, and its bots and bodies then.
-pub(crate) fn lone_soak(mode: LoneMode, size: RoomSize, limit_s: u32, seed: u64, tunings: CrewTunings) -> (Outcome, Bots, Game) {
+/// What a soak of lone players plays: a mode, or Free for All with a twist's kits.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LonePlay {
+    Mode(LoneMode),
+    Twist(Armed),
+}
+
+/// A match of `play` with `size` players on the soak's field ([`lone_field`]) by `tunings`, to its end or `limit_s`: how it went, and its
+/// bots and bodies then.
+pub(crate) fn lone_soak(play: LonePlay, size: RoomSize, limit_s: u32, seed: u64, tunings: CrewTunings) -> (Outcome, Bots, Game) {
     let world = lone_field();
     let seats = Seat::of_room(size, &tunings);
     let mut roster = bench_roster(&seats, bench_equipment(), &tunings);
     let mut ladder = None;
+    let mode = match play {
+        LonePlay::Mode(mode) => mode,
+        LonePlay::Twist(twist) => {
+            roster.profiles.iter_mut().for_each(|profile| twist.arm(profile));
+            LoneMode::FreeForAll
+        }
+    };
     let goal = match mode {
         LoneMode::FreeForAll => Goal::Kills { to_win: standin_ffa::KILLS_TO_WIN },
         LoneMode::CatchTheBattery => Goal::Catch(CatchRule::new(standin_catch::params_on(&ARTEFACT_PLACES, ARTEFACT_GOAL_S), seed)),
@@ -194,7 +209,7 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
     }
     let mut out = Outcome {
         carry: CarryTally::new(name),
-        lone: game.lone.is_some().then(|| LoneTally::start(places, None)),
+        lone: game.lone.is_some().then(|| LoneTally::start(places, bench_tier(), None)),
         ..Outcome::default()
     };
     let rays_before = super::aimpoint::rays_cast();
@@ -243,6 +258,9 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
         notes.iter().for_each(|note| out.decisions.note(note));
         notes.iter().for_each(|note| out.carry.note(note));
         raids.polled(&bots, &notes, &made);
+        if let Some(lone) = out.lone.as_mut() {
+            lone.polled(&bots, clock);
+        }
         out.notes.extend(notes);
         for made in made {
             out.decisions.made(&made);
