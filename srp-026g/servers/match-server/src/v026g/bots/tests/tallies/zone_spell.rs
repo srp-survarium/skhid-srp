@@ -44,7 +44,7 @@ pub(crate) struct ZoneNow {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ZoneNote {
     pub(crate) place: usize,
-    pub(crate) team: u8,
+    pub(crate) seat: Seat,
     pub(crate) spell: ZoneSpell,
     /// The pool that ran out (0 body, 1 head, 2 infection, 3 pain) when the zones killed; none: the spell ended otherwise (left the zone, or killed by an enemy in it).
     pub(crate) died: Option<u8>,
@@ -61,7 +61,7 @@ impl ZoneNote {
         format!(
             "ZSPELL t={} team={} died={} secs={:.1} lost={:.2} from=({:.1},{:.1},{:.1}) to=({:.1},{:.1},{:.1}) drop={:.1} zone={} why={} restored={} came_on={} fixed={} fight={}",
             s.start,
-            self.team,
+            self.seat.side.byte(),
             self.died.map_or("-".to_owned(), |p| p.to_string()),
             f64::from(s.last - s.start) / 1000.0,
             s.lost,
@@ -83,7 +83,7 @@ impl ZoneNote {
 
     pub(crate) fn of(place: usize, spell: &ZoneSpell, body: &Body, died: Option<u8>) -> Self {
         let fight = body.last_hit != 0 && body.last_hit + SPELL_FIGHT_MS >= spell.start;
-        Self { place, team: u8::from(body.team != 0), spell: *spell, died, fight, to: body.feet }
+        Self { place, seat: body.seat(), spell: *spell, died, fight, to: body.feet }
     }
 }
 

@@ -22,6 +22,8 @@
 //!   within 0.2 m of a battery's middle, 0.6 m of a use box's; the drop
 //!   key held, or a new fire press, drops it, and the weapon is up again
 //!   its `show_time` later (`Gun::show_ms`); a carrier cannot sprint;
+//! - a match of lone players ([`standin_ffa`]): each spawns where the free-for-all patch's own rule puts him, and the first to the
+//!   map's kills wins; nobody has a mate;
 //! - Team Deathmatch: each death costs the team a ticket; a team out of
 //!   tickets no longer respawns, and loses when its last body dies;
 //! - a world of every body, the statistics and the batteries comes every
@@ -51,6 +53,7 @@ use super::hazards::{Hazard, Hazards};
 use super::kin::{Blend, Kinematics, TICK_S, forward, to_world};
 use super::recoil::{Cadence, Recoil, kick_of};
 use super::rng::Rng;
+use super::side::Crew;
 use super::trace::Trace;
 use super::tuning::Tuning;
 use super::view::{BatteryState, Clock, WorldFacts};
@@ -112,6 +115,7 @@ mod reference_replay;
 mod refused_sprint;
 mod rest_spots;
 mod roof_spot;
+mod seats;
 mod settings;
 mod sight;
 mod sneak_to_sprint_link;
@@ -128,6 +132,7 @@ mod standin_capsule;
 mod standin_client_body;
 mod standin_climb;
 mod standin_damage;
+mod standin_ffa;
 pub(crate) mod standin_fields;
 mod standin_grenade;
 mod standin_heal;
@@ -179,6 +184,7 @@ pub(crate) use team_kit::scope as team_kit_scope;
 pub(crate) use standin_watch::{AT_REST_MPS, Watch, lane_look};
 mod view_error;
 pub(crate) use view_error::{FixOf, ViewError};
+use seats::*;
 use settings::*;
 pub(crate) use settings::EnemyLanes;
 /// [lip fixpoint] The bench's settings, for the test-only parts outside `tests` (`body::stays_up`'s dual run).

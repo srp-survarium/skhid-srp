@@ -815,7 +815,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
             game.points[0] = 0;
         }
         if clock == drop_ms {
-            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].team);
+            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].side.byte());
             game.bodies[1].carrying = None;
             out.dropped = Some(clock);
         }

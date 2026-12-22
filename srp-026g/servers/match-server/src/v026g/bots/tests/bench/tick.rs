@@ -26,6 +26,7 @@ const TICK: &[Stage] = &[
     human_traps,
     super::tick_scores::scores,
     super::tick_scores::raids,
+    super::tick_scores::lone_players,
     super::tick_scores::pairs,
     super::tick_scores::storeys,
     super::tick_scores::perches,
@@ -197,7 +198,7 @@ fn human_traps(m: &mut MatchBench, _: &mut Tick) {
         let known = bench_settings().var("SRP_BENCH_HUMAN_TRAPS_KNOWN").as_deref() == Ok("on");
         for laid in std::mem::take(&mut habit.laid) {
             if known {
-                bots.bench_team_knows_trap(Side::of_byte(laid.team), laid.place, laid.at, laid.tick);
+                bots.bench_team_knows_trap(laid.side, laid.place, laid.at, laid.tick);
             } else {
                 bots.bench_placer_knows_trap(laid.place, laid.at, laid.tick);
             }

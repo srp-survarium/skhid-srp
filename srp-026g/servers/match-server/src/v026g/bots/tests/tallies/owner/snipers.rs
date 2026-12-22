@@ -285,7 +285,7 @@ impl SniperCounts {
         }
         let eye = body.feet + Vec3::new(0.0, if body.keys & key::CROUCH != 0 { EYE_CROUCH_M } else { EYE_STAND_M }, 0.0);
         for (enemy, other) in game.bodies.iter().enumerate() {
-            if !other.alive || other.team == body.team {
+            if !other.alive || other.side == body.side {
                 continue;
             }
             let d = (other.feet - body.feet).length();

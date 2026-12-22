@@ -40,8 +40,9 @@ use survarium::v026g::match_msgs::TICK_MS;
 use crate::v026g::bots::kin::{TICK_S, wrap, yaw_of};
 use crate::v026g::bots::reflex::gate;
 use crate::v026g::bots::reflex::GrenadeStats;
+use crate::v026g::bots::side::{Crew, Side};
 use crate::v026g::bots::view::Place;
-use super::{Bots, Game, Go, Landing, Note};
+use super::{Bots, Game, Go, Landing, Note, Seat};
 use crate::v026g::bots::Bot;
 use crate::v026g::drive::key;
 

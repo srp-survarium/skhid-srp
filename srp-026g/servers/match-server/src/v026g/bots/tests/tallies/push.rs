@@ -122,9 +122,9 @@ impl PushTally {
     }
 
     /// A place's kills and deaths this tick.
-    pub(crate) fn stats(&mut self, place: usize, team: u8, kills: u32, deaths: u32) {
+    pub(crate) fn stats(&mut self, place: usize, crew: Crew, kills: u32, deaths: u32) {
         let forward = u32::from(self.last[place].is_some_and(|p| p > 0.5));
-        let t = usize::from(team & 1);
+        let t = crew.index();
         self.kills[t][0] += kills;
         self.kills[t][1] += kills * forward;
         self.deaths[t][0] += deaths;

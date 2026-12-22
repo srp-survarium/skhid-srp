@@ -162,7 +162,7 @@ impl FirstShotCounts {
         let Some(at_death) = recs.get(end) else {
             return;
         };
-        let team = usize::from(game.bodies[victim].team).min(1);
+        let team = game.bodies[victim].crew.index();
         let lane = |feet: Vec3| self.held[team].iter().any(|l| l.shooter == human && l.covers(feet));
         let team_knew = lane(at_death.feet);
         let victim_knew = self.placed.get(victim).is_some_and(|p| p.contains(&human));
@@ -313,7 +313,7 @@ impl Topic for FirstShotCounts {
             let (Some(b), Some(h)) = (game.bodies.get(bot), game.bodies.get(human)) else {
                 continue;
             };
-            if b.team == h.team || !run.is_bot.get(bot).copied().unwrap_or(false) || self.had.get(bot).copied().unwrap_or(true) {
+            if b.side == h.side || !run.is_bot.get(bot).copied().unwrap_or(false) || self.had.get(bot).copied().unwrap_or(true) {
                 continue;
             }
             self.had[bot] = true;

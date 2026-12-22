@@ -10,7 +10,7 @@ pub(super) struct CamperCounts {
     pub(super) spots: Vec<KillSpot>,
     pub(super) entries: Vec<Entry>,
     /// Trade takes: the trader, its team, when.
-    pub(super) trades: Vec<(Place, u8, u32)>,
+    pub(super) trades: Vec<(Place, Side, u32)>,
     /// Flank or Crossfire takes on a shooter holding his kill spot: all,
     /// and Flank's.
     pub(super) counter_runs: [u32; 2],
@@ -26,17 +26,17 @@ pub(super) struct CamperCounts {
     /// The teams' threat spots and their shooters, from the spot notes
     /// (`team T: threat spot N of shooter S at ...`): a job play's target
     /// `ThreatSpot(N)` is a counter run on S (K2, `threat.rs`).
-    pub(super) threat_spots: Vec<(u8, u32, Place)>,
+    pub(super) threat_spots: Vec<(Side, u32, Place)>,
 }
 
 /// The team, spot number and shooter of a threat spot note
 /// (`team T: threat spot N of shooter S at (..): ...`).
-fn threat_spot_of(text: &str) -> Option<(u8, u32, Place)> {
+fn threat_spot_of(text: &str) -> Option<(Side, u32, Place)> {
     let rest = text.strip_prefix("team ")?;
     let (team, rest) = rest.split_once(": threat spot ")?;
     let (id, rest) = rest.split_once(" of shooter ")?;
     let shooter = rest.split_whitespace().next()?;
-    Some((team.parse().ok()?, id.parse().ok()?, shooter.parse().ok()?))
+    Some((Side::of_byte(team.parse().ok()?), id.parse().ok()?, shooter.parse().ok()?))
 }
 
 /// Campers (`campers.md` Q2, Q6 "How a bench would see it"): a shooter's
@@ -79,7 +79,7 @@ pub(crate) struct Kill {
     pub(crate) victim: Place,
     pub(crate) spot: Vec3,
     pub(crate) at: Vec3,
-    pub(crate) team: u8,
+    pub(crate) side: Side,
 }
 
 /// A shooter holding his kill spot (`zones.py`): from a kill until he
@@ -90,7 +90,7 @@ pub(crate) struct Kill {
 pub(crate) struct KillSpot {
     pub(crate) shooter: Place,
     pub(crate) spot: Vec3,
-    pub(crate) team: u8,
+    pub(crate) side: Side,
     pub(crate) last: u32,
     pub(crate) reach: f32,
     pub(crate) bearings: Vec<f32>,
@@ -107,7 +107,7 @@ pub(crate) struct Entry {
     pub(crate) t: u32,
     pub(crate) shooter: Place,
     pub(crate) place: Place,
-    pub(crate) team: u8,
+    pub(crate) side: Side,
     pub(crate) lane: bool,
     pub(crate) spot: Vec3,
     pub(crate) at: Vec3,
@@ -133,7 +133,7 @@ impl Topic for CamperCounts {
         let NoteKind::Takes { play, target } = *kind else {
             return;
         };
-        let team = game.bodies.get(note.place).map(|b| b.team);
+        let team = game.bodies.get(note.place).map(|b| b.side);
         if play == "Trade"
             && let Some(team) = team
         {
@@ -148,7 +148,7 @@ impl Topic for CamperCounts {
         });
         if matches!(play, "Flank" | "Crossfire")
             && let (Some(who), Some(team)) = (on, team)
-            && self.spots.iter().any(|h| h.shooter == who && h.team == team)
+            && self.spots.iter().any(|h| h.shooter == who && h.side == team)
         {
             self.counter_runs[0] += 1;
             self.counter_runs[1] += u32::from(play == "Flank");
@@ -225,7 +225,7 @@ impl CamperCounts {
         if let Some(held) = self.spots.iter_mut().find(|s| s.shooter == kill.shooter)
             && held.spot.distance_xz(kill.spot) <= hold
             && kill.t <= held.last + RUN_APART_MS
-            && held.team == kill.team
+            && held.side == kill.side
         {
             held.last = kill.t;
             held.reach = held.reach.max(reach);
@@ -237,12 +237,12 @@ impl CamperCounts {
         let in_line = game
             .bodies
             .iter()
-            .map(|b| b.alive && b.team == kill.team && in_sight(sight, me, b, reach, rays))
+            .map(|b| b.alive && b.side == kill.side && in_sight(sight, me, b, reach, rays))
             .collect();
         self.spots.push(KillSpot {
             shooter: kill.shooter,
             spot: kill.spot,
-            team: kill.team,
+            side: kill.side,
             last: kill.t,
             reach,
             bearings: vec![bearing],
@@ -261,7 +261,7 @@ impl CamperCounts {
                 return false;
             }
             for (place, b) in game.bodies.iter().enumerate() {
-                if b.team != held.team {
+                if b.side != held.side {
                     continue;
                 }
                 let seen = b.alive && in_sight(sight, me, b, held.reach, rays);
@@ -275,7 +275,7 @@ impl CamperCounts {
                         t: tick,
                         shooter: held.shooter,
                         place,
-                        team: b.team,
+                        side: b.side,
                         lane,
                         spot: held.spot,
                         at: b.feet,
@@ -435,7 +435,7 @@ impl CamperCounts {
             let (Some(s), Some(v)) = (game.bodies.get(shooter), game.bodies.get(victim)) else {
                 continue;
             };
-            if s.team == v.team {
+            if s.side == v.side {
                 continue;
             }
             let kill = Kill {
@@ -444,13 +444,13 @@ impl CamperCounts {
                 victim,
                 spot: s.feet,
                 at: v.feet,
-                team: v.team,
+                side: v.side,
             };
             // A shooter killed holding his spot by one of his victims'
             // side: from off his killed lanes or not.
             if let Some(held) = self.spots.iter().find(|h| {
                 h.shooter == victim
-                    && h.team == s.team
+                    && h.side == s.side
                     && v.feet.distance_xz(h.spot) <= SPOT_HOLD_M
                     && t <= h.last + RUN_APART_MS
             }) {
@@ -550,7 +550,7 @@ impl CamperCounts {
         let mut by_team: BTreeMap<Place, Vec<Kill>> = BTreeMap::new();
         for k in &self.kills {
             by_shooter.entry(k.shooter).or_default().push(*k);
-            by_team.entry(usize::from(k.team)).or_default().push(*k);
+            by_team.entry(usize::from(k.side.byte())).or_default().push(*k);
         }
         let (camp_runs, camp_run_kills, camp_longest) = in_runs(&by_shooter, None);
         let (in_row, _, in_row_longest) = in_runs(&by_team, None);
@@ -564,8 +564,8 @@ impl CamperCounts {
         let entries_lane = self.entries.iter().filter(|e| e.lane).count() as u32;
         let entries_lane_fatal = self.entries.iter().filter(|e| e.lane && fatal(e)).count() as u32;
         // The same entries by the entering bot's team (the team that walks into the held line).
-        let entries_of = |team: u8| {
-            let mine: Vec<&Entry> = self.entries.iter().filter(|e| game.bodies.get(e.place).is_some_and(|b| b.team.min(1) == team)).collect();
+        let entries_of = |team: usize| {
+            let mine: Vec<&Entry> = self.entries.iter().filter(|e| game.column(e.place) == team).collect();
             let fatal_n = mine.iter().filter(|e| fatal(e)).count() as u32;
             serde_json::json!({
                 "reentries": mine.len(),
@@ -582,7 +582,7 @@ impl CamperCounts {
                 .kills
                 .iter()
                 .rfind(|k| {
-                    k.team == team && k.victim != place && k.t + TRADE_BEFORE_MS >= t && k.t <= t + TRADE_AFTER_MS
+                    k.side == team && k.victim != place && k.t + TRADE_BEFORE_MS >= t && k.t <= t + TRADE_AFTER_MS
                 })
                 .map(|k| k.shooter);
             let Some(killer) = killer else {
@@ -683,7 +683,7 @@ impl CamperCounts {
                 e.t,
                 e.shooter,
                 e.place,
-                e.team,
+                e.side.byte(),
                 u8::from(e.lane),
                 u8::from(fatal(e)),
                 e.kills,
@@ -703,7 +703,7 @@ impl CamperCounts {
 /// A spot note names its team, number and shooter; other notes none.
 #[test]
 fn a_threat_spot_note_names_its_shooter() {
-    assert_eq!(threat_spot_of("team 1: threat spot 3 of shooter 0 at (47.1, 16.7, 115.8): cleared, seen empty"), Some((1, 3, 0)));
+    assert_eq!(threat_spot_of("team 1: threat spot 3 of shooter 0 at (47.1, 16.7, 115.8): cleared, seen empty"), Some((Side::SECOND, 3, 0)));
     assert_eq!(threat_spot_of("team 0: job on threat spot 3: Flanker is bot 5"), None);
     assert_eq!(threat_spot_of("takes Flank ThreatSpot(3) (score 0.70: the best play)"), None);
 }

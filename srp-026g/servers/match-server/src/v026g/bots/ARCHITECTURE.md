@@ -193,7 +193,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `route_twins.rs`: test builds only: teammates who draw the same human route at nearly the same time.
 - `jump_test.rs`: feature `jump-test` only: the jump test for the real client.
 - `client_tests/`: feature `client-test` only: client tests run by the server while a person plays (`client_tests/mod.rs` the runner, `client_tests/plan.rs`, `client_tests/step.rs`, `client_tests/run.rs`).
-- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`; its stages in `tests/bench/`), the stand-in game (`tests/standin.rs` and `standin_*`), `tests/settings.rs`, `tests/sorted.rs`, `tests/layer_table.rs` (the layers' direction), `tests/tallies/`.
+- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`; its stages in `tests/bench/`), the stand-in game (`tests/standin.rs` and `standin_*`; who sits at each place, of two teams or alone: `tests/seats.rs`), `tests/settings.rs`, `tests/sorted.rs`, `tests/layer_table.rs` (the layers' direction), `tests/tallies/`.
 
 ## Layers
 

@@ -185,7 +185,7 @@ impl SmokeHabit {
             .bodies
             .iter()
             .enumerate()
-            .filter(|(_, b)| b.alive && b.team != body.team)
+            .filter(|(_, b)| b.alive && b.side != body.side)
             .map(|(place, b)| (place, b.feet, (b.feet - body.feet).length()))
             .min_by(|a, b| a.2.total_cmp(&b.2));
         let Some((_, enemy, to_enemy)) = nearest.filter(|(place, _, _)| fresh(*place)) else {
@@ -197,7 +197,7 @@ impl SmokeHabit {
         let rest = self.rest_point(body.feet, enemy, to_enemy);
         let throw = SmokeThrow {
             by: self.place,
-            side: Side::of_byte(body.team),
+            side: body.side,
             press: MatchMs(tick),
             keys: 0,
             release: None,

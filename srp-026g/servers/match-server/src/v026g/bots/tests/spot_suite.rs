@@ -1125,7 +1125,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
     let teams = [0u8, 1];
     let driven = [true, false];
     let tunings = super::tuning::CrewTunings::new(Arc::new(bench_tuning()));
-    let roster = bench_roster(&teams, bench_equipment(), &tunings);
+    let roster = bench_roster(&Seat::of_teams(&teams), bench_equipment(), &tunings);
     let throws = bench_throws(&roster, &tunings);
     let mut bots = Bots::new_with(
         0x5907 + seed,

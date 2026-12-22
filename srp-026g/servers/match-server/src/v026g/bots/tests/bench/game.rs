@@ -2,19 +2,20 @@
 
 use super::*;
 use super::seat::Seats;
+use survarium::v026g::lobby::rooms::RoomSize;
 use survarium::v026g::maps::RuleMode;
 
 /// Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
 /// drawn from a match id of this run, the period and its give from the mode's config. Map data with no draw
 /// (before version 9, or a station the draw cannot use) keeps the stand-in's old rule: one battery every 20 s
 /// by the stations in turn.
-pub(super) fn timed_rule(run: &Run, map: &MapBench, per_team: usize) -> Option<standin_timed::TimedRule> {
+pub(super) fn timed_rule(run: &Run, map: &MapBench, size: RoomSize) -> Option<standin_timed::TimedRule> {
     let Run { seed, .. } = *run;
     let MapBench { level, mode, ref world, .. } = *map;
     (mode == RuleMode::TimedBatteries).then(|| {
         let row = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into())
             .expect("the timed batteries' config of the map");
-        let match_id = crate::v026g::registry::static_id((per_team as u32).wrapping_add(seed.wrapping_mul(1000)).wrapping_mul(0x9E37_79B9));
+        let match_id = crate::v026g::registry::static_id(u32::from(size.number()).wrapping_add(seed.wrapping_mul(1000)).wrapping_mul(0x9E37_79B9));
         match mapdata::stations::draw(&world.map.stations, match_id, row.spawn_points_count, row.victory_items_count as usize) {
             Some(drawn) => {
                 eprintln!("  timed batteries: match id {match_id:#x}, stations in play {:?}", drawn.in_play);
@@ -38,12 +39,12 @@ pub(super) fn timed_rule(run: &Run, map: &MapBench, per_team: usize) -> Option<s
 }
 
 /// Research by the game's rule (`standin_research.rs`): the units and numbers of the map's config, every player entered.
-pub(super) fn research_rule(map: &MapBench, per_team: usize) -> Option<super::super::standin_research::ResearchRule> {
+pub(super) fn research_rule(map: &MapBench, size: RoomSize) -> Option<super::super::standin_research::ResearchRule> {
     let MapBench { level, mode, .. } = *map;
     (mode == RuleMode::Research).then(|| {
         let params = research_units(level, mode).expect("the Research config of the map, with its units");
         eprintln!("  research: {} units, goal {} points", params.zone_count, params.target / research_rule::MICRO);
-        super::super::standin_research::ResearchRule::new(params, 2 * per_team)
+        super::super::standin_research::ResearchRule::new(params, size.places())
     })
 }
 
@@ -52,25 +53,46 @@ pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static resea
     survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.research)
 }
 
+/// The rule of a match of lone players, by the map's config; none in a mode of two teams.
+fn lone_rule(run: &Run, map: &MapBench, size: RoomSize) -> Option<standin_ffa::LoneRule> {
+    let MapBench { level, mode, ref world, .. } = *map;
+    let to_win = match mode {
+        RuleMode::FreeForAll => {
+            let row = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into());
+            row.expect("the Free for All config of the map").kills_to_win
+        }
+        RuleMode::CatchTheBattery | RuleMode::ArmsRace => panic!("the stand-in has no rule of mode {mode} yet"), // joins B3
+        RuleMode::Batteries
+        | RuleMode::TimedBatteries
+        | RuleMode::TeamDeathmatch
+        | RuleMode::Research
+        | RuleMode::FreezeTag
+        | RuleMode::ArtefactHunt => return None,
+    };
+    eprintln!("  free for all: {} places, {to_win} kills win", size.places());
+    Some(standin_ffa::LoneRule::new(&world.map, size.places(), to_win, u64::from(run.seed)))
+}
+
 /// The stand-in game, with the match's rules and the run's models.
-pub(super) fn stand_in_game(run: &Run, map: &MapBench, per_team: usize, seats: &mut Seats) -> Game {
-    let Seats { ref teams, ref mut bots, protection_on, spawn_protection_ms, .. } = *seats;
+pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &mut Seats) -> Game {
+    let Seats { ref seats, ref mut bots, protection_on, spawn_protection_ms, .. } = *seated;
     let Run { live_data, seed, .. } = *run;
     let MapBench { level, mode, ref world, .. } = *map;
-    let timed = timed_rule(run, map, per_team);
+    let timed = timed_rule(run, map, size);
     // The stations the minimap shows from the start, as the live server hands them (`game/driven.rs`).
     if let Some(in_play) = timed.as_ref().and_then(|timed| timed.in_play()) {
         bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
     }
     let tickets = (mode == RuleMode::TeamDeathmatch).then_some(60);
-    let mut game = Game::new(
+    let mut game = Game::seated(
         world.clone(),
-        teams,
-        per_team as u64 + u64::from(seed) * 1000,
+        seats,
+        u64::from(size.number()) + u64::from(seed) * 1000,
         tickets,
         timed,
+        lone_rule(run, map, size),
     );
-    game.research = research_rule(map, per_team);
+    game.research = research_rule(map, size);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
     if protection_on {
@@ -111,14 +133,14 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, per_team: usize, seats: &
     // Bullets go through cover by the client's rule when either side's cover tests go by it (the stand-in's physics
     // is shared by both sides of a head-to-head); with `cover.pierce` off on both, the first surface stops them.
     game.pierce = true;
-    drawn_batteries(&mut game, run, map, per_team);
+    drawn_batteries(&mut game, run, map, size);
     game
 }
 
 /// As the game does (`gather_victory_items_rule::select_spawners`):
 /// this many batteries at spawners drawn at random (the mode's
 /// count is 10), not one at every spawner.
-fn drawn_batteries(game: &mut Game, run: &Run, map: &MapBench, per_team: usize) {
+fn drawn_batteries(game: &mut Game, run: &Run, map: &MapBench, size: RoomSize) {
     let Run { seed, .. } = *run;
     let MapBench { mode, ref world, .. } = *map;
     if let Some(count) = bench_settings().number::<usize>("SRP_BENCH_BATTERIES")
@@ -127,7 +149,7 @@ fn drawn_batteries(game: &mut Game, run: &Run, map: &MapBench, per_team: usize) 
     {
         let mut items: Vec<Vec3> =
             world.map.battery_spawners.iter().map(|s| s.item).collect();
-        let mut draw = Rng::new(0x5EED + per_team as u64 + u64::from(seed) * 1000);
+        let mut draw = Rng::new(0x5EED + u64::from(size.number()) + u64::from(seed) * 1000);
         for i in (1..items.len()).rev() {
             let j = draw.below(i + 1);
             items.swap(i, j);
@@ -151,7 +173,7 @@ pub(super) fn head_start(game: &mut Game, mode: RuleMode) -> [u32; 2] {
         .unwrap_or([0, 0]);
     let mut lying = 0..game.batteries.len();
     for team in 0..2u8 {
-        let Some(id) = game.containers.iter().position(|(t, _)| *t == team) else {
+        let Some(id) = game.containers.iter().position(|(side, _)| *side == Side::of_byte(team)) else {
             continue;
         };
         for _ in 0..start[usize::from(team)] {

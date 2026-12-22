@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::v026g::bots::aimpoint::Part as BodyPart;
 use crate::v026g::bots::know::Source;
-use crate::v026g::bots::side::{Side, two_teams};
+use crate::v026g::bots::side::two_teams;
 use crate::v026g::bots::smoke::{self, Cloud, Clouds, SmokeCounts as Thrown};
 use crate::v026g::bots::tuning::SmokeTuning;
 
@@ -251,7 +251,7 @@ impl SmokeCounts {
     /// The death of the bot at `place` at `tick`: its class, crowded or not, and whether its killer stood behind smoke from its
     /// nearest living mate.
     fn death(&mut self, run: &Run, game: &Game, place: Place, tick: u32) {
-        let team = game.bodies[place].team;
+        let team = game.bodies[place].side;
         let recent = |t: Option<u32>| t.is_some_and(|t| tick.saturating_sub(t) <= AFTER_SMOKE_MS);
         let class = if recent(smoke::tally::last_threw(place)) {
             0
@@ -269,7 +269,7 @@ impl SmokeCounts {
             .bodies
             .iter()
             .enumerate()
-            .filter(|&(p, b)| p != place && b.team == team && b.alive)
+            .filter(|&(p, b)| p != place && b.side == team && b.alive)
             .min_by(|a, b| a.1.feet.distance_xz(dead_at).total_cmp(&b.1.feet.distance_xz(dead_at)));
         let screened = match (killer, mate) {
             (Some(killer), Some((_, mate))) if killer < game.bodies.len() => {
@@ -283,8 +283,8 @@ impl SmokeCounts {
     /// The deaths by team, top or not and class: [deaths, crowded, enemies near at the deaths, traded within [`TRADE_MS`] by a
     /// mate, killer screened by smoke from the nearest mate].
     fn deaths_by_class(&self, run: &Run, game: &Game) -> [[[[u32; 5]; 3]; 2]; 2] {
-        let team = |place: Place| usize::from(game.bodies.get(place).map_or(0, |b| b.team) & 1);
-        let tops = [super::feel::Feel::top_of(game, 0), super::feel::Feel::top_of(game, 1)];
+        let team = |place: Place| game.column(place);
+        let tops = Crew::ALL.map(|crew| super::feel::Feel::top_of(game, crew));
         let mut by = [[[[0u32; 5]; 3]; 2]; 2];
         for d in &self.deaths {
             let t = team(d.place);
@@ -387,7 +387,7 @@ impl SmokeCounts {
     /// The line from `shooter`'s eye to `victim`'s chest, and the shooter's team.
     fn line(game: &Game, shooter: Place, victim: Place) -> (Vec3, Vec3, usize) {
         let (s, v) = (&game.bodies[shooter], &game.bodies[victim]);
-        (Game::eye(s), Game::chest(v), usize::from(s.team & 1))
+        (Game::eye(s), Game::chest(v), s.crew.index())
     }
 
     /// Whether `shooter` sprayed at `tick` (`smoke::tally::sprayed`).
@@ -478,7 +478,7 @@ impl SmokeCounts {
         let me = &game.bodies[place];
         for track in mine {
             let (who, at, time) = (track.who, track.at, track.time);
-            let (eye, team) = (Game::eye(me), usize::from(me.team & 1));
+            let (eye, team) = (Game::eye(me), me.crew.index());
             if !game.bodies[who].alive {
                 continue;
             }
@@ -790,7 +790,7 @@ impl Topic for SmokeCounts {
                 .game
                 .bodies
                 .iter()
-                .filter(|b| b.alive && b.team == me.team && b.feet.distance_xz(him.feet) <= smoke::tally::SEE_MATES_M)
+                .filter(|b| b.alive && b.side == me.side && b.feet.distance_xz(him.feet) <= smoke::tally::SEE_MATES_M)
                 .collect();
             let blocked = if self.clouds.is_empty() { 0 } else { mates.iter().filter(|m| self.hides(at.tick, Game::eye(m), Game::chest(him))).count() };
             smoke::tally::landing_tick(at.place, hidden, blocked, mates.len());
@@ -808,7 +808,7 @@ impl Topic for SmokeCounts {
         if let Some((who, _, smoked)) =
             smoke::tally::take_sniper_crossing(at.place, |(_, began, _)| died || tick.saturating_sub(began) >= SNIPER_CROSSING_MS)
         {
-            let team = usize::from(at.game.bodies[at.place].team & 1);
+            let team = at.game.bodies[at.place].crew.index();
             let killer = run.kills.iter().rev().find(|&&(_, _, victim)| victim == at.place).map(|&(_, killer, _)| killer);
             let outcome = match (died, killer) {
                 (false, _) => 1,
@@ -823,10 +823,10 @@ impl Topic for SmokeCounts {
             self.fresh_seen.retain(|(p, _)| *p != at.place);
             return;
         }
-        let team = at.game.bodies[at.place].team;
+        let side = at.game.bodies[at.place].side;
         let by_cloud = at.rec.alive
             && self.clouds.iter().any(|c| {
-                c.side == Side::of_byte(team)
+                c.side == side
                     && c.radius_at(smoke::MatchMs(at.tick)).is_some_and(|r| c.centre.distance_xz(at.rec.feet) <= r + BY_CLOUD_M)
             });
         if by_cloud {
@@ -837,7 +837,7 @@ impl Topic for SmokeCounts {
         }
         self.check_seen(at.game, at.place, at.tick);
         let body = &at.game.bodies[at.place];
-        let team = usize::from(body.team & 1);
+        let team = body.crew.index();
         if at.rec.alive && self.inside(at.tick, at.rec.feet) {
             self.in_smoke_ticks[team] += 1;
         }

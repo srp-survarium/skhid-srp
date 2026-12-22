@@ -108,7 +108,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
     let body = &game.bodies[place];
     PlaceView {
         place,
-        side: Side::of_byte(body.team),
+        side: body.side,
         bot: true,
         present: true,
         alive: true,
@@ -165,7 +165,7 @@ impl BlockTally {
                 .iter()
                 .enumerate()
                 .filter(|(e, b)| {
-                    *e != place && b.alive && b.team != me.team && b.feet.distance_xz(me.feet) <= 40.0
+                    *e != place && b.alive && b.side != me.side && b.feet.distance_xz(me.feet) <= 40.0
                 })
                 .filter_map(|(e, b)| {
                     let to = Game::chest(b) - eye;
@@ -210,7 +210,7 @@ impl BlockTally {
             e.ticks += 1;
             if !fired {
                 self.gates.tick(bot.reflex.gates(), e.enemy, now);
-                self.reloads.held(me.team, bot.reflex.gates(), bot.reflex.reload_note());
+                self.reloads.held(me.crew.index(), bot.reflex.gates(), bot.reflex.reload_note());
             }
             if fired && e.fired.is_none() {
                 e.fired = Some(now - e.start);
@@ -254,7 +254,7 @@ impl BlockTally {
             let (lx, lz) = (to.x, to.z);
             let len = lx.hypot(lz).max(0.01);
             let near = game.bodies.iter().enumerate().any(|(p, b)| {
-                if p == place || !b.alive || b.team != me.team {
+                if p == place || !b.alive || b.side != me.side {
                     return false;
                 }
                 let (dx, dz) = (b.feet.x - eye.x, b.feet.z - eye.z);
@@ -264,10 +264,10 @@ impl BlockTally {
             e.near_line += u32::from(near);
         }
         self.onview[place] = ep;
-        self.reloads.tick(place, me.gun.class(), me.team, me.alive, seen.is_some(), fired, bot.reflex.reload_note(), now);
+        self.reloads.tick(place, me.gun.class(), me.crew.index(), me.alive, seen.is_some(), fired, bot.reflex.reload_note(), now);
         // [fight rows by cause] The reload's split by cause: the nearest living enemy, and a line between one within the
         // owner tally's reach and the bot (either way, as its `reloads_in_line`).
-        let enemies = || game.bodies.iter().filter(|b| b.alive && b.team != me.team);
+        let enemies = || game.bodies.iter().filter(|b| b.alive && b.side != me.side);
         let reload_seen = fight_tally::ReloadSeen {
             alive: me.alive,
             enemy_m: enemies().map(|b| b.feet.distance_xz(me.feet)).min_by(f32::total_cmp),
@@ -283,7 +283,7 @@ impl BlockTally {
         if let Some(row) = self.reloads.case(place, me.gun.class(), now, bot.reflex.reload_note(), reload_seen, line) {
             events.line(row);
         }
-        self.reloads.looped(place, me.gun.class(), me.team, bot.reflex.loop_end());
+        self.reloads.looped(place, me.gun.class(), me.crew.index(), bot.reflex.loop_end());
     }
 
     pub(crate) fn end_onview(place: Place, e: OnView, events: &mut BenchEvents) {
@@ -412,7 +412,7 @@ impl BlockTally {
             let body = &game.bodies[place];
             PlaceView {
                 place,
-                side: Side::of_byte(body.team),
+                side: body.side,
                 bot: true,
                 present: true,
                 alive: true,

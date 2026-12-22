@@ -95,7 +95,7 @@ impl Topic for CollectAtCounts {
                 continue;
             };
             let feet = run.recs[victim].last().map_or(body.feet, |r| r.feet);
-            let team = usize::from(body.team).min(1);
+            let team = body.crew.index();
             let add = death_fields(&self.held[team], killer, self.stand_in, feet, at);
             for c in [self.by_battery.entry(battery).or_default(), &mut self.by_team[team]] {
                 for (n, yes) in c.iter_mut().zip(add) {

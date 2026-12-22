@@ -220,7 +220,7 @@ impl Topic for LookCounts {
         if !walks(rec) {
             return;
         }
-        let team = usize::from(at.game.bodies[place].team).min(1);
+        let team = at.game.bodies[place].crew.index();
         let lane = lane_band(&self.held[team], rec.feet, rec.yaw);
         let counts = self.by_play.entry(rec.play).or_default();
         counts.walk_ticks += 1;
@@ -234,7 +234,7 @@ impl Topic for LookCounts {
             let (Some(v), Some(s)) = (game.bodies.get(victim), game.bodies.get(shooter)) else {
                 continue;
             };
-            if v.team == s.team
+            if v.side == s.side
                 || !run.is_bot.get(victim).copied().unwrap_or(false)
                 || self.human == Some(victim)
                 || self.hit_this_life.get(victim).copied().unwrap_or(true)
@@ -246,7 +246,7 @@ impl Topic for LookCounts {
             };
             self.hit_this_life[victim] = true;
             let fired = vr.keys & key::FIRE != 0;
-            let held = &self.held[usize::from(v.team).min(1)];
+            let held = &self.held[v.crew.index()];
             let in_his_lane = held.iter().any(|l| l.shooter == shooter && l.covers(vr.feet));
             let placed = self.placed.get(victim).is_some_and(|p| p.contains(&shooter));
             self.open[victim] = Some(FirstHit {

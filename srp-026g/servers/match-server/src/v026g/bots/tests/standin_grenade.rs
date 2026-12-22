@@ -171,7 +171,7 @@ pub(crate) fn explode(game: &mut Game, thrower: Place, at: Vec3, tick: u32) -> V
         };
         let amount = amount * scale;
         let body = &game.bodies[place];
-        let enemy_blast = game.bodies[thrower].team != game.bodies[place].team;
+        let enemy_blast = game.bodies[thrower].side != game.bodies[place].side;
         game.metric_rays += splash.affected.len() as u64;
         let hits: Vec<(usize, f32)> = splash
             .affected
@@ -217,10 +217,10 @@ pub(crate) fn explode(game: &mut Game, thrower: Place, at: Vec3, tick: u32) -> V
             body.health = body.health.min(0.0);
             let kind = if place == thrower {
                 Kill::Own
-            } else if body.team == game.bodies[thrower].team {
-                Kill::Mate
-            } else {
+            } else if enemy_blast {
                 Kill::Enemy
+            } else {
+                Kill::Mate
             };
             deaths.push((place, kind));
         }

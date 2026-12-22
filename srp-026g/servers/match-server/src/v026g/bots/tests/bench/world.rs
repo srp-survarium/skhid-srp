@@ -120,7 +120,7 @@ fn stolen_batteries_known(m: &mut MatchBench) {
     for (battery, mark) in game.stolen_marks.iter().enumerate() {
         if let Some((owner, Some((_, alive)))) = *mark
             && matches!(game.batteries.get(battery), Some(Lying::Free(..)))
-            && bots.sides.of(Side::of_byte(owner))
+            && bots.sides.of(owner)
                 .knowledge
                 .battery(battery)
                 .is_none()
@@ -129,13 +129,13 @@ fn stolen_batteries_known(m: &mut MatchBench) {
         }
         if let Some((owner, Some((fell, _)))) = *mark
             && !stolen_known.contains(&(battery, fell))
-            && (bots.sides.of(Side::of_byte(owner))
+            && (bots.sides.of(owner)
                 .knowledge
                 .battery(battery)
                 .is_some()
                 || game.batteries.get(battery).is_some_and(|b| {
                     matches!(b, Lying::Carried(p)
-                        if game.bodies[*p].team == owner)
+                        if game.bodies[*p].side == owner)
                 }))
         {
             stolen_known.push((battery, fell));

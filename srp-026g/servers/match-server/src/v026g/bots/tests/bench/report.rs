@@ -46,6 +46,7 @@ const REPORT: &[Stage] = &[
     super::report_so_far::bodies,
     super::report_so_far::presses,
     super::report_so_far::guards,
+    super::report_sums::lone_sums,
 ];
 
 pub(super) fn report(m: &mut MatchBench) {

@@ -283,7 +283,7 @@ impl Topic for OutrangedCounts {
                 .copied()
                 .flatten()
                 .is_some_and(|at| t >= at && t - at <= AFTER_MS);
-            let (kt, vt) = (usize::from(k.team).min(1), usize::from(v.team).min(1));
+            let (kt, vt) = (k.crew.index(), v.crew.index());
             self.deaths[vt].all += 1;
             if (k.feet - v.feet).length() >= FAR_M {
                 let last_fire = self.last_fire.get(victim).copied().flatten();

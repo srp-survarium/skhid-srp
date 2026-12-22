@@ -8,9 +8,10 @@ use std::time::Duration;
 pub(super) struct MatchBench<'a> {
     pub(super) run: &'a Run,
     pub(super) map: &'a MapBench,
-    pub(super) per_team: usize,
-    /// Each place's team.
-    pub(super) teams: Vec<u8>,
+    /// The match's name in the lines ([`room_label`]).
+    pub(super) room: String,
+    /// Who sits at each place.
+    pub(super) seats: Vec<Seat>,
     /// `SRP_BENCH_PROTECTION`.
     pub(super) protection_on: bool,
     pub(super) roster: BenchRoster,
@@ -40,6 +41,8 @@ pub(super) struct MatchBench<'a> {
     /// None once its line is told.
     pub(super) push: Option<PushTally>,
     pub(super) human: Option<HumanTally>,
+    /// A match of lone players' own counts.
+    pub(super) lone: Option<LoneTally>,
     pub(super) smoke_habit: Option<standin_smoke::SmokeHabit>,
     pub(super) trap_habit: Option<standin_trap_habit::TrapHabit>,
     pub(super) blocks: BlockTally,
@@ -185,12 +188,12 @@ pub(super) struct ByPlay {
 }
 
 impl ByPlay {
-    pub(super) fn start(teams: &[u8], game: &Game) -> Self {
+    pub(super) fn start(game: &Game) -> Self {
         Self {
             plays: BTreeMap::new(),
             by_play: BTreeMap::new(),
             by_team: [[0; 7]; 2],
-            last_take: vec![None; teams.len()],
+            last_take: vec![None; game.bodies.len()],
             search_ticks: 0,
             search_deaths: 0,
             was_alive: game.bodies.iter().map(|b| b.alive).collect(),
@@ -278,10 +281,11 @@ pub(super) struct Zones {
 }
 
 impl MatchBench<'_> {
-    /// Whether the match's mode has ended it before its time limit: a Research team reached the goal (the rule's end,
-    /// after which nothing moves), as the live match ends there.
+    /// Whether the match's mode has ended it before its time limit, as the live match ends there: a Research team reached the
+    /// goal (the rule's end, after which nothing moves), or a lone player won his race.
     pub(super) fn goal_reached(&self) -> bool {
         self.game.research.as_ref().is_some_and(|research| research.reached_ms().is_some())
+            || self.game.lone.as_ref().is_some_and(|lone| lone.race.won.is_some())
     }
 
     /// The seconds the match was played, whole, rounded up: its time limit, or less when its goal ended it. What the
