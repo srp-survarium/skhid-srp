@@ -69,6 +69,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   already on screen. Both renderer choices use the same setting. Presets
   leave it alone. Cancel keeps the saved choice. The renderer reads the
   initial value from patch 83 and holds one value throughout each view.
+  In rain the wet pass keeps the same promise for thin and round wet
+  things (`wet-gloss`, renderer-026g.md, "The wet pass").
   The Ruffle test exercises both renderer choices and all twelve dictionaries.
   Scaleform and moving geometry still need a game test.
 - **Horizon AO** is off by default. Apply saves `srp_horizon_ao on`

@@ -1127,3 +1127,14 @@ The middle 96×64 resolved visibility should be white, including at a
 solid floor control. In the 0.26g client try `level_07/evening_3` from
 (58.077, 22.174, −14.178), yaw 308.4°, pitch −18.4°, and turn slowly
 over the debris in the partition. Compare with the intact door panes.
+
+`wet_gloss_pack.py <stock resources.db> <v021d-renderer pack folder> <out>`
+produces `wet-gloss@1`: the two wet-pass programs (`wet_surface.ps` and
+the 0.21 maps' `wet_surface_v021d.ps`) with a roughness floor from the
+normals of neighbouring pixels behind the same `srp_gloss_filter` buffer
+(#4466; renderer-026g.md, "The wet pass"). Each gains five reads of the
+normal target at texel offsets, five temporaries and 58 instructions, 54
+of them inside the branch; the wet roughness goes to a temporary and the
+branch's other arm writes it as it was. A pack that replaces
+`wet_surface.ps` (a draft does) needs this one rebuilt over its program.
+`tools/check wet-gloss` rebuilds both.
