@@ -29,14 +29,28 @@ use super::super::side::Side;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
 use super::super::tuning::Tuning;
-use super::super::view::Place;
-use super::super::{Bot, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
+use super::super::view::{Clock, Place};
+use super::super::{Bot, Bots, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
 #[cfg(test)]
 use super::super::{bench_probe, hold_trace, tests};
 
 /// What a kit's `modifiers` make of a fall's damage.
 fn fall_scale(modifiers: &[f32; MODIFIERS]) -> f32 {
     (1.0 + modifiers[modifier_index("fall_damage").expect("a modifier of the 68")]).max(0.0)
+}
+
+impl Bots {
+    /// The kit bot `index` picks for its next life, if it picks one now ([`Bot::pick_kit`]): noted, and kept for the games
+    /// ([`Bots::take_kit_choices`]). A step of every poll. Before play begins none: the games would respawn the bot in it at once,
+    /// where it stands (their patch 31), not at its next life.
+    pub(in super::super) fn next_kit(&mut self, index: usize, clock: &Clock, notes: &mut Vec<Note>) {
+        let Some(bot) = self.bots[index].as_mut().filter(|bot| clock.playing && bot.life.entered.is_some()) else { return };
+        let Some((kit, left, other)) = bot.pick_kit() else { return };
+        let (worn, picked) = (bot.gear.kit + 1, kit + 1);
+        let text = format!("picks kit {picked} for its next life: kit {worn} has {left} rounds left, kit {picked} {other}");
+        bot.note(notes, clock.clock, text);
+        self.features.kit_choices.push((bot.place, kit as u8));
+    }
 }
 
 impl Bot {

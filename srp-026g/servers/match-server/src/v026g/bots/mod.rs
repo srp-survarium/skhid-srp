@@ -852,26 +852,7 @@ impl Bots {
             }
             bots.zone_walk_note(index, now, &mut notes);
             bots.nav_notes(index, &mut notes);
-            // A kit picked before play begins would respawn the bot where
-            // it stands at once (the games' patch 31), not at its next
-            // life: the bot picks once play has begun, for its next life.
-            if clock.playing
-                && let Some(bot) = bots.bots[index].as_mut()
-                && bot.life.entered.is_some()
-                && let Some((kit, left, other)) = bot.pick_kit()
-            {
-                bot.note(
-                    &mut notes,
-                    now,
-                    format!(
-                        "picks kit {} for its next life: kit {} has {left} rounds left, kit {} {other}",
-                        kit + 1,
-                        bot.gear.kit + 1,
-                        kit + 1
-                    ),
-                );
-                bots.features.kit_choices.push((bot.place, kit as u8));
-            }
+            bots.next_kit(index, &clock, &mut notes);
         });
         bench!(bench_work::set(bench_work::Who::Idle));
         self.polls.record(now, &rays);
