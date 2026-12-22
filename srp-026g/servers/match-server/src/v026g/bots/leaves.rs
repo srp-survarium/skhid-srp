@@ -8,7 +8,7 @@
 //! `bot-leaves.bin`, made from the game's data by `scripts/foliage-volumes/foliage_volumes.py`, holds per project the leaves of
 //! every plant the map draws, trees too, as cells of [`CELL_M`]: how much of a line a metre of the cell stops ([`Plants`]).
 //! Hidden is what leaves and grass stop of three lines from the eye, to the thighs, the chest and the head ([`LINES`]). Measured
-//! against the leaves as the client draws them on 29,667 looks of live matches: 1.1 % of them are called at least half hidden
+//! against the leaves as the client draws them on 29,667 looks of live matches: 1.0 % of them are called at least half hidden
 //! where under 30 % is, 1.4 % the other way round.
 //!
 //! Like the route table the file is private data read from the mapdata folder (`SRP_BOT_LEAVES` names another file; empty or
@@ -376,6 +376,11 @@ impl Index {
                 map
             })
             .collect();
+        // Whoever reads the head alone ([`listed`]) is told of a file cut short in its maps.
+        let size = file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?;
+        if size != at {
+            return Err(format!("{size} bytes, its maps end at {at}"));
+        }
         Ok(Self { projects, maps })
     }
 }
@@ -590,6 +595,10 @@ mod tests {
         let path = std::env::temp_dir().join(format!("srp-leaves-{}.bin", std::process::id()));
         std::fs::write(&path, &file).unwrap();
         assert_eq!(listed(&path).unwrap(), ["level_01/day_2", "level_03/day_2"]);
+        for wrong in [&file[..file.len() - 1], &[&file[..], b"x"].concat()] {
+            std::fs::write(&path, wrong).unwrap();
+            assert!(listed(&path).unwrap_err().contains("its maps end at"), "the head is whole, a map is not");
+        }
         std::fs::remove_file(&path).unwrap();
         assert!(listed(&path).unwrap_err().contains("srp-leaves-"), "a missing file is named");
     }

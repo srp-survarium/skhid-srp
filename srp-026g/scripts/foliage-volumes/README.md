@@ -25,6 +25,13 @@ file itself. `--check` fails unless every project of `bot-projects.tsv` is liste
 says the command that adds the missing ones. The release runs it on its own files (`release/lib.sh`,
 `bot_data_names_every_map`); `tools/check` runs the script's own tests only, as the files are private and not in the repository.
 
+```
+python -I scripts/foliage-volumes/foliage_volumes.py --check bot-leaves.bin target/debug/srp-game-data <game folder>
+```
+
+says besides whether the file has the plants of that game's data, and names the projects that have others (2 minutes; status 1).
+Run it before a release whose content touches a map or a plant.
+
 Put the file in the mapdata folder (`SRP_MAPDATA_DIR`) with the other private data; `SRP_BOT_LEAVES` names another
 file, empty or `off` reads none.
 
@@ -38,8 +45,8 @@ few plants differ only there. Projects whose plants stand alike share one map in
 
 What counts: the LOD0 surfaces with an alpha test whose material is `flora` or `grass`, or whose picture is a flora one (moss, too:
 without it the file misses most of what hides a man on Cologne); of a bush no bullet meets, its wood as well. The hedges of
-Vector Laboratory and Tarakanovsky Fort (`flora/vine/bush_*`) count though a bullet meets them: a line past their collision
-mesh still runs through their outer leaves. What does not:
+Vector Laboratory and Tarakanovsky Fort that are a wall to a bullet (`flora/vine/bush_*`) count a quarter: their collision mesh is
+the cards the leaves are on, so a line it lets by mostly goes beside the leaves (`WALL_SHARE`, measured). What does not:
 
 - bark, stumps and planks of the maps ported from S.T.A.L.K.E.R. (`WOOD`), which draw their trees as part of the level and stand
   in its collision. A foliage picture on neither list stops the script by its name;

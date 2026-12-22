@@ -6,7 +6,10 @@
 use sha2::Digest as _;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
 
 use super::{grass, leaves, routes};
 
@@ -20,10 +23,26 @@ pub(super) fn bytes_sha(bytes: &[u8]) -> String {
     format!("sha256:{hex}")
 }
 
-/// [`bytes_sha`] of a file, or why it could not be read.
+/// [`bytes_sha`] of a file, or why it could not be read. Kept while the file's size and time stay: every match asks, on the
+/// thread other matches run on, and the leaves alone are 11 MB.
 fn sha_prefix(path: &Path) -> String {
+    static KEPT: Mutex<BTreeMap<PathBuf, ((u64, SystemTime), String)>> = Mutex::new(BTreeMap::new());
+    let stamp = std::fs::metadata(path).and_then(|meta| Ok((meta.len(), meta.modified()?))).ok();
+    if let Some(stamp) = stamp
+        && let Ok(kept) = KEPT.lock()
+        && let Some((of, sha)) = kept.get(path)
+        && *of == stamp
+    {
+        return sha.clone();
+    }
     match std::fs::read(path) {
-        Ok(bytes) => bytes_sha(&bytes),
+        Ok(bytes) => {
+            let sha = bytes_sha(&bytes);
+            if let (Some(stamp), Ok(mut kept)) = (stamp, KEPT.lock()) {
+                kept.insert(path.to_owned(), (stamp, sha.clone()));
+            }
+            sha
+        }
         Err(why) => format!("unreadable ({why})"),
     }
 }
@@ -129,6 +148,18 @@ mod tests {
         let with = data_files(&LoadedTuning::from_file(&tuning).unwrap().data_line(), None, None, None, None);
         assert!(with.contains("tuning=") && with.contains("tuning.json sha256:") && with.contains("mapdata=none"), "{with}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file's hash is kept from match to match, but not past a change of the file.
+    #[test]
+    fn a_changed_file_is_hashed_again() {
+        let path = std::env::temp_dir().join(format!("srp-switch-log-sha-{}", std::process::id()));
+        std::fs::write(&path, b"one").unwrap();
+        assert_eq!((sha_prefix(&path), sha_prefix(&path)), (bytes_sha(b"one"), bytes_sha(b"one")));
+        std::fs::write(&path, b"three").unwrap();
+        assert_eq!(sha_prefix(&path), bytes_sha(b"three"));
+        std::fs::remove_file(&path).unwrap();
+        assert!(sha_prefix(&path).starts_with("unreadable"));
     }
 
     /// The mapdata part names the format of the files, so a run on an old dump shows in the header.

@@ -20,10 +20,11 @@ stand alike share one); a map each: u32 bytes packed, u32 bytes unpacked; then t
 adds the projects to those of FILE, an earlier output: its entries stay as they are, in their order, and the new ones follow in
 the order named. A project (for the grass, a level) that FILE lists already must come out the same, else nothing is written.
 
-    foliage_volumes.py [--grass] --check FILE
+    foliage_volumes.py [--grass] --check FILE [SRP_GAME_DATA RESOURCES_DB]
 
 fails unless FILE lists every project the bots' maps are made of (the grass file: every level of theirs), and names those it
 lists as empty. Where some are missing it ends with status 3 and one line with their names and the command that adds them.
+With the game's data it also makes them anew, and fails where FILE has other plants than that data: it names those projects.
 
     foliage_volumes.py --grass SRP_GAME_DATA RESOURCES_DB OUT.json [PROJECT ...]
 
@@ -208,9 +209,14 @@ def put(out, data):
     new.replace(out)
 
 
+def read_grass(file):
+    """{level: its grass} of a `bot-grass.json`."""
+    return json.loads(file.read_text(encoding='utf-8'))['levels']
+
+
 def write_grass(out, made, into):
     """`bot-grass.json`: the levels of the earlier output `into` (none: a new file), then those made that it lacks."""
-    levels = joined(json.loads(into.read_text(encoding='utf-8'))['levels'] if into else {}, made, into)
+    levels = joined(read_grass(into) if into else {}, made, into)
     put(out, (json.dumps({'version': 1, 'levels': levels}, separators=(',', ':')) + '\n').encode('utf-8'))
 
 
@@ -252,30 +258,37 @@ def cells_of(cells):
     return struct.unpack_from('<I', cells, 4)[0]
 
 
-def check(file, grass):
+def check(file, grass, data=()):
     """Stops the script unless `file` lists what the bots' maps are made of: the projects of `bot-leaves.bin`, the levels of
-    `bot-grass.json` (`grass`)."""
-    key, what, option = ('levels', 'grass', ' --grass') if grass else ('projects', 'leaves', '')
+    `bot-grass.json` (`grass`); and, with `data` (SRP_GAME_DATA, RESOURCES_DB), as that data has them."""
     if grass:
-        listed = {name: len(level['cells']) for name, level in json.loads(file.read_text(encoding='utf-8'))[key].items()}
+        key, option, lacking = 'levels', ' --grass', 'the bots there see through the grass'
+        entries = read_grass(file)
+        listed = {name: len(level['cells']) for name, level in entries.items()}
     else:
-        listed = {name: cells_of(cells) for name, cells in read_leaves(file.read_bytes()).items()}
+        key, option, lacking = 'projects', '', 'these maps are not offered against bots'
+        entries = read_leaves(file.read_bytes())
+        listed = {name: cells_of(cells) for name, cells in entries.items()}
     # Each name with the project that adds it: a level's grass is that of any of its projects.
     wanted = {p.split('/')[0] if grass else p: p for p in reversed(bot_projects())}
     wanted = dict(sorted(wanted.items()))
     missing = [name for name in wanted if name not in listed]
     if missing:
-        print(f'{file} lacks {len(missing)} of the {len(wanted)} {key} of {BOT_PROJECTS.name} ({", ".join(missing)}): the bots '
-              f'there see through the {what}. Add them: python3 -I srp-026g/scripts/foliage-volumes/{Path(__file__).name}{option} --into {file} '
+        print(f'{file} lacks {len(missing)} of the {len(wanted)} {key} of {BOT_PROJECTS.name} ({", ".join(missing)}): '
+              f'{lacking}. Add them: python3 -I srp-026g/scripts/foliage-volumes/{Path(__file__).name}{option} --into {file} '
               f'<srp-game-data> <game folder> {file} {" ".join(wanted[name] for name in missing)}', file=sys.stderr)
         sys.exit(MISSING)
     empty = [name for name in wanted if not listed[name]]
     print(f'{file}: all {len(wanted)} {key} of {BOT_PROJECTS.name} are listed, {len(empty)} of them as empty: {", ".join(empty) or "none"}')
+    if data:
+        made = (made_grass if grass else made_leaves)(*data, bot_projects())
+        changed = [name for name in made if made[name] != entries[name]]
+        if changed:
+            sys.exit(f'{file}: {len(changed)} of {len(made)} are not as {data[1]} has them, make them again: {", ".join(changed)}')
+        print(f'{file}: all {len(made)} are as {data[1]} has them')
 
 
-def main_grass(args, into):
-    tool, db, out = args[0], args[1], Path(args[2])
-    projects = args[3:] or bot_projects()
+def made_grass(tool, db, projects):
     heights = {}
     result = {}  # level -> cells: the .veg files are the level's, whatever the weather
     for project in projects:
@@ -283,7 +296,7 @@ def main_grass(args, into):
         cells = grass_cells(tool, db, project, heights)
         if result.setdefault(level, {'cells': cells})['cells'] != cells:
             sys.exit(f'{project}: its grass differs from the other projects of {level}')
-    write_grass(out, result, into)
+    return result
 
 
 def bullet_met(proj):
@@ -317,7 +330,7 @@ class Placed:
 
     def __init__(self, raw):
         self.rows = {}  # project -> [(model, place, angles, scale)], as the project lists them
-        self.bushes = set()  # (project, model) of the bushes no bullet meets
+        self.bushes, self.walls = set(), set()  # (project, model) of the bushes no bullet meets; the models of those one does
         self.ported = set()  # models that are chunks of a ported level
         for project, data in raw.items():
             proj = bincfg.parse(data)
@@ -327,6 +340,7 @@ class Placed:
                                   for v in visuals]
             drawn = {row[0] for row in self.rows[project]}
             bushes = {model for model in drawn if BUSH.search(model)}
+            self.walls |= bushes & solid
             self.bushes |= {(project, model) for model in bushes - solid}
             # A bush object with no model drawn of its own: a ported level's, whose chunks stand at the origin.
             if any(BUSH.search(model) for model in passed - drawn):
@@ -337,7 +351,8 @@ class Placed:
 
 
 def leaf_models(tool, db, placed):
-    """{model: (the surfaces that are leaves, those and its wood)} of the models with leaves, of `leaf_cells.Surface`."""
+    """{model: (the surfaces that are leaves, those and its wood, the share its leaves count)} of the models with leaves, of
+    `leaf_cells.Surface`."""
     import leaf_cells
     settings = {path[len('models/'):-len('.model/settings')]: bincfg.parse(data)
                 for path, data in get(tool, db, [f'models/{m}.model/settings' for m in placed.models()]).items()}
@@ -362,6 +377,7 @@ def leaf_models(tool, db, placed):
     meshes = get(tool, db, [f'models/{m}.model/render/{s}/converted_model' for m, rows in wanted.items() for s, _ in rows])
     pictures = get(tool, db, sorted({f'textures/{leaf[name][0]}.dds' for rows in wanted.values() for _, name in rows if name in leaf}))
     pictures = {path[len('textures/'):-len('.dds')]: leaf_cells.Picture(data) for path, data in pictures.items()}
+    walls = get(tool, db, [f'models/{m}.model/collision/vertices' for m in sorted(placed.walls & wanted.keys())])
     models = {}
     for model, rows in wanted.items():
         leaves, whole = [], []
@@ -375,15 +391,14 @@ def leaf_models(tool, db, placed):
                 whole.append(leaves[-1])
             else:
                 whole.append(leaf_cells.Surface(mesh))
+        wall = walls.get(f'models/{model}.model/collision/vertices')
         if leaves:
-            models[model] = leaves, whole
+            models[model] = leaves, whole, leaf_cells.WALL_SHARE if wall and leaf_cells.walled(leaves, wall) else 1.0
     return models
 
 
-def main_leaves(args, into):
+def made_leaves(tool, db, projects):
     import leaf_cells
-    tool, db, out = args[0], args[1], Path(args[2])
-    projects = args[3:] or bot_projects()
     raw = {path[len('projects/'):-len('/client_project')]: data
            for path, data in get(tool, db, [f'projects/{p}/client_project' for p in projects]).items()}
     absent = [p for p in projects if p not in raw]
@@ -400,23 +415,26 @@ def main_leaves(args, into):
                 continue
             wood = (project, model) in placed.bushes
             if (row, wood) not in plants:
-                plants[row, wood] = leaf_cells.cells(models[model][wood], rotation(angles), scale, at)
+                leaves, whole, share = models[model]
+                plants[row, wood] = leaf_cells.cells(whole if wood else leaves, rotation(angles), scale, at, share)
             cells.append(plants[row, wood])
         made[project] = leaf_cells.packed(cells)
         print(f'{project}: the leaves of {len(cells)} plants in {cells_of(made[project])} cells', file=sys.stderr)
-    write_leaves(out, made, into)
+    return made
 
 
 def main(args):
     grass = args[0] == '--grass'
     args = args[grass:]
     if args[0] == '--check':
-        return check(Path(args[1]), grass)
+        return check(Path(args[1]), grass, args[2:4])
     into = Path(args[1]) if args[0] == '--into' else None
     args = args[2 if into else 0:]
     if into and not args[3:]:
         sys.exit('--into: name the projects to add')
-    return (main_grass if grass else main_leaves)(args, into)
+    tool, db, out = args[0], args[1], Path(args[2])
+    make, write = (made_grass, write_grass) if grass else (made_leaves, write_leaves)
+    write(out, make(tool, db, args[3:] or bot_projects()), into)
 
 
 if __name__ == '__main__':
