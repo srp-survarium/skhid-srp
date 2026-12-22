@@ -220,6 +220,43 @@ pub enum BotFill {
     Own(OwnFill),
 }
 
+impl BotFill {
+    /// The players it starts a match with, bots and humans, when the humans are no more.
+    pub fn start_places(self) -> usize {
+        match self {
+            Self::Teams(fill) => 2 * fill.start_a_side,
+            Self::Own(fill) => fill.start_in_all,
+        }
+    }
+
+    /// The bots a match starts with beside the `seated` humans of the lobby's two sides (where every
+    /// player is alone the sides are only its seating).
+    pub fn bots_to_start(self, seated: [usize; 2]) -> BotSeats {
+        match self {
+            Self::Teams(fill) => BotSeats::Teams(seated.map(|on| fill.start_a_side.saturating_sub(on))),
+            Self::Own(fill) => BotSeats::Own(fill.start_in_all.saturating_sub(seated.iter().sum())),
+        }
+    }
+}
+
+/// The server's bots a match starts with ([`BotFill::bots_to_start`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BotSeats {
+    /// Of each team.
+    Teams([usize; 2]),
+    /// In all, each a side of its own.
+    Own(usize),
+}
+
+impl BotSeats {
+    pub fn count(self) -> usize {
+        match self {
+            Self::Teams(teams) => teams.iter().sum(),
+            Self::Own(count) => count,
+        }
+    }
+}
+
 /// [`BotFill`] of a match of two teams: counted a side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamFill {
@@ -306,6 +343,24 @@ pub fn place_with_bots(
         })
         .min_by_key(|(score, _)| *score)
         .map(|(_, p)| p)
+}
+
+/// Where a match with bots where every player is alone takes `joiner` (a player, or a squad that comes together): while
+/// its humans are within `fill`'s cap and the match has places left. The match server's bots make the room
+/// ([`OwnFill::retire_bots`]). `sides` are the lobby's seating of the whole match, `bots` of them the server's: the joiner
+/// is listed on the shorter one, which is no team of the match.
+pub fn place_alone(
+    sides: [Worth; 2],
+    bots: usize,
+    joiner: Worth,
+    fill: OwnFill,
+    rule: &LateRule,
+) -> Option<LatePlacement> {
+    let there: usize = (0..2).map(|side| sides[side].players + rule.kept[side].players).sum();
+    fill.retire_bots(there.checked_sub(bots)? + joiner.players, bots)?;
+    let shorter = usize::from(sides[1].players < sides[0].players);
+    let listed = LateRule { capacity: crate::MAX_PLAYERS_PER_MATCH, ..*rule };
+    placed(sides, joiner, shorter, &listed)
 }
 
 /// Where an open room's match takes `joiner` beside its squad mate on
@@ -423,6 +478,51 @@ mod tests {
         assert_eq!(fill.retire_bots(11, 1), Some(1));
         assert_eq!(fill.retire_bots(12, 0), Some(0));
         assert_eq!(fill.retire_bots(13, 0), None);
+    }
+
+    #[test]
+    fn a_match_starts_filled_a_side_or_in_all() {
+        let teams = BotFill::Teams(TeamFill::STANDING);
+        assert_eq!(teams.start_places(), 10);
+        assert_eq!(teams.bots_to_start([1, 0]), BotSeats::Teams([4, 5]));
+        assert_eq!(teams.bots_to_start([6, 5]), BotSeats::Teams([0, 0]));
+        for start_in_all in [8, 10] {
+            let own = BotFill::Own(OwnFill { start_in_all, cap_in_all: 16 });
+            assert_eq!(own.start_places(), start_in_all);
+            // In all, however the lobby seated them.
+            for seated in [[3, 0], [1, 2], [0, 3]] {
+                assert_eq!(own.bots_to_start(seated), BotSeats::Own(start_in_all - 3));
+            }
+            assert_eq!(own.bots_to_start([8, 7]), BotSeats::Own(0));
+        }
+        assert_eq!(BotSeats::Teams([4, 5]).count(), 9);
+        assert_eq!(BotSeats::Own(9).count(), 9);
+    }
+
+    /// Where every player is alone the sides decide nothing: a joiner goes in up to the cap in all and the match's
+    /// places, a pair together or not at all.
+    #[test]
+    fn alone_a_joiner_goes_in_whatever_the_sides() {
+        let fill = OwnFill { start_in_all: 10, cap_in_all: 12 };
+        let join = |sides: [usize; 2], bots, count, rule: &LateRule| {
+            place_alone(sides.map(|n| side(n, 0)), bots, side(count, 0), fill, rule).map(|p| p.assignments[0].1)
+        };
+        // A capacity a side stops nobody here.
+        let open = LateRule { capacity: 1, room: 10, ..rule() };
+        assert_eq!(join([5, 5], 9, 1, &open), Some(0));
+        assert_eq!(join([6, 4], 9, 1, &open), Some(1));
+        assert_eq!(join([10, 0], 9, 2, &open), Some(1));
+        // Humans alone past the fill, to the cap.
+        assert_eq!(join([6, 5], 0, 1, &open), Some(1));
+        assert_eq!(join([6, 6], 0, 1, &open), None);
+        assert_eq!(join([6, 5], 0, 2, &open), None);
+        // One whose game broke keeps its place.
+        let kept = LateRule { kept: [side(1, 0), side(0, 0)], ..open };
+        assert_eq!(join([6, 5], 0, 1, &kept), None);
+        // The match has one place left.
+        let last = LateRule { room: 1, ..open };
+        assert_eq!(join([5, 5], 9, 1, &last), Some(0));
+        assert_eq!(join([5, 5], 9, 2, &last), None);
     }
 
     #[test]
