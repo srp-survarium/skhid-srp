@@ -3255,3 +3255,27 @@ vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView, 
 vostok::render::scene_view	sorted_probes_end	0x16CF8	ptr<vostok::render::probe_slot>	the end of the frame's sorted probes (+16CF4h)
 vostok::render::scene_view	gloss_multiplier	0x2DC	f32	what stage_gbuffer::render_models sends its programs as smoothness_multiplier (0x17758C), LIKELY the weather's wetness (renderer-026g.md 3.2)
 vostok::render::render_options	plain_gloss	0xE8	u32	not 0: stage_gbuffer::render_models sends smoothness_multiplier 1.0 instead of scene_view+2DCh (0x17757A); which console option it is was not read
+vostok::render::material_effects	use_olta	0xB	u8	the material's g_stage/effect/use_olta (on_effect_ready 0x1368C8: cmp dword [eax],0 / setne al / mov [ebx+0Bh],al); the constructor zeroes it (0x16ADC5) and no exe code reads it
+vostok::render::stage_slot	stage	0x0	ptr<vostok::render::stage>	one place of the renderer's stage vector (+150h, 27 places): the stage, 0 none (execute_stages 0x13BE15)
+vostok::render::stage_slot	size	0x4	size	a place is a pointer (add ebx,4 at 0x13BEB0)
+vostok::render::stage_owner	places	0x150	ptr<vostok::render::stage_slot>	the stage vector's first place (execute_stages reads it into EBX, 0x13BDC0)
+vostok::render::stage	vtable	0x0	u32	a render stage: +4 of its vtable execute, +10h clear_surfaces
+vostok::render::stage	context	0x4	ptr<vostok::render::renderer_context>	the renderer context every stage's constructor stores
+vostok::render::stage	copy_depth	0x5C	ptr<vostok::render::res_effect>	stage_gbuffer only: its effect_copy_depth_rt, which copies the hardware depth into target 9 (0x177CD7)
+vostok::render::stage	resolve	0x14	ptr<vostok::render::res_effect>	stage_apply_distortion only: effect_olta, one technique (olta_blend: t_frame_color generic0, t_diffuse albedo)
+vostok::render::stage_apply_distortion	context	0x4	ptr<vostok::render::renderer_context>	its renderer context
+vostok::render::gbuffer_models_frame	surface	0xC	ptr<vostok::render::render_surface_instance>	stage_gbuffer::render_models' ESP frame in its loop: [esp+0Ch] the surface being drawn (0x1773ED)
+vostok::render::gbuffer_models_args	pre_pass	0x10	u8	render_models' EBP frame: its third argument, nonzero the depth pre-pass (technique 9, 0x17749E)
+vostok::render::gbuffer_models_args	first_person	0x14	u8	its fourth argument: 1 the first-person surfaces, 0 the world's (0x177402)
+vostok::render::pre_rain_frame	matrix	0x8	f32	stage_pre_rain::execute's ESP frame at 0x17CB0B: the rain shadow map's 4x4 render_rain_shadow_map fills, 16 f32, copied to renderer+60h at 0x17CC39
+vostok::render::stage_pre_rain	renderer	0x8	ptr<vostok::render::stage_owner>	the renderer (0x17CC39 copies the rain map's matrix to its +60h)
+vostok::render::stage_owner	rain_matrix	0x60	f32	the rain shadow map's 4x4 of the frame, 16 f32 (stage_pre_rain::execute 0x17CC39)
+vostok::render::render_target_table	places	0x0	obj<vostok::render::render_target_place>	the targets by index: place n is A0h x n (renderer_context::get_rt 0x11C1D0)
+vostok::render::render_target_place	target	0x98	ptr<vostok::render::render_target>	the place's render target, 0 while not made
+vostok::render::render_target_place	size	0xA0	size	one place
+vostok::render::res_render_output	depth_texture	0xD8	ptr<vostok::render::res_texture>	its depth-stencil as a texture (R24G8_TYPELESS; stage_gbuffer::execute binds it as t_depth_render_target, 0x177CEE)
+vostok::render::render_options	ssao_temporal	0x12F	u8	r_ssao_use_temporal_filtering: with post-process quality 3 the AO filters over its history (0x17D908)
+survarium::image	ao_statics	0xA2B38F0	obj<vostok::render::ao_statics>	stage_ambient_occlusion::execute's static prev_view, 16 f32: read by its temporal mask and filter (0x17DB65, 0x17DBF5), written from the context's view at the end of every execute (0x17E029)
+survarium::image	depth_texture_name	0x9F3120	obj<vostok::render::shader_name>	the text "t_depth_render_target" (stage_gbuffer::execute pushes it at 0x177CFD)
+vostok::render::ao_statics	prev_view	0x0	f32	the previous frame's view, 16 f32 (image ao_statics)
+vostok::render::shader_name	text	0x0	u8	a shader name's text in the image, nul-terminated

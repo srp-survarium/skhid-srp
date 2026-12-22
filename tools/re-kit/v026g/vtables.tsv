@@ -502,3 +502,15 @@ vtable	slot	va	class	base	basis
 0x00a0406c	0x04	0x00242850	survarium::player_input_handler	survarium::game_camera	observed: director activates this camera with itself as the argument at 0x243557
 0x00a0406c	0x0c	0x00242500	survarium::player_input_handler	survarium::game_camera	observed: input registration on camera switch at 0x243536 and 0x24356A
 0x009f258c	0x18	0x00164500	vostok::render::render_particle_emitter_instance	vostok::particle::render_particle_emitter_instance	observed: constructor at 0x1642E2, filter at 0x1B8E28 calls is_occluded on the instance from view+17D00h
+0x009f3164	0x4	0x00177a20	vostok::render::stage_gbuffer	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_gbuffer::execute
+0x009f3238	0x4	0x001789e0	vostok::render::stage_decals_accumulate	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_decals_accumulate::execute
+0x009f3414	0x4	0x0017ca20	vostok::render::stage_pre_rain	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_pre_rain::execute
+0x009f363c	0x4	0x0017d880	vostok::render::stage_ambient_occlusion	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_ambient_occlusion::execute
+0x009f3b98	0x4	0x001826f0	vostok::render::stage_ambient_lighting	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_ambient_lighting::execute
+0x009f44f0	0x4	0x00193360	vostok::render::stage_lights	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_lights::execute
+0x009f4710	0x4	0x001a1910	vostok::render::stage_shadow_mask	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_shadow_mask::execute
+0x009f4dd4	0x4	0x001a8170	vostok::render::stage_composition	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_composition::execute
+0x009f4b18	0x4	0x001a4200	vostok::render::stage_atmosphere	vostok::render::stage	observed: execute_stages calls [vtable+4] with ecx the stage (0x13BE15); the vtable's +4 holds stage_atmosphere::execute
+0x009f363c	0x10	0x0017d530	vostok::render::stage_ambient_occlusion	vostok::render::stage	observed: perform_surfaces_clearing calls [vtable+10h] of every stage (0x13C970); the vtable's +10h holds stage_ambient_occlusion::clear_surfaces
+0x009f3b98	0x10	0x00180820	vostok::render::stage_ambient_lighting	vostok::render::stage	observed: perform_surfaces_clearing calls [vtable+10h] of every stage (0x13C970); the vtable's +10h holds stage_ambient_lighting::clear_surfaces
+0x009f4710	0x10	0x001a1850	vostok::render::stage_shadow_mask	vostok::render::stage	observed: perform_surfaces_clearing calls [vtable+10h] of every stage (0x13C970); the vtable's +10h holds stage_shadow_mask::clear_surfaces

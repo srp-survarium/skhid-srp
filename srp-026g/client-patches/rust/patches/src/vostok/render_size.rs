@@ -274,6 +274,13 @@ pub fn leave(_: &Thread) {
 #[derive(Clone, Copy)]
 pub struct DepthTexture(raw::ResTexture);
 
+impl DepthTexture {
+    /// For another pass that copies the linear depth (the glass layer's).
+    pub(super) fn texture(self) -> raw::ResTexture {
+        self.0
+    }
+}
+
 /// At `gbuffer.depth_texture`: the linear depth (rt 9) is copied from
 /// `texture` (as `t_depth_render_target`), not from the render output's.
 pub fn copy_depth_from(ctx: &mut Context<'_>, texture: DepthTexture) {
