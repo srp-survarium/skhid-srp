@@ -37,7 +37,8 @@ package survarium.gsearch
       
       public static const PVB_CHOOSE:int = 2051000000;
       
-      public static const PVB_END:int = 2052000000;
+      // the rooms' first start (RoomsWire): the starts of every choice are before it
+      public static const PVB_END:int = 2060000000;
       
       // The status header and all map choices fit in one unsigned byte count.
       public static const PVB_ROWS:int = 255;
@@ -73,8 +74,11 @@ package survarium.gsearch
          "20":"st_srp_pvb_generic"
       };
       
-      // a bot match's start request: PVB_CHOOSE + size * PVB_SIZE_STEP + map (the server's B2 rows)
+      // a bot match's start request: PVB_CHOOSE + mode * PVB_MODE_STEP + size * PVB_SIZE_STEP + map
+      // (the server's B2 rows; pvbChoose says which mode)
       public static const PVB_SIZE_STEP:int = 1000;
+      
+      public static const PVB_MODE_STEP:int = 100000;
       
       // meaning unknown: pvbData drops team sizes above it
       public static const PVB_SIZE_MAX:int = 20;
@@ -82,11 +86,11 @@ package survarium.gsearch
       // the map level picked first: Rudnya (pvbLevelName)
       public static const PVB_LEVEL_DEFAULT:int = 1;
       
-      // The rows of the size, mode and map menus: six modes (batteries, timed batteries, Team Deathmatch, Research,
-      // Blackout, Faction Wars); the map menu lists level and weather for the selected mode.
+      // The most rows the size, mode and map menus show at once; a longer mode or map list scrolls. The mode menu lists
+      // every mode the server's rows have, the map menu level and weather for the selected mode.
       public static const PVB_SIZE_ROWS:int = 3;
       
-      public static const PVB_MODE_ROWS:int = 6;
+      public static const PVB_MODE_ROWS:int = 14;
       
       public static const PVB_MAP_ROWS:int = 8;
       
@@ -182,6 +186,7 @@ package survarium.gsearch
       
       protected var pvbSizeChosen:Object;
       
+      // What the server offers, a row for each mode of each map (pvbStatus): {id, level, mode, free, weather}.
       protected var pvbMaps:Array;
       
       protected var pvbMapKey:String;
@@ -205,6 +210,8 @@ package survarium.gsearch
       protected var pvbChooseSize:int;
       
       protected var pvbChooseMap:int;
+      
+      protected var pvbChooseMode:int;
       
       protected var pvbWasVisible:Boolean;
       
@@ -583,12 +590,11 @@ package survarium.gsearch
          return key != null ? LocalizationData.getName(key) : "";
       }
       
-      // The game's own name of a mode, without its trailing spaces; Faction Wars', Blackout's, free for all's, the
-      // chargers' (timed batteries, which the game names as the protective device) and Research's are srp's, as the
-      // rooms name them.
+      // A mode's name as the rooms have it (Modes.tsv); the batteries' and Team Deathmatch's are the game's own of
+      // these settings, without their trailing spaces.
       protected function pvbModeName(mode:int) : String
       {
-         if(mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN || mode == GameMode.RESEARCH)
+         if(mode != GameMode.GATHER_VICTORY_ITEMS && mode != GameMode.TEAM_DEATHMATCH)
          {
             return RoomsText.modeName(mode);
          }
@@ -836,35 +842,37 @@ package survarium.gsearch
          }
       }
       
-      // The mode menu's kinds: each mode a choice of its own (the three battery variants share projects but keep
-      // separate choices), the protective device for every other mode.
-      protected function pvbKind(mode:int) : int
+      // The map's row of the mode; without one, its first row of another; null for a map not offered.
+      protected function pvbMapRow(id:int, mode:int) : Object
       {
-         return mode == GameMode.TEAM_DEATHMATCH || mode == GameMode.BLACKOUT || mode == GameMode.FACTION_WARS || mode == GameMode.FREE_FOR_ALL || mode == GameMode.VICTORY_ITEMS_SPAWN || mode == GameMode.RESEARCH ? mode : GameMode.GATHER_VICTORY_ITEMS;
-      }
-      
-      protected function pvbMapRow(id:int) : Object
-      {
+         var other:Object = null;
          var i:int = 0;
          while(i < this.pvbMaps.length)
          {
             if(int(this.pvbMaps[i].id) == id)
             {
-               return this.pvbMaps[i];
+               if(int(this.pvbMaps[i].mode) == mode)
+               {
+                  return this.pvbMaps[i];
+               }
+               if(!other)
+               {
+                  other = this.pvbMaps[i];
+               }
             }
             i++;
          }
-         return null;
+         return other;
       }
       
       protected function pvbSettleChoice() : void
       {
          var i:int = 0;
-         var row:Object = this.pvbMapRow(this.pvbMap);
+         var row:Object = this.pvbMapRow(this.pvbMap,this.pvbMode);
          var level:int = row ? int(row.level) : this.pvbLevel;
          var first:Object = null;
          var same:Object = null;
-         if(row && this.pvbKind(int(row.mode)) == this.pvbMode)
+         if(row && int(row.mode) == this.pvbMode)
          {
             this.pvbLevel = int(row.level);
             return;
@@ -872,7 +880,7 @@ package survarium.gsearch
          i = 0;
          while(i < this.pvbMaps.length)
          {
-            if(this.pvbKind(int(this.pvbMaps[i].mode)) == this.pvbMode)
+            if(int(this.pvbMaps[i].mode) == this.pvbMode)
             {
                if(!first)
                {
@@ -890,7 +898,7 @@ package survarium.gsearch
          {
             if(row)
             {
-               this.pvbMode = this.pvbKind(int(row.mode));
+               this.pvbMode = int(row.mode);
                this.pvbLevel = int(row.level);
                return;
             }
@@ -900,7 +908,7 @@ package survarium.gsearch
                return;
             }
             first = this.pvbMaps[0];
-            this.pvbMode = this.pvbKind(int(first.mode));
+            this.pvbMode = int(first.mode);
          }
          row = same ? same : first;
          this.pvbMap = int(row.id);
@@ -946,7 +954,7 @@ package survarium.gsearch
          i = 0;
          while(i < this.pvbMaps.length)
          {
-            kind = this.pvbKind(int(this.pvbMaps[i].mode));
+            kind = int(this.pvbMaps[i].mode);
             if(kinds.indexOf(kind) < 0)
             {
                kinds.push(kind);
@@ -958,7 +966,7 @@ package survarium.gsearch
          i = 0;
          while(i < this.pvbMaps.length)
          {
-            if(this.pvbKind(int(this.pvbMaps[i].mode)) == this.pvbMode)
+            if(int(this.pvbMaps[i].mode) == this.pvbMode)
             {
                this.pvbLevelRows.push(this.pvbMaps[i]);
             }
@@ -993,7 +1001,7 @@ package survarium.gsearch
             }
             i++;
          }
-         this.pvbModeMenu.menuRowCount = rows.length > 0 ? rows.length : 1;
+         this.pvbFitRows(this.pvbModeMenu,rows.length,MatchMakingSettings.PVB_MODE_ROWS);
          this.pvbModeMenu.dataProvider = new DataProvider(rows);
          this.pvbModeMenu.selectedIndex = at;
          this.pvbModeMenu.invalidateSelectedIndex();
@@ -1018,11 +1026,17 @@ package survarium.gsearch
             }
             i++;
          }
-         this.pvbMapMenu.menuRowCount = Math.max(1,Math.min(rows.length,MatchMakingSettings.PVB_MAP_ROWS));
-         this.pvbMapMenu.scrollBar = rows.length > MatchMakingSettings.PVB_MAP_ROWS ? "SrvScrollBarSkinned" : "";
+         this.pvbFitRows(this.pvbMapMenu,rows.length,MatchMakingSettings.PVB_MAP_ROWS);
          this.pvbMapMenu.dataProvider = new DataProvider(rows);
          this.pvbMapMenu.selectedIndex = at;
          this.pvbMapMenu.invalidateSelectedIndex();
+      }
+      
+      // A menu's height for its rows: all of them, or `most` and a scroll bar.
+      protected function pvbFitRows(menu:DropdownMenu, rows:int, most:int) : void
+      {
+         menu.menuRowCount = Math.max(1,Math.min(rows,most));
+         menu.scrollBar = rows > most ? "SrvScrollBarSkinned" : "";
       }
       
       protected function pvbSelect(on:Boolean) : void
@@ -1281,12 +1295,19 @@ package survarium.gsearch
          this.pvbChooseAt = now;
          this.pvbChooseSize = this.pvbSize;
          this.pvbChooseMap = this.pvbMap;
+         this.pvbChooseMode = this.pvbMode;
          if(MatchMakingSettings.PVB_DEMO)
          {
             this.pvbDemoChooseRows(now);
             return;
          }
          start = start + this.pvbSize * MatchMakingSettings.PVB_SIZE_STEP + this.pvbMap;
+         // A free-for-all's map has several modes, so the choice names one. A map of two teams has its own alone: that
+         // choice stays as every server reads it, one from before the numbers too.
+         if(this.pvbSides() == RoomsText.OWN)
+         {
+            start = start + this.pvbMode * MatchMakingSettings.PVB_MODE_STEP;
+         }
          this.pvbRequest(start,1);
       }
       
@@ -1326,8 +1347,6 @@ package survarium.gsearch
          var f:Array = head.split(";");
          var i:int = 0;
          var maps:Array = [];
-         var name:String = null;
-         var row:Array = null;
          var defMap:int = -1;
          var keepMap:Boolean = false;
          var now:int = getTimer();
@@ -1356,21 +1375,7 @@ package survarium.gsearch
          {
             if(rows[i])
             {
-               name = String(rows[i].nickname);
-               if(name.indexOf("B1;") != 0)
-               {
-                  row = name.split(";");
-                  if(row.length >= 4 && this.pvbNumber(row[0]) > 0 && this.pvbNumber(row[1]) >= 0 && this.pvbNumber(row[2]) >= 0 && this.pvbNumber(row[3]) >= 0)
-                  {
-                     maps.push({
-                        "id":this.pvbNumber(row[0]),
-                        "level":this.pvbNumber(row[1]),
-                        "mode":this.pvbNumber(row[2]),
-                        "free":this.pvbNumber(row[3]),
-                        "weather":row.length > 4 ? this.pvbNumber(row[4]) : 1
-                     });
-                  }
-               }
+               maps = maps.concat(this.pvbRowsOf(String(rows[i].nickname)));
             }
             i++;
          }
@@ -1396,15 +1401,55 @@ package survarium.gsearch
                }
                i++;
             }
-            if(this.pvbMapRow(this.pvbMap))
+            if(this.pvbMapRow(this.pvbMap,this.pvbMode))
             {
-               this.pvbMode = this.pvbKind(int(this.pvbMapRow(this.pvbMap).mode));
+               this.pvbMode = int(this.pvbMapRow(this.pvbMap,this.pvbMode).mode);
             }
          }
          this.pvbAsking = false;
          this.pvbHeardAt = now;
          this.pvbFillMenus(false);
          this.pvbButtons();
+      }
+      
+      // A status row's rows of pvbMaps: a map's `<id>;<level>;<mode>;<free>[;<weather>]`, or a free-for-all's map's
+      // `F;<id>;<level>;<modes>;<free>[;<weather>]`, a row for each of its modes (`8.9.16`). A mode Modes.tsv has not
+      // is not listed: the menu could not name it. None for a row that is neither.
+      protected function pvbRowsOf(name:String) : Array
+      {
+         var out:Array = [];
+         var f:Array = name.split(";");
+         var modes:Array = null;
+         var i:int = 0;
+         if(f[0] == "F")
+         {
+            f.shift();
+            modes = String(f[2]).split(".");
+         }
+         else
+         {
+            modes = [f[2]];
+         }
+         if(f.length < 4 || this.pvbNumber(f[0]) <= 0 || this.pvbNumber(f[1]) < 0 || this.pvbNumber(f[3]) < 0)
+         {
+            return out;
+         }
+         i = 0;
+         while(i < modes.length)
+         {
+            if(RoomsText.modeRow(this.pvbNumber(modes[i])) != null)
+            {
+               out.push({
+                  "id":this.pvbNumber(f[0]),
+                  "level":this.pvbNumber(f[1]),
+                  "mode":this.pvbNumber(modes[i]),
+                  "free":this.pvbNumber(f[3]),
+                  "weather":f.length > 4 ? this.pvbNumber(f[4]) : 1
+               });
+            }
+            i++;
+         }
+         return out;
       }
       
       protected function pvbAnswer(head:String) : void
@@ -1462,16 +1507,8 @@ package survarium.gsearch
       
       protected function pvbChosenMapName() : String
       {
-         var i:int = 0;
-         while(i < this.pvbMaps.length)
-         {
-            if(int(this.pvbMaps[i].id) == this.pvbChooseMap)
-            {
-               return this.pvbMapName(this.pvbMaps[i]);
-            }
-            i++;
-         }
-         return "#" + String(this.pvbChooseMap);
+         var row:Object = this.pvbMapRow(this.pvbChooseMap,this.pvbChooseMode);
+         return row ? this.pvbMapName(row) : "#" + String(this.pvbChooseMap);
       }
       
       protected function onPvbFrame(e:Event) : void

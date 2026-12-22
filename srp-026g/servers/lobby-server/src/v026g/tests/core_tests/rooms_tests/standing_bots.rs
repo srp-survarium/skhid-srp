@@ -1,7 +1,7 @@
 use super::*;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 
-fn with_maps() -> World {
+pub(super) fn with_maps() -> World {
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = world

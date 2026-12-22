@@ -400,7 +400,7 @@ mod tests {
         }
     }
 
-    /// The free-for-all maps of the test data, each its own bot project: the real list has none of them.
+    /// The free-for-all maps of the test data, each its own bot project, whatever the real list shares.
     fn lone_projects() -> HashMap<&'static str, &'static str> {
         maps::playable_in(GameMode::FreeForAll).map(|map| (map.project, map.project)).collect()
     }

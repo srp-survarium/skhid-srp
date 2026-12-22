@@ -415,6 +415,21 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
     spawns, so no way down is checked there. Every one body clear, 2 m from the bonfires' fire
     zones and inside the fence (the nearest 4.1 m from it); 37 hold the rule, 10 have no cover,
     kept as his.
+- **Points nobody can leave** (2026-12-22). Content edit `ffa-no-way-off-1`, last of the lists, takes two solo
+  spawns out; the others keep their point ids, places and order:
+  - Training Camp's 12 at (-0.42, 17.61, -8.18), 47 -> 46 points: a closed island. Flown with the
+    port of the client's body from its 216 edge floors (22,464 walks off, and three kinds of jump),
+    nothing comes to rest on the nearest floor that leads on, (5.0, 13.8, -13.4). The softest landings
+    are 7.1 m down at 11.3 to 11.8 m/s: badly hurt (falls hurt from 9.9 m/s and kill from 12.2). The
+    ground is 16.5 m down. Eleven walks came down nearly unhurt after grazing a steep face: chance,
+    not a way.
+  - Vostok's 95 at (-61.94, 13.52, -19.57) in day, evening and rain, 75 -> 74 points: the
+    `hospital` model's own walls for bodies (walker collision, nothing drawn) stand 7.6 m over the
+    roof all round it, the part broken round the tree included. None of 278,712 walks and jumps from
+    its 480 edge floors gets off.
+  - Every other solo spawn of the maps the bots play (levels 1-8 by day, Experimental Pool, Training Camp) has a way
+    to the ground its map's spawns share, on the bots' own grid. Vostok v0.11's roof spawn, 99, stands on the same
+    building's roof; it was not flown and stays.
 - **London at the owner's picks** (2026-11-16: 50 `where` places on day_8,
   `private/spawn-examples/london-2026-11-16.tsv`). Content edit `ffa-london-picks-1`, from
   `scripts/ffa-mode/london-picks.tsv` (`picks --project level_09/day_8`) and `make_picks_edits.py

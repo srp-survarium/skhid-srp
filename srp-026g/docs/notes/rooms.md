@@ -90,7 +90,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - After an AFK kick the player can join an existing room again, from the
     list or through Play (#4222). Join match and the automatic countdown
     take a fresh place if the round admits late arrivals. In a room made
-    with bots, newcomers still wait for the next round. The PvB cooldown
+    with bots, newcomers still wait for the next round, unless it is a
+    free-for-all ("With bots", below). The PvB cooldown
     applies only to starting solo PvB and creating a new bot room.
   - Play fills the level rooms where the server's bots may play a public
     round (online, Player vs Bots on, a match at once, eight a side, a map of
@@ -102,6 +103,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     A joining player gets a fresh roster index. The server waits
     until the newcomer has caught up and a bot can leave safely. It keeps
     objective carriers and living bots that cannot respawn.
+  - A card where every player is alone (a free-for-all of any version) has no
+    sides to fill: bots fill the match to Free for All's own size, players in
+    all (`pvb/ffa_default_size`), in every room with bots, whatever the room's size a
+    side (`Room::bot_fill`). Members past it play too, with no bot. For each human
+    who comes a bot leaves: the lowest by the mode's own count, never the
+    leader or the objective's holder (`late_join/retire.rs`); with none left
+    to leave, the human plays beside them. Once the leader has two thirds of
+    the goal nobody comes in any more (reason 9, "Late joins"). The window
+    and the list count such a match's players in all ("10 players").
   - A round has 20 roster indices including departed players, retired bots
     and failed reservations. Once used, an index stays used through the end
     of the map. Further arrivals queue for the next vote. The room list
@@ -411,10 +421,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
       members at most (the room's size: 10 v 10 is 20 members, "TEAM 1 k / 10"), and Start
       fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
-      split 3 v 2: 5 and 6 bots). Its match takes no
+      split 3 v 2: 5 and 6 bots). Its match of two teams takes no
       late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
-      bot's place at the next Start. No bot leaves a match being played (a match's 20 places
+      bot's place at the next Start. No bot leaves such a match being played (a match's 20 places
       are never used twice).
+    - Its free-for-all is a public one's (since 2026-12-22): filled to Free for All's own size and
+      not to the teams' (the teams stay the owner's for the next match of two), and a newcomer goes
+      into it, a bot leaving (`BotsFrom::makes_room`: the one rule, asked by the lobby and the match
+      server).
       - Not yet: a newcomer taking a bot's place in the match being played (a bot giving its
         place up, the newcomer in a new one, built once and removed in c04baf3d0). It fits as
         many as the 20 places leave: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10 (the exe's 20
@@ -508,6 +522,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     by not installing their places (`match.md` §33), until another game comes: "The match can't take
     players now. You'll join the next match." (8, since 2026-11-07). The member stays in its
     room and plays its next match, as for 7; it goes in sooner if an upload passes first.
+  - a match with bots where every player is alone, its leader at two thirds of the goal (20 of 30
+    kills): "The match is nearly decided. You'll join the next match." (9, since 2026-12-22). For the
+    rest of the match; players alone, without bots, come in as ever.
   - its own kit or gear unfit: the red mark's text, as before a match (no seconds either).
 - **In the match (Tab list), to do:** a lost player's row stays grey for the 90 s; one who
   left to the lobby, or is lost past the 90 s, has its row removed; coming back after the
