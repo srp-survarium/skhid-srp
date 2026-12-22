@@ -18,7 +18,6 @@ switches OFF grid: give_back_in_cell
 switches OFF grid: jump_window_cut
 switches OFF grid: keep_last_resorts
 switches OFF grid: landing_walk_on
-switches OFF kit: issued
 switches OFF mods: raid_replan
 switches OFF mods: risk_alive.invert
 switches OFF threat: cue_merge_m

@@ -2,7 +2,6 @@ use super::*;
 use super::bot_state::KitArms;
 use crate::v026g::bots::signals::LifeSkill;
 
-mod catalogue;
 mod faction_arms;
 mod issued;
 mod ladder;
@@ -16,6 +15,14 @@ fn kits(bot: &Bot) -> Vec<KitArms> {
 /// The items of their guns.
 fn guns(bot: &Bot) -> Vec<&'static str> {
     kits(bot).iter().map(|kit| kit.arms.primary.0.item).collect()
+}
+
+/// `bots` armed as the lobby gives them, `who[place]` in the three kits of its tier and role.
+pub(super) fn in_the_lobbys_kits(bots: Bots, who: &[BotIdentity]) -> Bots {
+    use survarium::v026g::loadouts::bot_profile;
+    let profiles: Vec<_> = who.iter().enumerate().map(|(place, bot)| bot_profile(place + 1, 0, bot.role, bot.equipment)).collect();
+    let who: Vec<_> = who.iter().copied().map(Some).collect();
+    bots.with_issued_kits(&who, &profiles, None).expect("a bot can use its own kits")
 }
 
 /// Kit `number` of a bot has `rounds` left for the match.
@@ -281,8 +288,7 @@ pub(crate) fn every_kit_low_the_bot_picks_the_fullest_once() {
     assert_eq!(bot.pick_kit(), None);
 }
 
-/// A bot's kits are its tier's (`Bots::with_tiers`, read from its
-/// profile): three kits, each with a life's rounds of its own ammo.
+/// A bot's kits are its tier's: three kits, each with a life's rounds of its own ammo.
 #[test]
 pub(crate) fn a_bot_of_a_higher_tier_carries_that_tiers_kits() {
     use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits};
@@ -291,22 +297,19 @@ pub(crate) fn a_bot_of_a_higher_tier_carries_that_tiers_kits() {
         0x41A,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &[Side::FIRST, Side::SECOND, Side::SECOND],
-        &[true, true, true],
-        &[Some("support"), Some("camper"), None],
+        &[Side::FIRST, Side::SECOND],
+        &[true, true],
+        &[Some("support"), Some("camper")],
         Arc::new(Tuning::default()),
         Trace::none(0),
-    )
-    .with_tiers(&[
-        Some(BotIdentity { equipment: equipment(BotTier::High), role: BotRole::Support }),
-        Some(BotIdentity { equipment: equipment(BotTier::Mid), role: BotRole::Camper }),
-        None,
+    );
+    let bots = in_the_lobbys_kits(bots, &[
+        BotIdentity { equipment: equipment(BotTier::High), role: BotRole::Support },
+        BotIdentity { equipment: equipment(BotTier::Mid), role: BotRole::Camper },
     ]);
     let items = |place: usize| guns(bots.bots[place].as_ref().unwrap());
     assert_eq!(items(0), ["ak_12", "sr3m", "vsk_94"]);
     assert_eq!(items(1), ["sv_98", "akmn", "pp2000"]);
-    // A bot of no role keeps none.
-    assert!(items(2).is_empty());
     let support = bots.bots[0].as_ref().unwrap();
     assert_eq!(support.reflex.held_gun().item, "ak_12");
     assert_eq!(support.reflex.left(), kits(support)[0].arms.primary.1);
@@ -341,11 +344,9 @@ pub(crate) fn a_rusher_carries_the_kit_its_equipment_says() {
                 ],
                 Arc::new(Tuning::default()),
                 Trace::none(0),
-            )
-            .with_tiers(
-                &[BotRole::Rusher, BotRole::Flanker, BotRole::Support, BotRole::Camper]
-                    .map(|role| Some(BotIdentity { equipment, role })),
             );
+            let roles = [BotRole::Rusher, BotRole::Flanker, BotRole::Support, BotRole::Camper];
+            let bots = in_the_lobbys_kits(bots, &roles.map(|role| BotIdentity { equipment, role }));
             let items = |place: usize| guns(bots.bots[place].as_ref().unwrap());
             let weapon = |role| tier.gear().of_kit(role, rusher).weapon;
             let at = format!("{tier} {}", rusher.name());

@@ -3,7 +3,7 @@
 The owner's decisions of 2026-10-23. Code: `survarium::v026g::loadouts` (`BotTier`, `TIER_4_5`,
 `TIER_6`, `TIER_9_10`, `TIER_13_15`, `RusherKit`, `bot_kits`, `bot_of`), the lobby's `pvb.rs` and `play::launch` /
 `play::server_bot`, the match server's `bots::guns` (`GUNS`, `Arms`), `bots::recoil` (`KICKS`),
-`bots/root/` (`bot.rs`: `Bot::pick_kit`, `Bot::new_life`; `setup.rs`: `Bots::with_tiers`) and `game::driven`. Tags as in
+`bots/root/` (`bot.rs`: `Bot::pick_kit`, `Bot::new_life`; `setup.rs`: `Bots::with_issued_kits`) and `game::driven`. Tags as in
 the other notes: PROVEN (code or data read), LIKELY, GUESS.
 
 ## 1. Every level may play against bots
@@ -30,11 +30,10 @@ the other notes: PROVEN (code or data read), LIKELY, GUESS.
   the kit its rusher wears (`BotEquipment`, §3.1): the lobby's setting `SRP_PVB_RUSHER_KIT`.
 - The match server reads the equipment and the role back from the profile it has of each place:
   `loadouts::bot_equipment_of` (the bot whose kits hold exactly the profile's kits' items; else, a
-  profile of an older kit, the lowest tier's role by weapon 1). `game::driven` passes the roles to
-  `Bots::new` and the equipments to `Bots::with_tiers`, which arms each bot with its tier's kits
-  (`guns::Arms::kits_of`). Nothing else travels: the profile is the contract, so what a bot carries is
-  what it fires. A match that issues other kits (Faction Wars), and every match with the tuning's `kit.issued` on, arms
-  its bots from the profiles themselves (`Bots::with_issued_kits`).
+  profile of an older kit, the lowest tier's role by weapon 1), for its personality, its skill's start and its pockets.
+  `game::driven` arms the bots from the profiles themselves, as the match issued them (`Bots::with_issued_kits`): the lobby's kits,
+  or those the match put in their place (Faction Wars, a twist, Arms Race's ladder). Nothing else travels: the profile is the
+  contract, so what a bot carries is what it fires.
 
 ## 3. The tables
 

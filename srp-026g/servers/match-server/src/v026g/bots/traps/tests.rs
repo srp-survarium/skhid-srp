@@ -85,13 +85,10 @@ fn the_gate_refuses_each_thing_that_calls_the_bot_away() {
     assert_eq!(gate(&f, &t()), Err(Refusal::Enemy));
 }
 
-/// The habit of a kit: none carried is [`Habit::none`], else the stack and the quick-use bit's mask; the counts
-/// of what it did (a life that ended while placing is the harm).
+/// The counts of what a habit did (a life that ended while placing is the harm).
 #[test]
-fn the_habit_comes_from_the_kit_and_counts_what_it_did() {
-    assert_eq!(Habit::of_kit(None), Habit::none());
-    let habit = Habit::of_kit(Some((2, 16)));
-    assert_eq!(habit.kit(), Some(TrapKit { count: 2, key: 0x1_0000 }));
+fn a_habit_counts_what_it_did() {
+    let habit = Habit::carry(TrapKit { count: 2, key: 0x1_0000 });
     assert_eq!(habit.counts(), PlaceCounts { armed: 1, ..PlaceCounts::default() });
     let mut habit = habit;
     habit.new_life();
@@ -116,7 +113,7 @@ fn the_habit_comes_from_the_kit_and_counts_what_it_did() {
 fn the_trap_pocket_holds_what_the_world_shows() {
     let lag = crate::v026g::bots::stock::PRESS_LAG_MS;
     assert_eq!(Habit::none().read(1_000, 2), None, "no trap carried");
-    let mut habit = Habit::of_kit(Some((2, 16)));
+    let mut habit = Habit::carry(TrapKit { count: 2, key: 0x1_0000 });
     assert_eq!(habit.read(1_000, 2), Some(false));
     // Let go of one at 5 s: counted at once.
     habit.left -= 1;

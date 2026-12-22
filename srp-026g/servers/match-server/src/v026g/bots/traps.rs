@@ -31,8 +31,8 @@
 //!   PROVEN), so it walks on without meeting it. A replan across it is the
 //!   team field's to prevent (a later change); here it is counted.
 //! - **The kit decides who carries:** a bot is told its traps at its spawn
-//!   (`Bot::arm`: [`Habit::of_kit`] of the traps in its kit's pocket,
-//!   `survarium::v026g::loadouts::bot_trap`); the old pockets hold none, so
+//!   (`Bot::arm_issued`: [`Habit::issued`], those in its kits' pockets);
+//!   the old pockets hold none, so
 //!   with `SRP_BOT_KIT` off the habit is idle as ever.
 
 mod aim;

@@ -12,7 +12,6 @@
 //! - `traps.lone_clear_m` (the match's spawn points, `MatchSpawns::keep_clear`);
 //! - `traps.react.on`, `traps.react.hear`, `traps.react.snap_near_m` (the traps the tracker reads);
 //! - `avoid.bot_pockets`, `avoid.kit_in_use` (the live list's notes; the bench's throws);
-//! - `kit.issued` (how a match of two teams arms its bots: `game/driven.rs`, the bench's seats);
 //! - `think.rays_per_poll` (a poll's ray budget), `think.search_queue`, `think.search_floors_per_poll` (a poll's route
 //!   searches: A278 found team 0's `first_come` serving team 0 first in every head-to-head that gave it the OFF arm);
 //! - `think.kill_time` ([Gap 9]: the shared view's deaths dated at their one killer's kill time, `Bots::facts`).
@@ -25,7 +24,7 @@
 use super::*;
 
 /// The match-wide keys: a dotted path into the tuning's JSON, a section's name standing for every key under it.
-const MATCH_WIDE: [&str; 10] = [
+const MATCH_WIDE: [&str; 9] = [
     "grid",
     "kin",
     "hazard.margin_m",
@@ -33,7 +32,6 @@ const MATCH_WIDE: [&str; 10] = [
     "sense.sprint_body_mps",
     "traps.lone_clear_m",
     "traps.react.snap_near_m",
-    "kit.issued",
     "think.rays_per_poll",
     "think.search_floors_per_poll",
 ];

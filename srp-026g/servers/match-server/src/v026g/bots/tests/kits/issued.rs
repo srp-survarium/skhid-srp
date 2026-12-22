@@ -206,7 +206,7 @@ fn kits_with_one_rifle_and_other_pistols_are_other_arms() {
     assert!(std::ptr::eq(arms[0], Arms::issued(&profile, 0).unwrap()), "the same kit is made once");
 }
 
-/// The upgrades switch reaches an issued kit as it reaches the role table's: under every setting, each kit of the lobby's own
+/// The upgrades switch reaches an issued kit as it reaches the table of the lobby's guns: under every setting, each kit of the lobby's own
 /// profile has the arms the table has. (With both paths on one rule, a switch one of them forgot shows here.)
 #[test]
 fn an_issued_kit_goes_by_the_kit_switches_as_the_role_table_does() {
@@ -257,6 +257,20 @@ fn the_bench_gives_the_upgrades_to_one_teams_issued_kits() {
         let plain = super::super::super::guns::gun(gun.item).unwrap();
         assert_eq!(gun.reload != plain.reload, team.to_string() == only, "team {team}, upgrades of team {only} only");
     }
+}
+
+/// The technical skills of the kits it was issued are a bot's own.
+#[test]
+fn a_bot_has_the_technical_skills_of_its_issued_kits() {
+    let mut profile = three_kits();
+    for kit in &mut profile.kits {
+        // Dexterous Hands of rank 1.
+        kit.modifiers[technical_skills::MODIFIER] = 1.0;
+    }
+    let ranked = technical_skills::Skills::parse(1.0).unwrap();
+    assert_ne!(ranked, technical_skills::Skills::default());
+    let bots = armed(&profile).unwrap();
+    assert_eq!(bots.bots[0].as_ref().unwrap().gear.technical, ranked);
 }
 
 /// What a bot cannot be armed by is named, with its place.

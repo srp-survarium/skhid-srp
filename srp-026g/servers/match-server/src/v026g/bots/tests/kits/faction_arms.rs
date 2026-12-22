@@ -1,6 +1,6 @@
-//! What the Faction Wars arming gives, as text: a golden. A Faction Wars match arms its bots by the profile the server issued
-//! (`Bots::with_issued_kits`), not by their role's table, and no other test sees all of what that gives them; a change of the
-//! arming that is meant to change nothing must give this text again.
+//! What the Faction Wars arming gives, as text: a golden. A match arms its bots by the profile the server issued
+//! (`Bots::with_issued_kits`), and no other test sees all of what that gives them; a change of the arming that is meant to change
+//! nothing must give this text again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;

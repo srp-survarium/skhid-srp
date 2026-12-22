@@ -58,16 +58,11 @@ impl Seats {
             tunings,
             bench_trace(level, mode.number(), size, seed),
         );
-        // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): its
-        // kits and its skill; in Faction Wars, where every player is alone, and with `kit.issued`, the issued kits, as
+        // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): the kits the match issued it and the tier's skill, as
         // `game/driven.rs` gives them.
         let own_kits = size.sides() == Sides::Own || matches!(kits, Kits::Factions);
-        bots = if own_kits || bots.match_wide_tuning().kit.issued {
-            let ladder = if let Kits::Race(ladder) = &kits { Some(ladder) } else { None };
-            bots.with_issued_kits(&roster.identities, &roster.profiles, ladder).expect("a bot can use every issued kit")
-        } else {
-            bots.with_tiers(&roster.identities)
-        };
+        let ladder = if let Kits::Race(ladder) = &kits { Some(ladder) } else { None };
+        bots = bots.with_issued_kits(&roster.identities, &roster.profiles, ladder).expect("a bot can use every issued kit");
         if let Kits::Twist(twist) = kits {
             bots = bots.with_twist(Some(twist));
         }
