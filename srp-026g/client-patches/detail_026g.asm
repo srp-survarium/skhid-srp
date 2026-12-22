@@ -8,6 +8,7 @@ global detail_command_vtable, detail_register, detail_execute, detail_state, det
 global detail_model_screen, detail_model_distance, detail_grass_screen, detail_grass_metric, detail_shader_threshold
 global detail_grass_model, detail_grass_distance, detail_commit
 global detail_shadow_cull, detail_shadow_threshold, detail_grass_shadow_lod, detail_grass_shadow_distance
+global detail_light_shadow_threshold
 global detail_preset_compare, detail_preset_address, detail_default_next
 global detail_grass_limit
 section .text
@@ -336,6 +337,25 @@ detail_grass_shadow_distance:
     mov edx, [esp+0x58]
     push 1
     jmp 0x17572a
+
+; The local lights' shadows (stage_lights::render_to_hw_shadowmap): a face
+; leaves a caster out when its screen factor (+58h, the camera's) is under the
+; light's min_screen_factor_for_shadow_casting (+368h; EDX the light, XMM0 the
+; factor), so a caster joins a lamp's shadow as the camera comes near, and a
+; kept face (static_shadows) holds what the camera's distance let in when it
+; was drawn. Maximum keeps every caster, as 0.21d did (it has no such test);
+; High lowers the threshold by 2/3, as the sun's.
+detail_light_shadow_threshold:
+    movss xmm1, [edx+0x368]
+    cmp dword [detail_state], 1
+    jb .done
+    je .high
+    xorps xmm1, xmm1
+    jmp .done
+.high:
+    mulss xmm1, [detail_high_inverse]
+.done:
+    jmp 0x190e56
 
 detail_shader_threshold:
     mov eax, [esp+4]

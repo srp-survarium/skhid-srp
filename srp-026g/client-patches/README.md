@@ -6920,6 +6920,12 @@ every cascade (no per-cascade screen-factor cull), draws grass shadows at the
 camera's grass LOD (not one coarser) and at every distance (not 25 m);
 High lowers the cull thresholds by 2/3 and draws grass shadows to 37.5 m;
 Normal is unchanged (`docs/notes/client_patch.md`, "Sun shadows").
+The lamps' and torches' shadows follow it too: a local light's shadow face leaves out a caster
+smaller on the camera's screen than the light's `min_screen_factor_for_shadow_casting`, so the
+caster's shadow appears as the camera comes near (the ported Fort's torches and the oil lamps,
+5: a 0.6 m thing within about 10 m), and a light with static shadows keeps the face it drew from
+wherever the camera then stood. Maximum keeps every caster, as 0.21d (which has no such test);
+High lowers the threshold by 2/3 (`docs/notes/client_patch.md`, "Local lights' shadows").
 Model shadows already took the camera's LOD. The cascades' edges were hard; with patch 341 and the pack
 `sun-shadow` a cascade's rim is mixed with the next cascade (`docs/notes/renderer-026g.md` 4.6).
 The Minimal graphics preset selects Normal. Low, Medium, High and Ultra select

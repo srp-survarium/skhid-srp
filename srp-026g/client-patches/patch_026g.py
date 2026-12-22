@@ -3685,6 +3685,8 @@ DETAIL_HOOKS = (
     (0x17528E, bytes.fromhex("f30f11442410"), "detail_shadow_threshold", 0xE9),
     (0x1CCB4C, bytes.fromhex("83fe1a750140"), "detail_grass_shadow_lod", 0xE9),
     (0x175724, bytes.fromhex("8b5424586a01"), "detail_grass_shadow_distance", 0xE9),
+    # The local lights' shadow faces: the caster cull by the camera's screen factor.
+    (0x190E4E, bytes.fromhex("f30f108a68030000"), "detail_light_shadow_threshold", 0xE9),
 )
 DETAIL_PATCHES = (
     (0x261373, bytes.fromhex("80f90a"), bytes.fromhex("80f90b")),

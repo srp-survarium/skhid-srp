@@ -4553,6 +4553,42 @@ they sharpen every cascade but keep the steps. The cascade extents
 (`calculate_matrices` 0x174240, from the camera's `sun_cascade` +10Ch) were not
 read further.
 
+**Local lights' shadows** (2026-12-22; read in the exe and the data; the owner, playing the
+ported Fort and London (v0.32) at Distance detail Maximum: the torches' and lamps' shadows "appear
+when I am ~8m close", "lamps on london 0.30 have the same problem"; issue #4475).
+`stage_lights::render_to_hw_shadowmap` (0x190980), in a face's caster loop:
+
+```
+0x190E33  mov ecx,[edi+3Ch] / cmp byte [ecx+116h],0     the model takes the cull (its constructor's 1;
+                                                         0 only for players and grenades: 1000)
+0x190E49  movss xmm0,[edi+58h]                           the caster's screen factor: the camera's
+0x190E4E  movss xmm1,[edx+368h]                          the light's min_screen_factor_for_shadow_casting
+0x190E56  comiss xmm1,xmm0 / ja 0x190ED8                 smaller: left out of the face
+```
+
+- The screen factor (`calculate_screen_factor` 0x158D80, for the camera's surfaces) is the box's
+  largest extent on the camera's screen, at most 1, times 100: about 50 x size x 1.57 / distance
+  for a 65 degree view. It depends on the camera's distance alone.
+- The threshold: fill_light stores the light's props +ACh at +368h (0x1BDB50); an authored light's
+  `min_screen_factor_for_shadow_casting` (`load_props_impl` 0x34FE96, 1.0 when it has none), a
+  particle light's `MinScreenFactorForShadowCasting` (`particle_action_light::load_impl` 0x370166,
+  +1D8h, handed on by `update_when_position_ready` at 0x36E4D0).
+- 0.21d has neither the key nor the test: its loop (`render_to_hw_shadowmap` 0x114271,
+  0x1144F2..0x1145C9) has the same type, material and hi-Z tests and draws every other caster.
+  0.30a3's exe has the key.
+- What it does: at 5 (0.26g's `fx/lights/oil_lamp` and `fx/lights/torch`, which the port's
+  `srp/v021d/torch` copied with its shadows switched on) a caster joins the shadow only within
+  about 15.7 x its size (a 0.6 m crate edge at 10 m), and leaves it beyond. A light with static
+  shadows (the Fort's torches) draws a face once and keeps it, redrawn only near the light
+  (renderer-026g.md 4.3): the face holds what the camera's distance let in at its first draw, and
+  the casters come in at the redraw within the light's range + 1 m.
+- `detail_light_shadow_threshold` (0x190E4E, the 8-byte `movss`): Normal the light's threshold,
+  High 2/3 of it (as the sun's), Maximum 0, every caster (the factor is never negative). Each kept
+  caster is one more depth draw into the face's 64 to 256 texel map; a kept face draws once.
+  Not measured in a frame.
+- Not changed: the hi-Z test after it (0x190E5B..0x190E71) still leaves out of a face drawn every
+  frame a caster the camera's occlusion called hidden (patch 436 lifts it for kept faces only).
+
 Grass regression coverage now starts before the distance rejection and executes
 the complete draw-time selector and surface fetch, including reference counts,
 Normal parity, Maximum LOD0, missing LOD0, distance and projected-size descriptors,
