@@ -2247,7 +2247,7 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      LUT: c = srgb_decode(LUT3D(srgb_encode(c) * 15/16 + 1/32))
      vignette if image_grain.w > 0.1: c *= min(pow(1 - |uv - 0.5|^2, w + 1), 1)
    DOF / bokeh variants (39254d25, a62ce2b4) when the scene uses them
-6 AA: r_antialiasing_method (opt+F0h) 1 FXAA, 2 temporal, 3 SMAA 1x (patch 422).
+6 AA: r_antialiasing_method (opt+F0h) 1 FXAA, 2 temporal, 3 SMAA 1x, 4 SMAA T2x (patch 422).
    The stock MLAA and SRAA programs have no selector in stage_postprocess::execute.
 7 sharpen ("L:sharpen", post_process_post_sharpen.ps f6e6e71d...8a59a0):
      c = 0.98*c + 0.02*(9c - 8 neighbours); then sRGB-style encode
@@ -2258,9 +2258,9 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
 **SMAA 1x (#4294, patch 422).** At 0x1B22EB the command is read
 once. Stock sets ESP+13h for 2, ESP+16h and +15h for 1, all three clear
 otherwise. The MLAA compiler at 0x1D57B0 names two targets the active
-pipeline never creates. The SMAA choice stores 3 at +16h and clears
-+13h and +15h. At 0x1B2C7E the complex blend has just written the linear
-image into generic1 (rt 56). For 3 only, run the three appended techniques
+pipeline never creates. The SMAA choices (3, SMAA 1x, and 4, SMAA T2x) store 3 at +16h and clear
++15h; SMAA T2x sets +13h too (its two samples, below). At 0x1B2C7E the complex blend has just written the linear
+image into generic1 (rt 56). For 3 at +16h only, run the three appended techniques
 of the spatial effect (stage+BCh). Then enter copy_rewrite at 0x1B2D96
 with BL set, selecting rt 55 at 0x1B2DBA. The original copy supplies gamma
 and writes alpha one into present. The TAA history and motion flags stay
@@ -2350,6 +2350,51 @@ it the top outline is found on 96 % of its columns in 15 pieces (median
 wall beside them 1.9). Texture 3 pixels or more from a break, the glass
 panes' rows and the frame's top on map 320 are as with version 2. The
 pixels with a y edge: 1.02 → 1.03 % of the frame.
+
+**Version 4: two samples (SMAA T2x, #4525).** The owner, 2026-12-22, of the
+rebar ends along a beam of `level_08/day_4`'s far structure (map 420, at
+125 %): thin flat lines "split into many pixel horizontal layers", "not
+smooth different as I move", as grass was. A rod there is about 0.5
+output pixels thick, 0.6 of the scene's: a pixel's one sample is on it
+only where the rod passes within 0.3 of the row's centre, so on 40 % of
+each step from one row to the next neither row has it. SMAA finds the
+pieces' outlines and blends each piece by its own ends (a run that ends
+in a gap has no crossing; version 3 above); nothing it does puts back
+light no sample took, and as the camera moves the gaps move along the
+rod. present.ps's resolve keeps them too.
+
+So SMAA T2x takes a second sample, a choice of its own (r_antialiasing_method 4,
+the owner 2026-12-22; SMAA 1x, 3, stays one sample a pixel and sharper). Patch 422 lets
+the frame through the TAA's three gates with SMAA T2x chosen: the jitter (renderer::render's
+`cmp [eax+0F0h],2`, `render.jitter_gate`; the stock pair (0.25, −0.25),
+(−0.25, 0.25), which taa_accumulate keeps for the two-sample path), the
+objects' motion (the stage's BL and clear_surfaces' DL,
+`motion_vectors.clear_gate`) and the stage's TAA flag (+13h). The gamma
+copy still takes SMAA's generic0 with the flag set (`postprocess.copy_source`,
+0x1B2DBE), and the TAA's input is that picture. The resolve is the
+temporal effect's technique 2, `smaa_resolve` (smaa@4), compiled after
+0.11e's twin: this frame averaged with the frame before (the input's copy,
+as the two-sample path keeps it), moved with the camera at the pixel's
+depth or by the object's vector, in linear light, the history fading out
+by 1 % of the screen a frame as the stock resolve's. With the pair half a
+pixel apart on each axis, a line from half a scene pixel thick has a lit
+sample in every column of every pair of frames; a still picture is the
+same pair every frame.
+
+At the owner's spot (headless bursts, 2560×1440 at 125 %, his settings,
+three rods, a slow strafe of 1 m/s and a turn of 4°/s): the share of
+each rod lit (over 10 luma levels above the median around it) 47 → 79 % still, 45 → 72 %
+in the strafe, 47 → 78 % in the turn; pieces a rod 2.7 → 1.0, 2.6 → 1.4,
+2.7 → 1.2; the light along a rod (coefficient of variation) 1.08 →
+0.55; how much it changes from frame to frame at the same point of the
+rod in the strafe 58 → 30 %, in the turn 23 → 19 %; the rods' light −6 %
+(a gamma-space average, tried first, lost 20 %). Grass at the bottom
+left, pixels changing more than 24 of 255 a frame (motion taken out):
+still 0.19 → 0.03 %, strafe 3.7 → 2.8 %, turn 0.60 → 0.22 %. Texture
+detail (mean |pixel − its neighbours' mean|): a painted wall 1.96 →
+1.88, a sign 3.21 → 3.14. A moving thing the motion vectors miss is
+averaged with where it was a frame before; nothing was measured with
+players or the held gun in the picture, nor the GPU time of the pass.
 
 Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
 blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws the

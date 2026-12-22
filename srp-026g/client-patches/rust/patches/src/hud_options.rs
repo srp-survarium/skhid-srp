@@ -1323,6 +1323,28 @@ pub const TEXTS: [&CStr; 59] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_effects_button", c"st_srp_effects_back",
                                 c"st_options_off", c"st_options_on", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_language_restart", c"st_srp_needs"];
 
+/// Room for the Antialiasing row's hint: its line and its five choices' (each
+/// under 200h bytes), a newline before each choice's, and the zero.
+const ANTIALIASING_HINT: usize = 6 * 0x200;
+
+/// The Antialiasing row's hint: `line`, then each choice's "+" and "-" lines
+/// in the row's order (`smaa::CHOICE_HINTS`), one text for the movie's tip.
+fn antialiasing_hint<'r>(call: &OptionsCall<'_>, line: &CStr, room: &'r mut [u8; ANTIALIASING_HINT]) -> &'r CStr {
+    let mut end = 0;
+    let mut push = |bytes: &[u8]| {
+        room[end..end + bytes.len()].copy_from_slice(bytes);
+        end += bytes.len();
+    };
+    push(line.to_bytes());
+    for key in crate::smaa::CHOICE_HINTS {
+        let mut text = [0; 0x200];
+        push(b"\n");
+        push(call.translate(key, &mut text).to_bytes());
+    }
+    room[end] = 0;
+    CStr::from_bytes_until_nul(&room[..]).expect("the hint ends in its zero")
+}
+
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
     SETTINGS.iter().copied().find(|s| s.name == name)
@@ -1444,6 +1466,9 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         for ((text, room), key) in texts.iter_mut().zip(rooms.iter_mut()).zip(TEXTS) {
             *text = call.translate(key, room);
         }
+        let mut hint = [0; ANTIALIASING_HINT];
+        let at = TEXTS.iter().position(|&key| key == c"st_srp_antialiasing_hint").expect("the Antialiasing row's hint");
+        texts[at] = antialiasing_hint(&call, texts[at], &mut hint);
         call.answer(c"root.srp_hud_texts", &texts);
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }

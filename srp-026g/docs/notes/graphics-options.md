@@ -19,6 +19,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling;
   the Extra effects page's entries follow them (the table under Extra effects below).
+  the Antialiasing row's hint carries its choices' lines too ("Antialiasing: five choices" below).
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -30,14 +31,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   index is the command's value. Defaults (`render::options::set_default_values` 0x3CD4D0): the quality
   rows at the Medium preset, `r_antialiasing_method` 2 (TAA; the stock label "2xTAA" until 2026-12-11), `r_max_anisotropic` 4 (16x),
   `r_graphics_quality` 2.
-- Patch 422 extends the **Antialiasing** list to Off (0), FXAA (1),
-  TAA (2) and SMAA 1x (3). The labels and count reach options_item_int
-  on the stack at 0x26286D. Existing values keep their indices and the
-  default stays TAA. Apply selects the new path when the renderer next
-  reads the command. No extra checkbox or restart is required. The
-  performance report keeps its current wire format and represents 3
-  as unknown (FFh) so an older receiver can still parse the report.
-  See renderer-026g.md section 10.
+- Patch 422 extends the **Antialiasing** list to five choices ("Antialiasing: five choices, the
+  sharpest picture first" below). The labels and count reach options_item_int on the stack at
+  0x26286D. The default stays TAA. The performance report keeps its current wire format and
+  represents 3 and 4 as unknown (FFh) so an older receiver can still parse the report. See
+  renderer-026g.md section 10.
 - Presets (0xA702B8, copied to 0x1F1B188 at 0x1FFA1A; patch 19 adds Distance detail; the table is the
   stock one, patch 344 below changes three cells): only the ten
   quality rows. None sets anti-aliasing or texture filtering; neither does the Default button
@@ -144,6 +142,42 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   the others test the quality first at 0x1B2FA1); the AO's temporal filter works only at High. Motion
   blur's three levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
 - Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
+- **Antialiasing: five choices, the sharpest picture first** (patch 422; the owner, 2026-12-22, of SMAA
+  T2x: its own choice, "all need explanations for people to know what they choose", "good UX").
+  - The list: Off, SMAA 1x, FXAA, SMAA T2x, TAA (`smaa.rs` LIST). `r_antialiasing_method` keeps the
+    method's value (Off 0, FXAA 1, TAA 2, SMAA 1x 3, SMAA T2x 4), so a saved stock value means what it
+    meant. The row shows the running method at its place (`options.item_initialized`, in
+    options_tab::initialize_data after the item's initialize, patch 348's) and Apply writes the method
+    of the place shown (`options.item_applied`, after patch 348's option_apply_value). A value outside
+    the five draws no anti-aliasing and shows as Off.
+  - Apply changes it at the next frame, from any choice to any other: SMAA's three passes and SMAA
+    T2x's resolve are compiled at every start (the FXAA effect's techniques 1 to 3; the temporal
+    effect's technique 2, `smaa_resolve`).
+  - What each draws, as its lines of the hint say:
+    - Off: nothing; the sharpest picture; jagged edges, thin lines and grass flicker.
+    - SMAA 1x: one sample a pixel, its edges found and blended (three passes); sharp; a line thinner
+      than a pixel breaks into pieces that flicker as the view moves (#4525).
+    - FXAA: one pass after a light pre-sharpen; softer than SMAA 1x, and thin lines flicker as with
+      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). GPU time
+      (#4399): about SMAA 1x's.
+    - SMAA T2x: SMAA on frames jittered by the stock pair, each averaged with the one before
+      (renderer-026g.md 10, version 4): far rods 47 to 79 % lit, 2.7 to 1.0 pieces; grass changes
+      0.19 to 0.03 % standing; textures 2 to 4 % softer; what the motion vectors miss (particles, a
+      moving thing's edge) shows for a frame where it was. SMAA 1x's passes, one resolve and the
+      objects' motion vectors: the most GPU time of the five (not timed).
+    - TAA: eight jittered frames accumulated (patch 347): the steadiest and the softest, more in
+      motion; what the vectors miss can trail.
+  - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene
+    larger (the jitter half a scene pixel: `render.scene_dimensions`) and scale it down. SMAA T2x
+    serves Motion blur at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).
+  - The hint: the row's line (`st_srp_antialiasing_hint`) and each choice's "+" and "-" lines, five
+    texts of their own (`st_srp_aa_*_hint`), which the exe joins under the row's line in the list's
+    order into the one hint `srp_hud_texts` gives (`hud_options.rs` antialiasing_hint, `smaa.rs`
+    CHOICE_HINTS): a dictionary's text holds less than 512 bytes (translate_text copies a text under
+    200h bytes, `check_localization_026g.py`), and the eleven lines in Cyrillic are 1.4 KB. In the tip
+    each line is a field of its own, no wrap: the longest is 91 characters (Serbian), about 620 pixels
+    at the tip's font, inside the 1280 of the smallest window the harness checks; eleven lines are
+    about 200 pixels high, under the row (or over it where the window ends first).
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
   #4207) uses `OptionStepperCyclic` with quality increasing to the right. **Fast** is on the left

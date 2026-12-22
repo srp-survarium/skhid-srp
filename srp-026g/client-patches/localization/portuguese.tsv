@@ -3380,6 +3380,7 @@ st_options_ok	OK
 st_options_on	Ligado
 st_options_optimal_video	Configurações ótimas
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Áudio
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3983,6 +3984,11 @@ st_sr3m_bundle_descr	<white>Contém os seguintes itens:\n- SR-3M "Vikhr" melhora
 st_sr3m_bundle_name	Pacote SR-3M "Vikhr"
 st_sr3m_description	Descrição ainda não disponível.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	+ FXAA: bordas suaves; pouco custo de FPS\n- FXAA: menos nítido que o SMAA 1x; linhas finas ainda piscam
+st_srp_aa_off_hint	+ Desligado: imagem mais nítida; sem custo de FPS\n- Desligado: bordas serrilhadas; linhas finas e grama piscam
+st_srp_aa_smaa_hint	+ SMAA 1x: bordas nítidas e suaves; pouco custo de FPS\n- SMAA 1x: linhas finas distantes se partem e piscam
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: linhas finas ficam inteiras; grama mais estável\n- SMAA T2x: um pouco menos nítido; o movimento pode duplicar; custa um pouco mais de FPS
+st_srp_aa_taa_hint	+ TAA: linhas e grama mais estáveis; pouco custo de FPS\n- TAA: o menos nítido, ainda mais em movimento; o que se move pode deixar rastro
 st_srp_aim_movement	Movimento ao mirar
 st_srp_ak74_legs	Bipé
 st_srp_ak74_legs_desc	AK-74 · Bipé
@@ -4001,7 +4007,7 @@ st_srp_ammo_slug	Balote
 st_srp_ammo_socom16_desc	Cartuchos perfurantes 7.62x51 M59 para o SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Características da munição
-st_srp_antialiasing_hint	Suaviza as bordas serrilhadas.\n+ TAA reduz a cintilação. SMAA mantém os detalhes. FXAA é rápido.\n- Com SMAA e FXAA, as bordas podem piscar em movimento. TAA pode desfocar a imagem.
+st_srp_antialiasing_hint	Suaviza as bordas serrilhadas. De Desligado a TAA: mais estável, porém menos nítido.
 st_srp_ao_quality_hint	Escurece cantos e pontos de contato entre objetos.\n+ HDAO reduz a cintilação. SSDO também considera a luz direta.\n- SSDO é a opção que mais exige da placa de vídeo.
 st_srp_armor_zone_arms	Braços
 st_srp_armor_zone_back	Costas

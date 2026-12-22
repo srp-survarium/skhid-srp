@@ -24,6 +24,7 @@ PROGRAMS = (
     ('smaa_edge', 'smaa.ps', 'EDGE=1'),
     ('smaa_weight', 'smaa.ps', 'WEIGHT=1'),
     ('smaa_blend', 'smaa.ps', 'BLEND=1'),
+    ('smaa_resolve', 'smaa.ps', 'RESOLVE=1'),
 )
 
 
@@ -72,8 +73,8 @@ def main():
             # New families, no game-side includes or configuration mask.
             blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'smaa', 'version': '3', 'target_build': '0.26g',
-        'description': 'SMAA 1x for the 0.26g antialiasing selector. '
+        'format_version': 1, 'id': 'smaa', 'version': '4', 'target_build': '0.26g',
+        'description': 'SMAA T2x for the 0.26g antialiasing selector. '
                        'Built by srp-026g/shaders/smaa_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,

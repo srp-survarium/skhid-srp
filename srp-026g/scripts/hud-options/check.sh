@@ -92,7 +92,13 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_tone_mapping_filmic', 'st_srp_hdr_output', 'st_options_off', 'st_options_on',
         'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
-print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
+# patch 83 sends the Antialiasing row's hint with each choice's lines under it, in the row's order
+# (hud_options.rs antialiasing_hint, smaa.rs CHOICE_HINTS)
+AA_CHOICES = ('st_srp_aa_off_hint', 'st_srp_aa_smaa_hint', 'st_srp_aa_fxaa_hint', 'st_srp_aa_smaa_t2x_hint',
+              'st_srp_aa_taa_hint')
+def sent(catalog, k):
+    return '\n'.join([catalog[k]] + [catalog[c] for c in AA_CHOICES]) if k == 'st_srp_antialiasing_hint' else catalog[k]
+print(json.dumps([[sent(catalog, k) for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
 PY
 )

@@ -3380,6 +3380,7 @@ st_options_ok	OK
 st_options_on	Zapnuto
 st_options_optimal_video	Optimální nastavení
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Zvuk
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3983,6 +3984,11 @@ st_sr3m_bundle_descr	<white>Obsahuje:\n- Vylepšený SR-3M "Vikhr".\n- 2000 náb
 st_sr3m_bundle_name	Balíček SR-3M "Vikhr"
 st_sr3m_description	Popis zatím není k dispozici.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	+ FXAA: hladké hrany; stojí málo FPS\n- FXAA: měkčí než SMAA 1x; tenké čáry dál blikají
+st_srp_aa_off_hint	+ Vypnuto: nejostřejší obraz; nestojí žádné FPS\n- Vypnuto: zubaté hrany; tenké čáry a tráva blikají
+st_srp_aa_smaa_hint	+ SMAA 1x: ostré, hladké hrany; stojí málo FPS\n- SMAA 1x: tenké vzdálené čáry se trhají a blikají
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: tenké čáry zůstanou celé; tráva klidnější\n- SMAA T2x: o něco měkčí; pohyb se může na snímek zdvojit; stojí o něco víc FPS
+st_srp_aa_taa_hint	+ TAA: nejklidnější čáry a tráva; stojí málo FPS\n- TAA: nejměkčí, hlavně v pohybu; za pohybem se může táhnout stopa
 st_srp_aim_movement	Pohyb při míření
 st_srp_ak74_legs	Dvojnožka
 st_srp_ak74_legs_desc	AK-74 · Dvojnožka
@@ -4001,7 +4007,7 @@ st_srp_ammo_slug	Kulka
 st_srp_ammo_socom16_desc	Průbojné náboje 7,62x51 M59 pro SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statistiky střeliva
-st_srp_antialiasing_hint	Vyhlazuje zubaté hrany.\n+ TAA tlumí blikání. SMAA zachová detaily. FXAA je rychlé.\n- U SMAA a FXAA mohou hrany při pohybu blikat. TAA může obraz rozostřit.
+st_srp_antialiasing_hint	Vyhlazuje zubaté hrany. Od Vypnuto k TAA: stabilnější, ale měkčí obraz.
 st_srp_ao_quality_hint	Ztmaví rohy a místa, kde se objekty dotýkají.\n+ HDAO omezuje blikání. SSDO zohledňuje i přímé světlo.\n- SSDO zatěžuje grafickou kartu nejvíce.
 st_srp_armor_zone_arms	Paže
 st_srp_armor_zone_back	Záda

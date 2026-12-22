@@ -754,11 +754,13 @@ first level reweights by luminance, bounded to 15/16 through 1.
 Each filter normalizes its weights. That preserves a uniform input.
 An isolated bright pixel can still lose energy, particularly with odd
 sizes, half-float stores and lens dirt.
-## SMAA 1x (#4294)
+## SMAA 1x and SMAA T2x (#4294)
 
 `tools/dev python3 srp-026g/shaders/smaa_pack.py <new folder>`
-builds `smaa@3` for the fourth AA choice. See renderer-026g.md section
-10 for the three passes and their targets. `smaa.nix` pins the
+builds `smaa@4` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
+10 for the three passes and their targets, and for the fourth program,
+`smaa_resolve`: the temporal effect's twin that averages each frame with
+the one before (SMAA T2x's second sample, from version 4). `smaa.nix` pins the
 [reference library and its license](https://github.com/iryoku/smaa/tree/71c806a838bdd7d517df19192a20f0c61b3ca29d)
 and the two table headers. The builder expands the area and search
 tables into 160×560 and 64×16 linear BGRA8 textures with one level.

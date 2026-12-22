@@ -513,6 +513,10 @@ pub const POST_V011W: Technique = Technique::new(1);
 /// Appended for an 85% or 67% launch after the native and 0.11e techniques.
 pub const TEMPORAL_UPSCALE: Technique = Technique::new(2);
 
+/// SMAA T2x's two-sample resolve (`smaa_resolve`): the temporal effect's
+/// technique 2, the twin compiled after 0.11e's (v011w_render).
+pub const SMAA_RESOLVE: Technique = Technique::new(2);
+
 /// The effect vector at +E8h starts with pass 000. The renderer selected
 /// 100 when EDX is (E8h/4) + 4. Keep every other combination native.
 pub fn aberration_only(ctx: &Context<'_>) -> bool {
@@ -631,33 +635,80 @@ pub(crate) fn resolve_wide(ctx: &Context<'_>) -> crate::wide_bloom::Levels {
 }
 
 /// At options.aa_choices the menu has pushed the three stock keys and
-/// their count. Keep their order so existing user.cfg values still fit.
-pub(crate) fn aa_choices(ctx: &Context<'_>) {
-    // All keys occupy 16 bytes with padding. A thin pointer per entry
-    // matches the native table at 0xA742E8, including under relocation.
-    static LABELS: [&[u8; 16]; 4] = [
-        b"st_options_off\0\0", b"st_options_fxaa\0", b"st_options_2taa\0", b"st_options_smaa\0",
-    ];
+/// their count: the row takes `labels`' keys and count instead, a static
+/// table of thin pointers as the native one at 0xA742E8.
+pub(crate) fn aa_choices(ctx: &Context<'_>, labels: &'static [&'static [u8; 20]]) {
     // SAFETY: only at the push of the receiver. Both outgoing dwords
     // belong to this call. The menu only reads the static table.
     unsafe {
         let frame = raw::site::options_aa_choices::frame(ctx).expect("option arguments");
-        frame.set_labels(LABELS.as_ptr().cast_mut().cast());
-        frame.count().write(LABELS.len() as u32);
+        frame.set_labels(labels.as_ptr().cast_mut().cast());
+        frame.count().write(labels.len() as u32);
+    }
+}
+
+/// Whether `item` is the Antialiasing row's: its command r_antialiasing_method's
+/// (by its name, as patch 348 tells Texture filtering's).
+///
+/// # Safety
+/// `item` is a live options item of any kind: its command is options_item_base's.
+unsafe fn antialiasing_row(item: raw::OptionsItemInt) -> bool {
+    // SAFETY: the caller's; a command is a live console variable while its row is.
+    unsafe { item.command().is_some_and(|command| command.name().read() == raw::image::ANTIALIASING_COMMAND_NAME) }
+}
+
+/// `options.item_initialized`: the tab just loaded its item's saved and shown
+/// choice from the command (patch 348 keeps it below the count); the
+/// Antialiasing row's becomes `place()`, the index of the method's label.
+pub(crate) fn place_aa_choice(ctx: &Context<'_>, place: impl FnOnce() -> u8) {
+    let index = ctx.reg(Reg::Esi) as usize;
+    // SAFETY: EDI is the tab initialize_data loops over and ESI the index of
+    // the item it just loaded, below the tab's count (both callee-saved across
+    // the item's initialize); the tab holds its items while the menu does.
+    let item = unsafe {
+        let tab = raw::site::options_item_initialized::tab(ctx).expect("the options tab");
+        tab.items().expect("the tab's items").at(index).item().expect("the tab's item")
+    };
+    // SAFETY: a live item of the tab; the command is every kind's.
+    if !unsafe { antialiasing_row(item) } {
+        return;
+    }
+    let choice = place();
+    // SAFETY: r_antialiasing_method's row is an options_item_int (options.aa_choices
+    // makes it); the menu's thread alone reads and writes its choices.
+    unsafe {
+        item.saved().write(choice);
+        item.shown().write(choice);
+    }
+}
+
+/// `options.item_applied`: Apply formats the row's shown choice (AL); the
+/// Antialiasing row's, the index of its label, becomes `method(index)`, the
+/// value its command takes.
+pub(crate) fn apply_aa_choice(ctx: &mut Context<'_>, method: impl FnOnce(u8) -> u8) {
+    // SAFETY: ESI is the options_item_int whose apply runs (0x2612A4).
+    let row = unsafe { antialiasing_row(raw::site::options_item_applied::item(ctx).expect("the applied item")) };
+    if row {
+        let index = ctx.reg(Reg::Eax) as u8;
+        ctx.set_reg8(Reg::Eax, method(index));
     }
 }
 
 const SMAA: u8 = 3;
 
-/// Replace the writes between 0x1B22F7 and 0x1B2314 only for SMAA.
-pub(crate) fn select_smaa(ctx: &Context<'_>) {
+/// Replace the writes between 0x1B22F7 and 0x1B2314 for SMAA: its spatial
+/// passes, and with `two_samples` (SMAA T2x) temporal AA's path too (BL,
+/// read at 0x1B2361 for the object motion, and the stage's flag), which
+/// resolves with `smaa_resolve`.
+pub(crate) fn select_smaa(ctx: &mut Context<'_>, two_samples: bool) {
     // SAFETY: the stage owns these three byte locals until its return.
     unsafe {
         let frame = raw::site::postprocess_aa_method::frame(ctx).expect("postprocess frame");
         frame.spatial_aa().write(SMAA);
         frame.sharpen().write(0);
-        frame.taa().write(0);
+        frame.taa().write(u8::from(two_samples));
     }
+    ctx.set_reg8(Reg::Ebx, u8::from(two_samples));
 }
 
 /// Return true with BL selecting the new generic0 for copy_rewrite.
@@ -740,6 +791,14 @@ pub(crate) fn reflection_depths(ctx: &Context<'_>) {
         }
         draw_post_target(context, level.target());
     }
+}
+
+/// `postprocess.copy_source`: whether SMAA drew this invocation's generic0,
+/// the gamma copy's source with temporal AA on too (SMAA T2x).
+pub(crate) fn smaa_drew(ctx: &Context<'_>) -> bool {
+    // SAFETY: ESP is the stage's frame (the copy's apply_pass pushed
+    // nothing); the byte was written at the method and is read here only.
+    unsafe { raw::site::postprocess_copy_source::frame(ctx).expect("postprocess frame").spatial_aa().read() == SMAA }
 }
 
 /// Gather directly from generic0. The converter stores 0.11e's bloom_scale

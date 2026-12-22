@@ -390,6 +390,7 @@ enum Twins {
     Sphere,
     Scattering,
     Temporal,
+    SmaaResolve,
     Aberration,
     PostBlend,
     FilmicBlend,
@@ -711,8 +712,9 @@ pub fn on_post_blend_11_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRen
     }
 }
 
-/// The alpha resolve needs exactly two opposite offsets and the
-/// previous input, as supplied by the stock engine.
+/// The two-sample resolve (0.11e's, the stock 2xTAA's) needs exactly two
+/// opposite offsets and the previous input, as supplied by the stock engine:
+/// the alpha profiles' frames, and SMAA T2x's (its second sample, `smaa.rs`).
 pub(crate) fn uses_two_samples(ctx: &Context<'_>, site: StageSite) -> bool {
     // All upscaled maps use patch 347's eight phases. A raw scene
     // sample cannot be copied into an output-size history texture.
@@ -727,6 +729,8 @@ fn end_scaled(ctx: &Context<'_>, site: CompileSite, profile: Twins, scaled: Twin
     ROUNDS_NOW.with(ctx.thread(), |r| r.end_rounds(compiler, profile, |pass| (pass == profile).then_some(scaled)))
 }
 
+/// The temporal effect's twins, techniques 1 and 2: 0.11e's two-sample
+/// resolve, then SMAA T2x's (`smaa.rs`), which averages in linear light.
 pub fn on_temporal_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::TemporalPass);
     let ps = match ROUNDS_NOW.with(ctx.thread(), |r| r.twins(compiler)) {
@@ -751,7 +755,8 @@ pub fn on_temporal_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnTem
         return Flow::Exit(vostok::V011WRenderOnTemporalApplyExit::Apply);
     }
     if uses_two_samples(ctx, StageSite::TemporalApply) {
-        render_stage::apply_technique(ctx, ApplySite::Temporal, render_stage::POST_V011W);
+        let resolve = if crate::smaa::two_samples() { render_stage::SMAA_RESOLVE } else { render_stage::POST_V011W };
+        render_stage::apply_technique(ctx, ApplySite::Temporal, resolve);
         return Flow::Exit(vostok::V011WRenderOnTemporalApplyExit::Apply);
     }
     Flow::Continue

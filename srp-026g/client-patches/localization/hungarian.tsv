@@ -3380,6 +3380,7 @@ st_options_ok	OK
 st_options_on	Be
 st_options_optimal_video	Optimális beállítások
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Hang
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3983,6 +3984,11 @@ st_sr3m_bundle_descr	<white>Tartalma:\n- Továbbfejlesztett SR-3M "Vikhr".\n- 20
 st_sr3m_bundle_name	SR-3M "Vikhr" csomag
 st_sr3m_description	A leírás még nem érhető el.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	+ FXAA: sima élek; kevés FPS-be kerül\n- FXAA: lágyabb az SMAA 1x-nél; a vékony vonalak így is vibrálnak
+st_srp_aa_off_hint	+ Ki: a legélesebb kép; nem kerül FPS-be\n- Ki: recés élek; a vékony vonalak és a fű vibrálnak
+st_srp_aa_smaa_hint	+ SMAA 1x: éles, sima élek; kevés FPS-be kerül\n- SMAA 1x: a vékony távoli vonalak szakadoznak és vibrálnak
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: a vékony vonalak egészben maradnak; a fű nyugodtabb\n- SMAA T2x: kissé lágyabb; mozgásnál rövid kettős kép lehet; kicsit több FPS-be kerül
+st_srp_aa_taa_hint	+ TAA: a legnyugodtabb vonalak és fű; kevés FPS-be kerül\n- TAA: a leglágyabb, főleg mozgásban; a mozgó dolgok csíkot húzhatnak
 st_srp_aim_movement	Mozgás célzás közben
 st_srp_ak74_legs	Villaállvány
 st_srp_ak74_legs_desc	AK-74 · Villaállvány
@@ -4001,7 +4007,7 @@ st_srp_ammo_slug	Golyó
 st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
-st_srp_antialiasing_hint	Simítja a recés éleket.\n+ A TAA csökkenti a vibrálást. Az SMAA megőrzi a részleteket. Az FXAA gyors.\n- SMAA és FXAA mellett mozgáskor vibrálhatnak az élek. A TAA elmoshatja a képet.
+st_srp_antialiasing_hint	Simítja a recés éleket. A lista vége felé stabilabb, de lágyabb a kép.
 st_srp_ao_quality_hint	Sötétíti a sarkokat és a tárgyak érintkezési pontjait.\n+ A HDAO csökkenti a vibrálást. Az SSDO a közvetlen fényt is kezeli.\n- Az SSDO terheli legjobban a videokártyát.
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát

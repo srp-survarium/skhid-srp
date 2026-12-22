@@ -3380,6 +3380,7 @@ st_options_ok	ОК
 st_options_on	Вкл
 st_options_optimal_video	Оптимальные настройки
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Звук
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3983,6 +3984,11 @@ st_sr3m_bundle_descr	<white>Содержит следующие предметы
 st_sr3m_bundle_name	Набор СР-3М "Вихрь"
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО
 st_sr3m_name	СР-3М "Вихрь"
+st_srp_aa_fxaa_hint	+ FXAA: гладкие края; почти не влияет на FPS\n- FXAA: мягче, чем SMAA 1x; тонкие линии всё равно мерцают
+st_srp_aa_off_hint	+ Выкл: самая чёткая картинка; не влияет на FPS\n- Выкл: зубчатые края; тонкие линии и трава мерцают
+st_srp_aa_smaa_hint	+ SMAA 1x: чёткие гладкие края; почти не влияет на FPS\n- SMAA 1x: тонкие дальние линии рвутся и мерцают
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: тонкие линии целые; трава стабильнее\n- SMAA T2x: чуть мягче; движущееся может двоиться на кадр; чуть сильнее влияет на FPS
+st_srp_aa_taa_hint	+ TAA: самые стабильные линии и трава; почти не влияет на FPS\n- TAA: мягче всех, особенно в движении; за движущимся может тянуться след
 st_srp_aim_movement	Скорость в прицеле
 st_srp_ak74_legs	Сошки
 st_srp_ak74_legs_desc	AK-74 · Сошки
@@ -4001,7 +4007,7 @@ st_srp_ammo_slug	Пуля
 st_srp_ammo_socom16_desc	Бронебойные патроны 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характеристики патронов
-st_srp_antialiasing_hint	Сглаживает края предметов.\n+ TAA уменьшает мерцание. SMAA сохраняет детали. FXAA работает быстро.\n- С SMAA и FXAA края могут мерцать в движении. TAA может размыть картинку.
+st_srp_antialiasing_hint	Сглаживает края предметов. От Выкл к TAA: стабильнее, но мягче.
 st_srp_ao_quality_hint	Затемняет углы и места соприкосновения предметов.\n+ HDAO уменьшает мерцание. SSDO учитывает и прямой свет.\n- SSDO сильнее всего нагружает видеокарту.
 st_srp_armor_zone_arms	Руки
 st_srp_armor_zone_back	Спина

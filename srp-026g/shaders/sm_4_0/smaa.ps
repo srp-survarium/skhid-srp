@@ -115,6 +115,79 @@ float4 main(float4 position : SV_Position) : SV_Target
     float4 minus = t_frame_color.SampleLevel(s_rtlinear, (position.xy - b * axis) * texel, 0);
     return (a * plus + b * minus) / (a + b);
 }
+#elif RESOLVE
+// SMAA's second sample (SMAA T2x), the temporal effect's program while SMAA
+// is chosen. One sample a pixel misses a line thinner than the pixel where it
+// passes between two rows: its runs end in gaps that no blend can close. The
+// frames are jittered by the stock pair of places, half a pixel apart on each
+// axis, and this frame is averaged with the frame before, moved with the
+// camera (or with an object's own motion), in linear light: an average of a
+// lit and an unlit sample is half the light, not half the code. The history
+// fades out as the engine's two-sample resolve's does, by 1 % of the screen.
+// Inputs as temporal_antialiasing.ps declares them for the same technique.
+row_major float4x4 prev_view_matrix_parameter;
+float3 s_eye_ray_corner;
+int frame_index;
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+};
+
+Texture2D t_position : register(t0);
+Texture2D t_current_frame_color : register(t1);
+Texture2D t_previous_frame_color : register(t2);
+Texture2D t_object_motion_vectors : register(t3);
+SamplerState s_linear : register(s0);
+
+// taa_accumulate.rs's flags: no history to use, and no object motion drawn.
+static const int RESET = 1 << 16;
+static const int CAMERA_ONLY = 1 << 17;
+
+float3 decode(float3 c)
+{
+    return c <= 0.04045 ? c / 12.92 : pow(abs((c + 0.055) / 1.055), 2.4);
+}
+
+float3 encode(float3 c)
+{
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(abs(c), 1.0 / 2.4) - 0.055;
+}
+
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+    uint width, height;
+    t_current_frame_color.GetDimensions(width, height);
+    float2 texel = 1.0 / float2(width, height);
+    int3 pixel = int3(position.xy, 0);
+    float3 current = t_current_frame_color.Load(pixel).rgb;
+    [branch] if ((frame_index & RESET) != 0)
+        return float4(current, 0);
+
+    // Where the surface seen at this pixel was a frame ago. Where nothing was
+    // drawn (the sky, depth 0) the point is the eye ray's at infinity.
+    uv = position.xy * texel;
+    float3 object = (frame_index & CAMERA_ONLY) != 0 ? 0 : t_object_motion_vectors.Load(pixel).xyz;
+    float depth = t_position.Load(pixel).x;
+    float3 direction = float3((1 - 2 * uv) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1);
+    float4 point_ = depth > 0 ? float4(depth * direction, 1) : float4(direction, 0);
+    float4 clip = mul(m_P, point_);
+    float4 oldClip = mul(m_P, float4(mul(prev_view_matrix_parameter, float4(mul(m_V2W, point_), point_.w)).xyz, point_.w));
+    bool flagged = object.z > 0;
+    [branch] if (!flagged && min(clip.w, oldClip.w) <= 0)
+        return float4(current, 0);
+    float2 previous = flagged ? uv - object.xy : uv + float2(0.5, -0.5) * (oldClip.xy / oldClip.w - clip.xy / clip.w);
+    float2 inside = 0.5 * texel;
+    [branch] if (any(previous < inside || previous > 1 - inside))
+        return float4(current, 0);
+
+    float weight = 0.5 * saturate(1 - 100 * length(previous - uv));
+    float3 past = t_previous_frame_color.SampleLevel(s_linear, previous, 0).rgb;
+    return float4(encode(lerp(decode(current), decode(past), weight)), 0);
+}
 #elif WEIGHT
 // The reference library's custom interface. Every source has just
 // one level. s_rtlinear clamps, including at the ends of the searches.
