@@ -7581,6 +7581,15 @@ match_client_impl::disconnect 0x386224: the game closes its match link with the 
 match's end, left or played out: 111 lines in the owner's 100 live games of 2026-12-12..20). Both lines
 are still written, with their text. Not run in a game.
 
+"cook(before erasing)" (2026-12-22, the same ask) is not written: an error of channel render_pc_dx11
+with no argument, two to four a session. grass_cook::on_layers_loaded (0x12A820, grass_cook.cpp line
+275) writes it after its layers' loop with no condition but the log's filter (0x12ABE2..0x12AC3B), so
+once for every grass world the game cooks: each map load, and the lobby's scene when it has grass (140
+of 140 map loads and 59 lobby starts in the owner's 100 live games of 2026-12-12..20). A developer's
+trace: 0.21d writes it too (0xE081B), 0.30a3's grass cook no longer has it. Nothing of ours is in that
+function (its bytes are the stock exe's). A Vostok Radar Station (v0.11) load with the patch, headless
+(capture.py), wrote no error at all.
+
 ## Armour penetration does not fall with distance (patch 173, unreleased)
 
 A bullet's damage falls with distance by its weapon's and round's own falloff (min_damage_amount x

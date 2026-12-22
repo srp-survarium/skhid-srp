@@ -32,6 +32,8 @@ pub enum Line<'a> {
     /// ranges and its search), at every layout of a text with a letter its font has not: `glyph` that
     /// first line, which names the font, the letter and the text field.
     MissingGlyph { glyph: &'a [u8] },
+    /// "cook(before erasing)" (an error): the grass cook's trace, at every grass world it makes.
+    GrassCooked,
     /// "network_client::close_current_match [disconnected_by_initiator]" (an error): the player
     /// left the match from the menu (close_current_match's reason 2).
     MatchLeft,
@@ -83,6 +85,7 @@ pub fn line<'c>(ctx: &'c Context<'_>) -> Line<'c> {
                 Line::MatchLeft
             }
             raw::image::DISCONNECT_STARTED_FORMAT => Line::DisconnectStarted,
+            raw::image::GRASS_COOKED_FORMAT => Line::GrassCooked,
             _ => Line::Other,
         }
     }

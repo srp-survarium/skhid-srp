@@ -23,7 +23,10 @@
 //!   with a letter its font has not, every frame for a player's name over
 //!   his head that moves (a name may hold any letter; its own once-a-text
 //!   flag does not hold over a layout), five console lines a frame for good.
-//!   Each font, letter and field is written once (the last 256 kept).
+//!   Each font, letter and field is written once (the last 256 kept);
+//! - "cook(before erasing)", an error: the grass cook's trace, written with
+//!   no condition for every grass world it makes (each map load, a lobby
+//!   scene with grass). 0.30a3's grass cook no longer has it.
 //!
 //! And two lines the engine writes as errors for its ordinary work are
 //! written as information (the owner, 2026-12-22: "why there is still red in
@@ -79,7 +82,8 @@ fn fate(line: Line<'_>) -> Fate {
         | Line::AtmosphereRecalculated
         | Line::QosControllerEnabled
         | Line::UnboundOption
-        | Line::BakedTextureLoaded => Fate::Quiet,
+        | Line::BakedTextureLoaded
+        | Line::GrassCooked => Fate::Quiet,
         Line::CookFailed { query } if nameless_type_query(query) => Fate::Quiet,
         Line::MatchLeft | Line::DisconnectStarted => Fate::Information,
         Line::CookFailed { .. } | Line::MissingGlyph { .. } | Line::Other => Fate::Written,
@@ -128,6 +132,7 @@ mod tests {
         assert_eq!(fate(Line::Other), Fate::Written);
         assert_eq!(fate(Line::MissingGlyph { glyph: b"Missing" }), Fate::Written);
         assert_eq!(fate(Line::DisplayMode), Fate::Quiet);
+        assert_eq!(fate(Line::GrassCooked), Fate::Quiet);
     }
 
     #[test]

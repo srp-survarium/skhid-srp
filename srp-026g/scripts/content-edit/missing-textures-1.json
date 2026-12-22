@@ -1,5 +1,5 @@
 {
- "_about": "Missing textures 1 (the owner, 2026-10-25: \"we should fix those\"; docs/notes/missing-textures.md): material references to textures no archive of the game data has, which each draw logged as \"Texture ... not found\", pointed at the texture of the same set the data has or at the source build's own texture (pack missing-textures@2). (1) Level 5's uranium crystals' v0.21 port (ported/v021d/fx/level_5_anomaly/uran_crystals) points at 0.21d's own roughness map of its diffuse_small (diffuse_small_smap, pack missing-textures@2). (2) The supply boxes' alpha material (item/main_for_boxes_alpha) names item/main_for_boxes_fresnel, 0.23h's name of the fresnel map that 0.26 renamed main_for_boxes_fmap (the boxes' other material uses _fmap). (3) The v0.21 level 5 base building's dirty green wall (ported/v021d/tiled/concrete/concrete_greenwall_dirt_vc) samples a roughness map concrete_greenwall_spec that no build has; its set's roughness map is concrete_greenwall_smap, which its sibling materials use. (4) The Vepr-12 magazine's material (weapons/vepr12_attach) names a normal map weapons/vepr12/vepr_attach_nmap; the set base patch 19 shipped is vepr12_attach{,_fmap,_nmap,_smap}. No switch of a material is changed here: a material with a switch turned off asks for another gbuffer_pass.ps program, and the game data does not have every one (2026-12-10: with use_troughness, use_tfresnel and use_parallax turned off on six materials, Tarakanovsky Fort in rain asked for a program that does not exist and the game crashed in shader_binary_source_cook::converted_shader_loaded). The four textures those materials name stay missing: debrisstone_bump, metal_column_05_fmap, uran_smap, vehicles_spec.",
+ "_about": "Missing textures 1 (the owner, 2026-10-25: \"we should fix those\"; docs/notes/missing-textures.md): material references to textures no archive of the game data has, which each draw logged as \"Texture ... not found\", pointed at the texture of the same set the data has or at the source build's own texture (pack missing-textures@2). (1) Level 5's uranium crystals' v0.21 port (ported/v021d/fx/level_5_anomaly/uran_crystals) points at 0.21d's own roughness map of its diffuse_small (diffuse_small_smap, pack missing-textures@2). (2) The supply boxes' alpha material (item/main_for_boxes_alpha) names item/main_for_boxes_fresnel, 0.23h's name of the fresnel map that 0.26 renamed main_for_boxes_fmap (the boxes' other material uses _fmap). (3) The v0.21 level 5 base building's dirty green wall (ported/v021d/tiled/concrete/concrete_greenwall_dirt_vc) samples a roughness map concrete_greenwall_spec that no build has; its set's roughness map is concrete_greenwall_smap, which its sibling materials use. (4) The Vepr-12 magazine's material (weapons/vepr12_attach) names a normal map weapons/vepr12/vepr_attach_nmap; the set base patch 19 shipped is vepr12_attach{,_fmap,_nmap,_smap}. (5) The v0.11 and v0.21 ports of metal_column_05 (Vostok Radar Station (v0.11)'s cistern pipes, Chemical Plant (v0.11)'s factories, the v0.21 maps' pipes) sample a fresnel map tiled/metal/metal_column_05_fmap, the name of 0.26g's stock material (which has the switch off), that no build has; 0.11e's and 0.21d's own materials sample metal_column_05_spec there, the map each port already binds as its roughness map: pointed at it. Their fresnel range is 0.04 to 0.04, so the program adds 0 times the map and the picture is the same. (6) The v0.11 tyre covers' material (ported/v011e/vehicle/common) samples a roughness map vehicle/common/vehicles_spec that no build has (0.11e's set: the diffuse, _fmap and _nmap): pointed at the port's all-zero texture ported/v011e/srp/null, as resource-porter binds every texture neither build has (its adbb9d7): 0.11e drew its unloaded map as a null view (its textures_handler<1>::fill_changes_buffer 0x12EE60 and apply 0x7326F0), zero, where 0.26g draws its 16x16 default gradient (resource_manager::get_default_texture 0x3BC7B0, fill_changes_buffer 0x3D6B10), green 0.35 to 0.47 over the tyres' atlas rows: the rubber is matte, as 0.11e drew it and as 0.26g's own tyres are (props/covers/tyres_smap, green 0.02 on average). No switch of a material is changed here: a material with a switch turned off asks for another gbuffer_pass.ps program, and the game data does not have every one (2026-12-10: with use_troughness, use_tfresnel and use_parallax turned off on six materials, Tarakanovsky Fort in rain asked for a program that does not exist and the game crashed in shader_binary_source_cook::converted_shader_loaded). The two textures no material can be pointed away from without a change of its picture, debrisstone_bump (the stock debris-stone trim's parallax height and its v0.21 port's) and uran_smap (stock level 5's uranium crystals), are pack unshipped-textures@1's: the texture the game draws in their place, at their paths.",
  "replace_string": [
   {
    "files": "material_instances/item/main_for_boxes_alpha.material",
@@ -24,6 +24,24 @@
    "path": "material/g_stage/effect/texture_roughness/value",
    "from": "tiled/concrete/concrete_greenwall_spec",
    "to": "tiled/concrete/concrete_greenwall_smap"
+  },
+  {
+   "file": "material_instances/ported/v011e/tiled/metal/metal_column_05.material",
+   "path": "material/g_stage/effect/texture_fresnel/value",
+   "from": "tiled/metal/metal_column_05_fmap",
+   "to": "tiled/metal/metal_column_05_spec"
+  },
+  {
+   "file": "material_instances/ported/v021d/tiled/metal/metal_column_05.material",
+   "path": "material/g_stage/effect/texture_fresnel/value",
+   "from": "tiled/metal/metal_column_05_fmap",
+   "to": "ported/v021d/tiled/metal/metal_column_05_spec"
+  },
+  {
+   "file": "material_instances/ported/v011e/vehicle/common.material",
+   "path": "material/g_stage/effect/texture_roughness/value",
+   "from": "vehicle/common/vehicles_spec",
+   "to": "ported/v011e/srp/null"
   }
  ]
 }
