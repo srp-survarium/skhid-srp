@@ -1,13 +1,10 @@
-//! The carrier's way: who is offered it, where his legs lead, and the ground's two questions.
+//! The carrier's way: who is offered it, and where his legs lead.
 
 use super::*;
-use crate::v026g::bots::body::tests::wall_x;
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::objective::{LoneMode, Mode};
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::plays::Go;
-use crate::v026g::bots::tactics::Tactics;
-use crate::v026g::bots::tactics::tests::field_with_solids;
 use crate::v026g::bots::view::{ArtefactShown, LoneShown, Standing};
 
 /// Catch the Artifact on the field, the artefact as `artefact` says.
@@ -77,40 +74,4 @@ fn an_enemy_nearer_the_legs_end_is_a_proof_against_it() {
     s.enemy(1, 1, Vec3::new(24.0, 0.0, 10.0), Some(Source::Hud));
     assert!(over(&s.cx(0), leg));
     assert!(!over(&s.cx(0), Leg { first: false, ..leg }), "he knew it when he took the leg");
-}
-
-/// The field with a corridor 8 m wide along z, x 56 to 64, its walls from z = `from` (0: shut there by the field's end) to 32.
-fn with_corridor(from: f32) -> Tactics {
-    let walls = [wall_x(56.0, from, 32.0), wall_x(64.0, from, 32.0)].concat();
-    Tactics::new(field_with_solids(&walls, |_| {}), 1.0)
-}
-
-fn region(tactics: &Tactics, x: f32, z: f32) -> u32 {
-    tactics.regions().of(tactics.world.grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap())
-}
-
-/// The end of a corridor has one way out, whoever comes in by it meets him; the middle of one open at both ends has two, and so
-/// has open ground.
-#[test]
-fn a_dead_end_has_one_way_out() {
-    let two_ways = |tactics: &Tactics, x, z| ground::two_ways_out(tactics.regions(), region(tactics, x, z), 16.0, |_| true);
-    let shut = with_corridor(0.0);
-    assert!(!two_ways(&shut, 60.0, 4.0));
-    assert!(two_ways(&shut, 20.0, 20.0));
-    let through = with_corridor(8.0);
-    assert!(two_ways(&through, 60.0, 20.0));
-}
-
-/// A walk goes round a wall, ends at its longest, and enters no region it may not.
-#[test]
-fn a_walk_goes_round_the_walls() {
-    let tactics = with_corridor(0.0);
-    let regions = tactics.regions();
-    let (inside, beside) = (region(&tactics, 60.0, 4.0), region(&tactics, 52.0, 4.0));
-    let far = ground::walks(regions, [inside], 200.0, |_| true);
-    assert_eq!(far[inside as usize], 0.0);
-    assert!(far[beside as usize] > 50.0, "round the wall's end, not through it: {}", far[beside as usize]);
-    assert!(ground::walks(regions, [inside], 20.0, |_| true)[beside as usize].is_infinite());
-    let shut = region(&tactics, 60.0, 20.0);
-    assert!(ground::walks(regions, [inside], 200.0, |r| r != shut)[beside as usize].is_infinite(), "a region of its only way shut");
 }

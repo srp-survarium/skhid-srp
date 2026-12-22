@@ -151,9 +151,10 @@ fn pick(cx: &Ctx) -> Option<Leg> {
         let floor = regions.middle(region);
         tactics.walkable(floor) && tactics.allowed(floor, cx.now, cx.bot.map_side, false)
     };
+    let ways = |region: u32| regions.out(region).iter().copied().filter(move |&(to, _)| open(to));
     let far = cx.num(n::FAR_M);
-    let mine = ground::walks(regions, region_of(cx.me.feet), cx.num(n::LEG_MAX_M), open);
-    let theirs = ground::walks(regions, enemies(cx).filter_map(region_of), far, open);
+    let mine = ground::walks(regions.len(), region_of(cx.me.feet), cx.num(n::LEG_MAX_M), ways);
+    let theirs = ground::walks(regions.len(), enemies(cx).filter_map(region_of), far, ways);
     let mut ends: Vec<End> = (0u32..)
         .zip(mine.iter().zip(&theirs))
         .filter(|&(_, (walk, _))| (cx.num(n::LEG_MIN_M)..=cx.num(n::LEG_MAX_M)).contains(walk))
@@ -170,7 +171,7 @@ fn pick(cx: &Ctx) -> Option<Leg> {
     }
     ends.sort_by(End::best);
     let goes = |end: &&End| cx.can_go(place(end));
-    let open_ended = |end: &&End| ground::two_ways_out(regions, end.region, cx.num(n::BEYOND_M), open);
+    let open_ended = |end: &&End| ground::two_ways_out(regions.len(), end.region, cx.num(n::BEYOND_M), ways);
     let end = ends.iter().filter(open_ended).find(goes).or_else(|| ends.iter().find(goes))?;
     // First by the walk, and by the ground between too, which is what the leg is held to on the way.
     let to = place(end);
