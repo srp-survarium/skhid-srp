@@ -136,7 +136,7 @@ fn stopped(leaves: f32, grass: f32) -> f32 {
 }
 
 /// One map's leaves: cells of [`CELL_M`] in bricks of [`BRICK`] a side, only the bricks that hold any and only their cells with
-/// leaves (1 to 2 MB a map).
+/// leaves (1 MB a map as a rule, 4 at most).
 #[derive(Debug, Default)]
 pub(crate) struct Plants {
     /// The first column of bricks, x and z, and how many there are each way.
