@@ -5852,7 +5852,7 @@ va	name	location	role	basis
 0x00157730	vostok::render::register_samplers	0x157ADD..0x157B8B	s_rtlinear uses filter 14h (linear min/mag, point mip), clamp U/V/W. s_linear uses 15h, wrap U/V/W (ESI=1 at 0x157781).	observed
 0x00157730	vostok::render::register_samplers	0x1577DE..0x157860	s_base: filter 21 MIN_MAG_MIP_LINEAR, wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX	observed
 0x00176bd0	vostok::render::stage_gbuffer::stage_gbuffer	receiver+0x64	technique base, 0 (0x176BFD); render_models adds the quality bit (0x1774B9)	observed
-0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
+0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40 at 0x177575	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
 0x003d79d0	vostok::render::shader_constant_table::parse_constant_buffer	reflected variable desc+12 bit 1	the USED flag (0x3D7A68); an unused variable gets no record (0x3D7A70)	observed
 0x0034e020	vostok::render::environment_sun_direction	EAX	environment record (callers pass scene_view+118h): azimuth degrees +40h, altitude degrees +44h	observed
 0x0034e020	vostok::render::environment_sun_direction	ESI	output float3, normalized (cos az cos alt, -sin alt, sin az cos alt): the direction light travels; written at 0x34E0CD..0x34E0E5	observed
@@ -8998,3 +8998,5 @@ va	name	location	role	basis
 0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x260	stage+134h light_range from the clamped local ESP+30h (0x194032, 0x194234) or directly (0x194678)	observed
 0x001949b0	vostok::render::stage_lights::render_light	stage+0x220	shadow_map_size float through the constant host at stage+180h (spot 0x194FF1 and plane 0x195674, stage in EBP)	observed
 0x00193630	vostok::render::stage_lights::render_shadowed_light	stage+0x220	shadow_map_size float, 1024 shifted right by the resolution index through ESP+64h (0x1937EF..0x193808, 0x193F01) to stage+180h's host at 0x193F9F, 0x1941A1 or 0x1944D8 with stage in EBX	observed
+0x00176940	vostok::render::fill_surface	entry ESP+4	render target the pass fills (slot 0; it lets one reference go)	observed
+0x00176940	vostok::render::fill_surface	entry ESP+8	renderer context	observed

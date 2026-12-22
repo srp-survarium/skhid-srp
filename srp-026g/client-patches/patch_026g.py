@@ -3021,7 +3021,7 @@ POSITION_PRECISION = (
 # bytes in the format table. No present-colour operations may touch this
 # view. RT 32, cleared by ambient lighting and free after that stage, is
 # full-size RGBA8_UNORM. The two absolute name operands keep their existing
-# relocations. Patches 291, 347 and 350 choose the matching paths in Rust.
+# relocations. Patch 350 chooses the matching paths in Rust.
 SRGB_ALBEDO = (
     (0x1632EB, bytes.fromhex("6a1c"), bytes.fromhex("6a1d")),
     (0x162952 + 29, bytes([5]), bytes([2])),
@@ -3054,9 +3054,9 @@ HIZ_DEPTH_RANGE = tuple((va, bytes.fromhex("6a36"), bytes.fromhex("6a0a"))
 # and EBP (the HDR format for the other targets) intact.
 SIGNED_OBJECT_MOTION = (0x163432, bytes.fromhex("55 ba12000000"), bytes.fromhex("6a0a 6a12 5a 90"))
 
-# effect_temporal_antialiasing::compile sets the colour write mask. Patch 347
-# copies this RGBA8 result to history before any later pass. temporal-aa@14
-# uses the alpha byte for depth, object coverage and its outline.
+# effect_temporal_antialiasing::compile sets the colour write mask. Patch 451
+# draws its history, whose alpha holds how many frames it is of, and the
+# picture, whose alpha is the frame's, with this effect.
 TAA_HISTORY_RGBA = (0x1D6A71, bytes.fromhex("b007"), bytes.fromhex("b00f"))
 
 # Streamed textures one mip ahead (patch 327, README "Streamed textures one mip

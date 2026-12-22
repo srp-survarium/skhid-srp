@@ -266,12 +266,12 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/sun_shadow_blend.rs`, `src/sun_shadow_blend.toml`, `src/vostok/sun_shadow_mask.rs` | Patch 341: a sun cascade's shadow pass (`stage_shadow_mask::execute` 0x1A1910) is also given the next cascade's map, matrix and bias (`t_cascaded_shadow_map_next`, `view_to_shadow_next`, `z_bias_next`; hosts registered at `shadow_mask.constructed` 0x1A14FC, set at `shadow_mask.cascade_constants` 0x1A2008), for the pack `sun-shadow`'s programs, which draw a cascade's rim from both (`../docs/notes/renderer-026g.md` 4.6); the game's own programs name none of them; rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_copy.rs`, `src/forward_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: a forward stage copies generic0 into generic1 only where a reader is (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (slot 13, +94h 1) with no model, and always for the opaque stage (slot 15, +94h 0): its list has no water, and the one effect after it that names generic1 before the next write of the whole of it is the rain's, in a technique the rain stage does not apply; so the picture is the same; rendering only |
-| `rust/patches/src/scope_reticle.rs`, `src/scope_reticle.toml`, `src/vostok/render_stage.rs` | Patch 386 draws the stock and selectable first-person marks once after bloom, before tone mapping or the plain screen copy. The early passes still draw the glass and other materials. Patch 347 passes the projected marks to the temporal filter so bright samples expire after one frame. See `../docs/notes/renderer-026g.md` 9.2, `tools/check first-person-occlusion` and `tools/check temporal-aa`. |
+| `rust/patches/src/scope_reticle.rs`, `src/scope_reticle.toml`, `src/vostok/render_stage.rs` | Patch 386 draws the stock and selectable first-person marks once after bloom, before tone mapping or the plain screen copy. The early passes still draw the glass and other materials. The temporal resolve (patch 451) is over before they are drawn. See `../docs/notes/renderer-026g.md` 9.2 and `tools/check first-person-occlusion`. |
 | `rust/patches/src/first_person_emission.rs`, `src/first_person_emission.toml`, `src/vostok/emission.rs`, `first_person_emission_026g.asm` | Patch 385: what is held in first person glows where it is drawn (`../docs/notes/renderer-026g.md` 6.2, `../docs/notes/client_patch.md` 3.147): the opaque forward stage drew every surface's emission (render_opaque_models 0x1AB5A0) before its `foreground_begin`, so a held gun's glow (the paints' emission maps: the VSS "Firebird", The Ferryman's Toll, the Rem 700 "Soot" and the other glowing paints) came out at the world's projection, off the gun or under it; a lohook after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96) calls it again (`engine_render_opaque_models`), at the first person's projection and depth range, with `EMISSION_PASS` 1, and NASM at the top of its loop (`emission.surface` 0x1AB685, `first_person_emission_026g.asm`) leaves each surface to its own pass's call (to 0x1AB727): a first-person surface to that one, any other to the stage's own. The loop runs for every opaque surface of the frame in both calls, so the test is a few instructions with every register kept, no Rust entry (until 2026-12-17 a Rust lohook a surface a call: 52 to 55 instructions with an `fxsave` and an `fxrstor`, now 13 to 15; check_first_person_emission_026g.py); third person and the lobby as before; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
-| `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
-| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19), the object motion read only for the frame the stage drew it for (`motion_vectors.accumulate` 0x1B1B50); with the resolve from `../shaders/taa_pack.py`; rendering only |
+| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml` | Patch 347: temporal anti-aliasing's jitter goes through eight Halton (2, 3) places, one a frame, in place of the engine's two (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written); SMAA T2x and the 0.11 weathers' maps keep the two. Tells the frame's resolve (patch 451) how it was jittered; rendering only |
 | `rust/patches/src/motion_data.rs`, `src/motion_data.toml`, `src/vostok/motion_vectors.rs`, `src/vostok/effect_compile.rs` | Patch 450: the motion data (`../docs/notes/renderer-026g.md` 10.1, "The motion data"). The object motion pass is drawn right after the G-buffer (`gbuffer.executed`) whenever a temporal resolve or the motion blur reads it, at every Postprocessing level (`motion_vectors.post_gate`, `motion_vectors.clear_gate`'s `clear`), and draws grass (`motion_vectors.world_models`, `grass.patch_constants`) and statics the wind moves (`motion_vectors.filter`) with the G-buffer's own vertex programs and a depth-equal test (`material.begin_pass`, `motion_effect.depth_function_a..d`); a rigid surface's previous transform is made in f64 from the two world-view matrices as drawn, with the frame before's focal lengths, and carries the surface's class (`motion_vectors.previous`). A model's matrix of the frame before comes from the game's own moves (`model.added`, `model.moved`), a skeleton's pose from its updates (`render.skeleton_update`, `render.skeleton_bone`, `skeleton.previous_palette`); the first person has its true vectors through its own projection (`motion_vectors.first_person`), in place of patch 215. The target's z is the class, its w the previous view depth. With the pack `motion-vectors` (`shaders/motion_vectors_pack.py`). Nothing a match computes. Not played. |
+| `rust/patches/src/frame_resolve.rs`, `src/frame_resolve.toml`, `src/vostok/frame_resolve.rs`, `src/vostok/emission.rs` | Patch 451: the temporal resolve in the middle of the frame, in HDR, on the lit opaque surfaces alone (`frame.opaque_lit` 0x1AB912; `../docs/notes/renderer-026g.md` 10.1, "The temporal resolve"), before water, glass, blended things, rain, particles and sight marks. First the surfaces' emission, then the frame's depth and motion drawn again without the jitter, which is off from there on. History counts only where the motion lands on the same surface at the depth it had. TAA, SMAA T2x and the 0.11 weathers' maps share the program (`temporal-aa`, `shaders/taa_pack.py`); the post-process's own resolve is passed over (`postprocess.temporal_gate` 0x1B2E6C). In place of patch 291 and of the temporal render scales. With patch 450 and its pack. Nothing a match computes. Not run yet. |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `particle_actions_026g.asm`, `rust/patches/src/particle_actions.toml`, `check_particle_actions_026g.py` | Patch 406: particle_emitter_instance::tick calls no action update that is the shared `ret 0Ch` (0x31AD50): its two walks of the actions for each live particle (`particle.tick_update` 0x35F1BE, vtable +10h; `particle.tick_ready` 0x3606C5, +14h) make every other call as the game does, and the second walk is not made in a tick whose list holds no light (`particle.tick_scan` 0x35F15B looks once a tick, the answer in the frame's unused dword [esp+0Ch]) ("The particle actions' empty updates" below); the same calls, bytes and registers; rendering only; its check reads the tick's every way with capstone and runs it in both exes (Unicorn; `tools/check particle-actions`) |
@@ -7296,9 +7296,8 @@ the patch crate's tests. Both packs and the profile edit ship with the executabl
 343) is read as a float by 0.11e's programs, as R16_FLOAT was; the sun's shadow (341) is no stage of this patch;
 the filmic profile supplies the grain texture to the three post blends and moves grain ahead of grading.
 The last pass applies the weather's radial aberration. The temporal AA option still controls whether
-the stage runs. On a filmic scene, patch 347 leaves the two stock jitter offsets and the original
-history source in place. The second technique of the temporal effect blends the two samples.
-The other scenes keep their eight offsets and accumulated history.
+the stage runs. On a filmic scene, patch 347 leaves the two stock jitter offsets and the resolve (patch 451)
+takes the mean of the two samples. The other scenes keep their eight offsets and accumulated history.
 
 ## Face choice (patch 123, unreleased)
 
@@ -9534,90 +9533,21 @@ on, through patch 127's start harness: the sites written, a fill and its movie c
 one log line, and a frame with the movie's advance and its mark in it: the call's line and the
 frame's.
 
-## The TAA's input drawn directly (patch 291, unreleased)
+## Temporal anti-aliasing (patches 347, 450, 451, unreleased)
 
-With temporal anti-aliasing, stage_postprocess::execute draws the frame into $user$present (the
-copy_rewrite pass: copy_image.ps, the gamma encode, alpha 1), copies $user$present whole into
-$user$albedo (CopyResource at 0x1B2EAE), and the TAA reads $user$albedo and draws over
-$user$present. Both targets are 1920 x 1080 R8G8B8A8_UNORM at the screen's size, so the pass can
-draw into $user$albedo itself and the copy go: one full-screen copy a frame
-(`../docs/notes/renderer-026g.md` 10.1).
+The owner, 2026-12-09: "the antialiasing we made made the picture very unstable". The stock 2xTAA
+jitters the projection a quarter pixel each way on alternate frames and keeps the frame's raw input
+as history, so a resolve has two samples of a pixel at most. Patch 347 jitters through eight places
+and the resolve accumulates; patch 450 gives every pixel its motion and its surface's depth in the
+frame before; patch 451 resolves in the middle of the frame, on the opaque surfaces alone, by those
+two. All of it is in `../docs/notes/renderer-026g.md` 10.1 ("The motion data", "The temporal
+resolve"). They ship together with the packs `temporal-aa`, `motion-vectors` and `smaa` that
+`release/content.tsv` pins.
 
-Patch 291 hooks the pass's choice of target (`postprocess.rewrite_target` 0x1B2E3E: ECX 0Dh for
-get_rt, `chosen` 0x1B2E43) and the copy (`postprocess.taa_input_copy` 0x1B2E6C, `skipped` 0x1B2EC2,
-the TAA's apply). The first decides for the frame and the second follows it.
-
-Through `temporal-aa@10`, TAA wrote $user$present's colour only (write mask RGB), leaving alpha
-at 1 after the copy_rewrite pass or the frame before's value after the direct pass. The patch
-draws direct only in a frame whose last pass runs (the test at 0x1B333F: the environment's byte
-+208h, or +214h or +224h from post-process quality 1): that pass copies $user$albedo, whose alpha is
-the copy_rewrite pass's 1 (the aberration writes colour only), whole into $user$present before the
-frame is shown. In between nothing turns $user$present's alpha into a colour: the motion blur's
-apply blends by its own alpha (SRC_ALPHA / INV_SRC_ALPHA, alpha ONE / ZERO), the downsample's
-alpha is read by no later program, the aberration reads colour only. So every pixel shown is the
-one the game drew.
-
-Measured (match 4424 replayed at 1920 x 1080, high settings, RTX 3060 Ti under DXVK; the d3d11
-proxy's timestamps, `private/perf-gpu-1204/`): the copy costs 0.043 ms a frame (median of its own
-segment); the same commands made on alternate frames by the proxy take 0.050 +- 0.018 ms off the
-post-process (1594 frame pairs). Checked in that replay with the patched exe (the proxy's
-SKHID_GPUT_VERIFY=5, 200 s): in all 2521 frames the pass went direct; in each, the same draw into a
-scratch target like $user$present gave $user$albedo's bytes (2520 of 2520 compared), and
-$user$present's alpha before the TAA was 255 at every pixel (2521 of 2521).
-
-Rendering only: nothing a match computes.
-
-## The temporal anti-aliasing accumulates (patch 347, unreleased)
-
-The owner, 2026-12-09: "the antialiasing we made made the picture very unstable"; he plays with it
-off, and thin distant things (the far stairs' handrails) flicker as he moves. The stock 2xTAA jitters
-the projection a quarter pixel each way on alternate frames and keeps the frame's raw input as the
-next frame's history (CopyResource of $user$albedo into the history target at 0x1B2F85), so a resolve
-has two samples of a pixel at most: wherever it cannot trust the other one (anything moving), a pixel
-is one jitter sample, a quarter pixel one way and then the other.
-
-Patch 347 makes it accumulate, with the resolve `temporal-aa@5` (`../shaders/taa_pack.py`):
-
-- `postprocess.history_source` (0x1B2F4A, `mov ecx,0Dh` for get_t, exit `chosen` 0x1B2F4F): the
-  history's copy is taken from $user$present (34h), the resolve's picture, right after the resolve
-  and before the motion blur and the last pass draw over it. Same size and format (R8G8B8A8), no new
-  target: no memory.
-- `taa.jitter_offsets` (0x1BE560, push_jittering after it chose its pair, before it reads it through
-  EAX): both pairs on its frame get this frame's place, the next of the Halton (2, 3) sequence's
-  first eight less a half (`PLACES`), so eight frames sample a still pixel evenly over its area.
-- `postprocess.taa_frame_index` (0x1B2F19, ECX before `mov [esp+34h],ecx`): the TAA's `frame_index`
-  constant (stock: the frame's parity) is the place's number, from which `@5` knows where this
-  frame sampled each pixel. Shown in a capture (2026-12-10, a debug build of `@5` drawing
-  `frame_index` and its projection's third column into a corner): the number is the place the
-  burst's log has for that frame, and the projection's offset is the same place.
-- `motion_vectors.accumulate` (0x1B1B50, accumulate_motion_vectors' start, called only at 0x1B236F):
-  the scene view and frame the stage draws the objects' motion for, by its own test (with the TAA's
-  switch or the motion blur's); the resolve reads the vectors only for that frame (bit 17 otherwise).
-
-The three sites above it are on temporal anti-aliasing's path alone (push_jittering's jittered branch runs
-only with r_antialiasing_method 2, 0x13D388; the two others are inside stage_postprocess's TAA
-branch, [esp+13h]): with anti-aliasing off or FXAA nothing changes. `@4` and the stock resolve must
-not run with this patch (they would take their own output as the other jitter sample): the patch and
-`temporal-aa@5` ship in one release. Rendering only: nothing a match computes.
-
-### Signed motion and depth history (patch 347)
-
-Ship `temporal-aa` and `render-scale` together with patch 347 and both edits in
-`patch_026g.py`. The current pair is pinned in `release/content.tsv`.
-`SIGNED_OBJECT_MOTION` selects
-RGBA16_FLOAT for target 18 (0x163432). Its previous HDR colour format could only
-represent positive motion on the R11G11B10_FLOAT path. Motion blur shares the target.
-`TAA_HISTORY_RGBA` enables all four channels at 0x1D6A71. The resolve stores
-object coverage, edge evidence and logarithmic depth in $user$present's alpha.
-Codes 104–127 track sightings of thin world geometry over the jitter cycle.
-Patch 347 copies this result before blur or aberration. The presentation shader
-sets alpha to 1 before the HUD even when the last post-process pass is skipped.
-
-The low three bits of `frame_index` select the jitter. Bit 16 asks for a fresh
-resolve on startup, after an interrupted frame, a camera cut or a change of
-scene, view, targets, resolution, zoom or motion source. Bit 17 ignores an
-inactive motion buffer. See `../docs/notes/renderer-026g.md` §10.1 and
-`tools/check temporal-aa`.
+Two edits of `patch_026g.py` serve them: `SIGNED_OBJECT_MOTION` makes target 18 RGBA16_FLOAT
+(0x163432; the previous HDR colour format holds no negative motion on the R11G11B10_FLOAT path);
+`TAA_HISTORY_RGBA` lets the temporal effect write all four channels of its targets (0x1D6A71): the
+history keeps its state in alpha.
 
 ## Grass culling to its callers' distance (patch 307, unreleased)
 

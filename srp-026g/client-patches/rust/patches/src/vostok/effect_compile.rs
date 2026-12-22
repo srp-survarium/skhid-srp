@@ -150,8 +150,6 @@ pub enum CompileSite {
     ScatteringTablesPass,
     /// `scattering.sky_pass`: its technique 1's begin_pass.
     ScatteringSkyPass,
-    TemporalPass,
-    TemporalEnd,
     /// effect_aberration_and_sharpen<1,0,0>, before begin_pass and after end_technique.
     AberrationPass,
     AberrationEnd,
@@ -274,8 +272,6 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::SphereEnd => raw::site::probe_lighting_0001_compiled::compiler(ctx),
             CompileSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::compiler(ctx),
             CompileSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::compiler(ctx),
-            CompileSite::TemporalPass => raw::site::temporal_pass::compiler(ctx),
-            CompileSite::TemporalEnd => raw::site::temporal_compiled::compiler(ctx),
             CompileSite::AberrationPass => raw::site::aberration_pass::compiler(ctx),
             CompileSite::AberrationEnd => raw::site::aberration_compiled::compiler(ctx),
             CompileSite::LuminanceReduce => raw::site::luminance_reduce::compiler(ctx),
@@ -429,7 +425,6 @@ pub enum PassSite {
     ScatteringTables,
     /// `scattering.sky_pass`: its technique 1.
     ScatteringSky,
-    Temporal,
     Aberration,
     /// `post_blend_<ab>.pass`: effect_complex_post_process_blend<a,b>'s technique.
     PostBlend00,
@@ -470,7 +465,6 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
             PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
             PassSite::LuminanceReduce => raw::site::luminance_reduce::frame(ctx),
-            PassSite::Temporal => raw::site::temporal_pass::frame(ctx),
             PassSite::Aberration => raw::site::aberration_pass::frame(ctx),
             PassSite::PostBlend00 => raw::site::post_blend_00_pass::frame(ctx),
             PassSite::PostBlend10 => raw::site::post_blend_10_pass::frame(ctx),

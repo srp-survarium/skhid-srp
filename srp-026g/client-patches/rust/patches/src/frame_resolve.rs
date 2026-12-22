@@ -1,0 +1,216 @@
+//! Patch 451: the temporal resolve (renderer-026g.md 10.1, "The temporal
+//! resolve").
+//!
+//! The game resolves the finished picture, at the end of the post-process:
+//! glass, water, smoke, rain and the marks of a sight are in it, none with a
+//! depth or a motion of its own, so a resolve there can only guess which
+//! surface a pixel's history is of. Here the frame is resolved as soon as
+//! its opaque surfaces are lit, in HDR, where every pixel is one surface
+//! whose motion and previous depth patch 450 writes exactly. Everything else
+//! is drawn after it, once, over the resolved picture.
+//!
+//! The lit frame was drawn with the jitter; what follows is drawn without
+//! it. So the frame's depth and motion are drawn again without the jitter
+//! before the resolve: they give it each pixel's surface at the pixel's
+//! centre, and give the later stages a depth that agrees with the picture
+//! they draw over and does not move from frame to frame.
+//!
+//! One rule decides the history, in the program: it counts where the motion
+//! lands on the same surface, at the depth that surface had. TAA and SMAA
+//! T2x, on the maps of 0.26g and the 0.11 weathers', are this one program.
+
+#![forbid(unsafe_code)]
+
+use crate::vostok::frame_resolve::{self, Constants, Frame, Hosts, Seen, Targets};
+use crate::vostok::motion_vectors::Matrix;
+use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread, ThreadBound, emission};
+
+/// How this frame was jittered, for its resolve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Jitter {
+    /// One of many places: the picture accumulates. In pixels, y down: how
+    /// far the world was moved.
+    Place([f32; 2]),
+    /// One of the engine's two places: the picture is the mean of two frames.
+    Pair,
+}
+
+impl Jitter {
+    fn accumulates(self) -> bool {
+        matches!(self, Jitter::Place(_))
+    }
+}
+
+/// Set as the frame's projection is jittered, taken by its resolve.
+static JITTER: Lock<Option<Jitter>> = Lock::new(None);
+
+pub(crate) fn jittered(thread: &Thread, jitter: Jitter) {
+    JITTER.with(thread, |slot| *slot = Some(jitter));
+}
+
+/// A frame's resolve, for the next one's.
+struct Resolved {
+    seen: Seen,
+    accumulates: bool,
+}
+
+struct Resolver {
+    targets: ThreadBound<Targets>,
+    /// None until the targets hold a frame.
+    last: Option<Resolved>,
+}
+
+static RESOLVER: Lock<Option<Resolver>> = Lock::new(None);
+static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
+
+/// The window's targets are being made again: no history survives them. On
+/// the render thread, which ours are dropped on.
+pub(crate) fn targets_replaced(thread: &Thread) {
+    drop(RESOLVER.with(thread, |slot| slot.take()));
+}
+
+/// `gbuffer.bake_host`.
+pub fn on_hosts(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let hosts = Hosts::register(ctx);
+    HOSTS.with(ctx.thread(), |slot| *slot = hosts);
+    Flow::Continue
+}
+
+/// `frame.opaque_lit`, in both forward stages: once a frame in the sky's.
+pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if !frame_resolve::is_opaque_lit(ctx) {
+        return Flow::Continue;
+    }
+    let thread = ctx.thread();
+    emission::begin_frame();
+    let Some(jitter) = JITTER.with(thread, |slot| slot.take()) else {
+        // no temporal anti-aliasing: its targets go
+        targets_replaced(thread);
+        return Flow::Continue;
+    };
+    let Some(frame) = Frame::at(ctx) else { return Flow::Continue };
+    let size = frame.size();
+    let resolver = RESOLVER.with(thread, |slot| slot.take());
+    let (mut targets, last) = match resolver.and_then(|r| Some((r.targets.into_inner(thread).ok()?, r.last))) {
+        Some((targets, last)) if targets.size() == size => (targets, last),
+        _ => (frame.make_targets(thread), None),
+    };
+    frame.draw_emission();
+    frame.keep_sampled(&targets);
+    frame.unjitter();
+    frame.draw_depth(ctx);
+    frame.draw_motion();
+    let seen = frame.seen();
+    let constants = constants(&seen, last.as_ref(), jitter);
+    let hosts = HOSTS.with(thread, |hosts| *hosts).expect("the resolve's constants");
+    frame.resolve(&mut targets, &hosts, &constants);
+    let last = Some(Resolved { seen, accumulates: jitter.accumulates() });
+    RESOLVER.with(thread, |slot| *slot = Some(Resolver { targets: ThreadBound::new(thread, targets), last }));
+    Flow::Continue
+}
+
+/// `postprocess.temporal_gate`: the picture is resolved already.
+pub fn on_postprocess(_: &mut Context<'_>) -> Flow<vostok::FrameResolveOnPostprocessExit> {
+    Flow::Exit(vostok::FrameResolveOnPostprocessExit::Resolved)
+}
+
+/// This view space to the one before, as three rows that a position (x, y,
+/// z, 1) is multiplied with. In f64: a map's eye is hundreds of metres from
+/// the origin and its surfaces are compared at millimetres.
+fn to_previous(now: &Matrix, before: &Matrix) -> [[f32; 4]; 3] {
+    let (n, b) = (now.map(f64::from), before.map(f64::from));
+    // A view matrix is a rotation and a translation: its inverse is the
+    // rotation transposed and the eye.
+    let eye: [f64; 3] = core::array::from_fn(|r| -(0..3).map(|k| n[12 + k] * n[r * 4 + k]).sum::<f64>());
+    core::array::from_fn(|c| {
+        let axis = |r: usize| (0..3).map(|k| n[k * 4 + r] * b[k * 4 + c]).sum::<f64>() as f32;
+        let moved = (0..3).map(|k| eye[k] * b[k * 4 + c]).sum::<f64>() + b[12 + c];
+        [axis(0), axis(1), axis(2), moved as f32]
+    })
+}
+
+/// Whether `last` is the frame right before `now`, of one view of one scene.
+fn follows(last: &Seen, now: &Seen) -> bool {
+    last.scene == now.scene && last.frame.followed_by(now.frame)
+}
+
+/// temporal_antialiasing.ps's constants.
+fn constants(now: &Seen, last: Option<&Resolved>, jitter: Jitter) -> Constants {
+    let history = last.filter(|last| follows(&last.seen, now) && last.accumulates == jitter.accumulates());
+    let before = history.map_or(now, |last| &last.seen);
+    let focal = |seen: &Seen| [seen.projection[0], seen.projection[5]];
+    let ([fx, fy], [bx, by]) = (focal(now), focal(before));
+    let [x, y, z] = to_previous(&now.view, &before.view);
+    let ([jx, jy], samples) = match jitter {
+        Jitter::Place(place) => (place, 1.0),
+        Jitter::Pair => ([0.0; 2], 2.0),
+    };
+    // Depth 1 as the depth copy turns it into a view depth.
+    let sky = -now.projection[14] / (now.projection[10] - 1.0);
+    let known = if history.is_some() { samples } else { -samples };
+    [x, y, z, [fx, fy, bx, by], held(before), [jx, jy, known, 0.98 * sky]]
+}
+
+/// What takes a first-person surface's view depth to what the frame's depth
+/// copy holds for it: the first person's depth is a - b / w, times its
+/// viewport's greatest, and the copy undoes the world's projection.
+fn held(seen: &Seen) -> [f32; 4] {
+    let [near, far, greatest] = seen.held;
+    let a = far / (far - near);
+    [greatest * a, greatest * a * near, -seen.projection[14], seen.projection[10]]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IDENTITY: Matrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+    fn apply(m: &Matrix, p: [f32; 3]) -> [f32; 3] {
+        core::array::from_fn(|c| p[0] * m[c] + p[1] * m[4 + c] + p[2] * m[8 + c] + m[12 + c])
+    }
+
+    #[test]
+    fn a_point_goes_to_where_the_view_before_had_it() {
+        // turned a quarter about y, and moved
+        let now: Matrix = [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0, -1.0, 3.0, 1.0];
+        let mut before = IDENTITY;
+        before[12..15].copy_from_slice(&[-4.0, 0.5, 1.0]);
+        let world = [1.0, 2.0, 7.0];
+        let (seen, was) = (apply(&now, world), apply(&before, world));
+        for (row, was) in to_previous(&now, &before).iter().zip(was) {
+            let got = row[0] * seen[0] + row[1] * seen[1] + row[2] * seen[2] + row[3];
+            assert!((got - was).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn a_held_surface_has_the_depth_its_own_projection_and_the_copy_give() {
+        // the world's: near 0.1, far 1000; the first person's: 0.02 to 10, front eighth
+        let (n, f) = (0.1f32, 1000.0f32);
+        let mut projection = IDENTITY;
+        (projection[10], projection[14]) = (f / (f - n), -n * f / (f - n));
+        let (near, far, greatest, w) = (0.02f32, 10.0f32, 0.12f32, 0.4f32);
+        let drawn = greatest * (far / (far - near) - far * near / (far - near) / w);
+        let copied = -projection[14] / (projection[10] - drawn);
+        let [x, y, z, k] = held_of(projection, [near, far, greatest]);
+        assert!((z / (k - x + y / w) - copied).abs() < 1e-5);
+    }
+
+    fn held_of(projection: Matrix, planes: [f32; 3]) -> [f32; 4] {
+        held(&Seen { projection, held: planes, ..Seen::for_test(1) })
+    }
+
+    #[test]
+    fn only_the_frame_right_before_is_history() {
+        let last = |number, accumulates| Resolved { seen: Seen::for_test(number), accumulates };
+        let known = |last: Option<Resolved>, jitter| constants(&Seen::for_test(8), last.as_ref(), jitter)[5][2];
+        let place = Jitter::Place([0.25, 0.0]);
+        assert_eq!(known(Some(last(7, true)), place), 1.0);
+        assert_eq!(known(Some(last(7, false)), Jitter::Pair), 2.0);
+        for (last, jitter) in [(None, place), (Some(last(6, true)), place), (Some(last(7, false)), place)] {
+            assert_eq!(known(last, jitter), -1.0);
+        }
+        assert_eq!(known(Some(last(7, true)), Jitter::Pair), -2.0);
+    }
+}

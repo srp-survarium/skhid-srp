@@ -13,9 +13,3 @@ handler = "on_after_bloom"
 [[hook]]
 site = "postprocess.reticle_plain"
 handler = "on_plain"
-
-# Apply the weapon's FOV first. Only the extra pass uses a steady sample.
-[[hook]]
-site = "weapon_view.foreground"
-handler = "on_projection"
-order = 1

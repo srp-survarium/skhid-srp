@@ -73,9 +73,7 @@ pub enum StageSite {
     TablesApply,
     /// `atmosphere.sky_apply`.
     SkyApply,
-    TemporalApply,
     Jitter,
-    HistorySource,
     AberrationApply,
     /// `postprocess.blend_apply`.
     PostBlendApply,
@@ -132,9 +130,7 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::TablesDue => raw::site::atmosphere_tables_due::stage(ctx)?.context(),
             StageSite::TablesApply => raw::site::atmosphere_tables_apply::stage(ctx)?.context(),
             StageSite::SkyApply => raw::site::atmosphere_sky_apply::stage(ctx)?.context(),
-            StageSite::TemporalApply => raw::site::postprocess_temporal_apply::stage(ctx)?.context(),
             StageSite::Jitter => raw::site::taa_jitter_offsets::renderer(ctx),
-            StageSite::HistorySource => raw::site::postprocess_history_source::stage(ctx)?.context(),
             StageSite::AberrationApply => raw::site::postprocess_aberration_apply::stage(ctx)?.context(),
             StageSite::PostBlendApply => raw::site::postprocess_blend_apply::stage(ctx)?.context(),
             StageSite::PostBlendConstants => raw::site::postprocess_blend_constants::stage(ctx)?.context(),
@@ -268,42 +264,6 @@ fn foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
     unsafe { super::ui::c_string(material.material_name(), 260) }.map(core::ffi::CStr::to_bytes)
 }
 
-/// The bounding sphere updated at set_transform (0x157EF0), in world
-/// space, and the foreground projection active for this very draw.
-pub struct MarkView {
-    pub sphere: [f32; 4],
-    pub view_projection: [f32; 16],
-    pub focal: [f32; 2],
-}
-
-pub fn mark_view(ctx: &Context<'_>) -> Option<MarkView> {
-    use super::world::floats;
-
-    // SAFETY: forward.reticle runs inside execute_foreground between
-    // foreground_begin and foreground_end. The stage and EBX surface are
-    // held for this draw on the render thread.
-    let (context, surface) = unsafe {
-        (raw::site::forward_reticle::frame(ctx)?.stage()?.context()?, raw::site::forward_reticle::surface(ctx)?)
-    };
-    // SAFETY: update_bounds writes four floats at +10h. Both matrices
-    // are 16 contiguous floats in the live renderer context.
-    let (sphere, view_projection, projection): (_, _, [f32; 16]) =
-        unsafe { (floats(surface.sphere()), floats(context.view_projection()), floats(context.projection())) };
-    Some(MarkView { sphere, view_projection, focal: [projection[0], projection[5]] })
-}
-
-/// Remove the temporal sample offset from a mark's projection only.
-/// Keep the weapon FOV, depth and shared world projection intact.
-pub fn centre_foreground(ctx: &Context<'_>) {
-    // SAFETY: ESP at 0x13E0C2 names foreground_begin's private projection
-    // copy, after the 16 floats were copied and before the push.
-    let Some(frame) = (unsafe { raw::site::weapon_view_foreground::frame(ctx) }) else { return };
-    // SAFETY: elements 8 and 9 of this stack-local perspective matrix.
-    unsafe { frame.jitter_x().write(0.0) };
-    // SAFETY: element 9 in the same live copy.
-    unsafe { frame.jitter_y().write(0.0) };
-}
-
 #[derive(Clone, Copy)]
 pub enum BeforeBlend {
     AfterBloom,
@@ -377,7 +337,6 @@ pub enum ApplySite {
     Drops,
     /// `atmosphere.tables_apply` (the scattering tables, technique 0).
     Tables,
-    Temporal,
     Aberration,
     /// `postprocess.blend_apply` (the post blend of the index in EAX, technique 0).
     PostBlend,
@@ -401,9 +360,6 @@ pub fn apply_technique(ctx: &mut Context<'_>, site: ApplySite, technique: Techni
                 .map(|effect| effect.address()),
             ApplySite::Motion => raw::site::postprocess_motion_apply::stage(ctx)
                 .and_then(|stage| stage.motion_effect())
-                .map(|effect| effect.address()),
-            ApplySite::Temporal => raw::site::postprocess_temporal_apply::stage(ctx)
-                .and_then(|stage| stage.temporal_effect())
                 .map(|effect| effect.address()),
             ApplySite::Aberration => raw::site::postprocess_aberration_apply::stage(ctx)
                 .and_then(|stage| stage.aberration_effect())
@@ -509,14 +465,6 @@ pub fn set_sky_technique(ctx: &Context<'_>, technique: Technique) {
 /// twin effect_complex_post_process_blend compiles of its one technique with
 /// `complex_post_process_blend_v011w_026g` (0.11e's equations on 0.26g's inputs).
 pub const POST_V011W: Technique = Technique::new(1);
-
-/// SMAA T2x's two-sample resolve (`smaa_resolve`): the temporal effect's
-/// technique 2, the twin compiled after 0.11e's (v011w_render).
-pub const SMAA_RESOLVE: Technique = Technique::new(2);
-
-/// The temporal upscale of the 85% and 67% scales, after the native, 0.11e
-/// and SMAA T2x techniques.
-pub const TEMPORAL_UPSCALE: Technique = Technique::new(3);
 
 /// The effect vector at +E8h starts with pass 000. The renderer selected
 /// 100 when EDX is (E8h/4) + 4. Keep every other combination native.
@@ -698,9 +646,9 @@ pub(crate) fn apply_aa_choice(ctx: &mut Context<'_>, method: impl FnOnce(u8) -> 
 const SMAA: u8 = 3;
 
 /// Replace the writes between 0x1B22F7 and 0x1B2314 for SMAA: its spatial
-/// passes, and with `two_samples` (SMAA T2x) temporal AA's path too (BL,
-/// read at 0x1B2361 for the object motion, and the stage's flag), which
-/// resolves with `smaa_resolve`.
+/// passes, and with `two_samples` (SMAA T2x) temporal AA's flags too (BL,
+/// read at 0x1B2361 for the object motion, and the stage's own, by which the
+/// last pass chooses its sharpen).
 pub(crate) fn select_smaa(ctx: &mut Context<'_>, two_samples: bool) {
     // SAFETY: the stage owns these three byte locals until its return.
     unsafe {
@@ -847,8 +795,6 @@ pub fn combine_highlights(ctx: &mut Context<'_>) {
 
 /// One full-resolution gather after the four stock techniques.
 pub const MOTION_V011W: Technique = Technique::new(4);
-/// The same 0.11e pass with its input taken from the TAA copy.
-pub const MOTION_FROM_HISTORY: Technique = Technique::new(5);
 
 /// Start RT 13 with opaque alpha. Pixels missed by geometry must not
 /// look like the surviving half of a glass pair to the OLTA resolve.
@@ -1380,23 +1326,6 @@ pub fn set_composition_lighting(ctx: &Context<'_>, lighting: &CompositionLightin
     }
 }
 
-/// stage_postprocess::execute's frame where it picks the TAA's input
-/// (`postprocess.rewrite_target`, `postprocess.taa_input_copy`; renderer-026g.md
-/// 10): whether temporal anti-aliasing is on, and whether the frame's last pass
-/// (an aberration effect drawn into RT 32, then copied whole into
-/// $user$present, 0x1B33D4..0x1B34E1) runs, by the test at 0x1B333F..0x1B3390.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Postprocess {
-    pub taa: bool,
-    pub last_pass: bool,
-}
-
-/// The last pass's test: its byte `c` alone, or `a` or `b` from post-process
-/// quality 1 (the environment copy's bytes +208h, +214h, +224h).
-fn last_pass(quality: u32, a: u8, b: u8, c: u8) -> bool {
-    c != 0 || (quality >= 1 && (a != 0 || b != 0))
-}
-
 /// The render options the options menu sets, as the game runs with them
 /// (each a render_cc_u32's value: menu Apply, the console and user.cfg all
 /// write it; fields_026g.tsv names each's registration).
@@ -1440,50 +1369,6 @@ fn post_process_quality() -> Option<u32> {
     unsafe { Some(raw::image::render_options_global().options()?.post_process_quality().read()) }
 }
 
-/// The frame at `postprocess.rewrite_target` (the function's frame 8 bytes up).
-pub fn postprocess_at_rewrite(ctx: &Context<'_>) -> Option<Postprocess> {
-    // SAFETY: the site's ESP is stage_postprocess::execute's frame under the
-    // two words pushed for get_rt; the bytes were written before the site
-    // (0x1B2304, the environment copy at 0x1B23B6).
-    let (taa, a, b, c) = unsafe {
-        let frame = raw::site::postprocess_rewrite_target::frame(ctx)?;
-        (frame.taa().read(), frame.final_a().read(), frame.final_b().read(), frame.final_c().read())
-    };
-    Some(Postprocess { taa: taa != 0, last_pass: last_pass(post_process_quality()?, a, b, c) })
-}
-
-/// The frame at `postprocess.taa_input_copy` (the function's own frame).
-pub fn postprocess_at_taa_copy(ctx: &Context<'_>) -> Option<Postprocess> {
-    // SAFETY: the site's ESP is stage_postprocess::execute's frame, its bytes
-    // written before the site as above.
-    let (taa, a, b, c) = unsafe {
-        let frame = raw::site::postprocess_taa_input_copy::frame(ctx)?;
-        (frame.taa().read(), frame.final_a().read(), frame.final_b().read(), frame.final_c().read())
-    };
-    Some(Postprocess { taa: taa != 0, last_pass: last_pass(post_process_quality()?, a, b, c) })
-}
-
-/// Select the input in ECX, the index for get_rt at rewrite_target
-/// or get_t at history_source in the two-sample path. RT 32 is free
-/// after lighting. Both draws need the original UNORM colour.
-pub fn select_taa_input(ctx: &mut Context<'_>) {
-    ctx.set_reg(Reg::Ecx, 0x20);
-}
-
-#[cfg(test)]
-mod postprocess_tests {
-    use super::last_pass;
-
-    #[test]
-    fn the_last_pass_test_is_the_games() {
-        assert!(last_pass(0, 0, 0, 1));
-        assert!(!last_pass(0, 1, 1, 0));
-        assert!(last_pass(1, 1, 0, 0));
-        assert!(last_pass(2, 0, 1, 0));
-        assert!(!last_pass(3, 0, 0, 0));
-    }
-}
-
 /// `taa.jitter_offsets`: the frame's jitter, in pixels, whichever of the two
 /// stock places (+-0.25) push_jittering picked: both pairs on its frame
 /// ([esp+18h] and [esp+20h], EAX the one it reads next) are written.
@@ -1500,24 +1385,6 @@ pub fn set_jitter(ctx: &mut Context<'_>, offset: [f32; 2]) {
     }
 }
 
-/// Identity only. Recreating the targets can replace the GPU resource even
-/// when the scene view and the output dimensions stay the same.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct HistoryTexture(NonZeroU32);
-
-#[cfg(test)]
-impl HistoryTexture {
-    pub fn test(id: u32) -> Self {
-        Self(NonZeroU32::new(id).unwrap())
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum MotionSource {
-    Camera,
-    CameraAndObjects,
-}
-
 /// A scene view's frame: the view and its counter (+1DE08h, which
 /// renderer::render advances at 0x13D2E4 before the stages run).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1527,6 +1394,11 @@ pub struct ViewFrame {
 }
 
 impl ViewFrame {
+    #[cfg(test)]
+    pub fn for_test(number: u32) -> ViewFrame {
+        ViewFrame { view: SceneViewId::test(1), number }
+    }
+
     /// Whether `next` is the same view's frame right after this one.
     pub fn followed_by(self, next: ViewFrame) -> bool {
         self.view == next.view && self.number.wrapping_add(1) == next.number
@@ -1575,83 +1447,6 @@ pub fn set_luminance_technique(ctx: &Context<'_>, technique: Technique) {
         let effect = raw::site::luminance_apply::effect(ctx).expect("the stage's luminance effect");
         effect.technique().write(technique.0);
     }
-}
-
-/// `motion_vectors.accumulate`: the frame whose objects' motion
-/// accumulate_motion_vectors draws, as stage_postprocess::execute decided
-/// (0x1B2334..0x1B236F).
-pub fn object_motion_frame(ctx: &Context<'_>) -> ViewFrame {
-    // SAFETY: [esp+4] at the function's start is its stage argument, the
-    // post-process stage of the frame, on the render thread.
-    unsafe {
-        let stage = raw::site::motion_vectors_accumulate::frame(ctx).and_then(|frame| frame.stage());
-        view_frame(stage.expect("accumulate_motion_vectors' stage")).2
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct TaaFrame {
-    pub scene: RenderSceneId,
-    pub view: SceneViewId,
-    pub texture: HistoryTexture,
-    pub resolution: [u32; 2],
-    pub number: u32,
-    pub focal: [f32; 2],
-    pub eye: [f32; 3],
-    pub forward: [f32; 3],
-    pub motion: MotionSource,
-}
-
-/// Read what identifies the frame at the resolve, before the history copy.
-/// The objects' motion is in it when the stage drew it for this very frame
-/// (`objects`, the last [`object_motion_frame`]).
-pub fn taa_frame(ctx: &Context<'_>, objects: Option<ViewFrame>) -> TaaFrame {
-    use super::world::floats;
-
-    // SAFETY: EBP still holds stage_postprocess. The stage uses this context,
-    // scene view and target table through the draw and CopyResource below
-    // (0x1B2EFC..0x1B2F85), CopyResource the history's texture as it is.
-    // Only copy identities out of their owning handles.
-    let (context, view, frame, scene, resource) = unsafe {
-        let stage = raw::site::postprocess_taa_frame_index::stage(ctx).expect("the post-process stage");
-        let (context, view, frame) = view_frame(stage);
-        let resource = context.targets().expect("the renderer context's targets")
-            .taa_history().expect("the TAA's history target")
-            .hw_resource().expect("the TAA history's texture");
-        (context, view, frame, context.scene().expect("the renderer context's scene"), resource)
-    };
-    // SAFETY: the render thread has set the eye, view and projection (3,
-    // 16 and 16 floats) for this draw.
-    let (eye, matrix, projection): (_, [f32; 16], [f32; 16]) =
-        unsafe { (floats(context.eye()), floats(context.view()), floats(context.projection())) };
-    // SAFETY: the engine owns these options for the renderer's lifetime.
-    let resolution = unsafe {
-        let options = raw::image::render_options_global().options().expect("the render options");
-        [options.resolution_x().read(), options.resolution_y().read()]
-    };
-    TaaFrame {
-        scene: RenderSceneId::of(scene),
-        view: SceneViewId::of(view),
-        texture: HistoryTexture(NonZeroU32::new(resource.address()).expect("a handle is never 0")),
-        resolution, eye,
-        number: frame.number,
-        motion: if objects == Some(frame) { MotionSource::CameraAndObjects } else { MotionSource::Camera },
-        focal: [projection[0], projection[5]],
-        forward: [matrix[2], matrix[6], matrix[10]],
-    }
-}
-
-/// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:
-/// the scene view's frame parity), ECX the int the replayed span stores.
-pub fn set_taa_frame_index(ctx: &mut Context<'_>, index: u32) {
-    ctx.set_reg(Reg::Ecx, index);
-}
-
-/// `postprocess.history_source`'s `chosen` exit with the history's copy
-/// taken from $user$present (render target 34h), the resolve's picture,
-/// using ECX as the index get_t takes. The two-sample path uses RT 32.
-pub fn history_from_resolve(ctx: &mut Context<'_>) {
-    ctx.set_reg(Reg::Ecx, 0x34);
 }
 
 /// The scaled frame time before the eye pass's own 1/30 s cap.

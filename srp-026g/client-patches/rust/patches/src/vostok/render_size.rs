@@ -1,4 +1,4 @@
-//! The scaled scene depth, viewport and optional window-size colour scratch. The window owns the HUD depth target.
+//! The scaled scene depth and viewport, and colour targets of our own. The window owns the HUD depth target.
 
 use core::marker::PhantomData;
 use core::ptr::{null, read, write};
@@ -39,7 +39,8 @@ struct OwnedTarget {
 
 enum Use {
     SceneDepth,
-    FinalColour,
+    /// Drawn into and read, of this DXGI format.
+    Colour(u32),
 }
 
 impl OwnedTarget {
@@ -48,9 +49,9 @@ impl OwnedTarget {
         let manager = unsafe { raw::image::render_resources().manager() }?;
         let (format, kind) = match usage {
             Use::SceneDepth => (R24G8_TYPELESS, DEPTH_STENCIL),
-            // Same R8G8B8A8_UNORM colour usage as present (0x16322F,
-            // 0x162A17). No name, initial texture, pool or multisampling.
-            Use::FinalColour => (28, 1),
+            // The colour usage of the frame's own (0x162A17). No name,
+            // initial texture, pool or multisampling.
+            Use::Colour(format) => (format, 1),
         };
         // SAFETY: create_render_target as new_rt at 0x162A0E..0x162A34.
         // On the thread creating the other targets with a live manager.
@@ -98,73 +99,20 @@ impl DepthTarget {
     }
 }
 
-/// Render-output window's embedded target table. Compare only. The
-/// address never escapes into a caller or becomes a pointer again.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct TableId(u32);
+/// A colour target of our own, drawn into and read.
+pub(super) struct ColourTarget(OwnedTarget);
 
-/// The private full-size destination of the last post effect. At this
-/// scale albedo is still scene size, so copying from it would be invalid.
-pub struct FinalTarget {
-    colour: OwnedTarget,
-    table: TableId,
-}
-
-pub enum OutputSlot {
-    Present,
-    History,
-}
-
-impl FinalTarget {
-    pub fn make(thread: &Thread, request: &TargetsSize<'_>) -> Option<Self> {
-        let colour = OwnedTarget::make(thread, request.asked(), Use::FinalColour)?;
-        // SAFETY: the just-created colour target is held by this object.
-        let view = unsafe { read(colour.target.view()) };
-        // SAFETY: the target retains its texture. A failed allocation
-        // must fall back before either public target is resized.
-        unsafe { colour.target.texture()?.hw_resource() }?;
-        (view != 0).then_some(Self { colour, table: request.table })
+impl ColourTarget {
+    /// Of a DXGI format; only with both its views made.
+    pub(super) fn make(thread: &Thread, size: Size, format: u32) -> Option<Self> {
+        let made = Self(OwnedTarget::make(thread, size, Use::Colour(format))?);
+        // SAFETY: a colour target we hold a reference of, and its texture.
+        let views = unsafe { (read(made.target().view()), read(made.target().texture()?.shader_view())) };
+        (views.0 != 0 && views.1 != 0).then_some(made)
     }
 
-    pub fn set_size(&self, ctx: &Context<'_>, slot: OutputSlot) {
-        // SAFETY: these two sites have the same pushed size and EDI
-        // owner. Neither site changes the surrounding scene dimensions.
-        let (table, frame) = unsafe {
-            match slot {
-                OutputSlot::Present => (raw::site::render_window_present_size::table(ctx),
-                                        raw::site::render_window_present_size::frame(ctx)),
-                OutputSlot::History => (raw::site::render_window_history_size::table(ctx),
-                                        raw::site::render_window_history_size::frame(ctx)),
-            }
-        };
-        let (Some(table), Some(frame)) = (table, frame) else { return };
-        if self.table == TableId(table.address()) {
-            // SAFETY: only the outgoing width and height at this site.
-            unsafe {
-                write(frame.width(), self.colour.size.width);
-                write(frame.height(), self.colour.size.height);
-            }
-        }
-    }
-
-    pub fn draw_and_copy(&self, ctx: &Context<'_>) {
-        // SAFETY: at final_output the stage, context, target table
-        // and immediate context stay alive through the draw and copy.
-        let (device, present, src) = unsafe {
-            let stage = raw::site::postprocess_final_output::stage(ctx).expect("post stage");
-            let targets = stage.context().and_then(|c| c.targets()).expect("post targets");
-            let device = raw::image::device_global().device().and_then(|d| d.context()).expect("device");
-            let present = targets.present().and_then(|t| t.hw_resource()).expect("present");
-            let src = self.colour.target.texture().and_then(|t| t.hw_resource()).expect("final colour");
-            (device, present, src)
-        };
-        self.colour.retain();
-        // SAFETY: fill consumes exactly one reference, like the return
-        // of get_rt at 0x1B347B. The count is the first word (+0).
-        unsafe { raw::engine_fill_post_target(self.colour.target.references().cast()) }
-        // SAFETY: both targets belong to this window, distinct RGBA8
-        // resources made together at its output dimensions.
-        unsafe { raw::engine_context_copy_resource(Some(device), Some(present), Some(src)) }
+    pub(super) fn target(&self) -> raw::RenderTarget {
+        self.0.target
     }
 }
 
@@ -189,31 +137,19 @@ impl Drop for OwnedTarget {
 pub struct TargetsSize<'hook> {
     _hook: PhantomData<&'hook Context<'hook>>,
     frame: raw::SetSizeTargetsFrame,
-    table: TableId,
 }
 
 impl<'hook> TargetsSize<'hook> {
     pub fn at(ctx: &'hook Context<'_>) -> Option<Self> {
         // SAFETY: the context is this site's: its ESP is the arguments.
         let frame = unsafe { raw::site::render_window_targets_size::frame(ctx) }?;
-        // SAFETY: EBX is the window whose table is passed by the
-        // following lea eax,[ebx+118h]. Keep only the identity.
-        let window = unsafe { raw::site::render_window_targets_size::window(ctx) }?;
-        let table = TableId(window.address().wrapping_add(0x118));
-        Some(Self { frame, table, _hook: PhantomData })
+        Some(Self { frame, _hook: PhantomData })
     }
 
     /// The size the targets are about to be made at: the window's.
     pub fn asked(&self) -> Size {
         // SAFETY: the site's stack words, create_targets' size.
         unsafe { Size { width: read(self.frame.width()), height: read(self.frame.height()) } }
-    }
-
-    /// Two adjacent window sizes can round to the same internal size.
-    /// The present and history pair must nevertheless follow the window.
-    pub fn force(&self) {
-        // SAFETY: set_size's outstanding create_targets argument.
-        unsafe { write(self.frame.force(), 1) }
     }
 
     /// The targets made at `size` instead.
@@ -225,13 +161,6 @@ impl<'hook> TargetsSize<'hook> {
             write(self.frame.height(), size.height);
         }
     }
-}
-
-/// The same gate stage_postprocess uses at 0x1B22F1.
-pub fn temporal_enabled(_: &Thread) -> bool {
-    // SAFETY: the options live for the renderer. Before they exist,
-    // a render scale that depends on TAA waits for the first frame.
-    unsafe { raw::image::render_options_global().options().is_some_and(|o| o.antialiasing_method().read() == 2) }
 }
 
 /// At `render.output_set`: the stages' base viewport is `depth`'s size (the
@@ -273,6 +202,13 @@ pub fn leave(_: &Thread) {
 /// it (the target is its owner's for at least that long).
 #[derive(Clone, Copy)]
 pub struct DepthTexture(raw::ResTexture);
+
+impl DepthTexture {
+    /// For another pass that copies the linear depth.
+    pub(super) fn texture(self) -> raw::ResTexture {
+        self.0
+    }
+}
 
 /// At `gbuffer.depth_texture`: the linear depth (rt 9) is copied from
 /// `texture` (as `t_depth_render_target`), not from the render output's.

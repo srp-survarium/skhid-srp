@@ -2265,8 +2265,6 @@ vostok::render::weapon_draw_command	weapon_focal_y	0x14	f32	patch 161 in base_co
 vostok::render::weapon_draw_params	command	-0x98	obj<vostok::render::weapon_draw_command>	inline params of the queued draw command, passed by its execute thunk 0x28460
 vostok::render::foreground_frame	projection_x	0x28	f32	first diagonal element of foreground_begin's private stack copy of the projection
 vostok::render::foreground_frame	projection_y	0x3C	f32	second diagonal element of the same projection (element 5)
-vostok::render::foreground_frame	jitter_x	0x48	f32	element 8 of the projection copy on foreground_begin's stack at 0x13E0C2, x offset added by push_jittering
-vostok::render::foreground_frame	jitter_y	0x4C	f32	element 9 of that copy, y offset added by push_jittering
 vostok::render::motion_vector_draw_frame	current	0x28	f32	render_models' (0x1B18B0) copy of a surface's matrix this frame, 16 f32 (from its +50h, then 0x149D10): stored as the frame before's for the next frame (0x1B19DC, 0x1B19F5), inverted for the constant [view+13Ch] (0x1B1A8A)
 vostok::render::motion_vector_draw_frame	previous	0xF0	f32	the surface's previous transform, 16 f32: its world matrix of the frame before (the scene view's map +25374h) times the view matrix of the frame before (the stage's +10h; 0xEE700 at 0x1B1A15), uploaded as the constant [view+138h] (0x1B1A28..0x1B1A78): a static surface's shader projects its model-space position through it with this frame's projection
 vostok::render::motion_vector_draw_frame	stage	0x138	ptr<vostok::render::stage_postprocess>	render_models' first argument (accumulate_motion_vectors' stage, 0x1B1DE9 and 0x1B1DFD)
@@ -2356,7 +2354,6 @@ vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_targe
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
 vostok::render::render_target_table	post_scratch	0x149C	ptr<vostok::render::res_texture>	get_t(20h), RT 32 after ambient lighting. Full-size TAA and motion input from patch 427 (20h * A0h + 9Ch).
 vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
-vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
 vostok::render::backend	render_target0	0x298C	u32	the bound render targets' views, slot 0 (+2990h, +2994h, +2998h slots 1 to 3; render_environment_probes binds accum_diffuse and accum_specular there, 0x180AAB..0x180AFE, clear_render_targets 0x3C8800 clears every one not 0)
 vostok::render::backend	render_target1	0x2990	u32	slot 1 (see render_target0)
@@ -2453,10 +2450,6 @@ vostok::render::postprocess_frame	aberration	0x13	u8	the same byte from 0x1B3357
 vostok::render::aberration_constant_frame	x	0xD8	f32	[esp+0D8h] at 0x1B3451 (stage_postprocess::execute's last pass, after the push of the float4's address at 0x1B3441): aberration_parameters.x, the environment copy's aberration_amount (+218h) x aberration_red (+21Ch)
 vostok::render::aberration_constant_frame	y	0xDC	f32	[esp+0DCh] there: aberration_parameters.y, aberration_amount x aberration_blue (+220h)
 vostok::render::aberration_constant_frame	w	0xE4	f32	[esp+0E4h] there: aberration_parameters.w, XMM0 (0) written at 0x1B3451 and sent by set_constant 0x132A90 at 0x1B345A (cb0[0].w of aberration.ps, which 0.26g's programs never read)
-vostok::render::postprocess_target_frame	taa	0x1B	u8	postprocess_frame's taa, 8 bytes up: the frame at postprocess.rewrite_target, under the two words pushed for get_rt
-vostok::render::postprocess_target_frame	final_c	0x320	u8	postprocess_frame's final_c, 8 bytes up
-vostok::render::postprocess_target_frame	final_a	0x32C	u8	postprocess_frame's final_a, 8 bytes up
-vostok::render::postprocess_target_frame	final_b	0x33C	u8	postprocess_frame's final_b, 8 bytes up
 survarium::image	render_options_global	0x2260498	obj<vostok::render::render_options_slot>	the render options' global (mov edx,[2260498h], stage_postprocess::execute 0x1B22E5)
 vostok::render::render_options_slot	options	0x0	ptr<vostok::render::render_options>	the render options ([2260498h])
 vostok::render::render_options	post_process_quality	0xDC	u32	r_post_process_quality (renderer-026g.md 10; stage_postprocess::execute reads it at 0x1B2365 and 0x1B3344)
@@ -2832,9 +2825,6 @@ vostok::render::res_render_output	depth_stencil_view	0xD4	u32	m_base_zb: its own
 vostok::render::render_target	references	0x0	u32	its references, plain adds (new_rt's inc [eax] 0x162A3F / add [eax],-1 0x162A53, then resource_manager::release 0x3BFBC0 at 0)
 vostok::render::render_target	depth_stencil_view	0x18	u32	m_zrt: a depth-stencil target's view (render_target::create 0x3D23DD, CreateDepthStencilView), 0 for a colour target
 vostok::render::render_target	texture	0x1C	ptr<vostok::render::res_texture>	m_texture: the target as a texture (new_rt reads it at 0x162A78)
-vostok::render::new_rt_size_frame	width	0x0	u32	The new_rt size before its format is pushed (0x16322F and 0x163255)
-vostok::render::new_rt_size_frame	height	0x4	u32	Second half of the new_rt size
-vostok::render::set_size_targets_frame	force	0x0	u8	Force recreation when output sizes round to the same scene size, tested at 0x162DAF
 vostok::render::set_size_targets_frame	width	0x4	u32	render_output_window::set_size's create_targets arguments at 0x119B2B: the force at [esp], the width the targets are made at
 vostok::render::set_size_targets_frame	height	0x8	u32	the height the targets are made at
 vostok::render::render_output_window	width	0x108	u32	m_current_size.x, the window's size set_size was given (0x119B04)
@@ -3265,3 +3255,23 @@ vostok::render::motion_vector_draw_frame	previous_world	0xB0	f32	render_models' 
 vostok::render::accumulate_motion_frame	surfaces	-0x18	u32	accumulate_motion_vectors' list of the pass's surfaces by EBP (begin; end at -14h): render_models takes its address in ECX (0x1B1DEA, 0x1B1DFE)
 vostok::render::model_instance	moved	0x25D	u8	patch 450's: 1 once the game gave the model another place than the one it was added at (engine::world::update_model), 0 at each add (add_model). A byte of the padding between the engine's byte +25Ch and its next field +260h (the constructor 0x159287, 0x15928F)
 vostok::render::update_model_frame	transform	0x1C	ptr<f32>	update_model's new world matrix (16 f32, row vectors) by ESP at 0x1184E6, with its three saved registers and its local on the stack
+vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView, 0 none (render_forward_lighting 0x192E83, 0x192EA8)
+vostok::render::stage_slot	stage	0x0	ptr<vostok::render::stage>	one place of the renderer's stage vector (+150h, 27 places): the stage, 0 none (execute_stages 0x13BE15)
+vostok::render::stage_slot	size	0x4	size	a place is a pointer (add ebx,4 at 0x13BEB0)
+vostok::render::stage_owner	places	0x150	ptr<vostok::render::stage_slot>	the stage vector's first place (execute_stages reads it into EBX, 0x13BDC0)
+vostok::render::stage	vtable	0x0	u32	a render stage: +4 of its vtable execute, +10h clear_surfaces
+vostok::render::stage	context	0x4	ptr<vostok::render::renderer_context>	the renderer context every stage's constructor stores
+vostok::render::stage	copy_depth	0x5C	ptr<vostok::render::res_effect>	stage_gbuffer only: its effect_copy_depth_rt, which copies the hardware depth into target 9 (0x177CD7)
+vostok::render::render_target_table	places	0x0	obj<vostok::render::render_target_place>	the targets by index: place n is A0h x n (renderer_context::get_rt 0x11C1D0)
+vostok::render::render_target_place	target	0x98	ptr<vostok::render::render_target>	the place's render target, 0 while not made
+vostok::render::render_target_place	size	0xA0	size	one place
+vostok::render::res_render_output	depth_texture	0xD8	ptr<vostok::render::res_texture>	its depth-stencil as a texture (R24G8_TYPELESS; stage_gbuffer::execute binds it as t_depth_render_target, 0x177CEE)
+survarium::image	depth_texture_name	0x9F3120	obj<vostok::render::shader_name>	the text "t_depth_render_target" (stage_gbuffer::execute pushes it at 0x177CFD)
+vostok::render::shader_name	text	0x0	u8	a shader name's text in the image, nul-terminated
+vostok::render::stage_forward	owner	0x8	ptr<vostok::render::stage_owner>	the renderer, as every stage's +8 (execute gives it to foreground_begin, 0x1ABD8D)
+vostok::render::stage_owner	foreground_near	0xA0	f32	the first person's near plane (foreground_begin 0x13E0A9)
+vostok::render::stage_owner	foreground_far	0xA4	f32	the first person's far plane (foreground_begin 0x13E0A1)
+vostok::render::stage_owner	foreground_depth	0xA8	f32	the greatest depth of the first person's viewport (foreground_begin 0x13E083)
+vostok::render::renderer_context	projections_top	0x4990	u32	one past the last projection pushed on the context's stack (16 f32 each; push 0x141F70 on +498Ch): push_jittering pushes the frame's own and the frame's end takes it back (0x13D486..0x13D495)
+vostok::render::render_target_table	adapted_luminance	0x257C	ptr<vostok::render::res_texture>	get_t(3Bh), the eye's adapted luminance of the last frame, 1x1: compute_per_pixel_eye_adaptated_luminance reads it as t_previous_luminance (0x1B14FB) and copies the new one into it at its end (0x1B1622)
+vostok::render::scene_view	gbuffer_surfaces	0x84AC	u8	the frame's opaque surfaces, a vector's begin (its end at +84B0h): render_opaque_models walks it (0x1AB5B5..0x1AB5C6)

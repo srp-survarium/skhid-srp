@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: glatke ivice; mali trošak FPS-a\n- FXAA: manje ošt
 st_srp_aa_off_hint	+ Isključeno: najoštrija slika; bez troška FPS-a\n- Isključeno: nazubljene ivice; tanke linije i trava trepere
 st_srp_aa_smaa_hint	+ SMAA 1x: oštre, glatke ivice; mali trošak FPS-a\n- SMAA 1x: tanke daleke linije se kidaju i trepere
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: tanke linije ostaju cele; trava mirnija\n- SMAA T2x: malo manje oštro; pokret može nakratko da se udvostruči; malo veći trošak FPS-a
-st_srp_aa_taa_hint	+ TAA: najmirnije linije i trava; mali trošak FPS-a; omogućava 67% i 85%\n- TAA: najmanje oštro, naročito u pokretu; za pokretnim može ostati trag
+st_srp_aa_taa_hint	+ TAA: najmirnije linije i trava; mali trošak FPS-a\n- TAA: najmanje oštro, naročito u pokretu; za pokretnim može ostati trag
 st_srp_aim_movement	Kretanje tokom nišanjenja
 st_srp_ak74_legs	Dvonožac
 st_srp_ak74_legs_desc	AK-74 · Dvonožac

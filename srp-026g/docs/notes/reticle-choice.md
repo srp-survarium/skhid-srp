@@ -484,10 +484,9 @@ does not simulate asynchronous loads or GPU sampling.
 `2.5 × 2^((level − 6) / 4)`. Level 6 matches the old minimum of 2.5. Levels 0 and
 10 give about 0.884 and 5. The earlier range of 2.5 to 80 produced a strong halo.
 The [foreground pass](renderer-026g.md#92-other-passes-one-line-each) draws both selectable and stock
-marks on the scene after bloom has sampled it. Only the mark draw drops the
-projection jitter. Tone mapping still applies. `temporal-aa@19` reads up to
-two projected marks from the same frame and skips history for bright samples
-inside them. The plain renderer draws just before its screen copy.
+marks on the scene after bloom has sampled it. The projection has
+no jitter there and the temporal resolve is over (patch 451), so a mark is in
+no history. Tone mapping still applies. The plain renderer draws just before its screen copy.
 
 **The frame**: the module's `aim` locator of the modules table (the attach's eye; the porter
 refuses a collimator whose slots give two) at its origin, in the eye's axes (a locator's frame

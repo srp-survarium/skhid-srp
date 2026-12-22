@@ -455,9 +455,14 @@ pub fn on_gbuffer_executed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `motion_vectors.accumulate`: the pass begins.
+/// `motion_vectors.accumulate`: the pass begins. The temporal resolve
+/// (patch 451) draws a frame's pass a second time, without the jitter: with
+/// the same constants, against the same frame before.
 pub fn on_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let now = PassFrame::at(ctx);
+    if drawing(ctx).is_some_and(|drawing| drawing.frame == now.frame) {
+        return Flow::Continue;
+    }
     PASS.with(ctx.thread(), |pass| pass.begin(&now));
     MOTION.with(ctx.thread(), |motion| motion.epoch = motion.epoch.next());
     Flow::Continue

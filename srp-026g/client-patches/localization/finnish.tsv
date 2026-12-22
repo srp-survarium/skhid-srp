@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: tasaiset reunat; pieni FPS-kustannus\n- FXAA: pehme�
 st_srp_aa_off_hint	+ Pois: terävin kuva; ei FPS-kustannusta\n- Pois: sahalaitaiset reunat; ohuet viivat ja ruoho välkkyvät
 st_srp_aa_smaa_hint	+ SMAA 1x: terävät, tasaiset reunat; pieni FPS-kustannus\n- SMAA 1x: ohuet kaukaiset viivat katkeilevat ja välkkyvät
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: ohuet viivat pysyvät ehjinä; ruoho vakaampi\n- SMAA T2x: hieman pehmeämpi; liike voi hetken kahdentua; vähän suurempi FPS-kustannus
-st_srp_aa_taa_hint	+ TAA: vakaimmat viivat ja ruoho; pieni FPS-kustannus; sallii 67% ja 85%\n- TAA: pehmein, varsinkin liikkeessä; liikkuvasta voi jäädä vana
+st_srp_aa_taa_hint	+ TAA: vakaimmat viivat ja ruoho; pieni FPS-kustannus\n- TAA: pehmein, varsinkin liikkeessä; liikkuvasta voi jäädä vana
 st_srp_aim_movement	Liike tähdätessä
 st_srp_ak74_legs	Kaksijalka
 st_srp_ak74_legs_desc	AK-74 · Kaksijalka
