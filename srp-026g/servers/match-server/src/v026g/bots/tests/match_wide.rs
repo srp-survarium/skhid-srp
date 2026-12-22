@@ -9,6 +9,7 @@
 //! - `sense.use_ray_m` (the match's tactics' use ray, `Tactics::use_ray_m`, and the tracker's, `Tracker::with_use_ray_m`; the
 //!   bench's stand-in takes it too), `aim.combat.fire.weapon_class_by_data` (the stand-in camper's gun);
 //! - `sense.sprint_body_mps` (the held sounds);
+//! - `traps.lone_clear_m` (the match's spawn points, `MatchSpawns::keep_clear`);
 //! - `traps.react.on`, `traps.react.hear`, `traps.react.snap_near_m` (the traps the tracker reads);
 //! - `avoid.bot_pockets`, `avoid.kit_in_use` (the live list's notes; the bench's throws);
 //! - `kit.issued` (how a match of two teams arms its bots: `game/driven.rs`, the bench's seats);
@@ -25,13 +26,14 @@
 use super::*;
 
 /// The match-wide keys: a dotted path into the tuning's JSON, a section's name standing for every key under it.
-const MATCH_WIDE: [&str; 10] = [
+const MATCH_WIDE: [&str; 11] = [
     "grid",
     "kin",
     "hazard.margin_m",
     "sense.use_ray_m",
     "sense.sprint_body_mps",
     "skill.kills_from_table",
+    "traps.lone_clear_m",
     "traps.react.snap_near_m",
     "kit.issued",
     "think.rays_per_poll",

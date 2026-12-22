@@ -20,9 +20,9 @@ const LEFT_M: f32 = 3.0;
 /// The bots that fired on a body so long before its death, ms, and how many of them make it a death to a pile.
 const PILE_MS: u32 = 2_000;
 const PILE: usize = 3;
-/// A trap laid within this of a solo point lies where players spawn, m, along the ground (GUESS, until the trap plays of lone bots
-/// have a radius of their own: the ground a sprint covers in the spawn protection and the trap's notice time).
-const NEAR_SPAWN_M: f32 = 5.0;
+/// A trap that lies within this of a solo point lies where players spawn, m, along the ground: the radius the bots keep clear by
+/// default (`TrapTuning::lone_clear_m`).
+const NEAR_SPAWN_M: f32 = super::super::super::match_spawns::LONE_CLEAR_M;
 
 /// The life a place is in, or the last one it was in.
 #[derive(Clone, Copy, Debug, Default)]

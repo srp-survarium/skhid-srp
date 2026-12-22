@@ -38,6 +38,7 @@ impl Bots {
     /// containers, a few ms.
     pub(crate) fn tactics_ready(&mut self, base: Arc<TacticsBase>) -> String {
         let mut tactics = Tactics::of(base, self.mode.sides());
+        tactics.spawns.keep_clear(self.sides.match_wide().traps.lone_clear_m);
         std::mem::take(&mut self.layers).attach(&mut tactics);
         self.tracker.set_walker_walls(tactics.walker_walls());
         // The anomalies that switch (level_03's electric pairs, level_02's

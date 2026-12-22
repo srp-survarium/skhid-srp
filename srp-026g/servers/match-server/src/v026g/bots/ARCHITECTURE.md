@@ -134,7 +134,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `friends.rs`: holding fire while a teammate is in the line of fire.
 - `stock.rs`: what a bot has to use: its kits' drugs as the HUD shows them (`Pantry`).
 - `traps.rs`: the bear-trap habit: its state in a bot (`BotState`), and the names other files use of `traps/`.
-- `traps/`: parts split out of `traps.rs`: `traps/habit.rs` (the states and the gate), `traps/plan.rs` (a think), `traps/look.rs` (a tick), `traps/spot.rs` (where a trap goes), `traps/aim.rs` (the look and where the trap lands), `traps/camper_job.rs` (the team's camper trap jobs), `traps/keep_off.rs` (the trap fields and the searches' filters), `traps/own_route.rs` (a route checked against the team's own traps), `traps/guard.rs` (the motor's guard of them), `traps/tally.rs` (the match-end counts), `traps/counts.rs` (the bench's counts); the unit tests `traps/tests.rs` and `traps/item_eye_tests.rs`.
+- `traps/`: parts split out of `traps.rs`: `traps/habit.rs` (the states and the gate), `traps/plan.rs` (a think), `traps/look.rs` (a tick), `traps/spot.rs` (where a trap goes), `traps/aim.rs` (the look and where the trap lands), `traps/camper_job.rs` (a side's camper trap jobs), `traps/ways_in.rs` (the ways to a held place, and where on them its trap goes), `traps/keep_off.rs` (the trap fields and the searches' filters), `traps/own_route.rs` (a route checked against the team's own traps), `traps/guard.rs` (the motor's guard of them), `traps/tally.rs` (the match-end counts), `traps/counts.rs` (the bench's counts); the unit tests `traps/tests.rs` and `traps/item_eye_tests.rs`.
 - `trap_react.rs`: a bot and an enemy trap: the chance to notice it, and shooting it.
 
 ### Plays and team jobs
@@ -260,6 +260,13 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   Research unit's owner, ring and roster (`view/research.rs`), the spawn points' protection. No line of `bots/` finds the other
   side, or a side's thing, by a team's number (`1 - team`, `team & 1`, `points[team]`): `tests/two_team_lines.rs`; `tactics/`,
   where a side is a map side, is not read.
+
+- **Traps where every player is alone.** The limit of standing traps is the crew's (`TrapTuning::cap_crew`,
+  `SideStates::others_standing_traps`): four a team, four a room. No trap within `TrapTuning::lone_clear_m` of a point players
+  spawn at, planned or pressed (`traps::spot::may_lie_at_a_solo_point`), and none beside a place its placer stays at: a lone
+  bot's trap is on a way others use, it guards no stay. The camper trap's point is where most of the ways from the nearest solo
+  points pass (`traps/ways_in.rs`); its jobs are a stage of their own (`commander/lone_traps.rs`, `Runs::LoneOnly`), since a side
+  of one opens no jobs on its held spots.
 
 **`TeamKnowledge` is not split by the match's shape.** A lone side has the whole struct, and the parts only a team's stages
 write (the callouts others hear, `fights`, the push, the strike, the Breaches, the battery and Research parts) stay empty:
@@ -522,7 +529,7 @@ Six passes are ordered lists of stages. The place in the list is behaviour: choo
 
 1. One file for the stage, with a doc line that says what it decides; its `mod` line in the sorted list (`tests/sorted.rs`).
 2. Its line in the list of stages.
-   A commander stage's line also says in whose passes it runs (`Runs`): every side's, or a team's alone (it gives mates work or
+   A commander stage's line also says in whose passes it runs (`Runs`): every side's, a lone side's alone, or a team's alone (it gives mates work or
    word, or is about a thing only a team has). A side of one skips it.
 3. What it hands on is a field of the pass's context, with a doc that names the stage that writes it. Before that stage the
    field holds a neutral value, so a stage that reads it must stand after the one that sets it. Nothing checks this: look up

@@ -21,7 +21,7 @@ use super::*;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
 use crate::v026g::bots::side::Team;
 use crate::v026g::bots::signals::{MatchSignals, Mods};
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView, Standing};
@@ -101,7 +101,7 @@ impl Scenario {
                 });
             }
         });
-        let tactics = Tactics::new(world, 1.0);
+        let tactics = Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), mode.sides());
         let container = |id, team, x| ContainerView { id, team, at: Vec3::new(x, 0.0, 30.0), batteries: 0 };
         let (containers, map_side) = match mode {
             Mode::Teams(_) => (vec![container(0, Team::First, 12.0), container(1, Team::Second, 68.0)], Some(0)),

@@ -3,6 +3,7 @@ mod battery_blocks;
 mod candidates;
 mod clock;
 mod comeback;
+mod lone_traps;
 mod partners;
 mod preempt;
 mod research_plan;
@@ -85,13 +86,15 @@ enum Runs {
     /// Two teams only: it hands work or word to mates, or is about a thing only a team has. A side of one never runs it, so what it
     /// writes of the side's knowledge stays empty there.
     TeamsOnly,
+    /// Every player alone only: a side of one does for itself what a team's stage gives its mates to do.
+    LoneOnly,
 }
 
 impl Runs {
     fn in_pass_of(self, side: Side) -> bool {
         match (self, side) {
-            (Self::EverySide, _) | (Self::TeamsOnly, Side::Team(_)) => true,
-            (Self::TeamsOnly, Side::Lone(_)) => false,
+            (Self::EverySide, _) | (Self::TeamsOnly, Side::Team(_)) | (Self::LoneOnly, Side::Lone(_)) => true,
+            (Self::TeamsOnly, Side::Lone(_)) | (Self::LoneOnly, Side::Team(_)) => false,
         }
     }
 }
@@ -112,6 +115,7 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::EverySide, |pass| pass.stage_trap_lanes()),
     (Runs::EverySide, |pass| pass.stage_threat_spots()),
     (Runs::TeamsOnly, |pass| pass.stage_threat_jobs()),
+    (Runs::LoneOnly, |pass| pass.stage_lone_traps()),
     (Runs::EverySide, |pass| pass.stage_threat_picture()),
     (Runs::TeamsOnly, |pass| pass.stage_team_push()),
     (Runs::TeamsOnly, |pass| pass.stage_team_strike()),

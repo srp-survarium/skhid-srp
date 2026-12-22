@@ -4,13 +4,14 @@
 use mapdata::Vec3;
 
 use super::super::{Bot, kin};
+use super::super::match_spawns::MatchSpawns;
 use super::super::trap_clear::off_route_m;
 use super::super::tuning::{PressClear, TrapTuning};
 use super::super::view::PlaceView;
 use super::habit::{Aim, Press, State, Why};
 use super::keep_off::TRIGGER_M;
 use super::plan::{is_staying, route_ahead};
-use super::spot::AVOID_M;
+use super::spot::{AVOID_M, may_lie_at_a_solo_point};
 
 /// How far the view looks down, radians, positive (the habit's own sign: the bots' view pitch is negative looking down,
 /// [`Down::of_view`] and [`Down::view`] are the only conversions).
@@ -233,7 +234,7 @@ pub(super) fn press_of(
 /// What the habit waits for this tick: the steepness of the look and whether a press would land right, from the
 /// pose the bot has (it may have changed since the plan: the walk, a crouch). Worked out only while looking and
 /// pressing; with `press_landing_m` off always the steepest look and no condition.
-pub(super) fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Option<&mapdata::RayTree>) -> Aim {
+pub(super) fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Option<&mapdata::RayTree>, spawns: &MatchSpawns) -> Aim {
     let wanted = wanted_m(t, t.press_landing_m);
     match bot.features.traps.habit.state() {
         State::Looking { spot, .. } => {
@@ -277,6 +278,7 @@ pub(super) fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, 
                 {
                     Press::Wait(Why::OnRoute)
                 }
+                (Press::Ready, Some(at)) if may_lie_at_a_solo_point(spawns, at) => Press::Wait(Why::AtSpawn),
                 (press, _) => press,
             };
             Aim::Look {

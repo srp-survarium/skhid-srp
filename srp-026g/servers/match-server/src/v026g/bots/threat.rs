@@ -59,7 +59,7 @@ pub(super) use exposure::hits;
 pub(super) use exposure::{EXPOSED_M, Exposure, FREE_M, LaneMap, STEP_M, costed_corridor, exposure, exposure_from, free_regions};
 pub(super) use jobs::{
     BATTERY_LINE_ID, BatteryRefused, Busy, HeldLine, Holder, JOB_LEVELS_M, JOB_NEAR_M, JOB_REST_MS, JOB_SHARE, JOB_START_MS, Job,
-    JobEnd, JobEvent, JobTeam, Mate, Opening, PassedWhy, Picture, Role, any_spot, holds, holds_merged, jobs_tick, retain_rested,
+    JobEnd, JobEvent, JobTeam, Mate, Opening, PassedWhy, Picture, Role, any_spot, cued_holds, jobs_tick, retain_rested,
     wipe_effective_until,
 };
 #[cfg(test)]

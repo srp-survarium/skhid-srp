@@ -61,11 +61,13 @@ pub(crate) enum Why {
     Slope,
     /// [A324] ... or a known trap's sensor (`TrapRelease::Client`).
     OnTrap,
+    /// ... where players spawn, every player being alone (`spot::may_lie_at_a_solo_point`).
+    AtSpawn,
 }
 
 impl Why {
-    pub(crate) const ALL: [Self; 8] =
-        [Self::Yaw, Self::Pitch, Self::TooNear, Self::OnRoute, Self::NoFloor, Self::NoLook, Self::Slope, Self::OnTrap];
+    pub(crate) const ALL: [Self; 9] =
+        [Self::Yaw, Self::Pitch, Self::TooNear, Self::OnRoute, Self::NoFloor, Self::NoLook, Self::Slope, Self::OnTrap, Self::AtSpawn];
 
     pub(crate) const fn index(self) -> usize {
         match self {
@@ -77,6 +79,7 @@ impl Why {
             Self::NoLook => 5,
             Self::Slope => 6,
             Self::OnTrap => 7,
+            Self::AtSpawn => 8,
         }
     }
 
@@ -90,6 +93,7 @@ impl Why {
             Self::NoLook => "no look",
             Self::Slope => "slope",
             Self::OnTrap => "on a trap",
+            Self::AtSpawn => "at a spawn point",
         }
     }
 }
@@ -276,7 +280,7 @@ pub(crate) enum Refusal {
     Hit,
     Reloading,
     Jump,
-    TeamCap,
+    CrewCap,
     /// [fix-team 5 T8 `skill.tactics.traps`] Not a life its skill gives traps of its own.
     Skill,
 }
@@ -297,8 +301,8 @@ pub(super) struct Facts {
     pub(super) reloading: bool,
     /// A jump or crossing of the route within `jump_ahead_m`.
     pub(super) jump_ahead: bool,
-    /// Traps of the team counted standing.
-    pub(super) team_standing: usize,
+    /// Traps of the crew counted standing.
+    pub(super) crew_standing: usize,
 }
 
 /// Plays that call the bot to a task or a fight: the habit waits for
@@ -339,8 +343,8 @@ pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
     if f.jump_ahead {
         return Err(Refusal::Jump);
     }
-    if f.team_standing >= usize::from(t.cap_team) {
-        return Err(Refusal::TeamCap);
+    if f.crew_standing >= usize::from(t.cap_crew) {
+        return Err(Refusal::CrewCap);
     }
     Ok(())
 }

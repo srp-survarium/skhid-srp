@@ -93,6 +93,7 @@ impl Bots {
         // callouts and sounds made before he died.
         let mut sensed = sense(&due, bot, rays);
         sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
+        let others_standing = self.sides.others_standing_traps(slot);
         let (state, crew) = self.sides.parts_mut(slot);
         let percepts = know::living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons), view, bot.place);
         sense_batteries(&due, bot, state, rays, notes);
@@ -156,7 +157,7 @@ impl Bots {
             return;
         };
         // [traps] A bot that carries traps may start to put one down.
-        traps::think(bot, &due, state, notes);
+        traps::think(bot, &due, state, others_standing, notes);
         // [trap_react] A trap that is not the team's: a chance to notice it.
         trap_react::think(bot, &due, state);
         if self.trace.enabled() && now >= bot.logs.last_trace + tuning.think.trace_every_ms {
