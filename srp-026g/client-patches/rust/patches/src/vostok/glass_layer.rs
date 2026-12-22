@@ -8,7 +8,7 @@ use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut, write};
 
 use super::back_buffer::Desc;
-use super::render_size::{LayerTarget, Size};
+use super::render_size::{ColourTarget, Size};
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
 use crate::glass_layer::{Ball, Blend, Class, Decal, Rect, Region, Volume};
@@ -59,6 +59,10 @@ const CLEAR_STENCIL: u32 = 2;
 /// DXGI_FORMAT_R24_UNORM_X8_TYPELESS, a depth-stencil's depth as the engine
 /// itself reads it (res_texture::create_shader_resource_view 0x3D0C5F).
 const R24_UNORM_X8: u32 = 46;
+/// DXGI_FORMAT_R32_FLOAT: one float a pixel kept whole.
+const R32_FLOAT: u32 = 41;
+/// DXGI_FORMAT_R16G16B16A16_FLOAT, as the particles' own accumulator (target 57, 0x1637D6).
+const R16G16B16A16_FLOAT: u32 = 10;
 /// D3D11_SRV_DIMENSION_TEXTURE2D.
 const TEXTURE2D: u32 = 4;
 
@@ -67,7 +71,18 @@ const TEXTURE2D: u32 = 4;
 /// its bound.
 pub(crate) const SHEETS: usize = 4096;
 
+/// Whether `render_models` is drawing the frame's G-buffer. The temporal
+/// resolve draws the same surfaces a second time in the middle of the frame,
+/// for their depth (patch 451), and the layer's run draws the sheets itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum List {
+    /// The frame's G-buffer pass: every sheet drawn is noted.
+    Open,
+    Closed,
+}
+
 struct Sheets {
+    list: List,
     surfaces: [u32; SHEETS],
     balls: [Ball; SHEETS],
     count: usize,
@@ -76,6 +91,7 @@ struct Sheets {
 }
 
 static DRAWN: Lock<Sheets> = Lock::new(Sheets {
+    list: List::Closed,
     surfaces: [0; SHEETS],
     balls: [Ball { centre: [0.0; 3], radius: 0.0 }; SHEETS],
     count: 0,
@@ -83,6 +99,17 @@ static DRAWN: Lock<Sheets> = Lock::new(Sheets {
 });
 
 /// The frame begins: nothing drawn yet.
+pub fn open(thread: &Thread) {
+    forget(thread);
+    DRAWN.with(thread, |sheets| sheets.list = List::Open);
+}
+
+/// The frame's G-buffer is drawn: its sheets are all noted.
+pub fn close_list(thread: &Thread) {
+    DRAWN.with(thread, |sheets| sheets.list = List::Closed);
+}
+
+/// The frame's layer is laid: no later stage meets its sheets.
 pub fn forget(thread: &Thread) {
     DRAWN.with(thread, |sheets| {
         sheets.count = 0;
@@ -100,6 +127,9 @@ pub fn seen(thread: &Thread) -> Option<Region> {
 /// material alone: the surface the G-buffer pass is drawing.
 pub fn collect(ctx: &Context<'_>) {
     use raw::site::glass_layer_surface as site;
+    if DRAWN.with(ctx.thread(), |sheets| sheets.list) == List::Closed {
+        return;
+    }
     // SAFETY: render_models' frames at this site: its arguments on EBP, the
     // surface of this turn of its loop at [esp+0Ch]; the stage's context is
     // the frame's, its generic0 made.
@@ -525,9 +555,9 @@ struct Kept {
     /// The render frame the layer's AO history is of.
     ao_frame: Option<u32>,
     /// The least view depth of the see-through fragments at a pixel.
-    nearest: LayerTarget,
+    nearest: ColourTarget,
     /// The glass's light times its opacity, and its opacity.
-    glass: LayerTarget,
+    glass: ColourTarget,
     step: Viewed,
     last: Viewed,
     slate: Viewed,
@@ -554,8 +584,8 @@ impl Kept {
             ao_first: four(())?,
             ao_layer: four(())?,
             ao_frame: None,
-            nearest: LayerTarget::measured(thread, size)?,
-            glass: LayerTarget::accumulated(thread, size)?,
+            nearest: ColourTarget::make(thread, size, R32_FLOAT)?,
+            glass: ColourTarget::make(thread, size, R16G16B16A16_FLOAT)?,
             step: mode_texture(frame.device, STEP)?,
             last: mode_texture(frame.device, LAST)?,
             slate: mode_texture(frame.device, SLATE)?,

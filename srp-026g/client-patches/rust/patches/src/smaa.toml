@@ -40,6 +40,7 @@ handler = "on_jitter_gate"
 [[hook]]
 site = "motion_vectors.clear_gate"
 handler = "on_clear_gate"
+order = 1
 [[hook]]
 site = "postprocess.copy_source"
 handler = "on_copy_source"

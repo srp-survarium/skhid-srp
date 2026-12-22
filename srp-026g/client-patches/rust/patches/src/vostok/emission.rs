@@ -21,18 +21,50 @@ use crate::raw;
 
 /// Which surfaces a call of render_opaque_models draws: the game's own
 /// call the world's, ours (inside the first-person pass) the first
-/// person's.
+/// person's. Done, a frame whose emission the temporal resolve drew: the
+/// game's own call draws nothing.
+#[derive(Clone, Copy)]
 #[repr(u8)]
 enum Pass {
     World = 0,
     FirstPerson = 1,
+    Done = 2,
 }
 
 /// The call in progress, a [`Pass`]: the one byte the NASM at
-/// `emission.surface` reads. One owner: [`draw_first_person`] sets it for
-/// its call and puts it back.
+/// `emission.surface` reads. World from [`begin_frame`] on; [`draw_early`]
+/// leaves it at Done.
 #[unsafe(no_mangle)]
 static EMISSION_PASS: AtomicU8 = AtomicU8::new(Pass::World as u8);
+
+fn enter(pass: Pass) {
+    EMISSION_PASS.store(pass as u8, Ordering::Relaxed);
+}
+
+/// A frame's opaque surfaces are lit: none of their emission is drawn yet.
+pub fn begin_frame() {
+    enter(Pass::World);
+}
+
+/// All of the frame's emission now, the world's then the first person's, as
+/// the opaque forward stage would draw it: that stage then draws none. For
+/// the temporal resolve, before which every surface has its light.
+pub(super) fn draw_early(stage: raw::StageForward, owner: raw::StageOwner) {
+    enter(Pass::World);
+    // SAFETY: render_opaque_models takes of its stage the renderer context
+    // alone (0x1AB5AC), which both forward stages share; on the render
+    // thread inside a stage's execute, it binds its own targets and
+    // effects. The first person's bracket is stage_forward::execute's own
+    // (0x1ABD91, 0x1ABDA8), of the same renderer.
+    unsafe {
+        raw::engine_render_opaque_models(Some(stage));
+        raw::engine_foreground_begin(Some(owner));
+        enter(Pass::FirstPerson);
+        raw::engine_render_opaque_models(Some(stage));
+        raw::engine_foreground_end(Some(owner));
+    }
+    enter(Pass::Done);
+}
 
 /// At `emission.first_person`: the first person's emission, drawn with the
 /// first-person pass's projection and depth range, as its G-buffer was.
@@ -44,11 +76,14 @@ pub fn draw_first_person(ctx: &Context<'_>) {
     if unsafe { read(stage.mode()) } != 0 {
         return;
     }
-    EMISSION_PASS.store(Pass::FirstPerson as u8, Ordering::Relaxed);
+    if EMISSION_PASS.load(Ordering::Relaxed) == Pass::Done as u8 {
+        return;
+    }
+    enter(Pass::FirstPerson);
     // SAFETY: the stage's own call (0x1ABD78) with the stage it executes,
     // on the render thread, between foreground_begin (0x1ABD91) and
     // foreground_end (0x1ABDA8), as its first-person forward models are
     // drawn there; it binds its own targets and effects, as that draw does.
     unsafe { raw::engine_render_opaque_models(Some(stage)) };
-    EMISSION_PASS.store(Pass::World as u8, Ordering::Relaxed);
+    enter(Pass::World);
 }

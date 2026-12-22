@@ -12,6 +12,12 @@ handler = "on_surface"
 source = "glass_surface_026g.asm"
 filter = "glass_surface_one_layer"
 
+# Before patch 450's: the frame's sheets are listed.
+[[hook]]
+site = "gbuffer.executed"
+handler = "on_gbuffer_executed"
+order = 0
+
 [[hook]]
 site = "glass_layer.ao_begin"
 handler = "on_ao_begin"

@@ -139,6 +139,7 @@ pub mod tasks;
 pub mod texture_pool;
 pub mod occlusion;
 pub mod motion_vectors;
+pub mod frame_resolve;
 pub mod emission;
 pub mod sun_cascades;
 pub mod shaders;

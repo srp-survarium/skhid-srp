@@ -372,7 +372,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Step::Forget => {
             RUN.transition(thread, |_| (Run::Opaque, ()));
             stage::lift(thread);
-            stage::forget(thread);
+            stage::open(thread);
         }
         Step::Lift => {
             RUN.transition(thread, |_| (Run::Opaque, ()));
@@ -397,6 +397,13 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             stage::forget(thread);
         }
     }
+    Flow::Continue
+}
+
+/// `gbuffer.executed`: what draws the G-buffer's surfaces after it draws no
+/// new sheet.
+pub fn on_gbuffer_executed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::close_list(ctx.thread());
     Flow::Continue
 }
 

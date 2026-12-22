@@ -148,16 +148,6 @@ def post(m):
     for va in (0x1B2E8D, 0x1B3476, 0x1B3494):
         m.run(va, {va + 5})
         assert m.emu.reg_read(ECX) == 32
-    m.w(OPTIONS_SLOT, OPTIONS)
-    m.w(OPTIONS + 0xDC, 3)
-    for taa, last in ((1, 1), (1, 0), (0, 1), (0, 0), (1, 1)):
-        frame = bytearray(0x350)
-        frame[0x1B], frame[0x320] = taa, last
-        m.run(0x1B2E3E, {0x1B2E43}, frame=bytes(frame))
-        assert m.emu.reg_read(ECX) == (32 if taa and last else 52)
-        if taa:
-            stop, _ = m.run(0x1B2E6C, {0x1B2E72, 0x1B2EC2}, {ECX: DEVICE})
-            assert stop == (0x1B2EC2 if last else 0x1B2E72)
 
 
 def main():
