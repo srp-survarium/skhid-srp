@@ -30,9 +30,14 @@
 //! draws that corner by the radius in metres. Its light shaders decode 1.0 at
 //! 102/255 in the R8 target.
 //! With srp_horizon_ao at startup, append techniques 6 (scalar) and
-//! 7 (directional) and technique 4 on each spatial filter. A High or
-//! Ultra contact frame with filtering enabled uses that pair of passes.
-//! It needs neither a separate SSDO draw nor any temporal pass.
+//! 7 (directional), and on each filter effect technique 4 (the spatial
+//! resolve) and 5 (the temporal one). A High or Ultra contact frame with
+//! filtering enabled draws the search, then 5 where the game filters
+//! over time (r_ssao_use_temporal_filtering and post-processing High),
+//! else 4. It needs no separate SSDO draw. The temporal one keeps the
+//! game's history targets and copies: near the edge of the view, where
+//! the search sees less than it did in an earlier frame, it keeps what
+//! that frame saw (horizon_temporal.ps).
 //! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
@@ -147,8 +152,9 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExi
 // ---------------------------------------------------------------------------
 // The pass.
 
-// Each effect's second round repeats only the spatial technique, for
-// the shader request and the build. No change to native indices 0..3.
+// Each effect's second round repeats the spatial and the temporal
+// technique (4 and 5), for the shader request and the build. No change
+// to native indices 0..3.
 static FILTERS: Lock<effect_compile::Rounds<Filter>> = Lock::new(effect_compile::Rounds::new());
 
 fn repeat_filter(ctx: &mut Context<'_>, filter: Filter) -> bool {
@@ -185,12 +191,19 @@ pub fn on_begin_scalar(ctx: &mut Context<'_>) -> Flow<NoExit> {
     filter_name(ctx, Filter::Scalar)
 }
 
-pub fn on_temporal_scalar(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnTemporalScalarExit> {
-    if extra_filter(ctx, CompileSite::FilterTemporal(Filter::Scalar)).is_some() {
-        Flow::Exit(vostok::AoContactOnTemporalScalarExit::Done)
-    } else {
-        Flow::Continue
+fn temporal_name(ctx: &Context<'_>, filter: Filter) -> Flow<NoExit> {
+    if let Some(extra) = extra_filter(ctx, CompileSite::FilterTemporalBegin(filter)) {
+        let name = match extra {
+            Filter::Scalar => c"horizon_temporal",
+            Filter::Bent => c"horizon_temporal_bent",
+        };
+        ssao::set_temporal_filter_shader(ctx, filter, name);
     }
+    Flow::Continue
+}
+
+pub fn on_temporal_begin_scalar(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    temporal_name(ctx, Filter::Scalar)
 }
 
 pub fn on_end_scalar(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndScalarExit> {
@@ -205,12 +218,8 @@ pub fn on_begin_bent(ctx: &mut Context<'_>) -> Flow<NoExit> {
     filter_name(ctx, Filter::Bent)
 }
 
-pub fn on_temporal_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnTemporalBentExit> {
-    if extra_filter(ctx, CompileSite::FilterTemporal(Filter::Bent)).is_some() {
-        Flow::Exit(vostok::AoContactOnTemporalBentExit::Done)
-    } else {
-        Flow::Continue
-    }
+pub fn on_temporal_begin_bent(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    temporal_name(ctx, Filter::Bent)
 }
 
 pub fn on_end_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndBentExit> {
@@ -254,6 +263,17 @@ pub fn on_spatial(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSpatialExit>
     }
 }
 
+/// `ssao.temporal_filter`: the temporal resolve's twin, after the game's
+/// own temporal mask pass.
+pub fn on_temporal_filter(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnTemporalFilterExit> {
+    if horizon(ctx).is_some() {
+        ssao::set_technique(ctx, 5);
+        Flow::Exit(vostok::AoContactOnTemporalFilterExit::Apply)
+    } else {
+        Flow::Continue
+    }
+}
+
 /// `ssao.decode_position`: the stage's first pass, drawn only for a frame
 /// with a pass that has its target bound. Every SSAO technique counts: the
 /// one the frame applies is chosen after this.
@@ -264,9 +284,6 @@ pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDeco
         None
     };
     HORIZON.with(ctx.thread(), |current| *current = plan);
-    if plan.is_some() {
-        ssao::spatial_only(ctx);
-    }
     let read = ssao::reads_half_position(ctx, Reader::Ssao)
         || (plan != Some(Filter::Bent) && ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo));
     if read {
