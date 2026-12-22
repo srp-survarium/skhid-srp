@@ -10,6 +10,8 @@ package
 
     // One subpage of Graphics, sharing Apply and Cancel with the quality
     // controls. The 40 ordinary HUD texts alone never open a spare page.
+    // An effect saved but not running (`restart`) is the Renderer's: the
+    // Settings window's "Applies after restart." beside Apply.
     public class SrpExtraEffects
     {
         private static const TONE:String = "srp_tone_mapping";
@@ -39,7 +41,6 @@ package
         private var cost:TextField;
         private var plus:TextField;
         private var minus:TextField;
-        private var note:TextField;
         // What the explained effect needs (SrpNeeds), under its cost.
         private var requirement:TextField;
         private var timing:TextField;
@@ -72,7 +73,6 @@ package
             minus = field("minus", MINUS, 18);
             benefit = field("benefit", PLUS, 16);
             cost = field("cost", MINUS, 16);
-            note = field("note", MINUS, 15);
             requirement = field("need", MINUS, 15);
             timing = field("timing", BODY, 15);
             for each (var name:String in NAMES)
@@ -124,14 +124,13 @@ package
         // timing for each option. Both sets use command order.
         // Query only clients that supply this complete extension. The game
         // answers inside each call, even on the first visit to Graphics.
-        public function texts(values:Array, restartText:String):void
+        public function texts(values:Array):void
         {
             if (values.length < 2 * NAMES.length + 4) return;
             var ask:Boolean = navigation.length == 0;
             navigation = values.slice(NAMES.length, NAMES.length + 2);
             choices = values.slice(NAMES.length + 2, NAMES.length + 4);
             notices = values.slice(NAMES.length + 4, 2 * NAMES.length + 4);
-            note.text = restartText;
             heading.text = navigation[0];
             for (var i:int = 0; i < rows.length; i++) rows[i].hint = values[i];
             if (ask)
@@ -295,8 +294,6 @@ package
             ink.graphics.drawRect(mid, 0, 1, button.y + button.height);
             ink.graphics.drawRect(right, Math.round(button.y - 47), width, 1);
             ink.graphics.endFill();
-            note.y = button.y + 1;
-            note.visible = restart;
             explain(current && current.ready ? current : first);
         }
 
