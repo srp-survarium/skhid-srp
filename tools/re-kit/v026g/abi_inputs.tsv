@@ -1870,7 +1870,7 @@ va	name	location	role	basis
 0x00195940	vostok::render::stage_lights::draw_geometry	EAX	light object whose type low nibble indexes dispatch table	observed
 0x001959c0	vostok::render::stage_lights::debug_render	ECX	stage_lights owner savedEDI; owner+4 supplies renderer context	observed
 0x001961b0	vostok::render::stage_lights::accumulate_particle_lighting	entry ESP+4	stage_lights owner copied toEBX; frameEBP remains the entry stack anchor despite dynamic allocations	observed
-0x001961b0	vostok::render::stage_lights::accumulate_particle_lighting	entry ESP+8 low byte	same upload-mode selector; target duplicates/inlines material selection and constant paths	observed
+0x001961b0	vostok::render::stage_lights::accumulate_particle_lighting	entry ESP+8 low byte	same upload-mode selector; target duplicates/inlines material selection and constant paths; 1 where the lit particles' quality (render_options+E0h) is not 2 (0x1935DF)	observed
 0x001a1910	vostok::render::stage_shadow_mask::execute	ECX	shadow-mask stage receiver	inferred
 0x001a3690	vostok::render::stage_atmosphere::fill_surfaces	stack+4	atmosphere stage receiver	inferred
 0x001a3690	vostok::render::stage_atmosphere::fill_surfaces	stack+8	owned primary target handle	inferred

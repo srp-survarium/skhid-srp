@@ -14,10 +14,13 @@ One sheet a pixel, the nearest (the owner, 2026-12-22: "make sure the picture is
 yourself"). That is what `use_olta` ("one-layer transparency") always showed and what the art's
 opacity is set for; see "Why one sheet".
 
-Status, 2026-12-22: built on `feat/glass-layer` (exe patch 447, pack `glass-layer@1`). An earlier state
-(the layer's run without the confinement and the nearest-sheet draws) loaded Vector Laboratory headless
-and drew its floor glass. The state described here is linted, its unit tests and the pack's proofs pass,
-and it has not run in a game. Not played, not timed.
+Status, 2026-12-22: built on `feat/glass-layer` (exe patch 447). An earlier state (the layer's run
+without the confinement and the nearest-sheet draws) loaded Vector Laboratory headless and drew its
+floor glass. The nearest-sheet draws after it are linted, their unit tests and the pack's proofs pass,
+and they have not run in a game. On `feat/glass-effects` the draws after the water are split at the
+panes (pack `glass-layer@2`): the exe builds, the unit tests pass, the pack's programs were made for a
+sample of every family and all of the distortion's; the whole pack is not built. Not run in a game,
+not played, not timed.
 
 ## Why not the two earlier ways
 
@@ -67,7 +70,7 @@ clear happens once a frame before slot 0 (`perform_surfaces_clearing` 0x13C660: 
 ## The frame with glass in view
 
 1. **The opaque frame.** Every one-layer G-buffer program has modes, chosen by a texel the patch binds
-   at slot 125 (`glass-layer@1`; an unbound slot reads 0). Mode 0, the opaque pass: its see-through
+   at slot 125 (`glass-layer@2`; an unbound slot reads 0). Mode 0, the opaque pass: its see-through
    texels (opacity 0.025 to 0.975) are dropped on every row, its opaque texels are ordinary surfaces
    with albedo alpha 1. The materials are untouched: shadow casting is as it was. The patch notes each
    one-layer surface drawn (`glass_layer.surface` in `render_models`, reached for a material record
@@ -86,14 +89,13 @@ clear happens once a frame before slot 0 (`perform_surfaces_clearing` 0x13C660: 
      the glass (`Run::Decals`), slot 2's and the materials drawn into the albedo (0x1771A0);
    - execute slots 4, 5, 6, 7, 9, 11, 12;
    - through the resolve's effect, whose program is now the composite (`glass_composite.ps`): the
-     glass's light times its opacity, and its opacity, into a target of the layer's own (RGBA16F),
-     then that over the kept frame into `generic0`;
-   - the depth-stencil back, target 9 made again from it, targets 0 and 8 and the history back.
-3. **The frame's later draws** (slots 15 to 22: emission, forward surfaces, forward lighting, lit and
-   unlit particles, rain, fog volumes) are drawn once, over the finished frame, with the pane's light
-   and opacity and the nearest sheet's view depth bound: each fragment behind the pane is drawn as
-   under it ("The draws after the layer"). Slot 19's own resolve is a plain copy of the frame into
-   `generic1` for the distortion.
+     glass's light times its opacity, and its opacity, into a target of the layer's own (RGBA16F);
+   - `generic0` as it was kept and the depth-stencil back, target 9 made again from it, targets 0 and 8
+     and the history back;
+   - what is behind the panes of all the frame draws after the water, then the lit glass over it.
+3. **The frame's later draws** (slots 15 to 21) are then the frame's own, over the laid glass, of what
+   is before the panes ("The draws after the layer"). Slot 19's own resolve is a plain copy of the
+   frame into `generic1` for the distortion.
 4. **Everything after** sees the first layer in the depth image and target 9: a real surface a pixel on
    every row. The next frame's hi-Z reads the first layer: glass hides nothing.
 
@@ -238,71 +240,97 @@ today), then the lenses, which `LENSES_AFTER_WATER` puts at slot 15's start, ahe
 
 ## The draws after the layer
 
-Slots 15 to 22 draw over the finished frame, once. A draw turns the frame D into A x D + B (A the
-destination factor, B the source term). Had it been drawn under a pane of light C (times its opacity)
-and transmittance T, the frame would be T x (A x D + B) + C; the pane is already in the frame, so over
-it the draw must add B' = T x B + (1 - A) x C in place of B. In the colour o a program writes (alpha a):
+Slots 15 to 21 draw everything after the water: forward surfaces, emission, forward lights, lit and
+unlit particles, rain, the heat haze, fog volumes. A pane is in the middle of it, so with glass in view
+they are drawn in two parts, split at the pane of each pixel, with the pane laid between them
+(`Part` in `glass_layer.rs`):
 
-| Blend | In the frame's later draws | Behind the pane |
-| --- | --- | --- |
-| off, or SRC_ALPHA / INV_SRC_ALPHA | forward surfaces and particles by alpha, rain, fog volumes, the lit particles' accumulator | o' = T x o + C |
-| any / ONE (and ONE / ONE REV_SUBTRACT) | additive surfaces and particles, forward lighting, emission | o' = T x o |
-| ONE / INV_SRC_ALPHA | none read (the particle resolve, whose programs are not changed) | o' = T x o + a x C |
-| ZERO / SRC_COLOR (multiply) | none (below) | cannot be written as a source term |
+| Part | What | Before a pane | Behind it | No pane at the pixel |
+| --- | --- | --- | --- | --- |
+| `RoomDraws` | 15, 16, 17, 18, then 3 (the haze's offsets) | | drawn | drawn |
+| `RoomPicture` | the lit particles at full size, then 19, 20, 21, in the region | | drawn | |
+| the pane | (C, opacity) blended ONE / INV_SRC_ALPHA over `generic0` | | | |
+| `OverDraws` | the frame's 15, 16, 17, 18, in the region | drawn | | |
+| `OverPicture` | 3, then the frame's 19, 20, 21 | drawn | | drawn |
 
-- The one surface that multiplied the lit frame (`decal_spot_multiply_s` of the Fort's `base_a` and its
-  0.21 port) darkens the wall's albedo now, as the game's 34 other multiply decals do
-  (`dirt-spot-albedo-1.json`, its `draw_to_gbuffer`). It is in the frame before the pane is laid. Lit by
-  the wall's lights it is the same darkening; what it no longer darkens is the wall's highlights and fog.
-- The scope lenses (the seven `forward_default_view_angle_dependent` materials) were drawn before the
-  water (slot 13). They are drawn at the start of slot 15 (`LENSES_AFTER_WATER`, one byte at 0x1ABB02):
-  one in front of a pane is over it, one behind it is drawn as under it. A lens is thereby drawn over
+- Each program tests its own fragment, first thing: behind is a view depth past the nearest sheet's by
+  more than the margin of "The nearest sheet" (so the glass's own emission and a sticker in its plane
+  are before it). The part's rule is a texel at slot 122, the pane's depth at 123, its opacity at 124.
+  A fragment the part does not keep is discarded; the rest of the program is untouched, so a draw's
+  blend does not matter (a multiply is as right as an addition) and nothing is told of it.
+- With no glass in the frame nothing is bound (`rule.w` reads 0) and every program writes what it wrote.
+- A pixel without a pane has the stock order: 15 to 18, the haze, 20, 21, each once.
+- **The first person** is before every pane. Its viewport's depth range ends before the world's begins
+  (`foreground_begin` 0x13E083); while one is set the rule for "behind" is the one for "before".
+- **The scope lenses** were drawn before the water (slot 13). They are drawn at the start of slot 15
+  (`LENSES_AFTER_WATER`, one byte at 0x1ABB02) and are split as the rest. A lens is thereby drawn over
   the water too, and is not in the copy of the frame the water bends.
-- The pack's forward and particle programs do this per fragment (`glass-layer@1`): a
-  fragment is behind the pane when its view depth is past the nearest sheet's by more than the same
-  margin as above (so the glass's own emission and a sticker in its plane are in front), and the
-  pane's light and opacity are read at its pixel (slots 123, 124; the half-size lit particles read the
-  full-size texel of theirs).
-- The exe tells each program its draw's blend: the class of the blend state of every pass that reaches
-  the backend while the layer is laid, as a texel at slot 122 (`glass_layer.states`; `Class::of`).
-  A blend not in the table gets none, and its fragments are drawn as they are.
-- The first person's draws find no pane: their viewport's depth range ends before the world's begins
-  (`foreground_begin` 0x13E083), and the textures are unbound while such a viewport is set.
-- A particle that straddles the pane is cut where its own depth passes the pane's: the part behind is
-  drawn as under the pane, the part in front as it is, pixel by pixel. As it moves through the pane the
-  cut sweeps across it: nothing pops.
-- With no glass in the frame nothing is bound and every program writes what it wrote before, bit for
-  bit (a select, not arithmetic).
+- `decal_spot_multiply_s` (the Fort's `base_a` and its 0.21 port) darkens the wall's albedo now, as the
+  game's 34 other multiply decals do (`dirt-spot-albedo-1.json`, its `draw_to_gbuffer`).
+- A particle that straddles the pane is cut where its own depth passes the pane's, pixel by pixel.
+
+### The stages after the water, twice
+
+Read from the exe, 2026-12-22. Every one can be executed again in a frame.
+
+| Stage | What it keeps from one execute to the next | A second execute |
+| --- | --- | --- |
+| 3 distortion 0x17B4F0 | nothing; it clears targets 16 and 17 itself (0x17B784), but only when the view has a distortion surface or a particle emitter: else it returns at 0x17B5B7 and they hold the last ones drawn (nothing else in the exe clears them) | replaces the offsets; the patch clears both first. Its materials write stencil 80h where they pass, again at the same pixels |
+| 15 forward 0x1AB900 | nothing: the view's list is copied and sorted on the stack | the same draws |
+| 16 lights 0x193360 (+225h set) | forward lights: nothing (0x192D10). The lit particles (`accumulate_particle_lighting` 0x1961B0) are added to target 57, which is cleared once a frame, before slot 0, to 0, 0, 0, 1 (the stage's `clear_surfaces` 0x192A30), and not when it executes | would add them twice: every execute after the first gets a target of the patch's at place 57, cleared to the same value |
+| 17 rain 0x1ADB00 | nothing: its random numbers start from a constant in its own frame (0x1ADC77) | the same drops |
+| 18, 20 particles 0x14C220 | an emitter's LOD at +18Ch is worked out once, when it is -1 (0x1647E8); the vertex and index rings go on (DISCARD at their end, 0x3D7640, 0x3D7730) | the same draws. Slot 20 marks its pixels with stencil 77h; no pixel is marked in the first part, and the two resolves do the same at a pane's |
+| 19 distortion's apply 0x1AE3B0 | nothing: generic0 is copied to generic1 at its start | bends what is then in generic0 |
+| 21 fog volumes 0x1AEB50 | nothing | would fog twice: each execute draws its side of the pane |
+| 22 first person 0x1AF360 | executes 15 and 16 through +8 | not executed again |
+
+### The heat haze
+
+Its offsets are drawn by the same split. Those behind the panes (and those beside them) bend the room
+before the pane is there, at the pane's pixels; the pane is laid; those before the panes bend the frame
+with it, and pixels without a pane are bent then too, as ever. So nothing behind a pane moves its light,
+and nothing behind it is bent by what is before it but through the pane.
+
+An offset beside a pane's edge can end on the pane. The apply then asks that texel which side its own
+haze is on: before its pane, or no pane, the frame is read; behind it, the room without the pane, kept
+before it was bent (`apply_distortion.ps`, `SRP_GLASS_LAYER`). `s_accumulator` is a point sampler, so
+the choice is one texel's. A haze that is not at that texel leaves it as the pack `distortion-behind` does.
+
+### The lit particles
+
+Half-size texels cannot hold a pane's edge: one covers four pixels, of which some have the pane and
+others do not, or a pane of another depth, and its one sum was made with one answer. Two accumulators
+(behind and before) have the same fault, in both. So no half-size texel is used at a pane's pixel.
+
+- At half size, all the lit particles, once, as ever. Only pixels without a pane read it.
+- At full size, into a target of the patch's in place 57, what is behind the pane, then (cleared) what
+  is before it. A pane's pixel takes its own texel of that, unfiltered. The programs are the same: they
+  find a scene pixel from a half-size position by doubling it, so at full size they read half of
+  theirs (the rule's second texel says which size is drawn).
+- `resolve_particles_mask2.ps` marks no pane's pixel, and both resolves give a pane's pixel its full-size
+  texel, whichever of them the stencil sends it to.
+
+Seen through a pane, or before one, a lit particle therefore has full-size detail, and beside it half
+that. It is the same light, sampled at the pixel; whether the difference shows is for the eye.
 
 ## What it gives up
 
 - **A pane behind a pane** is not drawn where the nearer one covers it (see "Why one sheet").
-- **Heat haze behind a pane** bends the pane's light with the room's. Slot 3 adds up offsets with no
-  depth and slot 19 moves the finished frame by them. In front of the pane it is right. What a right one
-  needs, and the frame does not have:
-  - the room with everything drawn behind the pane, as a picture apart from the pane and from what is
-    drawn before it. It cannot be got back from the finished frame: the pane covers it by up to 0.975,
-    and what is drawn in front covers both. So slots 15 to 21 have to be drawn in two parts, split at
-    the pane's depth: what is behind onto the room, the haze of that part applied, the pane laid, then
-    the rest;
-  - the offsets in two targets by the same split, each applied to its own picture.
-
-  Not known: whether slots 15 to 21 can be executed twice (target 57 is cleared once a frame, the rain
-  and the particles keep state that was not read), and what the second pass of every particle and forward
-  light costs. Nothing is drawn in its place.
-- **The half-size lit particles at a pane's edge** (slot 16's accumulator, target 57). Each half-size
-  texel reads the pane at one full-size texel, and their upsample weighs by the room's depth, which
-  knows no pane: the edge is off by up to a half-size texel, on those particles alone. What a right one
-  needs: two accumulators, what is behind the pane and what is before it (a second output in the 14,112
-  half-size programs), each brought to full size, and the pane applied between them there by its own
-  full-size opacity and light: `A_f x (T x B_b + (1 - A_b) x C) + B_f` with (B, A) the light and the
-  transmittance of the part behind (b) and before (f). The accumulator's resolve would read both and the pane.
-  Open in it: a half-size texel on the edge has fragments that are behind the pane for some of its four
-  pixels and not for others, so the split itself needs a rule for the edge, and none was found that is
-  exact.
-- **The god rays on glass** are the frame's, once, as on any surface; a pixel of sky has them twice
-  (the sky stage's and the fog stage's), so a pane before the sky has between one and two by its
-  opacity.
+- **Two hazes in one pixel** are one offset, as in the game (the distortion's target adds them). On one
+  side of a pane that is stock; a haze on each side is two offsets now, and beside a pane's edge, where
+  there is no pane to part them, one again.
+- **A haze between two panes that are at different distances side by side**: an offset that ends on the
+  other pane shows the room behind it without it, where the haze is behind it there.
+- **The god rays on the sky** are the frame's, not the glass's. `stage_atmosphere` ends with them
+  (0x1A5520) and is in the frame twice, slot 10 (the sky) and slot 12 (the fog), and their apply adds
+  them to every pixel. So a pixel of sky S has 2G, and every surface G: slot 11 wrote over the first.
+  The pane is laid exactly over that: with P its light and T what it lets through,
+  `T x (S + 2G) + (1 - T) x (P + G) = T x S + (1 - T) x P + G x (1 + T)`. It is what a pane before a
+  brighter sky has: from the sky's own two at T = 1 to a surface's one at T = 0, without a step at either
+  end. No rule for the glass can make it one of the two without a seam, at its edge or at the frame
+  behind it. The one way to have one amount everywhere is to add the rays once, after the sky and the
+  surfaces: skip the apply in slot 10. That changes every sky the players have, with or without glass
+  (it loses one G near the sun), so it is the owner's to choose and is not done here.
 
 **Glass under water** would be laid over the water, which is in the kept frame. No map has it: of the
 292 projects only levels 01, 03, 04, 05, 06 and 07 (and their 0.11 and 0.21 versions) have both, and in
@@ -312,9 +340,10 @@ from the placed models, 2026-12-22. A map that puts glass in water needs the wat
 
 ## Video memory
 
-Kept only after the first frame with one-layer glass on the screen, at the scene's size: the kept frame
-(4 bytes a pixel), the kept depth-stencil (4), the nearest's view depth (4), the glass's light and
-opacity (8), the albedo before the decals (4), targets 0 and 8 (2.5): 26.5 bytes a pixel, 93 MiB at
+Kept only after the first frame with one-layer glass on the screen, at the scene's size: the kept frame,
+later the room (4 bytes a pixel), the kept depth-stencil (4), the nearest's view depth (4), the glass's light and
+opacity (8), the albedo before the decals (4), targets 0 and 8 (2.5), the lit
+particles at full size (8), the mask of the haze behind the panes (1): 35.5 bytes a pixel, 125 MiB at
 2560x1440. Where the AO's path is
 temporal, two sets of its four history targets (8 bytes each). The rest of the G-buffer is not copied: no
 stage
@@ -324,8 +353,12 @@ is that lane's and is read, not copied.
 
 ## Open
 
-- Not run in a game since the nearest-sheet draws, the confinement and the later draws' binding were
-  written; not timed. The repeatable check (the floor shards from 2 to 20 m in small steps: no pixel of
+- Not run in a game since the nearest-sheet draws, the confinement and the split of the later draws were
+  written; not timed. The split's cost is slots 15 to 18, 20 and 21 submitted twice, 3 twice more and 19
+  once more, the lit particles two times more at full size, all but the first part inside the region.
+- With the motion-data lane's order the emission is drawn before the resolve (its slot 13), ahead of this
+  run: an emissive surface before a pane is then under it. The lane's emission has to be split here, or
+  drawn after. The repeatable check (the floor shards from 2 to 20 m in small steps: no pixel of
   the glass may change between frames of one pose beyond the picture's noise, against the same poses on
   the release's exe) waits for the machine. It measures change, not which sheet a pixel shows; that
   needs an id in the G-buffer (the baked-occlusion lane's, #4567).

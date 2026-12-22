@@ -4,8 +4,10 @@
 //! The frame's G-buffer pass drops the see-through texels of one-layer
 //! materials (pack glass-layer) and this patch notes the surfaces that have
 //! them. After the water, when any is in view, it draws those texels into the
-//! G-buffer, executes the lighting stages a second time and lays the result
-//! over the frame by the glass's opacity. With none, nothing runs.
+//! G-buffer and executes the lighting stages a second time. What the frame
+//! draws after the water is then drawn in two parts, split at the panes: what
+//! is behind them onto the room, the lit glass over that by its opacity, and
+//! what is before them over the glass. With none, nothing runs.
 //!
 //! The second run is kept to the glass: the stages' own stencil tests keep
 //! their draws to glass pixels, the engine's scissor keeps what has no such
@@ -25,10 +27,17 @@ use crate::vostok::{
 const FIRST: usize = 0;
 /// The slot the layer run follows: the water, the last thing drawn that the glass covers.
 const WATER: usize = 14;
-/// The last slot that draws into the scene with a depth of its own: the
-/// first person's forward surfaces. The distortion and the post-process
-/// follow.
-const FOREGROUND: usize = 22;
+/// The slots that draw after it: the forward surfaces (with the emission, the
+/// lenses and the first person's), their lights and the lit particles, the
+/// rain, the particles under the distortion; the distortion's apply; the
+/// particles over it and the lit ones' resolve; the fog volumes. Slot 22
+/// draws the first person alone, before every pane.
+const FORWARD: usize = 15;
+const LIGHTS: usize = 16;
+const RAIN: usize = 17;
+const PARTICLES: usize = 18;
+const DISTORTION: usize = 19;
+const FOG: usize = 21;
 
 /// Scene pixels drawn around the glass's own. A glass pixel reads its
 /// neighbours' half- and quarter-size results (the AO's upsample, the god
@@ -266,39 +275,60 @@ impl Decal {
     }
 }
 
-/// How a draw's blend takes a pane in front of its fragment.
-///
-/// A draw changes the frame D into A x D + B. Drawn under a pane of light C
-/// (times its opacity) and transmittance T the frame would be
-/// T x (A x D + B) + C; the pane is already in the frame, D = T x R + C, so
-/// drawing over it must add B' = T x B + (1 - A) x C in place of B. In terms
-/// of the colour o a program writes, with its alpha a:
+/// What of a later draw is kept, by where a fragment is: its pixel's pane
+/// behind it, before it, or no pane at its pixel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Class {
-    /// Blending off, or by the alpha (A = 1 - a, B = a x o): o' = T x o + C.
-    Over = 0,
-    /// Added, or taken away, whatever the source factor (A = 1): o' = T x o.
-    Added = 1,
-    /// The colour already times its alpha (A = 1 - a, B = o): o' = T x o + a x C.
-    Premultiplied = 2,
+pub struct Rule {
+    pub in_front: bool,
+    pub behind: bool,
+    pub uncovered: bool,
 }
 
-impl Class {
-    /// None for a blend whose source term cannot carry the pane's light: the
-    /// multiply (ZERO, SRC_COLOR: it needs (1 - o) x C, and its source is
-    /// taken times zero) and anything not met in the frame's later draws.
-    pub fn of(blend: &Blend) -> Option<Class> {
-        // D3D11_BLEND and D3D11_BLEND_OP.
-        const ONE: u32 = 2;
-        const SRC_ALPHA: u32 = 5;
-        const INV_SRC_ALPHA: u32 = 6;
-        const ADD: u32 = 1;
-        const REV_SUBTRACT: u32 = 3;
-        match (blend.enabled, blend.source, blend.destination, blend.operation) {
-            (false, ..) | (true, SRC_ALPHA, INV_SRC_ALPHA, ADD) => Some(Class::Over),
-            (true, ONE, INV_SRC_ALPHA, ADD) => Some(Class::Premultiplied),
-            (true, ONE | SRC_ALPHA, ONE, ADD) | (true, ONE, ONE, REV_SUBTRACT) => Some(Class::Added),
-            _ => None,
+/// The four parts of what the frame draws after the water, in their order.
+///
+/// A fragment is drawn in one of the first and third, and a picture's pass
+/// (the lit particles' resolve, the distortion, the fog) once at each pixel
+/// for each side of its pane, so a part never depends on how a draw blends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// Onto the room: the surfaces and particles behind the panes, and all
+    /// of them where there is no pane; the same of the distortion's offsets.
+    RoomDraws,
+    /// The rest of what is behind the panes, at their pixels alone.
+    RoomPicture,
+    /// Over the laid glass, at its pixels alone: what is before it.
+    OverDraws,
+    /// The distortion before the panes, then the rest of the frame, whole
+    /// where there is no pane.
+    OverPicture,
+}
+
+impl Part {
+    pub const ALL: [Part; 4] = [Part::RoomDraws, Part::RoomPicture, Part::OverDraws, Part::OverPicture];
+
+    pub const fn rule(self) -> Rule {
+        let (in_front, behind, uncovered) = match self {
+            Part::RoomDraws => (false, true, true),
+            Part::RoomPicture => (false, true, false),
+            Part::OverDraws => (true, false, false),
+            Part::OverPicture => (true, false, true),
+        };
+        Rule { in_front, behind, uncovered }
+    }
+
+    /// The first person's draws have a depth of their own and are before
+    /// every pane, whatever that depth.
+    pub const fn first_person(self) -> Rule {
+        let rule = self.rule();
+        Rule { behind: rule.in_front, ..rule }
+    }
+
+    /// The rule of the particles lit at the scene's size. None: they are lit
+    /// at half size, all of them, for the pixels without a pane.
+    pub const fn lit(self) -> Option<Rule> {
+        match self {
+            Part::RoomDraws => None,
+            Part::RoomPicture | Part::OverDraws | Part::OverPicture => Some(self.rule()),
         }
     }
 }
@@ -319,19 +349,24 @@ pub(crate) enum Run {
     Decals(Region),
     /// The lighting stages again, over the glass.
     Light(Region),
-    /// The frame's later draws, over the laid glass: each fragment behind
-    /// the pane at its pixel is drawn as under it.
-    After,
+    /// The lit glass blended over the room with all that is behind the glass.
+    Lay(Region),
+    /// A part of what the frame draws after the water.
+    Later(Part, Region),
 }
 
 impl Run {
-    /// The part of the scene a step of the run draws in.
+    /// The part of the scene a step draws in, where that is not all of it.
     fn region(self) -> Option<Region> {
         match self {
-            Run::Opaque | Run::After => None,
-            Run::Slate(region) | Run::Nearest(region) | Run::Sheets(region) | Run::Decals(region) | Run::Light(region) => {
-                Some(region)
-            }
+            Run::Opaque | Run::Later(Part::RoomDraws | Part::OverPicture, _) => None,
+            Run::Slate(region)
+            | Run::Nearest(region)
+            | Run::Sheets(region)
+            | Run::Decals(region)
+            | Run::Light(region)
+            | Run::Lay(region)
+            | Run::Later(Part::RoomPicture | Part::OverDraws, region) => Some(region),
         }
     }
 }
@@ -349,10 +384,27 @@ enum Step {
     Nothing,
     /// A frame's stages begin: no surface is noted yet.
     Forget,
-    /// The layer run, then the frame goes on over the laid glass.
+    /// The layer run and what is behind it, then the frame goes on over the
+    /// laid glass.
     Layer(Region),
-    /// The laid glass is no longer read.
+    /// The next stage is one of the draws before the glass.
+    Before(Region, Next),
+    /// The draws are done: the distortion before the glass.
+    Distort(Region),
+    /// It is applied: the particles and the fog are next.
+    Rest,
+    /// The glass is no longer read.
     Lift,
+}
+
+/// Which stage of the draws before the glass is next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    /// The lights', which lights the particles at the scene's size.
+    Lights,
+    /// The one after it: the half-size target is the frame's again.
+    AfterLights,
+    Particles,
 }
 
 /// `seen` is where the one-layer surfaces the frame's G-buffer pass drew can show.
@@ -360,7 +412,12 @@ fn step(run: Run, slot: usize, seen: Option<Region>) -> Step {
     match (slot, run, seen) {
         (FIRST, ..) => Step::Forget,
         (WATER, Run::Opaque, Some(region)) => Step::Layer(region),
-        (FOREGROUND, Run::After, _) => Step::Lift,
+        (FORWARD, Run::Later(Part::OverDraws, region), _) => Step::Before(region, Next::Lights),
+        (LIGHTS, Run::Later(Part::OverDraws, region), _) => Step::Before(region, Next::AfterLights),
+        (RAIN, Run::Later(Part::OverDraws, region), _) => Step::Before(region, Next::Particles),
+        (PARTICLES, Run::Later(Part::OverDraws, region), _) => Step::Distort(region),
+        (DISTORTION, Run::Later(Part::OverPicture, _), _) => Step::Rest,
+        (FOG, Run::Later(Part::OverPicture, _), _) => Step::Lift,
         _ => Step::Nothing,
     }
 }
@@ -392,10 +449,31 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             pass.decals(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
             pass.light();
-            RUN.transition(thread, |_| (Run::After, ()));
+            pass.glass();
+            RUN.transition(thread, |_| (Run::Later(Part::RoomDraws, region), ()));
+            pass.room_draws(ctx);
+            RUN.transition(thread, |_| (Run::Later(Part::RoomPicture, region), ()));
+            pass.room_picture(ctx);
+            RUN.transition(thread, |_| (Run::Lay(region), ()));
+            pass.lay();
+            RUN.transition(thread, |_| (Run::Later(Part::OverDraws, region), ()));
             pass.finish(ctx);
             stage::forget(thread);
         }
+        Step::Before(region, next) => {
+            match next {
+                Next::Lights => stage::lend(ctx),
+                Next::AfterLights => stage::take_back(thread),
+                Next::Particles => {}
+            }
+            stage::keep_to(ctx, Some(&region));
+        }
+        Step::Distort(region) => {
+            RUN.transition(thread, |_| (Run::Later(Part::OverPicture, region), ()));
+            stage::keep_to(ctx, None);
+            stage::distort(ctx);
+        }
+        Step::Rest => stage::rest(thread),
     }
     Flow::Continue
 }
@@ -436,22 +514,23 @@ pub fn on_ao_filled(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Every other pass without a stencil test draws under the rectangle its
-/// viewport sets. After the run a viewport tells the first person's draws
+/// viewport sets. In the later draws a viewport tells the first person's
 /// from the world's.
 pub fn on_scissor(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let run = RUN.read(ctx.thread());
-    match (run, run.region()) {
-        (_, Some(region)) => stage::confine(ctx, &region),
-        (Run::After, None) => stage::foreground(ctx),
-        _ => {}
+    if let Run::Later(..) = run {
+        stage::foreground(ctx);
+    }
+    if let Some(region) = run.region() {
+        stage::confine(ctx, &region);
     }
     Flow::Continue
 }
 
 /// The run's own draws go through the engine's passes with one state of each
 /// replaced: the albedo's alpha written alone, the least view depth kept,
-/// the last fragment kept, a decal's opacity over the glass's. After the run
-/// each pass's blend is told to its program.
+/// the last fragment kept, a decal's opacity over the glass's, the lit glass
+/// over the room.
 pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match RUN.read(ctx.thread()) {
         Run::Slate(_) => stage::show(ctx, Replaced::Alpha),
@@ -462,8 +541,8 @@ pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 stage::show(ctx, Replaced::Decal(decal));
             }
         }
-        Run::After => stage::tell(ctx.thread(), Class::of(&stage::blend(ctx))),
-        Run::Opaque | Run::Light(_) => {}
+        Run::Lay(_) => stage::show(ctx, Replaced::Lay),
+        Run::Opaque | Run::Light(_) | Run::Later(..) => {}
     }
     Flow::Continue
 }
@@ -540,23 +619,28 @@ mod tests {
         let region = Region::of_box(&VIEW, &[-1.0, -1.0, -11.0, 1.0, 1.0, -10.0], 1920, 1080);
         assert_eq!(step(Run::Opaque, WATER, Some(region)), Step::Layer(region));
         assert_eq!(step(Run::Opaque, WATER, None), Step::Nothing);
-        assert_eq!(step(Run::After, FIRST, Some(region)), Step::Forget);
         assert_eq!(step(Run::Opaque, 13, Some(region)), Step::Nothing);
-        assert_eq!(step(Run::After, 19, None), Step::Nothing);
-        assert_eq!(step(Run::After, FOREGROUND, None), Step::Lift);
-        assert_eq!(step(Run::Opaque, FOREGROUND, None), Step::Nothing);
+        assert_eq!(step(Run::Opaque, FOG, None), Step::Nothing);
+        // A frame that did not come to its end leaves nothing to the next.
+        assert_eq!(step(Run::Later(Part::OverDraws, region), FIRST, Some(region)), Step::Forget);
+        let over = [FORWARD, LIGHTS, RAIN, PARTICLES].map(|slot| step(Run::Later(Part::OverDraws, region), slot, None));
+        assert_eq!(over, [Step::Before(region, Next::Lights), Step::Before(region, Next::AfterLights),
+                          Step::Before(region, Next::Particles), Step::Distort(region)]);
+        let rest = [DISTORTION, 20, FOG].map(|slot| step(Run::Later(Part::OverPicture, region), slot, None));
+        assert_eq!(rest, [Step::Rest, Step::Nothing, Step::Lift]);
     }
 
+    /// A surface's or particle's fragment is drawn in one of the two parts
+    /// that draw them, a picture's pass once for each side it has.
     #[test]
-    fn a_blend_is_told_by_what_it_does_to_the_frame() {
-        let blend = |enabled, source, destination, operation| Blend { enabled, source, destination, operation };
-        assert_eq!(Class::of(&blend(true, 5, 6, 1)), Some(Class::Over));
-        assert_eq!(Class::of(&blend(false, 2, 1, 1)), Some(Class::Over));
-        assert_eq!(Class::of(&blend(true, 5, 2, 1)), Some(Class::Added));
-        assert_eq!(Class::of(&blend(true, 2, 2, 3)), Some(Class::Added));
-        assert_eq!(Class::of(&blend(true, 2, 6, 1)), Some(Class::Premultiplied));
-        // the multiply
-        assert_eq!(Class::of(&blend(true, 1, 3, 1)), None);
+    fn the_parts_draw_everything_once() {
+        let places = [|rule: Rule| rule.in_front, |rule: Rule| rule.behind, |rule: Rule| rule.uncovered];
+        for (first, second) in [(Part::RoomDraws, Part::OverDraws), (Part::RoomPicture, Part::OverPicture)] {
+            for kept in places {
+                assert!(kept(first.rule()) != kept(second.rule()));
+                assert!(kept(first.first_person()) != kept(second.first_person()));
+            }
+        }
     }
 
     #[test]
