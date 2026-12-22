@@ -23,10 +23,13 @@ pub(super) fn bytes_sha(bytes: &[u8]) -> String {
     format!("sha256:{hex}")
 }
 
+/// A file's size and time: while both stay, so do its bytes.
+type Stamp = (u64, SystemTime);
+
 /// [`bytes_sha`] of a file, or why it could not be read. Kept while the file's size and time stay: every match asks, on the
 /// thread other matches run on, and the leaves alone are 11 MB.
 fn sha_prefix(path: &Path) -> String {
-    static KEPT: Mutex<BTreeMap<PathBuf, ((u64, SystemTime), String)>> = Mutex::new(BTreeMap::new());
+    static KEPT: Mutex<BTreeMap<PathBuf, (Stamp, String)>> = Mutex::new(BTreeMap::new());
     let stamp = std::fs::metadata(path).and_then(|meta| Ok((meta.len(), meta.modified()?))).ok();
     if let Some(stamp) = stamp
         && let Ok(kept) = KEPT.lock()
