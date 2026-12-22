@@ -1253,6 +1253,14 @@ mod tests {
         assert_eq!(tracker.smoke_columns().map(|c| c.last_seen), [0, 0]);
     }
 
+    /// `tracker` ([`stand`]'s, of two places) with the places up to `last` too, of `side`: a cloud's thrower is a place of the match,
+    /// and its counts are kept there.
+    fn with_places_to(tracker: &mut Tracker, last: Place, side: Side) {
+        for _ in 2..=last {
+            tracker.push_place(side);
+        }
+    }
+
     /// [smoke.bodies] A cloud the arc placed for `by` (team `team`) at `centre`, pouring at `pours` (thrown a 4 s fuse
     /// before), as the tracker held it live.
     fn arc_cloud(by: Place, team: u8, centre: [f32; 3], pours: u32) -> crate::v026g::bots::smoke::Cloud {
@@ -1297,6 +1305,7 @@ mod tests {
         let floor = 16.387 - super::super::arc::RADIUS_M;
         let world = floor_world_at(floor);
         let mut tracker = stand(None);
+        with_places_to(&mut tracker, 5, Side::FIRST);
         let arc_rest = Vec3::new(2.2, 20.7, 124.1);
         tracker.add_cloud(arc_cloud(5, 0, arc_rest.to_array(), 58_000));
         let seen = [2.541, 16.387, 108.001];
@@ -1330,6 +1339,7 @@ mod tests {
         use survarium::v026g::match_msgs::grenades::GrenadeId;
         let world = floor_world_at(1.128 - super::super::arc::RADIUS_M);
         let mut tracker = stand(None);
+        with_places_to(&mut tracker, 2, Side::SECOND);
         let arc_rest = Vec3::new(4.9, 4.1, -32.9);
         tracker.add_cloud(arc_cloud(2, 1, arc_rest.to_array(), 436_350));
         let blast = 436_350;
