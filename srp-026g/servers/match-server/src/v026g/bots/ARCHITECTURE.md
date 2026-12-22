@@ -49,7 +49,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### The match as the bots get it: view, body, map
 
-- `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `Crew`, the bots that share a tuning and a difficulty dial; `two_teams`, the bridge to the code that still knows two teams only.
+- `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `Crew`, the bots that share a tuning, a difficulty dial and a column of the counts.
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
 - `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary); `view/tests.rs` holds the unit tests.
 - `body.rs`: where a bot's body is between two worlds: a world's word on it (`Fix`) and the reckoning's own (`Estimate`).
@@ -187,7 +187,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `route_end.rs`: why a bot's route ended and how old it was (`Bot::end_route`, `Bot::set_route`).
 - `bench_cpu.rs`: test builds only: the bench's split of a poll's thread CPU by part.
 - `bench_probe.rs`: test builds only: what the bench reads of a bot beside its state (`Bot::bench`), written through `bench!`.
-- `bench_work.rs`: test builds only: the bench's deterministic work counters, by team.
+- `bench_work.rs`: test builds only: the bench's deterministic work counters, by crew.
 - `cpu_time.rs`: test builds only: the calling thread's CPU time.
 - `hold_trace.rs`: test builds only: how the hold plays end.
 - `pair_counts.rs`: test builds only: how often the pair and route-start rules changed what a bot did.
@@ -228,8 +228,7 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 ## Each side's state
 
 `SideStates` (`side_states.rs`) is the one owner of what a side's bots share and what a crew's share. A side's state is found by
-its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. (The two-column counts are still kept by team; the
-bridge `side::two_teams` reaches them until their PRs. The route searches are shared by crew.)
+its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The route searches are shared by crew.
 
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Every player alone: a slot a bot, in
   place order, and none for a human (his side has nobody to share with).
@@ -250,6 +249,14 @@ bridge `side::two_teams` reaches them until their PRs. The route searches are sh
   `view::Standing`: two teams' points and respawn rights by `Team`, read by a side as its own (`Standing::points`, none for a
   lone side; the score gap is an `Option`), or the lone rule's own picture (`Standing::Lone`, `LoneShown`), read through
   `ObjectiveMap::progress`.
+- **Counts and logs** are kept where they happen (a bot's in the bot, a place's smokes in its place) and summed in a column a crew
+  when they are printed: `SideStates::by_crew`, `crew_lines` ("team 0: ..; team 1: .."). A lone human is of no crew, so of no
+  column. The tests' and the bench's counts are their thread's, not a match's: they take the column of `side::column`,
+  which knows the crews of the match the thread made last.
+- **What only a team has** takes a `Team`, asked with `Side::team`: a container and the other team's, the HUD's battery marks, a
+  Research unit's owner, ring and roster (`view/research.rs`), the spawn points' protection. No line of `bots/` finds the other
+  side, or a side's thing, by a team's number (`1 - team`, `team & 1`, `points[team]`): `tests/two_team_lines.rs`; `tactics/`,
+  where a side is a map side, is not read.
 
 **`TeamKnowledge` is not split by the match's shape.** A lone side has the whole struct, and the parts only a team's stages
 write (the callouts others hear, `fights`, the push, the strike, the Breaches, the battery and Research parts) stay empty:

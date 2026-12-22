@@ -55,7 +55,8 @@ use std::sync::Arc;
 
 use mapdata::{NodeId, Vec3};
 
-use super::side::two_teams;
+#[cfg(test)]
+use super::side::Crew;
 use super::trap_know::TrapField;
 /// The own-trap contact lives with the clearance rule (`trap_clear`); named here too, where the guard and the bench's count of a
 /// team's own trap use it.
@@ -99,14 +100,10 @@ use keep_off::{FallbackRoute, MineFields};
 use own_route::RefusedWay;
 
 impl super::Bots {
-    /// How the trap looks of each team's bots ended: `[team 0, team 1]`.
+    /// How the trap looks of each crew's bots ended.
     #[cfg(test)]
-    pub(super) fn trap_look_outcomes(&self) -> [LookOutcomes; 2] {
-        let mut sums = [LookOutcomes::default(); 2];
-        for bot in self.bots.iter().flatten() {
-            sums[two_teams::index(bot.side)].add(&bot.features.traps.habit.outcomes());
-        }
-        sums
+    pub(super) fn trap_look_outcomes(&self) -> [LookOutcomes; Crew::MOST] {
+        self.by_crew(|sum: &mut LookOutcomes, bot| sum.add(&bot.features.traps.habit.outcomes()))
     }
 }
 
@@ -309,16 +306,12 @@ impl super::features::Feature for BotState {
 }
 
 /// [A292] What the habit did, live and per bot: where its thinks stopped, why its candidate spots were refused, and how
-/// its looks ended. Only counts: no decision reads it. Summed by team into the match-end log line ([`super::Bots::trap_report`]).
+/// its looks ended. Only counts: no decision reads it. Summed by crew into the match-end log line ([`super::Bots::trap_report`]).
 pub(super) mod tally;
 
 impl super::Bots {
-    /// [A292] The trap habit's counts of both teams, as the match-end log line (`the bots' traps: ...`).
+    /// [A292] The trap habit's counts by crew, as the match-end log line (`the bots' traps: ...`).
     pub(crate) fn trap_report(&self) -> String {
-        let mut sums = [tally::Tally::default(), tally::Tally::default()];
-        for bot in self.bots.iter().flatten() {
-            sums[two_teams::index(bot.side)].add(&bot.features.traps.tally);
-        }
-        format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
+        self.sides.crew_lines(&self.by_crew(|sum: &mut tally::Tally, bot| sum.add(&bot.features.traps.tally)), tally::Tally::line)
     }
 }

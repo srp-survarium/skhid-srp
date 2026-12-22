@@ -17,7 +17,6 @@ use super::{Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Ra
 use crate::v026g::bots::curve::Input;
 use crate::v026g::bots::know::{Advancer, Seen};
 use crate::v026g::bots::unit_answers::AnswerTuning;
-use crate::v026g::bots::view::team_of;
 
 super::num::numbers! { Contest {
     /// The chance a team answers an attack on one of its units: one draw an attack (fitted to the humans' table).
@@ -151,7 +150,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             if !capture::usable(cx, stand.node, stand.ground) {
                 return Step::Done("its stand's zone comes on");
             }
-            let inside_now = unit.own_inside(team_of(cx.me.side)) >> cx.me.place & 1 != 0;
+            let inside_now = capture::inside_now(cx, unit);
             inside(stand, inside_now.then_some(index as u8), spot.station, cx)
         }
     }
@@ -178,6 +177,7 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::Vec3;
+    use crate::v026g::bots::side;
     use crate::v026g::bots::unit_answers::{self, AnswerInput};
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::field_units;
@@ -204,7 +204,7 @@ mod tests {
 
     /// The HUD shows `shown` now: the view's and the team's belief.
     fn show(s: &mut Scenario, shown: UnitsShown) {
-        s.team.units.read(0, &shown, s.view.clock);
+        s.team.units.read(side::Team::First, &shown, s.view.clock);
         s.view.research = Some(shown);
     }
 
@@ -223,7 +223,7 @@ mod tests {
         let free = [(0, s.view.places[0].feet)];
         let tuning = AnswerTuning { chance: 1.0, notice_ms: (1_000, 1_000), answerers: 2, way_mps: 4.0 };
         s.team.orders.answers = unit_answers::answers(&AnswerInput {
-            team: 0,
+            team: side::Team::First,
             units: s.team.units.units(),
             stations: &stations,
             free: &free,

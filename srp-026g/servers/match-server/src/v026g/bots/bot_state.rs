@@ -14,7 +14,7 @@ use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 use super::RouteEnd;
 use super::{
     apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
-    nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, smoke, stamina, stuck,
+    nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, sense, smoke, stamina, stuck,
     threat, unreachable, view_schedule, Assignment, FallSave, Hurt, Intent, JumpWatch, Place, PlayKind, Reflex,
     Route, Running, Unstick, ZoneWalk,
 };
@@ -744,6 +744,8 @@ impl BotGear {
 pub(super) struct BotMeasured {
     /// Its target sights that ended, for the match-end log line.
     pub(super) sight_counts: polls::SightCounts,
+    /// [measure] What its hearing did over the match (A122).
+    pub(super) heard: sense::HeardCounts,
     /// Its drift over the match for the match-end table (A294, `nav_drift.rs`): written, never read back.
     pub(super) drift: nav_drift::Tally,
     /// [patch 143] [measure] Its keep-off from enemy carriers' strikes this match, and whether the last tick kept off.
@@ -771,6 +773,7 @@ impl BotMeasured {
     pub(super) fn new() -> Self {
         Self {
             sight_counts: Default::default(),
+            heard: sense::HeardCounts::default(),
             drift: nav_drift::Tally::default(),
             carrier_keep: carrier_strike::KeepCounts::default(),
             frag_rolls_refused: 0,
@@ -788,6 +791,7 @@ impl BotMeasured {
     pub(super) fn new_life(&mut self, over: &Reflex) {
         let Self {
             sight_counts: _,
+            heard: _,
             // `Bots::fix_drift_seen` tells it of the new life.
             drift: _,
             carrier_keep: _,

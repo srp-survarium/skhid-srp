@@ -433,7 +433,7 @@ impl Tracker {
                     })
                     .map(|u| {
                         let miss = u.miss(point, self.use_ray_m);
-                        self.count_activity(state.side, |a| {
+                        state.count_activity(|a| {
                             a.use_judged += 1;
                             a.use_short += u64::from(u.ends_short_of(point, self.use_ray_m));
                         });

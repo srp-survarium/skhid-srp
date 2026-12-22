@@ -11,7 +11,7 @@
 
 use super::*;
 use crate::v026g::bots::reflex::OutrangedStats;
-use crate::v026g::bots::side::two_teams;
+use crate::v026g::bots::side::{Side, column};
 use crate::v026g::bots::tests::Lying;
 
 /// A death this soon after a sighting of the rule's case counts as after it, ms.
@@ -175,7 +175,7 @@ impl Topic for OutrangedCounts {
         let Some(bot) = bot else {
             return;
         };
-        let (team, stats) = (two_teams::index(bot.side), bot.reflex.outranged_stats());
+        let (team, stats) = (column(bot.side), bot.reflex.outranged_stats());
         // A reflex younger than the last reading is a new life: the last one is banked.
         let mut before = self.now[place].map(|(_, s)| s).unwrap_or_default();
         if let Some((last_team, last)) = self.now[place]
@@ -217,7 +217,7 @@ impl Topic for OutrangedCounts {
         // By team, the regions its held kill spots cover, sorted.
         let kill_lines: Vec<Vec<u32>> = (0..2)
             .map(|team| {
-                let mut r = bots.sides.of(two_teams::SIDES[team]).features.threat.spots.covered_regions_kept(game.tick, KeptOut::KillsOnly);
+                let mut r = bots.sides.of(Side::of_byte(team as u8)).features.threat.spots.covered_regions_kept(game.tick, KeptOut::KillsOnly);
                 r.sort_unstable();
                 r.dedup();
                 r
@@ -228,7 +228,7 @@ impl Topic for OutrangedCounts {
             let Some(bot) = bots.bots.get(place).and_then(Option::as_ref) else {
                 continue;
             };
-            let team = two_teams::index(bot.side);
+            let team = column(bot.side);
             let round = rounded_at(place);
             let mut taken = None;
             if let Some((at, m)) = round {
@@ -254,7 +254,7 @@ impl Topic for OutrangedCounts {
             });
         }
         for (team, lanes) in self.lanes.iter_mut().enumerate() {
-            *lanes = bots.sides.of(two_teams::SIDES[team]).features.threat.spots.sniper_stats();
+            *lanes = bots.sides.of(Side::of_byte(team as u8)).features.threat.spots.sniper_stats();
         }
         let now = crate::v026g::bots::threat::sniper_way_tally::counted();
         let from = *self.ways_from.get_or_insert(now);

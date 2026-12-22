@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::v026g::bots::aimpoint::Part as BodyPart;
 use crate::v026g::bots::know::Source;
-use crate::v026g::bots::side::two_teams;
+use crate::v026g::bots::side::column;
 use crate::v026g::bots::smoke::{self, Cloud, Clouds, SmokeCounts as Thrown};
 use crate::v026g::bots::tuning::SmokeTuning;
 
@@ -115,7 +115,7 @@ pub(super) struct SmokeCounts {
     no_plans_start: smoke::tally::NoPlans,
     /// The tracker's throws and clouds at the last tick, and its clouds then; grenade keys of humans whose pockets
     /// are not known (a real cloud the model cannot make).
-    thrown: Thrown,
+    thrown: [Thrown; 2],
     clouds: Vec<Cloud>,
     unknown_pockets: u32,
     /// By the shooter's team: hits and kills through smoke, a spray's, and others.
@@ -172,7 +172,7 @@ impl SmokeCounts {
             heights_start: smoke::tally::heights(),
             shooters_start: smoke::tally::shooters(),
             no_plans_start: smoke::tally::no_plans(),
-            thrown: Thrown::default(),
+            thrown: Default::default(),
             clouds: Vec::new(),
             unknown_pockets: 0,
             hits_through: [0; 2],
@@ -361,7 +361,7 @@ impl SmokeCounts {
             };
             match class {
                 Some(c) => {
-                    self.sniper_classes[two_teams::index(plan.side)][c] += 1;
+                    self.sniper_classes[column(plan.side)][c] += 1;
                     if crate::v026g::bots::tests::bench_settings().flag("SRP_BENCH_SMOKE_FAIR_DUMP") {
                         let him = &game.bodies[plan.who];
                         eprintln!(
@@ -619,12 +619,12 @@ impl SmokeCounts {
             "smoke_landing_by_use": landings_json,
             "smoke_plans_by_height": heights_json,
             "smoke_bot_thrown_by_role": roles_json,
-            "smoke_thrown": self.thrown.thrown,
-            "smoke_clouds": self.thrown.clouds,
-            "smoke_dropped": self.thrown.dropped,
+            "smoke_thrown": self.thrown.map(|c| c.thrown),
+            "smoke_clouds": self.thrown.map(|c| c.clouds),
+            "smoke_dropped": self.thrown.map(|c| c.dropped),
             "smoke_unknown_pockets": self.unknown_pockets,
-            "smoke_bodies_seen": self.thrown.bodies_seen,
-            "smoke_moved_dm": self.thrown.moved_dm,
+            "smoke_bodies_seen": self.thrown.map(|c| c.bodies_seen),
+            "smoke_moved_dm": self.thrown.map(|c| c.moved_dm),
             "smoke_sight_lost": by(SightLost),
             "smoke_not_seen": by(NotSeen),
             "smoke_aim_lost": by(AimLost),
@@ -666,12 +666,12 @@ impl SmokeCounts {
             map.insert("smoke_plans_shooter_spot".to_owned(), serde_json::json!(by(ShooterSpotPlan)));
             // [smoke.bodies] Where the clouds were placed by the worlds' grenade bodies.
             for (key, counts) in [
-                ("smoke_last_seen", self.thrown.last_seen),
-                ("smoke_last_seen_dm", self.thrown.last_seen_dm),
-                ("smoke_last_rested", self.thrown.last_rested),
-                ("smoke_late_paired", self.thrown.late_paired),
-                ("smoke_no_grenade", self.thrown.no_grenade),
-                ("smoke_dead_hand", self.thrown.dead_hand),
+                ("smoke_last_seen", self.thrown.map(|c| c.last_seen)),
+                ("smoke_last_seen_dm", self.thrown.map(|c| c.last_seen_dm)),
+                ("smoke_last_rested", self.thrown.map(|c| c.last_rested)),
+                ("smoke_late_paired", self.thrown.map(|c| c.late_paired)),
+                ("smoke_no_grenade", self.thrown.map(|c| c.no_grenade)),
+                ("smoke_dead_hand", self.thrown.map(|c| c.dead_hand)),
             ] {
                 map.insert(key.to_owned(), serde_json::json!(counts));
             }
@@ -700,18 +700,18 @@ impl SmokeCounts {
             shooters,
             by(ShooterSpotPlan),
             smoke::Height::ALL.iter().map(|h| (format!("{h:?}"), [heights[0][h.index()], heights[1][h.index()]])).collect::<Vec<_>>(),
-            self.thrown.thrown,
-            self.thrown.clouds,
-            self.thrown.dropped,
+            self.thrown.map(|c| c.thrown),
+            self.thrown.map(|c| c.clouds),
+            self.thrown.map(|c| c.dropped),
             self.unknown_pockets,
-            self.thrown.bodies_seen,
-            self.thrown.moved_dm,
-            self.thrown.last_seen,
-            self.thrown.last_seen_dm,
-            self.thrown.last_rested,
-            self.thrown.late_paired,
-            self.thrown.no_grenade,
-            self.thrown.dead_hand,
+            self.thrown.map(|c| c.bodies_seen),
+            self.thrown.map(|c| c.moved_dm),
+            self.thrown.map(|c| c.last_seen),
+            self.thrown.map(|c| c.last_seen_dm),
+            self.thrown.map(|c| c.last_rested),
+            self.thrown.map(|c| c.late_paired),
+            self.thrown.map(|c| c.no_grenade),
+            self.thrown.map(|c| c.dead_hand),
             by(SightLost),
             by(NotSeen),
             by(AimLost),
@@ -755,7 +755,7 @@ impl Topic for SmokeCounts {
     }
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
-        self.thrown = bots.tracker.smoke_counts();
+        self.thrown = bots.tracker.smoke_columns();
         self.unknown_pockets = bots.tracker.throw_counts().no_pockets;
         self.clouds = bots.tracker.clouds().to_vec();
     }

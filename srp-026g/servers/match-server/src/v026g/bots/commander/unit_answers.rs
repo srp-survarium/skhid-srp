@@ -3,7 +3,6 @@
 //! a unit's stand, the plan's capturer, is no answerer.
 
 use super::super::unit_answers::{self, AnswerInput, Answers};
-use super::super::view::team_of;
 use super::super::{Vec3, plays};
 use super::CommanderPass;
 
@@ -11,8 +10,8 @@ impl CommanderPass<'_> {
     /// The team's answers; none in another mode or before the units' spots are made.
     pub(super) fn stage_unit_answers(&mut self) {
         let Self { side, slot, now, view, tuning, memo, .. } = *self;
-        let answers = match (view.research.as_ref(), memo.unit_spots()) {
-            (Some(_), Some(spots)) => {
+        let answers = match (view.research.as_ref(), memo.unit_spots(), side.team()) {
+            (Some(_), Some(spots), Some(team)) => {
                 let stations: Vec<Vec3> = spots.units().iter().map(|unit| unit.station).collect();
                 let team_bots = self.bots.iter().flatten().filter(|b| b.side == side && b.life.entered.is_some());
                 let mut free: Vec<(super::super::Place, Vec3)> = Vec::new();
@@ -31,7 +30,7 @@ impl CommanderPass<'_> {
                     }
                 }
                 unit_answers::answers(&AnswerInput {
-                    team: team_of(side),
+                    team,
                     units: self.sides.side(slot).knowledge.units.units(),
                     stations: &stations,
                     free: &free,

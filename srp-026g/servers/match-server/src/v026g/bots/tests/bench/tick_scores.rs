@@ -167,7 +167,7 @@ pub(super) fn storeys(m: &mut MatchBench, _: &mut Tick) {
         for bot in bots.bots.iter().flatten() {
             let body = &game.bodies[bot.place];
             if let Some(node) = body.alive.then(|| grid.locate(body.feet, 0.6)).flatten() {
-                let team = two_teams::index(bot.side);
+                let team = column(bot.side);
                 on_floor_s[team] += 1;
                 upper_s[team] += u32::from(super::super::upper::storey_under(grid, node).is_some());
             }
@@ -202,7 +202,7 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
         if !body.alive || !holder(bots, bot.place) {
             continue;
         }
-        let team = two_teams::index(bot.side);
+        let team = column(bot.side);
         holding[team] = true;
         holder_ticks[team] += 1;
         let home = game.containers.iter().find(|c| team_of(c.0) == team);
@@ -224,7 +224,7 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
                 if game.containers.get(usize::from(id))
                     .is_some_and(|c| team_of(c.0) == team))
         });
-        if !held && home && bots.sides.of(two_teams::SIDES[team]).knowledge.stolen.thefts_match > 0 {
+        if !held && home && bots.sides.of(Side::of_byte(team as u8)).knowledge.stolen.thefts_match > 0 {
             unheld_ticks[team] += 1;
         }
     }
@@ -241,7 +241,7 @@ pub(super) fn attacks(m: &mut MatchBench, t: &mut Tick) {
     let mut on_attack = [0u64; 2];
     for bot in bots.bots.iter().flatten() {
         if game.bodies[bot.place].alive && attacking(bots, bot.place) {
-            on_attack[two_teams::index(bot.side)] += 1;
+            on_attack[column(bot.side)] += 1;
         }
     }
     for (side, n) in by_team.iter_mut().zip(on_attack) {

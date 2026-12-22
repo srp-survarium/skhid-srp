@@ -18,7 +18,7 @@
 use super::geom::compass_deg;
 use super::side::Side;
 #[cfg(test)]
-use super::side::two_teams;
+use super::side::column;
 use super::threat::{AREA_M, Picture, Role, TeamThreat};
 use super::view::Place;
 use mapdata::Vec3;
@@ -271,7 +271,7 @@ thread_local! {
 pub(super) fn tally(side: Side, t: Tally) {
     TALLIED.with(|cell| {
         let mut all = cell.get();
-        all[two_teams::index(side)][t as usize] += 1;
+        all[column(side)][t as usize] += 1;
         cell.set(all);
     });
 }

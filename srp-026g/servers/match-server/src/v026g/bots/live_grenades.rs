@@ -30,7 +30,7 @@ use survarium::v026g::weapons::is_grenade_item;
 
 use super::arc::Grenade;
 use super::pockets::{ProfilePockets, WorldStack, quick_key_pockets, quick_use_order};
-use super::side::{Side, two_teams};
+use super::side::{Crew, Side};
 use super::stock::PRESS_LAG_MS;
 use super::view::Place;
 use crate::v026g::drive::key;
@@ -782,11 +782,11 @@ impl super::Bots {
         let counts = self.tracker.throw_counts();
         let trio = |n: [u32; 3]| format!("{}/{}/{}", n[0], n[1], n[2]);
         let quad = |n: [u32; 4]| format!("{}/{}/{}/{}", n[0], n[1], n[2], n[3]);
-        let by_team = self.grenade_counts();
-        let avoidance = by_team
-            .iter()
-            .enumerate()
-            .map(|(team, by_whose)| {
+        let avoidance = self
+            .sides
+            .crew_names()
+            .zip(&self.grenade_counts())
+            .map(|(crew, by_whose)| {
                 let line = Whose::ALL
                     .iter()
                     .map(|whose| {
@@ -807,15 +807,15 @@ impl super::Bots {
                     })
                     .collect::<Vec<_>>()
                     .join("; ");
-                format!("team {team} [{line}]")
+                format!("{crew} [{line}]")
             })
             .collect::<Vec<_>>()
             .join(" ");
         let refused = self
-            .frag_rolls_refused()
-            .iter()
-            .enumerate()
-            .map(|(team, by_role)| {
+            .sides
+            .crew_names()
+            .zip(&self.frag_rolls_refused())
+            .map(|(crew, by_role)| {
                 let roles = BotRole::ALL
                     .iter()
                     .zip(by_role)
@@ -823,15 +823,15 @@ impl super::Bots {
                     .map(|(role, n)| format!("{} {n}", role.name()))
                     .collect::<Vec<_>>()
                     .join(", ");
-                format!("team {team} [{}]", if roles.is_empty() { "none" } else { &roles })
+                format!("{crew} [{}]", if roles.is_empty() { "none" } else { &roles })
             })
             .collect::<Vec<_>>()
             .join(" ");
         let carried = self
-            .frag_lives()
-            .iter()
-            .enumerate()
-            .map(|(team, by_role)| {
+            .sides
+            .crew_names()
+            .zip(&self.frag_lives())
+            .map(|(crew, by_role)| {
                 let roles = BotRole::ALL
                     .iter()
                     .zip(by_role)
@@ -839,7 +839,7 @@ impl super::Bots {
                     .map(|(role, l)| format!("{} {}/{}/{}/{}", role.name(), l.lives, l.carrying, l.carried, l.thrown))
                     .collect::<Vec<_>>()
                     .join(", ");
-                format!("team {team} [{}]", if roles.is_empty() { "none" } else { &roles })
+                format!("{crew} [{}]", if roles.is_empty() { "none" } else { &roles })
             })
             .collect::<Vec<_>>()
             .join(" ");
@@ -866,58 +866,49 @@ impl super::Bots {
         )
     }
 
-    /// [measure] [A241] Each team's trigger ticks with the aim sway taken back (`aim_sway_counter`), and the degrees taken back in
+    /// [measure] [A241] Each crew's trigger ticks with the aim sway taken back (`aim_sway_counter`), and the degrees taken back in
     /// all.
     #[cfg(test)]
-    pub(super) fn sway_taken(&self) -> [(u32, f32); 2] {
-        let mut out = [(0, 0.0); 2];
-        for bot in self.bots.iter().flatten() {
-            let team = &mut out[two_teams::index(bot.side)];
-            team.0 += bot.measured.sway_taken.0 + bot.reflex.sway_taken().0;
-            team.1 += bot.measured.sway_taken.1 + bot.reflex.sway_taken().1;
-        }
-        out
+    pub(super) fn sway_taken(&self) -> [(u32, f32); Crew::MOST] {
+        self.by_crew(|sum: &mut (u32, f32), bot| {
+            sum.0 += bot.measured.sway_taken.0 + bot.reflex.sway_taken().0;
+            sum.1 += bot.measured.sway_taken.1 + bot.reflex.sway_taken().1;
+        })
     }
 
-    /// Rolls for a grenade the bots refused because their kit held no frag (`CombatTuning::grenade_kit_cap`): `[team][role]`,
+    /// Rolls for a grenade the bots refused because their kit held no frag (`CombatTuning::grenade_kit_cap`): `[crew][role]`,
     /// by [`BotRole::ALL`], the lives over.
-    pub(super) fn frag_rolls_refused(&self) -> [[u32; BotRole::ALL.len()]; 2] {
-        let mut out = [[0; BotRole::ALL.len()]; 2];
-        for bot in self.bots.iter().flatten() {
+    pub(super) fn frag_rolls_refused(&self) -> [[u32; BotRole::ALL.len()]; Crew::MOST] {
+        self.by_crew(|by_role: &mut [u32; BotRole::ALL.len()], bot| {
             if let Some(role) = bot.role
                 && let Some(at) = BotRole::ALL.iter().position(|&each| each == role)
             {
-                out[two_teams::index(bot.side)][at] += bot.measured.frag_rolls_refused + bot.reflex.refused_no_frag();
+                by_role[at] += bot.measured.frag_rolls_refused + bot.reflex.refused_no_frag();
             }
-        }
-        out
+        })
     }
 
-    /// The frags the bots' lives carried and threw: `[team][role]`, by [`BotRole::ALL`], the lives over and the present life's
+    /// The frags the bots' lives carried and threw: `[crew][role]`, by [`BotRole::ALL`], the lives over and the present life's
     /// throws.
-    pub(super) fn frag_lives(&self) -> [[FragLives; BotRole::ALL.len()]; 2] {
-        let mut out = [[FragLives::default(); BotRole::ALL.len()]; 2];
-        for bot in self.bots.iter().flatten() {
+    pub(super) fn frag_lives(&self) -> [[FragLives; BotRole::ALL.len()]; Crew::MOST] {
+        self.by_crew(|by_role: &mut [FragLives; BotRole::ALL.len()], bot| {
             if let Some(role) = bot.role
                 && let Some(at) = BotRole::ALL.iter().position(|&each| each == role)
             {
                 let mut lives = bot.measured.frag_lives;
                 lives.thrown += u32::from(bot.reflex.grenades_thrown());
-                out[two_teams::index(bot.side)][at].add(&lives);
+                by_role[at].add(&lives);
             }
-        }
-        out
+        })
     }
 
-    /// What the avoidance of the bots of each team counted, by whose grenade it was ([`Whose::index`]).
-    pub(super) fn grenade_counts(&self) -> [[super::grenade_threat::AvoidStats; Whose::ALL.len()]; 2] {
-        let mut by_team = [[super::grenade_threat::AvoidStats::default(); Whose::ALL.len()]; 2];
-        for bot in self.bots.iter().flatten() {
-            for (sum, each) in by_team[two_teams::index(bot.side)].iter_mut().zip(&bot.features.avoid.by_whose) {
+    /// What the avoidance of the bots of each crew counted, by whose grenade it was ([`Whose::index`]).
+    pub(super) fn grenade_counts(&self) -> [[super::grenade_threat::AvoidStats; Whose::ALL.len()]; Crew::MOST] {
+        self.by_crew(|by_whose: &mut [super::grenade_threat::AvoidStats; Whose::ALL.len()], bot| {
+            for (sum, each) in by_whose.iter_mut().zip(&bot.features.avoid.by_whose) {
                 sum.add(each);
             }
-        }
-        by_team
+        })
     }
 }
 
@@ -1179,7 +1170,7 @@ mod tests {
         assert_eq!((clouds[0].by, clouds[0].placed, clouds[0].thrown), (1, Placed::DeadHand, MatchMs(1_000)));
         assert_eq!(clouds[0].pours, MatchMs(1_000 + SmokeGrenade::of_game_data().cloud.fuse_ms));
         assert!(clouds[0].centre.distance_xz(Vec3::ZERO) < 1.0, "{:?}", clouds[0].centre);
-        assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.dropped), [0, 0]);
     }
 
     #[test]
@@ -1205,8 +1196,8 @@ mod tests {
             (cloud.centre.x - crate::v026g::bots::arc::RELEASE_RIGHT_M).abs() < 0.1 && (9.0..13.0).contains(&cloud.centre.z),
             "{cloud:?}"
         );
-        let counts = tracker.smoke_counts();
-        assert_eq!((counts.thrown, counts.clouds, counts.dropped), ([0, 1], [0, 1], [0, 0]));
+        let counts = tracker.smoke_columns();
+        assert_eq!((counts.map(|c| c.thrown), counts.map(|c| c.clouds), counts.map(|c| c.dropped)), ([0, 1], [0, 1], [0, 0]));
         let clock = Clock {
             clock: 6_000,
             time_left_s: 600.0,
@@ -1247,19 +1238,27 @@ mod tests {
         assert_eq!(cloud.placed, Placed::Seen { world_ms: 4_000, id: GrenadeId(7) });
         assert_eq!(cloud.pours.0, predicted.pours.0 + 50, "the world's blast is the pour time");
         assert!((cloud.centre.x - seen[0]).abs() < 1e-4 && cloud.centre.y.abs() < 1e-3, "{cloud:?}");
-        let counts = tracker.smoke_counts();
-        assert_eq!((counts.bodies_seen, counts.moved_dm), ([0, 1], [0, 60]));
+        let counts = tracker.smoke_columns();
+        assert_eq!((counts.map(|c| c.bodies_seen), counts.map(|c| c.moved_dm)), ([0, 1], [0, 60]));
         assert!(tracker.take_notes().iter().any(|n| n.contains("put on its grenade 7 at rest")));
         // A later sighting of the same body (it rolled on 1.5 m) follows it by its id; the arc's error is not counted again.
         let rolled = [seen[0] + 1.5, 0.4, seen[2]];
         tracker.grenade_bodies(&[body(predicted.pours.0 + 50, 7, rolled, Motion::Resting)], Some(&*world), 5_000);
         assert!((tracker.clouds()[0].centre.x - rolled[0]).abs() < 1e-4);
-        assert_eq!(tracker.smoke_counts().moved_dm, [0, 60]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.moved_dm), [0, 60]);
         // A moving sighting after one at rest does not move it (a body at rest is where it goes off).
         let kicked = Motion::Moving(Velocity([5.0, 0.0, 0.0]));
         tracker.grenade_bodies(&[body(predicted.pours.0 + 50, 7, [rolled[0] + 3.0, 0.4, seen[2]], kicked)], Some(&*world), 5_100);
         assert!((tracker.clouds()[0].centre.x - rolled[0]).abs() < 1e-4);
-        assert_eq!(tracker.smoke_counts().last_seen, [0, 0]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.last_seen), [0, 0]);
+    }
+
+    /// `tracker` ([`stand`]'s, of two places) with the places up to `last` too, of `side`: a cloud's thrower is a place of the match,
+    /// and its counts are kept there.
+    fn with_places_to(tracker: &mut Tracker, last: Place, side: Side) {
+        for _ in 2..=last {
+            tracker.push_place(side);
+        }
     }
 
     /// [smoke.bodies] A cloud the arc placed for `by` (team `team`) at `centre`, pouring at `pours` (thrown a 4 s fuse
@@ -1306,6 +1305,7 @@ mod tests {
         let floor = 16.387 - super::super::arc::RADIUS_M;
         let world = floor_world_at(floor);
         let mut tracker = stand(None);
+        with_places_to(&mut tracker, 5, Side::FIRST);
         let arc_rest = Vec3::new(2.2, 20.7, 124.1);
         tracker.add_cloud(arc_cloud(5, 0, arc_rest.to_array(), 58_000));
         let seen = [2.541, 16.387, 108.001];
@@ -1316,8 +1316,8 @@ mod tests {
         assert!((cloud.centre.y - floor).abs() < 1e-3, "on the floor: {cloud:?}");
         assert!((cloud.centre - arc_rest).length() > 14.0, "{cloud:?}");
         assert_eq!(cloud.pours, MatchMs(58_000));
-        let counts = tracker.smoke_counts();
-        assert_eq!((counts.last_seen, counts.bodies_seen, counts.late_paired), ([1, 0], [0, 0], [0, 0]));
+        let counts = tracker.smoke_columns();
+        assert_eq!((counts.map(|c| c.last_seen), counts.map(|c| c.bodies_seen), counts.map(|c| c.late_paired)), ([1, 0], [0, 0], [0, 0]));
         let notes = tracker.take_notes();
         assert!(
             notes.iter().any(|n| n.contains("put on its grenade 10 last seen moving at 1.5 m/s")
@@ -1339,6 +1339,7 @@ mod tests {
         use survarium::v026g::match_msgs::grenades::GrenadeId;
         let world = floor_world_at(1.128 - super::super::arc::RADIUS_M);
         let mut tracker = stand(None);
+        with_places_to(&mut tracker, 2, Side::SECOND);
         let arc_rest = Vec3::new(4.9, 4.1, -32.9);
         tracker.add_cloud(arc_cloud(2, 1, arc_rest.to_array(), 436_350));
         let blast = 436_350;
@@ -1354,8 +1355,8 @@ mod tests {
         assert_eq!(cloud.placed, Placed::LastSeen { world_ms: 435_800, id: GrenadeId(5138) });
         assert!(cloud.centre.distance_xz(Vec3::new(4.151, 0.0, -44.770)) < 1e-3, "{cloud:?}");
         assert!((cloud.centre - arc_rest).length() > 11.0, "{cloud:?}");
-        let counts = tracker.smoke_counts();
-        assert_eq!((counts.last_seen, counts.last_rested), ([0, 1], [0, 0]), "one cloud, placed once from the arc");
+        let counts = tracker.smoke_columns();
+        assert_eq!((counts.map(|c| c.last_seen), counts.map(|c| c.last_rested)), ([0, 1], [0, 0]), "one cloud, placed once from the arc");
     }
 
     /// [smoke.bodies] Live 58a6ff4d: the server took the human's smoke press at 247,300 ms (pour time 251,300); his
@@ -1389,8 +1390,8 @@ mod tests {
         let cloud = tracker.clouds()[0];
         assert_eq!(cloud.placed, Placed::Seen { world_ms: 252_250, id: GrenadeId(1152) });
         assert!(cloud.centre.distance_xz(Vec3::new(22.665, 0.0, 53.281)) < 1e-3, "{cloud:?}");
-        let counts = tracker.smoke_counts();
-        assert_eq!((counts.late_paired, counts.bodies_seen, counts.last_seen), ([0, 1], [0, 1], [0, 0]));
+        let counts = tracker.smoke_columns();
+        assert_eq!((counts.map(|c| c.late_paired), counts.map(|c| c.bodies_seen), counts.map(|c| c.last_seen)), ([0, 1], [0, 1], [0, 0]));
         // The human at (16.2, 15.5, 52.6) when bot 10 fired: inside the cloud now, 14.5 m from the arc's centre.
         let chest = Vec3::new(16.2, 15.5 + 1.3, 52.6);
         assert!(cloud.holds(chest, MatchMs(257_550)));
@@ -1476,7 +1477,7 @@ mod tests {
         tracker.take_notes();
         tracker.launch_grenades(pours, Some(&*world));
         assert!(tracker.clouds().is_empty(), "{:?}", tracker.clouds());
-        assert_eq!(tracker.smoke_counts().no_grenade, [1, 0]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.no_grenade), [1, 0]);
         let notes = tracker.take_notes();
         let expected = format!("dropped at its blast at {pours} ms: no grenade in any world (3 worlds since the launch at 38750 ms; thrower dead");
         assert!(notes.iter().any(|n| n.starts_with("smoke cloud by player 0 (team 0)") && n.contains(&expected)), "{notes:?}");
@@ -1507,7 +1508,7 @@ mod tests {
             }
             tracker.launch_grenades(cloud.pours.0 + 1_000, Some(&*world));
             assert_eq!(tracker.clouds().len(), 1, "{case}");
-            assert_eq!(tracker.smoke_counts().no_grenade, [0, 0], "{case}");
+            assert_eq!(tracker.smoke_columns().map(|c| c.no_grenade), [0, 0], "{case}");
         }
     }
 
@@ -1539,7 +1540,7 @@ mod tests {
         assert_eq!(tracker.clouds()[0], cloud, "a body in flight is not told from the frag");
         tracker.launch_grenades(cloud.pours.0, Some(&*world));
         assert_eq!(tracker.clouds().len(), 1, "not dropped: the worlds showed bodies in its window");
-        assert_eq!(tracker.smoke_counts().no_grenade, [0, 0]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.no_grenade), [0, 0]);
     }
 
     /// [smoke.bodies] SM2 through the tracker's own launch record: a human's smoke whose grenade goes off 1,100 ms after the
@@ -1569,14 +1570,14 @@ mod tests {
                 tracker.grenade_bodies(&bodies, Some(&*world), time);
             }
             tracker.launch_grenades(cloud.pours.0, Some(&*world));
-            let counts = tracker.smoke_counts();
+            let counts = tracker.smoke_columns();
             if seen {
                 let placed = tracker.clouds()[0];
                 assert_eq!((placed.placed, placed.pours), (Placed::Seen { world_ms: 4_500, id: GrenadeId(31) }, MatchMs(late_blast)));
-                assert_eq!((counts.late_paired, counts.no_grenade), ([0, 1], [0, 0]));
+                assert_eq!((counts.map(|c| c.late_paired), counts.map(|c| c.no_grenade)), ([0, 1], [0, 0]));
             } else {
                 assert!(tracker.clouds().is_empty(), "{:?}", tracker.clouds());
-                assert_eq!((counts.late_paired, counts.no_grenade), ([0, 0], [0, 1]));
+                assert_eq!((counts.map(|c| c.late_paired), counts.map(|c| c.no_grenade)), ([0, 0], [0, 1]));
             }
         }
     }
@@ -2133,7 +2134,7 @@ mod tests {
             press(&mut tracker, 1, time + 50, 0);
         }
         assert!(tracker.live_grenades().is_empty(), "{:?}", tracker.live_grenades());
-        assert_eq!(tracker.smoke_counts().thrown, [0, 0]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.thrown), [0, 0]);
         let counts = tracker.throw_counts();
         assert_eq!((counts.chord_commands, counts.human_empty, counts.frag, counts.smoke), (7, 0, 0, 0));
         // A quick-use key held into a carry command goes up for the game there: its throw is let go then.
@@ -2173,8 +2174,8 @@ mod tests {
         let cloud = tracker.clouds()[0];
         assert_eq!((cloud.shape.full_ms, cloud.shape.gone_ms), (stock.full_ms + 8_700, stock.gone_ms + 8_700));
         assert_eq!(cloud.shape.toxic.map(|t| t.per_s), Some(0.06));
-        let counts = tracker.smoke_counts();
-        assert_eq!((counts.held, counts.toxic, counts.switch), ([0, 1], [0, 1], [0, 0]));
+        let counts = tracker.smoke_columns();
+        assert_eq!((counts.map(|c| c.held), counts.map(|c| c.toxic), counts.map(|c| c.switch)), ([0, 1], [0, 1], [0, 0]));
         let clouds = Clouds::new(tracker.clouds().to_vec());
         let pours = cloud.pours.0;
         assert!(clouds.toxic_at(cloud.centre, MatchMs(pours + 1_899)).is_none(), "not before 1.9 s");
@@ -2188,7 +2189,7 @@ mod tests {
         let dead = Fix { alive: false, feet: None, speed: None, ..fix(50_000, 10) };
         tracker.fixed(1, dead, Some(0.0), &Kinematics::default(), None);
         tracker.profile_input(1, 50_030, 1, Some(&*world));
-        assert_eq!(tracker.smoke_counts().switch, [0, 0], "a kit choice is no switch");
+        assert_eq!(tracker.smoke_columns().map(|c| c.switch), [0, 0], "a kit choice is no switch");
         tracker.profile_input(1, 50_030, INPUT, Some(&*world));
         let switch = *tracker.clouds().last().expect("the switch's cloud");
         assert_eq!(switch.placed, Placed::Switch);
@@ -2196,16 +2197,16 @@ mod tests {
         assert_eq!(switch.pours.0, Tick { now: 50_050, length: 50 }.fuse_end(fuse));
         assert!(switch.centre.distance_xz(Vec3::ZERO) < 0.1 && switch.centre.y.abs() < 0.01, "{:?}", switch.centre);
         assert_eq!(switch.shape.toxic.map(|t| t.per_s), Some(0.06), "his skills hold for it too");
-        assert_eq!(tracker.smoke_counts().switch, [0, 1]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.switch), [0, 1]);
         // Once while it is live.
         tracker.profile_input(1, 50_100, INPUT, Some(&*world));
-        assert_eq!(tracker.smoke_counts().switch, [0, 1]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.switch), [0, 1]);
         // A respawn before it goes off takes it out unexploded.
         tracker.fixed(1, fix(53_000, 52_000), Some(1.0), &Kinematics::default(), None);
         assert!(tracker.clouds().iter().all(|c| c.placed != Placed::Switch), "{:?}", tracker.clouds());
         // Alive, no switch.
         tracker.profile_input(1, 60_000, INPUT, Some(&*world));
-        assert_eq!(tracker.smoke_counts().switch, [0, 1]);
+        assert_eq!(tracker.smoke_columns().map(|c| c.switch), [0, 1]);
     }
 
     #[test]
@@ -2519,7 +2520,7 @@ mod tests {
                 }
                 previous = time;
             }
-            let counts = tracker.smoke_counts();
+            let counts = tracker.smoke_columns();
             let sum = |c: [u32; 2]| c[0] + c[1];
             let (mut at_rest, mut moving, mut on_arc, mut dead_hand) = (0, 0, 0, 0);
             for (&(by, thrown), &(placed, id)) in &last {
@@ -2573,7 +2574,7 @@ mod tests {
                 }
                 let _ = writeln!(per_cloud, "{hex}\t{by}\t{}\t{thrown}\t{kind}\t{id}\t{}", u8::from(!bots.get(by).copied().unwrap_or(true)), if was_dropped { "dropped" } else { "" });
             }
-            let line = [last.len() as u32, at_rest, moving, on_arc, dropped.len() as u32, dead_hand, sum(counts.late_paired), sum(counts.last_seen)];
+            let line = [last.len() as u32, at_rest, moving, on_arc, dropped.len() as u32, dead_hand, sum(counts.map(|c| c.late_paired)), sum(counts.map(|c| c.last_seen))];
             for (t, n) in totals.iter_mut().zip(line) {
                 *t += n;
             }
@@ -2581,8 +2582,8 @@ mod tests {
                 "{hex} {project}: clouds {}, at rest {at_rest}, last seen moving {moving}, on the arc {on_arc} (dropped {} of them), dead-hand {dead_hand}; late pairings {}, first placed moving {}",
                 last.len(),
                 dropped.len(),
-                sum(counts.late_paired),
-                sum(counts.last_seen)
+                sum(counts.map(|c| c.late_paired)),
+                sum(counts.map(|c| c.last_seen))
             );
             for note in dropped {
                 eprintln!("  {note}");

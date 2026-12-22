@@ -113,7 +113,7 @@ impl PushTally {
                 .flatten();
             self.last[bot.place] = p;
             if let Some(p) = p {
-                let w = &mut self.worlds[two_teams::index(bot.side)];
+                let w = &mut self.worlds[column(bot.side)];
                 w[0] += 1;
                 w[1] += u32::from(p > 0.5);
                 w[2] += u32::from(p > 0.7);
@@ -149,7 +149,7 @@ impl PushTally {
                     | Some(Running::Crossfire(crossfire::State::Hold { .. }))
                     | Some(Running::Cut(cut::State::Hold { .. }))
             );
-            let t = two_teams::index(bot.side);
+            let t = column(bot.side);
             match (&mut self.runs[bot.place], run) {
                 (Some((kind, since, reached)), Some((k, s))) if *kind == k && *since == s => {
                     *reached |= held;
@@ -170,7 +170,7 @@ impl PushTally {
     pub(crate) fn line(mut self, bots: &Bots) -> String {
         for bot in bots.bots.iter().flatten() {
             if let Some((kind, _, reached)) = self.runs[bot.place].take() {
-                let t = two_teams::index(bot.side);
+                let t = column(bot.side);
                 self.spot[kind][t][0] += 1;
                 self.spot[kind][t][1] += u32::from(reached);
             }

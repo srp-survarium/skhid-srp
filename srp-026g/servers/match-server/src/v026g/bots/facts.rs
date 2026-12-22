@@ -326,7 +326,9 @@ impl Bots {
         // Research: what each team's HUD shows of the units.
         if let Some(shown) = &after.research {
             for state in self.sides.iter_mut() {
-                state.knowledge.units.read(view::team_of(state.side), shown, time);
+                if let Some(team) = state.side.team() {
+                    state.knowledge.units.read(team, shown, time);
+                }
             }
         }
         // With the battery cheat off, what each team's HUD shows of the

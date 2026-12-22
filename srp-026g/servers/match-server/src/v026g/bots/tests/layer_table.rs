@@ -156,7 +156,7 @@ pub(super) fn code_of(line: &str) -> String {
     out
 }
 
-fn is_ident(c: char) -> bool {
+pub(super) fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
