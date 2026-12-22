@@ -1146,6 +1146,31 @@ smooth curve leaves the rows two away off both lines, and so does an
 ordinary silhouette. The horizontal difference, horizon taps, spatial
 filter and material are unchanged.
 
+Several sheets over one floor (#4528, `horizon-ao@12`). level_07's
+debris glass is three sheets of `tiled/window/glass` 18, 24 and 26 mm
+over the hall's tiled floor (34 to 42 mm over the lower floor beside
+it), laid over each other. A row two away on another sheet is on
+neither line, so such a receiver was left to `tangent`'s rule for an
+isolated pixel, which asks 1 % of the depth to the nearer adjacent row:
+a sheet e over the floor seen from h has that only to (e - h/100)·F,
+5.5 m for the 18 mm sheet from a standing eye at render scale 125
+(4.6 m at 100, none at all for a sheet under h/100). Past that line of
+equal view depth, which walks with the eye, the receiver took the slope
+from the glass to the floor under it: in a model of this source over
+the three sheets (the material's own cut-out and opacity, the depth a
+half float, the eye 1.41 m over the floor), 10 % of the lowest sheet's
+receivers at 4.5 to 5 m, 31 % at 5 to 5.5 m and 28 to 86 % beyond, their
+mean visibility 0.19 to 0.73 from 5.5 to 16 m against 0.88 to 0.99
+nearer than 4.5 m. The rule now also takes a receiver
+that is the nearest of its three rows, off the adjacent rows' line by
+more than 0.2 % of its 1/z (a half float's step is under 0.1 %), with
+each row two away over that line on its side by up to three times as
+much. With it the model leaves none of those receivers to the depth
+and their visibility is 0.93 to 0.99 from 4.5 to 20 m; a single sheet,
+the sheets over the lower floor and the floor's own receivers come out
+as before. Not drawn by a game yet. A crease, a curve and a
+silhouette put the rows two away on the other side of the line.
+
 `horizon-ao@4` took the rows two away only at a depth extremum and
 within one percent of the depth. Two rows of a floor differ by about
 2z/(hF) of z, F the focal length in pixels, so that held only to about

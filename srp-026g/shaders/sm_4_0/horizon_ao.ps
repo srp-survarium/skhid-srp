@@ -60,7 +60,13 @@ float inverseDepth(float2 pixel)
 // off the floor's line by e/h of its 1/z. The receiver is on another
 // layer than its adjacent rows when it is off their line, and the
 // rows two away continue its own line, or each of them is on its
-// layer or on the adjacent rows' line.
+// layer or on the adjacent rows' line, or, where it is the nearest of
+// the three, over that line as it is by up to three times as much:
+// another sheet over the same floor (level_07's debris glass is three
+// sheets 18, 24 and 26 mm over one floor). Such a row two away left a
+// sheet lower than a hundredth of the eye's height over it to the
+// depth's normal: dark past (e - h / 100) x the focal length in pixels,
+// a line across the floor that walked with the eye (#4528).
 bool layered(float2 at, float2 size)
 {
     // At the top and bottom of the view ask the row two in, its layer.
@@ -74,7 +80,10 @@ bool layered(float2 at, float2 size)
         float2 off = far - (1.5 * w.xz - 0.5 * w.zx);
         float within = 0.25 * abs(gap);
         bool own = abs(far.x + far.y - 2 * w.y) < within;
-        found = all(far > 0) && (own || all(min(abs(off), abs(off - gap)) < within));
+        // A half float's step is under 0.1 % of the depth: no plane has
+        // a gap of 0.2 %.
+        bool sheets = w.y > max(w.x, w.z) && gap > w.y * 2e-3 && all(off > -within && off < 3 * gap);
+        found = all(far > 0) && (own || all(min(abs(off), abs(off - gap)) < within) || sheets);
     }
     return found;
 }
