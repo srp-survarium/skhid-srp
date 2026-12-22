@@ -21,7 +21,7 @@
 
 use core::ffi::CStr;
 
-use crate::vostok::baked_ao::{self as stage, Fill, Filled, GridFile, Refused, Texture};
+use crate::vostok::baked_ao::{self as stage, Fill, Filled, GridFile, Refused, Textures};
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Line};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::project::{ProjectId, ProjectView};
@@ -71,7 +71,7 @@ enum Grid {
     /// Its file's bytes are in; the render thread has yet to make the texture.
     Arrived(Map, GridFile),
     Filling(Map, Fill),
-    Ready(Map, Texture),
+    Ready(Map, Textures),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,10 +189,11 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
         }
         state.grid = match file {
             Ok(file) => {
-                let [x, y, z] = file.layout().cells();
+                let [[x, y, z], [fx, fy, fz]] = file.layouts().map(|layout| layout.cells());
                 log::line(&[
-                    Piece::Text("baked_ao: the map's grid file, bytes "), Piece::Dec(file.size() as u32), Piece::Text(", cells "),
-                    Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y), Piece::Text(" x "), Piece::Dec(z),
+                    Piece::Text("baked_ao: the map's grid file, bytes "), Piece::Dec(file.size() as u32), Piece::Text(", near cells "),
+                    Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y), Piece::Text(" x "), Piece::Dec(z), Piece::Text(", far cells "),
+                    Piece::Dec(fx), Piece::Text(" x "), Piece::Dec(fy), Piece::Text(" x "), Piece::Dec(fz),
                 ]);
                 Grid::Arrived(map, file)
             }
@@ -248,13 +249,14 @@ pub fn on_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
             },
             Grid::Filling(map, fill) => match fill.send(ctx, FRAME_BYTES) {
                 Filled::Partly(fill) => Grid::Filling(map, fill),
-                Filled::Whole(texture) => {
-                    let [x, y, z] = texture.layout().cells();
+                Filled::Whole(textures) => {
+                    let [[x, y, z], [fx, fy, fz]] = textures.layouts().map(|layout| layout.cells());
                     log::line(&[
-                        Piece::Text("baked_ao: the map's grid is loaded, cells "), Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y),
-                        Piece::Text(" x "), Piece::Dec(z), Piece::Text(", video memory KiB "), Piece::Dec((texture.bytes() >> 10) as u32),
+                        Piece::Text("baked_ao: the map's grids are loaded, near cells "), Piece::Dec(x), Piece::Text(" x "), Piece::Dec(y),
+                        Piece::Text(" x "), Piece::Dec(z), Piece::Text(", far cells "), Piece::Dec(fx), Piece::Text(" x "), Piece::Dec(fy),
+                        Piece::Text(" x "), Piece::Dec(fz), Piece::Text(", video memory KiB "), Piece::Dec((textures.bytes() >> 10) as u32),
                     ]);
-                    Grid::Ready(map, texture)
+                    Grid::Ready(map, textures)
                 }
                 Filled::Lost => {
                     said_without(Why::DeviceLost);
@@ -310,15 +312,18 @@ fn describe(state: &State, line: &mut Line) {
             line.number(fill.left());
         }
         Grid::Ready(_, texture) => {
-            let [x, y, z] = texture.layout().cells();
-            line.push("the map's grid is loaded, ");
+            let [near, far] = texture.layouts();
+            let [x, y, z] = near.cells();
+            line.push("the map's grids are loaded, near ");
             line.number(x);
             line.push(" x ");
             line.number(y);
             line.push(" x ");
             line.number(z);
             line.push(" cells of ");
-            line.fixed(texture.layout().cell(), 2);
+            line.fixed(near.cell(), 2);
+            line.push(" m, far cells of ");
+            line.fixed(far.cell(), 2);
             line.push(" m, ");
             line.number((texture.bytes() >> 20) as u32);
             line.push(" MiB of video memory");

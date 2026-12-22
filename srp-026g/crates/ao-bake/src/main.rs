@@ -15,7 +15,7 @@ use ao_bake::math::Vec3;
 use ao_bake::picture;
 use ao_bake::scene::{Resources, Scene};
 use ao_bake::volume::{Box3, Reach};
-use ao_grid::Grid;
+use ao_grid::Map;
 use clap::Parser;
 
 #[derive(Parser)]
@@ -47,6 +47,9 @@ struct Arguments {
     /// The most video memory a grid may take, MiB: a box that needs more at --cell gets larger cells.
     #[arg(long, default_value_t = 48.0)]
     budget_mib: f64,
+    /// The most video memory the far grid (every face of the map, coarse cells) may take, MiB.
+    #[arg(long, default_value_t = 16.0)]
+    far_budget_mib: f64,
     #[arg(long, default_value_t = 256)]
     rays: usize,
     /// How far past the placed models' middle the grid reaches along x and z, metres.
@@ -146,12 +149,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             full: arguments.full,
             reach: arguments.reach,
             rays: arguments.rays,
+            points: 1,
             side_reach: arguments.reach.max(8.0),
             side_step: 8,
             spread: 3,
             threads: arguments.threads,
         };
-        let key = ao_grid::header(&layout, settings.reach, scene.digest, 0).to_vec();
+        // The far grid: every face of the map inside it, a cell of margin around them; its cells as small as its
+        // budget lets them be, each the mean of 2 x 2 x 2 points of the same field the near grid holds.
+        let (mut low, mut high) = (Vec3::new(f32::INFINITY, f32::INFINITY, f32::INFINITY), Vec3::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY));
+        for corner in scene.faces.iter().flat_map(|face| face.corners) {
+            low = low.min(corner);
+            high = high.max(corner);
+        }
+        let far_budget = (arguments.far_budget_mib * 1048576.0) as u64;
+        let far_layout = (0..2000u32)
+            .filter_map(|step| {
+                let cell = layout.cell() * 2.0 + step as f32 * 0.05;
+                let margin = Vec3::new(cell, cell, cell);
+                Box3 { min: low - margin, max: high + margin }.layout(cell)
+            })
+            .find(|layout| layout.len() <= far_budget)
+            .ok_or("no cell up to 100 m larger brings the far grid within its budget")?;
+        let [fx, fy, fz] = far_layout.cells();
+        println!(
+            "  far grid over every face, x {:.0}..{:.0}  y {:.0}..{:.0}  z {:.0}..{:.0}: {fx} x {fy} x {fz} cells of {:.2} m, {:.1} MiB",
+            low.x, high.x, low.y, high.y, low.z, high.z, far_layout.cell(), far_layout.len() as f64 / 1048576.0
+        );
+        let mut key = ao_grid::grid_header(&layout, settings.reach, 0).to_vec();
+        key.extend_from_slice(&scene.digest);
         if let Some(file) = baked.get(&key) {
             if let Some(folder) = out.parent() {
                 std::fs::create_dir_all(folder)?;
@@ -161,18 +187,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
         let started = Instant::now();
-        let (cells, counts) = bake::bake(&scene.faces, scene.maps, &layout, &settings);
+        let bvh = ao_bake::bvh::Bvh::build(&scene.faces, scene.maps);
+        let (cells, counts) = bake::bake(&bvh, &scene.faces, &layout, &settings);
         println!(
             "  baked in {:.1} s: {} cells far from everything, {} inside solids ({} took their neighbours'), {} shaded",
             started.elapsed().as_secs_f32(), counts.far, counts.inside, counts.spread, counts.shaded
         );
-        let mut packed = Vec::new();
-        for layer in cells.chunks(layout.layer_len()) {
-            ao_grid::pack(layer, |piece| packed.extend_from_slice(piece));
+        let started = Instant::now();
+        let (far_cells, far_counts) = bake::bake(&bvh, &scene.faces, &far_layout, &Settings { points: 2, ..settings });
+        println!(
+            "  far grid baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded",
+            started.elapsed().as_secs_f32(), far_counts.far, far_counts.inside, far_counts.shaded
+        );
+        let mut file = ao_grid::header(scene.digest).to_vec();
+        for (layout, cells) in [(&layout, &cells), (&far_layout, &far_cells)] {
+            let mut packed = Vec::new();
+            for layer in cells.chunks(layout.layer_len()) {
+                ao_grid::pack(layer, |piece| packed.extend_from_slice(piece));
+            }
+            file.extend_from_slice(&ao_grid::grid_header(layout, settings.reach, u32::try_from(packed.len())?));
+            file.extend_from_slice(&packed);
         }
-        let mut file = ao_grid::header(&layout, settings.reach, scene.digest, u32::try_from(packed.len())?).to_vec();
-        file.extend_from_slice(&packed);
-        Grid::parse(&file).map_err(|error| format!("the written file does not read back: {error}"))?;
+        Map::parse(&file).map_err(|error| format!("the written file does not read back: {error}"))?;
         if let Some(folder) = out.parent() {
             std::fs::create_dir_all(folder)?;
         }

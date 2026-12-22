@@ -1,23 +1,24 @@
-//! A map's baked occlusion grid in the game (patch 446, docs/notes/baked-ao.md): its file's bytes, the 3D texture
-//! made of them, and the one pass that reads it.
+//! A map's baked occlusion grids in the game (patch 446, docs/notes/baked-ao.md): the file's bytes, the 3D
+//! textures made of them, and the one pass that reads them.
 //!
 //! The file (`ao-grid`) comes through the resources as raw data, on the thread that asked (the game's): its packed
 //! bytes are copied into memory of the multithreaded allocator ([`GridFile`]), a few MiB. The render thread makes
-//! an R8 3D texture of the grid's size and sends it layer by layer ([`Fill`]): one layer is unpacked at a time into
-//! one layer's bytes, so the process never holds the grid whole. The texture is the patch's own (CreateTexture3D,
-//! its default view), never a resource of the game's managers.
+//! an R8 3D texture of each of its two grids (the near one over where players are, the far one over every face of
+//! the map) and sends them layer by layer ([`Fill`]): one layer is unpacked at a time into one layer's bytes, so
+//! the process never holds a grid whole. The textures are the patch's own (CreateTexture3D, their default views),
+//! never resources of the game's managers.
 //!
 //! The pass is stage_ambient_lighting's fill that multiplies the ambient diffuse by the screen-space occlusion
 //! (`apply_ssao_and_hba.ps`, 0x182530; renderer-026g.md 5.5), on every occlusion level and with it off. At
-//! `ambient.occlusion_applied` its program is bound: [`shade`] gives it the texture at the pixel shader's slot
-//! [`SLOT`] (the pass's own textures take slots 0 and 1; the game's handler sends only its list's non-zero entries,
-//! so a slot the list leaves empty keeps what the patch bound) and two constants, and [`unshaded`] zeroes them, which the program reads as
-//! "no grid".
+//! `ambient.occlusion_applied` its program is bound: [`shade`] gives it the two textures at the pixel shader's
+//! slots [`SLOT`] and the next (the pass's own textures take slots 0 and 1; the game's handler sends only its
+//! list's non-zero entries, so a slot the list leaves empty keeps what the patch bound) and its constants
+//! ([`NAMES`]), and [`unshaded`] zeroes them, which the program reads as "this map has no grids".
 
 use core::ffi::{CStr, c_void};
 use core::ptr::{NonNull, null, null_mut};
 
-use ao_grid::{Grid, Layers, Layout};
+use ao_grid::{Layers, Layout, Map};
 
 use super::back_buffer::succeeded;
 use super::context::Context;
@@ -26,13 +27,14 @@ use super::world::read;
 use super::Lock;
 use crate::raw;
 
-/// The pixel shader's texture slot the grid is bound at (`register(t40)` in apply_ssao_and_hba.ps). A program's
+/// The pixel shader's texture slot the near grid is bound at, the far grid at the next (`register(t40)` and
+/// `t41` in apply_ssao_and_hba.ps). A program's
 /// textures are a list by slot of at most 64 (res_texture_list's inline room, its constructor 0x3D8880: a
 /// program that names a higher slot stops the game at its compile), and this pass's own take 0 and 1.
 const SLOT: u32 = 40;
-const SCALE_NAME: &CStr = c"baked_ao_scale";
-const OFFSET_NAME: &CStr = c"baked_ao_offset";
-const SHADE_NAME: &CStr = c"baked_ao_shade";
+/// The pass's constants: the near grid's two ([`placed`]), the far grid's two, and x the exponent of a grid's
+/// value, y what the occlusion target holds for "open".
+const NAMES: [&CStr; 5] = [c"baked_ao_scale", c"baked_ao_offset", c"baked_ao_far_scale", c"baked_ao_far_offset", c"baked_ao_shade"];
 /// DXGI_FORMAT_R8_UNORM.
 const R8_UNORM: u32 = 61;
 /// D3D11_BIND_SHADER_RESOURCE.
@@ -86,27 +88,28 @@ pub enum Refused {
     Device,
 }
 
-/// A grid's file in memory of ours, parsed.
+/// A map's file in memory of ours, parsed.
 pub struct GridFile {
     /// Over `bytes`, which never move and are freed after it (the fields drop in order).
-    grid: Grid<'static>,
+    map: Map<'static>,
     bytes: Bytes,
 }
 
 impl GridFile {
-    /// A copy of the file `bytes` (the resources' own, pinned for the caller's call only), when it is a grid.
+    /// A copy of the file `bytes` (the resources' own, pinned for the caller's call only), when it is a map's grids.
     pub fn copy_of(bytes: &[u8]) -> Result<GridFile, Refused> {
         let mut own = Bytes::allocate(bytes.len()).ok_or(Refused::Memory)?;
         own.get_mut().copy_from_slice(bytes);
         // SAFETY: the slice is the allocation `own` holds, which does not move when `own` does and lives until
-        // this GridFile is dropped; `grid` is never handed out with a lifetime longer than a borrow of this.
+        // this GridFile is dropped; `map` is never handed out with a lifetime longer than a borrow of this.
         let kept: &'static [u8] = unsafe { core::slice::from_raw_parts(own.at.as_ptr(), own.len) };
-        let grid = Grid::parse(kept).map_err(Refused::File)?;
-        Ok(GridFile { grid, bytes: own })
+        let map = Map::parse(kept).map_err(Refused::File)?;
+        Ok(GridFile { map, bytes: own })
     }
 
-    pub fn layout(&self) -> Layout {
-        self.grid.layout
+    /// The near grid's and the far grid's.
+    pub fn layouts(&self) -> [Layout; 2] {
+        [self.map.near.layout, self.map.far.layout]
     }
 
     /// How many bytes of the game's memory the file takes.
@@ -125,19 +128,12 @@ impl Drop for Com {
     }
 }
 
-/// The grid's 3D texture, the patch's own: the texture and its default shader resource view.
-pub struct Texture {
+/// One grid's 3D texture, the patch's own: the texture and its default shader resource view.
+struct Texture {
     view: Com,
     resource: raw::HwResource,
-    /// The ID3D11Device that made it, compared with the render device's before each use.
-    device: NonNull<u8>,
     layout: Layout,
 }
-
-// SAFETY: Direct3D 11's device objects are free-threaded (the game's device is not made single-threaded, 0x3BB10A):
-// the texture may be let go on the game's thread; its view is bound, and its layers sent, on the render thread
-// alone (`Fill::send`, `shade`).
-unsafe impl Send for Texture {}
 
 impl Drop for Texture {
     fn drop(&mut self) {
@@ -146,14 +142,28 @@ impl Drop for Texture {
     }
 }
 
-impl Texture {
-    pub fn layout(&self) -> Layout {
-        self.layout
+/// A map's two grids as textures.
+pub struct Textures {
+    near: Texture,
+    far: Texture,
+    /// The ID3D11Device that made them, compared with the render device's before each use.
+    device: NonNull<u8>,
+}
+
+// SAFETY: Direct3D 11's device objects are free-threaded (the game's device is not made single-threaded, 0x3BB10A):
+// the textures may be let go on the game's thread; their views are bound, and their layers sent, on the render
+// thread alone (`Fill::send`, `shade`).
+unsafe impl Send for Textures {}
+
+impl Textures {
+    /// The near grid's and the far grid's.
+    pub fn layouts(&self) -> [Layout; 2] {
+        [self.near.layout, self.far.layout]
     }
 
-    /// Its bytes of video memory.
+    /// Their bytes of video memory.
     pub fn bytes(&self) -> u64 {
-        self.layout.len()
+        self.near.layout.len() + self.far.layout.len()
     }
 }
 
@@ -192,12 +202,38 @@ struct LayerBox {
     back: u32,
 }
 
-/// A grid's texture being filled from its file, some layers a frame.
+/// An empty R8 3D texture of `layout`'s size on `device`, with its view.
+fn texture(device: NonNull<u8>, layout: Layout) -> Result<Texture, Refused> {
+    let [width, height, depth] = layout.cells();
+    let desc = Desc { width, height, depth, mip_levels: 1, format: R8_UNORM, usage: 0, bind: SHADER_RESOURCE, cpu_access: 0, misc: 0 };
+    let mut resource = None;
+    // SAFETY: the render device's ID3D11Device on the render thread, a whole D3D11_TEXTURE3D_DESC of ours, no
+    // initial data, one output slot.
+    let made = unsafe {
+        raw::engine_device_create_texture3d(device.as_ptr().cast(), (&raw const desc).cast(), null(), &mut resource)
+    };
+    let resource = resource.filter(|_| succeeded(made)).ok_or(Refused::Device)?;
+    let mut view = null_mut();
+    // SAFETY: a shader-readable texture of this device and its default view (the whole texture, its format).
+    let viewed = unsafe { raw::engine_pane_srv(device.as_ptr().cast(), Some(resource), null(), &mut view) };
+    match NonNull::new(view).filter(|_| succeeded(viewed)) {
+        Some(view) => Ok(Texture { view: Com(view), resource, layout }),
+        None => {
+            // SAFETY: the texture's one reference, with no view of it.
+            unsafe { raw::engine_d3d_resource_release(Some(resource)) };
+            Err(Refused::Device)
+        }
+    }
+}
+
+/// A map's textures being filled from its file, some layers a frame: the near grid's, then the far grid's.
 pub struct Fill {
     /// Over `file`'s bytes (see [`GridFile`]); dropped before it.
-    layers: Layers<'static>,
+    near: Layers<'static>,
+    far: Layers<'static>,
+    /// Room for one layer of either grid.
     layer: Bytes,
-    texture: Texture,
+    textures: Textures,
     file: GridFile,
 }
 
@@ -205,67 +241,51 @@ pub struct Fill {
 pub enum Filled {
     /// Layers are left.
     Partly(Fill),
-    Whole(Texture),
-    /// The render device is no longer the one that made the texture.
+    Whole(Textures),
+    /// The render device is no longer the one that made the textures.
     Lost,
 }
 
 impl Fill {
-    /// Makes the texture for `file`'s grid, empty; on the render thread.
+    /// Makes the two textures for `file`'s grids, empty; on the render thread.
     pub fn begin(_: &Context<'_>, file: GridFile) -> Result<Fill, Refused> {
-        let layout = file.layout();
-        let layer = Bytes::allocate(layout.layer_len()).ok_or(Refused::Memory)?;
+        let [near, far] = file.layouts();
+        let layer = Bytes::allocate(near.layer_len().max(far.layer_len())).ok_or(Refused::Memory)?;
         let (device, _) = device().ok_or(Refused::Device)?;
-        let [width, height, depth] = layout.cells();
-        let desc = Desc { width, height, depth, mip_levels: 1, format: R8_UNORM, usage: 0, bind: SHADER_RESOURCE, cpu_access: 0, misc: 0 };
-        let mut resource = None;
-        // SAFETY: the render device's ID3D11Device on the render thread, a whole D3D11_TEXTURE3D_DESC of ours, no
-        // initial data, one output slot.
-        let made = unsafe {
-            raw::engine_device_create_texture3d(device.as_ptr().cast(), (&raw const desc).cast(), null(), &mut resource)
-        };
-        let resource = resource.filter(|_| succeeded(made)).ok_or(Refused::Device)?;
-        let mut view = null_mut();
-        // SAFETY: a shader-readable texture of this device and its default view (the whole texture, its format).
-        let viewed = unsafe { raw::engine_pane_srv(device.as_ptr().cast(), Some(resource), null(), &mut view) };
-        let view = NonNull::new(view).filter(|_| succeeded(viewed)).map(Com);
-        let Some(view) = view else {
-            // SAFETY: the texture's one reference, with no view of it.
-            unsafe { raw::engine_d3d_resource_release(Some(resource)) };
-            return Err(Refused::Device);
-        };
-        let layers = file.grid.layers();
-        Ok(Fill { layers, layer, texture: Texture { view, resource, device, layout }, file })
+        let textures = Textures { near: texture(device, near)?, far: texture(device, far)?, device };
+        Ok(Fill { near: file.map.near.layers(), far: file.map.far.layers(), layer, textures, file })
     }
 
     /// Sends layers until `budget` bytes went or none is left; on the render thread.
     pub fn send(mut self, _: &Context<'_>, budget: usize) -> Filled {
-        let Some((_, context)) = device().filter(|(device, _)| *device == self.texture.device) else {
+        let Some((_, context)) = device().filter(|(device, _)| *device == self.textures.device) else {
             return Filled::Lost;
         };
-        let [width, height, depth] = self.texture.layout.cells();
-        let layer_len = self.texture.layout.layer_len();
         let mut sent = 0;
-        while self.layers.left() > 0 && sent < budget {
-            let front = depth - self.layers.left();
-            if !self.layers.next_into(self.layer.get_mut()) {
-                // The file was parsed: every layer unpacks.
-                break;
+        for (layers, texture) in [(&mut self.near, &self.textures.near), (&mut self.far, &self.textures.far)] {
+            let [width, height, depth] = texture.layout.cells();
+            let layer_len = texture.layout.layer_len();
+            while layers.left() > 0 && sent < budget {
+                let front = depth - layers.left();
+                if !layers.next_into(self.layer.get_mut()) {
+                    // The file was parsed: every layer unpacks.
+                    break;
+                }
+                let place = LayerBox { left: 0, top: 0, front, right: width, bottom: height, back: front + 1 };
+                // SAFETY: our texture on its device's immediate context, on the render thread; the box is one
+                // layer inside it, the data one layer of `width` byte rows, read before the call returns.
+                unsafe {
+                    raw::engine_context_update_subresource(
+                        Some(context), Some(texture.resource), 0, (&raw const place).cast(),
+                        self.layer.get().as_ptr().cast(), width, layer_len as u32,
+                    );
+                }
+                sent += layer_len;
             }
-            let place = LayerBox { left: 0, top: 0, front, right: width, bottom: height, back: front + 1 };
-            // SAFETY: our texture on its device's immediate context, on the render thread; the box is one layer
-            // inside it, the data one layer of `width` byte rows, read before the call returns.
-            unsafe {
-                raw::engine_context_update_subresource(
-                    Some(context), Some(self.texture.resource), 0, (&raw const place).cast(),
-                    self.layer.get().as_ptr().cast(), width, layer_len as u32,
-                );
-            }
-            sent += layer_len;
         }
-        if self.layers.left() == 0 {
-            let Fill { texture, .. } = self;
-            Filled::Whole(texture)
+        if self.left() == 0 {
+            let Fill { textures, .. } = self;
+            Filled::Whole(textures)
         } else {
             Filled::Partly(self)
         }
@@ -273,7 +293,7 @@ impl Fill {
 
     /// The layers not yet sent.
     pub fn left(&self) -> u32 {
-        self.layers.left()
+        self.near.left() + self.far.left()
     }
 
     /// The bytes it holds in the game's memory: the packed file and one layer.
@@ -282,11 +302,7 @@ impl Fill {
     }
 }
 
-struct Hosts {
-    scale: raw::ConstantHost,
-    offset: raw::ConstantHost,
-    shade: raw::ConstantHost,
-}
+struct Hosts([raw::ConstantHost; 5]);
 
 // SAFETY: a constant host lives as long as the backend that made it, the process; only its address crosses from
 // the constructor's thread to the render thread, which alone writes through it.
@@ -294,15 +310,12 @@ unsafe impl Send for Hosts {}
 
 static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
 
-/// Whether a view of ours may still be at [`SLOT`]: let go at the next pass without a grid.
+/// Whether views of ours may still be at [`SLOT`]: let go at the next pass without a grid.
 static BOUND: Lock<bool> = Lock::new(false);
 
-/// Registers the program's two constants at `stage_lights.constructed`, where a stage registers its own.
+/// Registers the program's constants at `stage_lights.constructed`, where a stage registers its own.
 pub fn register_hosts(ctx: &Context<'_>) {
-    let hosts = match (register_host(SCALE_NAME), register_host(OFFSET_NAME), register_host(SHADE_NAME)) {
-        (Some(scale), Some(offset), Some(shade)) => Some(Hosts { scale, offset, shade }),
-        _ => None,
-    };
+    let hosts = (|| Some(Hosts([register_host(NAMES[0])?, register_host(NAMES[1])?, register_host(NAMES[2])?, register_host(NAMES[3])?, register_host(NAMES[4])?])))();
     HOSTS.with(ctx.thread(), |slot| *slot = hosts);
 }
 
@@ -313,17 +326,15 @@ pub fn drawn_scene(ctx: &Context<'_>) -> Option<RenderSceneId> {
     unsafe { raw::site::ambient_occlusion_applied::stage(ctx)?.context()?.scene() }.map(RenderSceneId::of)
 }
 
-/// Writes the pass's two constants where the bound program has them.
-fn constants(ctx: &Context<'_>, scale: [f32; 4], offset: [f32; 4], shade: [f32; 4]) {
-    let Some(hosts) = HOSTS.with(ctx.thread(), |slot| slot.as_ref().map(|hosts| [hosts.scale, hosts.offset, hosts.shade])) else {
-        return;
-    };
+/// Writes the pass's constants ([`NAMES`]' order) where the bound program has them.
+fn constants(ctx: &Context<'_>, values: [[f32; 4]; 5]) {
+    let Some(hosts) = HOSTS.with(ctx.thread(), |slot| slot.as_ref().map(|hosts| hosts.0)) else { return };
     // SAFETY: after apply_pass (0x182574) on the render thread, as the stage's own set_ps_constant calls that
     // follow the site; a host the bound program does not have as a float4 (the game's own program, another
     // pack's) is left alone, as backend::set_ps_constant itself tests.
     unsafe {
         let Some(backend) = raw::image::backend_global().backend() else { return };
-        for (host, value) in hosts.into_iter().zip([scale, offset, shade]) {
+        for (host, value) in hosts.into_iter().zip(values) {
             let bound = read(host.bound_program()) == read(backend.pixel_program_stamp())
                 && read(host.pixel_slot()) != u16::MAX
                 && read(host.pixel_bytes()) == 16;
@@ -334,39 +345,42 @@ fn constants(ctx: &Context<'_>, scale: [f32; 4], offset: [f32; 4], shade: [f32; 
     }
 }
 
-/// How far out along the surface's normal the pass reads the grid, in cells: at the surface itself the texture's
+/// How far out along the surface's normal the pass reads a grid, in its cells: at the surface itself the texture's
 /// filter would mix in the cells behind it.
 const OUT: f32 = 0.75;
 
-/// The pass reads `texture`, its value to the power `strength`; the occlusion target's values are `encode` times
-/// what they mean (1; 102/255 on a 0.11 weather's scene, whose programs read 2.5 times the target). False when the
-/// render device is no longer the texture's.
-pub fn shade(ctx: &Context<'_>, texture: &Texture, encode: f32, strength: f32) -> bool {
-    let Some((_, context)) = device().filter(|(device, _)| *device == texture.device) else { return false };
-    let views = [texture.view.0.as_ptr()];
-    // SAFETY: the render thread's immediate context; one retained view of this device, which the context keeps a
-    // reference of while it is bound.
-    unsafe { raw::engine_context_ps_set_shader_resources(Some(context), SLOT, 1, views.as_ptr()) };
+/// A grid's two constants: xyz 1 / its size and how far out along the normal it is read; xyz -corner / size.
+fn placed(layout: Layout) -> [[f32; 4]; 2] {
+    let (size, corner) = (layout.size(), layout.corner());
+    [
+        [1.0 / size[0], 1.0 / size[1], 1.0 / size[2], OUT * layout.cell()],
+        [-corner[0] / size[0], -corner[1] / size[1], -corner[2] / size[2], 0.0],
+    ]
+}
+
+/// The pass reads `textures`, their values to the power `strength`; the occlusion target's values are `encode`
+/// times what they mean (1; 102/255 on a 0.11 weather's scene, whose programs read 2.5 times the target). False
+/// when the render device is no longer the textures'.
+pub fn shade(ctx: &Context<'_>, textures: &Textures, encode: f32, strength: f32) -> bool {
+    let Some((_, context)) = device().filter(|(device, _)| *device == textures.device) else { return false };
+    let views = [textures.near.view.0.as_ptr(), textures.far.view.0.as_ptr()];
+    // SAFETY: the render thread's immediate context; two retained views of this device, which the context keeps
+    // references of while they are bound.
+    unsafe { raw::engine_context_ps_set_shader_resources(Some(context), SLOT, 2, views.as_ptr()) };
     BOUND.with(ctx.thread(), |bound| *bound = true);
-    let size = texture.layout.size();
-    let corner = texture.layout.corner();
-    constants(
-        ctx,
-        [1.0 / size[0], 1.0 / size[1], 1.0 / size[2], OUT * texture.layout.cell()],
-        [-corner[0] / size[0], -corner[1] / size[1], -corner[2] / size[2], encode],
-        [strength, 0.0, 0.0, 0.0],
-    );
+    let ([near_scale, near_offset], [far_scale, far_offset]) = (placed(textures.near.layout), placed(textures.far.layout));
+    constants(ctx, [near_scale, near_offset, far_scale, far_offset, [strength, encode, 0.0, 0.0]]);
     true
 }
 
-/// The pass reads no grid: its constants zero, and a view of ours no longer bound.
+/// The pass reads no grid: its constants zero, and views of ours no longer bound.
 pub fn unshaded(ctx: &Context<'_>) {
-    constants(ctx, [0.0; 4], [0.0; 4], [0.0; 4]);
+    constants(ctx, [[0.0; 4]; 5]);
     if BOUND.with(ctx.thread(), |bound| core::mem::take(bound)) {
         let Some((_, context)) = device() else { return };
-        let none: [*mut c_void; 1] = [null_mut()];
-        // SAFETY: the render thread's immediate context; an empty slot.
-        unsafe { raw::engine_context_ps_set_shader_resources(Some(context), SLOT, 1, none.as_ptr()) };
+        let none: [*mut c_void; 2] = [null_mut(); 2];
+        // SAFETY: the render thread's immediate context; two empty slots.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(context), SLOT, 2, none.as_ptr()) };
     }
 }
 
