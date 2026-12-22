@@ -24,7 +24,10 @@ impl std::fmt::Display for Error {
         match self {
             Self::Io(error) => write!(f, "{error}"),
             Self::File(error) => write!(f, "{error}"),
-            Self::Block(visual) => write!(f, "render visual {visual}'s block is not the one the index names"),
+            Self::Block(visual) => write!(
+                f,
+                "render visual {visual}'s block is not the one the index names"
+            ),
         }
     }
 }
@@ -37,17 +40,32 @@ struct Pages(HashMap<(u32, u32, u32), [u8; 8]>);
 
 impl Pages {
     /// Puts a packed image of `size` texels at `place`, as the game's UpdateSubresource does.
-    fn put(&mut self, place: surface::Place, size: [u16; 2], packed: &[u8], block: usize, lane: usize) {
+    fn put(
+        &mut self,
+        place: surface::Place,
+        size: [u16; 2],
+        packed: &[u8],
+        block: usize,
+        lane: usize,
+    ) {
         let across = usize::from(size[0] / 4);
         for (at, bytes) in packed.chunks_exact(block).enumerate() {
-            let key = (place.page, place.at[0] / 4 + (at % across) as u32, place.at[1] / 4 + (at / across) as u32);
-            self.0.insert(key, bytes[8 * lane..8 * lane + 8].try_into().unwrap());
+            let key = (
+                place.page,
+                place.at[0] / 4 + (at % across) as u32,
+                place.at[1] / 4 + (at / across) as u32,
+            );
+            self.0
+                .insert(key, bytes[8 * lane..8 * lane + 8].try_into().unwrap());
         }
     }
 
     /// The texel at whole coordinates; a block nothing was put in reads 0, as an empty page does.
     fn texel(&self, page: u32, x: u32, y: u32) -> f32 {
-        let value = self.0.get(&(page, x / 4, y / 4)).map_or(0, |block| bc4_decode(*block)[(y % 4 * 4 + x % 4) as usize]);
+        let value = self
+            .0
+            .get(&(page, x / 4, y / 4))
+            .map_or(0, |block| bc4_decode(*block)[(y % 4 * 4 + x % 4) as usize]);
         f32::from(value) / 255.0
     }
 
@@ -56,8 +74,15 @@ impl Pages {
         let (x, y) = (at[0] - 0.5, at[1] - 0.5);
         let (x0, y0) = (x.floor(), y.floor());
         let (fx, fy) = (x - x0, y - y0);
-        let texel = |dx: u32, dy: u32| self.texel(page, (x0.max(0.0) as u32 + dx).min(PAGE - 1), (y0.max(0.0) as u32 + dy).min(PAGE - 1));
-        (texel(0, 0) * (1.0 - fx) + texel(1, 0) * fx) * (1.0 - fy) + (texel(0, 1) * (1.0 - fx) + texel(1, 1) * fx) * fy
+        let texel = |dx: u32, dy: u32| {
+            self.texel(
+                page,
+                (x0.max(0.0) as u32 + dx).min(PAGE - 1),
+                (y0.max(0.0) as u32 + dy).min(PAGE - 1),
+            )
+        };
+        (texel(0, 0) * (1.0 - fx) + texel(1, 0) * fx) * (1.0 - fy)
+            + (texel(0, 1) * (1.0 - fx) + texel(1, 1) * fx) * fy
     }
 }
 
@@ -88,7 +113,8 @@ pub struct Read {
 impl Model {
     /// Loads `project`'s index and its bundles from `out` (the folder `ao-bake --out` wrote into), as the game does.
     pub fn load(out: &Path, project: &str) -> Result<Self, Error> {
-        let bytes = std::fs::read(out.join(format!("baked_ao/{project}.aosurf"))).map_err(Error::Io)?;
+        let bytes =
+            std::fs::read(out.join(format!("baked_ao/{project}.aosurf"))).map_err(Error::Io)?;
         let index = Index::parse(&bytes).map_err(Error::File)?;
         let totals = index.totals();
         let mut model = Self {
@@ -108,27 +134,41 @@ impl Model {
             .map_err(Error::Io)?;
         let mut base = Counts::default();
         for entry in index.blocks() {
-            let block = surface::block_at(&bundles[entry.bundle as usize], entry.offset).map_err(Error::File)?;
+            let block = surface::block_at(&bundles[entry.bundle as usize], entry.offset)
+                .map_err(Error::File)?;
             if block.sizes.counts() != entry.counts {
                 return Err(Error::Block(entry.visual));
             }
-            model.fine.put(entry.fine, block.sizes.fine, block.fine, 8, 0);
+            model
+                .fine
+                .put(entry.fine, block.sizes.fine, block.fine, 8, 0);
             for lane in 0..2 {
                 model.blocked[lane].put(entry.coarse, block.sizes.coarse, block.blocked, 16, lane);
             }
-            model.sky.put(entry.coarse, block.sizes.coarse, block.sky, 8, 0);
+            model
+                .sky
+                .put(entry.coarse, block.sizes.coarse, block.sky, 8, 0);
             for (to, record) in block.triangles().enumerate() {
-                model.triangles[base.triangles as usize + to] = if record == 0 { 0 } else { record + base.charts };
+                model.triangles[base.triangles as usize + to] =
+                    if record == 0 { 0 } else { record + base.charts };
             }
             for (to, chart) in block.charts().enumerate() {
-                model.charts[base.charts as usize + to] = chart.placed(entry.fine, entry.coarse, base.tiles).ok_or(Error::Block(entry.visual))?.words();
+                model.charts[base.charts as usize + to] = chart
+                    .placed(entry.fine, entry.coarse, base.tiles)
+                    .ok_or(Error::Block(entry.visual))?
+                    .words();
             }
             for (to, tile) in block.tiles().enumerate() {
-                model.tiles[base.tiles as usize + to] = tile.moved(entry.fine, entry.coarse).ok_or(Error::Block(entry.visual))?.words();
+                model.tiles[base.tiles as usize + to] = tile
+                    .moved(entry.fine, entry.coarse)
+                    .ok_or(Error::Block(entry.visual))?
+                    .words();
             }
             let mut first = base.triangles;
             for one in block.surfaces() {
-                model.windows.insert((entry.visual, one.lod, one.place), (first, one.triangles));
+                model
+                    .windows
+                    .insert((entry.visual, one.lod, one.place), (first, one.triangles));
                 first += one.triangles;
             }
             base = base.and(entry.counts).ok_or(Error::Block(entry.visual))?;
@@ -139,13 +179,21 @@ impl Model {
     /// The record the G-buffer pass writes for triangle `triangle` of a drawn surface: what its window holds there.
     pub fn record(&self, visual: u32, lod: u8, place: u16, triangle: u32) -> u32 {
         match self.windows.get(&(visual, lod, place)) {
-            Some(&(first, count)) if triangle < count => self.triangles[(first + triangle) as usize],
+            Some(&(first, count)) if triangle < count => {
+                self.triangles[(first + triangle) as usize]
+            }
             _ => 0,
         }
     }
 
     /// `baked_ao_resolve.ps`'s `texel`: where a rectangle is read for the place `within` its tile.
-    fn texel(within: [f32; 2], place: u32, points: u32, spacing: f32, squares: f32) -> (u32, [f32; 2]) {
+    fn texel(
+        within: [f32; 2],
+        place: u32,
+        points: u32,
+        spacing: f32,
+        squares: f32,
+    ) -> (u32, [f32; 2]) {
         let place = surface::Place::of_word(place);
         let points = surface::Points::of_word(points);
         let at = [0, 1].map(|axis| {
@@ -173,10 +221,21 @@ impl Model {
         let mut tile = [(uv[0] / side).floor(), (uv[1] / side).floor()];
         let places = match Chart::of_words(chart) {
             Chart::One { tile, .. } => tile.words(),
-            Chart::Table { origin, across, down, first, .. } => {
-                let at = [(tile[0] as i32 - origin[0]).clamp(0, across as i32 - 1), (tile[1] as i32 - origin[1]).clamp(0, down as i32 - 1)];
+            Chart::Table {
+                origin,
+                across,
+                down,
+                first,
+                ..
+            } => {
+                let at = [
+                    (tile[0] as i32 - origin[0]).clamp(0, across as i32 - 1),
+                    (tile[1] as i32 - origin[1]).clamp(0, down as i32 - 1),
+                ];
                 tile = [(origin[0] + at[0]) as f32, (origin[1] + at[1]) as f32];
-                *self.tiles.get((first + at[1] as u32 * across + at[0] as u32) as usize)?
+                *self
+                    .tiles
+                    .get((first + at[1] as u32 * across + at[0] as u32) as usize)?
             }
         };
         if places[1] >> 16 == 0 {
@@ -185,11 +244,29 @@ impl Model {
         let record = Tile::of_words(places);
         let within = [uv[0] - tile[0] * side, uv[1] - tile[1] * side];
         let spacing = self.spacing * f32::from(1u16 << record.level);
-        let (page, at) = Self::texel(within, places[0], places[1], spacing, (TILE >> record.level) as f32);
+        let (page, at) = Self::texel(
+            within,
+            places[0],
+            places[1],
+            spacing,
+            (TILE >> record.level) as f32,
+        );
         let received = self.fine.sample(page, at);
-        let (page, at) = Self::texel(within, places[2], places[3], spacing * f32::from(1u16 << COARSE), (TILE >> (record.level + COARSE)) as f32);
-        let blocked = [0, 1].map(|lane| self.blocked[lane].sample(page, at) * (255.0 / 127.0) - 128.0 / 127.0);
-        Some(Read { received, blocked, sky: self.sky.sample(page, at), axis: axis as u8 })
+        let (page, at) = Self::texel(
+            within,
+            places[2],
+            places[3],
+            spacing * f32::from(1u16 << COARSE),
+            (TILE >> (record.level + COARSE)) as f32,
+        );
+        let blocked = [0, 1]
+            .map(|lane| self.blocked[lane].sample(page, at) * (255.0 / 127.0) - 128.0 / 127.0);
+        Some(Read {
+            received,
+            blocked,
+            sky: self.sky.sample(page, at),
+            axis: axis as u8,
+        })
     }
 }
 
@@ -204,7 +281,16 @@ mod tests {
     use crate::volume::Box3;
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
-        [Face { corners: [a, b, c], skin: Skin::Solid }, Face { corners: [a, c, d], skin: Skin::Solid }]
+        [
+            Face {
+                corners: [a, b, c],
+                skin: Skin::Solid,
+            },
+            Face {
+                corners: [a, c, d],
+                skin: Skin::Solid,
+            },
+        ]
     }
 
     /// A floor of 40 m by 8 m (more than a tile long: its chart has a table) and a wall on its long edge, baked,
@@ -213,36 +299,110 @@ mod tests {
     fn a_pixel_reads_what_the_bake_put_at_its_place() {
         let v = Vec3::new;
         let mut faces = Vec::new();
-        faces.extend(quad(v(0.0, 0.0, -4.0), v(0.0, 0.0, 4.0), v(40.0, 0.0, 4.0), v(40.0, 0.0, -4.0)));
+        faces.extend(quad(
+            v(0.0, 0.0, -4.0),
+            v(0.0, 0.0, 4.0),
+            v(40.0, 0.0, 4.0),
+            v(40.0, 0.0, -4.0),
+        ));
         // (40, 0, 0) × (40, 6, 0) = (0, 0, 240): the wall faces the floor.
-        faces.extend(quad(v(0.0, 0.0, -4.0), v(40.0, 0.0, -4.0), v(40.0, 6.0, -4.0), v(0.0, 6.0, -4.0)));
-        let normals: Vec<[Vec3; 3]> = faces.iter().map(|face| [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]).collect();
+        faces.extend(quad(
+            v(0.0, 0.0, -4.0),
+            v(40.0, 0.0, -4.0),
+            v(40.0, 6.0, -4.0),
+            v(0.0, 6.0, -4.0),
+        ));
+        let normals: Vec<[Vec3; 3]> = faces
+            .iter()
+            .map(|face| {
+                [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]
+            })
+            .collect();
         let placed = vec![
-            Placed { visual: 3, model: String::new(), surface: String::new(), lod: 0, place: 0, first: 0, count: 2 },
-            Placed { visual: 3, model: String::new(), surface: String::new(), lod: 0, place: 1, first: 2, count: 2 },
+            Placed {
+                visual: 3,
+                model: String::new(),
+                surface: String::new(),
+                lod: 0,
+                place: 0,
+                first: 0,
+                count: 2,
+            },
+            Placed {
+                visual: 3,
+                model: String::new(),
+                surface: String::new(),
+                lod: 0,
+                place: 1,
+                first: 2,
+                count: 2,
+            },
         ];
         // 12.5 cm points, 16 m tiles.
-        let lattice = Lattice { spacing: 0.125, near: Box3 { min: v(-50.0, -50.0, -50.0), max: v(50.0, 50.0, 50.0) }, step: 8.0 };
+        let lattice = Lattice {
+            spacing: 0.125,
+            near: Box3 {
+                min: v(-50.0, -50.0, -50.0),
+                max: v(50.0, 50.0, 50.0),
+            },
+            step: 8.0,
+        };
         let charts = charts::of_scene(&placed, &faces, &[], &lattice);
         let bvh = Bvh::build(&faces, Vec::new());
-        let settings = Settings { full: 1.0, reach: 2.0, rays: 128, sky_reach: 100.0, threads: 2 };
-        let values = texels::bake(&charts, &placed, &lattice, &faces, &normals, &[], &[], &bvh, &settings);
+        let settings = Settings {
+            full: 1.0,
+            reach: 2.0,
+            rays: 128,
+            sky_reach: 100.0,
+            threads: 2,
+        };
+        let values = texels::bake(
+            &charts,
+            &placed,
+            &lattice,
+            texels::Meshes {
+                faces: &faces,
+                normals: &normals,
+                lesser: &[],
+                lesser_normals: &[],
+            },
+            &bvh,
+            &settings,
+        );
         let out = std::env::temp_dir().join(format!("ao-bake-verify-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
         let mut store = Store::open(&out.join("baked_ao/store")).unwrap();
-        let block = blocks::of_visual(3, &placed, 0..2, &charts, 0, &values).unwrap().unwrap();
+        let block = blocks::of_visual(3, &placed, 0..2, &charts, 0, &values)
+            .unwrap()
+            .unwrap();
         store.put(&block).unwrap();
         store.finish().unwrap();
         let ((bundle, len), offset) = store.find(&block.id).unwrap();
-        let header = surface::IndexHeader { geometry: [0; 16], spacing: 0.125, step: 8.0, near: [[-50.0; 3], [50.0; 3]], fine_pages: 2, coarse_pages: 1, visuals: 4, bundles: 1, blocks: 1 };
+        let header = surface::IndexHeader {
+            geometry: [0; 16],
+            spacing: 0.125,
+            step: 8.0,
+            near: [[-50.0; 3], [50.0; 3]],
+            fine_pages: 2,
+            coarse_pages: 1,
+            visuals: 4,
+            bundles: 1,
+            blocks: 1,
+        };
         // The block's images at places of their own in the pages, as a project with other blocks before it has.
         let entry = surface::BlockEntry {
             visual: 3,
             position: [0.0; 3],
             bundle: 0,
             offset,
-            fine: surface::Place { page: 1, at: [64, 128] },
-            coarse: surface::Place { page: 0, at: [8, 4] },
+            fine: surface::Place {
+                page: 1,
+                at: [64, 128],
+            },
+            coarse: surface::Place {
+                page: 0,
+                at: [8, 4],
+            },
             counts: block.counts,
         };
         let mut file = header.bytes().to_vec();
@@ -255,18 +415,35 @@ mod tests {
 
         // The floor's two triangles are one chart, the wall's another; a surface the model does not have reads 0.
         let floor = model.record(3, 0, 0, 0);
-        assert!(floor != 0 && model.record(3, 0, 0, 1) == floor && model.record(3, 0, 1, 0) != floor);
-        assert_eq!((model.record(3, 0, 0, 2), model.record(3, 1, 0, 0), model.record(2, 0, 0, 0)), (0, 0, 0));
+        assert!(
+            floor != 0 && model.record(3, 0, 0, 1) == floor && model.record(3, 0, 1, 0) != floor
+        );
+        assert_eq!(
+            (
+                model.record(3, 0, 0, 2),
+                model.record(3, 1, 0, 0),
+                model.record(2, 0, 0, 0)
+            ),
+            (0, 0, 0)
+        );
         // On the floor, across from the wall at z = -4: dark at its foot, lit 3 m out, the same in every tile
         // along the wall (x 5, 20 and 37 are in three tiles of 16 m), and smooth across a tile's line (x = 16).
         let at = |x: f32, z: f32| model.read(floor, v(x, 0.0, z)).unwrap();
         for x in [5.0, 15.99, 16.01, 20.0, 37.0] {
             let (foot, out) = (at(x, -3.9), at(x, -1.0));
-            assert!((0.4..0.62).contains(&foot.received), "{x}: {}", foot.received);
+            assert!(
+                (0.4..0.62).contains(&foot.received),
+                "{x}: {}",
+                foot.received
+            );
             assert!(out.received > 0.97, "{x}: {}", out.received);
             assert_eq!(foot.axis, 1);
             // The blockers are towards -z, the chart's u (seen along y: u is z, v is x).
-            assert!(at(x, -3.5).blocked[0] < -0.1 && at(x, -3.5).blocked[1].abs() < 0.05, "{x}: {:?}", at(x, -3.5).blocked);
+            assert!(
+                at(x, -3.5).blocked[0] < -0.1 && at(x, -3.5).blocked[1].abs() < 0.05,
+                "{x}: {:?}",
+                at(x, -3.5).blocked
+            );
         }
         assert!((at(15.99, -3.0).received - at(16.01, -3.0).received).abs() < 0.02);
         // The shade grows towards the wall without a step: every 5 cm less or equal, within the packing's steps.
@@ -278,7 +455,13 @@ mod tests {
         }
         // The wall's chart is seen along z; half-way up it reads its own values, darker at its foot.
         let wall = model.record(3, 0, 1, 0);
-        let (low, high) = (model.read(wall, v(9.0, 0.1, -4.0)).unwrap(), model.read(wall, v(9.0, 3.0, -4.0)).unwrap());
-        assert!(low.axis == 2 && low.received < 0.62 && high.received > 0.97, "{low:?} {high:?}");
+        let (low, high) = (
+            model.read(wall, v(9.0, 0.1, -4.0)).unwrap(),
+            model.read(wall, v(9.0, 3.0, -4.0)).unwrap(),
+        );
+        assert!(
+            low.axis == 2 && low.received < 0.62 && high.received > 0.97,
+            "{low:?} {high:?}"
+        );
     }
 }

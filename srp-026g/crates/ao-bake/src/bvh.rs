@@ -12,12 +12,20 @@ pub struct AlphaMap {
 impl AlphaMap {
     /// `None` unless `alpha` is `width * height` texels, rows from the top, and there is at least one.
     pub fn new(width: u32, height: u32, alpha: Vec<u8>) -> Option<Self> {
-        (width > 0 && height > 0 && alpha.len() == width as usize * height as usize).then_some(Self { width, height, alpha })
+        (width > 0 && height > 0 && alpha.len() == width as usize * height as usize).then_some(
+            Self {
+                width,
+                height,
+                alpha,
+            },
+        )
     }
 
     /// The alpha at a texture coordinate; the texture repeats.
     pub fn at(&self, [u, v]: [f32; 2]) -> u8 {
-        let texel = |coordinate: f32, side: u32| (((coordinate - coordinate.floor()) * side as f32) as u32).min(side - 1);
+        let texel = |coordinate: f32, side: u32| {
+            (((coordinate - coordinate.floor()) * side as f32) as u32).min(side - 1)
+        };
         self.alpha[(texel(v, self.height) * self.width + texel(u, self.width)) as usize]
     }
 
@@ -36,7 +44,11 @@ impl AlphaMap {
 pub enum Skin {
     Solid,
     /// Only where its texture's alpha (map `map` of the scene's) is at least `reference`, as the game's alpha test draws it.
-    Cutout { uv: [[f32; 2]; 3], map: u32, reference: u8 },
+    Cutout {
+        uv: [[f32; 2]; 3],
+        map: u32,
+        reference: u8,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,7 +104,10 @@ struct Bounds {
 }
 
 impl Bounds {
-    const EMPTY: Self = Self { min: [f32::INFINITY; 3], max: [f32::NEG_INFINITY; 3] };
+    const EMPTY: Self = Self {
+        min: [f32::INFINITY; 3],
+        max: [f32::NEG_INFINITY; 3],
+    };
 
     fn add(&mut self, other: &Self) {
         for axis in 0..3 {
@@ -121,10 +136,18 @@ impl Builder {
         for &face in order.iter() {
             all.add(&self.bounds[face as usize]);
             let centre = self.centres[face as usize];
-            centres.add(&Bounds { min: centre, max: centre });
+            centres.add(&Bounds {
+                min: centre,
+                max: centre,
+            });
         }
         let index = self.nodes.len();
-        self.nodes.push(Node { min: all.min, max: all.max, at: first as u32, count: order.len() as u32 });
+        self.nodes.push(Node {
+            min: all.min,
+            max: all.max,
+            at: first as u32,
+            count: order.len() as u32,
+        });
         if order.len() <= LEAF {
             return index;
         }
@@ -143,10 +166,16 @@ impl Builder {
             None => 0,
         };
         let middle = if middle == 0 || middle == order.len() {
-            let axis = (0..3).max_by(|&a, &b| (centres.max[a] - centres.min[a]).total_cmp(&(centres.max[b] - centres.min[b]))).unwrap();
+            let axis = (0..3)
+                .max_by(|&a, &b| {
+                    (centres.max[a] - centres.min[a]).total_cmp(&(centres.max[b] - centres.min[b]))
+                })
+                .unwrap();
             let middle = order.len() / 2;
             let centres = &self.centres;
-            order.select_nth_unstable_by(middle, |&a, &b| centres[a as usize][axis].total_cmp(&centres[b as usize][axis]));
+            order.select_nth_unstable_by(middle, |&a, &b| {
+                centres[a as usize][axis].total_cmp(&centres[b as usize][axis])
+            });
             middle
         } else {
             middle
@@ -171,7 +200,8 @@ impl Builder {
             let scale = BINS as f32 / (high - low);
             let mut bins = [(Bounds::EMPTY, 0usize); BINS];
             for &face in order {
-                let bin = (((self.centres[face as usize][axis] - low) * scale) as usize).min(BINS - 1);
+                let bin =
+                    (((self.centres[face as usize][axis] - low) * scale) as usize).min(BINS - 1);
                 bins[bin].0.add(&self.bounds[face as usize]);
                 bins[bin].1 += 1;
             }
@@ -207,13 +237,23 @@ impl Bvh {
             .map(|face| {
                 let mut bounds = Bounds::EMPTY;
                 for corner in face.corners {
-                    bounds.add(&Bounds { min: corner.array(), max: corner.array() });
+                    bounds.add(&Bounds {
+                        min: corner.array(),
+                        max: corner.array(),
+                    });
                 }
                 bounds
             })
             .collect();
-        let centres = bounds.iter().map(|b| core::array::from_fn(|axis| 0.5 * (b.min[axis] + b.max[axis]))).collect();
-        let mut builder = Builder { bounds, centres, nodes: Vec::with_capacity(faces.len() / 2 + 1) };
+        let centres = bounds
+            .iter()
+            .map(|b| core::array::from_fn(|axis| 0.5 * (b.min[axis] + b.max[axis])))
+            .collect();
+        let mut builder = Builder {
+            bounds,
+            centres,
+            nodes: Vec::with_capacity(faces.len() / 2 + 1),
+        };
         let mut order: Vec<u32> = (0..faces.len() as u32).collect();
         if !order.is_empty() {
             builder.split(&mut order, 0, 0);
@@ -221,11 +261,23 @@ impl Bvh {
         let triangles = order
             .iter()
             .map(|&face| {
-                let Face { corners: [a, b, c], skin } = faces[face as usize];
-                Triangle { a, edge1: b - a, edge2: c - a, skin }
+                let Face {
+                    corners: [a, b, c],
+                    skin,
+                } = faces[face as usize];
+                Triangle {
+                    a,
+                    edge1: b - a,
+                    edge2: c - a,
+                    skin,
+                }
             })
             .collect();
-        Self { nodes: builder.nodes, triangles, maps }
+        Self {
+            nodes: builder.nodes,
+            triangles,
+            maps,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -242,7 +294,13 @@ impl Bvh {
     }
 
     /// As [`Bvh::nearest`], passing through the backs of faces nearer than `skip`.
-    pub fn nearest_past(&self, origin: Vec3, direction: Vec3, reach: f32, skip: f32) -> Option<Hit> {
+    pub fn nearest_past(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        reach: f32,
+        skip: f32,
+    ) -> Option<Hit> {
         self.walk(origin, direction, reach, false, skip)
     }
 
@@ -266,7 +324,14 @@ impl Bvh {
 
     /// The nearest face the ray meets within `reach`, or with `first` the first one the walk finds. The nearer of
     /// a node's two children is walked first, so a far box is seldom opened once a near face is found.
-    fn walk(&self, origin: Vec3, direction: Vec3, reach: f32, first: bool, skip: f32) -> Option<Hit> {
+    fn walk(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        reach: f32,
+        first: bool,
+        skip: f32,
+    ) -> Option<Hit> {
         if self.nodes.is_empty() {
             return None;
         }
@@ -289,9 +354,16 @@ impl Bvh {
             let node = &self.nodes[index as usize];
             if node.count == 0 {
                 let (left, right) = (index + 1, node.at);
-                match (self.entry(left, from, inverse, best), self.entry(right, from, inverse, best)) {
+                match (
+                    self.entry(left, from, inverse, best),
+                    self.entry(right, from, inverse, best),
+                ) {
                     (Some(a), Some(b)) => {
-                        let (nearer, farther) = if a <= b { ((left, a), (right, b)) } else { ((right, b), (left, a)) };
+                        let (nearer, farther) = if a <= b {
+                            ((left, a), (right, b))
+                        } else {
+                            ((right, b), (left, a))
+                        };
                         stack[depth] = farther;
                         stack[depth + 1] = nearer;
                         depth += 2;
@@ -333,13 +405,19 @@ impl Bvh {
                 }
                 if let Skin::Cutout { uv, map, reference } = triangle.skin {
                     let w = 1.0 - u - v;
-                    let at = [w * uv[0][0] + u * uv[1][0] + v * uv[2][0], w * uv[0][1] + u * uv[1][1] + v * uv[2][1]];
+                    let at = [
+                        w * uv[0][0] + u * uv[1][0] + v * uv[2][0],
+                        w * uv[0][1] + u * uv[1][1] + v * uv[2][1],
+                    ];
                     if self.maps[map as usize].at(at) < reference {
                         continue;
                     }
                 }
                 best = t;
-                hit = Some(Hit { distance: t, from_inside: det < 0.0 });
+                hit = Some(Hit {
+                    distance: t,
+                    from_inside: det < 0.0,
+                });
                 if first {
                     return hit;
                 }
@@ -356,12 +434,21 @@ mod tests {
     /// A unit square in the plane z = 1 whose normal `(b - a) × (c - a)` points to +z, its texture coordinates its x and y.
     fn square(skin: fn([[f32; 2]; 3]) -> Skin) -> Vec<Face> {
         let corner = |x: f32, y: f32| Vec3::new(x, y, 1.0);
-        let face = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| Face { corners: [corner(a[0], a[1]), corner(b[0], b[1]), corner(c[0], c[1])], skin: skin([a, b, c]) };
-        vec![face([0.0, 0.0], [1.0, 0.0], [1.0, 1.0]), face([0.0, 0.0], [1.0, 1.0], [0.0, 1.0])]
+        let face = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| Face {
+            corners: [corner(a[0], a[1]), corner(b[0], b[1]), corner(c[0], c[1])],
+            skin: skin([a, b, c]),
+        };
+        vec![
+            face([0.0, 0.0], [1.0, 0.0], [1.0, 1.0]),
+            face([0.0, 0.0], [1.0, 1.0], [0.0, 1.0]),
+        ]
     }
 
     fn moved(faces: Vec<Face>, by: Vec3) -> impl Iterator<Item = Face> {
-        faces.into_iter().map(move |face| Face { corners: face.corners.map(|corner| corner + by), skin: face.skin })
+        faces.into_iter().map(move |face| Face {
+            corners: face.corners.map(|corner| corner + by),
+            skin: face.skin,
+        })
     }
 
     #[test]
@@ -374,15 +461,27 @@ mod tests {
             faces.extend(moved(square(solid), Vec3::new(2.0 + step as f32, 0.0, 0.0)));
         }
         let bvh = Bvh::build(&faces, Vec::new());
-        let from_below = bvh.nearest(Vec3::new(0.25, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 10.0).unwrap();
+        let from_below = bvh
+            .nearest(Vec3::new(0.25, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 10.0)
+            .unwrap();
         assert!((from_below.distance - 1.0).abs() < 1e-6);
         assert!(from_below.from_inside);
-        let from_above = bvh.nearest(Vec3::new(0.25, 0.5, 3.0), Vec3::new(0.0, 0.0, -1.0), 10.0).unwrap();
+        let from_above = bvh
+            .nearest(Vec3::new(0.25, 0.5, 3.0), Vec3::new(0.0, 0.0, -1.0), 10.0)
+            .unwrap();
         assert!((from_above.distance - 1.0).abs() < 1e-6);
         assert!(!from_above.from_inside);
-        assert_eq!(bvh.nearest(Vec3::new(0.25, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 0.5), None);
-        assert_eq!(bvh.nearest(Vec3::new(1.5, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 10.0), None);
-        let far = bvh.nearest(Vec3::new(150.25, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 10.0).unwrap();
+        assert_eq!(
+            bvh.nearest(Vec3::new(0.25, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 0.5),
+            None
+        );
+        assert_eq!(
+            bvh.nearest(Vec3::new(1.5, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 10.0),
+            None
+        );
+        let far = bvh
+            .nearest(Vec3::new(150.25, 0.5, 0.0), Vec3::new(0.0, 0.0, 1.0), 10.0)
+            .unwrap();
         assert!((far.distance - 1.0).abs() < 1e-6);
     }
 
@@ -390,7 +489,11 @@ mod tests {
     fn a_ray_passes_where_the_alpha_test_cuts() {
         // A 2 x 2 texture: opaque on the left half (u < 0.5), clear on the right.
         let map = AlphaMap::new(2, 2, vec![255, 0, 255, 0]).unwrap();
-        let faces = square(|uv| Skin::Cutout { uv, map: 0, reference: 128 });
+        let faces = square(|uv| Skin::Cutout {
+            uv,
+            map: 0,
+            reference: 128,
+        });
         let bvh = Bvh::build(&faces, vec![map]);
         let up = Vec3::new(0.0, 0.0, 1.0);
         assert!(bvh.nearest(Vec3::new(0.25, 0.4, 0.0), up, 10.0).is_some());

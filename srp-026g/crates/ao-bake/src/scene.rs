@@ -56,18 +56,25 @@ impl Resources {
             names.push(path.display().to_string());
         }
         let overlay = Overlay::new(archives, &names).map_err(|error| Error(error.to_string()))?;
-        let paths = overlay.files_under("").map(|(path, _, _)| (path.to_ascii_lowercase(), path.to_owned())).collect();
+        let paths = overlay
+            .files_under("")
+            .map(|(path, _, _)| (path.to_ascii_lowercase(), path.to_owned()))
+            .collect();
         Ok(Self { overlay, paths })
     }
 
     /// A game folder's `resources.db` and every `resources.db.patch_<n>` beside it, by `n`.
     pub fn of_game(folder: &Path) -> Result<Self, Error> {
         let mut patches = Vec::new();
-        let listing = std::fs::read_dir(folder).map_err(|error| Error(format!("{}: {error}", folder.display())))?;
+        let listing = std::fs::read_dir(folder)
+            .map_err(|error| Error(format!("{}: {error}", folder.display())))?;
         for entry in listing {
             let entry = entry.map_err(|error| Error(error.to_string()))?;
             let name = entry.file_name();
-            let number = name.to_str().and_then(|name| name.strip_prefix("resources.db.patch_")).and_then(|n| n.parse::<u32>().ok());
+            let number = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("resources.db.patch_"))
+                .and_then(|n| n.parse::<u32>().ok());
             if let Some(number) = number {
                 patches.push((number, entry.path()));
             }
@@ -82,12 +89,16 @@ impl Resources {
         let Some(stored) = self.paths.get(&path.to_ascii_lowercase()) else {
             return Ok(None);
         };
-        self.overlay.read(stored).map_err(|error| Error(format!("{path}: {error}")))
+        self.overlay
+            .read(stored)
+            .map_err(|error| Error(format!("{path}: {error}")))
     }
 
     fn config(&mut self, path: &str) -> Result<Option<ConfigValue>, Error> {
         match self.read(path)? {
-            Some(bytes) => ConfigValue::parse(&bytes).map(Some).map_err(|error| Error(format!("{path}: {error}"))),
+            Some(bytes) => ConfigValue::parse(&bytes)
+                .map(Some)
+                .map_err(|error| Error(format!("{path}: {error}"))),
             None => Ok(None),
         }
     }
@@ -97,7 +108,11 @@ impl Resources {
         let mut projects: Vec<String> = self
             .paths
             .keys()
-            .filter_map(|path| path.strip_prefix("projects/")?.strip_suffix("/client_project").map(str::to_owned))
+            .filter_map(|path| {
+                path.strip_prefix("projects/")?
+                    .strip_suffix("/client_project")
+                    .map(str::to_owned)
+            })
             .collect();
         projects.sort();
         projects
@@ -135,7 +150,8 @@ impl Textures {
         }
         let found = match resources.read(&format!("textures/{texture}.dds"))? {
             None => {
-                self.unread.insert(texture.to_owned(), "no such texture".into());
+                self.unread
+                    .insert(texture.to_owned(), "no such texture".into());
                 None
             }
             Some(data) => match dds::alpha(&data) {
@@ -155,9 +171,18 @@ impl Textures {
     }
 }
 
-fn material_of(resources: &mut Resources, textures: &mut Textures, name: &str) -> Result<Material, Error> {
+fn material_of(
+    resources: &mut Resources,
+    textures: &mut Textures,
+    name: &str,
+) -> Result<Material, Error> {
     let config = resources.config(&format!("material_instances/{name}.material"))?;
-    let Some(effect) = config.as_ref().and_then(|config| config.get("material")).and_then(|stages| stages.get("g_stage")).and_then(|stage| stage.get("effect")) else {
+    let Some(effect) = config
+        .as_ref()
+        .and_then(|config| config.get("material"))
+        .and_then(|stages| stages.get("g_stage"))
+        .and_then(|stage| stage.get("effect"))
+    else {
         return Ok(Material::Clear);
     };
     let value = |key: &str| effect.get(key).and_then(|entry| entry.get("value"));
@@ -167,15 +192,21 @@ fn material_of(resources: &mut Resources, textures: &mut Textures, name: &str) -
     let reference = if flag("use_olta") {
         OLTA_OPAQUE
     } else if flag("use_alpha_test") {
-        value("alpha_ref").and_then(ConfigValue::as_f32).unwrap_or(0.5)
+        value("alpha_ref")
+            .and_then(ConfigValue::as_f32)
+            .unwrap_or(0.5)
     } else {
         return Ok(Material::Solid);
     };
     let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
-    let texture = value("texture_diffuse").and_then(ConfigValue::as_str).unwrap_or("");
+    let texture = value("texture_diffuse")
+        .and_then(ConfigValue::as_str)
+        .unwrap_or("");
     Ok(match textures.map(resources, texture)? {
         // The test cuts nothing of a texture whose every alpha passes it.
-        Some(map) if textures.maps[map as usize].lowest() < reference => Material::Cutout { map, reference },
+        Some(map) if textures.maps[map as usize].lowest() < reference => {
+            Material::Cutout { map, reference }
+        }
         _ => Material::Solid,
     })
 }
@@ -193,7 +224,9 @@ impl Mesh {
     /// Six times the volume its triangles enclose, about its first vertex: positive when the normals
     /// `(b - a) × (c - a)` of a closed mesh face out.
     fn volume(&self) -> f64 {
-        let Some(&about) = self.vertices.first() else { return 0.0 };
+        let Some(&about) = self.vertices.first() else {
+            return 0.0;
+        };
         self.triangles
             .iter()
             .map(|t| {
@@ -227,37 +260,65 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
     while at + 8 <= data.len() {
         let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize;
         let (kind, size) = (word(at), word(at + 4));
-        let body = at.checked_add(8).and_then(|start| data.get(start..start.checked_add(size)?)).ok_or(MeshError::Malformed("a chunk past the file's end"))?;
+        let body = at
+            .checked_add(8)
+            .and_then(|start| data.get(start..start.checked_add(size)?))
+            .ok_or(MeshError::Malformed("a chunk past the file's end"))?;
         match kind {
             3 => {
-                let count = body.get(..4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize).ok_or(MeshError::Malformed("no vertex count"))?;
+                let count = body
+                    .get(..4)
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+                    .ok_or(MeshError::Malformed("no vertex count"))?;
                 let stride = (size - 4).checked_div(count).unwrap_or(28);
                 match stride {
                     28 | 32 => {}
                     48 => return Err(MeshError::Skinned),
-                    _ => return Err(MeshError::Malformed("a vertex stride that is none of 28, 32, 48")),
+                    _ => {
+                        return Err(MeshError::Malformed(
+                            "a vertex stride that is none of 28, 32, 48",
+                        ));
+                    }
                 }
                 vertices = Some(
                     body[4..]
                         .chunks_exact(stride)
                         .map(|vertex| {
-                            let float = |at: usize| f32::from_le_bytes(vertex[at..at + 4].try_into().unwrap());
-                            let uv = |at: usize| half(u16::from_le_bytes([vertex[at], vertex[at + 1]]));
+                            let float = |at: usize| {
+                                f32::from_le_bytes(vertex[at..at + 4].try_into().unwrap())
+                            };
+                            let uv =
+                                |at: usize| half(u16::from_le_bytes([vertex[at], vertex[at + 1]]));
                             let signed = |at: usize| f32::from(vertex[at]) / 255.0 * 2.0 - 1.0;
-                            (Vec3::new(float(0), float(4), float(8)), Vec3::new(signed(14), signed(13), signed(12)), [uv(24), uv(26)])
+                            (
+                                Vec3::new(float(0), float(4), float(8)),
+                                Vec3::new(signed(14), signed(13), signed(12)),
+                                [uv(24), uv(26)],
+                            )
                         })
                         .collect::<Vec<_>>(),
                 );
             }
             4 => {
-                let count = body.get(..4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize).ok_or(MeshError::Malformed("no index count"))?;
+                let count = body
+                    .get(..4)
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+                    .ok_or(MeshError::Malformed("no index count"))?;
                 if size != 4 + 2 * count || count % 3 != 0 {
-                    return Err(MeshError::Malformed("an index chunk that is not whole triangles"));
+                    return Err(MeshError::Malformed(
+                        "an index chunk that is not whole triangles",
+                    ));
                 }
                 triangles = Some(
                     body[4..]
                         .chunks_exact(6)
-                        .map(|t| [u16::from_le_bytes([t[0], t[1]]), u16::from_le_bytes([t[2], t[3]]), u16::from_le_bytes([t[4], t[5]])])
+                        .map(|t| {
+                            [
+                                u16::from_le_bytes([t[0], t[1]]),
+                                u16::from_le_bytes([t[2], t[3]]),
+                                u16::from_le_bytes([t[4], t[5]]),
+                            ]
+                        })
                         .collect::<Vec<_>>(),
                 );
             }
@@ -268,10 +329,19 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
     let (Some(vertices), Some(triangles)) = (vertices, triangles) else {
         return Err(MeshError::Malformed("no vertex or no index chunk"));
     };
-    if triangles.iter().flatten().any(|&index| usize::from(index) >= vertices.len()) {
+    if triangles
+        .iter()
+        .flatten()
+        .any(|&index| usize::from(index) >= vertices.len())
+    {
         return Err(MeshError::Malformed("an index past the vertices"));
     }
-    let mut mesh = Mesh { vertices: Vec::new(), normals: Vec::new(), uvs: Vec::new(), triangles };
+    let mut mesh = Mesh {
+        vertices: Vec::new(),
+        normals: Vec::new(),
+        uvs: Vec::new(),
+        triangles,
+    };
     for (vertex, normal, uv) in vertices {
         mesh.vertices.push(vertex);
         mesh.normals.push(normal);
@@ -301,7 +371,11 @@ struct Model {
     each: BTreeMap<&'static str, usize>,
 }
 
-fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> Result<Model, Error> {
+fn load_model(
+    resources: &mut Resources,
+    textures: &mut Textures,
+    lib: &str,
+) -> Result<Model, Error> {
     let mut model = Model::default();
     let folder = format!("models/{lib}.model");
     let Some(settings) = resources.config(&format!("{folder}/settings"))? else {
@@ -313,13 +387,24 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
             .get("lod_hierrarchy")
             .and_then(|lods| lods.get(name))
             .and_then(|lod| lod.get("surfaces"))
-            .map(|surfaces| surfaces.children().into_iter().filter_map(ConfigValue::as_str).collect())
+            .map(|surfaces| {
+                surfaces
+                    .children()
+                    .into_iter()
+                    .filter_map(ConfigValue::as_str)
+                    .collect()
+            })
             .unwrap_or_default()
     };
     let surfaces: Vec<(u8, u16, &str)> = ["LOD0", "LOD1", "LOD2"]
         .into_iter()
         .zip(0u8..)
-        .flat_map(|(name, lod)| of_lod(name).into_iter().zip(0u16..).map(move |(surface, place)| (lod, place, surface)))
+        .flat_map(|(name, lod)| {
+            of_lod(name)
+                .into_iter()
+                .zip(0u16..)
+                .map(move |(surface, place)| (lod, place, surface))
+        })
         .collect();
     if !surfaces.iter().any(|&(lod, _, _)| lod == 0) {
         model.once.insert("models with no LOD0 surface", 1);
@@ -332,15 +417,25 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
             .and_then(ConfigValue::as_str)
             .unwrap_or("");
         let material = material_of(resources, textures, material_name)?;
-        let Some(data) = resources.read(&format!("{folder}/render/{surface}/converted_model"))? else {
+        let Some(data) = resources.read(&format!("{folder}/render/{surface}/converted_model"))?
+        else {
             *model.once.entry("surfaces with no mesh").or_default() += 1;
             continue;
         };
         match parse_mesh(&data) {
             Ok(mesh) if lod > 0 => {
                 if material != Material::Clear {
-                    *model.each.entry("triangles of less detailed levels").or_default() += mesh.triangles.len();
-                    model.meshes.push(Surface { mesh, material, lod, place, name: surface.to_owned() });
+                    *model
+                        .each
+                        .entry("triangles of less detailed levels")
+                        .or_default() += mesh.triangles.len();
+                    model.meshes.push(Surface {
+                        mesh,
+                        material,
+                        lod,
+                        place,
+                        name: surface.to_owned(),
+                    });
                 }
             }
             Ok(mesh) => {
@@ -351,20 +446,42 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
                 };
                 *model.each.entry(name).or_default() += mesh.triangles.len();
                 if material != Material::Clear {
-                    *model.once.entry(if mesh.volume() >= 0.0 { "meshes whose stored normals face out" } else { "meshes whose stored normals face in" }).or_default() += 1;
-                    model.meshes.push(Surface { mesh, material, lod, place, name: surface.to_owned() });
+                    *model
+                        .once
+                        .entry(if mesh.volume() >= 0.0 {
+                            "meshes whose stored normals face out"
+                        } else {
+                            "meshes whose stored normals face in"
+                        })
+                        .or_default() += 1;
+                    model.meshes.push(Surface {
+                        mesh,
+                        material,
+                        lod,
+                        place,
+                        name: surface.to_owned(),
+                    });
                 }
             }
             Err(MeshError::Skinned) if lod > 0 => {}
-            Err(MeshError::Skinned) => *model.each.entry("skinned surfaces (left out)").or_default() += 1,
-            Err(MeshError::Malformed(why)) => return Err(Error(format!("{folder}/render/{surface}/converted_model: {why}"))),
+            Err(MeshError::Skinned) => {
+                *model.each.entry("skinned surfaces (left out)").or_default() += 1
+            }
+            Err(MeshError::Malformed(why)) => {
+                return Err(Error(format!(
+                    "{folder}/render/{surface}/converted_model: {why}"
+                )));
+            }
         }
     }
     Ok(model)
 }
 
 fn float3(value: &ConfigValue, key: &str) -> Option<Vec3> {
-    value.get(key).and_then(ConfigValue::as_float3).map(Vec3::from_array)
+    value
+        .get(key)
+        .and_then(ConfigValue::as_float3)
+        .map(Vec3::from_array)
 }
 
 /// A placed model's surface whose material is solid: one the game draws whole, which gets texels of its own.
@@ -415,18 +532,33 @@ pub struct Scene {
 impl Scene {
     pub fn load(resources: &mut Resources, project: &str) -> Result<Self, Error> {
         let path = format!("projects/{project}/client_project");
-        let config = resources.config(&path)?.ok_or_else(|| Error(format!("no {path}")))?;
-        let visuals = config.get("render_visuals").map(ConfigValue::children).unwrap_or_default();
+        let config = resources
+            .config(&path)?
+            .ok_or_else(|| Error(format!("no {path}")))?;
+        let visuals = config
+            .get("render_visuals")
+            .map(ConfigValue::children)
+            .unwrap_or_default();
         let mut textures = Textures::default();
         let mut models: HashMap<String, Model> = HashMap::new();
         let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
         // The render visuals the breakable fixtures' patch shows, hides or moves (`srp_lamps`, lamps.rs: a fixture's
         // intact and broken models, its loose pieces): they are not static, and no part of the bake.
         let mut changing = std::collections::HashSet::new();
-        for row in config.get("srp_lamps").and_then(|lamps| lamps.get("lamps")).map(ConfigValue::children).unwrap_or_default() {
+        for row in config
+            .get("srp_lamps")
+            .and_then(|lamps| lamps.get("lamps"))
+            .map(ConfigValue::children)
+            .unwrap_or_default()
+        {
             for list in ["visuals", "loose"] {
                 for visual in row.get(list).map(ConfigValue::children).unwrap_or_default() {
-                    let index = visual.get("index").and_then(ConfigValue::as_i32).ok_or_else(|| Error(format!("{path}: a fixture's visual with no index")))?;
+                    let index = visual
+                        .get("index")
+                        .and_then(ConfigValue::as_i32)
+                        .ok_or_else(|| {
+                            Error(format!("{path}: a fixture's visual with no index"))
+                        })?;
                     changing.insert(index as usize);
                 }
             }
@@ -437,8 +569,12 @@ impl Scene {
         let mut positions = Vec::new();
         let mut visual_positions = Vec::new();
         for (visual_index, visual) in visuals.iter().enumerate() {
-            let lib = visual.get("lib_name").and_then(ConfigValue::as_str).ok_or_else(|| Error(format!("{path}: a render visual with no lib_name")))?;
-            let position = float3(visual, "position").ok_or_else(|| Error(format!("{path}: {lib} has no position")))?;
+            let lib = visual
+                .get("lib_name")
+                .and_then(ConfigValue::as_str)
+                .ok_or_else(|| Error(format!("{path}: a render visual with no lib_name")))?;
+            let position = float3(visual, "position")
+                .ok_or_else(|| Error(format!("{path}: {lib} has no position")))?;
             let angles = float3(visual, "rotation").unwrap_or_default();
             let scale = float3(visual, "scale").unwrap_or(Vec3::new(1.0, 1.0, 1.0));
             if !models.contains_key(lib) {
@@ -457,10 +593,29 @@ impl Scene {
                 continue;
             }
             let placement = Placement::new(position, angles, scale);
-            for Surface { mesh, material, lod, place, name } in &model.meshes {
-                let placed: Vec<Vec3> = mesh.vertices.iter().map(|&vertex| placement.apply(vertex)).collect();
-                let turned: Vec<Vec3> = mesh.normals.iter().map(|&normal| placement.apply_normal(normal)).collect();
-                let (into, into_normals) = if *lod == 0 { (&mut faces, &mut normals) } else { (&mut lesser, &mut lesser_normals) };
+            for Surface {
+                mesh,
+                material,
+                lod,
+                place,
+                name,
+            } in &model.meshes
+            {
+                let placed: Vec<Vec3> = mesh
+                    .vertices
+                    .iter()
+                    .map(|&vertex| placement.apply(vertex))
+                    .collect();
+                let turned: Vec<Vec3> = mesh
+                    .normals
+                    .iter()
+                    .map(|&normal| placement.apply_normal(normal))
+                    .collect();
+                let (into, into_normals) = if *lod == 0 {
+                    (&mut faces, &mut normals)
+                } else {
+                    (&mut lesser, &mut lesser_normals)
+                };
                 if *lod > 0 && *material != Material::Solid {
                     continue;
                 }
@@ -477,12 +632,24 @@ impl Scene {
                 }
                 for triangle in &mesh.triangles {
                     // A mirroring placement turns the winding: the stored order then faces the other way.
-                    let [a, b, c] = if placement.mirrors { [triangle[0], triangle[2], triangle[1]] } else { *triangle }.map(usize::from);
+                    let [a, b, c] = if placement.mirrors {
+                        [triangle[0], triangle[2], triangle[1]]
+                    } else {
+                        *triangle
+                    }
+                    .map(usize::from);
                     let skin = match *material {
-                        Material::Cutout { map, reference } => Skin::Cutout { uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]], map, reference },
+                        Material::Cutout { map, reference } => Skin::Cutout {
+                            uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]],
+                            map,
+                            reference,
+                        },
                         Material::Solid | Material::Clear => Skin::Solid,
                     };
-                    into.push(Face { corners: [placed[a], placed[b], placed[c]], skin });
+                    into.push(Face {
+                        corners: [placed[a], placed[b], placed[c]],
+                        skin,
+                    });
                     into_normals.push([turned[a], turned[b], turned[c]]);
                 }
             }
@@ -491,11 +658,20 @@ impl Scene {
             }
         }
         counts.insert("placed models", visuals.len());
-        counts.insert("placed models a fixture shows, hides or moves (left out)", changing.len());
+        counts.insert(
+            "placed models a fixture shows, hides or moves (left out)",
+            changing.len(),
+        );
         counts.insert("distinct models", models.len());
         counts.insert("alpha maps", textures.maps.len());
-        if let Some(broken) = faces.iter().flat_map(|face| face.corners).find(|corner| !corner.is_finite()) {
-            return Err(Error(format!("{path}: a placed vertex is not a number ({broken:?})")));
+        if let Some(broken) = faces
+            .iter()
+            .flat_map(|face| face.corners)
+            .find(|corner| !corner.is_finite())
+        {
+            return Err(Error(format!(
+                "{path}: a placed vertex is not a number ({broken:?})"
+            )));
         }
         let mut hasher = Sha256::new();
         for face in &faces {
@@ -518,7 +694,9 @@ impl Scene {
         // A closed mesh has a positive volume by its triangles when their normals `(b - a) × (c - a)` face out. The
         // models come from one exporter with one winding: the most meshes say which. The bake wants them facing out.
         let count = |name: &str| counts.get(name).copied().unwrap_or(0);
-        if count("meshes whose stored normals face in") > count("meshes whose stored normals face out") {
+        if count("meshes whose stored normals face in")
+            > count("meshes whose stored normals face out")
+        {
             for face in faces.iter_mut().chain(&mut lesser) {
                 face.corners.swap(1, 2);
                 if let Skin::Cutout { uv, .. } = &mut face.skin {
@@ -537,7 +715,20 @@ impl Scene {
             .into_iter()
             .filter_map(|point| float3(point, "position"))
             .collect();
-        Ok(Self { faces, normals, lesser, lesser_normals, placed: all_placed, visuals: visual_positions, maps: textures.maps, positions, spawns, digest, counts, unread: textures.unread })
+        Ok(Self {
+            faces,
+            normals,
+            lesser,
+            lesser_normals,
+            placed: all_placed,
+            visuals: visual_positions,
+            maps: textures.maps,
+            positions,
+            spawns,
+            digest,
+            counts,
+            unread: textures.unread,
+        })
     }
 }
 
@@ -576,12 +767,22 @@ pub struct Census {
 
 pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error> {
     let path = format!("projects/{project}/client_project");
-    let config = resources.config(&path)?.ok_or_else(|| Error(format!("no {path}")))?;
-    let visuals = config.get("render_visuals").map(ConfigValue::children).unwrap_or_default();
-    let mut census = Census { placed: visuals.len(), ..Census::default() };
+    let config = resources
+        .config(&path)?
+        .ok_or_else(|| Error(format!("no {path}")))?;
+    let visuals = config
+        .get("render_visuals")
+        .map(ConfigValue::children)
+        .unwrap_or_default();
+    let mut census = Census {
+        placed: visuals.len(),
+        ..Census::default()
+    };
     let mut seen = std::collections::HashSet::new();
     for visual in &visuals {
-        let Some(lib) = visual.get("lib_name").and_then(ConfigValue::as_str) else { continue };
+        let Some(lib) = visual.get("lib_name").and_then(ConfigValue::as_str) else {
+            continue;
+        };
         let mut placement = [0; 9];
         for (key, at) in [("position", 0), ("rotation", 3), ("scale", 6)] {
             if let Some(value) = float3(visual, key) {
@@ -594,30 +795,49 @@ pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error>
         }
         census.models += 1;
         let folder = format!("models/{lib}.model");
-        let Some(settings) = resources.config(&format!("{folder}/settings"))? else { continue };
+        let Some(settings) = resources.config(&format!("{folder}/settings"))? else {
+            continue;
+        };
         for (level, name) in ["LOD0", "LOD1", "LOD2"].into_iter().enumerate() {
             let surfaces: Vec<&str> = settings
                 .get("lod_hierrarchy")
                 .and_then(|lods| lods.get(name))
                 .and_then(|lod| lod.get("surfaces"))
-                .map(|surfaces| surfaces.children().into_iter().filter_map(ConfigValue::as_str).collect())
+                .map(|surfaces| {
+                    surfaces
+                        .children()
+                        .into_iter()
+                        .filter_map(ConfigValue::as_str)
+                        .collect()
+                })
                 .unwrap_or_default();
             if level > 0 && !surfaces.is_empty() {
                 census.with_lod[level - 1] += 1;
             }
             for surface in surfaces {
-                let Some(data) = resources.read(&format!("{folder}/render/{surface}/converted_model"))? else { continue };
+                let Some(data) =
+                    resources.read(&format!("{folder}/render/{surface}/converted_model"))?
+                else {
+                    continue;
+                };
                 census.surfaces[level] += 1;
                 let mut at = 0;
                 while at + 12 <= data.len() {
-                    let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize;
+                    let word = |at: usize| {
+                        u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize
+                    };
                     let (kind, size, count) = (word(at), word(at + 4), word(at + 8));
                     match kind {
                         3 => {
                             census.vertices[level] += count;
                             census.most_vertices = census.most_vertices.max(count);
                             let stride = (size.saturating_sub(4)).checked_div(count).unwrap_or(0);
-                            census.strides[match stride { 28 => 0, 32 => 1, 48 => 2, _ => 3 }] += 1;
+                            census.strides[match stride {
+                                28 => 0,
+                                32 => 1,
+                                48 => 2,
+                                _ => 3,
+                            }] += 1;
                         }
                         4 => census.triangles[level] += count / 3,
                         _ => {}

@@ -141,7 +141,9 @@ impl Flat {
             return None;
         }
         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-        let corners = face.corners.map(|corner| [corner.array()[u], corner.array()[v]]);
+        let corners = face
+            .corners
+            .map(|corner| [corner.array()[u], corner.array()[v]]);
         let heights = face.corners.map(|corner| corner.array()[axis]);
         // n · (p - a) = 0 for p = (u, v, h).
         let a = a.array();
@@ -150,7 +152,10 @@ impl Flat {
             class: (axis * 2 + usize::from(normal[axis] < 0.0)) as u8,
             corners,
             height: [a[axis] - su * a[u] - sv * a[v], su, sv],
-            span: [heights.iter().copied().fold(f32::INFINITY, f32::min), heights.iter().copied().fold(f32::NEG_INFINITY, f32::max)],
+            span: [
+                heights.iter().copied().fold(f32::INFINITY, f32::min),
+                heights.iter().copied().fold(f32::NEG_INFINITY, f32::max),
+            ],
         })
     }
 
@@ -161,12 +166,20 @@ impl Flat {
 
     fn holds(&self, p: [f32; 2]) -> bool {
         let [a, b, c] = self.corners;
-        let (e0, e1, e2) = (Self::edge(a, b, p), Self::edge(b, c, p), Self::edge(c, a, p));
+        let (e0, e1, e2) = (
+            Self::edge(a, b, p),
+            Self::edge(b, c, p),
+            Self::edge(c, a, p),
+        );
         (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0)
     }
 
     fn bound(&self, axis: usize) -> [f32; 2] {
-        self.corners.iter().fold([f32::INFINITY, f32::NEG_INFINITY], |[min, max], c| [min.min(c[axis]), max.max(c[axis])])
+        self.corners
+            .iter()
+            .fold([f32::INFINITY, f32::NEG_INFINITY], |[min, max], c| {
+                [min.min(c[axis]), max.max(c[axis])]
+            })
     }
 
     /// Whether it touches the rectangle from `low` to `high` (separating axes: the rectangle's two, the three
@@ -191,7 +204,8 @@ impl Flat {
     }
 
     fn height_at(&self, p: [f32; 2]) -> f32 {
-        (self.height[0] + self.height[1] * p[0] + self.height[2] * p[1]).clamp(self.span[0], self.span[1])
+        (self.height[0] + self.height[1] * p[0] + self.height[2] * p[1])
+            .clamp(self.span[0], self.span[1])
     }
 
     /// The lattice points of `spacing` its reads inside tile `at` take, counted from the tile's first point (the
@@ -206,19 +220,34 @@ impl Flat {
         let range = |axis: usize| {
             let [min, max] = self.bound(axis);
             let (min, max) = (min.max(low[axis]), max.min(high[axis]));
-            let (from, to) = ((min / spacing - 0.5).floor() as i32, (max / spacing - 0.5).floor() as i32);
+            let (from, to) = (
+                (min / spacing - 0.5).floor() as i32,
+                (max / spacing - 0.5).floor() as i32,
+            );
             (from.max(first[axis]), to.min(first[axis] + squares))
         };
         let ((u0, u1), (v0, v1)) = (range(0), range(1));
         for v in v0..=v1 {
             for u in u0..=u1 {
                 // The part of the square inside the tile.
-                let from = [((u as f32 + 0.5) * spacing).max(low[0]), ((v as f32 + 0.5) * spacing).max(low[1])];
-                let to = [((u as f32 + 1.5) * spacing).min(high[0]), ((v as f32 + 1.5) * spacing).min(high[1])];
+                let from = [
+                    ((u as f32 + 0.5) * spacing).max(low[0]),
+                    ((v as f32 + 0.5) * spacing).max(low[1]),
+                ];
+                let to = [
+                    ((u as f32 + 1.5) * spacing).min(high[0]),
+                    ((v as f32 + 1.5) * spacing).min(high[1]),
+                ];
                 if self.touches(from, to) {
                     for point in [[u, v], [u + 1, v], [u, v + 1], [u + 1, v + 1]] {
-                        let covered = self.holds([(point[0] as f32 + 0.5) * spacing, (point[1] as f32 + 0.5) * spacing]);
-                        each([(point[0] - first[0]) as u8, (point[1] - first[1]) as u8], covered);
+                        let covered = self.holds([
+                            (point[0] as f32 + 0.5) * spacing,
+                            (point[1] as f32 + 0.5) * spacing,
+                        ]);
+                        each(
+                            [(point[0] - first[0]) as u8, (point[1] - first[1]) as u8],
+                            covered,
+                        );
                     }
                 }
             }
@@ -267,7 +296,10 @@ impl Growing {
         let mut corners = [[0.0f32; 2]; 2];
         for k in 0..2 {
             let [min, max] = flat.bound(k);
-            corners[k] = [min.max(at[k] as f32 * tile), max.min((at[k] + 1) as f32 * tile)];
+            corners[k] = [
+                min.max(at[k] as f32 * tile),
+                max.min((at[k] + 1) as f32 * tile),
+            ];
             low[(axis + 1 + k) % 3] = corners[k][0];
             high[(axis + 1 + k) % 3] = corners[k][1];
         }
@@ -279,7 +311,11 @@ impl Growing {
         }
         (low[axis], high[axis]) = (heights[0], heights[1]);
         let (near_low, near_high) = (lattice.near.min.array(), lattice.near.max.array());
-        (0..3).map(|k| (near_low[k] - high[k]).max(low[k] - near_high[k]).max(0.0)).map(|d| d * d).sum::<f32>().sqrt()
+        (0..3)
+            .map(|k| (near_low[k] - high[k]).max(low[k] - near_high[k]).max(0.0))
+            .map(|d| d * d)
+            .sum::<f32>()
+            .sqrt()
     }
 
     /// Adds the triangle unless it lies over a point another of the chart's covers at another height.
@@ -287,12 +323,20 @@ impl Growing {
         let tile = lattice.tile();
         let mut fits = true;
         Self::tiles_of(flat, tile, |at| {
-            let Some((level, fine, _, _)) = self.tiles.get(&at) else { return };
+            let Some((level, fine, _, _)) = self.tiles.get(&at) else {
+                return;
+            };
             let spacing = lattice.spacing_of(*level);
-            let first = [(at[0] * (TILE as i32 >> level) - 1) as f32, (at[1] * (TILE as i32 >> level) - 1) as f32];
+            let first = [
+                (at[0] * (TILE as i32 >> level) - 1) as f32,
+                (at[1] * (TILE as i32 >> level) - 1) as f32,
+            ];
             flat.points(at, tile, spacing, |point, covered| {
                 if covered && let Some(Some((height, _))) = fine.get(&point) {
-                    let place = [(first[0] + f32::from(point[0]) + 0.5) * spacing, (first[1] + f32::from(point[1]) + 0.5) * spacing];
+                    let place = [
+                        (first[0] + f32::from(point[0]) + 0.5) * spacing,
+                        (first[1] + f32::from(point[1]) + 0.5) * spacing,
+                    ];
                     fits &= (height - flat.height_at(place)).abs() <= SHEET;
                 }
             });
@@ -301,16 +345,28 @@ impl Growing {
             return false;
         }
         Self::tiles_of(flat, tile, |at| {
-            let (level, fine, coarse, triangles) =
-                self.tiles.entry(at).or_insert_with(|| (lattice.level(Self::distance(flat, at, lattice)), Points::new(), Points::new(), Vec::new()));
+            let (level, fine, coarse, triangles) = self.tiles.entry(at).or_insert_with(|| {
+                (
+                    lattice.level(Self::distance(flat, at, lattice)),
+                    Points::new(),
+                    Points::new(),
+                    Vec::new(),
+                )
+            });
             triangles.push(index);
             for (points, level) in [(fine, *level), (coarse, *level + COARSE)] {
                 let spacing = lattice.spacing_of(level);
-                let first = [(at[0] * (TILE as i32 >> level) - 1) as f32, (at[1] * (TILE as i32 >> level) - 1) as f32];
+                let first = [
+                    (at[0] * (TILE as i32 >> level) - 1) as f32,
+                    (at[1] * (TILE as i32 >> level) - 1) as f32,
+                ];
                 flat.points(at, tile, spacing, |point, covered| {
                     let held = points.entry(point).or_insert(None);
                     if covered && held.is_none() {
-                        let place = [(first[0] + f32::from(point[0]) + 0.5) * spacing, (first[1] + f32::from(point[1]) + 0.5) * spacing];
+                        let place = [
+                            (first[0] + f32::from(point[0]) + 0.5) * spacing,
+                            (first[1] + f32::from(point[1]) + 0.5) * spacing,
+                        ];
                         *held = Some((flat.height_at(place), index));
                     }
                 });
@@ -329,28 +385,50 @@ impl Growing {
             }
         }
         if points.is_empty() {
-            return Rect { origin: [0, 0], size: [0, 0], texels: Vec::new() };
+            return Rect {
+                origin: [0, 0],
+                size: [0, 0],
+                texels: Vec::new(),
+            };
         }
         let size = [high[0] - low[0] + 1, high[1] - low[1] + 1];
         let mut texels = vec![Texel::Unused; usize::from(size[0]) * usize::from(size[1])];
         for (point, held) in points {
-            texels[usize::from(point[1] - low[1]) * usize::from(size[0]) + usize::from(point[0] - low[0])] = match held {
+            texels[usize::from(point[1] - low[1]) * usize::from(size[0])
+                + usize::from(point[0] - low[0])] = match held {
                 Some((_, triangle)) => Texel::Covered(triangle),
                 None => Texel::Border,
             };
         }
-        Rect { origin: low, size, texels }
+        Rect {
+            origin: low,
+            size,
+            texels,
+        }
     }
 
     fn finish(self, surface: u32, class: u8) -> Chart {
         let mut tiles: Vec<Tile> = self
             .tiles
             .into_iter()
-            .map(|(at, (level, fine, coarse, triangles))| Tile { at, level, fine: Self::rect(fine), coarse: Self::rect(coarse), from: None, triangles })
+            .map(|(at, (level, fine, coarse, triangles))| Tile {
+                at,
+                level,
+                fine: Self::rect(fine),
+                coarse: Self::rect(coarse),
+                from: None,
+                triangles,
+            })
             .filter(|tile| !tile.fine.texels.is_empty())
             .collect();
         tiles.sort_by_key(|tile| (tile.at[1], tile.at[0]));
-        Chart { surface, axis: class / 2, down: class % 2 == 1, triangles: self.triangles, tiles }
+        Chart {
+            surface,
+            axis: class / 2,
+            down: class % 2 == 1,
+            triangles: self.triangles,
+            tiles,
+        }
     }
 }
 
@@ -364,7 +442,10 @@ pub fn of_surface(surface: u32, faces: &[Face], lattice: &Lattice) -> Vec<Chart>
     for (index, face) in faces.iter().enumerate() {
         let [a, b, c] = face.corners.map(key);
         for (p, q) in [(a, b), (b, c), (c, a)] {
-            edges.entry(if p <= q { (p, q) } else { (q, p) }).or_default().push(index as u32);
+            edges
+                .entry(if p <= q { (p, q) } else { (q, p) })
+                .or_default()
+                .push(index as u32);
         }
     }
     let mut charted = vec![false; faces.len()];
@@ -382,7 +463,9 @@ pub fn of_surface(surface: u32, faces: &[Face], lattice: &Lattice) -> Vec<Chart>
             let [a, b, c] = faces[at as usize].corners.map(key);
             for (p, q) in [(a, b), (b, c), (c, a)] {
                 for &other in &edges[&if p <= q { (p, q) } else { (q, p) }] {
-                    let Some(beside) = &flats[other as usize] else { continue };
+                    let Some(beside) = &flats[other as usize] else {
+                        continue;
+                    };
                     if charted[other as usize] || beside.class != flat.class {
                         continue;
                     }
@@ -409,8 +492,20 @@ pub struct Place {
 /// number of pages.
 pub fn pack(sizes: &[[u32; 2]]) -> (Vec<Place>, u32) {
     let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by_key(|&index| (std::cmp::Reverse(sizes[index][1]), std::cmp::Reverse(sizes[index][0]), index));
-    let mut places = vec![Place { page: 0, at: [0, 0] }; sizes.len()];
+    order.sort_by_key(|&index| {
+        (
+            std::cmp::Reverse(sizes[index][1]),
+            std::cmp::Reverse(sizes[index][0]),
+            index,
+        )
+    });
+    let mut places = vec![
+        Place {
+            page: 0,
+            at: [0, 0]
+        };
+        sizes.len()
+    ];
     // The open row of each height: (page, y, the next free x). Rectangles come tallest first, so a row is filled
     // by those of its own height before a lower one opens; the last row of a height takes lower ones too.
     let mut open: Option<(u32, u32, u32, u32)> = None;
@@ -421,7 +516,9 @@ pub fn pack(sizes: &[[u32; 2]]) -> (Vec<Place>, u32) {
             continue;
         }
         let row = match open {
-            Some((row_page, y, row_height, x)) if row_height >= height && PAGE - x >= width => (row_page, y, row_height, x),
+            Some((row_page, y, row_height, x)) if row_height >= height && PAGE - x >= width => {
+                (row_page, y, row_height, x)
+            }
             _ => {
                 if PAGE - top < height {
                     page += 1;
@@ -432,10 +529,20 @@ pub fn pack(sizes: &[[u32; 2]]) -> (Vec<Place>, u32) {
                 row
             }
         };
-        places[index] = Place { page: row.0, at: [row.3, row.1] };
+        places[index] = Place {
+            page: row.0,
+            at: [row.3, row.1],
+        };
         open = Some((row.0, row.1, row.2, row.3 + width));
     }
-    (places, if sizes.iter().any(|size| size[0] > 0 && size[1] > 0) { page + 1 } else { 0 })
+    (
+        places,
+        if sizes.iter().any(|size| size[0] > 0 && size[1] > 0) {
+            page + 1
+        } else {
+            0
+        },
+    )
 }
 
 /// What a scene's charts come to.
@@ -462,11 +569,14 @@ pub struct Counts {
 
 /// A rectangle's texel at a point of its tile, if the rectangle reaches it.
 fn texel(rect: &Rect, point: [u8; 2]) -> Texel {
-    let inside = (0..2).all(|axis| point[axis] >= rect.origin[axis] && point[axis] - rect.origin[axis] < rect.size[axis]);
+    let inside = (0..2).all(|axis| {
+        point[axis] >= rect.origin[axis] && point[axis] - rect.origin[axis] < rect.size[axis]
+    });
     if !inside {
         return Texel::Unused;
     }
-    rect.texels[usize::from(point[1] - rect.origin[1]) * usize::from(rect.size[0]) + usize::from(point[0] - rect.origin[0])]
+    rect.texels[usize::from(point[1] - rect.origin[1]) * usize::from(rect.size[0])
+        + usize::from(point[0] - rect.origin[0])]
 }
 
 /// Whether every point `needs` takes is held by `has`, and where both are under a triangle, within `within` metres
@@ -478,7 +588,9 @@ fn held(needs: &Rect, has: &Rect, within: f32, height: impl Fn(bool, u32, [u8; 2
             match (texel(needs, point), texel(has, point)) {
                 (Texel::Unused, _) => true,
                 (_, Texel::Unused) => false,
-                (Texel::Covered(ours), Texel::Covered(theirs)) => (height(true, ours, point) - height(false, theirs, point)).abs() <= within,
+                (Texel::Covered(ours), Texel::Covered(theirs)) => {
+                    (height(true, ours, point) - height(false, theirs, point)).abs() <= within
+                }
                 _ => true,
             }
         })
@@ -487,12 +599,20 @@ fn held(needs: &Rect, has: &Rect, within: f32, height: impl Fn(bool, u32, [u8; 2
 
 /// Every placed surface's charts, in the surfaces' order. A less detailed level's tile reads the detailed level's
 /// texels where it lies on it (see the module's head).
-pub fn of_scene(placed: &[Placed], faces: &[Face], lesser: &[Face], lattice: &Lattice) -> Vec<Chart> {
+pub fn of_scene(
+    placed: &[Placed],
+    faces: &[Face],
+    lesser: &[Face],
+    lattice: &Lattice,
+) -> Vec<Chart> {
     let mut charts: Vec<Chart> = Vec::new();
     // The detailed level's tiles of the placed model at hand: (axis, down, at) to (chart, tile).
     let mut detailed: HashMap<(u8, bool, [i32; 2]), Vec<[u32; 2]>> = HashMap::new();
     let mut visual = None;
-    let of = |surface: &Placed| &(if surface.lod == 0 { faces } else { lesser })[surface.first..surface.first + surface.count];
+    let of = |surface: &Placed| {
+        &(if surface.lod == 0 { faces } else { lesser })
+            [surface.first..surface.first + surface.count]
+    };
     for (index, surface) in placed.iter().enumerate() {
         if visual != Some(surface.visual) {
             visual = Some(surface.visual);
@@ -503,7 +623,10 @@ pub fn of_scene(placed: &[Placed], faces: &[Face], lesser: &[Face], lattice: &La
         if surface.lod == 0 {
             for (chart_index, chart) in charts.iter().enumerate().skip(first) {
                 for (tile_index, tile) in chart.tiles.iter().enumerate() {
-                    detailed.entry((chart.axis, chart.down, tile.at)).or_default().push([chart_index as u32, tile_index as u32]);
+                    detailed
+                        .entry((chart.axis, chart.down, tile.at))
+                        .or_default()
+                        .push([chart_index as u32, tile_index as u32]);
                 }
             }
             continue;
@@ -512,7 +635,9 @@ pub fn of_scene(placed: &[Placed], faces: &[Face], lesser: &[Face], lattice: &La
             for tile_index in 0..charts[chart_index].tiles.len() {
                 let chart = &charts[chart_index];
                 let tile = &chart.tiles[tile_index];
-                let Some(candidates) = detailed.get(&(chart.axis, chart.down, tile.at)) else { continue };
+                let Some(candidates) = detailed.get(&(chart.axis, chart.down, tile.at)) else {
+                    continue;
+                };
                 let axis = usize::from(chart.axis);
                 let from = candidates.iter().copied().find(|&[other, other_tile]| {
                     let theirs = &charts[other as usize];
@@ -525,12 +650,26 @@ pub fn of_scene(placed: &[Placed], faces: &[Face], lesser: &[Face], lattice: &La
                         let spacing = lattice.spacing_of(level);
                         let squares = (lattice.tile() / spacing).round() as i32;
                         held(needs, has, SAME * spacing, |ours, triangle, point| {
-                            let face = if ours { &of(surface)[triangle as usize] } else { &their_faces[triangle as usize] };
-                            let place = [0, 1].map(|k| ((tile.at[k] * squares - 1 + i32::from(point[k])) as f32 + 0.5) * spacing);
-                            Flat::new(face).map_or(f32::NAN, |flat| if usize::from(flat.class / 2) == axis { flat.height_at(place) } else { f32::NAN })
+                            let face = if ours {
+                                &of(surface)[triangle as usize]
+                            } else {
+                                &their_faces[triangle as usize]
+                            };
+                            let place = [0, 1].map(|k| {
+                                ((tile.at[k] * squares - 1 + i32::from(point[k])) as f32 + 0.5)
+                                    * spacing
+                            });
+                            Flat::new(face).map_or(f32::NAN, |flat| {
+                                if usize::from(flat.class / 2) == axis {
+                                    flat.height_at(place)
+                                } else {
+                                    f32::NAN
+                                }
+                            })
                         })
                     };
-                    same(tile.level, &tile.fine, &has.fine) && same(tile.level + COARSE, &tile.coarse, &has.coarse)
+                    same(tile.level, &tile.fine, &has.fine)
+                        && same(tile.level + COARSE, &tile.coarse, &has.coarse)
                 });
                 charts[chart_index].tiles[tile_index].from = from;
             }
@@ -540,12 +679,26 @@ pub fn of_scene(placed: &[Placed], faces: &[Face], lesser: &[Face], lattice: &La
 }
 
 pub fn count(placed: &[Placed], charts: &[Chart]) -> Counts {
-    let mut counts = Counts { surfaces: placed.len(), triangles: placed.iter().map(|surface| surface.count).sum(), charts: charts.len(), ..Counts::default() };
+    let mut counts = Counts {
+        surfaces: placed.len(),
+        triangles: placed.iter().map(|surface| surface.count).sum(),
+        charts: charts.len(),
+        ..Counts::default()
+    };
     let (mut fine, mut coarse) = (Vec::new(), Vec::new());
     for chart in charts {
         let bound = |axis: usize| {
-            let (min, max) = chart.tiles.iter().fold((i32::MAX, i32::MIN), |(min, max), tile| (min.min(tile.at[axis]), max.max(tile.at[axis])));
-            if chart.tiles.is_empty() { 0 } else { (max - min + 1) as u64 }
+            let (min, max) = chart
+                .tiles
+                .iter()
+                .fold((i32::MAX, i32::MIN), |(min, max), tile| {
+                    (min.min(tile.at[axis]), max.max(tile.at[axis]))
+                });
+            if chart.tiles.is_empty() {
+                0
+            } else {
+                (max - min + 1) as u64
+            }
         };
         counts.table += bound(0) * bound(1);
         for tile in &chart.tiles {
@@ -559,8 +712,18 @@ pub fn count(placed: &[Placed], charts: &[Chart]) -> Counts {
             counts.by_level[usize::from(tile.level)].1 += tile.fine.texels.len() as u64;
             counts.fine += tile.fine.texels.len() as u64;
             counts.coarse += tile.coarse.texels.len() as u64;
-            counts.covered += tile.fine.texels.iter().filter(|texel| matches!(texel, Texel::Covered(_))).count() as u64;
-            counts.border += tile.fine.texels.iter().filter(|&&texel| texel == Texel::Border).count() as u64;
+            counts.covered += tile
+                .fine
+                .texels
+                .iter()
+                .filter(|texel| matches!(texel, Texel::Covered(_)))
+                .count() as u64;
+            counts.border += tile
+                .fine
+                .texels
+                .iter()
+                .filter(|&&texel| texel == Texel::Border)
+                .count() as u64;
             fine.push(tile.fine.size.map(u32::from));
             coarse.push(tile.coarse.size.map(u32::from));
         }
@@ -576,12 +739,22 @@ mod tests {
     use crate::bvh::Skin;
 
     fn face(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Face {
-        Face { corners: [a, b, c].map(Vec3::from_array), skin: Skin::Solid }
+        Face {
+            corners: [a, b, c].map(Vec3::from_array),
+            skin: Skin::Solid,
+        }
     }
 
     /// 0.25 m points, 32 m tiles, players within 10 m of the origin, the spacing doubling 8 m out.
     fn lattice() -> Lattice {
-        Lattice { spacing: 0.25, near: Box3 { min: Vec3::new(-10.0, -10.0, -10.0), max: Vec3::new(10.0, 10.0, 10.0) }, step: 8.0 }
+        Lattice {
+            spacing: 0.25,
+            near: Box3 {
+                min: Vec3::new(-10.0, -10.0, -10.0),
+                max: Vec3::new(10.0, 10.0, 10.0),
+            },
+            step: 8.0,
+        }
     }
 
     /// A floor (y = 1) of 1 m by 0.5 m in two triangles, and a wall (x = 0) standing on its edge.
@@ -595,7 +768,10 @@ mod tests {
     }
 
     fn covered(rect: &Rect) -> usize {
-        rect.texels.iter().filter(|texel| matches!(texel, Texel::Covered(_))).count()
+        rect.texels
+            .iter()
+            .filter(|texel| matches!(texel, Texel::Covered(_)))
+            .count()
     }
 
     #[test]
@@ -606,13 +782,32 @@ mod tests {
         // Seen along y: u is z (0..0.5: its points 0 and 1 of the map), v is x (0..1: points 0..3), and a ring of
         // points beside. It touches the tiles' corner at the origin: its reads in the tile from 0 take the points
         // -1.. (the tile's points 0..), and nothing of it is inside the three tiles beside.
-        assert_eq!((floor.surface, floor.axis, floor.triangles.clone()), (7, 1, vec![0, 1]));
+        assert_eq!(
+            (floor.surface, floor.axis, floor.triangles.clone()),
+            (7, 1, vec![0, 1])
+        );
         let tile = floor.tiles.iter().find(|tile| tile.at == [0, 0]).unwrap();
-        assert_eq!((tile.level, tile.fine.origin, tile.fine.size), (0, [0, 0], [4, 6]));
-        assert_eq!((covered(&tile.fine), tile.fine.texels.iter().filter(|&&texel| texel == Texel::Border).count()), (8, 16));
+        assert_eq!(
+            (tile.level, tile.fine.origin, tile.fine.size),
+            (0, [0, 0], [4, 6])
+        );
+        assert_eq!(
+            (
+                covered(&tile.fine),
+                tile.fine
+                    .texels
+                    .iter()
+                    .filter(|&&texel| texel == Texel::Border)
+                    .count()
+            ),
+            (8, 16)
+        );
         // The coarse points are 1 m apart: one covered point, and the ring (its far edge at z = 0.5 is on a point's
         // line, so the square past it counts as touched).
-        assert_eq!((tile.coarse.origin, tile.coarse.size, covered(&tile.coarse)), ([0, 0], [3, 3], 1));
+        assert_eq!(
+            (tile.coarse.origin, tile.coarse.size, covered(&tile.coarse)),
+            ([0, 0], [3, 3], 1)
+        );
 
         let wall = &charts[1];
         assert_eq!((wall.axis, wall.triangles.clone()), (0, vec![2, 3]));
@@ -637,39 +832,116 @@ mod tests {
         let faces = vec![face([0.0, 0.0, 0.0], [0.0, 0.0, 30.0], [400.0, 0.0, 0.0])];
         let charts = of_surface(0, &faces, &lattice());
         assert_eq!(charts.len(), 1);
-        let level = |x: i32| charts[0].tiles.iter().find(|tile| tile.at == [0, x]).map(|tile| tile.level);
+        let level = |x: i32| {
+            charts[0]
+                .tiles
+                .iter()
+                .find(|tile| tile.at == [0, x])
+                .map(|tile| tile.level)
+        };
         // v is x: the tile at 0..32 m is partly where players are; the one from 384 m is 374 m away, past 31 steps.
         assert_eq!((level(0), level(1), level(12)), (Some(0), Some(1), Some(5)));
-        let far = charts[0].tiles.iter().find(|tile| tile.at == [0, 12]).unwrap();
+        let far = charts[0]
+            .tiles
+            .iter()
+            .find(|tile| tile.at == [0, 12])
+            .unwrap();
         // 8 m points: the tile's four squares and their ring.
-        assert!(far.fine.size[0] <= 6 && far.fine.size[1] <= 6, "{:?}", far.fine.size);
-        let near = charts[0].tiles.iter().find(|tile| tile.at == [0, 0]).unwrap();
+        assert!(
+            far.fine.size[0] <= 6 && far.fine.size[1] <= 6,
+            "{:?}",
+            far.fine.size
+        );
+        let near = charts[0]
+            .tiles
+            .iter()
+            .find(|tile| tile.at == [0, 0])
+            .unwrap();
         assert_eq!(near.fine.size, [122, 130]);
     }
 
     #[test]
     fn a_less_detailed_level_reads_the_detailed_ones_texels_where_it_lies_on_it() {
-        let placed = |lod: u8, first: usize, count: usize| Placed { visual: 0, model: String::new(), surface: String::new(), lod, place: 0, first, count };
+        let placed = |lod: u8, first: usize, count: usize| Placed {
+            visual: 0,
+            model: String::new(),
+            surface: String::new(),
+            lod,
+            place: 0,
+            first,
+            count,
+        };
         let faces = floor_and_wall();
         // The floor as one triangle fewer (it lies on the detailed floor), and a floor 1 m lower (it does not).
-        let lesser = vec![face([0.0, 1.0, 0.0], [0.0, 1.0, 0.5], [1.0, 1.0, 0.5]), face([0.0, 0.0, 0.0], [0.0, 0.0, 0.5], [1.0, 0.0, 0.5])];
-        let charts = of_scene(&[placed(0, 0, 4), placed(1, 0, 1), placed(2, 1, 1)], &faces, &lesser, &lattice());
+        let lesser = vec![
+            face([0.0, 1.0, 0.0], [0.0, 1.0, 0.5], [1.0, 1.0, 0.5]),
+            face([0.0, 0.0, 0.0], [0.0, 0.0, 0.5], [1.0, 0.0, 0.5]),
+        ];
+        let charts = of_scene(
+            &[placed(0, 0, 4), placed(1, 0, 1), placed(2, 1, 1)],
+            &faces,
+            &lesser,
+            &lattice(),
+        );
         assert_eq!(charts.len(), 4);
-        let from = |chart: usize| charts[chart].tiles.iter().find(|tile| tile.at == [0, 0]).unwrap().from;
-        assert_eq!((from(0), from(1), from(2), from(3)), (None, None, Some([0, 0]), None));
+        let from = |chart: usize| {
+            charts[chart]
+                .tiles
+                .iter()
+                .find(|tile| tile.at == [0, 0])
+                .unwrap()
+                .from
+        };
+        assert_eq!(
+            (from(0), from(1), from(2), from(3)),
+            (None, None, Some([0, 0]), None)
+        );
         assert_eq!(charts[0].tiles.len(), 1);
-        let counts = count(&[placed(0, 0, 4), placed(1, 0, 1), placed(2, 1, 1)], &charts);
+        let counts = count(
+            &[placed(0, 0, 4), placed(1, 0, 1), placed(2, 1, 1)],
+            &charts,
+        );
         assert_eq!(counts.shared.0, 1);
     }
 
     #[test]
     fn rectangles_pack_into_rows_and_pages() {
-        let (places, pages) = pack(&[[PAGE, PAGE - 10], [100, 10], [PAGE - 100, 10], [5, 11], [0, 0]]);
+        let (places, pages) = pack(&[
+            [PAGE, PAGE - 10],
+            [100, 10],
+            [PAGE - 100, 10],
+            [5, 11],
+            [0, 0],
+        ]);
         assert_eq!(pages, 2);
-        assert_eq!(places[0], Place { page: 0, at: [0, 0] });
+        assert_eq!(
+            places[0],
+            Place {
+                page: 0,
+                at: [0, 0]
+            }
+        );
         // The 11-high one opens the second page's first row, where the wide 10-high one goes beside it; the other
         // no longer fits that row and opens the next.
-        assert_eq!(places[3], Place { page: 1, at: [0, 0] });
-        assert_eq!((places[2], places[1]), (Place { page: 1, at: [5, 0] }, Place { page: 1, at: [0, 11] }));
+        assert_eq!(
+            places[3],
+            Place {
+                page: 1,
+                at: [0, 0]
+            }
+        );
+        assert_eq!(
+            (places[2], places[1]),
+            (
+                Place {
+                    page: 1,
+                    at: [5, 0]
+                },
+                Place {
+                    page: 1,
+                    at: [0, 11]
+                }
+            )
+        );
     }
 }

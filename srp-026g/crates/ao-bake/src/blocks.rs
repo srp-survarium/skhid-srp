@@ -18,7 +18,10 @@ use crate::texels::Values;
 #[derive(Debug)]
 pub enum Error {
     /// A placed model whose rectangles do not fit one page.
-    TooLarge { visual: u32, texels: u64 },
+    TooLarge {
+        visual: u32,
+        texels: u64,
+    },
     Io(std::io::Error),
     /// A bundle of the store that does not read.
     Store(PathBuf, ao_grid::Error),
@@ -27,7 +30,10 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::TooLarge { visual, texels } => write!(f, "render visual {visual}'s {texels} texels do not fit a page of {PAGE} x {PAGE}"),
+            Self::TooLarge { visual, texels } => write!(
+                f,
+                "render visual {visual}'s {texels} texels do not fit a page of {PAGE} x {PAGE}"
+            ),
             Self::Io(error) => write!(f, "{error}"),
             Self::Store(path, error) => write!(f, "{}: {error}", path.display()),
         }
@@ -44,7 +50,9 @@ impl From<std::io::Error> for Error {
 
 /// One 4 x 4 block of BC4: the two ends (the highest value first: the mode of eight steps) and each texel's step.
 fn bc4_block(texels: [u8; 16]) -> [u8; 8] {
-    let (high, low) = texels.iter().fold((0u8, 255u8), |(high, low), &value| (high.max(value), low.min(value)));
+    let (high, low) = texels.iter().fold((0u8, 255u8), |(high, low), &value| {
+        (high.max(value), low.min(value))
+    });
     let mut out = [high, low, 0, 0, 0, 0, 0, 0];
     if high == low {
         return out;
@@ -101,7 +109,13 @@ pub fn bc4_decode(block: [u8; 8]) -> [u8; 16] {
 /// Places rectangles in a strip `width` wide, rows of the tallest first; each one's corner, and the strip's height.
 fn strip(sizes: &[[u32; 2]], width: u32) -> (Vec<[u32; 2]>, u32) {
     let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by_key(|&index| (std::cmp::Reverse(sizes[index][1]), std::cmp::Reverse(sizes[index][0]), index));
+    order.sort_by_key(|&index| {
+        (
+            std::cmp::Reverse(sizes[index][1]),
+            std::cmp::Reverse(sizes[index][0]),
+            index,
+        )
+    });
     let mut places = vec![[0, 0]; sizes.len()];
     let (mut x, mut y, mut row) = (0, 0, 0);
     for index in order {
@@ -123,9 +137,16 @@ fn strip(sizes: &[[u32; 2]], width: u32) -> (Vec<[u32; 2]>, u32) {
 /// An image the rectangles `sizes` fit in, about square, its sides multiples of 4: each one's corner and the
 /// image's size; `None` when they fit no page.
 fn image(sizes: &[[u32; 2]]) -> Option<(Vec<[u32; 2]>, [u32; 2])> {
-    let area: u64 = sizes.iter().map(|size| u64::from(size[0]) * u64::from(size[1])).sum();
+    let area: u64 = sizes
+        .iter()
+        .map(|size| u64::from(size[0]) * u64::from(size[1]))
+        .sum();
     let widest = sizes.iter().map(|size| size[0]).max().unwrap_or(0);
-    let mut width = (((area as f64).sqrt() * 1.1) as u32).max(widest).max(4).next_multiple_of(4).min(PAGE);
+    let mut width = (((area as f64).sqrt() * 1.1) as u32)
+        .max(widest)
+        .max(4)
+        .next_multiple_of(4)
+        .min(PAGE);
     loop {
         let (places, height) = strip(sizes, width);
         if height <= PAGE {
@@ -139,7 +160,14 @@ fn image(sizes: &[[u32; 2]]) -> Option<(Vec<[u32; 2]>, [u32; 2])> {
 }
 
 /// Copies a rectangle's values into an image and marks its read texels.
-fn blit<const N: usize>(image: &mut [[u8; N]], used: &mut [bool], width: u32, at: [u32; 2], rect: &Rect, values: &[[u8; N]]) {
+fn blit<const N: usize>(
+    image: &mut [[u8; N]],
+    used: &mut [bool],
+    width: u32,
+    at: [u32; 2],
+    rect: &Rect,
+    values: &[[u8; N]],
+) {
     for v in 0..u32::from(rect.size[1]) {
         for u in 0..u32::from(rect.size[0]) {
             let from = (v * u32::from(rect.size[0]) + u) as usize;
@@ -182,17 +210,39 @@ pub struct Block {
 
 /// The block of render visual `visual`, whose solid surfaces are `placed[surfaces]` and whose charts are
 /// `charts[first..]` up to the next visual's (the charts' `surface` says which); `None` for one with no texels.
-pub fn of_visual(visual: u32, placed: &[Placed], surfaces: std::ops::Range<usize>, charts: &[Chart], first: usize, values: &[Vec<Values>]) -> Result<Option<Block>, Error> {
-    let own: Vec<(usize, usize)> = charts.iter().enumerate().flat_map(|(c, chart)| (0..chart.tiles.len()).map(move |t| (c, t))).filter(|&(c, t)| charts[c].tiles[t].from.is_none()).collect();
+pub fn of_visual(
+    visual: u32,
+    placed: &[Placed],
+    surfaces: std::ops::Range<usize>,
+    charts: &[Chart],
+    first: usize,
+    values: &[Vec<Values>],
+) -> Result<Option<Block>, Error> {
+    let own: Vec<(usize, usize)> = charts
+        .iter()
+        .enumerate()
+        .flat_map(|(c, chart)| (0..chart.tiles.len()).map(move |t| (c, t)))
+        .filter(|&(c, t)| charts[c].tiles[t].from.is_none())
+        .collect();
     if own.is_empty() {
         return Ok(None);
     }
     let size = |rect: &Rect| rect.size.map(u32::from);
-    let fine_sizes: Vec<[u32; 2]> = own.iter().map(|&(c, t)| size(&charts[c].tiles[t].fine)).collect();
-    let coarse_sizes: Vec<[u32; 2]> = own.iter().map(|&(c, t)| size(&charts[c].tiles[t].coarse)).collect();
-    let texels = fine_sizes.iter().map(|size| u64::from(size[0]) * u64::from(size[1])).sum();
+    let fine_sizes: Vec<[u32; 2]> = own
+        .iter()
+        .map(|&(c, t)| size(&charts[c].tiles[t].fine))
+        .collect();
+    let coarse_sizes: Vec<[u32; 2]> = own
+        .iter()
+        .map(|&(c, t)| size(&charts[c].tiles[t].coarse))
+        .collect();
+    let texels = fine_sizes
+        .iter()
+        .map(|size| u64::from(size[0]) * u64::from(size[1]))
+        .sum();
     let (fine_places, fine_size) = image(&fine_sizes).ok_or(Error::TooLarge { visual, texels })?;
-    let (coarse_places, coarse_size) = image(&coarse_sizes).ok_or(Error::TooLarge { visual, texels })?;
+    let (coarse_places, coarse_size) =
+        image(&coarse_sizes).ok_or(Error::TooLarge { visual, texels })?;
     // The images.
     let mut fine = vec![[0u8; 1]; (fine_size[0] * fine_size[1]) as usize];
     let mut fine_used = vec![false; fine.len()];
@@ -202,16 +252,39 @@ pub fn of_visual(visual: u32, placed: &[Placed], surfaces: std::ops::Range<usize
     for (at, &(c, t)) in own.iter().enumerate() {
         let (tile, held) = (&charts[c].tiles[t], &values[first + c][t]);
         let fine_values: Vec<[u8; 1]> = held.fine.iter().map(|&value| [value]).collect();
-        blit(&mut fine, &mut fine_used, fine_size[0], fine_places[at], &tile.fine, &fine_values);
-        blit(&mut coarse, &mut coarse_used, coarse_size[0], coarse_places[at], &tile.coarse, &held.coarse);
-        let points = |rect: &Rect| Points { origin: rect.origin, size: rect.size };
+        blit(
+            &mut fine,
+            &mut fine_used,
+            fine_size[0],
+            fine_places[at],
+            &tile.fine,
+            &fine_values,
+        );
+        blit(
+            &mut coarse,
+            &mut coarse_used,
+            coarse_size[0],
+            coarse_places[at],
+            &tile.coarse,
+            &held.coarse,
+        );
+        let points = |rect: &Rect| Points {
+            origin: rect.origin,
+            size: rect.size,
+        };
         records.insert(
             (c, t),
             surface::Tile {
                 level: tile.level,
-                fine: Place { page: 0, at: fine_places[at] },
+                fine: Place {
+                    page: 0,
+                    at: fine_places[at],
+                },
                 fine_points: points(&tile.fine),
-                coarse: Place { page: 0, at: coarse_places[at] },
+                coarse: Place {
+                    page: 0,
+                    at: coarse_places[at],
+                },
                 coarse_points: points(&tile.coarse),
             },
         );
@@ -223,21 +296,54 @@ pub fn of_visual(visual: u32, placed: &[Placed], surfaces: std::ops::Range<usize
         None => records[&(c, t)],
         Some([other, tile]) => records[&(other as usize - first, tile as usize)],
     };
-    let empty = surface::Tile { level: 0, fine: Place { page: 0, at: [0, 0] }, fine_points: Points { origin: [0, 0], size: [0, 0] }, coarse: Place { page: 0, at: [0, 0] }, coarse_points: Points { origin: [0, 0], size: [0, 0] } };
+    let empty = surface::Tile {
+        level: 0,
+        fine: Place {
+            page: 0,
+            at: [0, 0],
+        },
+        fine_points: Points {
+            origin: [0, 0],
+            size: [0, 0],
+        },
+        coarse: Place {
+            page: 0,
+            at: [0, 0],
+        },
+        coarse_points: Points {
+            origin: [0, 0],
+            size: [0, 0],
+        },
+    };
     let (mut chart_records, mut tile_records) = (Vec::new(), Vec::new());
     for (c, chart) in charts.iter().enumerate() {
         chart_records.push(match chart.tiles.as_slice() {
-            [_] => surface::Chart::One { axis: chart.axis, tile: record(c, 0) },
+            [_] => surface::Chart::One {
+                axis: chart.axis,
+                tile: record(c, 0),
+            },
             tiles => {
-                let bound = |axis: usize| tiles.iter().fold((i32::MAX, i32::MIN), |(min, max), tile| (min.min(tile.at[axis]), max.max(tile.at[axis])));
+                let bound = |axis: usize| {
+                    tiles.iter().fold((i32::MAX, i32::MIN), |(min, max), tile| {
+                        (min.min(tile.at[axis]), max.max(tile.at[axis]))
+                    })
+                };
                 let ((u0, u1), (v0, v1)) = (bound(0), bound(1));
                 let (across, down) = ((u1 - u0 + 1) as u32, (v1 - v0 + 1) as u32);
                 let first_record = tile_records.len();
                 tile_records.resize(first_record + (across * down) as usize, empty);
                 for (t, tile) in tiles.iter().enumerate() {
-                    tile_records[first_record + ((tile.at[1] - v0) as u32 * across + (tile.at[0] - u0) as u32) as usize] = record(c, t);
+                    tile_records[first_record
+                        + ((tile.at[1] - v0) as u32 * across + (tile.at[0] - u0) as u32)
+                            as usize] = record(c, t);
                 }
-                surface::Chart::Table { axis: chart.axis, origin: [u0, v0], across, down, first: first_record as u32 }
+                surface::Chart::Table {
+                    axis: chart.axis,
+                    origin: [u0, v0],
+                    across,
+                    down,
+                    first: first_record as u32,
+                }
             }
         });
     }
@@ -248,12 +354,20 @@ pub fn of_visual(visual: u32, placed: &[Placed], surfaces: std::ops::Range<usize
         let surface = &placed[index];
         let base = triangle_records.len();
         triangle_records.resize(base + surface.count, 0u32);
-        for (c, chart) in charts.iter().enumerate().filter(|(_, chart)| chart.surface as usize == index) {
+        for (c, chart) in charts
+            .iter()
+            .enumerate()
+            .filter(|(_, chart)| chart.surface as usize == index)
+        {
             for &triangle in &chart.triangles {
                 triangle_records[base + triangle as usize] = c as u32 + 1;
             }
         }
-        surface_table.push(Surface { lod: surface.lod, place: surface.place, triangles: surface.count as u32 });
+        surface_table.push(Surface {
+            lod: surface.lod,
+            place: surface.place,
+            triangles: surface.count as u32,
+        });
     }
     let sizes = BlockSizes {
         surfaces: surface_table.len() as u32,
@@ -270,14 +384,26 @@ pub fn of_visual(visual: u32, placed: &[Placed], surfaces: std::ops::Range<usize
     for record in &triangle_records {
         body.extend_from_slice(&record.to_le_bytes());
     }
-    for word in chart_records.iter().flat_map(|record| record.words()).chain(tile_records.iter().flat_map(|record| record.words())) {
+    for word in chart_records
+        .iter()
+        .flat_map(|record| record.words())
+        .chain(tile_records.iter().flat_map(|record| record.words()))
+    {
         body.extend_from_slice(&word.to_le_bytes());
     }
-    let plane = |image: &[[u8; 3]], lane: usize| image.iter().map(|texel| texel[lane]).collect::<Vec<u8>>();
+    let plane =
+        |image: &[[u8; 3]], lane: usize| image.iter().map(|texel| texel[lane]).collect::<Vec<u8>>();
     let (cw, ch) = (coarse_size[0] as usize, coarse_size[1] as usize);
-    body.extend_from_slice(&bc4(&fine.iter().map(|texel| texel[0]).collect::<Vec<u8>>(), fine_size[0] as usize, fine_size[1] as usize));
+    body.extend_from_slice(&bc4(
+        &fine.iter().map(|texel| texel[0]).collect::<Vec<u8>>(),
+        fine_size[0] as usize,
+        fine_size[1] as usize,
+    ));
     // BC5 is two BC4 blocks a block, the first value's then the second's.
-    for (u, v) in bc4(&plane(&coarse, 0), cw, ch).chunks(8).zip(bc4(&plane(&coarse, 1), cw, ch).chunks(8)) {
+    for (u, v) in bc4(&plane(&coarse, 0), cw, ch)
+        .chunks(8)
+        .zip(bc4(&plane(&coarse, 1), cw, ch).chunks(8))
+    {
         body.extend_from_slice(u);
         body.extend_from_slice(v);
     }
@@ -290,7 +416,14 @@ pub fn of_visual(visual: u32, placed: &[Placed], surfaces: std::ops::Range<usize
     let mut bytes = sizes.header(id).expect("images within a page").to_vec();
     bytes.extend_from_slice(&body);
     debug_assert_eq!(bytes.len(), sizes.len().unwrap());
-    Ok(Some(Block { visual, id, bytes, fine: fine_size, coarse: coarse_size, counts: sizes.counts() }))
+    Ok(Some(Block {
+        visual,
+        id,
+        bytes,
+        fine: fine_size,
+        coarse: coarse_size,
+        counts: sizes.counts(),
+    }))
 }
 
 fn hex(id: &Id) -> String {
@@ -324,8 +457,19 @@ impl Store {
     /// Reads what the folder already holds.
     pub fn open(folder: &Path) -> Result<Self, Error> {
         std::fs::create_dir_all(folder)?;
-        let mut store = Self { folder: folder.to_owned(), bundles: Vec::new(), blocks: HashMap::new(), open: Vec::new(), open_blocks: Vec::new(), added: (0, 0), reused: (0, 0) };
-        let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)?.filter_map(|entry| entry.ok().map(|entry| entry.path())).filter(|path| path.extension().is_some_and(|e| e == "aobundle")).collect();
+        let mut store = Self {
+            folder: folder.to_owned(),
+            bundles: Vec::new(),
+            blocks: HashMap::new(),
+            open: Vec::new(),
+            open_blocks: Vec::new(),
+            added: (0, 0),
+            reused: (0, 0),
+        };
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)?
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| path.extension().is_some_and(|e| e == "aobundle"))
+            .collect();
         paths.sort();
         for path in paths {
             let bytes = std::fs::read(&path)?;
@@ -333,8 +477,11 @@ impl Store {
             id.copy_from_slice(&Sha256::digest(&bytes)[..16]);
             let mut at = BUNDLE_HEADER_LEN;
             while at < bytes.len() {
-                let block = surface::block_at(&bytes, at as u32).map_err(|error| Error::Store(path.clone(), error))?;
-                store.blocks.insert(block.id, (store.bundles.len(), at as u32));
+                let block = surface::block_at(&bytes, at as u32)
+                    .map_err(|error| Error::Store(path.clone(), error))?;
+                store
+                    .blocks
+                    .insert(block.id, (store.bundles.len(), at as u32));
                 at += block.sizes.len().expect("a parsed block has a length");
             }
             store.bundles.push((id, bytes.len() as u32));
@@ -355,7 +502,10 @@ impl Store {
         self.bundles.push((id, bytes.len() as u32));
         for block in self.open_blocks.drain(..) {
             // Until now the block's bundle was the one being filled.
-            self.blocks.get_mut(&block).expect("an open block is known").0 = bundle;
+            self.blocks
+                .get_mut(&block)
+                .expect("an open block is known")
+                .0 = bundle;
         }
         Ok(())
     }
@@ -369,7 +519,10 @@ impl Store {
         if !self.open_blocks.is_empty() && self.open.len() + block.bytes.len() > BUNDLE {
             self.close()?;
         }
-        self.blocks.insert(block.id, (usize::MAX, (BUNDLE_HEADER_LEN + self.open.len()) as u32));
+        self.blocks.insert(
+            block.id,
+            (usize::MAX, (BUNDLE_HEADER_LEN + self.open.len()) as u32),
+        );
         self.open.extend_from_slice(&block.bytes);
         self.open_blocks.push(block.id);
         self.added = (self.added.0 + 1, self.added.1 + block.bytes.len() as u64);
@@ -397,13 +550,25 @@ mod tests {
         let texels: [u8; 16] = core::array::from_fn(|at| 40 + 9 * at as u8);
         let back = bc4_decode(bc4_block(texels));
         // 135 over seven steps: no value is more than half a step (10) off.
-        assert!(texels.iter().zip(&back).all(|(a, b)| a.abs_diff(*b) <= 10), "{back:?}");
+        assert!(
+            texels.iter().zip(&back).all(|(a, b)| a.abs_diff(*b) <= 10),
+            "{back:?}"
+        );
         assert_eq!((back[0], back[15]), (40, 175));
         assert_eq!(bc4_decode(bc4_block([77; 16])), [77; 16]);
         // An image of two blocks side by side.
-        let image: Vec<u8> = (0..32).map(|at| if at % 8 < 4 { 10 } else { 200 }).collect();
+        let image: Vec<u8> = (0..32)
+            .map(|at| if at % 8 < 4 { 10 } else { 200 })
+            .collect();
         let packed = bc4(&image, 8, 4);
-        assert_eq!((packed.len(), bc4_decode(packed[..8].try_into().unwrap()), bc4_decode(packed[8..].try_into().unwrap())), (16, [10; 16], [200; 16]));
+        assert_eq!(
+            (
+                packed.len(),
+                bc4_decode(packed[..8].try_into().unwrap()),
+                bc4_decode(packed[8..].try_into().unwrap())
+            ),
+            (16, [10; 16], [200; 16])
+        );
     }
 
     #[test]
@@ -414,7 +579,10 @@ mod tests {
         for (a, (pa, sa)) in places.iter().zip(&sizes).enumerate() {
             assert!(pa[0] + sa[0] <= size[0] && pa[1] + sa[1] <= size[1]);
             for (pb, sb) in places.iter().zip(&sizes).skip(a + 1) {
-                let apart = pa[0] + sa[0] <= pb[0] || pb[0] + sb[0] <= pa[0] || pa[1] + sa[1] <= pb[1] || pb[1] + sb[1] <= pa[1];
+                let apart = pa[0] + sa[0] <= pb[0]
+                    || pb[0] + sb[0] <= pa[0]
+                    || pa[1] + sa[1] <= pb[1]
+                    || pb[1] + sb[1] <= pa[1];
                 assert!(apart || sa[0] == 0 || sb[0] == 0);
             }
         }

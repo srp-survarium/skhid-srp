@@ -84,7 +84,11 @@ pub fn directions(count: usize) -> Vec<Vec3> {
             let y = 1.0 - (2.0 * index as f64 + 1.0) / count as f64;
             let ring = (1.0 - y * y).sqrt();
             let turn = golden * index as f64;
-            Vec3::new((turn.cos() * ring) as f32, y as f32, (turn.sin() * ring) as f32)
+            Vec3::new(
+                (turn.cos() * ring) as f32,
+                y as f32,
+                (turn.sin() * ring) as f32,
+            )
         })
         .collect()
 }
@@ -111,10 +115,22 @@ struct Asked {
 }
 
 /// What a point sees along every `step`th direction from `first`; `None` inside a solid.
-fn point(bvh: &Bvh, at: Vec3, directions: &[Vec3], first: usize, step: usize, settings: &Settings, asked: Asked) -> Option<Seen> {
-    let mut seen = Seen { open: 1.0, ..Seen::default() };
+fn point(
+    bvh: &Bvh,
+    at: Vec3,
+    directions: &[Vec3],
+    first: usize,
+    step: usize,
+    settings: &Settings,
+    asked: Asked,
+) -> Option<Seen> {
+    let mut seen = Seen {
+        open: 1.0,
+        ..Seen::default()
+    };
     if asked.faces {
-        let (mut open, mut mean, mut hits, mut inside, mut rays) = (0.0f32, Vec3::default(), 0usize, 0usize, 0usize);
+        let (mut open, mut mean, mut hits, mut inside, mut rays) =
+            (0.0f32, Vec3::default(), 0usize, 0usize, 0usize);
         for &direction in directions.iter().skip(first).step_by(step) {
             rays += 1;
             let share = match bvh.nearest(at, direction, settings.reach) {
@@ -147,7 +163,12 @@ fn point(bvh: &Bvh, at: Vec3, directions: &[Vec3], first: usize, step: usize, se
     }
     if asked.sky {
         let (mut up, mut clear) = (0usize, 0usize);
-        for &direction in directions.iter().skip(first).step_by(step).filter(|direction| direction.y > 0.0) {
+        for &direction in directions
+            .iter()
+            .skip(first)
+            .step_by(step)
+            .filter(|direction| direction.y > 0.0)
+        {
             up += 1;
             clear += usize::from(!bvh.any(at, direction, settings.sky_reach));
         }
@@ -157,7 +178,14 @@ fn point(bvh: &Bvh, at: Vec3, directions: &[Vec3], first: usize, step: usize, se
 }
 
 /// The mean of what the cell's `points`³ points see; `None` when all are inside a solid.
-fn cell(bvh: &Bvh, centre: Vec3, side: f32, directions: &[Vec3], settings: &Settings, asked: Asked) -> Option<Seen> {
+fn cell(
+    bvh: &Bvh,
+    centre: Vec3,
+    side: f32,
+    directions: &[Vec3],
+    settings: &Settings,
+    asked: Asked,
+) -> Option<Seen> {
     let n = settings.points.max(1);
     let step = (n * n * n) as usize;
     let (mut sum, mut count) = (Seen::default(), 0u32);
@@ -165,13 +193,29 @@ fn cell(bvh: &Bvh, centre: Vec3, side: f32, directions: &[Vec3], settings: &Sett
         // The centres of the cell's n x n x n parts.
         let part = |k: u32| ((k as f32 + 0.5) / n as f32 - 0.5) * side;
         let at = centre + Vec3::new(part(index % n), part(index / n % n), part(index / (n * n)));
-        if let Some(seen) = point(bvh, at, directions, index as usize % step, step, settings, asked) {
-            sum = Seen { open: sum.open + seen.open, mean: sum.mean + seen.mean, sky: sum.sky + seen.sky };
+        if let Some(seen) = point(
+            bvh,
+            at,
+            directions,
+            index as usize % step,
+            step,
+            settings,
+            asked,
+        ) {
+            sum = Seen {
+                open: sum.open + seen.open,
+                mean: sum.mean + seen.mean,
+                sky: sum.sky + seen.sky,
+            };
             count += 1;
         }
     }
     let share = 1.0 / count as f32;
-    (count > 0).then(|| Seen { open: sum.open * share, mean: sum.mean * share, sky: sum.sky * share })
+    (count > 0).then(|| Seen {
+        open: sum.open * share,
+        mean: sum.mean * share,
+        sky: sum.sky * share,
+    })
 }
 
 fn byte(share: f32) -> u8 {
@@ -219,7 +263,11 @@ impl Near {
                 }
             }
         }
-        Self { block, sides, marks }
+        Self {
+            block,
+            sides,
+            marks,
+        }
     }
 
     fn holds(&self, [x, y, z]: [u32; 3]) -> bool {
@@ -230,18 +278,28 @@ impl Near {
 
 /// The directed volume of a grid whose open volume is `open`: the same corner, cells twice as large.
 pub fn directed_layout(open: &Layout) -> Layout {
-    Layout::new(open.cells().map(|side| side.div_ceil(2)), open.corner(), open.cell() * 2.0).expect("half a layout's sides")
+    Layout::new(
+        open.cells().map(|side| side.div_ceil(2)),
+        open.corner(),
+        open.cell() * 2.0,
+    )
+    .expect("half a layout's sides")
 }
 
 /// Every cell of `layout` by `value`, a z layer a turn on `threads` threads; `None` is a cell inside a solid.
-fn cells<const N: usize>(layout: &Layout, threads: usize, value: impl Fn([u32; 3]) -> Option<[u8; N]> + Sync) -> Vec<Option<[u8; N]>> {
+fn cells<const N: usize>(
+    layout: &Layout,
+    threads: usize,
+    value: impl Fn([u32; 3]) -> Option<[u8; N]> + Sync,
+) -> Vec<Option<[u8; N]>> {
     let [sx, sy, sz] = layout.cells();
     let slice = sx as usize * sy as usize;
     let mut cells = vec![None; slice * sz as usize];
     let next = AtomicUsize::new(0);
     {
         // A layer's lock is taken once, by the thread that drew its number.
-        let layers: Vec<Mutex<&mut [Option<[u8; N]>]>> = cells.chunks_mut(slice).map(Mutex::new).collect();
+        let layers: Vec<Mutex<&mut [Option<[u8; N]>]>> =
+            cells.chunks_mut(slice).map(Mutex::new).collect();
         std::thread::scope(|scope| {
             for _ in 0..threads.max(1) {
                 scope.spawn(|| {
@@ -264,10 +322,18 @@ fn cells<const N: usize>(layout: &Layout, threads: usize, value: impl Fn([u32; 3
 
 /// Gives every cell inside a solid the mean of the cells beside it (of its six) that have a value, those next to
 /// the outside first and then inwards; returns how many there were.
-fn fill<const N: usize>(cells: &mut [Option<[u8; N]>], [sx, sy, sz]: [u32; 3]) -> Result<usize, AllInside> {
-    let at = |x: u32, y: u32, z: u32| (z as usize * sy as usize + y as usize) * sx as usize + x as usize;
+fn fill<const N: usize>(
+    cells: &mut [Option<[u8; N]>],
+    [sx, sy, sz]: [u32; 3],
+) -> Result<usize, AllInside> {
+    let at =
+        |x: u32, y: u32, z: u32| (z as usize * sy as usize + y as usize) * sx as usize + x as usize;
     let beside = |index: usize| {
-        let (x, y, z) = ((index % sx as usize) as u32, (index / sx as usize % sy as usize) as u32, (index / (sx as usize * sy as usize)) as u32);
+        let (x, y, z) = (
+            (index % sx as usize) as u32,
+            (index / sx as usize % sy as usize) as u32,
+            (index / (sx as usize * sy as usize)) as u32,
+        );
         [
             (x > 0).then(|| at(x - 1, y, z)),
             (x + 1 < sx).then(|| at(x + 1, y, z)),
@@ -286,7 +352,12 @@ fn fill<const N: usize>(cells: &mut [Option<[u8; N]>], [sx, sy, sz]: [u32; 3]) -
     let mut queued = vec![false; cells.len()];
     let mut round: VecDeque<usize> = VecDeque::new();
     for index in 0..cells.len() {
-        if cells[index].is_none() && beside(index).into_iter().flatten().any(|other| cells[other].is_some()) {
+        if cells[index].is_none()
+            && beside(index)
+                .into_iter()
+                .flatten()
+                .any(|other| cells[other].is_some())
+        {
             queued[index] = true;
             round.push_back(index);
         }
@@ -296,7 +367,11 @@ fn fill<const N: usize>(cells: &mut [Option<[u8; N]>], [sx, sy, sz]: [u32; 3]) -
             .iter()
             .map(|&index| {
                 let (mut sum, mut count) = ([0u32; N], 0u32);
-                for value in beside(index).into_iter().flatten().filter_map(|other| cells[other]) {
+                for value in beside(index)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|other| cells[other])
+                {
                     for lane in 0..N {
                         sum[lane] += u32::from(value[lane]);
                     }
@@ -323,10 +398,23 @@ fn fill<const N: usize>(cells: &mut [Option<[u8; N]>], [sx, sy, sz]: [u32; 3]) -
 }
 
 /// A grid's two volumes over `layout` and `directed`, and what was counted.
-pub fn bake(bvh: &Bvh, faces: &[Face], layout: &Layout, directed: &Layout, settings: &Settings) -> Result<Baked, AllInside> {
+pub fn bake(
+    bvh: &Bvh,
+    faces: &[Face],
+    layout: &Layout,
+    directed: &Layout,
+    settings: &Settings,
+) -> Result<Baked, AllInside> {
     let directions = directions(settings.rays);
     // A cell's points lie up to half its diagonal from its centre.
-    let reach = |layout: &Layout| settings.reach + if settings.points > 1 { layout.cell() } else { 0.0 };
+    let reach = |layout: &Layout| {
+        settings.reach
+            + if settings.points > 1 {
+                layout.cell()
+            } else {
+                0.0
+            }
+    };
     let near = Near::new(layout, faces, reach(layout));
     let far = AtomicUsize::new(0);
     let mut open = cells(layout, settings.threads, |index| {
@@ -334,21 +422,59 @@ pub fn bake(bvh: &Bvh, faces: &[Face], layout: &Layout, directed: &Layout, setti
             far.fetch_add(1, Ordering::Relaxed);
             return Some([255]);
         }
-        let asked = Asked { faces: true, sky: false };
-        cell(bvh, Vec3::from_array(layout.centre(index)), layout.cell(), &directions, settings, asked).map(|seen| [byte(seen.open)])
+        let asked = Asked {
+            faces: true,
+            sky: false,
+        };
+        cell(
+            bvh,
+            Vec3::from_array(layout.centre(index)),
+            layout.cell(),
+            &directions,
+            settings,
+            asked,
+        )
+        .map(|seen| [byte(seen.open)])
     });
     let near = Near::new(directed, faces, reach(directed));
     let mut both = cells(directed, settings.threads, |index| {
-        let asked = Asked { faces: near.holds(index), sky: true };
-        cell(bvh, Vec3::from_array(directed.centre(index)), directed.cell(), &directions, settings, asked)
-            .map(|seen| [axis(seen.mean.x), axis(seen.mean.y), axis(seen.mean.z), byte(seen.sky)])
+        let asked = Asked {
+            faces: near.holds(index),
+            sky: true,
+        };
+        cell(
+            bvh,
+            Vec3::from_array(directed.centre(index)),
+            directed.cell(),
+            &directions,
+            settings,
+            asked,
+        )
+        .map(|seen| {
+            [
+                axis(seen.mean.x),
+                axis(seen.mean.y),
+                axis(seen.mean.z),
+                byte(seen.sky),
+            ]
+        })
     });
-    let mut counts = Counts { far: far.into_inner(), ..Counts::default() };
+    let mut counts = Counts {
+        far: far.into_inner(),
+        ..Counts::default()
+    };
     counts.inside = fill(&mut open, layout.cells())?;
     counts.directed_inside = fill(&mut both, directed.cells())?;
-    let open: Vec<u8> = open.into_iter().map(|cell| cell.expect("filled")[0]).collect();
+    let open: Vec<u8> = open
+        .into_iter()
+        .map(|cell| cell.expect("filled")[0])
+        .collect();
     counts.shaded = open.iter().filter(|&&value| value < 255).count();
-    Ok(Baked { open, directed: both.into_iter().map(|cell| cell.expect("filled")).collect(), counts })
+    Ok(Baked {
+        open,
+        directed: both.into_iter().map(|cell| cell.expect("filled")).collect(),
+        counts,
+    })
 }
 
 #[cfg(test)]
@@ -357,11 +483,29 @@ mod tests {
     use crate::bvh::Skin;
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
-        [Face { corners: [a, b, c], skin: Skin::Solid }, Face { corners: [a, c, d], skin: Skin::Solid }]
+        [
+            Face {
+                corners: [a, b, c],
+                skin: Skin::Solid,
+            },
+            Face {
+                corners: [a, c, d],
+                skin: Skin::Solid,
+            },
+        ]
     }
 
     fn settings() -> Settings {
-        Settings { full: 1.0, reach: 2.0, rays: 512, points: 1, side_reach: 8.0, side_step: 8, sky_reach: 100.0, threads: 2 }
+        Settings {
+            full: 1.0,
+            reach: 2.0,
+            rays: 512,
+            points: 1,
+            side_reach: 8.0,
+            side_step: 8,
+            sky_reach: 100.0,
+            threads: 2,
+        }
     }
 
     /// A floor (y = 0, facing up) and a wall (x = 0, facing +x), each 40 m wide, far larger than the reach.
@@ -369,9 +513,19 @@ mod tests {
         let v = Vec3::new;
         let mut faces = Vec::new();
         // (b - a) × (c - a) = (0, 0, 40) × (40, 0, 40) = (0, 1600, 0): up.
-        faces.extend(quad(v(-20.0, 0.0, -20.0), v(-20.0, 0.0, 20.0), v(20.0, 0.0, 20.0), v(20.0, 0.0, -20.0)));
+        faces.extend(quad(
+            v(-20.0, 0.0, -20.0),
+            v(-20.0, 0.0, 20.0),
+            v(20.0, 0.0, 20.0),
+            v(20.0, 0.0, -20.0),
+        ));
         // (0, 20, 0) × (0, 20, 40) = (800, 0, 0): to +x.
-        faces.extend(quad(v(0.0, 0.0, -20.0), v(0.0, 20.0, -20.0), v(0.0, 20.0, 20.0), v(0.0, 0.0, 20.0)));
+        faces.extend(quad(
+            v(0.0, 0.0, -20.0),
+            v(0.0, 20.0, -20.0),
+            v(0.0, 20.0, 20.0),
+            v(0.0, 0.0, 20.0),
+        ));
         faces
     }
 
@@ -380,7 +534,10 @@ mod tests {
         let open = f32::from(baked.open[(4 * sides[1] + y) * sides[0] + x]) / 255.0;
         let [dx, dy] = sides.map(|side| side.div_ceil(2));
         let mean = baked.directed[(2 * dy + y / 2) * dx + x / 2];
-        open + 2.0 * (0..3).map(|lane| (f32::from(mean[lane]) - 128.0) / 508.0 * normal[lane]).sum::<f32>()
+        open + 2.0
+            * (0..3)
+                .map(|lane| (f32::from(mean[lane]) - 128.0) / 508.0 * normal[lane])
+                .sum::<f32>()
     }
 
     #[test]
@@ -388,7 +545,14 @@ mod tests {
         // 0.25 m cells over x 0..6, y 0..6, z -1..1 (the wall at x = 0, the floor at y = 0).
         let layout = Layout::new([24, 24, 8], [0.0, 0.0, -1.0], 0.25).unwrap();
         let faces = floor_and_wall();
-        let baked = bake(&Bvh::build(&faces, Vec::new()), &faces, &layout, &directed_layout(&layout), &settings()).unwrap();
+        let baked = bake(
+            &Bvh::build(&faces, Vec::new()),
+            &faces,
+            &layout,
+            &directed_layout(&layout),
+            &settings(),
+        )
+        .unwrap();
         let open = |x: usize, y: usize| baked.open[(4 * 24 + y) * 24 + x];
         // Over the floor 5 m from the wall half the sphere is open (and a little of the lower half: the centre is
         // 12.5 cm up, so the floor is past `full` at a slant), and the floor is lit in full.
@@ -404,12 +568,19 @@ mod tests {
             assert!((0.45..=0.7).contains(&corner), "{corner}");
         }
         // The floor's shade falls off away from the wall.
-        let along: Vec<f32> = [0, 2, 6].map(|x| received(&baked, [24, 24], x, 0, [0.0, 1.0, 0.0])).to_vec();
+        let along: Vec<f32> = [0, 2, 6]
+            .map(|x| received(&baked, [24, 24], x, 0, [0.0, 1.0, 0.0]))
+            .to_vec();
         assert!(along[0] < along[1] && along[1] < along[2], "{along:?}");
         assert_eq!(baked.counts.inside, 0);
         // The wall hides a part of the sky from the floor beside it, and less of it 5 m away.
         let sky = |x: usize| baked.directed[(2 * 12) * 12 + x][3];
-        assert!(sky(0) < sky(10) && sky(10) < 255 && sky(0) > 100, "{} {}", sky(0), sky(10));
+        assert!(
+            sky(0) < sky(10) && sky(10) < 255 && sky(0) > 100,
+            "{} {}",
+            sky(0),
+            sky(10)
+        );
     }
 
     #[test]
@@ -417,7 +588,14 @@ mod tests {
         // The same corner, seen by a grid that also reaches 0.5 m behind the wall and under the floor.
         let layout = Layout::new([26, 26, 8], [-0.5, -0.5, -1.0], 0.25).unwrap();
         let faces = floor_and_wall();
-        let baked = bake(&Bvh::build(&faces, Vec::new()), &faces, &layout, &directed_layout(&layout), &settings()).unwrap();
+        let baked = bake(
+            &Bvh::build(&faces, Vec::new()),
+            &faces,
+            &layout,
+            &directed_layout(&layout),
+            &settings(),
+        )
+        .unwrap();
         let open = |x: usize, y: usize| baked.open[(4 * 26 + y) * 26 + x];
         assert!(baked.counts.inside > 0 && baked.counts.directed_inside > 0);
         // Under the floor 5 m out: the floor's cell above it, each round a little rounding at most.
@@ -431,11 +609,27 @@ mod tests {
         let v = Vec3::new;
         let mut faces = floor_and_wall();
         // A ceiling 3 m up, facing down.
-        faces.extend(quad(v(-20.0, 3.0, -20.0), v(20.0, 3.0, -20.0), v(20.0, 3.0, 20.0), v(-20.0, 3.0, 20.0)));
+        faces.extend(quad(
+            v(-20.0, 3.0, -20.0),
+            v(20.0, 3.0, -20.0),
+            v(20.0, 3.0, 20.0),
+            v(-20.0, 3.0, 20.0),
+        ));
         let layout = Layout::new([8, 8, 8], [4.0, 0.0, -1.0], 0.25).unwrap();
-        let baked = bake(&Bvh::build(&faces, Vec::new()), &faces, &layout, &directed_layout(&layout), &settings()).unwrap();
+        let baked = bake(
+            &Bvh::build(&faces, Vec::new()),
+            &faces,
+            &layout,
+            &directed_layout(&layout),
+            &settings(),
+        )
+        .unwrap();
         // Only the directions under 10 degrees pass the roof's edge, 14 m away at the nearest.
-        assert!(baked.directed.iter().all(|cell| cell[3] < 50), "{:?}", baked.directed.iter().map(|cell| cell[3]).max());
+        assert!(
+            baked.directed.iter().all(|cell| cell[3] < 50),
+            "{:?}",
+            baked.directed.iter().map(|cell| cell[3]).max()
+        );
     }
 
     #[test]

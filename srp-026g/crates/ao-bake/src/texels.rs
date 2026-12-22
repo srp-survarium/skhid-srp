@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::bvh::{Bvh, Face};
-use crate::charts::{COARSE, Chart, Lattice, Rect, TILE, Texel, Tile};
+use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::math::Vec3;
 use crate::scene::Placed;
 
@@ -50,7 +50,11 @@ pub fn hemisphere(count: usize) -> Vec<Vec3> {
         .map(|index| {
             let radius = ((index as f64 + 0.5) / count as f64).sqrt();
             let turn = golden * index as f64;
-            Vec3::new((turn.cos() * radius) as f32, (turn.sin() * radius) as f32, (1.0 - radius * radius).sqrt() as f32)
+            Vec3::new(
+                (turn.cos() * radius) as f32,
+                (turn.sin() * radius) as f32,
+                (1.0 - radius * radius).sqrt() as f32,
+            )
         })
         .collect()
 }
@@ -61,7 +65,14 @@ fn frame(normal: Vec3) -> (Vec3, Vec3) {
     let sign = 1f32.copysign(normal.z);
     let a = -1.0 / (sign + normal.z);
     let b = normal.x * normal.y * a;
-    (Vec3::new(1.0 + sign * normal.x * normal.x * a, sign * b, -sign * normal.x), Vec3::new(b, sign + normal.y * normal.y * a, -normal.y))
+    (
+        Vec3::new(
+            1.0 + sign * normal.x * normal.x * a,
+            sign * b,
+            -sign * normal.x,
+        ),
+        Vec3::new(b, sign + normal.y * normal.y * a, -normal.y),
+    )
 }
 
 fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
@@ -85,10 +96,18 @@ const LIFT: f32 = 0.002;
 /// What a point sees: the received share, the blocked directions' mean, the sky's share; `None` inside a solid.
 /// `skip`: the backs of faces nearer than this are passed through (a less detailed mesh lies a little inside the
 /// detailed one that occludes).
-fn seen(bvh: &Bvh, point: &Point, directions: &[Vec3], settings: &Settings, skip: f32, sky: bool) -> Option<(f32, Vec3, f32)> {
+fn seen(
+    bvh: &Bvh,
+    point: &Point,
+    directions: &[Vec3],
+    settings: &Settings,
+    skip: f32,
+    sky: bool,
+) -> Option<(f32, Vec3, f32)> {
     let (tangent, bitangent) = frame(point.normal);
     let origin = point.at + point.face * LIFT;
-    let (mut open, mut blocked, mut counted, mut inside) = (0.0f32, Vec3::default(), 0usize, 0usize);
+    let (mut open, mut blocked, mut counted, mut inside) =
+        (0.0f32, Vec3::default(), 0usize, 0usize);
     let (mut up, mut clear) = (0usize, 0usize);
     for local in directions {
         let direction = tangent * local.x + bitangent * local.y + point.normal * local.z;
@@ -115,7 +134,15 @@ fn seen(bvh: &Bvh, point: &Point, directions: &[Vec3], settings: &Settings, skip
         return None;
     }
     let scale = 1.0 / counted as f32;
-    Some((open * scale, blocked * scale, if up == 0 { 1.0 } else { clear as f32 / up as f32 }))
+    Some((
+        open * scale,
+        blocked * scale,
+        if up == 0 {
+            1.0
+        } else {
+            clear as f32 / up as f32
+        },
+    ))
 }
 
 /// A triangle of a chart seen along the chart's axis, with what a point on it needs.
@@ -134,9 +161,17 @@ impl Seen<'_> {
     /// The weights of its corners at `(u, v)`; `None` for a triangle with no area along the axis.
     fn weights(&self, p: [f32; 2]) -> Option<[f32; 3]> {
         let [a, b, c] = self.face.corners.map(|corner| self.flat(corner));
-        let edge = |q: [f32; 2], r: [f32; 2], p: [f32; 2]| (r[0] - q[0]) * (p[1] - q[1]) - (r[1] - q[1]) * (p[0] - q[0]);
+        let edge = |q: [f32; 2], r: [f32; 2], p: [f32; 2]| {
+            (r[0] - q[0]) * (p[1] - q[1]) - (r[1] - q[1]) * (p[0] - q[0])
+        };
         let area = edge(a, b, c);
-        (area != 0.0).then(|| [edge(b, c, p) / area, edge(c, a, p) / area, edge(a, b, p) / area])
+        (area != 0.0).then(|| {
+            [
+                edge(b, c, p) / area,
+                edge(c, a, p) / area,
+                edge(a, b, p) / area,
+            ]
+        })
     }
 
     /// The point of the triangle's plane over `(u, v)` by its corners' weights there, and the point of the triangle
@@ -154,9 +189,14 @@ impl Seen<'_> {
         let at = a * held[0] + b * held[1] + c * held[2];
         let face = (b - a).cross(c - a);
         let face = face * (1.0 / face.dot(face).sqrt());
-        let shaded = self.normals[0] * held[0] + self.normals[1] * held[1] + self.normals[2] * held[2];
+        let shaded =
+            self.normals[0] * held[0] + self.normals[1] * held[1] + self.normals[2] * held[2];
         let length = shaded.dot(shaded).sqrt();
-        let mut normal = if length > 1e-6 { shaded * (1.0 / length) } else { face };
+        let mut normal = if length > 1e-6 {
+            shaded * (1.0 / length)
+        } else {
+            face
+        };
         if normal.dot(face) < 0.0 {
             normal = normal * -1.0;
         }
@@ -169,7 +209,9 @@ impl Seen<'_> {
 
     /// How far `(u, v)` is outside the triangle, 0 inside (by the most negative corner weight times its height).
     fn outside(&self, p: [f32; 2]) -> f32 {
-        self.weights(p).map_or(f32::INFINITY, |weights| weights.iter().fold(0.0f32, |worst, &w| worst.max(-w)))
+        self.weights(p).map_or(f32::INFINITY, |weights| {
+            weights.iter().fold(0.0f32, |worst, &w| worst.max(-w))
+        })
     }
 }
 
@@ -177,43 +219,170 @@ impl Seen<'_> {
 /// metres.
 const CONTINUES: f32 = 0.02;
 
-/// The surface points of a rectangle of spacing `spacing` in tile `tile`: one for each texel that is read.
-fn points(chart: &Chart, tile: &Tile, rect: &Rect, spacing: f32, tile_side: f32, faces: &[Face], normals: &[[Vec3; 3]], bvh: &Bvh) -> Vec<Option<Point>> {
-    let axis = usize::from(chart.axis);
-    let squares = (tile_side / spacing).round() as i32;
-    let of = |triangle: u32| Seen { face: &faces[triangle as usize], normals: &normals[triangle as usize], axis };
-    let mut out = Vec::with_capacity(rect.texels.len());
-    for v in 0..rect.size[1] {
-        for u in 0..rect.size[0] {
-            let texel = rect.texels[usize::from(v) * usize::from(rect.size[0]) + usize::from(u)];
-            let place = [0, 1].map(|k| {
-                let local = i32::from(rect.origin[k]) + i32::from([u, v][k]);
-                ((tile.at[k] * squares - 1 + local) as f32 + 0.5) * spacing
-            });
-            out.push(match texel {
-                Texel::Unused => None,
-                Texel::Covered(triangle) => of(triangle).points(place).map(|(_, point)| point),
-                Texel::Border => {
-                    // The chart's triangle in this tile it is nearest to.
-                    let nearest = tile.triangles.iter().map(|&triangle| of(triangle)).min_by(|a, b| a.outside(place).total_cmp(&b.outside(place)));
-                    nearest.and_then(|seen| seen.points(place)).map(|(plane, point)| {
-                        // Where the triangle's plane continues: on a surface there (the next chart's), or not.
-                        match bvh.nearest(plane + point.face * CONTINUES, point.face * -1.0, 2.0 * CONTINUES) {
-                            Some(hit) if !hit.from_inside => Point { at: plane + point.face * (CONTINUES - hit.distance), ..point },
-                            _ => point,
-                        }
+/// A surface's triangles and their corners' normals, in the mesh's order.
+#[derive(Clone, Copy)]
+struct Mesh<'a> {
+    faces: &'a [Face],
+    normals: &'a [[Vec3; 3]],
+}
+
+/// The scene's triangles: the detailed level's, which occlude, and the less detailed levels'.
+#[derive(Clone, Copy)]
+pub struct Meshes<'a> {
+    pub faces: &'a [Face],
+    pub normals: &'a [[Vec3; 3]],
+    pub lesser: &'a [Face],
+    pub lesser_normals: &'a [[Vec3; 3]],
+}
+
+/// What the texels are baked against.
+struct Baker<'a> {
+    lattice: &'a Lattice,
+    bvh: &'a Bvh,
+    directions: &'a [Vec3],
+    settings: &'a Settings,
+}
+
+impl Baker<'_> {
+    /// The surface points of a rectangle of spacing `spacing` in tile `tile`: one for each texel that is read.
+    fn points(
+        &self,
+        chart: &Chart,
+        tile: &Tile,
+        rect: &Rect,
+        spacing: f32,
+        mesh: Mesh<'_>,
+    ) -> Vec<Option<Point>> {
+        let (tile_side, bvh) = (self.lattice.tile(), self.bvh);
+        let Mesh { faces, normals } = mesh;
+        let axis = usize::from(chart.axis);
+        let squares = (tile_side / spacing).round() as i32;
+        let of = |triangle: u32| Seen {
+            face: &faces[triangle as usize],
+            normals: &normals[triangle as usize],
+            axis,
+        };
+        let mut out = Vec::with_capacity(rect.texels.len());
+        for v in 0..rect.size[1] {
+            for u in 0..rect.size[0] {
+                let texel =
+                    rect.texels[usize::from(v) * usize::from(rect.size[0]) + usize::from(u)];
+                let place = [0, 1].map(|k| {
+                    let local = i32::from(rect.origin[k]) + i32::from([u, v][k]);
+                    ((tile.at[k] * squares - 1 + local) as f32 + 0.5) * spacing
+                });
+                out.push(match texel {
+                    Texel::Unused => None,
+                    Texel::Covered(triangle) => of(triangle).points(place).map(|(_, point)| point),
+                    Texel::Border => {
+                        // The chart's triangle in this tile it is nearest to.
+                        let nearest = tile
+                            .triangles
+                            .iter()
+                            .map(|&triangle| of(triangle))
+                            .min_by(|a, b| a.outside(place).total_cmp(&b.outside(place)));
+                        nearest
+                            .and_then(|seen| seen.points(place))
+                            .map(|(plane, point)| {
+                                // Where the triangle's plane continues: on a surface there (the next chart's), or not.
+                                match bvh.nearest(
+                                    plane + point.face * CONTINUES,
+                                    point.face * -1.0,
+                                    2.0 * CONTINUES,
+                                ) {
+                                    Some(hit) if !hit.from_inside => Point {
+                                        at: plane + point.face * (CONTINUES - hit.distance),
+                                        ..point
+                                    },
+                                    _ => point,
+                                }
+                            })
+                    }
+                });
+            }
+        }
+        out
+    }
+
+    /// One tile's values. `skip`: how far behind the detailed level's faces its mesh may lie.
+    fn tile(&self, chart: &Chart, tile: &Tile, mesh: Mesh<'_>, skip: f32) -> Values {
+        let (lattice, bvh, directions, settings) =
+            (self.lattice, self.bvh, self.directions, self.settings);
+        let axis = usize::from(chart.axis);
+        let fine_points = self.points(
+            chart,
+            tile,
+            &tile.fine,
+            lattice.spacing_of(tile.level),
+            mesh,
+        );
+        let mut fine: Vec<Option<[f32; 1]>> = fine_points
+            .iter()
+            .map(|point| {
+                point
+                    .as_ref()
+                    .and_then(|point| seen(bvh, point, directions, settings, skip, false))
+                    .map(|(open, _, _)| [open])
+            })
+            .collect();
+        // A whole rectangle inside a solid is seen by no one; closed.
+        fill(
+            &mut fine,
+            tile.fine.size,
+            |index| tile.fine.texels[index] != Texel::Unused,
+            [0.0],
+        );
+        let coarse_points = self.points(
+            chart,
+            tile,
+            &tile.coarse,
+            lattice.spacing_of(tile.level + COARSE),
+            mesh,
+        );
+        let mut coarse: Vec<Option<[f32; 3]>> = coarse_points
+            .iter()
+            .map(|point| {
+                point
+                    .as_ref()
+                    .and_then(|point| seen(bvh, point, directions, settings, skip, true))
+                    .map(|(_, blocked, sky)| {
+                        let blocked = blocked.array();
+                        [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3], sky]
                     })
-                }
-            });
+            })
+            .collect();
+        fill(
+            &mut coarse,
+            tile.coarse.size,
+            |index| tile.coarse.texels[index] != Texel::Unused,
+            [0.0, 0.0, 0.0],
+        );
+        Values {
+            fine: fine
+                .into_iter()
+                .map(|value| value.map_or(0, |[open]| byte(open)))
+                .collect(),
+            coarse: coarse
+                .into_iter()
+                .map(|value| {
+                    value.map_or([128, 128, 0], |[u, v, sky]| {
+                        [signed(u), signed(v), byte(sky)]
+                    })
+                })
+                .collect(),
         }
     }
-    out
 }
 
 /// Gives each texel of a rectangle that has no value (`None`: inside a solid) the mean of its neighbours' (of its
 /// eight) that have, those beside a value first; one that never gets any (the whole rectangle is inside) is
 /// `fallback`.
-fn fill<const N: usize>(values: &mut [Option<[f32; N]>], size: [u8; 2], used: impl Fn(usize) -> bool, fallback: [f32; N]) {
+fn fill<const N: usize>(
+    values: &mut [Option<[f32; N]>],
+    size: [u8; 2],
+    used: impl Fn(usize) -> bool,
+    fallback: [f32; N],
+) {
     let (width, height) = (i32::from(size[0]), i32::from(size[1]));
     loop {
         let before = values.to_vec();
@@ -224,7 +393,16 @@ fn fill<const N: usize>(values: &mut [Option<[f32; N]>], size: [u8; 2], used: im
             }
             let (x, y) = (index as i32 % width, index as i32 / width);
             let (mut sum, mut count) = ([0.0f32; N], 0.0f32);
-            for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+            for (dx, dy) in [
+                (-1, -1),
+                (0, -1),
+                (1, -1),
+                (-1, 0),
+                (1, 0),
+                (-1, 1),
+                (0, 1),
+                (1, 1),
+            ] {
                 let (nx, ny) = (x + dx, y + dy);
                 if nx < 0 || ny < 0 || nx >= width || ny >= height {
                     continue;
@@ -260,40 +438,32 @@ fn signed(part: f32) -> u8 {
     (128.0 + 127.0 * part).round().clamp(1.0, 255.0) as u8
 }
 
-/// One tile's values.
-fn tile(chart: &Chart, tile: &Tile, lattice: &Lattice, faces: &[Face], normals: &[[Vec3; 3]], bvh: &Bvh, directions: &[Vec3], settings: &Settings, skip: f32) -> Values {
-    let axis = usize::from(chart.axis);
-    let fine_points = points(chart, tile, &tile.fine, lattice.spacing_of(tile.level), lattice.tile(), faces, normals, bvh);
-    let mut fine: Vec<Option<[f32; 1]>> =
-        fine_points.iter().map(|point| point.as_ref().and_then(|point| seen(bvh, point, directions, settings, skip, false)).map(|(open, _, _)| [open])).collect();
-    // A whole rectangle inside a solid is seen by no one; closed.
-    fill(&mut fine, tile.fine.size, |index| tile.fine.texels[index] != Texel::Unused, [0.0]);
-    let coarse_points = points(chart, tile, &tile.coarse, lattice.spacing_of(tile.level + COARSE), lattice.tile(), faces, normals, bvh);
-    let mut coarse: Vec<Option<[f32; 3]>> = coarse_points
-        .iter()
-        .map(|point| {
-            point.as_ref().and_then(|point| seen(bvh, point, directions, settings, skip, true)).map(|(_, blocked, sky)| {
-                let blocked = blocked.array();
-                [blocked[(axis + 1) % 3], blocked[(axis + 2) % 3], sky]
-            })
-        })
-        .collect();
-    fill(&mut coarse, tile.coarse.size, |index| tile.coarse.texels[index] != Texel::Unused, [0.0, 0.0, 0.0]);
-    Values {
-        fine: fine.into_iter().map(|value| value.map_or(0, |[open]| byte(open))).collect(),
-        coarse: coarse.into_iter().map(|value| value.map_or([128, 128, 0], |[u, v, sky]| [signed(u), signed(v), byte(sky)])).collect(),
-    }
-}
-
 /// Every chart's tiles' values, in the charts' and tiles' order; a tile that reads another's texels has none.
-/// `faces` and `normals` are the scene's detailed triangles, `lesser` and `lesser_normals` the others'.
-#[allow(clippy::too_many_arguments)]
 pub fn bake(
-    charts: &[Chart], placed: &[Placed], lattice: &Lattice, faces: &[Face], normals: &[[Vec3; 3]], lesser: &[Face], lesser_normals: &[[Vec3; 3]], bvh: &Bvh,
+    charts: &[Chart],
+    placed: &[Placed],
+    lattice: &Lattice,
+    meshes: Meshes<'_>,
+    bvh: &Bvh,
     settings: &Settings,
 ) -> Vec<Vec<Values>> {
+    let Meshes {
+        faces,
+        normals,
+        lesser,
+        lesser_normals,
+    } = meshes;
     let directions = hemisphere(settings.rays);
-    let mut out: Vec<Vec<Values>> = charts.iter().map(|chart| vec![Values::default(); chart.tiles.len()]).collect();
+    let baker = Baker {
+        lattice,
+        bvh,
+        directions: &directions,
+        settings,
+    };
+    let mut out: Vec<Vec<Values>> = charts
+        .iter()
+        .map(|chart| vec![Values::default(); chart.tiles.len()])
+        .collect();
     let next = AtomicUsize::new(0);
     {
         // A chart's lock is taken once, by the thread that drew its number.
@@ -303,9 +473,16 @@ pub fn bake(
                 scope.spawn(|| {
                     loop {
                         let index = next.fetch_add(1, Ordering::Relaxed);
-                        let (Some(chart), Some(slot)) = (charts.get(index), slots.get(index)) else { break };
+                        let (Some(chart), Some(slot)) = (charts.get(index), slots.get(index))
+                        else {
+                            break;
+                        };
                         let surface = &placed[chart.surface as usize];
-                        let (from, from_normals) = if surface.lod == 0 { (faces, normals) } else { (lesser, lesser_normals) };
+                        let (from, from_normals) = if surface.lod == 0 {
+                            (faces, normals)
+                        } else {
+                            (lesser, lesser_normals)
+                        };
                         let range = surface.first..surface.first + surface.count;
                         let mut slot = slot.lock().unwrap();
                         for (at, one) in chart.tiles.iter().enumerate() {
@@ -313,8 +490,20 @@ pub fn bake(
                                 continue;
                             }
                             // A less detailed mesh's points may lie under the detailed one's faces by what it leaves out.
-                            let skip = if surface.lod == 0 { 0.0 } else { 2.0 * lattice.spacing_of(one.level) };
-                            slot[at] = tile(chart, one, lattice, &from[range.clone()], &from_normals[range.clone()], bvh, &directions, settings, skip);
+                            let skip = if surface.lod == 0 {
+                                0.0
+                            } else {
+                                2.0 * lattice.spacing_of(one.level)
+                            };
+                            slot[at] = baker.tile(
+                                chart,
+                                one,
+                                Mesh {
+                                    faces: &from[range.clone()],
+                                    normals: &from_normals[range.clone()],
+                                },
+                                skip,
+                            );
                         }
                     }
                 });
@@ -322,11 +511,6 @@ pub fn bake(
         });
     }
     out
-}
-
-/// A level's squares along a tile's side.
-pub fn squares(level: u8) -> u32 {
-    TILE >> level
 }
 
 #[cfg(test)]
@@ -337,19 +521,45 @@ mod tests {
     use crate::volume::Box3;
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
-        [Face { corners: [a, b, c], skin: Skin::Solid }, Face { corners: [a, c, d], skin: Skin::Solid }]
+        [
+            Face {
+                corners: [a, b, c],
+                skin: Skin::Solid,
+            },
+            Face {
+                corners: [a, c, d],
+                skin: Skin::Solid,
+            },
+        ]
     }
 
     #[test]
     fn the_directions_are_spread_by_their_cosine() {
         let directions = hemisphere(256);
-        assert!(directions.iter().all(|d| (d.dot(*d) - 1.0).abs() < 1e-5 && d.z > 0.0));
+        assert!(
+            directions
+                .iter()
+                .all(|d| (d.dot(*d) - 1.0).abs() < 1e-5 && d.z > 0.0)
+        );
         // The mean of z under a cosine spread is 2/3, and the spread has no side.
         let mean = directions.iter().fold(Vec3::default(), |sum, &d| sum + d) * (1.0 / 256.0);
-        assert!((mean.z - 2.0 / 3.0).abs() < 0.01 && mean.x.abs() < 0.01 && mean.y.abs() < 0.01, "{mean:?}");
-        for normal in [Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.6, 0.0, 0.8), Vec3::new(0.0, 1.0, 0.0)] {
+        assert!(
+            (mean.z - 2.0 / 3.0).abs() < 0.01 && mean.x.abs() < 0.01 && mean.y.abs() < 0.01,
+            "{mean:?}"
+        );
+        for normal in [
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::new(0.6, 0.0, 0.8),
+            Vec3::new(0.0, 1.0, 0.0),
+        ] {
             let (t, b) = frame(normal);
-            assert!(t.dot(b).abs() < 1e-6 && t.dot(normal).abs() < 1e-6 && b.dot(normal).abs() < 1e-6 && (t.dot(t) - 1.0).abs() < 1e-6);
+            assert!(
+                t.dot(b).abs() < 1e-6
+                    && t.dot(normal).abs() < 1e-6
+                    && b.dot(normal).abs() < 1e-6
+                    && (t.dot(t) - 1.0).abs() < 1e-6
+            );
         }
     }
 
@@ -358,31 +568,97 @@ mod tests {
         let v = Vec3::new;
         let mut faces = Vec::new();
         // A floor (y = 0, facing up) over x 0..8, z -4..4, and a wall (x = 0, facing +x) 8 m high.
-        faces.extend(quad(v(0.0, 0.0, -4.0), v(0.0, 0.0, 4.0), v(8.0, 0.0, 4.0), v(8.0, 0.0, -4.0)));
-        faces.extend(quad(v(0.0, 0.0, -4.0), v(0.0, 8.0, -4.0), v(0.0, 8.0, 4.0), v(0.0, 0.0, 4.0)));
-        let normals: Vec<[Vec3; 3]> = faces.iter().map(|face| [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]).collect();
-        let placed = vec![Placed { visual: 0, model: String::new(), surface: String::new(), lod: 0, place: 0, first: 0, count: 4 }];
-        let lattice = Lattice { spacing: 0.25, near: Box3 { min: v(-10.0, -10.0, -10.0), max: v(10.0, 10.0, 10.0) }, step: 8.0 };
+        faces.extend(quad(
+            v(0.0, 0.0, -4.0),
+            v(0.0, 0.0, 4.0),
+            v(8.0, 0.0, 4.0),
+            v(8.0, 0.0, -4.0),
+        ));
+        faces.extend(quad(
+            v(0.0, 0.0, -4.0),
+            v(0.0, 8.0, -4.0),
+            v(0.0, 8.0, 4.0),
+            v(0.0, 0.0, 4.0),
+        ));
+        let normals: Vec<[Vec3; 3]> = faces
+            .iter()
+            .map(|face| {
+                [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]
+            })
+            .collect();
+        let placed = vec![Placed {
+            visual: 0,
+            model: String::new(),
+            surface: String::new(),
+            lod: 0,
+            place: 0,
+            first: 0,
+            count: 4,
+        }];
+        let lattice = Lattice {
+            spacing: 0.25,
+            near: Box3 {
+                min: v(-10.0, -10.0, -10.0),
+                max: v(10.0, 10.0, 10.0),
+            },
+            step: 8.0,
+        };
         let charts = charts::of_scene(&placed, &faces, &[], &lattice);
         let bvh = Bvh::build(&faces, Vec::new());
-        let settings = Settings { full: 1.0, reach: 2.0, rays: 256, sky_reach: 100.0, threads: 2 };
-        let values = bake(&charts, &placed, &lattice, &faces, &normals, &[], &[], &bvh, &settings);
+        let settings = Settings {
+            full: 1.0,
+            reach: 2.0,
+            rays: 256,
+            sky_reach: 100.0,
+            threads: 2,
+        };
+        let values = bake(
+            &charts,
+            &placed,
+            &lattice,
+            Meshes {
+                faces: &faces,
+                normals: &normals,
+                lesser: &[],
+                lesser_normals: &[],
+            },
+            &bvh,
+            &settings,
+        );
         // The floor's chart is seen along y: u is z, v is x. Its tile from (z 0, x 0).
         let floor = charts.iter().position(|chart| chart.axis == 1).unwrap();
-        let at = charts[floor].tiles.iter().position(|tile| tile.at == [0, 0]).unwrap();
+        let at = charts[floor]
+            .tiles
+            .iter()
+            .position(|tile| tile.at == [0, 0])
+            .unwrap();
         let (tile, held) = (&charts[floor].tiles[at], &values[floor][at]);
-        let fine = |z: u8, x: u8| held.fine[usize::from(x - tile.fine.origin[1]) * usize::from(tile.fine.size[0]) + usize::from(z - tile.fine.origin[0])];
+        let fine = |z: u8, x: u8| {
+            held.fine[usize::from(x - tile.fine.origin[1]) * usize::from(tile.fine.size[0])
+                + usize::from(z - tile.fine.origin[0])]
+        };
         // The tile's point 1 is the map's point 0 (12.5 cm from the wall); its point 21 is 5.1 m out.
         assert!((115..=150).contains(&fine(5, 1)), "{}", fine(5, 1));
         assert_eq!(fine(5, 21), 255);
         assert!(fine(5, 1) < fine(5, 3) && fine(5, 3) < fine(5, 6));
         // The ring's point under the wall's line (the tile's point 0, the map's -1) is the floor's edge.
-        assert!(fine(5, 0).abs_diff(fine(5, 1)) < 40, "{} {}", fine(5, 0), fine(5, 1));
+        assert!(
+            fine(5, 0).abs_diff(fine(5, 1)) < 40,
+            "{} {}",
+            fine(5, 0),
+            fine(5, 1)
+        );
         // Coarse points are 1 m apart: at the first, half a metre out, the blockers are towards -x (v), and the
         // sky is cut by the wall; 5.5 m out nothing is blocked.
-        let coarse = |z: u8, x: u8| held.coarse[usize::from(x - tile.coarse.origin[1]) * usize::from(tile.coarse.size[0]) + usize::from(z - tile.coarse.origin[0])];
+        let coarse = |z: u8, x: u8| {
+            held.coarse[usize::from(x - tile.coarse.origin[1]) * usize::from(tile.coarse.size[0])
+                + usize::from(z - tile.coarse.origin[0])]
+        };
         let [along_z, along_x, sky] = coarse(2, 1);
-        assert!(along_x < 110 && along_z.abs_diff(128) < 6 && sky < 235, "{along_z} {along_x} {sky}");
+        assert!(
+            along_x < 110 && along_z.abs_diff(128) < 6 && sky < 235,
+            "{along_z} {along_x} {sky}"
+        );
         assert_eq!(coarse(2, 6)[..2], [128, 128]);
     }
 }
