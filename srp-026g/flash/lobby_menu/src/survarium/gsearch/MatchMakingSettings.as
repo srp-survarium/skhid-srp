@@ -170,7 +170,17 @@ package survarium.gsearch
       
       protected var pvbRunMax:int;
       
+      // The size menu's list and the size chosen in it: those of the chosen mode's sides
+      // (pvbSettleSize), a side's players for a team mode, players in all where each plays alone.
       protected var pvbSizes:Array;
+      
+      // By RoomsText.TEAMS and RoomsText.OWN: the sizes the server's status offers (pvbStatus), the one
+      // it shows first, and the one chosen; each kind of sides keeps its own as the mode changes.
+      protected var pvbSizeLists:Object;
+      
+      protected var pvbSizeDefaults:Object;
+      
+      protected var pvbSizeChosen:Object;
       
       protected var pvbMaps:Array;
       
@@ -437,8 +447,11 @@ package survarium.gsearch
             this.pvbMax = -1;
             this.pvbRunning = -1;
             this.pvbRunMax = -1;
-            // the team sizes, the one picked first and the most gear: the server's status's (pvbStatus)
+            // the sizes, the one picked first and the most gear: the server's status's (pvbStatus)
             this.pvbSizes = [];
+            this.pvbSizeLists = {};
+            this.pvbSizeDefaults = {};
+            this.pvbSizeChosen = {};
             this.pvbMaps = [];
             this.pvbMapKey = "";
             this.pvbSizeKey = "";
@@ -604,9 +617,54 @@ package survarium.gsearch
          return this.pvbMapLabel(row) + " · " + this.pvbModeName(int(row.mode));
       }
       
+      // The chosen mode's kind of sides (RoomsText.sides): its sizes, their names and its hint.
+      protected function pvbSides() : String
+      {
+         return RoomsText.sides(this.pvbMode);
+      }
+      
       protected function pvbSizeName(size:int) : String
       {
-         return LocalizationData.format("st_srp_pvb_team_size",size,size);
+         return this.pvbSides() == RoomsText.OWN ? LocalizationData.format("st_srp_pvb_players",size) : LocalizationData.format("st_srp_pvb_team_size",size,size);
+      }
+      
+      // The size menu's list for the chosen mode's sides, and its size: the one chosen before if the
+      // list has it, else the server's default, else the list's middle one.
+      protected function pvbSettleSize() : void
+      {
+         var sides:String = this.pvbSides();
+         var sizes:Array = this.pvbSizeLists[sides] is Array ? this.pvbSizeLists[sides] as Array : [];
+         var chosen:int = int(this.pvbSizeChosen[sides]);
+         if(sizes.indexOf(chosen) < 0)
+         {
+            chosen = sizes.length > 0 ? int(sizes[int(sizes.length / 2)]) : 0;
+            if(sizes.indexOf(int(this.pvbSizeDefaults[sides])) >= 0)
+            {
+               chosen = int(this.pvbSizeDefaults[sides]);
+            }
+         }
+         this.pvbSizeChosen[sides] = chosen;
+         this.pvbSizes = sizes;
+         this.pvbSize = chosen;
+      }
+      
+      // A status header's sizes field (`6.8.10`): the numbers from 1 to PVB_SIZE_MAX.
+      protected function pvbSizeList(field:Object) : Array
+      {
+         var sizes:Array = [];
+         var parts:Array = String(field).split(".");
+         var n:int = 0;
+         var i:int = 0;
+         while(i < parts.length)
+         {
+            n = this.pvbNumber(parts[i]);
+            if(n >= 1 && n <= MatchMakingSettings.PVB_SIZE_MAX)
+            {
+               sizes.push(n);
+            }
+            i++;
+         }
+         return sizes;
       }
       
       public function pvbReasonText(why:int) : String
@@ -859,7 +917,10 @@ package survarium.gsearch
          var at:int = -1;
          var kind:int = 0;
          var kinds:Array = [];
+         this.pvbSettleChoice();
+         this.pvbSettleSize();
          rows = [];
+         key = this.pvbSides() + "|";
          i = 0;
          while(i < this.pvbSizes.length)
          {
@@ -882,7 +943,6 @@ package survarium.gsearch
          }
          this.pvbSizeMenu.selectedIndex = at;
          this.pvbSizeMenu.invalidateSelectedIndex();
-         this.pvbSettleChoice();
          i = 0;
          while(i < this.pvbMaps.length)
          {
@@ -1010,7 +1070,7 @@ package survarium.gsearch
          {
             this.checkBoxPVP.enabled = this._enabled && (allowed || this.pvbOn);
          }
-         this.pvbRadio.data = {"name":(why >= 0 ? this.pvbReasonText(why) : LocalizationData.getName("st_srp_pvb_hint"))};
+         this.pvbRadio.data = {"name":(why >= 0 ? this.pvbReasonText(why) : LocalizationData.getName(this.pvbSides() == RoomsText.OWN ? "st_srp_pvb_hint_ffa" : "st_srp_pvb_hint"))};
          this.updateLayout();
       }
       
@@ -1108,6 +1168,7 @@ package survarium.gsearch
                if(at >= 0 && at < this.pvbSizes.length)
                {
                   this.pvbSize = int(this.pvbSizes[at]);
+                  this.pvbSizeChosen[this.pvbSides()] = this.pvbSize;
                }
             }
             else if(menu == this.pvbModeMenu)
@@ -1116,6 +1177,8 @@ package survarium.gsearch
                {
                   this.pvbMode = int(this.pvbModeList[at]);
                   this.pvbFillMenus(false);
+                  // its hint (a team mode's or one where each plays alone)
+                  this.pvbButtons();
                }
             }
             else if(menu == this.pvbMapMenu)
@@ -1262,15 +1325,10 @@ package survarium.gsearch
       {
          var f:Array = head.split(";");
          var i:int = 0;
-         var parts:Array = null;
-         var n:int = 0;
-         var sizes:Array = [];
          var maps:Array = [];
          var name:String = null;
          var row:Array = null;
-         var defSize:int = -1;
          var defMap:int = -1;
-         var keepSize:Boolean = false;
          var keepMap:Boolean = false;
          var now:int = getTimer();
          if(f.length < 2)
@@ -1284,24 +1342,15 @@ package survarium.gsearch
          }
          this.pvbGear = f.length > 2 ? this.pvbNumber(f[2]) : -1;
          this.pvbMax = f.length > 3 ? this.pvbNumber(f[3]) : -1;
-         if(f.length > 4)
-         {
-            parts = String(f[4]).split(".");
-            i = 0;
-            while(i < parts.length)
-            {
-               n = this.pvbNumber(parts[i]);
-               if(n >= 1 && n <= MatchMakingSettings.PVB_SIZE_MAX)
-               {
-                  sizes.push(n);
-               }
-               i++;
-            }
-         }
-         defSize = f.length > 5 ? this.pvbNumber(f[5]) : -1;
+         // The team sizes (a side's players) and the one shown first; then, as the last two fields,
+         // Free for All's (players in all), which a server without them leaves out: none then.
+         this.pvbSizeLists[RoomsText.TEAMS] = f.length > 4 ? this.pvbSizeList(f[4]) : [];
+         this.pvbSizeDefaults[RoomsText.TEAMS] = f.length > 5 ? this.pvbNumber(f[5]) : -1;
          defMap = f.length > 6 ? this.pvbNumber(f[6]) : -1;
          this.pvbRunning = f.length > 7 ? this.pvbNumber(f[7]) : -1;
          this.pvbRunMax = f.length > 8 ? this.pvbNumber(f[8]) : -1;
+         this.pvbSizeLists[RoomsText.OWN] = f.length > 10 ? this.pvbSizeList(f[9]) : [];
+         this.pvbSizeDefaults[RoomsText.OWN] = f.length > 10 ? this.pvbNumber(f[10]) : -1;
          i = 0;
          while(i < rows.length)
          {
@@ -1325,30 +1374,7 @@ package survarium.gsearch
             }
             i++;
          }
-         this.pvbSizes = sizes;
          this.pvbMaps = maps;
-         i = 0;
-         while(i < sizes.length)
-         {
-            if(int(sizes[i]) == this.pvbSize)
-            {
-               keepSize = true;
-            }
-            i++;
-         }
-         if(!keepSize)
-         {
-            this.pvbSize = int(sizes[int(sizes.length / 2)]);
-            i = 0;
-            while(i < sizes.length)
-            {
-               if(int(sizes[i]) == defSize)
-               {
-                  this.pvbSize = defSize;
-               }
-               i++;
-            }
-         }
          i = 0;
          while(i < maps.length)
          {
@@ -1572,7 +1598,7 @@ package survarium.gsearch
          {
             return;
          }
-         head = "B1;" + String(code) + ";" + (code == PvbCode.GEAR_TOO_HIGH ? "7" : "3") + ";5;6.8.10;8;61;" + (code == PvbCode.AT_LIMIT ? "5" : "2") + ";5";
+         head = "B1;" + String(code) + ";" + (code == PvbCode.GEAR_TOO_HIGH ? "7" : "3") + ";5;6.8.10;8;61;" + (code == PvbCode.AT_LIMIT ? "5" : "2") + ";5;8.10;10";
          rows.push(this.pvbDemoRow(head,MatchMakingSettings.PVB_STATUS));
          i = 0;
          while(i < 8)
