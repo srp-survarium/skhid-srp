@@ -111,6 +111,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: true,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -135,7 +136,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
-    if cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0 {
+    if cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0) {
         return;
     }
     let running = match cx.bot.current {
@@ -209,7 +210,7 @@ pub(crate) enum State {
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`): the players' research favours the play in one mode.
 fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT)?);
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }
@@ -320,7 +321,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
             let d = cx.me.feet.distance_xz(spot);
             if d <= num(n::REACH_M) {
-                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let Some((lo, hi)) = cx.view.objective().by_mode(HOLD_S) else {
+                    return Step::Failed("a hold of two teams alone");
+                };
                 let (lo, hi) = (num(lo), num(hi));
                 let kills = rng
                     .range(num(n::KILLS_MIN), num(n::KILLS_MAX) + 1.0)

@@ -24,7 +24,7 @@ use crate::v026g::bots::signals::{MatchSignals, Mods};
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::objective::{Mode, TeamMode};
-use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView};
+use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView, Standing};
 
 /// A match in miniature for one play's test.
 pub(crate) struct Scenario {
@@ -78,7 +78,8 @@ impl Scenario {
     /// a container of team 0 at (12, 0, 30) and of team 1 at (68, 0, 30),
     /// at 600 s left of 900. The batteries a test places are known to the
     /// bot (the battery cheat on); the fair battery knowledge has its own
-    /// tests (`collect`, `know`, `sense`).
+    /// tests (`collect`, `know`, `sense`). In a lone mode every place is a side of its own, whatever team a test names, and
+    /// there is no container and no map side.
     pub(crate) fn field(mode: Mode) -> Self {
         // The two containers have their use boxes (a metre over each), as
         // the maps' do.
@@ -99,22 +100,15 @@ impl Scenario {
             }
         });
         let tactics = Tactics::new(world, 1.0);
+        let container = |id, team, x| ContainerView { id, team, at: Vec3::new(x, 0.0, 30.0), batteries: 0 };
+        let (containers, map_side) = match mode {
+            Mode::Teams(_) => (vec![container(0, Team::First, 12.0), container(1, Team::Second, 68.0)], Some(0)),
+            Mode::Lone(_) => (Vec::new(), None),
+        };
         let view = MatchView {
             mode,
-            containers: vec![
-                ContainerView {
-                    id: 0,
-                    team: Team::First,
-                    at: Vec3::new(12.0, 0.0, 30.0),
-                    batteries: 0,
-                },
-                ContainerView {
-                    id: 1,
-                    team: Team::Second,
-                    at: Vec3::new(68.0, 0.0, 30.0),
-                    batteries: 0,
-                },
-            ],
+            standing: Standing::start(&mode.into(), survarium::v026g::match_msgs::MAX_PLAYERS),
+            containers,
             world_time: 299_000,
             ..MatchView::for_test(300_000, Vec::new())
         };
@@ -130,7 +124,7 @@ impl Scenario {
             tactics,
             tuning,
             memo: Default::default(),
-            side: Some(0),
+            side: map_side,
             current: None,
             slot: None,
             last_ran: Vec::new(),
@@ -188,7 +182,10 @@ impl Scenario {
             });
         }
         let p = &mut self.view.places[place];
-        p.side = Side::of_byte(team);
+        p.side = match self.view.mode {
+            Mode::Teams(_) => Side::of_byte(team),
+            Mode::Lone(_) => Side::Lone(place),
+        };
         p.bot = bot;
         p.present = true;
         p.alive = true;
@@ -288,7 +285,11 @@ impl Scenario {
     /// The signals of team 0 as the view now has them, and the modifiers
     /// settled to them.
     pub(super) fn signals(&mut self) {
-        self.sig = MatchSignals::read(&self.view, Side::FIRST, 1e6, |_| false);
+        let side = match self.view.mode {
+            Mode::Teams(_) => Side::FIRST,
+            Mode::Lone(_) => Side::Lone(0),
+        };
+        self.sig = MatchSignals::read(&self.view, side, 1e6, |_| false);
         for _ in 0..40 {
             self.mods.update(&self.sig, &self.tuning.mods);
         }
@@ -768,4 +769,5 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(PlayKind::takes_post), [Crossfire, HoldExit, Cut]);
     assert_eq!(of(PlayKind::keeps_alive), [Retreat, Heal]);
     assert_eq!(of(PlayKind::attacks_container), [Sneak, LateDenial, Raid]);
+    assert_eq!(of(|k| k.play().lone), [Roam, Heal, TrapSpot]);
 }

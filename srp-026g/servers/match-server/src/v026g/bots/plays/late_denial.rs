@@ -92,6 +92,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: true,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
