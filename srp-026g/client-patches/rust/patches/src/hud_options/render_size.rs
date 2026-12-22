@@ -1,42 +1,17 @@
-//! Scene scaling before the native-size HUD. Only TAA can render below
-//! native. The player's choice, user.cfg's at the start or the Graphics
-//! tab's at Apply, takes effect at the next frame: the window's targets are
-//! made again at the size it asks.
+//! Scene scaling before the native-size HUD: at the window's size or above.
+//! The player's choice, user.cfg's at the start or the Graphics tab's at
+//! Apply, takes effect at the next frame: the window's targets are made
+//! again at the size it asks.
 #![forbid(unsafe_code)]
 
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread, ThreadBound};
 use crate::vostok::log::{line, Piece::*};
-use crate::vostok::render_size::{self, DepthTarget, FinalTarget, OutputSlot, Size, TargetsSize};
-use crate::vostok::HudOptionsOnFinalOutputExit;
+use crate::vostok::render_size::{self, DepthTarget, DepthTexture, Size, TargetsSize};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Scale {
     Native,
-    Scaled(Mode),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
     Supersample(Factor),
-    Temporal(Ratio),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Ratio {
-    Percent85,
-    Percent67,
-}
-
-impl Ratio {
-    fn size(self, output: Size) -> Option<Size> {
-        let percent = match self { Self::Percent85 => 85, Self::Percent67 => 67 };
-        let side = |n: u32| {
-            if n > 8192 { return None }
-            let pixels = (n * percent + 100) / 200 * 2;
-            (pixels >= 16).then_some(pixels)
-        };
-        Some(Size { width: side(output.width)?, height: side(output.height)? })
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,23 +33,15 @@ impl Factor {
     }
 }
 
-struct Reconstruction {
-    scene: DepthTarget,
-    output: FinalTarget,
-}
-
 /// What the frames are drawn with. Our targets are the render thread's:
 /// made, used and freed there.
 enum Frame {
     /// The window's size.
     Native,
-    /// A temporal scale while TAA is off: the window's size.
-    WaitingForTaa(Ratio),
     /// The scale's targets could not be made: the window's size until the
     /// window's targets are made again.
-    Unavailable(Mode),
+    Unavailable(Factor),
     Supersampling(Factor, ThreadBound<DepthTarget>),
-    Reconstructing(Ratio, ThreadBound<Reconstruction>),
 }
 
 impl Frame {
@@ -82,57 +49,30 @@ impl Frame {
     fn made_for(&self) -> Scale {
         match self {
             Self::Native => Scale::Native,
-            Self::Unavailable(mode) => Scale::Scaled(*mode),
-            Self::WaitingForTaa(r) | Self::Reconstructing(r, _) => Scale::Scaled(Mode::Temporal(*r)),
-            Self::Supersampling(f, _) => Scale::Scaled(Mode::Supersample(*f)),
+            Self::Unavailable(f) | Self::Supersampling(f, _) => Scale::Supersample(*f),
         }
     }
 
     fn has_targets(&self) -> bool {
-        matches!(self, Self::Supersampling(..) | Self::Reconstructing(..))
+        matches!(self, Self::Supersampling(..))
     }
 
     fn depth(&self, thread: &Thread) -> Option<&DepthTarget> {
         match self {
             Self::Supersampling(_, d) => d.get(thread),
-            Self::Reconstructing(_, pair) => Some(&pair.get(thread)?.scene),
-            _ => None,
-        }
-    }
-
-    fn output(&self, thread: &Thread) -> Option<&FinalTarget> {
-        match self {
-            Self::Reconstructing(_, pair) => Some(&pair.get(thread)?.output),
             _ => None,
         }
     }
 }
 
 impl Scale {
-    /// Its frame while TAA is `taa` when that needs no targets of ours.
-    fn without_targets(self, taa: bool) -> Option<Frame> {
-        match self {
-            Self::Native => Some(Frame::Native),
-            Self::Scaled(Mode::Temporal(r)) if !taa => Some(Frame::WaitingForTaa(r)),
-            Self::Scaled(_) => None,
-        }
-    }
-
-    /// Its frame, with the targets it needs made at the window's `targets`.
-    /// Both of a temporal scale's are made before either size changes.
-    fn make(self, thread: &Thread, targets: &TargetsSize<'_>, taa: bool) -> Event {
-        let Self::Scaled(mode) = self else { return Event::Made(Frame::Native) };
-        let output = targets.asked();
-        let made = match mode {
-            Mode::Temporal(r) if !taa => Some(Frame::WaitingForTaa(r)),
-            Mode::Temporal(r) => r.size(output).and_then(|size| DepthTarget::make(thread, size)).and_then(|scene| {
-                let output = FinalTarget::make(thread, targets)?;
-                Some(Frame::Reconstructing(r, ThreadBound::new(thread, Reconstruction { scene, output })))
-            }),
-            Mode::Supersample(f) => f.size(output).and_then(|size| DepthTarget::make(thread, size))
-                .map(|depth| Frame::Supersampling(f, ThreadBound::new(thread, depth))),
-        };
-        made.map_or(Event::Failed(mode), Event::Made)
+    /// Its frame, with the depth it needs made at the window's `targets`.
+    fn make(self, thread: &Thread, targets: &TargetsSize<'_>) -> Event {
+        let Self::Supersample(factor) = self else { return Event::Made(Frame::Native) };
+        factor.size(targets.asked()).and_then(|size| DepthTarget::make(thread, size)).map_or(
+            Event::Failed(factor),
+            |depth| Event::Made(Frame::Supersampling(factor, ThreadBound::new(thread, depth))),
+        )
     }
 }
 
@@ -155,12 +95,12 @@ enum Event {
     /// The Graphics tab's choice at Apply (its own thread: the choice alone
     /// changes).
     Chosen(Scale),
-    /// A frame begins (`render.output_setup`), TAA on or off.
-    Begin { taa: bool },
+    /// A frame begins (`render.output_setup`).
+    Begin,
     /// The window's targets are being made, and the choice's with them.
     Made(Frame),
-    /// One of the choice's targets could not be made.
-    Failed(Mode),
+    /// The choice's depth could not be made.
+    Failed(Factor),
 }
 
 /// What the hook does once the lock is let go.
@@ -206,13 +146,6 @@ impl Owner {
             Self::Unhooked => None,
         }
     }
-
-    fn output(&self, thread: &Thread) -> Option<&FinalTarget> {
-        match self {
-            Self::Hooked(scaler) => scaler.frame.output(thread),
-            Self::Unhooked => None,
-        }
-    }
 }
 
 impl Scaler {
@@ -222,22 +155,14 @@ impl Scaler {
                 self.chosen = scale;
                 return Action::None;
             }
-            // A temporal scale follows TAA on and off. A failed one waits
-            // for the window's next targets: no retry every frame.
-            Event::Begin { taa } if self.frame.made_for() == self.chosen => {
-                return match (&self.frame, taa) {
-                    (Frame::WaitingForTaa(_), true) | (Frame::Reconstructing(..), false) => Action::Remake,
-                    _ => Action::None,
-                };
-            }
-            // A new choice. From a frame at the window's size to another
-            // the size stays: no targets to make or free.
-            Event::Begin { taa } => match self.chosen.without_targets(taa) {
-                Some(frame) if !self.frame.has_targets() => frame,
-                _ => return Action::Remake,
-            },
+            // A failed scale waits for the window's next targets: no retry every frame.
+            Event::Begin if self.frame.made_for() == self.chosen => return Action::None,
+            // A new choice. From a failed scale to the window's size there
+            // is nothing to make or free.
+            Event::Begin if self.chosen == Scale::Native && !self.frame.has_targets() => Frame::Native,
+            Event::Begin => return Action::Remake,
             Event::Made(frame) => frame,
-            Event::Failed(mode) => Frame::Unavailable(mode),
+            Event::Failed(factor) => Frame::Unavailable(factor),
         };
         Action::Release(core::mem::replace(&mut self.frame, next))
     }
@@ -246,7 +171,7 @@ impl Scaler {
     /// (the next frame takes it), the window's size after a failure.
     fn running(&self) -> Scale {
         match self.frame {
-            Frame::Unavailable(mode) if self.chosen == Scale::Scaled(mode) => Scale::Native,
+            Frame::Unavailable(factor) if self.chosen == Scale::Supersample(factor) => Scale::Native,
             _ => self.chosen,
         }
     }
@@ -254,9 +179,9 @@ impl Scaler {
 
 static OWNER: Lock<Owner> = Lock::new(Owner::Unhooked);
 
-/// The actual frame can use the upscale techniques only after both allocations.
-pub(crate) fn upscaling(thread: &Thread) -> bool {
-    OWNER.with(thread, |o| o.output(thread).is_some())
+/// A scaled frame's own depth, for another pass that copies the linear depth.
+pub(crate) fn scaled_depth(thread: &Thread) -> Option<DepthTexture> {
+    OWNER.with(thread, |o| o.depth(thread).and_then(DepthTarget::texture))
 }
 
 /// The process's start, before the render device: the sites written
@@ -286,12 +211,9 @@ pub fn on_targets_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(targets) = TargetsSize::at(ctx) else { return Flow::Continue };
     let Some(chosen) = OWNER.with(thread, |o| o.chosen()) else { return Flow::Continue };
-    crate::taa_accumulate::targets_replaced(thread);
+    crate::frame_resolve::targets_replaced(thread);
     crate::ao_contact::targets_replaced(thread);
-    if matches!(chosen, Scale::Scaled(Mode::Temporal(_))) {
-        targets.force();
-    }
-    let event = chosen.make(thread, &targets, render_size::temporal_enabled(thread));
+    let event = chosen.make(thread, &targets);
     let output = targets.asked();
     let window_size = match &event {
         Event::Made(frame) => match frame.depth(thread).map(DepthTarget::size) {
@@ -317,13 +239,11 @@ pub fn on_targets_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Once a frame, before anything of it is bound: a new choice, or TAA
-/// turned on or off under a temporal scale, makes the targets again.
-/// Native, FXAA and other AA choices keep window resolution.
+/// Once a frame, before anything of it is bound: a new choice makes the
+/// targets again.
 pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let taa = render_size::temporal_enabled(thread);
-    match OWNER.with(thread, |o| o.step(Event::Begin { taa })) {
+    match OWNER.with(thread, |o| o.step(Event::Begin)) {
         Action::Remake => {
             if let Some(output) = render_size::remake_targets(ctx) {
                 let scene = OWNER.with(thread, |o| o.depth(thread).map(DepthTarget::size));
@@ -335,36 +255,6 @@ pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Action::None => {}
     }
     Flow::Continue
-}
-
-fn output_size(ctx: &Context<'_>, slot: OutputSlot) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    OWNER.with(thread, |o| {
-        if let Some(output) = o.output(thread) {
-            output.set_size(ctx, slot);
-        }
-    });
-    Flow::Continue
-}
-
-pub fn on_present_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    output_size(ctx, OutputSlot::Present)
-}
-
-pub fn on_history_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    output_size(ctx, OutputSlot::History)
-}
-
-pub fn on_final_output(ctx: &mut Context<'_>) -> Flow<HudOptionsOnFinalOutputExit> {
-    let thread = ctx.thread();
-    OWNER.with(thread, |o| {
-        if let Some(output) = o.output(thread) {
-            output.draw_and_copy(ctx);
-            Flow::Exit(HudOptionsOnFinalOutputExit::Copied)
-        } else {
-            Flow::Continue
-        }
-    })
 }
 
 /// The temporal projection and texture streamer use pixels of the rendered scene.
@@ -393,8 +283,7 @@ pub fn on_output_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// its own depth-stencil.
 pub fn on_depth_texture(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let texture = OWNER.with(thread, |o| o.depth(thread).and_then(DepthTarget::texture));
-    if let Some(texture) = texture {
+    if let Some(texture) = scaled_depth(thread) {
         render_size::copy_depth_from(ctx, texture);
     }
     Flow::Continue
@@ -412,31 +301,25 @@ pub fn on_present_stage(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-use Mode::{Supersample, Temporal};
-
 impl super::ListChoice for Scale {
-    const ALL: &'static [Self] = &[
-        Self::Native, Self::Scaled(Supersample(Factor::Percent125)), Self::Scaled(Supersample(Factor::Percent150)),
-        Self::Scaled(Temporal(Ratio::Percent85)), Self::Scaled(Temporal(Ratio::Percent67)),
-    ];
+    // Nothing below the window's size (renderer-026g.md 10.1, "Below native
+    // resolution"): a saved 85 or 67 reads as 100.
+    const ALL: &'static [Self] =
+        &[Self::Native, Self::Supersample(Factor::Percent125), Self::Supersample(Factor::Percent150)];
 
     fn word(self) -> &'static core::ffi::CStr {
         match self {
             Self::Native => c"100",
-            Self::Scaled(Supersample(Factor::Percent125)) => c"125",
-            Self::Scaled(Supersample(Factor::Percent150)) => c"150",
-            Self::Scaled(Temporal(Ratio::Percent85)) => c"85",
-            Self::Scaled(Temporal(Ratio::Percent67)) => c"67",
+            Self::Supersample(Factor::Percent125) => c"125",
+            Self::Supersample(Factor::Percent150) => c"150",
         }
     }
 
     fn text(self) -> super::ChoiceText {
         super::ChoiceText::Plain(match self {
             Self::Native => c"100%",
-            Self::Scaled(Supersample(Factor::Percent125)) => c"125%",
-            Self::Scaled(Supersample(Factor::Percent150)) => c"150%",
-            Self::Scaled(Temporal(Ratio::Percent85)) => c"85% TAA",
-            Self::Scaled(Temporal(Ratio::Percent67)) => c"67% TAA",
+            Self::Supersample(Factor::Percent125) => c"125%",
+            Self::Supersample(Factor::Percent150) => c"150%",
         })
     }
 }
@@ -446,75 +329,27 @@ mod tests {
     use super::*;
     use core::mem::ManuallyDrop;
 
-    #[test]
-    fn temporal_scales_round_once() {
-        let hd = Size { width: 1920, height: 1080 };
-        assert_eq!(Ratio::Percent85.size(hd), Some(Size { width: 1632, height: 918 }));
-        assert_eq!(Ratio::Percent67.size(hd), Some(Size { width: 1286, height: 724 }));
-        assert_eq!(Ratio::Percent67.size(Size { width: 1919, height: 1079 }), Some(Size { width: 1286, height: 722 }));
-        assert_eq!(Ratio::Percent67.size(Size { width: u32::MAX, height: 768 }), None);
-    }
-
-    /// The steps of frames with no targets of ours. These own no resources:
-    /// the game-only destructor of allocated frames stays out of the host
-    /// test binary.
-    fn begin(chosen: Scale, frame: Frame, taa: bool) -> (Option<Scale>, ManuallyDrop<Scaler>) {
-        let mut owner = ManuallyDrop::new(Scaler { chosen, frame });
-        let action = ManuallyDrop::new(owner.step(Event::Begin { taa }));
-        let made = match &*action {
-            Action::None => Some(owner.frame.made_for()),
-            Action::Remake => None,
-            Action::Release(old) => {
-                assert!(!old.has_targets());
-                Some(owner.frame.made_for())
-            }
-        };
-        (made, owner)
-    }
+    // Frames with no depth of ours own no resources: the game-only
+    // destructor of allocated ones stays out of the host test binary.
+    const S125: Scale = Scale::Supersample(Factor::Percent125);
 
     #[test]
     fn a_choice_applies_at_the_next_frame_and_back() {
-        let s67 = Scale::Scaled(Temporal(Ratio::Percent67));
-        let s125 = Scale::Scaled(Supersample(Factor::Percent125));
-        for taa in [true, false] {
-            // Nothing to do while the frame is the choice's.
-            assert!(begin(Scale::Native, Frame::Native, taa).0 == Some(Scale::Native));
-            // Supersampling always makes its targets; a temporal scale only with TAA.
-            assert!(begin(s125, Frame::Native, taa).0.is_none());
-            assert!(begin(s67, Frame::Native, taa).0 == (!taa).then_some(s67));
-            // A temporal scale back to native while TAA was off: no targets.
-            assert!(begin(Scale::Native, Frame::WaitingForTaa(Ratio::Percent67), taa).0 == Some(Scale::Native));
-            // Leaving a failed scale needs nothing either; retrying it waits for new targets.
-            let failed = Frame::Unavailable(Supersample(Factor::Percent150));
-            assert!(begin(Scale::Native, failed, taa).0 == Some(Scale::Native));
-            let failed = Frame::Unavailable(Supersample(Factor::Percent150));
-            let (made, owner) = begin(Scale::Scaled(Supersample(Factor::Percent150)), failed, taa);
-            assert!(made == Some(Scale::Scaled(Supersample(Factor::Percent150))));
-            assert!(owner.running() == Scale::Native);
-            // TAA turned on under a temporal scale makes its targets.
-            assert!(begin(s67, Frame::WaitingForTaa(Ratio::Percent67), taa).0 == (!taa).then_some(s67));
-            // Another temporal ratio with TAA off: still the window's size.
-            let s85 = Scale::Scaled(Temporal(Ratio::Percent85));
-            assert!(begin(s85, Frame::WaitingForTaa(Ratio::Percent67), taa).0 == (!taa).then_some(s85));
-        }
-    }
-
-    #[test]
-    fn the_menu_shows_the_choice_once_made() {
-        let s85 = Scale::Scaled(Temporal(Ratio::Percent85));
         let mut owner = ManuallyDrop::new(Owner::Unhooked);
         // Without the sites nothing runs but the window's size.
-        assert!(matches!(owner.step(Event::Chosen(s85)), Action::None) && owner.running() == Scale::Native);
-        assert!(matches!(owner.step(Event::Begin { taa: true }), Action::None) && owner.chosen().is_none());
-        assert!(matches!(owner.step(Event::Installed(Scale::Native)), Action::None) && owner.running() == Scale::Native);
-        assert!(matches!(owner.step(Event::Chosen(s85)), Action::None));
-        assert!(owner.running() == s85 && owner.chosen() == Some(s85));
-        let action = ManuallyDrop::new(owner.step(Event::Failed(Temporal(Ratio::Percent85))));
-        assert!(matches!(&*action, Action::Release(Frame::Native)));
-        assert!(owner.running() == Scale::Native);
-        let action = ManuallyDrop::new(owner.step(Event::Made(Frame::WaitingForTaa(Ratio::Percent85))));
-        assert!(matches!(&*action, Action::Release(Frame::Unavailable(_))));
-        assert!(owner.running() == s85);
+        assert!(matches!(owner.step(Event::Chosen(S125)), Action::None) && owner.running() == Scale::Native);
+        assert!(matches!(owner.step(Event::Begin), Action::None) && owner.chosen().is_none());
+        assert!(matches!(owner.step(Event::Installed(Scale::Native)), Action::None));
+        assert!(matches!(owner.step(Event::Begin), Action::None));
+        assert!(matches!(owner.step(Event::Chosen(S125)), Action::None) && owner.running() == S125);
+        assert!(matches!(owner.step(Event::Begin), Action::Remake));
+        // A failed scale shows the window's size and is not tried every frame.
+        let action = ManuallyDrop::new(owner.step(Event::Failed(Factor::Percent125)));
+        assert!(matches!(&*action, Action::Release(Frame::Native)) && owner.running() == Scale::Native);
+        assert!(matches!(owner.step(Event::Begin), Action::None));
+        assert!(matches!(owner.step(Event::Chosen(Scale::Native)), Action::None));
+        let action = ManuallyDrop::new(owner.step(Event::Begin));
+        assert!(matches!(&*action, Action::Release(Frame::Unavailable(_))) && owner.running() == Scale::Native);
     }
 
     #[test]

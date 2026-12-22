@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: smooth edges; small FPS cost\n- FXAA: softer than SM
 st_srp_aa_off_hint	+ Off: sharpest; no FPS cost\n- Off: jagged edges; thin lines and grass flicker
 st_srp_aa_smaa_hint	+ SMAA 1x: sharp, smooth edges; small FPS cost\n- SMAA 1x: thin far lines break up and flicker
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: thin lines stay whole; grass steadier\n- SMAA T2x: a little softer; moving things can ghost for a frame; a bit more FPS cost
-st_srp_aa_taa_hint	+ TAA: steadiest lines and grass; small FPS cost; allows 67% and 85%\n- TAA: softest, most in motion; moving things can trail
+st_srp_aa_taa_hint	+ TAA: steadiest lines and grass; small FPS cost\n- TAA: softest, most in motion; moving things can trail
 st_srp_aim_movement	Movement while aiming
 st_srp_ak74_legs	Bipod
 st_srp_ak74_legs_desc	AK-74 · Bipod
@@ -4787,7 +4787,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Stamina regeneration
 st_srp_regeneration_to	Heals to %1$s in
 st_srp_render_scale	3D render scale
-st_srp_render_scale_hint	Scales the 3D scene. The HUD stays native.\n+ 67% and 85% need TAA and draw fewer pixels.\n- Fine edges can shimmer. Above 100% is smoother and slower.
+st_srp_render_scale_hint	Scales the 3D scene. The HUD stays native.\n+ Above 100% is smoother.\n- Above 100% is slower.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics

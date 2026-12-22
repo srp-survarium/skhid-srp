@@ -42,7 +42,24 @@ struct vertex_output_struct
 	float4	color				: TEXCOORD7;
 	float4	vertex_blend		: TEXCOORD8;
 #endif // #if CONFIG_VERTEX_INPUT_TYPE==2
+#if SRP_MOTION_DATA
+	float4	prev_view_position	: TEXCOORD9;
+#endif
 };
+
+#if SRP_MOTION_DATA
+// Patch 450's (grassmesh_vertex_input.h says what they hold).
+float4		srp_motion_view_x;
+float4		srp_motion_view_y;
+float4		srp_motion_view_z;
+float4		srp_motion_wind;
+
+float3 srp_previous_view(float3 world_position)
+{
+	float4 p					= float4(world_position, 1.f);
+	return float3(dot(srp_motion_view_x, p), dot(srp_motion_view_y, p), dot(srp_motion_view_z, p));
+}
+#endif
 
 float		displacement_sequence_array_width;
 float		displacement_sequence_array_height;
@@ -69,6 +86,27 @@ float get_displacement(float2 tc, float3 position)
 	float current				= t_displacement.Load(uint3(current_tc * size, 0)).y * displacement_scale;
 	return lerp(current, next, blend);
 }
+
+#if SRP_MOTION_DATA
+// the same at another time: the frame before's, for the motion pass
+float get_displacement_at(float scene_time_at, float2 tc, float3 position)
+{
+	float2 frame_tc				= frac(tc * displacement_tile);
+	float time					= displacement_sequence_play_speed * scene_time_at + length(position.xy * 0.1f);
+
+	float2 next_tc				= psf_calculate_sequence_tc(frame_tc, displacement_sequence_array_width, displacement_sequence_array_height, 1.f, time);
+	float2 current_tc			= psf_calculate_sequence_tc(frame_tc, displacement_sequence_array_width, displacement_sequence_array_height, 0.f, time);
+	float blend					= frac((displacement_sequence_array_width * displacement_sequence_array_height) * frac(time));
+
+	uint width, height;
+	t_displacement.GetDimensions(width, height);
+	float2 size					= float2(width, height);
+
+	float next					= t_displacement.Load(uint3(next_tc * size, 0)).y * displacement_scale;
+	float current				= t_displacement.Load(uint3(current_tc * size, 0)).y * displacement_scale;
+	return lerp(current, next, blend);
+}
+#endif // #if SRP_MOTION_DATA
 #endif // #if CONFIG_USE_DISPLACEMENT
 
 #if CONFIG_USE_INSTANCING
@@ -85,6 +123,16 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 	float3 normal				= unpack_normal( unpack_D3DCOLOR( input.normal.xyz));
 	float3 tangent				= unpack_normal( unpack_D3DCOLOR( input.tangent.xyz));
 	float3 binormal				= unpack_normal( unpack_D3DCOLOR( input.binormal.xyz));
+
+#if SRP_MOTION_DATA
+	float3 prev_local			= input.position.xyz;
+	float3 prev_normal			= normal;
+#if CONFIG_USE_DISPLACEMENT
+	float prev_displacement		= get_displacement_at(srp_motion_wind.w, input.tc.xy, input.position.xyz);
+	prev_local					+= normal * prev_displacement;
+	prev_normal.z				+= prev_displacement;
+#endif // #if CONFIG_USE_DISPLACEMENT
+#endif // #if SRP_MOTION_DATA
 
 #if CONFIG_USE_DISPLACEMENT
 	float displacement			= get_displacement(input.tc.xy, input.position.xyz);
@@ -114,11 +162,29 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 	add_base_wind_motion		(input.position.xyz, object_position, position);
 #endif
 
+#if SRP_MOTION_DATA
+	// the same vertex at the frame before's time and wind (a static's transform is this frame's:
+	// one the game moves is drawn by its transforms, motion_vectors_accumulation.ps)
+#if CONFIG_USE_INSTANCING
+	float3 prev_position		= mul(world, float4(prev_local, 1.f)).xyz;
+#else // #if CONFIG_USE_INSTANCING
+	float3 prev_position		= mul(m_W, float4(prev_local, 1.f));
+#endif // #if CONFIG_USE_INSTANCING
+#if CONFIG_VERTEX_INPUT_TYPE==2 && CONFIG_WIND_MOTION==1
+	add_detailed_bending_at		(srp_motion_wind, prev_normal, input.color, prev_position);
+#elif CONFIG_WIND_MOTION==1 || CONFIG_WIND_MOTION==2
+	add_base_wind_motion_at		(srp_motion_wind, prev_local, object_position, prev_position);
+#endif
+#endif // #if SRP_MOTION_DATA
+
 	float3 view_position		= mul(m_V, float4(position, 1.f));
 
 	output.position				= float4(position, 1.f);
 	output.view_position		= float4(view_position, 1.f);
 	output.homogeneous_position	= mul(m_P, float4(view_position, 1.f));
+#if SRP_MOTION_DATA
+	output.prev_view_position	= float4(srp_previous_view(prev_position), 1.f);
+#endif
 	output.projected_position	= output.homogeneous_position;
 
 	float3 tbn_x, tbn_y, tbn_z;

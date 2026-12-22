@@ -22,6 +22,7 @@ handler = "on_bake_name"
 [[hook]]
 site = "gbuffer.bake_host"
 handler = "on_register_bake_coordinates"
+order = 1
 
 [[hook]]
 site = "gbuffer.bake_coordinates"

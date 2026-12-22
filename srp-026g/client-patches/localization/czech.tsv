@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: hladké hrany; stojí málo FPS\n- FXAA: měkčí ne
 st_srp_aa_off_hint	+ Vypnuto: nejostřejší obraz; nestojí žádné FPS\n- Vypnuto: zubaté hrany; tenké čáry a tráva blikají
 st_srp_aa_smaa_hint	+ SMAA 1x: ostré, hladké hrany; stojí málo FPS\n- SMAA 1x: tenké vzdálené čáry se trhají a blikají
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: tenké čáry zůstanou celé; tráva klidnější\n- SMAA T2x: o něco měkčí; pohyb se může na snímek zdvojit; stojí o něco víc FPS
-st_srp_aa_taa_hint	+ TAA: nejklidnější čáry a tráva; stojí málo FPS; umožní 67% a 85%\n- TAA: nejměkčí, hlavně v pohybu; za pohybem se může táhnout stopa
+st_srp_aa_taa_hint	+ TAA: nejklidnější čáry a tráva; stojí málo FPS\n- TAA: nejměkčí, hlavně v pohybu; za pohybem se může táhnout stopa
 st_srp_aim_movement	Pohyb při míření
 st_srp_ak74_legs	Dvojnožka
 st_srp_ak74_legs_desc	AK-74 · Dvojnožka
@@ -4787,7 +4787,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova výdrže
 st_srp_regeneration_to	Regenerace na %1$s trvá
 st_srp_render_scale	Měřítko 3D vykreslování
-st_srp_render_scale_hint	Měřítko 3D scény. Rozhraní se nemění.\n+ 67% a 85% vyžadují TAA a vykreslují méně pixelů.\n- Tenké hrany mohou blikat. Nad 100% je obraz hladší a hra pomalejší.
+st_srp_render_scale_hint	Měřítko 3D scény. Rozhraní se nemění.\n+ Nad 100% je obraz hladší.\n- Nad 100% je hra pomalejší.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Jak hra ovládá grafickou kartu. Platí po restartu.\n+ Vulkan: na některých PC plynulejší\n- Vulkan bere víc paměti a na některých AMD může spadnout

@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: bordas suaves; pouco custo de FPS\n- FXAA: menos ní
 st_srp_aa_off_hint	+ Desligado: imagem mais nítida; sem custo de FPS\n- Desligado: bordas serrilhadas; linhas finas e grama piscam
 st_srp_aa_smaa_hint	+ SMAA 1x: bordas nítidas e suaves; pouco custo de FPS\n- SMAA 1x: linhas finas distantes se partem e piscam
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: linhas finas ficam inteiras; grama mais estável\n- SMAA T2x: um pouco menos nítido; o movimento pode duplicar; custa um pouco mais de FPS
-st_srp_aa_taa_hint	+ TAA: linhas e grama mais estáveis; pouco custo de FPS; permite 67% e 85%\n- TAA: o menos nítido, ainda mais em movimento; o que se move pode deixar rastro
+st_srp_aa_taa_hint	+ TAA: linhas e grama mais estáveis; pouco custo de FPS\n- TAA: o menos nítido, ainda mais em movimento; o que se move pode deixar rastro
 st_srp_aim_movement	Movimento ao mirar
 st_srp_ak74_legs	Bipé
 st_srp_ak74_legs_desc	AK-74 · Bipé
@@ -4787,7 +4787,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneração de estamina
 st_srp_regeneration_to	Regeneração até %1$s em
 st_srp_render_scale	Escala de renderização 3D
-st_srp_render_scale_hint	Escala da cena 3D. A interface mantém o tamanho.\n+ 67% e 85% exigem TAA e desenham menos pixels.\n- Bordas finas podem piscar. Acima de 100% é mais suave e lento.
+st_srp_render_scale_hint	Escala da cena 3D. A interface mantém o tamanho.\n+ Acima de 100% é mais suave.\n- Acima de 100% é mais lento.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Como o jogo controla a placa de vídeo. Vale após reiniciar.\n+ Vulkan: mais fluido em alguns PCs\n- Vulkan usa mais memória e pode travar em algumas placas AMD

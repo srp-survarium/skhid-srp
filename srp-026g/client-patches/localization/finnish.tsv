@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: tasaiset reunat; pieni FPS-kustannus\n- FXAA: pehme�
 st_srp_aa_off_hint	+ Pois: terävin kuva; ei FPS-kustannusta\n- Pois: sahalaitaiset reunat; ohuet viivat ja ruoho välkkyvät
 st_srp_aa_smaa_hint	+ SMAA 1x: terävät, tasaiset reunat; pieni FPS-kustannus\n- SMAA 1x: ohuet kaukaiset viivat katkeilevat ja välkkyvät
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: ohuet viivat pysyvät ehjinä; ruoho vakaampi\n- SMAA T2x: hieman pehmeämpi; liike voi hetken kahdentua; vähän suurempi FPS-kustannus
-st_srp_aa_taa_hint	+ TAA: vakaimmat viivat ja ruoho; pieni FPS-kustannus; sallii 67% ja 85%\n- TAA: pehmein, varsinkin liikkeessä; liikkuvasta voi jäädä vana
+st_srp_aa_taa_hint	+ TAA: vakaimmat viivat ja ruoho; pieni FPS-kustannus\n- TAA: pehmein, varsinkin liikkeessä; liikkuvasta voi jäädä vana
 st_srp_aim_movement	Liike tähdätessä
 st_srp_ak74_legs	Kaksijalka
 st_srp_ak74_legs_desc	AK-74 · Kaksijalka
@@ -4787,7 +4787,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen
 st_srp_regeneration_to	Palautuminen %1$s asti kestää
 st_srp_render_scale	3D-renderöinnin skaala
-st_srp_render_scale_hint	3D-näkymän skaala. HUD säilyy ennallaan.\n+ 67% ja 85% vaativat TAA:n ja piirtävät vähemmän pikseleitä.\n- Ohuet reunat voivat välkkyä. Yli 100% on tasaisempi ja hitaampi.
+st_srp_render_scale_hint	3D-näkymän skaala. HUD säilyy ennallaan.\n+ Yli 100% on tasaisempi.\n- Yli 100% on hitaampi.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Miten peli ohjaa näytönohjainta. Tulee voimaan uudelleenkäynnistyksen jälkeen.\n+ Vulkan: sulavampi joillain koneilla\n- Vulkan vie enemmän muistia ja voi kaatua joillain AMD-näytönohjaimilla

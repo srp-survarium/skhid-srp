@@ -93,11 +93,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.
   The presets leave 3D render scale alone. Apply changes it at the next frame, without a restart
   (the window's targets are made again at the new size; renderer-026g.md §10.1, "Changed at Apply").
-  The two additional choices, 85% TAA and 67% TAA, request a smaller scene
-  for temporal reconstruction. With AA off or FXAA they keep the full window
-  size. Turning TAA back on resumes the requested scale. The menu stores
-  85 or 67 in `srp_render_scale`. The first three entries retain their
-  original order and 100% is still the default. See renderer-026g.md §10.1.
+  85 % and 67 % are not offered (renderer-026g.md §10.1, "Below native resolution"); a saved one
+  runs and shows as 100 %.
 - Tone mapping (`srp_tone_mapping`) is also independent of the presets.
   Classic is the default. Filmic uses a trimmed luminance meter and maps
   luminance while keeping colour ratios before grading. Bright light and
@@ -137,7 +134,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   (`options_item_int::initialize` takes the index no further than the count) and draws as before.
 - Shadows: Low 3 cascades, 512 maps, filter radius 1, no grass shadows, smaller local maps; Medium 4
   cascades, 1024; High the filtered sun and 16-tap local shadows; Ultra High with 2048 sun maps.
-- Postprocessing: Minimal draws no motion vectors (TAA ghosts on moving things), no sun rays, and no
+- Postprocessing: Minimal draws no sun rays, and no
   motion blur unless TAA is on (`stage_postprocess::execute`: TAA's path goes to the blur at 0x1B2FAE,
   the others test the quality first at 0x1B2FA1); the AO's temporal filter works only at High. Motion
   blur's three levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
@@ -150,9 +147,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     options_tab::initialize_data after the item's initialize, patch 348's) and Apply writes the method
     of the place shown (`options.item_applied`, after patch 348's option_apply_value). A value outside
     the five draws no anti-aliasing and shows as Off.
-  - Apply changes it at the next frame, from any choice to any other: SMAA's three passes and SMAA
-    T2x's resolve are compiled at every start (the FXAA effect's techniques 1 to 3; the temporal
-    effect's technique 2, `smaa_resolve`).
+  - Apply changes it at the next frame, from any choice to any other: SMAA's three passes are
+    compiled at every start (the FXAA effect's techniques 1 to 3); SMAA T2x's resolve is TAA's.
   - What each draws, as its lines of the hint say:
     - Off: nothing; the sharpest picture; jagged edges, thin lines and grass flicker.
     - SMAA 1x: one sample a pixel, its edges found and blended (three passes); sharp; a line thinner
@@ -162,11 +158,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
       (#4399): about SMAA 1x's.
     - SMAA T2x: SMAA on frames jittered by the stock pair, each averaged with the one before
       (renderer-026g.md 10, version 4): far rods 47 to 79 % lit, 2.7 to 1.0 pieces; grass changes
-      0.19 to 0.03 % standing; textures 2 to 4 % softer; what the motion vectors miss (particles, a
-      moving thing's edge) shows for a frame where it was. SMAA 1x's passes, one resolve and the
-      objects' motion vectors: the most GPU time of the five (not timed).
-    - TAA: eight jittered frames accumulated (patch 347): the steadiest and the softest, more in
-      motion; what the vectors miss can trail.
+      0.19 to 0.03 % standing; textures 2 to 4 % softer (measured before
+      patch 451). SMAA 1x's passes, the resolve and the depth and motion drawn twice: the most GPU
+      time of the five (not timed).
+    - TAA: eight jittered frames accumulated (patches 347, 451): the steadiest and the softest, more
+      in motion.
   - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene
     larger (the jitter half a scene pixel: `render.scene_dimensions`) and scale it down. SMAA T2x
     serves Motion blur at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).
@@ -253,7 +249,7 @@ pending or saved.
 | Horizon AO (Extra effects) | Ambient occlusion HDAO or SSDO (`ssao::horizon_filter`) | switchable, the other AO drew; its hint's first line names High and Ultra | disabled with its value while unmet |
 | Reflections (Extra effects) | Lighting High (`options::use_ssr`, `>= 2`) | switchable, no reflection pass ran; its hint names High lighting | disabled with its value while unmet |
 | Motion blur | Postprocessing above Minimal, or TAA (`stage_postprocess::execute`, above) | changeable, no blur; its hint said "Requires postprocessing above Minimal" | disabled with its value while unmet |
-| 3D render scale 85 % and 67 % | Antialiasing TAA (`render_size::temporal_enabled`) | the scene drew at 100 % and the row showed 67 %; its hint said they need TAA | picking one sets Antialiasing to TAA; one shown without TAA is dimmed |
+| 3D render scale 85 % and 67 % (not offered since patch 451) | Antialiasing TAA | the scene drew at 100 % and the row showed 67 %; its hint said they need TAA | picking one sets Antialiasing to TAA; one shown without TAA is dimmed |
 
 - A row that needs another is disabled and dimmed with its value (its arrows and keys off, the pointer
   kept for its tip) and comes back as soon as a row serves. Its explanation names the need: on the main

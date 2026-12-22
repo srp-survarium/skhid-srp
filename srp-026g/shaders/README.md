@@ -21,7 +21,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/aberration.ps`, `overdose_pack.py` | the last post-process pass (aberration, sharpen, grain) as 0.26g draws it, and exe patch 94's overdose while `aberration_parameters.w` carries it; `overdose_pack.py <stock resources.db> <new pack folder>` builds the pack `overdose-view` (the four permutations with the aberration and, from version 2, the two with the sharpen alone). The sharpen has a floor there: where 0.26g's went below zero under its root (a pixel under about half of its surroundings, drawn black) it keeps `colour^2 / sharpen_amount` (renderer-026g.md 10.3). |
 | `grass_edges_pack.py` | the pack `grass-edges`: the 48 installed `gbuffer_pass.ps` programs of the grass's vertex type that test the alpha, with four more reads of the alpha where the texture is magnified, so a blade's outline up close is a straight line and not the bilinear filter's scallops (renderer-026g.md 3.6). Instructions added to the installed programs (`scripts/weapon-decal-uv/shaders.py`): `tools/dev python3 srp-026g/shaders/grass_edges_pack.py <stock resources.db> <london-v042 pack folder> <new pack folder>`. |
 | `sm_4_0/ssdo.ps`, `sm_4_0/ssao_filter_upsample.ps`, `ssao_filter_pack.py` | Directional occlusion reads full-precision depth at the centre of each sampled texel. The 3 × 3 upsample filter below post-process High keeps the centre SSDO tap when all nine neighbours are too close. A sky pixel (the far plane's depth) takes no taps in the first and the centre tap alone in the second, with and without SSDO (renderer-026g.md 5.6). Build `ssao-filter` with `tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>`. |
-| `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
+| `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | The temporal resolve of TAA, SMAA T2x and the 0.11 weathers' maps (exe patch 451; renderer-026g.md 10.1). Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/olta_blend.ps`, `olta_pack.py` | One-layer transparency (`use_olta`) resolved at every row: each row keeps its own layer, the glass on odd rows or what is behind it on even ones, and takes the other from that layer's rows around it (renderer-026g.md 9.3). Both programs (`_0`, `_3`) for the pack `vostok-glass`. Build with `python3 srp-026g/shaders/olta_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
@@ -754,13 +754,27 @@ first level reweights by luminance, bounded to 15/16 through 1.
 Each filter normalizes its weights. That preserves a uniform input.
 An isolated bright pixel can still lose energy, particularly with odd
 sizes, half-float stores and lens dirt.
+## The motion pass's programs (#4532)
+
+`tools/dev python3 srp-026g/shaders/motion_vectors_pack.py <stock resources.db> <v021d-renderer pack folder> <new pack folder>`
+builds `motion-vectors@1` for exe patch 450 (renderer-026g.md 10.1, "The motion data"). From the
+game's own sources with `/D SRP_MOTION_DATA=1`: the `vertex_base.vs` programs that move a mesh by
+the time (grass; statics with `wind_motion` 1 or 2 or a displacement sequence) and the 0.21 maps'
+grass program give one more output, the position at the frame before's time and wind in the frame
+before's view; `motion_vectors_accumulation.ps` writes the change of uv, the surface's class and
+its previous view depth, and gets the programs of the statics' wind and displacement switches,
+which the game never compiled. Each replaced program must compile to the installed bytecode
+without the define, and a vertex program must be the same bytecode at every level of detail of its
+material: the motion pass draws with the G-buffer's program and tests the frame's depth for
+equality. London's 0.42 wind programs (`wind_motion` 3, the pack `london-v042`) have no source
+here and are left as they are.
+
 ## SMAA 1x and SMAA T2x (#4294)
 
 `tools/dev python3 srp-026g/shaders/smaa_pack.py <new folder>`
-builds `smaa@4` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
-10 for the three passes and their targets, and for the fourth program,
-`smaa_resolve`: the temporal effect's twin that averages each frame with
-the one before (SMAA T2x's second sample, from version 4). `smaa.nix` pins the
+builds `smaa@7` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
+10 for the three passes and their targets. SMAA T2x's second sample is the
+temporal resolve's (`temporal-aa`, below). `smaa.nix` pins the
 [reference library and its license](https://github.com/iryoku/smaa/tree/71c806a838bdd7d517df19192a20f0c61b3ca29d)
 and the two table headers. The builder expands the area and search
 tables into 160×560 and 64×16 linear BGRA8 textures with one level.
@@ -843,18 +857,6 @@ one render of one view. Apply changes the next mask without a restart.
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
 for targets, order and limits. Stock lighting, including the stock High
 reflection pass, stays available with the option off.
-## Temporal reconstruction below native resolution (#4293)
-
-`tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
-builds `temporal-upscale@4`. Its one shader uses the projection, object flags,
-depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
-Review those two shaders together when the temporal AA contract changes.
-
-`tools/check temporal-upscale` compares the rebuilt pack with the pinned one.
-`tools/check temporal-upscale-draw` runs startup, the render-window hooks,
-effect compilation, projection jitter, history, motion blur, final draw and
-fallback in Unicorn. See `docs/notes/renderer-026g.md` §10.1 for the choices
-and their test limits.
 ## Filmic tone mapping and histogram exposure (#4295)
 
 `tools/dev python3 srp-026g/shaders/filmic_meter_pack.py <three-maps-021-lighting-29> <output>`
@@ -1018,34 +1020,6 @@ describes the native path alone, so the count reduction there is for one path.
 `tools/check shadow-steps` rebuilds and compares the files. `tools/check forward-effects`
 checks the executable's bindings.
 
-### Fast, unmarked edges (#4448)
-
-Version 2 uses the four corner colours already read in each frame. If
-their mean differences point in opposite directions, a moving strip can
-have replaced one edge with the other while preserving the local mean.
-An isolated peak or trough in the old frame can give the same false
-match. Both tests increase the weight of the new frame. Gradients that
-point in the same direction weaken the peak test to retain fixed detail.
-This operates only on changed pixels without an object motion marker.
-The compiler reports 615 instructions (up from 577), still 27 temporary
-registers and the same texture operations.
-
-To reproduce the narrow-strip failure, shade a 64×44 scene into 97×65
-RGBA8. Set depth to four, velocities to zero, background to 18/255 and
-strip colour to 237/255. Use the eight projection phases twice. On frame
-`f` (starting at zero), show a 3.12 display-pixel-wide vertical strip
-centred at `0.15 * 97 + 3.5 * f`. After the first cycle, measure absolute
-error more than 1.8 pixels behind the strip. On RTX 3060 Ti DXVK the
-largest residual went from 206/255 to zero. A wider sweep of 234 speeds,
-widths and phases per axis at 67% still found peaks of 112 horizontally
-and 110 vertically, down from 207 and 208. The number of sampled pixels
-above 60/255 across those sweeps fell from 34 to five. At 85% neither
-version left such distant trails in this sweep. Over the same frames
-the 67% static checkerboard retained its 12.77/255 frame-to-frame RMS.
-The slower four-pixel strip lost its trail but its RMS against subpixel
-coverage rose from 17.60 to 18.17. Faint or equal-luminance edges can
-still evade the test. Review both moving particles and foliage in motion.
-
 For the edge case in #4451, draw either filter at 1919×10 with R32F
 depth 4 except for depth 12 in the last column. Use a 959×5 R8 visibility
 texture set to 255 except for zero in its last column. The depth of tap
@@ -1096,39 +1070,6 @@ wall should still reflect on the floor in columns 64 through 95. These
 rays run parallel to the post. They share its 64-pixel cell but stay
 in the other 32-pixel child. At 191×1079 with the 64-visit limit,
 check all 15,232 eligible rays in the strip. Version 4 lost 3,488.
-### Equal-brightness edges (#4464)
-
-Version 3 compares the gradient and the old peak with the current
-neighbourhood in each colour channel. Use the strongest response to
-choose a single refresh weight for all three channels. At almost the
-same luma, (237, 18, 18) on (18, 107, 134) had previously passed both
-tests. The shader still uses 27 temporary registers and the same samples.
-The compiler reports 616 instructions.
-
-`tools/check temporal-upscale` runs the strip above in grey and again in
-these colours on a software D3D11 device. It checks the trail, the strip
-centre, the RMS error against pixel coverage and the depth stamp at both
-scales. In the 67% case the peak red residue fell from 207/255 to zero.
-At 85% neither version left a distant trail, but version 2 could still
-blur the strip itself.
-
-On an RTX 3060 Ti the same 234-case sweep per axis with these colours
-reduced the number of sampled pixels with a trail above 60/255 from 34
-to five at 67%. Fixed rails retained their frame-to-frame RMS. The
-largest increase across nine stationary checkerboards was from 14.001
-to 14.063 levels. Fainter changes can still leave trails. In the moving
-strip test with (175, 57, 38) over (29, 32, 80) the peak fell from 138
-to 95 levels at 67%.
-
-A replay check repeated the draw with the same live inputs, including
-the same history, on separate targets. At 1920×1080, the version 2 and
-3 outputs agreed in 216 rainy samples at 67% and 218 at 85%. At 67% in
-the evening, four pixels changed over 224 samples, by up to 17 levels.
-No marked geometry or depth stamps changed. The repeated live draw
-matched the game's output in all 658 samples. This isolates the decision
-in one frame. It cannot measure the differences that accumulate between
-playthroughs. Seek footage with fast, saturated effects before adopting
-these two corrections.
 For glass over a floor (#4473): one-layer glass is written on odd rows
 only, and the half-size pass reads odd rows only. The rows next to a
 glass receiver show what is behind it, so a difference to either gives
@@ -1240,40 +1181,6 @@ edge. What it cannot do: a blocker that has left the view (a ceiling
 above the frame) or is behind the gun is not in the depth target, and its
 shade still goes, now only once it has left. Thin beams that cross the
 edge of the frame take a little more shade there than in its middle.
-
-### Still depth edges (#4512)
-
-Grass, a fence or a floor seen at a slant puts a depth step under nearly
-every sample. Version 3 took each for a silhouette: it reconstructed and
-bounded the sample from its own surface's taps alone, dropped history
-stamped with the other side's depth and took at least 0.55 of the frame.
-The jitter picks a side each frame, so a still blade's outline was the
-side of the frame, stair-stepped, and changed on every frame.
-
-Version 4 reprojects the 3×3's nearest and farthest depth with the camera
-alone. While they land within half a pixel of each other and no object
-vector is in the 3×3 (a still or turning camera; the wind writes no
-motion), the edge is settled: it is reconstructed and bounded from all
-nine taps, keeps a history tap while the depth that tap saw is still in
-the 3×3 (a blade the wind took away is not), and has no floor. A settled
-pixel, and any flat one of the world, reads its history through native
-TAA's cubic where all four taps are its own and in motion takes what
-native TAA takes of a frame (at least 0.35 once it moved half a pixel,
-where version 3 took up to 0.70). Where the sides part, walking past a
-near edge, or an object is there, nothing changed. The compiler reports
-941 instruction slots (from 616), 32 temporaries, 34 loads and 10
-samples (from 25 and 5); the new loads and samples run only at depth
-edges and settled pixels. Not timed.
-
-Headless bursts at the owner's three grass views on `level_04/evening_2`,
-2560×1440, the scene clock stepped a frame time (#4503): the share of
-grass pixels changing by more than 24/255 from one frame to the next fell
-from 8–15 % to 0.06–0.13 % with the camera still (native TAA 0.03–0.12 %)
-and in a 4°/s turn from 6.6–12.7 % to 0.4–1.6 % at 60 frames a second
-and from 7.4–15.6 % to 1.2–5.1 % at 30 (native TAA 0.1–0.8 % and
-0.6–3.2 %). Pixels more than 24/255 off the frame with anti-aliasing off,
-2 px or more from its outlines (what a history left behind), fell from
-0.02–0.05 % of the grass to 0.004–0.010 %.
 
 ## Packs built over packs
 

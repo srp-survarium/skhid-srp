@@ -3838,3 +3838,4 @@ va	name	source	ret_cleanup	result
 0x001b7310	vostok::render::stage_visibility::skip_forward_gbuffer [descriptive]	manual	0	AL set if material_effects+0Ah is zero.
 0x001b9960	vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]	manual	0	EAX points to the first entry skipped by 0x1B7310, or the end.
 0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	manual	0	EAX points just after the entries copied for stage_gbuffer::render_forward_models.
+0x00176940	vostok::render::fill_surface	manual	0	

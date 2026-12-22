@@ -150,8 +150,6 @@ pub enum CompileSite {
     ScatteringTablesPass,
     /// `scattering.sky_pass`: its technique 1's begin_pass.
     ScatteringSkyPass,
-    TemporalPass,
-    TemporalEnd,
     /// effect_aberration_and_sharpen<1,0,0>, before begin_pass and after end_technique.
     AberrationPass,
     AberrationEnd,
@@ -274,8 +272,6 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::SphereEnd => raw::site::probe_lighting_0001_compiled::compiler(ctx),
             CompileSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::compiler(ctx),
             CompileSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::compiler(ctx),
-            CompileSite::TemporalPass => raw::site::temporal_pass::compiler(ctx),
-            CompileSite::TemporalEnd => raw::site::temporal_compiled::compiler(ctx),
             CompileSite::AberrationPass => raw::site::aberration_pass::compiler(ctx),
             CompileSite::AberrationEnd => raw::site::aberration_compiled::compiler(ctx),
             CompileSite::LuminanceReduce => raw::site::luminance_reduce::compiler(ctx),
@@ -429,7 +425,6 @@ pub enum PassSite {
     ScatteringTables,
     /// `scattering.sky_pass`: its technique 1.
     ScatteringSky,
-    Temporal,
     Aberration,
     /// `post_blend_<ab>.pass`: effect_complex_post_process_blend<a,b>'s technique.
     PostBlend00,
@@ -470,7 +465,6 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
             PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
             PassSite::LuminanceReduce => raw::site::luminance_reduce::frame(ctx),
-            PassSite::Temporal => raw::site::temporal_pass::frame(ctx),
             PassSite::Aberration => raw::site::aberration_pass::frame(ctx),
             PassSite::PostBlend00 => raw::site::post_blend_00_pass::frame(ctx),
             PassSite::PostBlend10 => raw::site::post_blend_10_pass::frame(ctx),
@@ -738,6 +732,7 @@ impl VertexInput {
 /// (`material.begin_pass`).
 pub struct MaterialPass<'c> {
     frame: raw::CompileBeginFrame,
+    configuration: raw::ShaderConfiguration,
     vertex_input: VertexInput,
     config: Option<ConfigTable<'c>>,
 }
@@ -751,9 +746,10 @@ impl<'c> MaterialPass<'c> {
         // effect compiles.
         unsafe {
             let frame = site::frame(ctx)?;
-            let vertex_input = VertexInput::parse(site::config(ctx)?.vertex_input().read());
+            let configuration = site::config(ctx)?;
+            let vertex_input = VertexInput::parse(configuration.vertex_input().read());
             let config = frame.config().and_then(|tree| ConfigValue::read(tree).ok()?.table().ok());
-            Some(MaterialPass { frame, vertex_input, config })
+            Some(MaterialPass { frame, configuration, vertex_input, config })
         }
     }
 
@@ -764,6 +760,24 @@ impl<'c> MaterialPass<'c> {
     /// The material effect's merged config (its <stage>.effect table), if a table.
     pub fn config(&self) -> Option<&ConfigTable<'c>> {
         self.config.as_ref()
+    }
+
+    /// Makes the pass's programs those of a vertex program that moves the
+    /// mesh by the time: CONFIG_WIND_MOTION (the configuration's byte 7, bits
+    /// 2..4) and CONFIG_USE_DISPLACEMENT (byte 0Dh, bit 7), as the G-buffer
+    /// pass's own compile sets them from the material (0x1DE52C..0x1DE638).
+    /// begin_pass, which the site is about to call, names the programs by
+    /// the configuration.
+    pub fn set_vertex_motion(&mut self, wind_motion: u8, displacement: bool) {
+        // SAFETY: the 16-byte configuration of the compile in progress, on
+        // its thread: a local of the compile that called compile_begin, read
+        // next by begin_pass (0x1CD1BC).
+        unsafe {
+            let wind = self.configuration.switches_07();
+            wind.write(wind.read() & !0x1C | (wind_motion << 2) & 0x1C);
+            let switches = self.configuration.switches_0d();
+            switches.write(Switches0d(switches.read()).with(Switches0d::DISPLACEMENT, displacement).bits());
+        }
     }
 
     /// The VS family name the pass is about to begin with.

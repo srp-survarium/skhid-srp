@@ -75,8 +75,8 @@ On those pixels, changing quality 1 to 2 shifted mean luma by −0.03
 These captures support retaining the current AO defaults.
 
 The experimental Graphics row sets `srp_render_scale`, at the start and at Apply.
-100%, 125% and 150% keep their original indices. The 85% and 67% TAA
-trials below native are described in renderer-026g.md §10.1. The larger sizes enter
+100%, 125% and 150% keep their original indices. 85% and 67% are
+not offered (renderer-026g.md §10.1). The larger sizes enter
 the scene pass, including its depth buffer and temporal projection.
 The final shader resolves back to the window size before Scaleform.
 On Rudnya at 150%, the renderer reported a 1920×1080 scene for a
@@ -121,7 +121,7 @@ frequency, so a lower response means less aliasing.
 These are filter responses on test patterns. Texture contrast in the
 game also depends on the material, lighting, pose and anti-aliasing.
 `tools/check render-scale` rebuilds the pack. `tools/check temporal-aa`
-draws it at all three scales with a moving pattern and the TAA output.
+draws it at all three scales with a moving pattern.
 
 In the local Basement lobby at 125%, we drew @2 and @3 from the same
 2400×1350 input into a 1920×1080 window. AA, motion blur and AO were off.

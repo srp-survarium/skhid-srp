@@ -37,7 +37,26 @@ struct vertex_output_struct
 	float4	tbn_y						: TEXCOORD3;
 	float4	tbn_z						: TEXCOORD4;
 	float4	color						: TEXCOORD5;
+#if SRP_MOTION_DATA
+	float4	prev_view_position			: TEXCOORD6;
+#endif
 };
+
+#if SRP_MOTION_DATA
+// Patch 450's, for the motion pass (renderer-026g.md 10.1, "The motion data"): the rows of the
+// view matrix of the frame before (x and y times that frame's focal length over this one's), and
+// that frame's wind (xyz) and scene_time (w).
+float4		srp_motion_view_x;
+float4		srp_motion_view_y;
+float4		srp_motion_view_z;
+float4		srp_motion_wind;
+
+float3 srp_previous_view(float3 world_position)
+{
+	float4 p							= float4(world_position, 1.f);
+	return float3(dot(srp_motion_view_x, p), dot(srp_motion_view_y, p), dot(srp_motion_view_z, p));
+}
+#endif
 
 void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct output)
 {
@@ -66,6 +85,18 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 
 	output.homogeneous_position			= mul(m_VP, float4(position, 1.f));
 	output.position						= float4(position, 1.f);
+
+#if SRP_MOTION_DATA
+	// the same sway at the frame before's time and wind
+	float prev_dist						= height * length(local_position) * srp_motion_wind.z;
+	float prev_s						= sin((object_position.x * 0.81f + srp_motion_wind.w) * frequency);
+	float prev_c						= cos((object_position.z * 0.81f + srp_motion_wind.w) * frequency);
+	float prev_bend						= prev_dist * prev_s * prev_c * 0.5f;
+	float3 prev_offset;
+	prev_offset.xz						= prev_bend * srp_motion_wind.xy;
+	prev_offset.y						= -length(prev_offset.xz);
+	output.prev_view_position			= float4(srp_previous_view(prev_offset + mul(world_transform, float4(local_position, 1.f)).xyz), 1.f);
+#endif
 
 	float3x3 world_view					= mul((float3x3)m_V, (float3x3)world_transform);
 	output.normal						= float4(mul(world_view, input.normal.xyz), 0.f);

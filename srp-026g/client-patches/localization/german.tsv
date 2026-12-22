@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: glatte Kanten; kostet wenig FPS\n- FXAA: weicher als
 st_srp_aa_off_hint	+ Aus: am schärfsten; kostet keine FPS\n- Aus: gezackte Kanten; dünne Linien und Gras flimmern
 st_srp_aa_smaa_hint	+ SMAA 1x: scharfe, glatte Kanten; kostet wenig FPS\n- SMAA 1x: dünne ferne Linien zerfallen und flimmern
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: dünne Linien bleiben ganz; Gras ruhiger\n- SMAA T2x: etwas weicher; Bewegtes kann kurz doppelt wirken; kostet etwas mehr FPS
-st_srp_aa_taa_hint	+ TAA: ruhigste Linien und Gras; kostet wenig FPS; ermöglicht 67% und 85%\n- TAA: am weichsten, vor allem in Bewegung; Bewegtes kann Schlieren ziehen
+st_srp_aa_taa_hint	+ TAA: ruhigste Linien und Gras; kostet wenig FPS\n- TAA: am weichsten, vor allem in Bewegung; Bewegtes kann Schlieren ziehen
 st_srp_aim_movement	Bewegung beim Zielen
 st_srp_ak74_legs	Zweibein
 st_srp_ak74_legs_desc	AK-74 · Zweibein
@@ -4787,7 +4787,7 @@ st_srp_regeneration_label	Heilung
 st_srp_regeneration_stamina	Energie Wiederherstellung
 st_srp_regeneration_to	Heilung auf %1$s dauert
 st_srp_render_scale	3D-Renderauflösung
-st_srp_render_scale_hint	Skalierung der 3D-Szene. Das HUD bleibt unverändert.\n+ 67% und 85% benötigen TAA und zeichnen weniger Pixel.\n- Feine Kanten können flimmern. Über 100% ist glatter und langsamer.
+st_srp_render_scale_hint	Skalierung der 3D-Szene. Das HUD bleibt unverändert.\n+ Über 100% ist glatter.\n- Über 100% ist langsamer.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Wie das Spiel die Grafikkarte ansteuert. Gilt nach einem Neustart.\n+ Vulkan: auf manchen PCs flüssiger\n- Vulkan braucht mehr Speicher und kann auf mancher AMD-Grafik abstürzen
