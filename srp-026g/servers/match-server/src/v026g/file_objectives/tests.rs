@@ -36,7 +36,19 @@ fn project() -> Value {
 }
 
 fn config(project: &Value) -> ConfigValue {
-    ConfigValue::parse(BinaryConfig::parse_json(project).as_bytes()).unwrap()
+    with_places(ConfigValue::parse(BinaryConfig::parse_json(project).as_bytes()).unwrap())
+}
+
+/// The game's data has a place as one value of three numbers; [`BinaryConfig::parse_json`] writes a list of them.
+fn with_places(value: ConfigValue) -> ConfigValue {
+    match value {
+        ConfigValue::Indexed(values) => match values[..] {
+            [ConfigValue::Float(x), ConfigValue::Float(y), ConfigValue::Float(z)] => ConfigValue::Float3([x, y, z]),
+            _ => ConfigValue::Indexed(values.into_iter().map(with_places).collect()),
+        },
+        ConfigValue::Named(entries) => ConfigValue::Named(entries.into_iter().map(|(name, value)| (name, with_places(value))).collect()),
+        other => other,
+    }
 }
 
 /// What [`Objectives::agree`] says of a match on `own` whose bots read the file of [`project`].
