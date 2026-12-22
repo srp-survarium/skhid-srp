@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use mapdata::Vec3;
+use survarium::v026g::match_msgs::static_info::MAX_KITS;
 
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
@@ -627,25 +628,32 @@ impl BotJumping {
     }
 }
 
-/// Two supplied kits can point at the same stack in the match profile.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reserves {
-    PerKit,
-    Shared,
+/// One of its kits: what it fires and pays in stamina while it wears it, and what the kit has left.
+#[derive(Clone, Copy)]
+pub(super) struct KitArms {
+    pub(super) arms: &'static guns::Arms,
+    /// The rounds of weapon 1's ammo it has left for the match (its storage, `guns::Arms::reserve`): a spawn fills a life's
+    /// rounds from it, and only the rounds fired are gone.
+    pub(super) left: u32,
+    /// The profile's stacks those rounds are, by the ammo slot: kits of the same stacks spend one reserve. `None`: it
+    /// is this kit's alone, whatever the others fire.
+    pub(super) stacks: Option<[Option<u16>; 2]>,
+    /// The stamina rates of a life in it.
+    pub(super) rates: stamina::Rates,
 }
 
-/// Its kits, the one in hand and the next, and what each has left.
+impl KitArms {
+    /// Whether the rounds fired in one of the two are gone from the other too.
+    pub(super) fn shares_rounds(&self, other: &Self) -> bool {
+        self.stacks.is_some() && self.stacks == other.stacks
+    }
+}
+
+/// Its kits, the one in hand and the next.
 pub(super) struct BotGear {
-    /// Its kits by index (the profile's, `survarium::v026g::loadouts::
-    /// bot_kits` of its tier and role) and the rounds of weapon 1's ammo
-    /// each has left for the match (its storage, `guns::Arms::reserve`):
-    /// a spawn fills a life's rounds from it, and only the rounds fired
-    /// are gone. Empty for a bot of no role.
-    pub(super) kits: Vec<(&'static guns::Arms, u32)>,
-    pub(super) reserves: Reserves,
-    /// The stamina rates of each of its kits, by the same index (`stamina::Rates::of_kit`); empty for a bot of no role
-    /// (the light kit's then). A life's reckoning takes them with `think.stamina_rates` kit.
-    pub(super) kit_rates: Vec<stamina::Rates>,
+    /// Its kits by the world's number, the profile's (a world's `current_index`, a kit choice's value). `None`: the match does
+    /// not load it; every one for a bot of no role.
+    pub(super) kits: [Option<KitArms>; MAX_KITS],
     /// [faster hands] Its kits' technical skills (modifier 47 of its tier's skills, the same in every kit; none for a bot
     /// of no role).
     pub(super) technical: technical_skills::Skills,
@@ -664,11 +672,9 @@ pub(super) struct BotGear {
 }
 
 impl BotGear {
-    pub(super) fn new(kits: Vec<(&'static guns::Arms, u32)>, life_carried: u32) -> Self {
+    pub(super) fn new(kits: [Option<KitArms>; MAX_KITS], life_carried: u32) -> Self {
         Self {
             kits,
-            reserves: Reserves::PerKit,
-            kit_rates: Vec::new(),
             technical: technical_skills::Skills::default(),
             life_carried,
             worn_kit_moves: 0,
@@ -679,6 +685,16 @@ impl BotGear {
         }
     }
 
+    /// The kit in hand; `None` for a bot of no role.
+    pub(super) fn worn(&self) -> Option<&KitArms> {
+        self.kits.get(self.kit)?.as_ref()
+    }
+
+    /// The stamina rates of the life in the kit in hand; the light kit's for a bot with no kit (one of no role).
+    pub(super) fn rates(&self) -> stamina::Rates {
+        self.worn().map_or(stamina::Rates::LIGHT, |kit| kit.rates)
+    }
+
     /// A new life, after one that left `left` rounds of the kit in hand for the match ([`Bot::kit_left`]).
     ///
     /// The kit it spawned in keeps its storage less what it fired; the kit it picked fills this life from its own (0x2FCB70:
@@ -686,9 +702,6 @@ impl BotGear {
     pub(super) fn new_life(&mut self, left: u32) {
         let Self {
             kits,
-            reserves,
-            // Its kits' rates, by the kit.
-            kit_rates: _,
             // Its tier's skills.
             technical: _,
             life_carried,
@@ -700,17 +713,18 @@ impl BotGear {
             kit_chosen,
             resupplies: _,
         } = self;
-        if *reserves == Reserves::Shared {
-            for (_, rounds) in kits.iter_mut() {
-                *rounds = left;
-            }
-        } else if let Some(over) = kits.get_mut(*kit) {
-            over.1 = left;
-        }
-        *kit = (*kit_chosen).min(kits.len().saturating_sub(1));
         // A bot of no role keeps the rounds it was made with.
-        if let Some(&(arms, left)) = kits.get(*kit) {
-            *life_carried = left.min(arms.primary.1);
+        let Some(over) = kits[*kit] else { return };
+        for (number, each) in kits.iter_mut().enumerate() {
+            if let Some(each) = each
+                && (number == *kit || each.shares_rounds(&over))
+            {
+                each.left = left;
+            }
+        }
+        if let Some(next) = kits[*kit_chosen] {
+            *kit = *kit_chosen;
+            *life_carried = next.left.min(next.arms.primary.1);
         }
     }
 }

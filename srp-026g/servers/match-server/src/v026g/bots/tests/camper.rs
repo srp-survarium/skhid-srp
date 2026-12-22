@@ -219,7 +219,8 @@ impl Bots {
         let (Some(arms), Some(bot)) = (long_kit(tier), self.bots[place].as_mut()) else {
             return;
         };
-        bot.gear.kits = vec![(arms, arms.reserve)];
+        let rates = bot.gear.kits[0].map_or(super::stamina::Rates::LIGHT, |kit| kit.rates);
+        bot.gear.kits = [Some(super::bot_state::KitArms { arms, left: arms.reserve, stacks: None, rates }), None, None];
         bot.gear.kit = 0;
         bot.gear.kit_chosen = 0;
         bot.gear.life_carried = arms.reserve.min(arms.primary.1);

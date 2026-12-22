@@ -208,8 +208,8 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, factions: bool) {
             .map(|bot| {
                 let bot = bot.as_ref()?;
                 if factions {
-                    let (arms, _) = bot.gear.kits.first()?;
-                    return Some(super::super::reflex::WeaponKind::of_class(arms.primary.0.class));
+                    let kit = bot.gear.kits[0]?;
+                    return Some(super::super::reflex::WeaponKind::of_class(kit.arms.primary.0.class));
                 }
                 super::super::reflex::WeaponKind::of_role(&bot.personality(bots.sides.tuning_of(bot.side)).name)
             })
@@ -223,7 +223,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, factions: bool) {
         .iter()
         .map(|bot| {
             let bot = bot.as_ref()?;
-            let gun = bot.gear.kits.get(bot.gear.kit)?.0.primary.0;
+            let gun = bot.gear.worn()?.arms.primary.0;
             super::super::shot_reach::reach_of(&format!("wpn_{}", gun.item))
         })
         .collect();

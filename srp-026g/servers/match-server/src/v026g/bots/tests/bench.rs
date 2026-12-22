@@ -1274,8 +1274,8 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
                 let want = Arms::kits_of(read, role);
                 let bot = bots.bots[place].as_mut().expect("a bot");
                 assert_eq!(bot.gear.kits.len(), want.len(), "{tier} {role}");
-                for ((arms, _), want) in bot.gear.kits.iter().zip(&want) {
-                    assert!(std::ptr::eq(*arms, *want), "{tier} {role}");
+                for (kit, want) in bot.gear.kits.iter().zip(&want) {
+                    assert!(std::ptr::eq(kit.expect("a kit of the role").arms, *want), "{tier} {role}");
                 }
                 // Its first kit's weapon is the lobby profile's weapon in slot 7.
                 let profile = bot_profile(place + 1, team, role, equipment);

@@ -10,7 +10,7 @@ use survarium::v026g::faction_wars::{Teams, previews};
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::super::super::bot_state::Reserves;
+use super::super::super::bot_state::KitArms;
 use super::super::super::guns::Gun;
 use super::super::super::stock::Pantry;
 use super::super::settings::bench_settings;
@@ -63,16 +63,15 @@ fn bot_text(bots: &mut Bots, place: usize, profile: &MatchProfile, guns: &mut Gu
     let mut pantry = Pantry::of_profile(profile);
     let kits = {
         let bot = bots.bots[place].as_ref().unwrap();
-        let reserves = match bot.gear.reserves {
-            Reserves::PerKit => "each kit's own",
-            Reserves::Shared => "shared by the kits",
-        };
+        let kits: Vec<_> = bot.gear.kits.iter().flatten().collect();
+        let shared = kits.iter().skip(1).all(|kit| kits[0].shares_rounds(kit));
+        let reserves = if shared { "shared by the kits" } else { "each kit's own" };
         writeln!(text, "  reserves: {reserves}").unwrap();
         writeln!(text, "  fall scale: {:?}", bot.hits.fall_scale).unwrap();
         writeln!(text, "  hands: {:?}", bot.hand_times()).unwrap();
         writeln!(text, "  first kit: {}, next kit: {}", bot.gear.kit, bot.gear.kit_chosen).unwrap();
-        writeln!(text, "  stamina rates: {}", bot.gear.kit_rates.len()).unwrap();
-        bot.gear.kits.len()
+        writeln!(text, "  stamina rates: {}", kits.len()).unwrap();
+        kits.len()
     };
     for kit in 0..kits {
         // Kit 0 is worn from the arming; the others as a world shows them.
@@ -80,7 +79,7 @@ fn bot_text(bots: &mut Bots, place: usize, profile: &MatchProfile, guns: &mut Gu
         pantry.new_life(kit);
         let bot = bots.bots[place].as_mut().unwrap();
         assert_eq!(bot.gear.kit, kit, "the bot wears the kit it is shown in");
-        let (arms, left) = bot.gear.kits[kit];
+        let KitArms { arms, left, rates, .. } = *bot.gear.worn().unwrap();
         let hands = *bot.reflex.hands();
         let pistol = arms.pistol.map(|(gun, rounds)| (guns.name(gun), rounds));
         writeln!(text, "  kit {kit}: gun {}, pistol {pistol:?}", guns.name(arms.primary.0)).unwrap();
@@ -91,7 +90,7 @@ fn bot_text(bots: &mut Bots, place: usize, profile: &MatchProfile, guns: &mut Gu
             guns.name(hands.held().gun), hands.primary.rounds, hands.primary.spare, bot.gear.life_carried
         )
         .unwrap();
-        writeln!(text, "    stamina: {:?}", bot.gear.kit_rates.get(kit)).unwrap();
+        writeln!(text, "    stamina: {:?}", Some(rates)).unwrap();
         writeln!(text, "    speeds: {:?}", survarium::v026g::bot_skills::profile_kit_speeds(profile, kit)).unwrap();
         writeln!(text, "    traps: {:?}", bot.features.traps.habit.kit()).unwrap();
         let drugs: Vec<_> = pantry.held().iter().map(|held| (held.drug, held.quick, held.hand)).collect();
