@@ -27,8 +27,8 @@ impl Seen {
     }
 }
 
-/// `ms` of a match whose worlds show the bot's body at [`HELD`], the last of them at `last_world`.
-fn held(ms: u32, last_world: u32) -> Seen {
+/// `ms` of a match whose worlds show the bot's body at [`HELD`]; those of the times `comes` says.
+fn held(ms: u32, comes: impl Fn(u32) -> bool) -> Seen {
     let world = super::tactics::tests::field_with(super::tactics::tests::solo_points);
     let tunings = CrewTunings::new(Arc::new(Tuning::default()));
     let mut bots = Bots::new_with(0x4E1D, Mode::Lone(LoneMode::FreeForAll), 0, &[0, 1].map(Side::Lone), &[true, false], &[None; 2], tunings, Trace::none(0));
@@ -39,7 +39,7 @@ fn held(ms: u32, last_world: u32) -> Seen {
     let (mut keys, mut yaw, mut pitch) = (0, 0.0, 0.0);
     for clock in (1_000..=ms).step_by(25) {
         let mut notes = Vec::new();
-        if clock % WORLD_MS == 0 && clock <= last_world {
+        if clock % WORLD_MS == 0 && comes(clock) {
             let time = (clock - BEHIND_MS) / TICK_MS * TICK_MS;
             let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None, time, alive: true, inserted: 100, feet: Some(HELD), yaw, pitch, keys, speed: Some(0.0) };
             notes.extend(bots.fixed(0, fix, Some(1.0)));
@@ -61,7 +61,7 @@ fn held(ms: u32, last_world: u32) -> Seen {
 /// The reckoning walks on metres between two worlds, and the body has still not moved.
 #[test]
 fn a_body_the_worlds_show_held_is_given_up_after_half_a_minute() {
-    let seen = held(75_000, u32::MAX);
+    let seen = held(75_000, |_| true);
     assert!(seen.reckoned_m > 1.0, "the reckoning stood still too: {} m", seen.reckoned_m);
     let Some((clock, text)) = seen.self_kill() else {
         panic!("it never gave up: {:#?}", seen.notes);
@@ -73,6 +73,13 @@ fn a_body_the_worlds_show_held_is_given_up_after_half_a_minute() {
 /// With no new world the server does not know where the body is: not a reason to give it up.
 #[test]
 fn a_body_no_new_world_shows_is_not_given_up() {
-    let seen = held(75_000, 12_000);
+    let seen = held(75_000, |clock| clock <= 12_000);
+    assert!(!seen.notes.iter().any(|(_, text)| text.contains("self_kill: nowhere")), "{:#?}", seen.notes);
+}
+
+/// Nor is the time without worlds held against it when they come again: the blind stop had taken its keys.
+#[test]
+fn the_time_without_worlds_does_not_count_when_they_come_again() {
+    let seen = held(60_000, |clock| !(12_001..52_000).contains(&clock));
     assert!(!seen.notes.iter().any(|(_, text)| text.contains("self_kill: nowhere")), "{:#?}", seen.notes);
 }
