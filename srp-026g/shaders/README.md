@@ -754,6 +754,21 @@ first level reweights by luminance, bounded to 15/16 through 1.
 Each filter normalizes its weights. That preserves a uniform input.
 An isolated bright pixel can still lose energy, particularly with odd
 sizes, half-float stores and lens dirt.
+## The motion pass's programs (#4532)
+
+`tools/dev python3 srp-026g/shaders/motion_vectors_pack.py <stock resources.db> <v021d-renderer pack folder> <new pack folder>`
+builds `motion-vectors@1` for exe patch 450 (renderer-026g.md 10.1, "The motion data"). From the
+game's own sources with `/D SRP_MOTION_DATA=1`: the `vertex_base.vs` programs that move a mesh by
+the time (grass; statics with `wind_motion` 1 or 2 or a displacement sequence) and the 0.21 maps'
+grass program give one more output, the position at the frame before's time and wind in the frame
+before's view; `motion_vectors_accumulation.ps` writes the change of uv, the surface's class and
+its previous view depth, and gets the programs of the statics' wind and displacement switches,
+which the game never compiled. Each replaced program must compile to the installed bytecode
+without the define, and a vertex program must be the same bytecode at every level of detail of its
+material: the motion pass draws with the G-buffer's program and tests the frame's depth for
+equality. London's 0.42 wind programs (`wind_motion` 3, the pack `london-v042`) have no source
+here and are left as they are.
+
 ## SMAA 1x and SMAA T2x (#4294)
 
 `tools/dev python3 srp-026g/shaders/smaa_pack.py <new folder>`
