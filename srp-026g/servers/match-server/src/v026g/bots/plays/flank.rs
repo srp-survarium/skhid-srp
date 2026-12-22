@@ -112,6 +112,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -120,7 +121,7 @@ pub(super) const PLAY: Play = Play {
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
 fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT)?);
     c.score = Score::new(c.score.get() * weight);
     (!c.score.is_zero()).then_some(c)
 }

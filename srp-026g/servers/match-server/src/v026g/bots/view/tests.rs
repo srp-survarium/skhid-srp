@@ -1,5 +1,5 @@
 use super::*;
-use crate::v026g::bots::objective::TeamMode;
+use crate::v026g::bots::objective::{LoneMode, TeamMode};
 
 fn fix(time: u32, feet: Vec3) -> Fix {
     Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
@@ -1037,30 +1037,38 @@ fn an_enemys_track_from_the_world_on_answers_the_replay_as_the_whole_trail() {
     }
 }
 
-/// The standing a match starts with is the shape of its mode: two teams level and both may respawn; every player alone, no team
-/// score. Every mode the bots play is one of two teams.
+/// The standing a match starts with is its mode's: two teams level and both may respawn; every player alone, the rule's own
+/// picture with nothing in it yet, a number a place.
 #[test]
 fn every_mode_starts_its_matchs_standing() {
     for mode in Mode::ALL {
         let tracker = Tracker::new(mode, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         let view = tracker.view(&Clock { clock: 0, time_left_s: 0.0, total_s: 0.0, playing: true }, &Kinematics::default(), None);
-        assert_eq!(view.standing, Standing::Teams { points: [0, 0], can_respawn: [true, true] }, "{mode:?}");
+        let want = match mode {
+            Mode::Teams(_) => Standing::Teams { points: [0, 0], can_respawn: [true, true] },
+            Mode::Lone(LoneMode::FreeForAll) => Standing::Lone(LoneShown::Kills { to_win: 30 }),
+            Mode::Lone(LoneMode::CatchTheBattery) => {
+                Standing::Lone(LoneShown::Catch { to_win_ms: 180_000, artefact: ArtefactShown::NotYet, held_ms: vec![0; 2] })
+            }
+            Mode::Lone(LoneMode::ArmsRace) => Standing::Lone(LoneShown::Race { to_battery: 30, ladder_kills: vec![0; 2] }),
+        };
+        assert_eq!(view.standing, want, "{mode:?}");
     }
-    assert_eq!(Standing::start(survarium::v026g::maps::Sides::Own), Standing::Lone);
 }
 
 /// A world's word on the score stands until another says otherwise, each of the two apart; a lone match's standing takes none.
 #[test]
 fn the_standing_keeps_each_worlds_last_word() {
-    let mut standing = Standing::start(survarium::v026g::maps::Sides::Teams);
+    let mut standing = Standing::start(&Mode::Teams(TeamMode::TeamDeathmatch).into(), 2);
     standing.read(Some([3, 1]), None);
     standing.read(None, Some([false, true]));
     assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
     standing.read(None, None);
     assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
-    let mut lone = Standing::Lone;
+    let start = Standing::start(&Mode::Lone(LoneMode::FreeForAll).into(), 2);
+    let mut lone = start.clone();
     lone.read(Some([3, 1]), Some([false, false]));
-    assert_eq!(lone, Standing::Lone);
+    assert_eq!(lone, start);
 }
 
 /// A team reads its points against the other team's and its own right to respawn; a lone side has no one enemy and always
@@ -1072,12 +1080,13 @@ fn a_side_reads_the_standing_as_its_own() {
     assert_eq!(standing.points(Side::SECOND), Some(TeamPoints { ours: 7, theirs: 3 }));
     assert_eq!([Side::FIRST, Side::SECOND].map(|side| standing.points(side).map(TeamPoints::gap)), [Some(-4.0), Some(4.0)]);
     assert_eq!([Side::FIRST, Side::SECOND].map(|side| standing.may_respawn(side)), [false, true]);
-    assert_eq!(Standing::Lone.points(Side::Lone(4)), None);
-    assert!(Standing::Lone.may_respawn(Side::Lone(4)));
+    let lone = Standing::Lone(LoneShown::Kills { to_win: 30 });
+    assert_eq!(lone.points(Side::Lone(4)), None);
+    assert!(lone.may_respawn(Side::Lone(4)));
 }
 
 #[test]
 #[should_panic(expected = "place 2 came to the standing of a match of the other shape")]
 fn a_side_of_the_other_shape_stops_the_match() {
-    Standing::start(survarium::v026g::maps::Sides::Teams).points(Side::Lone(2));
+    Standing::start(&Mode::Teams(TeamMode::Batteries).into(), 4).points(Side::Lone(2));
 }

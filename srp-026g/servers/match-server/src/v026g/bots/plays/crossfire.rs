@@ -127,6 +127,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: true,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -139,7 +140,7 @@ const CAMP_HIGH_SCORE_FACTOR: f32 = 0.82;
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
 fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT)?);
     let point_factor = if matches!(c.target, TargetRef::Point(_)) {
         CAMP_HIGH_SCORE_FACTOR
     } else {
@@ -208,7 +209,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A crossfire needs two: some teammate alive, and the bot must pass bot-level gates before scanning chokes.
     if cx.view.team(cx.me.side).all(|p| p.place == cx.me.place)
         || !cx.bot_can_offer(PlayKind::Crossfire)
-        || cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0
+        || cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0)
     {
         return;
     }
@@ -589,7 +590,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             let spot = *spot;
             let d = cx.me.feet.distance_xz(spot);
             if d <= reach {
-                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let Some((lo, hi)) = cx.view.objective().by_mode(HOLD_S) else {
+                    return Step::Failed("a hold of two teams alone");
+                };
                 let (lo, hi) = (num(lo), num(hi));
                 let s = rng.range(lo, hi);
                 *state = State::Hold {

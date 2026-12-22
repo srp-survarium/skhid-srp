@@ -67,7 +67,7 @@ fn breach_tick(
         breach::tally::planned(side, started.elapsed());
         planned
     };
-    let points = view.standing.points(side).filter(|_| objective.score() == objective::ScoreKind::Items).map(|p| [p.ours, p.theirs]);
+    let points = view.standing.points(side).filter(|_| objective.score() == Some(objective::ScoreKind::Items)).map(|p| [p.ours, p.theirs]);
     let breach_team = breach::Team { mates, size: view.team(side).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {
@@ -294,7 +294,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.dangers.offers.last(role).map(|offer| (role, offer)));
-                let busy = job_busy(b, objective.busy_with_objective(p, b.playing.running.as_ref()), p.health, playing.is_some(), strike, now);
+                let busy = job_busy(b, objective.busy_with_objective(view, p, b.playing.running.as_ref()), p.health, playing.is_some(), strike, now);
                 if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
                     log::trace!("commander: {side} bot {} not free for jobs at {now} ms ({why})", b.place);
                 }

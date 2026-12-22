@@ -133,6 +133,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: true,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -314,7 +315,9 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
-    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
+    let Some(weight) = cx.view.objective().by_mode(WEIGHT).map(|weight| cx.num(weight)) else {
+        return;
+    };
     if weight <= 0.0 {
         return;
     }
@@ -482,7 +485,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
             let d = cx.me.feet.distance_xz(spot);
             if d <= num(n::REACH_M) {
-                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let Some((lo, hi)) = cx.view.objective().by_mode(HOLD_S) else {
+                    return Step::Failed("a hold of two teams alone");
+                };
                 let (lo, hi) = (num(lo), num(hi));
                 let kills = rng
                     .range(num(n::KILLS_MIN), num(n::KILLS_MAX) + 1.0)

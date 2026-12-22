@@ -72,6 +72,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -334,7 +335,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         let stale_strike_point = cx.tuning.tdm.strike.is_some()
             && matches!(target, TargetRef::Point(pt) if !has_partner_death_near(cx, pt))
-            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets);
+            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == Some(crate::v026g::bots::objective::ScoreKind::Tickets));
         if !stale_strike_point {
             out.extend(cx.candidate(PlayKind::Trade, target, None));
         }

@@ -252,7 +252,7 @@ impl Walkers {
                 return None;
             }
         };
-        let map_sides = formed.played.map().mode.sides();
+        let map_sides = rules.mode.sides();
         let sides: Result<Vec<Side>, _> =
             formed.places.iter().enumerate().map(|(index, place)| Side::of(map_sides, index, place.team)).collect();
         let sides = match sides {
@@ -344,7 +344,7 @@ impl Walkers {
         let speed_kits = kit_speeds.iter().map(|s| s.as_ref().map(|_| (0u8, None))).collect();
         let bots = Bots::new_with(
             id,
-            rules.mode,
+            rules,
             formed.played.map().level,
             &sides,
             &driven,
