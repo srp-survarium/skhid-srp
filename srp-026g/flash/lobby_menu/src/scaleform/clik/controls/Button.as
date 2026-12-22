@@ -3,6 +3,7 @@ package scaleform.clik.controls
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.events.Event;
+   import flash.events.IEventDispatcher;
    import flash.events.MouseEvent;
    import flash.events.TimerEvent;
    import flash.text.TextField;
@@ -721,7 +722,10 @@ package scaleform.clik.controls
          {
             return;
          }
-         stage.removeEventListener(MouseEvent.MOUSE_UP,this.handleReleaseOutside,false);
+         // From the stage the press put it on (the event's): a button taken off the stage while
+         // pressed (its list drawn anew by its own press) has no `stage` at the release, and
+         // CLIK's `stage.removeEventListener` threw #1009 at every such release.
+         IEventDispatcher(event.currentTarget).removeEventListener(MouseEvent.MOUSE_UP,this.handleReleaseOutside,false);
          _mouseDown ^= 1 << mouseIdx;
          dispatchEvent(new ButtonEvent(ButtonEvent.RELEASE_OUTSIDE));
          if(!this.enabled)
