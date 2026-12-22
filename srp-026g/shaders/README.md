@@ -603,3 +603,17 @@ before the reciprocal square root. Positive scene depths exceed the guard.
 Expect rounding differences, especially at narrow highlights. No sampler,
 constant or temporary is added. Rebuild together with any other composition
 edits before selecting both.
+## Point and spot light direction (#4276)
+
+`light_direction_pack.py <three-maps-021-lighting folder> <light-skip folder> <out>`
+builds `light-direction`. `tools/check light-direction` rebuilds and compares it.
+The 12 point programs with a shadow or SSDO and all 16 spot programs use
+`SRP_SHARE_DIRECTION` in the native 0.26g path. The earlier weather programs,
+the point face test and the skip of reads for unlit pixels stay in place.
+
+The compiler already shares the normalized direction between the SSDO and
+shadow offset. Use the same reciprocal square root and multiply in the BRDF
+and its negative for the spotlight cone. This saves two to three instructions
+for a point and five to seven for a spot. It changes rounding, so check narrow
+lights and highlights before selecting it. The builder checks the old native
+body and the interface of the replacement before changing the tail.
