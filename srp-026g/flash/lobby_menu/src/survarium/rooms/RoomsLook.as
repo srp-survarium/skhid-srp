@@ -614,10 +614,20 @@ package survarium.rooms
             field.text = value.substr(0, low) + DOTS + tail;
         }
 
+        // The places of the room's match: with `ownPlayers` (the state's `Z` row: a match with bots
+        // where each plays alone) that many in all, else two sides of the room's size.
+        internal static function places(room:Object):int
+        {
+            return int(room.ownPlayers) > 0 ? int(room.ownPlayers) : room.size * 2;
+        }
+
         // A server bot fills a visible slot only. The server's member indices
-        // still address humans for votes, profiles, squads and joining.
+        // still address humans for votes, profiles, squads and joining. A match where each plays
+        // alone has a bot in every place no member has.
         internal static function occupied(room:Object, humans:int):int
         {
+            if (int(room.ownPlayers) > 0)
+                return Math.max(places(room), humans);
             return Math.min(room.size * 2, humans + int(room.standingBots));
         }
 
@@ -625,8 +635,8 @@ package survarium.rooms
         // owner's of 2026-12-14: "players and then in () (+n) for n bots"), none without bots.
         internal static function fill(room:Object, humans:int):String
         {
-            var bots:int = int(room.standingBots);
-            return humans + (bots > 0 ? " (+" + bots + ")" : "") + " / " + room.size * 2;
+            var bots:int = int(room.ownPlayers) > 0 ? Math.max(0, places(room) - humans) : int(room.standingBots);
+            return humans + (bots > 0 ? " (+" + bots + ")" : "") + " / " + places(room);
         }
 
         internal function botSlot(box:Sprite, x:Number, y:Number, w:Number, size:int, playing:Boolean):void

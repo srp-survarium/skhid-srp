@@ -59,6 +59,18 @@ package survarium.rooms
             return row != null ? LocalizationData.getName(row.name) : "";
         }
 
+        // Who plays against whom in a lobby mode (Modes.tsv's `sides`, the server's maps::Sides):
+        // two teams, or each player on its own. A number srp has not is a team mode, as every mode
+        // was before.
+        public static const TEAMS:String = "teams";
+        public static const OWN:String = "own";
+
+        public static function sides(mode:int):String
+        {
+            var row:Object = modeRow(mode);
+            return row != null && row.sides == OWN ? OWN : TEAMS;
+        }
+
         // Modes' row of a lobby mode (tables/survarium/rooms/Modes.tsv), null for a number srp has not.
         public static function modeRow(mode:int):Object
         {

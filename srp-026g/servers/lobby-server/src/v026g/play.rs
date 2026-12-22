@@ -1135,7 +1135,7 @@ impl Core<'_> {
         let seat_teams: Vec<u8> = formed.seats.iter().map(|seat| seat.team).collect();
         let bot_teams: Vec<u8> = match (pvb, room) {
             (Some(choice), _) => {
-                let bots = (2 * usize::from(choice.size)).saturating_sub(formed.seats.len());
+                let bots = choice.size.places().saturating_sub(formed.seats.len());
                 server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots)
             }
             (
@@ -1165,7 +1165,15 @@ impl Core<'_> {
         let bot_roles = survarium::v026g::loadouts::bot_roles(&bot_teams);
         // TEST ONLY: a client test may choose the roles (`client_test.rs`).
         #[cfg(feature = "client-test")]
-        let bot_roles = super::client_test::roles(pvb.map(|choice| (choice.size, choice.map_id)), &bot_teams, bot_roles);
+        let bot_roles = super::client_test::roles(
+            pvb.and_then(|choice| match choice.size {
+                survarium::v026g::lobby::rooms::RoomSize::ASide(per_team) => Some((per_team, choice.map_id)),
+                // The hook chooses roles for two teams.
+                survarium::v026g::lobby::rooms::RoomSize::InAll(_) => None,
+            }),
+            &bot_teams,
+            bot_roles,
+        );
         // The level 6 room keeps its own outfits even when the first
         // players are below the cap and a level 6 player joins in play.
         let bot_tier = match room {
@@ -1279,7 +1287,7 @@ impl Core<'_> {
                 if let Some(choice) = pvb {
                     let mode = played.mode().lobby_number();
                     log::info!(
-                        "Match {:#x} vs bots: {} with {} of the server's bots against {}, {} v {} \
+                        "Match {:#x} vs bots: {} with {} of the server's bots against {}, {} \
                          on map {map_id} (level_{map:02}, mode {mode}); {} bot matches of {} at \
                          most",
                         ticket.match_id,
@@ -1288,9 +1296,8 @@ impl Core<'_> {
                             .first()
                             .or(sides[1].1.first())
                             .map_or("?", String::as_str),
-                        usize::from(choice.size).saturating_sub(formed.seats.len()),
-                        choice.size,
-                        choice.size,
+                        usize::from(choice.size.number()).saturating_sub(formed.seats.len()),
+                        choice.size.number(),
                         choice.size,
                         self.pvb_running() + 1,
                         self.settings.pvb.max_matches

@@ -10,6 +10,7 @@ use super::super::lzma2;
 use super::super::modifications::{Modifications, REROLL_CHOICES, RerollChoices};
 use super::super::prices::PriceItem;
 use super::super::skills::{MODIFIERS, write_modifier_block};
+use super::rooms::{RoomSize, SizeOffer};
 use super::{
     FIRST_CLIENT_ID, LAST_CLIENT_ID, ServerId, ServerMessage, WireError, Writer, at_most, limits,
 };
@@ -831,6 +832,7 @@ pub const PVB_CHOOSE_LAST: u32 = PVB_CHOOSE_BASE + 999_999;
 /// under it.
 const PVB_SIZE_STEP: u32 = 1000;
 const BOT_MAP_OVER: &str = "a bot map's id over 999";
+const STATUS_OVER: &str = "a bot status header longer than a row's name";
 /// The first field of [`pvb_status`]'s header row.
 pub const PVB_STATUS_VERSION: &str = "B1";
 /// The first field of the row of a choice's answer.
@@ -894,9 +896,8 @@ pub struct PvbNumbers {
 pub struct PvbStatus {
     pub code: PvbCode,
     pub numbers: PvbNumbers,
-    /// The team sizes offered, each side's players.
-    pub sizes: Vec<u8>,
-    pub default_size: u8,
+    /// The sizes offered: the same value a choice is read against (`RoomSize::parse`).
+    pub sizes: SizeOffer,
     pub default_map: MapId,
 }
 
@@ -917,14 +918,18 @@ pub struct PvbMap {
 ///
 /// - row 0, the header, always there: `place = PVB_STATUS_START`, `name =
 ///   "B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default
-///   map>;<running>;<max matches>"`, `sizes` joined by `.` (`6.8.10`);
+///   map>;<running>;<max matches>[;<ffa sizes>;<ffa default size>]"`, sizes joined
+///   by `.` (`6.8.10`): the team sizes (a side's players), then Free for All's (players
+///   in all), only when it has some ([`SizeOffer::ffa`]: else the header is the one of
+///   before them). Every menu reads fields 1 to 8 by their place and nothing after
+///   them, so an older one takes this header as it took the shorter one;
 /// - row `i` from 1, a map: `place = PVB_STATUS_START + i`, `name =
 ///   "<map_id>;<level>;<mode>;<free>[;<weather>]"`.
 ///
 /// Day omits weather. Requests for up to 32 rows get the original daytime list.
 /// Menus that know Faction Wars, timed batteries and Research ask for the full u8 row count.
 /// At most `count` rows (the header always), and [`PVB_MAP_ROWS`] maps.
-/// The widest header is 47 bytes, a map 22: within [`limits::NAME`].
+/// A map is 22 bytes at most; a header longer than [`limits::NAME`] is an error, not cut.
 pub fn pvb_status(
     status: &PvbStatus,
     maps: &[PvbMap],
@@ -938,19 +943,27 @@ pub fn pvb_status(
         name,
         favourite: None,
     };
-    let sizes: Vec<String> = status.sizes.iter().map(u8::to_string).collect();
+    let joined = |sizes: &[u8]| sizes.iter().map(u8::to_string).collect::<Vec<_>>().join(".");
+    let offer = &status.sizes;
     let numbers = status.numbers;
-    let mut rows = vec![row(format!(
+    let mut header = format!(
         "{PVB_STATUS_VERSION};{};{};{};{};{};{};{};{}",
         status.code as u8,
         numbers.gear,
         numbers.max_gear,
-        sizes.join("."),
-        status.default_size,
+        joined(&offer.team_sizes[..]),
+        offer.team_default,
         status.default_map,
         numbers.running,
         numbers.max_matches
-    ))];
+    );
+    if let Some(ffa) = &offer.ffa {
+        header.push_str(&format!(";{};{}", joined(ffa.sizes()), ffa.default()));
+    }
+    if header.len() > limits::NAME {
+        return Err(WireError::BadValue(STATUS_OVER));
+    }
+    let mut rows = vec![row(header)];
     let most = usize::from(count).saturating_sub(1);
     let day = super::super::maps::weather::DAY;
     // The modes only the menus that ask for every row know: older menus would show them as Batteries.
@@ -980,9 +993,10 @@ pub fn pvb_status(
     elo_rows(&placed)
 }
 
-/// What a choice's start asks for: `(size, map_id)`; `None` for a start
-/// that is no choice (outside `PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST` or a size
-/// over 255). Whether the server offers it is the lobby's to say.
+/// What a choice's start asks for: `(size, map_id)`, the size in the unit of the map's
+/// sides (`RoomSize::parse` reads it); `None` for a start that is no choice (outside
+/// `PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST` or a size over 255). Whether the server offers it
+/// is the lobby's to say.
 pub fn pvb_choice(start: u32) -> Option<(u8, MapId)> {
     if !(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&start) {
         return None;
@@ -1001,9 +1015,10 @@ pub fn pvb_choice_start(size: u8, map_id: MapId) -> Option<u32> {
 }
 
 /// `91` as the answer to a choice that was granted: one row at its start,
-/// `"B2;ok;<size>;<map_id>"`. A place is held for the asker for a few
-/// seconds; the movie then presses Play for it.
-pub fn pvb_choose_ok(size: u8, map_id: MapId) -> Result<ServerMessage, WireError> {
+/// `"B2;ok;<size>;<map_id>"`, the size as the choice gave it ([`RoomSize::number`]). A
+/// place is held for the asker for a few seconds; the movie then presses Play for it.
+pub fn pvb_choose_ok(size: RoomSize, map_id: MapId) -> Result<ServerMessage, WireError> {
+    let size = size.number();
     let start = pvb_choice_start(size, map_id).ok_or(WireError::BadValue(BOT_MAP_OVER))?;
     let row = Ranked {
         name: format!("{PVB_CHOOSE_VERSION};ok;{size};{map_id}"),

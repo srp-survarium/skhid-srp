@@ -4723,12 +4723,14 @@ st_srp_pvb_gear_max	Nivo opreme mora biti %1$s ili niži
 st_srp_pvb_gear_max_yours	Nivo opreme mora biti %1$s ili niži (tvoj nivo: %2$s)
 st_srp_pvb_generic	Meč protiv botova trenutno ne može da počne
 st_srp_pvb_hint	Meč protiv botova, sa botovima i u tvom timu
+st_srp_pvb_hint_ffa	Meč protiv botova, svako protiv svakoga
 st_srp_pvb_in_match	Već si u meču
 st_srp_pvb_in_squad	Prvo napusti odred
 st_srp_pvb_maintenance	Održavanje uskoro počinje, nema novih mečeva protiv botova
 st_srp_pvb_no_answer	Server ne odgovara
 st_srp_pvb_off	Mečevi protiv botova su trenutno isključeni
 st_srp_pvb_outdated	Ažuriraj igru
+st_srp_pvb_players	Igrača: %1$s
 st_srp_pvb_retry	Nema odgovora, pokušaj ponovo
 st_srp_pvb_searching	Prvo prekini pretragu
 st_srp_pvb_team_size	%1$s protiv %2$s
