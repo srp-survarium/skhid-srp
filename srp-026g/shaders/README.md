@@ -511,8 +511,9 @@ With `SRP_SKIP_OUTSIDE_WATER_SHADOWS`, test each projected receiver before sampl
 For the eight static-mesh programs, the lighting adapter replaces the final 56 instructions before the return. The builder checks the native prefix against the installed one and requires the new compile to have the identical 57-instruction suffix. Keep the four registers reserved by the adapter, the original weather selector and both fog paths, including the native fallback. Run `tools/check water-skip` to rebuild and compare all 60 resources.
 ### Rain on sheltered water (#4376)
 
-`water_shadow_pack.py --pack water-rain <stock resources.db> <three-maps-021-lighting folder> <out>`
-builds `water-rain@1` for the 60 shading-quality-3 programs. In
+`water_shadow_pack.py --pack water-rain <stock resources.db> <three-maps-021-lighting folder> --under <water-skip folder> <out>`
+builds `water-rain@2` for the 60 shading-quality-3 programs, over `water-skip@1`: compiled with
+both defines. In
 `forward_water.ps`, `SRP_WATER_SKIP_SHELTER` tests the projected point before
 reading the rain shadow map. Points on the border still sample. Only a
 positive rain contribution reads the ring volume. Both kinds of sample
@@ -565,8 +566,8 @@ decisions in 147,456 close-up test pixels on a GPU. The builder excludes
 both cutout techniques and checks for discard instructions.
 ### Local lights at the edge of their range (#4282)
 
-`light_range_pack.py <stock resources.db> <three-maps-021-lighting folder> <light-skip folder> <out>`
-builds `light-range@1`. Run `tools/check light-range`. The point, spot,
+`light_range_pack.py <stock resources.db> <the folders of its LAYERS> <out>`
+builds `light-range@2`, over light-direction (see "Packs built over packs"). Run `tools/check light-range`. The point, spot,
 plane spot, box and capsule programs compute
 `x = 1 - min(distance² / range², 1)` from the closest point on the
 shape. Where x is zero, keep that zero. Where x is positive, compute
@@ -580,8 +581,8 @@ shadow and SSDO code stay in place. Now that fully attenuated light
 contributes exactly zero, the existing skip can bypass more samples.
 ### Rain resolve (#4312)
 
-`rain_composition_pack.py <stock resources.db> <three-maps-021-lighting folder> <out>`
-builds `rain-composition@1` for the 64 composition programs. Run
+`rain_composition_pack.py <stock resources.db> <three-maps-021-lighting folder> <srgb-albedo folder> <out>`
+builds `rain-composition@2` for the 64 composition programs, over srgb-albedo. Run
 `tools/check rain-composition`.
 
 The Fresnel value comes from an RGBA8 UNORM channel. At its largest,
@@ -674,8 +675,8 @@ weather profiles for 420 keys. The builder checks the interface and keeps
 each destination's own include records.
 ## Lit particle shadows (#4321)
 
-`particle_shadow_pack.py <forward-effects-1> <out>` produces `particle-shadow@1`
-from the installed extended particle programs. At High and Ultra, keep
+`particle_shadow_pack.py <forward-effects-1> <lit-subuv-2> <out>` produces `particle-shadow@2`
+from the installed extended particle programs (lit-subuv's where it replaces them). At High and Ultra, keep
 the projection centred on the receiver in all three cascades. Use a
 fixed square of comparisons in the first two, with the corresponding
 lower-quality offsets in texels, and the original single comparison in
@@ -687,10 +688,10 @@ between cascades. This pack also writes keys used by the lit SubUV trial.
 Rebuild the two together before selecting both.
 ## Normal decode (#4275)
 
-`normal_decode_pack.py <stock resources.db> <the six folders below> <out>`
-produces `normal-decode@2` from the installed deferred programs. Pass
-`three-maps-021-lighting-29 london-probes-2 composition-v044a-1
-v011e-radar-composition-4 sun-shadow-1 light-skip-1` in that order.
+`normal_decode_pack.py <stock resources.db> <the folders of its LAYERS> <out>`
+produces `normal-decode@3` from the installed deferred programs: every pack
+before it that changes them, in release/content.tsv's order
+(tools/checks/normal_decode.sh passes them).
 `tools/check normal-decode` checks the result.
 
 The Lambert reconstruction has unit length up to float rounding **inside**
@@ -699,8 +700,9 @@ the rim, rounding a valid pair into RG16F can also put it outside. Use
 ## Specular AA (#4288)
 
 `specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>`
-produces `specular-aa@3`. Its two new families use the original masks and
-the final programs of ten overlays. New files omit source include records.
+produces `specular-aa@4`. Its two new families use the original masks and
+the final programs of fifteen overlays (srgb-albedo's among them: the normal
+is o1). New files omit source include records.
 The ordinary families stay in place. After material overrides patch 438
 uses the switchable versions for both shader request and pass creation.
 Apply changes `srp_specular_aa` for the next view without loading a
@@ -910,14 +912,14 @@ and the coverage experiment at the end of that file.
 
 ## Hardware sRGB albedo trial (#4280)
 
-`srgb-albedo@1` goes with executable patch 427. Install them together,
+`srgb-albedo@2` goes with executable patch 427. Install them together,
 after `olta-coverage@1`. The first two geometry and decal outputs change places. The resource numbers
 and shader bindings still name the same textures. Keep this trial separate
 from other replacements of G-buffer, composition and skin programs until
 the selected changes have been combined and checked again.
 
 ```sh
-tools/dev python3 srp-026g/shaders/srgb_albedo_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR" "$SKHID_PACKS_DIR/srgb-albedo-1"
+tools/dev python3 srp-026g/shaders/srgb_albedo_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR" "$SKHID_PACKS_DIR/srgb-albedo-2"
 tools/check srgb-albedo
 tools/check srgb-views
 ```
@@ -969,10 +971,10 @@ Check the transition at depth edges in motion in a game.
 ### Glass tile in the forward pass (#4297, #4435)
 
 ```
-tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <forward-effects-1> <v021d-forward-fog-5> <new directory>
+tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <the folders of its LAYERS> <new directory>
 ```
 
-Use `forward-glass@2` and exe patch 433 together. The original tile
+Use `forward-glass@3` and exe patch 433 together. The original tile
 `material_instances/tiled/window/glass_tile.material` uses OLTA and has no alpha cutout.
 Start with the stock forward test material, remove distortion, and keep the tile's
 culling, Fresnel, gloss range and maps. No model or collision data changes.
@@ -985,8 +987,8 @@ directly. Only `pane_light` needs a permutation mask, for the four shadow settin
 See the renderer notes, section 9.3, for the four-layer limit, cost and fallback.
 ## Per-draw local light energy (#4276)
 
-`light_products_pack.py <stock> <three-maps-021-lighting-29> <light-skip-1> <new directory>`
-builds `light-products@1` for patch 434. The first row of the deferred light's globals
+`light_products_pack.py <stock> <the folders of its LAYERS> <new directory>`
+builds `light-products@2` for patch 434. The first row of the deferred light's globals
 becomes a float4, `srp_light_energy`. RGB holds the light color multiplied by intensity.
 W holds the reciprocal squared range as supplied to this draw. The shader multiplies
 distance squared by W and uses RGB for both the diffuse and specular results.
@@ -1001,8 +1003,8 @@ Run `tools/check light-products` for the file and manifest comparison and
 this pack together. An earlier client cannot set the new host.
 ### Shadow texel offsets (local lights, patch 435)
 
-`shadow_steps_pack.py` takes the stock DB and the installed lighting and light-skip packs.
-It changes 24 programs in `shadow-steps@1`. Rebuild it with any other changes to these
+`shadow_steps_pack.py` takes the stock DB and the packs of its LAYERS (to light-range).
+It changes 24 programs in `shadow-steps@2`. Rebuild it with any other changes to these
 same accumulators. It requires the matching executable.
 
 The new float4 uses bytes 16–31 of the globals buffer. No active input overlaps it.
@@ -1338,3 +1340,28 @@ and from 7.4–15.6 % to 1.2–5.1 % at 30 (native TAA 0.1–0.8 % and
 0.6–3.2 %). Pixels more than 24/255 off the frame with anti-aliasing off,
 2 px or more from its outlines (what a history left behind), fell from
 0.02–0.05 % of the grass to 0.004–0.010 %.
+
+## Packs built over packs
+
+Where several packs change one program, each later pack is built over the
+earlier ones' output, in release/content.tsv's order, with `requires` on them
+(vostok-port layers a replace only over a pack it requires, and checks each
+`base_sha256` against the file under it). The builders read their inputs that
+way (`point_light_pack.installed_programs`, `gbuffer_inputs.installed`):
+
+- particles: forward-effects, lit-subuv, particle-shadow
+- water: water-skip, water-rain (both defines)
+- forward lighting: v021d-forward-fog, forward-shadow, forward-alpha, weather-share,
+  then forward-glass's panes from those programs
+- local lights: three-maps-021-lighting, point-light-faces, light-skip,
+  light-direction, light-range, shadow-steps, light-products, normal-decode,
+  weather-share
+- G-buffer: the material packs, skin-scattering, terrain-detail, parallax-near,
+  static-detail, olta-coverage, srgb-albedo, then specular-aa's twins of
+  those programs and grass-edges (the grass programs and their twins)
+- composition: composition-v044a, v011e-radar-composition, srgb-albedo,
+  rain-composition, composition-view, normal-decode
+- normal-decode also over sun-shadow, ssr-hits and wet-gloss; probe-parallax
+  over normal-decode
+
+A change to one of them rebuilds the packs after it on the same programs.
