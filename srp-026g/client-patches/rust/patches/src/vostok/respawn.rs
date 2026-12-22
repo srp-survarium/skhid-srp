@@ -100,21 +100,6 @@ pub fn into_first_vector(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, 0);
 }
 
-/// A player of the due vector: his place and side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Due {
-    pub place: u8,
-    pub side: Side,
-}
-
-/// A point of the team-2 group: where it is and how far the other teams'
-/// players must be.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point {
-    pub position: [f32; 3],
-    pub enemy_radius: f32,
-}
-
 /// An index of the team-2 group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PointIndex(usize);
