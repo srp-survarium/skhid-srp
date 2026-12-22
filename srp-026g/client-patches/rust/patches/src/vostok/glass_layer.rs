@@ -11,7 +11,7 @@ use super::back_buffer::Desc;
 use super::render_size::{LayerTarget, Size};
 use super::world::{floats, read, write_floats};
 use super::{Context, Lock, Reg, Thread, ThreadBound};
-use crate::glass_layer::{Ball, Rect, Region, Volume};
+use crate::glass_layer::{Ball, Blend, Class, Rect, Region, Volume};
 use crate::raw;
 
 /// The stages executed again over the layer, in the frame's order: decals,
@@ -250,15 +250,19 @@ impl Viewed {
 
 /// A 1x1 texture whose value at slot 125 is a program's mode.
 fn mode_texture(device: *mut c_void, value: u8) -> Option<Viewed> {
+    texel_texture(device, [value; 4])
+}
+
+/// A 1x1 R8G8B8A8_UNORM texture: a few numbers a program reads by slot.
+fn texel_texture(device: *mut c_void, texel: [u8; 4]) -> Option<Viewed> {
     #[repr(C)]
     struct Initial {
         data: *const u8,
         pitch: u32,
         slice: u32,
     }
-    let texel = [value; 4];
-    // R8_UNORM (61), one texel, immutable, shader resource.
-    let desc = Desc { width: 1, height: 1, mip_levels: 1, array_size: 1, format: 61, samples: 1, usage: 1, bind: 8, ..Desc::default() };
+    // R8G8B8A8_UNORM (28), one texel, immutable, shader resource.
+    let desc = Desc { width: 1, height: 1, mip_levels: 1, array_size: 1, format: 28, samples: 1, usage: 1, bind: 8, ..Desc::default() };
     let initial = Initial { data: texel.as_ptr(), pitch: 4, slice: 4 };
     let mut texture = None;
     // SAFETY: a full descriptor and one subresource's data, read in the call.
@@ -452,6 +456,8 @@ struct Kept {
     last: Viewed,
     least: Com,
     painter: Com,
+    /// What a later draw's blend is to its program, by `Class`.
+    classes: [Viewed; 3],
 }
 
 impl Kept {
@@ -475,6 +481,13 @@ impl Kept {
             last: mode_texture(frame.device, LAST)?,
             least: least_blend(frame.device)?,
             painter: last_depth(frame.device)?,
+            // The pane's light counts once (red), by the fragment's alpha
+            // (green), or not; blue says the texel is there.
+            classes: [
+                texel_texture(frame.device, [255, 0, 255, 255])?,
+                texel_texture(frame.device, [0, 0, 255, 255])?,
+                texel_texture(frame.device, [0, 255, 255, 255])?,
+            ],
         })
     }
 
@@ -749,9 +762,115 @@ impl Pass {
             }
         }
         frame.scissor(Rect::of_viewport(&frame.viewport()));
+
+        // What the frame draws from here on reads the pane at its pixel.
+        // SAFETY: the nearest target's own shader view, alive with the target.
+        let nearest = unsafe { read(kept.nearest.target().texture().expect("glass_layer: the nearest's texture").shader_view()) };
+        let laid = Laid { nearest, glass: lit, classes: [0, 1, 2].map(|class| kept.classes[class].view.ptr() as usize as u32), told: None };
+        laid.show(frame.d3d, true);
         let thread = ctx.thread();
+        LAID.with(thread, |slot| *slot = Some(laid));
         OWN.with(thread, |slot| *slot = None);
         KEPT.with(thread, |slot| *slot = Some(ThreadBound::new(thread, kept)));
+    }
+}
+
+/// The pane as the frame's later draws read it (pack glass-layer's forward
+/// and particle programs): shader views by their addresses, alive in `KEPT`
+/// while this is set.
+#[derive(Clone, Copy)]
+struct Laid {
+    /// The view depth of the nearest sheet, at slot 123.
+    nearest: u32,
+    /// Its light times its opacity, and its opacity, at slot 124.
+    glass: u32,
+    classes: [u32; 3],
+    /// The class at slot 122.
+    told: Option<Class>,
+}
+
+impl Laid {
+    /// The pane's two textures bound, or not: without them a program finds
+    /// no pane at its pixel.
+    fn show(&self, d3d: raw::ImmediateContext, shown: bool) {
+        let views = if shown { [self.nearest, self.glass] } else { [0; 2] }.map(|view| view as usize as *mut c_void);
+        // SAFETY: slots the engine never binds; the views are alive, see `Laid`.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(d3d), FIRST_SLOT + 1, 2, views.as_ptr()) };
+    }
+}
+
+static LAID: Lock<Option<Laid>> = Lock::new(None);
+
+/// The device's immediate context, inside a stage's execute.
+fn immediate() -> raw::ImmediateContext {
+    // SAFETY: the render thread, inside a stage's execute: the device and
+    // its context are the frame's.
+    unsafe { raw::image::device_global().device().and_then(|device| device.context()) }.expect("glass_layer: the device's context")
+}
+
+/// The blends met, by their state objects' addresses (a state lives as long
+/// as the device; the engine's own cache holds 32).
+static BLENDS: Lock<([(u32, Blend); 48], usize)> = Lock::new(([(0, Blend::NONE); 48], 0));
+
+/// At `glass_layer.states` after the layer was laid: the blend of the pass
+/// whose states the backend is taking.
+pub fn blend(ctx: &Context<'_>) -> Blend {
+    // SAFETY: ECX is the res_state the function is about to read.
+    let state = unsafe { read(raw::site::glass_layer_states::state(ctx).expect("the pass's states").blend()) };
+    BLENDS.with(ctx.thread(), |(known, count)| {
+        if let Some((_, blend)) = known[..*count].iter().find(|(address, _)| *address == state) {
+            return *blend;
+        }
+        // A D3D11_BLEND_DESC: two flags, then target 0's record: enabled,
+        // source, destination, operation (colour), then alpha's and the mask.
+        let mut desc = [0u32; 66];
+        // SAFETY: a live ID3D11BlendState and room for its descriptor.
+        unsafe { raw::engine_blend_state_get_desc(state as usize as *mut c_void, desc.as_mut_ptr().cast()) };
+        let blend = Blend { enabled: desc[2] != 0, source: desc[3], destination: desc[4], operation: desc[5] };
+        if *count < known.len() {
+            known[*count] = (state, blend);
+            *count += 1;
+        }
+        blend
+    })
+}
+
+/// Tells the programs of the draws that follow how their blend takes the
+/// pane's light: a texel at slot 122, or none for a blend whose fragments
+/// are drawn as they are.
+pub fn tell(thread: &Thread, class: Option<Class>) {
+    let view = LAID.with(thread, |laid| {
+        let laid = laid.as_mut()?;
+        (laid.told != class).then(|| {
+            laid.told = class;
+            class.map_or(0, |class| laid.classes[class as usize])
+        })
+    });
+    if let Some(view) = view {
+        let view = view as usize as *mut c_void;
+        // SAFETY: a slot the engine never binds; the view is alive, see `Laid`.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(immediate()), FIRST_SLOT, 1, &view) };
+    }
+}
+
+/// At `glass_layer.scissor` after the layer was laid: a viewport is being
+/// set. The first person's draws have their own, whose depth range ends
+/// before the world's begins (foreground_begin 0x13E083): they are in front
+/// of every pane, and find none.
+pub fn foreground(ctx: &Context<'_>) {
+    // SAFETY: set_viewports' ESI at the site, the viewport's six floats.
+    let [.., far]: [f32; 6] = unsafe { floats(raw::site::glass_layer_scissor::viewport(ctx).expect("the viewport").floats()) };
+    if let Some(laid) = LAID.with(ctx.thread(), |laid| *laid) {
+        laid.show(immediate(), far >= 1.0);
+    }
+}
+
+/// The frame's forward draws are done: nothing of the layer stays bound.
+pub fn lift(thread: &Thread) {
+    if LAID.with(thread, |laid| laid.take()).is_some() {
+        let none = [null_mut::<c_void>(); 4];
+        // SAFETY: slots the engine never binds.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(immediate()), FIRST_SLOT, 4, none.as_ptr()) };
     }
 }
 
@@ -805,9 +924,7 @@ pub fn confine(ctx: &Context<'_>, region: &Region) {
 /// own fill sets no viewport, so it draws its half-size target under the
 /// rectangle last set. This sets one.
 pub fn scissor_now(rect: Rect) {
-    // SAFETY: the render thread, inside a stage's execute: the device's
-    // immediate context is the frame's.
-    let d3d = unsafe { raw::image::device_global().device().and_then(|device| device.context()) };
+    let d3d = Some(immediate());
     // SAFETY: one D3D11_RECT, read in the call.
     unsafe { raw::engine_context_rs_set_scissor_rects(d3d, 1, (&raw const rect).cast()) };
 }

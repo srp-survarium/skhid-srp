@@ -25,6 +25,10 @@ use crate::vostok::{
 const FIRST: usize = 0;
 /// The slot the layer run follows: the water, the last thing drawn that the glass covers.
 const WATER: usize = 14;
+/// The last slot that draws into the scene with a depth of its own: the
+/// first person's forward surfaces. The distortion and the post-process
+/// follow.
+const FOREGROUND: usize = 22;
 
 /// Scene pixels drawn around the glass's own. A glass pixel reads its
 /// neighbours' half- and quarter-size results (the AO's upsample, the god
@@ -222,6 +226,56 @@ impl Volume {
     }
 }
 
+/// A pass's blend of the scene target, as a D3D11_BLEND_DESC has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Blend {
+    pub enabled: bool,
+    pub source: u32,
+    pub destination: u32,
+    pub operation: u32,
+}
+
+impl Blend {
+    pub const NONE: Blend = Blend { enabled: false, source: 0, destination: 0, operation: 0 };
+}
+
+/// How a draw's blend takes a pane in front of its fragment.
+///
+/// A draw changes the frame D into A x D + B. Drawn under a pane of light C
+/// (times its opacity) and transmittance T the frame would be
+/// T x (A x D + B) + C; the pane is already in the frame, D = T x R + C, so
+/// drawing over it must add B' = T x B + (1 - A) x C in place of B. In terms
+/// of the colour o a program writes, with its alpha a:
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Class {
+    /// Blending off, or by the alpha (A = 1 - a, B = a x o): o' = T x o + C.
+    Over = 0,
+    /// Added, or taken away, whatever the source factor (A = 1): o' = T x o.
+    Added = 1,
+    /// The colour already times its alpha (A = 1 - a, B = o): o' = T x o + a x C.
+    Premultiplied = 2,
+}
+
+impl Class {
+    /// None for a blend whose source term cannot carry the pane's light: the
+    /// multiply (ZERO, SRC_COLOR: it needs (1 - o) x C, and its source is
+    /// taken times zero) and anything not met in the frame's later draws.
+    pub fn of(blend: &Blend) -> Option<Class> {
+        // D3D11_BLEND and D3D11_BLEND_OP.
+        const ONE: u32 = 2;
+        const SRC_ALPHA: u32 = 5;
+        const INV_SRC_ALPHA: u32 = 6;
+        const ADD: u32 = 1;
+        const REV_SUBTRACT: u32 = 3;
+        match (blend.enabled, blend.source, blend.destination, blend.operation) {
+            (false, ..) | (true, SRC_ALPHA, INV_SRC_ALPHA, ADD) => Some(Class::Over),
+            (true, ONE, INV_SRC_ALPHA, ADD) => Some(Class::Premultiplied),
+            (true, ONE | SRC_ALPHA, ONE, ADD) | (true, ONE, ONE, REV_SUBTRACT) => Some(Class::Added),
+            _ => None,
+        }
+    }
+}
+
 /// What of a frame is being drawn: the frame, or a step of the layer's run
 /// over a part of the scene.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -234,12 +288,16 @@ pub(crate) enum Run {
     Sheets(Region),
     /// The lighting stages again, over the glass.
     Light(Region),
+    /// The frame's later draws, over the laid glass: each fragment behind
+    /// the pane at its pixel is drawn as under it.
+    After,
 }
 
 impl Run {
+    /// The part of the scene a step of the run draws in.
     fn region(self) -> Option<Region> {
         match self {
-            Run::Opaque => None,
+            Run::Opaque | Run::After => None,
             Run::Nearest(region) | Run::Sheets(region) | Run::Light(region) => Some(region),
         }
     }
@@ -258,24 +316,35 @@ enum Step {
     Nothing,
     /// A frame's stages begin: no surface is noted yet.
     Forget,
-    /// The layer run, then the frame goes on.
+    /// The layer run, then the frame goes on over the laid glass.
     Layer(Region),
+    /// The laid glass is no longer read.
+    Lift,
 }
 
 /// `seen` is where the one-layer surfaces the frame's G-buffer pass drew can show.
-fn step(slot: usize, seen: Option<Region>) -> Step {
-    match (slot, seen) {
-        (FIRST, _) => Step::Forget,
-        (WATER, Some(region)) => Step::Layer(region),
+fn step(run: Run, slot: usize, seen: Option<Region>) -> Step {
+    match (slot, run, seen) {
+        (FIRST, ..) => Step::Forget,
+        (WATER, Run::Opaque, Some(region)) => Step::Layer(region),
+        (FOREGROUND, Run::After, _) => Step::Lift,
         _ => Step::Nothing,
     }
 }
 
 pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    match step(stage::slot_done(ctx), stage::seen(thread)) {
+    match step(RUN.read(thread), stage::slot_done(ctx), stage::seen(thread)) {
         Step::Nothing => {}
-        Step::Forget => stage::forget(thread),
+        Step::Forget => {
+            RUN.transition(thread, |_| (Run::Opaque, ()));
+            stage::lift(thread);
+            stage::forget(thread);
+        }
+        Step::Lift => {
+            RUN.transition(thread, |_| (Run::Opaque, ()));
+            stage::lift(thread);
+        }
         Step::Layer(region) => {
             // The draws and stages re-enter this patch's hooks, which ask
             // what is running: the state is set before each step, never held.
@@ -286,7 +355,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             pass.sheets(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
             pass.light();
-            RUN.transition(thread, |_| (Run::Opaque, ()));
+            RUN.transition(thread, |_| (Run::After, ()));
             pass.finish(ctx);
             stage::forget(thread);
         }
@@ -306,8 +375,8 @@ pub fn on_surface(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_ao_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     match RUN.read(thread) {
-        Run::Opaque => stage::keep_prev_view(thread),
-        _ => stage::restore_prev_view(thread),
+        Run::Opaque | Run::After => stage::keep_prev_view(thread),
+        Run::Nearest(_) | Run::Sheets(_) | Run::Light(_) => stage::restore_prev_view(thread),
     }
     Flow::Continue
 }
@@ -330,21 +399,25 @@ pub fn on_ao_filled(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Every other pass without a stencil test draws under the rectangle its
-/// viewport sets.
+/// viewport sets. After the run a viewport tells the first person's draws
+/// from the world's.
 pub fn on_scissor(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(region) = RUN.read(ctx.thread()).region() {
-        stage::confine(ctx, &region);
+    match RUN.read(ctx.thread()) {
+        Run::Opaque => {}
+        Run::Nearest(region) | Run::Sheets(region) | Run::Light(region) => stage::confine(ctx, &region),
+        Run::After => stage::foreground(ctx),
     }
     Flow::Continue
 }
 
 /// The glass's own two draws go through the G-buffer pass's draw with one
 /// state of each pass replaced: the least view depth kept, then the last
-/// fragment kept.
+/// fragment kept. After the run each pass's blend is told to its program.
 pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match RUN.read(ctx.thread()) {
         Run::Nearest(_) => stage::show(ctx, Replaced::Blend),
         Run::Sheets(_) => stage::show(ctx, Replaced::Depth),
+        Run::After => stage::tell(ctx.thread(), Class::of(&stage::blend(ctx))),
         Run::Opaque | Run::Light(_) => {}
     }
     Flow::Continue
@@ -372,17 +445,17 @@ pub fn on_first_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The rain's phase advances once a frame.
 pub fn on_rain_advance(ctx: &mut Context<'_>) -> Flow<GlassLayerOnRainAdvanceExit> {
-    match RUN.read(ctx.thread()) {
-        Run::Opaque => Flow::Continue,
-        _ => Flow::Exit(GlassLayerOnRainAdvanceExit::Kept),
+    match RUN.read(ctx.thread()).region() {
+        None => Flow::Continue,
+        Some(_) => Flow::Exit(GlassLayerOnRainAdvanceExit::Kept),
     }
 }
 
 /// And its shadow map is drawn once.
 pub fn on_rain_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnRainMapExit> {
-    match RUN.read(ctx.thread()) {
-        Run::Opaque => Flow::Continue,
-        _ => {
+    match RUN.read(ctx.thread()).region() {
+        None => Flow::Continue,
+        Some(_) => {
             stage::rain_matrix(ctx);
             Flow::Exit(GlassLayerOnRainMapExit::Kept)
         }
@@ -393,9 +466,9 @@ pub fn on_rain_map(ctx: &mut Context<'_>) -> Flow<GlassLayerOnRainMapExit> {
 /// not stop the sun): the run's fog stage puts those on the glass, as it
 /// puts them on any surface, and makes none of its own.
 pub fn on_god_rays(ctx: &mut Context<'_>) -> Flow<GlassLayerOnGodRaysExit> {
-    match RUN.read(ctx.thread()) {
-        Run::Opaque => Flow::Continue,
-        _ => Flow::Exit(GlassLayerOnGodRaysExit::Kept),
+    match RUN.read(ctx.thread()).region() {
+        None => Flow::Continue,
+        Some(_) => Flow::Exit(GlassLayerOnGodRaysExit::Kept),
     }
 }
 
@@ -420,10 +493,25 @@ mod tests {
     #[test]
     fn the_layer_runs_after_the_water_when_glass_is_in_view() {
         let region = Region::of_box(&VIEW, &[-1.0, -1.0, -11.0, 1.0, 1.0, -10.0], 1920, 1080);
-        assert_eq!(step(WATER, Some(region)), Step::Layer(region));
-        assert_eq!(step(WATER, None), Step::Nothing);
-        assert_eq!(step(FIRST, Some(region)), Step::Forget);
-        assert_eq!(step(13, Some(region)), Step::Nothing);
+        assert_eq!(step(Run::Opaque, WATER, Some(region)), Step::Layer(region));
+        assert_eq!(step(Run::Opaque, WATER, None), Step::Nothing);
+        assert_eq!(step(Run::After, FIRST, Some(region)), Step::Forget);
+        assert_eq!(step(Run::Opaque, 13, Some(region)), Step::Nothing);
+        assert_eq!(step(Run::After, 19, None), Step::Nothing);
+        assert_eq!(step(Run::After, FOREGROUND, None), Step::Lift);
+        assert_eq!(step(Run::Opaque, FOREGROUND, None), Step::Nothing);
+    }
+
+    #[test]
+    fn a_blend_is_told_by_what_it_does_to_the_frame() {
+        let blend = |enabled, source, destination, operation| Blend { enabled, source, destination, operation };
+        assert_eq!(Class::of(&blend(true, 5, 6, 1)), Some(Class::Over));
+        assert_eq!(Class::of(&blend(false, 2, 1, 1)), Some(Class::Over));
+        assert_eq!(Class::of(&blend(true, 5, 2, 1)), Some(Class::Added));
+        assert_eq!(Class::of(&blend(true, 2, 2, 3)), Some(Class::Added));
+        assert_eq!(Class::of(&blend(true, 2, 6, 1)), Some(Class::Premultiplied));
+        // the multiply
+        assert_eq!(Class::of(&blend(true, 1, 3, 1)), None);
     }
 
     #[test]
