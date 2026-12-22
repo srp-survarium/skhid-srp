@@ -3,7 +3,6 @@
 //! clocks, histories and normal input relay while this state machine waits.
 
 use super::*;
-use crate::v026g::race::Race;
 use session::matchmaking_policy::{self as policy, Closed};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::Team;
@@ -376,12 +375,7 @@ impl Game {
     /// leader is too near the goal for a newcomer ([`policy::OWN_JOIN_UNTIL`]).
     /// Humans alone take joiners to the end's margin, as ever.
     fn race_late(&self) -> bool {
-        self.formed.kind.vs_bots()
-            && self
-                .state
-                .as_ref()
-                .and_then(|state| Race::of(self.formed.played.map(), state.rules.as_ref()?))
-                .is_some_and(|race| policy::race_late(race.top, race.goal))
+        self.formed.kind.vs_bots() && self.race().is_some_and(|race| policy::race_late(race.top, race.goal))
     }
 
     /// The newcomer of the place at `index` failed by itself: the place is
