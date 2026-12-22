@@ -51,7 +51,7 @@ use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
 use crate::v026g::bots::body::Fix;
-use crate::v026g::bots::guns::{ArmError, first_kit, on_rung};
+use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -633,7 +633,7 @@ impl<'a> ProfileGun<'a> {
                 Some(Self { profile: Cow::Borrowed(profile), kit: usize::from(gun.kit.get()), slot: usize::from(gun.slot.slot()) })
             }
             Recipe::Ladder(gun) => {
-                let rung = ladder?.gun(RungGun::new(gun.get())?);
+                let rung = picked_rung(gun, ladder)?;
                 Some(Self { profile: Cow::Owned(on_rung(own, kit, &rung)?), kit, slot: usize::from(recipe.slot().slot()) })
             }
             Recipe::Desk(_) => None,
@@ -1153,6 +1153,7 @@ impl Game {
         );
         // [Gap 3, A388 (e) gap 5] The player blocks, for the mixing trees: split at the first body seen reloading, else never.
         let mut blocks: Option<Vec<survarium::v026g::match_msgs::players::PlayerBlock>> = None;
+        let ladder = self.formed.equipment.ladder();
         for (place, world) in checked.places.iter().enumerate() {
             let Some(world) = world else {
                 continue;
@@ -1288,7 +1289,9 @@ impl Game {
                     .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
                     .and_then(|events| {
                         let clip_s = self.formed.profiles.get(place).and_then(|profile| {
-                            crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns, pick, &profile.items)
+                            crate::v026g::bots::guns::world_reload_clip_s(
+                                &world.supplies, &world.guns, pick, ladder.as_ref(), &profile.items,
+                            )
                         });
                         crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
                     });
@@ -1350,7 +1353,9 @@ impl Game {
                         .and_then(|block| block.animation)
                         .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
                         .and_then(|events| {
-                            let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns, pick, &profile.items);
+                            let clip_s = crate::v026g::bots::guns::world_reload_clip_s(
+                                &world.supplies, &world.guns, pick, ladder.as_ref(), &profile.items,
+                            );
                             crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
                         })
                 {

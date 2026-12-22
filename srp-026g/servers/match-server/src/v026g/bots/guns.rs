@@ -75,7 +75,7 @@
 
 use std::collections::BTreeMap;
 
-use survarium::v026g::arms_race::LadderGun;
+use survarium::v026g::arms_race::{Gun as RungGun, Ladder, LadderGun};
 use survarium::v026g::bot_skills::{bot_kit_modifiers, item_added, wire_mods};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{
@@ -1250,6 +1250,12 @@ impl WeaponSlots {
     }
 }
 
+/// The gun of the match's `ladder` a pickup record names as `gun`, with its items in every profile: what the games cook it from.
+/// `None`: a match with no ladder.
+pub(crate) fn picked_rung(gun: weapon_pickup::LadderGun, ladder: Option<&Ladder>) -> Option<LadderGun> {
+    Some(ladder?.gun(RungGun::new(gun.get())?))
+}
+
 /// `profile` with the gun of Arms Race's rung `rung` in its kit `kit`: the kit the rung's holder plays, by the client's own rules
 /// (`docs/notes/arms-race.md`, "A gun in the hands"). The gun and its ammunition are the profile's items the ladder names, in
 /// weapon 1's slot and its first ammunition slot (`gun_cook::start_ladder`). A life's rounds are the whole clips of that
@@ -1845,17 +1851,17 @@ pub(super) mod reload_picks {
     }
 }
 
-/// The item of the weapon in hands of a world, of its place's `items`, as [`GunWorld::of`] takes it: the ladder's gun `pick`
-/// names (gun n is every profile's item n), else the kit's own one, the item `supplies` found in the hands slot under this
-/// place's header.
+/// The item of the weapon in hands of a world, of its place's `items`, as [`GunWorld::of`] takes it: the gun of the match's
+/// `ladder` that `pick` names, else the kit's own one, the item `supplies` found in the hands slot under this place's header.
 fn hands_item<'a>(
     supplies: &survarium::v026g::match_msgs::players::Supplies,
     pick: Option<Recipe>,
+    ladder: Option<&Ladder>,
     items: &'a [MatchItem],
 ) -> Option<&'a MatchItem> {
     let slot = supplies.hands_slot?;
     match pick {
-        Some(Recipe::Ladder(gun)) => items.get(usize::from(gun.get())),
+        Some(Recipe::Ladder(gun)) => items.get(usize::from(picked_rung(gun, ladder)?.gun_item)),
         // Supplies retains the profile's item order. Two copies of the same
         // weapon can have different magazines, so use the instance in this slot.
         None | Some(Recipe::Kit(_) | Recipe::Desk(_)) => {
@@ -1867,15 +1873,16 @@ fn hands_item<'a>(
 }
 
 /// [3B (a)] [`reload_clip_s`] of the weapon in hands of a world ([`hands_item`]) with its magazine in `guns`
-/// (`PlaceWorld::guns`); `pick` is the pickup record's of the hands slot.
+/// (`PlaceWorld::guns`); `pick` is the pickup record's of the hands slot, `ladder` the match's.
 pub(crate) fn world_reload_clip_s(
     supplies: &survarium::v026g::match_msgs::players::Supplies,
     guns: &[(u8, srp_validate::world::WeaponState)],
     pick: Option<Recipe>,
+    ladder: Option<&Ladder>,
     items: &[MatchItem],
 ) -> Option<f32> {
     let slot = supplies.hands_slot?;
-    let item = hands_item(supplies, pick, items)?;
+    let item = hands_item(supplies, pick, ladder, items)?;
     let (_, gun) = guns.iter().find(|(at, _)| *at == slot)?;
     let picked = match gun.in_hand().map(|in_hand| in_hand.state()) {
         Some(srp_validate::world::StateData::AnimationEnd(wait)) => reload_pick(wait.index_of_animation_to_wait()),
@@ -1946,8 +1953,8 @@ mod tests {
         assert_eq!([1, 3, 8, 0xFE].map(|i| reload_pick(Some(i))), [None; 4], "no pick of the table");
     }
 
-    /// A ladder gun's item is the profile's of its number, and its ammunition the stacks in its weapon's slots, whoever's
-    /// header they have; the kit's own gun is the one found under the place's header, and no other picked gun is read.
+    /// A ladder gun's item is the one the ladder says, and its ammunition the stacks in its weapon's slots, whoever's header they
+    /// have; the kit's own gun is the one found under the place's header, and no other picked gun is read.
     #[test]
     fn a_ladder_guns_item_and_stacks_are_read_from_its_slot() {
         use survarium::v026g::match_msgs::players::{ItemLeft, Supplies};
@@ -1963,11 +1970,15 @@ mod tests {
             carried_weight: None,
             carrying: None,
         };
-        let items: Vec<MatchItem> = (0..3).map(|n| MatchItem { instance_id: n + 1, ..MatchItem::default() }).collect();
-        let item = |own: Option<u8>, pick| hands_item(&supplies(own), pick, &items).map(|item| item.instance_id);
-        let ladder = Some(Recipe::Ladder(weapon_pickup::LadderGun::new(2).unwrap()));
+        let items: Vec<MatchItem> = (0..15).map(|n| MatchItem { instance_id: n + 1, ..MatchItem::default() }).collect();
+        // Its guns from the last item to the first, so that a gun's number is not its item's.
+        let ladder = Ladder::new(std::array::from_fn(|n| LadderGun { gun: 1, ammo: 2, gun_item: 14 - n as u8, ammo_item: 15 })).unwrap();
+        let item_in = |ladder, own: Option<u8>, pick| hands_item(&supplies(own), pick, ladder, &items).map(|item| item.instance_id);
+        let item = |own, pick| item_in(Some(&ladder), own, pick);
+        let gun_2 = Some(Recipe::Ladder(weapon_pickup::LadderGun::new(2).unwrap()));
         assert_eq!((item(Some(5), None), item(None, None)), (Some(1), None));
-        assert_eq!((item(Some(5), ladder), item(None, ladder)), (Some(3), Some(3)));
+        assert_eq!((item(Some(5), gun_2), item(None, gun_2)), (Some(13), Some(13)));
+        assert_eq!(item_in(None, None, gun_2), None, "a match with no ladder");
         let of_place_2 = Recipe::Kit(weapon_pickup::KitGun {
             place: weapon_pickup::Place::new(2).unwrap(),
             kit: weapon_pickup::Kit::new(0).unwrap(),
