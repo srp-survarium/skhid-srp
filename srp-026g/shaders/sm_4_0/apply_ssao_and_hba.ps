@@ -29,6 +29,7 @@
 
 float4 baked_ao_scale;      // xyz 1 / the grid's size in metres, w how far out along the normal it is read, metres
 float4 baked_ao_offset;     // xyz -corner / size, w the occlusion target's "open"
+float4 baked_ao_shade;      // x the exponent of the grid's value (1 the bake's own; more is darker)
 #if HBA
 float4 hba_parameters;      // x the low height, y the high one, z the exponent
 float4 hba_low_color;
@@ -82,7 +83,7 @@ float4 main(float4 hpos : SV_Position, float2 tc : TEXCOORD0) : SV_Target
         // Metres to the grid's nearest face, negative outside it.
         float3 inside = min(uvw, 1.0 - uvw) / baked_ao_scale.xyz;
         float strength = saturate(min(inside.x, min(inside.y, inside.z)) / EDGE);
-        float open = lerp(1.0, t_baked_ao.SampleLevel(s_rtlinear, uvw, 0).x, strength);
+        float open = lerp(1.0, pow(abs(t_baked_ao.SampleLevel(s_rtlinear, uvw, 0).x), baked_ao_shade.x), strength);
         occlusion = min(occlusion, open * baked_ao_offset.w);
     }
 

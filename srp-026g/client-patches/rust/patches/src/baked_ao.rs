@@ -4,17 +4,18 @@
 //! `ao-bake` writes a grid for a map's project from its static render models: how open each quarter-metre cell is
 //! (`baked_ao/<level>/<weather>_<mode>.aogrid` in the game data, the `ao-grid` crate). When a match's project is
 //! inserted its grid is asked of the resources; when its bytes come, the render thread makes a 3D texture of them
-//! over a few frames. From then on the pass that multiplies the ambient diffuse by the screen-space occlusion
-//! (`ambient.occlusion_applied`) reads the grid at each pixel's place in the world and takes the darker of the
-//! two, so a corner both see is shaded once; and the screen-space programs search [`CONTACT`] of their radius,
-//! contact shade only (`ao_contact`'s `ssao.parameters`). Lights, the sun and their shadows are not touched.
+//! over a few frames. From then on the pass that multiplies the ambient diffuse by the occlusion
+//! (`ambient.occlusion_applied`) reads the grid at each pixel's place in the world, and the screen-space occlusion
+//! stage takes the way it takes with the occlusion switched off (`ssao.enabled`): its targets cleared to "open",
+//! no program of it drawn. While a grid shades a scene, no occlusion comes from the screen: what a surface gets
+//! is the same from every view (the owner, 2026-12-22: "I would expect on to be only").
 //!
-//! A map with no grid file, a file this build does not read, or the switch off: the pass's constants are zero and
-//! its program returns exactly the screen-space value.
+//! A map with no grid file, a file this build does not read, or the switch off: the pass's constants are zero,
+//! its program returns exactly the screen-space value, and the screen-space stage runs as it did.
 //!
-//! The console's `srp_baked_ao` says what the loaded map has; `srp_baked_ao off` and `srp_baked_ao on` switch the
-//! grid's shade from the next frame (and the screen-space radius with it), for looking at one place both ways;
-//! `srp_baked_ao wide` is the grid with the screen-space search left at its whole radius.
+//! The console's `srp_baked_ao` says what the loaded map has; `srp_baked_ao off` and `srp_baked_ao on` switch
+//! between the screen-space occlusion and the grid from the next frame; `srp_baked_ao strength 1.5` sets how
+//! dark the grid's shade is (the exponent of its value; [`STRENGTH`] until told otherwise).
 
 #![forbid(unsafe_code)]
 
@@ -27,24 +28,22 @@ use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::RenderSceneId;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::world::loaded_map;
-use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao_methods_vtable_handle};
+use crate::vostok::{Context, Flag, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao_methods_vtable_handle};
 
 const NAME: &CStr = c"srp_baked_ao";
 
 static COMMAND: Command = Command::new();
 
-/// The share of their radius the screen-space programs search while a grid shades the scene: what is nearer than a
-/// cell, which the grid cannot hold.
-const CONTACT: f32 = 0.5;
+/// The exponent of the grid's value: 1 the bake's own share of the ambient light, more is darker.
+const STRENGTH: f32 = 1.0;
 
-/// What the player switched the grid's shade to.
+/// What the player switched the map's occlusion to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Switch {
+    /// The screen-space occlusion, as on a map without a grid.
     Off,
-    /// The grid, and the screen-space programs at [`CONTACT`] of their radius.
+    /// The grid alone.
     On,
-    /// The grid, and the screen-space programs at their whole radius: for comparing the two at one place.
-    Wide,
 }
 
 /// The bytes of layers the render thread sends a frame while a texture fills.
@@ -98,16 +97,24 @@ struct State {
     serial: Serial,
     /// The player's switch (the console's; on until told otherwise).
     switch: Switch,
+    /// The exponent of the grid's value.
+    strength: f32,
     /// Whether the last frame's ambient pass read the grid: the screen-space programs' radius follows it.
     shaded: bool,
 }
 
-static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, switch: Switch::On, shaded: false });
+static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, switch: Switch::On, strength: STRENGTH, shaded: false });
 
-/// The share of their radius the screen-space programs search: less than all of it while the frame before this
-/// one took its large-scale shade from a grid.
-pub fn screen_space_reach(ctx: &Context<'_>) -> f32 {
-    STATE.with(ctx.thread(), |state| if state.shaded && state.switch == Switch::On { CONTACT } else { 1.0 })
+/// `ssao.enabled`, the occlusion stage's test of the scene view's switch (its `je` follows): while the frame before
+/// this one took its occlusion from a grid, the stage goes the way of a scene with the occlusion off, which
+/// clears its targets to "open" and draws none of its programs.
+pub fn on_occlusion_enabled(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if STATE.with(ctx.thread(), |state| state.shaded) {
+        ctx.set_flag(Flag::Zf, true);
+        Flow::Skip
+    } else {
+        Flow::Continue
+    }
 }
 
 /// on_configs_loaded's start: the command registered (once).
@@ -259,7 +266,7 @@ pub fn on_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let (shaded, lost) = match &state.grid {
             Grid::Ready(map, texture) if state.switch != Switch::Off && drawn == Some(map.scene) => {
                 let encode = if crate::v011w_render::uses_alpha_lighting(ctx, drawn) { V011_ENCODE } else { 1.0 };
-                if stage::shade(ctx, texture, encode) { (true, None) } else { (false, Some(*map)) }
+                if stage::shade(ctx, texture, encode, state.strength) { (true, None) } else { (false, Some(*map)) }
             }
             _ => (false, None),
         };
@@ -280,9 +287,11 @@ fn describe(state: &State, line: &mut Line) {
     line.push("baked ao: ");
     line.push(match state.switch {
         Switch::Off => "off",
-        Switch::On => "on",
-        Switch::Wide => "wide (the screen-space search at its whole radius)",
+        Switch::On => "on, strength ",
     });
+    if state.switch == Switch::On {
+        line.fixed(state.strength, 2);
+    }
     line.push("; ");
     match &state.grid {
         Grid::NoMap => line.push("no map loaded"),
@@ -318,7 +327,29 @@ fn describe(state: &State, line: &mut Line) {
     }
 }
 
-/// The console executes `srp_baked_ao`: `on`, `off` or `wide` sets the switch; any line says what the map has.
+/// A plain decimal number (`1`, `1.5`, `.75`); none for anything else.
+fn decimal(text: &[u8]) -> Option<f32> {
+    let (mut value, mut scale, mut digits) = (0.0f32, None::<f32>, 0);
+    for &byte in text {
+        match (byte, scale) {
+            (b'0'..=b'9', None) => value = value * 10.0 + f32::from(byte - b'0'),
+            (b'0'..=b'9', Some(place)) => {
+                value += f32::from(byte - b'0') * place;
+                scale = Some(place * 0.1);
+            }
+            (b'.', None) => {
+                scale = Some(0.1);
+                continue;
+            }
+            _ => return None,
+        }
+        digits += 1;
+    }
+    (digits > 0 && digits <= 8).then_some(value)
+}
+
+/// The console executes `srp_baked_ao`: `on` or `off` sets the switch, `strength <number>` the grid's exponent; any
+/// line says what the map has.
 pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, arguments: &ConsoleArguments<'_>) {
     let thread = command.thread();
     let word = arguments.text().map_or(&[][..], CStr::to_bytes);
@@ -327,8 +358,11 @@ pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, a
         match word.trim_ascii() {
             b"on" | b"1" => state.switch = Switch::On,
             b"off" | b"0" => state.switch = Switch::Off,
-            b"wide" => state.switch = Switch::Wide,
-            _ => {}
+            other => {
+                if let Some(strength) = other.strip_prefix(b"strength").and_then(|number| decimal(number.trim_ascii())) {
+                    state.strength = strength.clamp(0.25, 8.0);
+                }
+            }
         }
         describe(state, &mut line);
     });
@@ -346,5 +380,15 @@ mod tests {
         assert_eq!(path("level_07/day_4", &mut room), Some(c"resources/baked_ao/level_07/day_4.aogrid"));
         let long = [b'a'; PATH];
         assert_eq!(path(core::str::from_utf8(&long).unwrap(), &mut room), None);
+    }
+
+    #[test]
+    fn the_console_takes_plain_decimals() {
+        assert_eq!(decimal(b"1"), Some(1.0));
+        assert_eq!(decimal(b"1.5"), Some(1.5));
+        assert_eq!(decimal(b".75"), Some(0.75));
+        for other in [&b""[..], b".", b"1.5.2", b"-1", b"1e3", b"two"] {
+            assert_eq!(decimal(other), None);
+        }
     }
 }

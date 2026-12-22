@@ -32,6 +32,7 @@ use crate::raw;
 const SLOT: u32 = 40;
 const SCALE_NAME: &CStr = c"baked_ao_scale";
 const OFFSET_NAME: &CStr = c"baked_ao_offset";
+const SHADE_NAME: &CStr = c"baked_ao_shade";
 /// DXGI_FORMAT_R8_UNORM.
 const R8_UNORM: u32 = 61;
 /// D3D11_BIND_SHADER_RESOURCE.
@@ -284,6 +285,7 @@ impl Fill {
 struct Hosts {
     scale: raw::ConstantHost,
     offset: raw::ConstantHost,
+    shade: raw::ConstantHost,
 }
 
 // SAFETY: a constant host lives as long as the backend that made it, the process; only its address crosses from
@@ -297,8 +299,8 @@ static BOUND: Lock<bool> = Lock::new(false);
 
 /// Registers the program's two constants at `stage_lights.constructed`, where a stage registers its own.
 pub fn register_hosts(ctx: &Context<'_>) {
-    let hosts = match (register_host(SCALE_NAME), register_host(OFFSET_NAME)) {
-        (Some(scale), Some(offset)) => Some(Hosts { scale, offset }),
+    let hosts = match (register_host(SCALE_NAME), register_host(OFFSET_NAME), register_host(SHADE_NAME)) {
+        (Some(scale), Some(offset), Some(shade)) => Some(Hosts { scale, offset, shade }),
         _ => None,
     };
     HOSTS.with(ctx.thread(), |slot| *slot = hosts);
@@ -312,8 +314,8 @@ pub fn drawn_scene(ctx: &Context<'_>) -> Option<RenderSceneId> {
 }
 
 /// Writes the pass's two constants where the bound program has them.
-fn constants(ctx: &Context<'_>, scale: [f32; 4], offset: [f32; 4]) {
-    let Some((scale_host, offset_host)) = HOSTS.with(ctx.thread(), |slot| slot.as_ref().map(|hosts| (hosts.scale, hosts.offset))) else {
+fn constants(ctx: &Context<'_>, scale: [f32; 4], offset: [f32; 4], shade: [f32; 4]) {
+    let Some(hosts) = HOSTS.with(ctx.thread(), |slot| slot.as_ref().map(|hosts| [hosts.scale, hosts.offset, hosts.shade])) else {
         return;
     };
     // SAFETY: after apply_pass (0x182574) on the render thread, as the stage's own set_ps_constant calls that
@@ -321,7 +323,7 @@ fn constants(ctx: &Context<'_>, scale: [f32; 4], offset: [f32; 4]) {
     // pack's) is left alone, as backend::set_ps_constant itself tests.
     unsafe {
         let Some(backend) = raw::image::backend_global().backend() else { return };
-        for (host, value) in [(scale_host, scale), (offset_host, offset)] {
+        for (host, value) in hosts.into_iter().zip([scale, offset, shade]) {
             let bound = read(host.bound_program()) == read(backend.pixel_program_stamp())
                 && read(host.pixel_slot()) != u16::MAX
                 && read(host.pixel_bytes()) == 16;
@@ -336,10 +338,10 @@ fn constants(ctx: &Context<'_>, scale: [f32; 4], offset: [f32; 4]) {
 /// filter would mix in the cells behind it.
 const OUT: f32 = 0.75;
 
-/// The pass reads `texture`; the occlusion target's values are `encode` times what they mean (1; 102/255 on a 0.11
-/// weather's scene, whose programs read 2.5 times the target). False when the render device is no longer the
-/// texture's.
-pub fn shade(ctx: &Context<'_>, texture: &Texture, encode: f32) -> bool {
+/// The pass reads `texture`, its value to the power `strength`; the occlusion target's values are `encode` times
+/// what they mean (1; 102/255 on a 0.11 weather's scene, whose programs read 2.5 times the target). False when the
+/// render device is no longer the texture's.
+pub fn shade(ctx: &Context<'_>, texture: &Texture, encode: f32, strength: f32) -> bool {
     let Some((_, context)) = device().filter(|(device, _)| *device == texture.device) else { return false };
     let views = [texture.view.0.as_ptr()];
     // SAFETY: the render thread's immediate context; one retained view of this device, which the context keeps a
@@ -352,13 +354,14 @@ pub fn shade(ctx: &Context<'_>, texture: &Texture, encode: f32) -> bool {
         ctx,
         [1.0 / size[0], 1.0 / size[1], 1.0 / size[2], OUT * texture.layout.cell()],
         [-corner[0] / size[0], -corner[1] / size[1], -corner[2] / size[2], encode],
+        [strength, 0.0, 0.0, 0.0],
     );
     true
 }
 
 /// The pass reads no grid: its constants zero, and a view of ours no longer bound.
 pub fn unshaded(ctx: &Context<'_>) {
-    constants(ctx, [0.0; 4], [0.0; 4]);
+    constants(ctx, [0.0; 4], [0.0; 4], [0.0; 4]);
     if BOUND.with(ctx.thread(), |bound| core::mem::take(bound)) {
         let Some((_, context)) = device() else { return };
         let none: [*mut c_void; 1] = [null_mut()];

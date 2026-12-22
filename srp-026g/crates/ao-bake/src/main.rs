@@ -67,6 +67,9 @@ struct Arguments {
     /// And of the sections (x across, y up) at these z.
     #[arg(long, allow_negative_numbers = true)]
     picture_z: Vec<f32>,
+    /// Also say how much surface the box holds, sampled at each of these spacings in metres.
+    #[arg(long)]
+    surface: Vec<f32>,
     #[arg(long, default_value_t = std::thread::available_parallelism().map_or(4, usize::from))]
     threads: usize,
 }
@@ -128,6 +131,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             layout.cell(), layout.len() as f64 / 1048576.0
         );
         println!("  loaded in {:.1} s", started.elapsed().as_secs_f32());
+        for &spacing in &arguments.surface {
+            for solid_only in [false, true] {
+                let surface = ao_bake::surface::measure(&scene.faces, &volume, spacing, solid_only);
+                println!(
+                    "  {} surface in the box: {:.0} m2; at {spacing} m: {} samples (a cell and a facing), {} cells, {} blocks of 4 x 4 x 4 cells",
+                    if solid_only { "solid" } else { "all" }, surface.area, surface.samples, surface.cells, surface.blocks
+                );
+            }
+        }
         let Some(out) = &arguments.out else { continue };
         let out = out.join(format!("baked_ao/{project}.aogrid"));
         let settings = Settings {

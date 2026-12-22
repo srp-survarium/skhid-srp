@@ -46,6 +46,10 @@ handler = "on_loaded"
 site = "ambient.occlusion_applied"
 handler = "on_applied"
 
+[[hook]]
+site = "ssao.enabled"
+handler = "on_occlusion_enabled"
+
 # the command's object: a copy of cc_delegate's vtable, execute ours
 [[vtable]]
 name = "methods"
