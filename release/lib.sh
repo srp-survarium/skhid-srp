@@ -416,8 +416,9 @@ bot_map_project() {
 # of the bots' data list from (its mapdata/<level>_<weather>.mapdata rows),
 # by the keys this checkout's srp-build-maps computes (--files: nothing is
 # built; no key reads the server data, which SRP_GAME_DATA=<data> gives for
-# the fastest bot's band check alone: fastest_band_warning), checked against
-# the list: one line a file the list lacks; fails when there is one. Its log
+# the fastest bot's band check, fastest_band_warning, and to hold the
+# objectives of the matches against their bots' files, which fails it), checked
+# against the list: one line a file the list lacks; fails when there is one. Its log
 # (stderr: the game data, the band check, the walk cap) goes to <log>, stdout
 # is the names alone.
 # <bin> <mapdata folder> <server data> <log>.
