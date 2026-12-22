@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use mapdata::Vec3;
+use mapdata::{Container, Vec3};
 #[cfg(test)]
 use mapdata::World;
 
@@ -54,12 +54,13 @@ impl Bots {
         let teams = self.container_teams;
         let mut containers: Vec<(Team, Vec3)> = Vec::new();
         for container in &tactics.world.map.containers {
-            let id = container.id.max(0) as usize;
+            let (id, team) = numbered(container, teams).unwrap_or_else(|| {
+                let Container { id, team, .. } = container;
+                panic!("the map's container {id} of team {team} (by the game data: {teams:?}): each number is 0 or 1")
+            });
             if containers.len() <= id {
                 containers.resize(id + 1, (Team::First, Vec3::ZERO));
             }
-            let team = teams.map_or(container.team.clamp(0, 1) as u8, |teams| teams[id.min(1)]);
-            let team = Team::of(team).unwrap_or_else(|| panic!("the map's container {id} is of team {team}"));
             containers[id] = (team, container.use_point());
         }
         self.tracker.set_containers(containers);
@@ -257,10 +258,33 @@ impl Bots {
     }
 }
 
+/// A container's number and its team: by the game data's `teams` where the match has them, else the map file's. None where either
+/// is not 0 or 1.
+fn numbered(container: &Container, teams: Option<[u8; 2]>) -> Option<(usize, Team)> {
+    let id = usize::try_from(container.id).ok().filter(|&id| id < 2)?;
+    let team = teams.map_or(u8::try_from(container.team).ok(), |teams| Some(teams[id]))?;
+    Some((id, Team::of(team)?))
+}
+
 impl Tactics {
     /// How many exits each side the map's spawns name has ([`Tactics::exits`]), in side order: the map load's "exits by
     /// side" (a side with none gives the other team no exit to hold), and `srp-grid-query`'s line of a map's tactics.
     pub fn exits_by_side(&self) -> Vec<(i32, usize)> {
         std::collections::BTreeSet::from_iter(self.spawns.sides()).into_iter().map(|side| (side, self.exits(side).len())).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_container_has_the_game_datas_team_else_the_files_and_no_number_but_0_and_1() {
+        let of = |id, team, teams| numbered(&Container { position: Vec3::ZERO, team, id, use_shapes: Vec::new() }, teams);
+        assert_eq!([of(0, 1, None), of(1, 0, None)], [Some((0, Team::Second)), Some((1, Team::First))]);
+        assert_eq!([of(0, 1, Some([0, 1])), of(1, -1, Some([0, 1]))], [Some((0, Team::First)), Some((1, Team::Second))]);
+        for (id, team, teams) in [(0, 2, None), (0, -1, None), (2, 0, None), (-1, 0, None), (2, 0, Some([0, 1])), (0, 0, Some([2, 1]))] {
+            assert_eq!(of(id, team, teams), None, "container {id} of team {team}, {teams:?}");
+        }
     }
 }
