@@ -4029,8 +4029,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the range desk's display and asynchronous weapon preparation to 0x420000,
 # the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000,
 # and the rendering drafts of release/next (the shader review's options, AO, reflections,
-# upscaling, particles and smoke) to 0x450000, and the baked occlusion over the
-# glass layer and the motion data (patches 446, 447, 450) to 0x480000.
+# upscaling, particles and smoke) to 0x450000.
+# The glass layer's list of a frame's one-layer surfaces (patch 447: 80 KiB of state) took it to 0x460000.
+# The baked occlusion with it and the motion data (patches 446, 450) took it to 0x480000.
 ARENA_LIMIT = 0x480000
 ArenaBlock = linker.ArenaBlock
 
@@ -5304,7 +5305,9 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
-                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
+                    # The glass layer's two: test byte [0A2B3930h],1 and mov eax,[2260490h].
+                    operand = {0xA58D0: 2, 0xA5AEA: 2, 0x17DAC6: 2, 0x3D77A0: 1}.get(va)
+                    expected_relocations = [] if operand is None else [va + operand]
                     if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
