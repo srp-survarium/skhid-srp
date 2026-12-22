@@ -96,6 +96,21 @@ already uses 250, so the three Research configs use 704–706.
   does extend shadows too much"). Keep the environment saturation and radius from the weather
   pack (1.5 and 1.5 for day and rain, 1.3 and 1 for evening). These projects
   no longer pass through the contact shader's saturation override.
+  Past the view's edge the port's program does not read as 0.11e's does (`v011e-radar-fog@22`, #4521).
+  Its samples are screen offsets of up to 5 % of the view (radius 1.5), times 1 + 5 / depth: at 2 m
+  up to a sixth of the picture, and a wall within that of an edge has samples past it. `s_position`
+  clamps, so such a sample read the edge texel of its own column (row, at a side edge). Where a
+  ceiling leaves the view over a wall, that texel shows the ceiling farther than it is above the
+  edge, the samples came out open, and the wall's shade ended on a line straight in from the point
+  where the corner left the view: a cut that slid along the wall with the camera (the owner, map 287,
+  2026-12-22; Horizon AO is not drawn on a 0.11 weather's scene, so its versions changed nothing
+  there). A sample past one edge now reads the surface the edge shows continued out as the plane it
+  is (1/z affine on the screen: the slope over the edge's last 8 texels), where those texels are in
+  line to the depth's own steps, and farther by what the steps leave unknown of the slope. A flat
+  wall reads as it does inside the view. Not continued: a surface seen only further along the edge
+  than the sample's column (a corner at a shallow angle to the edge keeps its shade about one kernel
+  width past the point where it leaves, fading), anything not in the view at all, uneven surfaces
+  (foliage, creased meshes: the edge texel as before), a sample past two edges.
   The original stores visibility in units of 2.5. Probes use the saturated
   fifth power for specular. For diffuse the probes and sky supply the scale,
   then the native apply pass multiplies the filtered sample once. The disabled

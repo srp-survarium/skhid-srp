@@ -32,6 +32,40 @@ static const float distances[24] =
 	0.0108596683f, 0.0113121551f, 0.0117834946f, 0.0122744739f, 0.0127859097f, 0.013318656f,
 };
 
+#if TARGET_026G
+// The depth at a sample past the view's edge (#4521). s_position clamps, so 0.11e's program reads
+// there the edge texel of the sample's column (row, at a side edge): the depth of another place.
+// Where a ceiling runs out of the view over a wall, the wall beside the corner is shaded by the
+// ceiling above the edge, which the edge texel shows farther than it is up there: the samples came
+// out open, and the wall's shade ended on a line straight in from the point where the corner left
+// the view, sliding along the wall with every move of the camera.
+// The surface the edge shows is continued instead, as the plane it is: the 1/z of a plane is affine
+// on the screen, so its slope over the last 8 texels holds past the edge. Only where those texels
+// are in line (two depths further in), and farther by what that test and the 24-bit depth's steps
+// leave unknown of the slope, carried out: unevenness never brings a surface in front of a sample,
+// and a flat wall reads as it does in the view. A sample past two edges keeps the corner texel.
+float continued( float2 at, float shown, float2 size )
+{
+	float2 past = max( max( -at, at - 1.f ), 0.f );
+	float2 inward = past.x > 0.f ? float2( at.x < 0.f ? 1.f : -1.f, 0.f ) : float2( 0.f, at.y < 0.f ? 1.f : -1.f );
+	float2 texel = clamp( floor( at*size ), 0.f, size - 1.f );
+	float middle = t_position.Load( int3( texel + 4.f*inward, 0 ) ).x;
+	float inner = t_position.Load( int3( texel + 8.f*inward, 0 ) ).x;
+	float result = shown;
+	if ( min( past.x, past.y ) <= 0.f && min( shown, min( middle, inner ) ) > 0.f )
+	{
+		float3 w = 1.f/float3( shown, middle, inner );
+		// one step of the depth target in 1/z (copy_depth_rt.ps), and the rounding of three depths
+		float uneven = 4.f*5.96e-8f*near_far_invn_invf.z + 1e-6f*w.x;
+		float carried = dot( texel + 0.5f - at*size, inward )/8.f;
+		float there = w.x + ( w.x - w.z )*carried - uneven*( carried + 1.f );
+		if ( abs( w.x + w.z - 2.f*w.y ) < uneven )
+			result = there > near_far_invn_invf.w ? 1.f/there : near_far_invn_invf.y;
+	}
+	return result;
+}
+#endif
+
 float4 main( v2p_post_process input ) : SV_TARGET
 {
 	float2 uv = input.uv;
@@ -51,6 +85,10 @@ float4 main( v2p_post_process input ) : SV_TARGET
 		v.x, v.y, v.z );
 
 	float depth = gbuffer_read_frame_depth( uv );
+#if TARGET_026G
+	float2 size;
+	t_position.GetDimensions( size.x, size.y );
+#endif
 
 	float visibility = 0.f;
 	[unroll] for ( int i = 0; i < 24; ++i )
@@ -58,7 +96,14 @@ float4 main( v2p_post_process input ) : SV_TARGET
 		float2 turned = normalize( mul( directions[i%8], rotation ) ).xy;
 		float3 offset = ( ( 1.f + 0.25f*( i/8 )*radius )*( turned.x*tangent + turned.y*bitangent + normalize( axis ) ) )*( radius*distances[i] );
 		float expected = depth + depth*offset.z;
+#if TARGET_026G
+		float2 at = uv + offset.xy/depth*5.f*( depth*0.2f + 1.f );
+		float seen = gbuffer_read_frame_depth( at );
+		[branch] if ( any( at != saturate( at ) ) )
+			seen = continued( at, seen, size );
+#else
 		float seen = gbuffer_read_frame_depth( uv + offset.xy/depth*5.f*( depth*0.2f + 1.f ) );
+#endif
 		float in_front = expected < seen;
 		visibility += in_front + ( 1.f - in_front )*saturate( ( expected - seen )/( seen*0.5f ) );
 	}
