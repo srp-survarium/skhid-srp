@@ -127,13 +127,13 @@ fn crate_of(low: Vec3, high: Vec3) -> Vec<mapdata::Triangle> {
     top.into_iter().chain(round.windows(2).flat_map(|pair| side(pair[0], pair[1]))).collect()
 }
 
-/// On top of a crate too high to jump onto the artefact is offered by the stands beside it, and those alone are tried; a stand the
+/// On top of a narrow crate too high to jump onto the artefact is offered by the stands beside it, and those alone are tried; a stand the
 /// drive proves no way to is left for another; shut from all of them it is not offered, and the play in hand ends.
 #[test]
 fn on_a_crate_it_is_taken_from_beside() {
     let (top, mut s) = (2.2, catch(ArtefactShown::NotYet, &[]));
     let on_top = Vec3::new(30.0, top + 0.13, 30.0);
-    let solids = crate_of(Vec3::new(29.5, 0.0, 29.5), Vec3::new(30.5, top, 30.5));
+    let solids = crate_of(Vec3::new(29.75, 0.0, 29.75), Vec3::new(30.25, top, 30.25));
     s.play_on(field_with_solids(&solids, solo_points));
     s.view.standing = Standing::Lone(LoneShown::catch_for_test(lies(on_top, 360_000), &[]));
     let rule = LoneShown::rule_for_test();
