@@ -58,7 +58,7 @@
 //! |---|---|---|---|
 //! | `SRP_PVB` | on | `off`: the mode is not offered | the lobby, the match server |
 //! | `SRP_PVB_MAX_MATCHES` | 5 | the most matches against bots at once (private rooms' with bots too, `rooms`), 1 to 20; the match server keeps up to that many bots' maps in memory | the lobby, the match server |
-//! | `SRP_PVB_MAX_TEAM_SIZE` | 8 | upper cap on players per side offered for Player vs Bots (and private rooms with bots), filtering `rooms.options`'s `pvb/sizes` (`6`, `8`, `10`) | the lobby |
+//! | `SRP_PVB_MAX_TEAM_SIZE` | 8 | upper cap on players per side offered for Player vs Bots (and private rooms with bots), filtering `rooms.options`'s `pvb/sizes` (`6`, `8`, `10`); Free for All's sizes (`pvb/ffa_sizes`, players in all) are not cut | the lobby |
 //! | `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | what the rusher bots of tiers 9-10 and 13-15 wear: the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` / `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet); one word for both tiers or `9-10=alt,13-15=smg`; a kit whose items the game data lacks is the old kit (`loadouts::RusherKit`) | the lobby |
 //! | `SRP_PVB_STALL_S` | 60 | a match whose only player uploads no world it is asked for this long is over, 10 to 3600 | the match server |
 //! | `SRP_PVB_WORLD_MS` | 2000 | while the bots play, a world is asked for this often, ms, 250 to 2000 (client-test plays: denser worlds in the recording) | the match server |
@@ -71,7 +71,7 @@ use session::v026g::{matchmaking, quests};
 use session::{LockExt, QueuePool};
 use survarium::v026g::loadouts::{Masks, RusherKits};
 use survarium::v026g::lobby::requests::id;
-use survarium::v026g::lobby::rooms::rules;
+use survarium::v026g::lobby::rooms::{RoomSize, SizeOffer, rules};
 use survarium::v026g::lobby::{self, PvbCode, PvbMap, PvbNumbers, PvbStatus};
 use survarium::v026g::maps::{self, MapId, MapMode};
 
@@ -314,6 +314,18 @@ impl Config {
             offered.into_iter().max().unwrap_or(wanted)
         }
     }
+
+    /// The sizes Player vs Bots offers now ([`lobby::pvb_status`] sends them, a choice is read
+    /// against them): the team sizes after [`Self::max_team_size`], and Free for All's as the
+    /// game data has them. The cap counts a side's players; a free-for-all has no side of
+    /// players, so it cuts none of its sizes.
+    pub fn offer(&self) -> SizeOffer {
+        SizeOffer {
+            team_sizes: self.sizes(),
+            team_default: self.default_size(),
+            ffa: rules().pvb.ffa.clone(),
+        }
+    }
 }
 
 impl Config {
@@ -398,7 +410,7 @@ pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Pa
 /// A choice held for a player's Play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Hold {
-    pub size: u8,
+    pub size: RoomSize,
     pub map_id: MapId,
     pub until: Instant,
 }
@@ -407,7 +419,7 @@ pub(super) struct Hold {
 /// map (`play::launch` takes them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Choice {
-    pub size: u8,
+    pub size: RoomSize,
     pub map_id: MapId,
 }
 
@@ -549,8 +561,7 @@ impl Core<'_> {
         let status = PvbStatus {
             code,
             numbers,
-            sizes: self.settings.pvb.sizes(),
-            default_size: self.settings.pvb.default_size(),
+            sizes: self.settings.pvb.offer(),
             default_map: DEFAULT_MAP,
         };
         log::debug!(
@@ -567,13 +578,16 @@ impl Core<'_> {
     }
 
     /// `3B 00 <PVB_CHOOSE_BASE + size × 1000 + map> <count>`: a choice. It
-    /// replaces the asker's choice held before, granted or not.
+    /// replaces the asker's choice held before, granted or not. Its size is read by the
+    /// sides of the map chosen: a side's players for two teams, players in all for a
+    /// free-for-all ([`RoomSize::parse`] against [`Config::offer`]).
     pub(super) fn pvb_choose(&mut self, who: &Who, start: u32, now: Instant) {
         self.pvb_forget_old(now);
         self.pvb_holds.remove(&who.account_id);
-        let allowed_sizes = self.settings.pvb.sizes();
-        let choice = lobby::pvb_choice(start).filter(|(size, map_id)| {
-            allowed_sizes.contains(size) && offered_maps().any(|map| map.id == *map_id)
+        let offer = self.settings.pvb.offer();
+        let choice = lobby::pvb_choice(start).and_then(|(n, map_id)| {
+            let map = offered_maps().find(|map| map.id == map_id)?;
+            Some((RoomSize::parse(map.mode.sides(), n, &offer)?, map_id))
         });
         // [A197] A map whose bots' built files are not there is not played against bots (not offered: a choice of it is a
         // race with the files' removal).
@@ -614,7 +628,7 @@ impl Core<'_> {
                     },
                 );
                 log::info!(
-                    "{}: vs bots, {size} v {size} on map {map_id}: ok, held for {} s",
+                    "{}: vs bots, {size} on map {map_id}: ok, held for {} s",
                     who.name,
                     HOLD.as_secs()
                 );
@@ -663,9 +677,8 @@ impl Core<'_> {
     pub(super) fn play_vs_bots(&mut self, who: &Who, kit_id: u32, hold: Hold, now: Instant) {
         let refuse = |core: &mut Self, why: String| {
             log::info!(
-                "{}: Play vs bots ({} v {} on map {}): refused ({why}); not queued",
+                "{}: Play vs bots ({} on map {}): refused ({why}); not queued",
                 who.name,
-                hold.size,
                 hold.size,
                 hold.map_id
             );
@@ -719,9 +732,8 @@ impl Core<'_> {
             state.order_id = order_id;
         }
         log::info!(
-            "{} pressed Play vs bots with kit {kit_id}: {} v {} on map {}",
+            "{} pressed Play vs bots with kit {kit_id}: {} on map {}",
             who.name,
-            hold.size,
             hold.size,
             hold.map_id
         );
@@ -851,6 +863,40 @@ mod tests {
                 }
                 assert_eq!(maps::find(level, maps::weather::DAY, mode).unwrap().id.get(), day, "{mode:?} {level}");
             }
+        }
+    }
+
+    /// What Player vs Bots offers: the team sizes cut by the cap on a side's players as before
+    /// (and never empty), Free for All's as the game data has them whatever the cap.
+    #[test]
+    fn the_cap_cuts_team_sizes_and_no_free_for_all_size() {
+        use survarium::v026g::lobby::rooms::FfaSizes;
+        let ffa = FfaSizes::new(vec![8, 10], 10).ok();
+        for (cap, team_sizes, team_default) in [(8, vec![6, 8], 8), (10, vec![6, 8, 10], 8), (6, vec![6], 6), (4, vec![6], 6)] {
+            let config = Config { max_team_size: cap, ..Config::default() };
+            assert_eq!(config.offer(), SizeOffer { team_sizes, team_default, ffa: ffa.clone() }, "cap {cap}");
+        }
+    }
+
+    /// On every map offered against bots a choice's size is read as it was before sizes knew
+    /// their sides: the same sizes taken, each a side's players, at every cap; and a
+    /// free-for-all's map, which none of them is yet, reads Free for All's sizes in all.
+    #[test]
+    fn a_choice_on_an_offered_map_takes_todays_team_sizes() {
+        for cap in [4, 6, 8, 10, 20] {
+            let config = Config { max_team_size: cap, ..Config::default() };
+            let offer = config.offer();
+            let sizes = config.sizes();
+            for map in offered_maps() {
+                assert_eq!(map.mode.sides(), maps::Sides::Teams, "{}", map.id);
+                for n in 0..=u8::MAX {
+                    let today = sizes.contains(&n);
+                    assert_eq!(RoomSize::parse(map.mode.sides(), n, &offer), today.then_some(RoomSize::ASide(n)));
+                }
+            }
+            let ffa = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all map");
+            assert_eq!(RoomSize::parse(ffa.mode.sides(), 10, &offer), Some(RoomSize::InAll(10)));
+            assert_eq!(RoomSize::parse(ffa.mode.sides(), 6, &offer), None, "a team size is no size in all");
         }
     }
 

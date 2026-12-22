@@ -109,7 +109,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     let alice = world.connect("Alice");
     with_gear(&mut world, alice, 5);
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5");
+    assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5;8.10;10");
     // The owner's maps the test data has (it has no Research pack), each free for five matches.
     let listed: Vec<MapId> = maps
         .iter()
@@ -165,7 +165,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     assert!(world.core.rooms.of(world.ids[alice].0).is_none());
     // It is one of the five now.
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;4;5;15;6.8;8;61;1;5");
+    assert_eq!(header, "B1;4;5;15;6.8;8;61;1;5;8.10;10");
     assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("4")), "{maps:?}");
     world.assert_clean();
 }
@@ -434,7 +434,7 @@ fn gear_6_is_refused_with_code_1_and_its_level_over_an_operators_most() {
     let bob = world.connect("Bob");
     with_gear(&mut world, bob, 6);
     let (header, maps) = status(&mut world, bob);
-    assert_eq!(header, "B1;1;6;5;6.8;8;61;0;5");
+    assert_eq!(header, "B1;1;6;5;6.8;8;61;0;5;8.10;10");
     // Every offered map the test data has (it has no Research pack: `pvb::offered_maps`).
     assert_eq!(maps.len(), pvb::offered_maps().count());
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;1;6;5;0;5");
@@ -477,7 +477,7 @@ fn every_refusal_says_its_code() {
     world.core.settings.pvb.enabled = false;
     let dave = world.connect("Dave");
     let (header, maps) = status(&mut world, dave);
-    assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5");
+    assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5;8.10;10");
     assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("0")));
     assert_eq!(choose(&mut world, dave, 8, MapId::new(61)), "B2;no;6;0;15;0;5");
     // A start past the choices is no choice of these.
@@ -496,7 +496,7 @@ fn the_sixth_bot_match_is_refused_with_code_7() {
     }
     let sixth = world.connect("Sixth");
     let (header, maps) = status(&mut world, sixth);
-    assert_eq!(header, "B1;7;0;15;6.8;8;61;5;5");
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;5;5;8.10;10");
     assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("0")), "{maps:?}");
     assert_eq!(choose(&mut world, sixth, 6, MapId::new(61)), "B2;no;7;0;15;5;5");
     assert_eq!(world.host.made.locked().len(), 5);
@@ -734,14 +734,14 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
     let mut world = world_with(5);
     let alice = world.connect("Alice");
     let (header, _) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;0;15;6.8;8;61;0;5");
+    assert_eq!(header, "B1;0;0;15;6.8;8;61;0;5;8.10;10");
     assert_eq!(choose(&mut world, alice, 10, MapId::new(61)), "B2;no;10;0;15;0;5");
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
 
     // Override to 10: offers 6, 8, 10 and accepts 10 v 10.
     world.core.settings.pvb.max_team_size = 10;
     let (header, _) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;0;15;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;0;0;15;6.8.10;8;61;0;5;8.10;10");
     let (ticket, _) = play_vs_bots(&mut world, alice, 10, MapId::new(117));
     let made = world.host.made.locked();
     let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
@@ -752,7 +752,7 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
     world.core.settings.pvb.max_team_size = 6;
     let bob = world.connect("Bob");
     let (header, _) = status(&mut world, bob);
-    assert_eq!(header, "B1;0;0;15;6;6;61;1;5");
+    assert_eq!(header, "B1;0;0;15;6;6;61;1;5;8.10;10");
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;10;0;15;1;5");
     assert_eq!(choose(&mut world, bob, 6, MapId::new(61)), "B2;ok;6;61");
 }
@@ -804,7 +804,7 @@ fn pvb_afk_cooldown_blocks_solo_play_and_bot_room_creation_until_expiry() {
     // Solo PvB status & choose refused with AtLimit (code 7) for Alice (plus
     // personal System chat notice); Bob is unaffected.
     let (header, _) = status(&mut world, alice);
-    assert_eq!(header, "B1;7;0;15;6.8;8;61;0;5");
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;0;5;8.10;10");
     let start = pvb_choice_start(8, MapId::new(61)).unwrap();
     world.take(alice);
     world.ask(alice, request::ranking(start, 1));

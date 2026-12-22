@@ -9,6 +9,7 @@ use crate::v026g::modifications::RerollChoices;
 use crate::v026g::prices::PriceItem;
 use crate::v026g::skills::MODIFIERS;
 use crate::v026g::dictionary::MapId;
+use crate::v026g::lobby::rooms::{self, RoomSize, SizeOffer};
 
 /// The TT-33 (no stack) and its ammo (a stack): 0.26g dict ids 18 and 50.
 const PISTOL: u16 = 18;
@@ -757,8 +758,11 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
             running: 1,
             max_matches: 5,
         },
-        sizes: vec![6, 8, 10],
-        default_size: 8,
+        sizes: SizeOffer {
+            team_sizes: vec![6, 8, 10],
+            team_default: 8,
+            ffa: None,
+        },
         default_map: MapId::new(61),
     };
     let maps = [
@@ -832,16 +836,43 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     let wide = PvbStatus {
         numbers: widest,
         code: PvbCode::UnknownChoice,
-        default_size: u8::MAX,
+        sizes: SizeOffer {
+            team_default: u8::MAX,
+            ..status.sizes.clone()
+        },
         default_map: MapId::new(u16::MAX),
-        ..status.clone()
     };
     let header = &read(&mut client, pvb_status(&wide, &[], 1).unwrap())[0].0;
     assert!(header.len() <= limits::NAME, "{header}");
+    // The widest numbers with the content edit's Free for All sizes fit too.
+    let with_ffa = PvbStatus {
+        sizes: SizeOffer {
+            ffa: rooms::rules().pvb.ffa.clone(),
+            ..wide.sizes.clone()
+        },
+        ..wide.clone()
+    };
+    let header = &read(&mut client, pvb_status(&with_ffa, &[], 1).unwrap())[0].0;
+    assert!(header.ends_with(";8.10;10") && header.len() <= limits::NAME, "{header}");
+    // A header that would be cut is an error, never a cut one.
+    let long = PvbStatus {
+        sizes: SizeOffer {
+            team_sizes: (1..=20).collect(),
+            ffa: rooms::rules().pvb.ffa.clone(),
+            ..wide.sizes.clone()
+        },
+        ..wide
+    };
+    assert!(pvb_status(&long, &[], 1).is_err());
 
     assert_eq!(
-        read(&mut client, pvb_choose_ok(8, MapId::new(61)).unwrap()),
+        read(&mut client, pvb_choose_ok(RoomSize::ASide(8), MapId::new(61)).unwrap()),
         vec![("B2;ok;8;61".into(), 2_051_008_061, 0, 0)]
+    );
+    // A size in all is answered by its number as the choice gave it.
+    assert_eq!(
+        read(&mut client, pvb_choose_ok(RoomSize::InAll(10), MapId::new(117)).unwrap()),
+        vec![("B2;ok;10;117".into(), 2_051_010_117, 0, 0)]
     );
     assert_eq!(
         read(
@@ -872,6 +903,41 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     ] {
         assert_eq!(code as u8, number);
     }
+}
+
+/// The status header's Free for All sizes are its last two fields, there only when the game data
+/// has them. Every menu reads fields 1 to 8 by their place and nothing after them
+/// (`MatchMakingSettings.pvbStatus`, in each version since 2026-10-20), so an older menu reads the
+/// longer header as it read the shorter one; without them the header is the one of before, which
+/// the new menu reads with no Free for All size.
+#[test]
+fn free_for_alls_sizes_are_the_status_headers_last_fields() {
+    let status = |ffa| PvbStatus {
+        code: PvbCode::Allowed,
+        numbers: PvbNumbers {
+            gear: 5,
+            max_gear: 15,
+            running: 0,
+            max_matches: 5,
+        },
+        sizes: SizeOffer {
+            team_sizes: vec![6, 8],
+            team_default: 8,
+            ffa,
+        },
+        default_map: MapId::new(61),
+    };
+    let mut client = Client::signed_in();
+    let mut header = |status: &PvbStatus| match client.receive(&pvb_status(status, &[], 1).unwrap()).unwrap() {
+        Decoded::EloList(rows) => rows[0].0.clone(),
+        other => panic!("not a ranking list: {other:?}"),
+    };
+    let before = header(&status(None));
+    assert_eq!(before, "B1;0;5;15;6.8;8;61;0;5");
+    let with = header(&status(rooms::rules().pvb.ffa.clone()));
+    assert_eq!(with, "B1;0;5;15;6.8;8;61;0;5;8.10;10");
+    let read = |header: &str| header.split(';').take(9).map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(read(&with), read(&before), "what every menu reads");
 }
 
 #[test]
