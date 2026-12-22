@@ -157,6 +157,12 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   its icon is the artefact's (`make_artefact_icon.py`) and its hud row draws Artifact Hunt's orb, so
   `make_battery_icon.py` makes the kill feed icon and the website's marker alone.
 
+- **The five hard workshop weapons (pack `metro-weapons-hard`, 4510-4514):** icons 111 to 115
+  (`wpn_metro_tikhar` 111, `wpn_metro_railgun` 112, `wpn_metro_helsing` 113, `wpn_metro_flamethrower`
+  114, `wpn_metro_gatling` 115), drawn from their lobby cells by
+  `scripts/kill-feed-icons/make_weapon_icons_metro_hard.py` into `flash/hud` (`CombatLogWeapon111..115`)
+  and `flash/lobby_menu` (`KillFeedWeapon111..115`).
+
 ## One line a death (exe patch 281, 2026-12-04)
 
 - **The owner, 2026-12-04:** duplicate kill feed lines "often happen [...] when there are 1-3

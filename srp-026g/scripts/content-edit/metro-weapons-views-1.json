@@ -77,6 +77,12 @@
           0.005,
           -0.012,
           0.075
+        ],
+        "hip_turn": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
         ]
       }
     },
@@ -160,6 +166,125 @@
           0.55
         ],
         "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_tikhar",
+      "value": {
+        "gun": 4510,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          -0.058,
+          -0.016,
+          0.095
+        ],
+        "hip_turn": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_railgun",
+      "value": {
+        "gun": 4511,
+        "fov": [
+          1.0,
+          0.5
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          -0.055,
+          -0.016,
+          0.095
+        ],
+        "hip_turn": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_helsing",
+      "value": {
+        "gun": 4512,
+        "fov": [
+          1.0,
+          0.52
+        ],
+        "aim_offset_026g": 0.0
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_flamethrower",
+      "value": {
+        "gun": 4513,
+        "fov": [
+          1.0,
+          0.55
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          0.115,
+          -0.075,
+          0.095
+        ],
+        "hip_turn": [
+          0.0,
+          0.065,
+          0.0,
+          0.997885
+        ]
+      }
+    },
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "srp_weapon_views",
+      "key": "wpn_metro_gatling",
+      "value": {
+        "gun": 4514,
+        "fov": [
+          1.0,
+          0.58
+        ],
+        "aim_offset_026g": 0.0,
+        "hip_move": [
+          0.03,
+          -0.015,
+          0.035
+        ],
+        "hip_turn": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
       }
     }
   ]

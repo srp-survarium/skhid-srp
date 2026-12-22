@@ -1,0 +1,45 @@
+# Patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup.
+name = "metro_loop_audio"
+patch = 423
+
+[[hook]]
+site = "sound.tick_pitch"
+handler = "on_sound_tick_pitch"
+
+[[hook]]
+site = "sound.detach_voice"
+handler = "on_sound_detach_voice"
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 17
+
+[[hook]]
+site = "sights.deactivate"
+handler = "on_deactivate"
+order = 2
+
+[[hook]]
+site = "carry.weapon_hide"
+handler = "on_weapon_hide"
+order = 2
+
+[[hook]]
+site = "weapon.holder_death"
+handler = "on_holder_death"
+order = 2
+
+[[hook]]
+site = "attachments.release"
+handler = "on_release"
+order = 3
+
+[[hook]]
+site = "match_core.unload"
+handler = "on_unload"
+order = 3

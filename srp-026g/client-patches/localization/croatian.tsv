@@ -265,6 +265,16 @@ st_ammo_bags_description	Dobivate dodatnu torbicu za streljivo.
 st_ammo_bags_name	Streljivo
 st_ammo_equipped_label	Ruksak
 st_ammo_label	Streljivo
+st_ammo_metro_15mm_ball_descr	Teške čelične kuglice od 15 mm za pneumatsku pušku Tihar. Pouzdane i tihe, s velikim padom pri niskom tlaku.
+st_ammo_metro_15mm_ball_name	Čelična kuglica 15 mm
+st_ammo_metro_15mm_ferro_descr	Feromagnetska zrna od 15 mm za elektromagnetsku pušku Pakleni dah. Pri pogotku nanose snažan električni šok.
+st_ammo_metro_15mm_ferro_name	Feromagnetsko zrno 15 mm
+st_ammo_metro_545_box75_descr	Teška metalna kutija metaka 5.45x39 za Mehanički Gatling. Izrađena za gustu dvocijevnu paljbu.
+st_ammo_metro_545_box75_name	Kutija 5.45x39
+st_ammo_metro_bolt_descr	Otežane čelične strijele sa stabilizatorima za Helsing. Bešumne u letu, snažno probijaju oklop na malim i srednjim daljinama.
+st_ammo_metro_bolt_name	Čelična strijela
+st_ammo_metro_napalm_descr	Tlačni spremnik sa zgušnjenom zapaljivom smjesom za Radionički bacač plamena. Stvara ljepljivi gorući mlaz koji pali mete i gori na tlu.
+st_ammo_metro_napalm_name	Zapaljiva smjesa
 st_ammo_pab9_description	Opis još nije dostupan.
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	Opis još nije dostupan.
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Američka automatska sačmarica, streljivo: 12/70. Bullpup s rotirajućim bubnjem; samo automatska paljba.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Skok
+st_kb_pump_weapon	Napumpaj / navij oružje
 st_kedr_description	Sovjetska kratka strojnica, streljivo: 9x18 PM. Konstruirao ju je Jevgenij Dragunov početkom 1970-ih; serijska proizvodnja počela je tek 1990-ih za rusko Ministarstvo unutarnjih poslova i policiju. Pojedinačna i automatska paljba.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
@@ -5375,6 +5386,16 @@ st_winchester1894_description	Ovu je pušku razvio američki inženjer 1894., a 
 st_winchester1894_name	Winchester Model 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Ručno izrađeni tlačni bacač plamena, streljivo: zapaljiva smjesa. Napravljen za čišćenje zaraslih tunela i utvrđenih prostorija, izbacuje gorući mlaz koji pali mete i prži tlo. Paljba samo s kuka; održavajte tlak.
+st_wpn_metro_flamethrower_name	Radionički bacač plamena
+st_wpn_metro_gatling_descr	Ručno izrađena dvocijevna strojnica s opružnim pogonom, streljivo: kutija 5.45x39. Navijena torzijska opruga i planetarni prijenos naizmjenično pokreću dva zatvarača. Zavrtite mehanizam prije neprekidne paljbe s kuka.
+st_wpn_metro_gatling_name	Mehanički Gatling
+st_wpn_metro_helsing_descr	Ručno izrađeni repetirni samostrel, streljivo: čelična strijela. Opremljen dvostrukim složenim krakovima i okretnim bubnjem sa stražnjom polugom za zapinjanje. Gotovo bešumno ispaljuje teške strijele u luku. Samo pojedinačna paljba.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Eksperimentalna elektromagnetska puška, streljivo: feromagnetsko zrno 15 mm. Prerađena na pneumatskom okviru s dvjema bakrenim šinama ubrzivača i punjivom baterijom. Ispaljuje iznimno brza šok-zrna kad se kondenzator napuni. Samo pojedinačna paljba.
+st_wpn_metro_railgun_name	Pakleni dah
+st_wpn_metro_tikhar_descr	Ručno izrađena pneumatska puška, streljivo: čelična kuglica 15 mm. Napravljena u podzemnim radionicama od spašene zračne boce i ručne pumpe. Gotovo bešumna, najjače pogađa pod punim tlakom. Samo pojedinačna paljba.
+st_wpn_metro_tikhar_name	Tihar
 st_wrong_skill_points_count	Pogrešan broj bodova vještina
 st_wrong_symbol_clan_string	Tekst sadrži neispisiv znak
 st_you_have_no_voucher_for_premium	Nemate kupon za aktivaciju premium računa

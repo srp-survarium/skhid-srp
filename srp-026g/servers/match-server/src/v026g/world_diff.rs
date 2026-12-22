@@ -701,6 +701,7 @@ mod tests {
                 body: Body::Weapon(Gun {
                     states,
                     chamber: Chamber::NotSaved,
+                    mechanism: srp_validate::world::Mechanism::NotSaved,
                     ammo: Ammo::Kit(1),
                 }),
             });

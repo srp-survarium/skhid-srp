@@ -417,6 +417,10 @@ pub(super) struct ReflexGun {
     pub(super) journal: std::collections::VecDeque<Kept>,
     /// [Gap 3] [measure] What the worlds did to this life's ledger.
     pub(super) gun_reads: GunReads,
+    /// Shots fired on a `needs_pump` weapon since its last manual pump/crank stroke.
+    pub(super) shots_since_pump: u32,
+    /// Active manual pump/crank hold end time, ms (`srp_validate::messages::PUMP`).
+    pub(super) pump_until: u32,
 }
 
 /// [reload in cover] Where it reloads. Part of [`Reflex`].

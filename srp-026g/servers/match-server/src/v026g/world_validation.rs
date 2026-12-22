@@ -8,7 +8,7 @@ use super::registry::Formed;
 use srp_validate::{
     KITS, MAX_PLAYERS, Part, Refusal,
     world::{
-        self, Affect, CarriedBattery, Clips, Context, Held, Inventory, Item, ItemBody, ItemsAndRest, JumpType, Objects, PlayerState,
+        self, Affect, Bullets, CarriedBattery, Clips, Context, FirePoolWire, Held, Inventory, Item, ItemBody, ItemsAndRest, JumpType, Objects, PlayerState,
         Profile, Stamina, WeaponState,
     },
 };
@@ -138,6 +138,8 @@ fn place_kits(
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Checked {
     pub places: Vec<Option<PlaceWorld>>,
+    /// Active `FLM1` napalm fire pools read from the validated bullets section (patch 421).
+    pub fire_pools: Vec<FirePoolWire>,
 }
 
 /// One place's state in a checked world: what the bots read ([`Self::motion`], [`Self::supplies`], [`Self::stamina`]),
@@ -289,7 +291,21 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
                 }
             };
             match read {
-                Ok(()) => return Ok(Checked { places: kept }),
+                Ok(()) => {
+                    let fire_pools = match keep {
+                        Keep::Nothing => Vec::new(),
+                        Keep::Places => world::frame(body, context.places)
+                            .ok()
+                            .and_then(|frame| Bullets::read(&frame.bullets()).ok())
+                            .and_then(|bullets| bullets.flame())
+                            .map(|flame| flame.pools().collect())
+                            .unwrap_or_default(),
+                    };
+                    return Ok(Checked {
+                        places: kept,
+                        fire_pools,
+                    });
+                }
                 // Another count of installed places changes the game objects (and registers fewer clip pairs: a
                 // clip past the most installed is past every count).
                 Err(refusal) if refusal.part == Part::Objects => {

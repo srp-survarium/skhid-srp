@@ -107,6 +107,11 @@ pub(super) enum Reload {
     },
 }
 
+/// Dictionary IDs for weapons with custom lockstep mechanisms (patch 420/421).
+pub(super) const DICT_METRO_TIKHAR: u16 = 4510;
+pub(super) const DICT_METRO_FLAMETHROWER: u16 = 4513;
+pub(super) const DICT_METRO_GATLING: u16 = 4514;
+
 /// One weapon's facts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gun {
@@ -159,6 +164,14 @@ pub struct Gun {
     /// [A307] What the kit's `recoil_modifier` multiplies each shot's kick by: `max(0, 1 + Factors::recoil)`; 1 for the
     /// weapon alone ([`Gun::of`]).
     pub(super) recoil_scale: f32,
+    /// Hard engagement-range cap for short-range stream weapons (`Some(10.5)` m for Flamethrower `4513`).
+    pub(super) max_engage_m: Option<f32>,
+    /// Cold spin-up delay before the first shot leaves on a trigger hold, ms (`550` for Gatling `4514`; `0` otherwise).
+    pub(super) spin_up_ms: u16,
+    /// Whether this weapon requires periodic manual pumping/cranking (`4510` Tikhar, `4513` Flamethrower, `4514` Gatling).
+    pub(super) needs_pump: bool,
+    /// Whether this weapon fires a continuous stream (`4513` Flamethrower: hold continuously with zero inter-burst pause).
+    pub(super) continuous_fire: bool,
 }
 
 impl Gun {
@@ -342,11 +355,15 @@ impl Gun {
     }
 
     /// The shots of an automatic weapon's trigger held `held_ms`: one as
-    /// the hold starts, one at every pass of the fire clip begun before it
-    /// ends (a pass begun runs out after the release, its shot at its
-    /// start already gone).
+    /// the hold starts (after any cold [`Self::spin_up_ms`] delay), one at
+    /// every pass of the fire clip begun before it ends (a pass begun runs
+    /// out after the release, its shot at its start already gone).
     pub(super) fn shots_held(&self, held_ms: u32) -> u32 {
-        (held_ms as f32 / self.shot_ms()).ceil() as u32
+        let firing_ms = held_ms.saturating_sub(u32::from(self.spin_up_ms));
+        if firing_ms == 0 {
+            return 0;
+        }
+        (firing_ms as f32 / self.shot_ms()).ceil() as u32
     }
 
     /// A reload with `left` rounds in the weapon that loads `loading`, ms.
@@ -453,6 +470,13 @@ impl Gun {
             class: WeaponClass::of(w),
             by_category: WeaponClass::by_category(w.category, chamber_ms > 0 && !auto),
             recoil_scale: 1.0,
+            max_engage_m: (w.dict_id == DICT_METRO_FLAMETHROWER).then_some(10.5),
+            spin_up_ms: if w.dict_id == DICT_METRO_GATLING { 550 } else { 0 },
+            needs_pump: matches!(
+                w.dict_id,
+                DICT_METRO_TIKHAR | DICT_METRO_FLAMETHROWER | DICT_METRO_GATLING
+            ),
+            continuous_fire: w.dict_id == DICT_METRO_FLAMETHROWER,
         }
     }
 }

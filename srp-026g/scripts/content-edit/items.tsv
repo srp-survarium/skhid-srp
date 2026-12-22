@@ -1419,6 +1419,16 @@ items	name	base_cost	premium	form
 4507	metro_sammy	120000	false	
 4508	metro_revolver	22000	false	
 4509	metro_ashot	9500	false	
+4510	wpn_metro_tikhar	64000	false	
+4511	wpn_metro_railgun	145000	false	
+4512	wpn_metro_helsing	72000	false	
+4513	wpn_metro_flamethrower	130000	false	
+4514	wpn_metro_gatling	150000	false	
+4520	ammo_metro_15mm_ball	120	false	
+4521	ammo_metro_15mm_ferro	320	false	
+4522	ammo_metro_bolt	180	false	
+4523	ammo_metro_napalm	280	false	
+4524	ammo_metro_545_box75	260	false	
 5001	decals_num_0001	0	true	
 5002	decals_num_0002	0	true	
 5003	decals_num_0003	0	true	

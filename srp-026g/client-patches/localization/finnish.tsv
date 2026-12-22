@@ -265,6 +265,16 @@ st_ammo_bags_description	Saat ylimääräisen ammustaskun.
 st_ammo_bags_name	Ammukset
 st_ammo_equipped_label	Reppu
 st_ammo_label	Ammukset
+st_ammo_metro_15mm_ball_descr	Painavat 15 mm teräskuulat Tikhar-ilmakivääriin. Luotettavat ja hiljaiset, mutta lentorata putoaa jyrkästi matalalla paineella.
+st_ammo_metro_15mm_ball_name	15 mm teräskuula
+st_ammo_metro_15mm_ferro_descr	Ferromagneettiset 15 mm ammukset Hellbreath-sähkömagneettikivääriin. Antavat voimakkaan sähköiskun osumasta.
+st_ammo_metro_15mm_ferro_name	15 mm ferroammus
+st_ammo_metro_545_box75_descr	Raskas metallilaatikko 5.45x39-patruunoita Jousi-Gatlingiin. Suunniteltu tiheään kaksipiippuiseen tuleen.
+st_ammo_metro_545_box75_name	5.45x39 laatikko
+st_ammo_metro_bolt_descr	Painotetut vakautetut teräsvasamat Helsing-varsijouseen. Äänettömät lennossa ja vahva panssarinläpäisy lähi- ja keskimatkalla.
+st_ammo_metro_bolt_name	Teräsvasama
+st_ammo_metro_napalm_descr	Paineistettu sakeutettu polttoainesäiliö Pajaliekinheittimeen. Tuottaa tarttuvan liekkisuihkun, joka sytyttää kohteet ja palaa lattialla.
+st_ammo_metro_napalm_name	Polttoaineseos
 st_ammo_pab9_description	Kuvausta ei vielä ole.
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	Kuvausta ei vielä ole.
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Amerikkalainen automaattihaulikko, ammus: 12/70. Bullpup rullalippaalla, vain sarjatuli.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Hyppy
+st_kb_pump_weapon	Pumppaa / viritä ase
 st_kedr_description	Neuvostoliittolainen konepistooli, kaliiperi 9x18 PM. Jevgeni Dragunovin suunnittelema 1970-luvun alussa. Sarjatuotanto alkoi vasta 1990-luvulla Venäjän sisäministeriölle ja poliisille. Kerta- ja sarjatuli.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
@@ -5375,6 +5386,16 @@ st_winchester1894_description	Amerikkalaisen insinöörin vuonna 1894 suunnittel
 st_winchester1894_name	Winchester Model 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Käsintehty paineistettu liekinheitin, panos: polttoaineseos. Rakennettu umpeenkasvaneiden tunnelien ja linnoitettujen huoneiden puhdistukseen; syöksee palavan suihkun, joka sytyttää kohteet ja polttaa maan. Ammutaan lonkalta; pidä paine yllä.
+st_wpn_metro_flamethrower_name	Pajaliekinheitin
+st_wpn_metro_gatling_descr	Käsintehty jousikäyttöinen kaksipiippuinen konekivääri, kaliiperi 5.45x39 laatikko. Viritetty vääntöjousi ja planeettavaihteisto käyttävät kahta vuorottelevaa lukkoa. Pyöräytä mekanismi käyntiin ennen jatkuvaa lonkkatulta.
+st_wpn_metro_gatling_name	Jousi-Gatling
+st_wpn_metro_helsing_descr	Käsintehty makasiinivarsijousi, panos: teräsvasama. Varustettu kaksoistaljakaarilla ja takavivulla viritettävällä rumpulippaalla. Ampuu painavia kaarevia vasamia lähes täysin äänettömästi. Vain kertatuli.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Kokeellinen sähkömagneettinen kivääri, panos: 15 mm ferroammus. Rakennettu ilmakiväärin runkoon kahdella kuparisella kiihdytyskiskolla ja ladattavalla akulla. Laukaisee huippunopeita sähköiskuluoteja kondensaattorin latauduttua. Vain kertatuli.
+st_wpn_metro_railgun_name	Hellbreath
+st_wpn_metro_tikhar_descr	Käsintehty ilmakivääri, panos: 15 mm teräskuula. Rakennettu maanalaisissa pajoissa talteenotetusta painesäiliöstä ja käsipumpusta. Lähes äänetön ja tehokkain täyteen pumpattuna. Vain kertatuli.
+st_wpn_metro_tikhar_name	Tikhar
 st_wrong_skill_points_count	Virheellinen taitopistemäärä
 st_wrong_symbol_clan_string	Tekstissä on tulostumaton merkki
 st_you_have_no_voucher_for_premium	Sinulla ei ole premium-aktivointikuponkia

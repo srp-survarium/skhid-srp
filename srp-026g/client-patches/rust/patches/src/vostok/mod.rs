@@ -25,6 +25,10 @@
 
 pub mod attachments;
 mod metro_ammo;
+pub mod mechanism;
+pub mod flamethrower;
+pub mod projectiles;
+pub mod loop_audio;
 pub mod reticle;
 pub mod reload;
 pub mod weapon_view;

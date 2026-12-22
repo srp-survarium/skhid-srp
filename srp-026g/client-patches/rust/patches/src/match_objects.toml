@@ -10,3 +10,4 @@ handler = "on_insert"
 [[hook]]
 site = "match_core.unload"
 handler = "on_unload"
+order = 0

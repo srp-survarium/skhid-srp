@@ -113,11 +113,30 @@ mod tests {
         for stem in SILENCED_OR_80 {
             assert_eq!(reach_of(stem), Some(80.0), "{stem}");
         }
+        const QUIET_NON_FIREARMS: [(&str, f32); 3] = [
+            ("wpn_metro_flamethrower", 35.0),
+            ("wpn_metro_helsing", 12.0),
+            ("wpn_metro_tikhar", 18.0),
+        ];
+        for (stem, metres) in QUIET_NON_FIREARMS {
+            assert_eq!(reach_of(stem), Some(metres), "{stem}");
+        }
+        assert_eq!(reach_of("wpn_metro_gatling"), Some(240.0));
+        assert_eq!(reach_of("wpn_metro_railgun"), Some(240.0));
         let at_80: Vec<_> = table().iter().filter(|(_, m)| *m == 80.0).map(|(n, _)| *n).collect();
         assert_eq!(at_80, SILENCED_OR_80, "{at_80:?}");
         let above_200: Vec<_> = table().iter().filter(|(_, m)| *m > 200.0).map(|(n, _)| *n).collect();
-        assert_eq!(above_200.len() + at_80.len(), table().len(), "all 103 rev-80 guns are 80 m or 240 m");
-        assert!(table().iter().all(|&(_, m)| m == 80.0 || m == 240.0));
+        let quiet: Vec<_> = table()
+            .iter()
+            .filter(|(_, m)| *m < 80.0)
+            .copied()
+            .collect();
+        assert_eq!(quiet, QUIET_NON_FIREARMS, "{quiet:?}");
+        assert_eq!(
+            above_200.len() + at_80.len() + quiet.len(),
+            table().len(),
+            "every gun is 240 m, 80 m, or a quiet non-firearm"
+        );
     }
 
     /// Every weapon any kit of any tier and role can carry has a row: a weapon added to a kit

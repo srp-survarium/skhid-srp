@@ -1161,7 +1161,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
                 announcer.lines[index] = emitter;
             }
         }),
-        Arrived::Bus(_) | Arrived::Effects(_) | Arrived::Particles(_) => {}
+        Arrived::Bus(_) | Arrived::Effects(_) | Arrived::Particles(_) | Arrived::Model(..) | Arrived::Particle(..) => {}
     }
 }
 
