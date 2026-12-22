@@ -264,11 +264,12 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::geom::yaw_to;
+    use crate::v026g::bots::leaves::Leaves;
     use crate::v026g::bots::objective::LoneMode;
     use crate::v026g::bots::view::Mode;
 
     /// The look spots are spread over the open floor, none at a solo point but some as near one as a team's spawn area is wide; the
-    /// ground behind a wall or behind the bot's back is not seen, the ground in front of it is.
+    /// ground behind a wall or behind the bot's back is not seen, the ground in front of it is, but in leaves only from near by.
     #[test]
     fn the_look_spots_are_spread_and_a_wall_hides_the_ground_behind_it() {
         use crate::v026g::bots::{match_spawns::LONE_CLEAR_M, tactics::SPAWN_AREA_M};
@@ -294,6 +295,15 @@ mod tests {
         assert!(sees(open, open));
         assert!(!sees(open, behind_wall), "behind its back");
         assert!(sees(Vec3::new(37.0, 0.0, 10.0), open), "at its feet, whichever way it looks");
+        s.tactics.leaves = Leaves::hiding(0.6);
+        s.view.places[0].yaw = yaw_to(s.view.places[0].feet, open);
+        let sees = |x: f32, leaves_s: f32| {
+            let me = &s.view.places[0];
+            Eyes { me, view_deg: 90.0, tactics: &s.tactics, smoke: Veil::Clear, leaves_s }.see_ground(Vec3::new(x, 0.0, 10.0))
+        };
+        assert!(!sees(20.0, 2.0), "a man in the leaves 16 m off would not show");
+        assert!(sees(29.0, 2.0), "7 m off he would");
+        assert!(sees(20.0, 0.0), "the leaves off");
     }
 
     /// The walks go round the wall, by the links' own direction, and are finite over the whole field.

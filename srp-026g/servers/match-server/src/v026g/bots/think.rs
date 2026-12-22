@@ -1439,15 +1439,16 @@ mod phase_tests {
     use super::*;
 
     use crate::v026g::bots::know::{Percept, SIGHT_GRACE_MS};
+    use crate::v026g::bots::leaves::Leaves;
     use crate::v026g::bots::side::{Side, Team};
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
-    /// A man would be in sight before the bot over open ground; not behind its back, nor past a wall. Each look is a ray of the poll's
-    /// budget, and with none left the bot has not looked.
+    /// A man would be in sight before the bot over open ground; not behind its back, nor past a wall, nor behind leaves that hide more
+    /// than a third of him. Each look is a ray of the poll's budget, and with none left the bot has not looked.
     #[test]
     fn a_man_would_be_in_sight_in_the_view_with_nothing_between() {
-        let tactics = tactics::Tactics::new(tactics::tests::field(), 1.0);
-        let tuning = Tuning::default();
+        let mut tactics = tactics::Tactics::new(tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
         let at = |x: f32| Vec3::new(x, 0.0, 10.0);
         let me = PlaceView { yaw: super::super::geom::yaw_to(at(25.0), at(35.0)), ..PlaceView::for_test(0, Side::Lone(0), at(25.0)) };
         let view = MatchView::for_test(10_000, vec![me.clone()]);
@@ -1456,6 +1457,167 @@ mod phase_tests {
         assert_eq!([35.0, 15.0, 45.0].map(|x| man_in_sight(&due, at(x), &mut rays)), [true, false, false], "before it, behind it, past the wall at 40 m");
         assert_eq!((rays.left, rays.starved()), (0, 0), "behind it no ray is cast");
         assert!(!man_in_sight(&due, at(35.0), &mut rays) && rays.starved() == 1);
+        for (share, leaves_s, seen) in [(0.3, 2.0, true), (0.5, 2.0, false), (0.5, 0.0, true)] {
+            tactics.leaves = Leaves::hiding(share);
+            tuning.sense.leaves_s = leaves_s;
+            let due = Due { now: 10_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+            assert_eq!(man_in_sight(&due, at(35.0), &mut RayBudget::new(1)), seen, "{share} hidden, the leaves' {leaves_s} s");
+        }
+    }
+
+    /// A bot 10 m before a man on open ground, with nothing between them but leaves: what its senses make of him, think by think.
+    struct BeforeLeaves {
+        tactics: Tactics,
+        tuning: Tuning,
+        bot: Bot,
+        me: PlaceView,
+        him: PlaceView,
+        shots: Vec<u32>,
+        deaths: Vec<threat::Death>,
+    }
+
+    impl BeforeLeaves {
+        /// Leaves that hide `share` of him; he looks past the bot.
+        fn new(share: f32) -> Self {
+            let (here, there) = (Vec3::new(25.0, 0.0, 10.0), Vec3::new(35.0, 0.0, 10.0));
+            let tuning = Tuning::default();
+            let mut before = Self {
+                tactics: Tactics::new(tactics::tests::field(), 1.0),
+                bot: Bot::new(1, 0, Side::FIRST, None, &tuning),
+                tuning,
+                me: PlaceView { feet: here, yaw: super::super::geom::yaw_to(here, there), ..us() },
+                him: PlaceView { feet: there, yaw: super::super::geom::yaw_to(there, here) + 0.5, ..enemy(1, 0) },
+                shots: Vec::new(),
+                deaths: Vec::new(),
+            };
+            before.hide(share);
+            before
+        }
+
+        fn hide(&mut self, share: f32) {
+            self.tactics.leaves = Leaves::hiding(share);
+        }
+
+        /// He looks straight at the bot's chest.
+        fn aim_at_the_bot(&mut self) {
+            let to = self.me.chest() - self.him.eye();
+            self.him.yaw = super::super::geom::yaw_to(self.him.feet, self.me.feet);
+            self.him.pitch = to.y.atan2(self.him.feet.distance_xz(self.me.feet));
+        }
+
+        /// The think at `now`: how the bot sensed him in it, if at all.
+        fn think(&mut self, now: u32) -> Option<Source> {
+            let Self { tactics, tuning, bot, me, him, shots, deaths } = self;
+            let mut view = view_at(now, vec![me.clone(), him.clone()]);
+            let shot = |&time: &u32| view::Sound { from: 1, kind: view::SoundKind::Shot, at: him.feet, time, reach_m: None };
+            view.sounds = shots.iter().filter(|&&time| time <= now && now - time <= 3_000).map(shot).collect();
+            bot.memory.set_next_think(now + 300);
+            bot.memory.set_sight_window(know::SightWindow::of(&tuning.sense, &tuning.cheats));
+            let due = Due { now, view: &view, me, tactics, tuning };
+            let sensed = sense(&due, bot, deaths, &mut RayBudget::new(50));
+            remember(&due, bot, &sensed.percepts);
+            assert!(sensed.percepts.iter().all(|p| p.who == 1));
+            sensed.percepts.iter().map(|p| p.source).find(|&s| s == Source::Seen).or(sensed.percepts.first().map(|p| p.source))
+        }
+
+        /// A think each 300 ms from 5 s on: the first with him in sight, and when the bot has noticed him, ms after the first think.
+        fn noticed_after(&mut self) -> (u32, u32) {
+            let seen = (0..40).map(|k| k * 300).find(|&t| self.think(5_000 + t) == Some(Source::Seen)).expect("seen within 12 s");
+            let track = self.bot.memory.tracks()[0];
+            (seen, track.sight_since.unwrap() + track.notice_ms - 5_000)
+        }
+
+        /// How long the bot takes to notice him in the open, ms.
+        fn open_ms(&self) -> u32 {
+            let view = view_at(5_000, vec![self.me.clone(), self.him.clone()]);
+            let due = Due { now: 5_000, view: &view, me: &self.me, tactics: &self.tactics, tuning: &self.tuning };
+            let percept = Percept { who: 1, at: self.him.feet, error_m: 0.0, time: 5_000, source: Source::Seen, busy: false };
+            open_notice_ms(&due, self.bot.skill, &percept)
+        }
+    }
+
+    /// A man behind leaves is no sight till the bot has had time to make him out: nothing is known or told of him before. His shot at
+    /// another is heard as that of any man out of sight. Thin leaves, or the leaves switched off, change nothing.
+    #[test]
+    fn a_man_behind_leaves_is_no_sight_till_he_is_noticed() {
+        let open_ms = BeforeLeaves::new(0.0).open_ms();
+        assert_eq!(BeforeLeaves::new(0.0).noticed_after(), (0, open_ms));
+        assert_eq!(BeforeLeaves::new(0.3).noticed_after(), (0, open_ms));
+        let mut off = BeforeLeaves::new(1.0);
+        off.tuning.sense.leaves_s = 0.0;
+        assert_eq!(off.noticed_after(), (0, open_ms));
+
+        let mut half = BeforeLeaves::new(0.6);
+        assert_eq!(half.think(5_000), None);
+        assert!(half.bot.memory.tracks().is_empty());
+        let (seen, noticed) = BeforeLeaves::new(0.6).noticed_after();
+        assert!(noticed.abs_diff(open_ms + 1_146) <= 2, "noticed {noticed} ms after the first look");
+        assert!(seen >= 900 && seen <= noticed, "a sight from {seen} ms on");
+
+        half.shots = vec![5_200];
+        assert_eq!(half.think(5_300), Some(Source::Heard));
+        assert_eq!(half.bot.memory.live_sights().count(), 0);
+    }
+
+    /// He gives himself away by firing at the bot, and near by he is seen as in the open; his shot at another, or a mate he killed,
+    /// makes him easier to notice for a second.
+    #[test]
+    fn a_shot_gives_a_man_behind_leaves_away() {
+        let mut at_us = BeforeLeaves::new(1.0);
+        at_us.shots = vec![5_500];
+        at_us.aim_at_the_bot();
+        assert_eq!(at_us.noticed_after().0, 600, "the first think after his shot");
+
+        for (off_m, at_once) in [(7.9, true), (8.1, false)] {
+            let mut near = BeforeLeaves::new(1.0);
+            near.him.feet = near.me.feet + Vec3::new(off_m, 0.0, 0.0);
+            assert_eq!(near.think(5_000) == Some(Source::Seen), at_once, "{off_m} m off");
+        }
+
+        let (_, quiet) = BeforeLeaves::new(0.7).noticed_after();
+        let mut shooting = BeforeLeaves::new(0.7);
+        shooting.shots = (0..20).map(|k| 5_000 + k * 500).collect();
+        let (_, shooting) = shooting.noticed_after();
+        let mut killing = BeforeLeaves::new(0.7);
+        killing.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(1), time: 5_000 + k * 500 }).collect();
+        assert_eq!(killing.noticed_after().1, shooting, "a mate's death is his shot");
+        assert!(quiet.abs_diff(shooting).abs_diff(944) <= 2, "half of 1.9 s less: {shooting} of {quiet}");
+        let mut others = BeforeLeaves::new(0.7);
+        others.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(3), time: 5_000 + k * 500 }).collect();
+        assert_eq!(others.noticed_after().1, quiet, "another's kills are nothing of his");
+    }
+
+    /// One look at him in the open is no noticing: when leaves hide him before the plain delay is over his sight ends, and the log
+    /// tells no loss of a man the bot never had.
+    #[test]
+    fn a_man_seen_for_a_moment_and_then_hidden_is_not_noticed() {
+        let mut him = BeforeLeaves::new(0.0);
+        assert_eq!(him.think(5_000), Some(Source::Seen));
+        him.hide(1.0);
+        assert_ne!(him.think(5_000 + him.open_ms() / 2), Some(Source::Seen));
+        assert_eq!(him.bot.memory.live_sights().count(), 0);
+        assert!(him.bot.reflex.take_smoke_notes().is_empty());
+    }
+
+    /// A man the bot has noticed is lost only when leaves have hidden nearly all of him for two seconds and he has not fired for five:
+    /// then his sight ends at once, and the log says so.
+    #[test]
+    fn a_noticed_man_is_lost_deep_in_the_leaves() {
+        let lost_after = |share: f32, shot: Option<u32>| {
+            let mut him = BeforeLeaves::new(0.0);
+            for now in (5_000..=6_500).step_by(300) {
+                assert_eq!(him.think(now), Some(Source::Seen));
+            }
+            him.hide(share);
+            him.shots = shot.into_iter().collect();
+            let lost = (0..30).map(|k| k * 300).find(|&t| him.think(6_800 + t) != Some(Source::Seen));
+            assert_eq!(him.bot.memory.live_sights().count(), usize::from(lost.is_none()));
+            assert_eq!(him.bot.reflex.take_smoke_notes(), lost.map(|_| "lost player 1 to leaves".to_owned()).into_iter().collect::<Vec<_>>());
+            lost
+        };
+        assert_eq!(lost_after(0.95, None), Some(2_100));
+        assert_eq!(lost_after(0.8, None), None);
+        assert_eq!(lost_after(0.95, Some(7_000)), Some(5_400), "five seconds after his shot, at 12 s");
     }
 
     fn enemy(place: Place, spawned: u32) -> PlaceView {
