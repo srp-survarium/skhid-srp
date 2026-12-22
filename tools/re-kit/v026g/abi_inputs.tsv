@@ -1948,6 +1948,7 @@ va	name	location	role	basis
 0x001b1e70	vostok::render::stage_postprocess::clear_surfaces	ECX	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+4	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+8	environment postprocess parameters	inferred
+0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B2C7E	stage +BCh is FXAA. ESP+16h and +15h are both set for method 1 alone at 0x1B230A. FXAA draws to 55 from 56. BL selects 55 for the copy at 0x1B2DBA when +13h is zero.	observed
 0x001b2270	vostok::render::stage_postprocess::execute	ECX	postprocess receiver, copied to EBP at 0x1B2280; renderer context at +4 (0x1B22CF)	observed
 0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B2F19	stage +4 -> context +4170h -> scene view +1DE08h, frame counter incremented at 0x13D2E4 and masked to parity at 0x1B2F05..0x1B2F11. Same context's target table +225Ch is the history texture (get_t index 36h at 0x1B2F64)	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	entry ESP+4	receiver copied to EBX	observed
@@ -2207,6 +2208,7 @@ va	name	location	role	basis
 0x001d5500	vostok::render::effect_motion_vectors_accumulation::compile	entry ESP+12	options record forwarded to material helper	observed
 0x001d56c0	vostok::render::effect_color_grading_lut_blending::compile	entry ESP+4	effect compiler object	observed
 0x001d57b0	vostok::render::effect_post_process_mlaa::compile	entry ESP+4	effect compiler object	observed
+0x001d5a20	vostok::render::effect_post_process_fxaa::compile	ESI at 0x1D5A87	compiler from entry ESP+4 (0x1D5A2B). ESP points to the pixel shader name until the geometry shader is pushed. EBX remains zero through end_technique at 0x1D5ADF.	observed
 0x001d5a20	vostok::render::effect_post_process_fxaa::compile	entry ESP+4	effect compiler passed to state and pass methods	observed
 0x001d5af0	vostok::render::effect_post_process_sraa::compile	entry ESP+4	effect compiler object	observed
 0x001d5c10	vostok::render::effect_post_process_downsample_frame::compile	entry ESP+4	effect compiler object	observed
@@ -5781,6 +5783,8 @@ va	name	location	role	basis
 0x00162da0	vostok::render::renderer_context_targets::create_targets	0x1631B2..0x16331A	HDR format: device feature level (+124h) >= A000h gives 26 R11G11B10_FLOAT, else 10 RGBA16_FLOAT; used by 31 accum_diffuse, 34 accum_specular, 55/56 generic0/1. G-buffer: 10 normal format 34 R16G16_FLOAT, 13 albedo and 15 surface_parameters format 28 R8G8B8A8_UNORM	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	0x163B49..0x163B7D	71 mie_scattering and 72 rayleigh_scattering: 256x128, format 10 RGBA16_FLOAT	observed
 0x00177a20	vostok::render::stage_gbuffer::execute	0x177BEE (EBX stage)	binds targets 10, 13, 15 (context+119Ch descriptors +6D8h/+8B8h/+9F8h) to RTV slots 0/1/2 and clears slot 3	observed
+0x00157730	vostok::render::register_samplers	0x15790F..0x1579B6	s_position, s_diffuse, s_accumulator share filter 0 (point) and clamp U/V/W (EDI=3 at 0x15786D)	observed
+0x00157730	vostok::render::register_samplers	0x157ADD..0x157B8B	s_rtlinear uses filter 14h (linear min/mag, point mip), clamp U/V/W. s_linear uses 15h, wrap U/V/W (ESI=1 at 0x157781).	observed
 0x00157730	vostok::render::register_samplers	0x1577DE..0x157860	s_base: filter 21 MIN_MAG_MIP_LINEAR, wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX	observed
 0x00176bd0	vostok::render::stage_gbuffer::stage_gbuffer	receiver+0x64	technique base, 0 (0x176BFD); render_models adds the quality bit (0x1774B9)	observed
 0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed

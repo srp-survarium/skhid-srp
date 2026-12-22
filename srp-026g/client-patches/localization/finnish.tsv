@@ -3379,6 +3379,7 @@ st_options_off	Pois
 st_options_ok	OK
 st_options_on	Päällä
 st_options_optimal_video	Optimaaliset asetukset
+st_options_smaa	SMAA 1x
 st_options_sound	Ääni
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -4000,7 +4001,7 @@ st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 16:lle.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
-st_srp_antialiasing_hint	Pehmentää sahalaitaisia reunoja.\n+ TAA vähentää johtojen ja ruohon välkkymistä. FXAA on kevyempi.\n- TAA voi sumentaa liikettä ja FXAA tekstuurien yksityiskohtia.
+st_srp_antialiasing_hint	Tasoittaa sahalaitoja.\n+ TAA vähentää välkkymistä. SMAA säilyttää yksityiskohdat. FXAA on nopea.\n- SMAA ja FXAA voivat välkkyä liikkeessä. TAA voi sumentaa kuvaa.
 st_srp_ao_quality_hint	Tummentaa nurkkia ja pintojen kosketuskohtia.\n+ HDAO vähentää välkkymistä. SSDO huomioi myös suoran valon.\n- SSDO kuormittaa näytönohjainta eniten.
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä

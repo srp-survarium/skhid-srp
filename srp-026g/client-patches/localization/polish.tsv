@@ -3379,6 +3379,7 @@ st_options_off	Wyłączone
 st_options_ok	OK
 st_options_on	Włączone
 st_options_optimal_video	Ustawienia optymalne
+st_options_smaa	SMAA 1x
 st_options_sound	Audio
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -4000,7 +4001,7 @@ st_srp_ammo_slug	Breneka
 st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
-st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ TAA ogranicza migotanie przewodów i trawy. FXAA działa szybciej.\n- TAA może rozmywać ruch, a FXAA drobne szczegóły tekstur.
+st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ TAA ogranicza migotanie. SMAA zachowuje detale. FXAA działa szybko.\n- Przy SMAA i FXAA krawędzie mogą migotać w ruchu. TAA może rozmyć obraz.
 st_srp_ao_quality_hint	Przyciemnia narożniki i miejsca styku obiektów.\n+ HDAO ogranicza migotanie. SSDO uwzględnia też światło bezpośrednie.\n- SSDO najbardziej obciąża kartę graficzną.
 st_srp_armor_zone_arms	Ręce
 st_srp_armor_zone_back	Plecy

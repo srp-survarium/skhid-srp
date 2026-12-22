@@ -102,6 +102,20 @@ impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
+    FxaaPass,
+    FxaaTextures,
+    FxaaEnd,
+    ReflectionTrace,
+    ReflectionCompose,
+    ReflectionInputs,
+    ReflectionEnd,
+    ReflectionMaskPass,
+    ReflectionMaskEnd,
+    ReflectionAfterMask,
+    ReflectionTracePass,
+    ReflectionAfterTrace,
+    ReflectionResolvePass,
+    ReflectionAfterResolve,
     DownsamplePass,
     DownsampleEnd,
     BloomGather,
@@ -143,6 +157,9 @@ pub enum CompileSite {
     AberrationEnd,
     /// `post_blend_<ab>.compiled`: effect_complex_post_process_blend<a,b>::compile's epilogue.
     PostBlend00End,
+    LuminanceReduce,
+    LuminanceReduced,
+    LuminanceCompiled,
     PostBlend10End,
     PostBlend11End,
     /// `post_blend_<ab>.pass`: its one technique's begin_pass.
@@ -212,7 +229,7 @@ pub enum Composition {
 }
 
 fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
-    // SAFETY: the context is the site's own; EBX (ESI in bloom and post blends'
+    // SAFETY: the context is the site's own; EBX (ESI in FXAA, bloom and post blends'
     // compiles; at a cloud compile's ret its first argument, ESP+4) is the
     // compile's effect_compiler there (each compile loads it from its first argument,
     // 0x1CE10A, 0x1D3B9A), alive while its compile runs.
@@ -228,6 +245,20 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::ScatteringTablesPass => raw::site::scattering_tables_pass::compiler(ctx),
             CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
             CompileSite::MotionFrame => raw::site::motion_blur_frame::compiler(ctx),
+            CompileSite::FxaaPass => raw::site::fxaa_pass::compiler(ctx),
+            CompileSite::FxaaTextures => raw::site::fxaa_textures::compiler(ctx),
+            CompileSite::FxaaEnd => raw::site::fxaa_compiled::compiler(ctx),
+            CompileSite::ReflectionTrace => raw::site::reflection_trace_inputs::compiler(ctx),
+            CompileSite::ReflectionCompose => raw::site::reflection_compose::compiler(ctx),
+            CompileSite::ReflectionInputs => raw::site::reflection_compose_inputs::compiler(ctx),
+            CompileSite::ReflectionEnd => raw::site::reflection_compiled::compiler(ctx),
+            CompileSite::ReflectionMaskPass => raw::site::reflection_mask::compiler(ctx),
+            CompileSite::ReflectionMaskEnd => raw::site::reflection_mask_compiled::compiler(ctx),
+            CompileSite::ReflectionAfterMask => raw::site::reflection_after_mask::compiler(ctx),
+            CompileSite::ReflectionTracePass => raw::site::reflection_trace::compiler(ctx),
+            CompileSite::ReflectionAfterTrace => raw::site::reflection_after_trace::compiler(ctx),
+            CompileSite::ReflectionResolvePass => raw::site::reflection_resolve::compiler(ctx),
+            CompileSite::ReflectionAfterResolve => raw::site::reflection_after_resolve::compiler(ctx),
             CompileSite::DownsamplePass => raw::site::ao_depth_pass::compiler(ctx),
             CompileSite::DownsampleEnd => raw::site::ao_depth_compiled::compiler(ctx),
             CompileSite::BloomGather => raw::site::bloom_gather::compiler(ctx),
@@ -247,6 +278,9 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::TemporalEnd => raw::site::temporal_compiled::compiler(ctx),
             CompileSite::AberrationPass => raw::site::aberration_pass::compiler(ctx),
             CompileSite::AberrationEnd => raw::site::aberration_compiled::compiler(ctx),
+            CompileSite::LuminanceReduce => raw::site::luminance_reduce::compiler(ctx),
+            CompileSite::LuminanceReduced => raw::site::luminance_reduced::compiler(ctx),
+            CompileSite::LuminanceCompiled => raw::site::luminance_compiled::compiler(ctx),
             CompileSite::PostBlend00End => raw::site::post_blend_00_compiled::compiler(ctx),
             CompileSite::PostBlend10End => raw::site::post_blend_10_compiled::compiler(ctx),
             CompileSite::PostBlend11End => raw::site::post_blend_11_compiled::compiler(ctx),
@@ -376,6 +410,12 @@ pub fn enter_rain_technique(ctx: &mut Context<'_>) {
 /// while the pass's arguments are pushed, ESP the PS name's slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PassSite {
+    Fxaa,
+    ReflectionMask,
+    ReflectionTrace,
+    ReflectionCompose,
+    ReflectionResolve,
+    LuminanceReduce,
     Downsample,
     BloomGather,
     BloomFlare,
@@ -417,6 +457,11 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::WetSurface => raw::site::wet_surface_begin_pass::frame(ctx),
             PassSite::ScatteringTables => raw::site::scattering_tables_pass::frame(ctx),
             PassSite::ScatteringSky => raw::site::scattering_sky_pass::frame(ctx),
+            PassSite::Fxaa => raw::site::fxaa_pass::frame(ctx),
+            PassSite::ReflectionMask => raw::site::reflection_mask::frame(ctx),
+            PassSite::ReflectionTrace => raw::site::reflection_trace::frame(ctx),
+            PassSite::ReflectionCompose => raw::site::reflection_compose::frame(ctx),
+            PassSite::ReflectionResolve => raw::site::reflection_resolve::frame(ctx),
             PassSite::Downsample => raw::site::ao_depth_pass::frame(ctx),
             PassSite::BloomGather => raw::site::bloom_gather::frame(ctx),
             PassSite::BloomFlare => raw::site::bloom_flare::frame(ctx),
@@ -424,6 +469,7 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::Motion => raw::site::motion_blur_pass_0::frame(ctx),
             PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
             PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
+            PassSite::LuminanceReduce => raw::site::luminance_reduce::frame(ctx),
             PassSite::Temporal => raw::site::temporal_pass::frame(ctx),
             PassSite::Aberration => raw::site::aberration_pass::frame(ctx),
             PassSite::PostBlend00 => raw::site::post_blend_00_pass::frame(ctx),
@@ -499,6 +545,58 @@ pub fn bind_grain(ctx: &Context<'_>, site: CompileSite) {
     }
 }
 
+/// At fxaa.textures the effect has an open pass. Engine textures use
+/// the same last argument as t_grain_noise. Render targets use zero.
+pub(crate) fn bind_smaa(ctx: &Context<'_>, pass: crate::smaa::Pass) {
+    use crate::smaa::Pass::*;
+    let compiler = compiler(ctx, CompileSite::FxaaTextures);
+    let bind = |slot: &'static CStr, texture: &'static CStr, asset: u32| {
+        // SAFETY: the live effect compiler and its resource thread.
+        // Names live for the process. The other flags match 0x1D5ABD.
+        unsafe {
+            raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), texture.as_ptr().cast(), 0, u32::MAX, 0, 1.0, asset)
+        }
+    };
+    match pass {
+        Edges => {
+            bind(c"t_frame_color", c"$user$generic1", 0);
+            bind(c"t_position", c"$user$position", 0);
+        }
+        Weights => {
+            bind(c"t_edges", c"$user$generic0", 0);
+            bind(c"t_area", c"engine/smaa_area", 1);
+            bind(c"t_search", c"engine/smaa_search", 1);
+        }
+        Blend => {
+            bind(c"t_frame_color", c"$user$generic1", 0);
+            bind(c"t_blend", c"$user$present", 0);
+        }
+    }
+}
+
+/// All three targets already exist at composition time. The frame's
+/// bloom gather overwrites them later.
+pub(crate) fn bind_reflection_depths(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::ReflectionTrace);
+    for level in crate::smooth_reflections::levels() {
+        let (slot, input) = level.binding();
+        // SAFETY: reflection.trace_inputs has a live open pass with the
+        // compiler in EBX. Static names and the flags at 0x1D2E23.
+        unsafe {
+            raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), input.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+        }
+    }
+}
+
+pub(crate) fn bind_depth_source(ctx: &Context<'_>, source: &'static CStr) {
+    let compiler = compiler(ctx, CompileSite::ReflectionInputs);
+    // SAFETY: reflection.compose_inputs in an appended round, before
+    // ending the pass. Both names outlive the compiler and resource.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_source".as_ptr().cast(), source.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+    }
+}
+
 /// The original gather reads the full HDR frame and its luminance. The
 /// flare then reads the quarter-size scratch target after combining levels.
 pub fn bind_bloom_gather(ctx: &Context<'_>) {
@@ -538,14 +636,15 @@ pub fn bind_bloom_flare(ctx: &Context<'_>) {
     }
 }
 
-/// Technique 4 reads the full-size copy made at the blur gate. The native
-/// technique keeps t_frame_color bound to $user$present_downsampled.
-pub fn bind_motion_frame(ctx: &Context<'_>) {
+/// Technique 4 reads the copy made at the blur gate. Technique 5 reads
+/// the full-size resolve saved before that gate. The native techniques
+/// keep t_frame_color bound to $user$present_downsampled.
+pub fn bind_motion_frame(ctx: &Context<'_>, source: &'static CStr) {
     let compiler = compiler(ctx, CompileSite::MotionFrame);
     // SAFETY: the live effect compiler on its resource thread, with the
     // arguments of 0x1D6283..0x1D629E and static names. ESI is zero here.
     unsafe {
-        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$albedo".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
+        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), source.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
     }
 }
 

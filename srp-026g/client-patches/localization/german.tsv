@@ -3379,6 +3379,7 @@ st_options_off	Aus
 st_options_ok	OK
 st_options_on	Ein
 st_options_optimal_video	Optimale Einstellungen
+st_options_smaa	SMAA 1x
 st_options_sound	Ton
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -4000,7 +4001,7 @@ st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_socom16_desc	Panzerbrechende Patronen 7,62x51 M59 für das SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Munitionswerte
-st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ TAA mindert das Flimmern von Drähten und Gras. FXAA ist schneller.\n- TAA kann Bewegungen verwischen, FXAA feine Texturen.
+st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ TAA mindert Flimmern. SMAA erhält Details. FXAA ist schnell.\n- Mit SMAA und FXAA können Kanten in Bewegung flimmern. TAA kann das Bild leicht verwischen.
 st_srp_ao_quality_hint	Dunkelt Ecken und Kontaktstellen ab.\n+ HDAO mindert Flimmern. SSDO berücksichtigt auch direktes Licht.\n- SSDO beansprucht die Grafikkarte am stärksten.
 st_srp_armor_zone_arms	Arme
 st_srp_armor_zone_back	Rücken

@@ -32,6 +32,14 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   index is the command's value. Defaults (`render::options::set_default_values` 0x3CD4D0): the quality
   rows at the Medium preset, `r_antialiasing_method` 2 (TAA; the stock label "2xTAA" until 2026-12-11), `r_max_anisotropic` 4 (16x),
   `r_graphics_quality` 2.
+- Patch 422 extends the **Antialiasing** list to Off (0), FXAA (1),
+  TAA (2) and SMAA 1x (3). The labels and count reach options_item_int
+  on the stack at 0x26286D. Existing values keep their indices and the
+  default stays TAA. Apply selects the new path when the renderer next
+  reads the command. No extra checkbox or restart is required. The
+  performance report keeps its current wire format and represents 3
+  as unknown (FFh) so an older receiver can still parse the report.
+  See renderer-026g.md section 10.
 - Presets (0xA702B8, copied to 0x1F1B188 at 0x1FFA1A; patch 19 adds Distance detail; the table is the
   stock one, patch 344 below changes three cells): only the ten
   quality rows. None sets anti-aliasing or texture filtering; neither does the Default button

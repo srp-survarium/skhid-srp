@@ -1804,13 +1804,38 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      LUT: c = srgb_decode(LUT3D(srgb_encode(c) * 15/16 + 1/32))
      vignette if image_grain.w > 0.1: c *= min(pow(1 - |uv - 0.5|^2, w + 1), 1)
    DOF / bokeh variants (39254d25, a62ce2b4) when the scene uses them
-6 AA: r_antialiasing_method (opt+F0h) selects FXAA (post_process_fxaa, "L:fxaa"), MLAA,
-   SRAA or temporal AA (effects at stage+B8h..+E4h); r_fxaa_quality_* tune FXAA
+6 AA: r_antialiasing_method (opt+F0h) 1 FXAA, 2 temporal, 3 SMAA 1x (patch 422).
+   The stock MLAA and SRAA programs have no selector in stage_postprocess::execute.
 7 sharpen ("L:sharpen", post_process_post_sharpen.ps f6e6e71d...8a59a0):
      c = 0.98*c + 0.02*(9c - 8 neighbours); then sRGB-style encode
      pow(c, 1/(2.4 * r_gamma_correction_factor)) * 1.055 - 0.055   (gamma here)
 8 copy_rewrite -> present (rt 52, RGBA8); present.ps is a plain copy
 ```
+
+**SMAA 1x (#4294, patch 422).** At 0x1B22EB the command is read
+once. Stock sets ESP+13h for 2, ESP+16h and +15h for 1, all three clear
+otherwise. The MLAA compiler at 0x1D57B0 names two targets the active
+pipeline never creates. The SMAA choice stores 3 at +16h and clears
++13h and +15h. At 0x1B2C7E the complex blend has just written the linear
+image into generic1 (rt 56). For 3 only, run the three appended techniques
+of the spatial effect (stage+BCh). Then enter copy_rewrite at 0x1B2D96
+with BL set, selecting rt 55 at 0x1B2DBA. The original copy supplies gamma
+and writes alpha one into present. The TAA history and motion flags stay
+on their original paths. The FXAA sharpen passes do not run for SMAA.
+
+| Technique | Reads | Writes |
+|---|---|---|
+| 1, edges | generic1 | generic0 (55) |
+| 2, weights | generic0, area and search tables | present (52, RGBA8) |
+| 3, blend | generic1, present | generic0 |
+| Original copy | generic0 | present |
+
+At 0x1D5A20 each effect cook compiles FXAA as usual. On both the request
+and build passes, the epilogue at 0x1D5AE4 goes back to 0x1D5A31 three
+times. Only the pixel shader and texture bindings change. The two
+lookup tables are loaded even if the player uses a different AA method.
+No extra render targets. The spatial method leaves thin moving edges
+susceptible to shimmer.
 
 Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
 blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws the
@@ -1844,7 +1869,7 @@ Expect a wider glow than a three-tap blur but a tighter core than
 some large kernels. Lens dirt still changes the mix at each pixel.
 
 PROVEN for the shaders quoted and the label order; which branches run (AA method, sharpen flag
-at 0x1B2D20, motion blur `r_motion_blur_quality` opt+E4h, lens flares, radial blur,
+at 0x1B2D20 for FXAA, motion blur `r_motion_blur_quality` opt+E4h, lens flares, radial blur,
 `effect_aberration_and_sharpen<a,b,c>`) depends on the user options and was not traced branch by
 branch. There is no separate gamma pass: the encode is in the sharpen / copy shaders.
 
