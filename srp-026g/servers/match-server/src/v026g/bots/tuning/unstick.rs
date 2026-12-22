@@ -1,4 +1,3 @@
-use super::super::side::Side;
 use super::{Check, Deserialize, Metres, Serialize, check};
 
 /// What the owner decided the delay to be, ms (2026-10-26): a train turns the default to it.
@@ -88,18 +87,10 @@ pub(crate) struct UnstickTuning {
     /// - the way out of a zone keeps off the floors a zone that kills hurts on, as long as there is another
     ///   ([`Deadly::Last`](super::super::tactics::Deadly::Last)).
     ///
-    /// For a team's bots, off until their bench; a player alone has the four rules ([`Self::keeps_off`]).
+    /// Off. Players alone: 15 matches an arm (levels 3, 6, 17, 1,200 bot minutes) had a bot within 3 m for 8 s and more 16.4 times a 100
+    /// minutes against 12.8, more falls off the route and no fewer jumps given up; the same bot gave up the same jump twice once in 105
+    /// give-ups without it. The teams have their own bench.
     pub(crate) keep_off: bool,
-}
-
-impl UnstickTuning {
-    /// Whether a bot of `side` goes by the rules of [`Self::keep_off`].
-    pub(crate) fn keeps_off(&self, side: Side) -> bool {
-        match side {
-            Side::Team(_) => self.keep_off,
-            Side::Lone(_) => true,
-        }
-    }
 }
 
 /// [`UnstickTuning::suicide_loud`]: a hopeless bot may kill itself with enemies sensed around it, once it has been hopeless
