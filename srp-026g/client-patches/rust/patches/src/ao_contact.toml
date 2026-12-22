@@ -46,6 +46,10 @@ site = "ssao.targets"
 handler = "on_targets"
 
 [[hook]]
+site = "ssao.history"
+handler = "on_history"
+
+[[hook]]
 site = "ssao.spatial"
 handler = "on_spatial"
 

@@ -4421,7 +4421,7 @@ st_srp_hit_slow	Lassítás golyóktól
 st_srp_hold_move	A billentyű nyomva tartása már ki van osztva: "%s". Áthelyezed?
 st_srp_hold_row	(nyomva tartás)
 st_srp_hold_time_option	Billentyű nyomva tartási ideje, s
-st_srp_horizon_ao_hint	A sarkokat magas és ultra AO mellett árnyékolja.\n+ Nincs árnyékcsóva mozgáskor.\n- Csökkenhet az FPS. Újraindítás kell.
+st_srp_horizon_ao_hint	A sarkokat magas és ultra AO mellett árnyékolja.\n+ Nincs árnyékcsóva mozgáskor.\n- Csökkenhet az FPS.
 st_srp_horizon_ao_option	Horizont alapú AO
 st_srp_hud_add_friend	Hozzáadás a barátokhoz
 st_srp_hud_artefact_hunt_carrying	Nálad van az artefaktum

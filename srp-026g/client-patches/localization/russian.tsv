@@ -4421,7 +4421,7 @@ st_srp_hit_slow	Замедление от пуль
 st_srp_hold_move	Удержание этой клавиши уже назначено: "%s". Переназначить?
 st_srp_hold_row	(удержание)
 st_srp_hold_time_option	Время удержания клавиши, с
-st_srp_horizon_ao_hint	Затеняет углы при высоком и ультра качестве AO.\n+ Без шлейфов теней в движении.\n- Может снизить FPS. Нужен перезапуск игры.
+st_srp_horizon_ao_hint	Затеняет углы при высоком и ультра качестве AO.\n+ Без шлейфов теней в движении.\n- Может снизить FPS.
 st_srp_horizon_ao_option	Горизонтное AO
 st_srp_hud_add_friend	Добавить в друзья
 st_srp_hud_artefact_hunt_carrying	Вы несёте артефакт

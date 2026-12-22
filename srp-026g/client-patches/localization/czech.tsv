@@ -4421,7 +4421,7 @@ st_srp_hit_slow	Zpomalení od střel
 st_srp_hold_move	Podržení této klávesy je už přiřazeno: "%s". Přesunout?
 st_srp_hold_row	(podržení)
 st_srp_hold_time_option	Doba podržení klávesy, s
-st_srp_horizon_ao_hint	Stínuje rohy při vysokém a ultra AO.\n+ Bez stínových stop v pohybu.\n- Může snížit FPS. Vyžaduje restart hry.
+st_srp_horizon_ao_hint	Stínuje rohy při vysokém a ultra AO.\n+ Bez stínových stop v pohybu.\n- Může snížit FPS.
 st_srp_horizon_ao_option	Horizontální AO
 st_srp_hud_add_friend	Přidat do přátel
 st_srp_hud_artefact_hunt_carrying	Neseš artefakt

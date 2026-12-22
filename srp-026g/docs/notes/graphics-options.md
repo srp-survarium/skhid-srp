@@ -72,8 +72,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   The Ruffle test exercises both renderer choices and all twelve dictionaries.
   Scaleform and moving geometry still need a game test.
 - **Horizon AO** is off by default. Apply saves `srp_horizon_ao on`
-  or `off` to user.cfg. Cancel leaves it alone. Restart for the new
-  shader techniques. The setting is independent of the renderer and
+  or `off` to user.cfg. Cancel leaves it alone. The next AO stage
+  uses the change. The setting is independent of the renderer and
   presets. It takes effect with Ambient occlusion on High or Ultra and
   filtering on, on maps using contact occlusion. It replaces the temporal
   filter as well. See renderer-026g.md 5.6. Both renderer choices and all
