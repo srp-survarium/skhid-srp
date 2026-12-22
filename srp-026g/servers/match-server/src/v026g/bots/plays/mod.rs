@@ -441,9 +441,10 @@ pub(super) struct Leash {
 pub(super) enum UseOn {
     /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
     Battery(Vec3),
-    /// Catch the Artifact's artefact lying `at`: its sphere, by the mode's own rule (`grab::view_takes`). One press is asked at a
-    /// time: the press is the take, and one more could pick up a gun that lies there.
-    Artefact { at: Vec3, rule: &'static catch_battery_rule::Params },
+    /// Catch the Artifact's artefact lying `at`: its sphere, by the mode's own rule, from `margin_m` beside the eye too
+    /// (`grab::view_takes_within`). One press is asked at a time: the press is the take, and one more could pick up a gun that lies
+    /// there.
+    Artefact { at: Vec3, rule: &'static catch_battery_rule::Params, margin_m: f32 },
 }
 
 /// What a play wants of the body until its next step.
@@ -1492,11 +1493,6 @@ impl Ctx<'_> {
     /// [`Self::path_dist`] of whoever stands at `from`.
     fn walk_of(&self, from: Vec3, at: Vec3) -> f32 {
         self.storey_walk(from, at).unwrap_or_else(|| from.distance_xz(at) * DETOUR)
-    }
-
-    /// The ground distance to `at` with a detour factor, whatever the floor.
-    fn straight_dist(&self, at: Vec3) -> f32 {
-        self.me.feet.distance_xz(at) * DETOUR
     }
 
     /// A consideration's input for a candidate of `kind` at `target`.

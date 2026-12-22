@@ -80,6 +80,21 @@ fn a_view_takes_by_the_rule() {
     assert!(!takes(&walled, eye(1.5), AT), "a wall before it");
 }
 
+/// With a margin the press waits: not at the reach's edge, nor with the view on the artefact's rim, where a body a little off its
+/// reckoned place would miss.
+#[test]
+fn on_the_way_the_press_waits_for_a_margin() {
+    let (rule, s) = (LoneShown::rule_for_test(), catch(ArtefactShown::NotYet, &[]));
+    let takes = |away: f32, aim_off: f32, margin_m: f32| {
+        let eye = AT + Vec3::new(-away, 0.5, 0.0);
+        let way = AT + Vec3::new(0.0, 0.0, aim_off) - eye;
+        view_takes_within(rule, &s.tactics.world.sight, eye, way * (1.0 / way.length()), AT, margin_m)
+    };
+    let edge = (0..100).map(|k| 1.5 + k as f32 * 0.01).take_while(|&away| takes(away, 0.0, 0.0)).last().expect("within reach");
+    assert!(!takes(edge, 0.0, 0.2) && takes(edge - 0.25, 0.0, 0.2), "{edge}");
+    assert!(takes(1.5, 0.25, 0.0) && !takes(1.5, 0.25, 0.2), "on its rim");
+}
+
 /// On open ground the first stand is on the bot's side of it, standing; from every stand the rule takes it, by the view straight at
 /// it; the next one is elsewhere. None for one that lies too high.
 #[test]
@@ -106,7 +121,7 @@ fn crate_of(low: Vec3, high: Vec3) -> Vec<mapdata::Triangle> {
     let side = |a: (f32, f32), b: (f32, f32)| {
         let at = |(x, z): (f32, f32), y: f32| Vec3::new(x, y, z);
         let (p, q, r, t) = (at(a, low.y), at(b, low.y), at(b, high.y), at(a, high.y));
-        [[p, q, r], [p, r, t]].map(|v| mapdata::Triangle { v, walker: top[0].walker })
+        [[p, q, r], [p, r, t]].map(|v| mapdata::Triangle { v, walker: mapdata::WalkerBehaviour::BySlope })
     };
     let round = [(low.x, low.z), (high.x, low.z), (high.x, high.z), (low.x, high.z), (low.x, low.z)];
     top.into_iter().chain(round.windows(2).flat_map(|pair| side(pair[0], pair[1]))).collect()
@@ -173,7 +188,7 @@ fn after_a_press_it_goes_as_the_carrier_until_a_world_says() {
         },
         end => panic!("{end:?}"),
     };
-    let asked = Some(UseOn::Artefact { at: AT, rule: LoneShown::rule_for_test() });
+    let asked = Some(UseOn::Artefact { at: AT, rule: LoneShown::rule_for_test(), margin_m: 0.2 });
     let (stand, on_meet, look) = go(&s);
     assert!(stand.distance_xz(AT) < REACH && on_meet == asked && look == Look::Path);
     s.view.places[0].feet = Vec3::new(27.0, 0.0, 30.0);

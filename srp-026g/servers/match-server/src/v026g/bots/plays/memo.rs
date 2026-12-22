@@ -2139,8 +2139,8 @@ pub(crate) const STOREY_GAP_M: f32 = 2.5;
 impl Ctx<'_> {
     /// The walk to `at` when the bot and `at` are a storey or more apart
     /// ([`STOREY_GAP_M`]): the regions' way between the floors
-    /// ([`Tactics::walk_estimate`]) if longer than [`Ctx::straight_dist`]'s
-    /// guess, which ignores the floor (a battery a storey up
+    /// ([`Tactics::walk_estimate`]) if longer than the straight guess
+    /// ([`super::DETOUR`]), which ignores the floor (a battery a storey up
     /// looked near to everyone under it: 105 plays on School's battery 3,
     /// 58 % of the Collect time in the match). `None` on one level, or
     /// without a floor under either end: the straight guess stands.
@@ -2470,7 +2470,7 @@ mod tests {
         let cx = s.cx(0);
         let walk = cx.storey_walk_dist(battery).expect("a storey apart");
         assert!(walk > 40.0, "the way up is the ramp's: {walk}");
-        assert!(cx.straight_dist(battery) < 10.0);
+        assert!(cx.me.feet.distance_xz(battery) * super::super::DETOUR < 10.0);
         assert_eq!(cx.path_dist(battery), walk, "path_dist is the floor-aware walk");
         // On the platform, one level: the straight guess stands.
         s.view.places[0].feet = Vec3::new(45.0, 3.4, 30.0);

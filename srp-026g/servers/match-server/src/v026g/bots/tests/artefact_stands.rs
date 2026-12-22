@@ -49,7 +49,8 @@ fn every_artefacts_place_has_a_stand_bots_walk_to() {
                 points.iter().filter(|&&from| tactics.walk_estimate(from, floor).is_some()).count()
             };
             let most = stands.iter().map(reached).max().unwrap_or(0);
-            println!("{}: ({:.1}, {:.1}, {:.1}): {} stands, the best from {most} of {} points", map.project, at.x, at.y, at.z, stands.len(), points.len());
+            let (project, stands, of) = (map.project, stands.len(), points.len());
+            println!("{project}: ({:.1}, {:.1}, {:.1}): {stands} stands, the best from {most} of {of} points", at.x, at.y, at.z);
             places += 1;
             if (most as f32) < POINTS_SHARE * points.len() as f32 {
                 without.push((map.project, at));
