@@ -62,7 +62,7 @@ fn plays(kind: PlayKind) -> bool {
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Escort | PlayKind::Sneak | PlayKind::Crossfire
         | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Heal
         | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
-        | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest => false,
+        | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest | PlayKind::Strike => false,
     }
 }
 

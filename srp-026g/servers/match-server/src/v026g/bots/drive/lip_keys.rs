@@ -162,6 +162,11 @@ pub(super) fn lip_held(bot: &mut Bot, decision: &mut Decision, time: u32) {
     bot.keying.key_tick.after(super::super::key_sources::Stage::LipGuard, decision.keys);
 }
 
+/// Whether the reckoned body stands on a floor: neither in an arc or a fall, nor its kept controller off the ground.
+pub(super) fn on_ground(bot: &Bot) -> bool {
+    bot.reckoning.footing == motor::Footing::Ground && !bot.reckoning.reckoned_kept.is_some_and(|kept| kept.airborne())
+}
+
 /// [keys] The floor's kind under `here` for the motor ([`motor::Floor`]): an edge on a lip's floor, next to a lip or a fall, or off the grid.
 pub(super) fn floor_kind_of(grid: &mapdata::WalkGrid, here: Option<NodeId>) -> motor::Floor {
     match here {
@@ -195,9 +200,8 @@ pub(super) fn guard_keys_at(
     if bot.motor.feel.lip_guard_ticks == 0 {
         return;
     }
-    // [fix-lip] The route jump's flight: on the ground is the reckoned body neither in an arc or a fall nor its kept controller off
-    // the ground.
-    let on_ground = bot.reckoning.footing == motor::Footing::Ground && !bot.reckoning.reckoned_kept.is_some_and(|kept| kept.airborne());
+    // [fix-lip] The route jump's flight.
+    let on_ground = on_ground(bot);
     let was = bot.jumping.jump_air;
     bot.jumping.jump_air = bot.jumping.jump_air.next(bot.motor.route_jump.carrying, on_ground, time);
     // A jump (the route's, a hop) goes off the floor on purpose; [A1b] so does a body let go at a walk-off's release. [press forecast]

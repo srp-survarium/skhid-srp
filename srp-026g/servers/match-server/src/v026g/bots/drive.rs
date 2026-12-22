@@ -29,6 +29,7 @@ mod route_walk;
 mod side_steps;
 mod stance;
 mod strafe_step;
+mod strike;
 mod trap_habit;
 mod unstick;
 mod unstick_keys;
@@ -48,7 +49,7 @@ use super::unreachable::HoldWhy;
 use super::{
     Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NodeId, Pace,
     Pending, PlaceView, PlayKind, Pose, RouteEnd, RouteFilter, Searching, Tactics, Tuning,
-    Vec3, Walked, apart, body, carrier_strike, contact, crossing, escape, grenade_threat, jump_carry, key, kin, know,
+    Vec3, Walked, apart, body, carrier_strike, contact, crossing, escape, geom, grenade_threat, jump_carry, key, kin, know,
     lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, threat, trap_react, traps, view_schedule,
 };
 #[cfg(test)]
@@ -74,7 +75,7 @@ pub(super) use lip::{LIP_GLIDE_MPS, LipMemo, LipWatch, lip_repeats};
 use lip::{GUARD_FLOOR, GUARD_WHY};
 #[cfg(test)]
 pub(super) use lip::{GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, LipGuard, RimWalk, gave_up_landing, lip_guard_with};
-use lip_keys::{floor_kind_of, guard_keys_at, lip_held};
+use lip_keys::{floor_kind_of, guard_keys_at, lip_held, on_ground};
 pub(super) use lip_keys::{JumpAir, LipHold};
 #[cfg(test)]
 pub(super) use lip_keys::{jump_air_left, walk_off_guards};
@@ -235,6 +236,7 @@ const STAGES: &[Stage] = &[
     unstick::run,
     reflex_tick::run,
     look::run,
+    strike::run,
     trap_habit::run,
     fight_legs::run,
     carrier_keep::run,

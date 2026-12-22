@@ -194,6 +194,8 @@ counters! {
     riser_window: [Count; 4] = "flown riser presses held off their window" ["height", "line", "heading", "lead"],
     /// [F42] The steady creep's ticks, and of them those that let the move go.
     steady_creeps: [Count; 2] => steady_creeps,
+    /// The strikes with a carried battery the bots pressed the key for.
+    strikes: () => strikes,
     /// [bot CPU] The sweeps asked of the thread's memo in this match, remembered, and its generations turned ([`note_sweeps`]).
     sweep_memo: [Count; 3] => sweep_memo_line,
     /// [take-off rest] The rests brought onto a jump link's take-off before their ask, by `motor::takeoff_rests::Slot`.
@@ -329,6 +331,14 @@ fn carrier_keep(bots: &Bots, lines: &mut Vec<String>) {
         keep.add(&bot.measured.carrier_keep);
     }
     lines.push(format!("{}{}", nav_log::PREFIX, keep.line()));
+}
+
+/// The strikes the bots pressed the key for (`drive/strike.rs`): Arms Race's line alone, no other mode has one to press.
+fn strikes(bots: &Bots, lines: &mut Vec<String>) {
+    let pressed: u32 = bots.bots.iter().flatten().map(|bot| bot.measured.swings.count).sum();
+    if pressed > 0 {
+        lines.push(format!("{}battery strikes pressed this match: {pressed}", nav_log::PREFIX));
+    }
 }
 
 /// The same error as `cross track`, split by what the body did and by the world's age.
