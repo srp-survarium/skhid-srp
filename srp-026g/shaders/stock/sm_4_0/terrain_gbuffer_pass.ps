@@ -108,8 +108,10 @@ terrain_output main( in vertex_output_struct input )
 	float3 c3						= sample_layer( texture_diffuse_3, used.w, tc3, tc3_ddx, tc3_ddy );
 
 #if CONFIG_TDETAIL
-	float3 detail					= texture_detail_0.Sample( s_anisotropic, parameters.tc * constant_detail_tiles.x ).rgb
-									+ texture_detail_1.Sample( s_base, parameters.tc * constant_detail_tiles.y ).rgb * 0.00001f;
+	float3 detail					= texture_detail_0.Sample( s_anisotropic, parameters.tc * constant_detail_tiles.x ).rgb;
+#	if !SRP_TERRAIN_SINGLE_DETAIL
+	detail							+= texture_detail_1.Sample( s_base, parameters.tc * constant_detail_tiles.y ).rgb * 0.00001f;
+#	endif
 #endif // #if CONFIG_TDETAIL
 	float3 color					= mask.x * c0 + mask.y * c1 + mask.z * c2 + mask.w * c3;
 #if CONFIG_TDETAIL
