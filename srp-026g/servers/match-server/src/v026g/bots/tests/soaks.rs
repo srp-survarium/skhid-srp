@@ -436,7 +436,9 @@ fn lone_zeros(what: &str, out: &Outcome, game: &Game) {
         assert_eq!((crew["no_play_runs"].as_u64(), crew["stranded"].as_u64()), (Some(0), Some(0)), "{what}: {line}");
     }
     assert_eq!((game.team_hits, game.team_kills), (0, 0), "{what}: a lone player has no mate to hit");
-    assert!(line["commander_passes_max"].as_u64() <= Some(2) && line["searches_under_way_max"].as_u64() <= Some(2), "{what}: {line}");
+    // Counted, and no more: some poll ran a pass.
+    assert!(line["commander_passes_max"].as_u64().is_some_and(|passes| (1..=2).contains(&passes)), "{what}: {line}");
+    assert!(line["searches_under_way_max"].as_u64().is_some_and(|searches| searches <= 2), "{what}: {line}");
 }
 
 /// The match ended by its race: one player has exactly the kills that win, and nobody else has them.
