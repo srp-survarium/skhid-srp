@@ -1,0 +1,125 @@
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+uniform float3	s_eye_ray_corner;
+uniform float4	fog_parameters0;
+uniform float4	fog_parameters1;
+uniform float4	fog_parameters2;
+uniform float4	fog_parameters3;
+
+Texture2D		t_fog_noise;
+#ifdef SRP_GLASS_LAYER
+// The glass layer (#4569, glass_layer_pack.py): the exe binds these, and the engine's reflection of
+// the program names none of them.
+Texture2D		srp_glass_rule		: register( t122 );	// .z: what no pane covers is drawn; .w: glass is in the frame; unbound, 0
+Texture2D		srp_glass_nearest	: register( t123 );	// .x the view depth of the pixel's pane
+Texture2D		srp_glass_pane		: register( t124 );	// .a the opacity of the pixel's pane, 0 without one
+#endif
+
+struct	v2p_volume_fog
+{
+	float4	hpos			: SV_Position;
+	float3	world_delta		: TEXCOORD0;
+	float3	object_delta	: TEXCOORD1;
+	float3	box_max			: TEXCOORD2;
+	float3	box_min			: TEXCOORD3;
+	bool	front_face		: SV_IsFrontFace;
+};
+
+float4 	main	( v2p_volume_fog I ) : SV_TARGET
+{
+	float2	uv				= I.hpos.xy*screen_res.zw;
+
+	float3	eye_ray;
+	eye_ray.xy				= ( 1 - uv*2 )*s_eye_ray_corner.xy/s_eye_ray_corner.z;
+	eye_ray.z				= 1;
+
+	float	depth			= gbuffer_read_frame_depth( uv);
+	float3	position		= eye_ray*depth;
+	float3	world_position	= mul( m_V2W, float4( position, 1.f));
+
+	float2	noise_uv		= ( fog_parameters2.y*0.00025f)*world_position.xz;
+	float	pan_time		= fog_parameters1.x*scene_time;
+	float2	pan				= ( fog_parameters1.zw + 1.f)*pan_time;
+
+	float	noise1			= t_fog_noise.Sample( s_base, noise_uv - pan*float2( 0.0032265625f, 0.f)).x;
+	float	noise2			= t_fog_noise.Sample( s_base, noise_uv - pan*float2( 0.f, 0.0032265625f)).x;
+	float	noise0			= t_fog_noise.Sample( s_base, noise_uv + pan*float2( 0.0024199219f, -0.0024199219f)).x;
+
+	float	noise			= abs( noise1*2.f - 1.f + noise2*2.f + noise0*2.f - 2.f)*fog_parameters2.x;
+
+	noise					= lerp( noise, 0.f, depth > 300.f) + 1.f;
+
+	float	inverted_length	= rsqrt( dot( I.object_delta, I.object_delta));
+	float3	object_direction= I.object_delta*inverted_length;
+	float3	world_direction	= I.world_delta*inverted_length;
+
+	bool3	positive		= object_direction > 0;
+	float3	inverted		= 1.f/object_direction;
+
+	float3	maximums		= I.box_max*inverted;
+	float3	minimums		= I.box_min*inverted;
+
+	float3	near_bounds		= positive ? minimums : maximums;
+	float3	far_bounds		= positive ? maximums : minimums;
+
+	far_bounds				= max( min( far_bounds, 10000000.f), -10000000.f);
+	near_bounds				= max( min( near_bounds, 10000000.f), -10000000.f);
+
+	float2	distances;
+	distances.x				= max( near_bounds.x, max( near_bounds.y, near_bounds.z));
+	distances.y				= min( far_bounds.x, min( far_bounds.y, far_bounds.z));
+
+	distances				= max( distances, 0.f);
+
+
+	float	segment			= max( distances.x, min( max( depth, 0.f)/dot( world_direction, m_V[2].xyz), distances.y)) - distances.x;
+
+	float	height			= distances.x*world_direction.y + eye_position.y;
+	float3	segment_vector	= segment*world_direction;
+
+	float	falloff			= ( height - m_W[1].w)*fog_parameters3.x;
+	float	density			= exp( -falloff);
+
+	float	segment_falloff	= segment_vector.y*fog_parameters3.x;
+
+	density					= length( segment_vector)*density;
+
+	if ( abs( segment_falloff) > 0.001f)
+		density				= density*( ( 1.f - exp( -segment_falloff))/segment_falloff);
+
+	float	amount			= max( density - fog_parameters3.y, 0.f);
+	float	alpha			= 1.f - exp2( amount*-fog_parameters0.w);
+
+#ifdef SRP_GLASS_LAYER
+	// One fragment is the fog of the whole ray up to the room. With glass in the frame it is drawn twice:
+	// before the pane is laid, the part behind the pane, on the room; after it, the part in front, over the
+	// pane, and the whole of it where there is no pane. With f the whole fog and fa the fog of the same ray cut
+	// at the pane (the same integral, the fragment's noise), the part behind is fb, 1 - f = ( 1 - fa)*( 1 - fb).
+	float	fog				= saturate( alpha*noise*fog_parameters3.z);
+	float4	rule			= srp_glass_rule.Load( int3( 0, 0, 0));
+	[branch] if ( rule.w != 0.f)
+	{
+		int3	pixel		= int3( I.hpos.xy, 0);
+		[branch] if ( srp_glass_pane.Load( pixel).a > 0.f)
+		{
+			float	pane_depth		= srp_glass_nearest.Load( pixel).x;
+			float	front_segment	= max( distances.x, min( min( max( pane_depth, 0.f), max( depth, 0.f))/dot( world_direction, m_V[2].xyz), distances.y)) - distances.x;
+			float3	front_vector	= front_segment*world_direction;
+			float	front_falloff	= front_vector.y*fog_parameters3.x;
+			float	front_density	= length( front_vector)*exp( -falloff);
+			if ( abs( front_falloff) > 0.001f)
+				front_density		= front_density*( ( 1.f - exp( -front_falloff))/front_falloff);
+			float	front_amount	= max( front_density - fog_parameters3.y, 0.f);
+			float	front_fog		= saturate( ( 1.f - exp2( front_amount*-fog_parameters0.w))*noise*fog_parameters3.z);
+			fog						= rule.z != 0.f ? front_fog : front_fog < 1.f ? saturate( ( fog - front_fog)/( 1.f - front_fog)) : 0.f;
+		}
+		else if ( rule.z == 0.f)
+			discard;
+	}
+	return	float4( fog_parameters0.rgb, fog);
+#else
+	return	float4( fog_parameters0.rgb, saturate( alpha*noise*fog_parameters3.z));
+#endif
+}

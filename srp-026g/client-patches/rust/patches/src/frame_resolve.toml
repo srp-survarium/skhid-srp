@@ -21,3 +21,12 @@ handler = "on_opaque_lit"
 [[hook]]
 site = "postprocess.temporal_gate"
 handler = "on_postprocess"
+
+# what reads the light on the opaque frame after the resolve
+[[hook]]
+site = "water.draws"
+handler = "on_water"
+
+[[hook]]
+site = "rain.draws"
+handler = "on_rain"

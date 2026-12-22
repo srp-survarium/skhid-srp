@@ -9,7 +9,7 @@ use core::ptr::{null, null_mut, write};
 
 use super::back_buffer::Desc;
 use super::motion_vectors::Matrix;
-use super::render_size::{ColourTarget, Size};
+use super::render_size::{ColourTarget, Scratch, Size};
 use super::render_stage::{self, RenderSceneId, ViewFrame};
 use super::world::{floats, read};
 use super::{Context, Thread};
@@ -19,16 +19,26 @@ use crate::raw;
 const POSITION: usize = 9;
 const MOTION: usize = 18;
 const FRAME: usize = 55;
-/// The G-buffer stage's place in the renderer's stages.
+/// The gloss, in y (the G-buffer's parameters).
+const PARAMETERS: usize = 15;
+/// The distortion's offsets and mask.
+const DISTORTION: [usize; 2] = [16, 17];
+/// $user$accumulator_diffuse: the light on the opaque frame.
+const LIGHT: usize = 31;
+/// $user$generic1, of the frame's own format: what is drawn over the frame
+/// copies it there again before it reads it, so it is free here.
+const COPY: usize = 56;
+/// The stages' places in the renderer's: the G-buffer and the distortion's offsets.
 const GBUFFER: usize = 1;
+const OFFSETS: usize = 3;
 /// The sky's forward stage (stage_forward +94h).
 const SKY: u32 = 1;
 
 /// DXGI_FORMAT_R16G16B16A16_FLOAT: the history, a colour and what it holds.
 const HISTORY: u32 = 10;
-/// The first of the six slots the program reads by number (116 to 121): the
+/// The first of the nine slots the program reads by number (113 to 121): the
 /// engine binds none so high.
-const FIRST_SLOT: u32 = 116;
+const FIRST_SLOT: u32 = 113;
 
 /// Whether the forward stage at `frame.opaque_lit` is the sky's.
 pub fn is_opaque_lit(ctx: &Context<'_>) -> bool {
@@ -39,22 +49,35 @@ pub fn is_opaque_lit(ctx: &Context<'_>) -> bool {
 
 /// The program's own constants, registered with the G-buffer stage's.
 #[derive(Clone, Copy)]
-pub struct Hosts([raw::ConstantHost; 6]);
+pub struct Hosts([raw::ConstantHost; 7]);
 
 // SAFETY: a constant host lives as long as the backend that made it; only
 // the render thread reads the handles, inside its frame.
 unsafe impl Send for Hosts {}
 
-/// The six float4 of temporal_antialiasing.ps, in the order it names them.
+/// The float4 of temporal_antialiasing.ps that say what the frame is seen
+/// with, in the order it names them.
 pub type Constants = [[f32; 4]; 6];
+
+/// srp_resolve_draw's x: what a draw of the program makes.
+#[derive(Clone, Copy)]
+enum Draw {
+    Picture = 0,
+    /// The light on the frame's surfaces and their gloss, of this frame alone.
+    Light = 1,
+    /// The same, over the last frame's.
+    LightOverLast = 2,
+    /// Those into the frame's own targets.
+    LightBack = 3,
+}
 
 impl Hosts {
     pub fn register(_: &Context<'_>) -> Option<Hosts> {
-        let [x, y, z, lens, held, frame] = [
+        let [x, y, z, lens, held, frame, draw] = [
             c"srp_resolve_view_x", c"srp_resolve_view_y", c"srp_resolve_view_z",
-            c"srp_resolve_lens", c"srp_resolve_held", c"srp_resolve_frame",
+            c"srp_resolve_lens", c"srp_resolve_held", c"srp_resolve_frame", c"srp_resolve_draw",
         ].map(render_stage::register_host);
-        Some(Hosts([x?, y?, z?, lens?, held?, frame?]))
+        Some(Hosts([x?, y?, z?, lens?, held?, frame?, draw?]))
     }
 }
 
@@ -64,13 +87,14 @@ pub struct Targets {
     /// The last two resolves' pictures; `newest` is the last one's.
     history: [ColourTarget; 2],
     newest: usize,
-    /// The resolve's picture in the frame's own format, on its way there.
-    picture: ColourTarget,
     /// The unjittered depth of the frame before.
     kept_depth: ColourTarget,
-    /// The depth and the motion the lit frame was drawn with.
-    sampled_depth: ColourTarget,
-    sampled_motion: ColourTarget,
+    /// The depth and the motion the lit frame was drawn with; nothing after
+    /// the resolve reads them.
+    sampled: Scratch,
+    /// The last two resolves' light and gloss, from the first frame that
+    /// draws something that reads them; `newest` is the last one's.
+    light: Option<([ColourTarget; 2], usize)>,
 }
 
 impl Targets {
@@ -176,15 +200,15 @@ impl Frame {
     pub fn make_targets(&self, thread: &Thread) -> Targets {
         let size = self.size();
         let of = |format| ColourTarget::make(thread, size, format).expect("frame_resolve: a target of the temporal resolve");
-        let like = |place| of(Self::desc(self.target(place)).format);
+        assert_eq!([POSITION, MOTION].map(|place| Self::desc(self.target(place)).format), [Scratch::DEPTH, Scratch::COLOUR],
+                   "frame_resolve: the frame's depth and motion have other formats");
         Targets {
             size,
             history: [of(HISTORY), of(HISTORY)],
             newest: 0,
-            picture: like(FRAME),
-            kept_depth: like(POSITION),
-            sampled_depth: like(POSITION),
-            sampled_motion: like(MOTION),
+            kept_depth: of(Scratch::DEPTH),
+            sampled: Scratch::of(thread, size).expect("frame_resolve: the targets shared with the glass"),
+            light: None,
         }
     }
 
@@ -194,7 +218,9 @@ impl Frame {
     }
 
     /// No target bound, on the device too (the backend binds at its next
-    /// draw): what was a target can then be read.
+    /// draw): what was a target can then be read. Binding one takes it off
+    /// the slots that read it, which the backend does not know: it binds all
+    /// of the next pass's textures again.
     fn release(&self) {
         // SAFETY: the backend's reset, then the device's own with no views;
         // the backend is told to set its first slot and the depth again.
@@ -203,6 +229,7 @@ impl Frame {
             raw::engine_context_om_set_render_targets(Some(self.d3d), 0, null(), null_mut());
             write(self.backend.render_target0_changed(), 1);
             write(self.backend.depth_stencil_dirty(), 1);
+            write(self.backend.ps_textures_changed(), 1);
         }
     }
 
@@ -216,8 +243,8 @@ impl Frame {
     /// ones about to be drawn in their place.
     pub fn keep_sampled(&self, targets: &Targets) {
         self.release();
-        self.copy(targets.sampled_depth.target(), self.target(POSITION));
-        self.copy(targets.sampled_motion.target(), self.target(MOTION));
+        self.copy(targets.sampled.depth.target(), self.target(POSITION));
+        self.copy(targets.sampled.colour.target(), self.target(MOTION));
     }
 
     /// Takes the jitter off the frame's projection, for everything drawn
@@ -288,6 +315,25 @@ impl Frame {
         }
     }
 
+    /// The heat haze's offsets again, without the jitter: their stage ran
+    /// before the lighting and their apply comes after the resolve. The stage
+    /// clears them itself, but only when the view has something for it
+    /// (0x17B59E); nothing is no distortion, not the last one drawn.
+    pub fn draw_offsets(&self) {
+        // SAFETY: the two targets' own views; the stage's own execute, as
+        // execute_stages calls it, on the render thread between two stages
+        // (it keeps nothing from one execute to the next, glass-layer.md).
+        unsafe {
+            for place in DISTORTION {
+                let view = read(self.target(place).view()) as usize as *mut c_void;
+                raw::engine_context_clear_render_target_view(Some(self.d3d), view, [0f32; 4].as_ptr());
+            }
+            let stage = self.owner.places().and_then(|places| places.at(OFFSETS).stage());
+            raw::engine_stage_execute(Some(stage.expect("the distortion's stage")));
+        }
+        self.release();
+    }
+
     /// What the frame is seen with from [`Self::unjitter`] on.
     pub fn seen(&self) -> Seen {
         // SAFETY: the context's scene, view and projection and the
@@ -305,45 +351,95 @@ impl Frame {
 
     /// The resolve: from the lit frame, its two depths and motions, the
     /// history and the depth it was made with, the next history and the
-    /// picture, which takes the lit frame's place. The unjittered depth is
-    /// kept for the next frame.
-    pub fn resolve(&self, targets: &mut Targets, hosts: &Hosts, constants: &Constants) {
-        let Targets { history, newest, picture, kept_depth, sampled_depth, sampled_motion, .. } = targets;
-        let next = 1 - *newest;
-        let frame = self.target(FRAME);
+    /// picture, which takes the lit frame's place. `light`: the light on its
+    /// surfaces and their gloss too, over the last frame's where that was
+    /// resolved as well. The unjittered depth is kept for the next frame.
+    pub fn resolve(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, light: Option<LightHistory>) {
+        if let Some(history) = light {
+            self.resolve_light(thread, targets, hosts, constants, history);
+        }
+        let next = 1 - targets.newest;
+        let (kept, copy) = (targets.history[next].target(), self.target(COPY));
+        self.draw(targets, hosts, constants, Draw::Picture, [null_mut(); 3], [Some(kept), Some(copy)]);
+        self.copy(self.target(FRAME), copy);
+        self.copy(targets.kept_depth.target(), self.target(POSITION));
+        targets.newest = next;
+    }
+
+    /// The light and the gloss into their history, and from it into the
+    /// frame's own targets: the water's foam and gloss and the 0.11 rain read
+    /// them after the resolve, at their own pixel. The other channels of the
+    /// parameters are the gloss too then: nothing reads them after this but
+    /// the glass, which writes its own first.
+    fn resolve_light(&self, thread: &Thread, targets: &mut Targets, hosts: &Hosts, constants: &Constants, history: LightHistory) {
+        let size = targets.size;
+        let of = || ColourTarget::make(thread, size, HISTORY).expect("frame_resolve: a target of the light's history");
+        let (light, newest) = targets.light.take().unwrap_or_else(|| ([of(), of()], 0));
+        let next = 1 - newest;
+        let [lit, gloss] = [LIGHT, PARAMETERS].map(|place| self.target(place));
+        let draw = match history {
+            LightHistory::None => Draw::Light,
+            LightHistory::Last => Draw::LightOverLast,
+        };
+        let views = [Self::shader_view(lit), Self::shader_view(gloss), Self::shader_view(light[newest].target())];
+        self.draw(targets, hosts, constants, draw, views, [Some(light[next].target()), None]);
+        let made = [null_mut(), null_mut(), Self::shader_view(light[next].target())];
+        self.draw(targets, hosts, constants, Draw::LightBack, made, [Some(lit), Some(gloss)]);
+        targets.light = Some((light, next));
+    }
+
+    /// One draw of the program over the frame into `into`: `light` at its
+    /// first three numbered slots, the resolve's own at the rest.
+    fn draw(&self, targets: &Targets, hosts: &Hosts, constants: &Constants, draw: Draw, light: [*mut c_void; 3],
+            into: [Option<raw::RenderTarget>; 2]) {
         self.release();
         // SAFETY: the context's last adapted luminance, a 1x1 texture made
         // with its targets.
         let adapted = unsafe { self.table.adapted_luminance().map_or(0, |texture| read(texture.shader_view())) } as usize as *mut c_void;
-        let views = [
-            Self::shader_view(sampled_depth.target()), Self::shader_view(sampled_motion.target()), Self::shader_view(frame),
-            Self::shader_view(history[*newest].target()), Self::shader_view(kept_depth.target()), adapted,
+        let own = [
+            Self::shader_view(targets.sampled.depth.target()), Self::shader_view(targets.sampled.colour.target()),
+            Self::shader_view(self.target(FRAME)), Self::shader_view(targets.history[targets.newest].target()),
+            Self::shader_view(targets.kept_depth.target()), adapted,
         ];
-        assert!(views.iter().all(|view| !view.is_null()), "frame_resolve: an input without a view");
+        assert!(own.iter().all(|view| !view.is_null()), "frame_resolve: an input without a view");
+        let mut views = [null_mut(); 9];
+        views[..3].copy_from_slice(&light);
+        views[3..].copy_from_slice(&own);
+        let what = [f32::from(draw as u8), 0.0, 0.0, 0.0];
         // SAFETY: slots the engine never binds, given back empty after the
         // draw; the effect's one technique as its stage applies it; each
         // constant the 16 bytes a float4's binding reads; the system
-        // renderer's fill of the two targets, which lets go of the
-        // references added here.
+        // renderer's fill of the targets, which lets go of the references
+        // added here.
         unsafe {
             write(self.resolve.technique(), 0);
             raw::engine_apply_effect_pass(Some(self.resolve));
-            for (host, value) in hosts.0.iter().zip(constants) {
+            for (host, value) in hosts.0.iter().zip(constants.iter().chain([&what])) {
                 raw::engine_set_ps_constant(Some(*host), Some(self.backend), value.as_ptr());
             }
-            raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 6, views.as_ptr());
-            retain(history[next].target());
-            retain(picture.target());
+            raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 9, views.as_ptr());
+            into.into_iter().flatten().for_each(|target| retain(target));
             let system = raw::image::system_renderer_global().renderer();
-            raw::engine_system_fill_surface(system, Some(history[next].target()), Some(picture.target()), None, None, None, 0);
+            raw::engine_system_fill_surface(system, into[0], into[1], None, None, None, 0);
         }
         self.release();
-        // SAFETY: the same six slots, emptied.
-        unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 6, [null_mut(); 6].as_ptr()) };
-        self.copy(frame, picture.target());
-        self.copy(kept_depth.target(), self.target(POSITION));
-        *newest = next;
+        // SAFETY: the same nine slots, emptied.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), FIRST_SLOT, 9, [null_mut(); 9].as_ptr()) };
     }
+}
+
+/// What the light's resolve goes on from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LightHistory {
+    None,
+    /// The last frame's, whose picture and depth are the resolve's own.
+    Last,
+}
+
+/// The resolver's targets are gone: the shared ones go with them, but where
+/// the glass still holds them.
+pub fn let_go(thread: &Thread) {
+    Scratch::let_go(thread);
 }
 
 /// One reference more, as get_t adds before a fill that lets go of it.

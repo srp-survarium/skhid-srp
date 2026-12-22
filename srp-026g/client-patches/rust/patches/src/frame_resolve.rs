@@ -15,13 +15,18 @@
 //! centre, and give the later stages a depth that agrees with the picture
 //! they draw over and does not move from frame to frame.
 //!
+//! What is drawn after it and was made with the jitter is made exact too:
+//! the heat haze's offsets are drawn again, and in a frame that draws water
+//! or a 0.11 weather's rain, which read the light on the surface at their
+//! pixel (and the water its gloss), those are resolved by the same rule.
+//!
 //! One rule decides the history, in the program: it counts where the motion
 //! lands on the same surface, at the depth that surface had. TAA and SMAA
 //! T2x, on the maps of 0.26g and the 0.11 weathers', are this one program.
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::frame_resolve::{self, Constants, Frame, Hosts, Seen, Targets};
+use crate::vostok::frame_resolve::{self, Constants, Frame, Hosts, LightHistory, Seen, Targets};
 use crate::vostok::motion_vectors::Matrix;
 use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread, ThreadBound, emission};
 
@@ -52,6 +57,8 @@ pub(crate) fn jittered(thread: &Thread, jitter: Jitter) {
 struct Resolved {
     seen: Seen,
     accumulates: bool,
+    /// Its light and gloss were resolved too.
+    lit: bool,
 }
 
 struct Resolver {
@@ -61,12 +68,43 @@ struct Resolver {
 }
 
 static RESOLVER: Lock<Option<Resolver>> = Lock::new(None);
+/// What the last frame drew that reads the light on the opaque frame. A
+/// frame is resolved before it is known to draw any: the first one that does
+/// has no history of the light to go on from in any case, and reads its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Readers {
+    water: bool,
+    rain: bool,
+}
+
+impl Readers {
+    /// Only the rain of the 0.11 weathers reads it (rain_v011w.ps).
+    fn read_light(self, v011w: bool) -> bool {
+        self.water || (self.rain && v011w)
+    }
+}
+
+static READERS: Lock<Readers> = Lock::new(Readers { water: false, rain: false });
+
 static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
 
 /// The window's targets are being made again: no history survives them. On
 /// the render thread, which ours are dropped on.
 pub(crate) fn targets_replaced(thread: &Thread) {
     drop(RESOLVER.with(thread, |slot| slot.take()));
+    frame_resolve::let_go(thread);
+}
+
+/// `water.draws`: the frame has water surfaces to draw.
+pub fn on_water(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    READERS.with(ctx.thread(), |readers| readers.water = true);
+    Flow::Continue
+}
+
+/// `rain.draws`: the frame draws its rain.
+pub fn on_rain(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    READERS.with(ctx.thread(), |readers| readers.rain = true);
+    Flow::Continue
 }
 
 /// `gbuffer.bake_host`.
@@ -83,6 +121,7 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let thread = ctx.thread();
     emission::begin_frame();
+    let readers = READERS.with(thread, |slot| core::mem::take(slot));
     let Some(jitter) = JITTER.with(thread, |slot| slot.take()) else {
         // no temporal anti-aliasing: its targets go
         targets_replaced(thread);
@@ -100,11 +139,17 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     frame.unjitter();
     frame.draw_depth(ctx);
     frame.draw_motion();
+    // With glass in view the layer draws them, split at the panes.
+    if vostok::glass_layer::seen(thread).is_none() {
+        frame.draw_offsets();
+    }
     let seen = frame.seen();
     let constants = constants(&seen, last.as_ref(), jitter);
     let hosts = HOSTS.with(thread, |hosts| *hosts).expect("the resolve's constants");
-    frame.resolve(&mut targets, &hosts, &constants);
-    let last = Some(Resolved { seen, accumulates: jitter.accumulates() });
+    let lit = readers.read_light(crate::v011w_render::uses_alpha_lighting(ctx, Some(seen.scene)));
+    let light = lit.then(|| light_history(&seen, last.as_ref()));
+    frame.resolve(thread, &mut targets, &hosts, &constants, light);
+    let last = Some(Resolved { seen, accumulates: jitter.accumulates(), lit });
     RESOLVER.with(thread, |slot| *slot = Some(Resolver { targets: ThreadBound::new(thread, targets), last }));
     Flow::Continue
 }
@@ -132,6 +177,13 @@ fn to_previous(now: &Matrix, before: &Matrix) -> [[f32; 4]; 3] {
 /// Whether `last` is the frame right before `now`, of one view of one scene.
 fn follows(last: &Seen, now: &Seen) -> bool {
     last.scene == now.scene && last.frame.followed_by(now.frame)
+}
+
+fn light_history(now: &Seen, last: Option<&Resolved>) -> LightHistory {
+    match last {
+        Some(last) if last.lit && follows(&last.seen, now) => LightHistory::Last,
+        _ => LightHistory::None,
+    }
 }
 
 /// temporal_antialiasing.ps's constants.
@@ -203,7 +255,7 @@ mod tests {
 
     #[test]
     fn only_the_frame_right_before_is_history() {
-        let last = |number, accumulates| Resolved { seen: Seen::for_test(number), accumulates };
+        let last = |number, accumulates| Resolved { seen: Seen::for_test(number), accumulates, lit: false };
         let known = |last: Option<Resolved>, jitter| constants(&Seen::for_test(8), last.as_ref(), jitter)[5][2];
         let place = Jitter::Place([0.25, 0.0]);
         assert_eq!(known(Some(last(7, true)), place), 1.0);
@@ -212,5 +264,16 @@ mod tests {
             assert_eq!(known(last, jitter), -1.0);
         }
         assert_eq!(known(Some(last(7, true)), Jitter::Pair), -2.0);
+    }
+
+    #[test]
+    fn the_light_is_resolved_for_what_reads_it() {
+        let readers = |water, rain| Readers { water, rain };
+        assert!(readers(true, false).read_light(false) && readers(false, true).read_light(true));
+        assert!(!readers(false, true).read_light(false) && !readers(false, false).read_light(true));
+        let last = |number, lit| Resolved { seen: Seen::for_test(number), accumulates: true, lit };
+        let history = |last: Resolved| light_history(&Seen::for_test(8), Some(&last));
+        assert_eq!(history(last(7, true)), LightHistory::Last);
+        assert_eq!([history(last(7, false)), history(last(6, true))], [LightHistory::None; 2]);
     }
 }

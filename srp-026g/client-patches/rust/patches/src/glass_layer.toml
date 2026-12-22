@@ -19,10 +19,6 @@ handler = "on_gbuffer_executed"
 order = 0
 
 [[hook]]
-site = "glass_layer.ao_begin"
-handler = "on_ao_begin"
-
-[[hook]]
 site = "glass_layer.ao_fill"
 handler = "on_ao_fill"
 gate = "Run"

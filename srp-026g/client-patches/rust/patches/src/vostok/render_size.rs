@@ -6,6 +6,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::sync::{Lock, ThreadBound};
 use crate::raw;
 
 /// DXGI_FORMAT_R24G8_TYPELESS, the render output's own depth-stencil format
@@ -115,10 +116,62 @@ impl ColourTarget {
         self.0.target
     }
 
+    /// The same target, held once more.
+    fn share(&self) -> Self {
+        self.0.retain();
+        Self(OwnedTarget { target: self.0.target, size: self.0.size, _local: PhantomData })
+    }
+
     /// Its ID3D11ShaderResourceView, alive with the target.
     pub(super) fn shader_view(&self) -> u32 {
         // SAFETY: a colour target we hold a reference of, and its texture.
         unsafe { self.0.target.texture().map_or(0, |texture| read(texture.shader_view())) }
+    }
+}
+
+/// Two targets of the scene's size that hold nothing from one user's part of
+/// a frame to the next's: the temporal resolve's (before the water) and the
+/// glass layer's (after it). Each holds them for as long as it is in use, so
+/// they are made once and go with the last holder ([`Self::let_go`]).
+pub(super) struct Scratch {
+    /// R32_FLOAT, as target 9.
+    pub depth: ColourTarget,
+    /// R16G16B16A16_FLOAT, as target 18 is made (patch 450).
+    pub colour: ColourTarget,
+}
+
+static SCRATCH: Lock<Option<ThreadBound<Scratch>>> = Lock::new(None);
+
+impl Scratch {
+    pub(super) const DEPTH: u32 = 41;
+    pub(super) const COLOUR: u32 = 10;
+
+    pub(super) fn of(thread: &Thread, size: Size) -> Option<Self> {
+        let kept = SCRATCH.with(thread, |slot| slot.take()).and_then(|bound| bound.into_inner(thread).ok());
+        let kept = match kept {
+            Some(kept) if kept.depth.0.size == size => kept,
+            other => {
+                drop(other);
+                Self { depth: ColourTarget::make(thread, size, Self::DEPTH)?, colour: ColourTarget::make(thread, size, Self::COLOUR)? }
+            }
+        };
+        let shared = kept.share();
+        SCRATCH.with(thread, |slot| *slot = Some(ThreadBound::new(thread, kept)));
+        Some(shared)
+    }
+
+    fn share(&self) -> Self {
+        Self { depth: self.depth.share(), colour: self.colour.share() }
+    }
+
+    /// A user dropped its own: they go where it was the last.
+    pub(super) fn let_go(thread: &Thread) {
+        let kept = SCRATCH.with(thread, |slot| slot.take()).and_then(|bound| bound.into_inner(thread).ok());
+        let Some(kept) = kept else { return };
+        // SAFETY: a target we hold a reference of: its count, the render thread's word.
+        if unsafe { read(kept.depth.0.target.references()) } > 1 {
+            SCRATCH.with(thread, |slot| *slot = Some(ThreadBound::new(thread, kept)));
+        }
     }
 }
 
