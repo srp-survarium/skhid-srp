@@ -34,17 +34,18 @@ impl Factor {
 }
 
 /// What the frames are drawn with. Our targets are the render thread's:
-/// made, used and freed there.
-enum Frame {
+/// made, used and freed there. `D` is a scaled frame's depth; the host tests
+/// step the machine with one that is no engine object.
+enum Frame<D = ThreadBound<DepthTarget>> {
     /// The window's size.
     Native,
     /// The scale's targets could not be made: the window's size until the
     /// window's targets are made again.
     Unavailable(Factor),
-    Supersampling(Factor, ThreadBound<DepthTarget>),
+    Supersampling(Factor, D),
 }
 
-impl Frame {
+impl<D> Frame<D> {
     /// The choice it was made for.
     fn made_for(&self) -> Scale {
         match self {
@@ -56,7 +57,9 @@ impl Frame {
     fn has_targets(&self) -> bool {
         matches!(self, Self::Supersampling(..))
     }
+}
 
+impl Frame {
     fn depth(&self, thread: &Thread) -> Option<&DepthTarget> {
         match self {
             Self::Supersampling(_, d) => d.get(thread),
@@ -77,19 +80,19 @@ impl Scale {
 }
 
 /// The player's choice and the frame made for it.
-struct Scaler {
+struct Scaler<D = ThreadBound<DepthTarget>> {
     chosen: Scale,
-    frame: Frame,
+    frame: Frame<D>,
 }
 
 /// The sites are written at the start whatever the choice. Before that, or
 /// when they could not be, the game keeps its own sizes.
-enum Owner {
+enum Owner<D = ThreadBound<DepthTarget>> {
     Unhooked,
-    Hooked(Scaler),
+    Hooked(Scaler<D>),
 }
 
-enum Event {
+enum Event<D = ThreadBound<DepthTarget>> {
     /// The sites written at the start, with user.cfg's choice.
     Installed(Scale),
     /// The Graphics tab's choice at Apply (its own thread: the choice alone
@@ -98,23 +101,23 @@ enum Event {
     /// A frame begins (`render.output_setup`).
     Begin,
     /// The window's targets are being made, and the choice's with them.
-    Made(Frame),
+    Made(Frame<D>),
     /// The choice's depth could not be made.
     Failed(Factor),
 }
 
 /// What the hook does once the lock is let go.
-enum Action {
+enum Action<D = ThreadBound<DepthTarget>> {
     None,
     /// The window's targets made again: the engine's forced set_size, in
     /// which `Made` or `Failed` follows.
     Remake,
     /// The frame replaced. Its targets go here, on the render thread.
-    Release(Frame),
+    Release(Frame<D>),
 }
 
-impl Owner {
-    fn step(&mut self, event: Event) -> Action {
+impl<D> Owner<D> {
+    fn step(&mut self, event: Event<D>) -> Action<D> {
         match self {
             Self::Hooked(scaler) => scaler.step(event),
             Self::Unhooked => {
@@ -139,7 +142,9 @@ impl Owner {
             Self::Unhooked => None,
         }
     }
+}
 
+impl Owner {
     fn depth(&self, thread: &Thread) -> Option<&DepthTarget> {
         match self {
             Self::Hooked(scaler) => scaler.frame.depth(thread),
@@ -148,8 +153,8 @@ impl Owner {
     }
 }
 
-impl Scaler {
-    fn step(&mut self, event: Event) -> Action {
+impl<D> Scaler<D> {
+    fn step(&mut self, event: Event<D>) -> Action<D> {
         let next = match event {
             Event::Installed(scale) | Event::Chosen(scale) => {
                 self.chosen = scale;
@@ -348,15 +353,12 @@ impl super::ListChoice for Scale {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::mem::ManuallyDrop;
 
-    // Frames with no depth of ours own no resources: the game-only
-    // destructor of allocated ones stays out of the host test binary.
     const S125: Scale = Scale::Supersample(Factor::Percent125);
 
     #[test]
     fn a_choice_applies_at_the_next_frame_and_back() {
-        let mut owner = ManuallyDrop::new(Owner::Unhooked);
+        let mut owner = Owner::<()>::Unhooked;
         // Without the sites nothing runs but the window's size.
         assert!(matches!(owner.step(Event::Chosen(S125)), Action::None) && owner.running() == Scale::Native);
         assert!(matches!(owner.step(Event::Begin), Action::None) && owner.chosen().is_none());
@@ -365,12 +367,12 @@ mod tests {
         assert!(matches!(owner.step(Event::Chosen(S125)), Action::None) && owner.running() == S125);
         assert!(matches!(owner.step(Event::Begin), Action::Remake));
         // A failed scale shows the window's size and is not tried every frame.
-        let action = ManuallyDrop::new(owner.step(Event::Failed(Factor::Percent125)));
-        assert!(matches!(&*action, Action::Release(Frame::Native)) && owner.running() == Scale::Native);
+        let action = owner.step(Event::Failed(Factor::Percent125));
+        assert!(matches!(action, Action::Release(Frame::Native)) && owner.running() == Scale::Native);
         assert!(matches!(owner.step(Event::Begin), Action::None));
         assert!(matches!(owner.step(Event::Chosen(Scale::Native)), Action::None));
-        let action = ManuallyDrop::new(owner.step(Event::Begin));
-        assert!(matches!(&*action, Action::Release(Frame::Unavailable(_))) && owner.running() == Scale::Native);
+        let action = owner.step(Event::Begin);
+        assert!(matches!(action, Action::Release(Frame::Unavailable(_))) && owner.running() == Scale::Native);
     }
 
     #[test]

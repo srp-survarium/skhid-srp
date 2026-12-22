@@ -21,19 +21,21 @@ use crate::raw;
 
 /// Which surfaces a call of render_opaque_models draws: the game's own
 /// call the world's, ours (inside the first-person pass) the first
-/// person's. Done, a frame whose emission the temporal resolve drew: the
-/// game's own call draws nothing.
+/// person's. In a frame with a temporal resolve, the call before it the
+/// world's opaque ones, and the game's own the one-layer glass alone, whose
+/// see-through texels lie over the resolved picture (patch 447).
 #[derive(Clone, Copy)]
 #[repr(u8)]
 enum Pass {
     World = 0,
     FirstPerson = 1,
-    Done = 2,
+    Opaque = 2,
+    Glass = 3,
 }
 
 /// The call in progress, a [`Pass`]: the one byte the NASM at
-/// `emission.surface` reads. World from [`begin_frame`] on; [`draw_early`]
-/// leaves it at Done.
+/// `emission.surface` and `emission.material` reads. World from [`begin_frame`]
+/// on; [`draw_early`] leaves it at Glass.
 #[unsafe(no_mangle)]
 static EMISSION_PASS: AtomicU8 = AtomicU8::new(Pass::World as u8);
 
@@ -46,11 +48,12 @@ pub fn begin_frame() {
     enter(Pass::World);
 }
 
-/// All of the frame's emission now, the world's then the first person's, as
-/// the opaque forward stage would draw it: that stage then draws none. For
-/// the temporal resolve, before which every surface has its light.
+/// The emission of the frame's opaque surfaces now, the world's then the
+/// first person's, as the opaque forward stage would draw it: that stage then
+/// draws the one-layer glass's alone. For the temporal resolve, before which
+/// every surface has its light.
 pub(super) fn draw_early(stage: raw::StageForward, owner: raw::StageOwner) {
-    enter(Pass::World);
+    enter(Pass::Opaque);
     // SAFETY: render_opaque_models takes of its stage the renderer context
     // alone (0x1AB5AC), which both forward stages share; on the render
     // thread inside a stage's execute, it binds its own targets and
@@ -63,7 +66,7 @@ pub(super) fn draw_early(stage: raw::StageForward, owner: raw::StageOwner) {
         raw::engine_render_opaque_models(Some(stage));
         raw::engine_foreground_end(Some(owner));
     }
-    enter(Pass::Done);
+    enter(Pass::Glass);
 }
 
 /// At `emission.first_person`: the first person's emission, drawn with the
@@ -76,7 +79,7 @@ pub fn draw_first_person(ctx: &Context<'_>) {
     if unsafe { read(stage.mode()) } != 0 {
         return;
     }
-    if EMISSION_PASS.load(Ordering::Relaxed) == Pass::Done as u8 {
+    if EMISSION_PASS.load(Ordering::Relaxed) == Pass::Glass as u8 {
         return;
     }
     enter(Pass::FirstPerson);

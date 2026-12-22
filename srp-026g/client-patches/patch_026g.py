@@ -4066,7 +4066,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # Local combined shader replay. Only the space used by the final two sections grows.
 # The glass layer's list of a frame's one-layer surfaces (patch 447: 80 KiB of state).
 # The baked occlusion with the glass layer and the motion data (patches 446, 447, 450).
-ARENA_LIMIT = 0x480000
+ARENA_LIMIT = 0x460000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
