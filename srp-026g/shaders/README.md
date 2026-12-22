@@ -538,3 +538,18 @@ Changing the height LOD can change the lookup in a cutout's alpha
 texture. An initial build including the cutouts changed four coverage
 decisions in 147,456 close-up test pixels on a GPU. The builder excludes
 both cutout techniques and checks for discard instructions.
+### Local lights at the edge of their range (#4282)
+
+`light_range_pack.py <stock resources.db> <three-maps-021-lighting folder> <light-skip folder> <out>`
+builds `light-range@1`. Run `tools/check light-range`. The point, spot,
+plane spot, box and capsule programs compute
+`x = 1 - min(distance² / range², 1)` from the closest point on the
+shape. Where x is zero, keep that zero. Where x is positive, compute
+`x^light_attenuation_power` without the 0.001 floor. Branch before
+the logarithm so a zero power is well-defined at the boundary too.
+
+The builder matches just that SM4 expression in every installed body.
+There are 19 per point and spot program including the native fallback
+and one per program for the other three shapes. The cone, face test,
+shadow and SSDO code stay in place. Now that fully attenuated light
+contributes exactly zero, the existing skip can bypass more samples.
