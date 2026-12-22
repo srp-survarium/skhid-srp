@@ -304,16 +304,7 @@ impl Ctx<'_> {
     fn roam_goal(&self, target: TargetRef) -> Option<Vec3> {
         self.point_of(target).or_else(|| {
             let enemy = self.bot.map_side.and_then(|side| self.enemy_side(side))?;
-            let spawns: Vec<Vec3> = self
-                .tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| s.team == enemy)
-                .map(|s| s.position)
-                .collect();
-            let first = *spawns.first()?;
+            let first = self.tactics.spawns.of_side(Some(enemy)).next()?.position;
             // Halfway there: never into their spawn area.
             Some(self.me.feet + (first - self.me.feet) * 0.5)
         })

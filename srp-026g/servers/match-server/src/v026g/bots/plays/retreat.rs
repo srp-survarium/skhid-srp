@@ -210,10 +210,10 @@ fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
         return Some((at, Some(index)));
     }
     // The edge of its own spawn area, on its side of it.
-    let spawn = map
+    let spawn = cx
+        .tactics
         .spawns
-        .iter()
-        .filter(|s| s.team == side)
+        .of_side(Some(side))
         .min_by(|a, b| {
             a.position
                 .distance_xz(cx.me.feet)

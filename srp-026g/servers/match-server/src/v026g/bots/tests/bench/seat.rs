@@ -15,7 +15,7 @@ pub(super) struct Seats {
     pub(super) spawn_protection_ms: [Option<u32>; 2],
     /// How the bots got the map, and the map held back with its time ([`give_map`]).
     pub(super) summary: String,
-    pub(super) late_map: Option<(u32, Tactics)>,
+    pub(super) late_map: Option<(u32, Arc<super::super::tactics::TacticsBase>)>,
     pub(super) ready_ms: f32,
     /// The process's memory with the bots' tactics, MB.
     pub(super) ready_mb: Option<f64>,
@@ -248,11 +248,10 @@ fn give_zone_armour(bots: &mut Bots, roster: &BenchRoster) {
 
 /// A map built cold (`SRP_BENCH_MAP_LATE_MS`): its tactics are built now and given to the bots that many ms
 /// into the match, after their first spawn, as the live server gives a map that was not cached.
-fn give_map(bots: &mut Bots, world: &Arc<World>) -> (String, Option<(u32, Tactics)>) {
+fn give_map(bots: &mut Bots, world: &Arc<World>) -> (String, Option<(u32, Arc<super::super::tactics::TacticsBase>)>) {
     match bench_settings().number::<u32>("SRP_BENCH_MAP_LATE_MS") {
         Some(late_ms) => {
-            let tactics = Tactics::new(world.clone(), super::super::hazards::Marking::of(&bots.sides.match_wide().hazard));
-            (format!("the map held to {late_ms} ms"), Some((late_ms, tactics)))
+            (format!("the map held to {late_ms} ms"), Some((late_ms, bots.base_on(world.clone()))))
         }
         None => (bots.map_ready_in_polls(world.clone(), 5), None),
     }

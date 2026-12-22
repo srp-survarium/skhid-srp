@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use mapdata::regions::Regions;
 use mapdata::{NodeId, RayTree, Shape, Vec3, World};
+use survarium::v026g::maps::Sides;
 
 mod base;
 mod carrier;
@@ -27,7 +28,10 @@ mod spots;
 mod walk_up;
 mod way_out;
 
-use super::hazards::{Hazards, Marking};
+use super::hazards::Hazards;
+#[cfg(test)]
+use super::hazards::Marking;
+use super::match_spawns::MatchSpawns;
 
 use base::ExitField;
 use base::ExitFields;
@@ -216,6 +220,8 @@ fn spawn_ok_in(spawn_areas: &[u8], node: NodeId, side: Option<i32>, objective: b
 pub struct Tactics {
     base: Arc<TacticsBase>,
     pub world: Arc<World>,
+    /// The points the match spawns at.
+    pub(super) spawns: MatchSpawns,
     pub hazards: Hazards,
     /// The routes humans took on this map and mode (play 17), on its
     /// floors; empty without `SRP_BOT_ROUTES`.
@@ -340,9 +346,10 @@ struct MapTablesTrace {
 }
 
 impl Tactics {
-    /// A match's tactics, built for it alone ([`TacticsBase::build`]).
+    /// The tactics of a match of two teams, built for it alone ([`TacticsBase::build`]): the tests' made maps.
+    #[cfg(test)]
     pub(crate) fn new(world: Arc<World>, marking: impl Into<Marking>) -> Self {
-        Self::of(Arc::new(TacticsBase::build(world, marking)))
+        Self::of(Arc::new(TacticsBase::build(world, marking)), Sides::Teams)
     }
 
     /// [F4] The map's objective contract (`TacticsBase::contract`).
@@ -370,11 +377,12 @@ impl Tactics {
         self.base.exit_fields_line()
     }
 
-    /// A match's tactics on a shared base: its own copy of the zones (the
-    /// marks stay shared), no routes yet.
-    pub fn of(base: Arc<TacticsBase>) -> Self {
+    /// The tactics of a match of `sides` on a shared base: its own copy of the
+    /// zones (the marks stay shared), no routes yet.
+    pub fn of(base: Arc<TacticsBase>, sides: Sides) -> Self {
         Self {
             world: base.world.clone(),
+            spawns: MatchSpawns::of(&base.world, sides),
             hazards: base.hazards.clone(),
             routes: Vec::new(),
             perches: Vec::new(),
@@ -451,14 +459,10 @@ impl Tactics {
     pub(super) fn set_perches(&mut self, perches: Vec<super::routes::Perch>, share: Option<super::routes::PerchShare>) {
         let world = self.world.clone();
         let grid = &world.grid;
-        let teams: std::collections::BTreeSet<i32> = world.map.spawns.iter().map(|s| s.team).collect();
         let reach: Vec<Vec<u64>> = if perches.is_empty() {
             Vec::new()
         } else {
-            teams
-                .iter()
-                .map(|&team| walk_from_spawns(&world, |s| s.team == team))
-                .collect()
+            self.spawns.groups().into_iter().map(|points| walk_from_spawns(&world, points)).collect()
         };
         self.perches = perches
             .into_iter()
@@ -533,9 +537,10 @@ impl Tactics {
         )
     }
 
-    /// Whether `point` is in a spawn area of `side` (any side if `None`).
+    /// Whether `point` is in a spawn area of `side` (any side if `None`); where every player is alone, at one of the points they
+    /// spawn at ([`MatchSpawns::area_holds`]).
     pub(super) fn in_spawn_area(&self, point: Vec3, side: Option<i32>) -> bool {
-        self.base.in_spawn_area(point, side)
+        self.spawns.area_holds(point, side)
     }
 
     /// How far forward `point` is for `side` by the walk: 0 at its own
@@ -543,20 +548,6 @@ impl Tactics {
     pub(super) fn progress_at(&self, point: Vec3, side: i32) -> f32 {
         let base = &self.base;
         base.progress().at(&base.world.grid, &base.regions, point, side)
-    }
-
-    /// The map side whose spawn is nearest `point`.
-    pub(super) fn side_at(&self, point: Vec3) -> Option<i32> {
-        self.world
-            .map
-            .spawns
-            .iter()
-            .min_by(|a, b| {
-                a.position
-                    .distance_xz(point)
-                    .total_cmp(&b.position.distance_xz(point))
-            })
-            .map(|spawn| spawn.team)
     }
 
     /// Whether a body of map side `side` may walk on `node` at `time`: no

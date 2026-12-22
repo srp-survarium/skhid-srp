@@ -195,15 +195,7 @@ fn sweep_spots(cx: &Ctx) -> Vec<Vec3> {
         return Vec::new();
     };
     let mut spots: Vec<Vec3> = Vec::new();
-    for at in cx
-        .tactics
-        .world
-        .map
-        .spawns
-        .iter()
-        .filter(|s| s.team == enemy)
-        .filter_map(|s| spot_floor(cx, s.position))
-    {
+    for at in cx.tactics.spawns.of_side(Some(enemy)).filter_map(|s| spot_floor(cx, s.position)) {
         if spots.iter().all(|s| (*s - at).length() >= SPOT_APART_M) {
             spots.push(at);
         }

@@ -79,7 +79,7 @@ fn a_match(id: u32, base: &Arc<tactics::TacticsBase>, tuning: &tuning::Tuning) -
         Arc::new(tuning.clone()),
         Trace::none(id),
     );
-    bots.tactics_ready(tactics::Tactics::of(base.clone()));
+    bots.tactics_ready(base.clone());
     bots
 }
 
@@ -183,7 +183,7 @@ fn dead_links_carry_to_the_next_match_on_mamayev() {
 
 /// The map base's dead-link list now.
 fn base_list(base: &Arc<tactics::TacticsBase>) -> Vec<super::dead_links::KnownDead> {
-    let tactics = tactics::Tactics::of(base.clone());
+    let tactics = tactics::Tactics::of(base.clone(), Sides::Teams);
     let list = tactics.dead_links_known();
     list.lock().unwrap().known().to_vec()
 }

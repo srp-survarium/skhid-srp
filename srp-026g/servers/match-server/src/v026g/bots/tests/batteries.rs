@@ -1133,7 +1133,7 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
         Arc::new(Tuning::default()),
         Trace::none(0),
     );
-    let line = bots.tactics_ready(Tactics::new(world, 1.0));
+    let line = bots.tactics_ready(Arc::new(tactics::TacticsBase::build(world, 1.0)));
     assert!(line.ends_with("the map's load runs in the polls before the bots enter"), "{line}");
     assert!(!bots.has_map() && bots.loading(), "the map waits for its load");
     let mut polls = 0;

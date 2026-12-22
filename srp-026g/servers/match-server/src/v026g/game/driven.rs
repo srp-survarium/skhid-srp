@@ -61,7 +61,7 @@ use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::switch_log;
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
@@ -193,7 +193,7 @@ pub(super) struct Walkers {
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
     /// on the host for a big map, which the match loop, the server's one
     /// thread, must not wait for).
-    tactics: Option<Receiver<Tactics>>,
+    tactics: Option<Receiver<Arc<TacticsBase>>>,
     /// The map has no walk grid: the stage 0 script drives them.
     absent: bool,
     /// Since when the map waits for room in the store
@@ -452,10 +452,10 @@ impl Walkers {
         }
         if let Some(built) = self.tactics.as_ref() {
             match built.try_recv() {
-                Ok(tactics) => {
+                Ok(base) => {
                     self.tactics = None;
-                    let floors = tactics.world.grid.len();
-                    let summary = self.bots.tactics_ready(tactics);
+                    let floors = base.world.grid.len();
+                    let summary = self.bots.tactics_ready(base);
                     log::info!(
                         "Match {id:#x}: the bots have the map {} ({floors} floors; {summary})",
                         self.project,
@@ -488,7 +488,7 @@ impl Walkers {
                     if marking.same(base.marking()) {
                         // The map's own tactics, shared by every match on it.
                         let floors = world.grid.len();
-                        let summary = self.bots.tactics_ready(Tactics::of(base));
+                        let summary = self.bots.tactics_ready(base);
                         log::info!(
                             "Match {id:#x}: the bots have the map {} ({floors} floors; {summary})",
                             self.project,
@@ -501,13 +501,13 @@ impl Walkers {
                             .name(format!("bot tactics {id:#x}"))
                             .spawn(move || {
                                 let started = std::time::Instant::now();
-                                let tactics = Tactics::new(for_tactics, marking);
+                                let base = Arc::new(TacticsBase::build(for_tactics, marking));
                                 log::info!(
                                     "Match {id:#x}: the bots' tactics for {marking:?} built \
                                      in {:.2} s",
                                     started.elapsed().as_secs_f32()
                                 );
-                                let _ = send.send(tactics);
+                                let _ = send.send(base);
                             });
                         match spawned {
                             Ok(_) => self.tactics = Some(built),

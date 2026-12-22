@@ -237,6 +237,7 @@ mod tests {
     use std::sync::Arc;
 
     use mapdata::{BatterySpawner, MapData, Vec3};
+    use survarium::v026g::maps::Sides;
 
     use super::*;
     use crate::v026g::bots::tactics::tests::{box_zone, field_with};
@@ -363,7 +364,7 @@ mod tests {
     #[test]
     fn a_carriers_way_serves_the_next_match_on_the_map() {
         let base = Arc::new(crate::v026g::bots::tactics::TacticsBase::build(world(false), 1.0));
-        let (first, second) = (Tactics::of(base.clone()), Tactics::of(base));
+        let (first, second) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base, Sides::Teams));
         // Battery 2 (in the field's middle) has a way to team 0's home.
         let stand = first.stand_to_take(BATTERIES[2]).unwrap();
         let home = containers()[0].1;

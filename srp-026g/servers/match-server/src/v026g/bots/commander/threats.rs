@@ -491,8 +491,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             // [A391] A held spot of `job_kills` kills or more (a hold, PROVEN: `an-anticamper.md` §8.4)
             // whose lanes cover one of the team's own spawn points (the way out of its spawn) is due a Breach at once.
             {
-                let own: Vec<Vec3> =
-                    tactics.world.map.spawns.iter().filter(|s| Some(s.team) == map_side).map(|s| s.position).collect();
+                let own: Vec<Vec3> = tactics.spawns.of_side(map_side).map(|s| s.position).collect();
                 for line in held.iter().filter(|l| l.kills >= tuning.threat.job_kills as usize) {
                     let fresh = !threat.breach_due.iter().any(|d| d.spot == line.id)
                         && !threat.breaches.iter().any(|b| b.spot == line.id)

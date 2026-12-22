@@ -139,14 +139,7 @@ pub(super) const PLAY: Play = Play {
 
 /// The spawn centre of a side.
 fn centre(tactics: &crate::v026g::bots::tactics::Tactics, side: i32) -> Option<Vec3> {
-    let s: Vec<Vec3> = tactics
-        .world
-        .map
-        .spawns
-        .iter()
-        .filter(|s| s.team == side)
-        .map(|s| s.position)
-        .collect();
+    let s: Vec<Vec3> = tactics.spawns.of_side(Some(side)).map(|s| s.position).collect();
     (!s.is_empty()).then(|| s.iter().fold(Vec3::ZERO, |a, b| a + *b) * (1.0 / s.len() as f32))
 }
 

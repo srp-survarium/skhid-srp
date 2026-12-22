@@ -396,7 +396,7 @@ pub(crate) fn camper_tick(
     // equal share of `ROUTE_ALL_MATCH_PASS` floors a pass (`way_in_share`: at most `ROUTE_ALL_MATCH_SLICE`); past as many places
     // as the pass has shares, they take turns pass by pass. A place whose search goes on, or waits for a slot or its turn, is
     // asked again next pass.
-    let homes: Vec<Vec3> = tactics.world.map.spawns.iter().filter(|s| Some(s.team) != map_side).map(|s| s.position).collect();
+    let homes: Vec<Vec3> = tactics.spawns.of_others(map_side).map(|s| s.position).collect();
     let nearest_home = |at: Vec3| homes.iter().copied().min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at)));
     let asks = |line: &super::super::threat::HeldLine| {
         !knowledge.trapping.camper_traps.iter().any(|c| c.spot == line.id) && !knowledge.trapping.camper_no_way.contains(&line.id)

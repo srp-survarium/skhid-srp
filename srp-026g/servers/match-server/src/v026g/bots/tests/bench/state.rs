@@ -18,7 +18,7 @@ pub(super) struct MatchBench<'a> {
     pub(super) game: Game,
     /// The points the match started with (`SRP_BENCH_START`).
     pub(super) start: [u32; 2],
-    pub(super) late_map: Option<(u32, Tactics)>,
+    pub(super) late_map: Option<(u32, Arc<super::super::tactics::TacticsBase>)>,
     pub(super) summary: String,
     pub(super) ready_ms: f32,
     pub(super) ready_mb: Option<f64>,
