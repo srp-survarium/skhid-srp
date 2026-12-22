@@ -3,8 +3,9 @@
 //! clear counts as not stuck, and that wait holds.
 //!
 //! Beyond doubt is, all from one place it has not left by [`AWAY_M`]: it held walk keys for its goal for so long ([`Shown::tries`]: no
-//! fight, no hit, no drug, sound legs, no way out of a pocket under way), two ways failed it ([`super::Stuck::ways_failed`], the router's "no
-//! way" for one), its play stepped back and then went by the keys, and no zone about it opens a way by itself ([`way_opens`]).
+//! fight, no hit, no drug, sound legs, no way out of a pocket under way), its play stepped back and then went by the keys, and one of the two
+//! proofs ([`Proof`]): two ways failed it ([`super::Stuck::ways_failed`], the router's "no way" for one) and no zone about it opens a way by
+//! itself ([`way_opens`]); or no key moved the body at all.
 
 use mapdata::{NodeId, Vec3};
 
@@ -22,6 +23,8 @@ const HIT_MS: u32 = 5_000;
 /// Zones farther along a way than this do not hold the bot here, metres.
 pub(in super::super) const ROUND_M: f32 = 15.0;
 const WAYS_FAILED: usize = 2;
+/// A body the keys move less than this is held where it is (half through a handrail), metres.
+const HELD_M: f32 = 0.1;
 const STEPS_BACK: u32 = 2;
 const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 /// Two links given up that end this near each other are one way, metres: the jumps up one ledge side by side, the steps along one wall.
@@ -84,6 +87,30 @@ struct Stay {
     by_keys: bool,
     /// The router had no way for it from there.
     no_way: bool,
+    held: Held,
+}
+
+/// The point the body has not moved from by [`HELD_M`], how long it has tried since it is there, and whether by the keys alone too.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    at: Vec3,
+    tried_ms: u32,
+    by_keys: bool,
+}
+
+impl Held {
+    fn new(at: Vec3) -> Self {
+        Self { at, tried_ms: 0, by_keys: false }
+    }
+}
+
+/// Why it is stuck beyond doubt.
+#[derive(Clone, Debug, PartialEq)]
+pub(in super::super) enum Proof {
+    /// These ways failed it, and the router had none (`no_way`).
+    WaysFailed { links: Vec<FailedLink>, no_way: bool },
+    /// No key moved the body: no zone does that and none ends it.
+    Held,
 }
 
 /// What a player alone tried in vain, for the log's line.
@@ -91,8 +118,7 @@ struct Stay {
 pub(in super::super) struct GivesUp {
     pub(in super::super) tried_ms: u32,
     pub(in super::super) there_ms: u32,
-    ways: Vec<FailedLink>,
-    no_way: bool,
+    pub(in super::super) proof: Proof,
     steps_back: u32,
 }
 
@@ -102,31 +128,38 @@ impl Nowhere {
         let tries = shown.tries();
         match &mut self.stay {
             Some(stay) if stay.at.distance_xz(shown.feet) < AWAY_M && (stay.at.y - shown.feet.y).abs() < AWAY_M => {
-                if tries && stay.tries {
-                    stay.tried_ms += shown.now.saturating_sub(stay.thought);
+                let tried_ms = if tries && stay.tries { shown.now.saturating_sub(stay.thought) } else { 0 };
+                if (stay.held.at - shown.feet).length() > HELD_M {
+                    stay.held = Held::new(shown.feet);
                 }
-                stay.by_keys |= tries && shown.by_keys;
+                let by_keys = tries && shown.by_keys;
+                stay.tried_ms += tried_ms;
+                stay.by_keys |= by_keys;
+                stay.held.tried_ms += tried_ms;
+                stay.held.by_keys |= by_keys;
                 stay.no_way |= no_way_at.is_some_and(|at| at >= stay.since);
                 (stay.thought, stay.tries) = (shown.now, tries);
             }
             stay => {
                 let (at, since) = (shown.feet, shown.now);
-                *stay = Some(Stay { at, since, thought: since, tries, tried_ms: 0, by_keys: false, no_way: false });
+                *stay = Some(Stay { at, since, thought: since, tries, tried_ms: 0, by_keys: false, no_way: false, held: Held::new(at) });
             }
         }
     }
 
     /// Whether it is stuck beyond doubt, but for the zones ([`way_opens`]). `steps_back`: how often its play stepped back at this place.
     pub(in super::super) fn gives_up(&self, stuck: &Stuck, steps_back: u32) -> Option<GivesUp> {
-        let stay = self.stay.filter(|stay| stay.tries && stay.tried_ms >= GIVES_UP_MS && stay.by_keys)?;
-        let ways = stuck.ways_failed(stay.since);
-        (steps_back >= STEPS_BACK && ways.len() + usize::from(stay.no_way) >= WAYS_FAILED).then(|| GivesUp {
-            tried_ms: stay.tried_ms,
-            there_ms: stay.thought.saturating_sub(stay.since),
-            ways,
-            no_way: stay.no_way,
-            steps_back,
-        })
+        let stay = self.stay.filter(|stay| stay.tries && stay.tried_ms >= GIVES_UP_MS && stay.by_keys && steps_back >= STEPS_BACK)?;
+        let proof = if stay.held.tried_ms >= GIVES_UP_MS && stay.held.by_keys {
+            Proof::Held
+        } else {
+            let (links, no_way) = (stuck.ways_failed(stay.since), stay.no_way);
+            if links.len() + usize::from(no_way) < WAYS_FAILED {
+                return None;
+            }
+            Proof::WaysFailed { links, no_way }
+        };
+        Some(GivesUp { tried_ms: stay.tried_ms, there_ms: stay.thought.saturating_sub(stay.since), proof, steps_back })
     }
 
     /// A way opens by itself: its trying begins anew.
@@ -138,17 +171,18 @@ impl Nowhere {
 }
 
 impl GivesUp {
-    /// The links it gave up, for [`way_opens`].
-    pub(in super::super) fn ways(&self) -> &[FailedLink] {
-        &self.ways
-    }
-
     /// What failed, for the log.
     pub(in super::super) fn text(&self) -> String {
         let at = |p: Vec3| format!("({:.1}, {:.1}, {:.1})", p.x, p.y, p.z);
-        let ways: Vec<String> = self.ways.iter().map(|w| format!("{:?} {} to {}", w.kind, at(w.take_off), at(w.landing))).collect();
-        let no_way = if self.no_way { ", the router found no way" } else { "" };
-        format!("failed: {}{no_way}, stepped back {} times, by the keys too", if ways.is_empty() { "no link".to_owned() } else { ways.join(", ") }, self.steps_back)
+        let failed = match &self.proof {
+            Proof::WaysFailed { links, no_way } => {
+                let mut ways: Vec<String> = links.iter().map(|w| format!("{:?} {} to {}", w.kind, at(w.take_off), at(w.landing))).collect();
+                ways.extend(no_way.then(|| "the router found no way".to_owned()));
+                format!("failed: {}", ways.join(", "))
+            }
+            Proof::Held => "no key moved the body".to_owned(),
+        };
+        format!("{failed}, stepped back {} times, by the keys too", self.steps_back)
     }
 }
 
@@ -206,12 +240,13 @@ mod tests {
 
     const HERE: Vec3 = Vec3::new(62.5, 23.2, 74.9);
 
-    /// A player alone that means to get on.
+    /// A player alone that means to get on, and moves about the place as it tries.
     fn trying(now: u32) -> Shown {
+        let turn = now as f32 / 700.0;
         Shown {
             side: Side::Lone(0),
             now,
-            feet: HERE,
+            feet: HERE + Vec3::new(turn.sin(), 0.0, turn.cos()) * 0.5,
             prowls: true,
             by_keys: now % 12_000 >= 6_000,
             keys: key::FORWARD,
@@ -301,6 +336,17 @@ mod tests {
         assert_eq!(gives_up_at(&stuck, None, |s| s.by_keys = false), None);
         assert_eq!(gives_up_at(&stuck, None, |s| s.feet.x += s.now as f32 / 5_000.0), None);
         assert_eq!(gives_up_at(&stuck, None, |s| s.feet.y += s.now as f32 / 5_000.0), None, "up a stair");
+    }
+
+    /// A body no key moves needs no way that failed; one that the keys move a little is not held, nor one that presses none.
+    #[test]
+    fn a_body_no_key_moves_gives_up_without_a_failed_way() {
+        let nothing_failed = Stuck::default();
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| s.feet = HERE), Some(31_000));
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| s.feet = HERE + Vec3::new(0.2 * (s.now / 10_000 % 2) as f32, 0.0, 0.0)), None);
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.feet, s.keys) = (HERE, 0)), None);
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.feet, s.by_keys) = (HERE, false)), None);
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.feet, s.side) = (HERE, Side::FIRST)), None);
     }
 
     /// A fight stops the clock and takes nothing back.
