@@ -8,10 +8,23 @@ patch = 182
 site = "streaming.no_slot"
 handler = "on_no_slot"
 
-# process_streaming before a batch is given slots: the lobby's slots let go after a match's connect
+# process_streaming before a batch is given slots: the lobby's own slots let go under a match's
+# loading screen
 [[hook]]
 site = "streaming.batch"
 handler = "on_batch"
+
+# a match's loading screen shown over the lobby (after patch 88's music): the lobby's textures
+# give their slots back
+[[hook]]
+site = "level_loading.ui"
+handler = "on_loading"
+order = 2
+
+# texture_pool::take about to make a slot: a free one of the pool first
+[[hook]]
+site = "texture_pool.take_none"
+handler = "on_take_none"
 
 # After slot assignment, immediately before the engine builds its load list.
 [[hook]]

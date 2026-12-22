@@ -8998,3 +8998,5 @@ va	name	location	role	basis
 0x00193630	vostok::render::stage_lights::render_shadowed_light	light+0x260	stage+134h light_range from the clamped local ESP+30h (0x194032, 0x194234) or directly (0x194678)	observed
 0x001949b0	vostok::render::stage_lights::render_light	stage+0x220	shadow_map_size float through the constant host at stage+180h (spot 0x194FF1 and plane 0x195674, stage in EBP)	observed
 0x00193630	vostok::render::stage_lights::render_shadowed_light	stage+0x220	shadow_map_size float, 1024 shifted right by the resolution index through ESP+64h (0x1937EF..0x193808, 0x193F01) to stage+180h's host at 0x193F9F, 0x1941A1 or 0x1944D8 with stage in EBX	observed
+0x003d3220	vostok::render::texture_pool::take	ESI	the pool: its slots [+64h, +68h) scanned for one with a texture of its own (+8) and no res_texture in it (+18h 0)	observed
+0x003d3220	vostok::render::texture_pool::take	entry ESP+4	a byte: 1 a streamed load's take, which wants a promised slot (+19h set, process_streaming's reservation), 0 a made texture's, which wants an unpromised one; with none of its kind it makes the pool a new slot (add_texture at 0x3D3261) whatever other slots are free	observed

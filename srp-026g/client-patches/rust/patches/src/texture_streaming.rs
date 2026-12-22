@@ -54,7 +54,13 @@ pub fn on_launch(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnLaunchExit> {
         *last = next;
         frame
     }) {
-        Frame::Game => Flow::Continue,
+        Frame::Game => {
+            // a scene drawn under a match's loading screen: every texture's smallest size
+            if crate::texture_pool::asked(thread) == crate::texture_pool::Asked::Smallest {
+                streaming::seen_from_afar(ctx);
+            }
+            Flow::Continue
+        }
         Frame::Held => Flow::Exit(TextureStreamingOnLaunchExit::Held),
     }
 }
