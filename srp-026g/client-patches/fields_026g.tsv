@@ -3248,6 +3248,7 @@ vostok::render::stage	copy_depth	0x5C	ptr<vostok::render::res_effect>	stage_gbuf
 vostok::render::stage	resolve	0x14	ptr<vostok::render::res_effect>	stage_apply_distortion only: effect_olta, one technique (olta_blend: t_frame_color generic0, t_diffuse albedo)
 vostok::render::stage_apply_distortion	context	0x4	ptr<vostok::render::renderer_context>	its renderer context
 vostok::render::gbuffer_models_frame	surface	0xC	ptr<vostok::render::render_surface_instance>	stage_gbuffer::render_models' ESP frame in its loop: [esp+0Ch] the surface being drawn (0x1773ED)
+vostok::render::gbuffer_models_args	stage	0x8	ptr<vostok::render::stage>	render_models' EBP frame: its first stack argument, the G-buffer stage (push ebx at 0x177CCE)
 vostok::render::gbuffer_models_args	pre_pass	0x10	u8	render_models' EBP frame: its third argument, nonzero the depth pre-pass (technique 9, 0x17749E)
 vostok::render::gbuffer_models_args	first_person	0x14	u8	its fourth argument: 1 the first-person surfaces, 0 the world's (0x177402)
 vostok::render::pre_rain_frame	matrix	0x8	f32	stage_pre_rain::execute's ESP frame at 0x17CB0B: the rain shadow map's 4x4 render_rain_shadow_map fills, 16 f32, copied to renderer+60h at 0x17CC39
@@ -3262,3 +3263,15 @@ survarium::image	ao_statics	0xA2B38F0	obj<vostok::render::ao_statics>	stage_ambi
 survarium::image	depth_texture_name	0x9F3120	obj<vostok::render::shader_name>	the text "t_depth_render_target" (stage_gbuffer::execute pushes it at 0x177CFD)
 vostok::render::ao_statics	prev_view	0x0	f32	the previous frame's view, 16 f32 (image ao_statics)
 vostok::render::shader_name	text	0x0	u8	a shader name's text in the image, nul-terminated
+vostok::render::scissor_rect	left	0x0	i32	a D3D11_RECT as backend::set_viewports builds it on its stack (0x11C13B..0x11C185): left, top, right, bottom
+vostok::render::scissor_rect	top	0x4	i32	see left
+vostok::render::scissor_rect	right	0x8	i32	see left
+vostok::render::scissor_rect	bottom	0xC	i32	see left
+vostok::render::viewport	floats	0x0	f32	a D3D11_VIEWPORT, 6 f32: x, y, width, height, min depth, max depth (set_viewports' ESI)
+vostok::render::set_viewports_frame	return_address	0x4	u32	backend::set_viewports' EBP frame: its caller's return address
+vostok::render::image	shadow_map_viewport_return	0x190B09	u8	render_to_hw_shadowmap (0x190980) after it set a shadow map's viewport (the call at 0x190B04); its two other set_viewports calls (0x190CBF, 0x190F87) put the saved one back
+vostok::render::light	position	0x214	f32	the light's place, 3 f32, world (light::xform_calc 0x1CAFB0; render_light 0x194A21..0x194BB3)
+vostok::render::light	penumbra	0x23C	f32	a spot's full outer angle, radians: its volume is tan(penumbra/2) x range wide at range (xform_calc 0x1CB546)
+vostok::render::light	extents	0x250	f32	3 f32 added to the range in the volumes of kinds 2 (box: each axis) and 5 (sphere: the first), xform_calc 0x1CB5FE, 0x1CB779
+vostok::render::light	kind	0x35C	u32	the low four bits: 0 point, 1 spot, 2 box, 3 capsule, 4 sun, 5 sphere, 6 plane spot (render_light's two jump tables 0x195904, 0x195920)
+vostok::render::render_surface_instance	bounds	0x20	f32	its world box, 6 f32: min x, y, z, max x, y, z (update_bounds 0x157EF0 moves the surface's local box by the model's matrix; rewritten only by set_transform 0x158CB0)

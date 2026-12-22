@@ -17,6 +17,22 @@ site = "glass_layer.ao_begin"
 handler = "on_ao_begin"
 
 [[hook]]
+site = "glass_layer.ao_fill"
+handler = "on_ao_fill"
+
+[[hook]]
+site = "glass_layer.ao_filled"
+handler = "on_ao_filled"
+
+[[hook]]
+site = "glass_layer.scissor"
+handler = "on_scissor"
+
+[[hook]]
+site = "glass_layer.light"
+handler = "on_light"
+
+[[hook]]
 site = "glass_layer.first_draw"
 handler = "on_first_draw"
 
@@ -27,6 +43,12 @@ handler = "on_rain_advance"
 [[hook]]
 site = "glass_layer.rain_map"
 handler = "on_rain_map"
+
+# Before patch 223's: in the layer's run the frame's rays are kept whatever that one would decide.
+[[hook]]
+site = "atmosphere.god_rays_mask"
+handler = "on_god_rays"
+order = 0
 
 [[hook]]
 site = "glass_layer.resolve"

@@ -40,6 +40,8 @@ struct OwnedTarget {
 enum Use {
     SceneDepth,
     FinalColour,
+    /// R16G16B16A16_FLOAT, as the particles' own accumulator (target 57, 0x1637D6).
+    Accumulated,
 }
 
 impl OwnedTarget {
@@ -51,6 +53,7 @@ impl OwnedTarget {
             // Same R8G8B8A8_UNORM colour usage as present (0x16322F,
             // 0x162A17). No name, initial texture, pool or multisampling.
             Use::FinalColour => (28, 1),
+            Use::Accumulated => (10, 1),
         };
         // SAFETY: create_render_target as new_rt at 0x162A0E..0x162A34.
         // On the thread creating the other targets with a live manager.
@@ -72,6 +75,21 @@ impl OwnedTarget {
             let count = self.target.references();
             write(count, read(count).wrapping_add(1));
         }
+    }
+}
+
+/// A scene-size colour target with an alpha of its own, the glass layer's.
+pub(super) struct LayerTarget(OwnedTarget);
+
+impl LayerTarget {
+    pub(super) fn make(thread: &Thread, size: Size) -> Option<Self> {
+        let made = Self(OwnedTarget::make(thread, size, Use::Accumulated)?);
+        // SAFETY: a colour target we hold a reference of.
+        (unsafe { read(made.0.target.view()) } != 0).then_some(made)
+    }
+
+    pub(super) fn target(&self) -> raw::RenderTarget {
+        self.0.target
     }
 }
 
