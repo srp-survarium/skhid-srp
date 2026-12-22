@@ -1273,6 +1273,12 @@ and 25 R8, 26 and 27 R16_FLOAT, 30 RGBA8, full size; no branch there).
 The count target holds the share of the search the output saw; the
 resolve keeps an earlier frame's shade where the current frame sees less
 of the search (#4521, `srp-026g/shaders/README.md`).
+From `horizon-ao@10` a search line that falls past the edge of the view
+reads there what the edge shows, continued as planes in 1/z (the tap's
+own column straight out, or a surface seen along the edge beside it where
+nearer and not in front of the column), so a corner's shade from its part
+beyond the frame is there; the share the resolve counts as seen stays the
+share in view.
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with

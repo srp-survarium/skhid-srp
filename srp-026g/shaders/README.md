@@ -727,7 +727,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@9` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@10` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -1259,6 +1259,49 @@ hold it; kept whole, its share goes on, so a still view holds it; kept in
 part, the share falls and the rest goes in a few frames. A darker frame
 there is followed half way a frame. Without temporal filtering the
 spatial technique 4 stays.
+
+The view past its edge (#4521, the owner's 2026-12-22 "where the corner
+and screen ends the shadow doesn't cover left part", "this vertical cut on
+a shadow is what slides"): a corner that leaves the view shades the
+surface beside it from its part beyond the frame, which the depth target
+does not hold. Up to `horizon-ao@9` that shade stopped on a line through
+the point where the corner left the view, and the point slid along the
+corner as the camera moved; history keeps only what an earlier frame saw.
+`horizon-ao@10` reads past the edge what the edge shows, continued: the
+1/z of a plane is affine on the screen, and corners are mostly two flat
+surfaces meeting in a line. A tap of a search line past the edge takes
+the surface the edge shows in its own column (row, at a side edge),
+continued straight out by the flatter of the two slopes over its last
+three rows, or where nearer, a surface seen two reaches to either side
+along the edge (its slopes the flatter of two each way), continued over
+it: at a corner leaving the top, the ceiling beside the exit point over
+the wall. A surface more than 1 % nearer than what the edge shows in the
+tap's column stands in front of it and is not continued there, so a box
+crossing the bottom edge is not continued over the floor beside it. The
+thin probe reads past the edge the same way. A line builds this only when
+one of its taps or its probe falls past the edge; elsewhere the search
+reads as before. The share of the search the temporal resolve counts as
+seen is still the share in view: an earlier frame that saw the rest is
+kept over the guess where it was darker. It costs a line that leaves the
+view ten more depth reads, and each read past the edge three for one: in
+rooms 1 to 6 m deep 15 to 28 % of the lines, 24 to 45 % more reads
+of the search (not measured on a GPU). In a CPU model of the search and
+spatial filter (rooms of planes and boxes at 3200×1800, against the same
+search reading depth beyond the frame), wall–ceiling and wall–floor
+corners leaving the top and bottom at 18 to 58° lost up to 0.29 to 0.41
+of visibility beside the exit point and now lose none; a pillar crossing
+the top lost 0.23, now 0.008 (0.016 too dark at its front edge). What it
+gives up: something that ends just past the edge is continued: a 0.2 ×
+0.3 m beam under a ceiling that ends 2 cm past the top leaves 0.019 too
+much shade in the top rows beside it (0.006 at 10 cm, 0.002 at 20 cm). A
+surface the edge does not show within two reaches (a ceiling corner just
+above a level view, as on London) is not known; its shade goes as the
+corner leaves, in a few frames with the history, as before. To see it,
+stand where a corner leaves the top of the view (map 287
+`v011w_level_03_4`, the lit brick wall where it meets the plaster, or map
+340 at the pose above and pitch up) and strafe or turn: the shade beside
+the corner reaches past the exit point to the side and no longer ends on
+a vertical line that slides.
 
 ### Still depth edges (#4512)
 
