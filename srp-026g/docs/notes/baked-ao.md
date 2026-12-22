@@ -156,3 +156,24 @@ What the build of 2026-12-22 does not do yet, in the order it is being done:
 Not measured on Windows: whether the driver takes address space of the 32-bit process for the
 textures. The Graphics option row and the patch's Unicorn check (`check_baked_ao_026g.py`) are not
 written.
+
+### 5.1 The stage's flow, for the resolve (read 2026-12-22, `stage_ambient_occlusion::execute` 0x17D880)
+
+What the resolve's path has to pass, from the disassembly (not built):
+
+- 0x17D8CD `ssao.enabled`: the scene view's switch; with BL 0 the stage clears its targets (0x17E05D).
+- 0x17D92B `ssao.decode_position`: exit `downsample` (0x17D987) skips the half-resolution position.
+- 0x17D9B6 `use_ssdo` into EBX (0 scalar, 1 directional), kept at [esp+24h]; the separate SSDO draw
+  0x17D9C6..0x17DA15 (`ssao.directional`, exit `end`).
+- 0x17DA1A..0x17DAC1 the search: technique (0x17DA44, `ssao.technique`), apply_pass 0x17DA4A,
+  `ao_parameters` (0x17DA8B) and the eye ray (the stage's hosts +3Ch and +40h), then the stage's fill
+  0x17D260 into target 20 (get_rt 14h; its second argument the vacant holder patch 240 fills with
+  target 28). A site at 0x17DA1A (`mov eax,[ebp+4]` / `mov edi,[eax+4170h]`, 9 bytes, no relocation)
+  with an exit to 0x17DAC6 would pass over the whole search with its profile marks (0x5044B9 at
+  0x17DA2D, 0x5044C9 at 0x17DAC1) balanced; ESI is 0 at both ends (xor at 0x17D894, again at
+  0x17DAA7), EDI is loaded anew at 0x17DAEF.
+- 0x17DB20: `r_ssao_use_filtering` (opt+12Eh) off jumps to 0x17DD28, past the filters: the resolve
+  must be drawn there too.
+- 0x17DB2D..: the temporal flag [esp+14h]; not zero takes the temporal mask (0x17DB44), zero the
+  spatial filter at 0x17DBBD (`ssao.spatial`, the effect at stage +20h + 4 x EBX), which draws into
+  target 21 and, directional, 29.
