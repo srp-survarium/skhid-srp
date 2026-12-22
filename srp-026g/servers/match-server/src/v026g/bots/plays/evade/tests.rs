@@ -123,3 +123,21 @@ fn he_does_not_go_to_and_fro() {
     s.view.clock += 60_000;
     assert_eq!(state.pick(&s.cx(0)).expect("a leg").to, first);
 }
+
+/// He stands and faces an enemy he sees near by, and walks on from one he only hears or sees far off.
+#[test]
+fn he_fights_whom_he_sees_near_by() {
+    let goes = |at: Vec3, source: Source| {
+        let mut s = catch(ArtefactShown::Carried { by: 0 });
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+        s.enemy(1, 1, at, Some(source));
+        match step(&mut State::default(), TargetRef::None, &s.cx(0), &mut Rng::new(3)) {
+            Step::Continue(intent) => (intent.go != Go::Stay, intent.look == Look::At(at)),
+            end => panic!("{end:?}"),
+        }
+    };
+    let (near, far) = (Vec3::new(30.0, 0.0, 30.0), Vec3::new(70.0, 0.0, 30.0));
+    assert_eq!(goes(near, Source::Seen), (false, true));
+    assert_eq!(goes(near, Source::Heard), (true, false));
+    assert_eq!(goes(far, Source::Seen), (true, false));
+}

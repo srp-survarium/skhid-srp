@@ -131,7 +131,7 @@ fn crate_of(low: Vec3, high: Vec3) -> Vec<mapdata::Triangle> {
 /// drive proves no way to is left for another; shut from all of them it is not offered, and the play in hand ends.
 #[test]
 fn on_a_crate_it_is_taken_from_beside() {
-    let (top, mut s) = (1.6, catch(ArtefactShown::NotYet, &[]));
+    let (top, mut s) = (2.2, catch(ArtefactShown::NotYet, &[]));
     let on_top = Vec3::new(30.0, top + 0.13, 30.0);
     let solids = crate_of(Vec3::new(29.5, 0.0, 29.5), Vec3::new(30.5, top, 30.5));
     s.tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
