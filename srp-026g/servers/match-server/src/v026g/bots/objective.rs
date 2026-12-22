@@ -382,7 +382,7 @@ struct Hud {
 
 impl Hud {
     /// What the bots of `mode` get. Two teams: every line. Every player alone: no line of a team's (its score, its mates, its
-    /// batteries and containers); the lone rule's own picture is `view::LoneShown`.
+    /// batteries, containers and units); the lone rule's own picture is `view::LoneShown`.
     const fn of(mode: Mode) -> Self {
         match mode {
             Mode::Teams(_) => Self { hidden: &[] },
@@ -393,6 +393,7 @@ impl Hud {
                     HudLine::TeammateMarkers,
                     HudLine::BatteryMarks,
                     HudLine::TheftNotice,
+                    HudLine::ResearchUnits,
                 ],
             },
         }
@@ -473,7 +474,7 @@ impl ModeRules {
                 };
                 (WonBy::Team(score), respawn, items)
             }
-            // Every lone rule respawns its dead for good, and none has an item carried home.
+            // No lone rule ends a life for good, and none has an item carried home.
             Mode::Lone(lone) => {
                 let goal = LoneGoal::of(lone, map).ok_or(ModeError::NoRule(game))?;
                 (WonBy::Lone(goal), Respawn::Always { ms }, None)
@@ -747,7 +748,8 @@ impl ObjectiveMap {
                 mode.shape().respawn == RespawnKind::WhileTickets && !view.standing.may_respawn(Side::Team(team.other()))
             }
             // Its enemies are many, and each respawns by the lone rule.
-            (Mode::Lone(_), _) | (_, Side::Lone(_)) => false,
+            (Mode::Lone(_), Side::Lone(_)) => false,
+            (Mode::Teams(_), Side::Lone(_)) | (Mode::Lone(_), Side::Team(_)) => view.standing.other_shape(side),
         }
     }
 
@@ -1083,8 +1085,14 @@ mod tests {
         let lines: Vec<String> = HudLine::ALL.iter().map(|line| format!("{line:?}")).collect();
         assert_eq!(sections, lines);
         let hidden = |rules: &ModeRules| HudLine::ALL.into_iter().filter(|&line| !rules.hud.shows(line)).collect::<Vec<_>>();
-        let teams_own =
-            [HudLine::ScoreBar, HudLine::NextBattery, HudLine::TeammateMarkers, HudLine::BatteryMarks, HudLine::TheftNotice];
+        let teams_own = [
+            HudLine::ScoreBar,
+            HudLine::NextBattery,
+            HudLine::TeammateMarkers,
+            HudLine::BatteryMarks,
+            HudLine::TheftNotice,
+            HudLine::ResearchUnits,
+        ];
         for map in survarium::v026g::maps::playable() {
             if let Ok(rules) = ModeRules::of(map) {
                 match rules.mode {

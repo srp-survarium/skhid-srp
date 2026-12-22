@@ -407,7 +407,7 @@ impl Standing {
 
     /// A side of the other shape than the match's: the mode and every side are made from the same map's `Sides`, so this is
     /// an error of the match's setup, and it stops the match.
-    fn other_shape(&self, side: Side) -> ! {
+    pub(crate) fn other_shape(&self, side: Side) -> ! {
         panic!("{side} came to the standing of a match of the other shape: {self:?}")
     }
 }

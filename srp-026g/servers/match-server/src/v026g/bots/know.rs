@@ -584,7 +584,7 @@ pub(super) struct EnemyCarriers {
 }
 
 /// The team's bots by the play they run now (the commander's, from the plays it handed out).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlaysRunning {
     /// The team's bots checking spawners now and the spawner each looks
     /// at (the commander's, from the plays it handed out).

@@ -277,7 +277,8 @@ write (the callouts others hear, `fights`, the push, the strike, the Breaches, t
   `calls` holds the callouts (teams) beside the shots a side heard itself (every side).
 - What keeps those parts empty for a lone side: only the commander's team stages (`Runs::TeamsOnly` in `COMMANDER_STAGES`) and
   the battery and Research readings of `facts.rs` write them, and the plays that read them are for teams (`Play::lone`). The lone
-  soak checks at the match's end that the team stages wrote nothing (`lone_players_race_to_the_kills_that_win`).
+  soak checks some of them at the match's end (`lone_players_race_to_the_kills_that_win`): the Breaches, the push, the strike, the
+  jobs on held spots, the fights and who runs what.
 
 A full split of `TeamKnowledge` by mode would be a refactor of the know layer of its own.
 
@@ -483,12 +484,13 @@ another kit for their next life is `Bots::with_twist` (`root/setup.rs`).
 1. In `objective.rs`: a `LoneMode` variant, its entries in `Mode::ALL` and `LoneMode::ALL`, its `RuleMode` out of the refused arm of
    `Mode::of_rules`, its arm in `Mode::rules()`. What wins it is a `LoneGoal`, read from the map in `LoneGoal::of`: an old variant, or
    a new one with its numbers. A map without the number is refused there (`ModeError::NoRule`).
-2. What its HUD shows everyone besides the kills is a `view::LoneShown` (`view/moment.rs`), with the number that wins in it:
+2. What its HUD shows everyone besides the kills is a `view::LoneShown` (`view/lone.rs`), with the number that wins in it:
    `LoneShown::start` makes it empty, the world's word fills it at the boundary (`game/driven.rs`). Never more than a player sees:
    each input gets its entry in `HUD-LEDGER.md`.
-3. The compiler then asks each question of `ObjectiveMap` that differs by lone mode (`busy_with_objective`, `progress`, `quarry`,
-   `may_respawn`). The others hold for every lone rule and have one arm: no items, homes, tickets, score gap or number by team
-   mode, and enemies who are never spent.
+3. The questions of `ObjectiveMap` that differ by lone mode go two ways. `may_respawn` and `wins_by_strike` name each `LoneMode`: the
+   compiler asks them. `busy_with_objective`, `progress` and `quarry` go by what the HUD shows (`LoneShown`): the compiler asks them of a
+   new variant, but **not of a mode that shares an old one**; read their answers for it yourself. The others hold for every
+   lone rule and have one arm: no items, homes, tickets, score gap or number by team mode, and enemies who are never spent.
 4. Which plays its bots are offered is the play table's `lone` column, the same for every lone mode. A play for this mode alone asks
    the objective in its own `candidates`.
 5. Tests: `a_lone_mode_answers_every_question`, `a_lone_modes_holder_is_busy_with_the_objective` and `a_places_progress_is_the_tab_lists`
