@@ -235,6 +235,10 @@ gun rem_870#1
   class: Shotgun
   by_category: Shotgun
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun uzi#1
   item: "uzi"
@@ -255,6 +259,10 @@ gun uzi#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun mp_153#1
   item: "mp_153"
@@ -275,6 +283,10 @@ gun mp_153#1
   class: Shotgun
   by_category: Shotgun
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun kiparis#1
   item: "kiparis"
@@ -295,6 +307,10 @@ gun kiparis#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun vepr#1
   item: "vepr"
@@ -315,6 +331,10 @@ gun vepr#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun pp2000#1
   item: "pp2000"
@@ -335,6 +355,10 @@ gun pp2000#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun ak_74m#1
   item: "ak_74m"
@@ -355,6 +379,10 @@ gun ak_74m#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun sr2m#1
   item: "sr2m"
@@ -375,6 +403,10 @@ gun sr2m#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun rpk#1
   item: "rpk"
@@ -395,6 +427,10 @@ gun rpk#1
   class: MachineGun
   by_category: MachineGun
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun ash_12#1
   item: "ash_12"
@@ -415,6 +451,10 @@ gun ash_12#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun a_545#1
   item: "a_545"
@@ -435,6 +475,10 @@ gun a_545#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun ak_12#1
   item: "ak_12"
@@ -455,6 +499,10 @@ gun ak_12#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun sr3m#1
   item: "sr3m"
@@ -475,6 +523,10 @@ gun sr3m#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.028
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun ak_12#2
   item: "ak_12"
@@ -495,6 +547,10 @@ gun ak_12#2
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.056
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
 
 gun sr3m#2
   item: "sr3m"
@@ -515,3 +571,7 @@ gun sr3m#2
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.056
+  max_engage_m: None
+  spin_up_ms: 0
+  needs_pump: false
+  continuous_fire: false
