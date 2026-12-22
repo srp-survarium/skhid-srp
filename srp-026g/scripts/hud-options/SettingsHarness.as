@@ -1046,8 +1046,9 @@ package
         // lines inside the help column and the window. Shots (check.sh's need-*.png): English at UI scale 1
         // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Horizon AO.
         // check.sh's texts from NEEDS: the line, the five rows' labels, Minimal, Low, Medium, High, FXAA,
-        // TAA, SSAO, HDAO, SSDO.
-        private static const NEEDS:int = 99;
+        // TAA, SSAO, HDAO, SSDO, SMAA 1x, SMAA T2x; Off and On at OFF, the page's timing texts after them.
+        private static const NEEDS:int = 123;
+        private static const OFF:int = 114;
         private static const NEED_CASES:Array = [[1, 0], [1.5, 0], [2, 0], [1, 10], [1.5, 10], [2, 10]];
         private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Horizon AO", "Wide bloom",
             "Reflections", "Tone mapping"];
@@ -1059,15 +1060,15 @@ package
             var root:* = loader.content;
             var quality:Array = [t[NEEDS + 6], t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]];
             var rows:Object = {};
-            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[96], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]], value: aa};
+            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[OFF], t[NEEDS + 15], t[NEEDS + 10], t[NEEDS + 16], t[NEEDS + 11]], value: aa};
             rows[12] = {label: t[NEEDS + 4], dataProvider: quality.slice(1), value: lighting};
             rows[15] = {label: t[NEEDS + 2], dataProvider: quality, value: post};
-            rows[16] = {label: t[NEEDS + 3], dataProvider: [t[96], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
-            rows[18] = {label: t[NEEDS + 5], dataProvider: [t[96]].concat(quality.slice(1)), value: 3};
+            rows[16] = {label: t[NEEDS + 3], dataProvider: [t[OFF], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
+            rows[18] = {label: t[NEEDS + 5], dataProvider: [t[OFF]].concat(quality.slice(1)), value: 3};
             graphicsTab(settings, "0", "0", null, null, rows);
             var hints:Array = [t[80], t[82], t[84], t[83], t[81], t[85], t[86]];
-            hudTexts(root, t, hints.concat(["Extra effects", "Back to quality"], t.slice(96, 98),
-                [t[98], t[98], t[98], t[98], t[98], t[4], t[4]], [t[NEEDS]]));
+            hudTexts(root, t, hints.concat(["Extra effects", "Back to quality"], t.slice(OFF, OFF + 2),
+                t.slice(OFF + 2, OFF + 9), [t[NEEDS]]));
             for (var i:int = 0; i < 5; i++) root.srp_check_option(EFFECTS[i], EFFECT_LABELS[i], "1", "1");
             root.srp_check_option(EFFECTS[5], EFFECT_LABELS[5], "0", "0", "Classic", "Filmic");
             root.srp_check_option(EFFECTS[6], "", "0", "0");

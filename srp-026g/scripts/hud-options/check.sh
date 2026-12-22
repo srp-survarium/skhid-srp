@@ -90,7 +90,12 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_horizon_ao_option', 'st_srp_wide_bloom_option',
         'st_srp_smooth_reflections_option', 'st_srp_tone_mapping', 'st_srp_tone_mapping_classic',
         'st_srp_tone_mapping_filmic', 'st_srp_hdr_output', 'st_options_off', 'st_options_on',
-        'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart')
+        'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart',
+        # a choice's need (SettingsHarness.NEEDS on): the line, the rows' labels and choices it names
+        'st_srp_needs', 'st_antialiasing_option', 'st_post_process_options', 'st_ambient_occlusion_options',
+        'st_lightning_quality_option', 'st_motion_blur_amount_options', 'st_options_minimum', 'st_options_low',
+        'st_options_medium', 'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao',
+        'st_options_hbao', 'st_options_ssdo', 'st_options_smaa', 'st_options_smaa_t2x')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 # patch 83 sends the Antialiasing row's hint with each choice's lines under it, in the row's order
 # (hud_options.rs antialiasing_hint, smaa.rs CHOICE_HINTS)
