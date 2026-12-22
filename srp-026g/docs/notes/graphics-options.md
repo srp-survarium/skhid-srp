@@ -163,8 +163,9 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     - SMAA T2x: SMAA on frames jittered by the stock pair, each averaged with the one before
       (renderer-026g.md 10, version 4): far rods 47 to 79 % lit, 2.7 to 1.0 pieces; grass changes
       0.19 to 0.03 % standing; textures 2 to 4 % softer; what the motion vectors miss (particles, a
-      moving thing's edge) shows for a frame where it was. SMAA 1x's passes, one resolve and the
-      objects' motion vectors: the most GPU time of the five (not timed).
+      moving thing's edge) shows for a frame where it was. The held gun and the hands keep their
+      own picture, one sample (version 5). SMAA 1x's passes, one resolve and the objects' motion
+      vectors: the most GPU time of the five (not timed).
     - TAA: eight jittered frames accumulated (patch 347): the steadiest and the softest, more in
       motion; what the vectors miss can trail.
   - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene

@@ -124,7 +124,9 @@ float4 main(float4 position : SV_Position) : SV_Target
 // camera (or with an object's own motion), in linear light: an average of a
 // lit and an unlit sample is half the light, not half the code. The history
 // fades out as the engine's two-sample resolve's does, by 1 % of the screen.
-// Inputs as temporal_antialiasing.ps declares them for the same technique.
+// The first person takes no history, and no pixel takes it where the first
+// person is (below). Inputs as temporal_antialiasing.ps declares them for the
+// same technique.
 row_major float4x4 prev_view_matrix_parameter;
 float3 s_eye_ray_corner;
 int frame_index;
@@ -135,6 +137,12 @@ cbuffer static_globals : register(b1)
     row_major float4x4 m_VP;
     row_major float3x4 m_V;
     row_major float3x4 m_V2W;
+    float4 screen_res;
+    float4 atmosphere_parameters0;
+    float4 atmosphere_parameters1;
+    float4 atmosphere_parameters2;
+    float4 atmosphere_parameters3;
+    float4 near_far_invn_invf;
 };
 
 Texture2D t_position : register(t0);
@@ -170,8 +178,17 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     // Where the surface seen at this pixel was a frame ago. Where nothing was
     // drawn (the sky, depth 0) the point is the eye ray's at infinity.
     uv = position.xy * texel;
-    float3 object = (frame_index & CAMERA_ONLY) != 0 ? 0 : t_object_motion_vectors.Load(pixel).xyz;
     float depth = t_position.Load(pixel).x;
+    // The first person (the gun, the hands) is drawn at its own projection into
+    // the front of the depth range: copy_depth_rt puts it within 1.14 near
+    // planes of the eye (horizon_ao.ps's `held`). It is no world: moved with the
+    // camera at that depth its history is where the world was, and its own
+    // vectors are not all its motion (the gloves' blurred in turns, the owner,
+    // 2026-12-22). Its pixels are this frame's alone.
+    float held = 1.25 * near_far_invn_invf.x;
+    [branch] if (depth > 0 && depth < held)
+        return float4(current, 0);
+    float3 object = (frame_index & CAMERA_ONLY) != 0 ? 0 : t_object_motion_vectors.Load(pixel).xyz;
     float3 direction = float3((1 - 2 * uv) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1);
     float4 point_ = depth > 0 ? float4(depth * direction, 1) : float4(direction, 0);
     float4 clip = mul(m_P, point_);
@@ -182,6 +199,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float2 previous = flagged ? uv - object.xy : uv + float2(0.5, -0.5) * (oldClip.xy / oldClip.w - clip.xy / clip.w);
     float2 inside = 0.5 * texel;
     [branch] if (any(previous < inside || previous > 1 - inside))
+        return float4(current, 0);
+    // Where the first person is now it was a frame ago, fixed to the view: the
+    // world beside it, moved there, would take the gun's or the hand's colour.
+    float there = t_position.Load(int3(previous / texel, 0)).x;
+    [branch] if (there > 0 && there < held)
         return float4(current, 0);
 
     float weight = 0.5 * saturate(1 - 100 * length(previous - uv));
