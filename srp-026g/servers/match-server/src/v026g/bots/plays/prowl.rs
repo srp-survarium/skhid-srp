@@ -982,31 +982,37 @@ mod tests {
     }
 
     /// A man no way leads to (on a roof: here inside a ring of zones that stay on), heard again at each think: the sweep goes on to its look
-    /// spot and is not drawn anew at each sound of him. In sight of him it does not stand either.
+    /// spot and is not drawn anew at each sound of him: it leaves one for the next only from as near as it is done with it. In sight of
+    /// him it does not stand either.
     #[test]
     fn a_man_no_way_leads_to_does_not_turn_the_sweep() {
         let roof = Vec3::new(60.0, 0.0, 30.0);
         let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
         s.play_on(ringed(roof));
         man(&mut s, 1, roof);
+        let done_m = s.tuning.number(n::LOOK_DONE_M);
         // In 6 s it does not come within the distance it fights at.
         for (source, thinks) in [(Source::Heard, 60), (Source::Seen, 24)] {
             s.view.places[0].feet = Vec3::new(12.0, 0.0, 35.0);
             let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
-            let (mut goals, mut walked): (Vec<usize>, f32) = (Vec::new(), 0.0);
+            // The look spot it went to after the last think, and the thinks it went to one.
+            let (mut going, mut swept, mut walked): (Option<usize>, u32, f32) = (None, 0, 0.0);
             for k in 0..thinks {
                 // Each sound of him is placed a little off the last.
                 sensed(&mut s, 1, roof + Vec3::new((k % 3) as f32 - 1.0, 0.0, 0.0), source, false);
                 let from = s.view.places[0].feet;
                 think(&mut s, &shots, &mut state, &mut rng, 250);
                 walked += s.view.places[0].feet.distance_xz(from);
-                if let State::Sweep { to, .. } = state
-                    && goals.last() != Some(&to)
+                let goes = if let State::Sweep { to, .. } = state { Some(to) } else { None };
+                if let (Some(left), Some(next)) = (going, goes)
+                    && left != next
                 {
-                    goals.push(to);
+                    let short = from.distance_xz(s.memo.look_spots(&s.tactics).all()[left].at);
+                    assert!(short <= done_m, "{source:?}, think {k}: from look spot {left}, still {short} m off, to {next}");
                 }
+                (going, swept) = (goes, swept + u32::from(goes.is_some()));
             }
-            assert!(!goals.is_empty() && goals.len() <= 8, "{source:?}: a look spot is walked to before the next: {goals:?}");
+            assert!(swept > thinks / 2, "{source:?}: it swept in {swept} of {thinks} thinks: {state:?}");
             assert!(walked > 0.7 * thinks as f32, "{source:?}: {walked} m in {thinks} thinks: {state:?}");
         }
     }
