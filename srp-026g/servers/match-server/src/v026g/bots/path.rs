@@ -28,7 +28,7 @@ use mapdata::{LinkKind, NodeId, Vec3};
 pub(super) use counts::{NoRoute, no_route};
 #[cfg(test)]
 pub(super) use counts::{
-    EXPANDED_BUCKETS, Gap, Searches, below_walk, no_routes, no_routes_by_team, noway_memo, past_drop, region_refusals, request_gap,
+    EXPANDED_BUCKETS, Gap, Searches, below_walk, no_routes, no_routes_by_crew, noway_memo, past_drop, region_refusals, request_gap,
     request_gaps, reset_worst, searches, slowest, tag, take_last_no_route,
 };
 pub use floors::{REST_SHIFT_M, goal_floor, off_lip, stranded_floor};
