@@ -4847,9 +4847,10 @@ fn a_kept_reports_packed_record_is_checked_as_a_whole_kit() {
     assert!(!report_kit_fits(&dictionary, &lost, host, &[], packed[0]));
 }
 
-/// What the real server takes of an offline match of each for himself is what a rich one pays, on every such map: its
-/// winner's thirty kills, all headshots, with everything else that scores in it, its longest time and the kit's four
-/// pay bonuses.
+/// On every map each plays alone, a rich offline win pays under the most the real server takes for that map
+/// ([`crate::v026g::offline::Ceiling`]): thirty kills, all headshots, everything else that scores, the map's whole time and
+/// the kit's four pay bonuses. The ceiling was fifty to a hundred times such a win on 2026-12-22, so this finds a ceiling
+/// that has lost its measure, not one that is a little low.
 fn thirty_kills_are_under_the_offline_ceiling() {
     use survarium::v026g::arms_race::Climb;
     use survarium::v026g::maps::{self, Sides};
@@ -4926,7 +4927,7 @@ fn an_offline_match_of_every_free_for_all_version_is_under_the_ceiling() {
     thirty_kills_are_under_the_offline_ceiling();
 }
 
-/// The log names the mode by its number in the lobby, a twist's own, and the seconds the pay is of.
+/// The log names the mode by its number in the lobby, a twist's own, the seconds the pay is of, and the roster place.
 #[test]
 fn a_reward_is_one_line_of_the_log_with_its_mode_and_time() {
     let mut players = ffa_players(&[("Alice", 12, 3)]);
@@ -4939,7 +4940,7 @@ fn a_reward_is_one_line_of_the_log_with_its_mode_and_time() {
     assert_eq!(
         line(None),
         "Match 0x77: Alice (Finished) gets 900 experience, 41000 money, 0 reputation with faction 0, quests 0 money, \
-         drop None (score 150, 12 kills, 754 s in the match; mode 8, paid as WithBots)"
+         drop None (score 150, 12 kills, 754 s in the match; roster place 0, mode 8, paid as WithBots)"
     );
     let saloon = Armed::Cowboy(survarium::v026g::cowboy::Variation::Colt);
     assert!(line(Some(saloon)).ends_with("mode 10, paid as WithBots)"), "{}", line(Some(saloon)));

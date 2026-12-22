@@ -4,7 +4,10 @@ use srp_validate::world::{Death, death_block::Table};
 use srp_validate::{Place, own_side};
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
 
-const TEAMS: [u8; 2] = [0, 1];
+/// A place on each of two teams.
+fn teams() -> [registry::Place; 2] {
+    [0, 1].map(registry::Place::on_team)
+}
 
 /// Place 0 kills place 1, who kills nobody, twenty-three times.
 fn feeder() -> Statistics {
@@ -27,7 +30,7 @@ fn feeder() -> Statistics {
 #[test]
 fn unpaid_feeding_kills_do_not_buy_objective_allowance_and_originals_survive() {
     let played = feeder();
-    let payment = Payment::of(&played, &TEAMS, Objectives::Research, Farming::Capped);
+    let payment = Payment::of(&played, Sides::Teams, &teams(), Objectives::Research, Farming::Capped);
     assert_eq!(payment.kills[0].paid, 10);
     assert_eq!(payment.objectives[0].paid, 600); // 200 + 40 * 10, not 1120.
     assert_eq!(played.players[0].total(event::KILL), 23);
@@ -37,7 +40,7 @@ fn unpaid_feeding_kills_do_not_buy_objective_allowance_and_originals_survive() {
 #[test]
 fn one_human_against_bots_keeps_its_payment_counters() {
     let played = feeder();
-    let payment = Payment::of(&played, &TEAMS, Objectives::Research, Farming::Alone);
+    let payment = Payment::of(&played, Sides::Teams, &teams(), Objectives::Research, Farming::Alone);
     assert!(payment.kills.is_empty());
     assert!(payment.objectives.is_empty());
     assert_eq!(payment.statistics, played);
@@ -46,7 +49,7 @@ fn one_human_against_bots_keeps_its_payment_counters() {
 #[test]
 fn objectives_in_other_modes_are_not_reinterpreted_as_research() {
     let played = feeder();
-    let payment = Payment::of(&played, &TEAMS, Objectives::None, Farming::Capped);
+    let payment = Payment::of(&played, Sides::Teams, &teams(), Objectives::None, Farming::Capped);
     assert_eq!(payment.kills[0].paid, 10);
     assert!(payment.objectives.is_empty());
     assert_eq!(
@@ -59,7 +62,8 @@ fn objectives_in_other_modes_are_not_reinterpreted_as_research() {
 #[test]
 fn a_match_each_plays_alone_is_held_to_the_kill_cap() {
     let played = feeder();
-    let payment = Payment::of(&played, &[own_side(0), own_side(1)], Objectives::None, Farming::Capped);
+    let alone = [own_side(0), own_side(1)].map(registry::Place::on_team);
+    let payment = Payment::of(&played, Sides::Own, &alone, Objectives::None, Farming::Capped);
     assert_eq!(payment.kills, [kill_cap::Cut { place: 0, counted: 23, paid: 10 }]);
     assert_eq!(payment.statistics.players[0].total(event::KILL), 10);
 }

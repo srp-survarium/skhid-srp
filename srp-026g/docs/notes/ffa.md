@@ -98,7 +98,9 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
   - The results screen and the Tab list rank by kills, then score, then fewer deaths, then place.
   - The score itself is the game's, as in every mode: 10 a kill, 5 an assist. Team Deathmatch's
     three times a kill is mode 4's alone.
-- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win.
+- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win. With two or more
+  humans in the match, repeated kills of one opponent are held to the limit of every mode
+  (`kill_cap.md`), since 2026-12-22.
   No team-balance rating change. (Its Elo gain for the winners went with the
   rating, 2026-12-08.)
 - **Players:** as many as a match of two teams of the same room: its members who can play (an open
