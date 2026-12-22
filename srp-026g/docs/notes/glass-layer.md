@@ -132,9 +132,32 @@ Why it cannot flip:
   again (a fixture breaks), not from frame to frame.
 - Sheets that cross: the changeover is the line where their gap equals the margin, a fixed place on the
   sheets (0.25 mm off the true crossing line over the tangent of their angle), not a band of noise.
-- The pair that the margin itself would decide is one parallel 0.25 mm apart over an area. No such
-  pair is known (the smallest modelled gap read is 1.8 mm); the sheet count's tracer was asked for the
-  gaps of every overlapping pair and was stopped before it answered (see "Open").
+- The pair that the margin itself would decide is one parallel a quarter of a millimetre apart over
+  an area. The maps have next to none ("What the maps' glass has").
+
+### What the maps' glass has
+
+Read from the placed models' meshes, 2026-12-22 (every two one-layer triangles within 5 cm and 30
+degrees of parallel, by the area where one covers the other; intact fixtures, the texture's alpha at a
+few points a piece):
+
+- **In one plane, or the same triangles twice** (gap 0 to 0.015 mm): common. Every one-layer surface of
+  the five 0.10 maps is each quad with both windings (their fences, nets and wire: hundreds of square
+  metres a map); Vector Laboratory has 20 m² of coplanar pieces (4 m² with both see-through: the
+  window frames' glass and broken glass, the lab's panes) and 1.2 m² of identical triangles; the
+  Chemical Plant's factory glass; London's floor shards, quads at bit-identical heights (2.2 m² of
+  overlap, #4547's spot among them) with the next level 5.7 mm up. Vector's floor shards are four
+  levels (0, 6.7, 7.6 and 8.5 mm; 1.8 mm between two of them) with 1.5 m² overlapping at the same
+  height. These are what flickered: the depth of two coplanar triangles differs by rounding alone.
+  The fixed order decides them now.
+- **1 mm and more**: everything else that is see-through (the smallest: 1.8 mm on Vector's shards;
+  the twin faces of panes 2.4 cm). The margin reaches 1 mm only at 790 m.
+- **In between**, with both see-through: two places. Vector Laboratory, a glass tabletop's underside
+  and a broken slab's, 0.18 mm apart over 0.03 m², seen from below: looking up at it the two are one
+  plane, past about 44 degrees off the vertical the nearer is taken. The camp lobby, a brick window's
+  glass crossing a water-glass sheet at 1 to 2 degrees. In both the changeover is a fixed line.
+- A curved two-sided glass (a jar) has its two walls meet at the silhouette: a sliver thinner than a
+  pixel where the later-drawn wall is taken.
 
 The two draws go through the G-buffer pass's own `render_models` and material passes. The one state
 each needs replaced (the blend for the first, the depth-stencil for the second) is put in at the one
@@ -256,8 +279,8 @@ is that lane's and is read, not copied.
   the glass may change between frames of one pose beyond the picture's noise, against the same poses on
   the release's exe) waits for the machine. It measures change, not which sheet a pixel shows; that
   needs an id in the G-buffer (the baked-occlusion lane's, #4567).
-- The gaps between overlapping sheets on every map (to confirm that no pair sits at the margin) were
-  asked of the tracer, which was stopped when the owner needed the machine.
+- The gaps above are from meshes of intact fixtures; broken states and loose shards were not read
+  (a shard is each triangle with its reversed copy: gap 0).
 - The AO's history: with the installed programs the temporal filter never takes it (its mask's second
   channel is read from a one-channel target, 0x163734), so the two sets are copied for nothing; they
   stay because `ssao-filter@7`, not installed, would read it.
