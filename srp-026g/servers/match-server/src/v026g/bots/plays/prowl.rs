@@ -398,12 +398,15 @@ fn danger_on_the_way(cx: &Ctx, to: Vec3) -> f32 {
 }
 
 /// The enemies the bot may go for, the one worth most first: those it knows of, less the ones it has done with for now and those it heard
-/// a moment ago. The man it is `after` stays when he shoots: the delay is for turning to another.
+/// a moment ago. The man it is `after` stays when he shoots: the delay is for turning to another. A body that wins by the strike leaves
+/// out the men Strike could not get at too.
 fn known<'a>(cx: &'a Ctx, past: &Past, after: Option<Place>) -> Vec<(&'a Track, Worth)> {
+    let no_strike_at = |who: Place| cx.view.objective().wins_by_strike(cx.me) && cx.set_aside(PlayKind::Strike, TargetRef::Place(who));
     let mut known: Vec<(&Track, Worth)> = cx
         .threats()
         .into_iter()
         .filter(|t| (Some(t.who) == after || cx.bot.prowling.takes(t, cx.now)) && !past.aside.iter().any(|a| a.holds(t, cx.now)))
+        .filter(|t| !no_strike_at(t.who))
         .map(|t| (t, Worth::of(cx, t)))
         .collect();
     known.sort_by(|a, b| b.1.net().total_cmp(&a.1.net()));
@@ -624,10 +627,11 @@ fn next_open_spot(cx: &Ctx, search: &mut Search) -> Option<Vec3> {
 
 /// An enemy in sight and noticed: nearer, to the distance fights are at as far as the gun in hand likes it, and no nearer. The reflex
 /// fights, and takes the legs when it wants them. None: farther than that and no way leads to him; it goes on with something else and
-/// shoots as it goes.
+/// shoots as it goes. A body that wins by the strike has no gun to fight with: it goes up to him, or on.
 fn close_in(cx: &Ctx, track: &Track) -> Option<Step> {
     let (low, high) = cx.bot.weapon.map_or((0.0, f32::MAX), |kind| cx.tuning.aim.combat.band(kind));
-    if cx.me.feet.distance_xz(track.at) <= cx.num(n::FIGHT_M).clamp(low, high) {
+    let near = cx.me.feet.distance_xz(track.at) <= cx.num(n::FIGHT_M).clamp(low, high);
+    if near && !cx.view.objective().wins_by_strike(cx.me) {
         return Some(Step::Continue(Intent::stay().looking(Look::At(track.at))));
     }
     let at = spot_floor(cx, track.at).filter(|&at| !cx.search_refuses(at, true))?;
@@ -1376,6 +1380,33 @@ mod tests {
         s.team.enemies.weapons.learn(1, bots.features.weapons[1], s.view.clock);
         let chance = win(&s.cx(0), &s.memory.tracks()[0]);
         assert!((chance - 0.5).abs() < 1e-6, "{chance}, {:?} against {:?}", s.weapon, bots.features.weapons[1]);
+    }
+
+    /// With the battery that wins Arms Race in its hands it never stands to face a man in sight: it goes up to him, and has nothing to do
+    /// with one Strike could not get at.
+    #[test]
+    fn a_body_that_wins_by_the_strike_never_stands_to_face() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        s.view.mode = Mode::Lone(LoneMode::ArmsRace);
+        let him = Vec3::new(40.0, 0.0, 35.0);
+        man(&mut s, 1, him);
+        sensed(&mut s, 1, him, Source::Seen, false);
+        let step = |s: &Scenario| {
+            let cx = s.cx(0);
+            close_in(&cx, &cx.memory.tracks()[0])
+        };
+        assert!(matches!(step(&s), Some(Step::Continue(Intent { go: Go::Stay, .. }))), "with a gun it stands and shoots");
+        s.view.places[0].carrying = Some(0);
+        assert!(goal(&step(&s).expect("a way")).distance_xz(him) < 1.0, "{:?}", step(&s));
+        let known_men = |s: &Scenario, aside: &[(PlayKind, TargetRef, u32)]| {
+            let mut cx = s.cx(0);
+            cx.bot.set_aside = aside;
+            known(&cx, &Past::default(), None).len()
+        };
+        let aside = [(PlayKind::Strike, TargetRef::Place(1), s.view.clock + 5_000)];
+        assert_eq!((known_men(&s, &[]), known_men(&s, &aside)), (1, 0));
+        s.view.places[0].carrying = None;
+        assert_eq!(known_men(&s, &aside), 1, "a gun's rung");
     }
 
     /// One in sight is closed in on to the distance fights are at, and faced there.
