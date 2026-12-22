@@ -939,3 +939,19 @@ the added instructions. This preserves the weather branches. The engine's materi
 keeps the original inputs. The renderer owns the extra two slots and supplies the textures
 directly. Only `pane_light` needs a permutation mask, for the four shadow settings.
 See the renderer notes, section 9.3, for the four-layer limit, cost and fallback.
+## Per-draw local light energy (#4276)
+
+`light_products_pack.py <stock> <three-maps-021-lighting-29> <light-skip-1> <new directory>`
+builds `light-products@1` for patch 434. The first row of the deferred light's globals
+becomes a float4, `srp_light_energy`. RGB holds the light color multiplied by intensity.
+W holds the reciprocal squared range as supplied to this draw. The shader multiplies
+distance squared by W and uses RGB for both the diffuse and specular results.
+
+The input includes the current map profiles, light skips and point face mask. Each of the
+32 point and spot programs changes in 19 places. The 17 other programs change once each.
+The same calculations stay in the forward, probe and particle passes. The range floor and
+shadow offsets also stay the same. Rebuild together with other edits to the accumulators.
+
+Run `tools/check light-products` for the file and manifest comparison and
+`tools/check forward-effects` for the installed constant writes. Keep the executable and
+this pack together. An earlier client cannot set the new host.

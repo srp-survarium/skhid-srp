@@ -247,6 +247,7 @@ pack	forward-glass@2	c79123c596e201a9d508dd847ac6c3a5aaeb2e5d4e6545340d40dc46f87
 pack	olta-coverage@1	c40bcea2dcdaf80d1e7b6c2ee2adfaf5a33f28382363b6940f62adf16c379f7f	Patch 426, mark only the glass fragments whose even rows are discarded. Keep unpaired surfaces opaque in the OLTA resolve (#4415).
 pack	srgb-albedo@1	525ccc5e89bf14ffd6c51623402df80e9ef4abd663be5c737f17f7e78c30e80a	Patch 427, hardware sRGB views for albedo. Stock and installed G-buffer writers, decals, all three composition families and skin (#4280).
 pack	particle-upsample@1	ceb2d9d82f0892130f57c4a2e03365b4f5f1015775433321ffb6b4f82b0bd3ea	Pair depth and bilinear weights at clamped lit particle texels, including odd viewports (#4426).
+pack	light-products@1	9151adbe452765dcc0e11ae373b3522ebd0a6af6b602a63a6f492e1acca3ec04	Deferred lights take radiance and inverse square range from patch 434.
 edit	close-combat-tdm-hold-1.json	-	Hold the Close Combat source TDM row before the map dictionary edits. Free for All is registered by close-combat-ffa-1.
 edit	v011e-vostok-research-config-1.json	-	Vostok v0.11 Research config from native Vostok; before modes.tsv and music
 edit	v011e-radar-weather-names-1.json	-	Vostok Radar Station (v0.11), level 33 (pack v011e-radar-weather): its mode configs name it by st_level_33_name, "Vostok Radar Station (v0.11)" (they come from native Vostok's and say st_level_03_name); the live day, level 13, is named "Vostok Radar Station (v0.11-skhid)"
