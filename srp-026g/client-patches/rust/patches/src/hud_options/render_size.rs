@@ -287,6 +287,7 @@ pub fn on_targets_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(targets) = TargetsSize::at(ctx) else { return Flow::Continue };
     let Some(chosen) = OWNER.with(thread, |o| o.chosen()) else { return Flow::Continue };
     crate::taa_accumulate::targets_replaced(thread);
+    crate::ao_contact::targets_replaced(thread);
     if matches!(chosen, Scale::Scaled(Mode::Temporal(_))) {
         targets.force();
     }
