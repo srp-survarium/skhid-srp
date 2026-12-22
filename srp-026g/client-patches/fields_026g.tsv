@@ -3203,3 +3203,17 @@ vostok::render::particle_draw_stage	pass	0x30	u32	0 before distortion or 1 for t
 vostok::render::particle_draw_list	begin	0x0	ptr<u8>	First entry, the inline storage at header +0Ch (0x14C4F7..0x14C538)
 vostok::render::particle_draw_list	end	0x4	ptr<u8>	One past the last entry, advanced by 0Ch at 0x14CA33
 vostok::render::particle_draw_list	limit	0x8	ptr<u8>	One past the room for 1024 entries (0x14C31A, 0x14C50C, 0x14C52F)
+vostok::particle::append_particles_frame	index	0x78	u32	Zero-based attempt in this batch (0x35EBD2, 0x35EDF4), independent of allocations
+vostok::particle::particle_emitter	material	0x0	u8	128-byte material path, zero terminated (0x3649F2..0x364A66)
+vostok::particle::particle_emitter	world_space	0x171	u8	WorldSpace (0x36488C), selects the position transform at 0x35ECD6
+vostok::particle::particle_emitter	burst_count	0x154	u32	Number of burst records (0x35EAA4)
+vostok::particle::particle_emitter	bursts	0x140	ptr<vostok::particle::emission_burst>	First burst record (0x35EAB8)
+vostok::particle::emission_burst	count	0x4	i32	Burst count (0x35EAF0)
+vostok::particle::emission_burst	variance	0x8	u32	Burst count variance (0x35EAED)
+vostok::particle::base_particle	initial_position	0x38	f32	Local float3 set with position by the source at 0x368EA3..0x368EC1
+vostok::particle::base_particle	previous_position	0x44	f32	Local float3 set by the source at 0x368F0B, replaced by position before each update at 0x35F1B0
+vostok::particle::base_particle	size_now	0x74	f32	Width, height, depth (0x36B278)
+vostok::particle::base_particle	initial_size	0x80	f32	Initial dimensions copied into size_now on each tick (0x35F188)
+vostok::particle::base_particle	rotation	0x12C	f32	Rotation in radians, float3 (0x369F6C)
+vostok::particle::base_particle	turn_rate	0x138	f32	Turns per second, float3 (0x35F2FD)
+vostok::particle::base_particle	initial_turn_rate	0x144	f32	Initial turns per second, float3 (0x36A650, 0x35F169)

@@ -578,6 +578,7 @@ va	status	ref_021d	name
 0x001699a0	reviewed	0x001008ce	vostok::render::render_particle_emitter_instance::set_aabb
 0x001699d0	reviewed	0x001008e4	vostok::render::render_particle_emitter_instance::draw_debug
 0x0016a530	reviewed	0x00100ce2	vostok::render::render_particle_emitter_instance::sort_particles
+0x0016a6a0	observed		vostok::particle::append_to_live_list [descriptive]
 0x0016ad60	reviewed	0x001012e6	vostok::render::material_effects::material_effects
 0x0016adf0	reviewed	0x0010135b	vostok::render::material_effects::~material_effects
 0x0016ae40	reviewed	0x00101374	vostok::render::material_effects::get_render_complexity
@@ -1524,6 +1525,17 @@ va	status	ref_021d	name
 0x003584e0	observed		vostok::configs::construct
 0x00357f10	reviewed		vostok::configs::apply_set_modifiers
 0x00357f80	reviewed		vostok::configs::apply_add_modifiers
+0x0035a0d0	observed	0x00226300	vostok::particle::base_particle::set_defaults
+0x0035a6a0	observed	0x00226643	vostok::particle::particle_world::allocate_particle
+0x0035dcb0	observed	0x0022af5f	vostok::math::curve_line_ranged_base::evaluate
+0x0035e710	observed	0x0022b720	vostok::particle::particle_emitter_instance::process_event
+0x0035ebc0	observed	0x0022baa2	vostok::particle::particle_emitter_instance::append_particles
+0x00364740	observed		vostok::particle::load_emitter_properties [descriptive]
+0x00367da0	observed	0x0022eaa6	vostok::math::curve_line_ranged_xyz_float::evaluate
+0x00368e70	observed	0x0022f467	vostok::particle::particle_action_source::init
+0x00369ea0	observed	0x002301bf	vostok::particle::particle_action_initial_rotation::init
+0x0036a5d0	observed	0x00230643	vostok::particle::particle_action_initial_rotation_rate::init
+0x0036b1c0	observed	0x00230d48	vostok::particle::particle_action_initial_size::init
 0x00376280	reviewed	0x0023514e	vostok::network::login_client::create_client
 0x003762d0	reviewed	0x002351c8	vostok::network::login_client::login_client
 0x00376520	reviewed	0x00235345	vostok::network::login_client::~login_client

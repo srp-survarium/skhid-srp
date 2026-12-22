@@ -1641,6 +1641,8 @@ va	name	location	role	basis
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	entry ESP+4	particle instance receiver after0x2018stack probe allocation	observed
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	entry ESP+8	viewpoint float3 pointer copiedEBP after two saved registers	observed
 0x0016a530	vostok::render::render_particle_emitter_instance::sort_particles	entry ESP+0xC	comparison selector forwarded to sorting helper; direction unknown	observed
+0x0016a6a0	vostok::particle::append_to_live_list [descriptive]	ESI	particle list (+178h of the emitter instance)	observed
+0x0016a6a0	vostok::particle::append_to_live_list [descriptive]	entry ESP+4	new particle, next link +128h	observed
 0x0016ad60	vostok::render::material_effects::material_effects	ESI	material_effects owner	observed
 0x0016adf0	vostok::render::material_effects::~material_effects	EAX	material_effects owner	observed
 0x0016ae40	vostok::render::material_effects::get_render_complexity	EAX	material_effects owner	observed
@@ -3820,6 +3822,43 @@ va	name	location	role	basis
 0x00358010	vostok::configs::apply_multiply_modifiers	ESI	the config value record (data +0, type +14h; an int becomes a float first)	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	ECX	the modifiers set (end at [ECX])	observed
 0x00358010	vostok::configs::apply_multiply_modifiers	entry ESP+4	its first modifier node (value -20h, type -0Ch)	observed
+0x0035a0d0	vostok::particle::base_particle::set_defaults	EAX	particle (0x35A78B)	observed
+0x0035a6a0	vostok::particle::particle_world::allocate_particle	EDI	particle world, +1ACh live count, +1B0h maximum	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	ECX	pair of curve lines, 20h apart	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	EAX	seed	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+4	input float	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+8	default float	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+12	input selector	observed
+0x0035dcb0	vostok::math::curve_line_ranged_base::evaluate	entry ESP+16	evaluation flag (1 in the particle initializers)	observed
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	entry ESP+4	particle emitter instance	observed
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	entry ESP+8	pointer to event kind	observed
+0x0035e710	vostok::particle::particle_emitter_instance::process_event	entry ESP+12	position float3	observed
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	entry ESP+4	particle_emitter_instance (+20Ch attempts, +1E8h emitter definition)	observed
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	entry ESP+8	tick seconds forwarded to the action initializers	observed
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+4	emitter definition	observed
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+8	allocator for burst records and curves	observed
+0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+12	properties binary_config_value	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	ESI	three pairs of curves	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	EDI	output float3	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	entry ESP+4	input float	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	entry ESP+8	default float3 pointer	observed
+0x00367da0	vostok::math::curve_line_ranged_xyz_float::evaluate	entry ESP+12	seed	observed
+0x00368e70	vostok::particle::particle_action_source::init	ECX	action	observed
+0x00368e70	vostok::particle::particle_action_source::init	entry ESP+4	particle emitter instance	observed
+0x00368e70	vostok::particle::particle_action_source::init	entry ESP+8	new particle	observed
+0x00368e70	vostok::particle::particle_action_source::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	ECX	action	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	entry ESP+4	particle emitter instance	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	entry ESP+8	new particle	observed
+0x00369ea0	vostok::particle::particle_action_initial_rotation::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	ECX	action	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	entry ESP+4	particle emitter instance	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	entry ESP+8	new particle	observed
+0x0036a5d0	vostok::particle::particle_action_initial_rotation_rate::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	ECX	action	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	entry ESP+4	particle emitter instance	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	entry ESP+8	new particle	observed
+0x0036b1c0	vostok::particle::particle_action_initial_size::init	entry ESP+12	tick seconds supplied by 0x35ECB6	observed
 0x00376280	vostok::network::login_client::create_client	ECX	login-client receiver	observed
 0x003762d0	vostok::network::login_client::login_client	EAX	world pointer	observed
 0x003762d0	vostok::network::login_client::login_client	EDI	login-client receiver	observed

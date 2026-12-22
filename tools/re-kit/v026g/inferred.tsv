@@ -2403,10 +2403,8 @@ va	status	ref_021d	name
 0x00358d90	inferred-medium	0x00225589	vostok::configs::process_string
 0x00359ca0	inferred-medium	0x00225f59	boost::intrusive::detail::tree_algorithms<boost::intrusive::rbtree_node_traits<void *,0> >::dispose_subtree<boost::intrusive::detail::node_disposer<`vostok::configs::create_binary_config_buffer_impl'::`3'::remap_disposer::crc_disposer,boost::intrusive::rbtree_impl<boost::intrusive::setopt<boost::intrusive::detail::member_hook_traits<vostok::configs::pointer_remap_type,boost::intrusive::set_member_hook<boost::intrusive::none,boost::intrusive::none,boost::intrusive::none,boost::intrusive::none>,12>,vostok::configs::pointer_remap_type::comparer,unsigned int,1> > > >
 0x0035a050	inferred-high	0x002260f8	vostok::memory::stream::append
-0x0035a0d0	inferred-medium	0x00226300	vostok::particle::base_particle::set_defaults
 0x0035a520	inferred-medium	0x00226567	vostok::particle::particle_world::particle_world
 0x0035a5b0	inferred-medium	0x00226605	vostok::particle::particle_world::~particle_world
-0x0035a6a0	inferred-medium	0x00226643	vostok::particle::particle_world::allocate_particle
 0x0035a7a0	inferred-medium	0x00226725	vostok::particle::particle_world::play
 0x0035a8b0	inferred-high	0x00226794	vostok::particle::particle_world::stop
 0x0035a8e0	inferred-medium	0x002267c3	vostok::particle::particle_world::check_lods
@@ -2438,20 +2436,17 @@ va	status	ref_021d	name
 0x0035d8a0	inferred-medium	0x0022ac8e	vostok::particle::particle_system_instance_impl::prepare_render_resources
 0x0035d9e0	inferred-medium	0x0022ad59	vostok::particle::particle_system_instance_impl::process_lods_lerping
 0x0035dad0	inferred-medium	0x0022ae33	vostok::particle::particle_system_instance_impl::tick
-0x0035dcb0	inferred-medium	0x0022af5f	vostok::math::curve_line_ranged_base::evaluate
 0x0035df10	inferred-medium	0x0022b127	vostok::particle::prepare_render_emitter_instance
 0x0035df70	inferred-medium	0x0022b17b	vostok::particle::particle_emitter_instance::particle_emitter_instance
 0x0035e350	inferred-medium	0x0022b453	vostok::particle::particle_emitter_instance::reset
 0x0035e540	inferred-medium	0x0022b5bd	vostok::particle::particle_emitter_instance::~particle_emitter_instance
 0x0035e5c0	inferred-medium	0x0022b633	vostok::particle::particle_emitter_instance::is_finished
 0x0035e5f0	inferred-medium	0x0022b65e	vostok::particle::particle_emitter_instance::play_child
-0x0035e710	inferred-medium	0x0022b720	vostok::particle::particle_emitter_instance::process_event
 0x0035e7c0	inferred-medium	0x0022b7b4	vostok::particle::particle_emitter_instance::shrink_particles
 0x0035e830	inferred-medium	0x0022b7f9	vostok::particle::particle_emitter_instance::remove_particles
 0x0035e900	inferred-medium	0x0022b876	vostok::particle::particle_emitter_instance::remove_overflowing_particles
 0x0035e930	inferred-medium	0x0022b89a	vostok::particle::particle_emitter_instance::calc_num_max_particles
 0x0035ea60	inferred-medium	0x0022b974	vostok::particle::particle_emitter_instance::calc_num_new_particles
-0x0035ebc0	inferred-medium	0x0022baa2	vostok::particle::particle_emitter_instance::append_particles
 0x0035eeb0	inferred-medium	0x0022bcef	vostok::particle::particle_emitter_instance::tick
 0x00360820	inferred-medium	0x0022cf49	vostok::particle::particle_emitter_instance::set_transform
 0x003608f0	inferred-medium	0x0022cfc0	vostok::particle::particle_emitter_instance::change_material
@@ -2518,7 +2513,6 @@ va	status	ref_021d	name
 0x00367ae0	inferred-medium	0x0022e788	vostok::math::curve_line_ranged_base::save_binary
 0x00367c50	inferred-medium	0x0022e99b	vostok::math::curve_line_ranged_xyz_float::save_binary
 0x00367cd0	inferred-medium	0x0022ea3f	vostok::math::curve_line_ranged_xyz_float::load_binary
-0x00367da0	inferred-medium	0x0022eaa6	vostok::math::curve_line_ranged_xyz_float::evaluate
 0x00367e50	inferred-medium	0x0022eb49	vostok::particle::color_matrix::evaluate
 0x00368100	inferred-medium	0x0022ed5f	vostok::particle::color_matrix::allocate_memory
 0x00368180	inferred-medium	0x0022eddf	vostok::particle::particle_action_billboard::get_class_name
@@ -2538,7 +2532,6 @@ va	status	ref_021d	name
 0x00368d30	inferred-medium	0x0022f3ca	vostok::particle::particle_action_beam::set_defaults
 0x00368d70	inferred-medium	0x0022f3fd	vostok::particle::particle_event::load
 0x00368e10	inferred-medium	0x0022f446	vostok::particle::particle_action_source::load
-0x00368e70	inferred-medium	0x0022f467	vostok::particle::particle_action_source::init
 0x00368f20	inferred-medium	0x0022f517	vostok::particle::particle_action_animated_source::set_defaults
 0x00368fd0	inferred-medium	0x0022f5d7	vostok::particle::particle_action_animated_source::load
 0x00369030	inferred-medium	0x0022f5f9	vostok::particle::particle_action_animated_source::init
@@ -2549,7 +2542,6 @@ va	status	ref_021d	name
 0x00369cc0	inferred-medium	0x002300c9	vostok::particle::particle_action_initial_color::init
 0x00369db0	inferred-medium	0x0023014c	vostok::particle::particle_action_initial_color::load
 0x00369e70	inferred-medium	0x002301a0	vostok::particle::particle_action_initial_color::load_binary
-0x00369ea0	inferred-medium	0x002301bf	vostok::particle::particle_action_initial_rotation::init
 0x00369f90	inferred-medium	0x00230261	vostok::particle::particle_action_initial_rotation::load
 0x0036a030	inferred-medium	0x002302a0	vostok::particle::particle_action_rotation_over_lifetime::update
 0x0036a120	inferred-medium	0x00230330	vostok::particle::particle_action_rotation_over_lifetime::load
@@ -2558,7 +2550,6 @@ va	status	ref_021d	name
 0x0036a330	inferred-medium	0x0023049a	vostok::particle::particle_action_rotation_over_velocity::load
 0x0036a390	inferred-medium	0x002304bc	vostok::particle::particle_action_initial_velocity::init
 0x0036a530	inferred-medium	0x002305e3	vostok::particle::particle_action_initial_velocity::load
-0x0036a5d0	inferred-medium	0x00230643	vostok::particle::particle_action_initial_rotation_rate::init
 0x0036a680	inferred-medium	0x002306a5	vostok::particle::particle_action_initial_rotation_rate::load
 0x0036a730	inferred-medium	0x002306e4	vostok::particle::particle_action_random_velocity::set_defaults
 0x0036a860	inferred-medium	0x00230792	vostok::particle::particle_action_random_velocity::init
@@ -2567,7 +2558,6 @@ va	status	ref_021d	name
 0x0036aed0	inferred-medium	0x00230ae2	vostok::particle::particle_action_random_direction::init
 0x0036b140	inferred-medium	0x00230cee	vostok::particle::particle_action_random_direction::load
 0x0036b190	inferred-medium	0x00230d28	vostok::particle::particle_action_initial_size::set_defaults
-0x0036b1c0	inferred-medium	0x00230d48	vostok::particle::particle_action_initial_size::init
 0x0036b2b0	inferred-medium	0x00230de4	vostok::particle::particle_action_initial_size::load
 0x0036b310	inferred-medium	0x00230e3b	vostok::particle::particle_action_velocity_over_lifetime::update
 0x0036b3f0	inferred-medium	0x00230ebf	vostok::particle::particle_action_velocity_over_lifetime::load
