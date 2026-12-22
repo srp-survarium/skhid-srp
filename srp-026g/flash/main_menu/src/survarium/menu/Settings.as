@@ -6,6 +6,8 @@ package survarium.menu
    import flash.events.Event;
    import flash.external.ExternalInterface;
    import flash.text.TextField;
+   import flash.text.TextFormat;
+   import flash.text.TextFormatAlign;
    import flash.utils.Dictionary;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.ButtonBar;
@@ -95,7 +97,6 @@ package survarium.menu
       // column under its last quality row (placePerfReadout): kept in user.cfg as the HUD group's checkboxes are
       // (patch 83), a toggle a change of the tab saved by Apply; the exe shows it at once.
       protected var _perfReadout:SrpCheckOption;
-      protected var _sunContact:SrpCheckOption;
 
       // The HUD group's options that go with the map's controls, in order over Static minimap (layoutGameplay).
       private static const MAP_OPTIONS:Array = ["srp_map_names","srp_minimap_names"];
@@ -114,6 +115,15 @@ package survarium.menu
       // start: docs/notes/dxvk-option.md) and its Vulkan options' button, under Monitor (SrpVideoTab). A
       // pick or an option changed is a change of the tab.
       protected var _renderer:SrpRendererChoice;
+      
+      // "Applies after restart." (the exe's text, root.srp_hud_texts) beside Apply, on every tab, while a saved
+      // setting is not the one this process runs: the Language choice's or the Renderer's (its options, render
+      // scale, frame rate limit, Borderless). In the window's bottom panel left of Apply, right aligned, centred
+      // on the buttons' row; a long text takes two lines.
+      protected var _restartNote:TextField;
+      
+      // The restart note off the bottom panel's left edge and off Apply.
+      private static const RESTART_GAP:Number = 8;
       
       // The HUD group's own texts (setHudTexts); null until the exe answers.
       protected var _hudTexts:Array = null;
@@ -309,7 +319,7 @@ package survarium.menu
       {
          this._language.answer(values);
          this.languageChanged(null);
-         // the note under the list shows or not: the groups under it move
+         this.showRestart();
          this.layoutGameplay();
       }
       
@@ -346,6 +356,7 @@ package survarium.menu
          {
             this._renderer.answer(values);
             this.rendererChanged(null);
+            this.showRestart();
             return;
          }
          this._hudGroup.answer(values);
@@ -356,10 +367,6 @@ package survarium.menu
          if(values.length > 0 && values[0] == this._perfReadout.name)
          {
             this._perfReadout.answer(values.slice(1,3));
-         }
-         if(values.length > 0 && values[0] == this._sunContact.name)
-         {
-            this._sunContact.answer(values.slice(1,3));
          }
          var option:SrpCheckOption = values.length > 0 ? this.checkNamed(values[0]) : null;
          if(option != null)
@@ -436,8 +443,8 @@ package survarium.menu
       }
       
       // The HUD group's own texts (root.srp_hud_texts): the heading, "Hide quests", the crosshair
-      // list's three choices, "Static minimap"; then the Renderer list's two choices, its note, and
-      // the Vulkan options' button and its five options' hints; then the Key bindings button's text
+      // list's three choices, "Static minimap"; then the Renderer list's two choices, the restart note's
+      // text, and the Vulkan options' button and its five options' hints; then the Key bindings button's text
       // and its window's five kinds of action (SrpKeysWindow), then the two Graphics checkbox hints, then
       // the other Graphics rows' hints (SrpVideoTab.HINTED's order).
       public function setHudTexts(values:Array) : void
@@ -446,7 +453,8 @@ package survarium.menu
          {
             _hudTexts = values;
             this.applyHudTexts();
-            this._renderer.texts(values[6],values[7],values[8],values[9],values.slice(10,15));
+            this._renderer.texts(values[6],values[7],values[9],values.slice(10,15));
+            this.restartText(values[8]);
          }
          if(values.length >= 21)
          {
@@ -454,9 +462,11 @@ package survarium.menu
          }
          if(values.length >= 23 && this.settings_content.currentFrame == SrpVideoTab.VIDEO_FRAME)
          {
+            this._renderer.effects.texts(values.slice(40));
             SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
             SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
-            SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,this._sunContact.box,values.slice(23));
+            SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,values.slice(23));
+            this._renderer.needs.texts(values);
          }
       }
       
@@ -473,6 +483,22 @@ package survarium.menu
          c._setter_static_show_quests.label = this._hudTexts[1];
          this._crosshair.texts(this._hudTexts[2],this._hudTexts[3],this._hudTexts[4]);
          c._setter_static_minimap.label = this._hudTexts[5];
+      }
+      
+      // The restart note's text: its lines centred on the buttons' row.
+      protected function restartText(text:String) : void
+      {
+         var note:TextField = this._restartNote;
+         note.text = text;
+         note.height = note.textHeight + 4;
+         note.y = this.btn_accept.y + (this.btn_accept.height - note.height) / 2;
+         this.showRestart();
+      }
+      
+      // The restart note shown while a saved setting is not the running one (an answer of the exe, Apply).
+      protected function showRestart() : void
+      {
+         this._restartNote.visible = this._language.restart || this._renderer.restart;
       }
       
       // The stock checkboxes the HUD group shows inverted: "Hide quests" is the stock "Show quest
@@ -740,6 +766,7 @@ package survarium.menu
          _changes = 0;
          this.btn_accept.enabled = false;
          this.btn_cancel.label = this._exitLabel;
+         this.showRestart();
          if(this.tabs.selectedIndex != -1)
          {
             this.update_values(this.tabs.selectedIndex);
@@ -814,7 +841,6 @@ package survarium.menu
          this._hudGroup = new SrpCheckGroup(this.settings_content,this.settings_content.s_friends,HUD_OPTIONS);
          this._tankAutostart = new SrpCheckOption(this.settings_content,"srp_tank_autostart",0,0);
          this._perfReadout = new SrpCheckOption(this.settings_content,"srp_perf_readout",0,0,SrpVideoTab.VIDEO_FRAME);
-         this._sunContact = new SrpCheckOption(this.settings_content,"srp_sun_contact",0,0,SrpVideoTab.VIDEO_FRAME);
          for each(var option:SrpCheckOption in this.checkOptions())
          {
             this._changed[option.box] = 0;
@@ -887,6 +913,17 @@ package survarium.menu
          this._language = new SrpLanguage(this.settings_content,this.settings_content.s_friends);
          this._changed[this._language.menu] = 0;
          this._language.menu.addEventListener(ListEvent.INDEX_CHANGE,this.languageChanged);
+         // the restart note under Apply (the windows of Key bindings and Weapon view over it)
+         var format:TextFormat = SrpLanguage.noteFormat(this.settings_content);
+         format.align = TextFormatAlign.RIGHT;
+         var left:Number = this.bottomContainer.x + RESTART_GAP;
+         this._restartNote = SrpLanguage.text(format,this.btn_accept.x - RESTART_GAP - left,0);
+         this._restartNote.name = "_srp_restart_note";
+         this._restartNote.wordWrap = this._restartNote.multiline = true;
+         this._restartNote.alpha = 0.7;
+         this._restartNote.x = left;
+         this._restartNote.visible = false;
+         addChildAt(this._restartNote,getChildIndex(this.btn_accept));
          this._keysWindow = new SrpKeysWindow(this.settings_content);
          addChild(this._keysWindow);
          // Key hold time in the Bindings window, beside the keys it is about
@@ -900,7 +937,6 @@ package survarium.menu
          this._hudGroup.place();
          this._tankAutostart.place();
          this._perfReadout.place();
-         this._sunContact.place();
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
@@ -1335,11 +1371,10 @@ package survarium.menu
          // the left column: Friends (as the timeline has it), then Language, then the tank's checkbox
          this._language.layout(c.s_friends,space.leftHeading,space.leftControl + space.dropdownX,
             c._hide_spam.y + space.gap,space.leftFirst);
-         // two steps under the list: one as a checkbox under a list (the HUD group's), one for the note's row,
-         // shown or not, so a pick does not move it
+         // a step under the list, as a checkbox under a list (the HUD group's)
          var tank:CheckBoxSkinned = this._tankAutostart.box;
          tank.x = space.leftControl;
-         tank.y = this._language.menu.y + 2 * space.step;
+         tank.y = this._language.menu.y + space.step;
          // the right column: the HUD group, each row a step under the last (a list under a checkbox
          // as the minimap's is), a list one further right as the timeline has them; the map's rows
          // (Names on map, Names on minimap, Static minimap, the minimap position list) last
@@ -1524,10 +1559,10 @@ package survarium.menu
       }
       
       // The exe-kept checkboxes: the gameplay tab's HUD group's and the tank's, the Graphics tab's
-      // performance readout and sun contact shadows.
+      // performance readout.
       protected function checkOptions() : Array
       {
-         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout,this._sunContact]);
+         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout]);
       }
 
       // The checkbox of the exe's setting `name`, or null.
@@ -1544,7 +1579,7 @@ package survarium.menu
       }
 
       // Occlusion culling is the last quality row, just below Distance detail.
-      // The render scale list and three checkboxes follow the quality rows.
+      // The render scale list and two checkboxes follow the quality rows.
       protected function placePerfReadout() : void
       {
          var c:Object = this.settings_content;
@@ -1562,11 +1597,8 @@ package survarium.menu
          this._renderer.renderScale.layout(last, picker.y + SrpDistanceDetail.ROW_STEP);
          this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
          this._renderer.lowLatency.box.x = last.x;
-         // Use the quality rows' step for all three 26-pixel checkboxes.
-         var checkStep:Number = SrpDistanceDetail.ROW_STEP;
-         this._renderer.lowLatency.box.y = this._perfReadout.box.y + checkStep;
-         this._sunContact.box.x = last.x;
-         this._sunContact.box.y = this._renderer.lowLatency.box.y + checkStep;
+         this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
+         this._renderer.effects.layout();
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

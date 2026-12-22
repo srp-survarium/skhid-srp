@@ -185,6 +185,9 @@ pub mod pool_upload;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;
+pub mod particle_resolve;
+pub mod particle_order;
+pub mod smoke_pattern;
 
 pub mod message_check;
 pub mod packet_recovery;
@@ -216,6 +219,10 @@ pub mod texture_streaming;
 pub mod texture_pool;
 // patch 190: the hi-Z occlusion no longer drops probes and ambient lights, nor lights for a frame
 pub mod light_occlusion;
+// patch 434: send local light color times intensity and the effective inverse square range once per draw
+pub mod light_products;
+// patch 435: supply offsets for the local shadow filters once per draw
+pub mod shadow_steps;
 // patch 392: the hi-Z occlusion leaves a world surface out only on its own answer, tested in view
 pub mod model_occlusion;
 // patch 215: everything held in first person moves with the view in TAA (optics, parts)
@@ -234,12 +241,17 @@ pub mod god_rays_once;
 pub mod forward_copy;
 // patch 386: first-person reticles drawn only after distortion
 pub mod scope_reticle;
+pub mod forward_layers;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
 pub mod first_person_emission;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
 // patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
 pub mod taa_accumulate;
+// patch 422: SMAA 1x in the antialiasing selector
+pub mod smaa;
+// patch 423: optional current-frame reflection trace
+pub mod smooth_reflections;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
 pub mod simd_dispatch;
 // patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
@@ -302,8 +314,12 @@ pub mod skin_models;
 pub mod weapon_view_options;
 pub mod geometry_share;
 // patch 419: a shader whose DXBC a live one was made from is that one, whatever name asks
+pub mod shader_model;
 pub mod shader_share;
+pub mod specular_aa;
 pub mod eye_clock;
+// patch 426, opaque pixels through the OLTA resolve
+pub mod olta_coverage;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
 pub mod model_culling;
@@ -366,6 +382,7 @@ pub mod task_join;
 pub mod input_list_room;
 // patch 350: the 0.11 weathers fog their geometry the 0.11 way
 pub mod v011w_render;
+mod wide_bloom;
 // patch 351: an own input the frame comes 150 ms or more late for goes on the current tick, not on one nobody is sent
 pub mod own_input;
 // patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)
@@ -397,3 +414,5 @@ pub mod metro_flamethrower;
 pub mod metro_projectiles;
 // patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup
 pub mod metro_loop_audio;
+// Patch 428. Optional scRGB display, after the scene and before Present.
+pub mod hdr_output;

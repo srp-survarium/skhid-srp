@@ -18,6 +18,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Sun contact shadows.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Specular AA.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -49,6 +50,13 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   Patch 83 publishes it to the render thread after user.cfg loads and when the menu applies it.
   See [the sun mask](renderer-026g.md#46-the-suns-shadow-on-the-screen-stage_shadow_maskexecute-0x1a1910-sun_shadowps)
   for limits. The Ruffle test checks labels, tips, state and placement in twelve languages.
+- **Specular AA** widens highlights on uneven surfaces to reduce sparkle
+  in motion. Off by default. Apply saves `srp_specular_aa on` or `off`
+  to user.cfg. Restart the game to change the shader family. Both renderer
+  choices use the same setting. Presets leave it alone. Cancel keeps the
+  saved choice. Patch 83 reads the running choice at process start, before
+  either compilation round, so already loaded materials and new ones agree.
+  The Ruffle test exercises both renderer choices and all twelve dictionaries.
   Scaleform and moving geometry still need a game test.
 - **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their

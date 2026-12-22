@@ -701,8 +701,8 @@ package
                 rightHeading: fresh.s_cross.x, rightControl: fresh._setter_static_cross.x};
         }
 
-        // The gameplay tab's two columns: on the left "Friends:", then Language (its note under the list
-        // while it shows); on the right "HUD:": the crosshair list, the hit marker list, Hide player scores,
+        // The gameplay tab's two columns: on the left "Friends:", then Language (no note of its own: the
+        // window's restart note is beside Apply); on the right "HUD:": the crosshair list, the hit marker list, Hide player scores,
         // Hide quests (the stock quest progress checkbox), Static minimap (the stock fixed minimap
         // checkbox), the minimap position list. Not shown: the stock "Crosshair:" and "Quest progress:"
         // headings, the static crosshair checkbox, the quest progress transparency slider. Each heading
@@ -716,24 +716,23 @@ package
             var menu:* = content.getChildByName("_srp_language");
             var cross:* = content.getChildByName("_srp_crosshair");
             var hits:* = content.getChildByName("_srp_hit_markers");
-            var language:TextField = null, note:TextField = null;
+            var language:TextField = null;
             for (var i:int = 0; i < content.numChildren; ++i)
             {
                 var t:TextField = content.getChildAt(i) as TextField;
                 if (t != null && t.visible && t.text == texts[0][3]) language = t;
-                if (t != null && t.text == "Applies after restart.") note = t;
+                require(t == null || t.text != texts[0][4], when + ": no restart note in the tab");
             }
-            require(language != null && note != null && cross != null, when + ": the Language heading, its note and the crosshair list there");
+            require(language != null && cross != null, when + ": the Language heading and the crosshair list there");
             var fov:* = content.getChildByName("_srp_fov");
             var left:Array = [c.s_friends, c._setter_invite, c._setter_message, c._set_censure, c._only_friends, c._no_in_batle,
                 c._hide_spam, language, menu];
-            if (note.visible) left.push(note);
-            // the tank's checkbox (patch 252) last: two steps under the list (one for the note's row, shown or not)
+            // the tank's checkbox (patch 252) last: a step under the list, as a checkbox under a list
             var tank:* = content.getChildByName("_" + TANK);
             left.push(tank);
             require(near(tank.x, c._setter_invite.x)
-                && near(tank.y, menu.y + 2 * stock.step),
-                when + ": the tank's checkbox at Friends' edge under the note's row (" + tank.x + "," + tank.y + ")");
+                && near(tank.y, menu.y + stock.step),
+                when + ": the tank's checkbox at Friends' edge a step under the Language list (" + tank.x + "," + tank.y + ")");
             // Names on map and Names on minimap (the last boxes) with the map's rows, over Static minimap
             var right:Array = [heading, cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], boxes[2], c._setter_static_minimap,
                 c._setter_static_minimap_position, fov];
@@ -836,18 +835,9 @@ package
                     && fov.x + fov.textFieldValue.x + fov.textFieldValue.width < rightEnd,
                     when + ": " + row[29] + " fits the field of view's heading, its value in the right column");
                 fov.textField.text = was;
-                if (note.visible)
-                {
-                    was = note.text;
-                    note.text = row[4];
-                    require(note.y + note.textHeight + 4 <= bottom, when + ": the note (" + row[4] + ") above the window's bottom: "
-                        + (note.y + note.textHeight + 4));
-                    require(note.x + note.textWidth < leftEnd, when + ": the note (" + row[4] + ") ends in the left column");
-                    note.text = was;
-                }
             }
             trace("SETTINGS layout " + when + ": left Friends " + c.s_friends.y + ", Language " + language.y + " (list " + menu.y
-                + (note.visible ? ", note " + note.y : "") + ", tank " + tank.y + ", to " + span(left[left.length - 1])[1]
+                + "), tank " + tank.y + ", to " + span(left[left.length - 1])[1]
                 + "); right HUD " + heading.y
                 + " (crosshair " + cross.y + ", hit markers " + hits.y + ", " + boxes.map(function(b:*, ...rest):Number { return b.y; }).join(", ") + ", quests " + c._setter_static_show_quests.y
                 + ", minimap " + c._setter_static_minimap.y + ", position " + c._setter_static_minimap_position.y
@@ -904,11 +894,9 @@ package
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale",
-            "_srp_occlusion", "_srp_sun_contact"];
+            "_srp_occlusion"];
         private static const GRAPHICS_HINT:int = 76;
-        private static const OCCLUSION_LABEL:int = 94;
-        private static const CONTACT:String = "srp_sun_contact";
-        private static const CONTACT_LABEL:int = 97;
+        private static const OCCLUSION_LABEL:int = 102;
 
         private function occlusionAnswer(t:Array, index:int):void
         {
@@ -950,9 +938,425 @@ package
         private static const LOW_LATENCY_LABEL:int = 22;
         private static const LOW_LATENCY_HINT:int = 32;
 
+        private static const EFFECTS:Array = ["srp_sun_contact", "srp_specular_aa", "srp_horizon_ao",
+            "srp_wide_bloom", "srp_smooth_reflections", "srp_tone_mapping", "srp_hdr_output"];
+
+        private function exercisePage(settings:*, labels:Array, hints:Array, choices:Array, notices:Array, hasHdr:Boolean):void
+        {
+            var root:* = loader.content;
+            var c:* = settings.settings_content;
+            var button:* = c.getChildByName("_srp_show_effects");
+            var page:* = c.getChildByName("_srp_effects_page");
+            var i:int;
+            var preset:int = c._overall_graphics.selectedIndex;
+            for (i = 0; i < 5; i++) root.srp_check_option(EFFECTS[i], labels[i], "0", "0");
+            root.srp_check_option(EFFECTS[5], labels[5], "0", "0", labels[6], labels[7]);
+            if (hasHdr) root.srp_check_option(EFFECTS[6], labels[8], "0", "0", choices[0], "100", "200", "300");
+            else root.srp_check_option(EFFECTS[6], "", "0", "0");
+            require(button.visible && near(button.y, c.button_optimal_video.y) && !page.visible, "Effects at preset baseline");
+            require(c._select_monitor.visible && c._overall_graphics.visible, "Both graphics columns present");
+            click(button);
+            require(page.visible && !c._select_monitor.visible && !c._overall_graphics.visible &&
+                !c.getChildByName("_srp_render_scale").visible && !c.button_optimal_video.visible,
+                "The full page hides both columns");
+            var detail:TextField = page.getChildByName("_srp_effect_detail");
+            var timing:TextField = page.getChildByName("_srp_effect_timing");
+            var cost:TextField = page.getChildByName("_srp_effect_cost");
+            var benefit:TextField = page.getChildByName("_srp_effect_benefit");
+            var title:TextField = page.getChildByName("_srp_effect_title");
+            var last:Number = 32;
+            var prior:Number;
+            var step:Number;
+            for (i = 0; i < EFFECTS.length; i++)
+            {
+                var row:* = page.getChildByName(EFFECTS[i] + "_row");
+                var picker:* = row.picker;
+                if (i == 6 && !hasHdr)
+                {
+                    require(!row.visible, "No HDR row on SDR");
+                    break;
+                }
+                require(row.visible && picker.selectedIndex == 0, "Available picker " + i);
+                picker.validateNow();
+                var rect:Rectangle = row.getBounds(page);
+                require(near(rect.x, 0) && rect.width <= 287 && rect.top >= last + 4 &&
+                    rect.bottom <= button.y - 4, "Equal margins " + i + " " + rect + " below " + last);
+                if (i == 1) step = row.y - prior;
+                if (i >= 2) require(near(row.y - prior, step), "All rows on one step");
+                prior = row.y;
+                last = rect.bottom;
+                row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                require(title.text == picker.label && title.textHeight + 4 <= title.height &&
+                    near(title.x, detail.x) && near(title.x + page.x, button.x), "Focused heading " + title.text);
+                var hint:Array = hints[i].split("\n");
+                require(timing.text == notices[i] && detail.text == hint[0] && benefit.text == hint[1].substr(2) &&
+                    cost.text == hint[2].substr(2), "All three parts of the translated hint " + picker.label);
+                require(detail.y + detail.height < benefit.y && benefit.y + benefit.height < cost.y &&
+                    cost.y + cost.height <= timing.y - 12 && timing.y + timing.height <= button.y - 4,
+                    "Help stays above Back " + picker.label + " (cost bottom " + (cost.y+cost.height) + ", timing " +
+                    timing.y + ".." + (timing.y+timing.height) + " " + timing.text + ")");
+                var originalIndex:int = picker.selectedIndex;
+                for (var v:int = picker.dataProvider.length - 1; v >= 0; --v)
+                {
+                    picker.selectedIndex = v;
+                    picker.validateNow();
+                    require(picker.textField2.maxScrollV == 1 && picker.textField2.textHeight <= picker.textField2.height
+                        && picker.textField2.textWidth + 2 <= picker.textField2.width, "Value fits " + picker.textField2.text);
+                }
+                picker.selectedIndex = originalIndex;
+                picker.validateNow();
+                for each (var field:TextField in [picker.textField, picker.textField2, detail, benefit, cost])
+                {
+                    require(field.textWidth <= field.width && field.textHeight <= field.height && field.maxScrollV == 1,
+                        field.text + " fits " + field.width + "x" + field.height + " got " + field.textWidth + "x" + field.textHeight);
+                }
+            }
+            require(!settings.btn_accept.enabled, "Going back to original values needs no Apply");
+            var choice:* = page.getChildByName(EFFECTS[1] + "_row");
+            var quick:* = choice.getChildByName(EFFECTS[1] + "_quick");
+            quick.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            require(choice.picker.selectedIndex == 1 && settings.btn_accept.enabled, "One press enables Apply");
+            click(button);
+            require(!page.visible && c._overall_graphics.visible && c._select_monitor.visible &&
+                settings.btn_accept.enabled, "Pending edit survives Back");
+            click(settings.btn_cancel);
+            require(choice.picker.selectedIndex == 0 && !settings.btn_accept.enabled, "Cancel reverts hidden edit");
+            click(button);
+            quick.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            click(settings.btn_accept);
+            require(choice.picker.selectedIndex == 1 && !settings.btn_accept.enabled, "Apply saves the picker");
+            root.srp_check_option(EFFECTS[1], labels[1], "1", "1");
+            require(!settings.getChildByName("_srp_restart_note").visible, "Live option has no restart warning");
+            root.srp_check_option(EFFECTS[5], labels[5], "1", "0", labels[6], labels[7]);
+            require(settings.getChildByName("_srp_restart_note").visible && page.getChildByName("_srp_effect_note") == null,
+                "An actual restart is shown beside Apply, the page has no note of its own");
+            root.srp_check_option(EFFECTS[5], labels[5], "0", "0", labels[6], labels[7]);
+            root.srp_check_option(EFFECTS[6], "", "0", "0");
+            require(!page.getChildByName(EFFECTS[6] + "_row").visible, "Remove HDR on monitor change");
+            require(c._overall_graphics.selectedIndex == preset, "A new effect does not select a different quality preset");
+            require(settings.closePanel() && !page.visible && c._overall_graphics.visible &&
+                c._select_monitor.visible && !c._texture_q.visible && !settings.getChildByName("_srp_restart_note").visible, "Esc restores the correct controls");
+        }
+
+        // A choice that needs another row (SrpNeeds), in English and Croatian (its lines are the longest) at
+        // the three UI scales: Horizon AO and Reflections (Extra effects) and Motion blur disabled with their
+        // saved values while the rows they need do not serve, each explanation naming the need in that row's
+        // own texts; 67% TAA dimmed, its hint saying so; each back as soon as a row serves; picking 85% sets
+        // Antialiasing to TAA; Cancel and Apply as before, no saved choice changed. Then every language's
+        // lines inside the help column and the window. Shots (check.sh's need-*.png): English at UI scale 1
+        // and Croatian at 1.5, the main page with Motion blur's hint, then Extra effects on Horizon AO.
+        // check.sh's texts from NEEDS: the line, the five rows' labels, Minimal, Low, Medium, High, FXAA,
+        // TAA, SSAO, HDAO, SSDO.
+        private static const NEEDS:int = 99;
+        private static const NEED_CASES:Array = [[1, 0], [1.5, 0], [2, 0], [1, 10], [1.5, 10], [2, 10]];
+        private static const EFFECT_LABELS:Array = ["Sun contact shadows", "Specular AA", "Horizon AO", "Wide bloom",
+            "Reflections", "Tone mapping"];
+
+        // The Graphics tab with the rows SrpNeeds reads in language `t` and the game's choices, Motion blur
+        // High, every effect on, 67% TAA saved; the combined client's texts with the need's line.
+        private function needsTab(settings:*, t:Array, aa:int, post:int, ao:int, lighting:int):void
+        {
+            var root:* = loader.content;
+            var quality:Array = [t[NEEDS + 6], t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]];
+            var rows:Object = {};
+            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[96], t[NEEDS + 10], t[NEEDS + 11], "SMAA 1x"], value: aa};
+            rows[12] = {label: t[NEEDS + 4], dataProvider: quality.slice(1), value: lighting};
+            rows[15] = {label: t[NEEDS + 2], dataProvider: quality, value: post};
+            rows[16] = {label: t[NEEDS + 3], dataProvider: [t[96], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
+            rows[18] = {label: t[NEEDS + 5], dataProvider: [t[96]].concat(quality.slice(1)), value: 3};
+            graphicsTab(settings, "0", "0", null, null, rows);
+            var hints:Array = [t[80], t[82], t[84], t[83], t[81], t[85], t[86]];
+            hudTexts(root, t, hints.concat(["Extra effects", "Back to quality"], t.slice(96, 98),
+                [t[98], t[98], t[98], t[98], t[98], t[4], t[4]], [t[NEEDS]]));
+            for (var i:int = 0; i < 5; i++) root.srp_check_option(EFFECTS[i], EFFECT_LABELS[i], "1", "1");
+            root.srp_check_option(EFFECTS[5], EFFECT_LABELS[5], "0", "0", "Classic", "Filmic");
+            root.srp_check_option(EFFECTS[6], "", "0", "0");
+            root.srp_check_option("srp_render_scale", "3D render scale", "4", "4", "100%", "125%", "150%", "85% TAA", "67% TAA");
+        }
+
+        private static function needLine(t:Array, label:String, choices:Array):String
+        {
+            return t[NEEDS].replace("%1$s", label).replace("%2$s", choices.join(" / "));
+        }
+
+        // A player's step of a native row to `index`.
+        private static function step(row:*, index:int):void
+        {
+            row.selectedIndex = index;
+            row.validateNow();
+        }
+
+        private function needsCase(settings:*, t:Array, calls:Array):void
+        {
+            var root:* = loader.content;
+            needsTab(settings, t, 0, 0, 1, 1);
+            var c:* = settings.settings_content;
+            var blur:* = c._motion_blur;
+            var scale:* = c.getChildByName("_srp_render_scale");
+            var blurHint:String = t[GRAPHICS_HINT + HINTED.indexOf("_motion_blur")];
+            var scaleHint:String = t[GRAPHICS_HINT + HINTED.indexOf("_srp_render_scale")];
+            var blurNeed:String = needLine(t, t[NEEDS + 2], [t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]]);
+            var scaleNeed:String = needLine(t, t[NEEDS + 1], [t[NEEDS + 11]]);
+            var blurOff:Function = function(why:String):void {
+                require(!blur.enabled && blur.alpha < 1 && blur.mouseEnabled && blur.selectedIndex == 3 && !blur.prevBtn.enabled
+                    && !blur.nextBtn.enabled && blur.tipData.name == blurHint + "\n" + blurNeed,
+                    "Motion blur disabled at High, its hint naming its need, " + why + " (" + blur.tipData.name + ")");
+            };
+            var blurOn:Function = function(why:String):void {
+                require(blur.enabled && blur.alpha == 1 && blur.selectedIndex == 3 && blur.prevBtn.enabled && !blur.nextBtn.enabled
+                    && blur.tipData.name == blurHint, "Motion blur back at High " + why);
+            };
+            var scaleOff:Function = function(why:String):void {
+                require(scale.visible && scale.alpha < 1 && scale.selectedIndex == 4 && scale.tipData.name == scaleHint + "\n" + scaleNeed,
+                    "67% TAA dimmed, its hint naming TAA, " + why + " (alpha " + scale.alpha + ", choice "
+                    + scale.selectedIndex + ", antialiasing " + c._antialias.selectedIndex + ": " + scale.tipData.name + ")");
+            };
+            blurOff("at Minimal post process without TAA");
+            scaleOff("without TAA");
+            step(c._post_process, 1);
+            blurOn("at Low post process");
+            step(c._post_process, 0);
+            blurOff("at Minimal again");
+            step(c._antialias, 3);
+            blurOff("with SMAA");
+            scaleOff("with SMAA");
+            step(c._antialias, 2);
+            blurOn("with TAA at Minimal");
+            require(scale.alpha == 1 && scale.tipData.name == scaleHint, "67% TAA in effect with TAA");
+            step(c._antialias, 0);
+            scaleOff("with antialiasing off again");
+
+            // The effects page: Horizon AO and Reflections need their rows.
+            var button:* = c.getChildByName("_srp_show_effects");
+            var page:* = c.getChildByName("_srp_effects_page");
+            click(button);
+            require(page.visible, "Extra effects opens");
+            var need:TextField = page.getChildByName("_srp_effect_need");
+            var cost:TextField = page.getChildByName("_srp_effect_cost");
+            var timing:TextField = page.getChildByName("_srp_effect_timing");
+            var detail:TextField = page.getChildByName("_srp_effect_detail");
+            var ao:* = page.getChildByName("srp_horizon_ao_row");
+            var reflections:* = page.getChildByName("srp_smooth_reflections_row");
+            var aoNeed:String = needLine(t, t[NEEDS + 3], [t[NEEDS + 13], t[NEEDS + 14]]);
+            var lightNeed:String = needLine(t, t[NEEDS + 4], [t[NEEDS + 9]]);
+            var off:Function = function(row:*, line:String, why:String):void {
+                require(row.visible && !row.picker.enabled && row.picker.alpha < 1 && row.picker.selectedIndex == 1 && row.need == line,
+                    row.name + " disabled at On " + why);
+                row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                require(need.visible && need.text == line && near(need.x, detail.x) && need.y >= cost.y + cost.height
+                    && need.textWidth <= need.width && need.textHeight <= need.height
+                    && need.y + need.height <= timing.y - 4, row.name + ": its need under its cost, above the timing ("
+                    + need.text + " at " + need.y + ".." + (need.y + need.height) + ", timing " + timing.y + ")");
+            };
+            var on:Function = function(row:*, why:String):void {
+                require(row.picker.enabled && row.picker.alpha == 1 && row.picker.selectedIndex == 1 && row.need == null, row.name + " back " + why);
+                row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                require(!need.visible, row.name + ": no need shown " + why);
+            };
+            off(ao, aoNeed, "at SSAO");
+            off(reflections, lightNeed, "at Medium lighting");
+            ao.getChildByName("srp_horizon_ao_quick").dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            require(ao.picker.selectedIndex == 1 && !settings.btn_accept.enabled, "A disabled effect ignores a press");
+            page.getChildByName("srp_sun_contact_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+            require(!need.visible, "An effect without a need shows none");
+            click(button);
+            step(c._ao_q, 2);
+            step(c._lighting_q, 2);
+            click(button);
+            on(ao, "at HDAO");
+            on(reflections, "at High lighting");
+            click(button);
+            step(c._ao_q, 3);
+            click(button);
+            on(ao, "at SSDO");
+            click(button);
+            step(c._ao_q, 0);
+            step(c._lighting_q, 0);
+            click(button);
+            off(ao, aoNeed, "at AO off");
+            off(reflections, lightNeed, "at Low lighting");
+            click(button);
+            require(!page.visible && blur.visible, "Back to quality");
+
+            // 85% picked without TAA sets TAA, which Cancel takes back with it.
+            step(c._ao_q, 1);
+            step(c._lighting_q, 1);
+            pick(scale, 3);
+            require(c._antialias.selectedIndex == 2 && scale.alpha == 1 && scale.tipData.name == scaleHint
+                && settings.btn_accept.enabled, "85% TAA sets Antialiasing to TAA, a change for Apply");
+            blurOn("once 85% set TAA");
+            click(settings.btn_cancel);
+            root.set_values(2, [{id: 4, value: 0}, {id: 15, value: 0}, {id: 16, value: 1}, {id: 12, value: 1}]);
+            require(scale.selectedIndex == 4, "Cancel keeps the saved 67%");
+            scaleOff("after Cancel");
+            blurOff("after Cancel");
+            pick(scale, 0);
+            require(c._antialias.selectedIndex == 0 && scale.alpha == 1 && scale.tipData.name == scaleHint, "100% needs nothing");
+            click(settings.btn_cancel);
+            // A change of a needed row: Apply saves it, the effects keep their saved On.
+            step(c._ao_q, 0);
+            click(settings.btn_accept);
+            require(calls.length == 0, "No saved effect or scale changed: " + calls);
+        }
+
+        // The window's scale before checkNeeds.
+        private var needScale:Array;
+
+        private function checkNeeds(settings:*, step:int, done:Function):void
+        {
+            var api:Object = loader.contentLoaderInfo.applicationDomain.getDefinition("SrpExe");
+            var calls:Array = [];
+            api.standIn = function(name:String, value:String):void {
+                if (value != null && name != "srp_hud_texts") calls.push(name + "=" + value);
+            };
+            if (step == 0) needScale = [settings.scaleX, settings.scaleY];
+            try
+            {
+                if (step == NEED_CASES.length)
+                {
+                    settings.scaleX = settings.scaleY = 1;
+                    checkNeedTips(settings, 0, function():void {
+                        api.standIn = null;
+                        settings.scaleX = needScale[0];
+                        settings.scaleY = needScale[1];
+                        trace("DISPLAY HINTS needs pass: 4 needs in both states, 2 languages, 3 scales; lines in "
+                            + texts.length + " languages");
+                        done();
+                    });
+                    return;
+                }
+                var language:int = NEED_CASES[step][1];
+                var t:Array = texts[language];
+                settings.scaleX = settings.scaleY = NEED_CASES[step][0];
+                needsCase(settings, t, calls);
+                trace("DISPLAY HINTS needs " + t[NEEDS] + " at UI scale " + NEED_CASES[step][0] + " pass");
+            }
+            catch (error:Error)
+            {
+                trace("DISPLAY HINTS fail: " + error.getStackTrace());
+                return;
+            }
+            if (step != 0 && step != 4)
+            {
+                checkNeeds(settings, step + 1, done);
+                return;
+            }
+            // The shots: the main page with Motion blur's hint, then Extra effects on Horizon AO.
+            var c:* = settings.settings_content;
+            var shot:String = language == 0 ? "en" : "hr";
+            c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+            setTimeout(function():void {
+                trace("DISPLAY HINTS NEED SHOT main-" + shot);
+                setTimeout(function():void {
+                    c._motion_blur.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                    var button:* = c.getChildByName("_srp_show_effects");
+                    click(button);
+                    c.getChildByName("_srp_effects_page").getChildByName("srp_horizon_ao_row")
+                        .dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                    trace("DISPLAY HINTS NEED SHOT page-" + shot);
+                    setTimeout(function():void {
+                        click(button);
+                        checkNeeds(settings, step + 1, done);
+                    }, 1500);
+                }, 1500);
+            }, 600);
+        }
+
+        // Each language: Motion blur's and 67% TAA's hints with their needs shown inside the window, and
+        // Horizon AO's and Reflections' lines inside the help column (needsCase's checks at UI scale 1).
+        private function checkNeedTips(settings:*, language:int, done:Function):void
+        {
+            if (language == texts.length)
+            {
+                done();
+                return;
+            }
+            try
+            {
+                var t:Array = texts[language];
+                needsTab(settings, t, 0, 0, 1, 1);
+                var c:* = settings.settings_content;
+                var button:* = c.getChildByName("_srp_show_effects");
+                var page:* = c.getChildByName("_srp_effects_page");
+                click(button);
+                var need:TextField = page.getChildByName("_srp_effect_need");
+                var timing:TextField = page.getChildByName("_srp_effect_timing");
+                for each (var name:String in ["srp_horizon_ao", "srp_smooth_reflections"])
+                {
+                    page.getChildByName(name + "_row").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+                    require(need.visible && need.textWidth <= need.width && need.y + need.height <= timing.y - 4,
+                        name + "'s need inside the help column in language " + language + ": " + need.text);
+                }
+                click(button);
+            }
+            catch (error:Error)
+            {
+                trace("DISPLAY HINTS fail: " + error.getStackTrace());
+                return;
+            }
+            var controls:Array = [c._motion_blur, c.getChildByName("_srp_render_scale")];
+            var next:Function = function(i:int):void {
+                if (i == controls.length)
+                {
+                    checkNeedTips(settings, language + 1, done);
+                    return;
+                }
+                var control:* = controls[i];
+                control.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+                setTimeout(function():void {
+                    try
+                    {
+                        var tip:* = tipOf(stage);
+                        require(tip && tip.data.name == control.tipData.name && tip.data.name.split("\n").length == 4,
+                            control.name + " shows its hint with its need in language " + language);
+                        var bounds:Rectangle = tip.getBounds(stage);
+                        require(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= stage.stageWidth
+                            && bounds.bottom <= stage.stageHeight, control.name + "'s hint inside the window (" + bounds + ")");
+                        control.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                        next(i + 1);
+                    }
+                    catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+                }, 400);
+            };
+            next(0);
+        }
+
+        // The layout can be tested independently of the optional effects.
+        // On the combined build we feed the actual translations and timing.
+        private function checkEffectsPage(settings:*):void
+        {
+            var root:* = loader.content;
+            var originalX:Number = settings.scaleX;
+            var originalY:Number = settings.scaleY;
+            for each (var scale:Number in [1, 1.5, 2])
+            {
+                settings.scaleX = settings.scaleY = scale;
+                for (var i:int = 0; i < texts.length; i++)
+                {
+                    var t:Array = texts[i];
+                    graphicsTab(settings, String(i % 2), String(i % 2));
+                    var c:* = settings.settings_content;
+                    require(!c.getChildByName("_srp_show_effects").visible, "Ordinary client has no empty page");
+                    var hints:Array = t.slice(93,100);
+                    var labels:Array = t.slice(105,114);
+                    var nav:Array = t.slice(100,102);
+                    var choices:Array = t.slice(114,116);
+                    var notices:Array = t.slice(116,123);
+                    hudTexts(root, t, hints.concat(nav, choices, notices));
+                    for each (var hdr:Boolean in [false, true])
+                    {
+                        exercisePage(settings, labels, hints, choices, notices, hdr);
+                    }
+                }
+            }
+            settings.scaleX = originalX;
+            settings.scaleY = originalY;
+            trace("DISPLAY HINTS effects page pass, SDR and HDR at three scales in " + texts.length + " languages");
+        }
+
         // "Reduce input lag" with each renderer (the Renderer list's DirectX 11, then Vulkan): a checkbox row of the
         // right column under Performance readout, from the exe's answer, enabled, at Performance readout's x (its
-        // box and text), a quality row's step under it, above the window's
+        // box and text), a checkbox row's step under it (Fullscreen's to Vertical sync's), above the window's
         // bottom; not in the Vulkan options' panel (which keeps Tear-free); a toggle pending until Apply, Cancel
         // putting the saved state back, the exe's answer kept; then every language's label on one line inside the
         // right column.
@@ -975,26 +1379,12 @@ package
                 box.validateNow();
                 perf.validateNow();
                 require(perf.visible && near(box.x, perf.x) && near(box.textField.x, perf.textField.x)
-                    && near(box.y - perf.y, c._distance_detail.y - c._motion_blur.y),
-                    "Reduce input lag: under Performance readout at its x, a quality row's step (" + box.x + "," + box.y
+                    && near(box.y - perf.y, c._vsync.y - c._fullscreen.y),
+                    "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
                     + ", the readout " + perf.x + "," + perf.y + ")");
                 var bottom:Number = c.bottomContainer.getBounds(c).bottom;
                 checkOcclusion(c);
-                var contact:* = c.getChildByName("_" + CONTACT);
-                require(contact != null && contact.visible && contact.enabled && !contact.selected
-                    && contact.label == texts[0][CONTACT_LABEL], "Sun contacts start off on " + api);
-                for each (var dictionary:Array in texts)
-                {
-                    contact.label = dictionary[CONTACT_LABEL];
-                    contact.validateNow();
-                    require(contact.x + contact.textField.x + contact.textField.textWidth < c._motion_blur.x + c._motion_blur.width
-                        && contact.y + contact.textField.y + contact.textField.textHeight <= bottom,
-                        "Sun contact label fits on the Graphics tab " + contact.label);
-                }
-                contact.label = texts[0][CONTACT_LABEL];
-                contact.validateNow();
-                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"),
-                    c.getChildByName("_srp_render_scale"), perf, box, contact];
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_occlusion"), c.getChildByName("_srp_render_scale"), perf, box];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -1011,16 +1401,6 @@ package
                         "Reduce input lag: not in the Vulkan options' panel, Tear-free still there");
                     settings.closePanel();
                 }
-                contact.selected = true;
-                contact.dispatchEvent(new Event(Event.SELECT));
-                require(settings.btn_accept.enabled, "A contact shadow change enables Apply");
-                click(settings.btn_cancel);
-                require(!contact.selected && !settings.btn_accept.enabled, "Cancel restores contact shadows");
-                contact.selected = true;
-                contact.dispatchEvent(new Event(Event.SELECT));
-                root.srp_check_option(CONTACT, texts[0][CONTACT_LABEL], "1");
-                require(contact.selected && !settings.btn_accept.enabled, "Apply keeps contact shadows on");
-                root.srp_check_option(CONTACT, texts[0][CONTACT_LABEL], "0");
                 box.selected = true;
                 require(settings.btn_accept.enabled, "Reduce input lag: checked is a change");
                 click(settings.btn_cancel);
@@ -1126,12 +1506,12 @@ package
         }
 
         // root.srp_hud_texts as patch 83 answers it (its TEXTS), in the first dictionary.
-        private function hudTexts(root:*, row:Array = null):void
+        private function hudTexts(root:*, row:Array = null, extra:Array = null):void
         {
             var t:Array = row || texts[0];
             root.srp_hud_texts.apply(null, [t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
                 t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]]
-                .concat(t.slice(GRAPHICS_HINT, GRAPHICS_HINT + HINTED.length)));
+                .concat(t.slice(GRAPHICS_HINT, GRAPHICS_HINT + HINTED.length), extra || []));
         }
 
         // The Vulkan options as patch 83 names them, in the panel's order, and their values without a user.cfg
@@ -1152,8 +1532,9 @@ package
 
         // The Graphics tab as the exe makes it: its 20 options (English labels, values as a game's), then
         // the Renderer list's answers (`saved`: "1" Vulkan) and the Vulkan options' (saved and running).
+        // `rows`: index -> {label, dataProvider, value} of rows a check gives its own.
         private function graphicsTab(settings:*, saved:String, running:String = "0", options:Array = null,
-            runningOptions:Array = null):void
+            runningOptions:Array = null, rows:Object = null):void
         {
             var root:* = loader.content;
             var labels:Array = ["Monitor", "Resolution", "Fullscreen", "Vertical sync", "Antialiasing", "Texture filtering",
@@ -1168,8 +1549,14 @@ package
                 else if (i == 4) option.dataProvider = ["Off", "2x", "4x"];
                 else if (i == 5) option.dataProvider = ["Bilinear", "Trilinear", "Anisotropic"];
                 else if (i != 2 && i != 3 && i != 6 && i != 7) option.dataProvider = ["Low", "Medium", "High"];
+                var own:Object = rows != null ? rows[i] : null;
+                if (own != null)
+                {
+                    option.label = own.label;
+                    option.dataProvider = own.dataProvider;
+                }
                 list.push(option);
-                values.push({id: i, value: i < 2 || i == 3 ? 0 : i == 2 ? 1 : i == 6 || i == 7 ? 0 : 2});
+                values.push({id: i, value: own != null ? own.value : i < 2 || i == 3 ? 0 : i == 2 ? 1 : i == 6 || i == 7 ? 0 : 2});
             }
             try
             {
@@ -1185,10 +1572,9 @@ package
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
-            root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
+            root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%", "85% TAA", "67% TAA");
             occlusionAnswer(texts[0], 0);
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
-            root.srp_check_option(CONTACT, texts[0][CONTACT_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
                 vulkanAnswer(o, (options || VULKAN_DEFAULTS)[o], (runningOptions || options || VULKAN_DEFAULTS)[o]);
@@ -1211,8 +1597,9 @@ package
                     PERF + ": shown on the Graphics tab with the exe's label, off");
                 var step:Number = content._motion_blur.y - content._particples_q.y;
                 var scale:* = content.getChildByName("_srp_render_scale");
-                require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 3,
-                    "3D render scale shows the native, 125% and 150% choices");
+                require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 5
+                    && scale.dataProvider[3] == "85% TAA" && scale.dataProvider[4] == "67% TAA",
+                    "3D render scale keeps the three existing choices and offers 85% and 67% with TAA");
                 require(last != null && near(scale.x, last.x) && near(scale.y, last.y + step)
                     && near(box.x, last.x) && near(box.y, scale.y + scale.height),
                     PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");
@@ -1250,13 +1637,11 @@ package
 
         // The Graphics tab's Renderer list (patch 83's srp_dxvk, docs/notes/dxvk-option.md): shown there
         // only, once the exe answers, built as Monitor's (its label on its left, the same size), one of
-        // Monitor's steps under it, the Vulkan options' row a step under that; the rows under them two steps and
-        // the note's room down, in order without overlaps, no field of view (the Gameplay tab's), the preset
+        // Monitor's steps under it, the Vulkan options' row a step under that; the rows under them two steps
+        // down, in order without overlaps, no field of view (the Gameplay tab's), the preset
         // buttons side by side inside their panel, as on main; every dictionary's label and choices
-        // inside the list's fields; a pick pending until Apply, Cancel dropping it. Ends back on the
-        // gameplay tab.
-        // The Renderer note's room (SrpRendererChoice.NOTE_ROOM).
-        private static const NOTE_ROOM:Number = 20;
+        // inside the list's fields; a pick pending until Apply, Cancel dropping it; the restart note beside
+        // Apply while a saved value is not the running one. Ends back on the gameplay tab.
 
         // The open list of the stage (a dropdown's OptionScrollingList, PopUpManager's), or null.
         private function openList(at:DisplayObjectContainer):DisplayObject
@@ -1272,77 +1657,72 @@ package
             return null;
         }
 
-        // The Renderer's note (the Language choice's "Applies after restart."): in its room under the list,
-        // at the list's label, in the column, over nothing, under both lists' open popups; shown and hidden
-        // the rows stay where they are; every dictionary's note fits its width.
+        // The restart note: Settings' own "Applies after restart." (patch 83's text in root.srp_hud_texts), a child
+        // of the window under Apply, in its bottom panel left of Apply (a gap off the panel's edge and off Apply),
+        // centred on the buttons' row, under the tab's content; every dictionary's text inside that room, in two
+        // lines at most, cut by nothing. Ends with the first dictionary's texts.
+        private function checkRestartNote(settings:*, when:String):void
+        {
+            var root:* = loader.content;
+            var note:TextField = settings.getChildByName("_srp_restart_note") as TextField;
+            require(note != null && note.visible && settings.getChildIndex(note) < settings.getChildIndex(settings.btn_accept),
+                when + ": the restart note shown, the window's, under Apply");
+            var accept:Rectangle = settings.btn_accept.getBounds(settings);
+            var panel:Rectangle = settings.bottomContainer.getBounds(settings);
+            var tab:Number = settings.settings_content.bottomContainer.getBounds(settings).bottom;
+            var widest:Number = 0, most:int = 0;
+            for each (var row:Array in texts)
+            {
+                hudTexts(root, row);
+                var place:String = " (" + note.x + "," + note.y + " " + note.width + "x" + note.height + ", text "
+                    + note.textWidth + "x" + note.textHeight + " in " + note.numLines + " lines; panel " + panel + ", Apply "
+                    + accept + ", the tab to " + tab + ")";
+                require(note.text == row[4] && note.numLines <= 2 && note.textWidth + 4 <= note.width + 0.1
+                    && note.textHeight + 4 <= note.height + 0.1, when + ": " + row[4] + " whole in two lines at most" + place);
+                require(note.x >= panel.left + 1 && note.x + note.width <= accept.left - 1 && note.y >= Math.max(panel.top, tab)
+                    && note.y + note.height <= panel.bottom, when + ": " + row[4] + " in the bottom panel left of Apply, under the tab"
+                    + place);
+                require(Math.abs(note.y + note.height / 2 - (accept.top + accept.height / 2)) < 0.6,
+                    when + ": " + row[4] + " centred on the buttons' row" + place);
+                widest = Math.max(widest, note.textWidth);
+                most = Math.max(most, note.numLines);
+            }
+            hudTexts(root);
+            trace("SETTINGS restart note " + when + ": at " + note.x + "," + note.y + " " + note.width + " wide left of Apply ("
+                + accept.left + "), the widest line " + widest + ", " + most + " lines at most");
+        }
+
+        // The restart note for the Renderer: hidden while the saved choice is the running one, shown while Vulkan is
+        // saved and DirectX 11 runs (checkRestartNote), the tab's rows where they were either way; hidden again. And
+        // the Renderer's list opening at Monitor's box.
         private function checkNote(settings:*, content:MovieClip, list:*, monitor:*):void
         {
             var c:* = content;
-            var note:TextField = content.getChildByName("_srp_renderer_note") as TextField;
+            var note:TextField = settings.getChildByName("_srp_restart_note") as TextField;
             var rows:Array = [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering, c.slider_gamma];
             var hidden:Array = rows.map(function(r:*, ...rest):Number { return r.y; });
-            require(note != null && !note.visible, "note: hidden while the saved choice is the running one");
+            require(note != null && !note.visible, "restart note: hidden while the saved choice is the running one");
             graphicsTab(settings, "1", "0");
-            require(note.visible && note.text == texts[0][4], "note: shown while Vulkan is saved and DirectX 11 runs");
+            require(note.visible && note.text == texts[0][4], "restart note: shown while Vulkan is saved and DirectX 11 runs");
             var shown:Array = rows.map(function(r:*, ...rest):Number { return r.y; });
-            require(hidden.join() == shown.join(), "note: the rows stay where they are (" + hidden + " / " + shown + ")");
-            // the Vulkan options' row's bottom: a step under the Renderer list, a list's height
-            var listBottom:Number = list.y + (list.y - monitor.y) + list.height;
-            var resolutionTop:Number = span(c._fscr_resolution)[0];
-            var columnEnd:Number = monitor.x + monitor.width;
-            var widest:Number = 0;
-            for each (var row:Array in texts)
-            {
-                note.text = row[4];
-                require(note.textWidth + 4 <= note.width && note.x + note.width <= columnEnd + 0.1, "note: " + row[4]
-                    + " fits the column (" + note.textWidth + " of " + note.width + ", to " + (note.x + note.width) + ")");
-                var top:Number = note.y, bottom:Number = note.y + note.textHeight + 4;
-                require(top >= listBottom - 0.1 && bottom <= resolutionTop + 0.1, "note: " + row[4] + " between the Vulkan options ("
-                    + listBottom + ") and Resolution (" + resolutionTop + "): " + top + "-" + bottom);
-                widest = Math.max(widest, note.textWidth);
-            }
-            require(near(note.x, list.x + list.textFieldLabel.x), "note: at the list's label");
-            // the open lists against the widest dictionary's note
-            var longest:String = texts[0][4];
-            for each (row in texts)
-            {
-                note.text = row[4];
-                if (note.textWidth > widest - 0.01) longest = row[4];
-            }
-            note.text = longest;
-            // the open lists: the Renderer's under its box (where Monitor's opens), both over the note
-            var Point:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("flash.geom.Point") as Class;
+            require(hidden.join() == shown.join(), "restart note: the rows stay where they are (" + hidden + " / " + shown + ")");
+            checkRestartNote(settings, "Graphics");
+            // the Renderer's list opens under its box, where Monitor's opens
             var lefts:Array = [];
             for each (var dropdown:* in [monitor, list])
             {
                 dropdown.open();
                 var open:DisplayObject = openList(content.stage);
-                require(open != null, "note: " + dropdown.name + "'s list opens");
-                var bounds:Rectangle = open.getBounds(content.stage);
-                lefts.push(bounds.left);
-                // the note's text where it meets the open list: the list on top there, or apart
-                var drawn:Rectangle = new Rectangle(note.x, note.y, note.textWidth + 4, note.textHeight + 4);
-                var topLeft:* = content.localToGlobal(new Point(drawn.x, drawn.y));
-                var meet:Rectangle = new Rectangle(topLeft.x, topLeft.y, drawn.width, drawn.height).intersection(bounds);
-                if (!meet.isEmpty())
-                {
-                    var under:Array = content.stage.getObjectsUnderPoint(new Point(meet.x + meet.width / 2, meet.y + meet.height / 2));
-                    var topmost:DisplayObject = under.length > 0 ? under[under.length - 1] : null;
-                    var inList:Boolean = false;
-                    for (var o:DisplayObject = topmost; o != null; o = o.parent) if (o == open) inList = true;
-                    require(inList, "note: " + dropdown.name + "'s open list (" + bounds + ") is over the note where they meet");
-                }
-                trace("SETTINGS Graphics: " + dropdown.name + "'s open list " + bounds + (meet.isEmpty() ? ", apart from the note" : ", over the note") + " (" + note.text + ")");
+                require(open != null, dropdown.name + "'s list opens");
+                lefts.push(open.getBounds(content.stage).left);
                 dropdown.close();
-                require(openList(content.stage) == null, "note: " + dropdown.name + "'s list closes");
+                require(openList(content.stage) == null, dropdown.name + "'s list closes");
             }
-            require(Math.abs(lefts[0] - lefts[1]) < 1, "note: the Renderer's list opens at Monitor's box (" + lefts + ")");
-            note.text = texts[0][4];
+            require(Math.abs(lefts[0] - lefts[1]) < 1, "the Renderer's list opens at Monitor's box (" + lefts + ")");
             graphicsTab(settings, "0", "0");
             require(!note.visible && rows.map(function(r:*, ...rest):Number { return r.y; }).join() == hidden.join(),
-                "note: hidden again, the rows where they were");
-            trace("SETTINGS Graphics: the note between " + listBottom + " and " + resolutionTop + ", the widest " + widest
-                + " of " + note.width + "; both lists open at x " + lefts);
+                "restart note: hidden again, the rows where they were");
+            trace("SETTINGS Graphics: both lists open at x " + lefts);
         }
 
         private function checkGraphics(settings:*, content:MovieClip, gameplay:Array, gameplayValues:Array):void
@@ -1363,11 +1743,11 @@ package
             require(near(list.x, monitor.x) && near(list.y, monitor.y + step) && Math.abs(list.width - monitor.width) < 1
                 && Math.abs(list.height - monitor.height) < 1, "Renderer: Monitor's size, one of its steps under it ("
                 + list.width + "x" + list.height + " at " + list.y + ")");
-            // the rows under it: two steps (the Vulkan options' row) and the note's room down, kept whether
-            // the note shows or not
-            for each (var moved:String in ["_fscr_resolution", "_fullscreen", "_vsync", "_antialias", "_filtering", "slider_gamma"])
+            // the rows under it down two steps (the Renderer's and the Vulkan options' rows); Antialiasing, Texture
+            // filtering and gamma from the frame rate limit's row under Vertical sync (in order: the column's check below)
+            for each (var moved:String in ["_fscr_resolution", "_fullscreen", "_vsync"])
             {
-                require(near(c[moved].y, fresh[moved].y + 2 * step + NOTE_ROOM), "Renderer: " + moved + " two steps and the note's room down");
+                require(near(c[moved].y, fresh[moved].y + 2 * step), "Renderer: " + moved + " two steps down");
             }
             checkNote(settings, content, list, monitor);
             var column:Array = [c._select_monitor, list, c.getChildByName("_srp_vulkan"), c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering,
@@ -1395,7 +1775,7 @@ package
                 && optimal.right < standard.left && near(optimal.y, standard.y), "Graphics: the preset buttons side by "
                 + "side inside their panel (" + optimal + ", " + standard + " in " + panel + ")");
             require(near(panel.bottom, fresh.bottomContainer.getBounds(fresh).bottom)
-                && near(panel.top, fresh.bottomContainer.getBounds(fresh).top + 50 + step + NOTE_ROOM),
+                && near(panel.top, fresh.bottomContainer.getBounds(fresh).top + 50 + step),
                 "Graphics: the panel's top and bottom main's (" + panel + ")");
             var labelEnd:Number = list.x + list.textFieldLabel.x + list.textFieldLabel.width;
             var widestLabel:Number = 0, widestChoice:Number = 0;
@@ -1433,7 +1813,7 @@ package
             pick(list, 1);
             click(settings.btn_accept);
             require(list.selectedIndex == 1 && !settings.btn_accept.enabled, "Renderer: Apply saves Vulkan");
-            var note:* = content.getChildByName("_srp_renderer_note");
+            var note:* = settings.getChildByName("_srp_restart_note");
             require(note.visible, "Renderer: the note after Apply of Vulkan (DirectX 11 running)");
             root.srp_check_option("srp_dxvk", texts[0][14], "1", "0");
             require(list.selectedIndex == 1 && !settings.btn_accept.enabled && note.visible,
@@ -1452,7 +1832,7 @@ package
             require(note.visible, "Renderer: Apply of DirectX 11 while DXVK runs: the note");
             root.srp_check_option("srp_dxvk", texts[0][14], "0", "0");
             graphicsTab(settings, "0");
-            require(list.visible && near(list.y, monitor.y + step) && near(c._fscr_resolution.y, fresh._fscr_resolution.y + 2 * step + NOTE_ROOM),
+            require(list.visible && near(list.y, monitor.y + step) && near(c._fscr_resolution.y, fresh._fscr_resolution.y + 2 * step),
                 "Renderer: the tab bound again, every row moved once");
             require(!settings.btn_accept.enabled, "Renderer: nothing pending after the checks");
             trace("SETTINGS Graphics: Renderer pass");
@@ -1578,7 +1958,7 @@ package
         // column: the two lists (the exe's choices) and the three checkboxes on one step, in order, each
         // showing its saved value, every dictionary's texts inside; a press in it or on its open list keeps
         // it, one outside, the button again or Esc closes it (the window stays),
-        // DirectX 11 picked closes it; a change pending until Apply, Cancel dropping it; the note while a
+        // DirectX 11 picked closes it; a change pending until Apply, Cancel dropping it; the restart note while a
         // saved value is not the running one.
         // A control of the Vulkan options' panel (a popup's: found on the stage once it has been open).
         private function vulkanControl(settings:*, name:String):*
@@ -1604,7 +1984,7 @@ package
             var c:* = content;
             var list:* = c.getChildByName("_srp_renderer");
             var row:* = c.getChildByName("_srp_vulkan");
-            var note:* = c.getChildByName("_srp_renderer_note");
+            var note:* = settings.getChildByName("_srp_restart_note");
             graphicsTab(settings, "0");
             row.validateNow();
             var optimal:* = c.button_optimal_video;
@@ -1958,7 +2338,8 @@ package
                 checkLowLatency();
                 api.standIn = null;
                 require(firstReply, "Distance detail needs its hint on the first reply");
-                checkDisplayHint(0);
+                checkEffectsPage(settings);
+                checkNeeds(settings, 0, function():void { checkDisplayHint(0); });
                 return;
             }
 
@@ -2035,12 +2416,16 @@ package
                 + "ignored");
             trace("SETTINGS field of view: Gameplay, the stock slider at " + fovSlider.x + "," + fovSlider.y + ", Apply and Cancel");
             checkWeaponView(root, settings, content, texts);
-            // the restart note shown (a saved language not the running one)
+            // the restart note beside Apply while a saved language is not the running one, the tab as it was
+            var restartNote:DisplayObject = settings.getChildByName("_srp_restart_note");
+            require(restartNote != null && !restartNote.visible, "the restart note hidden while the saved language runs");
             root.srp_language(texts[0][3], "Applies after restart.", "ukrainian", "english", "english", "English",
                 "ukrainian", "Українська");
+            checkRestartNote(settings, "Language");
             checkLayout(content, boxes, texts, stockOf(content), "the restart note shown");
             root.srp_language(texts[0][3], "Applies after restart.", "english", "english", "english", "English",
                 "ukrainian", "Українська");
+            require(!restartNote.visible, "the restart note hidden again");
             checkLayout(content, boxes, texts, stockOf(content), "the note hidden again");
             var invite:DisplayObject = content["_setter_invite"];
             for each (box in boxes)
@@ -2235,16 +2620,24 @@ package
             trace("SETTINGS a toggle is pending until Apply; Cancel drops it; each box on its own");
 
             values[10].value = 1;
+            // the restart note (a saved language not the running one) stays on every tab
+            root.srp_language(texts[0][3], "Applies after restart.", "ukrainian", "english", "english", "English",
+                "ukrainian", "Українська");
             content.gotoAndStop(2);
             root.set_settings(0, settingsList);
             root.set_values(0, values);
             require(!boxes.some(function(b:*, ...rest):Boolean { return b.visible; }) && !cross.visible && !hits.visible,
                 "not on another tab");
+            require(restartNote.visible, "the restart note on another tab too");
             content.gotoAndStop(1);
             root.set_settings(0, settingsList);
             root.set_values(0, values);
             require(boxes.every(function(b:*, ...rest):Boolean { return b.visible; }) && cross.visible && hits.visible
                 && hits.selectedIndex == 0, "back on the gameplay tab");
+            require(restartNote.visible, "the restart note back on the gameplay tab");
+            root.srp_language(texts[0][3], "Applies after restart.", "english", "english", "english", "English",
+                "ukrainian", "Українська");
+            require(!restartNote.visible && !settings.btn_accept.enabled, "the restart note hidden again, nothing pending");
             require(c._setter_static_show_quests.label == texts[0][5] && !c._setter_static_show_quests.selected
                 && crosshair(content).join() == "1,true", "the new tab content: Hide quests and the crosshair list as before");
             var panelIndex:int = content.getChildIndex(content.bottomContainer);

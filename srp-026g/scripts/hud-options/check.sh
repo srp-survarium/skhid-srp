@@ -10,7 +10,8 @@
 #   Renderer list (docs/notes/dxvk-option.md: under Monitor, the rows under it
 #   moved, every dictionary's label in the column, Apply, Cancel) and its Vulkan options... button under it: disabled
 #   while the list shows DirectX 11, its panel over the column (the five options, every dictionary's texts
-#   inside it), closed by a press outside it or Esc, each option pending until Apply, Cancel, the note;
+#   inside it), closed by a press outside it or Esc, each option pending until Apply, Cancel; the window's restart note beside Apply (every dictionary's
+#   text left of Apply in two lines at most) while a saved setting (the Renderer's, the Language's) is not the running one, on every tab;
 # - SettingsHarness.as also: patch 219's Weapon view (docs/notes/weapon-view-settings.md): the tab's standard
 #   button under the field of view, its window in the Settings' skin (Key bindings' frame, title and close
 #   button) at 1280x720 and the movie scaled 1.5, the tab's slider and checkbox look, every dictionary's labels
@@ -18,7 +19,7 @@
 #   its view, the tabs, the held and world scales, the distance's crossfade, every dictionary's tab names
 #   fitting); screenshots settings-weapon-view.png and settings-weapon-view-2x.png (the movie scaled 2, the red dot);
 # - SettingsHarness.as also: "Start oxygen tank on respawn" (exe patch 252, docs/notes/tank-autostart.md): the
-#   left column's last row under Language's note row, from the exe's answer, every dictionary's label inside
+#   left column's last row a step under the Language list, from the exe's answer, every dictionary's label inside
 #   the column above the window's bottom, a toggle pending until Apply, Cancel;
 # - SettingsHarness.as also: the Graphics tab's "Performance readout" (exe patch 285, docs/notes/perf-readout.md):
 #   a quality row's step under the right column's last row, from the exe's answer, every dictionary's label inside
@@ -81,8 +82,15 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_post_process_quality_hint', 'st_srp_ao_quality_hint', 'st_srp_particles_quality_hint',
         'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
         'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
-        'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint', 'st_srp_sun_contact_hint',
-        'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast', 'st_srp_sun_contact_option')
+        'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint',
+        'st_srp_sun_contact_hint', 'st_srp_specular_aa_hint', 'st_srp_horizon_ao_hint', 'st_srp_wide_bloom_hint',
+        'st_srp_smooth_reflections_hint', 'st_srp_tone_mapping_hint', 'st_srp_hdr_output_hint',
+        'st_srp_effects_button', 'st_srp_effects_back',
+        'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast',
+        'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_horizon_ao_option', 'st_srp_wide_bloom_option',
+        'st_srp_smooth_reflections_option', 'st_srp_tone_mapping', 'st_srp_tone_mapping_classic',
+        'st_srp_tone_mapping_filmic', 'st_srp_hdr_output', 'st_options_off', 'st_options_on',
+        'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
@@ -94,8 +102,7 @@ cp "$menu" "$work/main_menu.swf"
 if [[ $2 == --display-hints ]]; then
     harness_display 1280x720 ffmpeg-full
     harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf
-    wait_for SettingsHarness.log 'DISPLAY HINTS \(SHOT\|fail\)' \
-        && grep -q 'DISPLAY HINTS SHOT' "$work/SettingsHarness.log" \
+    wait_for SettingsHarness.log 'DISPLAY HINTS SHOT' \
         && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/display-hint.png" || true
     wait_for SettingsHarness.log 'DISPLAY HINTS \(pass\|fail\)' || true
     harness_stop

@@ -676,3 +676,18 @@ otherwise. The 1,050 complete sequences include each weather arm and
 each of four reads in skin scattering. Exclude shorter forms without
 the final clamp and SSDO's split normalization. Rebase other changes
 to the same programs together.
+## Specular AA (#4288)
+
+`specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>`
+produces `specular-aa@1`. Its two new families use the original masks and
+the final programs of ten overlays. New files omit source include records.
+The ordinary families stay in place. Patch 421 selects their alternatives
+only when `srp_specular_aa on` was set before the game started.
+
+The compiler's final full-precision normal and material writes are each
+unconditional. Keep the normal and material y for the derivative filter.
+Every other output, input signature, constant and texture slot stays as
+it was. 1,888 constant-normal keys use their exact original DXBC. The
+other 7,230 have two extra temporaries and 16 extra instructions.
+`tools/check specular-aa` rebuilds all 9,118 keys and both mask entries.
+A change to either underlying family needs a rebuild of this pack too.

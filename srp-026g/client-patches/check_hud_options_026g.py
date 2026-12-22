@@ -111,17 +111,22 @@ SETTINGS = {"srp_hide_scores": "Hide player scores",
             "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU",
             "srp_tank_autostart": "Start oxygen tank on respawn", "srp_borderless": "Borderless",
             "srp_perf_readout": "Performance readout", "srp_perf_collect": "Measure performance",
-            "srp_sun_contact": "Sun contact shadows"}
+            "srp_sun_contact": "Sun contact shadows",
+            "srp_specular_aa": "Specular AA",
+            "srp_horizon_ao": "Horizon AO",
+            "srp_wide_bloom": "Wide bloom",
+            "srp_smooth_reflections": "Reflections"}
 # the checkboxes on until user.cfg says otherwise
 ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
-RUNNING = {"srp_dxvk", "srp_dxvk_low_latency", "srp_dxvk_tear_free", "srp_dxvk_dedicated_gpu"}
+RUNNING = {"srp_wide_bloom", "srp_horizon_ao", "srp_smooth_reflections", "srp_specular_aa", "srp_dxvk", "srp_dxvk_low_latency", "srp_dxvk_tear_free", "srp_dxvk_dedicated_gpu"}
 # the Vulkan options' lists (cc_strings): label, user.cfg's words and the choices' texts, in the list's order
 LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", "165", "240"),
                                   ("Off", "60", "120", "144", "165", "240")),
          "srp_dxvk_overlay": ("Performance overlay", ("off", "fps", "frametimes", "full"),
                               ("Off", "FPS", "FPS+graph", "Full")),
-         "srp_render_scale": ("3D render scale", ("100", "125", "150"), ("100%", "125%", "150%")),
+         "srp_tone_mapping": ("Tone mapping", ("classic", "filmic"), ("Classic", "Filmic")),
+         "srp_render_scale": ("3D render scale", ("100", "125", "150", "85", "67"), ("100%", "125%", "150%", "85% TAA", "67% TAA")),
          "srp_hide_hit_markers": ("", ("off", "hits", "on"), ("All hit markers", "Kill marker only", "Hidden hit markers")),
          "srp_occlusion": ("Occlusion culling", ("accurate", "fast"), ("Accurate", "Fast"))}
 # Keep the expected callback order independent of the client. Use the actual
@@ -141,10 +146,19 @@ HUD_KEYS = (
     "st_srp_motion_blur_quality_hint", "st_srp_distance_detail_hint", "st_srp_texture_filtering_hint",
     "st_srp_renderer_hint", "st_srp_perf_readout_hint", "st_srp_render_scale_hint", "st_srp_occlusion_hint",
     "st_srp_sun_contact_hint",
+    "st_srp_specular_aa_hint",
+    "st_srp_horizon_ao_hint",
+    "st_srp_wide_bloom_hint",
+    "st_srp_smooth_reflections_hint",
+    "st_srp_tone_mapping_hint",
+    "st_srp_hdr_output_hint", "st_srp_effects_button", "st_srp_effects_back",
+    "st_options_off", "st_options_on", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_language_restart", "st_srp_needs",
 )
 language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_occlusion": b"Occlusion culling", "st_srp_occlusion_accurate": b"Accurate",
                          "st_srp_occlusion_fast": b"Fast",
+                         "st_srp_tone_mapping": b"Tone mapping", "st_srp_tone_mapping_classic": b"Classic",
+                         "st_srp_tone_mapping_filmic": b"Filmic",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
                          "st_srp_map_names_option": b"Names on map", "st_srp_minimap_names_option": b"Names on minimap",
                          "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
@@ -152,6 +166,10 @@ language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_
                          "st_srp_perf_readout_option": b"Performance readout",
                          "st_srp_perf_collect_option": b"Measure performance",
                          "st_srp_sun_contact_option": b"Sun contact shadows",
+                         "st_srp_specular_aa_option": b"Specular AA",
+                         "st_srp_horizon_ao_option": b"Horizon AO",
+                         "st_srp_wide_bloom_option": b"Wide bloom",
+                         "st_srp_smooth_reflections_option": b"Reflections",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
                          "st_srp_vulkan_tear_free": b"Tear-free with vsync off",
                          "st_srp_vulkan_dedicated_gpu": b"Prefer the dedicated GPU",
@@ -802,9 +820,9 @@ def main():
            and names == ["demo_record", "demorecord", "srp_hold_time", "srp_hold_binds",
                          "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
-                         "where", "srp_mouse_accel_limit", "srp_mouse_accel_start", "srp_mouse_accel",
-                         "srp_mouse_scope", "srp_mouse_aim", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_occlusion", "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "where", "srp_mouse_accel_limit", "srp_mouse_accel_start", "srp_mouse_accel", "srp_mouse_scope", "srp_mouse_aim",
+                         "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
+                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_smooth_reflections", "srp_wide_bloom", "srp_horizon_ao", "srp_specular_aa", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and variables.keys() == SETTINGS.keys()
@@ -864,6 +882,10 @@ def main():
         ours.callback(name, "1" if name in ON_BY_DEFAULT else "0")
     # the lists: an index saves its choice's word, the answer the saved index, the running one and the choices'
     # texts
+    hdr = "srp_hdr_output"
+    for pick in (None, "2"):
+        expect(ours.callback(hdr, pick) == ([(language.MOVIE, "root.srp_check_option", (hdr, "", "0", "0"))], 0),
+               "no HDR option or saved pick without a compatible display")
     buffers = {name: lists[name][1:3] for name in LISTS}
     others = lambda name: {n: ours.read(*buffers[n]) for n in LISTS if n != name}
     for name, (label, words, choices) in LISTS.items():
@@ -893,7 +915,7 @@ def main():
     ours.text = lambda at: ours.read(at, 0x200).split(b"\0", 1)[0]
     invokes, count = ours.callback("srp_hud_texts")
     del ours.text
-    expect(invokes == [(language.MOVIE, "root.srp_hud_texts", tuple(texts.values()))] and count == 0
+    expect(invokes == [(language.MOVIE, "root.srp_hud_texts", tuple(texts[key] for key in HUD_KEYS))] and count == 0
            and state() == before,
            "srp_hud_texts: the group's texts (heading, Hide quests, the crosshair list's three choices, Static minimap) "
            "and all settings labels and hints through 3D render scale, nothing set or saved")

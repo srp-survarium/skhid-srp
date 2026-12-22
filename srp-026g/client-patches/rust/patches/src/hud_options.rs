@@ -165,6 +165,42 @@ pub fn sun_contact(thread: &Thread) -> bool {
     CONTACT_ENABLED.with(thread, |enabled| *enabled)
 }
 
+/// The render thread only reads the published choice, seeded at
+/// process start and updated when the player applies this checkbox.
+static SPECULAR_AA: Setting = Setting::new(c"srp_specular_aa", c"st_srp_specular_aa_option");
+static RUNNING_SPECULAR_AA: Lock<bool> = Lock::new(false);
+
+pub fn specular_aa(thread: &Thread) -> bool {
+    RUNNING_SPECULAR_AA.with(thread, |enabled| *enabled)
+}
+
+/// The render thread only reads the published choice, seeded at
+/// process start and updated when the player applies this checkbox.
+static HORIZON_AO: Setting = Setting::new(c"srp_horizon_ao", c"st_srp_horizon_ao_option");
+static RUNNING_HORIZON_AO: Lock<bool> = Lock::new(false);
+
+pub fn horizon_ao(thread: &Thread) -> bool {
+    RUNNING_HORIZON_AO.with(thread, |enabled| *enabled)
+}
+
+/// The render thread only reads the published choice, seeded at
+/// process start and updated when the player applies this checkbox.
+static WIDE_BLOOM: Setting = Setting::new(c"srp_wide_bloom", c"st_srp_wide_bloom_option");
+static RUNNING_WIDE_BLOOM: Lock<bool> = Lock::new(false);
+
+pub fn wide_bloom(thread: &Thread) -> bool {
+    RUNNING_WIDE_BLOOM.with(thread, |enabled| *enabled)
+}
+
+/// The render thread only reads the published choice, seeded at
+/// process start and updated when the player applies this checkbox.
+static SMOOTH_REFLECTIONS: Setting = Setting::new(c"srp_smooth_reflections", c"st_srp_smooth_reflections_option");
+static RUNNING_SMOOTH_REFLECTIONS: Lock<bool> = Lock::new(false);
+
+pub fn smooth_reflections(thread: &Thread) -> bool {
+    RUNNING_SMOOTH_REFLECTIONS.with(thread, |enabled| *enabled)
+}
+
 /// The launcher's "Measure performance" (its settings gear's menu writes the line): every match's seconds
 /// to a file in `game\logs` and its summary to the server (patch 286, perf_collect.rs). No Settings row.
 pub static PERF_COLLECT: Setting = Setting::new(c"srp_perf_collect", c"st_srp_perf_collect_option");
@@ -188,9 +224,78 @@ pub static TEAR_FREE: Setting = Setting::new(c"srp_dxvk_tear_free", c"st_srp_vul
 /// On by default: a user.cfg without its line prefers the dedicated GPU.
 pub static DEDICATED_GPU: Setting = Setting::with(c"srp_dxvk_dedicated_gpu", c"st_srp_vulkan_dedicated_gpu", true);
 mod render_size;
-pub use render_size::{on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_scene_dimensions, on_targets_size};
+pub(crate) use render_size::upscaling;
+pub use render_size::{on_final_output, on_history_size, on_present_size, on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_scene_dimensions, on_targets_size};
 const RENDER_SCALE: &CStr = c"srp_render_scale";
 static RENDER_SCALE_SAVED: ConsoleString<8> = ConsoleString::new();
+
+const TONE_MAPPING: &CStr = c"srp_tone_mapping";
+static TONE_SAVED: ConsoleString<8> = ConsoleString::new();
+static TONE_RUNNING: Lock<Tone> = Lock::new(Tone::Classic);
+
+/// Startup seeds the choice. Only Apply publishes a new value. The
+/// renderer holds one choice across each frame's meter and blend.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Tone {
+    Classic,
+    Filmic,
+}
+
+impl ListChoice for Tone {
+    const ALL: &'static [Self] = &[Self::Classic, Self::Filmic];
+
+    fn word(self) -> &'static CStr {
+        match self {
+            Self::Classic => c"classic",
+            Self::Filmic => c"filmic",
+        }
+    }
+
+    fn text(self) -> ChoiceText {
+        ChoiceText::Key(match self {
+            Self::Classic => c"st_srp_tone_mapping_classic",
+            Self::Filmic => c"st_srp_tone_mapping_filmic",
+        })
+    }
+}
+
+pub(crate) fn tone(thread: &Thread) -> Tone {
+    TONE_RUNNING.with(thread, |choice| *choice)
+}
+
+
+use crate::hdr_output::{Choice as Hdr, White};
+
+const HDR_OUTPUT: &CStr = c"srp_hdr_output";
+static HDR_SAVED: ConsoleString<8> = ConsoleString::new();
+static HDR_LAUNCH: Lock<Hdr> = Lock::new(Hdr::Off);
+
+impl ListChoice for Hdr {
+    const ALL: &'static [Self] = &[Self::Off, Self::On(White::Low), Self::On(White::Standard), Self::On(White::High)];
+
+    fn word(self) -> &'static CStr {
+        match self {
+            Self::Off => c"off",
+            Self::On(White::Low) => c"100",
+            Self::On(White::Standard) => c"200",
+            Self::On(White::High) => c"300",
+        }
+    }
+
+    fn text(self) -> ChoiceText {
+        match self {
+            Self::Off => OFF,
+            Self::On(White::Low) => ChoiceText::Plain(c"100 cd/m²"),
+            Self::On(White::Standard) => ChoiceText::Plain(c"200 cd/m²"),
+            Self::On(White::High) => ChoiceText::Plain(c"300 cd/m²"),
+        }
+    }
+}
+
+pub(crate) fn hdr_choice(thread: &Thread) -> Hdr {
+    HDR_LAUNCH.with(thread, |choice| *choice)
+}
+
 static FRAME_LIMIT_SAVED: ConsoleString<8> = ConsoleString::new();
 static OVERLAY_SAVED: ConsoleString<16> = ConsoleString::new();
 
@@ -1176,9 +1281,9 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 13] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
+pub static SETTINGS: [&Setting; 17] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
                                        &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT,
-                                       &PERF_COLLECT, &SUN_CONTACT];
+                                       &PERF_COLLECT, &SUN_CONTACT, &SPECULAR_AA, &HORIZON_AO, &WIDE_BLOOM, &SMOOTH_REFLECTIONS];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1191,8 +1296,8 @@ pub static SETTINGS: [&Setting; 13] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
-/// then Renderer, Performance readout, 3D render scale, Occlusion culling and Sun contact shadows).
-pub const TEXTS: [&CStr; 41] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// then Renderer, Performance readout, 3D render scale and Occlusion culling).
+pub const TEXTS: [&CStr; 59] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1208,7 +1313,15 @@ pub const TEXTS: [&CStr; 41] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
                                 c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
                                 c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint",
-                                c"st_srp_sun_contact_hint"];
+                                c"st_srp_sun_contact_hint",
+                                c"st_srp_specular_aa_hint",
+                                c"st_srp_horizon_ao_hint",
+                                c"st_srp_wide_bloom_hint",
+                                c"st_srp_smooth_reflections_hint",
+                                c"st_srp_tone_mapping_hint",
+                                c"st_srp_hdr_output_hint",
+                                c"st_srp_effects_button", c"st_srp_effects_back",
+                                c"st_options_off", c"st_options_on", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_language_restart", c"st_srp_needs"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1271,6 +1384,8 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
         list.register(ctx.thread());
     }
     RENDER_SCALE_SAVED.register(ctx.thread(), RENDER_SCALE);
+    TONE_SAVED.register(ctx.thread(), TONE_MAPPING);
+    HDR_SAVED.register(ctx.thread(), HDR_OUTPUT);
     HIT_MARKERS_SAVED.register(ctx.thread(), HIT_MARKERS);
     OCCLUSION_SAVED.register(ctx.thread(), OCCLUSION);
     Flow::Continue
@@ -1286,9 +1401,19 @@ pub fn on_configs_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (choice, borderless, scale) = with_user_cfg(thread, |text| {
-        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text), render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)))
-    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native));
+    let (choice, borderless, scale, specular, horizon, wide, reflections, tone, hdr) = with_user_cfg(thread, |text| {
+        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text),
+         render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)),
+         SPECULAR_AA.of_user_cfg(text), HORIZON_AO.of_user_cfg(text), WIDE_BLOOM.of_user_cfg(text),
+         SMOOTH_REFLECTIONS.of_user_cfg(text), Tone::of_word(user_cfg_word(text, TONE_MAPPING)),
+         Hdr::of_word(user_cfg_word(text, HDR_OUTPUT)))
+    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native, false, false, false, false, Tone::Classic, Hdr::Off));
+    RUNNING_SPECULAR_AA.with(thread, |v| *v = specular);
+    RUNNING_HORIZON_AO.with(thread, |v| *v = horizon);
+    RUNNING_WIDE_BLOOM.with(thread, |v| *v = wide);
+    RUNNING_SMOOTH_REFLECTIONS.with(thread, |v| *v = reflections);
+    TONE_RUNNING.with(thread, |v| *v = tone);
+    HDR_LAUNCH.with(thread, |v| *v = hdr);
     crate::borderless::start(thread, borderless);
     render_size::start(thread, scale);
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
@@ -1342,6 +1467,18 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     if let Some(setting) = setting(method) {
         if let Some(on) = call.string_argument(0).and_then(choice) {
             setting.value.set(thread, on);
+            if core::ptr::eq(setting, &SPECULAR_AA) {
+                RUNNING_SPECULAR_AA.with(thread, |value| *value = on);
+            }
+            if core::ptr::eq(setting, &SMOOTH_REFLECTIONS) {
+                RUNNING_SMOOTH_REFLECTIONS.with(thread, |value| *value = on);
+            }
+            if core::ptr::eq(setting, &HORIZON_AO) {
+                RUNNING_HORIZON_AO.with(thread, |value| *value = on);
+            }
+            if core::ptr::eq(setting, &WIDE_BLOOM) {
+                RUNNING_WIDE_BLOOM.with(thread, |value| *value = on);
+            }
             if core::ptr::eq(setting, &SUN_CONTACT) {
                 publish_sun_contact(thread);
             }
@@ -1350,10 +1487,12 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         let label = call.translate(setting.label, &mut label);
         let saved = DIGITS[usize::from(setting.on(thread))];
         // the renderer this process runs ("1": DXVK loaded at its start), or the option's value it runs
-        let running = if core::ptr::eq(setting, &DXVK) {
+        let running = if core::ptr::eq(setting, &WIDE_BLOOM) || core::ptr::eq(setting, &HORIZON_AO) || core::ptr::eq(setting, &SMOOTH_REFLECTIONS) || core::ptr::eq(setting, &SPECULAR_AA) {
+            Some(saved)
+        } else if core::ptr::eq(setting, &DXVK) {
             Some(DIGITS[usize::from(dxvk_loaded(thread))])
         } else if core::ptr::eq(setting, &BORDERLESS) {
-            Some(DIGITS[usize::from(crate::borderless::runs_borderless(thread))])
+            Some(DIGITS[usize::from(crate::borderless::requested_borderless(thread))])
         } else {
             VulkanOptions::running(thread).shown(setting.name)
         };
@@ -1363,11 +1502,40 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         };
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
+    if method == TONE_MAPPING {
+        if let Some(value) = call.string_argument(0).and_then(Tone::of_index) {
+            TONE_SAVED.set(thread, value.word().to_bytes());
+            TONE_RUNNING.with(thread, |choice| *choice = value);
+            save_user_config(thread);
+        }
+        let saved = Tone::of_word(Some(TONE_SAVED.get(thread)));
+        let label = call.translate(c"st_srp_tone_mapping", &mut label);
+        answer_list(&call, TONE_MAPPING, label, saved.index(), tone(thread).index(),
+                    Tone::ALL.iter().map(|choice| choice.text()));
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
+    if method == HDR_OUTPUT {
+        if let Some(running) = crate::hdr_output::offered(thread) {
+            if let Some(value) = call.string_argument(0).and_then(Hdr::of_index) {
+                HDR_SAVED.set(thread, value.word().to_bytes());
+                save_user_config(thread);
+            }
+            let saved = Hdr::of_word(Some(HDR_SAVED.get(thread)));
+            let label = call.translate(c"st_srp_hdr_output", &mut label);
+            answer_list(&call, HDR_OUTPUT, label, saved.index(), running.index(), Hdr::ALL.iter().map(|c| c.text()));
+        } else {
+            // Clear a stale list after a monitor change.
+            call.answer(c"root.srp_check_option", &[HDR_OUTPUT, c"", c"0", c"0"]);
+        }
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
     if method == RENDER_SCALE {
         use render_size::Scale;
         if let Some(value) = call.string_argument(0).and_then(Scale::of_index) {
             RENDER_SCALE_SAVED.set(thread, value.word().to_bytes());
             save_user_config(thread);
+            // the next frame draws at it: the answer says it runs
+            render_size::choose(thread, value);
         }
         let saved = Scale::of_word(Some(RENDER_SCALE_SAVED.get(thread)));
         let label = call.translate(c"st_srp_render_scale", &mut label);
@@ -1563,6 +1731,25 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filmic_is_opt_in() {
+        assert_eq!(Tone::of_word(None), Tone::Classic);
+        assert_eq!(Tone::of_word(Some(b"on")), Tone::Classic);
+        assert_eq!(Tone::of_word(Some(b"filmic")), Tone::Filmic);
+        for &choice in Tone::ALL {
+            assert_eq!(Tone::of_word(Some(choice.word().to_bytes())), choice);
+        }
+    }
+
+    #[test]
+    fn hdr_is_opt_in() {
+        assert_eq!(Hdr::of_word(None), Hdr::Off);
+        assert_eq!(Hdr::of_word(Some(b"on")), Hdr::Off);
+        for &choice in Hdr::ALL {
+            assert_eq!(Hdr::of_word(Some(choice.word().to_bytes())), choice);
+        }
+    }
 
     #[test]
     fn the_settings_value_is_one_or_zero() {
@@ -1892,6 +2079,42 @@ mod tests {
         assert!(!option.of_user_cfg(b"srp_sun_contact off\r\n"));
         assert!(!option.of_user_cfg(b"srp_sun_contact only\r\n"));
         assert!(option.of_user_cfg(b"srp_sun_contact on\r\n"));
+    }
+
+    #[test]
+    fn specular_aa_is_opt_in() {
+        let option = setting(c"srp_specular_aa").unwrap();
+        assert!(!option.of_user_cfg(b""));
+        assert!(!option.of_user_cfg(b"srp_specular_aa off\r\n"));
+        assert!(!option.of_user_cfg(b"srp_specular_aa only\r\n"));
+        assert!(option.of_user_cfg(b"srp_specular_aa on\r\n"));
+    }
+
+    #[test]
+    fn horizon_ao_is_opt_in() {
+        let option = setting(c"srp_horizon_ao").unwrap();
+        assert!(!option.of_user_cfg(b""));
+        assert!(!option.of_user_cfg(b"srp_horizon_ao off\r\n"));
+        assert!(!option.of_user_cfg(b"srp_horizon_ao only\r\n"));
+        assert!(option.of_user_cfg(b"srp_horizon_ao on\r\n"));
+    }
+
+    #[test]
+    fn wide_bloom_is_opt_in() {
+        let option = setting(c"srp_wide_bloom").unwrap();
+        assert!(!option.of_user_cfg(b""));
+        assert!(!option.of_user_cfg(b"srp_wide_bloom off\r\n"));
+        assert!(!option.of_user_cfg(b"srp_wide_bloom only\r\n"));
+        assert!(option.of_user_cfg(b"srp_wide_bloom on\r\n"));
+    }
+
+    #[test]
+    fn smooth_reflections_is_opt_in() {
+        let option = setting(c"srp_smooth_reflections").unwrap();
+        assert!(!option.of_user_cfg(b""));
+        assert!(!option.of_user_cfg(b"srp_smooth_reflections off\r\n"));
+        assert!(!option.of_user_cfg(b"srp_smooth_reflections only\r\n"));
+        assert!(option.of_user_cfg(b"srp_smooth_reflections on\r\n"));
     }
 
     #[test]

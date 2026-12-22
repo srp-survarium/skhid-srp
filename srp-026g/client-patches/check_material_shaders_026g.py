@@ -151,6 +151,32 @@ def check_water(stock, patched):
           " patch 130's 0.21 wave normals for srp_water_v021d, the original's otherwise")
 
 
+def check_filtered(built):
+    """From patch 83's process_start to both rounds of material compilation.
+    Transfer the initialized arena data between the two harnesses. Each has
+    its own Win32 imports, stack, heap and game objects.
+    """
+    import check_hud_options_026g as options
+    start, size = next((base.IMAGE_BASE + rva, vsize)
+                       for name, rva, vsize, *_ in base.Headers(built).sections(built)
+                       if name == base.ARENA_DATA_NAME)
+    names = {"gbuffer_pass": "gbuffer_spec_aa", "terrain_gbuffer_pass": "terrain_gbuffer_spec_aa"}
+    for cfg, on in ((None, False), (b"srp_specular_aa off\r\n", False), (b"srp_specular_aa on\r\n", True)):
+        startup = options.Run(built)
+        kept, _ = startup.process_start(user_cfg=cfg)
+        assert kept
+        game = rig.Machine(built)
+        game.emu.mem_write(start, bytes(startup.emu.mem_read(start, size)))
+        for family in (*names, "gbuffer_emissive_pass", "forward_water"):
+            choice = names.get(family, family) if on else family
+            for _ in range(2):
+                calls, _ = compile_begin(game, family, {})
+                assert calls == [("begin_pass", choice)], (cfg, family, calls)
+                calls, _ = compile_begin(game, family, marked(family, OURS))
+                assert calls[0] == ("begin_pass", OURS), (cfg, family, calls)
+    print("  ok specular AA: real startup and repeated compile_begin with and without material overrides")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -161,6 +187,7 @@ def main():
     print("patch 221 (material_shaders), original and patched exe")
     check_compile_begin(stock, patched)
     check_water(stock, patched)
+    check_filtered(bytes(built))
 
 
 if __name__ == "__main__":
