@@ -16,7 +16,7 @@
 
 use super::roam::Headway;
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, goals,
+    Candidate, Ctx, DETOUR, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, goals,
 };
 use crate::v026g::bots::geom::yaw_to;
 use crate::v026g::bots::kin::wrap;

@@ -299,7 +299,7 @@ fn drive_tick_inner(
 /// throw ([`Gates::using`]: no press) are counted (`take_counts`).
 ///
 /// Catch the Artifact's artefact ([`plays::UseOn::Artefact`]) is taken by the same press from the same eye, with the mode's own
-/// test (`plays::grab::view_takes`, exe patch `catch_battery`); one press at a time (`Bot::use_pressed`). The ray's counts
+/// test (`plays::grab::view_takes_within`, exe patch `catch_battery`); one press at a time (`Bot::use_pressed`). The ray's counts
 /// are the batteries' alone.
 fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) -> Option<plays::UseOn> {
     use plays::collect::{RayMeets, take_counts};
@@ -336,12 +336,12 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
                 RayMeets::Out => None,
             }
         }
-        plays::UseOn::Artefact { at, rule } => {
+        plays::UseOn::Artefact { at, rule, margin_m } => {
             let pressed = bot.playing.use_pressed.is_some_and(|presses| presses.were_at(at));
             let takes = !key_down
                 && !pressed
                 && using
-                && plays::grab::view_takes(rule, &tactics.world.sight, eye, super::geom::view_dir(me.yaw, me.pitch), at);
+                && plays::grab::view_takes_within(rule, &tactics.world.sight, eye, super::geom::view_dir(me.yaw, me.pitch), at, margin_m);
             takes.then(|| {
                 bot.keying.press |= key::USE;
                 on

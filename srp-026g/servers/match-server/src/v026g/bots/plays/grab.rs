@@ -8,7 +8,8 @@
 //!   takes longer than the artefact still lies there, or where it can get to no stand.
 //! - **Taking it** is the mode's own rule, asked by the drive on every tick ([`view_takes`], `drive::press_on_meet`): USE with the
 //!   view entering its sphere within the key's reach, nothing of the level before it. No time passes: the press is the take. So the
-//!   bot walks in looking at it and presses as it comes within reach, at a run; it never stands for it unless that failed.
+//!   bot walks in looking at it and presses as it comes within reach, at a run; it never stands for it unless that failed. It
+//!   reckons its own place between two worlds, so it presses only once the view would take it from a little beside that place too.
 //! - **After the press** it goes as the carrier goes ([`super::evade`]), for a world that shows who has the artefact comes up to 2 s
 //!   later. One that shows it lying there still sends the bot back, to another stand.
 //! - **The stand** ([`stands`], [`open_stands`]): a floor from which the rule takes it (it may lie on a shelf or a crate no way leads
@@ -39,6 +40,9 @@ super::num::numbers! { Grab {
     ODDS_M = 8.0,
     /// An enemy known this long ago still counts where he was, s.
     KNOWN_S = 6.0,
+    /// On the way the press waits until the view takes it from this far behind the eye and to each side of it too, metres: a body at a
+    /// run is a few decimetres off where it is reckoned to be.
+    MARGIN_M = 0.2,
     /// A stand is given up this long after it is reached without a press, s ...
     STAND_S = 1.5,
     /// ... and this long after the bot last got nearer to it, a few metres off, s.
@@ -163,9 +167,10 @@ pub(in super::super) fn stands(tactics: &Tactics, rule: &Params, at: Vec3) -> Ve
 /// Those of [`stands`] this bot can go to now.
 fn open_stands<'a>(cx: &'a Ctx, rule: &Params, at: Vec3) -> impl Iterator<Item = Stand> + 'a {
     let (tactics, all) = (cx.tactics, cx.memo.artefact_stands(cx.tactics, rule, at));
-    let open = |feet: Vec3| {
+    let open = move |feet: Vec3| {
         let floor = tactics.world.grid.locate(feet, 0.1);
-        floor.is_some_and(|floor| tactics.allowed(floor, cx.now, cx.bot.map_side, false)) && cx.can_go(feet) && !cx.search_refuses(feet, true)
+        let allowed = floor.is_some_and(|floor| tactics.allowed(floor, cx.now, cx.bot.map_side, false));
+        allowed && cx.can_go(feet) && !cx.search_refuses(feet, true)
     };
     (0..all.len()).map(move |k| all[k]).filter(move |stand| open(stand.feet))
 }
@@ -194,6 +199,22 @@ pub(in super::super) fn view_takes(rule: &Params, sight: &mapdata::RayTree, eye:
     let view = View { eye: eye.to_array(), forward: forward.to_array() };
     Position::from_metres(at.to_array())
         .is_some_and(|at| rule.takes(&view, at, None) && rule.takes(&view, at, rays::ray_cast(sight, eye, forward, REACH)))
+}
+
+/// [`view_takes`], from `margin_m` behind `eye` and from as far to each side of it too.
+pub(in super::super) fn view_takes_within(
+    rule: &Params,
+    sight: &mapdata::RayTree,
+    eye: Vec3,
+    forward: Vec3,
+    at: Vec3,
+    margin_m: f32,
+) -> bool {
+    let across = forward.x.hypot(forward.z).max(1e-3);
+    let back = Vec3::new(-forward.x, 0.0, -forward.z) * (margin_m / across);
+    let side = Vec3::new(back.z, 0.0, -back.x);
+    let eyes = [eye, eye + back, eye + side, eye - side];
+    eyes.into_iter().take(if margin_m > 0.0 { eyes.len() } else { 1 }).all(|eye| view_takes(rule, sight, eye, forward, at))
 }
 
 /// The play's state.
@@ -228,7 +249,12 @@ impl Headway {
             *self = Self { nearest_m: far_m, since: cx.now };
         }
         let patience_s = if far_m <= AT_STAND_M * 2.0 { cx.num(n::STAND_S) } else { cx.num(n::STALLED_S) };
-        cx.now.saturating_sub(self.since) > (patience_s * 1000.0) as u32
+        self.waited_s(cx) > patience_s
+    }
+
+    /// Since it last got nearer, s.
+    fn waited_s(&self, cx: &Ctx) -> f32 {
+        cx.now.saturating_sub(self.since) as f32 / 1000.0
     }
 }
 
@@ -252,6 +278,8 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
 const LOOK_M: f32 = 5.0;
 /// It is at its stand within this, metres.
 const AT_STAND_M: f32 = 0.3;
+/// A bot that has got no nearer for this long presses as soon as the rule alone takes it, s.
+const STILL_S: f32 = 0.6;
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     if evade::carries(cx) {
@@ -285,11 +313,14 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         *state = State::Pressed { at_ms: press.last, tried, away };
         return Step::Continue(intent);
     }
-    if headway.given_up(cx, cx.me.feet.distance_xz(stand.feet)) {
+    let given_up = headway.given_up(cx, cx.me.feet.distance_xz(stand.feet));
+    // Nothing gained by waiting on: the rule alone.
+    let margin_m = if headway.waited_s(cx) > STILL_S { 0.0 } else { cx.num(n::MARGIN_M) };
+    if given_up {
         *state = State::take(cx, rule, at, tried + 1);
     }
     let near = (at - cx.me.eye()).length() <= LOOK_M;
-    let go = Intent::to(stand.feet, Pace::Run).within(AT_STAND_M).using_on_meet(UseOn::Artefact { at, rule });
+    let go = Intent::to(stand.feet, Pace::Run).within(AT_STAND_M).using_on_meet(UseOn::Artefact { at, rule, margin_m });
     let go = if near { go.looking(Look::Use(at)) } else { go };
     Step::Continue(if near && stand.crouch { go.crouched() } else { go })
 }
