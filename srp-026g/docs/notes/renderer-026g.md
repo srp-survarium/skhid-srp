@@ -1272,16 +1272,6 @@ steps, and where that does not occlude it leaves the result's mean (Horizon
 AO: its line's share; the kernel programs: half). Before, a far corner's
 shade faded where a nearer wall's edge crossed it on the screen, and the
 gap moved with every sideways step (#4562, `srp-026g/shaders/README.md`).
-From `ssao-filter@7` and `horizon-ao@16` both temporal resolves (the game's
-`ssao_filter_upsample_temporal.ps`, both permutations, compiled from its
-recovered source with `SRP_AO_HISTORY`, and `horizon_temporal(_bent).ps`)
-keep the shade an earlier frame saw where a much nearer surface has come to
-hide what cast it: the reprojected earlier result where it is darker, as far
-as a nearer surface cuts the reach around the receiver now, begun only in a
-frame whose view changed and never when something the earlier frame showed
-there is gone. The mark of a kept shade is count 0 in rt 24/25 for the game's
-filter (its own counts are 1/8 to 1) and the last bit there for Horizon AO
-(the share seen in the other 7). Both read rt 27 (`t_ssao_prev_z`) by texel.
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
