@@ -5,7 +5,7 @@ use crate::v026g::drive::key;
 #[cfg(test)]
 use super::super::guns::LoopEnd;
 use super::super::guns::{Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, ModCounts, Reload, ReloadClip};
-use super::super::recoil::hold_of;
+use super::super::recoil::{Repeat, hold_of};
 use super::super::tuning::CombatTuning;
 use super::super::view::PlaceView;
 use super::Reflex;
@@ -184,9 +184,9 @@ impl Reflex {
         self.in_hand();
         self.mirror.recoil.update(now);
         let taken = self.mirror.recoil.turn(pitch);
-        let auto = self.hands().held().gun.auto;
         let interval_ms = self.mirror.recoil.kick().interval_s() * 1000.0;
         let gun = self.hands().held().gun;
+        // From one shot to the next, a press's too.
         let cycle_ms = gun.shot_ms() + gun.chamber_ms as f32;
         // The client starts a shot from the idle state only (`fire_pred` 0x2E3CB0): not in the last shot's clip, not in a reload or a switch.
         let (gated, ready_at) = (self.mirror.gated, &mut self.mirror.ready_at);
@@ -200,7 +200,7 @@ impl Reflex {
         {
             self.mirror.seen.0 = recoil.y();
         }
-        self.mirror.cadence.tick(now, fire, auto, interval_ms, |at| {
+        self.mirror.cadence.tick(now, fire, Repeat::of(gun), interval_ms, |at| {
             if gated {
                 if *ready_at > at + 1e-3 {
                     return;

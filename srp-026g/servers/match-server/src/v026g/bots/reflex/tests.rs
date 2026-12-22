@@ -76,7 +76,7 @@ use super::super::guns::{AutoClass, Gun, GunAt, GunWorld};
 use super::super::kin::{wrap, yaw_of};
 use super::super::know::Source;
 use super::super::plays::heal::Wish as HealWish;
-use super::super::recoil::hold_of;
+use super::super::recoil::{Repeat, hold_of};
 use super::super::tuning::{CombatTuning, SenseTuning};
 use super::super::view::{SoundKind, still_eye};
 use super::aim::SIGHTS_CHEST_M;
@@ -934,7 +934,7 @@ fn kicked_height_deg(skill: f32, distance: f32, random: bool) -> (f32, f32, u32)
     let mut reflex = Reflex::default();
     let mut truth = Recoil::in_hand(reflex.hands().held().gun.item);
     let mut cadence = Cadence::default();
-    let (interval_ms, auto) = (truth.kick().interval_s() * 1000.0, reflex.hands().held().gun.auto);
+    let (interval_ms, repeat) = (truth.kick().interval_s() * 1000.0, Repeat::of(reflex.hands().held().gun));
     let mut draw = Rng::new(11);
     let mut base = 0.0f32;
     let (mut chest_sum, mut aim_sum, mut n) = (0.0f32, 0.0f32, 0u32);
@@ -1707,9 +1707,9 @@ fn kicked_fight_gaps(
         // The bot's books are the client's when both kick at one scale.
         assert!((taken - client_taken).abs() < 1e-6);
         base += turn + client_taken;
-        let auto = reflex.hands().held().gun.auto;
+        let repeat = Repeat::of(reflex.hands().held().gun);
         let interval_ms = client.kick().interval_s() * 1000.0;
-        cadence.tick(now, o.fire, auto, interval_ms, |t| {
+        cadence.tick(now, o.fire, repeat, interval_ms, |t| {
             client.mean_shot(t, hold_of(keys));
             shots += 1;
         });
@@ -4399,6 +4399,24 @@ fn a_press_of_a_burst_gun_fires_its_burst() {
     // A press that was not sent (a jump) fired nothing.
     r.hold_fire(next);
     assert_eq!(r.hands().held().rounds, 2);
+}
+
+/// The mirror of the client's kick has each shot of a burst, the ones after the trigger is up too: three presses, nine kicks.
+#[test]
+fn a_burst_guns_kicks_are_all_in_the_mirror() {
+    let params = survarium::v026g::weapons::weapon_named("tt_33").unwrap();
+    let burst: &'static Gun = Box::leak(Box::new(Gun::of(&survarium::v026g::weapons::WeaponParams { first_fire_mode: 3, ..*params })));
+    for gated in [false, true] {
+        let mut r = Reflex::armed(Some(Box::leak(Box::new(Arms { primary: (burst, 50), pistol: None, reserve: 50 }))));
+        r.gate_mirror(gated);
+        let mut shots = Vec::new();
+        for now in (1_000..=4_000).step_by(50) {
+            let fire = [1_000, 2_000, 3_000].contains(&now);
+            r.sent(now, if fire { key::FIRE } else { 0 }, 0.0);
+            shots.extend(std::iter::repeat_n(now, usize::from(r.mirror.seen.1)));
+        }
+        assert_eq!(shots, [1_000, 1_200, 1_400, 2_000, 2_200, 2_400, 3_000, 3_200, 3_400], "gated {gated}");
+    }
 }
 
 #[test]

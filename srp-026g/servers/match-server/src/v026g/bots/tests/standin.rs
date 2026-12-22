@@ -2185,10 +2185,13 @@ impl Game {
                 && tick >= body.drawn_at
                 && body.stock.may_fire(tick)
                 && !body.spread.gated(tick, self.gates);
-            let (auto, interval_ms) = (body.gun.auto, body.gun.shot_ms());
+            // The rest of a burst ends with the body.
+            if !body.alive {
+                body.cadence = Cadence::default();
+            }
             let mut times = Vec::new();
             body.cadence
-                .tick(tick, held, auto, interval_ms, |t| times.push(t));
+                .tick(tick, held, Repeat::of(body.gun), body.gun.shot_ms(), |t| times.push(t));
             // [counts only] Why the trigger was not down for the weapon this tick (`kick_gap`'s `REFUSALS`).
             let why = if !body.alive {
                 1
