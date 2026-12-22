@@ -59,7 +59,7 @@ use crate::v026g::bots::motor::Hurt;
 use crate::v026g::bots::objective::ModeRules;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::grass::{self, Grass};
-use crate::v026g::bots::leaves::Leaves;
+use crate::v026g::bots::leaves::{self, Leaves, Plants};
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
 use crate::v026g::bots::side::Side;
@@ -439,10 +439,12 @@ impl Walkers {
             if let Some(table) = route_table(id, var.as_deref(), walkers.maps.dir()) {
                 walkers.bots.set_routes(&table);
             }
-            // What hides a man on the map: its grass (a private file; without it no grass hides anyone).
+            // What hides a man on the map: its plants' leaves and its grass (private files).
+            let var = std::env::var_os("SRP_BOT_LEAVES");
+            let plants = plants_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
             let var = std::env::var_os("SRP_BOT_GRASS");
             let grass = grass_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
-            walkers.bots.set_leaves(Leaves::new(grass));
+            walkers.bots.set_leaves(Leaves::new(plants, grass));
             walkers
         })
     }
@@ -1734,16 +1736,19 @@ impl FileStamp {
 
 type TableMap<K, V> = std::collections::HashMap<K, (FileStamp, Arc<V>)>;
 
-/// Process-wide cache of immutable parsed JSON bot tables keyed by path (and project when per-map)
+/// Process-wide cache of immutable parsed bot tables keyed by path (and project when per-map)
 /// and validated against the file's `(len, mtime)` stamp so `Walkers::new` avoids synchronous disk
-/// reads and JSON parsing on repeat match starts.
-struct JsonTableCache<K, V> {
+/// reads and parsing on repeat match starts.
+struct TableCache<K, V> {
+    /// With this many tables kept, a new one drops those no match holds.
+    keep: usize,
     entries: std::sync::OnceLock<std::sync::Mutex<TableMap<K, V>>>,
 }
 
-impl<K: Eq + std::hash::Hash, V> JsonTableCache<K, V> {
-    const fn new() -> Self {
+impl<K: Eq + std::hash::Hash, V> TableCache<K, V> {
+    const fn new(keep: usize) -> Self {
         Self {
+            keep,
             entries: std::sync::OnceLock::new(),
         }
     }
@@ -1764,10 +1769,13 @@ impl<K: Eq + std::hash::Hash, V> JsonTableCache<K, V> {
             return Ok(Arc::clone(cached));
         }
         let loaded = Arc::new(load()?);
-        log::debug!("cached bot JSON table from {}", path.display());
+        log::debug!("cached bot table from {}", path.display());
         if let Some(stamp) = stamp
             && let Ok(mut guard) = map.lock()
         {
+            if guard.len() >= self.keep {
+                guard.retain(|_, (_, table)| Arc::strong_count(table) > 1);
+            }
             guard.insert(key, (stamp, Arc::clone(&loaded)));
         }
         Ok(loaded)
@@ -1782,7 +1790,7 @@ fn route_table(
     var: Option<&std::ffi::OsStr>,
     mapdata: Option<&std::path::Path>,
 ) -> Option<Arc<RouteTable>> {
-    static CACHE: JsonTableCache<std::path::PathBuf, RouteTable> = JsonTableCache::new();
+    static CACHE: TableCache<std::path::PathBuf, RouteTable> = TableCache::new(usize::MAX);
     let (path, named) = match routes::Source::choose(var, mapdata) {
         routes::Source::Set(path) => (path, "SRP_BOT_ROUTES"),
         routes::Source::Default(path) => (path, "bot routes"),
@@ -1807,6 +1815,27 @@ fn route_table(
     }
 }
 
+/// The leaves of `project`'s plants a match's bots get ([`leaves::file`]): `var` is `SRP_BOT_LEAVES`, `mapdata` the mapdata
+/// folder. A file that is missing or fails to load is an error: the lobby offers no such map against bots
+/// (`bot_map_files`), so only a file changed under the running server comes here.
+fn plants_of(
+    id: u32,
+    project: &str,
+    var: Option<&std::ffi::OsStr>,
+    mapdata: Option<&std::path::Path>,
+) -> Option<Arc<Plants>> {
+    // 1 to 4 MB a map, and there are 60 projects.
+    static CACHE: TableCache<(std::path::PathBuf, String), Plants> = TableCache::new(4);
+    let path = leaves::file(var, mapdata?)?;
+    match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Plants::load(&path, project)) {
+        Ok(plants) => Some(plants),
+        Err(why) => {
+            log::error!("Match {id:#x}: the bots see through the leaves: {why}");
+            None
+        }
+    }
+}
+
 /// The grass of `project`'s level a match's bots get ([`grass::Source::choose_file`]): `var` is
 /// `SRP_BOT_GRASS`, `mapdata` the mapdata folder. A file that fails to load: a warning.
 fn grass_of(
@@ -1815,7 +1844,7 @@ fn grass_of(
     var: Option<&std::ffi::OsStr>,
     mapdata: Option<&std::path::Path>,
 ) -> Option<Arc<Grass>> {
-    static CACHE: JsonTableCache<(std::path::PathBuf, String), Grass> = JsonTableCache::new();
+    static CACHE: TableCache<(std::path::PathBuf, String), Grass> = TableCache::new(usize::MAX);
     let path = match grass::Source::choose_file(var, mapdata, grass::DEFAULT_FILE) {
         grass::Source::Set(path) | grass::Source::Default(path) => path,
         grass::Source::None => return None,

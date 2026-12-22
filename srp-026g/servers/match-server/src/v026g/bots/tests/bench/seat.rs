@@ -2,7 +2,7 @@
 
 use super::arming::Kits;
 use super::super::super::grass;
-use super::super::super::leaves::{Leaves, Source};
+use super::super::super::leaves::{self, Leaves, Plants, Source};
 use super::*;
 use std::time::Instant;
 use survarium::v026g::lobby::rooms::RoomSize;
@@ -160,12 +160,14 @@ fn give_map_data(bots: &mut Bots, run: &Run, map: &MapBench) {
     if let Some(table) = table {
         bots.set_routes(table);
     }
-    // What hides a man: the grass (`SRP_BOT_GRASS`, else `bot-grass.json` of the mapdata folder).
+    // What hides a man: the leaves (`SRP_BOT_LEAVES`, else `bot-leaves.bin` of the mapdata folder; `off`: none) and the grass
+    // (`SRP_BOT_GRASS`, else `bot-grass.json` of the folder, if any).
+    let plants = leaves::file(bench_settings().var_os("SRP_BOT_LEAVES").as_deref(), dir).map(|path| Plants::load(&path, project).unwrap());
     let grass = match Source::choose_file(bench_settings().var_os("SRP_BOT_GRASS").as_deref(), Some(dir), grass::DEFAULT_FILE) {
         Source::Set(path) | Source::Default(path) => grass::Grass::load(&path, project).unwrap(),
         Source::None => Default::default(),
     };
-    bots.set_leaves(Leaves::new(grass.into()));
+    bots.set_leaves(Leaves::new(plants.unwrap_or_default().into(), grass.into()));
 }
 
 /// What each bot's weapon is to the others: its kind, its shot reach, its shots.

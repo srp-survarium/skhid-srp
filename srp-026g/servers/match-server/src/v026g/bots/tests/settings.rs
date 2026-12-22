@@ -80,7 +80,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_TWIST", "none: plain Free for All", "a kit twist on the maps of mode 8: `cowboy` (Saloon, one of its two variations by the seed), `pistols`, `racket` or `roulette`, drawn and dealt over the lobby's kits by the server's own arming (`twist::draw`, `registry::Equipment`) in a room of the bots' equipment level (`SRP_BENCH_TIER`; the caps 6, 10 and 15). The stand-in's bullets, armour and stamina go by the tier's role kit of the gun, or a plain one where no role has the gun, as in Faction Wars"),
     s("SRP_BOT_FLANK_ROUTES", "unset: the mapdata folder's bot-flank-routes.json, else none", "[A320] the flank-route table round the known camp spots (`camp_flank.rs`; `off`: none)"),
     s("SRP_BOT_GRASS", "unset: bot-grass.json of the mapdata folder, if any", "the grass a sight line crosses (JSON, scripts/foliage-volumes --grass); empty or `off`: none"),
-    s("SRP_BOT_LEAVES", "unset: bot-leaves.bin of the mapdata folder, if any", "the leaves of the map's plants, which hide a man (scripts/foliage-volumes); empty or `off`: none"),
+    s("SRP_BOT_LEAVES", "unset: bot-leaves.bin of the mapdata folder (a run without it is refused)", "the leaves of the map's plants, which hide a man (scripts/foliage-volumes); empty or `off`: none"),
     s("SRP_BOT_ROUTES", "unset: no human routes", "the routes table (JSON)"),
     s("SRP_DECISIONS_OUT", "unset", "a file the run's decisions line is appended to"),
     s("SRP_GAME_DATA", "unset: the run is refused (`real_maps::game_data`; the built-in test archive builds other grids)", "the server's game data (`server-game-data.db`) the run is on, read and checked as srp reads it (`game_data::init`); a file that fails refuses the run"),

@@ -1500,7 +1500,7 @@ RUN_CONTAINER='' RUN_IMAGE='' RUN_VOLUME='' RUN_VOLUME_DIR='' LATEST_IMAGE=''
 
 # The bots' data files (the switch ledger's F2, F3 and F7): private files the
 # bots read from the data volume's folder (mapdata/<project>.mapdata, the
-# routes humans took as mapdata/bot-routes.json, later the foliage), which the
+# routes humans took as mapdata/bot-routes.json, the leaves and the grass), which the
 # owner copied by hand, so what live had was nobody's record (on 2026-10-26
 # live had no routes table at all, and every bench had one). The committed list
 # release/bot-data.tsv names each file by its path under the volume, its
@@ -1544,15 +1544,15 @@ read_bot_data_list() {
 }
 
 # bot_data_names_every_map <listed path> <folder> <name in it>
-# Whether the bushes (mapdata/bot-foliage.json) or the grass (mapdata/bot-grass.json)
-# name every map the bots play on: the server plays on without a map's entry, and
-# its bots see through them there. Silent for any other path; else one line when
+# Whether the leaves (mapdata/bot-leaves.bin) or the grass (mapdata/bot-grass.json)
+# name every map the bots play on: a map without its leaves is not played against
+# bots, and without its grass they see through it there. Silent for any other path; else one line when
 # there is a problem, and it fails: what is missing with the command that adds it,
 # or why the file could not be checked.
 bot_data_names_every_map() {
     local path=$1 dir=$2 name=$3 script=srp-026g/scripts/foliage-volumes/foliage_volumes.py options=() out status=0
     case $path in
-    mapdata/bot-foliage.json) ;;
+    mapdata/bot-leaves.bin) ;;
     mapdata/bot-grass.json) options=(--grass) ;;
     *) return 0 ;;
     esac
@@ -1573,7 +1573,7 @@ bot_data_names_every_map() {
 # checks or ships such a file, and the volume keeps the one it has, if any.
 bot_data_unlisted() {
     local file path
-    for file in mapdata/bot-foliage.json mapdata/bot-grass.json; do
+    for file in mapdata/bot-leaves.bin mapdata/bot-grass.json; do
         for path in "${BD_PATH[@]}"; do
             if [[ $path == "$file" ]]; then continue 2; fi
         done

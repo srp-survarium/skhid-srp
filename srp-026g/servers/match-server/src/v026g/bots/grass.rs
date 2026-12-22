@@ -4,9 +4,9 @@
 //! instance positions) and has no collision object: it is not in the bullet
 //! mesh (`mapdata::sight`), which is all the bots' sight and the bullets
 //! know. A line through 1.0-1.8 m grass is clear for a bot, and a player
-//! cannot switch grass off. The client draws a patch (16 m) only within
-//! 100 m of the camera (`grass_world::process_culling`, the constant at
-//! 0xa2da30), so beyond [`DRAW_M`] no grass hides anyone.
+//! cannot switch grass off. How far off the client draws it is a setting
+//! of his ("Distance detail": everywhere at Maximum, which new profiles have,
+//! to 150 m at High and 100 m at Normal), so it counts at every distance.
 //!
 //! `bot-grass.json`, made from the game's data by
 //! `scripts/foliage-volumes/foliage_volumes.py --grass`, lists per level
@@ -34,20 +34,13 @@ pub(crate) use super::leaves::Source;
 /// `SRP_BOT_GRASS` is unset.
 pub const DEFAULT_FILE: &str = "bot-grass.json";
 
-/// How far from the eye, metres, the client still draws grass.
-const DRAW_M: f32 = 100.0;
-
-/// A chest over the feet of a body that stands is [`super::leaves::CHEST_M`];
-/// of a crouched one, metres (the aim point's chest, `aimpoint::Part`).
-pub(super) const CROUCHED_CHEST_M: f32 = 0.72;
-
 /// How much of a cell's square the clumps in it cover, each: a clump is
 /// 0.4-0.9 m wide, so about a third of the square metre. A GUESS: nothing
 /// in the game's data says how thick a blade stands.
 const COVER_PER_CLUMP: f32 = 0.35;
 
-/// How far apart, metres, a line is sampled: half a cell.
-const STEP_M: f32 = 0.5;
+/// How far apart, metres, a line is sampled: a quarter of a cell.
+const STEP_M: f32 = 0.25;
 
 /// Margin below a cell's recorded ground height, metres, to absorb small
 /// terrain-slope dips within a 1 m cell while excluding underground rooms
@@ -81,7 +74,11 @@ struct Patch {
 /// One level's grass cells ([module](self)).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Grass {
-    cells: HashMap<(i32, i32), Patch>,
+    /// The first cell, x and z, and how many cells there are each way.
+    low: (i32, i32),
+    wide: (i32, i32),
+    /// Every cell between, by x, then z.
+    cells: Vec<Option<Patch>>,
 }
 
 impl Grass {
@@ -122,52 +119,59 @@ impl Grass {
         }))
     }
 
-    fn of(cells: Vec<(i32, i32, f32, u32, u32)>) -> Self {
-        Self {
-            cells: cells
-                .into_iter()
-                .map(|(x, z, ground, height_cm, clumps)| {
-                    let patch = Patch {
-                        ground,
-                        top: ground + height_cm as f32 / 100.0,
-                        cover: (clumps as f32 * COVER_PER_CLUMP).min(1.0),
-                    };
-                    ((x, z), patch)
-                })
-                .collect(),
+    fn of(listed: Vec<(i32, i32, f32, u32, u32)>) -> Self {
+        let bounds = |of: fn(&(i32, i32, f32, u32, u32)) -> i32| {
+            let low = listed.iter().map(of).min().unwrap_or(0);
+            (low, listed.iter().map(of).max().map_or(0, |high| high - low + 1))
+        };
+        let ((x, across), (z, along)) = (bounds(|cell| cell.0), bounds(|cell| cell.1));
+        let mut grass = Self { low: (x, z), wide: (across, along), cells: vec![None; across as usize * along as usize] };
+        for (x, z, ground, height_cm, clumps) in listed {
+            let patch = Patch {
+                ground,
+                top: ground + height_cm as f32 / 100.0,
+                cover: (clumps as f32 * COVER_PER_CLUMP).min(1.0),
+            };
+            let at = grass.index(x, z).expect("the bounds are of these cells");
+            grass.cells[at] = Some(patch);
         }
+        grass
+    }
+
+    /// Where the cell (x, z) lies in `cells`; none outside.
+    fn index(&self, x: i32, z: i32) -> Option<usize> {
+        let (x, z) = (x - self.low.0, z - self.low.1);
+        ((0..self.wide.0).contains(&x) && (0..self.wide.1).contains(&z)).then(|| x as usize * self.wide.1 as usize + z as usize)
     }
 
     #[cfg(test)]
     fn is_empty(&self) -> bool {
-        self.cells.is_empty()
+        self.len() == 0
     }
 
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.cells.len()
+        self.cells.iter().flatten().count()
     }
 
-    /// The metres of the line `from`-`to` hidden in grass, the part within
-    /// [`DRAW_M`] of `from`: each sample (every [`STEP_M`]) between its cell's
-    /// ground (within [`GROUND_SLACK_M`]) and blade tops counts its step times
+    /// The metres of the line `from`-`to` hidden in grass: each sample (every
+    /// [`STEP_M`]) between its cell's ground (within [`GROUND_SLACK_M`]) and blade tops counts its step times
     /// the cell's cover.
     pub(super) fn metres(&self, from: Vec3, to: Vec3) -> f32 {
         if self.cells.is_empty() {
             return 0.0;
         }
-        let length = (to - from).length().min(DRAW_M);
+        let length = (to - from).length();
         let steps = (length / STEP_M).ceil() as u32;
         if steps == 0 {
             return 0.0;
         }
         let step = length / steps as f32;
-        let along = (to - from) * (1.0 / (to - from).length());
+        let along = (to - from) * (1.0 / length);
         let mut metres = 0.0;
         for k in 0..steps {
             let at = from + along * ((k as f32 + 0.5) * step);
-            let cell = (at.x.floor() as i32, at.z.floor() as i32);
-            if let Some(patch) = self.cells.get(&cell)
+            if let Some(patch) = self.index(at.x.floor() as i32, at.z.floor() as i32).and_then(|cell| self.cells[cell])
                 && at.y >= patch.ground - GROUND_SLACK_M
                 && at.y < patch.top
             {
@@ -241,7 +245,7 @@ mod tests {
         .unwrap();
         let eye = Vec3::new(0.0, 2.6, 0.5);
         let feet = Vec3::new(12.0, 1.0, 0.5);
-        let crouched = g.metres(eye, feet + Vec3::new(0.0, CROUCHED_CHEST_M, 0.0));
+        let crouched = g.metres(eye, feet + Vec3::new(0.0, 0.72, 0.0));
         let standing = g.metres(
             eye,
             feet + Vec3::new(0.0, super::super::leaves::CHEST_M, 0.0),
@@ -250,16 +254,15 @@ mod tests {
         assert!(standing < crouched, "{standing} {crouched}");
     }
 
-    /// Nothing farther than the client draws hides anyone.
+    /// Grass hides at every distance: how far off it is drawn is the player's own setting.
     #[test]
-    fn grass_beyond_the_draw_distance_hides_nobody() {
+    fn grass_far_from_the_eye_hides_as_well() {
         let g = grass();
-        // The eye 105 m west of the row: the 100 m the client draws end short of it.
-        let m = g.metres(Vec3::new(-95.0, 1.8, 0.5), Vec3::new(14.0, 1.8, 0.5));
-        assert_eq!(m, 0.0);
-        // 100 m east, looking back to the row's far end: the row lies 86-90 m out.
-        let m = g.metres(Vec3::new(100.0, 1.8, 0.5), Vec3::new(10.0, 1.8, 0.5));
-        assert!(m > 0.0, "{m}");
+        // The eye 105 m west of the row, and 100 m east of it.
+        for (eye, end) in [(-95.0, 14.0), (120.0, 10.0)] {
+            let m = g.metres(Vec3::new(eye, 1.8, 0.5), Vec3::new(end, 1.8, 0.5));
+            assert!((m - 2.7).abs() < 0.2, "{m}");
+        }
     }
 
     /// The file is the mapdata folder's `bot-grass.json` unless `SRP_BOT_GRASS` says otherwise.

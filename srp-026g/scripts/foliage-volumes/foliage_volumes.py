@@ -1,29 +1,21 @@
 #!/usr/bin/env python3
-"""The bushes a sight line can cross that the bots' sight and the bullets do not see: `bot-foliage.json`.
+"""What hides a man on the bots' maps and is in no bullet mesh: the leaves of the plants, `bot-leaves.bin`, and the grass,
+`bot-grass.json`.
 
-    foliage_volumes.py SRP_GAME_DATA RESOURCES_DB OUT.json [PROJECT ...]
+    foliage_volumes.py SRP_GAME_DATA RESOURCES_DB OUT.bin [PROJECT ...]
 
 `SRP_GAME_DATA` is the `srp-game-data` binary (`cargo build -p resources-db --bin srp-game-data`); RESOURCES_DB is a
 `resources.db`, or a game folder: its `resources.db` with every `resources.db.patch_<n>` there over it, as the game
 mounts them. PROJECT is `level_01/day_2` and so on (default: every project the bots' maps are made of, the first column
-of `crates/session/src/v026g/bot-projects.tsv`: a project left out is one whose bots see through its bushes). A bush is a
-`render_visuals` placement of the project whose name says bush (`bush`, `kust`, `kruch`, `shrub`) and whose library has
-no collision object in the same project that a bullet meets: it is drawn and nothing more (the bots' sight is the bullet
-mesh), so a human cannot see through it and a bot does. Its volume is the box round the model's `hq_collision` hull (its
-own simplified mesh; the LOD0 render mesh where it has none), through the placement's scale and rotation. A bush whose
-collision object a bullet meets is in the sight tree already and is left out.
+of `crates/session/src/v026g/bot-projects.tsv`: a map whose project is left out is not played against bots). The leaves are
+those of every plant the project draws, trees too (`leaf_cells.py`, which says what counts and needs numpy).
 
-The maps ported from S.T.A.L.K.E.R. have no model a bush: their leaves are surfaces of the level's own chunks, and one
-collision object a map (`srp/<level>_bushes`), met by a foot step and by no bullet, says which of them are bushes (the
-leaves within 1.2 m of a floor: docs/notes/stalker-maps.md, "Bushes rustle"). Their volumes are the drawn leaves in each
-`LEAF_CELL_M` square where that object has a leaf, a box each, from the square's lowest up to `LEAF_TOP_M` over it: a
-standing body's height, under the crowns.
+OUT.bin (`bot-leaves.bin`, read from the mapdata folder by the match server, `bots/leaves.rs`), little endian: `SRPLEAVE`, u32
+version 1, u32 projects, u32 maps; a project each: u16 bytes of its name, the name, u32 which map it has (projects whose plants
+stand alike share one); a map each: u32 bytes packed, u32 bytes unpacked; then the maps, each packed with zlib
+(`leaf_cells.packed` says what is in one). Run with `python -I`.
 
-OUT.json (`bot-foliage.json`, read from the mapdata folder by the match server): {"version": 1, "projects": {"level_01/day_2": {"bushes": [{"lib", "p": [x, y, z] centre, "h": [x, y, z] half
-extents along the model's axes after the scale, "r": [x, y, z] the placement's angles (mapdata::math::Rotation::from_angles)}]}}}.
-Run with `python -I`.
-
-    foliage_volumes.py [--grass] --into FILE SRP_GAME_DATA RESOURCES_DB OUT.json PROJECT ...
+    foliage_volumes.py [--grass] --into FILE SRP_GAME_DATA RESOURCES_DB OUT PROJECT ...
 
 adds the projects to those of FILE, an earlier output: its entries stay as they are, in their order, and the new ones follow in
 the order named. A project (for the grass, a level) that FILE lists already must come out the same, else nothing is written.
@@ -49,10 +41,11 @@ import struct
 import subprocess
 import sys
 import tempfile
-from math import ceil, cos, dist, floor, sin
+import zlib
+from math import cos, sin
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gen-data-026g'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / 'gen-data-026g'), str(Path(__file__).resolve().parent)]
 import bincfg  # noqa: E402
 
 BUSH = re.compile(r'bush|kust|kruch|shrub', re.I)
@@ -61,14 +54,13 @@ BUSH = re.compile(r'bush|kust|kruch|shrub', re.I)
 BULLET_GROUP, BULLET_MASK = 16, 8
 # The rows of the bots' maps: the project whose files a map's bots read, then the variants that share them.
 BOT_PROJECTS = Path(__file__).resolve().parents[2] / 'crates/session/src/v026g/bot-projects.tsv'
-# The ported levels' foliage textures (the file name of texture_diffuse of a surface whose base material is `flora`):
-# branches and needles, which hide a body, and bark, stumps and planks, which stand in the level's own collision.
+# The maps ported from S.T.A.L.K.E.R. draw their trees and bushes as part of the level. The foliage pictures of those chunks (the
+# file name of texture_diffuse): branches and needles, and bark, stumps and planks, which stand in the level's own collision.
 LEAVES = {'trees_vetkagreen1', 'trees_vetkagreen3', 'trees_vetkagreen5', 'trees_vetkabig', 'trees_vetkasux2',
           'trees_sosna', 'trees_sosna_sux', 'trees_dub', 'trees_elka'}
 WOOD = {'trees_bark_a_01', 'trees_bark_a_02', 'trees_bark_sosna_01', 'trees_bark_sosna_02', 'trees_bark_sux_mox',
         'trees_dub_bark', 'trees_spil', 'wood_collect'}
-# The square a box holds the leaves of, how high over the lowest a box goes, and how far apart a triangle is sampled, m.
-LEAF_CELL_M, LEAF_TOP_M, LEAF_SAMPLE_M = 1.0, 2.0, 0.25
+MAGIC, VERSION = b'SRPLEAVE', 1
 GRASS_MIN_M = 0.6
 # `--check`'s exit status when projects are missing: another one says that the file could not be checked.
 MISSING = 3
@@ -82,10 +74,6 @@ def rotation(a):
     return [(yc * zc, -yc * zs, ys),
             (ys * xs * zc + xc * zs, -xs * ys * zs + xc * zc, -xs * yc),
             (-xc * ys * zc + xs * zs, xc * ys * zs + xs * zc, xc * yc)]
-
-
-def apply(r, v):
-    return tuple(r[0][k] * v[0] + r[1][k] * v[1] + r[2][k] * v[2] for k in range(3))
 
 
 FILES = {}  # db -> the archive paths it holds
@@ -128,16 +116,9 @@ def get(tool, db, paths):
     return out
 
 
-def hull_box(vertices):
-    """(min, max) of a `hq_collision/vertices` file: u32 type, u32 byte count, then xyz floats."""
-    n = struct.unpack_from('<I', vertices, 4)[0] // 12
-    pts = [struct.unpack_from('<3f', vertices, 8 + 12 * i) for i in range(n)]
-    return tuple(min(p[k] for p in pts) for k in range(3)), tuple(max(p[k] for p in pts) for k in range(3))
-
-
 def render_box(tool, db, lib):
     """(min, max) of the model's LOD0 render vertices (chunk 3 of each surface's `converted_model`: u32 count, then
-    vertices of a stride whose first 12 bytes are xyz floats), for a model with no `hq_collision` hull."""
+    vertices of a stride whose first 12 bytes are xyz floats)."""
     settings = get(tool, db, [f'models/{lib}.model/settings'])
     if not settings:
         return None
@@ -159,86 +140,6 @@ def render_box(tool, db, lib):
     if not pts:
         return None
     return tuple(min(p[k] for p in pts) for k in range(3)), tuple(max(p[k] for p in pts) for k in range(3))
-
-
-def triangles(points, indices):
-    return [tuple(points[i] for i in indices[k:k + 3]) for k in range(0, len(indices), 3)]
-
-
-def collision_triangles(vertices, indices):
-    """The triangles of a `collision` mesh: its `vertices` and `indices` files, one chunk each (u32 kind, u32 bytes)."""
-    n = struct.unpack_from('<I', vertices, 4)[0] // 12
-    points = [struct.unpack_from('<3f', vertices, 8 + 12 * i) for i in range(n)]
-    return triangles(points, struct.unpack_from(f"<{struct.unpack_from('<I', indices, 4)[0] // 4}I", indices, 8))
-
-
-def drawn_triangles(data):
-    """The triangles of a `converted_model`: chunk 3 (u32 count, the vertices, each begun by its place), chunk 4 (u32 count,
-    u16 indices)."""
-    kind, size, count = struct.unpack_from('<III', data)
-    if kind != 3 or not count or (size - 4) % count:
-        sys.exit('a drawn mesh with no vertices first')
-    stride = (size - 4) // count
-    points = [struct.unpack_from('<3f', data, 12 + stride * i) for i in range(count)]
-    kind, _, count = struct.unpack_from('<III', data, 8 + size)
-    if kind != 4:
-        sys.exit('a drawn mesh with no indices after its vertices')
-    return triangles(points, struct.unpack_from(f'<{count}H', data, 8 + size + 12))
-
-
-def by_square(leaves):
-    """Points of the triangles `leaves`, `LEAF_SAMPLE_M` apart at most, by the square they lie in."""
-    squares = {}
-    for a, b, c in leaves:
-        n = max(1, ceil(max(dist(a, b), dist(b, c), dist(c, a)) / LEAF_SAMPLE_M))
-        for i in range(n + 1):
-            for j in range(n + 1 - i):
-                p = tuple((i * a[k] + j * b[k] + (n - i - j) * c[k]) / n for k in range(3))
-                squares.setdefault((floor(p[0] / LEAF_CELL_M), floor(p[2] / LEAF_CELL_M)), []).append(p)
-    return squares
-
-
-def drawn_leaves(tool, db, proj):
-    """The triangles of the project's leaves: the LOD0 surfaces of `flora` material with a texture of `LEAVES`, of the models
-    that stand at the origin (a ported level's chunks). A foliage texture on neither list stops the script by its name."""
-    zero, one = (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)
-    chunks = {v['lib_name'] for v in proj.get('render_visuals', [])
-              if (tuple(v['position']), tuple(v['rotation']), tuple(v.get('scale', one))) == (zero, zero, one)}
-    settings = {path.removesuffix('/settings'): bincfg.parse(data)
-                for path, data in get(tool, db, [f'models/{lib}.model/settings' for lib in sorted(chunks)]).items()}
-    surfaces = [(model, surface, cfg['material_settings'].get(surface, {}).get('material_name'))
-                for model, cfg in settings.items() for surface in cfg['lod_hierrarchy']['LOD0']['surfaces']]
-    materials = get(tool, db, sorted({f'material_instances/{name}.material' for _, _, name in surfaces if name}))
-    texture = {}  # material -> the texture of its leaves or wood, for the foliage materials
-    for path, data in materials.items():
-        material = bincfg.parse(data)['material']
-        if material['instance']['base_material'] == 'flora':
-            texture[path] = material['g_stage']['effect']['texture_diffuse']['value'].rsplit('/', 1)[-1]
-    unknown = set(texture.values()) - LEAVES - WOOD
-    if unknown:
-        sys.exit(f'foliage textures {sorted(unknown)}: leaves (LEAVES) or wood (WOOD)?')
-    meshes = [f'{model}/render/{surface}/converted_model' for model, surface, name in surfaces
-              if texture.get(f'material_instances/{name}.material') in LEAVES]
-    return [t for data in get(tool, db, meshes).values() for t in drawn_triangles(data)]
-
-
-def leaf_boxes(tool, db, proj, model):
-    """The volumes of the bushes that the collision object of `model` says (the module's documentation)."""
-    base = f'models/{model}.model/collision/'
-    mesh = get(tool, db, [base + 'vertices', base + 'indices'])
-    lowest = {square: min(p[1] for p in points)
-              for square, points in by_square(collision_triangles(mesh[base + 'vertices'], mesh[base + 'indices'])).items()}
-    boxes = []
-    for square, points in sorted(by_square(drawn_leaves(tool, db, proj)).items()):
-        low = lowest.get(square)
-        body = [p for p in points if low is not None and low - LEAF_SAMPLE_M <= p[1] <= low + LEAF_TOP_M]
-        if body:
-            lo, hi = (tuple(f(p[k] for p in body) for k in range(3)) for f in (min, max))
-            boxes.append({'lib': model, 'p': [round((lo[k] + hi[k]) / 2, 3) for k in range(3)],
-                          'h': [round((hi[k] - lo[k]) / 2, 3) for k in range(3)], 'r': [0.0, 0.0, 0.0]})
-    if not boxes:
-        sys.exit(f'{model}: its bushes have no drawn leaf')
-    return boxes
 
 
 def veg_positions(data):
@@ -292,33 +193,83 @@ def grass_cells(tool, db, project, heights):
     return rows
 
 
-def write(out, key, made, into):
-    """OUT.json: the entries of the earlier output `into` (none: a new file), then those made that it lacks."""
-    entries = json.loads(into.read_text(encoding='utf-8'))[key] if into else {}
+def joined(entries, made, into):
+    """The entries of the earlier output `into`, then those made that it lacks."""
     changed = [name for name in made if name in entries and entries[name] != made[name]]
     if changed:
         sys.exit(f'{into} lists {", ".join(changed)} otherwise than the data has it now: nothing written')
-    entries.update(made)
-    new = out.with_name(out.name + '.new')  # OUT.json may be `into` itself: never half of one
-    new.write_text(json.dumps({'version': 1, key: entries}, separators=(',', ':')) + '\n', encoding='utf-8', newline='\n')
+    return entries | made
+
+
+def put(out, data):
+    """The whole of OUT at once: it may be the file it adds to, never half of one."""
+    new = out.with_name(out.name + '.new')
+    new.write_bytes(data)
     new.replace(out)
 
 
-def check(file, key):
-    """Stops the script unless `file` lists what the bots' maps are made of: the projects of `bot-foliage.json` (`key` is
-    `projects`), the levels of `bot-grass.json` (`levels`)."""
-    listed = json.loads(file.read_text(encoding='utf-8'))[key]
+def write_grass(out, made, into):
+    """`bot-grass.json`: the levels of the earlier output `into` (none: a new file), then those made that it lacks."""
+    levels = joined(json.loads(into.read_text(encoding='utf-8'))['levels'] if into else {}, made, into)
+    put(out, (json.dumps({'version': 1, 'levels': levels}, separators=(',', ':')) + '\n').encode('utf-8'))
+
+
+def read_leaves(data):
+    """{project: its map's bytes, unpacked} of a `bot-leaves.bin`, in its order; projects that share a map share the bytes."""
+    if data[:8] != MAGIC or struct.unpack_from('<I', data, 8)[0] != VERSION:
+        sys.exit(f'not a bot-leaves.bin of version {VERSION}')
+    projects, maps = struct.unpack_from('<II', data, 12)
+    at, which = 20, {}
+    for _ in range(projects):
+        size = struct.unpack_from('<H', data, at)[0]
+        which[data[at + 2:at + 2 + size].decode('utf-8')] = struct.unpack_from('<I', data, at + 2 + size)[0]
+        at += 6 + size
+    sizes = [struct.unpack_from('<II', data, at + 8 * k) for k in range(maps)]
+    at, cells = at + 8 * maps, []
+    for size, whole in sizes:
+        cells.append(zlib.decompress(data[at:at + size]))
+        if len(cells[-1]) != whole:
+            sys.exit(f'bot-leaves.bin: a map of {len(cells[-1])} bytes, not {whole}')
+        at += size
+    if at != len(data):
+        sys.exit(f'bot-leaves.bin: {len(data)} bytes, its maps end at {at}')
+    return {name: cells[k] for name, k in which.items()}
+
+
+def write_leaves(out, made, into):
+    """`bot-leaves.bin`: the projects of the earlier output `into` (none: a new file), then those made that it lacks."""
+    projects = joined(read_leaves(into.read_bytes()) if into else {}, made, into)
+    maps, names = {}, b''
+    for name, cells in projects.items():
+        names += struct.pack('<H', len(name.encode())) + name.encode() + struct.pack('<I', maps.setdefault(cells, len(maps)))
+    blocks = [zlib.compress(cells, 9) for cells in maps]
+    sizes = b''.join(struct.pack('<II', len(block), len(cells)) for block, cells in zip(blocks, maps))
+    put(out, MAGIC + struct.pack('<III', VERSION, len(projects), len(maps)) + names + sizes + b''.join(blocks))
+
+
+def cells_of(cells):
+    """How many cells with leaves a map's bytes hold."""
+    return struct.unpack_from('<I', cells, 4)[0]
+
+
+def check(file, grass):
+    """Stops the script unless `file` lists what the bots' maps are made of: the projects of `bot-leaves.bin`, the levels of
+    `bot-grass.json` (`grass`)."""
+    key, what, option = ('levels', 'grass', ' --grass') if grass else ('projects', 'leaves', '')
+    if grass:
+        listed = {name: len(level['cells']) for name, level in json.loads(file.read_text(encoding='utf-8'))[key].items()}
+    else:
+        listed = {name: cells_of(cells) for name, cells in read_leaves(file.read_bytes()).items()}
     # Each name with the project that adds it: a level's grass is that of any of its projects.
-    wanted = {p.split('/')[0] if key == 'levels' else p: p for p in reversed(bot_projects())}
+    wanted = {p.split('/')[0] if grass else p: p for p in reversed(bot_projects())}
     wanted = dict(sorted(wanted.items()))
     missing = [name for name in wanted if name not in listed]
     if missing:
-        what, grass = ('grass', ' --grass') if key == 'levels' else ('bushes', '')
         print(f'{file} lacks {len(missing)} of the {len(wanted)} {key} of {BOT_PROJECTS.name} ({", ".join(missing)}): the bots '
-              f'there see through the {what}. Add them: python3 -I srp-026g/scripts/foliage-volumes/{Path(__file__).name}{grass} --into {file} '
+              f'there see through the {what}. Add them: python3 -I srp-026g/scripts/foliage-volumes/{Path(__file__).name}{option} --into {file} '
               f'<srp-game-data> <game folder> {file} {" ".join(wanted[name] for name in missing)}', file=sys.stderr)
         sys.exit(MISSING)
-    empty = [name for name in wanted if not any(listed[name].values())]
+    empty = [name for name in wanted if not listed[name]]
     print(f'{file}: all {len(wanted)} {key} of {BOT_PROJECTS.name} are listed, {len(empty)} of them as empty: {", ".join(empty) or "none"}')
 
 
@@ -332,68 +283,144 @@ def main_grass(args, into):
         cells = grass_cells(tool, db, project, heights)
         if result.setdefault(level, {'cells': cells})['cells'] != cells:
             sys.exit(f'{project}: its grass differs from the other projects of {level}')
-    write(out, 'levels', result, into)
+    write_grass(out, result, into)
+
+
+def bullet_met(proj):
+    """The models of the project a bullet meets, and the others with a collision object."""
+    solid, passed = set(), set()
+    for o in proj.get('collision_objects', []):
+        model = re.sub(r'#.*', '', o['lib_name']).replace('resources/models/', '').replace('.model/collision', '')
+        meets = o['cgroup'] & BULLET_MASK and o['cmask'] & BULLET_GROUP
+        (solid if meets else passed).add(model.replace('.model/walker_collision', ''))
+    return solid, passed - solid
+
+
+def leaf_material(data):
+    """(the picture, the alpha its leaves end at) of a `.material` whose surface is cut from a flora picture; else `None`."""
+    material = bincfg.parse(data)['material']
+    stage = material.get('g_stage') or next((d for d in material.values() if isinstance(d, dict) and 'effect' in d), None)
+    if not stage:
+        return None
+
+    def value(name, unset):
+        entry = stage['effect'].get(name)
+        return entry.get('value', unset) if isinstance(entry, dict) else unset
+
+    picture = value('texture_diffuse', '')
+    flora = material['instance']['base_material'] in ('flora', 'grass') or 'flora' in picture
+    return (picture, float(value('alpha_ref', 0.5))) if flora and value('use_alpha_test', False) else None
+
+
+class Placed:
+    """What the projects draw, and what of it can have leaves."""
+
+    def __init__(self, raw):
+        self.rows = {}  # project -> [(model, place, angles, scale)], as the project lists them
+        self.bushes, self.walls = set(), set()  # (project, model) of the bushes no bullet meets; the models of those one does
+        self.ported = set()  # models that are chunks of a ported level
+        for project, data in raw.items():
+            proj = bincfg.parse(data)
+            solid, passed = bullet_met(proj)
+            visuals = proj.get('render_visuals', [])
+            self.rows[project] = [(v['lib_name'], tuple(v['position']), tuple(v['rotation']), tuple(v.get('scale', (1.0, 1.0, 1.0))))
+                                  for v in visuals]
+            drawn = {row[0] for row in self.rows[project]}
+            bushes = {model for model in drawn if BUSH.search(model)}
+            self.walls |= bushes & solid
+            self.bushes |= {(project, model) for model in bushes - solid}
+            # A bush object with no model drawn of its own: a ported level's, whose chunks stand at the origin.
+            if any(BUSH.search(model) for model in passed - drawn):
+                self.ported |= {model for model, at, angles, _ in self.rows[project] if not any(at) and not any(angles)}
+
+    def models(self):
+        return sorted({row[0] for rows in self.rows.values() for row in rows})
+
+
+def leaf_models(tool, db, placed):
+    """{model: (the surfaces that are leaves, those and its wood)} of the models with leaves, of `leaf_cells.Surface`; without the
+    hedges that are a wall to a bullet."""
+    import leaf_cells
+    settings = {path[len('models/'):-len('.model/settings')]: bincfg.parse(data)
+                for path, data in get(tool, db, [f'models/{m}.model/settings' for m in placed.models()]).items()}
+    materials = {}  # model -> {surface: its material's name}
+    for model, cfg in settings.items():
+        surfaces = (cfg.get('lod_hierrarchy', {}).get('LOD0') or {}).get('surfaces', [])
+        named = {s: (cfg['material_settings'].get(s) or {}).get('material_name') for s in surfaces}
+        materials[model] = {s: name for s, name in named.items() if name}
+    paths = sorted({f'material_instances/{name}.material' for named in materials.values() for name in named.values()})
+    leaf = {path[len('material_instances/'):-len('.material')]: leaf_material(data) for path, data in get(tool, db, paths).items()}
+    leaf = {name: found for name, found in leaf.items() if found}
+    unknown = set()
+    for model in placed.ported & materials.keys():
+        pictures = {name: leaf[name][0].rsplit('/', 1)[-1] for name in materials[model].values() if name in leaf}
+        unknown |= set(pictures.values()) - LEAVES - WOOD
+        materials[model] = {s: name for s, name in materials[model].items() if pictures.get(name) not in WOOD}
+    if unknown:
+        sys.exit(f'foliage textures {sorted(unknown)}: leaves (LEAVES) or wood (WOOD)?')
+    wooded = {model for _, model in placed.bushes}
+    wanted = {model: [(s, name) for s, name in named.items() if name in leaf or model in wooded]
+              for model, named in materials.items() if any(name in leaf for name in named.values())}
+    meshes = get(tool, db, [f'models/{m}.model/render/{s}/converted_model' for m, rows in wanted.items() for s, _ in rows])
+    pictures = get(tool, db, sorted({f'textures/{leaf[name][0]}.dds' for rows in wanted.values() for _, name in rows if name in leaf}))
+    pictures = {path[len('textures/'):-len('.dds')]: leaf_cells.Picture(data) for path, data in pictures.items()}
+    walls = get(tool, db, [f'models/{m}.model/collision/vertices' for m in sorted(placed.walls & wanted.keys())])
+    models = {}
+    for model, rows in wanted.items():
+        leaves, whole = [], []
+        for surface, name in rows:
+            mesh = meshes.get(f'models/{model}.model/render/{surface}/converted_model')
+            if not mesh or not leaf_cells.has_vertices(mesh):
+                continue
+            if name in leaf:
+                picture, ref = leaf[name]
+                leaves.append(leaf_cells.Surface(mesh, pictures[picture], ref))
+                whole.append(leaves[-1])
+            else:
+                whole.append(leaf_cells.Surface(mesh))
+        wall = walls.get(f'models/{model}.model/collision/vertices')
+        if leaves and not (wall and leaf_cells.walled(leaves, wall)):
+            models[model] = leaves, whole
+    return models
+
+
+def main_leaves(args, into):
+    import leaf_cells
+    tool, db, out = args[0], args[1], Path(args[2])
+    projects = args[3:] or bot_projects()
+    raw = {path[len('projects/'):-len('/client_project')]: data
+           for path, data in get(tool, db, [f'projects/{p}/client_project' for p in projects]).items()}
+    absent = [p for p in projects if p not in raw]
+    if absent:
+        sys.exit(f'{", ".join(absent)}: no client_project in {db}')
+    placed = Placed(raw)
+    models = leaf_models(tool, db, placed)
+    made, plants = {}, {}
+    for project in projects:
+        cells = []
+        for row in placed.rows[project]:
+            model, at, angles, scale = row
+            if model not in models:
+                continue
+            wood = (project, model) in placed.bushes
+            if (row, wood) not in plants:
+                plants[row, wood] = leaf_cells.cells(models[model][wood], rotation(angles), scale, at)
+            cells.append(plants[row, wood])
+        made[project] = leaf_cells.packed(cells)
+        print(f'{project}: the leaves of {len(cells)} plants in {cells_of(made[project])} cells', file=sys.stderr)
+    write_leaves(out, made, into)
 
 
 def main(args):
     grass = args[0] == '--grass'
     args = args[grass:]
     if args[0] == '--check':
-        return check(Path(args[1]), 'levels' if grass else 'projects')
+        return check(Path(args[1]), grass)
     into = Path(args[1]) if args[0] == '--into' else None
     args = args[2 if into else 0:]
     if into and not args[3:]:
         sys.exit('--into: name the projects to add')
-    return (main_grass if grass else main_bushes)(args, into)
-
-
-def main_bushes(args, into):
-    tool, db, out = args[0], args[1], Path(args[2])
-    projects = args[3:] or bot_projects()
-    boxes = {}  # library -> (min, max) of the hull, or None
-    result = {}
-    for project in projects:
-        raw = get(tool, db, [f'projects/{project}/client_project'])
-        if not raw:
-            sys.exit(f'{project}: no client_project in {db}')
-        proj = bincfg.parse(raw[f'projects/{project}/client_project'])
-        solid, passed = set(), set()  # the models a bullet meets, and the others with a collision object
-        for o in proj.get('collision_objects', []):
-            model = re.sub(r'#.*', '', o['lib_name']).replace('resources/models/', '').replace('.model/collision', '')
-            meets = o['cgroup'] & BULLET_MASK and o['cmask'] & BULLET_GROUP
-            (solid if meets else passed).add(model.replace('.model/walker_collision', ''))
-        drawn = {v['lib_name'] for v in proj.get('render_visuals', [])}
-        bushes, no_hull, solid_n = [], {}, 0
-        # A bush object with no model drawn of its own: a ported level's, its leaves are the level's.
-        for model in sorted(m for m in passed - solid - drawn if BUSH.search(m)):
-            bushes += leaf_boxes(tool, db, proj, model)
-        for v in proj.get('render_visuals', []):
-            lib = v['lib_name']
-            if not BUSH.search(lib):
-                continue
-            if lib in solid:
-                solid_n += 1
-                continue
-            if lib not in boxes:
-                files = get(tool, db, [f'models/{lib}.model/hq_collision/vertices'])
-                boxes[lib] = hull_box(next(iter(files.values()))) if files else render_box(tool, db, lib)
-            box = boxes[lib]
-            if box is None:
-                no_hull[lib] = no_hull.get(lib, 0) + 1
-                continue
-            lo, hi = box
-            scale = v.get('scale', (1.0, 1.0, 1.0))
-            centre = tuple((lo[k] + hi[k]) / 2 * scale[k] for k in range(3))
-            half = tuple(abs((hi[k] - lo[k]) / 2 * scale[k]) for k in range(3))
-            ang = v['rotation']
-            at = apply(rotation(ang), centre)
-            pos = v['position']
-            bushes.append({'lib': lib, 'p': [round(pos[k] + at[k], 3) for k in range(3)],
-                           'h': [round(h, 3) for h in half], 'r': [round(a, 4) for a in ang]})
-        result[project] = {'bushes': bushes}
-        print(f'{project}: {len(bushes)} drawn-only bush volumes, {solid_n} with a collision object a bullet meets (left out), '
-              f'{sum(no_hull.values())} with no hull {no_hull or ""}', file=sys.stderr)
-    write(out, 'projects', result, into)
+    return (main_grass if grass else main_leaves)(args, into)
 
 
 if __name__ == '__main__':
