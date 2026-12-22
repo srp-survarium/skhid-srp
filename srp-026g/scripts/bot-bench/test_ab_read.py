@@ -282,7 +282,7 @@ class LoneFolderTests(unittest.TestCase):
             rc, text = self.report(root)
             self.assertEqual(rc, 1)
             self.assertIn("verdict lone ffa: FAIL (lockouts and loops;CPU, clean mean of a size)", text)
-            self.assertRegex(text, r"own stuck spots.*: 80 s, 2\.5 % of the living time\n    m3 \(14, 1, 18\) 80 s, 1 bots in 1 matches")
+            self.assertRegex(text, r"own stuck spots.*: 80 s, 2\.5 % of the living time\n    m3 \(14, 1, 18\) 80 s \(matches 1, bots 1\)")
             # A match that stopped, or told no worst poll, is no cheap one.
             for part in (cost, cost + "test result: ok. 1 passed\n", cost + poll.replace("ok", "FAILED")):
                 log.write_text(part, encoding="utf-8")
