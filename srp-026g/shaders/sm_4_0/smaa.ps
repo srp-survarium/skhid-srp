@@ -9,12 +9,51 @@ SamplerState s_rtlinear;
 SamplerState s_accumulator;
 
 #if EDGE
+Texture2D t_position;
+
+// A step in the light is an edge from TEXTURE on: under it most steps
+// are a texture's. Where the geometry breaks it is an outline from
+// OUTLINE on, however little the two sides differ.
+static const float TEXTURE = 0.1;
+static const float OUTLINE = 0.01;
+
 // Approximate display luma only for the edge decision. Use integer
 // samples even at the boundary. The neighbourhood blend stays linear.
 float luminance(int2 p, int2 last)
 {
     float3 c = t_frame_color.Load(int3(clamp(p, 0, last), 0)).rgb;
     return dot(sqrt(saturate(c)), float3(0.2126, 0.7152, 0.0722));
+}
+
+// One over the linear view depth, 0 where nothing was drawn. Across
+// one flat face it changes by the same amount from texel to texel.
+float nearness(int2 p, int2 last)
+{
+    float depth = t_position.Load(int3(clamp(p, 0, last), 0)).x;
+    return depth > 0 ? 1 / depth : 0;
+}
+
+// Whether the geometry breaks between b and c, of six texels in a row
+// e a b c d f. On one flat face the second difference is zero; at an
+// outline or a crease it is not, at b, at c or at both. Two faces part
+// between two texels where it is large at both, of opposite signs: such
+// a parting beside the pair, between a and b or c and d, is that pair's
+// outline and not this one's. Glass of one layer is drawn on alternate
+// rows: there every other texel agrees, which is no outline.
+bool breaks(float e, float a, float b, float c, float d, float f)
+{
+    float4 second = float4(e - 2 * a + b, a - 2 * b + c, b - 2 * c + d, c - 2 * d + f);
+    bool4 bent = abs(second) > 0.0005 * max(b, c);
+    bool3 parting = bent.xyz && bent.yzw && second.xyz * second.yzw < 0;
+    bool here = parting.y || ((bent.y || bent.z) && !parting.x && !parting.z);
+    float rows = abs(a - c) + abs(b - d);
+    return here && rows > 0.25 * abs(b - c);
+}
+
+bool outline_along(int2 p, int2 step, int2 last)
+{
+    return breaks(nearness(p + 2 * step, last), nearness(p + step, last), nearness(p, last),
+                  nearness(p - step, last), nearness(p - 2 * step, last), nearness(p - 3 * step, last));
 }
 
 float4 main(float4 position : SV_Position) : SV_Target
@@ -28,13 +67,24 @@ float4 main(float4 position : SV_Position) : SV_Target
     float2 near = float2(luminance(p - x, last), luminance(p - y, last));
     float2 contrast = abs(center - near);
     // This target just held scene colour. Write the non-edges too.
-    [branch] if (max(contrast.x, contrast.y) < 0.1)
+    [branch] if (max(contrast.x, contrast.y) < OUTLINE)
         return 0;
+    float2 least = TEXTURE;
+    bool2 outline = false;
+    [branch] if (any(contrast >= OUTLINE && contrast < TEXTURE))
+    {
+        outline = bool2(outline_along(p, x, last), outline_along(p, y, last));
+        least = outline ? OUTLINE : TEXTURE;
+        [branch] if (all(contrast < least))
+            return 0;
+    }
     float2 opposite = float2(luminance(p + x, last), luminance(p + y, last));
     float2 beyond = float2(luminance(p - x - x, last), luminance(p - y - y, last));
     float2 strongest = max(contrast, max(abs(center - opposite), abs(near - beyond)));
-    float threshold = max(0.1, 0.5 * max(strongest.x, strongest.y));
-    return float4(step(threshold, contrast), 0, 0);
+    // The adaptation keeps a weak step beside a stronger one out. The depth
+    // says where an outline is, whatever the texture beside it.
+    float2 local = outline ? 0 : max(strongest.x, strongest.y);
+    return float4(step(max(least, 0.5 * local), contrast), 0, 0);
 }
 #elif BLEND
 // The four weights for this pixel are split between three texels of
@@ -68,8 +118,10 @@ float4 main(float4 position : SV_Position) : SV_Target
 #elif WEIGHT
 // The reference library's custom interface. Every source has just
 // one level. s_rtlinear clamps, including at the ends of the searches.
+// Ultra's searches reach 64 texels each way: a step of a near-level line
+// is that long, and at 125 % render scale a quarter longer again.
 #define SMAA_CUSTOM_SL
-#define SMAA_PRESET_HIGH
+#define SMAA_PRESET_ULTRA
 #define SMAATexture2D(t) Texture2D t
 #define SMAATexturePass2D(t) t
 #define SMAASampleLevelZero(t, uv) t.SampleLevel(s_rtlinear, uv, 0)

@@ -72,7 +72,7 @@ def main():
             # New families, no game-side includes or configuration mask.
             blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'smaa', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'smaa', 'version': '3', 'target_build': '0.26g',
         'description': 'SMAA 1x for the 0.26g antialiasing selector. '
                        'Built by srp-026g/shaders/smaa_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),

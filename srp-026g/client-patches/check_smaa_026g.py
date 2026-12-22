@@ -44,7 +44,7 @@ def compiles(stock, patched):
             tech = run_compile(patched, 0x1D5A20, caching)
             assert tech[:1] == native and len(tech) == 4
             for part, ps, bindings in zip(tech[1:], ['smaa_edge', 'smaa_weight', 'smaa_blend'], [
-                [('t_frame_color', '$user$generic1', 0)],
+                [('t_frame_color', '$user$generic1', 0), ('t_position', '$user$position', 0)],
                 [('t_edges', '$user$generic0', 0), ('t_area', 'engine/smaa_area', 1),
                  ('t_search', 'engine/smaa_search', 1)],
                 [('t_frame_color', '$user$generic1', 0), ('t_blend', '$user$present', 0)],
