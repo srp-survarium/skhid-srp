@@ -130,7 +130,10 @@ static void check_wall(Image position) {
     Image staging = image(W, H, DXGI_FORMAT_R8_UNORM, 0);
     ID3D11PixelShader *surface = program("smooth_mask.blob"), *trace = program("smooth_trace.blob");
 
-    for (int wall = 0; wall <= 1; ++wall) {
+    enum Scene { EMPTY_FLOOR, WALL, POST };
+    const char *names[] = {"empty floor", "wall", "wall beside a post"};
+    for (enum Scene scene = EMPTY_FLOOR; scene <= POST; ++scene) {
+        int wall = scene != EMPTY_FLOOR;
         for (int y = 0; y < H; ++y) {
             float slope = (2.0f * y + 1) / H - 1;
             float z = wall ? 14 : 1500;
@@ -140,6 +143,11 @@ static void check_wall(Image position) {
                 /* Packed view normals (0,1,0) and (0,0,-1). */
                 normals[y][x] = floor ? 0x3ad43800 : 0x38003800;
                 materials[y][x] = floor ? 0xff003712 : 0xff00d212;
+                if (scene == POST && x == 110) {
+                    depth[y][x] = 0.75f;
+                    normals[y][x] = 0x38003800;
+                    materials[y][x] = 0xff00d212;
+                }
             }
         }
         ID3D11DeviceContext_UpdateSubresource(ctx, normal.resource, 0, NULL, normals, sizeof(normals[0]), 0);
@@ -161,12 +169,15 @@ static void check_wall(Image position) {
             double target = H - (y + 0.5) + H * 1.6 / 14;
             if (wall && y + 0.5 - target < 3) continue;
             for (int x = 1; x < W - 1; ++x) {
+                /* These vertical rays share the 64-wide cell with
+                 * the post but stay in the other 32-wide child. */
+                if (scene == POST && (x < 64 || x >= 96)) continue;
                 if ((row[x] > 0) != wall) ++wrong;
                 ++checked;
             }
         }
         ID3D11DeviceContext_Unmap(ctx, staging.resource, 0);
-        printf("%s, %u wrong of %u rays\n", wall ? "wall" : "empty floor", wrong, checked);
+        printf("%s, %u wrong of %u rays\n", names[scene], wrong, checked);
         if (!checked || wrong) exit(1);
     }
 }

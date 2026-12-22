@@ -5,10 +5,10 @@ set -euo pipefail
 load_env SKHID_PACKS_DIR
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py "$tmp/smooth-reflections-4"
-diff -r "$tmp/smooth-reflections-4" "$SKHID_PACKS_DIR/smooth-reflections-4"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "smooth-reflections@4" {print $3}' release/content.tsv)
-echo "$expected  $tmp/smooth-reflections-4/pack.json" | sha256sum --check
+tools/dev python3 srp-026g/shaders/smooth_reflections_pack.py "$tmp/smooth-reflections-5"
+diff -r "$tmp/smooth-reflections-5" "$SKHID_PACKS_DIR/smooth-reflections-5"
+expected=$(awk -F '\t' '$1 == "pack" && $2 == "smooth-reflections@5" {print $3}' release/content.tsv)
+echo "$expected  $tmp/smooth-reflections-5/pack.json" | sha256sum --check
 
 # Exercise the packaged reductions and trace on a software D3D11 device.
 cc=$(nix build --no-link --print-out-paths --inputs-from ./srp-026g nixpkgs#pkgsCross.mingwW64.stdenv.cc^out)
@@ -17,7 +17,7 @@ xvfb=$(nix build --no-link --print-out-paths --inputs-from ./srp-026g nixpkgs#xv
 "$cc/bin/x86_64-w64-mingw32-gcc" -O2 -Wall tools/checks/smooth_reflections.c -o "$tmp/check.exe" -L"$threads/lib" -ld3d11
 cp "$threads/bin/libmcfgthread-2.dll" "$tmp/"
 for program in smooth_depth smooth_reduce smooth_mask smooth_trace; do
-    cp "$tmp/smooth-reflections-4/files/shaders/sm_4_0/$program.ps/"* "$tmp/$program.blob"
+    cp "$tmp/smooth-reflections-5/files/shaders/sm_4_0/$program.ps/"* "$tmp/$program.blob"
 done
 cat >"$tmp/quad.hlsl" <<'HLSL'
 struct Vertex { float4 position : SV_Position; float2 uv : TEXCOORD0; };
