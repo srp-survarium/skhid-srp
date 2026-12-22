@@ -70,8 +70,10 @@
 //! still held (its predicate 0x2E3CB0 wants only the trigger and a round)
 //! when the weapon ticks there. The reflex therefore lets the trigger go
 //! before a single shot's fire state is over and presses again only after
-//! the weapon's [`Gun::cycle_ms`], so each press is one shot whatever that
-//! answer is.
+//! the weapon's [`Gun::cycle_ms`], so each press is its queue's shots
+//! ([`Gun::a_press`]) whatever that answer is.
+
+use std::collections::BTreeMap;
 
 use survarium::v026g::arms_race::LadderGun;
 use survarium::v026g::bot_skills::{bot_kit_modifiers, item_added, wire_mods};
@@ -888,8 +890,9 @@ pub(super) fn gun_with_in(
     if mods.is_empty() && factors == Factors::default() {
         return Some(base);
     }
+    // Kept for good, and more with every match: a race dresses each gun of its ladder with rolls of its own.
     type Key = (usize, &'static str, Vec<u32>, [u32; 6]);
-    static MADE: std::sync::Mutex<Vec<(Key, &'static Gun)>> = std::sync::Mutex::new(Vec::new());
+    static MADE: std::sync::Mutex<BTreeMap<Key, &'static Gun>> = std::sync::Mutex::new(BTreeMap::new());
     let key: Key = (
         table.guns.as_ptr() as usize,
         base.item,
@@ -904,12 +907,12 @@ pub(super) fn gun_with_in(
         ],
     );
     let mut made = MADE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some((_, gun)) = made.iter().find(|(made, _)| *made == key) {
+    if let Some(gun) = made.get(&key) {
         return Some(gun);
     }
     let weapon = table.weapons.iter().find(|w| w.name == item)?;
     let gun: &'static Gun = Box::leak(Box::new(Gun::of_kit(weapon, &wire_mods(mods), factors)));
-    made.push((key, gun));
+    made.insert(key, gun);
     Some(gun)
 }
 
@@ -1319,16 +1322,14 @@ impl Arms {
             Err(error) => return Err(error),
         };
         let arms = Self { primary: (primary.gun, primary.rounds), pistol, reserve: primary.stored };
-        // As in gun_with_in, keep one entry per distinct combination: the whole of the arms is the key. Only
-        // the server's finite catalogue and bot builds feed this cache.
-        static ISSUED: std::sync::Mutex<Vec<&'static Arms>> = std::sync::Mutex::new(Vec::new());
+        // As in gun_with_in, one entry for each combination, kept for good: the whole of the arms is the key, a gun by where it is
+        // kept (each is kept once).
+        type Key = ((usize, u32), Option<(usize, u32)>, u32);
+        static ISSUED: std::sync::Mutex<BTreeMap<Key, &'static Arms>> = std::sync::Mutex::new(BTreeMap::new());
+        let kept_at = |(gun, rounds): (&'static Gun, u32)| (std::ptr::from_ref(gun) as usize, rounds);
+        let key: Key = (kept_at(arms.primary), arms.pistol.map(kept_at), arms.reserve);
         let mut issued = ISSUED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(&known) = issued.iter().find(|known| ***known == arms) {
-            return Ok(known);
-        }
-        let arms: &'static Arms = Box::leak(Box::new(arms));
-        issued.push(arms);
-        Ok(arms)
+        Ok(*issued.entry(key).or_insert_with(|| Box::leak(Box::new(arms))))
     }
 
     /// The profile's stacks that kit `number`'s weapon 1 fires from, by the slot: two kits of the same stacks spend the same
