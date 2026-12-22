@@ -30,6 +30,9 @@ struct Life {
     left: bool,
     /// Its bot was out of rounds at the last tick.
     dry: bool,
+    /// What its bot named the life before by (`BotLife::life_key`): it knows of this one once it has named it anew, at the first world
+    /// that shows it.
+    named_before: u64,
     /// Its bot has had no play since then.
     idle_since: Option<u32>,
 }
@@ -49,11 +52,13 @@ struct Counts {
     lives_ended: u32,
     short_lives: u32,
     stranded: u32,
+    /// The lives still where they began after [`SHORT_LIFE_MS`], the stranded and those that left later.
+    slow_to_leave: u32,
     dry_deaths: u32,
     piled_deaths: u32,
     /// Living ticks with no enemy in the bot's memory.
     no_enemy_ticks: u32,
-    /// The times a living bot had no play for longer than its commander's period, and the longest it had none, ms.
+    /// The times a bot that knows it lives had no play for longer than its commander's period, and the longest it had none, ms.
     no_play_runs: u32,
     no_play_ms_max: u32,
     /// Shots, with a target or without.
@@ -66,7 +71,7 @@ struct Counts {
 impl Counts {
     fn add(&mut self, other: &Self) {
         let Self {
-            living_ticks, lives, lives_ended, short_lives, stranded, dry_deaths, piled_deaths, no_enemy_ticks, no_play_runs, no_play_ms_max,
+            living_ticks, lives, lives_ended, short_lives, stranded, slow_to_leave, dry_deaths, piled_deaths, no_enemy_ticks, no_play_runs, no_play_ms_max,
             shots, traps_laid, traps_near_spawn,
         } = *other;
         self.living_ticks += living_ticks;
@@ -74,6 +79,7 @@ impl Counts {
         self.lives_ended += lives_ended;
         self.short_lives += short_lives;
         self.stranded += stranded;
+        self.slow_to_leave += slow_to_leave;
         self.dry_deaths += dry_deaths;
         self.piled_deaths += piled_deaths;
         self.no_enemy_ticks += no_enemy_ticks;
@@ -164,7 +170,8 @@ impl LoneTally {
                 shooters.dedup();
                 counts.piled_deaths += u32::from(shooters.len() >= PILE);
             } else if !life.alive && body.alive {
-                *life = Life { alive: true, spawned: body.spawned, from: body.feet, ..Life::default() };
+                let named_before = bots.bots[place].as_ref().map_or(0, |bot| bot.life.life_key);
+                *life = Life { alive: true, spawned: body.spawned, from: body.feet, named_before, ..Life::default() };
                 counts.lives += 1;
             }
             if !body.alive {
@@ -172,12 +179,13 @@ impl LoneTally {
             }
             counts.living_ticks += 1;
             life.left |= (body.feet - life.from).length() >= STRANDED_M;
+            counts.slow_to_leave += u32::from(!life.left && now == life.spawned + SHORT_LIFE_MS);
             let Some(bot) = bots.bots[place].as_ref() else {
                 continue;
             };
             life.dry = bot.reflex.dry();
             counts.no_enemy_ticks += u32::from(bot.memory.tracks().is_empty());
-            if bot.playing.assignment.is_some() {
+            if bot.playing.assignment.is_some() || bot.life.life_key == life.named_before {
                 life.idle_since = None;
                 continue;
             }
@@ -235,7 +243,7 @@ impl LoneTally {
                 serde_json::json!({
                     "places": places, "kills": kills, "deaths": deaths,
                     "living_s": seconds(sum.living_ticks), "lives": sum.lives, "lives_ended": sum.lives_ended,
-                    "short_lives": sum.short_lives, "stranded": sum.stranded, "dry_deaths": sum.dry_deaths,
+                    "short_lives": sum.short_lives, "stranded": sum.stranded, "slow_to_leave": sum.slow_to_leave, "dry_deaths": sum.dry_deaths,
                     "piled_deaths": sum.piled_deaths, "no_enemy_s": seconds(sum.no_enemy_ticks),
                     "no_play_runs": sum.no_play_runs, "no_play_ms_max": sum.no_play_ms_max, "spawn_fallbacks": crowded,
                     "shots": sum.shots, "traps_laid": sum.traps_laid, "traps_near_spawn": sum.traps_near_spawn,

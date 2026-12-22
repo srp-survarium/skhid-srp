@@ -13,6 +13,7 @@ use super::*;
 use crate::v026g::bots::reflex::OutrangedStats;
 use crate::v026g::bots::side::{Side, column};
 use crate::v026g::bots::tests::Lying;
+use crate::v026g::bots::threat::SniperLaneStats;
 
 /// A death this soon after a sighting of the rule's case counts as after it, ms.
 const AFTER_MS: u32 = 10_000;
@@ -150,7 +151,7 @@ pub(super) struct OutrangedCounts {
     kills_seen: usize,
     last_kill: Option<(u32, Place, Place)>,
     /// By team: what the sensed snipers' spots did (`ThreatSpots::sniper_stats`).
-    lanes: [crate::v026g::bots::threat::SniperLaneStats; 2],
+    lanes: [SniperLaneStats; 2],
     /// The objective ways weighed by them (`threat::sniper_way_tally`): the thread's counts when this match began, and
     /// the match's since, by team [weighed, scored down, metres].
     ways_from: Option<[[u64; 3]; 2]>,
@@ -214,13 +215,15 @@ impl Topic for OutrangedCounts {
         }
         use crate::v026g::bots::threat::{KeptOut, rounded_at, rounded_within};
         let grid = &game.world.grid;
-        // By team, the regions its held kill spots cover, sorted.
-        let kill_lines: Vec<Vec<u32>> = (0..2)
-            .map(|team| {
-                let mut r = bots.sides.of(Side::of_byte(team as u8)).features.threat.spots.covered_regions_kept(game.tick, KeptOut::KillsOnly);
+        // By side, the regions its held kill spots cover, sorted.
+        let kill_lines: Vec<(Side, Vec<u32>)> = bots
+            .sides
+            .iter()
+            .map(|state| {
+                let mut r = state.features.threat.spots.covered_regions_kept(game.tick, KeptOut::KillsOnly);
                 r.sort_unstable();
                 r.dedup();
-                r
+                (state.side, r)
             })
             .collect();
         let regions = bots.tactics().map(|t| t.regions());
@@ -250,12 +253,14 @@ impl Topic for OutrangedCounts {
             living.detoured = rounded_within(place, game.tick, DETOUR_MS);
             living.covered = bot.dangers.threat.exposed_at(grid, body.feet);
             living.kill_lines = regions.is_some_and(|map| {
-                grid.locate(body.feet, 1.5).is_some_and(|n| kill_lines[team].binary_search(&map.of(n)).is_ok())
+                let own = kill_lines.iter().find(|(side, _)| *side == bot.side);
+                grid.locate(body.feet, 1.5).is_some_and(|n| own.is_some_and(|(_, lines)| lines.binary_search(&map.of(n)).is_ok()))
             });
         }
-        for (team, lanes) in self.lanes.iter_mut().enumerate() {
-            *lanes = bots.sides.of(Side::of_byte(team as u8)).features.threat.spots.sniper_stats();
-        }
+        self.lanes = bots.sides.by_crew(
+            bots.sides.iter().map(|state| (state.side, state.features.threat.spots.sniper_stats())),
+            |sum: &mut SniperLaneStats, own| add_lanes(sum, &own),
+        );
         let now = crate::v026g::bots::threat::sniper_way_tally::counted();
         let from = *self.ways_from.get_or_insert(now);
         for (t, team) in self.ways.iter_mut().enumerate() {
@@ -338,6 +343,19 @@ impl Topic for OutrangedCounts {
     fn parts(&mut self, _run: &Run, _game: &Game, _scale: &Scale, _shared: &Shared) -> Vec<(&'static str, Part)> {
         vec![("outranged", self.part())]
     }
+}
+
+/// The sniper spots of one more side of a crew.
+fn add_lanes(sum: &mut SniperLaneStats, own: &SniperLaneStats) {
+    let SniperLaneStats { made, moved, casts, regions, held_ticks, made_by, held_by_age, unfair } = *own;
+    for (into, n) in [
+        (&mut sum.made, made), (&mut sum.moved, moved), (&mut sum.casts, casts), (&mut sum.regions, regions),
+        (&mut sum.held_ticks, held_ticks), (&mut sum.unfair, unfair),
+    ] {
+        *into += n;
+    }
+    sum.made_by.iter_mut().zip(made_by).for_each(|(into, n)| *into += n);
+    sum.held_by_age.iter_mut().zip(held_by_age).for_each(|(into, n)| *into += n);
 }
 
 impl OutrangedCounts {

@@ -17,7 +17,6 @@
 
 use super::*;
 use crate::v026g::bots::kin;
-use crate::v026g::bots::side::Side;
 use crate::v026g::bots::threat::HeldLine;
 
 /// The view bands, degrees: up to each, then past the last.
@@ -125,8 +124,8 @@ struct ByPlay {
 #[derive(Default)]
 pub(super) struct LookCounts {
     human: Option<Place>,
-    /// Each team's held lines at the last commander picture read.
-    held: [Vec<HeldLine>; 2],
+    /// The lines held against each side at the last commander picture read.
+    held: HeldAgainst,
     /// The open first hit of each place's life.
     open: Vec<Option<FirstHit>>,
     /// Whether each place has had its life's first hit (reset when it comes alive again).
@@ -194,9 +193,7 @@ impl Topic for LookCounts {
     }
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
-        for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.sides.of(Side::of_byte(team as u8)).knowledge.orders.threat.held.clone();
-        }
+        self.held.read(bots);
     }
 
     fn body(&mut self, run: &Run, at: &BodyAt<'_>, _rays: &mut u64) {
@@ -220,8 +217,7 @@ impl Topic for LookCounts {
         if !walks(rec) {
             return;
         }
-        let team = at.game.bodies[place].crew.index();
-        let lane = lane_band(&self.held[team], rec.feet, rec.yaw);
+        let lane = lane_band(self.held.of(at.game.bodies[place].side), rec.feet, rec.yaw);
         let counts = self.by_play.entry(rec.play).or_default();
         counts.walk_ticks += 1;
         if let Some(lane) = lane {
@@ -246,7 +242,7 @@ impl Topic for LookCounts {
             };
             self.hit_this_life[victim] = true;
             let fired = vr.keys & key::FIRE != 0;
-            let held = &self.held[v.crew.index()];
+            let held = self.held.of(v.side);
             let in_his_lane = held.iter().any(|l| l.shooter == shooter && l.covers(vr.feet));
             let placed = self.placed.get(victim).is_some_and(|p| p.contains(&shooter));
             self.open[victim] = Some(FirstHit {

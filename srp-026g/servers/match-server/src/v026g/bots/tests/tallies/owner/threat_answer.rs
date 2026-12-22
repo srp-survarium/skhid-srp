@@ -23,7 +23,7 @@
 
 use super::*;
 use crate::v026g::bots::concede;
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side::column;
 use crate::v026g::bots::threat;
 
 /// The threat answer's counts at the start of the match, for the difference at its end.
@@ -94,7 +94,7 @@ impl ThreatAnswerCounts {
             for (i, (_, name)) in threat::JOB_TALLIES.iter().enumerate() {
                 team_json.insert((*name).into(), (jobs[t][i] - self.jobs[t][i]).into());
             }
-            let mut ms: Vec<u32> = lives.iter().filter(|(lt, _)| *lt == Side::of_byte(team)).map(|&(_, ms)| ms).collect();
+            let mut ms: Vec<u32> = lives.iter().filter(|(side, _)| column(*side) == t).map(|&(_, ms)| ms).collect();
             ms.sort_unstable();
             let q = |p: f64| ms.get(((ms.len() as f64 * p) as usize).min(ms.len().saturating_sub(1))).map_or(0.0, |&v| f64::from(v) / 1000.0);
             let (median, p90) = (q(0.5), q(0.9));

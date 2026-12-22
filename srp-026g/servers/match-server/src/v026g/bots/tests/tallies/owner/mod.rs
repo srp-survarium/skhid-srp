@@ -41,10 +41,26 @@ use crate::v026g::bots::kin::{TICK_S, wrap, yaw_of};
 use crate::v026g::bots::reflex::gate;
 use crate::v026g::bots::reflex::GrenadeStats;
 use crate::v026g::bots::side::{Crew, Side};
+use crate::v026g::bots::threat::HeldLine;
 use crate::v026g::bots::view::Place;
 use super::{Bots, Game, Go, Landing, Note, Seat};
 use crate::v026g::bots::Bot;
 use crate::v026g::drive::key;
+
+/// The lines of the spots each side's commander has as held against it, at the bots' last poll.
+#[derive(Default)]
+struct HeldAgainst(Vec<(Side, Vec<HeldLine>)>);
+
+impl HeldAgainst {
+    fn read(&mut self, bots: &Bots) {
+        self.0 = bots.sides.iter().map(|state| (state.side, state.knowledge.orders.threat.held.clone())).collect();
+    }
+
+    /// Those against `side`: none against one that has no commander (a human who plays alone).
+    fn of(&self, side: Side) -> &[HeldLine] {
+        self.0.iter().find(|(whose, _)| *whose == side).map_or(&[], |(_, held)| held)
+    }
+}
 
 mod breach;
 mod campers;
