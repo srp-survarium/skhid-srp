@@ -17,6 +17,8 @@ client-test = []
 test-support = []
 
 [dependencies]
+# The projects of the game data (`v026g::file_objectives`).
+binary-config-parser = { workspace = true }
 crc32fast = { workspace = true }
 # The bots' leaves file, a map a zlib stream (`v026g::bots::leaves`).
 flate2 = { workspace = true }

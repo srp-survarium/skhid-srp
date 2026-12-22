@@ -12,6 +12,9 @@
 # sources of its own. Its routes, leaves and grass extend the shared files.
 # Chemical Plant v0.11 shares two day layouts across weathers and extends
 # the leaves and grass files.
+# School and Chemical Plant v0.21 have a day layout of their own for
+# Batteries, and extend the leaves and grass files. Their Team Deathmatch
+# reads the files of levels 2 and 4.
 # London 0.32 uses four day layouts and three rain layouts. London 0.42
 # uses three day layouts. Both extend the leaves and grass files.
 # Free for All has a day layout of its own on each of the eight levels and one

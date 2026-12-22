@@ -256,7 +256,9 @@ fn v021_bot_choices_keep_the_selected_project_and_share_only_bot_files() {
     assert_eq!(listed, offered_of(maps::Sides::Teams));
     for (level, original) in [(25, 2), (31, 4)] {
         for mode in [GameMode::Batteries, GameMode::TeamDeathmatch, GameMode::Blackout, GameMode::FactionWars] {
-            let source = maps::find(original, weather::DAY, mode).unwrap();
+            // Its containers stand elsewhere than the original's: Batteries has files of its own.
+            let of_level = if mode == GameMode::TeamDeathmatch { original } else { level };
+            let source = maps::find(of_level, weather::DAY, mode).unwrap();
             for sky in [weather::DAY, weather::EVENING, weather::RAIN] {
                 let map = maps::find(level, sky, mode).unwrap();
                 assert!(listed.contains(&map.id));

@@ -549,12 +549,29 @@ sources. Evening matches day after normalizing the project name. Rain
 adds two overhead bulbs and two shades on both layouts. The two rain
 pairs have reviewed digests. Both weather variants use the day vegetation.
 
-School and Chemical Plant v0.21 (levels 25 and 31) share the daytime
-0.26 layouts of levels 2 and 4 respectively. Each adds nine choices,
-bringing the total to 108 on the same 24 sources. The client loads the
-selected v0.21 project. The bots use the original navigation and sight
-data in all three weathers. The two ports keep separate map ids in match
-history and in the menu.
+School and Chemical Plant v0.21 (levels 25 and 31) each add nine choices,
+bringing the total to 108. In Team Deathmatch they share the daytime 0.26
+layouts of levels 2 and 4 respectively: the client loads the selected v0.21
+project, the bots use the original navigation and sight data in all three
+weathers. Batteries, Blackout and Faction Wars have a daytime layout of
+their own on each since 2026-12-22, which makes 26 sources. The two ports
+keep separate map ids in match history and in the menu.
+
+They shared `level_02/day_2` and `level_04/day_2` there too, and the
+containers differ. Chemical Plant v0.21 has the container of id 0 at the
+west base and 0.26 at the east one: the bots take its place from the file
+by its id and its team from the match, so both teams carried their batteries to the
+enemy's container and put none in. On School they stand a metre away: most
+uses missed. `srp-build-maps --files` now holds the containers, the
+batteries' spawners and the stations of every map against its file's
+(`match_server::v026g::file_objectives`), so a release stops at such a map.
+
+In Team Deathmatch the spawn points of the ports are the file's but for one
+on each, 2 m away at the most, and the anomalies stand alike. School's file
+has one patch of radiation that the port does not: the bots walk round it.
+Cover differs by some pieces: an awning and a generator at each base stand
+in the ports only (on School walls of sandbags too), and ten or more barriers
+and groups of barrels in 0.26 only.
 
 All 457 sampled School waypoints and 471 Chemical Plant waypoints had
 ground nearby in each weather. This only checks the positions. Collision,
@@ -563,9 +580,9 @@ Of the 79 School v0.21 bush positions without collision, 77 coincide with
 the 91 positions on the original. All five at Chemical Plant coincide.
 Check travel between waypoints, cover and battery returns in play.
 
-Faction Wars shares the 36 Batteries sources. Timed Batteries and Research
+Faction Wars shares the Batteries sources. Timed Batteries and Research
 add 48 choices on 16 further daytime layouts of the original eight levels.
-That makes 192 choices on 40 sources before London.
+That makes 192 choices on 42 sources before London.
 
 London adds 21 choices across ten independent layouts. Both versions
 offer Batteries, Timed Batteries and Team Deathmatch by day, evening
@@ -617,7 +634,9 @@ The pinned digests were renewed on 2026-12-22 for revision 112's content.
 33 of the 41 older pairs had moved. In 21 of them the two sides still
 differ by the same pieces as when they were pinned. In the 12 pairs of the
 v0.21 ports of School and Chemical Plant, artefacts changed and nothing
-else (the ports' respawn chance 0.5 to 1, Sponge for Spring, Rattle).
+else (the ports' respawn chance 0.5 to 1, Sponge for Spring, Rattle). Six of
+those, Batteries', are gone since: the ports' evening and rain share their
+own day there.
 
 To check the list, dump all projects from the same mounted game resources
 with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and
