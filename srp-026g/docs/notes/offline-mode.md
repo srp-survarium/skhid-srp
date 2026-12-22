@@ -170,7 +170,9 @@ GET /bot-data         200, text/plain: one line a file, `<path> <sha256> <size>\
                       server offers none
 GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), or 206 from a
                       single `Range: bytes=<first>-[<last>]` (Content-Range); 404 for any path
-                      not in the list; 503 + Retry-After while 5 downloads of them run
+                      not in the list; 503 + Retry-After while 5 downloads of them run.
+                      `bot-leaves.bin` and `bot-grass.json`, which every map needs, have
+                      4 places of their own, so that the maps never keep them out
 ```
 
 - `<path>` is under the mapdata folder, `/` between its parts, each part of `A-Z a-z 0-9 . _ -`,
