@@ -19,7 +19,8 @@ package
    //   meanwhile, until the game leaves the lobby or a room's match is made instead;
    // - a version the next status has not (the player's level changed): the free-for-all on that map;
    // - every language: each mode's name inside a row of the menu;
-   // - an old movie (one that knows no `F` row, the base commit's): as without those rows.
+   // - the base commit's movie (`old`), if it knows no `F` row: as without those rows. One that does
+   //   has nothing to compare: a change's own checks are the new movie's.
    // Prints "MENU ..." lines (trace) and ends with "MENU RESULT pass" or "MENU RESULT fail: ...".
    public class PvbMenuHarness extends Sprite
    {
@@ -293,6 +294,11 @@ package
 
       private function checkOld() : void
       {
+         if(Object(menu.domain.getDefinition("survarium.gsearch.MatchMakingSettings")).hasOwnProperty("PVB_MODE_STEP"))
+         {
+            trace("MENU the base's movie lists the versions itself: nothing to compare");
+            return;
+         }
          menu.tell(HEADER,TEAMS);
          var before:String = menu.state();
          trace("MENU an old movie: " + before);
