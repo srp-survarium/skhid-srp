@@ -1,7 +1,8 @@
 //! The feel of a match for one player (`traces-20261028/an-top-player.md` §5, `an-gang-up.md`): the counters that tell whether the
 //! bots treat a star, or a human, as a live crowd does. Each is worked out the way the live census worked it out, so that a bench
 //! number can be set beside the live one. By team for the team's top bot, for the stand-in human (`SRP_BENCH_HUMAN`) and, for the
-//! rest of the bots, as the baseline they are compared with.
+//! rest of the bots, as the baseline they are compared with. Where every player is alone, a "team" below is the room's crew, or
+//! one of its two (`side::column_names`).
 //!
 //! - **top:** a team's top is whoever the bots' own rule names (`plays::pair_up::TopRule`, the one PairUp calls, with its default
 //!   numbers): kills + 2 x streak at least 8 and 3 over the team's next, read at the last tick (so a death does not hide that he was
@@ -32,6 +33,7 @@
 use super::*;
 use crate::v026g::bots::know::{CheatKind, Source};
 use crate::v026g::bots::plays::{PlayKind, TargetRef, pair_up};
+use crate::v026g::bots::side::column_names;
 
 /// Within this of the dead, m, an enemy is near.
 const NEAR_M: f32 = 30.0;
@@ -154,13 +156,14 @@ impl Cat {
         }
     }
 
-    fn name(self) -> String {
-        match self {
-            Cat::Top(crew) => format!("top of team {}", crew.index()),
-            Cat::Rest(crew) => format!("other bots of team {}", crew.index()),
+    /// Its name in a match whose crews are `crews`, by their index; none for a crew the match has not.
+    fn name(self, crews: &[String]) -> Option<String> {
+        Some(match self {
+            Cat::Top(crew) => format!("top of {}", crews.get(crew.index())?),
+            Cat::Rest(crew) => format!("other bots of {}", crews.get(crew.index())?),
             Cat::Human => "the stand-in human".to_owned(),
             Cat::Camper => "the stand-in camper".to_owned(),
-        }
+        })
     }
 }
 
@@ -570,7 +573,9 @@ impl Topic for Feel {
     fn parts(&mut self, _run: &Run, _game: &Game, _scale: &Scale, _shared: &Shared) -> Vec<(&'static str, Part)> {
         let mut json = serde_json::Map::new();
         let mut lines = vec!["owner-test feel (the live census's definitions; live in brackets)".to_owned()];
+        let crews = column_names();
         for cat in Cat::ALL {
+            let Some(name) = cat.name(&crews) else { continue };
             let g = &self.groups[cat.index()];
             let subject = !matches!(cat, Cat::Rest(_));
             let minutes = g.alive_ticks as f64 * f64::from(TICK_MS) / 60_000.0;
@@ -590,8 +595,7 @@ impl Topic for Feel {
             by_source.insert("none", a.no_track);
             let held: BTreeMap<&str, u32> = Via::ALL.iter().map(|via| via.name()).zip(a.held_10s).collect();
             lines.push(format!(
-                "{}: alive {minutes:.1} min, deaths {} = {per_min} a minute (live 1.19 top, 0.81 not), crowded {} = {share} % (live top 41-45, not 27-29), enemies within 30 m at death {} / distinct in 10 s {} (live 1.1), shooters in 5 s {} (3+ {shooters_3} %), spawn to first contact p25/median/p75 s {contact:?} over {} lives, {} lives with none (live 14-15 top, 17-18 not)",
-                cat.name(),
+                "{name}: alive {minutes:.1} min, deaths {} = {per_min} a minute (live 1.19 top, 0.81 not), crowded {} = {share} % (live top 41-45, not 27-29), enemies within 30 m at death {} / distinct in 10 s {} (live 1.1), shooters in 5 s {} (3+ {shooters_3} %), spawn to first contact p25/median/p75 s {contact:?} over {} lives, {} lives with none (live 14-15 top, 17-18 not)",
                 g.deaths,
                 g.crowded,
                 mean(g.near_at_death),
@@ -602,15 +606,14 @@ impl Topic for Feel {
             ));
             if subject {
                 lines.push(format!(
-                    "  gangup {}: plays aimed at him {aimed_mean} a tick, 3+ enemies near {alive_3plus} % of his alive time; {} arrivals: aimed at {by_aim:?}, track of him {by_source:?}, source held in the 10 s before {held:?}, by play {:?}; PairUp aimed at him {} = {pair_up_per_death} a death (guard <= 1)",
-                    cat.name(),
+                    "  gangup {name}: plays aimed at him {aimed_mean} a tick, 3+ enemies near {alive_3plus} % of his alive time; {} arrivals: aimed at {by_aim:?}, track of him {by_source:?}, source held in the 10 s before {held:?}, by play {:?}; PairUp aimed at him {} = {pair_up_per_death} a death (guard <= 1)",
                     a.total,
                     a.by_kind,
                     a.pair_up,
                 ));
             }
             json.insert(
-                cat.name(),
+                name,
                 serde_json::json!({
                     "alive_min": round3(minutes),
                     "deaths": g.deaths,
@@ -719,6 +722,18 @@ mod tests {
         assert_eq!((arrivals["held_10s"]["Told"].as_u64(), arrivals["held_10s"]["Radar"].as_u64()), (Some(1), Some(0)));
         assert_eq!((arrivals["by_play"]["PairUp"].as_u64(), arrivals["pair_up_on_him"].as_u64()), (Some(1), Some(1)));
         assert_eq!(human["aimed_plays_mean"], 1.0);
+    }
+
+    /// The groups are called by the match's crews, and a crew it has not is no group.
+    #[test]
+    fn a_group_is_named_by_its_crew() {
+        let names = |crews: &[&str]| {
+            let crews: Vec<String> = crews.iter().map(|&name| name.to_owned()).collect();
+            Cat::ALL.map(|cat| cat.name(&crews))[..4].to_vec()
+        };
+        let some = |names: [&str; 4]| names.map(|name| Some(name.to_owned())).to_vec();
+        assert_eq!(names(&["team 0", "team 1"]), some(["top of team 0", "top of team 1", "other bots of team 0", "other bots of team 1"]));
+        assert_eq!(names(&["the room"]), [Some("top of the room".to_owned()), None, Some("other bots of the room".to_owned()), None]);
     }
 
     /// The stand-in human is ranked like a bot: when he leads he is the team's top and is counted in both groups; the camper the same.

@@ -104,6 +104,16 @@ impl Crew {
     pub(crate) fn index(self) -> usize {
         usize::from(self.0)
     }
+
+    /// What the log and the bench call it in a match of `sides` that has `crews` crews: "team 0"; where every player is alone, "the
+    /// room", or "crew 0" where the room has two (the bench's arms).
+    pub(super) fn name(self, sides: Sides, crews: usize) -> String {
+        match (sides, crews) {
+            (Sides::Teams, _) => format!("team {}", self.0),
+            (Sides::Own, 1) => "the room".to_owned(),
+            (Sides::Own, _) => format!("crew {}", self.0),
+        }
+    }
 }
 
 /// The column of a two-column count that `side` fills: its crew's, in the match this thread made last ([`tell_columns`]); a side
@@ -112,6 +122,20 @@ impl Crew {
 #[cfg(test)]
 pub(crate) fn column(side: Side) -> usize {
     COLUMNS.with_borrow(|crews| crews.iter().find(|&&(of, _)| of == side).map_or(Crew::of(side), |&(_, crew)| crew)).index()
+}
+
+/// What the columns of [`column`] are of, by [`Crew::name`]: the crews of the match this thread made last, two teams where it made
+/// none.
+#[cfg(test)]
+pub(crate) fn column_names() -> Vec<String> {
+    let (sides, crews) = COLUMNS.with_borrow(|told| {
+        if told.iter().any(|(side, _)| side.team().is_none()) {
+            (Sides::Own, told.iter().map(|(_, crew)| crew.index() + 1).fold(0, usize::max))
+        } else {
+            (Sides::Teams, Crew::MOST)
+        }
+    });
+    Crew::ALL[..crews].iter().map(|crew| crew.name(sides, crews)).collect()
 }
 
 /// The crews of the match this thread makes, for its counts' columns: `SideStates::new` tells them.
@@ -217,13 +241,20 @@ mod tests {
         assert!(Crew::of(Side::SECOND).index() < Crew::MOST);
     }
 
-    /// A count of the tests' goes to the crew the thread's match gave its side; with no match, to a team's or the lone bots' one.
+    /// A count of the tests' goes to the crew the thread's match gave its side; with no match, to a team's or the lone bots' one. The
+    /// columns have the names of that match's crews.
     #[test]
     fn a_tests_count_has_the_columns_of_its_threads_match() {
         tell_columns(Vec::new());
         assert_eq!([Side::FIRST, Side::SECOND, Side::Lone(2), Side::Lone(3)].map(column), [0, 1, 0, 0]);
+        assert_eq!(column_names(), ["team 0", "team 1"]);
         tell_columns(vec![(Side::Lone(2), Crew::FIRST), (Side::Lone(3), Crew::SECOND)]);
         assert_eq!([Side::Lone(2), Side::Lone(3), Side::Lone(5)].map(column), [0, 1, 0]);
+        assert_eq!(column_names(), ["crew 0", "crew 1"]);
+        tell_columns(vec![(Side::Lone(2), Crew::FIRST), (Side::Lone(3), Crew::FIRST)]);
+        assert_eq!(column_names(), ["the room"]);
+        tell_columns(vec![(Side::FIRST, Crew::FIRST), (Side::SECOND, Crew::SECOND)]);
+        assert_eq!(column_names(), ["team 0", "team 1"]);
         tell_columns(Vec::new());
     }
 }

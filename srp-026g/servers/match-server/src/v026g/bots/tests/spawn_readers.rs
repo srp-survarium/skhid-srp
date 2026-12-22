@@ -2,12 +2,13 @@
 //! teams with the solo points, and only the shape of the match says which are played. A raw read elsewhere (`map.spawns`)
 //! fails here with its file and line: ask the match's `Tactics::spawns`.
 //!
-//! The parse is `layer_table.rs`'s: comments and the insides of string literals are dropped, test files are not read, nor are
-//! inline test modules. A chain written over several lines is read as one.
+//! What counts as production code is `production_code.rs`'s: no comment, no literal, nothing under `#[cfg(test)]`. A chain
+//! written over several lines is read as one.
 
 use std::path::Path;
 
-use super::layer_table::{code_of, inline_mod, sources};
+use super::layer_table::sources;
+use super::production_code::production_words;
 
 /// Files that read the list itself: (the file, why).
 const READERS: &[(&str, &str)] = &[
@@ -16,30 +17,16 @@ const READERS: &[(&str, &str)] = &[
     ("tactics/base.rs", "a map's base is made once for the map, whatever plays on it"),
 ];
 
-/// The lines of `source` that read a map's list of spawn points.
+/// The lines of `source`'s production code that read a map's list of spawn points.
 fn raw_reads(source: &str) -> Vec<usize> {
-    // The code with no space in it, and the line each character of it stands on.
-    let (mut code, mut line_of) = (String::new(), Vec::new());
-    let mut module: Option<usize> = None;
-    let mut gated = false;
-    for (n, raw) in source.lines().enumerate() {
-        if let Some(indent) = module {
-            if raw.trim_end() == format!("{}}}", " ".repeat(indent)) {
-                module = None;
-            }
-            continue;
-        }
-        if gated && let Some(indent) = inline_mod(raw) {
-            module = Some(indent);
-            continue;
-        }
-        gated = raw.trim() == "#[cfg(test)]";
-        for c in code_of(raw).chars().filter(|c| !c.is_whitespace()) {
-            code.push(c);
-            line_of.extend(std::iter::repeat_n(n + 1, c.len_utf8()));
-        }
-    }
-    code.match_indices("map.spawns").map(|(at, name)| line_of[at + name.len() - 1]).collect()
+    let names_map = |word: &str| word.rsplit('_').next() == Some("map");
+    production_words(source)
+        .windows(3)
+        .filter_map(|words| match words {
+            &[(map, _), (".", _), ("spawns", line)] if names_map(map) => Some(line),
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -60,10 +47,10 @@ fn only_match_spawns_reads_the_maps_list_of_spawn_points() {
 }
 
 #[test]
-fn the_parse_sees_a_chain_over_lines_and_no_comment_string_or_test_module() {
+fn the_parse_sees_a_chain_over_lines_and_no_comment_string_or_test_code() {
     let source = "fn a() {\n    let x = world\n        .map\n        .spawns\n        .iter();\n}\n// map.spawns\n\
                   fn b() { say(\"map.spawns\"); tactics.spawns.points(); }\nfn c() { for s in &map.spawns {} }\n\
                   #[cfg(test)]\nmod tests {\n    fn d() {\n        map.spawns.len();\n    }\n}\nfn e() { t.world.map.spawns }\n\
-                  mod kept {\n    fn f() { map.spawns }\n}\n";
+                  mod kept {\n    fn f() { map.spawns }\n}\n#[cfg(test)]\nfn g() { map.spawns }\n";
     assert_eq!(raw_reads(source), [4, 9, 16, 18]);
 }

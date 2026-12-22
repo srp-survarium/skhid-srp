@@ -132,7 +132,7 @@ fn layers(doc: &str) -> BTreeMap<String, usize> {
 }
 
 /// The line without its comment and the insides of its string literals.
-pub(super) fn code_of(line: &str) -> String {
+fn code_of(line: &str) -> String {
     let bytes = line.as_bytes();
     let mut out = String::new();
     let mut i = 0;
@@ -174,7 +174,7 @@ fn unvisible(line: &str) -> &str {
 }
 
 /// The indent of an inline `mod name {` line.
-pub(super) fn inline_mod(raw: &str) -> Option<usize> {
+fn inline_mod(raw: &str) -> Option<usize> {
     let t = raw.trim_end();
     let indent = t.len() - t.trim_start().len();
     let name = unvisible(t.trim_start()).strip_prefix("mod ")?.strip_suffix(" {")?;

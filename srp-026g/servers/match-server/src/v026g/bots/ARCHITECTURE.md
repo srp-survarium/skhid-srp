@@ -253,9 +253,10 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   lone side; the score gap is an `Option`), or the lone rule's own picture (`Standing::Lone`, `LoneShown`), read through
   `ObjectiveMap::progress`.
 - **Counts and logs** are kept where they happen (a bot's in the bot, a place's smokes in its place) and summed in a column a crew
-  when they are printed: `SideStates::by_crew`, `crew_lines` ("team 0: ..; team 1: .."). A lone human is of no crew, so of no
-  column. The tests' and the bench's counts are their thread's, not a match's: they take the column of `side::column`,
-  which knows the crews of the match the thread made last.
+  when they are printed: `SideStates::by_crew`, `crew_lines`. A crew has one name in every line (`Crew::name`): "team 0" and
+  "team 1", "the room", or "crew 0" and "crew 1" where a bench has two arms in a room. A lone human is of no crew, so of no
+  column. The tests' and the bench's counts are their thread's, not a match's: they take the column of `side::column` and its
+  name of `side::column_names`, which know the crews of the match the thread made last.
 - **What only a team has** takes a `Team`, asked with `Side::team`: a container and the other team's, the HUD's battery marks, a
   Research unit's owner, ring and roster (`view/research.rs`), the spawn points' protection. No line of `bots/` finds the other
   side, or a side's thing, by a team's number (`1 - team`, `team & 1`, `points[team]`): `tests/two_team_lines.rs`; `tactics/`,

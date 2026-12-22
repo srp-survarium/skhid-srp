@@ -223,7 +223,7 @@ impl SideStates {
         sums
     }
 
-    /// What the log calls a crew of this match: two teams, a team.
+    /// What the log says a list of bare numbers, one a crew, goes by.
     pub(super) fn crew_kind(&self) -> &'static str {
         match self.shape {
             Sides::Teams => "team",
@@ -231,26 +231,22 @@ impl SideStates {
         }
     }
 
-    /// The match's crews as the log names them, in crew order: "team 0" and "team 1", or "crew 0".
-    pub(super) fn crew_names(&self) -> impl Iterator<Item = String> + use<> {
-        let kind = self.crew_kind();
-        (0..self.crews.len()).map(move |crew| format!("{kind} {crew}"))
+    /// What the log calls `crew` of this match ([`Crew::name`]).
+    pub(super) fn crew_name(&self, crew: Crew) -> String {
+        crew.name(self.shape, self.crews.len())
     }
 
-    /// What the log calls the bots a dial is of: a team, the room, or the crew where the room has two (the bench's arms).
-    pub(super) fn dial_name(&self, crew: Crew) -> String {
-        match (self.shape, &self.crews[..]) {
-            (Sides::Own, [_]) => "the room".to_string(),
-            (Sides::Own | Sides::Teams, _) => format!("{} {}", self.crew_kind(), crew.index()),
-        }
+    /// [`Self::crew_name`] of every crew of the match, in crew order.
+    pub(super) fn crew_names(&self) -> impl Iterator<Item = String> {
+        Crew::ALL[..self.crews.len()].iter().map(|&crew| self.crew_name(crew))
     }
 
     /// Where each crew's dial has been, for the match's end: "the room's from ..", or "crew 0's from ..; crew 1's from ..".
     pub(super) fn dial_line(&self) -> String {
-        Crew::ALL.iter().zip(&self.crews).map(|(&crew, state)| format!("{}'s {}", self.dial_name(crew), state.dial.line())).collect::<Vec<_>>().join("; ")
+        self.crew_names().zip(&self.crews).map(|(name, crew)| format!("{name}'s {}", crew.dial.line())).collect::<Vec<_>>().join("; ")
     }
 
-    /// A log line of the match's crews: "team 0: ..; team 1: ..", each by `line`.
+    /// A log line of the match's crews: "team 0: ..; team 1: ..", or "the room: ..", each by `line`.
     pub(super) fn crew_lines<S>(&self, sums: &[S; Crew::MOST], line: impl Fn(&S) -> String) -> String {
         self.crew_names().zip(sums).map(|(name, sum)| format!("{name}: {}", line(sum))).collect::<Vec<_>>().join("; ")
     }
@@ -367,7 +363,7 @@ mod tests {
         let items = [(Side::Lone(0), 1), (Side::Lone(1), 20), (Side::Lone(2), 300)];
         let sums = lone.by_crew(items, |sum: &mut u32, n| *sum += n);
         assert_eq!(sums, [320, 0]);
-        assert_eq!(lone.crew_lines(&sums, u32::to_string), "crew 0: 320");
+        assert_eq!(lone.crew_lines(&sums, u32::to_string), "the room: 320");
     }
 
     /// The log names whose dial it is: a team's, the room's, or a crew's where the room has two.
