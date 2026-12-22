@@ -335,11 +335,43 @@ float3 supported_history(float2 at, int2 last, float expected, bool marked, bool
 // Their light has no motion vector of its own. Patch 386 projects up to
 // two bounds (centre in 32nds of the viewport, radius in 48ths of its
 // height). Leave the unlit view through the glass on the ordinary path.
-bool in_mark(int field, float2 pixel, float2 size)
+float3 mark_bound(int field, float2 size)
 {
-    float radius = (field >> 10) * (size.y / 48.0);
-    float2 delta = pixel - float2(field & 31, (field >> 5) & 31) * (size / 32.0);
-    return radius > 0 && dot(delta, delta) <= radius * radius;
+    return float3(float2(field & 31, (field >> 5) & 31) * (size / 32.0),
+                  (field >> 10) * (size.y / 48.0));
+}
+
+bool in_mark(float3 mark, float2 pixel, float margin)
+{
+    float2 delta = pixel - mark.xy;
+    float radius = mark.z + margin;
+    return mark.z > 0 && dot(delta, delta) <= radius * radius;
+}
+
+// The cubic history filter reaches two texels from its nearest texel.
+// The diagonal bilinear taps in the contrast test can reach the corners
+// too. Protect those centres when writing history, while the bounds are
+// still known. The outer test covers the 2 * sqrt(2) pixel diagonal.
+bool beside_mark(float3 first, float3 second, float2 pixel)
+{
+    bool found = false;
+    [branch] if (in_mark(first, pixel, 3) || in_mark(second, pixel, 3))
+    {
+        [loop] for (int y = -2; y <= 2 && !found; ++y)
+        {
+            [loop] for (int x = -2; x <= 2 && !found; ++x)
+            {
+                float2 tap = pixel + float2(x, y);
+                [branch] if (in_mark(first, tap, 0) || in_mark(second, tap, 0))
+                {
+                    // Out-of-bounds loads are zero, including at the left and top.
+                    float3 colour = t_current_frame_color.Load(int3(floor(tap), 0)).rgb;
+                    found = any(colour >= 0.5);
+                }
+            }
+        }
+    }
+    return found;
 }
 
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
@@ -354,15 +386,19 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     // still one must land on its own texel exactly, or every frame resamples it.
     uv = position.xy * texel;
     float3 centre = t_current_frame_color.Load(int3(pixel, 0)).rgb;
-    // The mark already uses the pixel centre. Reconstructing it with
-    // the world's jitter shifts the lines. Stamp 64 is an invalid edge
-    // (depth code zero), so its light also expires on the very next
-    // frame, including after a switch, lowering or leaving the view.
     int first = (frame_index >> 3) & 8191;
     int second = (frame_index >> 18) & 8191;
-    [branch] if ((first | second) != 0 && any(centre >= 0.5) &&
-                 (in_mark(first, position.xy, size) || in_mark(second, position.xy, size)))
-        return float4(centre, 64.0 / 255.0);
+    [branch] if ((first | second) != 0)
+    {
+        float3 a = mark_bound(first, size), b = mark_bound(second, size);
+        // Keep the mark at its pixel centre. Only the mark has stamp 64.
+        if (any(centre >= 0.5) && (in_mark(a, position.xy, 0) || in_mark(b, position.xy, 0)))
+            return float4(centre, 64.0 / 255.0);
+        // Reconstructing the current frame can spread the light too.
+        // Return the unmixed neighbour with invalid depth for one frame.
+        [branch] if (beside_mark(a, b, position.xy))
+            return float4(centre, 0);
+    }
     float2 loUV = 0.5 * texel, hiUV = 1.0 - loUV;
 
     float3 direction = float3((1 - 2 * uv) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1);
