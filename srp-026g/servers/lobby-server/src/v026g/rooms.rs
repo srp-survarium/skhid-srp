@@ -332,9 +332,9 @@ pub(super) enum RoomKind {
 /// they fill it ([`model::Room::bot_fill`]). Made where it is asked whether
 /// they may play now ([`Core::room_bots`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct RoomBots {
-    pub from: BotsFrom,
-    pub fill: BotFill,
+struct RoomBots {
+    from: BotsFrom,
+    fill: BotFill,
 }
 
 /// A free member of a room, ready for its match, and the gear level it
@@ -2699,7 +2699,7 @@ impl Core<'_> {
     }
 
     /// Make the room's match on `card`, with `bots` or of players alone.
-    pub(super) fn room_make_match(
+    fn room_make_match(
         &mut self,
         key: u32,
         card: model::Card,

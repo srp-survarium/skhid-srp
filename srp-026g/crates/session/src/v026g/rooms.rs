@@ -3442,6 +3442,9 @@ mod tests {
     fn an_open_rooms_cards_are_dealt_as_before() {
         let all: Vec<MapId> = maps::playable().map(|map| map.id).collect();
         let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+        // The bots' maps of then: of two teams.
+        let bots: Vec<MapId> =
+            pvb::offered_maps().filter(|map| map.mode.sides() == maps::Sides::Teams).map(|map| map.id).collect();
         for (host, pool, bot_pool, max_level, dealt) in [
             (Host::Player(1), &all, &[][..], 15, [
                 (1, [(97, 2), (63, 2), (120, 4), (124, 4), (228, 6), (746, 21), (86, 3), (155, 11)], 5559),
@@ -3463,7 +3466,7 @@ mod tests {
                 (5, [(161, 9), (158, 8), (54, 11), (59, 9), (47, 8), (57, 9), (156, 9), (49, 9)], 337_632),
                 (9, [(154, 9), (157, 8), (56, 10), (52, 9), (47, 9), (160, 8), (59, 8), (50, 10)], 191_658),
             ]),
-            (Host::Level, &all, &pvb::MAPS[..], 15, [
+            (Host::Level, &all, &bots[..], 15, [
                 (1, [(85, 2), (133, 4), (241, 6), (68, 3), (124, 4), (220, 6), (745, 21), (80, 3)], 148_585),
                 (5, [(105, 2), (136, 4), (227, 6), (88, 3), (132, 4), (220, 6), (747, 21), (57, 16)], 528_233),
                 (9, [(73, 2), (127, 4), (739, 21), (98, 3), (69, 2), (118, 4), (228, 6), (106, 3)], 707_755),

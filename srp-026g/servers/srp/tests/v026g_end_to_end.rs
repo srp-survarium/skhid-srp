@@ -1800,10 +1800,10 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     assert!(rows.iter().any(|row| row.0 == "240;8;6;5"), "{rows:?}");
     assert!(rows.iter().any(|row| row.0 == "220;1;6;5;3"), "{rows:?}");
     assert!(rows.iter().any(|row| row.0.ends_with(";1;21;5;3")), "{rows:?}");
-    assert!(
-        rows[1..].iter().all(|row| row.0.split(';').nth(2) != Some("8")),
-        "{rows:?}"
-    );
+    // A free-for-all's map is a row of its versions, never one of a mode 8 of two teams.
+    let (versions, teams): (Vec<_>, Vec<_>) = rows[1..].iter().partition(|row| row.0.starts_with("F;"));
+    assert!(versions.iter().any(|row| row.0.starts_with("F;46;1;8.")), "{versions:?}");
+    assert!(teams.iter().all(|row| row.0.split(';').nth(2) != Some("8")), "{teams:?}");
 
     let vostok_rain = survarium::v026g::maps::MapId::new(125);
     assert!(rows.iter().any(|row| row.0 == "125;3;4;5;2"), "{rows:?}");

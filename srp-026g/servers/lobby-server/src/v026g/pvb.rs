@@ -813,7 +813,8 @@ mod tests {
             assert!(map.is_playable(), "{} is not playable", map.id);
             let (level, weather) = match map.level {
                 9 if map.weather == maps::weather::RAIN => (9, map.weather),
-                1..=9 | 12 | 32 => (map.level, maps::weather::DAY),
+                // 15 and 17: Experimental Pool and Training Camp.
+                1..=9 | 12 | 15 | 17 | 32 => (map.level, maps::weather::DAY),
                 25 => (2, maps::weather::DAY),
                 31 => (4, maps::weather::DAY),
                 33 => (33, map.weather),
@@ -830,7 +831,9 @@ mod tests {
                 assert_eq!(map.project, twin.project);
             }
         }
-        assert!(seen.len() <= survarium::v026g::lobby::PVB_MAP_ROWS);
+        // The versions of a free-for-all are one row.
+        let rows = menu_maps().filter_map(|map| menu_plays(map, 15)).count();
+        assert!(rows <= survarium::v026g::lobby::PVB_MAP_ROWS, "{rows} rows");
         let vostok = maps::find(33, maps::weather::DAY, maps::GameMode::Batteries);
         // Older game data may have only some of the ported modes and weathers.
         // Check each playable choice against the dictionary independently of the aliases.
@@ -857,7 +860,15 @@ mod tests {
         let london = |map: &MapMode| {
             map.project.starts_with("v032a_level_09/") || map.project.starts_with("v044a_level_09/")
         };
-        for map in maps::playable().filter(|map| (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode)) {
+        // Every player alone (the free-for-all, and its versions with maps of their own): on these levels alone, and none
+        // by game data made before Free for All's sizes.
+        let sized = rules().pvb.ffa.is_some();
+        let alone = |map: &MapMode| map.mode.sides() == Sides::Own;
+        let alone_here = |map: &MapMode| sized && alone(map) && matches!(map.level, 1..=8 | 15 | 17);
+        for map in maps::playable().filter(|map| {
+            alone_here(map)
+                || (!alone(map) && (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode))
+        }) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
         }
@@ -874,6 +885,7 @@ mod tests {
             let extended = matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research);
             if matches!(map.level, 13 | 88)
                 || !bots_play(map.mode)
+                || (alone(map) && !alone_here(map))
                 || ((extended || matches!(map.level, 9 | 32)) && map.level > 8 && !london(map))
             {
                 assert!(!MAPS.contains(&map.id), "{} is offered", map.id);
@@ -927,25 +939,24 @@ mod tests {
         }
     }
 
-    /// On every map offered against bots a choice's size is read as it was before sizes knew
-    /// their sides: the same sizes taken, each a side's players, at every cap; and a
-    /// free-for-all's map, which none of them is yet, reads Free for All's sizes in all.
+    /// On every map of two teams offered against bots a choice's size is read as it was before
+    /// sizes knew their sides: the same sizes taken, each a side's players, at every cap; and a
+    /// free-for-all's map reads Free for All's sizes in all, whatever the cap.
     #[test]
-    fn a_choice_on_an_offered_map_takes_todays_team_sizes() {
+    fn a_choice_on_an_offered_map_takes_the_sizes_of_its_sides() {
         for cap in [4, 6, 8, 10, 20] {
             let config = Config { max_team_size: cap, ..Config::default() };
             let offer = config.offer();
             let sizes = config.sizes();
             for map in offered_maps() {
-                assert_eq!(map.mode.sides(), maps::Sides::Teams, "{}", map.id);
                 for n in 0..=u8::MAX {
-                    let today = sizes.contains(&n);
-                    assert_eq!(RoomSize::parse(map.mode.sides(), n, &offer), today.then_some(RoomSize::ASide(n)));
+                    let size = match map.mode.sides() {
+                        Sides::Teams => sizes.contains(&n).then_some(RoomSize::ASide(n)),
+                        Sides::Own => [8, 10].contains(&n).then_some(RoomSize::InAll(n)),
+                    };
+                    assert_eq!(RoomSize::parse(map.mode.sides(), n, &offer), size, "{n} on {}", map.id);
                 }
             }
-            let ffa = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all map");
-            assert_eq!(RoomSize::parse(ffa.mode.sides(), 10, &offer), Some(RoomSize::InAll(10)));
-            assert_eq!(RoomSize::parse(ffa.mode.sides(), 6, &offer), None, "a team size is no size in all");
         }
     }
 
@@ -954,7 +965,7 @@ mod tests {
         MatchMap::of(map.id).expect("it is playable")
     }
 
-    /// What a room of the level may deal on the map: what the table offers once every version is in it.
+    /// What a room of the level may deal on the map: what the table offers, every version being in it.
     fn every_version(map: MatchMap, max_level: u8) -> Vec<Pick> {
         twist::choices(map, max_level).map(|(pick, _)| pick).collect()
     }
@@ -978,15 +989,22 @@ mod tests {
         assert!(menu_versions(&[], 15).is_empty());
     }
 
-    /// Today's rows: every map offered is its own mode's of two teams, and no free-for-all map has one.
+    /// The rows: an offered map of two teams is its own mode's, a free-for-all's all its versions', and one the bots have
+    /// no project for has none.
     #[test]
-    fn every_offered_map_is_a_row_of_its_own_mode() {
-        for map in menu_maps() {
+    fn every_offered_map_has_its_row() {
+        for map in menu_maps().filter(|map| map.mode().sides() == Sides::Teams) {
             assert_eq!(menu_plays(map, 15), Some(PvbPlays::Teams(map.mode())), "{}", map.map().id);
         }
+        let mut offered = 0;
         for map in maps::playable_in(maps::GameMode::FreeForAll).filter_map(|map| MatchMap::of(map.id)) {
-            assert_eq!(menu_plays(map, 15), None, "{}", map.map().id);
+            let versions = MAPS.contains(&map.map().id).then(|| {
+                offered += 1;
+                PvbPlays::Versions(menu_versions(&every_version(map, 15), 15))
+            });
+            assert_eq!(menu_plays(map, 15), versions, "{}", map.map().id);
         }
+        assert!(offered > 0);
     }
 
     /// A choice plays the version it names, armed for the player's level; one that names none, an older menu's, the
@@ -1091,15 +1109,16 @@ mod tests {
             std::fs::write(dir.join(mapdata::format::file_name(source)), b"").unwrap();
         }
         let found = bot_maps(maps::playable(), &dir);
-        let other = maps::playable().find(|map| !MAPS.contains(&map.id)).unwrap();
+        // Another layout is not theirs even if it has a file.
+        let other = MapMode { project: "level_01/day_99", ..*maps::map_mode(DEFAULT_MAP).unwrap() };
         std::fs::write(dir.join(mapdata::format::file_name(other.project)), b"").unwrap();
-        assert_eq!(bot_maps(maps::playable(), &dir), found);
+        assert!(bot_maps([&other].into_iter(), &dir).is_empty());
         assert_eq!(bot_maps(offered_maps(), &dir), MAPS.as_slice());
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found.len(), MAPS.len());
         assert!(MAPS.iter().all(|id| found.contains(id)));
-        // Other layouts remain unavailable even if a file exists.
-        let unoffered: Vec<_> = maps::playable().filter(|map| !MAPS.contains(&map.id)).map(|map| map.id).collect();
+        // Nor is a map named that is not offered.
+        let unoffered: Vec<_> = maps::all().iter().filter(|map| !MAPS.contains(&map.id)).map(|map| map.id).collect();
         assert!(!unoffered.is_empty());
         assert!(unoffered.iter().all(|id| !found.contains(id)));
         let config = Config {
@@ -1113,11 +1132,11 @@ mod tests {
             ..Config::default()
         };
         assert!(disabled.bot_maps_ready(EVERYWHERE).is_empty());
-        // Free for All stays unavailable. Both variants share Batteries files.
+        // Free for All where its project is a bots' one. Both variants of Batteries share its files.
         let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
         let free_for_all = of(maps::GameMode::FreeForAll);
-        assert!(!free_for_all.is_empty());
-        assert!(free_for_all.iter().all(|id| !found.contains(id)));
+        assert!(free_for_all.iter().any(|id| found.contains(id)));
+        assert!(free_for_all.iter().all(|id| found.contains(id) == MAPS.contains(id)));
         for mode in [maps::GameMode::Blackout, maps::GameMode::FactionWars] {
             let variants = of(mode);
             // Some London layouts have Batteries without a Blackout or Faction Wars twin.

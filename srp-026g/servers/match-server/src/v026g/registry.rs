@@ -708,14 +708,6 @@ impl MatchRegistry {
         self
     }
 
-    /// TEST ONLY: `change` made to a match before its game is: one with the server's bots that is offered nowhere
-    /// (`pvb::BOT_PLAYS`), which [`Self::create`] refuses.
-    #[cfg(test)]
-    pub(crate) fn remake(&self, match_id: u32, change: impl FnOnce(&mut Formed)) {
-        let mut inner = self.inner();
-        change(std::sync::Arc::make_mut(inner.matches.get_mut(&match_id).expect("the match")));
-    }
-
     /// The pockets of the server's own bots: the lobby builds their profiles with the default
     /// ([`BotPocketKit::default`]) and a match made here has them built again with these. The bots' tuning is not the
     /// lobby's, so the match server is where `kit` (`pocket_store`, `smoke`) is applied.

@@ -329,14 +329,9 @@ fn standing_room_grows_then_retires_each_bot_once_after_catchup() {
 /// A free-for-all of one player and the server's bots, its places after the first, made at `from`.
 fn alone_with_bots(places: usize, from: BotsFrom) -> Bench {
     let map = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
-    let bench = Bench::growing(places, map.id, Settings::default());
-    bench.registry.remake(bench.match_id, |formed| {
-        formed.kind = MatchKind::WithBots(from);
-        for place in &mut formed.places[1..] {
-            (place.driven, place.session_id, place.account_id) = (true, 0, 0);
-        }
-    });
-    bench
+    let mut setup = setup(places, map.id);
+    setup.kind = MatchKind::WithBots(from);
+    Bench::with_setup(setup, Settings::default(), &[], &(1..places).collect::<Vec<_>>(), true)
 }
 
 /// Where every player is alone, a bot leaves for each human who comes, in a public round and in the match of a room made
@@ -348,7 +343,9 @@ fn a_bot_leaves_for_each_human_where_every_player_is_alone() {
     // Bots 2, 4 and 1 leave in that order; 3 leads.
     let kills = |leader: u16| [0, 3, 1, leader, 2];
     let tell = |bench: &mut Bench, leader: u16| {
-        let records = kills(leader).map(|kills| KillsDeaths { kills, ..KillsDeaths::default() }).to_vec();
+        let mut records = kills(leader).map(|kills| KillsDeaths { kills, ..KillsDeaths::default() }).to_vec();
+        // Of the player: a world of kills and no deaths is not believed.
+        records[0].deaths = kills(leader).iter().sum();
         for client in &mut bench.clients {
             client.sim.kd_from = Some((0, records.clone()));
             client.sim.player_states[1..PLACES].fill(Some(dead_body()));
