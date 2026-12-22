@@ -1804,7 +1804,7 @@ impl Core<'_> {
         // Anyone not strong: a strong one's side is `room_join_in`'s.
         let anyone = Worth::of([Strength::ZERO]);
         let bots = running.live_bots(live.as_ref());
-        let placement = match room.last.and_then(|card| room.own_fill(card)) {
+        let placement = match room.own_fill_played() {
             Some(fill) => policy::place_alone(sides, bots.iter().sum(), anyone, fill, &rule),
             None if running.server_bots.is_empty() => policy::place_joiner(sides, anyone, None, &rule),
             None => policy::place_with_bots(sides, bots, anyone, None, None, &rule),
@@ -3191,7 +3191,7 @@ impl Core<'_> {
         // every place, given up or not.
         let previous = side_in_match(account_id);
         let bots = running.live_bots(live.as_ref());
-        let alone = room.last.and_then(|card| room.own_fill(card));
+        let alone = room.own_fill_played();
         let placement = match (alone, room.arranged_side(account_id), mate_side) {
             (Some(fill), ..) => policy::place_alone(sides, bots.iter().sum(), worth, fill, &rule),
             _ if room.playing_bots() => {

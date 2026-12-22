@@ -426,14 +426,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
       bot's place at the next Start. No bot leaves such a match being played (a match's 20 places
       are never used twice).
+      - Not yet: a newcomer taking a bot's place in such a match being played (a bot giving its
+        place up, the newcomer in a new one, built once and removed in c04baf3d0). It fits as
+        many as the 20 places leave: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10 (the exe's 20
+        profiles); the bot would vanish from the Tab list.
     - Its free-for-all is a public one's (since 2026-12-22): filled to Free for All's own size and
       not to the teams' (the teams stay the owner's for the next match of two), and a newcomer goes
       into it, a bot leaving (`BotsFrom::makes_room`: the one rule, asked by the lobby and the match
       server).
-      - Not yet: a newcomer taking a bot's place in the match being played (a bot giving its
-        place up, the newcomer in a new one, built once and removed in c04baf3d0). It fits as
-        many as the 20 places leave: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10 (the exe's 20
-        profiles); the bot would vanish from the Tab list.
     - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many (or the
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots with the [common rates](equipment-levels.md).

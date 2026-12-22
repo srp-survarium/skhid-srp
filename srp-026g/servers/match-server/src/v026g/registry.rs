@@ -124,9 +124,9 @@ pub struct MatchSetup {
     /// (`static_info::score_weights`: Research weighs its captures).
     pub score_weights: Option<[f32; SCORE_EVENTS]>,
     /// Who the match is for, as the lobby made it. Against the server's own
-    /// bots ("Player vs Bots", the lobby's `pvb`, or a PIN room's with
-    /// bots): its teams are fixed and it takes no late joiner (the lobby's
-    /// rule), it ends when its only player stops uploading worlds it is
+    /// bots ("Player vs Bots", the lobby's `pvb`, or a room's with bots): it
+    /// takes a late joiner only where its bots make room (`BotsFrom::makes_room`),
+    /// it ends when its only player stops uploading worlds it is
     /// asked for (`Timing::pvb_stall`), and its result says so
     /// ([`MatchResult::kind`]: the rewards pay less). A room's with a
     /// PIN: its result says so (the rewards pay nothing). Anti-AFK removes nobody from either.
@@ -955,8 +955,8 @@ impl MatchRegistry {
             options.players.len(),
             match setup.kind {
                 MatchKind::ShootingRange => ", a shooting range: one player and the server's targets",
-                _ if setup.kind.vs_bots() => ", one player against the server's bots",
-                _ => "",
+                MatchKind::WithBots(_) => ", against the server's bots",
+                MatchKind::Normal | MatchKind::PrivateRoom => "",
             },
             if bots == 0 {
                 String::new()

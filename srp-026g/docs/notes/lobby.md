@@ -465,7 +465,8 @@ place is still left taken"): one who comes during the vote takes a bot's place (
 its bots at its start, for the places still empty), so the 10 stay open until the room's seats
 are fewer, and the match started has given the same 10. A bot that leaves its game for a late
 joiner keeps its place, as a player who leaves does (`seated_late`: one more place). A
-private room's newcomer comes in and plays its next match: its seats alone. The movie shows
+private room's is its seats alone, a match being played or not (which newcomers go into it:
+`rooms.md`). The movie shows
 `free` under the players (`13 open`) and queues for a room with none. The card count always
 refers to the open ballot, including during a match. Only humans have member
 indices. PvP starts in the second row even when fewer than four bot maps are ready.
