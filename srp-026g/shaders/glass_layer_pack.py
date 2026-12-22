@@ -13,22 +13,31 @@ reads t_transparency, as the packs of LAYERS leave it, ends its test
 
 This pack's program ends it
 
-    layer       = mode.Load(int3(0, 0, 0)).x != 0     (Texture2D, slot 125)
-    albedo.a    = layer ? alpha : 1
-    before      = depth.Load(int3(SV_Position.xy, 0)).x   (Texture2D, slot 123)
-    peeled      = layer && before != 0 && SV_Position.z <= before + 1.8e-7
-    if (layer != see_through || peeled) discard
+    mode        = srp_mode.Load(int3(0, 0, 0)).x                  (Texture2D, slot 125)
+    layer       = mode > 0.75,  depth = 0 < mode && mode <= 0.75
+    nearest     = srp_nearest.Load(int3(SV_Position.xy, 0)).x     (slot 123)
+    opaque      = srp_opaque.Load(int3(SV_Position.xy, 0)).x      (slot 122)
+    behind      = SV_Position.w > nearest + (2.5e-4 + nearest * 2^-20) || SV_Position.z > opaque + 3e-8
+    albedo.a    = depth ? SV_Position.w : layer ? alpha : 1
+    if ((mode > 0) != see_through || layer && behind) discard
+    ...
+    albedo.rgb  = depth ? SV_Position.w : the program's own
 
 The opaque pass (nothing at slot 125, which reads 0) keeps what is not see-through
-with alpha 1, a layer pass (the exe binds a nonzero texel) keeps what is, with its
-alpha. The layers of a pixel's sheets are drawn front to back: for the second and later
-ones the exe binds the depth of the layer before at slot 123 (the depth-stencil's copy,
-nothing for the first), and a texel at or in front of it is discarded, so the depth test
-keeps the nearest sheet behind it. 1.8e-7 is three steps of the 24-bit depth the copy
-holds of the same z. The textures are declared in the code alone: the engine builds a
-program's texture table from the reflection, which stays as it was; the input signature
-differs in the position's components read. Every other instruction stays where it was:
-the alpha test's discard is before the test.
+with alpha 1, whatever is at the other two slots. One sheet a pixel is drawn over it,
+the nearest, and which sheet that is does not depend on the depth buffer's rounding or
+on the order of two sheets in one plane. The exe first draws the glass with the mode 0.5,
+no depth test and MIN blending into a float target: the depth draw keeps the see-through
+texels and writes the view depth, SV_Position.w. Then it draws the glass with the mode 1,
+the depth function ALWAYS and that target at slot 123: the layer's draw keeps the
+see-through texels, with their alpha, that are in the nearest sheet's plane (within
+0.25 mm and 2^-20 of the distance) and not behind the opaque depth at slot 122 (the
+depth-stencil's copy; 3e-8 is half a step of its 24 bits), and the last drawn of them
+stays. The textures are declared in the code alone: the engine builds a program's texture
+table from the reflection, which stays as it was; the input signature differs in the
+position's components read. Every other instruction stays where it was, but the write of
+albedo.rgb, a move that becomes a choice with the same source: the alpha test's discard is
+before the test.
 
 Both programs of the one-layer resolve (olta_blend.ps, the game's) become
 sm_4_0/glass_composite.ps, which the mode at slot 125 gives three forms: a step adds the
@@ -67,12 +76,15 @@ LAYERS = MATERIAL_PACKS + ('parallax-near', 'static-detail', 'olta-coverage', 's
                            'grass-edges')
 COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
 INPUTS = 'dab90da25f4fab4ba4321156e1236aab0b9e0c0dc9d9d3a4c34d39c9403d7cce'
-# What the exe binds for a layer's run: to the G-buffer programs the mode and the depth of the layer
-# before, to the stencil mark the mode and the albedo, to the composite the mode, the prefix and the kept frame.
-MODE_SLOT, ALBEDO_SLOT, PREFIX_SLOT, DEPTH_SLOT, KEPT_SLOT = 125, 124, 124, 123, 123
-DEPTH_STEPS = 1.8e-7
+# What the exe binds for a layer's run: to the G-buffer programs the mode, the nearest sheet's view depth
+# and the opaque depth, to the stencil mark the mode and the albedo, to the composite the mode, the prefix
+# and the kept frame.
+MODE_SLOT, ALBEDO_SLOT, PREFIX_SLOT, NEAREST_SLOT, KEPT_SLOT, OPAQUE_SLOT = 125, 124, 124, 123, 123, 122
+LAYER_MODE = 0.75  # above it the layer's draw, from it down to 0 the depth draw
+SAME_PLANE, SAME_PLANE_SHARE = 2.5e-4, 2.0 ** -20  # metres, and of the view depth
+OPAQUE_STEP = 3e-8
 ADD, AND, DISCARD, ENDIF, FTOI, FTOU, GE, IEQ, IF, INE = 0, 1, 13, 21, 27, 28, 29, 32, 31, 39
-LD, LT, MOV, MOVC, NE, OR = 45, 49, 54, 55, 57, 60
+LD, LT, MOV, MOVC, MUL, OR = 45, 49, 54, 55, 56, 60
 POSITION = 100  # dcl_input_ps_siv
 NONZERO = 1 << 18
 RESOURCE = 88
@@ -84,9 +96,9 @@ BLOCK, BLOCK_END = {IF, 48, 76}, {ENDIF, 22, 23}
 # or, the roundings, rsq, sqrt, xor and their integer forms.
 COMPONENTWISE = {0, 1, 14, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 39, 40, 43, 47, 49, 50, 51, 52, 54,
                  55, 56, 57, 59, 60, 64, 65, 66, 67, 68, 75, 79, 80, 82, 83, 84, 86, 87}
-# STAT, as fxc counts them: lt, ne, add and ge are float instructions, ieq and ine int ones, `and` and
+# STAT, as fxc counts them: lt, ge, add and mul are float instructions, ieq and ine int ones, `and` and
 # `or` uint ones, ftou and ftoi conversions, if dynamic flow, mov, discard and endif moves; ld is in none.
-FLOAT, UINT, DYNAMIC_FLOW = 4, 6, 8
+FLOAT, UINT, DYNAMIC_FLOW, MOVES, CHOICES = 4, 6, 8, 19, 20
 
 
 def component(dst):
@@ -207,7 +219,7 @@ def split(dx):
             branch != ins(IF | NONZERO, scalar(*component(paired[1:3]))) or
             kill != ins(DISCARD | NONZERO, value(0xffffffff)) or end != ins(ENDIF)):
         raise ValueError('unexpected one-layer test')
-    if scratch in (pair, alpha) or sum(len(op) > 2 and op[1:3] == target for op in ops) != 1:
+    if sum(len(op) > 2 and op[1:3] == target for op in ops) != 1:
         raise ValueError('unexpected one-layer registers')
     if sum(op[0] & 2047 in BLOCK for op in ops[:upper]) != sum(op[0] & 2047 in BLOCK_END for op in ops[:upper]):
         raise ValueError('expected the test at the top level')
@@ -215,40 +227,63 @@ def split(dx):
     # pair's where the program kept the test's last AND there.
     if not all(unread(ops, upper + 10, component(op[1:3])) for op in (row, paired)):
         raise ValueError('the test\'s result is read after it')
-    # The position: the row test read its y. The peel reads x, y and z.
+    # The albedo's colour, the one other write of its target, after the test.
+    colour, = [i for i, op in enumerate(ops) if i >= upper + 10 and len(op) > 2 and op[1:3] == dest(0, 7, OUTPUT)]
+    if ops[colour][0] & 2047 != MOV:
+        raise ValueError('unexpected albedo write')
+    # The position: the row test read its y. The draws read all four.
     at = position(signature)
     register = uint(signature, at + 16)
     declared, = [op for op in ops if op[0] & 2047 == POSITION and op[2] == register]
     if signature[at + 20] != 15 or declared[1] & ~0xf0 != 0x101002 or declared[3] != 1:
         raise ValueError('unexpected position')
-    signature[at + 21] |= 7
-    declared[1] |= 7 << 4
-    peel = p.temp()
+    signature[at + 21] = 15
+    declared[1] |= 15 << 4
+    # Two temporaries of the test's own. modes: x the mode, then the depth draw (kept up to the
+    # colour's write), y the layer's draw, z either, w the nearest sheet's depth.
+    modes, work = p.temp(), p.temp()
+    depth_draw, layer, drawn, nearest = (scalar(modes, lane) for lane in range(4))
+    x, y = scalar(work, 0), scalar(work, 1)
     zero = [0x4002, 0, 0, 0, 0]
+    w, z = scalar(register, 3, INPUT), scalar(register, 2, INPUT)
+
+    def literal(number):
+        return value(float_bits(number))
+
+    ops[colour] = ins(MOVC, dest(0, 7, OUTPUT), swizzled(modes, 'xxxx'), swizzled(register, 'wwww', INPUT), ops[colour][3:])
     ops[upper+2:upper+10] = [
-        ins(LD, held, zero, [0x107006, MODE_SLOT]),  # t125.xxxx
-        ins(NE, held, scratch, value(0)),
-        ins(MOVC, target, scratch, alpha, value(float_bits(1))),
-        ins(FTOI, dest(peel, 3), swizzled(register, 'xyxx', INPUT)),
-        ins(MOV, dest(peel, 12), zero),
-        ins(LD, dest(peel, 1), swizzled(peel, 'xyzw'), [0x107006, DEPTH_SLOT]),  # t123.xxxx
-        ins(NE, dest(peel, 2), scalar(peel, 0), value(0)),
-        ins(ADD, dest(peel, 1), scalar(peel, 0), value(float_bits(DEPTH_STEPS))),
-        ins(GE, dest(peel, 1), scalar(peel, 0), scalar(register, 2, INPUT)),
-        ins(AND, dest(peel, 1), scalar(peel, 0), scalar(peel, 1)),
-        ins(AND, dest(peel, 1), scalar(peel, 0), scratch),
-        ins(INE, held, scratch, pair),
-        ins(OR, held, scratch, scalar(peel, 0)),
-        ins(DISCARD | NONZERO, scratch),
+        ins(LD, dest(modes, 1), zero, [0x107006, MODE_SLOT]),  # t125.xxxx
+        ins(LT, dest(modes, 2), literal(LAYER_MODE), depth_draw),
+        ins(LT, dest(modes, 4), literal(0), depth_draw),
+        ins(GE, dest(modes, 1), literal(LAYER_MODE), depth_draw),
+        ins(AND, dest(modes, 1), depth_draw, drawn),
+        ins(MOVC, dest(work, 1), layer, alpha, literal(1)),
+        ins(MOVC, target, depth_draw, w, x),
+        ins(FTOI, dest(work, 3), swizzled(register, 'xyxx', INPUT)),
+        ins(MOV, dest(work, 12), zero),
+        ins(LD, dest(modes, 8), swizzled(work, 'xyzw'), [0x107006, NEAREST_SLOT]),
+        ins(LD, dest(work, 1), swizzled(work, 'xyzw'), [0x107006, OPAQUE_SLOT]),
+        ins(MUL, dest(work, 2), nearest, literal(SAME_PLANE_SHARE)),
+        ins(ADD, dest(work, 2), y, literal(SAME_PLANE)),
+        ins(ADD, dest(work, 2), y, nearest),
+        ins(LT, dest(work, 2), y, w),
+        ins(ADD, dest(work, 1), x, literal(OPAQUE_STEP)),
+        ins(LT, dest(work, 1), x, z),
+        ins(OR, dest(work, 1), x, y),
+        ins(AND, dest(work, 1), x, layer),
+        ins(INE, dest(work, 2), drawn, pair),
+        ins(OR, dest(work, 1), x, y),
+        ins(DISCARD | NONZERO, x),
     ]
     # The renderer binds the textures itself. Keep the engine's reflection table unchanged.
     textures = [i for i, op in enumerate(ops) if op[0] & 2047 == RESOURCE]
-    if not textures or any(ops[i][2] >= DEPTH_SLOT for i in textures):
+    if not textures or any(ops[i][2] >= OPAQUE_SLOT for i in textures):
         raise ValueError('occupied texture slots')
-    ops[textures[-1] + 1:textures[-1] + 1] = [[0x04001858, 0x107000, slot, 0x5555] for slot in (DEPTH_SLOT, MODE_SLOT)]
-    p.original_ops += 2  # STAT's instruction count excludes declarations
+    ops[textures[-1] + 1:textures[-1] + 1] = [[0x04001858, 0x107000, slot, 0x5555]
+                                              for slot in (OPAQUE_SLOT, NEAREST_SLOT, MODE_SLOT)]
+    p.original_ops += 3  # STAT's instruction count excludes declarations
     stats = p.chunks[b'STAT']
-    for field, change in ((FLOAT, 4), (UINT, 1), (DYNAMIC_FLOW, -1)):
+    for field, change in ((FLOAT, 9), (UINT, 2), (DYNAMIC_FLOW, -1), (MOVES, -1), (CHOICES, 2)):
         store(stats, 4 * field, uint(stats, 4 * field) + change)
     return p.finish()[4:]
 
@@ -342,9 +377,9 @@ def main():
         parser.error(f'unexpected number of programs, {counts}')
     pack = {
         'format_version': 1, 'id': 'glass-layer', 'version': '1', 'target_build': '0.26g',
-        'description': 'One-layer glass split by the mode texture at slot 125, not by row, its sheets '
-                       'peeled front to back and laid over the kept frame, their reflections traced on the '
-                       'glass alone. '
+        'description': 'One-layer glass split by the mode texture at slot 125, not by row, the nearest '
+                       'sheet of a pixel drawn by its view depth and laid over the kept frame, its reflections '
+                       'traced on the glass alone. '
                        'Built by srp-026g/shaders/glass_layer_pack.py. '
                        f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
