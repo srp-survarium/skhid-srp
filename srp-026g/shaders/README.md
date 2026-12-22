@@ -587,3 +587,19 @@ materials set them respectively. Eight of the first set and all five of
 the second are named in model settings. Inspect the School basement,
 fruit tree leaves, birch and willow bark with this change. A uniform
 alpha in the mask still gives a uniform blend.
+## Share the composition view direction (#4276)
+
+`composition_view_pack.py <stock resources.db> <three-maps-021-lighting folder> <out>`
+builds `composition-view`. `tools/check composition-view` rebuilds and compares it.
+Of the 64 composition keys, this changes the 16 with the sun and the final
+specular tint, including all four from the weather pack.
+
+The tint needs the direction even on shadowed pixels. Its register is free
+after the sun visibility read. Compute the direction there and let the sun use
+its negative. Keep the reciprocal length for the older profiles' fused
+half-vector calculation. The native sun previously used a division by the
+length, with 1e-5 as its minimum. Apply the same guard to the squared length
+before the reciprocal square root. Positive scene depths exceed the guard.
+Expect rounding differences, especially at narrow highlights. No sampler,
+constant or temporary is added. Rebuild together with any other composition
+edits before selecting both.
