@@ -490,6 +490,36 @@ every light (and every point face) re-renders its map just before its lighting d
 kept between lights or frames (unless a light has `static_shadows`). `shadow_map_size_index`
 picks the size. PROVEN.
 
+**Kept faces** (a light with `static_shadows`, +271h: the particle light's `StaticShadows`, as the
+ported Fort's torches have). PROVEN (disassembly; each face's draws, casters and left-out casters
+logged in a game on the ported Fort, 2026-12-21):
+
+- The faces' maps are the light's own, made once at 256 texels (128 when the 64-bit size at
+  [0x2260478]+1B0h is 1 GiB or less; 0x193771..0x193813, 0x1C9A40, whatever `shadow_map_size_index`
+  says), each with a "draw me" byte (+272h..+277h) set.
+- A light is made waiting for its first draw (+2A8h, the constructor 0x1C93B2): the first frame it is
+  in the view's light list it is drawn even when the hi-Z calls it occluded, each face that passes
+  the frustum test with every caster, and the flag is cleared (`stage_lights::execute` 0x19351F). A
+  face outside the view then is drawn later, as any other draw.
+- Afterwards `render_to_hw_shadowmap` draws a face again only while the camera is within the range
+  + 1 m (+26Ch, `light::update_for_view` 0x1C9C00) and the shadow quality is above the lowest: when
+  a moved caster the hi-Z does not call occluded is in the face (`has_models_for_shadow_pass`
+  0x1908B0 over `select_models`' moved-only list) or the count of that list is not the face's last
+  (+290h). The first draw stores the count of all its casters there, so the first frame the camera
+  is that near, each face in view is drawn once more.
+- The position `select_models` gets (EBP, scene view +54A4h) is the face's own eye by then, the
+  light's: the detail levels of a face's casters do not depend on the camera.
+- Any draw but the first left out every caster whose last hi-Z answer was "occluded" (0x190E5B..
+  0x190E71; the surface's +61h is the answer of the last time it was in the camera's list, however
+  long ago). So the second draw of a face, on coming near the light, dropped what the camera had
+  last seen hidden and did not look at then: the torch's own pole, seen last through a wall and
+  walked past (6 of the down face's 19 casters in the logged game, the pole among them). Its shadow
+  was gone from every view until a player moved inside the light with the pole in sight, and then
+  stayed: the picture a face kept depended on where the camera had been (the owner, 2026-12-21: a
+  torch's shadow "appears only if you move close", "and never disappears after"). Patch 436
+  (`kept_shadow_casters`, `light_shadow.caster_occluded` 0x190E6A) draws every caster into a kept
+  face; a face drawn every frame keeps the game's test.
+
 **Samplers** (`register_samplers` 0x157730): `s_shmap_local` = filter 95h
 `COMPARISON_MIN_MAG_MIP_LINEAR` (a bilinear 2x2 compare per tap), address CLAMP; `s_shmap`
 (the sun's) = 94h `COMPARISON_MIN_MAG_LINEAR_MIP_POINT`. PROVEN for the filters (0x157DD1, 0x157CD3),

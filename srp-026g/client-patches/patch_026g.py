@@ -3631,6 +3631,9 @@ INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, No
 INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
 INSTALLS[0x1B8516] = (JUMP, "hi-Z: store the particle emitter as visible", None, None)
 
+# Patch 436's test in kept_shadow_casters_026g.asm.
+INSTALLS[0x190E6A] = (JUMP, "render_to_hw_shadowmap: a kept shadow face draws a caster the hi-Z answered occluded", None, None)
+
 # Patch 385's pass test in first_person_emission_026g.asm.
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
                             "kept, else the span", None, None)
