@@ -21,7 +21,7 @@ pub(crate) struct ScoreTuning {
 
 impl Default for ScoreTuning {
     fn default() -> Self {
-        Self { behind_gain: 0.3, ahead_loss: 0.15, leads: ScoreLeads::default() }
+        Self { behind_gain: 0.3, ahead_loss: 0.2, leads: ScoreLeads::default() }
     }
 }
 
@@ -40,7 +40,7 @@ impl Default for ScoreLeads {
     fn default() -> Self {
         let table = |early: (f32, f32), middle: (f32, f32), late: (f32, f32)| {
             let at = |left_min, (start, whole)| LeadAt { left_min, start, whole };
-            LeadTable([at(12.5, early), at(7.5, middle), at(2.5, late)])
+            LeadTable([at(12.5, early), at(7.5, middle), at(3.5, late)])
         };
         // The early and the middle column: how wide the score swings in the time left, from the live matches. The late one: set by
         // what still decides a match at its end.
@@ -117,20 +117,20 @@ mod tests {
         let cases: [(&str, LeadTable, f32, &[(f32, u32)]); 16] = [
             ("batteries", batteries, 12.5, &[(1.0, 0), (2.0, 20), (3.0, 40), (4.0, 60), (5.0, 80), (6.0, 100), (9.0, 100)]),
             ("batteries", batteries, 7.5, &[(1.0, 0), (2.0, 33), (3.0, 67), (4.0, 100)]),
-            ("batteries", batteries, 5.0, &[(1.0, 0), (2.0, 60), (3.0, 100)]),
-            ("batteries", batteries, 2.5, &[(0.0, 0), (1.0, 50), (2.0, 100)]),
+            ("batteries", batteries, 5.0, &[(1.0, 0), (2.0, 68), (3.0, 100)]),
+            ("batteries", batteries, 3.5, &[(0.0, 0), (1.0, 50), (2.0, 100)]),
             ("timed", timed, 12.5, &[(1.0, 0), (2.0, 20), (4.0, 60), (6.0, 100)]),
             ("timed", timed, 7.5, &[(1.0, 0), (2.0, 25), (3.0, 50), (4.0, 75), (5.0, 100)]),
-            ("timed", timed, 5.0, &[(1.0, 0), (2.0, 50), (3.0, 83), (4.0, 100)]),
-            ("timed", timed, 2.5, &[(0.0, 0), (1.0, 50), (2.0, 100)]),
+            ("timed", timed, 5.0, &[(1.0, 0), (2.0, 59), (3.0, 95), (4.0, 100)]),
+            ("timed", timed, 3.5, &[(0.0, 0), (1.0, 50), (2.0, 100)]),
             ("tdm", tdm, 12.5, &[(5.0, 0), (6.0, 0), (7.0, 6), (10.0, 22), (15.0, 50), (20.0, 78), (24.0, 100)]),
             ("tdm", tdm, 7.5, &[(4.0, 0), (5.0, 7), (7.0, 20), (10.0, 40), (15.0, 73), (19.0, 100)]),
-            ("tdm", tdm, 5.0, &[(4.0, 0), (5.0, 14), (7.0, 32), (10.0, 59), (15.0, 100)]),
-            ("tdm", tdm, 2.5, &[(3.0, 0), (4.0, 14), (5.0, 29), (7.0, 57), (10.0, 100)]),
+            ("tdm", tdm, 5.0, &[(4.0, 0), (5.0, 16), (7.0, 36), (10.0, 66), (15.0, 100)]),
+            ("tdm", tdm, 3.5, &[(3.0, 0), (4.0, 14), (5.0, 29), (7.0, 57), (10.0, 100)]),
             ("research", research, 12.5, &[(17.0, 0), (20.0, 6), (35.0, 36), (50.0, 66), (67.0, 100)]),
             ("research", research, 7.5, &[(14.0, 0), (15.0, 3), (20.0, 16), (35.0, 55), (50.0, 95), (52.0, 100)]),
-            ("research", research, 5.0, &[(5.0, 0), (10.0, 4), (15.0, 22), (20.0, 41), (35.0, 96), (50.0, 100)]),
-            ("research", research, 2.5, &[(4.0, 0), (5.0, 6), (10.0, 38), (15.0, 69), (20.0, 100)]),
+            ("research", research, 5.0, &[(5.0, 0), (10.0, 9), (15.0, 30), (20.0, 51), (35.0, 100)]),
+            ("research", research, 3.5, &[(4.0, 0), (5.0, 6), (10.0, 38), (15.0, 69), (20.0, 100)]),
         ];
         for (mode, table, left_min, leads) in cases {
             for &(lead, percent) in leads {
@@ -140,7 +140,9 @@ mod tests {
             // The ends hold outside the table's times.
             let lead = leads[leads.len() / 2].0;
             assert_eq!(table.share(lead, 15.0), table.share(lead, 12.5), "{mode}");
-            assert_eq!(table.share(lead, 0.0), table.share(lead, 2.5), "{mode}");
+            for left_min in [2.5, 1.0, 0.0] {
+                assert_eq!(table.share(lead, left_min), table.share(lead, 3.5), "{mode}, {left_min} min left");
+            }
         }
     }
 

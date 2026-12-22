@@ -1532,7 +1532,7 @@ mod tuning_tests {
     #[test]
     fn a_bench_run_has_no_skill_by_the_score_unless_its_patch_does() {
         let parts = |tuning: Tuning| (tuning.skill.score.behind_gain, tuning.skill.score.ahead_loss);
-        assert_eq!(parts(Tuning::default()), (0.3, 0.15), "the live matches have it");
+        assert_eq!(parts(Tuning::default()), (0.3, 0.2), "the live matches have it");
         let mut on = Tuning::bench();
         on.skill.score = Tuning::default().skill.score;
         assert_eq!(on, Tuning::default());

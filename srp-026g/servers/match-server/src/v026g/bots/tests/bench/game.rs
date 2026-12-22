@@ -9,7 +9,7 @@ use survarium::v026g::maps::{self, MapMode, RuleMode, Sides};
 use super::super::standin_catch::CatchRule;
 use super::super::standin_ffa::{Goal, LoneRule};
 use super::super::standin_race::RaceRule;
-use crate::v026g::bots::objective::{Mode, ModeRules};
+use crate::v026g::bots::objective::{Mode, ModeRules, Score};
 
 /// Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
 /// drawn from a match id of this run, the period and its give from the mode's config. Map data with no draw
@@ -59,12 +59,18 @@ pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static resea
     survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.research)
 }
 
-/// The rules the bots play by: a mode of two teams as the stock configs have it, a lone mode by its map's own config, as the server
-/// gives them (the kills that win are what a bot's place in the race is read against).
+/// The rules the bots play by: a mode of two teams as the stock configs have it, with the tickets the match is played with, a lone
+/// mode by its map's own config, as the server gives them (the kills that win are what a bot's place in the race is read against).
 pub(super) fn bots_rules(level: u8, mode: RuleMode) -> ModeRules {
     let known = Mode::of_rules(mode).unwrap_or_else(|why| panic!("mode {mode}: {why}"));
     match mode.sides() {
-        Sides::Teams => known.into(),
+        Sides::Teams => match ModeRules::from(known) {
+            ModeRules::Teams { mode: team_mode, score: Score::Tickets { .. }, respawn, items } => {
+                let full = tickets(bench_settings(), map_row(level, mode).tickets_count);
+                ModeRules::Teams { mode: team_mode, score: Score::Tickets { full }, respawn, items }
+            }
+            rules => rules,
+        },
         Sides::Own => ModeRules::of(map_row(level, mode)).unwrap_or_else(|why| panic!("mode {mode} on level {level}: {why}")),
     }
 }

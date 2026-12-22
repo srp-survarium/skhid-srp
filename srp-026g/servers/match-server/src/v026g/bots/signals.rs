@@ -695,9 +695,9 @@ mod tests {
                 let behind = dial.life(0.3);
                 assert_eq!(behind, LifeSkill::even((skill + 0.3).min(row.max + 0.1).min(1.0)), "{tier:?} at {skill}");
                 assert!(behind.aim > skill, "{tier:?} at {skill}: also over the ceiling");
-                let ahead = dial.life(-0.15);
-                assert_eq!((ahead.aim, ahead.tactics), ((skill - 0.15).max(0.0), TacticsSkill(skill)), "{tier:?} at {skill}");
-                for part in [-1.0, -0.15, 0.15, 1.0] {
+                let ahead = dial.life(-0.2);
+                assert_eq!((ahead.aim, ahead.tactics), ((skill - 0.2).max(0.0), TacticsSkill(skill)), "{tier:?} at {skill}");
+                for part in [-1.0, -0.2, 0.2, 1.0] {
                     let life = dial.life(part);
                     assert!([life.aim, life.tactics.get()].iter().all(|skill| (0.0..=1.0).contains(skill)), "{tier:?} {life:?}");
                 }

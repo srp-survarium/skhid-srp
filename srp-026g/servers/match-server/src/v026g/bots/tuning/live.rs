@@ -1241,7 +1241,7 @@ mod tests {
             let score = live.for_match().tuning().skill.score.clone();
             (score.behind_gain, score.ahead_loss)
         };
-        assert_eq!(parts(), (0.3, 0.15));
+        assert_eq!(parts(), (0.3, 0.2));
         set(&live, &[("skill.score.ahead_loss", "0")]).unwrap();
         assert_eq!(parts(), (0.3, 0.0));
         set(&live, &[("skill.score.behind_gain", "0.2")]).unwrap();

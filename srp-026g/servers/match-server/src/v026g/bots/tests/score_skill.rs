@@ -63,7 +63,7 @@ fn new_lives(bots: &mut Bots) {
 }
 
 /// In every mode of two teams, with bots alone and with a human on either team: the side far behind plays its next lives 0.30 better,
-/// tactics too; the side ahead aims 0.15 worse and keeps its tactics. The life under way keeps its skill. Each change is a line of
+/// tactics too; the side ahead aims 0.20 worse and keeps its tactics. The life under way keeps its skill. Each change is a line of
 /// the log.
 #[test]
 fn the_side_behind_plays_better_and_the_side_ahead_aims_worse_from_the_next_life() {
@@ -79,16 +79,16 @@ fn the_side_behind_plays_better_and_the_side_ahead_aims_worse_from_the_next_life
             let start = Tuning::default().skill.of_tier(BotTier::default()).start;
             let at_start = driven.map(|bot| bot.then_some((start, start)));
             assert_eq!(skills(&bots), at_start, "{case}");
-            let said = looked(&mut bots, 6, points(mode));
+            let said = looked(&mut bots, 4, points(mode));
             let of = |team: &str| said.iter().filter(|line| line.starts_with(team)).collect::<Vec<_>>();
-            assert_eq!((of("team 0's").len(), of("team 1's").len(), said.len()), (6, 3, 9), "{case}: a line a step: {said:#?}");
+            assert_eq!((of("team 0's").len(), of("team 1's").len(), said.len()), (3, 2, 5), "{case}: a line a step: {said:#?}");
             let first = of("team 0's")[0];
             let [ours, theirs] = points(mode);
-            assert!(first.contains(&format!("+0.00 -> +0.05 ({ours} to {theirs}, ")) && first.contains(": 100 % of it)"), "{first}");
+            assert!(first.contains(&format!("+0.00 -> +0.10 ({ours} to {theirs}, ")) && first.contains(": 100 % of it)"), "{first}");
             assert_eq!(skills(&bots), at_start, "{case}: the life under way keeps its skill");
             new_lives(&mut bots);
             for (place, skill) in skills(&bots).into_iter().enumerate().filter_map(|(place, skill)| Some((place, skill?))) {
-                let (aim, tactics) = if place < 2 { (start + 0.3, start + 0.3) } else { (start - 0.15, start) };
+                let (aim, tactics) = if place < 2 { (start + 0.3, start + 0.3) } else { (start - 0.2, start) };
                 assert!((skill.0 - aim).abs() < 1e-4 && (skill.1 - tactics).abs() < 1e-4, "{case}, place {place}: {skill:?}");
             }
         }
@@ -102,18 +102,18 @@ fn nobody_gets_it_without_a_bot_a_number_or_a_team() {
     let parts = |bots: &Bots| bots.sides.crews().map(|crew| crew.by_score.part()).collect::<Vec<_>>();
     let batteries = Mode::Teams(TeamMode::Batteries);
     let mut humans_ahead = in_play(batteries, [true, true, false, false], Tuning::default());
-    let said = looked(&mut humans_ahead, 6, [1, 8]);
-    assert!(said.len() == 6 && said.iter().all(|line| line.starts_with("team 0's")), "{said:#?}");
+    let said = looked(&mut humans_ahead, 4, [1, 8]);
+    assert!(said.len() == 3 && said.iter().all(|line| line.starts_with("team 0's")), "{said:#?}");
     assert_eq!(parts(&humans_ahead)[1], 0.0);
 
     let mut off = in_play(batteries, [true; 4], Tuning::bench());
     let at_start = skills(&off);
-    assert_eq!((looked(&mut off, 6, [1, 8]), parts(&off)), (Vec::new(), vec![0.0; 2]));
+    assert_eq!((looked(&mut off, 4, [1, 8]), parts(&off)), (Vec::new(), vec![0.0; 2]));
     new_lives(&mut off);
     assert_eq!(skills(&off), at_start, "the dial's, bit for bit");
 
     for mode in LoneMode::ALL {
         let mut alone = in_play(Mode::Lone(mode), [false, true, true, true], Tuning::default());
-        assert_eq!((looked(&mut alone, 6, [0, 0]), parts(&alone)), (Vec::new(), vec![0.0]), "{mode:?}");
+        assert_eq!((looked(&mut alone, 4, [0, 0]), parts(&alone)), (Vec::new(), vec![0.0]), "{mode:?}");
     }
 }
