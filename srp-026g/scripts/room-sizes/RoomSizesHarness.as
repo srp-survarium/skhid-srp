@@ -14,16 +14,18 @@ package
    // - The status header with Free for All's sizes as its last two fields (`8.10;10`) and the same
    //   header without them: a team mode's size list ("6 vs 6", "8 vs 8"), its choice, the mode and map
    //   menus and the hint are the same with both;
-   // - the new movie: a free-for-all's mode lists Free for All's sizes ("8 players", "10 players"),
+   // - a free-for-all's mode lists Free for All's sizes ("8 players", "10 players"),
    //   its default first, and its own hint; each kind of sides keeps its own choice as the mode
    //   changes back and forth; with the header without them its list is empty;
-   // - an old movie (no RoomsText.sides, the base commit's): the team menus as above, both headers;
    // - every language: the two size names have their number and fit the size menu's field;
    // - the rooms window: a room's state without `Z` draws as before ("8 v 8" on an open room's info
-   //   line, a private room's two teams); with `Z;10` the new movie says "10 players" and draws one
-   //   list of 10 places, an old one draws as without it;
+   //   line, a private room's two teams); with `Z;10` it says "10 players" and draws one
+   //   list of 10 places;
    // - the rooms list: a room whose row ends with its match's players in all counts them
-   //   ("3 (+7) / 10"), any other two sides of its size; an old movie counts two sides for both.
+   //   ("3 (+7) / 10"), any other two sides of its size;
+   // - the base commit's movie (`old`), if it knows no players in all (no RoomsText.sides): the team
+   //   menus as above, with both headers; the rooms window with `Z` as without; the list counts two
+   //   sides for both. One that does has nothing to compare: a change's own checks are the new movie's.
    // Prints "SIZES ..." lines (trace) and ends with "SIZES RESULT pass" or "SIZES RESULT fail: ...".
    public class RoomSizesHarness extends Sprite
    {
@@ -71,8 +73,13 @@ package
          domain = menu.domain;
          settings = menu.settings;
          menus = menu.menus;
-         old = !Object(domain.getDefinition("survarium.rooms.RoomsText")).hasOwnProperty("sides");
-         trace("SIZES movie " + (loaderInfo.parameters.movie || "lobby_menu.swf") + ": " + (old ? "an old one (no RoomsText.sides)" : "this one"));
+         old = loaderInfo.parameters.old == "1";
+         if(old && Object(domain.getDefinition("survarium.rooms.RoomsText")).hasOwnProperty("sides"))
+         {
+            trace("SIZES the base's movie counts players in all itself: nothing to compare");
+            finish("pass");
+            return;
+         }
          try
          {
             checkSizeMenu();
@@ -225,10 +232,8 @@ package
          trace("SIZES the rooms list: " + texts);
          expect("the list has both rooms",texts.indexOf("Alone") >= 0 && texts.indexOf("Teams") >= 0);
          expect("the list counts a match of two teams by its sides",texts.indexOf("3 (+7) / 16") >= 0);
-         // A movie before the row's last field: made before reason 9 of a join, which came with it.
-         var before:Boolean = domain.getDefinition("survarium.rooms.RoomsText").joinWhyText(9) == "";
-         expect("the list counts a match where each plays alone " + (before ? "by its sides, as every match before" : "in all"),
-            (texts.indexOf("3 (+7) / 10") >= 0) == !before);
+         expect("the list counts a match where each plays alone " + (old ? "by its sides, as every match before" : "in all"),
+            (texts.indexOf("3 (+7) / 10") >= 0) == !old);
       }
 
       private function collect(box:DisplayObjectContainer, out:Array) : void
