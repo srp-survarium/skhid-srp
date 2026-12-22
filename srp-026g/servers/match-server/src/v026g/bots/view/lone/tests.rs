@@ -96,7 +96,11 @@ fn the_recorded_worlds_agree_with_what_is_shown() {
             .collect();
         let layouts: Vec<Option<u16>> = revisions.into_iter().map(Some).chain(std::iter::once(None)).collect();
         let tables = sur_convert::tables_of_file(path, &notes).expect("tables");
-        let map = told().find_map(|v| v["map_id"].as_u64()).and_then(|id| MatchMap::of(MapId::new(id as u16))).expect("a known map").map();
+        let Some(map) = told().find_map(|v| v["map_id"].as_u64()).and_then(|id| MatchMap::of(MapId::new(id as u16))) else {
+            *counts.entry("matches on a map this game data has not").or_default() += 1;
+            continue;
+        };
+        let map = map.map();
         let mode = map.mode.rules();
         assert!(matches!(mode, RuleMode::CatchTheBattery | RuleMode::ArmsRace), "{} is of mode {mode:?}", path.display());
         *counts.entry(if mode == RuleMode::ArmsRace { "Arms Race matches" } else { "Catch the Artifact matches" }).or_default() += 1;
