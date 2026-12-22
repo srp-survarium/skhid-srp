@@ -232,6 +232,30 @@ class AbReadTests(unittest.TestCase):
             self.assertAlmostEqual(result["clean_cpu"]["mean_ms"], 42.0, places=2)
             self.assertTrue(result["clean_cpu"]["target_met"])
 
+    def test_a_clean_cpu_match_that_stopped_or_was_not_played_is_told(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            clean = root / "clean-cpu-j4"
+            clean.mkdir()
+            for cell in ("batt-m1", "tdm-m1", "tdm-m3"):
+                for arm in "AB":
+                    (root / f"{arm}-{cell}-s7.log").write_text(make_log(), encoding="utf-8")
+                (clean / f"{cell}-s7.log").write_text(make_log(cpu_ms=40.0, p99_us=3500, max_us=19000), encoding="utf-8")
+
+            def strict() -> tuple[int, str]:
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    return ab_read.main([str(root), "--strict"]), out.getvalue()
+
+            rc, text = strict()
+            self.assertEqual(rc, 0, text)
+            self.assertNotIn("does not tell", text)
+            (clean / "tdm-m3-s7.log").write_text("the match stopped\n", encoding="utf-8")
+            (clean / "batt-m1-s7.log").unlink()
+            rc, text = strict()
+            self.assertEqual(rc, 1)
+            self.assertIn("FAIL: the clean CPU run does not tell tdm-m3-s7, batt-m1 (rerun it)", text)
+            self.assertIn("target <= 50 ms/s: not met", text)
+
 
 class LoneFolderTests(unittest.TestCase):
     """A run folder of lone cells: the limits of lone play decide, by the evidence this reader finds in the logs."""
