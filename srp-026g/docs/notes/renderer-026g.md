@@ -1218,6 +1218,9 @@ quantization, scaled by 0.16 for the existing sixth power. RGBA8 rounds
 the neutral 0.5 components, so very small gains remain possible.
 The 4×4 resolve covers one whole angular period at constant depth.
 Varying weights at discontinuities can leave shimmer. No history is read.
+The first person lies in the position target within 1.14 near planes of
+the eye (its viewport ends at depth 0.12, `foreground_begin` 0x13E010);
+from `horizon-ao@6` it occludes only itself (#4508).
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
