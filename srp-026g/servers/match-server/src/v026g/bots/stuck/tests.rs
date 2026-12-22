@@ -1536,6 +1536,92 @@ fn walk_passed_rejects_stationary_jitter_backward_and_accepts_real_crossings() {
     assert_eq!(st.walk_passed(&grid, u32::MAX, p - Vec3::new(0.3, 0.0, 0.0) + side, q + Vec3::new(0.05, 0.0, 0.0) + side), 0, "beside the landing");
 }
 
+/// [slid step] A body before the walk step `a` -> `b` of a flat field, sliding to and fro 0.3 m on its near side while its keys mean 4.5 m.
+struct Slope {
+    grid: mapdata::WalkGrid,
+    from: Waypoint,
+    next: Waypoint,
+    /// The way over the step, a metre of it.
+    way: Vec3,
+}
+
+impl Slope {
+    fn new() -> Self {
+        let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+        let (o, x, z, xz) = (Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 10.0), Vec3::new(10.0, 0.0, 10.0));
+        let grid = mapdata::WalkGrid::build(&[tri(o, x, xz), tri(o, xz, z)], [0.0, 0.0, 10.0, 10.0], 0.5, mapdata::Body::default());
+        let a = grid.locate(Vec3::new(4.25, 0.0, 5.25), 0.5).expect("a floor");
+        let (b, _) = grid.links(a).find(|&(_, kind)| kind == mapdata::LinkKind::Walk).expect("a walk");
+        let point = |node| Waypoint { at: grid.position(node), node, jump: None, low: false };
+        let (from, next) = (point(a), point(b));
+        let way = (next.at - from.at) * (1.0 / next.at.distance_xz(from.at));
+        Self { grid, from, next, way }
+    }
+
+    /// Worlds each 2 s from `start` on, the ladder catching the body `catches` times: the give-ups that shut the step, by their catch.
+    fn slides(&self, stuck: &mut Stuck, rule: &UnstickTuning, start: u32, catches: u32) -> Vec<u32> {
+        let (mut caught, mut shut) = (0, Vec::new());
+        for k in 0.. {
+            if caught == catches {
+                break;
+            }
+            let (time, feet) = (start + 2_000 * k, self.from.at - self.way * if k % 2 == 0 { 0.0 } else { 0.3 });
+            stuck.seen(time, feet);
+            let Some((recovery, by_keys)) = stuck.walking_in(time, feet, Some(4.5), None, key::FORWARD, rule) else {
+                continue;
+            };
+            caught += 1;
+            assert!(!by_keys, "the reckoned watch catches it");
+            let yaw = super::super::kin::yaw_of([self.way.x, self.way.z]);
+            let held = stuck.held_at_step(time, feet, by_keys, rule);
+            if recovery == Recovery::GiveUp && stuck.shut_walk_on_give_up(time, &self.grid, feet, self.from, self.next, held, None, None, Some(yaw)) {
+                shut.push(caught);
+            }
+        }
+        shut
+    }
+}
+
+/// [slid step] A body that slides to and fro before a step it does not make: with the rule its give-ups from the fifth catch on shut the step
+/// to it, for the match, until a world shows it across; without it they never do.
+#[test]
+fn a_body_that_slides_before_a_step_shuts_it_once_the_spot_is_hopeless() {
+    let slope = Slope::new();
+    let step = (slope.from.node, slope.next.node);
+    let off = crate::v026g::bots::tuning::Tuning::all_off().unstick;
+    let mut stuck = Stuck::default();
+    assert_eq!(slope.slides(&mut stuck, &off, 10_000, 12), Vec::<u32>::new());
+    assert!(stuck.take_own_failed().is_empty() && stuck.tell_failed_links().is_empty());
+
+    let on = UnstickTuning { shut_slid_walks: true, ..off };
+    let mut stuck = Stuck::default();
+    assert_eq!(slope.slides(&mut stuck, &on, 10_000, 4), Vec::<u32>::new(), "four catches: the fast ways out come first");
+    assert!(stuck.shut_walks(30_000).is_none());
+    let mut stuck = Stuck::default();
+    assert_eq!(slope.slides(&mut stuck, &on, 10_000, 5), vec![5]);
+    assert_eq!(stuck.take_own_failed(), vec![step]);
+    assert!(stuck.shut_walks(3_600_000).is_some_and(|walks| walks.shut_walk_is(step.0, step.1)), "for the match");
+    let (p, q) = (slope.from.at, slope.next.at);
+    assert_eq!(stuck.walk_passed(&slope.grid, 60_000, p - (q - p), q + (q - p)), 1, "seen across it: open again");
+    assert!(stuck.shut_walks(61_000).is_none());
+}
+
+/// [slid step] A body that does get on shuts no step, however often it is caught before it: each time it got over, its next catches begin anew.
+#[test]
+fn a_body_that_gets_on_never_shuts_the_step_it_slid_before() {
+    let slope = Slope::new();
+    let on = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let beyond = slope.next.at + slope.way * 3.0;
+    let mut stuck = Stuck::default();
+    for pass in 0..10 {
+        let start = 10_000 + 60_000 * pass;
+        assert_eq!(slope.slides(&mut stuck, &on, start, 4), Vec::<u32>::new(), "pass {pass}");
+        stuck.seen(start + 20_000, beyond);
+        assert_eq!(stuck.walking_in(start + 20_000, beyond, Some(4.5), None, key::FORWARD, &on), None);
+    }
+    assert!(stuck.shut_walks(600_000).is_none() && stuck.take_own_failed().is_empty() && stuck.tell_failed_links().is_empty());
+}
+
 #[test]
 fn give_up_shuts_walk_leg_only_for_genuine_geometry_never_for_enemy_capsule() {
     let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
