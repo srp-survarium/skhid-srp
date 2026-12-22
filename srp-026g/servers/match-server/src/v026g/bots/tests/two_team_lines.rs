@@ -5,7 +5,8 @@
 //! `Team`, whose `other()` and `index()` a lone side cannot ask for.
 //!
 //! Not read: `tactics.rs` and `tactics/` (a "side" there is a map side, one of the map's two spawn groups), test files, and
-//! what stands under `#[cfg(test)]`. The names are the sign: a word whose last part is `team` or `side`.
+//! what stands under `#[cfg(test)]`. The names are the sign: a word whose last part is `team` or `side`. A closure that takes its
+//! own argument from one (`|s| 1 - s`) is refused under any name.
 
 use std::path::Path;
 
@@ -118,6 +119,15 @@ fn side_at(words: &[&str], mut at: usize) -> Option<usize> {
     words.get(at).is_some_and(|word| names_side(word)).then_some(at + 1)
 }
 
+/// Whether `1 - x` begins at `at` as the body of a closure over `x`: `|s| 1 - s`, `|&s| 1 - s`.
+fn is_less_its_argument(words: &[&str], at: usize) -> bool {
+    let Some(head) = words[..at].strip_suffix(&["|"]) else {
+        return false;
+    };
+    let arguments = head.iter().rposition(|&word| word == "|").map_or(&[][..], |open| &head[open + 1..]);
+    words.get(at + 1) == Some(&"-") && words.get(at + 2).is_some_and(|name| arguments.contains(name))
+}
+
 /// The lines of `source`'s production code that count on two teams, each with what it does.
 fn two_team_lines(source: &str) -> Vec<(usize, &'static str)> {
     let lined = production(&words(source));
@@ -132,7 +142,9 @@ fn two_team_lines(source: &str) -> Vec<(usize, &'static str)> {
             && !matches!(before, "in" | "return" | "mut" | "else" | "match" | "if" | "break");
         let what = if names_side(word) && (is(at + 1, "&") || is(at + 1, "^")) && is(at + 2, "1") {
             "a team's parity"
-        } else if word == "1" && before != "." && is(at + 1, "-") && side_at(&words, at + 2).is_some() {
+        } else if word == "1"
+            && (before != "." && is(at + 1, "-") && side_at(&words, at + 2).is_some() || is_less_its_argument(&words, at))
+        {
             "the other team as one less the number"
         } else if indexes && side_at(&words, at + 1).is_some_and(|next| is(next, "]") || is(next, ")") || is(next, "as")) {
             "a side's number as an index"
@@ -167,7 +179,13 @@ fn the_check_finds_each_form() {
     for line in ["counts[usize::from(bot.side & 1)] += 1;", "let other = !team & 1;", "let other = own_team ^ 1;"] {
         assert_eq!(found(line), ["a team's parity"], "{line}");
     }
-    for line in ["let other = 1 - team;", "self.teams[1 - bot.team].tell(at);", "let theirs = points[1 - usize::from(team)];"] {
+    for line in [
+        "let other = 1 - team;",
+        "self.teams[1 - bot.team].tell(at);",
+        "let theirs = points[1 - usize::from(team)];",
+        "let theirs = map_side.map(|s| 1 - s);",
+        "let theirs = ours.map(|&x: &u8| 1 - x);",
+    ] {
         assert_eq!(found(line), ["the other team as one less the number"], "{line}");
     }
     for line in ["points[team]", "self.held[usize::from(me.team)]", "by[k][team as usize]", "sums(x)[side]"] {
@@ -185,6 +203,9 @@ fn the_check_leaves_other_code_alone() {
         "spawns[inside]",
         "x_side && 1 > 0",
         "pair.1 - side",
+        "shares.map(|t| 1.0 - t)",
+        "pairs.map(|w| w.1 - w.0)",
+        "near || 1 - far > 0",
         "// was 1 - team",
         "log(\"1 - team, points[team]\", 'x', r#\"[\"team\"] & 1\"#);",
         "fn of<'a>(team: &'a Team) {}",
