@@ -100,20 +100,12 @@ pub fn into_first_vector(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, 0);
 }
 
-/// A player of the due vector: his place and side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Due {
-    pub place: u8,
-    pub side: Side,
-}
+/// A player of the due vector: his place and side (the crate `ffa-spawn`'s,
+/// which chooses his point).
+pub type Due = ffa_spawn::Due<Side>;
 
-/// A point of the team-2 group: where it is and how far the other teams'
-/// players must be.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point {
-    pub position: [f32; 3],
-    pub enemy_radius: f32,
-}
+/// A point of the team-2 group (the crate `ffa-spawn`'s).
+pub use ffa_spawn::Point;
 
 /// An index of the team-2 group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

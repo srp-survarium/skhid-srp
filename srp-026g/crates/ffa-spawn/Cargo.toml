@@ -1,0 +1,16 @@
+[package]
+name = "ffa-spawn"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# `model`: the tests' model of the game's clear test (`clear_of`), for a bench's dev-dependency. The exe's patch
+# never enables it (link_026g.py passes no features).
+[features]
+model = []
+
+# By path, not `workspace = true`: link_026g.py builds the arena's crates from their `path` dependencies only.
+[dependencies]
+srp-validate = { path = "../srp-validate" }

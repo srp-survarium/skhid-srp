@@ -49,3 +49,6 @@ recoil = { path = "../../../crates/recoil" }
 second-sight = { path = "../../../crates/second-sight" }
 # patch 229: srp's own player modifiers and a whole set's lines of them, which srp packs
 srp-modifier-kinds = { path = "../../../crates/srp-modifier-kinds" }
+# patch 142: the free-for-all's choice of a respawn point, which the match server's bench is to run too;
+# after srp-validate, which it names by path (link_026g.py builds the path crates in this order)
+ffa-spawn = { path = "../../../crates/ffa-spawn" }
