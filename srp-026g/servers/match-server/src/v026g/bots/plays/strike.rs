@@ -330,7 +330,7 @@ fn close(state: &mut State, cx: &Ctx, rng: &mut Rng) -> Result<Step, Place> {
 fn set_out_line(cx: &Ctx, way: &Approach) {
     let by = way.corner.map_or("straight".to_owned(), |corner| format!("by {}", nav_log::at(corner)));
     cx.lines.push(
-        nav_log::Kind::Play,
+        nav_log::Kind::Strike,
         None,
         format!("{}strike: goes for player {} at {}, {by}, worth {:.2}", nav_log::PREFIX, way.who, nav_log::at(way.at), way.worth),
     );
@@ -395,6 +395,19 @@ mod tests {
         s.view.places[0].feet = me;
         s.no_way_to = vec![(him, s.view.clock + 60_000)];
         assert!(!offered(&s), "no way to him");
+    }
+
+    /// The plays a player alone is always offered (Prowl, Roam) rank under it: which of them the table names first decides nothing.
+    #[test]
+    fn it_ranks_over_every_other_play_of_a_player_alone() {
+        let mut s = last_rung(Vec3::new(20.0, 0.0, 30.0));
+        man(&mut s, 1, Vec3::new(30.0, 0.0, 30.0), Vec3::ZERO);
+        let mut out = Vec::new();
+        super::super::candidates(&s.cx(0), &mut out);
+        let (strike, others): (Vec<_>, Vec<_>) = out.iter().partition(|c| c.kind == PlayKind::Strike);
+        assert_eq!(strike.len(), 1);
+        assert!(others.iter().any(|c| c.kind == PlayKind::Prowl), "{others:?}");
+        assert!(others.iter().all(|c| c.rank < strike[0].rank), "{others:?}");
     }
 
     /// Two men, the nearer facing it over open ground: the farther one, who looks away, is the likelier.

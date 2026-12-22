@@ -43,6 +43,51 @@ struct Swing {
     over: bool,
 }
 
+/// Why a swing met nobody: what kept it from the body nearest the striker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Miss {
+    /// Past the reach.
+    Far,
+    /// Within the reach and outside the cone about the look.
+    Aside,
+    /// Something of the sight mesh between.
+    Wall,
+    /// He was met, and his spawn protects him.
+    Protected,
+    /// The striker died in the swing.
+    Died,
+}
+
+impl Miss {
+    pub(crate) const ALL: [Self; 5] = [Self::Far, Self::Aside, Self::Wall, Self::Protected, Self::Died];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Far => "far",
+            Self::Aside => "aside",
+            Self::Wall => "wall",
+            Self::Protected => "protected",
+            Self::Died => "died",
+        }
+    }
+}
+
+/// A life with the battery: whose, from when (the rung's kill, or the spawn on it), and what ended it when, if anything did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BatteryLife {
+    pub(crate) place: Place,
+    pub(crate) from: u32,
+    pub(crate) ended: Option<(u32, BatteryLifeEnd)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BatteryLifeEnd {
+    /// Its strike killed: the match.
+    Won,
+    /// It died of a gun, a blast or a strike, or by itself.
+    Died(KillWith),
+}
+
 /// What a place's client has done of the rule.
 #[derive(Clone, Debug)]
 struct Climber {
@@ -64,6 +109,8 @@ pub(crate) struct Climbed {
     pub(crate) strikes_pressed: u32,
     /// Swings that killed. The first wins the match, so there is at most one in it.
     pub(crate) strikes_landed: u32,
+    /// The swings that killed nobody, by [`Miss::ALL`].
+    pub(crate) strikes_missed: [u32; Miss::ALL.len()],
     pub(crate) battery_rung_deaths: u32,
     /// Ticks with the fire key down while its bot took it to hold another gun than it did.
     pub(crate) stale_gun_ticks: u32,
@@ -80,6 +127,7 @@ pub(crate) struct RaceRule {
     pub(crate) climbed: Vec<Climbed>,
     /// When the first body had the battery.
     pub(crate) battery_rung_at: Option<u32>,
+    pub(crate) battery_lives: Vec<BatteryLife>,
 }
 
 fn rule_place(place: Place) -> RulePlace {
@@ -103,6 +151,32 @@ impl RaceRule {
             changes: Vec::new(),
             climbed: vec![Climbed::default(); profiles.len()],
             battery_rung_at: None,
+            battery_lives: Vec::new(),
+        }
+    }
+
+    /// The match as it is when everyone has made `kills` of the ladder's, before its first tick (`SRP_BENCH_RACE_KILLS`).
+    pub(crate) fn after_kills(mut self, kills: u32) -> Self {
+        assert!(kills < Self::GOAL - 1, "{kills} ladder kills: the battery's rung is a match's own");
+        for place in 0..self.climbers.len() {
+            let victim = (place + 1) % self.climbers.len();
+            for _ in 0..kills {
+                self.kill(place, victim, KillWith::Gun, 0);
+            }
+        }
+        self
+    }
+
+    /// `place` has the battery from `tick` on.
+    fn battery_life(&mut self, place: Place, tick: u32) {
+        self.climbers[place].battery_since = Some(tick);
+        self.battery_lives.push(BatteryLife { place, from: tick, ended: None });
+    }
+
+    /// `place`'s life with the battery is over, if it has one.
+    fn end_battery_life(&mut self, place: Place, tick: u32, end: BatteryLifeEnd) {
+        if let Some(life) = self.battery_lives.iter_mut().rev().find(|life| life.place == place && life.ended.is_none()) {
+            life.ended = Some((tick, end));
         }
     }
 
@@ -120,7 +194,7 @@ impl RaceRule {
     /// `place` spawns at `tick`: with the gun of its rung, or on the battery's with the kit's own gun, put away for the battery.
     pub(crate) fn spawned(&mut self, place: Place, tick: u32) {
         if self.has_battery(place) {
-            self.climbers[place].battery_since = Some(tick);
+            self.battery_life(place, tick);
             self.hold(place, RungGun::FIRST, tick);
         }
         self.climbers[place].swing = None;
@@ -135,7 +209,10 @@ impl RaceRule {
 
     /// `killer` killed `victim` at `tick` `with` what. The winner, once there is one.
     pub(crate) fn kill(&mut self, killer: Place, victim: Place, with: KillWith, tick: u32) -> Option<Place> {
-        self.climbed[victim].battery_rung_deaths += u32::from(self.has_battery(victim));
+        if self.has_battery(victim) {
+            self.climbed[victim].battery_rung_deaths += 1;
+            self.end_battery_life(victim, tick, BatteryLifeEnd::Died(with));
+        }
         let weapon = match with {
             KillWith::Gun => Weapon::Ladder(self.climbers[killer].held),
             KillWith::Strike => Weapon::BatteryStrike,
@@ -146,10 +223,11 @@ impl RaceRule {
         match action {
             Some(Action::Arm { rung: Rung::Gun { gun, .. }, .. }) => self.hold(killer, gun, tick),
             Some(Action::Arm { rung: Rung::Battery, .. }) => {
-                self.climbers[killer].battery_since = Some(tick);
+                self.battery_life(killer, tick);
                 self.battery_rung_at.get_or_insert(tick);
             }
-            Some(Action::Won { .. }) | None => {}
+            Some(Action::Won { .. }) => self.end_battery_life(killer, tick, BatteryLifeEnd::Won),
+            None => {}
         }
         match self.rule.outcome() {
             Outcome::Playing => None,
@@ -210,17 +288,33 @@ impl RaceRule {
 }
 
 /// Whom a strike from `eye` along the look `dir` meets of `others`, each a place and its body's middle: the one nearest the look,
-/// within reach and with nothing of `sight` between.
-fn struck(eye: Vec3, dir: Vec3, others: impl Iterator<Item = (Place, Vec3)>, sight: &RayTree) -> Option<Place> {
+/// within reach and with nothing of `sight` between. Else what kept it from the nearest of them.
+fn struck(eye: Vec3, dir: Vec3, others: impl Iterator<Item = (Place, Vec3)>, sight: &RayTree) -> Result<Place, Miss> {
     let aside_of = |middle: Vec3| {
         let to = middle - eye;
         let (far, along) = (to.length(), to.dot(dir));
         let aside = (to - dir * along).length();
-        let met = along > 0.0 && far <= REACH_M && aside <= along * FAN + HALF_BODY_M;
-        (met && sight.ray_cast(eye, to * (1.0 / far), far).is_none()).then_some(aside)
+        if far > REACH_M {
+            Err(Miss::Far)
+        } else if along <= 0.0 || aside > along * FAN + HALF_BODY_M {
+            Err(Miss::Aside)
+        } else if sight.ray_cast(eye, to * (1.0 / far), far).is_some() {
+            Err(Miss::Wall)
+        } else {
+            Ok(aside)
+        }
     };
-    let met = others.filter_map(|(place, middle)| Some((place, aside_of(middle)?)));
-    met.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(place, _)| place)
+    let mut nearest = (f32::INFINITY, Miss::Far);
+    let mut met: Option<(f32, Place)> = None;
+    for (place, middle) in others {
+        match aside_of(middle) {
+            Ok(aside) if met.is_none_or(|(least, _)| aside < least) => met = Some((aside, place)),
+            Ok(_) => {}
+            Err(miss) if (middle - eye).length() < nearest.0 => nearest = ((middle - eye).length(), miss),
+            Err(_) => {}
+        }
+    }
+    met.map(|(_, place)| place).ok_or(nearest.1)
 }
 
 /// The rule in the stand-in's tick; nothing in a match of another.
@@ -271,22 +365,28 @@ impl Game {
             if alive && on_ground && melee {
                 rule.melee_key(place, tick);
             }
-            if !rule.hits_now(place, tick) || !alive {
+            if !rule.hits_now(place, tick) {
                 continue;
             }
             let others = self.bodies.iter().enumerate().filter(|&(other, body)| other != place && body.alive);
-            let met = struck(eye, dir, others.map(|(other, body)| (other, Self::chest(body))), &self.world.sight);
-            if let Some(victim) = met
-                && self.protected_scale(victim, tick).is_some()
-            {
-                self.race().expect("asked above").climbed[place].strikes_landed += 1;
-                self.kill_with = KillWith::Strike;
-                self.kill(victim, place, Kill::Enemy, tick);
-                self.kill_with = KillWith::Gun;
+            let met = if alive {
+                struck(eye, dir, others.map(|(other, body)| (other, Self::chest(body))), &self.world.sight)
+            } else {
+                Err(Miss::Died)
+            };
+            let met = met.and_then(|victim| self.protected_scale(victim, tick).map(|_| victim).ok_or(Miss::Protected));
+            let climbed = &mut self.race().expect("asked above").climbed[place];
+            match met {
+                Ok(victim) => {
+                    climbed.strikes_landed += 1;
+                    self.kill_with = KillWith::Strike;
+                    self.kill(victim, place, Kill::Enemy, tick);
+                    self.kill_with = KillWith::Gun;
+                }
+                Err(miss) => climbed.strikes_missed[miss as usize] += 1,
             }
         }
     }
-
 }
 
 /// The world of `world_tick` tells the bots each living place's gun of the ladder, as the server reads it from a world's pickup record
@@ -326,14 +426,15 @@ mod tests {
         let look = Vec3::new(1.0, 0.0, 0.0);
         let at = |x: f32, z: f32| Vec3::new(x, 1.3, z);
         let meets = |others: &[(Place, Vec3)]| struck(eye, look, others.iter().copied(), &open);
-        assert_eq!(meets(&[(3, at(1.6, 0.1))]), Some(3));
-        assert_eq!(meets(&[(3, at(1.6, 0.6)), (4, at(1.5, 0.1))]), Some(4), "the one nearest the look");
-        assert_eq!(meets(&[(3, at(2.2, 0.0))]), None, "past the reach");
-        assert_eq!(meets(&[(3, at(1.0, 0.9))]), None, "beside it");
-        assert_eq!(meets(&[(3, at(-1.0, 0.0))]), None, "behind it");
+        assert_eq!(meets(&[(3, at(1.6, 0.1))]), Ok(3));
+        assert_eq!(meets(&[(3, at(1.6, 0.6)), (4, at(1.5, 0.1))]), Ok(4), "the one nearest the look");
+        assert_eq!(meets(&[(3, at(2.2, 0.0))]), Err(Miss::Far), "past the reach");
+        assert_eq!(meets(&[(3, at(2.2, 0.0)), (4, at(1.0, 0.9))]), Err(Miss::Aside), "the nearer is beside it");
+        assert_eq!(meets(&[(3, at(-1.0, 0.0))]), Err(Miss::Aside), "behind it");
+        assert_eq!(meets(&[]), Err(Miss::Far), "nobody");
         let [low, high, far_low, far_high] = [(0.0, -3.0), (4.0, -3.0), (0.0, 3.0), (4.0, 3.0)].map(|(y, z)| Vec3::new(0.8, y, z));
         let wall = RayTree::from_corners([[low, high, far_low], [high, far_high, far_low]]);
-        assert_eq!(struck(eye, look, [(3, at(1.6, 0.1))].into_iter(), &wall), None, "a wall between");
+        assert_eq!(struck(eye, look, [(3, at(1.6, 0.1))].into_iter(), &wall), Err(Miss::Wall), "a wall between");
     }
 
     /// On the last rung a body goes as a battery's carrier from when it holds the battery up: 5 % slower, and no sprint for its key. Until
