@@ -576,7 +576,7 @@ pub(super) fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec
 
 /// Whether the bot's reload still runs at `now`.
 fn reloads(bot: &Bot, now: u32) -> bool {
-    bot.reflex.reload_note().is_some_and(|reload| now < reload.until)
+    bot.reflex.reload_state().is_some_and(|(_, until)| now < until)
 }
 
 /// Whether the bot waits at its play's post (`plays::Running::at_post`).

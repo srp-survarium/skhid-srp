@@ -971,7 +971,7 @@ fn kicked_height_deg(skill: f32, distance: f32, random: bool) -> (f32, f32, u32)
             n += 1;
         }
         reflex.sent(now, keys, units);
-        cadence.tick(now, o.fire, auto, interval_ms, |at| {
+        cadence.tick(now, o.fire, repeat, interval_ms, |at| {
             if random {
                 let top = truth.kick().top(draw.unit());
                 let side = truth.kick().side(draw.unit(), draw.unit());
@@ -8510,18 +8510,47 @@ fn a_low_mechanism_is_pumped_with_the_reload_key() {
     assert_ne!(r.reload(false, 2_050, &c), 0, "a magazine to load comes first");
     assert_eq!(r.reload_note().map(|note| note.left), Some(5));
 
+    // Just out of sight: the fight may go on.
     let mut r = gun_ledger(30, 60);
     keep_ticks(&mut r, 1_000, 2_000);
     r.gun_world(shown(1_950, GunAt::Idle, 30, Some(PUMP_UNDER - 1)));
-    assert_eq!(r.reload(false, 2_050, &c), key::RELOAD);
-    assert_eq!(r.reload_note(), None, "no reload to the count");
-    let done = 2_050 + PUMP_STROKE_MS;
-    assert_eq!(r.gun.busy_until, done);
-    keep_ticks(&mut r, 2_050, done + 200);
-    // A world made in the stroke: the reload state, the pressure as before it.
-    r.gun_world(shown(2_500, GunAt::Reloading, 30, Some(PUMP_UNDER - 1)));
-    assert_eq!((r.gun_reads().reload_found, r.gun.busy_until), (0, done));
-    assert_eq!(r.reload(false, done + 50, &c), 0, "one stroke, until a world of after it");
-    r.gun_world(shown(done + 100, GunAt::Idle, 30, Some(40)));
-    assert_eq!(r.reload(false, done + 250, &c), key::RELOAD, "still low: another");
+    r.engage.last_seen = 2_000;
+    assert_eq!(r.reload(false, 2_050, &c), 0, "an enemy seen a moment ago");
+    assert_eq!(r.reload(false, 2_000 + c.reload_idle_ms, &c), key::RELOAD);
+
+    // In a life with no reload before the stroke, and in one with.
+    for reloaded in [false, true] {
+        let mut r = gun_ledger(30, 60);
+        if reloaded {
+            r.hands().held_mut().rounds = 5;
+            let ended = count_reload(&mut r, 1_000);
+            keep_ticks(&mut r, 1_000, ended + 50);
+        }
+        let before = r.reload_note();
+        assert_eq!(before.is_some(), reloaded);
+        let now = 9_000;
+        keep_ticks(&mut r, 8_000, now - 50);
+        r.gun_world(shown(now - 100, GunAt::Idle, 30, Some(PUMP_UNDER - 1)));
+        assert_eq!((r.hands().held().rounds, r.reload(false, now, &c)), (30, key::RELOAD), "reloaded before: {reloaded}");
+        let done = now + PUMP_STROKE_MS;
+        assert_eq!(r.gun.busy_until, done);
+        assert_eq!(r.reload_state(), Some((now, done)), "the body is held as in a reload");
+        keep_ticks(&mut r, now, done + 200);
+        assert!(r.gun.journal.iter().all(|kept| kept.now < now || kept.reload.is_none()), "no reload to the count");
+        let reads = r.gun_reads();
+        // A world made in the stroke: the reload state, the pressure as before it, and the stroke's own clip.
+        r.gun_world(shown(now + 450, GunAt::Reloading, 30, Some(PUMP_UNDER - 1)));
+        assert_eq!(r.reload_clip(now + 450, guns::ReloadClip::Ends(now + 1_400)), None);
+        assert_eq!((r.reload_note(), r.gun.busy_until), (before, done));
+        assert_eq!(r.reload(false, done + 50, &c), 0, "one stroke, until a world of after it");
+        r.gun_world(shown(done + 100, GunAt::Idle, 30, Some(40)));
+        assert_eq!((r.reload_note(), r.gun_reads().reload_found, r.gun_reads().reload_ended), (before, reads.reload_found, reads.reload_ended));
+        assert_eq!(r.reload(false, done + 250, &c), key::RELOAD, "still low: another");
+        // A world shows the magazine was not full: the key began a reload, and the ledger has it.
+        keep_ticks(&mut r, done + 250, done + 600);
+        r.gun_world(shown(done + 500, GunAt::Reloading, 6, Some(40)));
+        assert_eq!(r.gun_reads().reload_found, reads.reload_found + 1);
+        assert_eq!(r.reload_note().map(|note| (note.at, note.left)), Some((done + 500, 6)));
+        assert!(r.reload_under_way(done + 600).is_some());
+    }
 }
