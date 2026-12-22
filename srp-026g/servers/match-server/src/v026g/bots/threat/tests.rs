@@ -479,7 +479,7 @@ fn a_spot_in_leaves_is_not_seen_empty_from_afar() {
     let mut tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
     let spot = Vec3::new(36.0, 0.0, 10.0);
     for (hidden, leaves_s, off_m, empty) in
-        [(0.6, 2.0, 15.0, false), (0.6, 2.0, 7.0, true), (0.3, 2.0, 15.0, true), (0.6, 0.0, 15.0, true)]
+        [(0.6, 2.0, 15.0, false), (0.6, 2.0, 4.0, true), (0.3, 2.0, 15.0, true), (0.6, 0.0, 15.0, true)]
     {
         tactics.leaves = Leaves::hiding(hidden);
         let eyes = FireEyes { tactics: &tactics, cover: None, leaves_s };

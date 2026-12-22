@@ -1553,8 +1553,8 @@ mod phase_tests {
         assert_eq!(half.think(5_000), None);
         assert!(half.bot.memory.tracks().is_empty());
         let (seen, noticed) = BeforeLeaves::new(0.6).noticed_after();
-        assert!(noticed.abs_diff(open_ms + 1_146) <= 2, "noticed {noticed} ms after the first look");
-        assert!(seen >= 900 && seen <= noticed, "a sight from {seen} ms on");
+        assert!(noticed.abs_diff(open_ms + 3_000) <= 2, "noticed {noticed} ms after the first look");
+        assert!(seen >= 2_700 && seen <= noticed, "a sight from {seen} ms on");
 
         half.shots = vec![5_200];
         assert_eq!(half.think(5_300), Some(Source::Heard));
@@ -1570,7 +1570,7 @@ mod phase_tests {
         at_us.aim_at_the_bot();
         assert_eq!(at_us.noticed_after().0, 600, "the first think after his shot");
 
-        for (off_m, at_once) in [(7.9, true), (8.1, false)] {
+        for (off_m, at_once) in [(4.9, true), (5.1, false)] {
             let mut near = BeforeLeaves::new(1.0);
             near.him.feet = near.me.feet + Vec3::new(off_m, 0.0, 0.0);
             assert_eq!(near.think(5_000) == Some(Source::Seen), at_once, "{off_m} m off");
@@ -1583,7 +1583,7 @@ mod phase_tests {
         let mut killing = BeforeLeaves::new(0.7);
         killing.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(1), time: 5_000 + k * 500 }).collect();
         assert_eq!(killing.noticed_after().1, shooting, "a mate's death is his shot");
-        assert!(quiet.abs_diff(shooting).abs_diff(944) <= 2, "half of 1.9 s less: {shooting} of {quiet}");
+        assert!(quiet.abs_diff(shooting).abs_diff(2_000) <= 2, "half of 4 s less: {shooting} of {quiet}");
         let mut others = BeforeLeaves::new(0.7);
         others.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(3), time: 5_000 + k * 500 }).collect();
         assert_eq!(others.noticed_after().1, quiet, "another's kills are nothing of his");
@@ -1601,7 +1601,7 @@ mod phase_tests {
         assert!(him.bot.reflex.take_smoke_notes().is_empty());
     }
 
-    /// A man the bot has noticed is lost only when leaves have hidden nearly all of him for two seconds and he has not fired for five:
+    /// A man the bot has noticed is lost only when leaves have hidden 70 % of him for two seconds and he has not fired for five:
     /// then his sight ends at once, and the log says so.
     #[test]
     fn a_noticed_man_is_lost_deep_in_the_leaves() {
@@ -1618,7 +1618,8 @@ mod phase_tests {
             lost
         };
         assert_eq!(lost_after(0.95, None), Some(2_100));
-        assert_eq!(lost_after(0.8, None), None);
+        assert_eq!(lost_after(0.7, None), Some(2_100));
+        assert_eq!(lost_after(0.69, None), None);
         assert_eq!(lost_after(0.95, Some(7_000)), Some(5_400), "five seconds after his shot, at 12 s");
     }
 

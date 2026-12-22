@@ -302,7 +302,7 @@ mod tests {
             Eyes { me, view_deg: 90.0, tactics: &s.tactics, smoke: Veil::Clear, leaves_s }.see_ground(Vec3::new(x, 0.0, 10.0))
         };
         assert!(!sees(20.0, 2.0), "a man in the leaves 16 m off would not show");
-        assert!(sees(29.0, 2.0), "7 m off he would");
+        assert!(sees(32.0, 2.0), "4 m off he would");
         assert!(sees(20.0, 0.0), "the leaves off");
     }
 
