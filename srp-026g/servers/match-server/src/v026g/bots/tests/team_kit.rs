@@ -5,8 +5,8 @@
 //! enemy's (the killer's weapon with the skills' reload and aim time, `guns::arms_of`). With this setting the team named keeps the
 //! process's switch and the other team is built as if it were off: its profiles (the items with their modifications), its kits'
 //! arms (the weapons the client fires), and the stand-in's stamina rates and ammo of its bodies. A thread-local scope of
-//! [`KitSwitches`] does it around each place that builds one of those for a team (`Bot::arm`, the roster, the stand-in's spawn and
-//! weapon switch, the first bodies); the game's own tables (`shot_reach`, the range tables by tier) keep the process's switch.
+//! [`KitSwitches`] does it around each place that builds one of those for a team (`Bot::arm_issued`, the roster, the stand-in's
+//! spawn and weapon switch, the first bodies); the game's own tables (`shot_reach`, the range tables by tier) keep the process's switch.
 
 use survarium::v026g::loadouts::{KitScope, KitSwitches, new_kit};
 

@@ -855,7 +855,7 @@ impl BotMeasured {
     }
 
     /// The counts of a life's reflex go to the match's, before another reflex takes its place (a new life's, or its first
-    /// gear's: `Bot::arm`).
+    /// gear's: `Bot::arm_issued`).
     pub(super) fn new_life(&mut self, over: &Reflex) {
         let Self {
             sight_counts: _,
