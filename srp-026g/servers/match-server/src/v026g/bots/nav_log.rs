@@ -390,7 +390,8 @@ pub(super) enum Kind {
     /// [F42] A bot with both legs broken creeping (the crouch key with its move keys): begun, and ended with how far it went
     /// (`drive/watches.rs` `creep_watch`).
     Creep,
-    /// [A1b] A drop link walked off at release, let go at its point: where the body came to rest (`walk_off.rs`).
+    /// [A1b] A drop link walked off at release, let go at its point: where the body came to rest (`walk_off.rs`). And a player alone's
+    /// walk by the keys from a place no way leads off, down off its edge or not (`plays/prowl.rs`).
     WalkOff,
     /// [take.known_threats] A take within reach waiting for a man known by its battery (`plays/collect/take.rs` `take`).
     Take,

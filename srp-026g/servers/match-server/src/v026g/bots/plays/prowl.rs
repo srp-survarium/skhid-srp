@@ -523,10 +523,17 @@ fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
         let side = |zone: &ZoneRule| sides.iter().copied().find(|&to| lets(zone, to) && fits(zone, to));
         rules.iter().find_map(side).map(|to| Walk::Keys { to, off_edge })
     };
-    keys(true, &lands_well)
+    let walk = keys(true, &lands_well)
         .or_else(|| keys(false, &|_, to| cx.tactics.floor_free_step(feet, to)))
         .or_else(|| keys(false, &|_, _| true))
-        .unwrap_or(Walk::Stand)
+        .unwrap_or(Walk::Stand);
+    let how = match walk {
+        Walk::Keys { to, off_edge: true } => format!("goes by the keys down off its edge to {}", nav_log::at(to)),
+        Walk::Keys { to, off_edge: false } => format!("goes by the keys to {}", nav_log::at(to)),
+        Walk::Way(_) | Walk::Stand => "stands: every way steps into a zone".to_owned(),
+    };
+    cx.lines.push(nav_log::Kind::WalkOff, None, format!("{}prowl: no way from {}: {how}", nav_log::PREFIX, nav_log::at(feet)));
+    walk
 }
 
 impl Walk {
