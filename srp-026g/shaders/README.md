@@ -88,6 +88,7 @@ The mounted content audit found five lit LinearSmooth actions, four splash billb
 in `particles/fx/material_hits/blod` and the emitter in `particles/fx/material_hits/plastic`.
 The ordinary smoke grenade does not request this mode. Check those material hits in motion
 at low and high particle quality, especially atlas borders and cutout transparency.
+| `stock/sm_4_0/apply_distortion.ps`, `distortion_pack.py` | the distortion's apply (slot 19), the game's own source: it rebuilds the shipped program byte for byte. With `/D SRP_BEHIND_ONLY=1` a pixel whose offset ends on something in front of the distortion (the held gun) takes the longest that ends behind it of the offset turned a quarter either way on the screen, turned round, and half and a quarter of it either way, where the stock program drew it unbent: the pack `distortion-behind` (below). |
 
 ## The compiler
 
@@ -407,6 +408,27 @@ tools/dev python3 srp-026g/shaders/skin_scattering_pack.py <stock resources.db> 
 compiles the source as stock, stops unless all 34 programs are the shipped bytecode, then builds the
 pack `skin-scattering` (`tools/check skin-scattering` does that, compares with the listed pack and
 draws the pairs).
+## The distortion's apply (`stock/sm_4_0/apply_distortion.ps`, `distortion_pack.py`)
+
+Slot 19 reads the frame through the offsets the distortion surfaces wrote in slot 3, each scaled by
+the distortion mask (1 where a distortion surface passed the depth test) read at the offset's end.
+A pixel beside something in front of the distortion, whose offset ends on it, is drawn unbent: round
+the held gun, aimed at an anomaly, a band of sharp scene as wide as the offset with the gun's edges
+(#4496; `../docs/notes/renderer-026g.md` 9.2). With `/D SRP_BEHIND_ONLY=1` such a pixel takes the
+longest, each scaled by the mask at its own end, of: the offset turned a quarter either way on the
+screen, turned round, and half and a quarter of it either way; of equal ones the first. The turned
+ones run along the edge of what is in front, so the band shows the scene beside it; turned round
+alone, it showed what lies farther out, a darker halo beside a rock on Fort. A pixel whose own offset
+is 0 (the gun, anything else in front, the world outside the distortion) is read where it is, as
+before; the reticle is drawn after the pass (patch 386).
+
+```
+tools/dev python3 srp-026g/shaders/distortion_pack.py <stock resources.db> <new pack folder>
+```
+
+compiles the source as stock, stops unless it is the shipped bytecode, then builds the pack
+`distortion-behind`: the stock include records with the DXBC compiled with the define
+(`tools/check distortion-behind` does both and compares with the listed pack).
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 
