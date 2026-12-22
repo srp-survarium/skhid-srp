@@ -12,4 +12,5 @@ pub mod picture;
 pub mod scene;
 pub mod surface;
 pub mod texels;
+pub mod verify;
 pub mod volume;
