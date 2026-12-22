@@ -63,6 +63,17 @@ pub enum Version {
     ArmsRace,
 }
 
+impl Version {
+    /// The mode of the map it is played on.
+    pub const fn mode(self) -> GameMode {
+        match self {
+            Self::Plain | Self::Twist(_) => GameMode::FreeForAll,
+            Self::CatchTheBattery => GameMode::CatchTheBattery,
+            Self::ArmsRace => GameMode::ArmsRace,
+        }
+    }
+}
+
 /// What a free-for-all card on a map plays ([`MapMode::open_play`], its config's `mode.srp_twists_only`) in a room
 /// whose cards are dealt versions ([`deal`]). Any other room's plays the plain mode on every map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
