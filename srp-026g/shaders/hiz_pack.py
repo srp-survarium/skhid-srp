@@ -56,9 +56,10 @@ def main():
             blobs[resource] = stock[:header] + dxbc.read_bytes()
             operations.append({'op': 'replace_file', 'path': resource, 'base_sha256': stock_sha})
     pack = {
-        'format_version': 1, 'id': 'hiz-travel', 'version': '4', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'hiz-travel', 'version': '5', 'target_build': '0.26g',
         'description': 'The hi-Z occlusion of exe patch 392: the nearest depth kept beside the farthest, and how far the '
-                       'camera may step with a hidden bound still hidden; built by srp-026g/shaders/hiz_pack.py. Blob '
+                       'camera may step with a hidden bound still hidden. Bounds hidden entirely in first-person depth stay visible. '
+                       'Built by srp-026g/shaders/hiz_pack.py. Blob '
                        'SHA-256 ' + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,
         'operations': operations,

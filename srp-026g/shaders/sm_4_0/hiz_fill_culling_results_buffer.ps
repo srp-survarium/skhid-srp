@@ -240,12 +240,20 @@ float4 main( v2p_hiz_culling I ) : SV_TARGET
 	// Hidden from prev_V's camera: for how far a step, the occluders coming from each quadrant.
 	float	sphere_near		= view_center.z - radius;
 	float	sphere_far		= view_center.z + radius;
-	float	occluder		= depth_range( lo, hi ).y;
+	float3	depths			= depth_range( lo, hi );
+	// The first person can move away even when the camera is still. Its
+	// viewport ends at 0.12. copy_depth_rt linearises with the world's
+	// near n, so that depth is at most n/(1-0.12), rounded here to half.
+	// Only the farthest depth qualifies. A nearer sample alone also
+	// catches walls and floors that touch the weapon at one corner.
+	if ( depths.x > 0.0f && depths.x <= near_far_invn_invf.x*1.137f )
+		return	1.0f;
+
 	uint	answer			= 0;
 	for ( int q = 0; q < 4; ++q )
 	{
 		float2	side		= float2( ( q & 1 ) ? 1.0f : -1.0f, ( q & 2 ) ? 1.0f : -1.0f );
-		float	nearer		= occluder;
+		float	nearer		= depths.y;
 		uint	held		= 0;
 		for ( int l = 0; l < 3 && held == (uint)l; ++l )
 		{

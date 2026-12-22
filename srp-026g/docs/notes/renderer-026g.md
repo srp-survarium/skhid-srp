@@ -3547,3 +3547,50 @@ Check simultaneous views, sparse particle budgets and the cost of the
 extra hook on busy scenes in play. This trial owns the layout and assumes
 the two original materials. Reconcile any domain or lit-material trial
 before taking both.
+### When a weapon uncovers the world (#4345)
+
+The previous frame's depth includes hands and weapons. Their viewport ends
+at 0.12 (also seen at the foreground draws in a first-person replay).
+The near value in `static_globals` is the world's near plane *n*. At device
+depth *d*, `copy_depth_rt` reconstructs *nf / (f − d(f − n))* with far plane
+*f*. The whole foreground is therefore at most *n / 0.88*. Allowing for the
+round to half in the pyramid gives 1.137 *n* as an upper bound.
+
+In `hiz-travel@5` a hidden sphere gets 255 (visible) if even the **farthest**
+depth returned for its rectangle lies in that positive range. This reuses the
+existing `depth_range` read. It keeps the old travel calculation on mixed
+coverage. Using the nearest value would also forgive a whole wall on the
+strength of a single foreground sample. The foreground can move with no
+camera translation at all. In that case even Accurate accepts a hidden answer
+of 254, and Fast accepts it after any step. Both modes consume 255 as visible.
+
+The GPU query and its input can be compared on the same frame. The fill at
+0x1E8270 writes a float4 sphere and float2 result-cell coordinate per 24-byte
+vertex. The call at 0x1D7DCC draws a point per sphere (0x1E8340, Draw at
+0x1E83FC). For an offline 6v6 bot replay, cycle first-person views on a
+six-second interval at Ultra, 1920 × 1080. Repeat that draw with the same
+bound data to private targets for the original answer, depth extrema,
+sphere and eye, then compare to the game's R8 result per cell. Exclude setup
+passes before a valid near plane. All four runs used *n* = 0.05 m.
+
+|Run|Cells|Hidden by @3|Nearest qualifies|Farthest qualifies|Wrong game bytes for selected version|
+|---|---:|---:|---:|---:|---:|
+|Accurate @3|7,858,639|4,424,734|1,231,815|81,456|0|
+|Fast @3|4,109,541|2,269,012|678,857|60,230|0|
+|Accurate @5|5,362,834|2,970,319|736,397|54,028|0|
+|Fast @5|7,737,771|4,358,654|1,227,541|81,708|0|
+
+Counts include repeated bounds and non-model cells. Each comparison is
+within a draw. Different playback speeds give different totals. In the first
+run, 78,579 of the 81,456 had a nearest projected depth at least 2 m. Five
+cases matched a unique earlier sphere exactly two query passes apart, with
+eye translation under 1 mm, changing from hidden entirely by near depth to
+visible with no near sample. This establishes the possibility of stale
+rejection. It does not show a missing pixel in a particular reload.
+
+A surface within the world's first 6.85 mm past a 5 cm near plane can also
+be counted. Mixed weapon and world footprints retain the original risk.
+The extra visibility costs draws in some views. Check fast aim changes,
+reloads and weapon swaps in front of small geometry before choosing this
+tradeoff. The change is independent of the shared-corner experiment #4355,
+which edits the same shader and pack.
