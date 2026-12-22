@@ -35,7 +35,7 @@ impl Bots {
     fn death_record(
         &self,
         dead: &view::PlaceView,
-        killers: Vec<Place>,
+        killers: view::Killers,
         (before, after): (&view::MatchView, &view::MatchView),
         kinds: &[death_log::KillCounts],
         death: Option<&view::Death>,
@@ -54,7 +54,7 @@ impl Bots {
         // same world has no feet in the view; its range was measured from the map's origin).
         let at = |p: &view::PlaceView| if p.alive { Some(p.feet) } else { self.tracker.body(p.place).and_then(|body| body.last_alive()).map(|(_, at)| at) };
         let victim_view = before.place(victim).or_else(|| after.place(victim));
-        let killer = match killers[..] {
+        let killer = match *killers.places() {
             [killer] => before.place(killer).or_else(|| after.place(killer)).map(|k| (killer, k)),
             _ => None,
         };
@@ -136,7 +136,7 @@ impl Bots {
             let team = self.sides.slot(side);
             // Whose hands he died at (the kill feed): the record names a teammate's too; what follows reads his enemies' alone.
             let hands = view::killers_of(&kills, a.place);
-            let killers: Vec<Place> = hands.iter().copied().filter(|&k| after.place(k).is_some_and(|p| p.side != side)).collect();
+            let killers: Vec<Place> = hands.places().iter().copied().filter(|&k| after.place(k).is_some_and(|p| p.side != side)).collect();
             let killer = match killers[..] {
                 [killer] => Some(killer),
                 _ => None,
@@ -743,6 +743,18 @@ mod tests {
         assert_eq!(bots.sides.of(Side::SECOND).features.threat.kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [None]);
         let line = death_line(&notes, 1);
         assert!(line.starts_with("death: bot 1 killed by human 0 at 10.0 m, teammate kill"), "{line}");
+    }
+
+    /// A death the table gives to no other player is told from one no table tells of: in the record alone, neither has a killer.
+    #[test]
+    fn a_death_by_the_world_says_so() {
+        for (sides, tuning) in [(&LONE, Tuning::default()), (&TEAMS, from_table())] {
+            let (bots, notes) = after_deaths(sides, tuning, &[(2, None)], true);
+            assert_eq!(bots.sides.of(sides[2]).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
+            assert_eq!(duels(&bots, sides[2]), 0);
+            let line = death_line(&notes, 2);
+            assert!(line.starts_with("death: bot 2 killed by the world or its own hand; victim "), "{line}");
+        }
     }
 
     /// A world without the table: its deaths are counted (each side's danger spot), with no killer.

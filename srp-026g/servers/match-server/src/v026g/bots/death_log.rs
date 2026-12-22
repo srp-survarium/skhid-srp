@@ -9,7 +9,7 @@
 //! Every field is the server's own, read from the worlds:
 //! - the killer: the one hand the kill feed gives the death to (`view::KillFeed`: the world's own table, a teammate's hand too; or,
 //!   with `skill.kills_from_table` off in a match of two teams, the one enemy whose statistics' kills rose with it, none when two
-//!   rose);
+//!   rose), and whether the table gives it to no other player: the world's, or the victim's own hand;
 //! - the kind: which of the statistics' kill events rose with it for the killer (`HEADSHOT_KILL`, `MELEE_KILL`,
 //!   `GRENADE_KILL`, `SILENT_KILL`; none of them: a plain kill), or that he was a teammate (no kill event);
 //! - the weapon: the kind of the weapon the worlds show in each side's hands (`MatchFeatures::weapons`);
@@ -28,7 +28,7 @@ use mapdata::Vec3;
 use super::body::AliveSpeed;
 use super::know::Source;
 use super::reflex::WeaponKind;
-use super::view::{Place, PlaceView};
+use super::view::{Killers, Place, PlaceView};
 use crate::v026g::drive::key;
 
 /// The start of every death line ([`Death::line`]): the bench's decision digest leaves these lines out (they are the log's,
@@ -189,9 +189,10 @@ impl FirstHit {
 pub(super) struct Death {
     pub(super) time: u32,
     pub(super) victim: Party,
-    /// The paired killer; none when the kill feed did not pair one (`killers` then lists all it could be).
+    /// The paired killer; none when the kill feed did not pair one (`killers` then says why: all it could be, no other player, or
+    /// not told).
     pub(super) killer: Option<Party>,
-    pub(super) killers: Vec<Place>,
+    pub(super) killers: Killers,
     pub(super) kind: Option<KillKind>,
     pub(super) senses: Senses,
 }
@@ -239,10 +240,16 @@ impl Death {
                 self.first_hit().unwrap_or(FirstHit::Neither),
                 self.senses_text()
             ),
+            None if self.killers == Killers::NoOthers => format!(
+                "{PREFIX}{} killed by the world or its own hand; victim {}, {}",
+                self.victim.who(),
+                self.victim.pose(),
+                hits(&self.victim)
+            ),
             None => format!(
                 "{PREFIX}{} killed, no paired killer (kills rose for {:?}); victim {}, {}; {}",
                 self.victim.who(),
-                self.killers,
+                self.killers.places(),
                 self.victim.pose(),
                 hits(&self.victim),
                 self.senses_text()
@@ -264,7 +271,8 @@ impl Death {
             "death": {
                 "victim": self.victim.json(),
                 "killer": self.killer.as_ref().map(Party::json),
-                "killers": self.killers,
+                "killers": self.killers.places(),
+                "no_other_player": self.killers == Killers::NoOthers,
                 "range_m": self.range_m(),
                 "kind": self.kind.map(KillKind::name),
                 "first_hit": self.first_hit().map(|f| format!("{f:?}")),
@@ -311,7 +319,7 @@ mod tests {
             time: 10_000,
             victim: side(3, true, 0.0, vec![9_000, 9_400]),
             killer: Some(side(9, false, 20.0, vec![])),
-            killers: vec![9],
+            killers: Killers::Places(vec![9]),
             kind: Some(KillKind::Headshot),
             senses: Senses::Track { time: 9_500, source: Source::Seen, sight_since: Some(9_000) },
         };
@@ -328,8 +336,17 @@ mod tests {
         assert_eq!(json["death"]["first_hit"], "Killer");
         assert_eq!(json["death"]["victim"]["speed"], 3.5);
         assert_eq!(json["death"]["victim"]["speed_from"], "world");
-        let unpaired = Death { killer: None, killers: vec![9, 11], kind: None, senses: Senses::Human, ..death };
+        let unpaired = Death { killer: None, killers: Killers::Places(vec![9, 11]), kind: None, senses: Senses::Human, ..death };
         assert!(unpaired.line().starts_with("death: bot 3 killed, no paired killer (kills rose for [9, 11])"), "{}", unpaired.line());
+        let untold = Death { killers: Killers::Untold, ..unpaired.clone() };
+        assert!(untold.line().starts_with("death: bot 3 killed, no paired killer (kills rose for [])"), "{}", untold.line());
+        assert_eq!(untold.json()["death"]["no_other_player"], false);
+        let fell = Death { killers: Killers::NoOthers, ..unpaired };
+        assert_eq!(
+            fell.line(),
+            "death: bot 3 killed by the world or its own hand; victim standing, 3.5 m/s, Rifle, 2 hits taken 1.0-0.6 s before"
+        );
+        assert_eq!(fell.json()["death"]["no_other_player"], true);
     }
 
     /// [TR1] A speed the reckoning gave says so, and a side never placed has no speed, no spot and so no range (it used to be
@@ -345,7 +362,7 @@ mod tests {
             time: 10_000,
             victim,
             killer: Some(killer),
-            killers: vec![9],
+            killers: Killers::Places(vec![9]),
             kind: Some(KillKind::Plain),
             senses: Senses::Unknown,
         };
