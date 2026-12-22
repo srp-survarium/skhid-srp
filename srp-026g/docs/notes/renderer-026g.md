@@ -1263,6 +1263,15 @@ own column straight out, or a surface seen along the edge beside it where
 nearer and not in front of the column), so a corner's shade from its part
 beyond the frame is there; the share the resolve counts as seen stays the
 share in view.
+From `horizon-ao@15`, `ao-contact@6`, `ssao-filter@6` (ssdo.ps) and
+`v011e-radar-fog@24` a sample that lands on a surface far in front of the
+receiver (a nearer wall, the first person) is unknown, not open: it reads
+the surface seen last before the near surface's edge, continued behind it
+as a plane in 1/z where three texels 8 apart are in line to the depth's
+steps, and where that does not occlude it leaves the result's mean (Horizon
+AO: its line's share; the kernel programs: half). Before, a far corner's
+shade faded where a nearer wall's edge crossed it on the screen, and the
+gap moved with every sideways step (#4562, `srp-026g/shaders/README.md`).
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with

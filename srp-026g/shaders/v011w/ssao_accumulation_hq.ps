@@ -100,6 +100,53 @@ float continued( float2 at, float shown, float uneven, float2 size )
 		result = there > near_far_invn_invf.w ? 1.f/there : near_far_invn_invf.y;
 	return result;
 }
+
+// What a nearer surface hides (#4562). A sample behind a surface that stands more than half its
+// depth in front of it counts as open in 0.11e, although what is behind that surface there is not
+// known: where a nearer wall's edge crosses a far corner on the screen, the samples the corner's
+// other side blocks fall on the near wall and come out open, and the corner's shade fades towards
+// the edge, a gap that walks over the corner with every sideways step. From half open on, such a
+// sample is unknown by as much: it reads the surface seen last on the way to it before the near
+// surface's edge, continued as the plane it is (three texels 8 apart in line to the depth's steps,
+// farther by what the steps leave unknown), and what that surface does not hide of it counts
+// half: half open, half out of the mean (nothing says whether the shade goes on behind the near
+// wall or ends there). The receiver's own wall, continued, hides nothing of a sample in front of it.
+//
+// x: how much of the sample the continued surface hides, y: 1 where a silhouette is on the way.
+float2 behind( float2 own_texel, float2 at, float depth, float expected, float seen, float uneven, float2 size )
+{
+	float2 c = own_texel + 0.5f;
+	float2 step = at*size - c;
+	float lo = 0.f, hi = 1.f, in_front = seen;
+	[unroll] for ( int i = 0; i < 4; ++i )
+	{
+		float mid = 0.5f*( lo + hi );
+		float z = t_position.Load( int3( floor( c + step*mid ), 0 ) ).x;
+		// half open or more there, as the sample itself is
+		bool front = z > 0.f && z*1.25f < depth + ( expected - depth )*mid;
+		in_front = front ? z : in_front;
+		hi = front ? mid : hi;
+		lo = front ? lo : mid;
+	}
+	float2 s = floor( c + step*lo );
+	float2 along = round( 8.f*normalize( step ) );
+	float3 w = float3( inverse_depth( s, size ), inverse_depth( s - along, size ), inverse_depth( s - 2.f*along, size ) );
+	float slope = ( w.x - w.z )*0.5f;
+	bool flat = abs( w.x + w.z - 2.f*w.y ) < uneven;
+	float span = dot( along, along );
+	float a = dot( floor( c + step*hi ) - s, along )/span;
+	bool continued = flat && 1.f/in_front > ( w.x + a*slope )*1.01f + uneven*( a + 1.f );
+	bool silhouette = continued || ( !flat && w.x < 1e8f && in_front*1.1f*w.x < 1.f );
+	float hides = 0.f;
+	a = dot( at*size - ( s + 0.5f ), along )/span;
+	float there = w.x + a*slope - uneven*( a + 1.f );
+	if ( continued && a > 0.f && there > near_far_invn_invf.w )
+	{
+		float beyond = 1.f/there;
+		hides = expected < beyond ? 0.f : 1.f - saturate( ( expected - beyond )/( beyond*0.5f ) );
+	}
+	return float2( hides, silhouette ? 1.f : 0.f );
+}
 #endif
 
 float4 main( v2p_post_process input ) : SV_TARGET
@@ -137,6 +184,9 @@ float4 main( v2p_post_process input ) : SV_TARGET
 #endif
 
 	float visibility = 0.f;
+#if TARGET_026G
+	float known = 0.f;
+#endif
 	[unroll] for ( int i = 0; i < 24; ++i )
 	{
 		float2 turned = normalize( mul( directions[i%8], rotation ) ).xy;
@@ -155,9 +205,26 @@ float4 main( v2p_post_process input ) : SV_TARGET
 		float seen = gbuffer_read_frame_depth( uv + offset.xy/depth*5.f*( depth*0.2f + 1.f ) );
 #endif
 		float in_front = expected < seen;
+#if TARGET_026G
+		float open = ( 1.f - in_front )*saturate( ( expected - seen )/( seen*0.5f ) );
+		// unknown from half open on, where a nearer surface's edge is on the way
+		float2 share = float2( in_front + open, 1.f );
+		[branch] if ( open > 0.5f && all( at == saturate( at ) ) )
+		{
+			float2 found = behind( own_texel, at, depth, expected, seen, uneven, size );
+			float unknown = found.y*( 2.f*open - 1.f );
+			float half_out = 0.5f*unknown*( 1.f - found.x );
+			share = float2( ( 1.f - unknown )*open + half_out, 1.f - half_out );
+		}
+		visibility += share.x;
+		known += share.y;
+	}
+	visibility = known > 0.5f ? visibility/known : 1.f;
+#else
 		visibility += in_front + ( 1.f - in_front )*saturate( ( expected - seen )/( seen*0.5f ) );
 	}
 	visibility /= 24.f;
+#endif
 
 	return float4( min( ( pow( pow( visibility, 2.f*ao_parameters.x ), 0.7f ) + 0.01f )*0.4f, 1.f ), depth, 0.f, 0.f );
 }

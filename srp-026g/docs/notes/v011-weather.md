@@ -130,6 +130,15 @@ already uses 250, so the three Research configs use 704–706.
   then the native apply pass multiplies the filtered sample once. The disabled
   clear is 102/255, giving visibility 1. The 0.26g filters and history still
   operate on their own R8 targets.
+  And a sample behind a nearer surface is unknown, not open (`v011e-radar-fog@24`, #4562). 0.11e counts
+  a sample behind a surface more than half its depth in front of it as open; where a nearer wall's edge
+  crossed a far corner on the screen the corner's shade faded towards the edge (62 % of it at the edge,
+  a third still 40 pixels away), a gap that moved with every sideways step. From half open on, such a
+  sample reads the surface seen last on the way to it before the near surface's edge, continued as a
+  plane (three texels 8 apart in line to the depth's steps), and what that does not hide of it counts
+  half. Model: the shade lost at a wall under a ceiling 62, 58, 57, 52, 44, 32 % by 0-4 to 32-48 pixels
+  from the edge, after 50, 44, 43, 32, 21, 9 %; a plain wall unchanged. 7 more depth reads for each such
+  sample.
 - The 32-tap ring program also drew bright horizontal lines across glass bricks,
   fixed to the screen (the owner, 2026-12-14, map 515, eye -29.624 6.927
   -33.884, yaw 13.6, pitch 12.7). The pass is half resolution: each pixel's

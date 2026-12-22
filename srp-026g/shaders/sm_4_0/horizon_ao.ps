@@ -229,6 +229,96 @@ float3 surface(Edge edge, float2 at, float2 size, float2 invProjection)
     return q;
 }
 
+// What a nearer surface hides (#4562). The depth target has the front
+// surface only: a tap on a wall that stands between the eye and the
+// receiver's reach says nothing of what is behind that wall. Taken for
+// open, a far corner's shade went where a nearer wall's edge crossed it
+// on the screen (within a reach of the edge half of it, and of the lines
+// that did find the corner the thin probe, landing on the near wall, took
+// 85 %), and the gap walked over the corner with every sideways step:
+// the near edge moves over what is behind it. The first person is such a
+// wall, fixed to the screen.
+//
+// Such a tap is unknown. The line reads there the surface it saw last
+// before the near surface's edge, continued as the plane it is: 1/z is
+// affine on the screen, so three texels BASE apart, in line, give it, and
+// only where they are in line to the depth's own steps. What the steps
+// leave unknown of the slope is taken off: the continued surface is that
+// much farther, and the receiver's own wall, continued, is at or behind
+// the receiver's plane and shades nothing. A tap that stays unknown (the
+// surface continued does not occlude, or it is not flat) leaves the line's
+// share of the result: the pixel's shade is the shade of what its lines
+// do know, not that with the unknown part open.
+struct Hidden
+{
+    bool built;      // the line has met a tap far in front of the receiver
+    bool silhouette; // with a step towards the eye before it
+    bool continued;  // and a plane seen last before the step
+    float2 from;     // the plane's last texel, its centre
+    float2 along;    // BASE texels along the line, whole and on even rows
+    float3 plane;    // 1/z there, its change over `along`, what the steps leave unknown
+};
+
+// q stands between the eye and the receiver's reach: nearer than the
+// receiver, out of the falloff, over the receiver's plane; or it is the
+// first person.
+bool inFront(float3 p, float3 n, float3 q, float radius, bool world, float held)
+{
+    float3 d = q - p;
+    float d2 = dot(d, d);
+    bool far = q.z < p.z && d2 >= radius * radius && dot(n, d) > 0.04 * sqrt(d2);
+    return q.z > 0 && (far || (world && q.z < held));
+}
+
+// Between the line's last known tap and the one in front: where the near
+// surface begins, and the surface seen last before it. In the view only:
+// past its edge nothing is in front.
+Hidden hiddenOf(float2 c, float2 offset, float known, float t, float zFront,
+                float3 p, float3 n, float radius, bool world, float held, float2 size, float2 invProjection)
+{
+    float lo = known, hi = t;
+    [unroll] for (int i = 0; i < 4; ++i)
+    {
+        float mid = 0.5 * (lo + hi);
+        float3 q = viewPoint(evenRow(floor(c + offset * mid)), size, invProjection);
+        bool front = inFront(p, n, q, radius, world, held);
+        zFront = front ? q.z : zFront;
+        hi = front ? mid : hi;
+        lo = front ? lo : mid;
+    }
+    Hidden hidden;
+    hidden.built = true;
+    float2 s = evenRow(floor(c + offset * lo));
+    float2 direction = normalize(offset);
+    hidden.along = float2(round(BASE * direction.x), 2 * round(0.5 * BASE * direction.y));
+    hidden.from = s + 0.5;
+    float3 w = float3(inverseDepth(s), inverseDepth(s - hidden.along), inverseDepth(s - 2 * hidden.along));
+    float slope = flatter(w.x - w.y, w.y - w.z);
+    float slack = 2 * depthStep() + 3e-7 * w.x;
+    hidden.plane = float3(w.x, slope, slack);
+    bool flat = all(w > 0) && abs(w.x - 2 * w.y + w.z) <= 4 * depthStep() + 1e-6 * w.x;
+    // The first texel in front stands off that plane: a silhouette, not
+    // the plane's own far part.
+    float a = dot(evenRow(floor(c + offset * hi)) + 0.5 - hidden.from, hidden.along) / dot(hidden.along, hidden.along);
+    float wFront = 1 / zFront;
+    hidden.continued = flat && wFront > (w.x + a * slope) * 1.01 + slack * (a + 1);
+    hidden.silhouette = hidden.continued
+        || (!flat && w.x > 0 && wFront > w.x * 1.05 && 1 / w.x - zFront > radius);
+    return hidden;
+}
+
+// The continued surface at the line's parameter t (z = 0: not there).
+float3 hiddenPoint(Hidden hidden, float2 c, float2 offset, float t, float2 size, float2 invProjection)
+{
+    float a = dot(c + offset * t - hidden.from, hidden.along) / dot(hidden.along, hidden.along);
+    float w = hidden.plane.x + a * hidden.plane.y - hidden.plane.z * (a + 1);
+    float2 centre = hidden.from + a * hidden.along;
+    float3 q = 0;
+    if (hidden.continued && a > 0 && w > 0)
+        q = float3((centre * (2 / size) - 1) * invProjection, 1) / w;
+    return q;
+}
+
 // L = V cos(theta) + T sin(theta). Integrate dot(N,L) sin(theta)
 // from zero to acos(c). The other two integrals include L's components
 // along V and T respectively, to recover the bend of the visible lobe.
@@ -303,11 +393,30 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
             Edge edge = (Edge)0;
             [branch] if (leaves)
                 edge = edgeOf(pixel + 0.5, offset, last, size);
+            // What a nearer surface hides of the line: the surface seen
+            // last before it, the last tap known, and the taps' shares.
+            Hidden hidden = (Hidden)0;
+            float2 before = float2(p.z, 0);
+            float known = 0, blockerT = 0, share = 0, whole = 0;
             [loop] for (int k = 0; k < 8; ++k)
             {
                 float u = (k + jitter) / 8;
-                float2 at = floor(pixel + 0.5 + offset * (u * u));
+                float place = u * u;
+                float2 at = floor(pixel + 0.5 + offset * place);
                 float3 q = surface(edge, at, size, invProjection);
+                // In front, by a step towards the eye steeper than a surface
+                // seen at 16 degrees makes from one tap to the next (a wall
+                // running towards the eye is no silhouette), or behind one
+                // already.
+                bool front = inFront(p, n, q, radius, world, held)
+                          && (hidden.built || before.x - q.z >= 3.5 * (place - before.y) * radius);
+                before = float2(q.z, place);
+                [branch] if (front && !hidden.built)
+                    hidden = hiddenOf(pixel + 0.5, offset, known, place, q.z, p, n, radius, world, held, size, invProjection);
+                float3 beyond = front ? hiddenPoint(hidden, pixel + 0.5, offset, place, size, invProjection) : 0;
+                bool seen = beyond.z <= 0;
+                q = seen ? q : beyond;
+                known = front ? known : place;
                 float3 d = q - p;
                 float d2 = dot(d, d);
                 // Reconstructing the receiver in the loop can round
@@ -316,11 +425,17 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
                 float3 dir = d * rsqrt(max(d2, 1e-12));
                 float w = saturate(1 - d2 / (radius * radius)) * smoothstep(0.02, 0.06, dot(n, dir));
                 // No occluder at a cleared depth or held.
-                bool occluder = q.z > 0 && any(at != pixel) && (q.z >= held || !world);
+                bool occluder = q.z > 0 && (any(at != pixel) || !seen) && (q.z >= held || !world);
                 float h = lerp(plane, dot(v, dir), occluder ? w : 0);
+                // The tap's share of the line, by the falloff on a plane:
+                // none where it is behind a silhouette and the surface
+                // continued there does not occlude.
+                whole += 1 - place * place;
+                share += front && hidden.silhouette && (seen || w <= 0) ? 0 : 1 - place * place;
                 bool higher = h > horizon;
                 blockerAt = higher ? at : blockerAt;
                 blocker = higher ? q : blocker;
+                blockerT = higher ? place : blockerT;
                 horizon = max(horizon, h);
             }
             // The depth buffer has only the front of a blocker. If the
@@ -333,17 +448,30 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
             // edge of the view the probe reads it continued; behind the
             // first person it is unknown, and the blocker is taken whole.
             float gap = max(p.z - blocker.z, 0);
-            float2 probe = floor(blockerAt + 0.5 + offset * (0.5 * gap / radius));
+            float past = 0.5 * gap / radius;
+            float2 probe = floor(blockerAt + 0.5 + offset * past);
             [branch] if (!leaves && outside(probe, size))
                 edge = edgeOf(pixel + 0.5, offset, last, size);
             float3 back = surface(edge, probe, size, invProjection);
+            // A probe on a nearer surface says nothing of the blocker: it
+            // reads the surface continued, and behind a silhouette with no
+            // plane before it the blocker is taken whole, as behind the
+            // first person.
+            float probeT = blockerT + past;
+            bool front = inFront(p, n, back, radius, world, held)
+                      && (hidden.built || blocker.z - back.z >= 3.5 * past * radius);
+            [branch] if (front && !hidden.built)
+                hidden = hiddenOf(pixel + 0.5, offset, min(known, probeT), probeT, back.z, p, n, radius, world, held, size, invProjection);
+            float3 beyond = front ? hiddenPoint(hidden, pixel + 0.5, offset, probeT, size, invProjection) : 0;
+            back = beyond.z > 0 ? beyond : back;
             float3 behind = back - blocker;
             float solid = saturate(dot(back - p, n) / max(dot(blocker - p, n), 1e-4))
                         * saturate(2 - sqrt(dot(behind, behind)) / radius);
             solid = world && back.z < held ? 1 : solid;
+            solid = front && hidden.silhouette && beyond.z <= 0 ? 1 : solid;
             horizon = lerp(horizon, plane, 0.85 * (1 - solid));
-            float3 full = arc(a, b, plane);
-            float3 loss = full - arc(a, b, min(horizon, 1));
+            float3 full = arc(a, b, plane) * (share / whole);
+            float3 loss = full - arc(a, b, min(horizon, 1)) * (share / whole);
             total += full.x;
             missing += loss.x;
             moment += v * loss.y + t * (side * loss.z);

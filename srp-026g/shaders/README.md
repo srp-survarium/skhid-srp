@@ -729,7 +729,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@14` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@15` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -887,7 +887,7 @@ selector. Each pack using this format also needs a check that rebuilds both prog
 and verifies the pinned files. Compare actual renders for that particular change.
 A matching interface can produce different pixels.
 
-Pair it with `ao-contact@5`. The two programs use the same odd full-resolution
+Pair it with `ao-contact@6`. The two programs use the same odd full-resolution
 index per axis from SV_Position, clamped for a one-pixel input (#4413). A tap
 on a blocker still uses its own UV. The contact pack builds with
 `ao.sh pack <stock resources.db> <new folder> 5`.
@@ -1379,6 +1379,93 @@ uses a surface to the side only where it is flat over them, and only
 where it is nearer than the tap's own column by more than the depth steps
 its slopes carry that far: a flat wall continues into itself. Not yet
 played.
+
+### What a nearer surface hides (#4562)
+
+Every ambient occlusion program reads the depth target alone, the front
+surface. A sample on a wall far in front of the receiver is outside the
+sample's falloff, so it counted as open, although what is behind that
+wall there is not known. Where a nearer wall's edge crosses a shaded
+corner on the screen (out of a doorway: the far wall under its ceiling,
+at its foot, under a ledge, beside a crate), the corner's shade faded
+towards the edge, and the gap walked over the corner with every sideways
+step, as the near edge moves over what is behind it. The first person is
+such a wall, fixed to the screen. Horizon AO lost more: of the lines that
+did find the corner, the thin probe, landing on the near wall, took 85 %.
+The filters after the search lose nothing there (a far pixel beside a
+silhouette keeps taps of its own depth; `horizon-ao@14`'s floor weight
+changes no pixel in these scenes).
+
+`horizon-ao@15`, `ao-contact@6`, `ssao-filter@6` (ssdo.ps; the filter is
+@4's) and `v011e-radar-fog@24`: such a sample is unknown, not open.
+
+- It is in front when it is nearer than the receiver, out of the falloff
+  and over the receiver's plane, by a step towards the eye steeper than a
+  surface seen at 16 degrees makes (a wall running towards the eye is no
+  silhouette); in Horizon AO also when it is the first person.
+- Four reads halve the way from the last known place to it: where the
+  near surface begins. Three more, 8 texels apart and exactly in line
+  (whole texels along the line), are the surface seen last before it. 1/z
+  of a plane is affine on the screen: where the three are in line to the
+  24-bit depth's own steps, and the first texel in front stands off that
+  plane by more than 1 %, the plane is continued behind the near surface,
+  farther by what the steps leave unknown of its slope. The receiver's
+  own wall, continued, is at or behind the receiver's plane: it shades
+  nothing.
+- The sample reads the continued surface. Horizon AO's thin probe does
+  too, and behind a silhouette with no plane before it the blocker is
+  taken whole, as behind the first person.
+- Where the continued surface does not occlude, the sample stays unknown.
+  In Horizon AO it leaves its line's share of the result (by the falloff
+  on a plane, 1 - u^4): the shade is that of what the lines know. In the
+  kernel programs it counts half, half open and half out of the mean:
+  nothing says whether the shade goes on behind the near wall (a corner
+  crossing its edge) or ends there (a crate beside it).
+
+A CPU model of each program with its filter, line by line from the HLSL,
+with the 24-bit depth (2560 x 1440, 60 degrees): a room, a partition 2 m
+ahead whose vertical edge crosses the front wall 6 m away, against the
+same program on the room without the partition, where the far side stays
+visible. Share of the truth's shade lost, by pixels from the near edge
+(0-4, 4-8, 8-16, 16-24, 24-32, 32-48):
+
+| program, wall under the ceiling | before | after |
+|---|---|---|
+| Horizon AO | 46, 37, 27, 20, 13, 7 % | 15, 10, 4, 0, -2, -3 % |
+| contact, 8 samples (SSAO) | 46, 40, 24, 14, 6, 0 % | 32, 24, 7, 0, -3, -3 % |
+| 0.11e's hemisphere | 62, 58, 57, 52, 44, 32 % | 50, 44, 43, 32, 21, 9 % |
+
+Horizon AO, pixels lighter than the truth by more than 0.05: wall under
+the ceiling 1.27 % of the window to 0.04 %, under a ledge 1.20 to 0.03 %,
+a corner behind a parapet 2.72 to 0.08 %, beside a crate 0.85 to 0.26 %.
+The eye stepping 3 cm a frame, fixed points of the far wall changing by
+more than 0.03 from one frame to the next: Horizon AO ceiling 1.48 to
+0.33 %, floor 1.54 to 0.63 %, ledge 1.24 to 0.18 %, crate 1.25 to 0.85 %
+(the truth 0 to 0.18 %); contact with 8 samples ceiling 3.15 to 2.26 %,
+floor 4.26 to 2.96 %, crate 3.98 to 3.34 %, ledge 3.41 to 3.67 %; the
+hemisphere ceiling 6.74 to 6.24 %, ledge 9.42 to 8.77 %. A lone flat wall
+behind a near edge and a post, 3 to 25 m away (Horizon AO to 40 m) and
+turned up to 75 degrees: unchanged (Horizon AO by at most 0.0002,
+contact 0, hemisphere 0.002). ssdo.ps takes the contact program's rule;
+it is compiled, not modelled. A room with no nearer thing in it: unchanged.
+
+What it gives up. Shade whose other side really ends at the near edge is
+deeper beside it: a crate standing next to the edge, up to 7 % of its
+shade in Horizon AO within 48 pixels of the edge, 8 % in the contact
+program; the wall under a thin ledge in the contact program by 8 to 18 %
+(up to 13 % already: its rail probes on the near wall count the ledge
+whole). A
+corner wholly behind the near wall stays unknown: the wall beside it has
+no shade until the corner shows. The kernel programs close half the gap,
+not all of it. A thing itself hides its far side: the wall beside a
+crate's hidden face takes shade it did not have (up to 0.10 in Horizon
+AO). Cost: 7 more depth reads for each line (sample) that meets a
+silhouette: in the model 2 to 5 % of Horizon AO's lines in a room's
+corners, 9 to 22 % in the 400 pixels around a near edge, 44 % behind
+slats; 2 to 4 % of the contact program's samples and 6 % of the
+hemisphere's around a near edge. The contact and SSDO loops are real
+loops now (428 and 365 instruction slots, from 545/961 and 984); the
+Horizon AO search has 4649 slots (2562). Not timed on a GPU, not played.
 
 ### Still depth edges (#4512)
 
