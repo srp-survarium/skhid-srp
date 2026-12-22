@@ -883,10 +883,16 @@ mod tests {
         use crate::v026g::bots::smoke::{Cloud, Clouds, MatchMs, Placed, SmokeGrenade};
         let looked = |smoke: bool| {
             let mut s = alone(Vec3::new(10.0, 0.0, 34.0));
-            let me = s.view.places[0].feet;
             let spots = s.memo.look_spots(&s.tactics).all().to_vec();
-            let ahead = |spot: &LookSpot| (12.0..=24.0).contains(&spot.at.distance_xz(me)) && spot.at.z > 26.0;
-            let k = spots.iter().position(ahead).expect("a look spot 12 to 24 m off on the open strip");
+            // Sixteen metres off a look spot, on the field and with nothing between.
+            let off = [(16.0, 0.0), (-16.0, 0.0), (0.0, 16.0), (0.0, -16.0)];
+            let in_line = |spot: &LookSpot| {
+                let from = off.map(|(x, z)| spot.at + Vec3::new(x, 0.0, z));
+                let up = Vec3::new(0.0, 1.5, 0.0);
+                from.into_iter().find(|at| (3.0..77.0).contains(&at.x) && (3.0..37.0).contains(&at.z) && s.tactics.sees(*at + up, spot.at + up))
+            };
+            let (k, me) = spots.iter().enumerate().find_map(|(k, spot)| Some((k, in_line(spot)?))).expect("a look spot in the open");
+            s.view.places[0].feet = me;
             s.view.places[0].yaw = yaw_to(me, spots[k].at);
             if smoke {
                 let shape = SmokeGrenade::RDG_M.cloud;
