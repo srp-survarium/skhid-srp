@@ -852,3 +852,21 @@ Pair it with `ao-contact@5`. The two programs use the same odd full-resolution
 index per axis from SV_Position, clamped for a one-pixel input (#4413). A tap
 on a blocker still uses its own UV. The contact pack builds with
 `ao.sh pack <stock resources.db> <new folder> 5`.
+## Pair markers for glass in the G-buffer (#4415)
+
+```
+tools/dev python3 srp-026g/shaders/olta_coverage_pack.py <stock resources.db> <packs> <new directory>
+tools/check olta-coverage
+tools/check olta-clear
+```
+
+Use `olta-coverage@1` with patch 426. The builder checks the names and
+bytes of 9,088 installed keys, including material edits since stock. Of
+the 498 glass variants, 222 come from stock, 132 from the vertex alpha
+pack, 126 from London and 18 from weapon decals. Each uses the result
+of its existing two comparisons to choose albedo alpha. Replace the
+final move with a conditional move while that result is still live.
+The instruction and temporary counts stay the same. In the 30 fallback
+variants, compile the recovered source with `SRP_OLTA_COVERAGE` to
+keep the same middle grey with opaque alpha. See renderer-026g.md §9.3
+and the coverage experiment at the end of that file.

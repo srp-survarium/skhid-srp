@@ -3225,3 +3225,37 @@ and the lower-frame RGB MAE from 18.21 to 3.95. Mamayev's dugout fell from
 serious colour flags; geometry and authored curves remain unchanged.
 Mamayev's sun control stayed at brightness 105.5 versus original 106.5.
 The broader five-map review remains incomplete.
+
+## Experiment for #4415. Mark only paired glass rows
+
+Section 9.3 describes the original write and resolve. Both resolves use
+alpha < 1 on the row below to decide that this is a pair. The original
+write passes through even 254/255 alpha on a surface that kept **both**
+rows. In that case the resolve replaces this row almost entirely with
+its neighbour. Alpha 255/255 on the same surface keeps this row.
+
+In patch 426 clear RT 13 to (0,0,0,1) at 0x177C24, after any depth
+prepass, while the reference for the upcoming bind is live. This
+covers sky and pixels missed by geometry. In `olta-coverage@1`, write
+the sampled alpha only for 0.025 < a < 0.975 and one everywhere else.
+Use the exact shader comparison that drives the even-row discard. The
+effect, both resolves, the discard itself and the later decals are
+unchanged. A decal that writes alpha after the G-buffer can still
+change the result. Check overlaps as well as clean glass in game.
+
+Offscreen D3D11 on WineD3D plus llvmpipe and DXVK plus llvmpipe or
+an RTX 3060 Ti accepted all 138 distinct programs. On each backend
+22 static glass programs drew 135,168 pixels. RGB, normals, surface
+parameters and surviving fragments agreed. There were 306 false
+markers on each software path and 297 on the card, zero after the
+change. All 30 fallback draws preserved RGB and wrote opaque alpha.
+
+A deliberately high contrast test used the stock window DDS on a
+512×512 quad over alternating white and black rows. At UV scale 0.7425
+the new write set 117,965 previously fractional or zero samples to one
+on the card. The two resolves could change by 254/255. This is a visible
+change to the near-opaque parts of glass. Test the low end too, especially
+materials without alpha testing. At 1080p the card took 148 → 120 µs
+for a full-screen window draw and the high resolve including the new
+clear. With opaque input the same pair took 88 µs either way. These
+are medians from 21 alternating GPU timestamp pairs on synthetic draws.
