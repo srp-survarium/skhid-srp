@@ -540,8 +540,8 @@ const KNOBS: &[Knob] = &[
         group: Group::Balance,
         set: Set::Page,
         label: Text {
-            en: "The bots get better while their K/D against humans is under",
-            uk: "Боти кращають, поки їхній K/D проти людей нижче",
+            en: "In matches of two teams, the bots get better while their K/D against humans is under",
+            uk: "У матчах двох команд боти кращають, поки їхній K/D проти людей нижче",
         },
         unit: KD,
         read: |t| f64::from(t.skill.kd_low),
@@ -551,11 +551,33 @@ const KNOBS: &[Knob] = &[
         group: Group::Balance,
         set: Set::Page,
         label: Text {
-            en: "The bots get worse while their K/D against humans is over",
-            uk: "Боти слабшають, поки їхній K/D проти людей вище",
+            en: "In matches of two teams, the bots get worse while their K/D against humans is over",
+            uk: "У матчах двох команд боти слабшають, поки їхній K/D проти людей вище",
         },
         unit: KD,
         read: |t| f64::from(t.skill.kd_high),
+    },
+    Knob {
+        key: "skill.lone_kd_low",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "In matches where every player is alone, the bots get better while their K/D against humans is under",
+            uk: "У матчах, де кожен сам за себе, боти кращають, поки їхній K/D проти людей нижче",
+        },
+        unit: KD,
+        read: |t| f64::from(t.skill.lone_kd_low),
+    },
+    Knob {
+        key: "skill.lone_kd_high",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "In matches where every player is alone, the bots get worse while their K/D against humans is over",
+            uk: "У матчах, де кожен сам за себе, боти слабшають, поки їхній K/D проти людей вище",
+        },
+        unit: KD,
+        read: |t| f64::from(t.skill.lone_kd_high),
     },
     Knob {
         key: "skill.every_s",
@@ -1152,6 +1174,7 @@ mod tests {
             &[("skill.step", "0.25"), ("skill.kd_low", "a lot")],
             &[("skill.every_s", "30.5")],
             &[("skill.kd_low", "2"), ("skill.kd_high", "1.9")],
+            &[("skill.lone_kd_low", "1"), ("skill.lone_kd_high", "0.9")],
             &[("skill.tiers.4-5.start", "1.2")],
             &[("skill.tiers.9-10.min", "0.8")],
             &[("skill.tiers.13-15.start", "0.2")],
@@ -1169,6 +1192,20 @@ mod tests {
         let keys: Vec<_> = view.audit.iter().map(|c| (c.key.as_str(), c.new.as_str())).collect();
         assert_eq!(keys, [("skill.step", "0.15"), ("skill.every_s", "60"), ("skill.step", "0.2")]);
         assert_eq!(patch_of(&live.state.locked().changes, &Tuning::default()), serde_json::json!({"skill": {"every_s": 60}}));
+    }
+
+    /// The K/D the self-balancing holds the bots to is set for matches of two teams and for those where every player is alone, each
+    /// by itself.
+    #[test]
+    fn the_page_sets_the_balance_of_two_teams_and_of_single_players_apart() {
+        use survarium::v026g::maps::Sides;
+        let live = LiveTuning::default();
+        let bands = || [Sides::Teams, Sides::Own].map(|shape| live.for_match().tuning().skill.kd_band(shape));
+        assert_eq!(bands(), [(0.67, 1.5), (0.5, 0.77)]);
+        set(&live, &[("skill.lone_kd_low", "0.4"), ("skill.lone_kd_high", "0.6")]).unwrap();
+        assert_eq!(bands(), [(0.67, 1.5), (0.4, 0.6)]);
+        set(&live, &[("skill.kd_low", "0.8")]).unwrap();
+        assert_eq!(bands(), [(0.8, 1.5), (0.4, 0.6)]);
     }
 
     /// The three brackets cover equipment 0-6 0.0-0.6 from 0.3, 7-10 0.2-0.8 from 0.5, 11-15

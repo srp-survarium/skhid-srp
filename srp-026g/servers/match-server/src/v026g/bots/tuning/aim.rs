@@ -725,8 +725,8 @@ impl Default for SkillTuning {
             kd_high: 1.5,
             // The humans' kills to deaths between 1.3 and 2.0, meant to let a human win about one room in three: a start value, the
             // first live week sets it.
-            lone_kd_low: 1.0 / 2.0,
-            lone_kd_high: 1.0 / 1.3,
+            lone_kd_low: 0.5,
+            lone_kd_high: 0.77,
             every_s: 30,
             window_s: 300,
             min_events: 4,
