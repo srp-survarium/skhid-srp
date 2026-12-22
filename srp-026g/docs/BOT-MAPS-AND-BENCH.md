@@ -276,6 +276,7 @@ bench they go by (all in `bots/tests/settings.rs`):
 | `SRP_BENCH_ARMS` | unset: a room of one arm. `by-place`, `by-place-swapped`: both arms in one room, crew 0 by `SRP_BENCH_TUNING`, crew 1 by `SRP_BENCH_SIDE1_TUNING` |
 | `SRP_BENCH_SECONDS=match` | the mode's own time limit; a lone match also ends at its goal |
 | `SRP_BENCH_TWIST` | the kits of a twist, dealt by the server's own arming |
+| `SRP_BENCH_RACE_KILLS` | an Arms Race begins with so many ladder kills made by everyone (30 is the battery's rung): a short cell of its end |
 
 `run-ab.sh` sets them from its own words (`MODES`, `PLACES`, `ARMS`, `LENGTHS`). The bench's grid cache needs the `_8` projects'
 grids: a cold one is built in the first cell that needs it, which takes up to an hour.
