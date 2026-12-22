@@ -354,7 +354,13 @@ impl Walkers {
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
         let bots = match &formed.equipment {
-            Equipment::FactionWars { .. } => bots.with_faction_kits(&identities, &formed.profiles)?,
+            Equipment::FactionWars { .. } => match bots.with_issued_kits(&identities, &formed.profiles) {
+                Ok(bots) => bots,
+                Err((place, why)) => {
+                    log::error!("Match {id:#x}: no bots: place {place} cannot be armed: {why}");
+                    return None;
+                }
+            },
             _ => bots.with_tiers(&identities),
         };
         Some(Self {
@@ -1832,6 +1838,36 @@ mod tests {
         let mut bad = (*formed).clone();
         bad.places[2].team = 9;
         assert!(Walkers::new(&bad, &settings).is_none(), "team 9 is no side of a match of two teams");
+    }
+
+    /// Whether the bot at `place` has its third kit: a role's bot has three, one armed by the profiles below two.
+    fn has_a_third_kit(bots: &mut Bots, place: usize) -> bool {
+        !bots.worn_kit(place, 2, 1_000).is_empty()
+    }
+
+    /// A Faction Wars match's bots have its two kits from the start; with a kit one of them cannot use, the match has no bots.
+    #[test]
+    fn a_faction_wars_match_has_bots_in_its_two_kits_or_none() {
+        use session::v026g::match_kind::{BotsFrom, MatchKind};
+        use survarium::v026g::loadouts::RusherKits;
+        use survarium::v026g::maps::{self, GameMode};
+        let map = maps::find(1, maps::weather::EVENING, GameMode::FactionWars).expect("a Faction Wars map");
+        let mut setup = crate::v026g::tests::setup(4, map.id);
+        setup.kind = MatchKind::WithBots(BotsFrom::Standing);
+        for (n, player) in setup.players.iter_mut().enumerate().skip(2) {
+            (player.driven, player.session_id, player.account_id) = (true, 0, 0);
+            player.profile = bot_profile(n, (n % 2) as u8, BotRole::Flanker, BotEquipment::of(BotTier::Mid, RusherKits::default()));
+        }
+        let registry = crate::v026g::registry::MatchRegistry::new("127.0.0.1", 1236);
+        let ticket = registry.create(setup).expect("a match");
+        let formed = registry.formed(ticket.match_id).expect("its roster");
+        let settings = Settings { maps: Some(Maps::new(None)), ..Settings::default() };
+        let mut walkers = Walkers::new(&formed, &settings).expect("the match has bots");
+        assert!(!has_a_third_kit(&mut walkers.bots, 3));
+        assert_eq!(walkers.bots.worn_kit(3, 1, 1_000).len(), 1, "the second kit");
+        let mut bad = (*formed).clone();
+        bad.profiles[3].kits[1].slots[7] = None;
+        assert!(Walkers::new(&bad, &settings).is_none(), "a kit with no weapon");
     }
 
     /// [owner-14 row 1] The bots' entry waits while their map is built, and only then: a map ready at the first poll holds

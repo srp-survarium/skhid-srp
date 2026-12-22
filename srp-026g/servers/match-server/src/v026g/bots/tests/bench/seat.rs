@@ -56,7 +56,7 @@ impl Seats {
         // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): its
         // kits and its skill; in Faction Wars the issued kits, as `game/driven.rs` gives them.
         bots = if factions {
-            bots.with_faction_kits(&roster.identities, &roster.profiles).expect("a bot can use both issued kits")
+            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use both issued kits")
         } else {
             bots.with_tiers(&roster.identities)
         };

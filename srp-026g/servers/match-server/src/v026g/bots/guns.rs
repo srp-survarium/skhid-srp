@@ -79,7 +79,7 @@ use survarium::v026g::loadouts::{
     BOT_AMMO_SLOTS, BotEquipment, BotMask, BotRole, BotTier, KitSwitches, Loadout, RusherKit, RusherKits, bot_kits,
     upgrades_on,
 };
-use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit};
+use survarium::v026g::match_msgs::static_info::{KIT_USABLE, MAX_KITS, MatchItem, MatchKit, MatchProfile};
 #[cfg(test)]
 use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modifications};
 #[cfg(test)]
@@ -1161,40 +1161,116 @@ impl Default for HandTimes {
     }
 }
 
-impl Arms {
-    /// An issued bot kit is already complete in the match options, including
-    /// its set bonus, ammo bags and the profile's actual stack storage.
-    pub(super) fn issued(items: &[MatchItem], kit: &MatchKit) -> Option<&'static Self> {
+/// Why a bot cannot be armed by the profile the match issued its place (`Bot::arm_issued`). A kit is told by its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ArmError {
+    /// The match has no profile of the place.
+    NoProfile,
+    /// The match loads none of its kits.
+    NoKit,
+    NoWeapon { kit: usize },
+    /// Its weapon 1 has no ammunition.
+    NoAmmo { kit: usize },
+    /// A weapon the game data does not have.
+    UnknownWeapon { kit: usize, dict_id: u16 },
+}
+
+/// The log says a kit as its number in the notes: 1 on.
+impl std::fmt::Display for ArmError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoProfile => f.write_str("no profile"),
+            Self::NoKit => f.write_str("no kit of its profile is loaded"),
+            Self::NoWeapon { kit } => write!(f, "kit {} has no weapon 1", kit + 1),
+            Self::NoAmmo { kit } => write!(f, "kit {} has no ammunition for weapon 1", kit + 1),
+            Self::UnknownWeapon { kit, dict_id } => write!(f, "kit {} has weapon {dict_id}, which the game data does not", kit + 1),
+        }
+    }
+}
+
+impl std::error::Error for ArmError {}
+
+/// The kits of `profile` the match loads, by number, the lowest first: the games make a body for no other, so no life is ever
+/// in one. A place's first life is in the lowest of them (the slot's init 0x321820, `docs/notes/match.md` "Which kit a spawn
+/// uses"), a later one in the kit it chose.
+pub(super) fn loaded_kits(profile: &MatchProfile) -> impl Iterator<Item = usize> + '_ {
+    profile.kits.iter().take(MAX_KITS).enumerate().filter(|(_, kit)| kit.state == KIT_USABLE).map(|(number, _)| number)
+}
+
+/// A weapon's slot in a kit and the two of its ammunition.
+struct WeaponSlots {
+    weapon: usize,
+    ammo: [usize; 2],
+}
+
+const WEAPON_1: WeaponSlots = WeaponSlots { weapon: 7, ammo: [8, 9] };
+const WEAPON_2: WeaponSlots = WeaponSlots { weapon: 10, ammo: [11, 12] };
+
+/// A weapon of an issued kit, with the rounds of its ammunition slots and of their storage.
+struct IssuedGun {
+    gun: &'static Gun,
+    rounds: u32,
+    stored: u32,
+}
+
+impl IssuedGun {
+    /// The weapon in `slots` of kit `number` of `profile`, as [`arms_in`] makes a role's: with the bots' upgrades on the one the
+    /// client fires, off its base config.
+    fn of(profile: &MatchProfile, number: usize, slots: &WeaponSlots) -> Result<Self, ArmError> {
+        let (items, kit) = (&profile.items, &profile.kits[number]);
         let held = |slot: usize| {
             let (index, count) = kit.slots[slot]?;
             Some((items.get(usize::from(index))?, u32::from(count)))
         };
-        let (weapon, _) = held(7)?;
-        let (first, rounds) = held(8)?;
-        let mut reserve = first.condition_or_stack;
-        let rounds = match held(9) {
-            Some((second, extra)) => {
-                reserve += second.condition_or_stack;
-                rounds + extra
-            }
-            None => rounds,
+        let (weapon, _) = held(slots.weapon).ok_or(ArmError::NoWeapon { kit: number })?;
+        let [first, second] = slots.ammo.map(held);
+        let (round, _) = first.ok_or(ArmError::NoAmmo { kit: number })?;
+        let (mods, factors) = if upgrades_on() {
+            let mods = weapon.modifications.iter().map(|&(id, _)| id).collect();
+            (mods, Factors::issued(items, kit, &kit.modifiers, round))
+        } else {
+            (Vec::new(), Factors::issued(items, kit, &[0.0; MODIFIERS], round).without_upgrades())
         };
-        let factors = Factors::issued(items, kit, &kit.modifiers, first);
-        let name = &Dictionary::shared().item(weapon.dict_id)?.name;
-        let mods: Vec<_> = weapon.modifications.iter().map(|&(id, _)| id).collect();
-        let primary = gun_with_in(Table::process(), name, &mods, factors)?;
-        // As in gun_with_in, keep one entry per distinct combination. Only
+        let gun = Dictionary::shared()
+            .item(weapon.dict_id)
+            .and_then(|item| gun_with_in(Table::process(), &item.name, &mods, factors))
+            .ok_or(ArmError::UnknownWeapon { kit: number, dict_id: weapon.dict_id })?;
+        let stacks = || first.into_iter().chain(second);
+        Ok(Self {
+            gun,
+            rounds: stacks().map(|(_, count)| count).sum(),
+            stored: stacks().map(|(stack, _)| stack.condition_or_stack).sum(),
+        })
+    }
+}
+
+impl Arms {
+    /// Kit `number` of a profile as the match issued it: complete, with its set bonus, its ammo bags' rounds and the stacks'
+    /// actual storage. A weapon in weapon 2's slot with ammunition is the pistol.
+    pub(super) fn issued(profile: &MatchProfile, number: usize) -> Result<&'static Self, ArmError> {
+        let primary = IssuedGun::of(profile, number, &WEAPON_1)?;
+        let pistol = match IssuedGun::of(profile, number, &WEAPON_2) {
+            Ok(second) => Some((second.gun, second.rounds)),
+            Err(ArmError::NoWeapon { .. } | ArmError::NoAmmo { .. }) => None,
+            Err(error) => return Err(error),
+        };
+        let arms = Self { primary: (primary.gun, primary.rounds), pistol, reserve: primary.stored };
+        // As in gun_with_in, keep one entry per distinct combination: the whole of the arms is the key. Only
         // the server's finite catalogue and bot builds feed this cache.
         static ISSUED: std::sync::Mutex<Vec<&'static Arms>> = std::sync::Mutex::new(Vec::new());
         let mut issued = ISSUED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(&known) = issued.iter().find(|known| {
-            std::ptr::eq(known.primary.0, primary) && known.primary.1 == rounds && known.reserve == reserve
-        }) {
-            return Some(known);
+        if let Some(&known) = issued.iter().find(|known| ***known == arms) {
+            return Ok(known);
         }
-        let arms: &'static Arms = Box::leak(Box::new(Self { primary: (primary, rounds), pistol: None, reserve }));
+        let arms: &'static Arms = Box::leak(Box::new(arms));
         issued.push(arms);
-        Some(arms)
+        Ok(arms)
+    }
+
+    /// The profile's stacks that kit `number`'s weapon 1 fires from, by the slot: two kits of the same stacks spend the same
+    /// rounds.
+    pub(super) fn ammo_stacks(profile: &MatchProfile, number: usize) -> [Option<u16>; 2] {
+        WEAPON_1.ammo.map(|slot| profile.kits[number].slots[slot].map(|(index, _)| index))
     }
 
     /// The `k`-th kit (0 on) of a bot of `role` with `equipment`

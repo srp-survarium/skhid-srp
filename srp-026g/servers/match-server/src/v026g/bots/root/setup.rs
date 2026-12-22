@@ -11,6 +11,7 @@ use crate::v026g::registry::BotIdentity;
 
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
+use super::super::guns::ArmError;
 use super::super::layers::MapLayers;
 use super::super::objective::Mode;
 use super::super::search::SearchMemory;
@@ -180,13 +181,19 @@ impl Bots {
         self.with_tier(tier_of(identities))
     }
 
-    /// The lobby chose who each bot is (`identities[place]`: its tier and personality) before
-    /// Faction Wars replaced the initial gear with the team's two kits.
-    pub(crate) fn with_faction_kits(mut self, identities: &[Option<BotIdentity>], profiles: &[MatchProfile]) -> Option<Self> {
+    /// The bots armed by the kits the match issued them (`profiles[place]`, the ones the games were given), for a match that
+    /// replaces the lobby's: 1 to 3 kits, whatever they hold. The skill starts at the tier of who they are
+    /// (`identities[place]`), as in [`Self::with_tiers`]. Before play. An error is the first place that cannot be armed and why.
+    pub(crate) fn with_issued_kits(
+        mut self,
+        identities: &[Option<BotIdentity>],
+        profiles: &[MatchProfile],
+    ) -> Result<Self, (Place, ArmError)> {
         for bot in self.bots.iter_mut().flatten() {
-            bot.arm_faction(profiles.get(bot.place)?)?;
+            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
+            armed.map_err(|why| (bot.place, why))?;
         }
-        Some(self.with_tier(tier_of(identities)))
+        Ok(self.with_tier(tier_of(identities)))
     }
 
     /// The speed level each place's profile gives, by place

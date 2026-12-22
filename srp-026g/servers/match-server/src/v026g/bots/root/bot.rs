@@ -143,21 +143,21 @@ impl Bot {
         self.start_in(0, kits);
     }
 
-    /// Equip the exact two kits the server issued. The bot's role still
-    /// determines its personality, independently of the team's uniforms.
-    pub(super) fn arm_faction(&mut self, profile: &MatchProfile) -> Option<()> {
-        let [combat, anomaly] = profile.kits.as_slice() else { return None };
-        let items = &profile.items;
-        let issued = |kit: &survarium::v026g::match_msgs::static_info::MatchKit| {
-            let arms = guns::Arms::issued(items, kit)?;
-            let stacks = [8, 9].map(|slot| kit.slots[slot].map(|(index, _)| index));
-            Some(KitArms { arms, left: arms.reserve, stacks: Some(stacks), rates: stamina::Rates::issued(items, kit) })
-        };
-        let kits = [Some(issued(combat)?), Some(issued(anomaly)?), None];
-        self.hits.fall_scale = Some(fall_scale(&combat.modifiers));
-        self.features.traps.habit = traps::Habit::issued(profile)?;
-        self.start_in(0, kits);
-        Some(())
+    /// Its kits are those the match issued its place (`registry::Equipment::arm`), by their numbers there, each full; its first
+    /// life is in the lowest the match loads. Its role still makes its personality. For a bot made before its life begins.
+    pub(super) fn arm_issued(&mut self, profile: &MatchProfile) -> Result<(), guns::ArmError> {
+        // As in `arm`: the bench's upgrades for one team only.
+        #[cfg(test)]
+        let _kit = tests::team_kit_scope(self.side);
+        let mut kits = [None; MAX_KITS];
+        for number in guns::loaded_kits(profile) {
+            kits[number] = Some(KitArms::issued(profile, number)?);
+        }
+        let first = guns::loaded_kits(profile).next().ok_or(guns::ArmError::NoKit)?;
+        self.hits.fall_scale = Some(fall_scale(&profile.kits[first].modifiers));
+        self.features.traps.habit = traps::Habit::issued(profile);
+        self.start_in(first, kits);
+        Ok(())
     }
 
     /// `kits` are its own, and its first life is in kit `first` of them.

@@ -2,7 +2,9 @@
 //! pocket and the counts it keeps ([`Habit`]).
 
 use mapdata::Vec3;
+use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
+use super::super::guns::loaded_kits;
 use super::super::plays::PlayKind;
 use super::super::tuning::TrapTuning;
 use super::aim::{Down, PRESS_SLACK, STEEPEST};
@@ -347,8 +349,9 @@ pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Habit {
     kit: Option<TrapKit>,
-    /// When the two issued kits have different trap pockets, in profile order.
-    issued: Option<[Option<TrapKit>; 2]>,
+    /// The traps of each issued kit, by its number. `None` for a bot armed by its role's table: it goes by its first kit's in
+    /// every kit.
+    issued: Option<[Option<TrapKit>; MAX_KITS]>,
     /// Traps left in the pocket this life.
     pub(super) left: u8,
     /// [Gap 11] When it last let go of one this life (the tick's time); `None`: not yet. A world made before
@@ -479,29 +482,36 @@ impl Habit {
         }
     }
 
-    /// Read the issued pockets, including the quick key each kit actually assigns.
-    pub(crate) fn issued(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> Option<Self> {
+    /// Read the issued pockets of the kits the match loads, including the quick key each kit actually assigns. It begins with
+    /// the lowest of them, as the bot does.
+    pub(crate) fn issued(profile: &MatchProfile) -> Self {
         use super::super::pockets::{ProfilePockets, quick_use_of};
         use crate::v026g::drive::key;
 
-        let pockets = ProfilePockets::of_profile(profile, true)?;
-        let [combat, anomaly] = pockets.kits() else { return None };
-        let kits = [combat, anomaly].map(|kit| {
+        let pockets = ProfilePockets::of_profile(profile, true);
+        let trap_of = |number: usize| {
+            let kit = pockets.as_ref()?.kits().get(number)?;
             let trap = kit.iter().flatten().find(|p| p.name == survarium::v026g::loadouts::BOT_TRAP.name)?;
             Some(TrapKit {
                 key: key::QUICK[quick_use_of(kit, trap.slot)?],
                 count: trap.units.min(u16::from(u8::MAX)) as u8,
             })
-        });
-        let mut habit = kits[0].map_or_else(Self::none, Self::carry);
-        habit.issued = (kits[0] != kits[1]).then_some(kits);
-        Some(habit)
+        };
+        let mut kits = [None; MAX_KITS];
+        for number in loaded_kits(profile) {
+            kits[number] = trap_of(number);
+        }
+        let first = loaded_kits(profile).next().and_then(|first| kits[first]);
+        Self { issued: Some(kits), ..first.map_or_else(Self::none, Self::carry) }
     }
 
-    /// A spawn or the world's correction of the kit in use. Keep the match totals.
+    /// A spawn or the world's correction of the kit in use: its traps, whole, where they are not the last kit's. Keep the match
+    /// totals.
     pub(crate) fn wear(&mut self, kit: usize) {
-        if let Some(issued) = self.issued {
-            self.kit = issued.get(kit).copied().flatten();
+        let Some(issued) = self.issued else { return };
+        let trap = issued.get(kit).copied().flatten();
+        if trap != self.kit {
+            self.kit = trap;
             self.left = self.kit.map_or(0, |trap| trap.count);
             self.counted = None;
             self.state = State::Idle;

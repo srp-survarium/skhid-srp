@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use mapdata::Vec3;
-use survarium::v026g::match_msgs::static_info::MAX_KITS;
+use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
@@ -635,7 +635,7 @@ pub(super) struct KitArms {
     /// The rounds of weapon 1's ammo it has left for the match (its storage, `guns::Arms::reserve`): a spawn fills a life's
     /// rounds from it, and only the rounds fired are gone.
     pub(super) left: u32,
-    /// The profile's stacks those rounds are, by the ammo slot: kits of the same stacks spend one reserve. `None`: it
+    /// The profile's stacks those rounds are (`guns::Arms::ammo_stacks`): kits of the same stacks spend one reserve. `None`: it
     /// is this kit's alone, whatever the others fire.
     pub(super) stacks: Option<[Option<u16>; 2]>,
     /// The stamina rates of a life in it.
@@ -643,6 +643,17 @@ pub(super) struct KitArms {
 }
 
 impl KitArms {
+    /// Kit `number` of a profile as the match issued it, whole.
+    pub(super) fn issued(profile: &MatchProfile, number: usize) -> Result<Self, guns::ArmError> {
+        let arms = guns::Arms::issued(profile, number)?;
+        Ok(Self {
+            arms,
+            left: arms.reserve,
+            stacks: Some(guns::Arms::ammo_stacks(profile, number)),
+            rates: stamina::Rates::issued(&profile.items, &profile.kits[number]),
+        })
+    }
+
     /// Whether the rounds fired in one of the two are gone from the other too.
     pub(super) fn shares_rounds(&self, other: &Self) -> bool {
         self.stacks.is_some() && self.stacks == other.stacks
