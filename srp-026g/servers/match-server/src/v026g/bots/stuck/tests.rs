@@ -1562,6 +1562,77 @@ fn a_body_that_slides_blames_no_step_of_a_pulled_leg() {
     assert!(!stuck.tell_failed_links().is_empty());
 }
 
+/// [slid step] Level 1's step in small: a straight leg over a step 0.6 m up, its ends more than a floor off it. The body slides at the foot: of
+/// that leg the one step is shut that climbs over it, none of the level ones before it, and not without the rule.
+#[test]
+fn a_body_that_slides_under_a_pulled_leg_shuts_the_step_that_climbs() {
+    let (grid, _) = super::super::path::lane_step_route(false);
+    let point = |x: f32, y: f32| {
+        let node = grid.locate(Vec3::new(x, y, 5.125), 0.05).expect("a floor");
+        Waypoint { at: grid.position(node), node, jump: None, low: false }
+    };
+    let (from, next) = (point(9.375, 0.0), point(10.875, 0.6));
+    assert!(super::super::path::straight(&grid, from.node, next.node), "one leg");
+    assert!(grid.links(from.node).all(|(to, _)| to != next.node), "no link of its own");
+    let way = (next.at - from.at) * (1.0 / next.at.distance_xz(from.at));
+    let slope = Slope { grid, from, next, way: Vec3::new(way.x, 0.0, way.z) };
+    let (foot, top) = super::super::drive::climb_over(&slope.grid, from.node, next.node, from.at).expect("the step");
+    assert!(slope.grid.position(foot).y < 0.3 && slope.grid.position(top).y > 0.3);
+    assert!(slope.grid.links(foot).any(|(to, kind)| to == top && kind == mapdata::LinkKind::Walk));
+
+    let off = crate::v026g::bots::tuning::Tuning::all_off().unstick;
+    let on = UnstickTuning { shut_slid_walks: true, ..off };
+    let mut stuck = Stuck::default();
+    slope.slides(&mut stuck, &off, 10_000, 12);
+    assert!(stuck.take_own_failed().is_empty() && stuck.shut_walks(60_000).is_none());
+    let mut stuck = Stuck::default();
+    slope.slides(&mut stuck, &on, 10_000, 4);
+    assert!(stuck.take_own_failed().is_empty(), "four catches: the fast ways out come first");
+    let mut stuck = Stuck::default();
+    slope.slides(&mut stuck, &on, 10_000, 5);
+    assert_eq!(stuck.take_own_failed(), vec![(foot, top)]);
+    assert_eq!(stuck.tell_failed_links().len(), 1);
+    assert!(stuck.shut_walks(3_600_000).is_some_and(|walks| walks.shut_walk_is(foot, top)), "for the match");
+}
+
+/// [slid step] A leg that climbs nowhere over the body, or only far from it, says nothing of what holds it.
+#[test]
+fn a_climb_far_from_the_body_is_not_blamed() {
+    let (grid, _) = super::super::path::lane_step_route(false);
+    let floor = |x: f32, y: f32| grid.locate(Vec3::new(x, y, 5.125), 0.05).expect("a floor");
+    let (near, far, top) = (floor(8.625, 0.0), floor(3.125, 0.0), floor(10.875, 0.6));
+    let climb = super::super::drive::climb_over;
+    assert!(climb(&grid, near, top, grid.position(near)).is_some());
+    assert_eq!(climb(&grid, far, near, grid.position(far)), None, "level");
+    assert_eq!(climb(&grid, near, top, grid.position(top)), None, "the body is up");
+    assert_eq!(climb(&grid, near, top, grid.position(near) - Vec3::new(0.0, 0.5, 0.0)), None, "the leg starts over it");
+    assert_eq!(climb(&grid, near, top, Vec3::new(10.625, 0.0, 5.125)), None, "over the step, at the foot of what is past it");
+    assert_eq!(climb(&grid, near, near, grid.position(near)), None, "no length");
+    let point = |node| Waypoint { at: grid.position(node), node, jump: None, low: false };
+    let (from, next) = (point(far), point(top));
+    let yaw = Some(super::super::kin::yaw_of([1.0, 0.0]));
+    let mut stuck = Stuck::default();
+    stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, Some(HeldBy::Slides), None, None, yaw);
+    assert!(stuck.tell_failed_links().is_empty(), "6.75 m before the step");
+    stuck.shut_walk_on_give_up(20_000, &grid, Vec3::new(9.2, 0.0, 5.125), from, next, Some(HeldBy::Slides), None, None, yaw);
+    assert_eq!(stuck.tell_failed_links().len(), 1, "at its foot, the leg's start 6 m back");
+}
+
+/// [slid step] A slope gets over the feet too, a little with each step: the one that passes 0.3 m is no face, and is not blamed.
+#[test]
+fn a_slope_has_no_step_that_climbs_over_the_body() {
+    let quad = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        let (a, b, c, d) = (Vec3::new(x0, y0, 0.0), Vec3::new(x1, y1, 0.0), Vec3::new(x1, y1, 10.0), Vec3::new(x0, y0, 10.0));
+        [[a, b, c], [a, c, d]].map(|v| mapdata::Triangle { v, walker: mapdata::WalkerBehaviour::BySlope })
+    };
+    let triangles = [quad(0.0, 0.0, 4.0, 0.0), quad(4.0, 0.0, 6.0, 1.0), quad(6.0, 1.0, 10.0, 1.0)].concat();
+    let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 10.0, 10.0], 0.25, mapdata::Body::default());
+    let floor = |x: f32, y: f32| grid.locate(Vec3::new(x, y, 5.125), 0.05).expect("a floor");
+    let (foot, top) = (floor(3.625, 0.0), floor(6.375, 1.0));
+    assert!(super::super::path::straight(&grid, foot, top) && grid.position(top).y - grid.position(foot).y > 0.9, "one leg up the slope");
+    assert_eq!(super::super::drive::climb_over(&grid, foot, top, grid.position(foot)), None);
+}
+
 /// [slid step] A body that turns between three goals at one spot is caught before another step each time: none of them holds it, though the spot
 /// is hopeless. The step it is caught before the third time does.
 #[test]

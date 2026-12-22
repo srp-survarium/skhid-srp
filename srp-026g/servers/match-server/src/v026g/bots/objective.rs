@@ -187,7 +187,7 @@ impl TeamMode {
     pub(super) const ALL: [Self; 4] = [Self::Batteries, Self::TimedBatteries, Self::TeamDeathmatch, Self::Research];
 
     /// This mode's own of `each`.
-    fn by_mode<T>(self, each: ByMode<T>) -> T {
+    pub(super) fn by_mode<T>(self, each: ByMode<T>) -> T {
         match self {
             Self::TeamDeathmatch => each.tdm,
             Self::Batteries => each.batteries,

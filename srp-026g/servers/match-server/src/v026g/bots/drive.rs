@@ -98,7 +98,7 @@ pub(super) use unstick_keys::unstick_step;
 use walk_end::{Arrival, can_there_step, exact_end_radius, goal_is_on_landing, goals_floor_is_landing};
 use watches::{creep_watch, crouch_climb_watch, held_watch, steady_creep};
 pub(super) use watches::steady_creeps;
-pub(super) use watches::{Held, crossing_steps};
+pub(super) use watches::{Held, climb_over, crossing_steps};
 #[cfg(test)]
 pub(super) use watches::held_counts;
 use ways_out::{AVOID_ARRIVE_M, BlastAround, escape_legs, resolve_escape_and_traps, zone_way_out};

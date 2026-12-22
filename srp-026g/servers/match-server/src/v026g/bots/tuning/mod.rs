@@ -102,6 +102,7 @@ mod motion;
 mod pace;
 mod play;
 mod report;
+mod score;
 mod sense;
 mod smoke;
 mod spacing;
@@ -904,6 +905,7 @@ mod tests {
         assert_eq!(wrong(|t| t.skill.start = t.skill.max + 1.0), "skill.start");
         assert_eq!(wrong(|t| t.skill.kd_low = 9.0), "skill.kd_*");
         assert_eq!(wrong(|t| t.skill.lone_kd_low = 9.0), "skill.lone_kd_*");
+        assert_eq!(wrong(|t| t.skill.score.behind_gain = 2.0), "skill.score.behind_gain");
         assert_eq!(wrong(|t| t.aim.wander_s = 0.0), "aim.wander_s");
         assert_eq!(wrong(|t| t.aim.combat.strafe_run_ms = (0, 5)), "aim.combat.strafe_run_ms");
         assert_eq!(wrong(|t| t.aim.combat.recoil_pull = 2.0), "aim.combat.recoil_pull");

@@ -8,6 +8,7 @@ use super::*;
 use super::super::World;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::side_states::SideState;
+use crate::v026g::bots::signals::LifeSkill;
 
 /// [fix-lip] A route jump's flight: carried while the carry holds, then flown on in the air until the body is on the ground or
 /// `JUMP_AIR_MAX_MS` after the carry; a new carry starts again.
@@ -798,7 +799,7 @@ fn bot_new_life_resets_nav_and_lip_state() {
     bot.walking.lane = apart::Lane::Over { hand: apart::Hand::Left, until: 5_000 };
     assert!(bot.arm_unstick(key::BACK, 10, feet, super::UnstickKind::Floor));
 
-    bot.new_life(0.5, None, Vec3::new(0.0, 0.0, 0.0));
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::new(0.0, 0.0, 0.0));
     assert_eq!(bot.lips.lip_watch, LipWatch::default());
     assert_eq!(bot.jumping.jump_air, JumpAir::default());
     assert!(matches!(bot.walking.held, Held::Free));

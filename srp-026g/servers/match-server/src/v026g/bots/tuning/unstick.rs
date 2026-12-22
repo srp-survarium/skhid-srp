@@ -77,8 +77,10 @@ pub(crate) struct UnstickTuning {
     pub(crate) dead_links: Option<DeadLinksTuning>,
     /// [slid step] A give-up at a spot hopeless already shuts the walk step before the body, though the body does not stand still there,
     /// when it was caught before that step three times (`stuck::Stuck::held_at_step`): on a slope it slides to and fro before a step its
-    /// walk does not make, and its searches gave it the same step again. The way out of a zone keeps off the steps shut to the body too,
-    /// which it did not (`crossing::GivenUp::walks`): all of them, those its walk was held at and the match's dead walks as well. Off until its benches: 252 starts in level 6's hollow, then the teams.
+    /// walk does not make, and its searches gave it the same step again. A body under a leg that only turns
+    /// on the step's top is held at the leg before (`path::Route::segment_under`), whichever watch caught it. The way out of a zone keeps off
+    /// the steps shut to the body too, which it did not (`crossing::GivenUp::walks`): all of them, those its walk was held at and the match's
+    /// dead walks as well. Off until its benches: level 6's hollow and level 1's step, then the teams.
     pub(crate) shut_slid_walks: bool,
 }
 

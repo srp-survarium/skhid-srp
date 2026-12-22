@@ -9,7 +9,7 @@ use survarium::v026g::maps::{self, MapMode, RuleMode, Sides};
 use super::super::standin_catch::CatchRule;
 use super::super::standin_ffa::{Goal, LoneRule};
 use super::super::standin_race::RaceRule;
-use crate::v026g::bots::objective::{Mode, ModeRules};
+use crate::v026g::bots::objective::{Mode, ModeRules, Score};
 
 /// Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
 /// drawn from a match id of this run, the period and its give from the mode's config. Map data with no draw
@@ -59,12 +59,18 @@ pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static resea
     survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.research)
 }
 
-/// The rules the bots play by: a mode of two teams as the stock configs have it, a lone mode by its map's own config, as the server
-/// gives them (the kills that win are what a bot's place in the race is read against).
+/// The rules the bots play by: a mode of two teams as the stock configs have it, with the tickets the match is played with, a lone
+/// mode by its map's own config, as the server gives them (the kills that win are what a bot's place in the race is read against).
 pub(super) fn bots_rules(level: u8, mode: RuleMode) -> ModeRules {
     let known = Mode::of_rules(mode).unwrap_or_else(|why| panic!("mode {mode}: {why}"));
     match mode.sides() {
-        Sides::Teams => known.into(),
+        Sides::Teams => match ModeRules::from(known) {
+            ModeRules::Teams { mode: team_mode, score: Score::Tickets { .. }, respawn, items } => {
+                let full = tickets(bench_settings(), map_row(level, mode).tickets_count);
+                ModeRules::Teams { mode: team_mode, score: Score::Tickets { full }, respawn, items }
+            }
+            rules => rules,
+        },
         Sides::Own => ModeRules::of(map_row(level, mode)).unwrap_or_else(|why| panic!("mode {mode} on level {level}: {why}")),
     }
 }
@@ -118,7 +124,10 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
     if let Some(in_play) = timed.as_ref().and_then(|timed| timed.in_play()) {
         bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
     }
-    let tickets = (mode == RuleMode::TeamDeathmatch).then_some(60);
+    let tickets = (mode == RuleMode::TeamDeathmatch).then(|| tickets(bench_settings(), map_row(level, mode).tickets_count));
+    if let Some(tickets) = tickets {
+        eprintln!("  team deathmatch: {tickets} tickets a team");
+    }
     let mut game = Game::seated(
         world.clone(),
         seats,
@@ -172,6 +181,15 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
     game
 }
 
+/// A team's tickets at the start of a Team Deathmatch (`SRP_BENCH_TICKETS`): the bench's own, or `of_map`, the map's as live.
+fn tickets(settings: &BenchSettings, of_map: u32) -> u32 {
+    match settings.var("SRP_BENCH_TICKETS").ok().as_deref() {
+        None | Some("") => 60,
+        Some("map") => of_map,
+        Some(other) => panic!("SRP_BENCH_TICKETS={other:?}: map, or unset for the bench's 60"),
+    }
+}
+
 /// As the game does (`gather_victory_items_rule::select_spawners`):
 /// this many batteries at spawners drawn at random (the mode's
 /// count is 10), not one at every spawner.
@@ -220,4 +238,16 @@ pub(super) fn head_start(game: &mut Game, mode: RuleMode) -> [u32; 2] {
         }
     }
     game.points
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_team_deathmatch_has_the_benchs_tickets_or_the_maps() {
+        let of = |pairs: &[(&str, &str)]| tickets(&BenchSettings::from_pairs(pairs), 150);
+        assert_eq!((of(&[]), of(&[("SRP_BENCH_TICKETS", "")]), of(&[("SRP_BENCH_TICKETS", "map")])), (60, 60, 150));
+        assert!(std::panic::catch_unwind(|| of(&[("SRP_BENCH_TICKETS", "100")])).is_err());
+    }
 }

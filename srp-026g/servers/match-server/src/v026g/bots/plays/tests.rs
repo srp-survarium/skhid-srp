@@ -20,7 +20,7 @@ use mapdata::Vec3;
 use super::*;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
 use crate::v026g::bots::side::Team;
-use crate::v026g::bots::signals::{MatchSignals, Mods};
+use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods};
 use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
@@ -321,7 +321,7 @@ impl Scenario {
             bot: BotFacts {
                 personality: &self.tuning.personalities[self.personality],
                 // [fix-team 5] The skill where every advanced tactic is as today.
-                skill: 0.6,
+                skill: LifeSkill::even(0.6).tactics,
                 weapon: self.weapon.or_else(|| {
                     WeaponKind::of_role(&self.tuning.personalities[self.personality].name)
                 }),

@@ -95,9 +95,10 @@ impl Bots {
             .body(place)
             .and_then(|body| body.estimate())
             .map_or(feet, |at| at.feet);
+        let slid = self.sides.tuning_of(bot.side).unstick.shut_slid_walks;
         let leg = bot.routing.route.as_ref().and_then(|(route, _)| {
             let points = route.points();
-            let k = route.segment();
+            let k = if slid { route.segment_under(feet) } else { route.segment() };
             Some((*points.get(k)?, *points.get(k + 1)?))
         });
         if let Some((_, next)) = leg {

@@ -132,7 +132,7 @@ fn a_kit_that_is_not_loaded_keeps_its_number() {
     let mut bots = armed(&profile).unwrap();
     let bot = spent(&mut bots);
     assert_eq!(bot.pick_kit().map(|(number, ..)| number), Some(2));
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!((bot.gear.kit, bot.reflex.held_gun().item), (2, third));
 }
 
@@ -152,7 +152,7 @@ fn a_bots_first_life_is_in_the_lowest_loaded_kit() {
     assert_eq!(bot.reflex.left(), bot.gear.kits[1].unwrap().arms.primary.1);
     assert_eq!(bot.hits.fall_scale, Some(0.75));
     assert!(bot.features.traps.habit.kit().is_some(), "the second kit's traps");
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!(bot.gear.kit, 1);
 }
 
@@ -168,7 +168,7 @@ fn kits_of_the_same_stacks_spend_one_reserve() {
     bot.reflex.hands().primary.rounds -= 3;
     let after_three = [whole[0] - 3, whole[1], whole[2] - 3];
     assert_eq!([0, 1, 2].map(|number| bot.kit_left(number)), after_three);
-    bot.new_life(0.5, None, Vec3::ZERO);
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
     assert_eq!([0, 1, 2].map(|number| bot.kit_left(number)), after_three, "and in the next life");
 }
 

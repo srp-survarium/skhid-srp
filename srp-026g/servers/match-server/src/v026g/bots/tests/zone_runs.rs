@@ -4,6 +4,7 @@ use super::super::anomalies::Control;
 use super::super::hazards::Activity;
 use super::*;
 use crate::v026g::bots::objective::TeamMode;
+use crate::v026g::bots::signals::LifeSkill;
 use crate::v026g::bots::body::tests::{floor, wall_x};
 use crate::v026g::bots::tactics::Access;
 
@@ -515,7 +516,7 @@ fn a_new_life_ends_the_zone_walk_without_a_note() {
     let bot = bots.bots[0].as_mut().unwrap();
     bot.routing.zone_walk = Some(crate::v026g::bots::ZoneWalk { since: 5_000, route: crate::v026g::bots::tactics::WalkRoute::Held, hurt_ticks: 0 });
     bot.routing.zone_note = Some("walks out over the floors of a zone".to_owned());
-    bot.new_life(1.0, None, Vec3::new(0.0, 0.0, 0.0));
+    bot.new_life(LifeSkill::even(1.0), None, Vec3::new(0.0, 0.0, 0.0));
     assert_eq!(bot.routing.zone_walk, None);
     assert_eq!(bot.routing.zone_note, None);
 }

@@ -81,7 +81,7 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
         // The commander's dead links at its cadence (`commander::dead_links_poll`), without its plays: the bot walks its intent.
         if clock >= next_commander {
             next_commander += commander_ms;
-            let (level, mode) = (bots.level, bots.mode);
+            let (level, mode) = (bots.level, bots.rules.mode());
             let grid = &world.grid;
             super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, Side::FIRST, grid, &commander_tuning, level, mode, clock, &[], &mut notes);
         }
