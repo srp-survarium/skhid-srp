@@ -56,7 +56,7 @@ float continued( float2 at, float shown, float2 size )
 	{
 		float3 w = 1.f/float3( shown, middle, inner );
 		// one step of the depth target in 1/z (copy_depth_rt.ps), and the rounding of three depths
-		float uneven = 4.f*5.96e-8f*near_far_invn_invf.z + 1e-6f*w.x;
+		float uneven = 4.f*5.96e-8f/near_far_invn_invf.x + 1e-6f*w.x;
 		float carried = dot( texel + 0.5f - at*size, inward )/8.f;
 		float there = w.x + ( w.x - w.z )*carried - uneven*( carried + 1.f );
 		if ( abs( w.x + w.z - 2.f*w.y ) < uneven )
