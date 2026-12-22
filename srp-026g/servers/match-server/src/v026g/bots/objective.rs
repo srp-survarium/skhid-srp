@@ -368,8 +368,9 @@ impl fmt::Display for ModeError {
 impl std::error::Error for ModeError {}
 
 impl ModeRules {
-    /// The rules of a match on `map`, of every mode the bots play. Whether they may be in a match is also
-    /// `session::v026g::pvb::plays`' to say, by what it plays and where it was made: `registry.rs` asks both.
+    /// The rules of a match on `map`, of every mode the bots play. Whether they may be in a match is not said here alone:
+    /// it must be one against them (`MatchKind::WithBots`), and one `session::v026g::pvb::plays` has, by what it plays
+    /// and where it was made. `registry.rs` asks all three.
     pub(crate) fn of(map: &MapMode) -> Result<Self, ModeError> {
         let game = map.mode;
         let respawn_ms = map.respawn_time.saturating_mul(1000);
