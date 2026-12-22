@@ -177,3 +177,75 @@ What the resolve's path has to pass, from the disassembly (not built):
 - 0x17DB2D..: the temporal flag [esp+14h]; not zero takes the temporal mask (0x17DB44), zero the
   spatial filter at 0x17DBBD (`ssao.spatial`, the effect at stage +20h + 4 x EBX), which draws into
   target 21 and, directional, 29.
+
+## 6. The per-texel carrier: design and state (2026-12-22, in work)
+
+Decided by the owner's rules (no fallbacks, nothing guessed) and the coordinator: static surfaces get
+texels of their own; the grids stay for what has none (moving things, masked cards, glass), read at
+the thing's place. What follows is what is built, what is designed and not built, and what was read
+in the exe for it. Sections 3 to 5 above describe the grids alone and are older than this.
+
+### 6.1 Built in `ao-bake` (tests pass; nothing of it is read by the game yet)
+
+- **The grid file is format 3** (`ao-grid`): each grid has an open volume (the open share of the
+  sphere) and a directed volume at twice the cell (the mean open direction, the sky's share). A
+  surface of normal n receives `open + 2 * dot(mean, n)`.
+- **The stage draw.** Patch 240 has a baked frame (`ao_contact.rs`, `Frame::Baked`): the spatial
+  filter's technique 5 (`baked_ao_resolve.ps`, compiled by a third round of each filter effect) is
+  the stage's one draw, into target 21 and with SSDO into 29 (Horizon AO's encoding). Sites:
+  `ssao.search` (the search passed over), `ssao.filtering` (the filter path at any
+  r_ssao_use_filtering), `ssao.filter_applied` (constants and the volumes' views at t40..t43),
+  `ssao_filter_*.textures` (`t_normal`), and patch 240's own. Headless on map 287: loads, draws, the
+  same wall patch 0.621 wide and 0.619 zoomed.
+- **Charts** (`charts.rs`): a triangle belongs to the axis its normal leans to most; its texels are
+  the map's lattice points of that axis under it (`(index + 0.5) * spacing` on the other two
+  coordinates), so nothing is unwrapped. A chart is a placed surface's edge-connected triangles of
+  one axis and side over distinct points. The map is cut in tiles of 128 finest squares; a tile's
+  level (its spacing doubled per level) comes from its distance to the play box: finest within
+  `step` (8 m), then doubling at 3, 7, 15... steps. Each tile has a fine rectangle and a coarse one
+  two levels up. A less detailed model level's tile reads the detailed level's texels where it lies
+  on it (`Tile::from`).
+- **Values** (`texels.rs`): fine, the cosine-weighted open share over the surface's shaded normal
+  (256 directions, the grids' distance rule); coarse, the blocked directions' mean along the chart's
+  two axes and the share of upward directions that reach the sky. Ring points take the value where
+  the plane continues onto a surface, else the chart's nearest point; points inside solids take
+  their neighbours'.
+- **Counts at 5 cm** (`ao-bake --charts 0.05`): Vector `level_07/day_4` 493 k charts, 566 k tiles,
+  84 M fine texels in 6 pages of 4096² (48 MiB as BC4), 9.6 M coarse in 1 page; Radar Station
+  `v011w_level_03/day_4` 331 k charts, 415 k tiles, 123 M fine in 8 pages (64 MiB), 11.7 M coarse.
+  155 k and 94 k tiles read a detailed level's texels (27 M and 30 M texels saved).
+
+### 6.2 Designed, not built
+
+- **The pixel's lookup.** The G-buffer pass writes, for each pixel, the record of the triangle it
+  shows into a fourth target (R32_UINT, the patch's own): `chart + 1`, 0 for a draw without texels.
+  Every G-buffer pixel program gets `SV_PrimitiveID`, an output `SV_Target3` and one `ld` of a
+  buffer at t126 before its `ret` (`shaders/surface_id_pack.py`: 18,266 programs of five families
+  edited and checked offline, none refused; agreed order with the glass split on #4569). The exe
+  binds, for each draw of `stage_gbuffer::render_models`, the window of the map's triangle records
+  that belongs to the drawn surface (`gbuffer.bake_coordinates` 0x1777E6 has the surface instance;
+  the draw is `render_indexed(count, 0, 0)`, so the triangle's number is its index in the mesh), and
+  nothing for any other draw. The resolve reads the chart's record (axis, tiles), the tile's record
+  (level, the rectangles' places in the pages) and the pages.
+- **Records.** Triangle: u32. Chart: 4 x u32 (one tile: its places inline; more: the tile table's
+  origin, size and first record). Tile: 4 x u32 (fine place and level, fine rectangle, coarse place,
+  coarse rectangle).
+- **Storage.** A level's projects share nearly all placements (Vector 2204 of 2204 to 2271; Radar
+  Station day 1286 of about 1290, evening and rain about 1225 of them). So the unit is a placed
+  model's block (its rectangles packed in images of its own, its records block-relative), addressed
+  by content and kept in bundles of a few MiB shared by the level's projects; a project's file lists
+  its placed models' blocks and where each goes in the pages. The game loads a bundle at a time and
+  never holds the pages in its own memory.
+- **Matching a drawn surface to the bake.** The project's render visuals are an array in the file's
+  order (`simple_game_project` +1E8h, +1ECh; stride 48h; `render_visual` +44h its model holder,
+  whose +108h is the render reference). A static instance's surface records (+298h, 64h each, count
+  +294h) are its original's surfaces in order (`assign_original` 0x16ED80: record k's +38h is
+  `original->surfaces[k]`, original +12Ch); the original's LOD table (+128h) is four counts and, at
+  +4, +8, +0Ch, the lists of record indices of LOD 0, 1, 2 (`get_surfaces` 0x16F472..0x16F486). The
+  bake names a surface by (visual, LOD, place in the LOD's list); the game checks each one's triangle
+  count against the file's and refuses the whole file on any difference.
+- **No instancing.** `backend::render_indexed_instanced` (0x3C9260) has one caller (0x1CCD06, the
+  grass); `r_instancing` has no reader.
+- **Not read yet:** the grass's G-buffer effect; which passes besides `render_models` draw with the
+  G-buffer's targets bound (decals rebind; the forward `draw_to_gbuffer` decals bind target 13
+  alone); the sky's readers.
