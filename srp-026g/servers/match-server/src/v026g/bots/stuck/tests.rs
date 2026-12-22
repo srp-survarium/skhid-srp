@@ -271,7 +271,7 @@ fn a_failed_jumps_landing_is_shut_for_the_motors_lockout() {
 
 /// [keep off] A jump given up stays shut to the body as long as its motor refuses the link, for the last resort too, and its no-way is
 /// proof as before; a world that shows the body up there opens it. One no press lands on is told to the match twice, whose rule of two
-/// failures shuts it for every bot at once.
+/// failures shuts it for every bot at once: a mate with no other way (a carrier on its way home) may still try it itself.
 #[test]
 fn a_given_up_jump_stays_shut_until_the_body_is_seen_up_there() {
     use super::super::dead_links::DeadLinks;
@@ -288,6 +288,15 @@ fn a_given_up_jump_stays_shut_until_the_body_is_seen_up_there() {
         assert_eq!(stuck.last_resort(&shut), None, "the motor would refuse it");
         let mut dead = DeadLinks::default();
         assert_eq!(dead.learn(1_000, 3, &stuck.tell_failed_links(), &DeadLinksTuning::default()).len(), dead_links);
+        let mut mate = Stuck::default();
+        mate.share_dead(dead.shut());
+        let shut_to_it: Vec<Shut> = mate.shut_landings(late).collect();
+        assert_eq!(shut_to_it.len(), dead_links);
+        assert_eq!(mate.last_resort(&shut_to_it), (dead_links == 1).then(Vec::new), "its only way: open to one that has not failed it");
+        stuck.share_dead(dead.shut());
+        let shut: Vec<Shut> = stuck.shut_landings(late).collect();
+        assert_eq!(stuck.last_resort(&shut), None, "shut to the one that has");
+        stuck.share_dead(Vec::new());
         assert!(stuck.link_made(take_off, landing));
         assert_eq!(stuck.shut_landings(late).count(), 0, "seen up there");
     }
