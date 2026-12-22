@@ -84,7 +84,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_stan
         && !crate::v026g::bots::signals::life_uses(
             bot.life.life_key,
             crate::v026g::bots::tuning::Tactic::Traps,
-            tactics.share(crate::v026g::bots::tuning::Tactic::Traps, bot.skill),
+            tactics.share(crate::v026g::bots::tuning::Tactic::Traps, bot.tactics_skill),
         )
     {
         bot.features.traps.tally.may_not(Refusal::Skill);

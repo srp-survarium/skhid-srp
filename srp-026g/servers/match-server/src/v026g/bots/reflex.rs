@@ -116,7 +116,7 @@ use super::know::{Memory, TeamKnowledge};
 use super::pitch::Pitch;
 use super::recoil::{Cadence, Recoil};
 use super::rng::Rng;
-use super::signals::mix;
+use super::signals::{TacticsSkill, mix};
 use super::tactics::Tactics;
 use super::tuning::AimTuning;
 use super::view::{MatchView, Place, PlaceView};
@@ -342,6 +342,8 @@ pub(super) struct Situation<'a> {
     pub(super) tempo: CombatTempo,
     /// [Research] The unit's stands a capturer's play leashed it to (`plays::Leash`, `leash.rs`); none for every other play.
     pub(super) leashed: Option<Leashed<'a>>,
+    /// The bot's skill as its tactics read it (`Bot::tactics_skill`): the grenade's roll ([`Reflex::grenade_roll`]).
+    pub(super) tactics_skill: TacticsSkill,
 }
 
 /// What a think looks at: the bot, its situation (the match view, the team's claims), its memory of the enemies, the time.
@@ -387,6 +389,7 @@ impl<'a> Situation<'a> {
             hit_source: HitSource::HealthFallback,
             tempo: CombatTempo::default(),
             leashed: None,
+            tactics_skill: super::signals::LifeSkill::even(0.5).tactics,
         }
     }
 }
@@ -588,7 +591,8 @@ impl Reflex {
         self.choose(me, None, None, None, memory, now, aim, skill, rng);
     }
 
-    /// At a think: the target, and plays 5, 7, 11, 19, 20 and 21.
+    /// At a think: the target, and plays 5, 7, 11, 19, 20 and 21. `skill` is the aim's and the
+    /// reactions' (`Bot::skill`); the grenade's roll goes by the tactics' ([`Situation::tactics_skill`]).
     #[allow(clippy::too_many_arguments, reason = "the reflex's entry: inside, a think's inputs go as one `ThinkView`")]
     pub(super) fn think_with(
         &mut self,
@@ -693,7 +697,7 @@ impl Reflex {
         self.reload_in_cover(look, c, rng);
         self.cover_steps(me, sit, now, c, rng);
         self.matchup(look, aim, rng);
-        self.grenade_roll(look, aim, skill, rng);
+        self.grenade_roll(look, aim, rng);
         if let Some(leashed) = sit.leashed {
             self.keep_on_leash(leashed);
         }

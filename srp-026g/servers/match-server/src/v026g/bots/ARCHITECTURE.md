@@ -153,10 +153,11 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `root/`: the methods of `Bots` and `Bot` by subject (`root/mod.rs` the list): `root/bot.rs` (one bot's own state, its kits and its new life), `root/setup.rs` (what the match gives its bots before it begins), `root/map_load.rs` (the map comes), `root/readings.rs` (a trusted world's word on one place), `root/world_objects.rs` (a world's anomalies, grenades and traps), `root/reports.rs` (the match-end lines); the unit tests `root/live_vision_tests.rs`.
 - `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...), each with its start (`new`) and its reset at a new life (`new_life`).
 - `fixed/`: `Bots::fixed`, a trusted world's word on one body, as ordered stages (`fixed/mod.rs` holds the list), one file a stage.
-- `side_states.rs`: what a match's bots keep by side and by crew, in one owner (`SideStates`): a side's knowledge, orders, signals, cheat and commander clocks (`SideState`), a crew's tuning, difficulty dial and memory of bad ground (`CrewState`), each found by a `SideSlot`. See [Each side's state](#each-sides-state).
+- `side_states.rs`: what a match's bots keep by side and by crew, in one owner (`SideStates`): a side's knowledge, orders, signals, cheat and commander clocks (`SideState`), a crew's tuning, difficulty dial, the score's part of its skill and memory of bad ground (`CrewState`), each found by a `SideSlot`. See [Each side's state](#each-sides-state).
 - `features.rs`: per-feature state, one line each in sorted lists (`BotFeatures`, `MatchFeatures`, `SideFeatures`).
 - `control.rs`: who has a bot's body (`Driver`): its play, the bench's stand-in, or a client test's script.
-- `signals.rs`: adjusting the bots during a match: match signals, team modifiers, the skill.
+- `signals.rs`: adjusting the bots during a match: match signals, team modifiers, the skill (the dial, and the skill a life takes from it).
+- `score_skill.rs`: what the score adds to a team's skill or takes from it, over the dial: how decided the match is, and the steps there.
 - `team.rs`: the commander's rules: rank bands, scores, slots and commitment.
 - `commander.rs`: `Bots::commander`, a side's pass that hands out plays, jobs and Breaches.
 - `commander/`: the stages of `Bots::commander`, one file each, run in the order of `COMMANDER_STAGES` in `commander.rs`.
@@ -236,6 +237,12 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   stuck spots, the goals proven to have no way, the self-kills of the last minute). Two teams: a team's bots. Every player
   alone: all the bots. Ground flaws are the map's, not a secret of a side. The dial's dead band is the match's shape's
   (`SkillTuning::kd_band`): a team is to be about even with the humans, the bots of a lone room to lose more duels than they win.
+- **A life's skill** is made in one place (`CrewState::life_skill`) and taken at the spawn (`Bot::take_skill`): the dial's with the
+  score's part (`score_skill.rs`; the commander's stage of that name looks at the score, two teams only). It is two numbers. A side
+  behind gains in both; a side ahead loses in the first alone. `Bot::skill` is the aim's and the reactions' (the hit rate, the
+  noticing, the turn). `Bot::tactics_skill` is what the advanced tactics' shares, the grenades, the smokes, the traps and the squad's
+  second throw go by; its type (`TacticsSkill`) keeps the aim's from being read there. Both parts are 0 in every bench run whose
+  patch does not name them (`Tuning::bench`).
 - **A side** (`SideState`): what it knows (`TeamKnowledge`), its modifiers and signals, its features (`SideFeatures`), its cheat
   clock (none for a lone side: no cheat percept), whose lanes its trap habit reads (`LaneSource::of`: a team the enemy humans'
   while one is in the match, a lone side always every enemy's), its commander's clock (`CommanderClock`, `commander/clock.rs`; a

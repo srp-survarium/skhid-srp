@@ -1,6 +1,7 @@
 //! What the bots of a match keep by side ([`SideState`]: what they know of their enemies, their orders, when their commander
-//! runs) and by crew ([`CrewState`]: their tuning, the difficulty dial, the memory of bad ground), for any number of sides, in
-//! one owner ([`SideStates`]). A side's state is reached by its [`SideSlot`], a crew's by the side's [`Crew`].
+//! runs) and by crew ([`CrewState`]: their tuning, the difficulty dial, the score's part of the skill, the memory of bad ground),
+//! for any number of sides, in one owner ([`SideStates`]). A side's state is reached by its [`SideSlot`], a crew's by the side's
+//! [`Crew`].
 
 use std::sync::Arc;
 
@@ -10,8 +11,9 @@ use super::cheats::CheatClock;
 use super::commander::CommanderClock;
 use super::features::SideFeatures;
 use super::know::TeamKnowledge;
+use super::score_skill::ScoreSkill;
 use super::side::{Crew, Side, Team};
-use super::signals::{MatchSignals, Mods, Skill};
+use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
 use super::tuning::{BotTier, CrewTunings, LaneSource, Tuning};
@@ -81,6 +83,8 @@ pub(super) struct CrewState {
     pub(super) tuning: Arc<Tuning>,
     /// The difficulty dial: the skill its bots play at, balanced by their duels with humans (`signals::Skill`).
     pub(super) dial: Skill,
+    /// What the score gives that skill or takes from it (`score_skill.rs`): nothing in a lone room, whose score nobody looks at.
+    pub(super) by_score: ScoreSkill,
     /// Where its bots got stuck or killed themselves, and the goals they proved no way to: flaws of the map's ground.
     pub(super) ground: CrewGround,
 }
@@ -89,7 +93,13 @@ impl CrewState {
     /// A crew of a match of `shape`, playing by `tuning`, its dial at the lowest tier's until the match's tier is known
     /// (`Bots::with_tiers`).
     fn new(tuning: Arc<Tuning>, shape: Sides) -> Self {
-        Self { dial: Skill::new(&tuning.skill, BotTier::default(), shape), tuning, ground: CrewGround::default() }
+        let dial = Skill::new(&tuning.skill, BotTier::default(), shape);
+        Self { dial, by_score: ScoreSkill::default(), tuning, ground: CrewGround::default() }
+    }
+
+    /// The skill of a life of its bots that begins now: the dial's with the score's part.
+    pub(super) fn life_skill(&self) -> LifeSkill {
+        self.dial.life(self.by_score.part())
     }
 }
 

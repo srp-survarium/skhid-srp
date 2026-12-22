@@ -122,6 +122,7 @@ mod rng;
 mod route_end;
 pub mod route_filter;
 pub mod routes;
+mod score_skill;
 mod sense;
 pub(super) mod shot_reach;
 pub(super) mod side;
@@ -232,6 +233,7 @@ use motor::Pose;
 use motor::RoutePress;
 use motor::Walked;
 use objective::Mode;
+use objective::ModeRules;
 use path::Route;
 use plays::BotFacts;
 use plays::Ctx;
@@ -411,8 +413,11 @@ struct Bot {
     memory: Memory,
     stuck: Stuck,
     personality: usize,
-    /// The skill it took at its last spawn.
+    /// The skill it took at its last spawn, as its aim and its reactions read it (`signals::LifeSkill::aim`): the hit rate, the
+    /// noticing, the turn. No tactic reads it: that is [`Self::tactics_skill`].
     skill: f32,
+    /// The same life's skill as its tactics read it (`signals::LifeSkill::tactics`).
+    tactics_skill: signals::TacticsSkill,
     /// Its map side (the spawns' team it first came out of).
     map_side: Option<i32>,
     /// Who has the body: its play, the bench's stand-in camper or a client test's script (`control.rs`).
@@ -480,7 +485,8 @@ struct Loading {
 /// A match's bots.
 pub(super) struct Bots {
     level: u8,
-    mode: Mode,
+    /// The match's mode with its map's numbers.
+    rules: ModeRules,
     /// Whose the battery containers are, by id, as the server's game
     /// data has the map (`MapMode::container_teams`); without it, as the
     /// built map has them ([`Self::with_container_teams`]).

@@ -19,6 +19,8 @@ The score bar: batteries home, or tickets, by team. Blackout hides it. A lone mo
   points and the other team's, none for a lone side) → `ObjectiveMap::score_gap_full_at`, `MatchSignals` (`signals.rs`: `score_gap`) → the push's
   opening, the breach's points (`commander.rs`), the plays' behind-late and behind-holds inputs (`plays/mod.rs`),
   `zone_take.rs`, Collect, GuardLead, Retreat, Raid.
+- `Standing::points` in the mode's own points, with the time left → `ScoreNow` (`score_skill.rs`): the side behind plays better, the
+  side ahead aims worse. The difficulty's, not a bot's: no bot decides by it.
 - `ObjectiveMap::tickets` → the self-kill check (`think.rs`).
 - `ContainerView::batteries` (the score as counts per container) → `push::Stock::of`, the commander's push targets,
   GuardLead, LateDenial, Raid, Sneak, the container smoke (`think.rs`), `batteries_unaccounted` (`plays/mod.rs`).

@@ -76,6 +76,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_SECONDS", "240", "the most a match lasts, s (its goal may end it first), or `match`: the mode's own match time (`MapMode::match_time`), for a cell played to its end"),
     s("SRP_BENCH_SEED", "0", "another match of the same map and size (0: the digests' runs)"),
     s("SRP_BENCH_SIDES", "4,8,10", "the sizes of the matches of two teams, bots a side: `n,...`"),
+    s("SRP_BENCH_TICKETS", "60", "a team's tickets at the start of a Team Deathmatch: `map` gives the map's own (`tickets_count`), as live; unset, the bench's 60"),
     s("SRP_BENCH_TIER", "unset: the lowest tier", "every bot's tier, `4-5`, `6`, `9-10` or `13-15`: each bot is the lobby's (its role from `bot_roles`, the tier's kits of `bot_profile`), read back as the match server does (`bench_roster`)"),
     s("SRP_BENCH_TWIST", "none: plain Free for All", "a kit twist on the maps of mode 8: `cowboy` (Saloon, one of its two variations by the seed), `pistols`, `racket` or `roulette`, drawn and dealt over the lobby's kits by the server's own arming (`twist::draw`, `registry::Equipment`) in a room of the bots' equipment level (`SRP_BENCH_TIER`; the caps 6, 10 and 15). The stand-in's bullets, armour and stamina go by the tier's role kit of the gun, or a plain one where no role has the gun, as in Faction Wars"),
     s("SRP_BOT_FLANK_ROUTES", "unset: the mapdata folder's bot-flank-routes.json, else none", "[A320] the flank-route table round the known camp spots (`camp_flank.rs`; `off`: none)"),
@@ -240,12 +241,13 @@ pub(crate) const SETTINGS: &[Setting] = &[
 
 /// Settings that shape the stand-in's world or the bots' roster though they are not tagged `**model**`: the line of the
 /// bench's models names them too.
-const WORLD_SETTINGS: [&str; 9] = [
+const WORLD_SETTINGS: [&str; 10] = [
     "SRP_BENCH_ARMS",
     "SRP_BENCH_RACE_KILLS",
     "SRP_BENCH_FACTION_WARS",
     "SRP_BENCH_PING",
     "SRP_BENCH_WEAPONS",
+    "SRP_BENCH_TICKETS",
     "SRP_BENCH_TIER",
     "SRP_BENCH_RUSHER",
     "SRP_BENCH_ONE_SIDE",

@@ -77,6 +77,7 @@ use super::super::kin::{wrap, yaw_of};
 use super::super::know::Source;
 use super::super::plays::heal::Wish as HealWish;
 use super::super::recoil::{Repeat, hold_of};
+use super::super::signals::LifeSkill;
 use super::super::tuning::{CombatTuning, SenseTuning};
 use super::super::view::{SoundKind, still_eye};
 use super::aim::SIGHTS_CHEST_M;
@@ -6970,13 +6971,13 @@ fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
     let mut r = Reflex::default();
     me.carrying = Some(0);
     let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
-    r.grenade_roll(look, &aim, 0.5, &mut rng);
+    r.grenade_roll(look, &aim, &mut rng);
     assert_eq!(r.grenades.grenade_stats.thinks, 0, "carrier skipped before roll");
     // Mid-reload: grenade_roll skips.
     me.carrying = None;
     r.gun.busy_until = 2_000;
     let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
-    r.grenade_roll(look, &aim, 0.5, &mut rng);
+    r.grenade_roll(look, &aim, &mut rng);
     assert_eq!(r.grenades.grenade_stats.thinks, 0, "reloading skipped before roll");
     // Broken hands while turning before press cancels throwing().
     r.gun.busy_until = 0;
@@ -8100,11 +8101,12 @@ fn grenade_roll_cooldown_scales_above_060_with_exact_060_identity() {
     use super::super::threat::{HeldLine, Picture};
     let aim = AimTuning::default();
     assert_eq!(aim.combat.grenade_roll_ms, 4_000);
-    assert_eq!(grenade_roll_cooldown_ms(4_000, 0.3), 4_000);
-    assert_eq!(grenade_roll_cooldown_ms(4_000, 0.6), 4_000);
-    assert_eq!(grenade_roll_cooldown_ms(4_000, 0.675), 3_500);
-    assert_eq!(grenade_roll_cooldown_ms(4_000, 0.75), 3_000);
-    assert_eq!(grenade_roll_cooldown_ms(4_000, 0.90), 3_000);
+    let cooldown = |skill: f32| grenade_roll_cooldown_ms(4_000, LifeSkill::even(skill).tactics);
+    assert_eq!(cooldown(0.3), 4_000);
+    assert_eq!(cooldown(0.6), 4_000);
+    assert_eq!(cooldown(0.675), 3_500);
+    assert_eq!(cooldown(0.75), 3_000);
+    assert_eq!(cooldown(0.90), 3_000);
 
     let me = body(0, 0, Vec3::ZERO, 0.0);
     let view = view_of(vec![me.clone()]);
@@ -8114,13 +8116,13 @@ fn grenade_roll_cooldown_scales_above_060_with_exact_060_identity() {
         held: vec![HeldLine::for_test(3, 9, spot, &[Vec3::new(40.0, 0.0, 22.0)], Some(900))],
         ..Default::default()
     });
-    let sit = Situation { team: Some(&team), ..Situation::of(&view) };
     let memory = Memory::default();
     let roll_at = |skill: f32, frags: Option<u16>| {
+        let sit = Situation { team: Some(&team), tactics_skill: LifeSkill::even(skill).tactics, ..Situation::of(&view) };
         let mut r = Reflex::default();
         r.set_frags_left(frags);
         let mut rng = Rng::new(11);
-        r.grenade_roll(ThinkView { me: &me, sit: &sit, memory: &memory, now: 1_000 }, &aim, skill, &mut rng);
+        r.grenade_roll(ThinkView { me: &me, sit: &sit, memory: &memory, now: 1_000 }, &aim, &mut rng);
         r.next_grenade_roll()
     };
     assert_eq!(roll_at(0.6, Some(1)), roll_at(0.3, Some(1)));

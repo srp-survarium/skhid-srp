@@ -58,6 +58,11 @@ OUT_DIR=/path/to/ab-tuning \
   bash srp-026g/scripts/bot-bench/run-ab.sh
 ```
 
+Every bench run starts from the bots' defaults with one rule off: the skill that follows the score (`skill.score`: better bots for
+the side behind, weaker aim for the side ahead). It works against whichever arm leads, so it would hide a difference between two
+arms. A run whose subject is that rule gives both numbers in its patch, to both teams:
+`{"skill":{"score":{"behind_gain":0.3,"ahead_loss":0.2}}}`.
+
 Score an existing run folder (pass `--strict` to exit 1 on `FAIL`, `deaths dry > 0`,
 `zone deaths > 0`, `LOCKOUT`, or `LOOP`):
 

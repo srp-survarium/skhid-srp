@@ -138,7 +138,7 @@ impl CommanderPass<'_> {
                 me,
                 bot: BotFacts {
                     personality: bot.personality(tuning),
-                    skill: bot.skill,
+                    skill: bot.tactics_skill,
                     weapon: bot.weapon(&self.features.weapons, tuning),
                     map_side: bot.map_side,
                     current: Some((assignment.kind, assignment.target, now)),

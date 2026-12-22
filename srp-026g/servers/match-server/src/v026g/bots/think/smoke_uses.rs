@@ -211,7 +211,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         signals::life_uses(
             bot.life.life_key,
             crate::v026g::bots::tuning::Tactic::Smoke,
-            skill_tactics.share(crate::v026g::bots::tuning::Tactic::Smoke, bot.skill),
+            skill_tactics.share(crate::v026g::bots::tuning::Tactic::Smoke, bot.tactics_skill),
         )
     });
     // Against a sniper that outranges its weapon (play 11's matchup), sensed where he is within `lane_sensed_ms`:
@@ -749,7 +749,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
     // [fix-team 5 T6 `skill.tactics.smoke`] A smoke for itself (across a lane, against a sniper) only on
     // the lives its skill gives one; team-coordinated objective and breach executes stay active.
     if !matches!(plan.for_use, smoke::SmokeUse::ObjectiveActor | smoke::SmokeUse::Breach) && !can_self_smoke {
-        log::debug!("player {} at {now} ms: no smoke of its own this life (skill {:.2})", bot.place, bot.skill);
+        log::debug!("player {} at {now} ms: no smoke of its own this life (skill {:.2})", bot.place, bot.tactics_skill.get());
         return;
     }
     #[cfg(not(test))]

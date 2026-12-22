@@ -37,6 +37,6 @@ impl CommanderPass<'_> {
             .filter(|p| p.present && p.alive && !p.bot)
             .filter_map(|p| Some((p.place, p.spawned, p.seen_at, p.fix_feet?)))
             .collect();
-        dead_links_poll(&mut self.features.dead_links, self.bots, side, &tactics.world.grid, tuning, self.level, self.mode, now, &humans, notes);
+        dead_links_poll(&mut self.features.dead_links, self.bots, side, &tactics.world.grid, tuning, self.level, self.rules.mode(), now, &humans, notes);
     }
 }

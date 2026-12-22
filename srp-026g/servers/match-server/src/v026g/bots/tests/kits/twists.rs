@@ -97,7 +97,7 @@ fn a_bot_draws_its_kit_for_every_life_of_a_dealt_hand() {
             assert_ne!(chosen, Some(before), "{twist:?}: a choice that changes nothing is none");
             assert_eq!(bot.gear.kit_chosen, chosen.unwrap_or(before));
             assert_eq!(bot.pick_kit(), None, "{twist:?}: one draw a life");
-            bot.new_life(0.5, None, Vec3::ZERO);
+            bot.new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
             assert_eq!(bot.gear.kit, chosen.unwrap_or(before));
             lives[bot.gear.kit] += 1;
         }
@@ -117,7 +117,7 @@ fn a_drawn_kit_is_a_choice_the_games_are_told() {
     let mut lives = |bots: &mut Bots, playing| {
         for _ in 0..50 {
             bots.next_kit(0, &Clock { clock: 1_000, time_left_s: 600.0, total_s: 900.0, playing }, &mut notes);
-            bots.bots[0].as_mut().unwrap().new_life(0.5, None, Vec3::ZERO);
+            bots.bots[0].as_mut().unwrap().new_life(LifeSkill::even(0.5), None, Vec3::ZERO);
         }
         bots.take_kit_choices()
     };

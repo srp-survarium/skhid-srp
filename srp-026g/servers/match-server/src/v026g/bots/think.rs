@@ -825,11 +825,12 @@ fn react(
         hit_source: bot.hits.fight_hit_source,
         tempo,
         leashed,
+        tactics_skill: bot.tactics_skill,
     };
     // A bullet that hit it, a limb's too (the hit marker and the stagger), as the world last showed: [Gap 14] an enemy's.
     bot.reflex.bullet_hit(bot.hits.fight_hit_ms);
     // [fix-team 5 T7] The held-spot frag's share at its skill.
-    bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.skill)));
+    bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.tactics_skill)));
     bot.reflex
         .think_with(me, &sit, &bot.memory, now, &tuning.aim, skill, &mut bot.rng);
     for text in bot.reflex.take_throw_notes() {
@@ -1145,7 +1146,7 @@ fn decide(
         me,
         bot: BotFacts {
             personality: bot.personality(tuning),
-            skill: bot.skill,
+            skill: bot.tactics_skill,
             weapon: bot.weapon(weapons, tuning),
             map_side: bot.map_side,
             current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
@@ -2049,13 +2050,13 @@ mod phase_tests {
         }
         let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = Some(0);
-        bot.skill = 0.0;
+        bot.take_skill(signals::LifeSkill::even(0.0));
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
         assert!(
             !signals::life_uses(
                 bot.life.life_key,
                 Tactic::Smoke,
-                tuning.skill.tactics.unwrap().share(Tactic::Smoke, bot.skill)
+                tuning.skill.tactics.unwrap().share(Tactic::Smoke, bot.tactics_skill)
             ),
             "life must be culled from self smokes"
         );
@@ -2178,11 +2179,11 @@ mod phase_tests {
         }
         let mut breacher = Bot::new(1, 0, Side::FIRST, None, &culled_tuning);
         breacher.life.entered = Some(0);
-        breacher.skill = 0.0;
+        breacher.take_skill(signals::LifeSkill::even(0.0));
         assert!(!signals::life_uses(
             breacher.life.life_key,
             Tactic::Smoke,
-            culled_tuning.skill.tactics.unwrap().share(Tactic::Smoke, breacher.skill)
+            culled_tuning.skill.tactics.unwrap().share(Tactic::Smoke, breacher.tactics_skill)
         ));
         breacher.reflex.set_smoke_key(Some(key::QUICK[3]));
         let spot_at = Vec3::new(35.0, 0.0, 20.0);

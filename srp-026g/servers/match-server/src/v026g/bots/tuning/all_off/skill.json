@@ -1,4 +1,8 @@
 {
+  "score": {
+    "ahead_loss": 0.0,
+    "behind_gain": 0.0
+  },
   "tactics": null,
   "tiers": {
     "13-15": {

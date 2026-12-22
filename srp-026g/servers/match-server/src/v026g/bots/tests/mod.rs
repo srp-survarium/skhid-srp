@@ -123,6 +123,7 @@ mod reference_replay;
 mod refused_sprint;
 mod rest_spots;
 mod roof_spot;
+mod score_skill;
 mod seats;
 mod settings;
 mod sight;

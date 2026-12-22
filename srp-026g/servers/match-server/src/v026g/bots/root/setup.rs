@@ -94,7 +94,7 @@ impl Bots {
             .collect();
         Self {
             level,
-            mode: rules.mode(),
+            rules,
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
@@ -174,7 +174,7 @@ impl Bots {
             crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
         }
         for bot in self.bots.iter_mut().flatten() {
-            bot.skill = self.sides.tuning_of(bot.side).skill.of_tier(tier).start;
+            bot.take_skill(self.sides.crew_of(self.sides.slot_of(bot.side)).life_skill());
         }
         self
     }
@@ -354,9 +354,9 @@ impl Bots {
     /// The human routes of the match's map and mode (play 17), from
     /// `SRP_BOT_ROUTES`; before [`Self::map_ready`].
     pub(crate) fn set_routes(&mut self, table: &routes::RouteTable) {
-        self.layers.routes = table.for_map(self.level, self.mode.rules());
+        self.layers.routes = table.for_map(self.level, self.rules.mode().rules());
         self.layers.perches = table.perches_for(self.level);
-        self.layers.perch_share = self.mode.objective().score().and_then(|score| table.perch_share(self.level, score));
+        self.layers.perch_share = self.rules.mode().objective().score().and_then(|score| table.perch_share(self.level, score));
     }
 
     /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].

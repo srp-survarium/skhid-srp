@@ -37,7 +37,7 @@ impl Bots {
     /// its mode's sides; the routes, the anomalies' clocks and the
     /// containers, a few ms.
     pub(crate) fn tactics_ready(&mut self, base: Arc<TacticsBase>) -> String {
-        let mut tactics = Tactics::of(base, self.mode.sides());
+        let mut tactics = Tactics::of(base, self.rules.mode().sides());
         tactics.spawns.keep_clear(self.sides.match_wide().traps.lone_clear_m);
         std::mem::take(&mut self.layers).attach(&mut tactics);
         self.tracker.set_walker_walls(tactics.walker_walls());
@@ -50,8 +50,8 @@ impl Bots {
         let _ = tactics.never_open_parts();
         self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
         // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
-        let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.mode));
-        let has_items = self.mode.objective().has_items();
+        let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.rules.mode()));
+        let has_items = self.rules.mode().objective().has_items();
         self.tracker.set_containers(containers_by_id(&tactics.world.map.containers, self.container_teams, has_items));
         let sides = std::collections::BTreeSet::from_iter(tactics.spawns.sides());
         let summary = format!(
@@ -176,7 +176,7 @@ impl Bots {
     /// the thinks wait for put first, then [`carrier_ahead::POPS_A_POLL`] floors of its searches.
     fn carrier_ahead_poll(&mut self) {
         // Only a mode with items has carriers; where every player is alone no bot ever has a side to begin with.
-        if !self.mode.objective().has_items() || !self.begin_carrier_ahead() {
+        if !self.rules.mode().objective().has_items() || !self.begin_carrier_ahead() {
             return;
         }
         let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {
