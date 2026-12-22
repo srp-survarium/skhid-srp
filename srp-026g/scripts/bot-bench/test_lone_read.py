@@ -149,7 +149,7 @@ class Tables(unittest.TestCase):
                 self.assertEqual("CHANGE=" + gate.only in runs if gate.only else "CHANGE=" not in runs, True)
 
     def test_a_cells_name_says_version_size_length_map_and_seed(self) -> None:
-        self.assertEqual(Cell.parse("ffa10-m16-s7"), Cell("ffa", 10, False, 16, 7))
+        self.assertEqual(Cell.parse("ffa10-m17-s7"), Cell("ffa", 10, False, 17, 7))
         self.assertEqual(Cell.parse("race8end-m3-s2"), Cell("race", 8, True, 3, 2))
         for other in ("batt-m1-s7", "ffa-m1-s7", "tdm-m1-s1", "ffa10end-m1"):
             self.assertIsNone(Cell.parse(other), other)

@@ -76,17 +76,17 @@ class RunAb(unittest.TestCase):
 
     def test_rooms_of_one_arm(self) -> None:
         rc, text, out = self.run_ab(
-            BIN_B=str(self.binary), CELLS="cells-ffa.env", MAPS="3", SEEDS="1 2", END_MAPS="16", END_SEEDS="4", EVENTS="0", CPU_CHECK="1",
+            BIN_B=str(self.binary), CELLS="cells-ffa.env", MAPS="3", SEEDS="1 2", END_MAPS="17", END_SEEDS="4", EVENTS="0", CPU_CHECK="1",
         )
         self.assertEqual(rc, 0, text)
         cells = self.cells(out)
-        rooms = [f"ffa{places}-m3-s{seed}" for places in (8, 10) for seed in (1, 2)] + ["ffa8end-m16-s4", "ffa10end-m16-s4"]
+        rooms = [f"ffa{places}-m3-s{seed}" for places in (8, 10) for seed in (1, 2)] + ["ffa8end-m17-s4", "ffa10end-m17-s4"]
         self.assertEqual(sorted(cells), sorted(f"{arm}-{room}" for arm in "AB" for room in rooms))
         short = cells["B-ffa10-m3-s2"]
         self.assertEqual(short | {"PLACES": "10", "MAPS": "3/8", "SECONDS": "240", "HUMAN": "0", "SEED": "2"}, short)
         self.assertEqual((short["ZONE_DAMAGE"], short["STUCK_EPISODES"]), ("1", "1"))
         self.assertNotIn("ARMS", short)
-        self.assertEqual((cells["A-ffa8end-m16-s4"]["SECONDS"], cells["A-ffa8end-m16-s4"]["MAPS"]), ("match", "16/8"))
+        self.assertEqual((cells["A-ffa8end-m17-s4"]["SECONDS"], cells["A-ffa8end-m17-s4"]["MAPS"]), ("match", "17/8"))
         self.assertEqual(sorted(log.name for log in (out / "clean-cpu-j4").glob("*.log")), ["ffa10-m3-s7.log", "ffa8-m3-s7.log"])
         self.assertIn("verdict lone ffa: INCOMPLETE", text)
 
