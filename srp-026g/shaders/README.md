@@ -242,7 +242,7 @@ the engine finds every other constant and texture by name.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@7` from `sm_4_0/horizon_ao.ps` and
+builds `horizon-ao@8` from `sm_4_0/horizon_ao.ps` and
 `sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
 version with the second color target. All four are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
@@ -344,3 +344,22 @@ the arch no longer shades and clears from frame to frame. What it gives up: the
 shade from geometry 0.6 to 1.25 m away, such as a 0.4 m slot behind
 crates (`level_04/evening_2` at (-38.085, 4.004, 27.965)), which is now
 lighter than the release's contact line.
+
+The edge of the view (#4521, the owner's 2026-12-22 "at the corners of
+the screen shadows still disappear" and "as I move corner shadows change
+at some angles"): up to `horizon-ao@7` a tap past the edge of the view
+read zero and counted nothing, and the thin probe beyond a blocker read
+zero there and took the blocker for a rail, so 85 % of its shade went
+while the blocker was still in view. The probe also judged by depth: a
+wall or pilaster seen at a slant recedes behind its edge, and its corner
+shade came and went with the angle. `horizon-ao@8` stops the taps and the
+probe at the last pixel of the view on their line, and calls a blocker
+thin only where the surface beyond it is lower over the receiver's plane
+or more than twice the radius from its edge; behind the first person the
+blocker is taken whole. To see it, stand at map 340 (`v021d_level_05`)
+eye (-22.368, 9.710, 18.661), yaw 197.8, pitch -6.5 and turn right: the
+shade where the left pilaster meets the wall stays as it reaches the left
+edge. What it cannot do: a blocker that has left the view (a ceiling
+above the frame) or is behind the gun is not in the depth target, and its
+shade still goes, now only once it has left. Thin beams that cross the
+edge of the frame take a little more shade there than in its middle.
