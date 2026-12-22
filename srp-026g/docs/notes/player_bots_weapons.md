@@ -737,8 +737,9 @@ p95, m. Hit runs in brackets: runs that hit one enemy, at his distance.
   their fire ticks (the owner's eight matches), at 0.023 hits a tick against
   0.061 within.
 - The machine guns and the pistols have too few runs for a number, so theirs are
-  ESTIMATED (Free for All's twists and Arms Race's ladder deal them as weapon 1;
-  before, they had none and were fired to the ceiling):
+  ESTIMATED (Free for All's twists and Arms Race's ladder deal them as weapon 1,
+  and Faction Wars the machine guns, since revision 112's data; before, they had
+  none and were fired to the ceiling):
   - a machine gun's is the rifles' 65 m, as its bursts and its band are;
   - a pistol's is 35 m: 1.6 times the 22 m under which three quarters of its
     hits land (§4), as the measured classes' ranges are of theirs (1.4 for the
