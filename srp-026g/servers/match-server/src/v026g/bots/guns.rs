@@ -1254,11 +1254,11 @@ impl WeaponSlots {
 /// (`docs/notes/arms-race.md`, "A gun in the hands"). The gun and its ammunition are the profile's items the ladder names, in
 /// weapon 1's slot and its first ammunition slot (`gun_cook::start_ladder`). A life's rounds are the whole clips of that
 /// ammunition the bags of the kit's own rounds carry (`weapon_pickup::crate_refill`): what a spawn on the rung has, and the
-/// resupply's count.
-pub(crate) fn on_rung(profile: &MatchProfile, kit: usize, rung: &LadderGun) -> MatchProfile {
+/// resupply's count. `None`: the profile has no kit `kit`.
+pub(crate) fn on_rung(profile: &MatchProfile, kit: usize, rung: &LadderGun) -> Option<MatchProfile> {
     let mut profile = profile.clone();
     let MatchProfile { items, kits, .. } = &mut profile;
-    let Some(kit) = kits.get_mut(kit) else { return profile };
+    let kit = kits.get_mut(kit)?;
     let bags_of = |item: u16| {
         let ammo = survarium::v026g::item_params::item_params(items.get(usize::from(item))?.dict_id)?;
         weapon_pickup::AmmoBags::parse(ammo.clip_size, ammo.required_bags)
@@ -1269,7 +1269,7 @@ pub(crate) fn on_rung(profile: &MatchProfile, kit: usize, rung: &LadderGun) -> M
     let rounds = bags_of(ammo).map_or(0, |ammo| ammo.rounds(bags));
     kit.slots[WEAPON_1.weapon] = Some((u16::from(rung.gun_item), 1));
     kit.slots[ammo_slot] = Some((ammo, u16::try_from(rounds).unwrap_or(u16::MAX)));
-    profile
+    Some(profile)
 }
 
 /// A weapon of an issued kit, with the rounds of its ammunition slots and of their storage.

@@ -624,8 +624,8 @@ struct ProfileGun<'a> {
 impl<'a> ProfileGun<'a> {
     /// The gun `recipe` puts in the hands of the place of profile `own`, in kit `kit` (client patch 85): a kit gun is its donor's,
     /// the profile, kit and slot it was cooked from (a player sees the gun in the hands, whoever's it was); a gun of the
-    /// match's `ladder` is his own kit's on that rung. `None`: a donor who is not in the match's list, or a build of the
-    /// shooting range's desk, which no profile holds.
+    /// match's `ladder` is his own kit's on that rung. `None`: a donor who is not in the match's list, a kit his own
+    /// profile has not, or a build of the shooting range's desk, which no profile holds.
     fn picked(recipe: Recipe, own: &MatchProfile, kit: usize, ladder: Option<&Ladder>, profiles: &'a [MatchProfile]) -> Option<Self> {
         match recipe {
             Recipe::Kit(gun) => {
@@ -634,7 +634,7 @@ impl<'a> ProfileGun<'a> {
             }
             Recipe::Ladder(gun) => {
                 let rung = ladder?.gun(RungGun::new(gun.get())?);
-                Some(Self { profile: Cow::Owned(on_rung(own, kit, &rung)), kit, slot: usize::from(recipe.slot().slot()) })
+                Some(Self { profile: Cow::Owned(on_rung(own, kit, &rung)?), kit, slot: usize::from(recipe.slot().slot()) })
             }
             Recipe::Desk(_) => None,
         }
@@ -1466,7 +1466,7 @@ impl Game {
                 && let now = (SpeedKit { kit: supplies.kit, hands_slot: supplies.hands_slot, rung })
                 && sent != now
                 && let kit = usize::from(supplies.kit)
-                && let on = rung.zip(ladder).map(|(gun, ladder)| on_rung(profile, kit, &ladder.gun(gun)))
+                && let on = rung.zip(ladder).and_then(|(gun, ladder)| on_rung(profile, kit, &ladder.gun(gun)))
                 && let Some(speeds) = survarium::v026g::bot_skills::profile_kit_speeds(on.as_ref().unwrap_or(profile), kit)
             {
                 walkers.speed_kits[place] = Some(now);

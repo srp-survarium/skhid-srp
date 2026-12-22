@@ -189,12 +189,12 @@ fn a_ladder_a_bot_cannot_hold_says_why() {
 }
 
 /// The profile of a rung is the holder's own but for the gun and its ammunition: the kit by its number, the armour, the pockets
-/// and the skills. A rung of a kit the profile has not is the profile.
+/// and the skills. A kit the profile has not has none.
 #[test]
 fn a_rungs_profile_is_the_holders_kit_with_that_gun() {
     let (race, profile) = race(Tier::Ten, 5);
     let rung: LadderGun = race.ladder().gun(RungGun::LAST);
-    let on = on_rung(&profile, 0, &rung);
+    let on = on_rung(&profile, 0, &rung).expect("its kit");
     assert_eq!(first_kit(&on), Some(0));
     assert_eq!(on.items, profile.items);
     for slot in 0..profile.kits[0].slots.len() {
@@ -207,5 +207,5 @@ fn a_rungs_profile_is_the_holders_kit_with_that_gun() {
     }
     assert_eq!(on.kits[0].modifiers, profile.kits[0].modifiers);
     assert_eq!(on.kits[1..], profile.kits[1..]);
-    assert_eq!(on_rung(&profile, 9, &rung), profile);
+    assert_eq!(on_rung(&profile, 9, &rung), None);
 }

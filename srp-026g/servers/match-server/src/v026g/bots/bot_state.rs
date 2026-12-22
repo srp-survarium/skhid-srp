@@ -681,7 +681,10 @@ pub(super) struct LadderArms {
 impl LadderArms {
     /// Kit `kit` of `profile`, armed by a match of `ladder`, on each rung. The first gun is the one a life begins with.
     pub(super) fn issued(profile: &MatchProfile, kit: usize, ladder: &Ladder) -> Result<Self, guns::ArmError> {
-        let on = |gun| KitArms::issued(&guns::on_rung(profile, kit, &ladder.gun(gun)), kit);
+        let on = |gun| {
+            let held = guns::on_rung(profile, kit, &ladder.gun(gun)).ok_or(guns::ArmError::NoKit)?;
+            KitArms::issued(&held, kit)
+        };
         let mut guns = [on(RungGun::FIRST)?; GUNS];
         for (gun, _) in ladder.guns().skip(1) {
             guns[gun.index()] = on(gun)?;
