@@ -174,7 +174,8 @@ info, decoded with the server's own parser):
     bands, one gun from each (the SOCOM question above).
   - The guns **(pick)**: those Roulette deals from (`roulette::Pool`): whole items, no golden or
     premium copy of another, a gun the shop sells an ammunition for; a pistol is held in one
-    hand (the Kashtan is a submachine gun). Unworn; each dressed (below).
+    hand (the Kashtan is a submachine gun); none that no shop sells and no match drops (since
+    2026-12-22, `ffa-roulette.md` "The pool"). Unworn; each dressed (below).
   - **The ammunition** **(owner, 2026-12-05: "that weapon had different ammo types")**: each gun's
     one of the ammunitions the shop sells for it that fit its ammo slot (`roulette::sold_ammo`),
     each as likely, drawn with the ladder, the whole match's and every player's **(pick: one a
