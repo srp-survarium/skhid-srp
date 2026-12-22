@@ -368,6 +368,8 @@ pub struct Surface {
     by_record: Array<u32>,
     by_record_used: u32,
     spacing: f32,
+    /// The digest of the geometry the index was baked from.
+    geometry: [u8; 16],
     /// The pages' and the tables' bytes of video memory.
     video: u64,
     /// The ID3D11Device that made it all, compared with the render device's before each use.
@@ -453,6 +455,7 @@ impl Loading {
             by_record: Array::zeroed(blocks * 255).ok_or(Refused::Memory)?,
             by_record_used: 0,
             spacing: view.spacing,
+            geometry: view.geometry,
             video: {
                 let page = u64::from(PAGE) * u64::from(PAGE);
                 // BC4 is half a byte a texel, BC5 one.
@@ -640,6 +643,11 @@ impl Surface {
     /// Its bytes of video memory: the pages and the tables.
     pub fn bytes(&self) -> u64 {
         self.video
+    }
+
+    /// The digest of the geometry it was baked from: the map's grids must be of the same.
+    pub fn geometry(&self) -> [u8; 16] {
+        self.geometry
     }
 
     pub fn usable(&self, _: &Context<'_>) -> bool {

@@ -370,7 +370,7 @@ fn no_texels(why: NoTexels) -> Texels {
         NoTexels::Refused(surface::Refused::Block) => "baked_ao: a block of the map's surface is not the one its index names; not used",
         NoTexels::Refused(surface::Refused::Memory) => "baked_ao: no memory for the map's surface; not used",
         NoTexels::Refused(surface::Refused::Device) => "baked_ao: the render device made no pages or tables for the map's surface; not used",
-        NoTexels::Refused(surface::Refused::Project) => "baked_ao: the map's render visuals are not the baked ones; its surface is not used",
+        NoTexels::Refused(surface::Refused::Project) => "baked_ao: the map's render visuals or its grids are not of the surface's bake; its surface is not used",
         NoTexels::Refused(surface::Refused::Model) => "baked_ao: a drawn model is not the baked one; the map's surface is let go",
         NoTexels::DeviceLost => "baked_ao: the render device changed; the map's surface is let go",
     };
@@ -432,6 +432,13 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
             other => other,
         };
+        // The grids and the surface are one bake's: of the same geometry.
+        if let (Grid::Ready(_, textures), Texels::Ready(surface)) = (&state.grid, &state.texels) {
+            if textures.geometry() != surface.geometry() {
+                surface::not_drawing(ctx);
+                state.texels = no_texels(NoTexels::Refused(surface::Refused::Project));
+            }
+        }
         let whole = matches!((&state.grid, map), (Grid::Ready(..), Some(map)) if state.switch == Switch::On && drawn == Some(map.scene));
         state.recorded = match &state.texels {
             Texels::Ready(surface) if whole => {

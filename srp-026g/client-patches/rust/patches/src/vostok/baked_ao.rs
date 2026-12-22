@@ -173,6 +173,8 @@ impl Drop for Texture {
 /// A map's volumes as textures.
 pub struct Textures {
     volumes: [Texture; VOLUMES],
+    /// The digest of the geometry the file was baked from.
+    geometry: [u8; 16],
     /// The ID3D11Device that made them, compared with the render device's before each use.
     device: NonNull<u8>,
 }
@@ -186,6 +188,11 @@ impl Textures {
     /// The near grid's and the far grid's open volumes.
     pub fn layouts(&self) -> [Layout; 2] {
         [self.volumes[0].layout, self.volumes[2].layout]
+    }
+
+    /// The digest of the geometry they were baked from: the map's surface must be of the same.
+    pub fn geometry(&self) -> [u8; 16] {
+        self.geometry
     }
 
     /// Their bytes of video memory.
@@ -290,7 +297,7 @@ impl Fill {
         let layer = Bytes::allocate(room).ok_or(Refused::Memory)?;
         let (device, _) = device().ok_or(Refused::Device)?;
         let [a, b, c, d] = &volumes;
-        let textures = Textures { volumes: [texture(device, a)?, texture(device, b)?, texture(device, c)?, texture(device, d)?], device };
+        let textures = Textures { volumes: [texture(device, a)?, texture(device, b)?, texture(device, c)?, texture(device, d)?], geometry: file.map.geometry, device };
         Ok(Fill { layers: [file.map.near.open.layers(), file.map.near.directed.layers(), file.map.far.open.layers(), file.map.far.directed.layers()], layer, textures, file })
     }
 
