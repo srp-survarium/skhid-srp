@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build patch 240's optional horizon AO programs for 0.26g: the search and its spatial and temporal resolves.
+"""Build patch 240's optional spatial horizon AO programs for 0.26g.
 
     tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new pack folder>
 """
@@ -26,7 +26,7 @@ def main():
         parser.error(f'{args.out} already exists')
     blobs = {}
     with tempfile.TemporaryDirectory() as work:
-        for name in ('horizon_ao', 'horizon_filter', 'horizon_temporal'):
+        for name in ('horizon_ao', 'horizon_filter'):
             for directional in (0, 1):
                 family = name + ('_bent' if directional else '')
                 source = HERE / 'sm_4_0' / f'{name}.ps'
@@ -37,8 +37,8 @@ def main():
                 # New families, no include records or shader configuration mask.
                 blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'horizon-ao', 'version': '9', 'target_build': '0.26g',
-        'description': 'Optional horizon occlusion and its spatial and temporal resolves, with or without the directional target. '
+        'format_version': 1, 'id': 'horizon-ao', 'version': '8', 'target_build': '0.26g',
+        'description': 'Optional horizon occlusion and spatial resolve, with or without the directional target. '
                        'Built by srp-026g/shaders/horizon_ao_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,

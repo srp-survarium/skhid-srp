@@ -35,7 +35,7 @@ pub enum Filter {
 pub enum CompileSite {
     Pass(Pass),
     FilterBegin(Filter),
-    FilterTemporalBegin(Filter),
+    FilterTemporal(Filter),
     FilterEnd(Filter),
     End,
 }
@@ -50,10 +50,8 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::Pass(Pass::Quality23) => raw::site::ssao_accumulation_begin_pass1::compiler(ctx),
             CompileSite::FilterBegin(Filter::Scalar) => raw::site::ssao_filter_scalar_begin::compiler(ctx),
             CompileSite::FilterBegin(Filter::Bent) => raw::site::ssao_filter_bent_begin::compiler(ctx),
-            CompileSite::FilterTemporalBegin(Filter::Scalar) => {
-                raw::site::ssao_filter_scalar_temporal_begin::compiler(ctx)
-            }
-            CompileSite::FilterTemporalBegin(Filter::Bent) => raw::site::ssao_filter_bent_temporal_begin::compiler(ctx),
+            CompileSite::FilterTemporal(Filter::Scalar) => raw::site::ssao_filter_scalar_temporal::compiler(ctx),
+            CompileSite::FilterTemporal(Filter::Bent) => raw::site::ssao_filter_bent_temporal::compiler(ctx),
             CompileSite::FilterEnd(Filter::Scalar) => raw::site::ssao_filter_scalar_compiled::compiler(ctx),
             CompileSite::FilterEnd(Filter::Bent) => raw::site::ssao_filter_bent_compiled::compiler(ctx),
             CompileSite::End => raw::site::ssao_accumulation_compiled::compiler(ctx),
@@ -190,21 +188,6 @@ pub fn sent_radius(ctx: &Context<'_>) -> f32 {
 pub fn set_sent_radius(ctx: &Context<'_>, radius: f32) {
     // SAFETY: as `sent_radius`; the upload at 0x17DA91 copies it.
     unsafe { raw::site::ssao_parameters::frame(ctx).expect("the site's ESP").radius().write(radius) }
-}
-
-/// The duplicate of technique 3, using its original binding list: the
-/// history targets and prev_view.
-pub fn set_temporal_filter_shader(ctx: &Context<'_>, filter: Filter, name: &'static CStr) {
-    // SAFETY: ESP points to the pixel shader name just pushed at
-    // 0x17E496 or 0x17F006. The compiler retains a static string.
-    let frame = unsafe {
-        match filter {
-            Filter::Scalar => raw::site::ssao_filter_scalar_temporal_begin::frame(ctx),
-            Filter::Bent => raw::site::ssao_filter_bent_temporal_begin::frame(ctx),
-        }
-    };
-    // SAFETY: both sites hold the same begin_pass argument slot.
-    unsafe { frame.expect("temporal pass").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
 }
 
 /// The duplicate of technique 2, using its original binding list.
