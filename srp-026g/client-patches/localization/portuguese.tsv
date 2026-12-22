@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadu
 st_srp_attachments	Acessórios
 st_srp_back_armor	Armadura nas costas
 st_srp_backpedal_speed	Velocidade andando para trás
+st_srp_baked_ao_hint	As sombras nos cantos vêm do próprio mapa, nos mapas que as têm.\n+ Não mudam ao olhar em volta.\n- Usa memória de vídeo.
+st_srp_baked_ao_option	Oclusão pré-calculada
 st_srp_ban_reason_account_trading	Venda ou tentativa de venda de conta.
 st_srp_ban_reason_administration	Decisão da administração.
 st_srp_ban_reason_advertising	Publicidade.

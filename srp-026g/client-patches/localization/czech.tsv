@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Nejde dohromady s úsťovým zařízením nebo rukojetí zbr
 st_srp_attachments	Příslušenství
 st_srp_back_armor	Ochrana zad
 st_srp_backpedal_speed	Rychlost pohybu vzad
+st_srp_baked_ao_hint	Stíny v rozích pocházejí z mapy samotné, pokud je mapa má.\n+ Při rozhlížení se nemění.\n- Zabírá videopaměť.
+st_srp_baked_ao_option	Předpočítané stínování
 st_srp_ban_reason_account_trading	Prodej nebo pokus o prodej účtu.
 st_srp_ban_reason_administration	Rozhodnutí administrátorů.
 st_srp_ban_reason_advertising	Reklama.

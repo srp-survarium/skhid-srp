@@ -21,9 +21,9 @@
 //! A map has its baked occlusion whole or not at all: with no grid file or no index, a file this build does not
 //! read, a model that is not the baked one, or the switch off, the stage runs as on any map.
 //!
-//! The console's `srp_baked_ao` says what the loaded map has; `srp_baked_ao off` and `srp_baked_ao on` switch
-//! between the screen-space occlusion and the grids from the next frame; `srp_baked_ao strength 1.5` sets how
-//! dark the grids' shade is (the exponent of the received share; [`STRENGTH`] until told otherwise).
+//! The Graphics page's Baked occlusion (patch 83's `srp_baked_ao`, on until switched off; the console sets it
+//! too) chooses between the map's baked occlusion and the screen-space one, from the next frame. The console's
+//! `srp_baked_ao_status` says what the loaded map has.
 
 #![forbid(unsafe_code)]
 
@@ -39,21 +39,9 @@ use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::world::loaded_map;
 use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao_methods_vtable_handle};
 
-const NAME: &CStr = c"srp_baked_ao";
+const NAME: &CStr = c"srp_baked_ao_status";
 
 static COMMAND: Command = Command::new();
-
-/// The exponent of the received share: 1 the bake's own share of the ambient light, more is darker.
-const STRENGTH: f32 = 1.0;
-
-/// What the player switched the map's occlusion to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Switch {
-    /// The screen-space occlusion, as on a map without a grid.
-    Off,
-    /// The grids alone.
-    On,
-}
 
 /// The bytes of layers the render thread sends a frame while a texture fills.
 const FRAME_BYTES: usize = 2 << 20;
@@ -138,10 +126,6 @@ struct State {
     grid: Grid,
     /// The next query's serial.
     serial: Serial,
-    /// The player's switch (the console's; on until told otherwise).
-    switch: Switch,
-    /// The exponent of the grid's value.
-    strength: f32,
     /// What the occlusion target holds for "open" in the frame being drawn from the grids; none in any other frame.
     drawing: Option<f32>,
     texels: Texels,
@@ -160,8 +144,6 @@ struct State {
 static STATE: Lock<State> = Lock::new(State {
     grid: Grid::NoMap,
     serial: Serial::FIRST,
-    switch: Switch::On,
-    strength: STRENGTH,
     drawing: None,
     texels: Texels::None,
     leaving: None,
@@ -439,7 +421,8 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 state.texels = no_texels(NoTexels::Refused(surface::Refused::Project));
             }
         }
-        let whole = matches!((&state.grid, map), (Grid::Ready(..), Some(map)) if state.switch == Switch::On && drawn == Some(map.scene));
+        let on = crate::hud_options::baked_ao(ctx.thread());
+        let whole = matches!((&state.grid, map), (Grid::Ready(..), Some(map)) if on && drawn == Some(map.scene));
         // A map's surface is about to be recorded by programs of which one does not write the record: the game
         // data's G-buffer programs are not the pack surface-id's. The game stops, saying which.
         if whole && matches!(state.texels, Texels::Ready(_)) {
@@ -583,7 +566,7 @@ pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool
             other => other,
         };
         // The map's occlusion is drawn whole: its grids, and its surface, which this frame's G-buffer recorded.
-        let ours = state.recorded && matches!(&state.grid, Grid::Ready(map, _) if state.switch == Switch::On && drawn == Some(map.scene));
+        let ours = state.recorded && matches!(&state.grid, Grid::Ready(map, _) if drawn == Some(map.scene));
         state.drawing = ours.then_some(if alpha { V011_ENCODE } else { 1.0 });
         ours
     })
@@ -594,7 +577,7 @@ pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool
 pub(crate) fn shade(ctx: &Context<'_>) {
     STATE.with(ctx.thread(), |state| {
         if let (Grid::Ready(_, textures), Some(encode)) = (&state.grid, state.drawing) {
-            stage::shade(ctx, textures, encode, state.strength);
+            stage::shade(ctx, textures, encode);
             if let (Texels::Ready(surface), Some(id)) = (&state.texels, &state.id) {
                 surface.shade(ctx, id);
             }
@@ -609,16 +592,9 @@ pub(crate) fn drawn(ctx: &Context<'_>) {
 }
 
 /// What the console is told of the loaded map's grid.
-fn describe(state: &State, line: &mut Line) {
-    line.push("baked ao: ");
-    line.push(match state.switch {
-        Switch::Off => "off",
-        Switch::On => "on, strength ",
-    });
-    if state.switch == Switch::On {
-        line.fixed(state.strength, 2);
-    }
-    line.push("; ");
+fn describe(state: &State, on: bool, line: &mut Line) {
+    line.push("baked occlusion: ");
+    line.push(if on { "on; " } else { "off; " });
     match &state.grid {
         Grid::NoMap => line.push("no map loaded"),
         Grid::Asked(..) => line.push("the map's grid is being read"),
@@ -674,45 +650,12 @@ fn describe(state: &State, line: &mut Line) {
     }
 }
 
-/// A plain decimal number (`1`, `1.5`, `.75`); none for anything else.
-fn decimal(text: &[u8]) -> Option<f32> {
-    let (mut value, mut scale, mut digits) = (0.0f32, None::<f32>, 0);
-    for &byte in text {
-        match (byte, scale) {
-            (b'0'..=b'9', None) => value = value * 10.0 + f32::from(byte - b'0'),
-            (b'0'..=b'9', Some(place)) => {
-                value += f32::from(byte - b'0') * place;
-                scale = Some(place * 0.1);
-            }
-            (b'.', None) => {
-                scale = Some(0.1);
-                continue;
-            }
-            _ => return None,
-        }
-        digits += 1;
-    }
-    (digits > 0 && digits <= 8).then_some(value)
-}
-
-/// The console executes `srp_baked_ao`: `on` or `off` sets the switch, `strength <number>` the grid's exponent; any
-/// line says what the map has.
-pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, arguments: &ConsoleArguments<'_>) {
+/// The console executes `srp_baked_ao_status`: it says what the loaded map has.
+pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, _: &ConsoleArguments<'_>) {
     let thread = command.thread();
-    let word = arguments.text().map_or(&[][..], CStr::to_bytes);
+    let on = crate::hud_options::baked_ao(thread);
     let mut line = Line::new();
-    STATE.with(thread, |state| {
-        match word.trim_ascii() {
-            b"on" | b"1" => state.switch = Switch::On,
-            b"off" | b"0" => state.switch = Switch::Off,
-            other => {
-                if let Some(strength) = other.strip_prefix(b"strength").and_then(|number| decimal(number.trim_ascii())) {
-                    state.strength = strength.clamp(0.25, 8.0);
-                }
-            }
-        }
-        describe(state, &mut line);
-    });
+    STATE.with(thread, |state| describe(state, on, &mut line));
     console::game_line(thread, line.c_str());
     log::line(&[Piece::Text(line.text())]);
 }
@@ -727,15 +670,5 @@ mod tests {
         assert_eq!(path(b"level_07/day_4", b".aogrid\0", &mut room), Some(c"resources/baked_ao/level_07/day_4.aogrid"));
         assert_eq!(path(b"store/00ff", b".aobundle\0", &mut room), Some(c"resources/baked_ao/store/00ff.aobundle"));
         assert_eq!(path(&[b'a'; PATH], b".aogrid\0", &mut room), None);
-    }
-
-    #[test]
-    fn the_console_takes_plain_decimals() {
-        assert_eq!(decimal(b"1"), Some(1.0));
-        assert_eq!(decimal(b"1.5"), Some(1.5));
-        assert_eq!(decimal(b".75"), Some(0.75));
-        for other in [&b""[..], b".", b"1.5.2", b"-1", b"1e3", b"two"] {
-            assert_eq!(decimal(other), None);
-        }
     }
 }

@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
 st_srp_back_armor	Back armor
 st_srp_backpedal_speed	Backpedal speed
+st_srp_baked_ao_hint	Shade in corners comes from the map itself, on maps that have it.\n+ It stays put as you look around.\n- Uses video memory.
+st_srp_baked_ao_option	Baked occlusion
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
 st_srp_ban_reason_administration	Decision of the administration.
 st_srp_ban_reason_advertising	Advertising.

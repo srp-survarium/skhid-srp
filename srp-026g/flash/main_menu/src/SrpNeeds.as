@@ -19,7 +19,7 @@ package
     // and its choices that serve; without it (an older client) nothing here acts.
     public class SrpNeeds
     {
-        public static const TEXT:int = 58;
+        public static const TEXT:int = 60;
         // The Antialiasing row's places of SMAA T2x and TAA: patch 439 lists Off, SMAA 1x, FXAA, SMAA T2x,
         // TAA, the sharpest picture first (smaa.rs LIST; the menu's index is the place, not the method).
         public static const SMAA_T2X:int = 3;

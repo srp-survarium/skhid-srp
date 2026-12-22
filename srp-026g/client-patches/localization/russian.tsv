@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Не сочетается с дульным устройст
 st_srp_attachments	Обвес
 st_srp_back_armor	Броня спины
 st_srp_backpedal_speed	Скорость движения назад
+st_srp_baked_ao_hint	Тени в углах берутся из самой карты, если у карты они есть.\n+ Не меняются, когда осматриваешься.\n- Занимает видеопамять.
+st_srp_baked_ao_option	Запечённое затенение
 st_srp_ban_reason_account_trading	Продажа или попытка продажи учётной записи.
 st_srp_ban_reason_administration	Решение администрации.
 st_srp_ban_reason_advertising	Реклама.

@@ -16,7 +16,7 @@ package
     {
         private static const TONE:String = "srp_tone_mapping";
         private static const HDR:String = "srp_hdr_output";
-        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa", "srp_horizon_ao",
+        private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa", "srp_horizon_ao", "srp_baked_ao",
             "srp_wide_bloom", "srp_smooth_reflections", TONE, HDR];
         private static const LABEL:uint = 0xD5DDD8;
         private static const BODY:uint = 0xB9C4C1;
@@ -120,7 +120,7 @@ package
             content.setChildIndex(button, content.numChildren - 1);
         }
 
-        // Seven hints, two navigation labels, Off, On and the application
+        // Eight hints, two navigation labels, Off, On and the application
         // timing for each option. Both sets use command order.
         // Query only clients that supply this complete extension. The game
         // answers inside each call, even on the first visit to Graphics.

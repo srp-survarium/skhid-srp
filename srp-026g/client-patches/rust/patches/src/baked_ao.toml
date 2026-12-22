@@ -71,4 +71,4 @@ check = "check_baked_ao_026g.py"
 [[hook]]
 site = "cc_delegate.execute"
 handler = "on_execute"
-proof = "srp_baked_ao through console_commands::execute"
+proof = "srp_baked_ao_status through console_commands::execute"

@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
 st_srp_attachments	Dodatki
 st_srp_back_armor	Pancerz pleców
 st_srp_backpedal_speed	Szybkość ruchu w tył
+st_srp_baked_ao_hint	Cienie w narożnikach pochodzą z samej mapy, jeśli mapa je ma.\n+ Nie zmieniają się przy rozglądaniu.\n- Zajmuje pamięć wideo.
+st_srp_baked_ao_option	Wypalone cieniowanie
 st_srp_ban_reason_account_trading	Sprzedaż lub próba sprzedaży konta.
 st_srp_ban_reason_administration	Decyzja administracji.
 st_srp_ban_reason_advertising	Reklama.

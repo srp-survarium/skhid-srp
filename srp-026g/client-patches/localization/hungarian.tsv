@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Nem illik a fegyver csőszájeszközéhez vagy markolatához
 st_srp_attachments	Szerelékek
 st_srp_back_armor	Hátpáncél
 st_srp_backpedal_speed	Hátrálás sebessége
+st_srp_baked_ao_hint	A sarkok árnyéka magából a pályából származik, ha a pályának van.\n+ Körülnézéskor nem változik.\n- Videomemóriát foglal.
+st_srp_baked_ao_option	Előre számolt árnyékolás
 st_srp_ban_reason_account_trading	Fiók eladása vagy eladásának kísérlete.
 st_srp_ban_reason_administration	Az adminisztrátorok döntése.
 st_srp_ban_reason_advertising	Reklámozás.

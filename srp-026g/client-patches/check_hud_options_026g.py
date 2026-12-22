@@ -114,12 +114,13 @@ SETTINGS = {"srp_hide_scores": "Hide player scores",
             "srp_sun_contact": "Sun contact shadows",
             "srp_specular_aa": "Specular AA",
             "srp_horizon_ao": "Horizon AO",
+            "srp_baked_ao": "Baked occlusion",
             "srp_wide_bloom": "Wide bloom",
             "srp_smooth_reflections": "Reflections"}
 # the checkboxes on until user.cfg says otherwise
-ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
+ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu", "srp_baked_ao"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
-RUNNING = {"srp_wide_bloom", "srp_horizon_ao", "srp_smooth_reflections", "srp_specular_aa", "srp_dxvk", "srp_dxvk_low_latency", "srp_dxvk_tear_free", "srp_dxvk_dedicated_gpu"}
+RUNNING = {"srp_wide_bloom", "srp_horizon_ao", "srp_baked_ao", "srp_smooth_reflections", "srp_specular_aa", "srp_dxvk", "srp_dxvk_low_latency", "srp_dxvk_tear_free", "srp_dxvk_dedicated_gpu"}
 # the Vulkan options' lists (cc_strings): label, user.cfg's words and the choices' texts, in the list's order
 LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", "165", "240"),
                                   ("Off", "60", "120", "144", "165", "240")),
@@ -148,11 +149,12 @@ HUD_KEYS = (
     "st_srp_sun_contact_hint",
     "st_srp_specular_aa_hint",
     "st_srp_horizon_ao_hint",
+    "st_srp_baked_ao_hint",
     "st_srp_wide_bloom_hint",
     "st_srp_smooth_reflections_hint",
     "st_srp_tone_mapping_hint",
     "st_srp_hdr_output_hint", "st_srp_effects_button", "st_srp_effects_back",
-    "st_options_off", "st_options_on", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_language_restart", "st_srp_needs",
+    "st_options_off", "st_options_on", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_language_restart", "st_srp_needs",
 )
 language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_occlusion": b"Occlusion culling", "st_srp_occlusion_accurate": b"Accurate",
@@ -168,6 +170,7 @@ language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_
                          "st_srp_sun_contact_option": b"Sun contact shadows",
                          "st_srp_specular_aa_option": b"Specular AA",
                          "st_srp_horizon_ao_option": b"Horizon AO",
+                         "st_srp_baked_ao_option": b"Baked occlusion",
                          "st_srp_wide_bloom_option": b"Wide bloom",
                          "st_srp_smooth_reflections_option": b"Reflections",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
@@ -812,17 +815,18 @@ def main():
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6) follows the mouse sliders. Then come patch 66's voice variables
     # (order 7), the game volume's and patch 156's `collision`, patch 219's five (order 10),
-    # patch 258's hold settings (order 11) and patch 441's two flight commands at the head.
+    # patch 258's hold settings (order 11), patch 441's two flight commands and patch 446's
+    # `srp_baked_ao_status` (order 20) at the head.
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
-           and names == ["demo_record", "demorecord", "srp_hold_time", "srp_hold_binds",
+           and names == ["srp_baked_ao_status", "demo_record", "demorecord", "srp_hold_time", "srp_hold_binds",
                          "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_accel_limit", "srp_mouse_accel_start", "srp_mouse_accel", "srp_mouse_scope", "srp_mouse_aim",
                          "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_smooth_reflections", "srp_wide_bloom", "srp_horizon_ao", "srp_specular_aa", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_smooth_reflections", "srp_wide_bloom", "srp_baked_ao", "srp_horizon_ao", "srp_specular_aa", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and variables.keys() == SETTINGS.keys()

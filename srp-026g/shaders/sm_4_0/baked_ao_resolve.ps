@@ -27,8 +27,7 @@
 // along the chart's axes and the sky's share. A pixel with no record (a thing that moves, a masked card, the
 // first person) reads the grids at its place, as above.
 //
-// `baked_ao_shade.x` is the exponent of the received share (1 the bake's own), `baked_ao_shade.y` what the
-// occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
+// `baked_ao_shade.x` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
 // /D DIRECTIONAL=0 (the scalar filter's effect) or 1 (the directional one's). Compile: fxc /Zpr /O3 /T ps_4_0
 // /E main. The technique binds t_position; patch 446 binds t_normal, the four volumes at t40..t43, the id target
@@ -48,7 +47,7 @@ float4 baked_ao_far;            // the far grid's
 float4 baked_ao_far_at;
 float4 baked_ao_far_dir;
 float4 baked_ao_far_dir_at;
-float4 baked_ao_shade;          // x the exponent of the received share, y the occlusion target's "open"
+float4 baked_ao_shade;          // x the occlusion target's "open"
 float4 baked_ao_lattice;        // x the finest spacing, y a tile's side (metres), z 1 with a surface to read
 
 cbuffer static_globals : register(b1)
@@ -119,7 +118,7 @@ float3 place(float3 world, float3 normal, float4 scale, float4 at)
 Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 {
     Occlusion result;
-    result.visibility = baked_ao_shade.y;
+    result.visibility = baked_ao_shade.x;
 #if DIRECTIONAL
     result.directional = float4(0.5, 0.5, 0.5, 0);
 #endif
@@ -192,8 +191,8 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         }
     }
 
-    received = pow(saturate(received), baked_ao_shade.x);
-    result.visibility = received * baked_ao_shade.y;
+    received = saturate(received);
+    result.visibility = received * baked_ao_shade.x;
 #if DIRECTIONAL
     // The light shaders subtract the projection towards blocked light, bounded by the occluded share so that a
     // light on the open side cannot gain (horizon_ao.ps).

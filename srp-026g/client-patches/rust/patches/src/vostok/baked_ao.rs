@@ -34,8 +34,8 @@ use crate::raw;
 const SLOT: u32 = 40;
 /// A map's volumes: the near grid's open and directed, the far grid's.
 const VOLUMES: usize = 4;
-/// The draw's constants: each volume's two ([`placed`]), in the volumes' order, and x the exponent of the received
-/// share, y what the occlusion target holds for "open".
+/// The draw's constants: each volume's two ([`placed`]), in the volumes' order, and x what the occlusion target
+/// holds for "open".
 const NAMES: [&CStr; 2 * VOLUMES + 1] = [
     c"baked_ao_near", c"baked_ao_near_at", c"baked_ao_near_dir", c"baked_ao_near_dir_at",
     c"baked_ao_far", c"baked_ao_far_at", c"baked_ao_far_dir", c"baked_ao_far_dir_at",
@@ -400,10 +400,10 @@ fn placed(layout: Layout) -> [[f32; 4]; 2] {
     ]
 }
 
-/// The bound program (the baked draw's) reads `textures`, the received share to the power `strength`; the
-/// occlusion target's values are `encode` times what they mean (1; 102/255 on a 0.11 weather's scene, whose
-/// programs read 2.5 times the target). On the render thread, with `textures` usable.
-pub fn shade(ctx: &Context<'_>, textures: &Textures, encode: f32, strength: f32) {
+/// The bound program (the baked draw's) reads `textures`; the occlusion target's values are `encode` times what
+/// they mean (1; 102/255 on a 0.11 weather's scene, whose programs read 2.5 times the target). On the render
+/// thread, with `textures` usable.
+pub fn shade(ctx: &Context<'_>, textures: &Textures, encode: f32) {
     let Some((_, context)) = device().filter(|(device, _)| *device == textures.device) else { return };
     let views = textures.volumes.each_ref().map(|texture| texture.view.0.as_ptr());
     // SAFETY: the render thread's immediate context; retained views of this device, which the context keeps
@@ -413,7 +413,7 @@ pub fn shade(ctx: &Context<'_>, textures: &Textures, encode: f32, strength: f32)
     for (pair, texture) in values.chunks_exact_mut(2).zip(&textures.volumes) {
         pair.copy_from_slice(&placed(texture.layout));
     }
-    values[2 * VOLUMES] = [strength, encode, 0.0, 0.0];
+    values[2 * VOLUMES] = [encode, 0.0, 0.0, 0.0];
     constants(ctx, values);
 }
 

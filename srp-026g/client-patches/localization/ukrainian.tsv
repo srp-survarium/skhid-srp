@@ -4063,6 +4063,8 @@ st_srp_attach_unfit	Не поєднується з дульним пристро
 st_srp_attachments	Обвіс
 st_srp_back_armor	Броня спини
 st_srp_backpedal_speed	Швидкість руху назад
+st_srp_baked_ao_hint	Тіні в кутах беруться із самої карти, якщо карта їх має.\n+ Не змінюються, коли озираєшся.\n- Займає відеопам'ять.
+st_srp_baked_ao_option	Запечене затінення
 st_srp_ban_reason_account_trading	Продаж або спроба продажу облікового запису.
 st_srp_ban_reason_administration	Рішення адміністрації.
 st_srp_ban_reason_advertising	Реклама.
