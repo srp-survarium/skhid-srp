@@ -755,3 +755,13 @@ double weight and the centre four times. Its total coefficient is
 of zero from the final subtraction. The second sharpening and gamma
 pass still reads 56. This reduction depends on full-size targets and
 point sampling. Revisit it if either changes.
+## FXAA at screen edges (#4402)
+
+`tools/dev python3 srp-026g/shaders/fxaa_edge_pack.py <stock resources.db> <new folder>`
+builds `fxaa-edge@1` from the recovered FXAA input. At 0x1D5AD3
+the shader reads generic1 with `s_base`. That sampler wraps across
+both axes. Use `s_rtlinear` to clamp the neighbourhood and the search
+to the displayed image. Both filters are linear at the only level of
+the frame texture. The builder checks every bytecode chunk except the
+reflection table, which names the new sampler. The original source
+tree stays available for stock verification.
