@@ -59,10 +59,11 @@ impl Seats {
             bench_trace(level, mode.number(), size, seed),
         );
         // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): its
-        // kits and its skill; in Faction Wars, and where every player is alone, the issued kits, as `game/driven.rs` gives them.
-        let issued = factions || size.sides() == Sides::Own;
-        bots = if issued {
-            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use both issued kits")
+        // kits and its skill; in Faction Wars, where every player is alone, and with `kit.issued`, the issued kits, as
+        // `game/driven.rs` gives them.
+        let own_kits = factions || size.sides() == Sides::Own;
+        bots = if own_kits || bots.match_wide_tuning().kit.issued {
+            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use every issued kit")
         } else {
             bots.with_tiers(&roster.identities)
         };
@@ -74,7 +75,7 @@ impl Seats {
         bots.set_throws(throws);
         let ping_ms = see_late(&mut bots, seats.len(), seed);
         give_map_data(&mut bots, run, map);
-        give_weapons(&mut bots, &roster, issued);
+        give_weapons(&mut bots, &roster, own_kits);
         // [Gap 8, patch 179] `SRP_BENCH_PROTECTION` (on unless `off`): the map's spawn protection, as the live
         // server gives it (`game/driven.rs`), each bot's protected enemies after every world (`Bots::share_protection`),
         // and the stand-in's damage model's protection (`standin_protection.rs`: the spawn, the bases, a shot's end).
@@ -204,7 +205,7 @@ fn give_map_data(bots: &mut Bots, run: &Run, map: &MapBench) {
 }
 
 /// What each bot's weapon is to the others: its kind, its shot reach, its shots.
-fn give_weapons(bots: &mut Bots, roster: &BenchRoster, issued: bool) {
+fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
     // Every place's weapon known as a live match knows it (the
     // weapon 1 of its role; an issued kit's by the game data): play 11's matchup against the enemy's.
     if bench_settings().is_on("SRP_BENCH_WEAPONS") {
@@ -213,7 +214,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, issued: bool) {
             .iter()
             .map(|bot| {
                 let bot = bot.as_ref()?;
-                if issued {
+                if own_kits {
                     let kit = bot.gear.kits[0]?;
                     return Some(super::super::reflex::WeaponKind::of_class(kit.arms.primary.0.class));
                 }

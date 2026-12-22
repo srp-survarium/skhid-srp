@@ -17,10 +17,6 @@ use super::stats::OutrangedStats;
 /// How recently a bot of the team must have seen a target carrying a battery for play 11 to hold ground, ms.
 const BAND_CARRIER_SEEN_MS: u32 = 500;
 
-/// [PR C] A class with no players' range ([`CombatTuning::range_floor_m`]):
-/// past every ceiling, so the ceiling holds.
-pub(crate) const NO_FLOOR_M: f32 = 1_000.0;
-
 /// Play 11: the distance band to an enemy, metres, by the bot's weapon
 /// (`own`) and his (`enemy`): its own weapon's band, then an enemy shotgun
 /// kept at `keep_from_shotgun_m` (by any weapon but a shotgun) and an enemy

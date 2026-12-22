@@ -184,8 +184,8 @@ impl Reflex {
     /// half its shot) and pressed again only after its cycle,
     /// `press_gap_ms` and the wait its kind takes at `distance`
     /// ([`FireTuning::wait_ms`]: a bolt action's sights brought back on
-    /// him, a marksman rifle's slower presses at range), one round a press
-    /// ([`super::super::guns`] on why).
+    /// him, a marksman rifle's slower presses at range), its rounds a press
+    /// ([`Gun::a_press`], one but for a gun of fixed bursts; [`super::super::guns`] on why).
     pub(super) fn trigger(
         &mut self,
         wants: bool,
@@ -220,7 +220,7 @@ impl Reflex {
             self.shots.press_until = now + hold;
             self.shots.next_press =
                 now + gun.cycle_ms() + c.press_gap_ms + c.fire.wait_ms(gun, distance, rng);
-            1
+            gun.a_press.min(held.rounds)
         };
         let load = self.hands().held_mut();
         load.rounds = load.rounds.saturating_sub(shots);
@@ -231,11 +231,8 @@ impl Reflex {
         }
         let fired = shots.min(held.rounds);
         if fired > 0 {
-            if gun.needs_pump {
-                self.gun.shots_since_pump = self.gun.shots_since_pump.saturating_add(fired);
-            }
             // This tick's last round left as its `fired`-th shot: an automatic's k-th shot of the hold leaves k - 1 clips
-            // after the hold began (`Gun::shots_held`, after any `spin_up_ms`), a press's at once. Its clip ends a shot
+            // after the hold began (`Gun::shots_held`, after any `spin_up_ms`), a press's first at once. Its clip ends a shot
             // later, and a bolt chambers after it while a round is left.
             let shot_ms = gun.shot_ms();
             let last = if gun.auto {
@@ -243,7 +240,7 @@ impl Reflex {
                     + f32::from(gun.spin_up_ms);
                 began + (held_before + fired - 1) as f32 * shot_ms
             } else {
-                now as f32
+                now as f32 + (fired - 1) as f32 * shot_ms
             };
             let chamber = if emptied { 0 } else { gun.chamber_ms };
             self.gun.clip_end = (last + shot_ms).ceil() as u32 + chamber;
@@ -267,9 +264,6 @@ impl Reflex {
             let gun = self.hands().held().gun;
             let load = self.hands().held_mut();
             load.rounds = (load.rounds + shots).min(gun.magazine);
-            if gun.needs_pump {
-                self.gun.shots_since_pump = self.gun.shots_since_pump.saturating_sub(shots);
-            }
             if !gun.auto {
                 self.shots.next_press = now;
             }

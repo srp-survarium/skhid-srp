@@ -141,7 +141,7 @@ pub(super) use gates::{LOST_MS, gate};
 pub(super) use gun::{ReloadNote, ReloadWhy};
 pub(super) use leash::Leashed;
 pub(super) use legs::{Legs, LegsWhy};
-pub(crate) use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
+pub(crate) use matchup::{EnemyShot, OutrangedBy, players_hit_reach_m};
 pub(super) use smoke::PincerEnd;
 #[cfg(test)]
 pub(super) use stats::{StrafeStats, ThroughStats, hit_marks};

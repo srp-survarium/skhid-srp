@@ -4,8 +4,9 @@
 #[cfg(test)]
 use std::sync::Arc;
 
+use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
-use survarium::v026g::maps::SpawnProtection;
+use survarium::v026g::maps::{Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use crate::v026g::registry::BotIdentity;
@@ -197,8 +198,22 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten() {
             let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
             armed.map_err(|why| (bot.place, why))?;
+            // Faction Wars as before the switch.
+            if self.sides.shape() == Sides::Teams && !self.sides.tuning_of(bot.side).kit.issued {
+                bot.gear.technical = technical_skills::Skills::default();
+            }
         }
         Ok(self.with_tier(tier_of(identities)))
+    }
+
+    /// [Arms Race] The bots with every gun of the match's `ladder` they can come to hold ([`Bots::hold_rung`]), as `profiles`,
+    /// armed with that ladder, name them. After [`Self::with_issued_kits`]; an error as there.
+    pub(crate) fn with_ladder(mut self, ladder: &Ladder, profiles: &[MatchProfile]) -> Result<Self, (Place, ArmError)> {
+        for bot in self.bots.iter_mut().flatten() {
+            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_ladder(profile, ladder));
+            armed.map_err(|why| (bot.place, why))?;
+        }
+        Ok(self)
     }
 
     /// The speed level each place's profile gives, by place

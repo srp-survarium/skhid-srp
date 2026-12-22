@@ -221,6 +221,7 @@ gun rem_870#1
   magazine: 4
   rpm: 180
   auto: false
+  a_press: 1
   chamber_ms: 600
   reload: Rounds { start_ms: 800, round_ms: 357, finish_ms: 800 }
   show_ms: 696
@@ -235,12 +236,16 @@ gun rem_870#1
   class: Shotgun
   by_category: Shotgun
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun uzi#1
   item: "uzi"
   magazine: 32
   rpm: 600
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2054 }
   show_ms: 696
@@ -255,12 +260,16 @@ gun uzi#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun mp_153#1
   item: "mp_153"
   magazine: 4
   rpm: 200
   auto: false
+  a_press: 1
   chamber_ms: 0
   reload: Rounds { start_ms: 1000, round_ms: 446, finish_ms: 1000 }
   show_ms: 696
@@ -275,12 +284,16 @@ gun mp_153#1
   class: Shotgun
   by_category: Shotgun
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun kiparis#1
   item: "kiparis"
   magazine: 30
   rpm: 800
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Pistol { ms: 2232, empty_ms: 4293 }
   show_ms: 696
@@ -295,12 +308,16 @@ gun kiparis#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun vepr#1
   item: "vepr"
   magazine: 30
   rpm: 650
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2828 }
   show_ms: 696
@@ -315,12 +332,16 @@ gun vepr#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun pp2000#1
   item: "pp2000"
   magazine: 20
   rpm: 750
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2500 }
   show_ms: 435
@@ -335,12 +356,16 @@ gun pp2000#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun ak_74m#1
   item: "ak_74m"
   magazine: 30
   rpm: 650
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2828 }
   show_ms: 696
@@ -355,12 +380,16 @@ gun ak_74m#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun sr2m#1
   item: "sr2m"
   magazine: 20
   rpm: 900
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2411 }
   show_ms: 696
@@ -375,12 +404,16 @@ gun sr2m#1
   class: Smg
   by_category: Smg
   recoil_scale: 1.0
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun rpk#1
   item: "rpk"
   magazine: 45
   rpm: 600
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2828 }
   show_ms: 696
@@ -395,12 +428,16 @@ gun rpk#1
   class: MachineGun
   by_category: MachineGun
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun ash_12#1
   item: "ash_12"
   magazine: 20
   rpm: 400
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2828 }
   show_ms: 696
@@ -415,12 +452,16 @@ gun ash_12#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun a_545#1
   item: "a_545"
   magazine: 30
   rpm: 900
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2828 }
   show_ms: 696
@@ -435,12 +476,16 @@ gun a_545#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun ak_12#1
   item: "ak_12"
   magazine: 30
   rpm: 650
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2500 }
   show_ms: 696
@@ -455,12 +500,16 @@ gun ak_12#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 0.98
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun sr3m#1
   item: "sr3m"
   magazine: 20
   rpm: 900
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2482 }
   show_ms: 775
@@ -475,12 +524,16 @@ gun sr3m#1
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.028
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun ak_12#2
   item: "ak_12"
   magazine: 30
   rpm: 650
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2150 }
   show_ms: 752
@@ -495,12 +548,16 @@ gun ak_12#2
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.056
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false
 
 gun sr3m#2
   item: "sr3m"
   magazine: 20
   rpm: 900
   auto: true
+  a_press: 1
   chamber_ms: 0
   reload: Magazine { ms: 2432 }
   show_ms: 752
@@ -515,3 +572,6 @@ gun sr3m#2
   class: Rifle
   by_category: Rifle
   recoil_scale: 1.056
+  max_engage_m: None
+  spin_up_ms: 0
+  continuous_fire: false

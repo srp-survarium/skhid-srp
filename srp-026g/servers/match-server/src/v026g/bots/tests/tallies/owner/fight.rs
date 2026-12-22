@@ -691,12 +691,14 @@ pub(crate) fn fire_past_the_class_range_is_counted_with_its_hits_and_the_shots_t
 #[test]
 pub(crate) fn the_counts_class_ranges_are_the_tunings_defaults() {
     let tuning = crate::v026g::bots::tuning::CombatTuning::default();
-    for (class, range) in CLASS_RANGE_M {
-        assert_eq!(tuning.range_floor_m(class), range, "{class}");
-    }
-    for class in ["pistol", "mg"] {
-        assert_eq!(class_range_m(class), None);
-        assert!(tuning.range_floor_m(class) >= crate::v026g::bots::reflex::NO_FLOOR_M);
+    use crate::v026g::bots::guns::WeaponClass::*;
+    for class in [Pistol, Smg, Rifle, MachineGun, Shotgun, Marksman, Bolt] {
+        let range = tuning.range_floor_m(class);
+        match class {
+            // Too few of the players' runs for a measured range: the tuning's is an estimate, and no yardstick.
+            Pistol | MachineGun => assert_eq!((class_range_m(class.name()), range), (None, if class == Pistol { 35.0 } else { 65.0 })),
+            Smg | Rifle | Shotgun | Marksman | Bolt => assert_eq!(class_range_m(class.name()), Some(range), "{}", class.name()),
+        }
     }
 }
 
