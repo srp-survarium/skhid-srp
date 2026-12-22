@@ -444,7 +444,7 @@ va	name	source	ret_cleanup	result
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	manual	12	
 0x0013c090	vostok::render::sort_surfaces_predicate::operator()	manual	4	
 0x0013c160	vostok::render::renderer::sort_models	manual	12	
-0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	none; clears places 7, 34, 31, 57, 56, 55 of the context's current table, the backend's base depth-stencil and every stage's own (clear_surfaces, vtable+10h); nothing outside that table and depth-stencil
+0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	none; clears places 7, 34, 31, 57, 56, 55 of the context's current table, the backend's base depth-stencil and every stage's own (clear_surfaces, vtable+10h; an empty place is passed over, 0x13C972). Outside that table and depth-stencil: stage_pre_rain's depth map (0x17C290), so a call within a frame loses the rain's cover
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	manual	0	
 0x0013c9e0	vostok::render::renderer::is_ready_for_render	manual	16	
 0x0013ccd0	vostok::render::renderer::start_profile_stages	manual	0	
@@ -687,7 +687,7 @@ va	name	source	ret_cleanup	result
 0x0017b9d0	vostok::render::stage_pre_rain::stage_pre_rain	manual	0	EAX: owner
 0x0017bc70	vostok::render::stage_pre_rain::is_effects_ready	manual	0	EAX: normalized0/1 both effect pointers non-null
 0x0017bd20	vostok::render::stage_pre_rain::compute_aligment	manual	0	
-0x0017c290	vostok::render::stage_pre_rain::clear_surfaces	manual	0	
+0x0017c290	vostok::render::stage_pre_rain::clear_surfaces	manual	0	none; clears the depth of $user$rain_shadow_map ([ecx+10h], made by the constructor at 0x17BB53, in no table) to 1; its readers: composition, wet surface, rain and water
 0x0017c2f0	vostok::render::stage_pre_rain::render_rain_shadow_map	manual	8	
 0x0017ca20	vostok::render::stage_pre_rain::execute	manual	0	
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	manual	0	

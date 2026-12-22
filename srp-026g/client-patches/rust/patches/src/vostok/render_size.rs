@@ -233,6 +233,9 @@ const OF_EVERY_SIZE: [usize; 16] = [59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 
 /// $user$light_scattering_mask and _result: the frame's god rays, made with
 /// the samples and applied again over the glass, by their place on the screen.
 const GOD_RAYS: [usize; 2] = [4, 5];
+/// stage_pre_rain's place: it draws $user$rain_shadow_map, what is under a
+/// roof, before the resolve; the glass's light, the water and the rain read it after.
+const WETNESS: usize = 4;
 
 /// A second table of the engine's, whole, at the window's size: what every
 /// pass after the resolve reads and draws into where the scene's colour is
@@ -286,7 +289,8 @@ pub struct WindowTargets(raw::RenderTargetTable);
 /// The frame goes on at the window's size: `context` takes `window`'s
 /// targets for every pass from here on (its effects' textures by name with
 /// them), the viewport and the depth-stencil are the render output's, and all
-/// of them are cleared as a frame's are at its start. The samples stay in the
+/// of them are cleared as a frame's are at its start, but the rain's depth
+/// map, which this frame drew and has yet to read. The samples stay in the
 /// `sampled` table, which the next frame's setup_render_output_window puts
 /// back.
 pub(super) fn show_at_window(thread: &Thread, context: raw::RendererContext, renderer: raw::StageOwner, sampled: raw::RenderTargetTable,
@@ -300,13 +304,19 @@ pub(super) fn show_at_window(thread: &Thread, context: raw::RendererContext, ren
     unsafe { raw::engine_set_target_context(Some(context), Some(table), 0) };
     leave(thread);
     // SAFETY: the backend's current depth-stencil, as `enter` writes it;
-    // then the frame's own clears, all through the context's table.
+    // then the frame's own clears, all through the context's table but the
+    // wetness stage's (0x17C290), of a target of its own: its place is empty
+    // for the call, which passes over an empty one (0x13C972).
     unsafe {
         let backend = raw::image::backend_global().backend().expect("render_size: the backend");
         write(backend.depth_stencil(), read(backend.base_depth_stencil()));
         write(backend.depth_stencil_dirty(), 1);
         write(backend.ps_textures_changed(), 1);
+        let wetness = renderer.places().expect("render_size: the stages").at(WETNESS);
+        let stage = wetness.stage();
+        wetness.set_stage(None);
         raw::engine_clear_frame_surfaces(Some(renderer));
+        wetness.set_stage(stage);
     }
     table
 }

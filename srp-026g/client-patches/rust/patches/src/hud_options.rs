@@ -235,6 +235,12 @@ pub static DEDICATED_GPU: Setting = Setting::with(c"srp_dxvk_dedicated_gpu", c"s
 mod render_size;
 pub(crate) use render_size::{sampling, scaled_depth, show_at_window, surfaces_begin, Sampling};
 pub use render_size::{on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_pixel_sampler, on_scene_dimensions, on_streaming_size, on_targets_size, on_ui_scene, on_ui_window};
+/// The scale the console was given, as Apply chooses one: a capture's script
+/// (capture.rs) has the console alone. Nothing where it is the chosen one.
+pub(crate) fn render_scale_of_console(thread: &Thread) {
+    render_size::choose(thread, render_size::Scale::of_word(Some(RENDER_SCALE_SAVED.get(thread))));
+}
+
 const RENDER_SCALE: &CStr = c"srp_render_scale";
 static RENDER_SCALE_SAVED: ConsoleString<8> = ConsoleString::new();
 

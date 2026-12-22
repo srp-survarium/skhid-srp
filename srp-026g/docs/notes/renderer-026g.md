@@ -2407,7 +2407,8 @@ At `frame.opaque_lit` (0x1AB912, the start of slot 13) the frame changes over, o
 samples; the places of one size whatever the frame's (59 to 72, 74, 75: the eye's luminance, the
 scattering tables) and the god rays (4, 5) become the second table's too, by reference; the context
 takes the second table; viewport and depth-stencil are the render output's; `perform_surfaces_clearing`
-0x13C660 clears them as at a frame's start. The next frame's setup_render_output_window (0x13D297) puts the
+0x13C660 clears them as at a frame's start, with slot 4 passed over: its clear (0x17C290) is of
+`$user$rain_shadow_map`, in no table, drawn once a frame and still to be read by the glass run, water and rain. The next frame's setup_render_output_window (0x13D297) puts the
 window's table back. `hud_options/render_size.rs` holds which part a frame is in (`Part`).
 
 | Drawn | At | Reads |
