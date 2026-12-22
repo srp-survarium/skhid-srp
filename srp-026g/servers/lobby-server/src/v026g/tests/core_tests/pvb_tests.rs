@@ -707,6 +707,38 @@ fn a_held_choices_version_reaches_the_match() {
     assert_eq!(setup.players.len(), 10);
 }
 
+/// [A197] A free-for-all's choice whose map lost its bots' files, with files left for maps of two teams alone: the Play is
+/// refused, no match is made, and the player is in no room.
+#[test]
+fn a_free_for_alls_choice_without_its_files_is_refused_not_played_with_teams() {
+    let dir = std::env::temp_dir().join(format!("srp-pvb-lone-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let rudnya = pvb::bot_project(maps::map_mode(pvb::DEFAULT_MAP).unwrap()).to_owned();
+    let names = [0, 1, 2].map(|k| format!("{k}.bin"));
+    for name in &names {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+    let built = pvb::BuiltMaps { dir: Some(dir.clone()), files: vec![(rudnya, Ok(names))] };
+    let mut settings = Settings::local("127.0.0.1:0");
+    settings.pvb = Config { enabled: true, max_matches: 5, ..Config::default() }.with_built(built);
+    let mut world = World::with_settings(settings);
+    let alice = world.connect("Alice");
+    let map = maps::playable_in(maps::GameMode::FreeForAll).next().and_then(|map| maps::MatchMap::of(map.id)).unwrap();
+    let choice = pvb::Choice { size: RoomSize::InAll(10), played: Played::plain(map) };
+    let until = Instant::now() + pvb::HOLD;
+    world.core.pvb_holds.insert(world.ids[alice].0, pvb::Hold { choice, until });
+    world.take(alice);
+    world.ask(alice, request::play(1));
+    world.advance(Duration::from_secs(1));
+    let decoded = world.take(alice);
+    assert_eq!(denial(&decoded, 0x2F).as_deref(), Some(PLAY_REFUSED));
+    assert_eq!(sent_to_match(&decoded), None);
+    assert!(world.host.made.locked().is_empty());
+    assert!(world.core.rooms.of(world.ids[alice].0).is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// The faces of a match against bots (`face-choice.md`): the player's is
 /// the account's, each bot's the draw of the second the match is made and
 /// the bot's number in it (`Faces::bot_face`).
