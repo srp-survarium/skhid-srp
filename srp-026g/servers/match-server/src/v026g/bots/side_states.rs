@@ -14,7 +14,7 @@ use super::side::{Crew, Side, Team};
 use super::signals::{MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
-use super::tuning::{BotTier, CrewTunings, Tuning};
+use super::tuning::{BotTier, CrewTunings, LaneSource, Tuning};
 
 /// The place of a side's state in its match's [`SideStates`]. Only `SideStates` makes one, so it is always in range. Slots compare in
 /// slot order.
@@ -33,6 +33,9 @@ pub(super) struct SideState {
     pub(super) signals: MatchSignals,
     /// When each cheat last spoke. None: the side gets no cheat percept (a lone side's).
     pub(super) cheats: Option<CheatClock>,
+    /// Whose lanes its trap habit reads: the humans' for a team until its commander sees no enemy human in the match
+    /// (`commander/trap_lanes.rs`), every enemy's for a lone side.
+    pub(super) trap_lanes: LaneSource,
     /// When its commander ran and runs next (`commander/clock.rs`).
     pub(super) clock: CommanderClock,
     /// What each feature keeps of the side ([`super::features`]).
@@ -56,6 +59,7 @@ impl SideState {
             mods: Mods::default(),
             signals: MatchSignals::default(),
             cheats,
+            trap_lanes: LaneSource::of(side, true),
             clock: CommanderClock::default(),
             features: SideFeatures::default(),
             suspended: Vec::new(),
@@ -262,6 +266,7 @@ mod tests {
         assert_eq!(states.slot_of(Side::Lone(4)), SideSlot(2));
         assert_eq!(states.crews().count(), 1);
         assert!(states.iter().all(|state| state.crew == states.side(SideSlot(0)).crew && state.cheats.is_none()));
+        assert!(states.iter().all(|state| state.trap_lanes == LaneSource::Enemies), "their traps are for everyone");
     }
 
     /// A side's enemies: two teams, the other team; every player alone, every other bot's side, and all of them for a human.
