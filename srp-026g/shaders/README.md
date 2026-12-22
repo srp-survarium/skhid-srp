@@ -617,3 +617,18 @@ and its negative for the spotlight cone. This saves two to three instructions
 for a point and five to seven for a spot. It changes rounding, so check narrow
 lights and highlights before selecting it. The builder checks the old native
 body and the interface of the replacement before changing the tail.
+## Forward opacity (#4323)
+
+`forward_alpha_pack.py <v021d-forward-fog folder> <out>` builds `forward-alpha`.
+`tools/check forward-alpha` rebuilds and compares it. In 840 programs of
+`forward_lighting.ps`, take the saturated vertex alpha directly. Leave the
+soft edge, transparency and fog factors as they are. Vertex input 12
+already had a constant term, so those 60 stock programs stay as they are.
+
+This removes the second Fresnel calculation weighted by 0.000001, after
+the light colour is complete. It saves 18 or 19 instructions. The builder
+matches the opacity multiply-add separately from the BRDF guards that use
+the same number. It marks all components written by the removed expression
+as undefined and checks the rest of each program through all 19 fog paths.
+The source RGB stays the same. Expect occasional rounding differences on
+an HDR target that uses source alpha in its blend.
