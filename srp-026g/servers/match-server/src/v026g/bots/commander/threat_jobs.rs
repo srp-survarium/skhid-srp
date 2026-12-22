@@ -322,6 +322,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
             tactics,
             &tuning.traps,
             side,
+            None,
             &sources,
             now,
             tuning.think.commander_ms,

@@ -164,44 +164,52 @@ pub fn hidden_by_crouching(sight: &mapdata::RayTree, held: Vec3, feet: Vec3) -> 
 /// tick (`ThinkTuning::commander_ms`, 500 ms), ms.
 pub(super) const LEFT_PLAY_GRACE_MS: u32 = 1_300;
 
-/// [A324] The team's camper trap jobs at a commander tick (`TrapTuning::camper_job`): a trap on the way in of a place an enemy
-/// holds: of 91 human traps at an enemy's killing hold in the live traps record, the 8 on his way in caught him 3 times, the 83
-/// others never (small n; `docs/notes/bear_traps.md`, "Human traps at a holder's place"). The places:
-/// - `sources`: the held spots its K2 jobs run on and the men it holds off from at a loose battery (`take.clear_first`), wanted
-///   while that lasts;
-///
-/// The point is the first of his way from his side's nearest spawn, `near_m`..`far_m` before the place, that his eye there does
-/// not see ([`WaysIn::ask`]); the nearest free bot with a trap within `max_walk_m` is sent (`plays::trap_spot`); a bot not done in
-/// `give_up_s` is let go. Every decision is a note.
-#[allow(clippy::too_many_arguments, reason = "one commander step: the bots, the team's memory, the map and the sources")]
-pub(crate) fn camper_tick(
+/// How long a bot that plays alone stays at the point of its job, ms: nobody else is there to wait for, and one that sits crouched at
+/// a camper's way is a camper itself. GUESS: twice what a placer took from its arrival to its trap (3.5 s in the few of the
+/// checkpoint cells' matches that got there).
+const LONE_AT_POINT_MS: u32 = 8_000;
+
+/// Whether `b` has the health the habit's gate asks for (`habit::gate`): below it, it waits at the point for nothing.
+fn healthy(b: &Bot, body: &super::super::view::PlaceView, t: &TrapTuning) -> bool {
+    super::super::pools::own_health(b.features.stock.pools, body.health) >= t.min_health
+}
+
+/// Why a bot that plays alone does not go on with its job, on its way or at the point for `waited_ms`: it may lay no trap there
+/// (`left`: the traps its crew's limit leaves), or found none to lay in [`LONE_AT_POINT_MS`].
+fn no_use_waiting(left: usize, bot: Option<(&super::super::view::PlaceView, &Bot)>, waited_ms: u32, t: &TrapTuning) -> Option<&'static str> {
+    if left == 0 {
+        Some("no trap is left to its crew")
+    } else if !bot.is_some_and(|(body, b)| healthy(b, body, t)) {
+        Some("its health is too low")
+    } else {
+        (waited_ms > LONE_AT_POINT_MS).then_some("it could lay none there")
+    }
+}
+
+fn xyz(v: Vec3) -> String {
+    format!("({:.1}, {:.1}, {:.1})", v.x, v.y, v.z)
+}
+
+/// The bots sent to a point, at a commander tick ([`camper_tick`]): who is done, and who is let go and why (`said`).
+#[allow(clippy::too_many_arguments, reason = "`camper_tick`'s own, for its one call")]
+fn sent_bots(
     bots: &[Option<Bot>],
-    (knowledge, ways_in): (&mut super::super::know::TeamKnowledge, &mut Vec<WaysIn>),
+    knowledge: &mut super::super::know::TeamKnowledge,
     view: &super::super::view::MatchView,
-    tactics: &super::super::tactics::Tactics,
-    t: &TrapTuning,
+    #[cfg_attr(not(test), expect(unused_variables, reason = "the bench asks where a sent bot died"))] tactics: &super::super::tactics::Tactics,
+    (t, j): (&TrapTuning, &super::super::tuning::CamperJob),
     side: Side,
-    sources: &[super::super::threat::HeldLine],
+    traps_left: Option<usize>,
     now: u32,
-    commander_ms: u32,
-    notes: &mut Vec<super::super::Note>,
+    said: &mut Vec<String>,
 ) {
-    use super::super::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
-    let Some(j) = t.camper_job else {
-        knowledge.trapping.camper_traps.clear();
-        knowledge.trapping.camper_no_way.clear();
-        ways_in.clear();
-        return;
-    };
-    let map_side = bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
-    let mut said = Vec::new();
+    use super::super::know::CamperTrapState;
     let bot_of = |p: super::super::view::Place| bots.iter().flatten().find(|b| b.place == p);
     let alive = |p: super::super::view::Place| view.place(p).is_some_and(|b| b.alive);
-    let xyz = |v: Vec3| format!("({:.1}, {:.1}, {:.1})", v.x, v.y, v.z);
-    // The sent bots: who is done, who is let go.
     let give_up_ms = (j.give_up_s * 1000.0) as u32;
+    let mut no_trap_there = Vec::new();
     knowledge.trapping.camper_traps.retain_mut(|c| {
-        let CamperTrapState::Sent { placer, since, placed_before } = c.state else {
+        let CamperTrapState::Sent { placer, since, placed_before, there } = c.state else {
             return true;
         };
         if bot_of(placer).is_some_and(|b| b.features.traps.habit.placed_this_life() > placed_before) {
@@ -222,8 +230,12 @@ pub(crate) fn camper_tick(
             return true;
         }
         let body = view.place(placer).filter(|b| b.alive && b.carrying.is_none());
+        let at_point = body.is_some_and(|b| b.feet.distance_xz(c.at) <= j.within_m + t.reach_m + 1.0);
+        let there = at_point.then(|| there.unwrap_or(now));
+        let waited_ms = there.map_or(0, |there| now.saturating_sub(there));
+        c.state = CamperTrapState::Sent { placer, since, placed_before, there };
         #[cfg(test)]
-        if body.is_some_and(|b| b.feet.distance_xz(c.at) <= j.within_m + t.reach_m + 1.0) && camper::arrived(side, c.spot, since) {
+        if at_point && camper::arrived(side, c.spot, since) {
             eprintln!("  camper life: {side} spot {} {:?} arrived t {now} placer {placer} walked {:.1}", c.spot, c.kind, now.saturating_sub(since) as f32 / 1000.0);
         }
         // [#2081] A bot that left the job's play is let go: the job stayed sent to it while it ran another (12 of 26 sends of the
@@ -237,8 +249,10 @@ pub(crate) fn camper_tick(
         } else if left_play {
             Some("it left the job's play")
         } else {
-            None
+            traps_left.and_then(|left| no_use_waiting(left, body.zip(bot_of(placer)), waited_ms, t))
         };
+        // Not sent there again: it would wait as long for as little.
+        let gave_up = traps_left.is_some() && (now.saturating_sub(since) > give_up_ms || waited_ms > LONE_AT_POINT_MS);
         if let Some(why) = why {
             #[cfg(test)]
             {
@@ -282,9 +296,55 @@ pub(crate) fn camper_tick(
                 c.seen.said()
             ));
             c.state = CamperTrapState::Open;
+            if gave_up {
+                no_trap_there.push(c.spot);
+                return false;
+            }
         }
         true
     });
+    knowledge.trapping.camper_no_way.extend(no_trap_there);
+}
+
+/// [A324] The team's camper trap jobs at a commander tick (`TrapTuning::camper_job`): a trap on the way in of a place an enemy
+/// holds: of 91 human traps at an enemy's killing hold in the live traps record, the 8 on his way in caught him 3 times, the 83
+/// others never (small n; `docs/notes/bear_traps.md`, "Human traps at a holder's place"). The places:
+/// - `sources`: the held spots its K2 jobs run on and the men it holds off from at a loose battery (`take.clear_first`), wanted
+///   while that lasts;
+///
+/// The point is the first of his way from his side's nearest spawn, `near_m`..`far_m` before the place, that his eye there does
+/// not see ([`WaysIn::ask`]); the nearest free bot with a trap within `max_walk_m` is sent (`plays::trap_spot`); a bot not done in
+/// `give_up_s` is let go. Every decision is a note.
+///
+/// `traps_left`: where every player is alone, how many more traps the crew's limit leaves (`TrapTuning::cap_crew`); none for a team,
+/// whose jobs do not ask. A lone bot goes only while it may lay the trap (one is left, and its health is enough), is let go when it no
+/// longer may, and stays at the point [`LONE_AT_POINT_MS`] at most: then the place is asked no more while it is held.
+#[allow(clippy::too_many_arguments, reason = "one commander step: the bots, the team's memory, the map and the sources")]
+pub(crate) fn camper_tick(
+    bots: &[Option<Bot>],
+    (knowledge, ways_in): (&mut super::super::know::TeamKnowledge, &mut Vec<WaysIn>),
+    view: &super::super::view::MatchView,
+    tactics: &super::super::tactics::Tactics,
+    t: &TrapTuning,
+    side: Side,
+    traps_left: Option<usize>,
+    sources: &[super::super::threat::HeldLine],
+    now: u32,
+    commander_ms: u32,
+    notes: &mut Vec<super::super::Note>,
+) {
+    use super::super::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
+    let Some(j) = t.camper_job else {
+        knowledge.trapping.camper_traps.clear();
+        knowledge.trapping.camper_no_way.clear();
+        ways_in.clear();
+        return;
+    };
+    let map_side = bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
+    let alone = traps_left.is_some();
+    let (own_trap, own_walk) = if alone { ("a trap of its own", "its own walk") } else { ("a trap of the team", "a mate's walk") };
+    let mut said = Vec::new();
+    sent_bots(bots, knowledge, view, tactics, (t, &j), side, traps_left, now, &mut said);
     // [bot traps T1] A place no longer held keeps its point for the team's memory of a camp place
     // (`threat::CAMP_KILLS_KEPT_MS`): no bot is sent to it, a mate whose walk passes it lays the trap (`think`), and a bot sent
     // while it was held is let go (its play ends at its next think: `camper_point` finds no point sent to it); walked on, those
@@ -305,7 +365,7 @@ pub(crate) fn camper_tick(
                 #[cfg(test)]
                 camper::count(side, camper::KEPT);
                 said.push(format!(
-                    "{side}: {}'s way in at {}: the place is no longer held; the point is kept {:.0} s for a mate's walk past it",
+                    "{side}: {}'s way in at {}: the place is no longer held; the point is kept {:.0} s for {own_walk} past it",
                     c.spot,
                     xyz(c.at),
                     super::super::threat::CAMP_KILLS_KEPT_MS as f32 / 1000.0
@@ -319,7 +379,7 @@ pub(crate) fn camper_tick(
         match c.state {
             CamperTrapState::Open if over.is_none() && trap_on => {
                 c.state = CamperTrapState::Trapped;
-                said.push(format!("{side}: {}'s way in at {}: a trap of the team stands on it; trapped while it stands", c.spot, xyz(c.at)));
+                said.push(format!("{side}: {}'s way in at {}: {own_trap} stands on it; trapped while it stands", c.spot, xyz(c.at)));
             }
             CamperTrapState::Trapped if over.is_none() && !trap_on => {
                 c.state = CamperTrapState::Open;
@@ -483,7 +543,8 @@ pub(crate) fn camper_tick(
             CamperTrapState::Open | CamperTrapState::Trapped => None,
         })
         .collect();
-    for c in knowledge.trapping.camper_traps.iter_mut().filter(|c| c.state == CamperTrapState::Open && c.hold == CamperHold::Held) {
+    let may_lay = traps_left != Some(0);
+    for c in knowledge.trapping.camper_traps.iter_mut().filter(|c| may_lay && c.state == CamperTrapState::Open && c.hold == CamperHold::Held) {
         let pick = bots
             .iter()
             .flatten()
@@ -491,7 +552,7 @@ pub(crate) fn camper_tick(
             .filter(|b| b.features.traps.habit.may_plan(t).is_ok())
             .filter(|b| b.playing.assignment.as_ref().is_none_or(|a| !urgent(a.kind) && !matches!(a.kind, PlayKind::Flank | PlayKind::Crossfire | PlayKind::Breach)))
             .filter_map(|b| {
-                let body = view.place(b.place).filter(|p| p.alive && p.carrying.is_none())?;
+                let body = view.place(b.place).filter(|p| p.alive && p.carrying.is_none() && (!alone || healthy(b, p, t)))?;
                 let d = body.feet.distance_xz(c.at);
                 (d <= j.max_walk_m).then_some((b, d))
             })
@@ -501,7 +562,7 @@ pub(crate) fn camper_tick(
             camper::count(side, camper::NO_PLACER);
             continue;
         };
-        c.state = CamperTrapState::Sent { placer: b.place, since: now, placed_before: b.features.traps.habit.placed_this_life() };
+        c.state = CamperTrapState::Sent { placer: b.place, since: now, placed_before: b.features.traps.habit.placed_this_life(), there: None };
         c.seen = SeenRefusals::default();
         taken.push(b.place);
         #[cfg(test)]

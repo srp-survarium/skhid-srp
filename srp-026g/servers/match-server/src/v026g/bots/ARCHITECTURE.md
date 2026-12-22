@@ -266,7 +266,7 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   spawn at, planned or pressed (`traps::spot::may_lie_at_a_solo_point`), and none beside a place its placer stays at: a lone
   bot's trap is on a way others use, it guards no stay. The camper trap's point is where most of the ways from the nearest solo
   points pass (`traps/ways_in.rs`); its jobs are a stage of their own (`commander/lone_traps.rs`, `Runs::LoneOnly`), since a side
-  of one opens no jobs on its held spots.
+  of one opens no jobs on its held spots. It goes only while it may lay the trap, and does not wait at the point.
 
 **`TeamKnowledge` is not split by the match's shape.** A lone side has the whole struct, and the parts only a team's stages
 write (the callouts others hear, `fights`, the push, the strike, the Breaches, the battery and Research parts) stay empty:
