@@ -57,7 +57,7 @@ pub(super) struct Overlaps {
 }
 
 struct Ahead {
-    team: u8,
+    side: Side,
     play: String,
     floors: BTreeSet<u32>,
     end: Vec3,
@@ -91,13 +91,13 @@ impl RouteTopic for Overlaps {
                 continue;
             }
             let play = bot.playing.assignment.as_ref().map_or("none".to_owned(), |a| format!("{:?}", a.kind));
-            ahead.push(Ahead { team: body.team, play, floors, end: route.end(), feet: body.feet });
+            ahead.push(Ahead { side: body.side, play, floors, end: route.end(), feet: body.feet });
         }
         let mut shared = vec![false; ahead.len()];
         for i in 0..ahead.len() {
             for j in i + 1..ahead.len() {
                 let (a, b) = (&ahead[i], &ahead[j]);
-                if a.team != b.team {
+                if a.side != b.side {
                     continue;
                 }
                 let common = a.floors.intersection(&b.floors).count();

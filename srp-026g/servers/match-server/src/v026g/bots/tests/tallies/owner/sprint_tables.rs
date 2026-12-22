@@ -64,7 +64,7 @@ impl Topic for SprintTables {
             self.lockouts_seen[place] = lockouts;
             if let Some(bot) = bots.bots.get(place).and_then(Option::as_ref) {
                 let band = RECKONED_EDGES.iter().take_while(|&&edge| bot.effort.stamina.value() >= edge).count();
-                self.reckoned[usize::from(body.team.min(1))][band] += 1;
+                self.reckoned[body.crew.index()][band] += 1;
             }
         }
     }
@@ -72,7 +72,7 @@ impl Topic for SprintTables {
     fn parts(&mut self, run: &Run, game: &Game, _scale: &Scale, _shared: &Shared) -> Vec<(&'static str, Part)> {
         for place in 0..run.recs.len() {
             if run.is_bot[place] {
-                let team = usize::from(game.bodies[place].team.min(1));
+                let team = game.bodies[place].crew.index();
                 self.count(&run.recs[place], team);
             }
         }
@@ -117,7 +117,7 @@ impl SprintTables {
         let mut json = serde_json::Map::new();
         let mut text = Vec::new();
         for team in 0..2 {
-            let bar = standin_stamina::counts_of(game.bodies.iter().filter(|b| usize::from(b.team.min(1)) == team).map(|b| &b.stamina));
+            let bar = standin_stamina::counts_of(game.bodies.iter().filter(|b| b.crew.index() == team).map(|b| &b.stamina));
             json.insert(format!("sprint_t{team}_stamina_lockouts"), bar.lockouts.into());
             json.insert(format!("sprint_t{team}_stamina_low_ticks"), bar.low_ticks.into());
             for (band, name) in RECKONED_NAMES.iter().enumerate() {

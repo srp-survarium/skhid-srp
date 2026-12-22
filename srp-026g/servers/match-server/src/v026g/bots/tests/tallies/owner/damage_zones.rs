@@ -64,7 +64,7 @@ impl Topic for DamageZoneFixes {
 fn drops_by_play(run: &Run, game: &Game) -> [BTreeMap<String, u32>; 2] {
     let mut out = [BTreeMap::new(), BTreeMap::new()];
     for (place, recs) in run.recs.iter().enumerate() {
-        let team = usize::from(game.bodies.get(place).is_some_and(|b| b.team != 0));
+        let team = game.column(place);
         for s in 1..recs.len() / TPS {
             let sec = &recs[s * TPS..(s + 1) * TPS];
             if sec.iter().all(|r| r.alive) && recs[s * TPS - 1].alive {

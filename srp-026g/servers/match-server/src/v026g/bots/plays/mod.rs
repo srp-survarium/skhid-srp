@@ -131,9 +131,13 @@ macro_rules! plays {
             }
         }
 
-        /// Each play's own candidates, in the list's order.
+        /// Each play's own candidates, in the list's order. A bot that is alone is asked only the plays a side of one may run
+        /// ([`Play::lone`]).
         fn own_candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-            $($module::candidates(cx, out);)+
+            let alone = cx.me.side.team().is_none();
+            $(if !alone || $module::PLAY.lone {
+                $module::candidates(cx, out);
+            })+
         }
 
         /// A play's start. `slot` is the assignment's: a play whose rules depend on
@@ -255,6 +259,9 @@ struct Play {
     /// An attack on the enemy's container: what a team behind on points
     /// needs to win points back (the batteries home are taken only so).
     attacks_container: bool,
+    /// Whether a side of one may run it, in a match where every player is alone: it needs no mate, no map side, no base and no
+    /// team job. A play that is not is never offered there ([`own_candidates`]).
+    lone: bool,
     /// Its default tuning: the rank band and the considerations.
     tuning: fn() -> PlayTuning,
     /// Its numbers and their defaults.
@@ -857,13 +864,7 @@ impl Ctx<'_> {
 
     /// The other map side.
     fn enemy_side(&self, side: i32) -> Option<i32> {
-        self.tactics
-            .world
-            .map
-            .spawns
-            .iter()
-            .map(|spawn| spawn.team)
-            .find(|team| *team != side)
+        self.tactics.spawns.other_side(side)
     }
 
     /// Where a place is as far as this bot may know: a teammate's place is
@@ -1065,13 +1066,7 @@ impl Ctx<'_> {
             return false;
         };
         let from = grid.locate(self.me.feet, 1.5).or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == self.bot.map_side)
-                .find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;
@@ -1086,7 +1081,7 @@ impl Ctx<'_> {
         let tactics = self.tactics;
         let grid = &tactics.world.grid;
         let from = start.or_else(|| {
-            tactics.world.map.spawns.iter().filter(|s| Some(s.team) == self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return false;
@@ -1471,7 +1466,7 @@ impl Ctx<'_> {
         // (designed for Batteries) must not zero out hold plays before `tdm.behind_holds`
         // runs, and with `tdm.behind_holds` active it owns behind-on-tickets hold scaling
         // without `holding()`'s aggression penalty.
-        if self.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets {
+        if self.view.objective().score() == Some(crate::v026g::bots::objective::ScoreKind::Tickets) {
             if input == Input::BehindLate {
                 return 0.0;
             }
@@ -2024,7 +2019,7 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     let Some(rule) = cx.tuning.tdm.behind_holds else {
         return;
     };
-    if cx.view.objective().score() != crate::v026g::bots::objective::ScoreKind::Tickets {
+    if cx.view.objective().score() != Some(crate::v026g::bots::objective::ScoreKind::Tickets) {
         return;
     }
     let Some(points) = cx.view.standing.points(cx.me.side) else {

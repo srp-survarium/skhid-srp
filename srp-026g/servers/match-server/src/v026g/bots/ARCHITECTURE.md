@@ -49,13 +49,13 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### The match as the bots get it: view, body, map
 
-- `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `Crew`, the bots that share a tuning and a difficulty dial; `two_teams`, the bridge to the code that still knows two teams only.
+- `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `Crew`, the bots that share a tuning, a difficulty dial and a column of the counts.
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
 - `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary); `view/tests.rs` holds the unit tests.
 - `body.rs`: where a bot's body is between two worlds: a world's word on it (`Fix`) and the reckoning's own (`Estimate`).
 - `body/`: parts split out of `body.rs`: `body/track.rs` (`BodyTrack`: reckoned from its inputs, put right by each world), `body/advance.rs` (one reckoned tick), `body/kept.rs` (the client's controller kept across the steps, the crouch selector, the flown jump), `body/slide.rs` (a step along the grid's floors), `body/stop.rs` (where the body stops if the keys are let go), `body/press.rs` (the forecast of a jump's press, and `is_up`), `body/counters.rs` (the counts); `body/tests.rs` holds the unit tests.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
-- `objective.rs`: what a match is won by, asked as questions (`Mode`, `ModeRules`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
+- `objective.rs`: what a match is won by, asked as questions (`Mode`: `Teams(TeamMode)` or `Lone(LoneMode)`, `ModeRules`, `LoneGoal`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
 - `maps/`: parts split out of `maps.rs`: `maps/build_map.rs` (one map made: its files read, or built and written), `maps/prebuilt.rs` (the maps built ahead of a release), `maps/relabel.rs` (built files put under new names); `maps/tests.rs` holds the unit tests.
 - `maps_cache.rs`: a map pre-build through the shared cache of built maps.
@@ -77,6 +77,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `path/`: parts split out of `path.rs`: `path/planning.rs` (the searches), `path/pull.rs` (the grid's A* path pulled straight), `path/edit.rs`, `path/follow.rs`, `path/links.rs` and `path/unverified_legs.rs` (`Route`'s methods: made and changed, followed, its links, its legs not tested yet), `path/presses.rs` (how links are pressed), `path/floors.rs` (the floors a walk starts and ends on: `goal_floor`), `path/wall_clear.rs` (a route's corners kept where the capsule fits), `path/counts.rs` (the bench's counts); `path/tests.rs` holds the unit tests.
 - `route_filter.rs`: what a route search keeps out besides the tactics' own tests, one owned value per search.
 - `trap_clear.rs`: the clearance a way keeps from a bear trap's disc (the route check's one rule) and the off-mesh links a team's trap discs shut to the searches by it (`TrapLinks`).
+- `match_spawns.rs`: the spawn points a match plays with (`MatchSpawns`), by its shape: every point by its team, or the solo points alone. The one reader of the map's list.
 - `tactics.rs`: the `tactics` layer: where to stand and how to get there. Plays ask it; they never walk the grid.
 - `tactics/`: parts split out of `tactics.rs`: `tactics/base.rs` (a map's base: made, written, read), `tactics/route_search.rs` (the route searches), `tactics/no_way.rs` (what rules a search out before it runs), `tactics/spots.rs` (where to stand), `tactics/way_out.rs` (out of a zone), `tactics/carrier.rs` (a carrier's static way home), `tactics/lines.rs` (the straight lines walked without a route), `tactics/walk_up.rs` (the floors a walk up from a point gets to), `tactics/progress.rs` (how far forward a place is between the spawns); `tactics/tests.rs` holds the unit tests. All but the tests are in the built maps' guard (`tools/checks/bot_map_keys.sh`).
 - `crossing.rs`: crossing zones that are on all match, where they are the only way.
@@ -186,14 +187,14 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `route_end.rs`: why a bot's route ended and how old it was (`Bot::end_route`, `Bot::set_route`).
 - `bench_cpu.rs`: test builds only: the bench's split of a poll's thread CPU by part.
 - `bench_probe.rs`: test builds only: what the bench reads of a bot beside its state (`Bot::bench`), written through `bench!`.
-- `bench_work.rs`: test builds only: the bench's deterministic work counters, by team.
+- `bench_work.rs`: test builds only: the bench's deterministic work counters, by crew.
 - `cpu_time.rs`: test builds only: the calling thread's CPU time.
 - `hold_trace.rs`: test builds only: how the hold plays end.
 - `pair_counts.rs`: test builds only: how often the pair and route-start rules changed what a bot did.
 - `route_twins.rs`: test builds only: teammates who draw the same human route at nearly the same time.
 - `jump_test.rs`: feature `jump-test` only: the jump test for the real client.
 - `client_tests/`: feature `client-test` only: client tests run by the server while a person plays (`client_tests/mod.rs` the runner, `client_tests/plan.rs`, `client_tests/step.rs`, `client_tests/run.rs`).
-- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`; its stages in `tests/bench/`), the stand-in game (`tests/standin.rs` and `standin_*`), `tests/settings.rs`, `tests/sorted.rs`, `tests/layer_table.rs` (the layers' direction), `tests/tallies/`.
+- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`; its stages in `tests/bench/`), the stand-in game (`tests/standin.rs` and `standin_*`; who sits at each place, of two teams or alone: `tests/seats.rs`), `tests/settings.rs`, `tests/sorted.rs`, `tests/layer_table.rs` (the layers' direction), `tests/tallies/`.
 
 ## Layers
 
@@ -227,8 +228,7 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 ## Each side's state
 
 `SideStates` (`side_states.rs`) is the one owner of what a side's bots share and what a crew's share. A side's state is found by
-its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. (The two-column counts are still kept by team; the
-bridge `side::two_teams` reaches them until their PRs. The route searches are shared by crew.)
+its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The route searches are shared by crew.
 
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Every player alone: a slot a bot, in
   place order, and none for a human (his side has nobody to share with).
@@ -247,7 +247,16 @@ bridge `side::two_teams` reaches them until their PRs. The route searches are sh
   concede memory, the lost carrier) goes to each enemy side's state, `SideStates::enemies`: two teams, the other team's. A human
   killed by bots books the duel once for each crew of his killers (the dial is a crew's). The score the view shows is
   `view::Standing`: two teams' points and respawn rights by `Team`, read by a side as its own (`Standing::points`, none for a
-  lone side; the score gap is an `Option`).
+  lone side; the score gap is an `Option`), or the lone rule's own picture (`Standing::Lone`, `LoneShown`), read through
+  `ObjectiveMap::progress`.
+- **Counts and logs** are kept where they happen (a bot's in the bot, a place's smokes in its place) and summed in a column a crew
+  when they are printed: `SideStates::by_crew`, `crew_lines` ("team 0: ..; team 1: .."). A lone human is of no crew, so of no
+  column. The tests' and the bench's counts are their thread's, not a match's: they take the column of `side::column`,
+  which knows the crews of the match the thread made last.
+- **What only a team has** takes a `Team`, asked with `Side::team`: a container and the other team's, the HUD's battery marks, a
+  Research unit's owner, ring and roster (`view/research.rs`), the spawn points' protection. No line of `bots/` finds the other
+  side, or a side's thing, by a team's number (`1 - team`, `team & 1`, `points[team]`): `tests/two_team_lines.rs`; `tactics/`,
+  where a side is a map side, is not read.
 
 **`TeamKnowledge` is not split by the match's shape.** A lone side has the whole struct, and the parts only a team's stages
 write (the callouts others hear, `fights`, the push, the strike, the Breaches, the battery and Research parts) stay empty:
@@ -347,8 +356,9 @@ A "same behaviour" rewrite can still change the digest. Check each of these in r
   input gets its entry in the same PR.
 - **Counts, not constants**: derive a number from the map, the mode or the match (the team size, the batteries left),
   not from a literal that fits one case.
-- **Cross-cutting code asks the objective, never the mode** (`ObjectiveMap`), and a mode-dependent number goes through
-  `ObjectiveMap::by_mode` (a `ByMode` holds one of each mode, so a new mode does not compile before each has its own).
+- **Cross-cutting code asks the objective, never the mode** (`ObjectiveMap`), and a number that differs by team mode goes
+  through `ObjectiveMap::by_mode` (a `ByMode` holds one of each team mode, so a new one does not compile before each has its
+  own; a lone mode has none).
 
 ### Parallel work
 
@@ -397,8 +407,9 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
    `step(state, target, cx, rng) -> Step`. A play reads the match only through `Ctx`, hands the body an `Intent`, and
    never sets the bot's play itself.
    After `tuning()` comes its row of the table, `pub const PLAY: Play`: the facts that depend on the kind alone (`family`,
-   `seeks_fight`, `holds_angle`, `takes_post`, `keeps_alive`, `attacks_container`; each field's doc in `plays/mod.rs` says
-   what it means). No field has a default: each is a question about the new play.
+   `seeks_fight`, `holds_angle`, `takes_post`, `keeps_alive`, `attacks_container`, `lone`; each field's doc in `plays/mod.rs`
+   says what it means). No field has a default: each is a question about the new play. `lone` is whether a side of one may run
+   it (no mate, no map side, no base, no team job): a bot that is alone is asked no other play.
 2. In `plays/mod.rs`:
    - `pub mod <name>;` in the sorted `mod` list;
    - a row `<Name>(<name>),` with the kind's doc **at the end** of `plays! { .. }` (the order decides the scoring order and,
@@ -406,7 +417,8 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
      `<Name>(<name>, slot)` when its `start` needs the assignment's slot (`guard_lead`).
 3. Its numbers (`plays/num.rs`): `super::num::numbers! { <Kind> { /// What it is. FRESH_S = 60.0, .. } }` makes `n::FRESH_S`, read with
    `cx.num(n::FRESH_S)` (a misspelt one does not compile), and the list `NUMBERS`; `fresh_s` is its name in the tuning's JSON.
-   A weight per mode is a `ByMode` of three of them: `cx.num(cx.view.objective().by_mode(WEIGHT))` (`plays/crossfire.rs`).
+   A weight per team mode is a `ByMode` of four of them: `cx.num(cx.view.objective().by_mode(WEIGHT)?)` (`plays/crossfire.rs`);
+   it is none in a lone mode, so such a play is a team's (`lone: false`).
 4. The tuning needs no new code: `PlaysTuning::default()` holds every `PlayKind::ALL` entry, and the JSON key is the
    play's snake_case name under `plays`.
 5. The compiler asks for the play in each `match` over the kinds (`team.rs`, `pincer.rs`, `lane_draw.rs`, `traps/habit.rs`,
@@ -417,14 +429,15 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
    goes in `tests/bench/report_plays.rs`.
 7. Bench it as behaviour (an A/B with `srp-026g/scripts/bot-bench/run-ab.sh`).
 
-### Add a mode
+### Add a team mode
 
-The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a second mode seam next to `objective.rs`.
+The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a second mode seam next to `objective.rs`. A mode
+says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, the next recipe).
 
-1. In `objective.rs`: a `Mode` variant; its entry in `Mode::ALL`; move its `RuleMode` out of the refused arm of
-   `Mode::of_rules` and its `GameMode` out of the refused arm of `ModeRules::of`; its `Shape::of` row (what the mode
-   has; every number is read from the map's `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and
-   `Mode::by_mode()` with its field in `ByMode` (the plays that have a number per mode then need theirs).
+1. In `objective.rs`: a `TeamMode` variant; its entries in `Mode::ALL` and `TeamMode::ALL`; move its `RuleMode` out of the
+   refused arm of `Mode::of_rules`; its row in `TeamMode::shape` (what the mode has; every number is read from the map's
+   `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and `TeamMode::by_mode()` with its field in `ByMode`
+   (the plays that have a number per team mode then need theirs); its stock numbers in the tests' `From<Mode> for ModeRules`.
 2. Answer every `ObjectiveMap` question for it: `has_items`, `score`, `may_respawn`, `home_spots`, the body questions
    (`carries`, `keeps_way`, `shaky_slot`, `busy_with_objective`, `escorted`: each the battery carrier today; a mode whose
    scoring act is a play's state answers `busy_with_objective` from that play too, through `objective::AtObjective` on
@@ -433,7 +446,7 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    `tickets`, `score_gap`,
    `enemy_spent`; and `TeamObjectiveView`.
 3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)
-   and `may_respawn(view, side)` each answer one thing, from the mode's `Shape`. A mode with items but no tickets, or
+   and `may_respawn(view, side)` each answer one thing, from the mode's `TeamShape`. A mode with items but no tickets, or
    with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)
    for what the new mode means by it.
 4. Offer it only once it is benched: the mode joins `session::v026g::pvb::bots_play` (the lobby's) and its projects
@@ -448,6 +461,26 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
 6. The human routes table (`routes.rs`) is keyed by the mode id (`Mode::id`): the new mode has none until the table does.
 7. Bench cells: `SRP_BENCH_MAPS=<level>/<mode id>` (the map's `mode.mode`, read by `RuleMode::of_config`); the default
    is `6/2, 1/4, 3/3`. A new-mode PR leaves the Batteries and Team Deathmatch digests identical.
+
+### Add a lone mode
+
+A kit twist is no mode: it is `LoneMode::FreeForAll` with other kits, and nothing here changes for it.
+
+1. In `objective.rs`: a `LoneMode` variant, its entries in `Mode::ALL` and `LoneMode::ALL`, its `RuleMode` out of the refused arm of
+   `Mode::of_rules`, its arm in `Mode::rules()`. What wins it is a `LoneGoal`, read from the map in `LoneGoal::of`: an old variant, or
+   a new one with its numbers. A map without the number is refused there (`ModeError::NoRule`).
+2. What its HUD shows everyone besides the kills is a `view::LoneShown` (`view/moment.rs`), with the number that wins in it:
+   `LoneShown::start` makes it empty, the world's word fills it at the boundary (`game/driven.rs`). Never more than a player sees:
+   each input gets its entry in `HUD-LEDGER.md`.
+3. The compiler then asks each question of `ObjectiveMap` that differs by lone mode (`busy_with_objective`, `progress`, `quarry`,
+   `may_respawn`). The others hold for every lone rule and have one arm: no items, homes, tickets, score gap or number by team
+   mode, and enemies who are never spent.
+4. Which plays its bots are offered is the play table's `lone` column, the same for every lone mode. A play for this mode alone asks
+   the objective in its own `candidates`.
+5. Tests: `a_lone_mode_answers_every_question`, `a_lone_modes_holder_is_busy_with_the_objective` and `a_places_progress_is_the_tab_lists`
+   (`objective.rs`), `every_mode_starts_its_matchs_standing` (`view/tests.rs`). `Scenario::field(Mode::Lone(..))` (`plays/tests.rs`) is a
+   field where every place is a side of its own.
+6. Offer it as a team mode is offered (step 4 above).
 
 ### Add a tuning value
 

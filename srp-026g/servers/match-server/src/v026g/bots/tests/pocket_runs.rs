@@ -905,10 +905,10 @@ fn pocket_sweep() {
 #[test]
 fn a_goal_out_of_a_pocket_is_left_to_the_pockets_ways_out() {
     use crate::v026g::bots::plays::tests::Scenario;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
     let world = overhung_pit(0.9);
     let grid = &world.grid;
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
     let (inside, outside) = (Vec3::new(32.0, -0.9, 20.0), Vec3::new(50.0, 0.0, 20.0));
     let (start, goal) = (grid.locate(inside, 1.0).unwrap(), grid.locate(outside, 1.0).unwrap());

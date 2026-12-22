@@ -180,7 +180,7 @@ impl Topic for SkillHits {
             };
             let body = &game.bodies[s];
             let speed = game.bodies.get(target).map_or(0.0, |t| t.step_vec.length() / TICK_S);
-            let counts = &mut self.teams[usize::from(body.team).min(1)];
+            let counts = &mut self.teams[body.crew.index()];
             let band = Self::band(distance);
             let (at, by_speed) = (Self::cell(who, body.gun.class, band), Self::speed_cell(body.gun.class, band, speed));
             let add = |cell: &mut [u32; 4]| {

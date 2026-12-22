@@ -489,7 +489,7 @@ impl Bot {
     /// lone side has none, whatever team that point is of.
     fn learn_map_side(&mut self, tactics: &Tactics, feet: Vec3) {
         if self.map_side.is_none() && self.side.team().is_some() {
-            self.map_side = tactics.side_at(feet);
+            self.map_side = tactics.spawns.side_at(feet);
         }
     }
 

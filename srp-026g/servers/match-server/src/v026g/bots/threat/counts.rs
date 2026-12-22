@@ -6,7 +6,7 @@ use mapdata::Vec3;
 
 use super::super::side::Side;
 #[cfg(test)]
-use super::super::side::two_teams;
+use super::super::side::column;
 use super::super::view::Place;
 #[cfg(test)]
 use super::exposure::EXPOSED_M;
@@ -318,7 +318,7 @@ impl JobTally {
 pub(crate) fn job_tally(side: Side, t: JobTally) {
     JOB_COUNTED.with(|cell| {
         let mut all = cell.get();
-        all[two_teams::index(side)][t as usize] += 1;
+        all[column(side)][t as usize] += 1;
         cell.set(all);
     });
 }
@@ -615,7 +615,7 @@ pub(crate) fn searches() -> [u64; 4] {
 pub(crate) mod sniper_way_tally {
     use super::super::super::side::Side;
     #[cfg(test)]
-    use super::super::super::side::two_teams;
+    use super::super::super::side::column;
 
     #[cfg(test)]
     thread_local! {
@@ -626,7 +626,7 @@ pub(crate) mod sniper_way_tally {
     pub(crate) fn weighed(side: Side, exposed_m: f32) {
         WAYS.with(|w| {
             let mut all = w.get();
-            let t = &mut all[two_teams::index(side)];
+            let t = &mut all[column(side)];
             t[0] += 1;
             t[1] += u64::from(exposed_m > 0.0);
             t[2] += exposed_m.round() as u64;
@@ -650,7 +650,7 @@ pub(crate) mod sniper_way_tally {
 #[cfg(test)]
 pub(crate) mod detour_path_tally {
     use crate::v026g::bots::path::{Route, RouteHeight};
-    use crate::v026g::bots::side::{Side, two_teams};
+    use crate::v026g::bots::side::{Side, column};
     use mapdata::Vec3;
 
     /// A known enemy this near a point of the way counts the way's metre as passing him, m.
@@ -685,7 +685,7 @@ pub(crate) mod detour_path_tally {
     pub(crate) fn record(side: Side, plain_m: f32, detour_m: f32, plain_near_m: f32, detour_near_m: f32) {
         PATHS.with(|cell| {
             let mut all = cell.get();
-            let t = &mut all[two_teams::index(side)];
+            let t = &mut all[column(side)];
             t[0] += 1.0;
             t[1] += f64::from(plain_m);
             t[2] += f64::from(detour_m);

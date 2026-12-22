@@ -99,7 +99,8 @@ pub(crate) struct Trap {
     /// The floor point it lies on.
     pub(crate) at: Vec3,
     pub(crate) placer: Place,
-    pub(crate) team: u8,
+    /// The placer's seat.
+    pub(crate) seat: Seat,
     /// The tick it was placed.
     pub(crate) placed: u32,
     /// The placer held crouch when it let go of the key, and how far its feet were from the point, metres
@@ -126,9 +127,9 @@ impl Trap {
 /// What befell, for the bench's line and the tests.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Event {
-    Placed { tick: u32, place: Place, team: u8, press_m: f32, placer_crouched: bool, placer_speed: f32 },
+    Placed { tick: u32, place: Place, seat: Seat, press_m: f32, placer_crouched: bool, placer_speed: f32 },
     /// `victim` set `placer`'s trap off: whose body that is, as a kill's kinds say.
-    Caught { tick: u32, placer: Place, victim: Place, kind: Kill, placed: u32, placer_crouched: bool, press_m: f32, eye_m: f32, pitch_down: f32, placer_team: u8, victim_team: u8, placer_speed: f32 },
+    Caught { tick: u32, placer: Place, victim: Place, kind: Kill, placed: u32, placer_crouched: bool, press_m: f32, eye_m: f32, pitch_down: f32, placer_seat: Seat, victim_side: Side, placer_speed: f32 },
     /// `placed` is the tick the trap was put down, which names it with its placer.
     ShotOff { tick: u32, shooter: Place, placer: Place, placed: u32 },
     DefusedBy { tick: u32, by: Place, placer: Place, placed: u32 },
@@ -192,13 +193,14 @@ impl Traps {
         self.events
             .iter()
             .filter_map(|event| match event {
-                Event::Caught { tick, placer, victim, kind, placed, placer_crouched, press_m, eye_m, pitch_down, placer_team, .. } => Some(format!(
-                    "  trap catch: {} (placer {placer} of team {placer_team}, victim {victim}) placer {} {:.1} s after placing, {:.2} m from its feet at the press (eye {:.2} m, look {:.2} rad down)",
+                Event::Caught { tick, placer, victim, kind, placed, placer_crouched, press_m, eye_m, pitch_down, placer_seat, .. } => Some(format!(
+                    "  trap catch: {} (placer {placer} of {}, victim {victim}) placer {} {:.1} s after placing, {:.2} m from its feet at the press (eye {:.2} m, look {:.2} rad down)",
                     match kind {
                         Kill::Enemy => "enemy",
                         Kill::Mate => "mate",
                         Kill::Own => "own",
                     },
+                    placer_seat.side,
                     if *placer_crouched { "crouched" } else { "standing" },
                     tick.saturating_sub(*placed) as f32 / 1000.0,
                     press_m,
@@ -213,18 +215,18 @@ impl Traps {
     /// The catches by kind and the placer's pose, and the nearest and median press distance of the placed: one
     /// line for the log (the players' catches are 85 % enemies, 11 % allies, 4 % the placer: WP-T).
     pub(crate) fn catch_summary(&self) -> String {
-        // By the placer's team: [team 0, team 1] for enemy, mate and own catches, and how many traps each team placed.
+        // By the placer's crew (his team): [crew 0, crew 1] for enemy, mate and own catches, and how many traps each crew placed.
         let mut by_team = [[0u32; 3]; 2];
         let mut placed = [0u32; 2];
         for trap in self.events.iter().filter_map(|event| match event {
-            Event::Caught { kind, placer_team, .. } => Some((*kind as usize, usize::from(*placer_team).min(1))),
+            Event::Caught { kind, placer_seat, .. } => Some((*kind as usize, placer_seat.crew.index())),
             _ => None,
         }) {
             by_team[trap.1][trap.0] += 1;
         }
         for event in &self.events {
-            if let Event::Placed { team, .. } = event {
-                placed[usize::from(*team).min(1)] += 1;
+            if let Event::Placed { seat, .. } = event {
+                placed[seat.crew.index()] += 1;
             }
         }
         // The placer's own catches by cause: how long after placing (a walk-on in the first second, a turn or a return
@@ -399,14 +401,14 @@ impl Game {
     pub(crate) fn trap_lay(&mut self, place: Place, at: Vec3, pitch_down: f32, tick: u32) {
         let body = &self.bodies[place];
         let eye = Self::eye(body);
-        let team = body.team;
+        let seat = body.seat();
         let (placer_crouched, press_m) = (body.keys & key::CROUCH != 0, body.feet.distance_xz(at));
         let eye_m = eye.y - body.feet.y;
         let placer_speed = body.step_m / TICK_S;
         self.traps.list.push(Trap {
             at,
             placer: place,
-            team,
+            seat,
             placed: tick,
             placer_crouched,
             press_m,
@@ -416,7 +418,7 @@ impl Game {
             phase: Phase::Armed,
             defusing: None,
         });
-        self.traps.events.push(Event::Placed { tick, place, team, press_m, placer_crouched, placer_speed });
+        self.traps.events.push(Event::Placed { tick, place, seat, press_m, placer_crouched, placer_speed });
     }
 
     /// The eye and the unit direction to the floor `ahead_m` from `place` (metres on the ground, `turn` radians from its heading, to
@@ -469,12 +471,12 @@ impl Game {
                 self.traps.list[t].phase = Phase::Fired { at: tick };
                 let kind = if victim == trap.placer {
                     Kill::Own
-                } else if self.bodies[victim].team == trap.team {
+                } else if self.bodies[victim].side == trap.seat.side {
                     Kill::Mate
                 } else {
                     Kill::Enemy
                 };
-                self.traps.events.push(Event::Caught { tick, placer: trap.placer, victim, kind, placed: trap.placed, placer_crouched: trap.placer_crouched, press_m: trap.press_m, eye_m: trap.eye_m, pitch_down: trap.pitch_down, placer_team: trap.team, victim_team: self.bodies[victim].team, placer_speed: trap.placer_speed });
+                self.traps.events.push(Event::Caught { tick, placer: trap.placer, victim, kind, placed: trap.placed, placer_crouched: trap.placer_crouched, press_m: trap.press_m, eye_m: trap.eye_m, pitch_down: trap.pitch_down, placer_seat: trap.seat, victim_side: self.bodies[victim].side, placer_speed: trap.placer_speed });
                 let body = &mut self.bodies[victim];
                 body.legs = [0.0; 2];
                 // [legs] Both legs' wounds, and their pools' last hit.
@@ -495,7 +497,7 @@ impl Game {
         let trap = self.traps.list[t];
         let user = (0..self.bodies.len()).find(|&p| {
             let body = &self.bodies[p];
-            if !body.alive || body.keys & key::USE == 0 || (p != trap.placer && body.team == trap.team) {
+            if !body.alive || body.keys & key::USE == 0 || (p != trap.placer && body.side == trap.seat.side) {
                 return false;
             }
             let eye = Self::eye(body);
@@ -661,7 +663,7 @@ mod tests {
         placed(&mut game);
         assert_eq!(game.traps.list.len(), 1, "{:?}", game.traps.events);
         let trap = game.traps.list[0];
-        assert_eq!((trap.phase, trap.placer, trap.team), (Phase::Armed, 0, 0));
+        assert_eq!((trap.phase, trap.placer, trap.seat.side), (Phase::Armed, 0, Side::FIRST));
         assert!(trap.at.y.abs() < 0.05, "on the floor: {:?}", trap.at);
         let ahead = trap.at.distance_xz(game.bodies[0].feet);
         assert!((0.5..=PLACE_REACH_M).contains(&ahead), "{ahead} m ahead");
@@ -725,7 +727,7 @@ mod tests {
             placed(&mut game);
             let at = game.traps.list[0].at;
             if stepper == 1 {
-                game.bodies[1].team = 0;
+                game.bodies[1].side = Side::FIRST;
             }
             game.bodies[0].feet = Vec3::new(0.0, 0.0, 0.0);
             game.bodies[stepper].feet = Vec3::new(at.x + 0.1, at.y, at.z);
@@ -832,7 +834,7 @@ mod tests {
             let mut game = start();
             placed(&mut game);
             assert_eq!(game.traps.list[0].at, at);
-            game.bodies[1].team = team;
+            game.bodies[1].side = Side::of_byte(team);
             setup(&mut game, user, at);
             hold(&mut game, user, 5_100);
             assert_eq!(matches!(game.traps.list[0].phase, Phase::Disarmed { .. }), disarmed, "user {user}");

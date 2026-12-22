@@ -36,11 +36,15 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use mapdata::{RayTree, Vec3, World};
+use survarium::v026g::maps::SpawnProtection;
 
 use super::arc::Grenade;
 use super::body::{self, BodyTrack, Fix};
 use super::kin::{Kinematics, SpeedBonuses};
-use super::side::{Side, Team, two_teams};
+use super::objective::ModeRules;
+#[cfg(test)]
+use super::side::{Crew, column};
+use super::side::{Side, Team};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -49,10 +53,12 @@ use crate::v026g::drive::key;
 
 use carriers::{Carry, UsePress};
 pub(crate) use moment::{
-    BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing, StationsInPlay,
-    TeamPoints, close_fix_contact, eye_height, still_eye,
+    BatteryClock, BatteryState, CHEST, ContainerView, Death, LoneShown, MatchView, PlaceView, Sound, SoundKind, Standing,
+    StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
-pub(crate) use research::{Shown, UnitShown, UnitsShown, team_of};
+#[cfg(test)]
+pub(crate) use moment::ArtefactShown;
+pub(crate) use research::{Shown, UnitShown, UnitsShown};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -153,7 +159,7 @@ const SOUNDS_KEPT_MS: u32 = 3_000;
 /// Deaths are kept this long, ms.
 const DEATHS_KEPT_MS: u32 = 30_000;
 
-/// What two features of the senses did in the match, by the team of the body concerned (A122: `sense.sprint_body_mps` and
+/// What two features of the senses did in the match, of the place whose body is concerned (A122: `sense.sprint_body_mps` and
 /// `sense.use_ray_m` have no effect to see in a score, so these say whether they ran at all).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct SenseActivity {
@@ -161,7 +167,7 @@ pub(super) struct SenseActivity {
     /// sound from being made (`sense.sprint_body_mps`; always 0 with it off, where the keys alone make the sound).
     pub(super) sprint_sounds: u64,
     pub(super) sprint_quiet: u64,
-    /// The carrier guesses of a battery that read one of this team's use presses, and those whose ray ended short of the
+    /// The carrier guesses of a battery that read one of its use presses, and those whose ray ended short of the
     /// battery (`sense.use_ray_m` decided the miss).
     pub(super) use_judged: u64,
     pub(super) use_short: u64,
@@ -216,6 +222,10 @@ struct PlaceState {
     /// The body's life (`BodyTrack::last_alive`) whose death the kill feed
     /// has a spot for: one spot a life.
     death_spotted: Option<u32>,
+    /// What its smoke throw keys came to, over the match.
+    smokes: SmokeCounts,
+    /// What the sprint-sound rule and the use ray did (a carrier guess counts through `&self`).
+    activity: std::cell::Cell<SenseActivity>,
 }
 
 impl PlaceState {
@@ -244,7 +254,15 @@ impl PlaceState {
             last_throw: None,
             last_shot: None,
             death_spotted: None,
+            smokes: SmokeCounts::default(),
+            activity: std::cell::Cell::default(),
         }
+    }
+
+    fn count_activity(&self, count: impl FnOnce(&mut SenseActivity)) {
+        let mut activity = self.activity.get();
+        count(&mut activity);
+        self.activity.set(activity);
     }
 
     /// Mutable access to `body`, invalidating any cached human projection.
@@ -294,7 +312,6 @@ pub(super) struct Tracker {
     /// [smoke.bodies] Whether a world of this match showed a grenade's body: the worlds carry the grenades (the live
     /// server's do; the bench's and most tests' do not), so a cloud whose grenade none showed has none.
     bodies_read: bool,
-    smoke_counts: SmokeCounts,
     sounds: VecDeque<Sound>,
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
@@ -303,8 +320,8 @@ pub(super) struct Tracker {
     respawn_at: Vec<Option<u32>>,
     /// [Gap 8] By place, its damage model's invulnerability end and fade in the last world.
     protection: Vec<(Option<u32>, u32)>,
-    /// [Gap 8] By team, the spawn protection of its respawn points, ms.
-    spawn_protection_ms: [Option<u32>; 2],
+    /// [Gap 8] The spawn protection the map's respawn points give a side.
+    spawn_protection: SpawnProtection,
     /// [Gap 13] The mode's plain respawn delay, ms (`gameplay/game_modes/<mode>` `mode.parameters.respawn_time`, seconds:
     /// `survarium::v026g::maps::MapMode::respawn_time`), before a radio's shortening (the respawn rule 0x316AA0 through
     /// the getter 0x2D5AE0); `None` until the match sets it.
@@ -315,8 +332,6 @@ pub(super) struct Tracker {
     /// ([`Self::set_walker_walls`], `Bots::tactics_ready`), built off the match loop; built here at the first use only for a
     /// tracker given a world without them (tests).
     walker: Option<Arc<RayTree>>,
-    /// What the sprint-sound rule and the use ray did, by team (a carrier guess reads them through `&self`).
-    activity: std::cell::Cell<[SenseActivity; 2]>,
     /// The length of the client's use ray the carrier guess counts a use press with, metres: the match-wide
     /// `SenseTuning::use_ray_m` ([`Self::with_use_ray_m`], `Bots::new_with`); [`mapdata::stands::USE_RAY_M`] for a
     /// tracker given none (tests).
@@ -359,11 +374,12 @@ pub(super) struct Tracker {
 const JITTER_STEP_MS: i32 = 14;
 
 impl Tracker {
-    /// `sides[place]`, `bots[place]`; `containers[id]` = (team, place).
-    pub(super) fn new(mode: Mode, sides: &[Side], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
+    /// `rules` the match's (a test may give a mode alone); `sides[place]`, `bots[place]`; `containers[id]` = (team, place).
+    pub(super) fn new(rules: impl Into<ModeRules>, sides: &[Side], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
+        let rules = rules.into();
         Self {
             places: sides.iter().zip(bots).map(|(&side, &bot)| PlaceState::new(side, bot)).collect(),
-            mode,
+            mode: rules.mode,
             container_counts: vec![0; containers.len()],
             containers,
             batteries: Vec::new(),
@@ -371,7 +387,7 @@ impl Tracker {
             carries: Vec::new(),
             batteries_time: 0,
             notes: Vec::new(),
-            standing: Standing::start(mode.sides()),
+            standing: Standing::start(&rules, sides.len()),
             battery_clock: None,
             research: None,
             stations_in_play: None,
@@ -383,16 +399,14 @@ impl Tracker {
             flown: Vec::new(),
             spent_frags: Vec::new(),
             bodies_read: false,
-            smoke_counts: SmokeCounts::default(),
             sounds: VecDeque::new(),
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
-            spawn_protection_ms: [None, None],
+            spawn_protection: SpawnProtection::none(rules.mode.sides()),
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
             world_time: 0,
-            activity: Default::default(),
             #[cfg(test)]
             seen_late: None,
             #[cfg(test)]
@@ -714,16 +728,24 @@ impl Tracker {
         self.throws.stacks.held += read.held;
     }
 
-    /// What the sprint-sound rule and the use ray did so far, by team.
+    /// What the sprint-sound rule and the use ray did so far, by [`column`].
     #[cfg(test)]
-    pub(super) fn sense_activity(&self) -> [SenseActivity; 2] {
-        self.activity.get()
+    pub(super) fn sense_activity(&self) -> [SenseActivity; Crew::MOST] {
+        let mut all = [SenseActivity::default(); Crew::MOST];
+        for state in &self.places {
+            let SenseActivity { sprint_sounds, sprint_quiet, use_judged, use_short } = state.activity.get();
+            let sum = &mut all[column(state.side)];
+            sum.sprint_sounds += sprint_sounds;
+            sum.sprint_quiet += sprint_quiet;
+            sum.use_judged += use_judged;
+            sum.use_short += use_short;
+        }
+        all
     }
 
-    fn count_activity(&self, side: Side, count: impl FnOnce(&mut SenseActivity)) {
-        let mut all = self.activity.get();
-        count(&mut all[two_teams::index(side)]);
-        self.activity.set(all);
+    /// The side of every place, by place.
+    pub(super) fn sides(&self) -> impl Iterator<Item = Side> {
+        self.places.iter().map(|state| state.side)
     }
 
     /// An input of `place` for the tick `time` (a human's as relayed, a
@@ -901,12 +923,12 @@ impl Tracker {
                     heard(SoundKind::PinPull);
                     self.throws.smoke += 1;
                     state.last_throw = Some(time);
-                    self.smoke_counts.thrown[two_teams::index(state.side)] += 1;
+                    state.smokes.thrown += 1;
                     let mut grenade = *SmokeGrenade::of_game_data();
                     grenade.cloud = grenade.cloud.thrown_by(technical);
                     grenade = grenade.thrown_with(power);
-                    self.smoke_counts.held[two_teams::index(state.side)] += u32::from(grenade.cloud.held_ms() > 0);
-                    self.smoke_counts.toxic[two_teams::index(state.side)] += u32::from(grenade.cloud.toxic.is_some());
+                    state.smokes.held += u32::from(grenade.cloud.held_ms() > 0);
+                    state.smokes.toxic += u32::from(grenade.cloud.toxic.is_some());
                     if self.listing_notes && (grenade.cloud.held_ms() > 0 || grenade.cloud.toxic.is_some()) {
                         self.notes.push(format!(
                             "smoke of a technical thrower: place {place} at {time}, held {} ms longer, toxic {:?}",
@@ -978,8 +1000,10 @@ impl Tracker {
             .and_then(|world| super::smoke::floor_under(&world.sight, drop))
             .map_or(drop, |y| Vec3::new(drop.x, y, drop.z));
         let shape = grenade.cloud.thrown_by(skills);
-        self.smoke_counts.switch[two_teams::index(side)] += 1;
-        self.smoke_counts.clouds[two_teams::index(side)] += 1;
+        throws::count_smoke(&mut self.places, place, |counts| {
+            counts.switch += 1;
+            counts.clouds += 1;
+        });
         if self.listing_notes {
             self.notes.push(format!(
                 "Dead Man's Switch: place {place} at {time}, a smoke at ({:.1}, {:.1}, {:.1}) going off at {pours}",
@@ -1078,7 +1102,6 @@ impl Tracker {
                 .rev()
                 .take_while(|sound| sound.time + 500 > clock)
                 .any(|sound| sound.from == place && sound.kind == SoundKind::Sprint);
-            let team = two_teams::index(state.side);
             if sprinting && !heard_lately {
                 self.sounds.push_back(Sound {
                     from: place,
@@ -1087,9 +1110,9 @@ impl Tracker {
                     time: clock,
                     reach_m: None,
                 });
-                self.activity.get_mut()[team].sprint_sounds += 1;
+                state.count_activity(|a| a.sprint_sounds += 1);
             } else if held && !sprinting {
-                self.activity.get_mut()[team].sprint_quiet += 1;
+                state.count_activity(|a| a.sprint_quiet += 1);
             }
         }
         while self
@@ -1290,9 +1313,21 @@ impl Tracker {
         self.protection[place] = (end, fade);
     }
 
-    /// [Gap 8] The map's spawn protection by team, ms.
-    pub(super) fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
-        self.spawn_protection_ms = by_team;
+    /// [Gap 8] The map's spawn protection.
+    pub(super) fn set_spawn_protection(&mut self, protection: SpawnProtection) {
+        self.spawn_protection = protection;
+    }
+
+    /// [Gap 8] How long a spawn of `side` protects, ms; `None` where not known. The map's mode and every side are made from the
+    /// same map's `Sides`, so a side of the other shape is an error of the match's setup, and it stops the match.
+    fn point_protection_ms(&self, side: Side) -> Option<u32> {
+        match (self.spawn_protection, side) {
+            (SpawnProtection::Teams(by_team), Side::Team(team)) => by_team[team.index()],
+            (SpawnProtection::Own(ms), Side::Lone(_)) => ms,
+            (SpawnProtection::Teams(_), Side::Lone(_)) | (SpawnProtection::Own(_), Side::Team(_)) => {
+                panic!("{side} came to the spawn protection of a match of the other shape: {:?}", self.spawn_protection)
+            }
+        }
     }
 
     /// Timed batteries: the stations in play, what the minimap shows from the match's start.
@@ -1315,8 +1350,7 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let (end, _) = self.protection.get(place).copied().unwrap_or((None, 0));
                 let spawned = (state.spawned != u32::MAX && state.spawned != 0).then_some(state.spawned);
-                let point_ms = self.spawn_protection_ms[two_teams::index(state.side)];
-                super::protection::fully_until(exact, end, spawned, point_ms).map(|until| (place, until))
+                super::protection::fully_until(exact, end, spawned, self.point_protection_ms(state.side)).map(|until| (place, until))
             })
             .collect()
     }
@@ -1516,7 +1550,7 @@ impl Tracker {
             mode: self.mode,
             time_left_s: clock.time_left_s,
             total_s: clock.total_s,
-            standing: self.standing,
+            standing: self.standing.clone(),
             places,
             batteries,
             marks: self.marks.clone(),

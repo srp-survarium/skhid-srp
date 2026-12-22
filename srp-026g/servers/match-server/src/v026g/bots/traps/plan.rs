@@ -401,7 +401,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
             } else {
                 "lane"
             };
-            let homes: Vec<Vec3> = due.tactics.world.map.spawns.iter().filter(|s| Some(s.team) == bot.map_side).map(|s| s.position).collect();
+            let homes: Vec<Vec3> = due.tactics.spawns.of_side(bot.map_side).map(|s| s.position).collect();
             let (way, to_home) = if homes.is_empty() {
                 ("unknown", 0.0)
             } else {
@@ -422,7 +422,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
                 };
                 (way, d)
             };
-            let share = homes_of(&due.tactics.world.map, bot.map_side).map_or(-1.0, |(own, enemy)| forward_share(own, enemy, chosen.spot));
+            let share = homes_of(&due.tactics.spawns, bot.map_side).map_or(-1.0, |(own, enemy)| forward_share(own, enemy, chosen.spot));
             bot.features.traps.planned_by = Some((source, way, to_home, share));
         }
         let play = bot.playing.assignment.as_ref().map(|a| a.kind);

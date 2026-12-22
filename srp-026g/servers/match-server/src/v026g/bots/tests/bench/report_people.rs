@@ -88,7 +88,7 @@ pub(super) fn stand_in_people(m: &mut MatchBench, _: &mut Report) {
 pub(super) fn carriers(m: &mut MatchBench, _: &mut Report) {
     let limit_s = m.played_s();
     let MatchBench {
-        ref teams, ref game, ref carry,
+        ref seats, ref game, ref carry,
         takes: Takes { takes_all, .. },
         by: ByPlay { ref carrier_kills, carriers_killed, .. },
         ..
@@ -103,7 +103,7 @@ pub(super) fn carriers(m: &mut MatchBench, _: &mut Report) {
         game.delivered,
         game.taken,
         game.stolen,
-        f64::from(takes_all) / teams.len() as f64 / (f64::from(limit_s) / 60.0)
+        f64::from(takes_all) / seats.len() as f64 / (f64::from(limit_s) / 60.0)
     );
     eprintln!("  carry: {}", carry.line(game.taken));
 }

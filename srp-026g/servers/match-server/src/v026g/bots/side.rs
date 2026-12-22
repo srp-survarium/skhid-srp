@@ -77,8 +77,9 @@ impl fmt::Display for BadSide {
 
 impl std::error::Error for BadSide {}
 
-/// The bots that play by one tuning and share one difficulty dial and one memory of bad ground (`side_states::CrewState`). In a
-/// match of two teams a team's bots are a crew; where every player is alone, all the bots are one.
+/// The bots that play by one tuning and share one difficulty dial and one memory of bad ground (`side_states::CrewState`), and
+/// that a count for the log sums in one column. In a match of two teams a team's bots are a crew; where every player is alone,
+/// all the bots are one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Crew(u8);
 
@@ -86,7 +87,11 @@ impl Crew {
     /// The most crews a match has: the columns of a count kept by crew.
     pub(crate) const MOST: usize = 2;
 
-    /// The crew of `side`'s bots. Only `SideStates::new` asks, so that a match's crews are made in one place.
+    /// The crews a match may have, by [`Self::index`].
+    pub(super) const ALL: [Self; Self::MOST] = [Self(0), Self(1)];
+
+    /// The crew of `side`'s bots. Only the match's tunings ask (`CrewTunings::crew_of`), so that a match's crews are made in one place
+    /// (and [`column`], for the tests' counts, which are their thread's and have no match to ask).
     pub(super) fn of(side: Side) -> Self {
         match side {
             Side::Team(Team::First) => Self(0),
@@ -101,29 +106,30 @@ impl Crew {
     }
 }
 
-/// The bridge to the code that still keeps two of a thing, one a team (`[T; 2]`), or asks for "the other team". PR S5 of the
-/// plan for Free for All with bots, which changes the last of that code, deletes it. Until then no match has a lone side: only
-/// [`Side::of`] makes one, from a map of a mode the bots do not play (`ModeRules::of` refuses it first). One that came here all
-/// the same would be read as some team's, so it stops the match.
-pub(super) mod two_teams {
-    use super::{Side, Team};
+/// The column of a two-column count that `side` fills: its crew's, in the match this thread made last ([`tell_columns`]); a side
+/// that match did not name is [`Crew::of`]'s. The tests' and the bench's counts are their thread's, as a match is played on one, and
+/// are counted where nothing but the side is at hand; the server's own logs ask the match (`SideStates::by_crew`).
+#[cfg(test)]
+pub(crate) fn column(side: Side) -> usize {
+    COLUMNS.with_borrow(|crews| crews.iter().find(|&&(of, _)| of == side).map_or(Crew::of(side), |&(_, crew)| crew)).index()
+}
 
-    /// Both sides of a match of two teams, in the order they are asked.
-    pub(crate) const SIDES: [Side; 2] = [Side::Team(Team::First), Side::Team(Team::Second)];
+/// The crews of the match this thread makes, for its counts' columns: `SideStates::new` tells them.
+#[cfg(test)]
+pub(super) fn tell_columns(crews: Vec<(Side, Crew)>) {
+    COLUMNS.set(crews);
+}
 
-    /// The place of `side`'s thing among the two.
-    pub(crate) fn index(side: Side) -> usize {
-        team(side).index()
-    }
+#[cfg(test)]
+thread_local! {
+    static COLUMNS: std::cell::RefCell<Vec<(Side, Crew)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
-    /// The other team's side.
-    pub(crate) fn other(side: Side) -> Side {
-        Side::Team(team(side).other())
-    }
-
-    fn team(side: Side) -> Team {
-        side.team().unwrap_or_else(|| panic!("{side} came to code that knows two teams only"))
-    }
+/// The crews the tests name.
+#[cfg(test)]
+impl Crew {
+    pub(crate) const FIRST: Self = Self(0);
+    pub(crate) const SECOND: Self = Self(1);
 }
 
 /// The sides the tests name.
@@ -211,16 +217,13 @@ mod tests {
         assert!(Crew::of(Side::SECOND).index() < Crew::MOST);
     }
 
+    /// A count of the tests' goes to the crew the thread's match gave its side; with no match, to a team's or the lone bots' one.
     #[test]
-    fn the_bridge_knows_two_teams() {
-        assert_eq!(two_teams::SIDES, [Side::FIRST, Side::SECOND]);
-        assert_eq!(two_teams::SIDES.map(two_teams::index), [0, 1]);
-        assert_eq!(two_teams::SIDES.map(two_teams::other), [Side::SECOND, Side::FIRST]);
-    }
-
-    #[test]
-    #[should_panic(expected = "place 6 came to code that knows two teams only")]
-    fn the_bridge_stops_at_a_lone_side() {
-        two_teams::index(Side::Lone(6));
+    fn a_tests_count_has_the_columns_of_its_threads_match() {
+        tell_columns(Vec::new());
+        assert_eq!([Side::FIRST, Side::SECOND, Side::Lone(2), Side::Lone(3)].map(column), [0, 1, 0, 0]);
+        tell_columns(vec![(Side::Lone(2), Crew::FIRST), (Side::Lone(3), Crew::SECOND)]);
+        assert_eq!([Side::Lone(2), Side::Lone(3), Side::Lone(5)].map(column), [0, 1, 0]);
+        tell_columns(Vec::new());
     }
 }

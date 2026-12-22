@@ -111,14 +111,11 @@ impl SideStates {
             Sides::Teams => vec![Side::Team(Team::First), Side::Team(Team::Second)],
             Sides::Own => places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| side).collect(),
         };
-        let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, Crew::of(side))).collect();
-        let mut crews: Vec<CrewState> = Vec::new();
-        for state in &sides {
-            if state.crew.index() == crews.len() {
-                crews.push(CrewState::new(tunings.of(state.crew).clone()));
-            }
-        }
-        assert!(sides.iter().all(|state| state.crew.index() < crews.len()), "the crews of a match are numbered from 0 in slot order");
+        let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, tunings.crew_of(side))).collect();
+        // The crews up to the last one a side is of, whichever of them the first slot's is.
+        let count = sides.iter().map(|state| state.crew.index() + 1).max().unwrap_or(0);
+        let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone())).collect();
+        bench!(super::side::tell_columns(sides.iter().map(|state| (state.side, state.crew)).collect()));
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
     }
 
@@ -209,6 +206,37 @@ impl SideStates {
         self.crews.iter_mut()
     }
 
+    /// `items`, each of a side, summed by crew ([`Crew::index`]): the two columns of the logs' counts. A match of one crew leaves
+    /// the second as it began. A side with no state (a lone human's) is of no crew, and its items are in no column.
+    pub(super) fn by_crew<T, S: Default>(&self, items: impl IntoIterator<Item = (Side, T)>, mut add: impl FnMut(&mut S, T)) -> [S; Crew::MOST] {
+        let mut sums: [S; Crew::MOST] = std::array::from_fn(|_| S::default());
+        for (side, item) in items {
+            if let Some(slot) = self.slot(side) {
+                add(&mut sums[self.side(slot).crew.index()], item);
+            }
+        }
+        sums
+    }
+
+    /// What the log calls a crew of this match: two teams, a team.
+    pub(super) fn crew_kind(&self) -> &'static str {
+        match self.shape {
+            Sides::Teams => "team",
+            Sides::Own => "crew",
+        }
+    }
+
+    /// The match's crews as the log names them, in crew order: "team 0" and "team 1", or "crew 0".
+    pub(super) fn crew_names(&self) -> impl Iterator<Item = String> + use<> {
+        let kind = self.crew_kind();
+        (0..self.crews.len()).map(move |crew| format!("{kind} {crew}"))
+    }
+
+    /// A log line of the match's crews: "team 0: ..; team 1: ..", each by `line`.
+    pub(super) fn crew_lines<S>(&self, sums: &[S; Crew::MOST], line: impl Fn(&S) -> String) -> String {
+        self.crew_names().zip(sums).map(|(name, sum)| format!("{name}: {}", line(sum))).collect::<Vec<_>>().join("; ")
+    }
+
     /// The tuning `slot`'s side plays by: every decision of one of its bots or of its commander reads this.
     pub(super) fn tuning(&self, slot: SideSlot) -> &Arc<Tuning> {
         &self.crew_of(slot).tuning
@@ -230,6 +258,7 @@ impl SideStates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::tuning::FirstHas;
 
     fn tunings() -> CrewTunings {
         CrewTunings::new(Arc::new(Tuning::default()))
@@ -264,6 +293,27 @@ mod tests {
         assert!(states.iter().all(|state| state.crew == states.side(SideSlot(0)).crew && state.cheats.is_none()));
     }
 
+    /// The bench's two arms in one room: a crew an arm, by place, each with its own tuning, whichever arm has the first place.
+    #[test]
+    fn two_arms_split_a_lone_room_by_place() {
+        let mut other = Tuning::default();
+        other.feel.landing_cancel_deg = 0.0;
+        let places: Vec<(Side, bool)> = (0..5).map(|place| (Side::Lone(place), true)).collect();
+        for (first_has, crews) in [(FirstHas::Even, [0, 1, 0, 1, 0]), (FirstHas::Odd, [1, 0, 1, 0, 1])] {
+            let mut given = tunings();
+            given.give_second(Arc::new(other.clone()));
+            given.split_by_place(first_has);
+            let states = SideStates::new(&places, given);
+            assert_eq!(states.iter().map(|state| state.crew.index()).collect::<Vec<_>>(), crews, "{first_has:?}");
+            assert_eq!(states.crews().count(), 2);
+            for (state, crew) in states.iter().zip(crews) {
+                assert_eq!(states.tuning_of(state.side).feel.landing_cancel_deg == 0.0, crew == 1, "{first_has:?} {}", state.side);
+            }
+            let first = states.iter().find(|state| state.crew.index() == 0).expect("the first crew has a place");
+            assert!(std::ptr::eq(states.match_wide(), Arc::as_ptr(states.tuning_of(first.side))), "what exists once is the first crew's");
+        }
+    }
+
     /// A side's enemies: two teams, the other team; every player alone, every other bot's side, and all of them for a human.
     #[test]
     fn a_sides_enemies_are_every_other_sides_state() {
@@ -275,6 +325,22 @@ mod tests {
         let lone = SideStates::new(&places, tunings());
         assert_eq!(enemies(&lone, Side::Lone(2)), [Side::Lone(1), Side::Lone(3)]);
         assert_eq!(enemies(&lone, Side::Lone(0)), [Side::Lone(1), Side::Lone(2), Side::Lone(3)], "a human's: every bot's");
+    }
+
+    /// A count by crew: two teams, each team's own column, its humans' in it; every player alone, the bots' one column, a human's
+    /// items in none, and one line in the log.
+    #[test]
+    fn a_count_by_crew_has_a_column_a_team_or_one_for_the_lone_bots() {
+        let teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, false)], tunings());
+        let items = [(Side::FIRST, 1), (Side::SECOND, 20), (Side::FIRST, 300)];
+        let sums = teams.by_crew(items, |sum: &mut u32, n| *sum += n);
+        assert_eq!(sums, [301, 20]);
+        assert_eq!(teams.crew_lines(&sums, u32::to_string), "team 0: 301; team 1: 20");
+        let lone = SideStates::new(&[(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true)], tunings());
+        let items = [(Side::Lone(0), 1), (Side::Lone(1), 20), (Side::Lone(2), 300)];
+        let sums = lone.by_crew(items, |sum: &mut u32, n| *sum += n);
+        assert_eq!(sums, [320, 0]);
+        assert_eq!(lone.crew_lines(&sums, u32::to_string), "crew 0: 320");
     }
 
     #[test]

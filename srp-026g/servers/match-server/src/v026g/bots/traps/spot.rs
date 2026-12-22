@@ -6,6 +6,8 @@ use mapdata::{Vec3, WalkGrid};
 
 use super::super::SideState;
 use super::super::know::{HumanLanes, Track, LANE_CELL_M};
+#[cfg(test)]
+use super::super::match_spawns::MatchSpawns;
 use super::super::side::Side;
 use super::super::trap_clear::{OTHER_FLOOR_M, off_route_m};
 use super::super::tuning::{LaneSource, TrapTuning};
@@ -73,13 +75,12 @@ pub(super) struct Search<'a> {
 /// [A309] The centres of the spawns of `side` and of the other sides, on the ground: what every player knows of a map. None when
 /// either has no spawn.
 #[cfg(test)]
-pub(super) fn homes_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<(Vec3, Vec3)> {
-    let centre = |own: bool| {
-        let points: Vec<Vec3> = map.spawns.iter().filter(|s| (Some(s.team) == side) == own).map(|s| s.position).collect();
+pub(super) fn homes_of(spawns: &MatchSpawns, side: Option<i32>) -> Option<(Vec3, Vec3)> {
+    let centre = |points: Vec<Vec3>| {
         let n = points.len() as f32;
         (n > 0.0).then(|| Vec3::new(points.iter().map(|p| p.x).sum::<f32>() / n, 0.0, points.iter().map(|p| p.z).sum::<f32>() / n))
     };
-    Some((centre(true)?, centre(false)?))
+    Some((centre(spawns.of_side(side).map(|s| s.position).collect())?, centre(spawns.of_others(side).map(|s| s.position).collect())?))
 }
 
 /// [A309] How far forward `at` lies on the way from `own` to `enemy`: `d_own / (d_own + d_enemy)` on the ground (0 at home, 1 at

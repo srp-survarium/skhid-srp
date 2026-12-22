@@ -52,7 +52,7 @@ pub(crate) struct CarrierDeaths {
 impl CarrierDeaths {
     /// One death: `killer` shot the carrier `body`.
     pub(crate) fn add(&mut self, killer_side: Side, body: &Body) {
-        self.by_state[usize::from(has_upgrades(killer_side))][usize::from(has_upgrades(Side::of_byte(body.team)))] += 1;
+        self.by_state[usize::from(has_upgrades(killer_side))][usize::from(has_upgrades(body.side))] += 1;
         self.bar += body.stamina.value();
         self.low += u32::from(body.stamina.low());
         self.weight_cost += body.stamina.weight_cost();

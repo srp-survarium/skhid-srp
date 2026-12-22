@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use super::Tuning;
-use super::super::side::Crew;
+use super::super::side::{Crew, Side};
 #[cfg(test)]
-use super::super::side::Side;
+use super::super::view::Place;
 
 /// The tunings of a match's crews.
 pub(crate) struct CrewTunings {
@@ -20,6 +20,28 @@ pub(crate) struct CrewTunings {
     /// The real-map bench's one-sided runs: the second crew plays by this tuning instead (`real_bot_cost`, `SRP_BENCH_ONE_SIDE`).
     #[cfg(test)]
     second: Option<Arc<Tuning>>,
+    /// The real-map bench's two arms in one room of lone players (`SRP_BENCH_ARMS`): which of its places the first crew has.
+    #[cfg(test)]
+    first_has: Option<FirstHas>,
+}
+
+/// The places of the first crew in a room of lone players that is two arms (`SRP_BENCH_ARMS`); the second crew has the others.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FirstHas {
+    Even,
+    Odd,
+}
+
+#[cfg(test)]
+impl FirstHas {
+    fn crew_of(self, place: Place) -> Crew {
+        let first = match self {
+            Self::Even => place.is_multiple_of(2),
+            Self::Odd => !place.is_multiple_of(2),
+        };
+        Crew::ALL[usize::from(!first)]
+    }
 }
 
 impl CrewTunings {
@@ -29,7 +51,18 @@ impl CrewTunings {
             first: tuning,
             #[cfg(test)]
             second: None,
+            #[cfg(test)]
+            first_has: None,
         }
+    }
+
+    /// The crew `side`'s bots are of: a team's, or all the lone ones' ([`Crew::of`]).
+    pub(crate) fn crew_of(&self, side: Side) -> Crew {
+        #[cfg(test)]
+        if let (Some(first_has), Side::Lone(place)) = (self.first_has, side) {
+            return first_has.crew_of(place);
+        }
+        Crew::of(side)
     }
 
     /// The tuning `crew` plays by.
@@ -47,7 +80,13 @@ impl CrewTunings {
         &self.first
     }
 
-    /// The bench's one-sided runs: the second crew plays by `tuning`.
+    /// The bench's two arms in one room of lone players: the first crew has the places `first_has` names.
+    #[cfg(test)]
+    pub(crate) fn split_by_place(&mut self, first_has: FirstHas) {
+        self.first_has = Some(first_has);
+    }
+
+    /// The bench's one-sided runs, and its two arms in one room: the second crew plays by `tuning`.
     #[cfg(test)]
     pub(crate) fn give_second(&mut self, tuning: Arc<Tuning>) {
         self.second = Some(tuning);
@@ -56,6 +95,6 @@ impl CrewTunings {
     /// The tuning `side`'s bots will play by, for the bench's setup before the match's states are made.
     #[cfg(test)]
     pub(crate) fn of_side(&self, side: Side) -> &Arc<Tuning> {
-        self.of(Crew::of(side))
+        self.of(self.crew_of(side))
     }
 }

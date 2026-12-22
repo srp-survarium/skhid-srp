@@ -1,4 +1,7 @@
 use super::*;
+use super::tuning::CrewTunings;
+use survarium::v026g::lobby::rooms::RoomSize;
+use survarium::v026g::maps::RuleMode;
 
 /// A match of `per_team` bots a side to `win` batteries (Team Deathmatch
 /// when `win` is 0: the most kills when time is up), for at most
@@ -103,13 +106,71 @@ pub(crate) fn soak_volume(
         bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
     }
     let mut game = Game::new(world, &teams, seed, tickets, timed);
-    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.volume = volume;
-    for place in 0..teams.len() {
+    play_soak(Soak { bots, game, name: format!("soak{per_team}-s{seed}{cheat}"), win, limit_s }).0
+}
+
+/// A match of `size` lone players on the soak's field ([`lone_field`]) by `tunings`, to the kills that win or `limit_s`: how it went,
+/// and its bots and bodies at its end.
+pub(crate) fn lone_soak(size: RoomSize, limit_s: u32, seed: u64, tunings: CrewTunings) -> (Outcome, Bots, Game) {
+    let world = lone_field();
+    let seats = Seat::of_room(size, &tunings);
+    let roster = bench_roster(&seats, bench_equipment(), &tunings);
+    let mut bots = Bots::new_with(
+        0xFFA0 + seed as u32,
+        super::objective::Mode::of_rules(RuleMode::FreeForAll).expect("the bots play Free for All"),
+        0,
+        &seats.iter().map(|seat| seat.side).collect::<Vec<_>>(),
+        &vec![true; seats.len()],
+        &roster.identities,
+        tunings,
+        Trace::none(0),
+    )
+    .with_issued_kits(&roster.identities, &roster.profiles)
+    .expect("a bot can use its role's kits");
+    bots.map_ready(world.clone());
+    let rule = standin_ffa::LoneRule::new(&world.map, seats.len(), standin_ffa::KILLS_TO_WIN, seed);
+    let game = Game::seated(world, &seats, seed, None, None, Some(rule));
+    play_soak(Soak { bots, game, name: format!("lone{}-s{seed}", seats.len()), win: 0, limit_s })
+}
+
+/// The soak's field for lone players: solo points all over it, and nothing of a team's.
+fn lone_field() -> Arc<World> {
+    super::tactics::tests::field_with_solids(&[], |map| {
+        let columns = [5.0, 20.0, 34.0, 46.0, 60.0, 75.0];
+        let point = |x: f32, z: f32| mapdata::project::Spawn {
+            position: Vec3::new(x, 0.0, z),
+            rotation: Vec3::ZERO,
+            team: survarium::v026g::maps::SOLO_TEAM,
+            priority: 0,
+            point_id: 0,
+            layer: "default".into(),
+        };
+        map.spawns = columns.iter().flat_map(|&x| [5.0, 20.0, 35.0].map(|z| point(x, z))).collect();
+    })
+}
+
+/// A soak's match, ready to begin.
+pub(crate) struct Soak {
+    pub(crate) bots: Bots,
+    pub(crate) game: Game,
+    pub(crate) name: String,
+    /// The batteries that win; 0 in a mode of none.
+    pub(crate) win: u32,
+    pub(crate) limit_s: u32,
+}
+
+/// Plays `soak` to its end: how it went, and its bots and bodies as they are then.
+pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
+    let Soak { mut bots, mut game, name, win, limit_s } = soak;
+    let places = game.bodies.len();
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
+    for place in 0..places {
         bots.entered(place, true, 0);
     }
     let mut out = Outcome {
-        carry: CarryTally::new(format!("soak{per_team}-s{seed}{cheat}")),
+        carry: CarryTally::new(name),
+        lone: game.lone.is_some().then(|| LoneTally::start(places, None)),
         ..Outcome::default()
     };
     let rays_before = super::aimpoint::rays_cast();
@@ -122,6 +183,10 @@ pub(crate) fn soak_volume(
             let before = game.stats.clone();
             game.step();
             out.carry.deaths(&before, &game, &bots);
+            if let Some(lone) = out.lone.as_mut() {
+                std::mem::take(&mut game.shot_facts).iter().for_each(|fact| lone.shot(fact));
+                lone.tick(&game, &bots);
+            }
         }
         let thieves = std::mem::take(&mut game.thieves);
         raids.bodies(&game, &thieves, clock);
@@ -175,34 +240,39 @@ pub(crate) fn soak_volume(
         if win > 0
             && let Some(team) = (0..2u8).find(|&t| game.points[usize::from(t)] >= win)
         {
-            out.winner = Some(team);
+            out.winner = Some(Side::of_byte(team));
+            break;
+        }
+        // Lone players: the first to the kills that win.
+        if let Some((place, _)) = game.lone.as_ref().and_then(|lone| lone.race.won) {
+            out.winner = Some(Side::Lone(place));
             break;
         }
         // Team Deathmatch: a team out of tickets with no one alive loses.
         if let Some(tickets) = game.tickets
             && let Some(loser) = (0..2u8).find(|&t| {
-                tickets[usize::from(t)] == 0 && !game.bodies.iter().any(|b| b.team == t && b.alive)
+                tickets[usize::from(t)] == 0 && !game.bodies.iter().any(|b| b.side == Side::of_byte(t) && b.alive)
             })
         {
-            out.winner = Some(1 - loser);
+            out.winner = Some(Side::of_byte(1 - loser));
             break;
         }
     }
     out.end_s = clock as f32 / 1000.0;
     out.raids = raids.finish();
-    for (place, &team) in teams.iter().enumerate() {
-        out.kills[usize::from(team)] += game.stats[place].0;
+    for (body, stats) in game.bodies.iter().zip(&game.stats) {
+        out.kills[body.crew.index()] += stats.0;
     }
-    // Time up: the mode's leader wins (batteries home, else kills).
-    if out.winner.is_none() {
+    // Time up: the mode's leader wins (batteries home, else kills); no lone player does before the kills that win.
+    if out.winner.is_none() && game.lone.is_none() {
         let (a, b) = if win > 0 {
             (game.points[0], game.points[1])
         } else {
             (out.kills[0], out.kills[1])
         };
         out.winner = match a.cmp(&b) {
-            std::cmp::Ordering::Greater => Some(0),
-            std::cmp::Ordering::Less => Some(1),
+            std::cmp::Ordering::Greater => Some(Side::FIRST),
+            std::cmp::Ordering::Less => Some(Side::SECOND),
             std::cmp::Ordering::Equal => None,
         };
     }
@@ -217,7 +287,7 @@ pub(crate) fn soak_volume(
     out.walled = game.walled;
     out.hidden = game.hidden;
     out.rays_per_bot_s = (super::aimpoint::rays_cast() - rays_before - game.metric_rays) as f32
-        / teams.len() as f32
+        / places as f32
         / out.end_s.max(1.0);
     out.least_moved_m = game
         .bodies
@@ -252,7 +322,7 @@ pub(crate) fn soak_volume(
             out.stuck_notes
         );
     }
-    out
+    (out, bots, game)
 }
 
 /// [smoke review S1] `aim.combat.aim_last_known` over many soaks: the fallback point's use (aims at a target with no

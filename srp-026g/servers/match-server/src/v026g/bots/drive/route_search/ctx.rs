@@ -98,9 +98,6 @@ impl<'a> SearchCtx<'a> {
     ) -> Self {
         let DriveTick { me, tactics, tuning, time } = tick;
         let RoutePlan { at, crossing, aborted, shut, threat_ahead, .. } = plan;
-        // A search granted (`Searching`, the one owner of the drive's
-        // budget): the floors it may spend, booked when it drops.
-        bench!(bot.bench.granted(bot.side));
         // The bench's tag of this search (and of its resumed part).
         #[cfg(test)]
         let _tag = {

@@ -21,6 +21,7 @@ use mapdata::Vec3;
 
 use super::know::{Advancer, Attack, Seen, UnitBelief};
 use super::rng::Rng;
+use super::side::Team;
 use super::view::Place;
 
 /// What the answers read of the team's tuning (`plays::contest::answer_tuning`).
@@ -38,7 +39,7 @@ pub(crate) struct AnswerTuning {
 
 /// What the answers are made of: the team's belief of its units and its bots.
 pub(crate) struct AnswerInput<'a> {
-    pub(crate) team: u8,
+    pub(crate) team: Team,
     /// The units as the team believes them, in the config's order.
     pub(crate) units: &'a [UnitBelief],
     /// The units' stations, in the config's order.
@@ -79,12 +80,12 @@ impl Answers {
 }
 
 /// The draw of `team` for the attack `attack` on the unit `cp_id`: the same at every pass of the attack.
-fn draw(team: u8, cp_id: u32, attack: Attack) -> Rng {
-    Rng::new(((u64::from(attack.since_ms) << 32) | (u64::from(cp_id) << 1) | u64::from(team & 1)) ^ 0xA55E_EDC0_17E5_7ED0)
+fn draw(team: Team, cp_id: u32, attack: Attack) -> Rng {
+    Rng::new(((u64::from(attack.since_ms) << 32) | (u64::from(cp_id) << 1) | team.index() as u64) ^ 0xA55E_EDC0_17E5_7ED0)
 }
 
 /// When the bot at `place` notices `attack` (match ms): its own draw in the notice span.
-fn notices_ms(team: u8, cp_id: u32, attack: Attack, place: Place, span: (u32, u32)) -> u32 {
+fn notices_ms(team: Team, cp_id: u32, attack: Attack, place: Place, span: (u32, u32)) -> u32 {
     let mut rng = Rng::new(draw(team, cp_id, attack).next_u64() ^ (place as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     attack.since_ms + rng.range(span.0 as f32, span.1.max(span.0) as f32) as u32
 }
@@ -154,12 +155,12 @@ mod tests {
             inside(&mut r, 1, 0, 0, 1);
         }
         let mut team = TeamKnowledge::default();
-        team.units.read(0, &UnitsShown::of(&r, &params()).unwrap(), 10_000);
+        team.units.read(Team::First, &UnitsShown::of(&r, &params()).unwrap(), 10_000);
         team.units.units().to_vec()
     }
 
     fn input<'a>(units: &'a [UnitBelief], free: &'a [(Place, Vec3)], answering: &'a [(Place, u8)], now: u32, tuning: AnswerTuning) -> AnswerInput<'a> {
-        AnswerInput { team: 0, units, stations: &STATIONS, free, answering, now, tuning }
+        AnswerInput { team: Team::First, units, stations: &STATIONS, free, answering, now, tuning }
     }
 
     fn sent(answers: &Answers) -> Vec<(u8, Place)> {

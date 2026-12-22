@@ -17,7 +17,6 @@ use super::{Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Ra
 use crate::v026g::bots::curve::Input;
 use crate::v026g::bots::know::{Advancer, Seen};
 use crate::v026g::bots::unit_answers::AnswerTuning;
-use crate::v026g::bots::view::team_of;
 
 super::num::numbers! { Contest {
     /// The chance a team answers an attack on one of its units: one draw an attack (fitted to the humans' table).
@@ -54,6 +53,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -150,7 +150,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             if !capture::usable(cx, stand.node, stand.ground) {
                 return Step::Done("its stand's zone comes on");
             }
-            let inside_now = unit.own_inside(team_of(cx.me.side)) >> cx.me.place & 1 != 0;
+            let inside_now = capture::inside_now(cx, unit);
             inside(stand, inside_now.then_some(index as u8), spot.station, cx)
         }
     }
@@ -177,10 +177,12 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::Vec3;
+    use crate::v026g::bots::side;
     use crate::v026g::bots::unit_answers::{self, AnswerInput};
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::field_units;
-    use crate::v026g::bots::view::{Mode, UnitsShown};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::UnitsShown;
     use research_rule::{self as rr, Team};
 
     /// The field's three units (`unit_spots`' A, B and C at x 25, 40 and 55, z 20): A ours at `permille` of full, one of
@@ -202,13 +204,13 @@ mod tests {
 
     /// The HUD shows `shown` now: the view's and the team's belief.
     fn show(s: &mut Scenario, shown: UnitsShown) {
-        s.team.units.read(0, &shown, s.view.clock);
+        s.team.units.read(side::Team::First, &shown, s.view.clock);
         s.view.research = Some(shown);
     }
 
     /// Team 0's bot at place 0 west of A, A attacked.
     fn field() -> Scenario {
-        let mut s = Scenario::field(Mode::Research);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Research));
         s.memo.keep_unit_spots(UnitSpots::build(&s.tactics, &field_units()));
         show(&mut s, attacked(1000, true));
         s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
@@ -221,7 +223,7 @@ mod tests {
         let free = [(0, s.view.places[0].feet)];
         let tuning = AnswerTuning { chance: 1.0, notice_ms: (1_000, 1_000), answerers: 2, way_mps: 4.0 };
         s.team.orders.answers = unit_answers::answers(&AnswerInput {
-            team: 0,
+            team: side::Team::First,
             units: s.team.units.units(),
             stations: &stations,
             free: &free,
@@ -274,7 +276,7 @@ mod tests {
         let s = field();
         let a = &s.memo.unit_spots().unwrap().units()[0];
         let stand = Floor { node: a.stands[0].node, at: a.stands[0].at, ground: a.stands[0].ground };
-        let mut s2 = Scenario::field(Mode::Research);
+        let mut s2 = Scenario::field(Mode::Teams(TeamMode::Research));
         s2.memo.keep_unit_spots(UnitSpots::build(&s2.tactics, &field_units()));
         s2.bot(0, 0, stand.at);
         let cx = s2.cx(0);

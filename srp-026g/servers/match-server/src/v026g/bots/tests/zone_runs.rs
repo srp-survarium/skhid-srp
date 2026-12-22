@@ -3,6 +3,7 @@ use mapdata::{MapData, RayTree, Rotation, Shape, ShapeKind, Spawn, WalkGrid, Zon
 use super::super::anomalies::Control;
 use super::super::hazards::Activity;
 use super::*;
+use crate::v026g::bots::objective::TeamMode;
 use crate::v026g::bots::body::tests::{floor, wall_x};
 use crate::v026g::bots::tactics::Access;
 
@@ -503,7 +504,7 @@ fn a_new_life_ends_the_zone_walk_without_a_note() {
     let teams = [0u8];
     let mut bots = Bots::new_with(
         0x7EA6,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &Side::of_bytes(&teams),
         &[true],

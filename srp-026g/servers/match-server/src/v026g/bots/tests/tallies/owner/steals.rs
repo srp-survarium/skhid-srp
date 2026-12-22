@@ -58,7 +58,7 @@ pub(super) struct StealCounts {
     bot: Vec<bool>,
     known: Vec<Vec<Place>>,
     /// The bodies a second apart: alive, team and feet.
-    snaps: VecDeque<Vec<(bool, u8, Vec3)>>,
+    snaps: VecDeque<Vec<(bool, Side, Vec3)>>,
 }
 
 impl StealCounts {
@@ -102,23 +102,23 @@ impl Topic for StealCounts {
         let tick = game.tick;
         self.home_since.resize(game.batteries.len(), 0);
         // The chance: a battery in the opponents' container; and a body of the team on a Raid or a Sneak.
-        let team_raids = |team: u8| {
+        let team_raids = |side: Side| {
             game.bodies.iter().enumerate().any(|(place, b)| {
                 b.alive
-                    && b.team == team
+                    && b.side == side
                     && run.recs.get(place).and_then(|r| r.last()).is_some_and(|rec| {
                         run.plays.get(usize::from(rec.play)).is_some_and(|name| name.contains("Raid") || name.contains("Sneak"))
                     })
             })
         };
-        for team in 0..2u8 {
+        for (team, side) in [Side::FIRST, Side::SECOND].into_iter().enumerate() {
             let open = game
                 .batteries
                 .iter()
-                .any(|l| matches!(*l, Lying::Home(c) if game.containers.get(usize::from(c)).is_some_and(|&(owner, _)| owner & 1 != team)));
+                .any(|l| matches!(*l, Lying::Home(c) if game.containers.get(usize::from(c)).is_some_and(|&(owner, _)| owner != side)));
             if open {
-                self.teams[usize::from(team)].chance += 1;
-                self.teams[usize::from(team)].tried += u64::from(team_raids(team));
+                self.teams[team].chance += 1;
+                self.teams[team].tried += u64::from(team_raids(side));
             }
         }
         // The takes: home, then carried.
@@ -135,7 +135,7 @@ impl Topic for StealCounts {
             let Some(body) = game.bodies.get(thief) else {
                 continue;
             };
-            let team = usize::from(body.team & 1);
+            let team = body.crew.index();
             let at = body.feet;
             let t = &mut self.teams[team];
             t.steals += 1;
@@ -162,7 +162,7 @@ impl Topic for StealCounts {
                 game.bodies
                     .iter()
                     .enumerate()
-                    .filter(|&(p, b)| p != thief && b.alive && b.team == body.team && b.feet.distance_xz(at) <= radius)
+                    .filter(|&(p, b)| p != thief && b.alive && b.side == body.side && b.feet.distance_xz(at) <= radius)
                     .count()
             };
             bucket(&mut t.mates_15, mates(CLOSE_M));
@@ -171,21 +171,21 @@ impl Topic for StealCounts {
                 .bodies
                 .iter()
                 .enumerate()
-                .filter(|&(_, b)| b.alive && b.team != body.team && b.feet.distance_xz(at) <= NEAR_M)
+                .filter(|&(_, b)| b.alive && b.side != body.side && b.feet.distance_xz(at) <= NEAR_M)
                 .map(|(p, _)| p)
                 .collect();
             bucket(&mut t.enemies_30, foes.len());
             let known = self.known.get(thief).map_or(0, |k| foes.iter().filter(|p| k.contains(p)).count());
             bucket(&mut t.enemies_known, known);
             if let Some(then) = self.snaps.get(self.snaps.len().saturating_sub(BEFORE_S + 1)).filter(|_| self.snaps.len() > BEFORE_S) {
-                let group = then.iter().filter(|&&(alive, team_of, feet)| alive && team_of == body.team && feet.distance_xz(at) <= NEAR_M).count();
+                let group = then.iter().filter(|&&(alive, team_of, feet)| alive && team_of == body.side && feet.distance_xz(at) <= NEAR_M).count();
                 bucket(&mut t.group_before, group);
             }
             t.ages_s.push(tick.saturating_sub(self.home_since[battery]) as f32 * TICK_S);
         }
         self.last = game.batteries.clone();
         if tick.is_multiple_of(SNAP_EVERY) {
-            self.snaps.push_back(game.bodies.iter().map(|b| (b.alive, b.team, b.feet)).collect());
+            self.snaps.push_back(game.bodies.iter().map(|b| (b.alive, b.side, b.feet)).collect());
             while self.snaps.len() > BEFORE_S + 2 {
                 self.snaps.pop_front();
             }

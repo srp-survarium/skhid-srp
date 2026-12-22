@@ -720,7 +720,7 @@ impl Tactics {
         if let Some((_, pts)) = cache.approaches.iter().find(|(s, _)| *s == side) {
             return pts.clone();
         }
-        let enemy = self.world.map.spawns.iter().map(|s| s.team).find(|team| *team != side);
+        let enemy = self.spawns.other_side(side);
         let pts = Arc::new(enemy.map_or_else(Vec::new, |enemy| {
             self.routes_of(enemy).flat_map(|r| r.points.iter().copied()).collect()
         }));

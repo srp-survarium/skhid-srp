@@ -815,7 +815,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
             game.points[0] = 0;
         }
         if clock == drop_ms {
-            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].team);
+            game.batteries[0] = Lying::Free(drop_at, 1 << game.bodies[1].side.byte());
             game.bodies[1].carrying = None;
             out.dropped = Some(clock);
         }
@@ -1133,7 +1133,7 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
         Arc::new(Tuning::default()),
         Trace::none(0),
     );
-    let line = bots.tactics_ready(Tactics::new(world, 1.0));
+    let line = bots.tactics_ready(Arc::new(tactics::TacticsBase::build(world, 1.0)));
     assert!(line.ends_with("the map's load runs in the polls before the bots enter"), "{line}");
     assert!(!bots.has_map() && bots.loading(), "the map waits for its load");
     let mut polls = 0;

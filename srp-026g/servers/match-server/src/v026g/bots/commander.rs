@@ -477,13 +477,7 @@ fn strike_gather_spot(
     let from_node = centroid
         .and_then(|c| tactics.world.grid.locate(c, 2.0))
         .or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == side)
-                .find_map(|s| tactics.world.grid.locate(s.position, 2.0))
+            tactics.spawns.of_side(side).find_map(|s| tactics.world.grid.locate(s.position, 2.0))
         });
     for (lo, hi) in [(16.0_f32, 32.0_f32), (20.0, 42.0)] {
         let query = tactics::SpotQuery {
@@ -1180,7 +1174,7 @@ mod tests {
     fn match_view(clock: u32, places: Vec<super::super::view::PlaceView>) -> MatchView {
         MatchView {
             world_time: clock,
-            mode: super::super::view::Mode::Batteries,
+            mode: super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
             time_left_s: 300.0,
             total_s: 600.0,
             standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },

@@ -67,7 +67,7 @@ fn breach_tick(
         breach::tally::planned(side, started.elapsed());
         planned
     };
-    let points = view.standing.points(side).filter(|_| objective.score() == objective::ScoreKind::Items).map(|p| [p.ours, p.theirs]);
+    let points = view.standing.points(side).filter(|_| objective.score() == Some(objective::ScoreKind::Items)).map(|p| [p.ours, p.theirs]);
     let breach_team = breach::Team { mates, size: view.team(side).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {
@@ -294,7 +294,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.dangers.offers.last(role).map(|offer| (role, offer)));
-                let busy = job_busy(b, objective.busy_with_objective(p, b.playing.running.as_ref()), p.health, playing.is_some(), strike, now);
+                let busy = job_busy(b, objective.busy_with_objective(view, p, b.playing.running.as_ref()), p.health, playing.is_some(), strike, now);
                 if let Some(why) = busy.filter(|why| !matches!(why, threat::Busy::Carrier | threat::Busy::Dry)) {
                     log::trace!("commander: {side} bot {} not free for jobs at {now} ms ({why})", b.place);
                 }
@@ -491,8 +491,7 @@ fn threat_tick(pass: &mut CommanderPass<'_>, camper: Option<Place>) {
             // [A391] A held spot of `job_kills` kills or more (a hold, PROVEN: `an-anticamper.md` §8.4)
             // whose lanes cover one of the team's own spawn points (the way out of its spawn) is due a Breach at once.
             {
-                let own: Vec<Vec3> =
-                    tactics.world.map.spawns.iter().filter(|s| Some(s.team) == map_side).map(|s| s.position).collect();
+                let own: Vec<Vec3> = tactics.spawns.of_side(map_side).map(|s| s.position).collect();
                 for line in held.iter().filter(|l| l.kills >= tuning.threat.job_kills as usize) {
                     let fresh = !threat.breach_due.iter().any(|d| d.spot == line.id)
                         && !threat.breaches.iter().any(|b| b.spot == line.id)

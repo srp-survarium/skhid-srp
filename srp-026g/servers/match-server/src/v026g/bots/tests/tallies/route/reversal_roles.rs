@@ -53,7 +53,7 @@ impl RouteTopic for ReversalRoles {
                         let rusher = bots.bots[place]
                             .as_ref()
                             .is_some_and(|bot| bot.role == Some(survarium::v026g::loadouts::BotRole::Rusher));
-                        reversed.push((usize::from(body.team.min(1)), rusher));
+                        reversed.push((body.crew.index(), rusher));
                     }
                 }
                 self.last_move[place] = Some(step);

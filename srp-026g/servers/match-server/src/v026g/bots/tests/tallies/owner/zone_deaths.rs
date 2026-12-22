@@ -182,7 +182,7 @@ impl Topic for ZoneDeaths {
         // Spells under way when the match ends are spells too.
         let open = game.bodies.iter().enumerate().filter_map(|(place, b)| b.zone_spell.map(|spell| ZoneNote::of(place, &spell, b, None)));
         for note in game.zone_notes.iter().copied().chain(open) {
-            sides[usize::from(note.team.min(1))].add(&note);
+            sides[note.seat.crew.index()].add(&note);
             total.add(&note);
             eprintln!("  {} {} {}", note.line(), before(run, &note), self.planned(&note));
         }
@@ -248,7 +248,7 @@ pub(crate) fn a_zone_spell_is_filed_under_its_team_with_its_flags_and_motives() 
         drop_m: 0.0,
         zone: Some(3),
     };
-    let note = |team: u8, s: ZoneSpell, died: Option<u8>| ZoneNote { place: 0, team, spell: s, died, fight: false, to: Vec3::ZERO };
+    let note = |team: u8, s: ZoneSpell, died: Option<u8>| ZoneNote { place: 0, seat: Seat::of_teams(&[team])[0], spell: s, died, fight: false, to: Vec3::ZERO };
     game.zone_notes.push(note(0, spell(why::CROSS, true, false, true), Some(0)));
     game.zone_notes.push(note(0, spell(why::PLAIN, false, true, false), None));
     game.zone_notes.push(note(1, spell(why::PLAIN | why::ZONE_OK, false, true, false), Some(2)));

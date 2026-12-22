@@ -301,7 +301,7 @@ pub(super) fn runs(symbols: impl Iterator<Item = char>) -> String {
 /// its end. The lip guard's verdict (`Probe::guard`), its watch (w watching, o off, g given up), why it said the keys fall (- not,
 /// p the walk, s only a side's, a and b the same seen only about the feet) and the walk (`Probe::walk`) as runs, before and in the
 /// episode; the share of ticks with a move key and with a route; the median speed.
-fn episode_line(place: Place, team: u8, e: &Episode, recs: &[Rec], before: usize, lip: bool, end: &str) -> String {
+fn episode_line(place: Place, side: Side, e: &Episode, recs: &[Rec], before: usize, lip: bool, end: &str) -> String {
     let (pre, during) = recs.split_at(before.min(recs.len()));
     let digit = |n: u8| char::from_digit(u32::from(n.min(9)), 10).unwrap_or('?');
     let share = |f: &dyn Fn(&Rec) -> bool| during.iter().filter(|r| f(r)).count() as f32 / during.len().max(1) as f32;
@@ -309,7 +309,8 @@ fn episode_line(place: Place, team: u8, e: &Episode, recs: &[Rec], before: usize
     speeds.sort_by(f32::total_cmp);
     let median = speeds.get(speeds.len() / 2).copied().unwrap_or(0.0);
     format!(
-        "STUCKEP place={place} team={team} t0={:.1} t1={:.1} at={:.2},{:.2},{:.2} lip={} end={end} kind={} cause={} move={:.2} route={:.2} mps={median:.2} pre_guard=[{}] guard=[{}] watch=[{}] why=[{}] walk=[{}]",
+        "STUCKEP place={place} team={} t0={:.1} t1={:.1} at={:.2},{:.2},{:.2} lip={} end={end} kind={} cause={} move={:.2} route={:.2} mps={median:.2} pre_guard=[{}] guard=[{}] watch=[{}] why=[{}] walk=[{}]",
+        side.byte(),
         e.t0,
         e.t1,
         e.at.x,
@@ -441,7 +442,7 @@ impl MoveCounts {
     /// in a second: a new spawn), the windows of each kind, merged when at
     /// most 2 s apart; each episode's cause. The bench has no start
     /// countdown, so nothing is left out at the start.
-    pub(crate) fn stuck_episodes(&self, run: &Run, place: Place, teams: &[u8], presses: &[Press], grid: &WalkGrid) -> (Vec<Episode>, u32) {
+    pub(crate) fn stuck_episodes(&self, run: &Run, place: Place, sides: &[Side], presses: &[Press], grid: &WalkGrid) -> (Vec<Episode>, u32) {
         let recs = &run.recs[place];
         let secs: Vec<usize> = (0..recs.len() / TPS).map(|s| s * TPS).collect();
         // Lives: runs of living samples.
@@ -650,7 +651,7 @@ impl MoveCounts {
                     .filter(|&&k| {
                         (0..run.recs.len()).any(|q| {
                             q != place
-                                && (teams.get(q) == teams.get(place)) == own
+                                && (sides.get(q) == sides.get(place)) == own
                                 && run.recs[q].get(k).is_some_and(|r| {
                                     r.alive && r.feet.distance_xz(recs[k].feet) <= MATE_NEAR_M
                                 })
@@ -887,7 +888,7 @@ impl MoveCounts {
             for b in a + 1..n {
                 let (ra, rb) = (&run.recs[a], &run.recs[b]);
                 let len = ra.len().min(rb.len());
-                let same = game.bodies[a].team == game.bodies[b].team;
+                let same = game.bodies[a].side == game.bodies[b].side;
                 if same {
                     let mut ep: Option<(u32, u32)> = None;
                     let mut end = |ep: Option<(u32, u32)>| {
@@ -952,7 +953,7 @@ impl MoveCounts {
         }
 
         // Stuck (bots only).
-        let teams: Vec<u8> = game.bodies.iter().map(|b| b.team).collect();
+        let sides: Vec<Side> = game.bodies.iter().map(|b| b.side).collect();
         let mut stuck: BTreeMap<&str, (u32, f32)> = BTreeMap::new();
         let mut stuck_cause: BTreeMap<&str, (u32, f32)> = BTreeMap::new();
         let mut spots: BTreeMap<(i32, i32, i32), u32> = BTreeMap::new();
@@ -965,7 +966,7 @@ impl MoveCounts {
         let grid = &game.world.grid;
         let episode_lines = super::super::bench_settings().flag("SRP_BENCH_STUCK_EPISODES");
         for place in (0..n).filter(|&p| run.is_bot[p]) {
-            let (eps, b) = self.stuck_episodes(run, place, &teams, presses, grid);
+            let (eps, b) = self.stuck_episodes(run, place, &sides, presses, grid);
             blips += b;
             for e in eps {
                 pre.add(run, e.cause, place, e.k0);
@@ -989,11 +990,11 @@ impl MoveCounts {
                 };
                 if episode_lines {
                     let k_from = e.k0.saturating_sub(3 * TPS).min(k_end);
-                    eprintln!("{}", episode_line(place, teams[place], &e, &recs[k_from..=k_end], e.k0.saturating_sub(k_from), lip, end));
+                    eprintln!("{}", episode_line(place, sides[place], &e, &recs[k_from..=k_end], e.k0.saturating_sub(k_from), lip, end));
                 }
-                bump(&mut stuck_team, format!("team{}", teams[place]));
+                bump(&mut stuck_team, format!("team{}", game.column(place)));
                 bump(&mut stuck_end, format!("{place_name}_{end}"));
-                bump(&mut stuck_end, format!("team{}_{place_name}_{end}", teams[place]));
+                bump(&mut stuck_end, format!("team{}_{place_name}_{end}", game.column(place)));
                 for (map, name) in [(&mut stuck, e.kinds[0]), (&mut stuck_cause, e.cause)] {
                     let c = map.entry(name).or_default();
                     c.0 += 1;

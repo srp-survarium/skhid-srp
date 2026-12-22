@@ -299,7 +299,7 @@ pub(super) struct SpacingCounts {
     spawned_at: Vec<Option<Vec3>>,
     /// The tick of each body's first move ([`FIRST_MOVE_M`]) in its life from the match's opening, and its team.
     first_move: Vec<Option<usize>>,
-    team_of: Vec<u8>,
+    crew_of: Vec<usize>,
     /// What the commander gave each bot to do (its target).
     target: Vec<crate::v026g::bots::plays::TargetRef>,
     /// The 1 m pair-seconds by the plays of the two bodies (sorted names), by team.
@@ -337,7 +337,7 @@ impl SpacingCounts {
             queue: vec![crate::v026g::bots::apart::QueueUse::Idle; n],
             spawned_at: vec![None; n],
             first_move: vec![None; n],
-            team_of: vec![0; n],
+            crew_of: vec![0; n],
             target: vec![crate::v026g::bots::plays::TargetRef::None; n],
             overlap_plays: Default::default(),
             born: vec![None; n],
@@ -409,7 +409,7 @@ impl Topic for SpacingCounts {
         let (sample, second) = (tick.is_multiple_of(TPS), tick / TPS);
         for place in 0..game.bodies.len().min(self.window.len()) {
             let body = &game.bodies[place];
-            let team = usize::from(body.team & 1);
+            let team = body.crew.index();
             if self.was_alive[place] && !body.alive {
                 let ts = &mut self.by_team[team];
                 let near: u32 = self.window[place].iter().fold(0u64, |all, mask| all | mask).count_ones();
@@ -442,7 +442,7 @@ impl Topic for SpacingCounts {
                 self.born[place] = (tick > 0).then_some(second);
                 self.spawned_at[place] = Some(body.feet);
             }
-            self.team_of[place] = body.team;
+            self.crew_of[place] = body.crew.index();
             if body.alive
                 && self.born[place].is_none()
                 && self.first_move[place].is_none()
@@ -472,18 +472,18 @@ impl Topic for SpacingCounts {
             let (mut pack_mask, mut within_1) = (0u64, 0u64);
             let mut nearest = f32::INFINITY;
             for (other_place, other) in game.bodies.iter().enumerate() {
-                if other_place != place && other.alive && other.team == body.team {
+                if other_place != place && other.alive && other.side == body.side {
                     alive_mates += 1;
                     nearest = nearest.min(other.feet.distance_xz(body.feet));
                     within_1 += u64::from(other.feet.distance_xz(body.feet) < OVERLAP_M && (other.feet.y - body.feet.y).abs() < OVERLAP_DY_M);
                 }
-                if other_place != place && other.alive && other.team != body.team && other_place < 64 && other.feet.distance_xz(body.feet) <= PACK_M {
+                if other_place != place && other.alive && other.side != body.side && other_place < 64 && other.feet.distance_xz(body.feet) <= PACK_M {
                     pack_mask |= 1u64 << other_place;
                 }
                 if other_place == place || !other.alive || other.feet.distance_xz(body.feet) > NEAR_M {
                     continue;
                 }
-                if other.team == body.team {
+                if other.side == body.side {
                     mates += 1;
                 } else if other_place < 64 {
                     enemy_mask |= 1u64 << other_place;
@@ -556,10 +556,10 @@ impl SpacingCounts {
             }
             for j in (i + 1)..n {
                 let (b, rb) = (&game.bodies[j], run.recs[j].last());
-                if !b.alive || b.team != a.team {
+                if !b.alive || b.side != a.side {
                     continue;
                 }
-                let team = usize::from(a.team & 1);
+                let team = a.crew.index();
                 self.by_team[team].pairs += 1;
                 let d = a.feet.distance_xz(b.feet);
                 let same_floor = (a.feet.y - b.feet.y).abs() < OVERLAP_DY_M;
@@ -570,7 +570,7 @@ impl SpacingCounts {
                 // The young pair's midpoint from the nearest spawn point of its team: the bin, for the near pairs on one floor (the rate's denominator) and the overlap.
                 let spawn_bin = (young && same_floor && d < FILE_MAX_M).then(|| {
                     let mid = Vec3::new(0.5 * (a.feet.x + b.feet.x), 0.5 * (a.feet.y + b.feet.y), 0.5 * (a.feet.z + b.feet.z));
-                    let nearest = game.world.map.spawns.iter().filter(|s| s.team == i32::from(a.team)).map(|s| s.position.distance_xz(mid)).fold(f32::INFINITY, f32::min);
+                    let nearest = game.world.map.spawns.iter().filter(|s| s.team == i32::from(a.side.byte())).map(|s| s.position.distance_xz(mid)).fold(f32::INFINITY, f32::min);
                     bin_of(nearest, &SPAWN_EDGES_M)
                 });
                 if let Some(bin) = spawn_bin {
@@ -708,7 +708,7 @@ impl SpacingCounts {
             }
         }
         for (i, inside) in near.into_iter().enumerate() {
-            self.by_team[usize::from(game.bodies[i].team & 1)].body_overlap_1 += u64::from(inside);
+            self.by_team[game.bodies[i].crew.index()].body_overlap_1 += u64::from(inside);
         }
     }
 
@@ -716,7 +716,7 @@ impl SpacingCounts {
         let team = |t: usize| {
             let c = &self.by_team[t];
             // The opening's first moves of the team's bodies: the spread after the earliest, and the first moves' ticks summed with their count.
-            let firsts: Vec<usize> = (0..self.first_move.len()).filter(|&p| usize::from(self.team_of[p] & 1) == t).filter_map(|p| self.first_move[p]).collect();
+            let firsts: Vec<usize> = (0..self.first_move.len()).filter(|&p| self.crew_of[p] == t).filter_map(|p| self.first_move[p]).collect();
             let mut spread = [0u64; SPREAD_EDGES_S.len() + 1];
             if let Some(&earliest) = firsts.iter().min() {
                 for &first in &firsts {

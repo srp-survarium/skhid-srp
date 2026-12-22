@@ -21,7 +21,7 @@ pub(crate) mod camper {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::super::super::side::{Side, two_teams};
+    use super::super::super::side::{Side, column};
 
     pub(crate) const NOTED_JOB: usize = 0;
     pub(crate) const NOTED_BATTERY: usize = 1;
@@ -100,26 +100,26 @@ pub(crate) mod camper {
     }
 
     pub(crate) fn count(side: Side, kind: usize) {
-        TEAM[two_teams::index(side)][kind].fetch_add(1, Ordering::Relaxed);
+        TEAM[column(side)][kind].fetch_add(1, Ordering::Relaxed);
         MINE.with(|cell| {
             let mut all = cell.get();
-            all[two_teams::index(side)][kind] += 1;
+            all[column(side)][kind] += 1;
             cell.set(all);
         });
     }
 
     /// Adds `v` to the team's counter `kind`.
     pub(crate) fn add(side: Side, kind: usize, v: u64) {
-        TEAM[two_teams::index(side)][kind].fetch_add(v, Ordering::Relaxed);
+        TEAM[column(side)][kind].fetch_add(v, Ordering::Relaxed);
     }
 
     /// The team's counter `kind` at least `v`.
     pub(crate) fn max(side: Side, kind: usize, v: u64) {
-        TEAM[two_teams::index(side)][kind].fetch_max(v, Ordering::Relaxed);
+        TEAM[column(side)][kind].fetch_max(v, Ordering::Relaxed);
     }
 
     pub(crate) fn gate(side: Side, k: usize) {
-        GATE[two_teams::index(side)][k.min(7)].fetch_add(1, Ordering::Relaxed);
+        GATE[column(side)][k.min(7)].fetch_add(1, Ordering::Relaxed);
     }
 
     /// An "enemy seen" refusal at the point: its camper among those seen or not, the bot's pose, the nearest seen (metres).
@@ -577,7 +577,7 @@ pub(crate) mod own_trap_counts {
 pub(crate) mod onpass {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::super::super::side::{Side, two_teams};
+    use super::super::super::side::{Side, column};
 
     pub(crate) const WEIGHED: usize = 0;
     pub(crate) const WAIT: usize = 1;
@@ -596,13 +596,13 @@ pub(crate) mod onpass {
     static COUNTS: [[AtomicU64; 12]; 2] = [const { [const { AtomicU64::new(0) }; 12] }; 2];
 
     pub(crate) fn count(side: Side, kind: usize) {
-        COUNTS[two_teams::index(side)][kind].fetch_add(1, Ordering::Relaxed);
+        COUNTS[column(side)][kind].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn placed(side: Side, on_pass: bool, presence: f32) {
         let (n, sum) = if on_pass { (ON_PASS, PRESENCE_ON_PASS) } else { (AT_FEET, PRESENCE_AT_FEET) };
         count(side, n);
-        COUNTS[two_teams::index(side)][sum].fetch_add((presence * 100.0) as u64, Ordering::Relaxed);
+        COUNTS[column(side)][sum].fetch_add((presence * 100.0) as u64, Ordering::Relaxed);
     }
 
     pub(crate) fn line() -> String {
@@ -638,7 +638,7 @@ pub(crate) mod onpass {
 pub(crate) mod defeated {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::super::super::side::{Side, two_teams};
+    use super::super::super::side::{Side, column};
 
     pub(crate) const THINKS: usize = 0;
     pub(crate) const WAITED: usize = 1;
@@ -656,7 +656,7 @@ pub(crate) mod defeated {
     static CANDIDATE: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
     pub(crate) fn count_team(side: Side, kind: usize) {
-        TEAM[two_teams::index(side)][kind].fetch_add(1, Ordering::Relaxed);
+        TEAM[column(side)][kind].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn count(kind: usize) {

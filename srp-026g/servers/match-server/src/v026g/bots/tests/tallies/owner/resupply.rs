@@ -254,7 +254,7 @@ impl ResupplyCounts {
                     shooter == l.place
                         && t >= l.at
                         && t <= l.end
-                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.team != s.team)
+                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.side != s.side)
                 })
                 .count() as u32
         };
@@ -323,7 +323,7 @@ impl ResupplyCounts {
                     shooter == e.place
                         && t >= e.at
                         && t <= e.end
-                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.team != s.team)
+                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.side != s.side)
                 })
                 .count() as u32
         };

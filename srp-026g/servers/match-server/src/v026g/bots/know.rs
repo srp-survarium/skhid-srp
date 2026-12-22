@@ -18,7 +18,7 @@ mod units;
 
 use mapdata::Vec3;
 
-use super::side::{Side, two_teams};
+use super::side::Side;
 use super::view::{BatteryState, MatchView, Place};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
@@ -1091,8 +1091,8 @@ impl TeamKnowledge {
             match *now {
                 BatteryState::Free(at) => {
                     let hud = match (after.marks.get(battery), was) {
-                        // The client's own HUD.
-                        (Some(&mask), _) => mask & (1 << two_teams::index(side)) != 0,
+                        // The client's own HUD: a bit a team (a lone side's has no battery marks).
+                        (Some(&mask), _) => side.team().is_some_and(|team| mask & (1 << team.index()) != 0),
                         // Lying still: as it was.
                         (None, Some(BatteryState::Free(then))) if then.distance_xz(at) <= 1.0 => {
                             known.is_some_and(|k| k.hud)

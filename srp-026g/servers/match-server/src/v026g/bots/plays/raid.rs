@@ -100,6 +100,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: true,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -1027,12 +1028,12 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// Bot 0 at (40, 0, 30); the enemy's container (68, 0, 30) holds 3;
     /// enemies 1 and 3, `dead` of them dead.
     fn raid(dead: usize) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(40.0, 0.0, 30.0));
         s.enemy(1, 1, Vec3::new(80.0, 0.0, 70.0), None);
         s.enemy(3, 1, Vec3::new(85.0, 0.0, 75.0), None);
@@ -1271,7 +1272,7 @@ mod tests {
         assert!(raids(&s).is_empty());
         // Never in Team Deathmatch.
         let mut s = raid(1);
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         assert!(raids(&s).is_empty());
     }
 

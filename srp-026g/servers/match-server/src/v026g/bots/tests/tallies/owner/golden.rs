@@ -1,5 +1,5 @@
 use super::*;
-use crate::v026g::bots::side::two_teams;
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tests::settings::bench_settings;
 
 /// A deterministic made-up match of six bodies, long enough that every topic of the counts has
@@ -157,7 +157,7 @@ fn made_up_match() -> Vec<(&'static str, String)> {
         // The work the bots' polls would have done this tick, by team and shared.
         {
             use crate::v026g::bots::bench_work::{self, Who, Work};
-            bench_work::set(Who::Side(two_teams::SIDES[k % 2]));
+            bench_work::set(Who::Side(Side::of_byte((k % 2) as u8)));
             bench_work::add(Work::Rays, 3 + (k % 5) as u64);
             bench_work::add(Work::Plays, 1);
             if k % 40 == 0 {

@@ -528,6 +528,7 @@ dependencies = [
  "artefact-hunt-rule",
  "client-body",
  "crc32fast",
+ "ffa-spawn",
  "getrandom",
  "libc",
  "log",

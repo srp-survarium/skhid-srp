@@ -267,7 +267,7 @@ impl WayInSearch {
     pub(super) fn begin(tactics: &Tactics, core: EnergyCore, side: i32, stand: NodeId, within_m: f32) -> Self {
         let grid = &tactics.world.grid;
         let hazards = &tactics.hazards;
-        let Some(from) = tactics.world.map.spawns.iter().find(|p| p.team == side).and_then(|spawn| grid.locate(spawn.position, 3.0)) else {
+        let Some(from) = tactics.spawns.of_side(Some(side)).next().and_then(|spawn| grid.locate(spawn.position, 3.0)) else {
             return Self { state: WayState::NoWay };
         };
         if !way_walkable(tactics, core, side, stand) {

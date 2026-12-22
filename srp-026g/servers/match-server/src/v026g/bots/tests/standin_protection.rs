@@ -5,7 +5,7 @@
 //!   `m_invulnerability_attenuation` (+330h) ([`Shield`]); `damage_model::get_invulnerability` 0x2E5550 the factor
 //!   ([`super::super::protection::factor`]).
 //! - **A spawn** at a respawn point: the end the spawn time plus the point's `invulnerability_time`, no fade
-//!   (0x316E72..0x316E96; [`survarium::v026g::maps::MapMode::spawn_protection_ms`], 6 s on the shipped maps).
+//!   (0x316E72..0x316E96; [`SpawnProtection`], 6 s on the shipped maps).
 //! - **A team's base** (`effect_zone_core::apply_invulnerability` 0x31ACA0): every tick its own team's living bodies
 //!   inside it get the end now plus `invulnerability_duration` and the fade `invulnerability_attenuation`
 //!   (0x31AD03..0x31AD15) - unless the end is -1: exe patch 179's `on_zone_protect` skips them
@@ -18,8 +18,9 @@
 //!   and the pools. The stand-in applies it to its bullets and its grenades' blasts ([`Shield::scale`]).
 
 use super::super::protection::{self, Base};
-use super::super::side::Team;
+use super::super::side::{Side, Team};
 use mapdata::Vec3;
+use survarium::v026g::maps::SpawnProtection;
 
 /// A body's protection as its damage model holds it: `end` `None` for the game's -1.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,7 +30,7 @@ pub(crate) struct Shield {
 }
 
 impl Shield {
-    /// A spawn at `at` ms on a point of `point_ms` protection (a missing key is 0, `MapMode::spawn_protection_ms`).
+    /// A spawn at `at` ms on a point of `point_ms` protection (a missing key is 0, [`SpawnProtection`]).
     pub(crate) fn spawned(at: u32, point_ms: u32) -> Self {
         Self { end: Some(at.saturating_add(point_ms)), fade_ms: 0 }
     }
@@ -58,22 +59,26 @@ impl Shield {
     }
 }
 
-/// The match's protection rule for the stand-in: the points' time by team and the bases.
-#[derive(Clone, Debug, Default)]
+/// The match's protection rule for the stand-in: the points' time and the bases.
+#[derive(Clone, Debug)]
 pub(crate) struct Rule {
-    pub(crate) spawn_ms: [Option<u32>; 2],
+    pub(crate) points: SpawnProtection,
     pub(crate) bases: Vec<Base>,
 }
 
 impl Rule {
-    /// The shield of a body of `team` that spawned at `at`.
-    pub(crate) fn spawn(&self, team: u8, at: u32) -> Shield {
-        Shield::spawned(at, self.spawn_ms.get(usize::from(team & 1)).copied().flatten().unwrap_or(0))
+    /// The shield of a body of `side` that spawned at `at`.
+    pub(crate) fn spawn(&self, side: Side, at: u32) -> Shield {
+        let point_ms = match self.points {
+            SpawnProtection::Teams(by_team) => side.team().and_then(|team| by_team[team.index()]),
+            SpawnProtection::Own(ms) => ms,
+        };
+        Shield::spawned(at, point_ms.unwrap_or(0))
     }
 
-    /// A tick of a living body of `team` with its feet at `feet`: each of its own team's bases it is inside.
-    pub(crate) fn tick(&self, shield: &mut Shield, team: u8, feet: Vec3, now: u32) {
-        for base in self.bases.iter().filter(|base| Team::of(team) == Some(base.team) && base.contains(feet)) {
+    /// A tick of a living body of `side` with its feet at `feet`: each of its own team's bases it is inside.
+    pub(crate) fn tick(&self, shield: &mut Shield, side: Side, feet: Vec3, now: u32) {
+        for base in self.bases.iter().filter(|base| side.team() == Some(base.team) && base.contains(feet)) {
             shield.in_base(base, now);
         }
     }
@@ -111,28 +116,30 @@ mod tests {
     /// A spawn protects for the points' time, whole, then not at all; a hit then is dropped, after it taken whole.
     #[test]
     fn a_spawn_protects_for_the_points_time() {
-        let shield = Rule { spawn_ms: [Some(6_000), Some(500)], bases: vec![] }.spawn(0, 10_000);
+        let shield = Rule { points: SpawnProtection::Teams([Some(6_000), Some(500)]), bases: vec![] }.spawn(Side::FIRST, 10_000);
         assert_eq!(shield.scale(16_000), None, "to the end inclusive");
         assert_eq!(shield.scale(16_001), Some(1.0), "no fade");
-        assert_eq!(Rule { spawn_ms: [Some(6_000), Some(500)], bases: vec![] }.spawn(1, 10_000).scale(10_501), Some(1.0));
+        assert_eq!(Rule { points: SpawnProtection::Teams([Some(6_000), Some(500)]), bases: vec![] }.spawn(Side::SECOND, 10_000).scale(10_501), Some(1.0));
+        let alone = Rule { points: SpawnProtection::Own(Some(500)), bases: vec![] }.spawn(Side::Lone(7), 10_000);
+        assert_eq!((alone.scale(10_500), alone.scale(10_501)), (None, Some(1.0)), "a solo point's");
     }
 
     /// The base moves the end on every tick inside it, with its fade after; a shot ends it and no base gives it back
     /// until the next spawn.
     #[test]
     fn a_shot_ends_it_and_the_base_never_gives_it_back() {
-        let rule = Rule { spawn_ms: [Some(6_000); 2], bases: vec![base(Team::First), base(Team::Second)] };
-        let mut shield = rule.spawn(0, 10_000);
-        rule.tick(&mut shield, 0, Vec3::new(1.0, 0.0, 0.0), 20_000);
+        let rule = Rule { points: SpawnProtection::Teams([Some(6_000); 2]), bases: vec![base(Team::First), base(Team::Second)] };
+        let mut shield = rule.spawn(Side::FIRST, 10_000);
+        rule.tick(&mut shield, Side::FIRST, Vec3::new(1.0, 0.0, 0.0), 20_000);
         assert_eq!(shield.scale(22_000), None);
         assert_eq!(shield.scale(23_000), Some(0.5), "half way through the fade");
         let mut other = shield;
-        rule.tick(&mut other, 0, Vec3::new(50.0, 0.0, 0.0), 21_000);
+        rule.tick(&mut other, Side::FIRST, Vec3::new(50.0, 0.0, 0.0), 21_000);
         assert_eq!(other, shield, "outside the base: unchanged");
         shield.fired();
         assert_eq!(shield.scale(20_000), Some(1.0), "ended at once, whole");
-        rule.tick(&mut shield, 0, Vec3::new(1.0, 0.0, 0.0), 20_050);
+        rule.tick(&mut shield, Side::FIRST, Vec3::new(1.0, 0.0, 0.0), 20_050);
         assert_eq!(shield.scale(20_100), Some(1.0), "the base gives none back");
-        assert_eq!(rule.spawn(0, 30_000).scale(30_100), None, "the next spawn protects again");
+        assert_eq!(rule.spawn(Side::FIRST, 30_000).scale(30_100), None, "the next spawn protects again");
     }
 }

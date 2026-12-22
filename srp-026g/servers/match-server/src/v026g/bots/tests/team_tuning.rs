@@ -5,7 +5,7 @@
 //! (`Ctx::tuning`, `Reflex::think_with`), so the think and the commander are their inputs here.
 
 use super::*;
-use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::pools::LimbMax;
 
 use crate::v026g::bots::tuning::CrewTunings;
@@ -21,7 +21,7 @@ fn after_one_poll(team0: Tuning, team1: Tuning) -> (Bots, u32) {
     let teams = [0u8, 0, 1, 1];
     let mut bots = Bots::new_with(
         0x7EA3,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &Side::of_bytes(&teams),
         &[true; 4],
@@ -209,7 +209,7 @@ fn the_bots_of_team_1_are_made_of_team_1s_tuning() {
     let teams = [0u8, 1];
     let bots = Bots::new_with(
         0x7EA4,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &Side::of_bytes(&teams),
         &[true; 2],
@@ -231,7 +231,7 @@ fn the_bench_reads_every_bodys_pockets_from_its_profile() {
     let teams = [0u8, 0, 0, 0, 1, 1, 1, 1];
     let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
     let tunings = tunings(Tuning::default(), Tuning::default());
-    let roster = bench_roster(&teams, equipment, &tunings);
+    let roster = bench_roster(&Seat::of_teams(&teams), equipment, &tunings);
     let throws = crate::v026g::bots::tests::bench::bench_throws(&roster, &tunings);
     assert_eq!(throws.len(), teams.len());
     for (place, (throws, profile)) in throws.iter().zip(&roster.profiles).enumerate() {
@@ -249,7 +249,7 @@ fn the_bench_reads_every_bodys_pockets_from_its_profile() {
         assert_eq!(throws.frags_left(), Some((grenades_in(first) - smokes) as u16), "place {place} {role:?}");
     }
     let mut bots = facing_bots(Tuning::default(), Tuning::default(), 0x5E10);
-    bots.set_throws(crate::v026g::bots::tests::bench::bench_throws(&bench_roster(&[0, 0, 1, 1], equipment, &tunings), &tunings));
+    bots.set_throws(crate::v026g::bots::tests::bench::bench_throws(&bench_roster(&Seat::of_teams(&[0, 0, 1, 1]), equipment, &tunings), &tunings));
     assert!((0..4).all(|place| bots.tracker.frags_left(place).is_some()));
     // The bench's own poll tells each bot's grenade logic what its kit holds, as `Bots::poll` does (it did not:
     // the bench's bots rolled frags their kit did not hold).
@@ -269,7 +269,7 @@ fn the_kits_are_built_with_the_pocket_store() {
     use survarium::v026g::loadouts::{BotEquipment, BotTier, RusherKits};
     let teams = [0u8, 0, 1, 1];
     let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
-    let roster = bench_roster(&teams, equipment, &tunings(Tuning::default(), Tuning::default()));
+    let roster = bench_roster(&Seat::of_teams(&teams), equipment, &tunings(Tuning::default(), Tuning::default()));
     for place in 0..teams.len() {
         let pantry = Pantry::of_profile(&roster.profiles[place]);
         assert_eq!(pantry.total(Drug::Medkit), 100, "place {place}");
@@ -371,7 +371,7 @@ fn the_facts_read_the_battery_cheat_of_the_team_they_are_for() {
         team1.cheats.batteries = cheat1;
         let mut bots = Bots::new_with(
             0x7EA5,
-            Mode::Batteries,
+            Mode::Teams(TeamMode::Batteries),
             0,
             &[Side::FIRST, Side::SECOND],
             &[true, true],
@@ -414,7 +414,7 @@ fn facing_bots(team0: Tuning, team1: Tuning, seed: u32) -> Bots {
     let teams = [0u8, 0, 1, 1];
     let mut bots = Bots::new_with(
         seed,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &Side::of_bytes(&teams),
         &[true; 4],
@@ -563,7 +563,7 @@ fn only_the_kits_of_the_team_whose_tuning_has_kit_smoke_carry_a_smoke() {
     // radio_place by default: team 0's kit smoke off.
     let mut team0 = Tuning::default();
     team0.kit.smoke = survarium::v026g::loadouts::KitSmoke::Off;
-    let roster = bench_roster(&teams, equipment, &tunings(team0, team1));
+    let roster = bench_roster(&Seat::of_teams(&teams), equipment, &tunings(team0, team1));
     let dictionary = Dictionary::shared();
     let mut carried = 0;
     for (place, &team) in teams.iter().enumerate() {
@@ -612,7 +612,7 @@ fn only_the_team_whose_tuning_has_kit_frags_carries_them() {
     let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
     let tunings = tunings(team0, team1);
     assert_eq!((tunings.of_side(Side::FIRST).kit.frags, tunings.of_side(Side::SECOND).kit.frags), (KitFrags::Off, KitFrags::SupportAndCamper));
-    let roster = bench_roster(&teams, equipment, &tunings);
+    let roster = bench_roster(&Seat::of_teams(&teams), equipment, &tunings);
     let throws = crate::v026g::bots::tests::bench::bench_throws(&roster, &tunings);
     let roles = survarium::v026g::loadouts::bot_roles(&teams);
     let mut units = [[0u16; 2]; 2]; // [team][support, camper]
@@ -683,7 +683,7 @@ fn a_hit_is_a_teams_own_by_its_own_credit_window() {
     other.aim.combat.worth.credit_ms = 1;
     let mut bots = Bots::new_with(
         0x7EA6,
-        Mode::Batteries,
+        Mode::Teams(TeamMode::Batteries),
         6,
         &[Side::FIRST, Side::SECOND],
         &[true, true],
@@ -723,7 +723,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
     use crate::v026g::bots::motor::Hurt;
     let mut bots = Bots::new_with(
         0x14A,
-        Mode::Batteries,
+        Mode::Teams(TeamMode::Batteries),
         6,
         &[Side::FIRST, Side::SECOND],
         &[true, true],

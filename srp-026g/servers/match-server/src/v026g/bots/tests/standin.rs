@@ -192,7 +192,7 @@ pub(crate) fn respawn_rule_from_data(level: u8, weather: u8, mode: survarium::v0
 /// The radio's modifier when the data is not read: -20 %, which with the modes' 10 s (batteries) and 8 s (Team Deathmatch) is
 /// [`RESPAWN_BATTERIES_MS`] and [`RESPAWN_TDM_MS`].
 pub(crate) const RADIO_MODIFIER: f32 = -0.2;
-/// The modes' respawn times when the data is not read, s.
+/// The modes' respawn times when the data is not read, s (lone players': Team Deathmatch's, `docs/notes/ffa.md`).
 pub(crate) const RESPAWN_BATTERIES_S: u32 = 10;
 pub(crate) const RESPAWN_TDM_S: u32 = 8;
 
@@ -297,7 +297,7 @@ pub(crate) struct PierceStats {
     /// The stopped strikes by the face that stopped them (the bits of [`FaceArmor::to_wire`]; the one NaN is a face
     /// with no material).
     pub(crate) stopped_by: std::collections::BTreeMap<u32, u32>,
-    /// By team of the shooter, the walled shots by share kept: stopped, up to 0.25, up to 0.5, under 1, all.
+    /// By crew of the shooter, the walled shots by share kept: stopped, up to 0.25, up to 0.5, under 1, all.
     pub(crate) walled_bands: [[u32; 5]; 2],
 }
 
@@ -338,7 +338,10 @@ pub(crate) struct Body {
     /// The bot's mirror of the kick as its last input was made: the kick after the turn, before the shots (pitch units), and
     /// the shots it counted ([`Reflex::seen`]); read against `recoil` at the shot ([`KickPair`], counts only).
     pub(crate) mirror: Option<(f32, u8)>,
-    pub(crate) team: u8,
+    /// Whom it plays for: a mate is a body of the same side.
+    pub(crate) side: Side,
+    /// The column of every count kept by crew ([`Seat::crew`]).
+    pub(crate) crew: Crew,
     pub(crate) feet: Vec3,
     pub(crate) node: Option<NodeId>,
     pub(crate) yaw: f32,
@@ -468,6 +471,11 @@ pub(crate) struct Body {
 }
 
 impl Body {
+    /// Who it is.
+    pub(crate) fn seat(&self) -> Seat {
+        Seat { side: self.side, crew: self.crew }
+    }
+
     /// [legs] The legs' `leg_damage` wounds at `now` as the client counts them, by the bots' own port of the rule
     /// (`legs::LegDamage`): one leg wounded refuses the sprint and the jump, both the move too (crouched, a move key still
     /// moves: F42).
@@ -528,9 +536,14 @@ pub(crate) type Recorded = (u32, Vec<Fix>, Vec<f32>, WorldFacts);
 /// and weapon in hand.
 pub(crate) type Queued = (u32, u32, (f32, f32), Option<Place>, &'static Gun);
 
-/// A stolen battery: the team it was stolen from, and when (ms) and how
+/// A stolen battery: the side it was stolen from, and when (ms) and how
 /// (alive) it fell since, if it did.
-pub(crate) type StolenMark = (u8, Option<(u32, bool)>);
+pub(crate) type StolenMark = (Side, Option<(u32, bool)>);
+
+/// The place of `side`'s team in what the stand-in keeps by team because only a team has it: points, tickets, containers.
+pub(crate) fn team_of(side: Side) -> usize {
+    side.team().unwrap_or_else(|| panic!("{side} has no team's points, tickets or container")).index()
+}
 
 /// Every this long one lying battery is moved (`Game::nudge`), ms.
 pub(crate) const NUDGE_EVERY_MS: u32 = 20_000;
@@ -583,7 +596,7 @@ pub(crate) struct Game {
     pub(crate) sprint_gates: bool,
     pub(crate) bodies: Vec<Body>,
     pub(crate) batteries: Vec<Lying>,
-    pub(crate) containers: Vec<(u8, Vec3)>,
+    pub(crate) containers: Vec<(Side, Vec3)>,
     pub(crate) stats: Vec<(u32, u32, u32)>,
     /// [Gap 9] By place, the tick of its last kill of an enemy (the statistics' `last_killed_enemy_ms`; 0 none).
     pub(crate) last_kills: Vec<u32>,
@@ -594,6 +607,8 @@ pub(crate) struct Game {
     pub(crate) timed: Option<super::standin_timed::TimedRule>,
     /// Research: the game's rule ([`super::standin_research`]); its scores are [`Self::points`].
     pub(crate) research: Option<super::standin_research::ResearchRule>,
+    /// A match of lone players: its points and its kill race ([`super::standin_ffa`]). None: two teams.
+    pub(crate) lone: Option<super::standin_ffa::LoneRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
     /// By place: its bot's kit now (`Reflex::arms`), which a body's weapon is
     /// filled from at a spawn or a switch (A277, [`standin_weapon::Fill`]);
@@ -637,12 +652,12 @@ pub(crate) struct Game {
     /// those with nothing of him showing.
     pub(crate) walled: u32,
     pub(crate) hidden: u32,
-    /// [PR C] The same by the shooter's team.
+    /// [PR C] The same by the shooter's crew.
     pub(crate) walled_by: [u32; 2],
     /// Of the `walled` shots, those whose bullet the world did not stop at the target's place (it crossed
-    /// surfaces that let it through, `RayTree::damage_share` over 0), by the shooter's team.
+    /// surfaces that let it through, `RayTree::damage_share` over 0), by the shooter's crew.
     pub(crate) walled_through_by: [u32; 2],
-    /// Enemy hits and kills by bullets that had crossed cover on the way (a share under 1), by the shooter's team.
+    /// Enemy hits and kills by bullets that had crossed cover on the way (a share under 1), by the shooter's crew.
     pub(crate) cover_hits_by: [u32; 2],
     pub(crate) cover_kills_by: [u32; 2],
     /// What the bullets' lines met: [`PierceStats`] (counted where a line is tested, which takes `&self`).
@@ -714,7 +729,7 @@ pub(crate) struct Game {
     /// Every hit on an enemy: (tick, the shooter, the one hit), for the
     /// bench's hit tally ([`HitTally`]).
     pub(crate) hit_log: Vec<(u32, Place, Place)>,
-    /// By battery: stolen from this team's container, and when (ms) and
+    /// By battery: stolen from this side's container, and when (ms) and
     /// how (alive: dropped by a live carrier) it fell since, if it did.
     pub(crate) stolen_marks: Vec<Option<StolenMark>>,
     /// A stolen battery that fell, until it was home again: its owners'
@@ -804,7 +819,7 @@ pub(crate) struct Game {
     /// The client's sprint and jump gates on shots and the aim-in (`SRP_BENCH_SPRINT_GATE`, `SRP_BENCH_JUMP_GATE`).
     pub(crate) gates: bench_spread::ClientGates,
     /// [A241] An aimed automatic's shot leaves toward the larger yaw of the view by the client's aim sway when `Live` (`SRP_BENCH_AIM_SWAY=live`,
-    /// [`crate::v026g::bots::recoil::AIM_SWAY_DEG`]); and each team's shots so turned, with the degrees in all.
+    /// [`crate::v026g::bots::recoil::AIM_SWAY_DEG`]); and each crew's shots so turned, with the degrees in all.
     pub(crate) aim_sway: crate::v026g::bots::recoil::ClientSway,
     pub(crate) swayed: [(u32, f32); 2],
     /// What a shot is tested against ([`HitVolume`]): the old disc here; the bench sets its own
@@ -908,7 +923,7 @@ impl Game {
     /// the radio, the time itself if not.
     pub(crate) fn respawn_ms_of_body(&self, place: Place) -> u32 {
         let (time_s, modifier) = self.respawn_rule.unwrap_or_else(|| {
-            (if self.tickets.is_some() { RESPAWN_TDM_S } else { RESPAWN_BATTERIES_S }, RADIO_MODIFIER)
+            (if self.tickets.is_some() || self.lone.is_some() { RESPAWN_TDM_S } else { RESPAWN_BATTERIES_S }, RADIO_MODIFIER)
         });
         let body = &self.bodies[place];
         let carries = body.radio.get(body.heal.kit()).copied().unwrap_or(true);
@@ -935,6 +950,11 @@ impl Game {
         for (body, profile) in self.bodies.iter_mut().zip(profiles) {
             body.zone_armour = (0..profile.kits.len()).map(|kit| Arc::new(crate::v026g::game::zone_armour_of(profile, kit))).collect();
         }
+    }
+
+    /// The column of `place`'s crew in a count of two columns; the first for a place with no body.
+    pub(crate) fn column(&self, place: Place) -> usize {
+        self.bodies.get(place).map_or(0, |body| body.crew.index())
     }
 
     /// The frag grenades each bot's three kits hold, by place ([`standin_grenade::Stock`]): the first life's hand is filled at
@@ -964,6 +984,7 @@ impl Game {
         }
     }
 
+    /// A match of two teams, each place's team (0 or 1) in `teams`.
     pub(crate) fn new(
         world: Arc<World>,
         teams: &[u8],
@@ -971,11 +992,23 @@ impl Game {
         tickets: Option<u32>,
         timed: Option<super::standin_timed::TimedRule>,
     ) -> Self {
+        Self::seated(world, &Seat::of_teams(teams), seed, tickets, timed, None)
+    }
+
+    /// A match of `seats`; lone players' by the rule `lone`.
+    pub(crate) fn seated(
+        world: Arc<World>,
+        seats: &[Seat],
+        seed: u64,
+        tickets: Option<u32>,
+        timed: Option<super::standin_timed::TimedRule>,
+        lone: Option<super::standin_ffa::LoneRule>,
+    ) -> Self {
         let containers = world
             .map
             .containers
             .iter()
-            .map(|c| (c.team as u8, c.use_point()))
+            .map(|c| (Side::of_byte(c.team as u8), c.use_point()))
             .collect();
         // Timed batteries start with none lying about.
         let batteries = if timed.is_some() {
@@ -989,12 +1022,13 @@ impl Game {
                 .collect()
         };
         let gun = Arms::fallback().primary.0;
-        let body = |team| Body {
+        let body = |Seat { side, crew }| Body {
             gun,
             recoil: Recoil::new(kick_of(gun.item)),
             cadence: Cadence::default(),
             mirror: None,
-            team,
+            side,
+            crew,
             feet: Vec3::ZERO,
             node: None,
             yaw: 0.0,
@@ -1011,7 +1045,7 @@ impl Game {
             pools: standin_damage::Pools::default(),
             stock: standin_weapon::Stock::new(standin_weapon::Fill::guess(bench_tier(), gun)),
             stamina: {
-                let _kit = super::team_kit::scope(Side::of_byte(team));
+                let _kit = super::team_kit::scope(side);
                 standin_stamina::Stamina::new(0, bench_tier(), gun.item)
             },
             alive: false,
@@ -1058,17 +1092,18 @@ impl Game {
         let mut game = Self {
             kin: Kinematics::default(),
             sprint_gates: stand_in_sprint_gates(),
-            bodies: teams.iter().map(|&team| body(team)).collect(),
+            bodies: seats.iter().map(|&seat| body(seat)).collect(),
             batteries,
             containers,
-            stats: vec![(0, 0, 0); teams.len()],
-            last_kills: vec![0; teams.len()],
+            stats: vec![(0, 0, 0); seats.len()],
+            last_kills: vec![0; seats.len()],
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
             timed,
             research: None,
-            inputs: vec![VecDeque::new(); teams.len()],
-            kits: vec![None; teams.len()],
+            lone,
+            inputs: vec![VecDeque::new(); seats.len()],
+            kits: vec![None; seats.len()],
             history: VecDeque::new(),
             hurts: VecDeque::new(),
             recent_hits: VecDeque::new(),
@@ -1078,8 +1113,8 @@ impl Game {
             damage: standin_damage::Model::default(),
             shots: 0,
             hits: 0,
-            shots_hits: vec![(0, 0); teams.len()],
-            accuracy_counts: vec![Default::default(); teams.len()],
+            shots_hits: vec![(0, 0); seats.len()],
+            accuracy_counts: vec![Default::default(); seats.len()],
             put_in: Vec::new(),
             team_hit_shots: Vec::new(),
             team_hits: 0,
@@ -1126,7 +1161,7 @@ impl Game {
             stolen_drops: Vec::new(),
             stolen_log: Vec::new(),
             taken: 0,
-            took: vec![None; teams.len()],
+            took: vec![None; seats.len()],
             taken_killed: 0,
             use_line: false,
             take_m: BATTERY_M,
@@ -1138,7 +1173,7 @@ impl Game {
             put_ms: bench_settings().number("SRP_BENCH_PUT_MS")
                 .unwrap_or(PUT_MS),
             body_block_m: bench_settings().number("SRP_BENCH_BODY_BLOCK_M").filter(|&m: &f32| m > 0.0),
-            putting: vec![None; teams.len()],
+            putting: vec![None; seats.len()],
             put_presses: Vec::new(),
             put_in_log: Vec::new(),
             camp_m: None,
@@ -1157,7 +1192,7 @@ impl Game {
             aim_sway: crate::v026g::bots::recoil::ClientSway::Absent,
             swayed: [(0, 0.0); 2],
             volume: HitVolume::Disc,
-            shot_origins: vec![standin_hitbox::ShotOrigin::Reckoned; teams.len()],
+            shot_origins: vec![standin_hitbox::ShotOrigin::Reckoned; seats.len()],
             last_world_ms: None,
             scatter_drawn: Vec::new(),
             flight: standin_hitbox::BulletPath::Instant,
@@ -1174,14 +1209,41 @@ impl Game {
             traps: standin_traps::Traps::default(),
             world,
         };
-        for place in 0..teams.len() {
-            game.spawn(place);
+        if game.lone.is_some() {
+            game.spawn_lone(&(0..seats.len()).collect::<Vec<_>>());
+        } else {
+            for place in 0..seats.len() {
+                game.spawn(place);
+            }
         }
         game
     }
 
+    /// Lone players `due` at this tick spawn, each where the free-for-all's rule puts him ([`super::standin_ffa::LoneRule::choose`]).
+    fn spawn_lone(&mut self, due: &[Place]) {
+        let living: Vec<Vec3> = self.bodies.iter().filter(|body| body.alive).map(|body| body.feet).collect();
+        let tick = self.tick;
+        let rule = self.lone.as_mut().expect("a match of lone players");
+        let starts = rule.choose(due, &living, tick);
+        for (&place, start) in due.iter().zip(starts) {
+            let feet = self.floor_of_spawn(start.at, start.at);
+            self.revive(place, feet, start.yaw);
+        }
+    }
+
+    /// The dead lone players whose respawn is due spawn. All of a tick at once: the rule keeps those of one tick apart.
+    fn respawn_lone(&mut self, tick: u32) {
+        let due: Vec<Place> = (0..self.bodies.len())
+            .filter(|&place| !self.bodies[place].alive && tick >= self.bodies[place].dead_at + self.respawn_ms_of_body(place))
+            .collect();
+        if !due.is_empty() {
+            self.spawn_lone(&due);
+        }
+    }
+
+    /// A body of a team spawns, on a free point of its team's.
     pub(crate) fn spawn(&mut self, place: Place) {
-        let side = i32::from(self.bodies[place].team);
+        let side = i32::from(self.bodies[place].side.byte());
         let spawns: Vec<Vec3> = self
             .world
             .map
@@ -1217,25 +1279,32 @@ impl Game {
         // to and back from: the offset can land on a floor below or beside
         // the spawn that no way leaves (Rudnya: 0.7 % of offsets, one spawn
         // 12 %), where the game never puts a body (it spawns on the point).
+        let feet = self.floor_of_spawn(at, point);
+        // Facing the other side.
+        let yaw = if side == 0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 };
+        self.revive(place, feet, yaw);
+    }
+
+    /// The floor a spawn at `at` stands on, and where it is there: one a walk gets to and back from, else the floor of `point`.
+    fn floor_of_spawn(&self, at: Vec3, point: Vec3) -> (Option<NodeId>, Vec3) {
         let grid = &self.world.grid;
         let node = grid
             .locate(at, 3.0)
             .filter(|&n| grid.reached(n) && grid.returns(n))
             .or_else(|| grid.locate(point, 3.0));
-        let feet = node.map_or(at, |n| self.world.grid.position(n));
+        (node, node.map_or(at, |n| grid.position(n)))
+    }
+
+    /// `place` lives again, on the floor `(node, feet)`, looking along `yaw`, with everything of a new life.
+    fn revive(&mut self, place: Place, (node, feet): (Option<NodeId>, Vec3), yaw: f32) {
         let tick = self.tick;
         let tier = self.damage.tier;
         let body = &mut self.bodies[place];
         // The team's kit switches (`SRP_BENCH_UPGRADES_ONLY`): its arms, ammo and stamina rates are built under them.
-        let _kit = super::team_kit::scope(Side::of_byte(body.team));
+        let _kit = super::team_kit::scope(body.side);
         body.feet = feet;
         body.node = node;
-        // Facing the other side.
-        body.yaw = if side == 0 {
-            -std::f32::consts::FRAC_PI_2
-        } else {
-            std::f32::consts::FRAC_PI_2
-        };
+        body.yaw = yaw;
         body.pitch = 0.0;
         body.blend = Blend::default();
         body.landing_walk = None;
@@ -1262,7 +1331,7 @@ impl Game {
         body.alive = true;
         body.spawned = tick;
         if let Some(rule) = &self.protection {
-            body.shield = rule.spawn(body.team, tick);
+            body.shield = rule.spawn(body.side, tick);
         }
         body.carrying = None;
         body.heal.spawn();
@@ -1316,8 +1385,8 @@ impl Game {
         }
         let tier = self.damage.tier;
         // Where the bodies stood at the start of the tick, for the enemy block (`body_block_m`).
-        let mut standing: Vec<(Vec3, u8, bool)> = if self.body_block_m.is_some() {
-            self.bodies.iter().map(|b| (b.feet, b.team, b.alive)).collect()
+        let mut standing: Vec<(Vec3, Side, bool)> = if self.body_block_m.is_some() {
+            self.bodies.iter().map(|b| (b.feet, b.side, b.alive)).collect()
         } else {
             Vec::new()
         };
@@ -1356,7 +1425,7 @@ impl Game {
                 body.target = target;
                 // Another weapon taken, or a reload: no kick.
                 if gun.item != body.gun.item {
-                    let _kit = super::team_kit::scope(Side::of_byte(body.team));
+                    let _kit = super::team_kit::scope(body.side);
                     body.gun = gun;
                     body.recoil = Recoil::new(kick_of(gun.item));
                     // [A307] The client's kick takes the kit's recoil modifier (`SRP_BENCH_CLIENT_KIT_RECOIL`, off for now).
@@ -1518,10 +1587,9 @@ impl Game {
                 continue;
             }
             if !self.bodies[place].alive {
-                let team = usize::from(self.bodies[place].team);
-                let may = self.tickets.is_none_or(|tickets| tickets[team] > 0);
                 let respawn = self.respawn_ms_of_body(place) + self.placed_walk_ms(place);
-                if may && tick >= self.bodies[place].dead_at + respawn {
+                // Lone players respawn together, after every body's move (`respawn_lone`).
+                if self.lone.is_none() && self.may_respawn(place) && tick >= self.bodies[place].dead_at + respawn {
                     self.spawn(place);
                 }
                 continue;
@@ -1678,10 +1746,10 @@ impl Game {
                     let t = client.tick(&super::standin_jump::GridWalker(grid), kin, client_body::Input { keys: newest, yaw: body.yaw });
                     // An enemy body in the way: the move that closes on it within the two radii is not made (the world sets both back).
                     let blocker = self.body_block_m.and_then(|m| {
-                        standing.iter().enumerate().position(|(other, &(at, team, alive))| {
+                        standing.iter().enumerate().position(|(other, &(at, side, alive))| {
                             other != place
                                 && alive
-                                && team != body.team
+                                && side != body.side
                                 && (at.y - body.feet.y).abs() < 1.5
                                 && t.feet.distance_xz(at) < m
                                 && t.feet.distance_xz(at) < body.feet.distance_xz(at)
@@ -1694,7 +1762,7 @@ impl Game {
                         client = held;
                     } else {
                         super::standin_jump::client_moves::count(super::standin_jump::client_moves::Kind::Stepped);
-                        self.climbs.note(standin_climb::Way::Walk, tick, place, body.team, body.feet, t.feet);
+                        self.climbs.note(standin_climb::Way::Walk, tick, place, body.side, body.feet, t.feet);
                         let falling = !t.in_jump && client.controller().velocity.y < -CLIENT_FALLING_MS;
                         body.client_fall_from = match (falling, body.client_fall_from) {
                             (true, None) => Some(body.feet),
@@ -1711,7 +1779,7 @@ impl Game {
                             let sprint = client_body::sprints(press_keys) && speed >= mapdata::controller::jump::WALK_CAP_MS * kin.level;
                             let fall_v = (!t.on_ground).then(|| (-client.controller().velocity.y).max(0.0));
                             let way = if sprint { standin_climb::Way::SprintJump } else { standin_climb::Way::ShortJump };
-                            self.climbs.note(way, tick, place, body.team, from, t.feet);
+                            self.climbs.note(way, tick, place, body.side, from, t.feet);
                             self.landings.push(super::standin_jump::Landing { place, at, to: t.feet, sprint, fall_v });
                             if super::bench_settings().flag("SRP_BENCH_STAND_IN_JUMP_LOG") {
                                 eprintln!(
@@ -1748,7 +1816,7 @@ impl Game {
                             // The rise is from the floor the body left (the walk before the jump is the walk's), not from the press.
                             let from = Vec3::new(from.x, base.unwrap_or(from.y), from.z);
                             let way = if landing.sprint { standin_climb::Way::SprintJump } else { standin_climb::Way::ShortJump };
-                            self.climbs.note(way, tick, place, body.team, from, landing.to);
+                            self.climbs.note(way, tick, place, body.side, from, landing.to);
                         }
                         self.landings.push(landing);
                     }
@@ -1870,10 +1938,10 @@ impl Game {
                     }
                     // An enemy body in the way: the move that closes on it within the two radii is not made.
                     let blocker = self.body_block_m.and_then(|m| {
-                        standing.iter().enumerate().position(|(other, &(at, team, alive))| {
+                        standing.iter().enumerate().position(|(other, &(at, side, alive))| {
                             other != place
                                 && alive
-                                && team != body.team
+                                && side != body.side
                                 && (at.y - body.feet.y).abs() < 1.5
                                 && feet.distance_xz(at) < m
                                 && feet.distance_xz(at) < body.feet.distance_xz(at)
@@ -1921,7 +1989,7 @@ impl Game {
                         }
                     } else if !blocked {
                         let way = if lifted { standin_climb::Way::Lift } else { standin_climb::Way::Walk };
-                        self.climbs.note(way, tick, place, body.team, body.feet, feet);
+                        self.climbs.note(way, tick, place, body.side, body.feet, feet);
                         body.node = Some(node);
                         body.feet = feet;
                         if let Some(stood) = standing.get_mut(place) {
@@ -1978,6 +2046,9 @@ impl Game {
             self.bodies[a].colliding_with_player = true;
             self.bodies[b].colliding_with_player = true;
         }
+        if self.lone.is_some() {
+            self.respawn_lone(tick);
+        }
         standin_damage::regenerate(&self.damage, &mut self.bodies, tick);
         self.use_and_drop(&pressed);
         self.resupply(&pressed);
@@ -1996,7 +2067,7 @@ impl Game {
         if let Some(rule) = self.research.as_mut() {
             let bodies = self.bodies.iter().map(|body| {
                 body.alive.then_some(super::standin_research::Living {
-                    team: body.team,
+                    side: body.side,
                     feet: body.feet,
                     crouched: body.keys & key::CROUCH != 0,
                 })
@@ -2054,13 +2125,13 @@ impl Game {
         if self.camp_done {
             return;
         }
-        let Some(&(_, home)) = self.containers.iter().find(|(t, _)| *t == 0) else {
+        let Some(&(_, home)) = self.containers.iter().find(|(side, _)| *side == Side::FIRST) else {
             return;
         };
         if let Some(place) = (0..self.bodies.len()).find(|&p| {
             let body = &self.bodies[p];
             body.alive
-                && body.team == 0
+                && body.side == Side::FIRST
                 && body.carrying.is_some()
                 && body.feet.distance_xz(home) <= camp_m
         }) {
@@ -2233,9 +2304,9 @@ impl Game {
             0.0
         };
         if sway_deg > 0.0 {
-            let team = &mut self.swayed[usize::from(body.team).min(1)];
-            team.0 += 1;
-            team.1 += sway_deg;
+            let swayed = &mut self.swayed[body.crew.index()];
+            swayed.0 += 1;
+            swayed.1 += sway_deg;
         }
         let body = &self.bodies[shooter];
         let [fx, fz] = forward(body.yaw + sway_deg.to_radians());
@@ -2261,20 +2332,20 @@ impl Game {
         {
             let before = super::aimpoint::rays_cast();
             let crouched = target.keys & key::CROUCH != 0;
-            let team = usize::from(body.team).min(1);
+            let crew = body.crew.index();
             if !super::aimpoint::shows(eye, super::aimpoint::BodyAt { feet: target.feet, crouched, yaw: target.yaw }, &self.world.sight, || true) {
                 self.hidden += 1;
-                self.hidden_by[team] += 1;
+                self.hidden_by[crew] += 1;
             }
             let reach = (Self::chest(target) - eye).length() - 0.5;
             if self.world.sight.ray_cast(eye, dir, reach).is_some() {
                 self.walled += 1;
-                self.walled_by[team] += 1;
+                self.walled_by[crew] += 1;
                 let kept = self.cover_flight(shooter, eye, dir, reach).share;
                 if kept > DamageShare::NONE {
-                    self.walled_through_by[team] += 1;
+                    self.walled_through_by[crew] += 1;
                 }
-                self.pierce_stats.borrow_mut().walled_bands[team][PierceStats::band(kept)] += 1;
+                self.pierce_stats.borrow_mut().walled_bands[crew][PierceStats::band(kept)] += 1;
             }
             self.metric_rays += super::aimpoint::rays_cast() - before;
         }
@@ -2297,7 +2368,7 @@ impl Game {
         // The bullet meets a bear trap's cylinder before any body: it is disarmed.
         self.trap_shot(shooter, eye, dir, best.map(|b| b.1), tick);
         let shooter_body = &self.bodies[shooter];
-        let team = shooter_body.team;
+        let side = shooter_body.side;
         let (moving, aimed, crouched) = fight_tally::stance(shooter_body.keys);
         let aimed_at = shooter_body
             .target
@@ -2323,10 +2394,10 @@ impl Game {
             fired: ammo.buck_shot.clamp(1, 255) as u8,
             ..Default::default()
         };
-        for &(_, _, pellets) in disc_strikes.iter().filter(|s| self.bodies[s.0].team != team) {
+        for &(_, _, pellets) in disc_strikes.iter().filter(|s| self.bodies[s.0].side != side) {
             landed.on_enemy = landed.on_enemy.saturating_add(pellets.min(255) as u8);
         }
-        for strike in boxes.iter().filter(|s| self.bodies[s.body].team != team) {
+        for strike in boxes.iter().filter(|s| self.bodies[s.body].side != side) {
             landed.on_enemy += 1;
             landed.parts[strike.param.part().index()] += 1;
         }
@@ -2336,7 +2407,7 @@ impl Game {
                 .iter()
                 .map(|&(body, _, pellets)| (body, pellets))
                 .chain(boxes.iter().map(|s| (s.body, 1)))
-                .filter(|&(body, _)| self.bodies[body].team != team)
+                .filter(|&(body, _)| self.bodies[body].side != side)
                 .collect();
             let counts = &mut self.accuracy_counts;
             counts[shooter].fired += u32::from(landed.fired);
@@ -2354,7 +2425,7 @@ impl Game {
                     .iter()
                     .map(|&(body, along, _)| (body, along))
                     .chain(boxes.iter().map(|s| (s.body, s.along)))
-                    .filter(|&(body, _)| self.bodies[body].team != team)
+                    .filter(|&(body, _)| self.bodies[body].side != side)
             };
             aimed_at
                 .map(|(t, ..)| t)
@@ -2623,7 +2694,7 @@ impl Game {
         }
         let [eye, dir, view_dir] = line;
         let gun = self.bodies[shooter].gun;
-        let team_hit = self.bodies[target].team == self.bodies[shooter].team;
+        let team_hit = self.bodies[target].side == self.bodies[shooter].side;
         if team_hit {
             self.team_hits += 1;
             self.team_hit_shots.push((shooter, target, eye, dir, cone, view_dir));
@@ -2658,7 +2729,7 @@ impl Game {
 
     fn land_boxes(&mut self, shooter: Place, strikes: &[BoxStrike], line: [Vec3; 3], cone: f32, tick: u32) {
         let [eye, dir, view_dir] = line;
-        let (gun, team) = (self.bodies[shooter].gun, self.bodies[shooter].team);
+        let Body { gun, side, crew, .. } = self.bodies[shooter];
         let mut bodies: Vec<Place> = Vec::new();
         let mut enemy_hit = false;
         for strike in strikes {
@@ -2673,7 +2744,7 @@ impl Game {
             let landed: Vec<(standin_hitbox::HitParam, Load)> =
                 strikes.iter().filter(|s| s.body == target).map(|s| (s.param, s.load)).collect();
             let through_cover = strikes.iter().any(|s| s.body == target && s.share < DamageShare::ALL);
-            let team_hit = self.bodies[target].team == team;
+            let team_hit = self.bodies[target].side == side;
             if team_hit {
                 self.team_hits += 1;
                 self.team_hit_shots.push((shooter, target, eye, dir, cone, view_dir));
@@ -2681,7 +2752,7 @@ impl Game {
                 enemy_hit = true;
                 self.hit_log.push((tick, shooter, target));
                 if through_cover {
-                    self.cover_hits_by[usize::from(team).min(1)] += 1;
+                    self.cover_hits_by[crew.index()] += 1;
                 }
             }
             // [Gap 8] A protected body: the hit dropped whole, or its damage times `1 - factor` (`standin_protection.rs`).
@@ -2700,7 +2771,7 @@ impl Game {
             let was_alive = self.bodies[target].alive;
             self.settle(shooter, target, team_hit, pain_before, tick);
             if through_cover && !team_hit && was_alive && !self.bodies[target].alive {
-                self.cover_kills_by[usize::from(team).min(1)] += 1;
+                self.cover_kills_by[crew.index()] += 1;
             }
         }
         if enemy_hit {
@@ -2715,7 +2786,7 @@ impl Game {
             return;
         };
         for body in self.bodies.iter_mut().filter(|body| body.alive) {
-            rule.tick(&mut body.shield, body.team, body.feet, tick);
+            rule.tick(&mut body.shield, body.side, body.feet, tick);
         }
     }
 
@@ -2728,6 +2799,21 @@ impl Game {
             Some(_) => {}
         }
         scale
+    }
+
+    /// `place`'s death in the statistics, and off his team's tickets.
+    fn book_death(&mut self, place: Place) {
+        self.stats[place].1 += 1;
+        self.stats[place].2 = 0;
+        if let Some(tickets) = self.tickets.as_mut() {
+            let left = &mut tickets[team_of(self.bodies[place].side)];
+            *left = left.saturating_sub(1);
+        }
+    }
+
+    /// Whether `place` comes back after a death: not when his team is out of tickets.
+    fn may_respawn(&self, place: Place) -> bool {
+        self.tickets.is_none_or(|tickets| tickets[team_of(self.bodies[place].side)] > 0)
     }
 
     /// After a hit on `target`: a team hit's pain is noted, and a lethal one is a kill.
@@ -2755,13 +2841,13 @@ impl Game {
             if self.took[target].is_some_and(|at| tick <= at + TAKEN_KILLED_MS) {
                 self.taken_killed += 1;
             }
-            self.batteries[battery] = Lying::Free(dropped_at(other.feet), 1 << other.team);
+            self.batteries[battery] = Lying::Free(dropped_at(other.feet), 1 << other.side.byte());
             if kind != Kill::Own {
                 self.carrier_kills.push((killer, target));
                 let (c, k) = (other.feet, killer_feet.unwrap_or(other.feet));
                 self.carry_kill_lines.push(format!(
                     "CARRYKILL t={tick} carrier={target} team={} at=({:.1},{:.1},{:.1}) killer={killer} from=({:.1},{:.1},{:.1}) dist={:.1} carried_ms={}",
-                    other.team,
+                    other.side.byte(),
                     c.x,
                     c.y,
                     c.z,
@@ -2783,12 +2869,11 @@ impl Game {
             self.kill_log.push((tick, killer, target));
         }
         self.kills_all.push((tick, killer, target));
-        self.stats[target].1 += 1;
-        self.stats[target].2 = 0;
-        if let Some(tickets) = self.tickets.as_mut() {
-            let team = usize::from(other.team);
-            tickets[team] = tickets[team].saturating_sub(1);
+        // The match's kills are counted up to the one that wins it (`standin_ffa::Race`).
+        if self.lone.as_ref().is_some_and(|lone| lone.race.won.is_some()) {
+            return;
         }
+        self.book_death(target);
         match kind {
             Kill::Mate => {
                 self.team_kills += 1;
@@ -2805,10 +2890,13 @@ impl Game {
                 self.stats[killer].0 += 1;
                 self.last_kills[killer] = tick;
                 self.stats[killer].2 += 1;
+                if let Some(lone) = self.lone.as_mut() {
+                    lone.race.kill(killer, self.stats[killer].0, tick);
+                }
                 // Research: the invader's kill, by the rule's state before this tick's.
-                let teams = (self.bodies[killer].team, self.bodies[target].team);
+                let sides = (self.bodies[killer].side, self.bodies[target].side);
                 if let Some(rule) = self.research.as_mut() {
-                    rule.kill(killer, target, teams.0, teams.1);
+                    rule.kill(killer, target, sides.0, sides.1);
                 }
             }
             Kill::Own => {}
@@ -2936,16 +3024,11 @@ impl Game {
             body.alive = false;
             body.dead_at = tick;
             if let Some(battery) = body.carrying.take() {
-                self.batteries[battery] = Lying::Free(dropped_at(body.feet), 1 << body.team);
+                self.batteries[battery] = Lying::Free(dropped_at(body.feet), 1 << body.side.byte());
             }
-            let team = usize::from(body.team);
             self.zone_deaths += 1;
             self.fields.stats.deaths += u32::from(per_live >= per_baked);
-            self.stats[place].1 += 1;
-            self.stats[place].2 = 0;
-            if let Some(tickets) = self.tickets.as_mut() {
-                tickets[team] = tickets[team].saturating_sub(1);
-            }
+            self.book_death(place);
         }
         self.restart_zone_clocks(&struck, tick);
     }
@@ -3155,17 +3238,12 @@ impl Game {
             body.alive = false;
             body.dead_at = tick;
             if let Some(battery) = body.carrying.take() {
-                self.batteries[battery] = Lying::Free(dropped_at(body.feet), 1 << body.team);
+                self.batteries[battery] = Lying::Free(dropped_at(body.feet), 1 << body.side.byte());
             }
-            let team = usize::from(body.team);
             self.zone_deaths += 1;
             self.zone_pool_deaths[which] += 1;
             self.fields.stats.deaths += u32::from(per_live > 0.0 && baked_cost.most() <= 0.0);
-            self.stats[place].1 += 1;
-            self.stats[place].2 = 0;
-            if let Some(tickets) = self.tickets.as_mut() {
-                tickets[team] = tickets[team].saturating_sub(1);
-            }
+            self.book_death(place);
         }
         self.restart_zone_clocks(&struck, tick);
     }
@@ -3313,7 +3391,7 @@ impl Game {
             if (body.keys & key::DROP != 0 || by_fire)
                 && let Some(battery) = body.carrying
             {
-                self.batteries[battery] = Lying::Free(dropped_at(body.feet), 1 << body.team);
+                self.batteries[battery] = Lying::Free(dropped_at(body.feet), 1 << body.side.byte());
                 self.bodies[place].carrying = None;
                 self.bodies[place].drawn_at = self.tick + draw_ms(body.gun);
                 self.drops[usize::from(!by_fire)] += 1;
@@ -3322,10 +3400,10 @@ impl Game {
             if pressed[place] & key::USE == 0 {
                 continue;
             }
-            let team = body.team;
+            let side = body.side;
             match body.carrying {
                 Some(battery) => {
-                    let home = self.containers.iter().position(|(t, _)| *t == team);
+                    let home = self.containers.iter().position(|(owner, _)| *owner == side);
                     let was_putting = self.putting[place].is_some();
                     let began = !was_putting
                         && home.is_some_and(|id| {
@@ -3357,8 +3435,8 @@ impl Game {
                         i >= self.untakeable
                             && matches!(b, Lying::Free(at, _) if self.uses_battery(&body, *at))
                     });
-                    let theirs = self.containers.iter().position(|(t, at)| {
-                        *t != team && self.uses(&body, *at + USE_BOX_UP, USE_BOX_M)
+                    let theirs = self.containers.iter().position(|(owner, at)| {
+                        *owner != side && self.uses(&body, *at + USE_BOX_UP, USE_BOX_M)
                     });
                     if let Some(battery) = free {
                         if let Lying::Free(at, _) = self.batteries[battery] {
@@ -3377,13 +3455,14 @@ impl Game {
                     {
                         self.batteries[battery] = Lying::Carried(place);
                         self.bodies[place].carrying = Some(battery);
-                        self.points[usize::from(1 - team)] -= 1;
+                        let robbed = self.containers[id].0;
+                        self.points[team_of(robbed)] -= 1;
                         self.stolen += 1;
                         self.thieves.push(place);
                         if self.stolen_marks.len() <= battery {
                             self.stolen_marks.resize(battery + 1, None);
                         }
-                        self.stolen_marks[battery] = Some((1 - team, None));
+                        self.stolen_marks[battery] = Some((robbed, None));
                     }
                 }
             }
@@ -3396,7 +3475,7 @@ impl Game {
         let tick = self.tick;
         for place in 0..self.bodies.len() {
             let body = &self.bodies[place];
-            let team = i32::from(body.team);
+            let team = i32::from(body.side.byte());
             let shape = self
                 .world
                 .map
@@ -3413,12 +3492,12 @@ impl Game {
 
     /// `place`'s battery goes into container `id`.
     pub(crate) fn put_into(&mut self, place: Place, battery: usize, id: usize) {
-        let team = self.bodies[place].team;
+        let side = self.bodies[place].side;
         self.batteries[battery] = Lying::Home(id as u8);
         self.bodies[place].carrying = None;
-        self.stolen_home(battery, team);
-        self.points[usize::from(team)] += 1;
-        self.delivered[usize::from(team)] += 1;
+        self.stolen_home(battery, side);
+        self.points[team_of(side)] += 1;
+        self.delivered[team_of(side)] += 1;
         self.put_in.push(place);
         self.put_in_log.push((place, self.tick));
     }
@@ -3434,17 +3513,17 @@ impl Game {
         }
     }
 
-    /// A battery was put into team `team`'s container.
-    pub(crate) fn stolen_home(&mut self, battery: usize, team: u8) {
+    /// A battery was put into `side`'s container.
+    pub(crate) fn stolen_home(&mut self, battery: usize, side: Side) {
         if let Some(mark) = self.stolen_marks.get_mut(battery).and_then(Option::take)
             && let (owner, Some((fell, alive))) = mark
         {
             self.stolen_drops
-                .push((owner == team, self.tick.saturating_sub(fell), alive));
+                .push((owner == side, self.tick.saturating_sub(fell), alive));
             self.stolen_log.push(format!(
                 "{} battery {battery} home with {}, {} ms after it fell",
                 self.tick,
-                if owner == team {
+                if owner == side {
                     "its owners"
                 } else {
                     "the thieves"
@@ -3489,8 +3568,7 @@ impl Game {
         // [Gap 13] The dead bodies that will respawn and when, as the client's respawn rule holds them.
         let respawns = (0..self.bodies.len())
             .filter(|&place| {
-                let body = &self.bodies[place];
-                !body.alive && self.tickets.is_none_or(|tickets| tickets[usize::from(body.team)] > 0)
+                !self.bodies[place].alive && self.may_respawn(place)
             })
             .map(|place| (place, self.bodies[place].dead_at + self.respawn_ms_of_body(place) + self.placed_walk_ms(place)))
             .collect();
@@ -3510,8 +3588,9 @@ impl Game {
             kill_kinds: Vec::new(),
             time: self.tick,
             stats: self.stats.clone(),
-            points: Some(self.tickets.unwrap_or(self.points)),
-            can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
+            // The two teams' of the score display; a match of lone players has none.
+            points: self.lone.is_none().then(|| self.tickets.unwrap_or(self.points)),
+            can_respawn: self.lone.is_none().then(|| self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
             // Research: what the HUD shows of the rule's state, as the server makes it from a world's rule.
             research: self.research.as_ref().map(super::standin_research::ResearchRule::shown),
