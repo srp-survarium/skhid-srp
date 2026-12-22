@@ -149,6 +149,7 @@ impl Reflex {
     }
 
     /// [measure] The last reload started, if any.
+    #[cfg(test)]
     pub(crate) fn reload_note(&self) -> Option<ReloadNote> {
         self.gun.reload_note
     }

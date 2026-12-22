@@ -426,11 +426,11 @@ impl Cadence {
                 if held && !self.down {
                     (self.left, self.next) = (shots, Some(now_ms));
                 }
-                while let Some(next) = self.next.filter(|&next| next <= now_ms + 1e-3) {
+                while let Some(next) = self.next.filter(|&next| self.left > 0 && next <= now_ms + 1e-3) {
                     shot(next);
                     self.last = Some(next);
                     self.left -= 1;
-                    self.next = (self.left > 0).then_some(next + interval_ms);
+                    self.next = Some(next + interval_ms);
                 }
             }
         }
@@ -633,5 +633,23 @@ mod tests {
             cadence.tick(now, [0, 400, 450].contains(&now), Repeat::Press(3), 55.0, |t| shots.push(t));
         }
         assert_eq!(shots, vec![0.0, 55.0, 110.0, 400.0, 455.0, 510.0]);
+    }
+
+    /// An automatic weapon is shot dry and the pistol goes on with its clock, in the tick where the hold's next shot was due: a hold
+    /// leaves no shots of a press to come, so none is counted before the pistol's own press.
+    #[test]
+    fn a_hold_leaves_no_shot_to_a_gun_of_presses() {
+        let mut cadence = Cadence::default();
+        let mut shots = Vec::new();
+        // 750 a minute, held to 200 ms: the next would come at 240.
+        for now in (0..=200).step_by(50) {
+            cadence.tick(now, true, Repeat::Held, 80.0, |t| shots.push(t));
+        }
+        assert_eq!(shots, vec![0.0, 80.0, 160.0]);
+        shots.clear();
+        for now in (250..=1_000).step_by(50) {
+            cadence.tick(now, now == 800, Repeat::Press(1), 200.0, |t| shots.push(t));
+        }
+        assert_eq!((shots, cadence.left), (vec![800.0], 0));
     }
 }
