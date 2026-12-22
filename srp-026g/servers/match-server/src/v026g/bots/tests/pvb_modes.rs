@@ -7,9 +7,8 @@
 //! - every offered map is of an offered mode (`pvb::MAPS`);
 //! - the real-map bench runs it: `scripts/bot-bench/run-ab.sh` has its bot mode in both of its `case` blocks (a mode's
 //!   cells are its maps' `day_<n>` files);
-//! - the lobby's bot menu shows it as a kind of its own: the movie's `PVB_MODE_ROWS` is the number of modes,
-//!   `pvbKind` keeps it apart (the batteries are the menu's default kind), and `pvbModeName` names it by the rooms'
-//!   table when the game has no name of its own for it (`Modes.tsv` has its row).
+//! - the lobby's bot menu can name it: the movie lists whatever mode the server's rows have, by its row of the rooms'
+//!   table (`Modes.tsv`).
 //!
 //! The lobby's `bots_play` is `pvb::bots_play`, so it cannot differ. It replaces the Research design's "extensibility
 //! test (review A2)", whose source was not found.
@@ -101,54 +100,17 @@ fn the_bench_runs_every_offered_mode() {
     }
 }
 
-/// The `GameMode` constants the ActionScript `body` names (`GameMode.NAME`), as numbers by `GameMode.as`.
-fn movie_modes(body: &str, constants: &str) -> BTreeSet<u8> {
-    let value = |name: &str| -> u8 {
-        let line = constants
-            .lines()
-            .find(|line| line.contains(&format!(" {name}:int = ")))
-            .unwrap_or_else(|| panic!("GameMode.as has no {name}"));
-        line.rsplit("= ").next().unwrap().trim_end_matches(';').trim().parse().unwrap()
-    };
-    body.split("GameMode.")
-        .skip(1)
-        .map(|rest| rest.chars().take_while(|c| c.is_ascii_uppercase() || *c == '_').collect::<String>())
-        .map(|name| value(&name))
-        .collect()
-}
-
-/// The movie's function `name`: from its line to its closing brace (a method's, at the class's indent).
-fn function<'a>(movie: &'a str, name: &str) -> &'a str {
-    let start = movie.find(&format!("function {name}(")).unwrap_or_else(|| panic!("the movie has no {name}"));
-    let rest = &movie[start..];
-    let end = rest.find("\n      }\n").unwrap_or_else(|| panic!("{name} has no end"));
-    &rest[..end]
-}
-
+/// The movie names a mode by its row of the rooms' table and drops a number that has none (`pvbRowsOf`), so a mode
+/// without a row would be offered by the server and shown nowhere. The free-for-all's versions are held to the table by
+/// `survarium::v026g::twist`'s test.
 #[test]
-fn the_lobby_menu_shows_every_offered_mode_as_a_kind() {
-    let movie = read("flash/lobby_menu/src/survarium/gsearch/MatchMakingSettings.as");
-    let constants = read("flash/lobby_menu/src/survarium/constants/GameMode.as");
-    let rows = movie.lines().find(|line| line.contains("PVB_MODE_ROWS:int = ")).expect("PVB_MODE_ROWS");
-    let rows: usize = rows.rsplit("= ").next().unwrap().trim_end_matches(';').trim().parse().unwrap();
-    assert_eq!(rows, offered().count(), "the bot menu's mode rows (PVB_MODE_ROWS)");
-    let kind = function(&movie, "pvbKind");
-    let named = function(&movie, "pvbModeName");
-    // The batteries are the menu's default kind and the game's own name for it; Team Deathmatch has its own name too.
-    let default_kind = movie_modes(kind.rsplit(':').next().unwrap(), &constants);
-    let kinds = movie_modes(kind, &constants);
-    let srp_named = movie_modes(named.split("return RoomsText").next().unwrap(), &constants);
+fn the_lobby_menu_can_name_every_offered_mode() {
     let rooms = read("flash/lobby_menu/tables/survarium/rooms/Modes.tsv");
-    let faction_wars_named = named.contains("GameMode.FACTION_WARS");
     for game in offered() {
         let n = game.lobby_number();
-        assert!(kinds.contains(&n), "pvbKind does not keep {game:?} (mode {n}) apart");
-        let own_name = default_kind.contains(&n) || game == GameMode::TeamDeathmatch;
-        let named_here = srp_named.contains(&n) || (game == GameMode::FactionWars && faction_wars_named);
-        assert!(own_name || named_here, "pvbModeName gives {game:?} (mode {n}) no name");
         assert!(
             rooms.lines().any(|line| line.starts_with(&format!("MODES\t{n}\t"))),
-            "Modes.tsv has no row for mode {n}"
+            "{game:?} is offered and Modes.tsv has no row for mode {n}"
         );
     }
 }

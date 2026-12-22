@@ -12,7 +12,7 @@ use survarium::v026g::twist::Played;
 use super::standing_bots::with_maps;
 use super::*;
 use crate::v026g::MatchSetup;
-use crate::v026g::pvb::{HOLD, Hold};
+use crate::v026g::pvb::{Choice, HOLD, Hold};
 use crate::v026g::rooms::RoomBots;
 
 /// The size the bots fill a room's match to.
@@ -217,7 +217,8 @@ fn a_free_for_all_chosen_against_bots_has_its_size_in_all() {
     let mut world = super::super::pvb_tests::world_with(5);
     for places in [8_u8, 10] {
         let player = world.connect(&format!("Player{places}"));
-        let hold = Hold { size: RoomSize::InAll(places), map_id: played().map().id, until: world.now + HOLD };
+        let choice = Choice { size: RoomSize::InAll(places), played: played() };
+        let hold = Hold { choice, until: world.now + HOLD };
         world.core.pvb_holds.insert(world.ids[player].0, hold);
         world.take(player);
         world.ask(player, request::play(1));

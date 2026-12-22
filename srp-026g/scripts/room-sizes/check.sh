@@ -22,7 +22,7 @@ harness_work "${2:-}"
 
 # The texts the exe gives the movie (set_localization_data), from the dictionaries.
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
-harness_compile "$here/RoomSizesHarness.as" 1280,720 -source-path+="$work"
+harness_compile "$here/RoomSizesHarness.as" 1280,720 -source-path+="$work" -source-path+="$here/../pvb-menu"
 # Ruffle needs the movie's Scaleform placements adapted (a copy; the top bar's named parts).
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf"
 movies=(lobby_menu.swf)
