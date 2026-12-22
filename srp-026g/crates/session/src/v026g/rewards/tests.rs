@@ -4846,3 +4846,22 @@ fn a_kept_reports_packed_record_is_checked_as_a_whole_kit() {
     let lost = weapon_modules::fixtures::modules(&fits[..1]);
     assert!(!report_kit_fits(&dictionary, &lost, host, &[], packed[0]));
 }
+
+/// The log names the mode by its number in the lobby, a twist's own, and the seconds the pay is of.
+#[test]
+fn a_reward_is_one_line_of_the_log_with_its_mode_and_time() {
+    let mut players = ffa_players(&[("Alice", 12, 3)]);
+    players[0].time_in_match_ms = 754_321;
+    let reward = Reward { standing: Standing::Finished, money: 41_000, experience: 900, score: 150, ..Reward::default() };
+    let line = |twist| {
+        let outcome = MatchResult { twist, paid_as: PaidAs::WithBots, ..ffa_result(players.clone()) };
+        reward_line(&outcome, &players[0], &reward)
+    };
+    assert_eq!(
+        line(None),
+        "Match 0x77: Alice (Finished) gets 900 experience, 41000 money, 0 reputation with faction 0, quests 0 money, \
+         drop None (score 150, 12 kills, 754 s in the match; mode 8, paid as WithBots)"
+    );
+    let saloon = Armed::Cowboy(survarium::v026g::cowboy::Variation::Colt);
+    assert!(line(Some(saloon)).ends_with("mode 10, paid as WithBots)"), "{}", line(Some(saloon)));
+}
