@@ -4455,7 +4455,7 @@ va	name	location	role	basis
 0x003d9850	vostok::render::effect_compiler::set_stencil	stack+16	value duplicated to descriptor+0x44/+0x54	inferred
 0x003d9850	vostok::render::effect_compiler::set_stencil	stack+20	value duplicated to descriptor+0x40/+0x50	inferred
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+4	effect_compiler receiver	inferred
-0x003d98b0	vostok::render::effect_compiler::set_texture	stack+8	shader texture binding name forwarded to existence lookup and binding	inferred
+0x003d98b0	vostok::render::effect_compiler::set_texture	stack+8	shader texture binding name, looked up in the open pass's three shader stages' texture lists (0x3E31E0 at 0x3D99C1, 0x3D99E4, 0x3D9A0C); in none of them the call binds nothing and returns (0x3D9A17..0x3D9A23)	observed
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+12	texture resource path, defaulted when null or empty	inferred
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+16 (low byte)	streaming option combined with texture+0x2D and renderer settings at 0x3D9B43..0x3D9B7D	observed
 0x003d98b0	vostok::render::effect_compiler::set_texture	stack+20	initial mip count selector adjusted for renderer settings, FFFFFFFFh requests all, zero marks texture+0x2E	observed

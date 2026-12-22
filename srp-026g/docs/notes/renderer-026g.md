@@ -1903,17 +1903,15 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   generic0 lookup by distortion * mask. PROVEN (shader).
   Each distortion surface writes its offset and a mask of 1 where it passes the depth test, so
   both are 0 on anything in front of it: the held gun (its G-buffer is drawn at the front of the
-  depth range, section 6.2) and the world's things before an anomaly. The stock program reads the
-  mask at the offset's end, not at the pixel: a pixel beside the gun whose offset ends on the gun
-  is drawn unbent. That leaves a band of sharp scene round the gun as wide as the offset, with the
-  gun's own edges, on the side the offset comes from (#4496: over the rear sight, aimed at Fort's
-  anomaly). The pack `distortion-behind` (`/D SRP_BEHIND_ONLY=1`, `distortion_pack.py`) gives such
-  a pixel the longest, scaled by the mask at its own end, of the offset turned a quarter either way
-  on the screen, turned round, and half and a quarter of it either way; a pixel with no offset (the
-  gun, the reticle drawn after) is unbent as before. Measured on Fort with capture.py's camera at the
-  owner's place, the world's rocks and a bush in front of the anomaly: the stock program leaves 6.0 %
-  of the distorted pixels unbent at a 50 degree view and 8.9 % at 90, the pack 0.17 % and 0.08 %;
-  revision 111 the same (6.6 % and 9.5 %).
+  depth range, section 6.2) and the world's things before an anomaly. The program reads the mask
+  at the offset's end, not at the pixel: a pixel whose offset ends on something in front is drawn
+  unbent, as it is (the frame holds nothing of what is behind that thing). So a band of unbent
+  scene as wide as the offset lies beside whatever is in front, on the side the offset comes
+  from, on every anti-aliasing choice (10.1, "Under a distortion"). Measured on Fort with
+  capture.py's camera at the owner's place of #4496, anti-aliasing off, the world's rocks and a
+  bush in front of the anomaly: 6.0 % of the distorted pixels at a 50 degree view and 8.9 % at
+  90; revision 111 the same (6.6 % and 9.5 %). `distortion-behind@2` (#4502) drew such a pixel
+  through a substitute offset (the offset turned, turned round or shortened); taken out again.
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
 - Foreground (slot 22). `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)
@@ -2562,6 +2560,57 @@ every frame: OBSERVED (the capture rig's bursts log each frame's projection at t
 end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
 by eight places (below, "Accumulating resolve").
 
+**Under a distortion** (#4496, `temporal-aa@26`, `temporal-upscale@5`, site `temporal.inputs`). The
+distortion's two stages read no anti-aliasing option, and nothing hooks them: slot 3
+(`stage_accumulate_distortion::execute` 0x17B4F0) clears `$user$distortion` (rt 16, R16G16_FLOAT)
+and `$user$distortion_mask` (rt 17, R8), both the frame's size (create_targets 0x1633EF, 0x1635DC),
+and draws the distortion surfaces into them against the frame's depth (less-or-equal, no depth
+write, 0x1DDA85; with no entry in either of its two lists it returns before the clear,
+0x17B58A..0x17B5AE, the targets as the last such frame left them); slot 19 (0x1AE3B0) draws generic0 through `olta_blend` into generic1 and
+generic1 through `apply_distortion` back into generic0. The one thing a choice changes before the
+post-process is the projection's jitter (`render.jitter_gate` 0x13D388: temporal 8 places of up to
+0.44 pixels, SMAA T2x the stock pair of 0.25), which moves the gun's depth, the offsets and the
+mask together. So the frame that enters the post-process is bent the same on every choice, the
+unbent band beside what is in front (9.2) included. What differs is what each resolve does with
+it:
+
+```
+off, FXAA, SMAA 1x   this frame alone
+SMAA T2x             half of the frame before where the camera's motion (or an object's vector)
+                     puts the pixel: under a bend, half of the bend before
+temporal             nine tenths of its own earlier picture wherever that fits the colours around
+                     the pixel now (`fits`, `share`), this frame where it does not
+```
+
+The offsets move every frame (a panner, a sequence, particles) and nothing writes a vector or a
+depth for them: under a bend the temporal resolve's history is the picture of earlier bends. It
+kept that history pixel by pixel, wherever its colour lay among the 3 x 3 around the pixel, and
+dropped it beside: patches of held picture with hard edges inside the distortion, on this choice
+alone (the owner, 2026-12-22: "it is broken only on one antialiasing, others render it properly").
+In the live game since the resolve accumulates (patch 347, `temporal-aa@5` on; 0.26g's own 2xTAA
+took half of one frame, as SMAA T2x does).
+
+From `@26` the resolve reads the offsets themselves (`t_distortion`, `$user$distortion`, whole from
+slot 3 until the next frame's): where a distortion surface wrote an offset of MOVED_PIXELS or more
+the pixel is this frame's, from STILL_PIXELS on a growing share of it (`bent`, the ramp `moved`
+uses for a motion). The scaled resolve the same. A bend that does not move loses the history it
+could have used, and a pixel whose offset the stock program does not apply (it ends on something
+in front) is this frame's too.
+
+One flat surface, a still camera and a textured picture read through offsets of up to 6 pixels
+that travel across it, drawn through D3D11 with the result fed back as the history (96 x 64, the
+last 32 of 96 frames; mean distance of the resolve's picture from the frame's own, of 255):
+
+| the offsets travel, pixels a frame | 0 | 0.25 | 1 | 2.5 |
+|---|---:|---:|---:|---:|
+| the frame's picture changes by | 0 | 2.8 | 10.1 | 21.1 |
+| `@25` | 1.4 | 10.8 | 12.2 | 12.1 |
+| `@26` | 3.3 | 3.3 | 3.4 | 3.5 |
+
+Beside the bend both are 1.0 from the picture. `@26`'s 3.3 is one frame's sample (the resolve's
+3 x 3 reconstruction of it); `@25`'s 1.4 is the accumulated one, which a still bend gives up. Not
+seen in a game, and not drawn with the scaled resolve or the gun.
+
 **First person** (patch 215, `first_person_motion`). The gun and the hands keep their
 own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
 their written motion was a share of the view's: in turns, steps and the gun's sway TAA took half
@@ -3160,7 +3209,7 @@ jitter phases with camera and mesh motion, a second sight, a mark at the
 viewport edge and an unlit control.
 #### Below native resolution (#4293)
 
-`srp_render_scale 85` or `67` selects `temporal-upscale@4`, at Apply or at the start.
+`srp_render_scale 85` or `67` selects `temporal-upscale@5`, at Apply or at the start.
 Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
 or 1286×724. Round to the nearest even dimension for the half-size targets.
 Use native resolution for dimensions outside 16–8192 or if either the scene

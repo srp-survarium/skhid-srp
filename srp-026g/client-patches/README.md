@@ -9593,7 +9593,13 @@ Patch 347 makes it accumulate, with the resolve `temporal-aa@5` (`../shaders/taa
   the scene view and frame the stage draws the objects' motion for, by its own test (with the TAA's
   switch or the motion blur's); the resolve reads the vectors only for that frame (bit 17 otherwise).
 
-The three sites above it are on temporal anti-aliasing's path alone (push_jittering's jittered branch runs
+- `temporal.inputs` (0x1D69FD, effect_temporal_antialiasing::compile before its four textures): the
+  pass also takes `$user$distortion` as `t_distortion`, in every round of the compile (a name a
+  program does not declare binds nothing: set_texture 0x3D98B0 returns at 0x3D9A1B). The resolve
+  (`temporal-aa@26`, `temporal-upscale@5`) keeps no history where the distortion bent the frame
+  (`../docs/notes/renderer-026g.md` 10.1, "Under a distortion").
+
+The three sites above the last two are on temporal anti-aliasing's path alone (push_jittering's jittered branch runs
 only with r_antialiasing_method 2, 0x13D388; the two others are inside stage_postprocess's TAA
 branch, [esp+13h]): with anti-aliasing off or FXAA nothing changes. `@4` and the stock resolve must
 not run with this patch (they would take their own output as the other jitter sample): the patch and

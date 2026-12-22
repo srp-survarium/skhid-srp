@@ -24,6 +24,9 @@ Texture2D t_position : register(t0);
 Texture2D t_current_frame_color : register(t1);
 Texture2D t_previous_frame_color : register(t2);
 Texture2D t_object_motion_vectors : register(t3);
+// $user$distortion (exe patch 347 binds it): the offset, in uv, at which the
+// distortion (slot 19) read a pixel that a distortion surface covers.
+Texture2D t_distortion : register(t4);
 SamplerState s_linear : register(s0);
 
 // The share of this frame in the picture. Lower is steadier and keeps more of what
@@ -87,6 +90,17 @@ static const int2 NEIGHBOURS[8] = {
 float3 motion_at(int3 at)
 {
     return (frame_index & CAMERA_ONLY) != 0 ? 0 : t_object_motion_vectors.Load(at).xyz;
+}
+
+// The distortion's offsets move every frame and no vector says by how much: under a
+// bend the history is the picture of another bend, not this pixel's. How far the
+// pixel's picture was read from it, as `moved` counts a motion: 0 to STILL_PIXELS, 1
+// from MOVED_PIXELS. An offset that ends on something in front of the surface is not
+// applied by the stock program; such a pixel is this frame's too.
+float bent(int3 at, float2 size)
+{
+    float pixels = length(t_distortion.Load(at).xy * size);
+    return saturate((pixels - STILL_PIXELS) / (MOVED_PIXELS - STILL_PIXELS));
 }
 
 // Zero is ambiguous. A stationary object and a mesh without a vector both write it.
@@ -673,6 +687,8 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     if (nearLoose)
         share = max(share, camera);
     share = saturate(max(max(share, animated), fresh));
+    // Under a bend the pixel is this frame's, as with every other anti-aliasing.
+    share = max(share, bent(int3(pixel, 0), size));
     // Only at a coverage or depth boundary does supported_history drop taps
     // from the other surface. Follow the moving edge with the aligned sample.
     if (outline || depthEdge)

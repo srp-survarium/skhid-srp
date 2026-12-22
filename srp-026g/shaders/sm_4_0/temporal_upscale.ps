@@ -47,7 +47,7 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
     int first = (frame_index >> 3) & 8191;
     int second = (frame_index >> 18) & 8191;
     [branch] if ((first | second) != 0 &&
-                 (in_mark(first, centre, source) || in_mark(second, centre, source)))
+                 (in_mark(mark_bound(first, source), centre, 0) || in_mark(mark_bound(second, source), centre, 0)))
     {
         float2 sampleUV = clamp(centre, 0.5, float2(source) - 0.5) / source;
         return float4(t_current_frame_color.SampleLevel(s_linear, sampleUV, 0).rgb, 64.0 / 255.0);
@@ -223,5 +223,7 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
         float isolation = max(uneven.x, max(uneven.y, uneven.z));
         refresh = max(refresh, smoothstep(0.14, 0.225, changeInArea) * (1 - smoothstep(0.29, 0.42, isolation)));
     }
+    // Under a bend the pixel is this frame's (temporal_antialiasing.ps, `bent`).
+    refresh = max(refresh, bent(p, source));
     return float4(lerp(history, current, refresh), alpha);
 }

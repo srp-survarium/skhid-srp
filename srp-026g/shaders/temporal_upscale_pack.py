@@ -39,8 +39,8 @@ def main():
             # New families, no include records or shader configuration mask.
             blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'temporal-upscale', 'version': '4', 'target_build': '0.26g',
-        'description': 'Temporal reconstruction at 67 and 85 percent with less trailing on moving colour edges, steady at still depth edges. '
+        'format_version': 1, 'id': 'temporal-upscale', 'version': '5', 'target_build': '0.26g',
+        'description': 'Temporal reconstruction at 67 and 85 percent with less trailing on moving colour edges, steady at still depth edges, and no history under a distortion. '
                        'Built by srp-026g/shaders/temporal_upscale_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,

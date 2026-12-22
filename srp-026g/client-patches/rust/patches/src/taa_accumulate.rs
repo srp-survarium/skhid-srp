@@ -114,6 +114,15 @@ pub(crate) fn targets_replaced(thread: &crate::vostok::Thread) {
 /// anti-aliasing or the motion blur).
 static OBJECT_MOTION: Lock<Option<ViewFrame>> = Lock::new(None);
 
+/// `temporal.inputs`: the resolve reads where the distortion bent the frame.
+/// The distortion (slot 19) reads a pixel that a distortion surface covers at
+/// its place plus the surface's offset, which moves every frame with no
+/// vector of its own: a history kept there is the picture of earlier bends.
+pub fn on_inputs(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::effect_compile::bind_distortion(ctx);
+    Flow::Continue
+}
+
 /// `motion_vectors.accumulate`: the stage draws this frame's object motion.
 pub fn on_object_motion(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let frame = render_stage::object_motion_frame(ctx);
