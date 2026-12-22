@@ -418,8 +418,8 @@ fn give(account: &mut Account, record: &BotMatch, drop: Option<&drops::Drop>, rn
 mod tests {
     use super::*;
 
-    /// A record is taken on the maps an offline server's match against bots is played on, those of before the bots'
-    /// table (`pvb`'s tests write them out), and on no other.
+    /// A record is taken on the maps an offline server's match against bots is played on, the bots' table's
+    /// (`pvb::MAPS`; its tests say which those are), and on no other.
     #[test]
     fn a_record_on_a_map_without_bots_is_refused() {
         let terms = Terms::at(0);

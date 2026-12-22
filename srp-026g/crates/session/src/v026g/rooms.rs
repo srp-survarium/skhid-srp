@@ -508,8 +508,9 @@ impl Room {
     /// has a place in it (the owner's of 2026-11-22: a room whose match takes
     /// nobody is not entered; its newcomers queue, and a room is opened for
     /// them). Before it: its members and the bots it would start with
-    /// ([`Self::bots_to_start`]). A private room's newcomer plays its next
-    /// match: its seats alone.
+    /// ([`Self::bots_to_start`]). A private room: its seats alone, whether
+    /// its newcomer goes into the match being played or plays the next
+    /// ([`Self::takes_newcomers`]).
     pub fn free_places(&self) -> usize {
         let seats = self.capacity().saturating_sub(self.members.len());
         if !self.is_open() {
@@ -663,9 +664,16 @@ impl Room {
         }
     }
 
+    /// The card its match being played is of.
+    fn playing(&self) -> Option<Card> {
+        match self.stage {
+            Stage::InMatch { .. } => self.last,
+            Stage::Waiting | Stage::Vote { .. } => None,
+        }
+    }
+
     pub fn playing_bots(&self) -> bool {
-        matches!(self.stage, Stage::InMatch { .. })
-            && self.last.is_some_and(Card::bots)
+        self.playing().is_some_and(Card::bots)
     }
 
     /// [`Self::bot_fill`] of a `card` where every player is alone; `None` for any other.
@@ -676,10 +684,15 @@ impl Room {
         }
     }
 
-    /// Whether its match, as it was played last or is played now, takes members who come while it is played: one of
-    /// players alone does, one with the server's bots where they make room ([`BotsFrom::makes_room`]).
+    /// [`Self::own_fill`] of its match being played.
+    pub fn own_fill_played(&self) -> Option<OwnFill> {
+        self.own_fill(self.playing()?)
+    }
+
+    /// Whether its match being played takes members who come now: one of players alone does, one with the server's bots
+    /// where they make room ([`BotsFrom::makes_room`]). No match being played takes none.
     pub fn takes_newcomers(&self) -> bool {
-        self.last.is_some_and(|card| {
+        self.playing().is_some_and(|card| {
             card.row.bots_from(self.spec.door).is_none_or(|from| from.makes_room(card.played.mode().sides()))
         })
     }
@@ -4506,9 +4519,18 @@ mod tests {
             (with_bots, Row::Room, false, true),
             (humans, Row::Room, true, true),
         ] {
+            assert!(!rooms.get(key).unwrap().takes_newcomers(), "{row:?}: no match yet");
             for (card, takes) in [(Card { row, ..plain_map(POOL[0]) }, teams), (alone_on(row), alone)] {
                 rooms.started(key, 7, card, &[1], now);
-                assert_eq!(rooms.get(key).unwrap().takes_newcomers(), takes, "{card:?}");
+                let room = rooms.get(key).unwrap();
+                assert_eq!(room.takes_newcomers(), takes, "{card:?}");
+                let filled = card == alone_on(row) && row.bots_from(room.spec.door).is_some();
+                assert_eq!(room.own_fill_played().is_some(), filled, "{card:?}");
+                // Its match over, the card is the last one played and no match to go into.
+                assert_eq!(rooms.match_over(7), Some(key));
+                let room = rooms.get(key).unwrap();
+                assert_eq!((room.last, room.takes_newcomers()), (Some(card), false), "{card:?}");
+                assert_eq!(room.own_fill_played(), None, "{card:?}");
             }
         }
     }

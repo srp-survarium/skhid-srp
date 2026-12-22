@@ -1129,9 +1129,9 @@ impl Core<'_> {
                 })
             })
             .collect();
-        // The match server's own bots, after the players: against bots,
-        // 2N - 1 of them; a room's with bots, as many on each team as it
-        // says; none in any other match.
+        // The match server's own bots, after the players: against bots, every
+        // place but the player's; a room's with bots, as many as it says, on each
+        // team or, where every player is alone, in all; none in any other match.
         let seat_teams: Vec<u8> = formed.seats.iter().map(|seat| seat.team).collect();
         let bot_teams: Vec<u8> = match (pvb, room) {
             (Some(choice), _) => {

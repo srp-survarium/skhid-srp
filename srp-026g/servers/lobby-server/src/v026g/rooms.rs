@@ -355,7 +355,8 @@ pub(super) fn by_build(entries: Vec<(maps::Build, PoolEntry)>) -> Vec<PoolEntry>
         .collect()
 }
 
-/// The maps only an open room's card shows, which no create window lists (`offered` 0 in the
+/// The maps no create window lists, shown only by the cards of a room that deals versions
+/// ([`Door::deals_versions`]; `offered` 0 in the
 /// pool sent, [`wire::room_pool`]): the Catch the Battery and Arms Race maps of each free-for-all of
 /// `entries` that has them, which its card may draw as it draws a twist (`twist::Played::catch_the_battery`;
 /// the owner, 2026-12-02: "it should be ffa: catch the battery"), and `entries` do not hold. The
@@ -633,8 +634,8 @@ impl Core<'_> {
             // Every entry a private room may hold (a map played with a twist
             // only is a private room's plain free-for-all: the owner,
             // 2026-11-27, "which is fine for pub lobbies, not for private
-            // ones"), then the maps only an open room's card shows: the Catch
-            // the Battery maps its free-for-all cards may draw.
+            // ones"), then the maps no create window lists: Catch the Battery's
+            // and Arms Race's, which a free-for-all card may draw ([`shown_entries`]).
             RoomRequest::Pool { page } => {
                 let entries = self.room_entries();
                 let shown = shown_entries(&entries);
@@ -1804,7 +1805,7 @@ impl Core<'_> {
         // Anyone not strong: a strong one's side is `room_join_in`'s.
         let anyone = Worth::of([Strength::ZERO]);
         let bots = running.live_bots(live.as_ref());
-        let placement = match room.last.and_then(|card| room.own_fill(card)) {
+        let placement = match room.own_fill_played() {
             Some(fill) => policy::place_alone(sides, bots.iter().sum(), anyone, fill, &rule),
             None if running.server_bots.is_empty() => policy::place_joiner(sides, anyone, None, &rule),
             None => policy::place_with_bots(sides, bots, anyone, None, None, &rule),
@@ -3191,7 +3192,7 @@ impl Core<'_> {
         // every place, given up or not.
         let previous = side_in_match(account_id);
         let bots = running.live_bots(live.as_ref());
-        let alone = room.last.and_then(|card| room.own_fill(card));
+        let alone = room.own_fill_played();
         let placement = match (alone, room.arranged_side(account_id), mate_side) {
             (Some(fill), ..) => policy::place_alone(sides, bots.iter().sum(), worth, fill, &rule),
             _ if room.playing_bots() => {

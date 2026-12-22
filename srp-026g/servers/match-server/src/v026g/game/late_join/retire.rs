@@ -402,8 +402,7 @@ mod tests {
     }
 
     /// A game where every player is alone resolves a newcomer against its
-    /// own order. No room makes such a match with the server's bots yet
-    /// (the registry refuses it), so two of its places are made bots here.
+    /// own order. Two of the bench's places are made bots here.
     #[test]
     fn a_newcomer_takes_the_lowest_bots_place_where_every_player_is_alone() {
         let mut bench = Bench::growing(4, map(GameMode::FreeForAll).id, Settings::default());

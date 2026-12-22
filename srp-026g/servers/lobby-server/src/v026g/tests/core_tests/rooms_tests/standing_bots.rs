@@ -96,7 +96,7 @@ fn assert_level_ballots(rooms: &session::v026g::rooms::Rooms) {
         for (index, &card) in room.cards.iter().enumerate() {
             assert_eq!(card.bots(), index < 4);
         }
-        // The bot row's four cards show four of the bots' six modes, each once (the draw takes a mode no card shows).
+        // The bot row's four cards show four of the bots' modes, each once (the draw takes a mode no card shows).
         let mut modes: Vec<_> = room.cards.iter().filter(|card| card.bots()).map(|card| card.played.mode()).collect();
         let mut bots = room.cards.iter().filter(|card| card.bots());
         assert!(bots.all(|card| session::v026g::pvb::plays(&card.played, BotsFrom::Standing)), "level {cap}: {modes:?}");

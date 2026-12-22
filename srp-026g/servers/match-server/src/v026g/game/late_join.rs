@@ -251,7 +251,7 @@ impl Game {
     }
 
     /// A disconnected player keeps one place until the registry releases
-    /// it. Only consult the registry for pending public bot admissions.
+    /// it. Only a match whose bots make room asks the registry, while someone is on the way in.
     pub(crate) fn refresh_held_places(&mut self, registry: &crate::v026g::registry::MatchRegistry) {
         if self.replaces_bots()
             && self
