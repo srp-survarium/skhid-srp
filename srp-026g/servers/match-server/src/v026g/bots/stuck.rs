@@ -316,6 +316,8 @@ pub(super) struct Stuck {
     last_fast: Option<u32>,
     /// The links it failed since the match last heard ([`Self::tell_failed_links`], `dead_links.rs`).
     failed_links: Vec<super::dead_links::FailedLink>,
+    /// [keep off] Those of them it calls the link's fault, since the match last heard ([`Self::tell_link_at_fault`]).
+    links_at_fault: Vec<super::dead_links::FailedLink>,
     /// The links it failed last and when, for [`Nowhere`] alone.
     fails: Vec<(u32, super::dead_links::FailedLink)>,
     /// [unstick.link_made] The route jumps a world showed it up since the match last heard ([`Self::link_made`]).
