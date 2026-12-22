@@ -729,7 +729,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@13` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@14` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -1147,11 +1147,33 @@ smooth curve leaves the rows two away off both lines, and so does an
 ordinary silhouette. The horizontal difference, horizon taps, spatial
 filter and material are unchanged.
 
-One-layer glass and the search (#4528, `horizon-ao@13`). level_07's
+One-layer glass in Horizon AO (#4528, `horizon-ao@14`). level_07's
 debris glass is three sheets of `tiled/window/glass` laid over each
 other, 18, 24 and 26 mm over the hall's tiled floor (10 mm in places)
 and 34 to 42 mm over the lower floor beside it.
 
+- **The line** (`horizon_filter.ps`, and the same taps in
+  `horizon_temporal.ps`). The resolve weighs its 16 half-size taps by
+  how near their depth is to the pixel's, within 0.025 + 0.015 z, and a
+  pixel with no tap in that took no shade at all (visibility 1). The
+  taps are the odd rows. The floor seen through the glass is on even
+  rows and e·z/h deeper than every glass row beside it; only the row
+  three up comes back within reach, where three rows of the floor's
+  slope make the difference up. Under the sheets 34 to 42 mm over the
+  lower floor that is beyond 6 m of view depth at 1440 rows and beyond
+  8 m at render scale 125: nearer, the floor under the shards had no
+  shade, beyond it the glass's, on a line square to the view that
+  walked with the eye. Every tap now keeps a weight of 0.0001, so such
+  a pixel takes the mean of the taps around it; a tap at the pixel's
+  depth outweighs the others ten thousand times as before. In the model
+  below, with every receiver's visibility set to 0.6 (a shaded place),
+  17 to 62 % of the floor's pixels under the three sheets had
+  visibility 1 from 2 to 6 m at 1440 rows (22 to 81 % from 2 to 8 m at
+  render scale 125) and under 1 % beyond; with the least weight none
+  has, at any depth to 20 m. The cost: a pixel of a thing too thin to
+  hold a tap of its own (a wire, a blade of grass off the odd rows and
+  columns, with nothing of its depth within four pixels) takes the
+  shade of what is behind it where it took none.
 - **Its normal.** A row two away on another sheet is on neither line,
   so such a receiver was left to `tangent`'s rule for an isolated pixel,
   which asks 1 % of the depth to the nearer adjacent row: a sheet e
