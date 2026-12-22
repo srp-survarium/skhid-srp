@@ -4723,12 +4723,14 @@ st_srp_pvb_gear_max	Equipment level must be %1$s or lower
 st_srp_pvb_gear_max_yours	Equipment level must be %1$s or lower (yours: %2$s)
 st_srp_pvb_generic	A bot match cannot start now
 st_srp_pvb_hint	A match against bots, with bots on your team too
+st_srp_pvb_hint_ffa	A match against bots, everyone for themselves
 st_srp_pvb_in_match	You are already in a match
 st_srp_pvb_in_squad	Leave your squad first
 st_srp_pvb_maintenance	Maintenance starts soon, no new bot matches
 st_srp_pvb_no_answer	No answer from the server
 st_srp_pvb_off	Matches with bots are switched off now
 st_srp_pvb_outdated	Update your game
+st_srp_pvb_players	%1$s players
 st_srp_pvb_retry	No answer, try again
 st_srp_pvb_searching	Leave the search first
 st_srp_pvb_team_size	%1$s vs %2$s
