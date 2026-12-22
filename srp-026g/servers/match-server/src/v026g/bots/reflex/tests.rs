@@ -4416,6 +4416,12 @@ fn a_burst_guns_kicks_are_all_in_the_mirror() {
             shots.extend(std::iter::repeat_n(now, usize::from(r.mirror.seen.1)));
         }
         assert_eq!(shots, [1_000, 1_200, 1_400, 2_000, 2_200, 2_400, 3_000, 3_200, 3_400], "gated {gated}");
+        // Another kit with the same gun in the middle of a burst: the new gun has none of it to fire.
+        let arms = r.gun.arms.unwrap();
+        r.sent(5_000, key::FIRE, 0.0);
+        r.rearm(arms, 50);
+        r.sent(5_200, 0, 0.0);
+        assert_eq!(r.mirror.seen.1, 0, "gated {gated}");
     }
 }
 
