@@ -616,7 +616,7 @@ An item — `inventory_item::serialize` 0x2FFDF0:
 | u8 `player_profile_id` | the owner's kit |
 | u8 `m_slot_id` | LIKELY the slot number (item+0x254) |
 
-Ammunition, grenades, traps, boosters, armour: the header only (5 or 7 bytes). A **weapon** (`weapon_core::serialize` 0x2E3130) goes on from its header's start h: h+7 u32 seed, h+11 u32 `m_last_tick_time_in_ms`, h+15 bool `m_load_ammo_on_next_activate`, **h+16 u8 `m_ammo_in_magazine`**, h+17 `m_fire_queue_type`, h+18 `m_current_ammo_id`, h+19 bool `m_is_round_chambered` only for some weapons (weapon+0x5F0), then recoil, dispersion, the FSM (not traced to the end). Medkit: bool `m_active` and more; oxygen tank: bool, u32.
+Ammunition, grenades, traps, boosters, armour: the header only (5 or 7 bytes). A **weapon** (`weapon_core::serialize` 0x2E3130) goes on from its header's start h: h+7 u32 seed, h+11 u32 `m_last_tick_time_in_ms`, h+15 bool `m_load_ammo_on_next_activate`, **h+16 u8 `m_ammo_in_magazine`**, h+17 `m_fire_queue_type`, h+18 `m_current_ammo_id`, h+19 bool `m_is_round_chambered` only for some weapons (weapon+0x5F0), then recoil, dispersion, the FSM (not traced to the end). Medkit: bool `m_active` and more; oxygen tank: bool, u32. The client patches save more: patch 180 a u32 and a u16 after the tank's (11 bytes in all), patch 420 three bytes (pressure, spin, heat) of a gun with a `mechanism_kind`, after `m_current_ammo_id` and before the chamber's flag. The layout in force is `srp-validate`'s (`world/inventory.rs`, `world/weapon.rs`).
 
 ### 7.5 What the server reads
 

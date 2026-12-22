@@ -30,7 +30,7 @@
 use std::collections::BTreeMap;
 
 use super::super::dictionary::Dictionary;
-use srp_validate::world::{Ammo, Body, Chamber, GunState, Item, Measure};
+use srp_validate::world::{Ammo, Body, Chamber, GunState, Item, Measure, Mechanism};
 use super::super::item_params::item_params;
 use super::static_info::MatchProfile;
 
@@ -626,6 +626,11 @@ pub fn state_bytes(head: &PlayerState, inventory: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The pressure [`untouched_items`] gives a gun with a mechanism (client
+/// patch 420) nobody has fired: a fresh pneumatic one's. A capacitor's and a
+/// clockwork's is 204, and a gun's shape does not say which of them it is.
+const FRESH_PRESSURE: u8 = 200;
+
 /// The items of a kit's inventory as a game saves them untouched, for tests
 /// and scripted games (`srp_validate::world::Inventory`): each one's
 /// amount or condition, its owner (`place`, `kit`) and slot, and its body
@@ -644,13 +649,19 @@ pub fn untouched_items(place: u8, kit: u8, items: &[Item], in_hands: Option<u8>,
         match item.body {
             Body::None | Body::GrenadeSet => {}
             Body::Medkit { .. } => out.push(0),
-            Body::OxygenTank => out.extend([0; 5]),
+            // Not in use, its air (5 bytes); no Oxygen Rush, nothing used
+            // toward the next (client patch 180's 6).
+            Body::OxygenTank => out.extend([0; 11]),
             Body::Weapon(gun) => {
                 // The seed as the constructor stores it (a minstd_rand's
                 // state is 1..2^31-2, never 0), the tick.
                 out.extend(1u32.to_le_bytes());
                 out.extend([0; 4]);
                 out.extend([0, 0, 0, 0]); // load, magazine, fire queue, ammo
+                // Client patch 420's bytes come before the chamber's flag.
+                if let Mechanism::Saved { .. } = gun.mechanism {
+                    out.extend([FRESH_PRESSURE, 0, 0]); // no spin, no heat
+                }
                 if gun.chamber == Chamber::Saved {
                     out.push(0);
                 }
@@ -707,8 +718,13 @@ pub fn block_bytes(state: &[u8], animation: Option<&[u8]>) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::motion;
     use super::super::static_info::{MatchItem, MatchKit};
     use super::*;
+    use srp_validate::world::{
+        Block, Context, Desk, Gun, Inventory, ItemBody, OxygenTank, Profile, WeaponState, own_gun_id, player_tail_kept,
+    };
+    use weapon_pickup::WeaponSlot;
 
     #[test]
     fn an_animation_states_length_comes_from_its_own_bits() {
@@ -1103,6 +1119,104 @@ mod tests {
         let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
         assert_eq!(supplies.items[1].in_hand, Some(60));
         assert_eq!(supplies.items[0].magazine, None);
+    }
+
+    /// Each shape an item of a kit has is written as the world's check reads
+    /// it, the state to its exact end: a gun in the hands and one put away, a
+    /// player alive and one dead.
+    #[test]
+    fn an_untouched_kit_is_read_to_its_states_end() {
+        const STATES: [GunState; 5] =
+            [GunState::FlagByte, GunState::FlagByte, GunState::Flag, GunState::FlagByte, GunState::Fire];
+        let (plain, spins) = (Mechanism::Saved { allow_spin: false }, Mechanism::Saved { allow_spin: true });
+        for mechanism in [Mechanism::NotSaved, plain, spins] {
+            let pressure = (mechanism != Mechanism::NotSaved).then_some((FRESH_PRESSURE, 0, 0));
+            for chamber in [Chamber::NotSaved, Chamber::Saved] {
+                let chambered = (chamber == Chamber::Saved).then_some(false);
+                for (ammo, alive) in [(1, true), (2, true), (1, false), (2, false)] {
+                    let gun = Gun { states: &STATES, chamber, mechanism, ammo: Ammo::Kit(ammo) };
+                    let (guns, tanks) = untouched_kit_read(gun, alive);
+                    let saved = guns.iter().map(|gun| {
+                        let state = gun.mechanism().map(|state| (state.pressure, state.spin, state.heat));
+                        (state, gun.round_chambered(), gun.in_hand().is_some())
+                    });
+                    let expected = [(pressure, chambered, true), (pressure, chambered, false)];
+                    assert_eq!(saved.collect::<Vec<_>>(), expected, "{gun:?}, alive {alive}");
+                    assert_eq!(tanks.iter().map(OxygenTank::active).collect::<Vec<_>>(), [false]);
+                }
+            }
+        }
+    }
+
+    /// The guns and the oxygen tanks the world's check reads of place 1's
+    /// untouched kit: armour, `gun` in the hands and once more put away, a
+    /// stack, a medkit, a tank and grenades.
+    fn untouched_kit_read(gun: Gun<'static>, alive: bool) -> (Vec<WeaponState>, Vec<OxygenTank>) {
+        let item = |slot, measure, body| Item { slot, measure, body };
+        let items = [
+            item(0, Measure::Condition, Body::None),
+            item(7, Measure::Condition, Body::Weapon(gun)),
+            item(8, Measure::Amount, Body::None),
+            item(10, Measure::Condition, Body::Weapon(gun)),
+            item(13, Measure::Amount, Body::Medkit { influences: 3 }),
+            item(14, Measure::Condition, Body::OxygenTank),
+            item(19, Measure::Amount, Body::GrenadeSet),
+        ];
+        let kits: [[&[Item]; srp_validate::KITS]; 2] = [[&[], &[], &[]], [&items, &[], &[]]];
+        let held = own_gun_id(&kits[1], 1, 0, WeaponSlot::First).expect("a gun in slot 7");
+        // No hit effect; the gun in the hands and the next; no stamina and no
+        // weight; nothing carried, no artefact, the gun's slot, no grenade.
+        let mut inventory = vec![0; 4];
+        inventory.extend([held, held]);
+        inventory.extend([0; 29 + 5]);
+        inventory.extend([0xFF, 0, 7, 23]);
+        inventory.extend(untouched_items(1, 0, &items, Some(7), alive));
+        let tail = motion::Tail {
+            time_ms: 5_000,
+            speed: 0.0,
+            health: 1.0,
+            inserted_time_ms: 0,
+            physics_position: alive.then_some([0.0; 3]),
+            crouching: false,
+            sprinting: false,
+            recent_hits: Vec::new(),
+            leg_damage_ends: [None; 2],
+            leg_last_hits: [0; 2],
+        };
+        let head = head(alive);
+        let state = motion::state_bytes(&head, &inventory, &tail);
+        let profiles = [Profile { usable_kits: 1, items: head.items.len(), ..Profile::default() }; 2];
+        let inventory = Inventory { kits: &kits, ladder: &[], desk: &[], body_parts: 20 };
+        let context = Context {
+            time: tail.time_ms,
+            places: 2,
+            game_mode: srp_validate::mode::TEAM_DEATHMATCH,
+            batteries: 0,
+            respawn_points: None,
+            team_2_points: None,
+            profiles: Some(&profiles),
+            artefacts: None,
+            objects: None,
+            inventory: Some(&inventory),
+            dict_ids: None,
+            artefact_hunt: None,
+            catch_the_battery: None,
+            desk: Desk::Off,
+            clips: None,
+        };
+        let (mut guns, mut tanks) = (Vec::new(), Vec::new());
+        let block = Block { place: 1, at: 0, state: &state };
+        let read = player_tail_kept(&block, &context, &mut |_, _, items| {
+            for item in items.expect("the kits are known").items() {
+                match item.body() {
+                    ItemBody::Weapon(gun) => guns.push(gun),
+                    ItemBody::OxygenTank(tank) => tanks.push(tank),
+                    ItemBody::Medkit(_) | ItemBody::None => {}
+                }
+            }
+        });
+        assert_eq!(read, Ok(()), "{gun:?}, alive {alive}");
+        (guns, tanks)
     }
 }
 
