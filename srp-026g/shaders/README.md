@@ -898,3 +898,34 @@ The diffuse debug view shows the encoded value.
 The GPU measurements include the clear on both sides. Some pairs run a little slower.
 The main decision is how the new shadow colours and decals look in motion.
 See [the renderer notes](../docs/notes/renderer-026g.md#hardware-srgb-albedo-trial-patch-427).
+## Lit particle upsample (#4426)
+
+`particle-upsample@1` replaces only `resolve_particles.ps`, the
+depth-aware leg of the half-size particle resolve. Rebuild with
+`tools/dev python3 srp-026g/shaders/particle_upsample_pack.py <stock-db> <new-folder>`.
+No changes to the stencil mask, the ordinary copy or the emitter draws.
+
+Stock indexes four weight vectors and four lists of offsets by
+`3 - quadrant`. On an even/even pixel, it reads centre, above, above
+left and left with weights 1, 3, 3 and 9 sixteenths. Bilinear weights
+in that order are 9, 3, 1 and 3. An out-of-bounds load can also read
+zero for both depth and colour.
+
+The half targets 57 and 58 use max(1, floor(full / 2)) per axis
+(0x163150..0x1631AE and 0x1637BB..0x1637EE). In texel centres,
+`uv * floor(full / 2) = (SV_Position.xy - uv * (full & 1)) / 2`.
+Use the fractional area of each tap, clamp before loading and
+keep the original 1 / (0.5 + depth difference) and 0.04 fallback.
+On a constant-depth footprint, the existing copy's linear sampler
+does the interpolation directly. All three textures, both sampler
+slots and the transmittance convention stay the same.
+
+An offscreen 0.26g post-process quad at nine sizes from 1×1 to 128×64,
+six patterns each, checked 111,558 pixels per backend. Against the
+ordinary copy for flat or distant surfaces and an independent four-tap
+reference elsewhere, peak absolute channel error fell from 0.9375
+to below 0.000003 on WineD3D, software DXVK and a 3060 Ti. Isolated
+GPU timestamps on the 3060 Ti, 21 paired batches of 15 draws over
+flat, stepped, varying and distant depths, 720p and 1080p, measured
+12–28% less time. These full-screen draws have no stencil rejection.
+Check the transition at depth edges in motion in a game.
