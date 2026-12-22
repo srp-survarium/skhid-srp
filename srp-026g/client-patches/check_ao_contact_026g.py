@@ -300,13 +300,18 @@ def check_horizon(original, built):
                     techniques = rig.run_compile(game, entry, caching)
                     assert techniques[:len(native)] == native
                     if entry == 0x1CE5D0:
-                        assert len(techniques) == 8
-                        additions = zip(native, techniques[6:], (name, name + "_bent"))
+                        assert len(techniques) == 10
+                        movers = "baked_ao_movers"
+                        additions = zip(native * 2, techniques[6:], (name, name + "_bent", movers, movers + "_bent"))
                     else:
-                        assert len(techniques) == 5
-                        additions = zip(native[2:3], techniques[4:], (name,))
+                        assert len(techniques) == 6
+                        additions = zip(native[2:3] * 2, techniques[4:], (name, name.replace("horizon_filter", "baked_ao_resolve")))
                     for ref, extra, ps in additions:
                         want = [(*e[:4], ps, *e[5:]) if e[0] == "begin_pass" else e for e in ref]
+                        if ps.startswith("baked_ao_resolve"):   # it reads the normal too
+                            plain = next(e for e in ref if e[2:3] == ("t_position",))
+                            last = max(i for i, e in enumerate(want) if e[0] == "set_texture")
+                            want.insert(last + 1, (*plain[:2], "t_normal", "$user$normal", *plain[4:]))
                         assert extra == want, (caching, hex(entry), extra, want)
 
         def read(at):

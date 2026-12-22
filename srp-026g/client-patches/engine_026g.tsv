@@ -678,3 +678,4 @@ engine_pane_context	ID3D11Device+0xa0	-	void engine_pane_context(void *device, s
 engine_pane_release	ID3D11DeviceContext+0x8	-	unsigned int engine_pane_release(struct immediate_context *context)	com
 engine_trial_follow	survarium::base_network_client+0x7c	ECX:client ESP+4:world ESP+8:place	void engine_trial_follow(struct network_client *client, struct game_world *world, unsigned int place)	virtual
 engine_forward_probe_pass	0x191370	ESP+4:owner ESP+8:instance ESP+12:probe	void engine_forward_probe_pass(struct stage_lights *owner, struct render_surface_instance *instance, struct environment_probe *probe)	stdcall	
+engine_device_create_buffer	ID3D11Device+0xc	-	unsigned int engine_device_create_buffer(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **buffer)	com	

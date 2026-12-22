@@ -1,0 +1,1144 @@
+//! A map's baked occlusion on its static surfaces (docs/notes/baked-ao.md, 6): the texels' files and the records
+//! a pixel finds its texel by. `ao-bake` writes them, the game (client patch 446) reads them, both through this
+//! module.
+//!
+//! A placed model's texels and records are one **block**, the same bytes in every project that places the model
+//! among the same surroundings. Blocks lie in **bundles**, files of a few MiB named by their content
+//! (`baked_ao/store/<id>.aobundle`); a project's **index** (`baked_ao/<project>.aosurf`) lists its placed models'
+//! blocks, the bundle each is in, and where its images go in the project's pages.
+//!
+//! ```text
+//! index
+//! 0    "SRPAOSRF"
+//! 8    u32 version (2)
+//! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
+//! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
+//! 36   f32 x 6 the box players can be in: its lowest corner, its highest
+//! 60   u32 fine pages; u32 coarse pages
+//! 68   u32 the project's render visuals
+//! 72   u32 bundles; u32 blocks
+//! 80   f32 x 2 the bake's rule of distance: a face as near as the first closes its direction, one as far as the
+//!      second leaves it open, a smooth step between
+//! 88   the bundles, each: [u8; 16] id; u32 its length in bytes
+//!      the blocks in the order their records take in the map's tables, each [`BLOCK_ENTRY_LEN`] bytes:
+//!          u32 the render visual's index; f32 x 3 its position
+//!          u32 its bundle's index; u32 where the block starts in the bundle
+//!          u32 the fine image's place in the pages; u32 the coarse images' place ([`Place`])
+//!          u32 its surfaces; u32 its triangles; u32 its charts; u32 its tiles (the block's own header's)
+//!      a bit for each render visual, the lowest of the first byte the first's: whether it is among the bake's
+//!      occluders (the rest are what changes in play)
+//!
+//! bundle
+//! 0    "SRPAOBND"
+//! 8    u32 version (2); u32 blocks
+//! 16   the blocks, each:
+//!      [u8; 16] id; u32 its length in bytes with this header ([`BLOCK_HEADER_LEN`])
+//!      u32 surfaces; u32 triangles; u32 charts; u32 tiles
+//!      u16 the fine image's width, height; u16 the coarse images' width, height (multiples of 4)
+//!      the surfaces, each: u8 the model's level; u8 0; u16 its place in the level's list; u32 its triangles
+//!      the triangles' records (u32 each), a surface's after another's
+//!      the charts' records (4 x u32 each)
+//!      the tiles' records (4 x u32 each)
+//!      the fine image, BC4: the received share
+//!      the coarse image, BC5: the blocked directions' mean along the chart's u and v
+//!      the coarse image, BC4: the sky's share
+//! ```
+//!
+//! Records, as the pixel program reads them from the map's three tables (a block's are relative to the block: its
+//! charts and tiles count from 0, its places are inside its own images; the game adds the block's bases):
+//!
+//! - a triangle's: its chart's index + 1, or [`BAKED`] for one that has no texels but is among the bake's occluders
+//!   (a masked card); 0 is for what is not in the bake at all, which no file holds: the game writes it for it;
+//! - a chart's ([`Chart`]): the axis it is seen along, and either its one tile's four words in place, or its
+//!   tiles' table (the first tile's indices, how many across and down, the first record);
+//! - a tile's ([`Tile`]): the fine rectangle's place and level, its lattice points, the coarse rectangle's place,
+//!   its lattice points.
+
+use crate::Error;
+
+pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
+pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
+pub const VERSION: u32 = 2;
+/// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
+pub const BAKED: u32 = u32::MAX;
+/// The most triangles a mesh of an occluding render visual has (the game's window of [`BAKED`] is as long).
+pub const MOST_TRIANGLES: u32 = 1 << 17;
+pub const INDEX_HEADER_LEN: usize = 88;
+pub const BUNDLE_ENTRY_LEN: usize = 20;
+pub const BLOCK_ENTRY_LEN: usize = 48;
+pub const BUNDLE_HEADER_LEN: usize = 16;
+pub const BLOCK_HEADER_LEN: usize = 44;
+pub const SURFACE_LEN: usize = 8;
+/// A page's side in texels.
+pub const PAGE: u32 = 4096;
+/// The finest lattice's squares along a tile's side.
+pub const TILE: u32 = 128;
+
+/// Where a rectangle or an image starts in the pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub page: u32,
+    pub at: [u32; 2],
+}
+
+impl Place {
+    /// x in bits 0..12, y in 12..24, the page in 24..29.
+    pub fn word(self) -> u32 {
+        self.at[0] | self.at[1] << 12 | self.page << 24
+    }
+
+    pub fn of_word(word: u32) -> Self {
+        Self {
+            page: word >> 24 & 31,
+            at: [word & 4095, word >> 12 & 4095],
+        }
+    }
+
+    /// This place moved by `by` (a block's image's place added to a rectangle's place inside the image); `None`
+    /// past a page's side.
+    pub fn moved(self, by: Place) -> Option<Self> {
+        let at = [self.at[0] + by.at[0], self.at[1] + by.at[1]];
+        (at[0] < PAGE && at[1] < PAGE && self.page + by.page < 32).then_some(Self {
+            page: self.page + by.page,
+            at,
+        })
+    }
+}
+
+/// A rectangle's lattice points in its tile: the lowest (counted from the tile's first point) and how many.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Points {
+    pub origin: [u8; 2],
+    pub size: [u8; 2],
+}
+
+impl Points {
+    pub fn word(self) -> u32 {
+        u32::from_le_bytes([self.origin[0], self.origin[1], self.size[0], self.size[1]])
+    }
+
+    pub fn of_word(word: u32) -> Self {
+        let [ox, oy, w, h] = word.to_le_bytes();
+        Self {
+            origin: [ox, oy],
+            size: [w, h],
+        }
+    }
+}
+
+/// A tile's record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tile {
+    pub level: u8,
+    pub fine: Place,
+    pub fine_points: Points,
+    pub coarse: Place,
+    pub coarse_points: Points,
+}
+
+impl Tile {
+    pub fn words(self) -> [u32; 4] {
+        [
+            self.fine.word() | u32::from(self.level) << 29,
+            self.fine_points.word(),
+            self.coarse.word(),
+            self.coarse_points.word(),
+        ]
+    }
+
+    pub fn of_words(words: [u32; 4]) -> Self {
+        Self {
+            level: (words[0] >> 29) as u8,
+            fine: Place::of_word(words[0]),
+            fine_points: Points::of_word(words[1]),
+            coarse: Place::of_word(words[2]),
+            coarse_points: Points::of_word(words[3]),
+        }
+    }
+
+    /// The record with its rectangles' places moved by the images' places.
+    pub fn moved(self, fine: Place, coarse: Place) -> Option<Self> {
+        Some(Self {
+            fine: self.fine.moved(fine)?,
+            coarse: self.coarse.moved(coarse)?,
+            ..self
+        })
+    }
+}
+
+/// A chart's record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chart {
+    /// All of it is in one tile.
+    One { axis: u8, tile: Tile },
+    /// Its tiles' table: `across * down` records from `first`, the tile of indices `origin` first, u fastest; a
+    /// tile it does not reach has an empty record.
+    Table {
+        axis: u8,
+        origin: [i32; 2],
+        across: u32,
+        down: u32,
+        first: u32,
+    },
+}
+
+impl Chart {
+    /// Bits 0..2 of the first word the axis, bit 2 set for one tile. One tile: the coarse place in bits 3..32,
+    /// then the tile's first, second and fourth words. A table: across in bits 3..17, down in 17..32, then the
+    /// origin's two indices and the first record.
+    pub fn words(self) -> [u32; 4] {
+        match self {
+            Self::One { axis, tile } => {
+                let [fine, fine_points, coarse, coarse_points] = tile.words();
+                [
+                    u32::from(axis) | 4 | coarse << 3,
+                    fine,
+                    fine_points,
+                    coarse_points,
+                ]
+            }
+            Self::Table {
+                axis,
+                origin,
+                across,
+                down,
+                first,
+            } => [
+                u32::from(axis) | across << 3 | down << 17,
+                origin[0] as u32,
+                origin[1] as u32,
+                first,
+            ],
+        }
+    }
+
+    pub fn of_words(words: [u32; 4]) -> Self {
+        let axis = (words[0] & 3) as u8;
+        if words[0] & 4 != 0 {
+            Self::One {
+                axis,
+                tile: Tile::of_words([words[1], words[2], words[0] >> 3, words[3]]),
+            }
+        } else {
+            Self::Table {
+                axis,
+                origin: [words[1] as i32, words[2] as i32],
+                across: words[0] >> 3 & 0x3FFF,
+                down: words[0] >> 17,
+                first: words[3],
+            }
+        }
+    }
+
+    /// The record of a block's chart as the map's tables hold it: its tile's places moved by the images' places,
+    /// or its table's first record counted from the map's first.
+    pub fn placed(self, fine: Place, coarse: Place, tiles: u32) -> Option<Self> {
+        Some(match self {
+            Self::One { axis, tile } => Self::One {
+                axis,
+                tile: tile.moved(fine, coarse)?,
+            },
+            Self::Table {
+                axis,
+                origin,
+                across,
+                down,
+                first,
+            } => Self::Table {
+                axis,
+                origin,
+                across,
+                down,
+                first: first.checked_add(tiles)?,
+            },
+        })
+    }
+}
+
+fn word(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+fn half(bytes: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([bytes[at], bytes[at + 1]])
+}
+
+fn float(bytes: &[u8], at: usize) -> f32 {
+    f32::from_bits(word(bytes, at))
+}
+
+/// What a bundle's or a block's id is made of: the first 16 bytes of a digest of its content.
+pub type Id = [u8; 16];
+
+/// A project's index, parsed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Index<'a> {
+    pub geometry: [u8; 16],
+    pub spacing: f32,
+    pub step: f32,
+    /// The box players can be in: its lowest corner, its highest.
+    pub near: [[f32; 3]; 2],
+    pub fine_pages: u32,
+    pub coarse_pages: u32,
+    /// How many render visuals the project has.
+    pub visuals: u32,
+    /// The bake's rule of distance: how near a face closes its direction, how far it leaves it open (metres).
+    pub full: f32,
+    pub reach: f32,
+    bundles: &'a [u8],
+    blocks: &'a [u8],
+    occluders: &'a [u8],
+}
+
+/// A bundle a project reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BundleEntry {
+    pub id: Id,
+    pub len: u32,
+}
+
+/// A placed model's block in a project.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockEntry {
+    pub visual: u32,
+    /// The render visual's position, for the game to know the project is the baked one.
+    pub position: [f32; 3],
+    pub bundle: u32,
+    /// Where the block starts in the bundle.
+    pub offset: u32,
+    pub fine: Place,
+    pub coarse: Place,
+    /// How many surfaces, triangles, charts and tiles it has: the map's tables hold the blocks' one after another.
+    pub counts: Counts,
+}
+
+/// How many records of each kind a block has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub surfaces: u32,
+    pub triangles: u32,
+    pub charts: u32,
+    pub tiles: u32,
+}
+
+impl Counts {
+    /// The sum with `other`; `None` past what a table's index holds.
+    pub fn and(self, other: Counts) -> Option<Counts> {
+        Some(Counts {
+            surfaces: self.surfaces.checked_add(other.surfaces)?,
+            triangles: self.triangles.checked_add(other.triangles)?,
+            charts: self.charts.checked_add(other.charts)?,
+            tiles: self.tiles.checked_add(other.tiles)?,
+        })
+    }
+}
+
+/// An index's fixed part, for `ao-bake` to write.
+pub struct IndexHeader {
+    pub geometry: [u8; 16],
+    pub spacing: f32,
+    pub step: f32,
+    pub near: [[f32; 3]; 2],
+    pub fine_pages: u32,
+    pub coarse_pages: u32,
+    pub visuals: u32,
+    pub bundles: u32,
+    pub blocks: u32,
+    pub full: f32,
+    pub reach: f32,
+}
+
+/// The index's last part: a bit for each render visual, whether it is among the bake's occluders.
+pub fn occluder_bits(occludes: &[bool]) -> impl Iterator<Item = u8> + '_ {
+    occludes.chunks(8).map(|eight| {
+        eight
+            .iter()
+            .enumerate()
+            .fold(0, |byte, (at, &one)| byte | u8::from(one) << at)
+    })
+}
+
+impl IndexHeader {
+    pub fn bytes(&self) -> [u8; INDEX_HEADER_LEN] {
+        let mut out = [0; INDEX_HEADER_LEN];
+        out[..8].copy_from_slice(&INDEX_MAGIC);
+        out[8..12].copy_from_slice(&VERSION.to_le_bytes());
+        out[12..28].copy_from_slice(&self.geometry);
+        out[28..32].copy_from_slice(&self.spacing.to_le_bytes());
+        out[32..36].copy_from_slice(&self.step.to_le_bytes());
+        for (at, value) in self.near.iter().flatten().enumerate() {
+            out[36 + 4 * at..40 + 4 * at].copy_from_slice(&value.to_le_bytes());
+        }
+        for (at, value) in [
+            self.fine_pages,
+            self.coarse_pages,
+            self.visuals,
+            self.bundles,
+            self.blocks,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            out[60 + 4 * at..64 + 4 * at].copy_from_slice(&value.to_le_bytes());
+        }
+        out[80..84].copy_from_slice(&self.full.to_le_bytes());
+        out[84..88].copy_from_slice(&self.reach.to_le_bytes());
+        out
+    }
+}
+
+impl BundleEntry {
+    pub fn bytes(&self) -> [u8; BUNDLE_ENTRY_LEN] {
+        let mut out = [0; BUNDLE_ENTRY_LEN];
+        out[..16].copy_from_slice(&self.id);
+        out[16..].copy_from_slice(&self.len.to_le_bytes());
+        out
+    }
+}
+
+impl BlockEntry {
+    pub fn bytes(&self) -> [u8; BLOCK_ENTRY_LEN] {
+        let mut out = [0; BLOCK_ENTRY_LEN];
+        out[..4].copy_from_slice(&self.visual.to_le_bytes());
+        for axis in 0..3 {
+            out[4 + 4 * axis..8 + 4 * axis].copy_from_slice(&self.position[axis].to_le_bytes());
+        }
+        let counts = [
+            self.counts.surfaces,
+            self.counts.triangles,
+            self.counts.charts,
+            self.counts.tiles,
+        ];
+        for (at, value) in [
+            self.bundle,
+            self.offset,
+            self.fine.word(),
+            self.coarse.word(),
+        ]
+        .into_iter()
+        .chain(counts)
+        .enumerate()
+        {
+            out[16 + 4 * at..20 + 4 * at].copy_from_slice(&value.to_le_bytes());
+        }
+        out
+    }
+}
+
+impl<'a> Index<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
+        let header = bytes.get(..INDEX_HEADER_LEN).ok_or(Error::Short)?;
+        if header[..8] != INDEX_MAGIC {
+            return Err(Error::Magic);
+        }
+        match word(header, 8) {
+            VERSION => {}
+            other => return Err(Error::Version(other)),
+        }
+        let mut geometry = [0; 16];
+        geometry.copy_from_slice(&header[12..28]);
+        let (spacing, step) = (float(header, 28), float(header, 32));
+        let near =
+            [0, 1].map(|corner| [0, 1, 2].map(|axis| float(header, 36 + 4 * (3 * corner + axis))));
+        let lengths = spacing.is_finite()
+            && spacing > 0.0
+            && step.is_finite()
+            && step > 0.0
+            && near.iter().flatten().all(|value| value.is_finite());
+        let (full, reach) = (float(header, 80), float(header, 84));
+        let lengths = lengths && full > 0.0 && reach > full && reach.is_finite();
+        let (fine_pages, coarse_pages, visuals) =
+            (word(header, 60), word(header, 64), word(header, 68));
+        if !lengths || fine_pages > 32 || coarse_pages > 32 {
+            return Err(Error::Layout);
+        }
+        let (bundles, blocks) = (word(header, 72) as usize, word(header, 76) as usize);
+        let rest = &bytes[INDEX_HEADER_LEN..];
+        let bundles_len = bundles.checked_mul(BUNDLE_ENTRY_LEN).ok_or(Error::Short)?;
+        let blocks_len = blocks.checked_mul(BLOCK_ENTRY_LEN).ok_or(Error::Short)?;
+        let bundle_bytes = rest.get(..bundles_len).ok_or(Error::Short)?;
+        let block_bytes = rest[bundles_len..].get(..blocks_len).ok_or(Error::Short)?;
+        let occluders = &rest[bundles_len + blocks_len..];
+        let occluders_len = visuals.div_ceil(8) as usize;
+        if occluders.len() < occluders_len {
+            return Err(Error::Short);
+        }
+        if occluders.len() > occluders_len {
+            return Err(Error::Long);
+        }
+        let index = Self {
+            geometry,
+            spacing,
+            step,
+            near,
+            fine_pages,
+            coarse_pages,
+            visuals,
+            full,
+            reach,
+            bundles: bundle_bytes,
+            blocks: block_bytes,
+            occluders,
+        };
+        // Every block names a visual and a bundle there is, and its images start inside the pages.
+        let sound = index.blocks().all(|block| {
+            index.occludes(block.visual)
+                && (block.bundle as usize) < bundles
+                && block.fine.page < fine_pages.max(1)
+                && block.coarse.page < coarse_pages.max(1)
+                && block.position.iter().all(|value| value.is_finite())
+        });
+        // The tables' sizes are sums a u32 holds.
+        let sums = index
+            .blocks()
+            .try_fold(Counts::default(), |sum, block| sum.and(block.counts))
+            .is_some();
+        if sound && sums {
+            Ok(index)
+        } else {
+            Err(Error::Layout)
+        }
+    }
+
+    pub fn bundles(&self) -> impl ExactSizeIterator<Item = BundleEntry> + 'a {
+        self.bundles.chunks_exact(BUNDLE_ENTRY_LEN).map(|entry| {
+            let mut id = [0; 16];
+            id.copy_from_slice(&entry[..16]);
+            BundleEntry {
+                id,
+                len: word(entry, 16),
+            }
+        })
+    }
+
+    pub fn blocks(&self) -> impl ExactSizeIterator<Item = BlockEntry> + 'a {
+        self.blocks
+            .chunks_exact(BLOCK_ENTRY_LEN)
+            .map(|entry| BlockEntry {
+                visual: word(entry, 0),
+                position: [float(entry, 4), float(entry, 8), float(entry, 12)],
+                bundle: word(entry, 16),
+                offset: word(entry, 20),
+                fine: Place::of_word(word(entry, 24)),
+                coarse: Place::of_word(word(entry, 28)),
+                counts: Counts {
+                    surfaces: word(entry, 32),
+                    triangles: word(entry, 36),
+                    charts: word(entry, 40),
+                    tiles: word(entry, 44),
+                },
+            })
+    }
+
+    /// Whether render visual `visual` is among the bake's occluders.
+    pub fn occludes(&self, visual: u32) -> bool {
+        visual < self.visuals && self.occluders[visual as usize / 8] >> (visual % 8) & 1 != 0
+    }
+
+    /// The sizes of the map's tables: every block's records.
+    pub fn totals(&self) -> Counts {
+        // `parse` summed them.
+        self.blocks().fold(Counts::default(), |sum, block| {
+            sum.and(block.counts).unwrap_or(sum)
+        })
+    }
+}
+
+/// A surface of a block's placed model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Surface {
+    /// The model's level of detail, 0 the most detailed.
+    pub lod: u8,
+    /// Its place in the level's list of surfaces.
+    pub place: u16,
+    pub triangles: u32,
+}
+
+impl Surface {
+    pub fn bytes(&self) -> [u8; SURFACE_LEN] {
+        let mut out = [0; SURFACE_LEN];
+        out[0] = self.lod;
+        out[2..4].copy_from_slice(&self.place.to_le_bytes());
+        out[4..].copy_from_slice(&self.triangles.to_le_bytes());
+        out
+    }
+}
+
+impl BlockSizes {
+    pub fn counts(&self) -> Counts {
+        Counts {
+            surfaces: self.surfaces,
+            triangles: self.triangles,
+            charts: self.charts,
+            tiles: self.tiles,
+        }
+    }
+}
+
+/// A block's sizes, for `ao-bake` to write its header from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlockSizes {
+    pub surfaces: u32,
+    pub triangles: u32,
+    pub charts: u32,
+    pub tiles: u32,
+    pub fine: [u16; 2],
+    pub coarse: [u16; 2],
+}
+
+impl BlockSizes {
+    /// The bytes of a BC4 image of `size` (8 a block of 4 x 4).
+    fn bc4(size: [u16; 2]) -> usize {
+        usize::from(size[0] / 4) * usize::from(size[1] / 4) * 8
+    }
+
+    /// The block's parts after its header: the surfaces, the three tables, the three images; `None` for sizes no
+    /// block has (an image's side not a multiple of 4, or past a page).
+    fn parts(&self) -> Option<[usize; 7]> {
+        let sides = self
+            .fine
+            .iter()
+            .chain(&self.coarse)
+            .all(|&side| side % 4 == 0 && u32::from(side) <= PAGE);
+        sides.then_some([
+            (self.surfaces as usize).checked_mul(SURFACE_LEN)?,
+            (self.triangles as usize).checked_mul(4)?,
+            (self.charts as usize).checked_mul(16)?,
+            (self.tiles as usize).checked_mul(16)?,
+            Self::bc4(self.fine),
+            2 * Self::bc4(self.coarse),
+            Self::bc4(self.coarse),
+        ])
+    }
+
+    /// The whole block's length.
+    pub fn len(&self) -> Option<usize> {
+        self.parts()?
+            .iter()
+            .try_fold(BLOCK_HEADER_LEN, |sum, &part| sum.checked_add(part))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+
+    pub fn header(&self, id: Id) -> Option<[u8; BLOCK_HEADER_LEN]> {
+        let mut out = [0; BLOCK_HEADER_LEN];
+        out[..16].copy_from_slice(&id);
+        out[16..20].copy_from_slice(&u32::try_from(self.len()?).ok()?.to_le_bytes());
+        for (at, value) in [self.surfaces, self.triangles, self.charts, self.tiles]
+            .into_iter()
+            .enumerate()
+        {
+            out[20 + 4 * at..24 + 4 * at].copy_from_slice(&value.to_le_bytes());
+        }
+        for (at, value) in self.fine.into_iter().chain(self.coarse).enumerate() {
+            out[36 + 2 * at..38 + 2 * at].copy_from_slice(&value.to_le_bytes());
+        }
+        Some(out)
+    }
+}
+
+/// A block of a bundle, parsed: its parts are known to be whole and its records to stay inside it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Block<'a> {
+    pub id: Id,
+    pub sizes: BlockSizes,
+    surfaces: &'a [u8],
+    triangles: &'a [u8],
+    charts: &'a [u8],
+    tiles: &'a [u8],
+    /// BC4, the fine image.
+    pub fine: &'a [u8],
+    /// BC5, the blocked directions.
+    pub blocked: &'a [u8],
+    /// BC4, the sky.
+    pub sky: &'a [u8],
+}
+
+fn words4(bytes: &[u8]) -> [u32; 4] {
+    [
+        word(bytes, 0),
+        word(bytes, 4),
+        word(bytes, 8),
+        word(bytes, 12),
+    ]
+}
+
+impl<'a> Block<'a> {
+    /// The block at the front of `bytes`, and the bytes after it.
+    pub fn parse(bytes: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        let header = bytes.get(..BLOCK_HEADER_LEN).ok_or(Error::Short)?;
+        let mut id = [0; 16];
+        id.copy_from_slice(&header[..16]);
+        let sizes = BlockSizes {
+            surfaces: word(header, 20),
+            triangles: word(header, 24),
+            charts: word(header, 28),
+            tiles: word(header, 32),
+            fine: [half(header, 36), half(header, 38)],
+            coarse: [half(header, 40), half(header, 42)],
+        };
+        let parts = sizes.parts().ok_or(Error::Layout)?;
+        if sizes.len() != Some(word(header, 16) as usize) {
+            return Err(Error::Layout);
+        }
+        let mut rest = &bytes[BLOCK_HEADER_LEN..];
+        let mut part = |len: usize| -> Result<&'a [u8], Error> {
+            let (front, back) = rest.split_at_checked(len).ok_or(Error::Short)?;
+            rest = back;
+            Ok(front)
+        };
+        let block = Self {
+            id,
+            sizes,
+            surfaces: part(parts[0])?,
+            triangles: part(parts[1])?,
+            charts: part(parts[2])?,
+            tiles: part(parts[3])?,
+            fine: part(parts[4])?,
+            blocked: part(parts[5])?,
+            sky: part(parts[6])?,
+        };
+        let inside = |tile: Tile| {
+            let fits = |place: Place, points: Points, image: [u16; 2]| {
+                place.page == 0
+                    && (0..2).all(|axis| {
+                        place.at[axis] + u32::from(points.size[axis]) <= u32::from(image[axis])
+                            && u32::from(points.origin[axis]) + u32::from(points.size[axis])
+                                <= TILE + 2
+                    })
+            };
+            u32::from(tile.level) < 8
+                && fits(tile.fine, tile.fine_points, sizes.fine)
+                && fits(tile.coarse, tile.coarse_points, sizes.coarse)
+        };
+        let sound = block
+            .surfaces()
+            .map(|surface| u64::from(surface.triangles))
+            .sum::<u64>()
+            == u64::from(sizes.triangles)
+            && block.triangles().all(|record| record <= sizes.charts)
+            && block.tiles().all(inside)
+            && block.charts().all(|chart| match chart {
+                Chart::One { tile, .. } => inside(tile),
+                Chart::Table {
+                    across,
+                    down,
+                    first,
+                    ..
+                } => {
+                    u64::from(across) * u64::from(down) + u64::from(first) <= u64::from(sizes.tiles)
+                }
+            });
+        if sound {
+            Ok((block, rest))
+        } else {
+            Err(Error::Layout)
+        }
+    }
+
+    pub fn surfaces(&self) -> impl ExactSizeIterator<Item = Surface> + 'a {
+        self.surfaces
+            .chunks_exact(SURFACE_LEN)
+            .map(|entry| Surface {
+                lod: entry[0],
+                place: half(entry, 2),
+                triangles: word(entry, 4),
+            })
+    }
+
+    /// The triangles' records: 0, or the block's chart + 1.
+    pub fn triangles(&self) -> impl ExactSizeIterator<Item = u32> + 'a {
+        self.triangles.chunks_exact(4).map(|record| word(record, 0))
+    }
+
+    pub fn charts(&self) -> impl ExactSizeIterator<Item = Chart> + 'a {
+        self.charts
+            .chunks_exact(16)
+            .map(|record| Chart::of_words(words4(record)))
+    }
+
+    pub fn tiles(&self) -> impl ExactSizeIterator<Item = Tile> + 'a {
+        self.tiles
+            .chunks_exact(16)
+            .map(|record| Tile::of_words(words4(record)))
+    }
+}
+
+fn word_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+/// Whether a pixel program (DXBC) writes the triangle's record: its output signature has an element `SV_Target`
+/// of index 3 at register 3 (the pack surface-id's edit). A container that does not read has none. The game asks
+/// this of every G-buffer pixel program it makes.
+pub fn writes_record(program: &[u8]) -> bool {
+    let found = (|| {
+        if program.get(..4)? != b"DXBC" {
+            return None;
+        }
+        for chunk in 0..word_at(program, 28)? as usize {
+            let at = word_at(program, 32 + 4 * chunk)? as usize;
+            if program.get(at..at.checked_add(4)?)? != b"OSGN" {
+                continue;
+            }
+            let data =
+                program.get(at + 8..(at + 8).checked_add(word_at(program, at + 4)? as usize)?)?;
+            for element in 0..word_at(data, 0)? as usize {
+                let entry = 8 + 24 * element;
+                let name = data
+                    .get(word_at(data, entry)? as usize..)?
+                    .split(|&byte| byte == 0)
+                    .next()?;
+                if name.eq_ignore_ascii_case(b"SV_Target")
+                    && word_at(data, entry + 4)? == 3
+                    && word_at(data, entry + 16)? == 3
+                {
+                    return Some(true);
+                }
+            }
+            return Some(false);
+        }
+        Some(false)
+    })();
+    found == Some(true)
+}
+
+/// A bundle's first [`BUNDLE_HEADER_LEN`] bytes.
+pub fn bundle_header(blocks: u32) -> [u8; BUNDLE_HEADER_LEN] {
+    let mut out = [0; BUNDLE_HEADER_LEN];
+    out[..8].copy_from_slice(&BUNDLE_MAGIC);
+    out[8..12].copy_from_slice(&VERSION.to_le_bytes());
+    out[12..].copy_from_slice(&blocks.to_le_bytes());
+    out
+}
+
+/// The block of a bundle's bytes that starts at `offset` (an index's [`BlockEntry::offset`]).
+pub fn block_at(bundle: &[u8], offset: u32) -> Result<Block<'_>, Error> {
+    let header = bundle.get(..BUNDLE_HEADER_LEN).ok_or(Error::Short)?;
+    if header[..8] != BUNDLE_MAGIC {
+        return Err(Error::Magic);
+    }
+    match word(header, 8) {
+        VERSION => {}
+        other => return Err(Error::Version(other)),
+    }
+    let from = bundle
+        .get(offset as usize..)
+        .filter(|_| offset as usize >= BUNDLE_HEADER_LEN)
+        .ok_or(Error::Short)?;
+    Block::parse(from).map(|(block, _)| block)
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use super::*;
+    use std::vec::Vec;
+
+    fn tile(x: u32) -> Tile {
+        Tile {
+            level: 3,
+            fine: Place {
+                page: 0,
+                at: [x, 2],
+            },
+            fine_points: Points {
+                origin: [1, 2],
+                size: [3, 2],
+            },
+            coarse: Place {
+                page: 0,
+                at: [0, 0],
+            },
+            coarse_points: Points {
+                origin: [0, 0],
+                size: [2, 2],
+            },
+        }
+    }
+
+    #[test]
+    fn records_pack_into_their_words_and_back() {
+        let one = Chart::One {
+            axis: 2,
+            tile: tile(5),
+        };
+        assert_eq!(Chart::of_words(one.words()), one);
+        let table = Chart::Table {
+            axis: 1,
+            origin: [-7, 12],
+            across: 300,
+            down: 2,
+            first: 9,
+        };
+        assert_eq!(Chart::of_words(table.words()), table);
+        assert_eq!(Tile::of_words(tile(4000).words()), tile(4000));
+        // Placed in a project: the tile's rectangles move by the images' places, a table's first record by the base.
+        let fine = Place {
+            page: 3,
+            at: [90, 4000],
+        };
+        let coarse = Place {
+            page: 1,
+            at: [8, 8],
+        };
+        let Some(Chart::One { tile: moved, .. }) = one.placed(fine, coarse, 50) else {
+            panic!()
+        };
+        assert_eq!(
+            (moved.fine, moved.coarse, moved.level),
+            (
+                Place {
+                    page: 3,
+                    at: [95, 4002]
+                },
+                coarse,
+                3
+            )
+        );
+        assert_eq!(
+            table.placed(fine, coarse, 50),
+            Some(Chart::Table {
+                axis: 1,
+                origin: [-7, 12],
+                across: 300,
+                down: 2,
+                first: 59
+            })
+        );
+        assert_eq!(
+            Chart::One {
+                axis: 0,
+                tile: tile(4090)
+            }
+            .placed(fine, coarse, 0),
+            None
+        );
+    }
+
+    /// A block of one surface of two triangles in one chart with one tile, its images 8 x 4 and 4 x 4.
+    fn block() -> Vec<u8> {
+        let sizes = BlockSizes {
+            surfaces: 1,
+            triangles: 2,
+            charts: 1,
+            tiles: 0,
+            fine: [8, 4],
+            coarse: [4, 4],
+        };
+        let mut bytes = sizes.header([9; 16]).unwrap().to_vec();
+        bytes.extend_from_slice(
+            &Surface {
+                lod: 1,
+                place: 4,
+                triangles: 2,
+            }
+            .bytes(),
+        );
+        for record in [1u32, 0] {
+            bytes.extend_from_slice(&record.to_le_bytes());
+        }
+        for word in (Chart::One {
+            axis: 2,
+            tile: tile(5),
+        })
+        .words()
+        {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        bytes.extend((0..16 + 16 + 8).map(|at| at as u8));
+        assert_eq!(bytes.len(), sizes.len().unwrap());
+        bytes
+    }
+
+    #[test]
+    fn a_bundles_block_reads_back_and_a_broken_one_is_refused() {
+        let mut bundle = bundle_header(1).to_vec();
+        bundle.extend_from_slice(&block());
+        let read = block_at(&bundle, BUNDLE_HEADER_LEN as u32).unwrap();
+        assert_eq!(
+            (
+                read.id,
+                read.sizes.fine,
+                read.fine.len(),
+                read.blocked.len(),
+                read.sky.len()
+            ),
+            ([9; 16], [8, 4], 16, 16, 8)
+        );
+        assert_eq!(
+            read.surfaces().collect::<Vec<_>>(),
+            [Surface {
+                lod: 1,
+                place: 4,
+                triangles: 2
+            }]
+        );
+        assert_eq!(read.triangles().collect::<Vec<_>>(), [1, 0]);
+        assert_eq!(
+            read.charts().collect::<Vec<_>>(),
+            [Chart::One {
+                axis: 2,
+                tile: tile(5)
+            }]
+        );
+        assert_eq!(
+            block_at(&bundle[..bundle.len() - 1], BUNDLE_HEADER_LEN as u32),
+            Err(Error::Short)
+        );
+        assert_eq!(block_at(&bundle, 4), Err(Error::Short));
+        // A triangle of a chart the block does not have; a rectangle past the image.
+        let at = BUNDLE_HEADER_LEN + BLOCK_HEADER_LEN + SURFACE_LEN;
+        let mut broken = bundle.clone();
+        broken[at] = 2;
+        assert_eq!(
+            block_at(&broken, BUNDLE_HEADER_LEN as u32),
+            Err(Error::Layout)
+        );
+        let mut broken = bundle.clone();
+        broken[at + 8 + 4] = 6;
+        assert_eq!(
+            block_at(&broken, BUNDLE_HEADER_LEN as u32),
+            Err(Error::Layout)
+        );
+    }
+
+    #[test]
+    fn a_program_writes_the_record_when_its_output_signature_has_the_fourth_target() {
+        // A container of one chunk, OSGN, with `targets` elements SV_Target 0.. at registers 0..
+        let program = |targets: u32| {
+            let mut osgn = Vec::new();
+            osgn.extend_from_slice(&targets.to_le_bytes());
+            osgn.extend_from_slice(&8u32.to_le_bytes());
+            let names = 8 + 24 * targets;
+            for index in 0..targets {
+                for value in [names, index, 0, 3, index, 0x0E01] {
+                    osgn.extend_from_slice(&value.to_le_bytes());
+                }
+            }
+            osgn.extend_from_slice(b"SV_Target\0\0\0");
+            let mut bytes = b"DXBC".to_vec();
+            bytes.extend_from_slice(&[0; 16]);
+            for value in [1u32, 36 + 8 + osgn.len() as u32, 1, 36] {
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            bytes.extend_from_slice(b"OSGN");
+            bytes.extend_from_slice(&(osgn.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&osgn);
+            bytes
+        };
+        assert!(writes_record(&program(4)));
+        assert!(!writes_record(&program(3)));
+        assert!(!writes_record(&program(4)[..60]));
+        assert!(!writes_record(b"not a program"));
+    }
+
+    #[test]
+    fn an_index_reads_back_and_names_only_what_it_has() {
+        let header = IndexHeader {
+            geometry: [3; 16],
+            spacing: 0.05,
+            step: 8.0,
+            near: [[-1.0, 0.0, -2.0], [5.0, 6.0, 7.0]],
+            fine_pages: 6,
+            coarse_pages: 1,
+            visuals: 10,
+            bundles: 1,
+            blocks: 1,
+            full: 1.0,
+            reach: 2.0,
+        };
+        let occludes: Vec<bool> = (0..10).map(|visual| visual == 0 || visual == 9).collect();
+        let counts = Counts {
+            surfaces: 2,
+            triangles: 300,
+            charts: 20,
+            tiles: 4,
+        };
+        let entry = BlockEntry {
+            visual: 9,
+            position: [1.0, 2.0, 3.0],
+            bundle: 0,
+            offset: 16,
+            fine: Place {
+                page: 5,
+                at: [4, 8],
+            },
+            coarse: Place {
+                page: 0,
+                at: [0, 4],
+            },
+            counts,
+        };
+        let file = |entry: BlockEntry| {
+            let mut bytes = header.bytes().to_vec();
+            bytes.extend_from_slice(
+                &BundleEntry {
+                    id: [1; 16],
+                    len: 4000,
+                }
+                .bytes(),
+            );
+            bytes.extend_from_slice(&entry.bytes());
+            bytes.extend(occluder_bits(&occludes));
+            bytes
+        };
+        let bytes = file(entry);
+        let index = Index::parse(&bytes).unwrap();
+        assert_eq!(
+            (
+                index.spacing,
+                index.near[1],
+                index.fine_pages,
+                index.visuals
+            ),
+            (0.05, [5.0, 6.0, 7.0], 6, 10)
+        );
+        assert_eq!(
+            index.bundles().collect::<Vec<_>>(),
+            [BundleEntry {
+                id: [1; 16],
+                len: 4000
+            }]
+        );
+        assert_eq!(index.blocks().collect::<Vec<_>>(), [entry]);
+        assert_eq!(index.totals(), counts);
+        assert_eq!(
+            (0..12)
+                .map(|visual| index.occludes(visual))
+                .collect::<Vec<_>>(),
+            [occludes.as_slice(), &[false; 2]].concat()
+        );
+        // A block is of a visual the bake has.
+        assert_eq!(
+            Index::parse(&file(BlockEntry { visual: 3, ..entry })),
+            Err(Error::Layout)
+        );
+        assert_eq!(
+            Index::parse(&file(BlockEntry {
+                visual: 10,
+                ..entry
+            })),
+            Err(Error::Layout)
+        );
+        assert_eq!(
+            Index::parse(&file(BlockEntry { bundle: 1, ..entry })),
+            Err(Error::Layout)
+        );
+        assert_eq!(
+            Index::parse(&file(BlockEntry {
+                fine: Place {
+                    page: 6,
+                    at: [0, 0]
+                },
+                ..entry
+            })),
+            Err(Error::Layout)
+        );
+        assert_eq!(Index::parse(&bytes[..bytes.len() - 1]), Err(Error::Short));
+    }
+}

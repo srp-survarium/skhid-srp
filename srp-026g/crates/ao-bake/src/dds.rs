@@ -23,12 +23,15 @@ enum Format {
     /// BC3: two alphas a block and three bits a texel between them.
     Dxt5,
     /// Four bytes a texel, the alpha at this byte.
-    Bytes { alpha: usize },
+    Bytes {
+        alpha: usize,
+    },
     NoAlpha,
 }
 
 fn word(data: &[u8], at: usize) -> Option<u32> {
-    data.get(at..at + 4).map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
+    data.get(at..at + 4)
+        .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
 }
 
 fn format(data: &[u8]) -> Result<(Format, usize), String> {
@@ -51,7 +54,10 @@ fn format(data: &[u8]) -> Result<(Format, usize), String> {
             other => Err(format!("format {}", String::from_utf8_lossy(other))),
         };
     }
-    let (bits, mask) = (word(data, 88).ok_or("a header cut short")?, word(data, 104).ok_or("a header cut short")?);
+    let (bits, mask) = (
+        word(data, 88).ok_or("a header cut short")?,
+        word(data, 104).ok_or("a header cut short")?,
+    );
     match (flags & 1 != 0, bits, mask) {
         (false, _, _) | (true, _, 0) => Ok((Format::NoAlpha, 128)),
         (true, 32, 0xFF00_0000) => Ok((Format::Bytes { alpha: 3 }, 128)),
@@ -73,14 +79,27 @@ fn level_bytes(format: Format, width: u32, height: u32) -> usize {
 fn block_alpha(format: Format, block: &[u8]) -> [u8; 16] {
     match format {
         Format::Dxt1 => {
-            let (first, second) = (u16::from_le_bytes([block[0], block[1]]), u16::from_le_bytes([block[2], block[3]]));
+            let (first, second) = (
+                u16::from_le_bytes([block[0], block[1]]),
+                u16::from_le_bytes([block[2], block[3]]),
+            );
             let picks = u32::from_le_bytes([block[4], block[5], block[6], block[7]]);
-            core::array::from_fn(|texel| if first <= second && (picks >> (2 * texel)) & 3 == 3 { 0 } else { 255 })
+            core::array::from_fn(|texel| {
+                if first <= second && (picks >> (2 * texel)) & 3 == 3 {
+                    0
+                } else {
+                    255
+                }
+            })
         }
-        Format::Dxt3 => core::array::from_fn(|texel| ((block[texel / 2] >> (4 * (texel % 2))) & 15) * 17),
+        Format::Dxt3 => {
+            core::array::from_fn(|texel| ((block[texel / 2] >> (4 * (texel % 2))) & 15) * 17)
+        }
         Format::Dxt5 => {
             let (a0, a1) = (u32::from(block[0]), u32::from(block[1]));
-            let picks = u64::from_le_bytes([block[2], block[3], block[4], block[5], block[6], block[7], 0, 0]);
+            let picks = u64::from_le_bytes([
+                block[2], block[3], block[4], block[5], block[6], block[7], 0, 0,
+            ]);
             core::array::from_fn(|texel| {
                 let pick = ((picks >> (3 * texel)) & 7) as u32;
                 let alpha = match pick {
@@ -130,7 +149,11 @@ pub fn alpha(data: &[u8]) -> Alpha {
             }
         }
         _ => {
-            let size = if matches!(format, Format::Dxt1) { 8 } else { 16 };
+            let size = if matches!(format, Format::Dxt1) {
+                8
+            } else {
+                16
+            };
             let across = width.div_ceil(4) as usize;
             for (index, block) in level.chunks_exact(size).enumerate() {
                 let alphas = block_alpha(format, block);
@@ -144,7 +167,8 @@ pub fn alpha(data: &[u8]) -> Alpha {
             }
         }
     }
-    AlphaMap::new(width, height, texels).map_or_else(|| Alpha::Unread("no texels".into()), Alpha::Map)
+    AlphaMap::new(width, height, texels)
+        .map_or_else(|| Alpha::Unread("no texels".into()), Alpha::Map)
 }
 
 #[cfg(test)]
@@ -170,7 +194,9 @@ mod tests {
         let mut block = vec![255, 0];
         block.extend_from_slice(&picks.to_le_bytes()[..6]);
         block.extend_from_slice(&[0; 8]);
-        let Alpha::Map(map) = alpha(&file(b"DXT5", 4, 4, &block)) else { panic!("no map") };
+        let Alpha::Map(map) = alpha(&file(b"DXT5", 4, 4, &block)) else {
+            panic!("no map")
+        };
         assert_eq!(&map.texels()[..4], [255, 0, 218, 255]);
         assert_eq!(map.lowest(), 0);
     }
@@ -179,18 +205,30 @@ mod tests {
     fn a_dxt1_block_is_clear_only_at_its_fourth_colour_in_three_colour_mode() {
         // first <= second: three colours and clear. Texel 0 picks 3 (clear), texel 1 picks 2.
         let block = [0, 0, 1, 0, 0b1011, 0, 0, 0];
-        let Alpha::Map(map) = alpha(&file(b"DXT1", 4, 4, &block)) else { panic!("no map") };
+        let Alpha::Map(map) = alpha(&file(b"DXT1", 4, 4, &block)) else {
+            panic!("no map")
+        };
         assert_eq!(&map.texels()[..3], [0, 255, 255]);
         // first > second: four colours, none clear.
         let block = [1, 0, 0, 0, 0b1011, 0, 0, 0];
-        let Alpha::Map(map) = alpha(&file(b"DXT1", 4, 4, &block)) else { panic!("no map") };
+        let Alpha::Map(map) = alpha(&file(b"DXT1", 4, 4, &block)) else {
+            panic!("no map")
+        };
         assert_eq!(map.lowest(), 255);
     }
 
     #[test]
     fn a_format_with_no_alpha_is_opaque_and_an_unknown_one_is_named() {
-        assert!(matches!(alpha(&file(b"ATI2", 4, 4, &[0; 16])), Alpha::Opaque));
-        assert!(matches!(alpha(&file(b"XXXX", 4, 4, &[0; 16])), Alpha::Unread(why) if why == "format XXXX"));
-        assert!(matches!(alpha(&file(b"DXT5", 8, 8, &[0; 16])), Alpha::Unread(_)));
+        assert!(matches!(
+            alpha(&file(b"ATI2", 4, 4, &[0; 16])),
+            Alpha::Opaque
+        ));
+        assert!(
+            matches!(alpha(&file(b"XXXX", 4, 4, &[0; 16])), Alpha::Unread(why) if why == "format XXXX")
+        );
+        assert!(matches!(
+            alpha(&file(b"DXT5", 8, 8, &[0; 16])),
+            Alpha::Unread(_)
+        ));
     }
 }

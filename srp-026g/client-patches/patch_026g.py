@@ -4009,7 +4009,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the shared shaders' table (patch 419: 64 KiB of state) to 0x410000,
 # the range desk's display and asynchronous weapon preparation to 0x420000.
 # Local combined shader replay. Only the space used by the final two sections grows.
-ARENA_LIMIT = 0x430000
+# The baked occlusion with the glass layer and the motion data (patches 446, 447, 450).
+ARENA_LIMIT = 0x480000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

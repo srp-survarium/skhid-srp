@@ -80,6 +80,7 @@ IMPORT_STUBS = ((0x870118, b"\xB8\x01\x00\x00\x00\xC3"),
                 (0x870158, b"\x8B\x44\x24\x04\xC7\x00\x00\x00\x00\x00\xC7\x40\x04\x00\x00\x00\x00\xB0\x01\xC2\x04\x00"),
                 (0x870150, b"\x8B\x44\x24\x04\xC7\x00\x80\x96\x98\x00\xC7\x40\x04\x00\x00\x00\x00\xB0\x01\xC2\x04\x00"),
                 (0x870048, b"\xB8\xFF\xFF\xFF\xFF\xC2\x1C\x00"),   # the patches' log: CreateFileA fails, nothing written
+                (0x870200, b"\xB8\x01\x00\x00\x00\xC2\x10\x00"),   # VirtualProtect: a gate installs its hooks
                 (0x8701B4, b"\x31\xC0\xC2\x0C\x00"))   # GetEnvironmentVariableA (Artifact Hunt's SKHID_HUNT_LOG): unset
 REGS = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP)

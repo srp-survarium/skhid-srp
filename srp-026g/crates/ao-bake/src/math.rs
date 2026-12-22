@@ -35,11 +35,19 @@ impl Vec3 {
     }
 
     pub fn min(self, other: Self) -> Self {
-        Self::new(self.x.min(other.x), self.y.min(other.y), self.z.min(other.z))
+        Self::new(
+            self.x.min(other.x),
+            self.y.min(other.y),
+            self.z.min(other.z),
+        )
     }
 
     pub fn max(self, other: Self) -> Self {
-        Self::new(self.x.max(other.x), self.y.max(other.y), self.z.max(other.z))
+        Self::new(
+            self.x.max(other.x),
+            self.y.max(other.y),
+            self.z.max(other.z),
+        )
     }
 
     pub fn is_finite(self) -> bool {
@@ -89,11 +97,29 @@ impl Placement {
             Vec3::new(ys * xs * zc + xc * zs, -xs * ys * zs + xc * zc, -xs * yc) * scale.y,
             Vec3::new(-xc * ys * zc + xs * zs, xc * ys * zs + xs * zc, xc * yc) * scale.z,
         ];
-        Self { rows, position, mirrors: scale.x * scale.y * scale.z < 0.0 }
+        Self {
+            rows,
+            position,
+            mirrors: scale.x * scale.y * scale.z < 0.0,
+        }
     }
 
     pub fn apply(&self, local: Vec3) -> Vec3 {
         self.rows[0] * local.x + self.rows[1] * local.y + self.rows[2] * local.z + self.position
+    }
+
+    /// A local normal in the map frame, unit: by the inverse transpose of the rows, which for rows `r` is the
+    /// cofactors `r1 × r2`, `r2 × r0`, `r0 × r1` over the determinant (its sign alone matters here).
+    pub fn apply_normal(&self, local: Vec3) -> Vec3 {
+        let [r0, r1, r2] = self.rows;
+        let turned = r1.cross(r2) * local.x + r2.cross(r0) * local.y + r0.cross(r1) * local.z;
+        let turned = if self.mirrors { turned * -1.0 } else { turned };
+        let length = turned.dot(turned).sqrt();
+        if length > 0.0 {
+            turned * (1.0 / length)
+        } else {
+            turned
+        }
     }
 }
 
@@ -104,10 +130,29 @@ mod tests {
     #[test]
     fn a_turn_about_y_takes_z_to_x() {
         // Rx · Ry · Rz for row vectors: with only y turned, local +z goes to (-sin, 0, cos)... the row k.
-        let placed = Placement::new(Vec3::new(10.0, 0.0, 0.0), Vec3::new(0.0, std::f32::consts::FRAC_PI_2, 0.0), Vec3::new(1.0, 1.0, 2.0));
+        let placed = Placement::new(
+            Vec3::new(10.0, 0.0, 0.0),
+            Vec3::new(0.0, std::f32::consts::FRAC_PI_2, 0.0),
+            Vec3::new(1.0, 1.0, 2.0),
+        );
         let point = placed.apply(Vec3::new(0.0, 0.0, 1.0));
-        assert!((point.x - 8.0).abs() < 1e-5 && point.y.abs() < 1e-5 && point.z.abs() < 1e-5, "{point:?}");
+        assert!(
+            (point.x - 8.0).abs() < 1e-5 && point.y.abs() < 1e-5 && point.z.abs() < 1e-5,
+            "{point:?}"
+        );
         assert!(!placed.mirrors);
-        assert!(Placement::new(Vec3::default(), Vec3::default(), Vec3::new(-1.0, 1.0, 1.0)).mirrors);
+        // The stretch along local z (to map -x) leans a normal away from it; a mirror keeps a normal on its axis.
+        let normal = placed.apply_normal(Vec3::new(0.0, 1.0, 1.0));
+        assert!(
+            (normal.y - 2.0 / 5f32.sqrt()).abs() < 1e-5
+                && (normal.x + 1.0 / 5f32.sqrt()).abs() < 1e-5,
+            "{normal:?}"
+        );
+        let mirrored = Placement::new(Vec3::default(), Vec3::default(), Vec3::new(-1.0, 1.0, 1.0))
+            .apply_normal(Vec3::new(1.0, 0.0, 0.0));
+        assert!((mirrored.x + 1.0).abs() < 1e-6, "{mirrored:?}");
+        assert!(
+            Placement::new(Vec3::default(), Vec3::default(), Vec3::new(-1.0, 1.0, 1.0)).mirrors
+        );
     }
 }
