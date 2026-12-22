@@ -228,6 +228,16 @@ impl Prowling {
         }
     }
 
+    /// How often it stepped back from the place it is at, having got nowhere there.
+    pub(crate) fn steps_back(&self, tuning: &super::Tuning) -> u32 {
+        self.trail.at.map_or(0, |stay| stay.tried_ms / ms(tuning.number(n::HEADWAY_S)).max(1))
+    }
+
+    /// The place it came to this one from.
+    pub(crate) fn came_from(&self) -> Option<Vec3> {
+        self.trail.before.last().copied()
+    }
+
     /// A new life begins elsewhere: no way it came.
     pub(crate) fn new_life(&mut self) {
         self.trail = Trail::default();
@@ -996,6 +1006,25 @@ mod tests {
         let [first, second] = walks_when_held(&mut s, Vec3::new(12.0, 0.0, 35.0));
         assert!(matches!(first, Walk::Way(_)), "{first:?}");
         assert!(matches!(second, Walk::Keys { off_edge: false, .. }), "{second:?}");
+    }
+
+    /// Where it knows of no floor to go to at all it stands, and that counts as getting nowhere too: it goes by the keys.
+    #[test]
+    fn with_no_way_anywhere_it_stands_and_then_goes_by_the_keys() {
+        let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
+        man(&mut s, 1, Vec3::new(75.0, 0.0, 5.0));
+        let floors: Vec<Vec3> = (0..=80).flat_map(|x| (0..=40).map(move |z| Vec3::new(x as f32, 0.0, z as f32))).collect();
+        let (mut state, mut rng, shots) = (start(TargetRef::None, &s.cx(0), &mut Rng::new(1)), Rng::new(7), ShotsKnown::default());
+        let (held, from) = (s.view.places[0].feet, s.view.clock);
+        let mut stood = false;
+        while !matches!(state, State::About { walk: Walk::Keys { .. }, .. }) {
+            assert!(s.view.clock < from + 8_000, "it stands: {state:?}");
+            s.no_way_to = floors.iter().map(|&at| (at, s.view.clock + 1_000)).collect();
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+            s.view.places[0].feet = held;
+            stood |= matches!(state, State::About { walk: Walk::Stand, .. });
+        }
+        assert!(stood, "{state:?}");
     }
 
     /// The same on a top 3 m up: down off its edge, not along it; and not into a zone that is on under it.

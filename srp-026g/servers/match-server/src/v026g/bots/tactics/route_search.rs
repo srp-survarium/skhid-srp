@@ -627,18 +627,34 @@ impl Tactics {
     /// in 1 m steps, and the latest opening of its floors ([`Hazards::gate_end`]) is the answer (`time` when none is shut), or why there is none
     /// to wait for ([`NoGate`]).
     pub(crate) fn gate_walk(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Result<u32, NoGate> {
+        self.gate_walk_past(from, to, time, side, (&|_| false, f32::INFINITY))
+    }
+
+    /// [`Self::gate_walk`] over none of the floors that `shut` names, its first `within_m` metres alone.
+    pub(crate) fn gate_walk_past(
+        &self,
+        from: Vec3,
+        to: Vec3,
+        time: u32,
+        side: Option<i32>,
+        (shut, within_m): (&dyn Fn(NodeId) -> bool, f32),
+    ) -> Result<u32, NoGate> {
         let grid = &self.world.grid;
         let (Some(a), Some(b)) = (grid.locate(from, 1.5), grid.locate(to, LOCATE_M)) else {
             return Err(NoGate::NoWay);
         };
-        let route = path::plan_where(grid, a, b, |node| self.spawn_ok(node, side, false)).ok_or(NoGate::NoWay)?;
+        let route = path::plan_where(grid, a, b, |node| self.spawn_ok(node, side, false) && !shut(node)).ok_or(NoGate::NoWay)?;
         let mut opens = time;
         let mut prev = from;
+        let mut walked_m = 0.0;
         for waypoint in route.points() {
             let (here, there) = (prev, waypoint.at);
             let steps = (here.distance_xz(there).ceil() as u32).max(1);
             for step in 0..=steps {
                 let t = step as f32 / steps as f32;
+                if walked_m + here.distance_xz(there) * t > within_m {
+                    return Ok(opens);
+                }
                 let at = Vec3::new(
                     here.x + (there.x - here.x) * t,
                     here.y + (there.y - here.y) * t,
@@ -654,6 +670,7 @@ impl Tactics {
                     }
                 }
             }
+            walked_m += here.distance_xz(there);
             prev = there;
         }
         Ok(opens)

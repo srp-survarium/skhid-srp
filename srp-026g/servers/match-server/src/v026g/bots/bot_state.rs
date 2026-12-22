@@ -228,6 +228,8 @@ pub(super) struct BotFreeing {
     /// when it last used it (any life).
     pub(super) self_kill: stuck::SelfKill,
     pub(super) self_killed_at: Option<u32>,
+    /// A player alone: its clock of getting nowhere.
+    pub(super) nowhere: stuck::Nowhere,
 }
 
 impl BotFreeing {
@@ -236,6 +238,7 @@ impl BotFreeing {
             unstick: None,
             self_kill: stuck::SelfKill::default(),
             self_killed_at: None,
+            nowhere: stuck::Nowhere::default(),
         }
     }
 
@@ -246,9 +249,11 @@ impl BotFreeing {
             self_kill,
             // Of any life.
             self_killed_at: _,
+            nowhere,
         } = self;
         *unstick = None;
         *self_kill = stuck::SelfKill::default();
+        *nowhere = stuck::Nowhere::default();
     }
 }
 
