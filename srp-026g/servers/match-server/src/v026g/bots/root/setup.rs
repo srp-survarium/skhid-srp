@@ -165,8 +165,9 @@ impl Bots {
     /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
+        let shape = self.sides.shape();
         for crew in self.sides.crews_mut() {
-            crew.dial = Skill::new(&crew.tuning.skill, tier);
+            crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
         }
         for bot in self.bots.iter_mut().flatten() {
             bot.skill = self.sides.tuning_of(bot.side).skill.of_tier(tier).start;

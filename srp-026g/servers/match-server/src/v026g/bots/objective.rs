@@ -715,7 +715,6 @@ impl ObjectiveMap {
 
     /// How far `place` has come to a lone mode's goal, as the Tab list shows everyone of everyone: its kills, its held time,
     /// its ladder kills. None in a team mode, whose score is a team's, and for a place the match has not.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the lone rules' plays and the quarry's worth ask it"))]
     pub(crate) fn progress(self, view: &MatchView, place: Place) -> Option<Progress> {
         let Standing::Lone(shown) = &view.standing else {
             return None;

@@ -86,9 +86,10 @@ pub(super) struct CrewState {
 }
 
 impl CrewState {
-    /// A crew playing by `tuning`, its dial at the lowest tier's until the match's tier is known (`Bots::with_tiers`).
-    fn new(tuning: Arc<Tuning>) -> Self {
-        Self { dial: Skill::new(&tuning.skill, BotTier::default()), tuning, ground: CrewGround::default() }
+    /// A crew of a match of `shape`, playing by `tuning`, its dial at the lowest tier's until the match's tier is known
+    /// (`Bots::with_tiers`).
+    fn new(tuning: Arc<Tuning>, shape: Sides) -> Self {
+        Self { dial: Skill::new(&tuning.skill, BotTier::default(), shape), tuning, ground: CrewGround::default() }
     }
 }
 
@@ -119,7 +120,7 @@ impl SideStates {
         let mut crews: Vec<CrewState> = Vec::new();
         for state in &sides {
             if state.crew.index() == crews.len() {
-                crews.push(CrewState::new(tunings.of(state.crew).clone()));
+                crews.push(CrewState::new(tunings.of(state.crew).clone(), shape));
             }
         }
         assert!(sides.iter().all(|state| state.crew.index() < crews.len()), "the crews of a match are numbered from 0 in slot order");

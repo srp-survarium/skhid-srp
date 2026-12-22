@@ -6206,6 +6206,10 @@ impl Game {
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            let in_match_ms: Vec<u32> = result.players.iter().map(|player| player.time_in_match_ms).collect();
+            for line in walkers.bots.human_lines(clock, &in_match_ms) {
+                log::info!("Match {:#x}: {line}", self.id);
+            }
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {
                 log::info!("Match {:#x}: the bots' {line}", self.id);

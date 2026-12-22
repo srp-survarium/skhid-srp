@@ -6,6 +6,7 @@ use super::super::{trap_react, traps};
 use super::super::side::two_teams;
 #[cfg(any(test, feature = "client-test"))]
 use super::super::trap_know;
+use super::super::view::{Clock, PlaceView};
 use super::super::{Bots, guns, reflex, smoke, stock, threat};
 
 impl Bots {
@@ -120,6 +121,36 @@ impl Bots {
         })
     }
 
+    /// A match of single players: a line a human, for how hard the bots are to him (the first live week sets the dial's band by
+    /// it): his place on the table by the mode's own count, his kills a minute of his time in the match (`in_match_ms`, by place),
+    /// and where the dial has been. None in a match of two teams.
+    pub(crate) fn human_lines(&self, now: u32, in_match_ms: &[u32]) -> Vec<String> {
+        let clock = Clock { clock: now, time_left_s: 0.0, total_s: 0.0, playing: false };
+        let view = self.tracker.view(&clock, &self.sides.match_wide().kin, None);
+        let progress = |p: &PlaceView| view.objective().progress(&view, p.place);
+        let dials: Vec<String> = self.sides.crews().map(|crew| crew.dial.line()).collect();
+        let humans = view.places.iter().filter(|p| !p.bot);
+        humans
+            .filter_map(|p| {
+                let his = progress(p)?;
+                let ahead = view.places.iter().filter_map(progress).filter(|other| other.done > his.done).count();
+                let minutes = in_match_ms.get(p.place).copied().unwrap_or_default() as f32 / 60_000.0;
+                Some(format!(
+                    "the human at place {} came {} of {} with {} of {}: {} kills and {} deaths, {:.2} kills a minute over {minutes:.1} min; the bots' dial {}",
+                    p.place,
+                    ahead + 1,
+                    view.places.len(),
+                    his.done,
+                    his.goal,
+                    p.kills,
+                    p.deaths,
+                    if minutes > 0.0 { p.kills as f32 / minutes } else { 0.0 },
+                    dials.join(" and ")
+                ))
+            })
+            .collect()
+    }
+
     /// [accuracy] The match's end: the accuracy record into the trace (`{"t", "accuracy"}`), and its log line.
     pub(crate) fn accuracy_end(&mut self, now: u32) -> String {
         self.trace.line(serde_json::json!({ "t": now, "accuracy": self.accuracy.json() }));
@@ -192,5 +223,37 @@ impl Bots {
             }
         }
         (sum, held)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use survarium::v026g::maps::RuleMode;
+
+    use super::super::super::side::Side;
+    use super::super::super::trace::Trace;
+    use super::super::super::tuning::Tuning;
+    use super::super::super::view::WorldFacts;
+    use super::*;
+
+    /// A line a human of a match of single players, his place by the mode's own count (a tie shares it); none of two teams.
+    #[test]
+    fn each_human_of_a_lone_match_gets_his_line() {
+        let lines = |mode, sides: &[Side]| {
+            let driven = [false, true, true, true];
+            let mut bots = Bots::new(1, mode, 0, sides, &driven, &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+            let stats = vec![(6, 3, 0), (8, 5, 0), (6, 2, 0), (2, 9, 0)];
+            bots.facts(WorldFacts { time: 240_000, stats, ..WorldFacts::default() });
+            bots.human_lines(250_000, &[240_000, 250_000, 250_000, 250_000])
+        };
+        let alone: Vec<Side> = (0..4).map(Side::Lone).collect();
+        assert_eq!(
+            lines(RuleMode::FreeForAll, &alone),
+            ["the human at place 0 came 2 of 4 with 6 of 30: 6 kills and 3 deaths, 1.50 kills a minute over 4.0 min; the bots' dial \
+              from 0.30 to 0.30 in 0 steps (lowest 0.30, highest 0.30)"]
+        );
+        assert!(lines(RuleMode::TeamDeathmatch, &[Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND]).is_empty());
     }
 }

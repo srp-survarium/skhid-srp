@@ -656,8 +656,11 @@ mod tests {
     fn after_deaths(sides: &[Side], tuning: Tuning, deaths: &[(Place, Option<Place>)], table: bool) -> (Bots, Vec<Note>) {
         let n = sides.len();
         let driven: Vec<bool> = (0..n).map(|place| place != 0).collect();
-        let batteries = survarium::v026g::maps::RuleMode::Batteries;
-        let mut bots = Bots::new(0x7A1, batteries, 0, sides, &driven, &vec![None; n], Arc::new(tuning), Trace::none(0));
+        let mode = match sides[0] {
+            Side::Team(_) => survarium::v026g::maps::RuleMode::Batteries,
+            Side::Lone(_) => survarium::v026g::maps::RuleMode::FreeForAll,
+        };
+        let mut bots = Bots::new(0x7A1, mode, 0, sides, &driven, &vec![None; n], Arc::new(tuning), Trace::none(0));
         for place in 0..n {
             bots.entered(place, true, 100);
             bots.fixed(place, body(1_000, 10.0 * place as f32, 1.0, true), Some(1.0));
@@ -695,8 +698,8 @@ mod tests {
     const LONE: [Side; 4] = [Side::Lone(0), Side::Lone(1), Side::Lone(2), Side::Lone(3)];
     const TEAMS: [Side; 4] = [Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND];
 
-    /// Every player alone (no mode makes such a match yet; the facts read it by side alone): a human killed by a bot books the
-    /// duel once, in the bots' one crew, not once for each of his three enemy sides. His own side keeps nothing.
+    /// Every player alone: a human killed by a bot books the duel once, in the bots' one crew, not once for each of his three
+    /// enemy sides. His own side keeps nothing.
     #[test]
     fn a_lone_human_killed_by_a_bot_books_one_duel() {
         let (bots, _) = after_deaths(&LONE, Tuning::default(), &[(0, Some(1))], true);

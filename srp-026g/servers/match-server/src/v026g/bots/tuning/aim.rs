@@ -1,3 +1,5 @@
+use survarium::v026g::maps::Sides;
+
 use super::{BTreeMap, BotTier, Check, Deserialize, Serialize, check};
 use crate::v026g::bots::guns::WeaponClass;
 
@@ -596,9 +598,12 @@ pub(crate) struct SkillTuning {
     pub(crate) tiers: BTreeMap<SkillBracket, TierSkill>,
     /// One step's size before damping (`step / min(steps, 10)`).
     pub(crate) step: f32,
-    /// The dead band of K/D against humans.
+    /// The dead band of a team's K/D against humans.
     pub(crate) kd_low: f32,
     pub(crate) kd_high: f32,
+    /// The same where every player is alone: the bots' K/D against humans in the whole room ([`Self::kd_band`]).
+    pub(crate) lone_kd_low: f32,
+    pub(crate) lone_kd_high: f32,
     /// How often it is looked at, and over how long, seconds.
     pub(crate) every_s: u32,
     pub(crate) window_s: u32,
@@ -718,6 +723,10 @@ impl Default for SkillTuning {
             step: 0.15,
             kd_low: 0.67,
             kd_high: 1.5,
+            // The humans' kills to deaths between 1.3 and 2.0, meant to let a human win about one room in three: a start value, the
+            // first live week sets it.
+            lone_kd_low: 1.0 / 2.0,
+            lone_kd_high: 1.0 / 1.3,
             every_s: 30,
             window_s: 300,
             min_events: 4,
@@ -744,6 +753,14 @@ impl SkillBracket {
 }
 
 impl SkillTuning {
+    /// The K/D of the bots against humans, from and to, that a match of `shape` leaves the skill where it is.
+    pub(crate) fn kd_band(&self, shape: Sides) -> (f32, f32) {
+        match shape {
+            Sides::Teams => (self.kd_low, self.kd_high),
+            Sides::Own => (self.lone_kd_low, self.lone_kd_high),
+        }
+    }
+
     /// A team of bots of `tier`'s bracket: the tier's row, else `start`,
     /// `min` and `max`; the ceiling at most `max`, the floor at most the
     /// ceiling, the start between them.
@@ -795,6 +812,7 @@ impl Check for SkillTuning {
             )?;
         }
         check(self.kd_low < self.kd_high, "skill.kd_*")?;
+        check(self.lone_kd_low < self.lone_kd_high, "skill.lone_kd_*")?;
         if let Some(t) = &self.tactics {
             check(0.0 < t.today && t.today < t.top_at && t.top_at <= 1.0, "skill.tactics.today")?;
             check(
