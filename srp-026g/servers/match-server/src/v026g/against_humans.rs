@@ -14,14 +14,15 @@
 
 use session::v026g::level_stats::AgainstHumans;
 use srp_validate::world::PlaceDeaths;
+use survarium::v026g::maps::Sides;
 
-use super::registry::Place;
+use super::registry::{Place, enemies};
 
 /// By roster place, what it did to the match's other humans: `deaths` is a
-/// trusted world's table, by victim, `places` who plays each place. `None`
-/// for a place that killed no human and died at no human's hand, a bot's
-/// too.
-pub(crate) fn of(deaths: &[PlaceDeaths], places: &[Place]) -> Vec<Option<AgainstHumans>> {
+/// trusted world's table, by victim, `places` who plays each place of a match
+/// of `sides`. `None` for a place that killed no human and died at no human's
+/// hand, a bot's too.
+pub(crate) fn of(deaths: &[PlaceDeaths], sides: Sides, places: &[Place]) -> Vec<Option<AgainstHumans>> {
     let mut fights = vec![AgainstHumans::default(); places.len()];
     for (victim, died) in deaths.iter().enumerate() {
         for (by, counts) in died.hands() {
@@ -31,7 +32,7 @@ pub(crate) fn of(deaths: &[PlaceDeaths], places: &[Place]) -> Vec<Option<Against
             let (Some(of), Some(by)) = (places.get(victim), places.get(killer)) else {
                 continue;
             };
-            if of.is_bot() || by.is_bot() || of.team == by.team {
+            if of.is_bot() || by.is_bot() || !enemies(sides, places, killer, victim) {
                 continue;
             }
             if let Some(fights) = fights.get_mut(victim) {

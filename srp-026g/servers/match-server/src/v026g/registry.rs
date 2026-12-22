@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
+use srp_validate::Team;
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -236,6 +237,37 @@ impl Place {
     /// A test bot's (`SRP_BOT_ACCOUNTS`) or the server's own.
     pub fn is_bot(&self) -> bool {
         self.bot || self.driven
+    }
+}
+
+/// Whether places `a` and `b` of a roster are enemies in a match of `sides`: of different teams,
+/// or, where every player is alone, any two. A place the roster has not, or whose team byte is
+/// neither team's in a match of two, is nobody's enemy. The bots ask their own `Side`.
+pub(crate) fn enemies(sides: Sides, places: &[Place], a: usize, b: usize) -> bool {
+    let (Some(of_a), Some(of_b)) = (places.get(a), places.get(b)) else {
+        return false;
+    };
+    match sides {
+        Sides::Teams => {
+            matches!((Team::of(of_a.team), Team::of(of_b.team)), (Some(a), Some(b)) if a != b)
+        }
+        Sides::Own => a != b,
+    }
+}
+
+#[cfg(test)]
+impl Place {
+    /// A player's place with the team byte `team`, for the tests that ask no more of a roster.
+    pub fn on_team(team: u8) -> Self {
+        Self {
+            session_id: 1,
+            account_id: 1,
+            name: String::new(),
+            team,
+            bot: false,
+            driven: false,
+            bot_identity: None,
+        }
     }
 }
 
@@ -1642,6 +1674,28 @@ mod tests {
             // The largest standard deviation over 20 000 matches (a 19 % kind) is 0.28 points.
             let near = (percent - f64::from(share)).abs() < 2.0;
             assert!(near, "{name}: {percent} %");
+        }
+    }
+
+    /// Two teams: the other team's places. Every player alone, 2 to 10 of them: every other place. Never
+    /// itself, a place the roster has not, or one of no team in a match of two.
+    #[test]
+    fn a_places_enemies_are_the_other_teams_or_everyone_else() {
+        let foes = |sides, teams: &[u8], a: usize| -> Vec<usize> {
+            let places: Vec<Place> = teams.iter().map(|&team| Place::on_team(team)).collect();
+            let foes: Vec<usize> = (0..=teams.len()).filter(|&b| enemies(sides, &places, a, b)).collect();
+            assert!(foes.iter().all(|&b| enemies(sides, &places, b, a)), "{sides:?} {teams:?}: both ways");
+            foes
+        };
+        let teams = [0, 0, 1, 1, 255, maps::free_for_all_team(5)];
+        assert_eq!([0, 1, 2, 3].map(|a| foes(Sides::Teams, &teams, a)), [[2, 3], [2, 3], [0, 1], [0, 1]]);
+        assert!([4, 5, 6].iter().all(|&a| foes(Sides::Teams, &teams, a).is_empty()));
+        for n in 2..=10 {
+            let alone: Vec<u8> = (0..n).map(maps::free_for_all_team).collect();
+            for a in 0..n {
+                assert_eq!(foes(Sides::Own, &alone, a), (0..n).filter(|&b| b != a).collect::<Vec<_>>(), "{n} players");
+            }
+            assert!(foes(Sides::Own, &alone, n).is_empty(), "{n} players");
         }
     }
 

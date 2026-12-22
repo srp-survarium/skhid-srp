@@ -1529,11 +1529,6 @@ impl Game {
         self.formed.places.get(index).is_some_and(super::registry::Place::is_bot)
     }
 
-    /// The team byte of each roster place.
-    fn teams(&self) -> Vec<u8> {
-        self.formed.places.iter().map(|place| place.team).collect()
-    }
-
     /// The batteries of modes 2 and 3; none in Team Deathmatch and
     /// Research.
     fn batteries(&self) -> usize {
@@ -4764,7 +4759,7 @@ impl Game {
             return;
         }
         self.observe_driven(snapshot, checked, &decoded);
-        let teams = self.teams();
+        let teams: Vec<u8> = self.formed.places.iter().map(|place| place.team).collect();
         let standing = decoded.standing(self.game_mode(), &teams);
         if let Err(why) = self.plausible(&decoded, standing, snapshot.time) {
             log::warn!(
@@ -5930,7 +5925,8 @@ impl Game {
         let payment = statistics.map(|played| {
             let payment = super::reward_caps::Payment::of(
                 played,
-                &self.teams(),
+                self.game_mode().sides(),
+                &self.formed.places,
                 super::reward_caps::Objectives::of(self.formed.played.map()),
                 super::reward_caps::Farming::of(
                     self.formed.kind,
@@ -5969,7 +5965,7 @@ impl Game {
         let against_humans = statistics
             .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
-            .map(|deaths| against_humans::of(deaths, &self.formed.places));
+            .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
         let players = self
             .formed
             .places

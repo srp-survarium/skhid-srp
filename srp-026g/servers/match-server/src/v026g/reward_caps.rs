@@ -1,9 +1,9 @@
 //! Own the payment-only copy and the order of the anti-farming rules.
 
 use session::v026g::match_kind::MatchKind;
-use survarium::v026g::{maps::MapMode, maps::RuleMode, match_msgs::snapshot::Statistics};
+use survarium::v026g::{maps::MapMode, maps::RuleMode, maps::Sides, match_msgs::snapshot::Statistics};
 
-use super::{artefact_hunt_cap, catch_battery_cap, kill_cap, research_cap};
+use super::{artefact_hunt_cap, catch_battery_cap, kill_cap, registry, research_cap};
 
 /// The objective rule a match's pay is held to, by its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +36,7 @@ impl Objectives {
 pub(super) enum Farming {
     Capped,
     /// A match against the server's bots with one human in it: nobody to
-    /// feed (its reward tier is capped at settlement).
+    /// feed.
     Alone,
 }
 
@@ -63,10 +63,11 @@ pub(super) struct Payment {
 impl Payment {
     /// The original statistics remain available for score and quests. Unpaid
     /// feeding kills cannot buy extra objective allowance: both steps live
-    /// here, in a fixed order. `teams` has the team byte of each roster place.
+    /// here, in a fixed order. The match is of `sides`, its roster `places`.
     pub fn of(
         played: &Statistics,
-        teams: &[u8],
+        sides: Sides,
+        places: &[registry::Place],
         objectives: Objectives,
         farming: Farming,
     ) -> Self {
@@ -76,7 +77,7 @@ impl Payment {
             objectives: Vec::new(),
         };
         if farming == Farming::Capped {
-            payment.kills = kill_cap::cap(&mut payment.statistics, teams);
+            payment.kills = kill_cap::cap(&mut payment.statistics, sides, places);
             payment.objectives = match objectives {
                 Objectives::None => Vec::new(),
                 Objectives::Research => research_cap::cap(&mut payment.statistics),
