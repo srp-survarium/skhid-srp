@@ -64,6 +64,7 @@ use super::{
 use super::goals::Headway;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
+use crate::v026g::bots::side::Side;
 
 /// Maximum vertical gap (m) for a position to count as on the same floor as a
 /// route waypoint (storeys on stacked maps are >= 3.0 m apart).
@@ -596,13 +597,19 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             headway: Headway::new(cx),
         };
     }
+    // A player alone starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again.
+    let open = |at: Vec3| match cx.me.side {
+        Side::Lone(_) => cx.can_go(at) && !cx.search_refuses(at, false),
+        Side::Team(_) => true,
+    };
     // The exit or the way ahead; with no side known, a floor 20-60 m off.
     let goal = cx.roam_goal(target).or_else(|| {
         let grid = &cx.tactics.world.grid;
         (0..32).find_map(|_| {
             let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
             ((20.0..=60.0).contains(&point.distance_xz(cx.me.feet))
-                && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side))
+                && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side)
+                && open(point))
             .then_some(point)
         })
     });
@@ -754,7 +761,7 @@ mod tests {
     use crate::v026g::bots::know::DangerSpot;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::routes::HumanRoute;
-    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
     /// Side 0's two human routes on the field: north past the wall's end
     /// (reward 3), south (reward 1), 20 lives each.
@@ -771,6 +778,39 @@ mod tests {
             route(3.0, &[(20.0, 30.0), (35.0, 33.0), (50.0, 33.0)]),
             route(1.0, &[(20.0, 8.0), (30.0, 5.0), (52.0, 5.0)]),
         ]);
+    }
+
+    /// A player alone with no round left has Roam alone, so it keeps it when no way led to its goal, and goes elsewhere then: not
+    /// within reach of a place a search failed to. A bot of a team leaves it for the while, as every play.
+    #[test]
+    fn a_player_alone_never_sets_it_aside() {
+        let offered = |s: &Scenario| {
+            let aside = [(PlayKind::Roam, TargetRef::None, s.view.clock + 20_000)];
+            let mut cx = s.cx(0);
+            cx.bot.set_aside = &aside;
+            let mut out = Vec::new();
+            candidates(&cx, &mut out);
+            !out.is_empty()
+        };
+        let mut team = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        with_routes(&mut team);
+        team.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
+        assert!(!offered(&team));
+        let mut s = Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+        s.dry = true;
+        assert!(offered(&s));
+        // No way to anything on this side of the wall's end but its south.
+        let shut = |at: Vec3| at.z > 14.0;
+        let proofs = (0..80).step_by(2).flat_map(|x| (14..40).step_by(2).map(move |z| Vec3::new(x as f32, 0.0, z as f32)));
+        s.no_way_to = proofs.map(|at| (at, s.view.clock + 20_000)).collect();
+        for seed in 0..30 {
+            match start(TargetRef::None, &s.cx(0), &mut Rng::new(seed)) {
+                State::Via { goal, .. } | State::Going { goal, .. } => assert!(!shut(goal), "{goal:?}"),
+                State::Looking { .. } => {}
+                other => panic!("{other:?}"),
+            }
+        }
     }
 
     /// How often each route is drawn in `n` starts (by its last point's z).
