@@ -1757,6 +1757,8 @@ impl Core<'_> {
                     .map(|member| room.sides.get(member).copied().unwrap_or(0))
                     .collect()
             }),
+            // No room seats bots on an own-sides card yet.
+            own_players: None,
         })
     }
 

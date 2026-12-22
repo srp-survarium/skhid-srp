@@ -1084,6 +1084,11 @@ pub struct RoomView {
     /// side (0, 1), in the order of [`Self::members`]; none for an open
     /// room (its sides are drawn at the start).
     pub teams: Option<Vec<u8>>,
+    /// A room with bots whose match, being played or the one its vote leads to, has each
+    /// player on a side of its own: that match's players in all, humans and bots (the
+    /// window shows them as one list of places, not two sides of [`Self::size`]). None: the
+    /// room's size a side says its places.
+    pub own_players: Option<u8>,
 }
 
 /// Why a member waiting in its room cannot go into the room's match being
@@ -1265,8 +1270,10 @@ pub fn room_list(
 ///   a row `J;<seconds>` when the asker waits to go into its room's match
 ///   being played ([`RoomView::join_in`]), or `J;-1;<why>` when it waits
 ///   and the match takes nobody now ([`JoinHold`]; a movie that reads only
-///   the seconds takes -1 as no row), and `L;<map_id>;<mode>`, the last
-///   match's map and the mode it played (`L;0`: none).
+///   the seconds takes -1 as no row), `L;<map_id>;<mode>`, the last
+///   match's map and the mode it played (`L;0`: none), and `Z;<players>` in a room
+///   whose match has each player on a side of its own ([`RoomView::own_players`]; a
+///   movie before it skips the row and shows two sides of the room's size).
 pub fn room_state(
     room: Option<&RoomView>,
     code: RoomCode,
@@ -1366,6 +1373,9 @@ pub fn room_state(
         Some(last) => format!("L;{};{}", last.map_id, last.mode),
         None => "L;0".to_owned(),
     });
+    if let Some(players) = room.own_players {
+        names.push(format!("Z;{players}"));
+    }
     rows_at(ROOM_STATE, names)
 }
 
@@ -1981,6 +1991,60 @@ mod tests {
             rows += 1;
         }
         assert_eq!(rows, LobbyMode::ALL.len());
+    }
+
+    /// A room's state without an own-sides match is the rows of before, which every movie reads
+    /// as it did; with one, a last row `Z;<players>` that a movie before it skips.
+    #[test]
+    fn an_own_sides_match_adds_its_players_as_a_last_row() {
+        use crate::v026g::lobby::client_model::{Client, Decoded};
+        let view = RoomView {
+            mixed: None,
+            key: 7,
+            level: 3,
+            max_level: 0,
+            size: 8,
+            wait: 30,
+            phase: RoomPhase::Waiting,
+            secs: 0,
+            owner: true,
+            pool: 12,
+            serial: 5,
+            kind: RoomKind { entry: Entry::Pin, players: Players::WithBots },
+            cards: vec![Card {
+                shown: Shown { map_id: MapId::new(61), mode: 2, matchup: None },
+                votes: 0,
+                mine: false,
+            }],
+            members: vec![Member {
+                gear: 3,
+                owner: true,
+                me: true,
+                in_match: false,
+                fit: Fit::Yes,
+                away: false,
+                squad: None,
+                name: "Alice".to_owned(),
+            }],
+            last: None,
+            next_map: 0,
+            min_players: 1,
+            switch: None,
+            join_in: None,
+            join_hold: None,
+            teams: Some(vec![0]),
+            own_players: None,
+        };
+        let mut client = Client::signed_in();
+        let mut names = |view: &RoomView| match client.receive(&room_state(Some(view), RoomCode::None, None).unwrap()).unwrap() {
+            Decoded::EloList(rows) => rows.into_iter().map(|row| row.0).collect::<Vec<String>>(),
+            other => panic!("not a ranking list: {other:?}"),
+        };
+        let before = ["S1;R;7;3;0;8;30;0;0;1;12;1;5;1;0;1;0", "C;0;61;0;0;2", "P;0;3;1;1;0;0;0;Alice", "A;0", "B", "L;0"];
+        assert_eq!(names(&view), before);
+        let own = names(&RoomView { own_players: Some(10), ..view });
+        assert_eq!(own[..before.len()], before);
+        assert_eq!(own[before.len()..], ["Z;10"]);
     }
 
     /// A size is read in its sides' unit against the sizes offered for them, never another's: a

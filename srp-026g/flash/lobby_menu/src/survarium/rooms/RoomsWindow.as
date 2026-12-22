@@ -1048,7 +1048,8 @@ package survarium.rooms
                     "wait": int(head[6]), "phase": int(head[7]), "secs": int(head[8]), "owner": head[9] == "1",
                     "pool": int(head[10]), "serial": int(head[12]), "kind": RoomsWire.stateKind(head[13], rows), "next": int(head[14]), "min": int(head[15]),
                     "standingBots": int(head[17]), "mixed": head.length > 18, "botCards": int(head[18]),
-                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null};
+                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null,
+                    "ownPlayers": 0};
                 var squads:String = "";
                 _roomAt = getTimer();
                 // A new vote (another room, or after its match): its alert
@@ -1085,6 +1086,10 @@ package survarium.rooms
                         _room.last = int(r[1]);
                         _room.lastMode = r.length > 2 ? int(r[2]) : 0;
                     }
+                    // `Z;<players>`: its match has bots and each player on its own, this many in
+                    // all (none: two sides of its size).
+                    else if (r[0] == "Z")
+                        _room.ownPlayers = int(r[1]);
                 }
                 // Why a join from the All rooms tab (or a room made) left us
                 // here, said once; our own word (a PIN not of 4 digits) stays
