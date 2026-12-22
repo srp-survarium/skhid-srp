@@ -1162,6 +1162,7 @@ Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral re
 changes. The 0.11e profiles use their authored AO radius and saturation.
 From `v011e-radar-fog@22` a sample past the view's edge reads the edge's surface continued as a plane
 instead of the clamped edge texel (`v011-weather.md`, #4521): 2 more depths for each such sample.
+From @23 a sample behind the receiver's own plane (from the depth target) is put on it: 4 more depths a pixel.
 
 0.26g offers rt 1 as `t_frame_position_downsampled` to both SSAO techniques and the SSDO pass
 (0x1CE6F3, 0x1CE88C, 0x1CEA3A), and to nothing else: no other code takes entry 1 of the target

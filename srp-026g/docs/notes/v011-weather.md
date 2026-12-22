@@ -111,6 +111,20 @@ already uses 250, so the three Research configs use 704–706.
   than the sample's column (a corner at a shallow angle to the edge keeps its shade about one kernel
   width past the point where it leaves, fading), anything not in the view at all, uneven surfaces
   (foliage, creased meshes: the edge texel as before), a sample past two edges.
+  And a sample never lies behind the surface it shades (`v011e-radar-fog@23`; the owner, the same map, a
+  brick wall 1.5 m ahead: "lighting on a wall changes" "as you turn"). The kernel's tangents are
+  normalized in the projection's space and an offset moves a sample 1 + 5 / depth of itself across the
+  screen, at 1.5 m eight times as far to the side as in depth, so they are not in the surface: on a wall
+  nearer than about 2 m and turned 11 to 35 degrees from facing the view the samples to one side came out
+  behind its own plane, fully hidden. A CPU model of the program on a lone flat wall, the pass's result
+  (1.01 is no shade) by the turn: at 1.5 m 1.01 to 10 degrees, 0.93 at 12, 0.84 at 14, 0.80 at 16 to 22,
+  0.94 at 30, 1.01 from 40; at 1 m 0.75 from 12 to 20 degrees; at 2 m 0.95 at 20; at 3 m none. His two
+  screenshots of that wall, facing it and turned, have the wall at 0.64 to 0.70 of its brightness and the
+  gun at 0.95 to 1.1 of its own. 0.11e draws the same (the program is its blob). On 0.26g the receiver's
+  plane is taken from the depth target (the slopes of 1/z over 8 texels in line, across the receiver or to
+  one side) and a sample behind it is put on it: the lone wall is 1.01 at every turn and distance, and the
+  corners' shade does not change (the model's rooms, to 0.05 everywhere). At a crease or on foliage, with no
+  8 texels in line, the sample stays where 0.11e puts it. 4 more depths a pixel, 8 at a crease.
   The original stores visibility in units of 2.5. Probes use the saturated
   fifth power for specular. For diffuse the probes and sky supply the scale,
   then the native apply pass multiplies the filtered sample once. The disabled
