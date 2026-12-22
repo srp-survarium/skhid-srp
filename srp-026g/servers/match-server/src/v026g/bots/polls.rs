@@ -56,7 +56,7 @@ pub(super) struct PollStats {
     max_gap_ms: u32,
     /// Polls in which the ray budget refused a ray.
     binding: u64,
-    /// Rays cast at enemies in view, outside the budget.
+    /// Rays cast outside the budget: at enemies in view, and at batteries near by (`RayBudget::exempt`).
     exempt_rays: u64,
     starved_by_place: [u64; STARVED_PLACES],
 }
