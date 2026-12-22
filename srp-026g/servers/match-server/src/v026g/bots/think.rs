@@ -1552,8 +1552,9 @@ mod phase_tests {
         let mut half = BeforeLeaves::new(0.6);
         assert_eq!(half.think(5_000), None);
         assert!(half.bot.memory.tracks().is_empty());
-        let (seen, noticed) = BeforeLeaves::new(0.6).noticed_after();
-        assert!(noticed.abs_diff(open_ms + 3_000) <= 2, "noticed {noticed} ms after the first look");
+        // 2,950 ms more; at a whole number of thinks the last of them would be a matter of rounding.
+        let (seen, noticed) = BeforeLeaves::new(0.595).noticed_after();
+        assert!(noticed.abs_diff(open_ms + 2_950) <= 2, "noticed {noticed} ms after the first look");
         assert!(seen >= 2_700 && seen <= noticed, "a sight from {seen} ms on");
 
         half.shots = vec![5_200];
