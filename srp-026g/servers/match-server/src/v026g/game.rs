@@ -4650,6 +4650,7 @@ impl Game {
             }
             return Verdict::Refused;
         }
+        self.forget_earlier_finders(index, &mut snapshot);
         // At its time as uploaded, the one a replay knows it by.
         self.record_accepted_world(&snapshot, now);
         // The clock runs on the tick grid [LIKELY the initial world is on
@@ -4679,6 +4680,32 @@ impl Game {
         self.observe(&snapshot, checked, 1);
         self.snapshot = Some(snapshot);
         Verdict::Passed
+    }
+
+    /// Nobody has found a battery in a match's first world: the finders it names are the ones its
+    /// game keeps from the battery match it played before ([`snapshot::Decoded::with_nothing_found`]).
+    /// Every game of the match starts from this world, the one that gave it too, so it is put
+    /// right once, here.
+    fn forget_earlier_finders(&self, index: usize, snapshot: &mut Snapshot) {
+        let Some(decoded) = snapshot::decode(
+            snapshot.time,
+            &snapshot.body,
+            self.snapshot_players(),
+            self.game_mode(),
+            self.batteries(),
+        ) else {
+            return;
+        };
+        let Some(body) = decoded.with_nothing_found() else {
+            return;
+        };
+        log::info!(
+            "Match {:#x}: player {index}'s initial world names the finders of {} batteries, from \
+             the match its game played before; forgotten",
+            self.id,
+            decoded.batteries_found()
+        );
+        snapshot.body = body;
     }
 
     /// What a world that claims to be the initial one has that it can't:

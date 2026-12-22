@@ -9,6 +9,7 @@
 use super::test_client as client;
 
 mod afk;
+mod battery_finders;
 mod bots;
 mod driven;
 mod free_for_all;

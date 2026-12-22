@@ -570,6 +570,16 @@ pub enum BatteryRecords {
 }
 
 impl VictoryItemStatus {
+    /// [`Self::first_finder`] of a battery nobody has found.
+    pub const NOBODY: u8 = u8::MAX;
+
+    /// Where `first_finder` lies in the record's bytes: after the three masks and their
+    /// distances, the two positions and the owner.
+    fn finder_at(&self) -> usize {
+        let distances = self.carried_distances.iter().flatten().filter(|&&distance| distance > 0.0).count();
+        4 * (KITS + distances + 2) + 1
+    }
+
     fn read(reader: &mut Reader, players: usize, layout: BatteryRecords) -> Option<Self> {
         let mut status = Self::default();
         for distances in &mut status.carried_distances {
@@ -1718,6 +1728,37 @@ pub struct Decoded<'a> {
 }
 
 impl Decoded<'_> {
+    /// The batteries this world names a first finder for.
+    pub fn batteries_found(&self) -> usize {
+        self.statistics.as_ref().map_or(0, |statistics| {
+            let named = |battery: &&VictoryItemStatus| battery.first_finder != VictoryItemStatus::NOBODY;
+            statistics.victory_items.iter().filter(named).count()
+        })
+    }
+
+    /// This world's body with every battery found by nobody, for a match's first world; `None`
+    /// when it names no finder.
+    ///
+    /// A game keeps `first_finder` from the battery match it played before (its reset between
+    /// matches, 0x3348A0, does not write the byte) and saves it in its first world. Whoever takes
+    /// such a battery is then never its finder: not counted for finding it, nor for bringing it
+    /// home (events 19 and 24; `docs/notes/battery-finders.md`).
+    pub fn with_nothing_found(&self) -> Option<Vec<u8>> {
+        let statistics = self.statistics.as_ref().filter(|_| self.batteries_found() > 0)?;
+        let players = statistics.players.len();
+        let mut section = self.sections.statistics.to_vec();
+        let mut reader = Reader::new(self.sections.statistics);
+        for _ in 0..players {
+            PlayerStatistics::read(&mut reader)?;
+        }
+        for _ in &statistics.victory_items {
+            let record = reader.at;
+            let battery = VictoryItemStatus::read(&mut reader, players, BatteryRecords::Patch92)?;
+            section[record + battery.finder_at()] = VictoryItemStatus::NOBODY;
+        }
+        Sections { statistics: &section, ..self.sections }.to_body()
+    }
+
     /// Who leads, by the rules of `modes_maps.md` §11. `teams[i]` is roster
     /// place i's team. `None`: the snapshot does not say (no statistics,
     /// and in mode 4 no tdm rule either).
@@ -2139,6 +2180,65 @@ mod tests {
         bytes.extend([0; 8]);
         bytes.extend([0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x40, 0x40, 1, 0, 4, 0, 2, 3, 2, 10, 5]);
         bytes
+    }
+
+    /// The first world a live game gave (revision 107, level 1's Batteries, at 50 ms, nobody in
+    /// it): it had played a battery match before, whose finders eight of its ten batteries name.
+    #[test]
+    fn a_first_world_with_an_earlier_matchs_finders_is_made_one_where_nothing_was_found() {
+        const WORLD: &[u8] = include_bytes!("../../../../../resources/worlds-026g/battery_finders_rev107_50.bin");
+        const PLACES: usize = 20;
+        let read = |body: &'static [u8]| decode(50, body, PLACES, RuleMode::Batteries, 10).expect("a world");
+        let old = read(WORLD);
+        let finders = |world: &Decoded| -> Vec<u8> {
+            world.statistics.as_ref().unwrap().victory_items.iter().map(|battery| battery.first_finder).collect()
+        };
+        assert_eq!(finders(&old), [2, 13, 10, 13, 6, 6, 12, 255, 255, 15]);
+        assert_eq!(old.batteries_found(), 8);
+
+        let body: &'static [u8] = old.with_nothing_found().expect("finders to forget").leak();
+        assert_eq!(finders(&read(body)), [VictoryItemStatus::NOBODY; 10]);
+        // Those eight bytes and nothing else.
+        let changed: Vec<(u8, u8)> = std::iter::zip(WORLD, body).filter(|(a, b)| a != b).map(|(&a, &b)| (a, b)).collect();
+        assert_eq!(body.len(), WORLD.len());
+        assert_eq!(changed, [2, 13, 10, 13, 6, 6, 12, 15].map(|finder| (finder, 255)));
+        // A world of a game that was just started stays as it came.
+        assert_eq!(read(body).with_nothing_found(), None);
+    }
+
+    /// The finder's place in the record moves with what stands before it: a carried battery's
+    /// distances.
+    #[test]
+    fn a_carried_batterys_finder_is_found_behind_its_distances() {
+        let mut statistics = EMPTY_PLAYER.to_vec();
+        statistics.extend(EMPTY_PLAYER);
+        statistics.extend(battery_bytes());
+        statistics.extend([0; 25]);
+        statistics.extend(TAIL);
+        let mut world = Decoded {
+            sections: Sections {
+                active_clients_mask: 0,
+                players: &[],
+                bullets: &[],
+                statistics: &statistics,
+                objects: &[],
+                physics: &[],
+                rules: &[],
+                effects: &[],
+            },
+            statistics: Statistics::decode(&statistics, 2, 2),
+            rules: None,
+        };
+        let mut expected = world.statistics.clone().unwrap();
+        let body = world.with_nothing_found().unwrap();
+        for battery in &mut expected.victory_items {
+            battery.first_finder = VictoryItemStatus::NOBODY;
+        }
+        let sections = Sections::walk(&body).unwrap();
+        assert_eq!(Statistics::decode(sections.statistics, 2, 2), Some(expected));
+        // A match without batteries has none to forget.
+        world.statistics.as_mut().unwrap().victory_items.clear();
+        assert_eq!(world.with_nothing_found(), None);
     }
 
     #[test]
