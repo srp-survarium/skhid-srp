@@ -197,6 +197,8 @@ pub(crate) struct Memo {
     unit_spots: OnceLock<crate::v026g::bots::unit_spots::UnitSpots>,
     /// The map's look spots, for a player alone ([`Memo::look_spots`]).
     look_spots: OnceLock<super::ground::LookSpots>,
+    /// The floors Catch the Artifact's artefact is taken from, by where it lies ([`Memo::artefact_stands`]).
+    artefact_stands: QueryMemo<(u32, u32, u32), std::sync::Arc<[super::grab::Stand]>>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -1980,6 +1982,13 @@ impl Memo {
         self.look_spots.get_or_init(|| super::ground::LookSpots::of(tactics))
     }
 
+    /// The map's floors that the artefact lying at `at` is taken from, made at the first ask: every bot asks for the same ones at each
+    /// think. The rule is the match's own, one for all of it.
+    pub(super) fn artefact_stands(&self, tactics: &Tactics, rule: &catch_battery_rule::Params, at: Vec3) -> std::sync::Arc<[super::grab::Stand]> {
+        let key = (at.x.to_bits(), at.y.to_bits(), at.z.to_bits());
+        self.artefact_stands.get(std::iter::empty(), key, || super::grab::stands(tactics, rule, at).into())
+    }
+
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],
     /// [`Self::prewarm_entries`], in that order) and [`MapLoad`] run in polls with `budget` keep the same, whole: every way in
     /// with its fields and version, the use stands, every entry. `between` runs on the tactics after each poll (a world, the
@@ -2136,14 +2145,19 @@ impl Ctx<'_> {
     /// 58 % of the Collect time in the match). `None` on one level, or
     /// without a floor under either end: the straight guess stands.
     pub(super) fn storey_walk_dist(&self, at: Vec3) -> Option<f32> {
+        self.storey_walk(self.me.feet, at)
+    }
+
+    /// [`Self::storey_walk_dist`] of whoever stands at `feet`.
+    pub(super) fn storey_walk(&self, feet: Vec3, at: Vec3) -> Option<f32> {
         let grid = &self.tactics.world.grid;
-        let from = grid.locate(self.me.feet, 1.5)?;
+        let from = grid.locate(feet, 1.5)?;
         let to = crate::v026g::bots::path::goal_floor(grid, at)?;
         if (grid.position(from).y - grid.position(to).y).abs() < STOREY_GAP_M {
             return None;
         }
         let walk = self.tactics.walk_estimate(from, to)?;
-        Some(walk.max(self.straight_dist(at)))
+        Some(walk.max(feet.distance_xz(at) * super::DETOUR))
     }
 }
 

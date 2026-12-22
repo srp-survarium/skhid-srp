@@ -1,7 +1,7 @@
 //! Going for the artefact: whether, from where, and what a press leads to.
 
 use super::*;
-use crate::v026g::bots::body::tests::wall_x;
+use crate::v026g::bots::body::tests::{floor, wall_x};
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::objective::{LoneMode, Mode};
 use crate::v026g::bots::plays::Go;
@@ -80,22 +80,82 @@ fn a_view_takes_by_the_rule() {
     assert!(!takes(&walled, eye(1.5), AT), "a wall before it");
 }
 
-/// On open ground the first stand is on the bot's side of it, standing; from every stand the rule takes it; the next one is
-/// elsewhere. None for one that lies too high.
+/// On open ground the first stand is on the bot's side of it, standing; from every stand the rule takes it, by the view straight at
+/// it; the next one is elsewhere. None for one that lies too high.
 #[test]
 fn the_stands_take_it_the_nearest_first() {
     let s = catch(ArtefactShown::NotYet, &[]);
     let (cx, rule) = (s.cx(0), LoneShown::rule_for_test());
-    let found = stands(&cx, rule, AT);
-    let first = found[0];
+    let to_try = stands_to_try(&cx, rule, AT);
+    let first = to_try[0];
     assert!(!first.crouch && first.feet.x < AT.x, "{first:?}");
-    assert!(found.len() > 2);
-    for stand in &found {
+    assert!(to_try[1].feet.distance_xz(first.feet) >= STANDS_APART_M);
+    let all = stands(&s.tactics, rule, AT);
+    assert!(all.len() > to_try.len() && to_try.len() > 2);
+    for stand in &all {
         let eye = still_eye(stand.feet, stand.crouch);
-        assert!((AT - eye).length() <= REACH + 0.3, "{stand:?}");
+        let to = AT - eye;
+        assert!(view_takes(rule, &s.tactics.world.sight, eye, to * (1.0 / to.length()), AT), "{stand:?}");
     }
-    assert!(found[1].feet.distance_xz(first.feet) >= STANDS_APART_M);
-    assert!(stands(&cx, rule, AT + Vec3::new(0.0, 5.0, 0.0)).is_empty());
+    assert!(stands(&s.tactics, rule, AT + Vec3::new(0.0, 5.0, 0.0)).is_empty());
+}
+
+/// A box with its corners at `low` and `high`: its four sides and its top.
+fn crate_of(low: Vec3, high: Vec3) -> Vec<mapdata::Triangle> {
+    let top = floor(low.x, low.z, high.x, high.z, high.y);
+    let side = |a: (f32, f32), b: (f32, f32)| {
+        let at = |(x, z): (f32, f32), y: f32| Vec3::new(x, y, z);
+        let (p, q, r, t) = (at(a, low.y), at(b, low.y), at(b, high.y), at(a, high.y));
+        [[p, q, r], [p, r, t]].map(|v| mapdata::Triangle { v, walker: top[0].walker })
+    };
+    let round = [(low.x, low.z), (high.x, low.z), (high.x, high.z), (low.x, high.z), (low.x, low.z)];
+    top.into_iter().chain(round.windows(2).flat_map(|pair| side(pair[0], pair[1]))).collect()
+}
+
+/// On top of a crate too high to jump onto the artefact is offered by the stands beside it, and those alone are tried; a stand the
+/// drive proves no way to is left for another; shut from all of them it is not offered, and the play in hand ends.
+#[test]
+fn on_a_crate_it_is_taken_from_beside() {
+    let (top, mut s) = (1.6, catch(ArtefactShown::NotYet, &[]));
+    let on_top = Vec3::new(30.0, top + 0.13, 30.0);
+    let solids = crate_of(Vec3::new(29.5, 0.0, 29.5), Vec3::new(30.5, top, 30.5));
+    s.tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
+    s.view.standing = Standing::Lone(LoneShown::catch_for_test(lies(on_top, 360_000), &[]));
+    let rule = LoneShown::rule_for_test();
+    let beside = stands_to_try(&s.cx(0), rule, on_top);
+    assert!(score(&s).is_some() && beside.iter().all(|stand| stand.feet.y < 0.1), "{beside:?}");
+    let (target, mut rng) = (TargetRef::Point(on_top), Rng::new(5));
+    let mut state = start(target, &s.cx(0), &mut rng);
+    let mut goes = |s: &Scenario| match step(&mut state, target, &s.cx(0), &mut rng) {
+        Step::Continue(Intent { go: Go::To { at, .. }, .. }) => Some(at),
+        _ => None,
+    };
+    assert_eq!(goes(&s), Some(beside[0].feet));
+    s.no_way_to = vec![(beside[0].feet, s.view.clock + 1_000)];
+    let other = goes(&s).expect("another stand");
+    assert!(s.cx(0).can_go(other), "{other:?}");
+    s.no_way_to = beside.iter().map(|stand| (stand.feet, s.view.clock + 1_000)).collect();
+    assert_eq!((score(&s), goes(&s)), (None, None));
+}
+
+/// A stand is given up a moment after the bot is at it without a press, and sooner or later where it gets no nearer to it; not
+/// while it walks up to it, nor far off.
+#[test]
+fn a_stand_is_given_up_without_headway() {
+    let mut s = catch(lies(AT, 360_000), &[]);
+    // By the metres left at each think, 500 ms apart: the thinks till it is given up.
+    let mut thinks = |walk: &dyn Fn(usize) -> f32| {
+        let mut headway = Headway::new(s.view.clock);
+        (0..40).find(|&k| {
+            s.view.clock += 500;
+            headway.given_up(&s.cx(0), walk(k))
+        })
+    };
+    let at_it = thinks(&|_| 0.2).expect("at the stand");
+    let held_up = thinks(&|_| 2.0).expect("held up on the way");
+    assert!((3..=5).contains(&at_it) && (10..=12).contains(&held_up), "{at_it} {held_up}");
+    assert_eq!(thinks(&|_| 20.0), None);
+    assert!(thinks(&|k| (4.0 - k as f32 * 0.4).max(0.2)).expect("then at it") > 9);
 }
 
 /// The way of a take: at a run to the stand with USE asked of the drive on the way; after the press away as the carrier goes,

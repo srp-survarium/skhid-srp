@@ -3,8 +3,10 @@
 use super::*;
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::objective::{LoneMode, Mode};
-use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::plays::Go;
+use crate::v026g::bots::plays::tests::Scenario;
+use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::tests::field_with_solids;
 use crate::v026g::bots::view::{ArtefactShown, LoneShown, Standing};
 
 /// Catch the Artifact on the field, the artefact as `artefact` says.
@@ -64,14 +66,60 @@ fn he_keeps_moving_away_from_whoever_he_knows_of() {
     assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Done(_)));
 }
 
-/// A leg he would be first at is given up once an enemy he knows of is nearer its end than he.
+/// A leg he would be first at is given up once an enemy he knows of is nearer its end than he, but not in its first seconds.
 #[test]
 fn an_enemy_nearer_the_legs_end_is_a_proof_against_it() {
     let mut s = catch(ArtefactShown::Carried { by: 0 });
     s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
-    let leg = Leg { to: Vec3::new(20.0, 0.0, 10.0), first: true };
+    let leg = Leg { to: Vec3::new(20.0, 0.0, 10.0), first: true, since: s.view.clock - 4_000 };
     assert!(!over(&s.cx(0), leg));
     s.enemy(1, 1, Vec3::new(24.0, 0.0, 10.0), Some(Source::Hud));
     assert!(over(&s.cx(0), leg));
+    assert!(!over(&s.cx(0), Leg { since: s.view.clock - 1_000, ..leg }), "taken a second ago");
     assert!(!over(&s.cx(0), Leg { first: false, ..leg }), "he knew it when he took the leg");
+}
+
+/// The field with a room of 24 m by 24 m in one corner, past x = 56 and z < 24, whose one door is 3 m wide.
+fn with_a_room() -> Scenario {
+    let mut s = catch(ArtefactShown::Carried { by: 0 });
+    // Both faces of each wall.
+    let wall = |(x0, z0): (f32, f32), (x1, z1): (f32, f32)| {
+        let [p, q, r, t] = [(x0, 0.0, z0), (x1, 0.0, z1), (x1, 3.0, z1), (x0, 3.0, z0)].map(|(x, y, z)| Vec3::new(x, y, z));
+        [[p, q, r], [p, r, t], [r, q, p], [t, r, p]].map(|v| mapdata::Triangle { v, walker: mapdata::WalkerBehaviour::BySlope })
+    };
+    let walls = [wall((56.0, 0.0), (56.0, 24.0)), wall((56.0, 24.0), (77.0, 24.0))].concat();
+    s.tactics = Tactics::new(field_with_solids(&walls, |_| {}), 1.0);
+    s
+}
+
+/// The room is farther from the enemy he knows of than any other place, and not where he goes: he would leave it the way he came.
+/// Counting the next region as the ground beyond, he would go there.
+#[test]
+fn he_goes_into_no_dead_end() {
+    let mut s = with_a_room();
+    s.bot(0, 0, Vec3::new(62.0, 0.0, 32.0));
+    s.enemy(1, 1, Vec3::new(44.0, 0.0, 32.0), Some(Source::Hud));
+    let in_the_room = |s: &Scenario| {
+        let to = State::default().pick(&s.cx(0)).expect("a leg").to;
+        (to.x > 56.0 && to.z < 24.0, to)
+    };
+    let (dead_end, to) = in_the_room(&s);
+    assert!(!dead_end, "{to:?}");
+    s.number(n::BEYOND_M, 1.0);
+    let (dead_end, to) = in_the_room(&s);
+    assert!(dead_end, "{to:?}");
+}
+
+/// Knowing of nobody he does not go back to the ground he left just now, but may later.
+#[test]
+fn he_does_not_go_to_and_fro() {
+    let mut s = catch(ArtefactShown::Carried { by: 0 });
+    s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+    let mut state = State::default();
+    let first = state.pick(&s.cx(0)).expect("a leg").to;
+    state.left = vec![(first, s.view.clock)];
+    let other = state.pick(&s.cx(0)).expect("a leg").to;
+    assert!(other.distance_xz(first) > LEFT_NEAR_M, "{first:?} {other:?}");
+    s.view.clock += 60_000;
+    assert_eq!(state.pick(&s.cx(0)).expect("a leg").to, first);
 }

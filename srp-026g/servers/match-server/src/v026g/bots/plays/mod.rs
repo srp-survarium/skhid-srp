@@ -799,6 +799,9 @@ const SEARCH_LINE_KEY: u64 = 0x7365_6172_0000_0000;
 /// rounding of its floor.
 const FEET_OVER_FLOOR_M: f32 = 0.3;
 
+/// A walk's length over the ground between its ends, where nothing better is asked ([`Ctx::path_dist`]).
+const DETOUR: f32 = 1.25;
+
 impl Ctx<'_> {
     /// This bot in a pocket with its goal out of it, escaping or given up
     /// (`escape.rs`).
@@ -1478,13 +1481,17 @@ impl Ctx<'_> {
     /// ([`Ctx::storey_walk_dist`]): a target a floor up or down is as far
     /// as its stairs, not as the ground between.
     fn path_dist(&self, at: Vec3) -> f32 {
-        self.storey_walk_dist(at)
-            .unwrap_or_else(|| self.straight_dist(at))
+        self.walk_of(self.me.feet, at)
+    }
+
+    /// [`Self::path_dist`] of whoever stands at `from`.
+    fn walk_of(&self, from: Vec3, at: Vec3) -> f32 {
+        self.storey_walk(from, at).unwrap_or_else(|| from.distance_xz(at) * DETOUR)
     }
 
     /// The ground distance to `at` with a detour factor, whatever the floor.
     fn straight_dist(&self, at: Vec3) -> f32 {
-        self.me.feet.distance_xz(at) * 1.25
+        self.me.feet.distance_xz(at) * DETOUR
     }
 
     /// A consideration's input for a candidate of `kind` at `target`.
