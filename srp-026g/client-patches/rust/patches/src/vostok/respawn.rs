@@ -100,6 +100,13 @@ pub fn into_first_vector(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, 0);
 }
 
+/// A player of the due vector: his place and side (the crate `ffa-spawn`'s,
+/// which chooses his point).
+pub type Due = ffa_spawn::Due<Side>;
+
+/// A point of the team-2 group (the crate `ffa-spawn`'s).
+pub use ffa_spawn::Point;
+
 /// An index of the team-2 group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PointIndex(usize);

@@ -20,11 +20,12 @@ use core::cmp::Ordering;
 
 use srp_validate::world::{SpawnHistory, SpawnPoint};
 
-/// A player of the due vector: his place and side.
+/// A player of the due vector: his place and side. [`plan`] only hands the
+/// side to its clear test: the patch's is the game's side, a test's its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Due {
+pub struct Due<S> {
     pub place: u8,
-    pub side: Side,
+    pub side: S,
 }
 
 /// A point of the team-2 group: where it is and how far the other teams'
@@ -36,12 +37,12 @@ pub struct Point {
 }
 
 /// The tick's vectors hold 20 players (a match's places).
-const MAX_DUE: usize = Place::COUNT;
+pub const MAX_DUE: usize = srp_validate::MAX_PLAYERS;
 /// The points a selection considers: a map's whole team-2 group (Free for
 /// All's have 44 to 74 since 2026-11-14; the survarium crate's map test
 /// holds every one to this). Room for two of a selection's arrays on the
 /// stack, 2.5 KiB. Each is a [`SpawnPoint`], one byte in the history.
-const MAX_POINTS: usize = 128;
+pub const MAX_POINTS: usize = 128;
 const _: () = assert!(SpawnPoint::new(MAX_POINTS - 1).is_some());
 /// A crowded map still offers several of its best-separated points.
 const FALLBACK_POINTS: usize = 5;
@@ -125,13 +126,13 @@ fn near_count(eligible: usize, players: usize) -> usize {
 /// every point is one of them (two points or fewer) are they offered.
 /// `points` is bounded by `MAX_POINTS` at the boundary.
 #[allow(clippy::too_many_arguments)]
-fn plan(
-    due: &[Due],
+pub fn plan<S: Copy>(
+    due: &[Due<S>],
     points: &[Point],
     living: &[[f32; 3]],
     players: usize,
     time: u32,
-    clear: impl Fn(usize, Side) -> bool,
+    clear: impl Fn(usize, S) -> bool,
     spawns: &mut SpawnHistory,
     chosen: &mut [usize; MAX_DUE],
 ) -> usize {
@@ -206,10 +207,32 @@ fn plan(
     count
 }
 
+/// The game's test for a player of his own side: no living player inside
+/// the point's enemy radius. A model, the tests': the game's own test is
+/// native code, which the patch passes to [`plan`]. Built for this crate's
+/// tests and with the feature `model` (a bench's dev-dependency), never in
+/// the exe.
+#[cfg(any(test, feature = "model"))]
+pub fn clear_of<'a, S>(points: &'a [Point], living: &'a [[f32; 3]]) -> impl Fn(usize, S) -> bool + 'a {
+    move |j, _| {
+        let radius = points[j].enemy_radius * points[j].enemy_radius;
+        living.iter().all(|&player| distance_squared(points[j].position, player) >= radius)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::vec::Vec;
+
+    /// The game's side as the patch hands it to the clear test: a player of
+    /// a free-for-all is a side of his own, 4 + his place.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Side {
+        Own(u32),
+    }
+
+    type Due = super::Due<Side>;
 
     fn at(x: f32) -> Point {
         Point { position: [x, 0.0, 0.0], enemy_radius: 30.0 }
@@ -241,7 +264,7 @@ mod tests {
         time: u32,
         clear: impl Fn(usize, Side) -> bool,
     ) -> Vec<usize> {
-        planned_of(Place::COUNT, spawns, due, points, living, time, clear)
+        planned_of(srp_validate::MAX_PLAYERS, spawns, due, points, living, time, clear)
     }
 
     /// A tick's plan of a match of `players`.
@@ -265,15 +288,6 @@ mod tests {
 
     fn spawn_point(j: usize) -> SpawnPoint {
         SpawnPoint::new(j).unwrap()
-    }
-
-    /// The game's test for a player of his own side: no living player inside
-    /// the point's enemy radius.
-    fn clear_of<'a>(points: &'a [Point], living: &'a [[f32; 3]]) -> impl Fn(usize, Side) -> bool + 'a {
-        move |j, _| {
-            let radius = points[j].enemy_radius * points[j].enemy_radius;
-            living.iter().all(|&player| distance_squared(points[j].position, player) >= radius)
-        }
     }
 
     #[test]

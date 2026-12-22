@@ -21,7 +21,9 @@
 //!   randomness: the one retained state, each place's last two points, is
 //!   the world's ([`SpawnHistory`], saved after the respawn rule's bytes
 //!   and loaded with them), so clients, late joiners and replays choose
-//!   from the same world's inputs.
+//!   from the same world's inputs. The choice is the crate `ffa-spawn`'s
+//!   ([`plan`]), which the match server's bench is to run too; this patch
+//!   gives it the game's own clear test.
 //! - **Catch the Battery** (tag 10 `{10, 1, 1}` in srp's block, in place of
 //!   tag 3): a match of own sides with no kill target. Its spawns, their
 //!   history and the voice are this patch's as a free-for-all's; the kill
@@ -49,8 +51,9 @@
 use core::ffi::CStr;
 use core::num::NonZeroU16;
 
+use ffa_spawn::{plan, MAX_DUE, MAX_POINTS};
 use srp_validate::arms_race_rule::Ladder;
-use srp_validate::world::{SpawnHistory, SpawnPoint};
+use srp_validate::world::SpawnHistory;
 
 use crate::vostok::parse::Reader;
 use crate::vostok::types::Place;
@@ -452,7 +455,6 @@ pub fn on_protection_read(ctx: &mut Context<'_>) -> Flow<crate::vostok::FreeForA
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::vec::Vec;
 
     fn target(bytes: &[u8]) -> Option<u16> {
         kills_to_win_in(Reader::new(bytes)).map(NonZeroU16::get)
