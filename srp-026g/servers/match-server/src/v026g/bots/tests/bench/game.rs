@@ -54,7 +54,7 @@ pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static resea
 
 /// The stand-in game, with the match's rules and the run's models.
 pub(super) fn stand_in_game(run: &Run, map: &MapBench, per_team: usize, seats: &mut Seats) -> Game {
-    let Seats { ref teams, ref mut bots, protection_on, spawn_protection_ms, .. } = *seats;
+    let Seats { ref teams, ref mut bots, protection_on, spawn_protection, .. } = *seats;
     let Run { live_data, seed, .. } = *run;
     let MapBench { level, mode, ref world, .. } = *map;
     let timed = timed_rule(run, map, per_team);
@@ -75,7 +75,7 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, per_team: usize, seats: &
     game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
     if protection_on {
         game.protection = Some(super::super::standin_protection::Rule {
-            spawn_ms: spawn_protection_ms,
+            points: spawn_protection,
             bases: crate::v026g::bots::protection::Base::of_map(&world.map),
         });
     }

@@ -139,7 +139,7 @@ fn a_fresh_enemy_is_protected_for_his_points_time() {
         tracker.entered(place, true);
         tracker.fixed(place, fix(1_000, Vec3::new(10.0 * place as f32, 0.0, 10.0)), None, &kin, None);
     }
-    tracker.set_spawn_protection_ms([Some(6_000), Some(6_000)]);
+    tracker.set_spawn_protection(SpawnProtection::Teams([Some(6_000), Some(6_000)]));
     tracker.set_protection(1, Some(9_000), 2_000);
     assert_eq!(tracker.protected_enemies(Side::FIRST, false), [(1, 6_011), (2, 6_011)]);
     assert_eq!(tracker.protected_enemies(Side::FIRST, true), [(1, 9_001)]);

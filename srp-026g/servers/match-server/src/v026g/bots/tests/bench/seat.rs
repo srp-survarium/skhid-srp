@@ -2,6 +2,7 @@
 
 use super::*;
 use std::time::Instant;
+use survarium::v026g::maps::SpawnProtection;
 
 /// The seated bots, and what the match is set up from besides.
 pub(super) struct Seats {
@@ -12,7 +13,7 @@ pub(super) struct Seats {
     pub(super) ping_ms: Vec<u32>,
     /// `SRP_BENCH_PROTECTION`, and the map's spawn protection by team.
     pub(super) protection_on: bool,
-    pub(super) spawn_protection_ms: [Option<u32>; 2],
+    pub(super) spawn_protection: SpawnProtection,
     /// How the bots got the map, and the map held back with its time ([`give_map`]).
     pub(super) summary: String,
     pub(super) late_map: Option<(u32, Arc<super::super::tactics::TacticsBase>)>,
@@ -69,15 +70,15 @@ impl Seats {
         let ping_ms = see_late(&mut bots, &teams, seed);
         give_map_data(&mut bots, run, map);
         give_weapons(&mut bots, &roster, factions);
-        // [Gap 8, patch 179] `SRP_BENCH_PROTECTION` (on unless `off`): the map's spawn protection by team, as the live
+        // [Gap 8, patch 179] `SRP_BENCH_PROTECTION` (on unless `off`): the map's spawn protection, as the live
         // server gives it (`game/driven.rs`), each bot's protected enemies after every world (`Bots::share_protection`),
         // and the stand-in's damage model's protection (`standin_protection.rs`: the spawn, the bases, a shot's end).
         let protection_on = bench_settings().is_on("SRP_BENCH_PROTECTION");
-        let spawn_protection_ms = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into())
-            .map_or([None, None], |row| row.spawn_protection_ms);
+        let spawn_protection = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into())
+            .map_or(SpawnProtection::none(mode.sides()), |row| row.spawn_protection);
         if protection_on {
-            bots.set_spawn_protection_ms(spawn_protection_ms);
-            eprintln!("  spawn protection by team: {spawn_protection_ms:?} ms");
+            bots.set_spawn_protection(spawn_protection);
+            eprintln!("  spawn protection: {spawn_protection:?} ms");
         }
         give_zone_armour(&mut bots, &roster);
         // Research: the units of the match's config, as the live server gives them (`game/driven.rs`): the map's load makes
@@ -88,7 +89,7 @@ impl Seats {
         let ready_ms = started.elapsed().as_secs_f32() * 1e3;
         let ready_mb = memory_mb().map(|(now, _)| now);
         reset_peak_memory();
-        Self { teams, roster, bots, ping_ms, protection_on, spawn_protection_ms, summary, late_map, ready_ms, ready_mb }
+        Self { teams, roster, bots, ping_ms, protection_on, spawn_protection, summary, late_map, ready_ms, ready_mb }
     }
 }
 
