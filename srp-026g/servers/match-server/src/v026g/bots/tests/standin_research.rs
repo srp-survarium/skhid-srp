@@ -154,7 +154,7 @@ mod tests {
             rule.tick([standing(0, 0.0), None, standing(1, 40.0), None].into_iter(), time, 50);
         }
         let shown = rule.shown();
-        assert!(shown.units.iter().all(|unit| unit.owner == Some(0)), "{shown:?}");
+        assert!(shown.units.iter().all(|unit| unit.owner == Some(crate::v026g::bots::side::Team::First)), "{shown:?}");
         assert_eq!(rule.awards(0).capture, 3 * 100);
         assert_eq!(rule.awards(2), PlaceAwards::default());
         for _ in 0..(10_000 / 50) {

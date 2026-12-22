@@ -45,11 +45,12 @@ use super::{
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::research_plan;
+use crate::v026g::bots::side::Team;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::{Tuning, ZoneErrand};
 use crate::v026g::bots::unit_spots::{Ground, Stand, UnitSpot};
 use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
-use crate::v026g::bots::view::{MatchView, PlaceView, Shown, UnitShown, UnitsShown, team_of};
+use crate::v026g::bots::view::{MatchView, PlaceView, Shown, UnitShown, UnitsShown};
 
 super::num::numbers! { Capture {
     /// Enemies known within this of a unit's station are near it, m: no restore then, and a second body goes inside an
@@ -145,12 +146,12 @@ pub(super) fn unit<'a>(cx: &'a Ctx, target: TargetRef) -> Option<(usize, &'a Uni
 }
 
 /// Whether `unit` is ours and below full: an enemy drained it, or a restore has not filled it yet (the HUD's ring of ours).
-pub(super) fn ours_below_full(unit: &UnitShown, mine: u8) -> bool {
+pub(super) fn ours_below_full(unit: &UnitShown, mine: Team) -> bool {
     unit.owner == Some(mine) && unit.ring.is_some_and(|ring| ring.team == mine && ring.permille < 1000)
 }
 
 /// Whether `unit` is ours and full: nothing left to do there.
-fn ours_and_full(unit: &UnitShown, mine: u8) -> bool {
+fn ours_and_full(unit: &UnitShown, mine: Team) -> bool {
     unit.owner == Some(mine) && !ours_below_full(unit, mine)
 }
 
@@ -173,7 +174,7 @@ fn holds_now(cx: &Ctx, floor: Floor) -> bool {
 
 /// [zone errand] How long a capture of `unit` takes with one inside from what the HUD shows (`shown`), for `team`, s: what
 /// is left of ours, or theirs to drain first and then all of ours (`UnitsShown::captures`).
-fn stay_s(shown: &UnitsShown, unit: &UnitShown, team: u8) -> Option<f32> {
+fn stay_s(shown: &UnitsShown, unit: &UnitShown, team: Team) -> Option<f32> {
     let whole_s = shown.captures.with(1)? as f32 / 1000.0;
     let thousandths = match (unit.owner, unit.ring) {
         (Some(owner), ring) if owner != team => 1000 + ring.map_or(1000, |ring| u32::from(ring.permille)),
@@ -186,7 +187,7 @@ fn stay_s(shown: &UnitsShown, unit: &UnitShown, team: u8) -> Option<f32> {
 
 /// [zone errand] Who would pay for a priced stand: a bot's team and map side, its pools and what it wears against a zone.
 pub(crate) struct Payer<'a> {
-    pub(crate) team: u8,
+    pub(crate) team: Team,
     pub(crate) side: Option<i32>,
     pub(crate) budget: Budget,
     pub(crate) armour: &'a ZoneArmour,
@@ -237,7 +238,7 @@ pub(crate) fn priced_stand_of(map: &ErrandMap, shown: &UnitsShown, index: usize,
 /// [`priced_stand_of`] for the bot of `cx`.
 fn priced_stand(cx: &Ctx, index: usize, spot: &UnitSpot, skip: usize) -> Option<Floor> {
     let shown = cx.view.research.as_ref()?;
-    let payer = Payer { team: team_of(cx.me.side), side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    let payer = Payer { team: cx.me.side.team()?, side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
     priced_stand_of(&ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }, shown, index, spot, &payer, skip)
 }
 
@@ -246,7 +247,11 @@ fn priced_stand(cx: &Ctx, index: usize, spot: &UnitSpot, skip: usize) -> Option<
 fn bears_staying(cx: &Ctx, stand: Floor) -> bool {
     let (armour, hurt) = (cx.zone_armour(), cx.rules().hurt);
     let per_s = cx.tactics.hazards.hurt_cost_per_s(&cx.tactics.world.grid, stand.node, armour, hurt);
-    let payer = Payer { team: team_of(cx.me.side), side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
+    // Units are taken by teams: a lone side has no business on a stand.
+    let Some(team) = cx.me.side.team() else {
+        return false;
+    };
+    let payer = Payer { team, side: cx.bot.map_side, budget: cx.budget(), armour: cx.bot.zone_armour.as_ref() };
     // No crossing known: the stand's own price alone (the motor walks it out by its own rule).
     let out = ErrandMap { tactics: cx.tactics, memo: cx.memo, tuning: cx.tuning }
         .crossing(stand.at, &payer)
@@ -270,10 +275,9 @@ fn has_stand(cx: &Ctx, spot: &UnitSpot) -> bool {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    let (Some(shown), Some(spots)) = (cx.view.research.as_ref(), cx.memo.unit_spots()) else {
+    let (Some(shown), Some(spots), Some(mine)) = (cx.view.research.as_ref(), cx.memo.unit_spots(), cx.me.side.team()) else {
         return;
     };
-    let mine = team_of(cx.me.side);
     // The plan is the bots': a human (the bench's stand-in) goes for a unit of his own choice.
     let planned = cx.me.bot;
     // The unit of the Capture the bot still walks to: it keeps it, no other unit's is offered until it arrives.
@@ -345,11 +349,11 @@ pub(crate) enum State {
 }
 
 pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mut Rng) -> State {
-    let Some((index, unit, spot)) = unit(cx, target) else {
+    let (Some((index, unit, spot)), Some(mine)) = (unit(cx, target), cx.me.side.team()) else {
         return State::Unplaced;
     };
     let second = slot.is_some_and(|slot| slot.key % SLOTS == 1);
-    let enemys = unit.owner.is_some_and(|owner| owner != team_of(cx.me.side));
+    let enemys = unit.owner.is_some_and(|owner| owner != mine);
     let inside = !second || (enemys && enemies_near(cx, spot.station));
     if inside {
         // A stand apart from each mate's in the unit (one bot a stand); with none of no price, the zone errand's.
@@ -369,7 +373,7 @@ pub(super) fn start(target: TargetRef, slot: Option<SlotKey>, cx: &Ctx, rng: &mu
             .map(|s| (s.node, s.at, s.ground));
         let free = nearest_usable(cx, stands).map(|(node, at, ground)| Floor { node, at, ground });
         if let Some(stand) = free {
-            let via = if !second && quiet(cx, unit, spot.station) { objective_way(cx, stand.at, rng) } else { None };
+            let via = if !second && quiet(cx, unit, mine, spot.station) { objective_way(cx, stand.at, rng) } else { None };
             return via.map_or(State::Going { stand }, |via| State::ByRoute { stand, via });
         }
         return priced_stand(cx, index, spot, usize::from(second)).map_or(State::Unplaced, |stand| State::Going { stand });
@@ -394,10 +398,9 @@ fn cover_look(cx: &Ctx, station: Vec3, watch: Floor, way_in: Option<Vec3>) -> Lo
     })
 }
 
-/// Whether a bot going inside `unit` has the time for a longer way: the unit is not ours (a restore is), no enemy's ring runs on it
-/// and none is known near its `station`.
-fn quiet(cx: &Ctx, unit: &UnitShown, station: Vec3) -> bool {
-    let mine = team_of(cx.me.side);
+/// Whether a bot of the team `mine` going inside `unit` has the time for a longer way: the unit is not ours (a restore is), no
+/// enemy's ring runs on it and none is known near its `station`.
+fn quiet(cx: &Ctx, unit: &UnitShown, mine: Team, station: Vec3) -> bool {
     unit.owner != Some(mine) && !matches!(unit.shown, Shown::Advancing { by, .. } if by != mine) && !enemies_near(cx, station)
 }
 
@@ -418,10 +421,9 @@ pub(super) fn watch_point(cx: &Ctx, station: Vec3, from: Vec3) -> Vec3 {
 }
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
-    let Some((index, unit, spot)) = unit(cx, target) else {
+    let (Some((index, unit, spot)), Some(mine)) = (unit(cx, target), cx.me.side.team()) else {
         return Step::Failed("no such unit");
     };
-    let mine = team_of(cx.me.side);
     if ours_and_full(unit, mine) {
         return Step::Done("the unit is ours and full");
     }
@@ -430,7 +432,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     {
         return Step::Done("held long enough");
     }
-    let inside = unit.own_inside(mine) >> cx.me.place & 1 != 0;
+    let inside = inside_now(cx, unit);
     // On by its route's waypoints; past the last, the stand's own walk.
     if let State::ByRoute { stand, via } = &*state {
         let stand = *stand;
@@ -498,7 +500,7 @@ pub(super) fn hold(stand: Floor, unit: &UnitShown, inside: Option<u8>, station: 
     };
     Step::Continue(on(
         stand,
-        match (advancing_by(unit, team_of(cx.me.side)), inside) {
+        match (we_advance(cx, unit), inside) {
             (true, Some(index)) => intent.crouched().leashed(index),
             (true, None) => intent.crouched(),
             (false, _) => intent,
@@ -512,19 +514,21 @@ fn on(stand: Floor, intent: Intent) -> Intent {
     if stand.priced() { intent.zone_ok() } else { intent }
 }
 
-/// Whether the HUD shows `team`'s capture or neutralisation running on `unit`.
-fn advancing_by(unit: &UnitShown, team: u8) -> bool {
-    matches!(unit.shown, Shown::Advancing { by, .. } if by == team)
+/// Whether the bot is inside `unit` by its team's HUD.
+pub(super) fn inside_now(cx: &Ctx, unit: &UnitShown) -> bool {
+    cx.me.side.team().is_some_and(|mine| unit.own_inside(mine) >> cx.me.place & 1 != 0)
+}
+
+/// Whether the HUD shows the bot's team's capture or neutralisation running on `unit`.
+fn we_advance(cx: &Ctx, unit: &UnitShown) -> bool {
+    matches!(unit.shown, Shown::Advancing { by, .. } if Some(by) == cx.me.side.team())
 }
 
 /// Whether a running Capture is a capturer inside with its team's ring running: held to its play by the slot rule
 /// (`team::Commit::Finish`) and busy for the team's jobs.
 pub(super) fn capturing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
     matches!(state, State::Holding { .. })
-        && unit(cx, target).is_some_and(|(_, unit, _)| {
-            let mine = team_of(cx.me.side);
-            unit.own_inside(mine) >> cx.me.place & 1 != 0 && advancing_by(unit, mine)
-        })
+        && unit(cx, target).is_some_and(|(_, unit, _)| inside_now(cx, unit) && we_advance(cx, unit))
 }
 
 /// The stand a running Capture holds or goes to; none for a cover.
@@ -552,7 +556,8 @@ pub(super) fn at_post(state: &State, target: TargetRef, me: &PlaceView, view: &M
         return false;
     };
     let shown = view.research.as_ref().and_then(|shown| shown.units.get(usize::from(unit)));
-    me.feet.distance_xz(watch.at) < WATCH_M && shown.is_some_and(|unit| unit.own_inside(team_of(me.side)) & !(1 << me.place) != 0)
+    let mate_inside = |unit: &UnitShown| me.side.team().is_some_and(|mine| unit.own_inside(mine) & !(1 << me.place) != 0);
+    me.feet.distance_xz(watch.at) < WATCH_M && shown.is_some_and(mate_inside)
 }
 
 /// Whether a running Capture holds a stand (on it, inside or not yet): busy for the team's jobs.
@@ -567,7 +572,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::research_plan::{self, PlanInput, Station};
-    use crate::v026g::bots::side::Side;
+    use crate::v026g::bots::side;
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::{field_units, zone_over_b};
     use crate::v026g::bots::view::{Mode, UnitsShown};
@@ -671,7 +676,7 @@ mod tests {
         let plan = research_plan::plan(&PlanInput {
             params: &params,
             shown: s.view.research.as_ref().unwrap(),
-            team: 0,
+            team: side::Team::First,
             stations: &stations,
             bots: &[home],
             enemies: &[],
@@ -704,7 +709,7 @@ mod tests {
             research_plan::plan(&PlanInput {
                 params: &params,
                 shown: s.view.research.as_ref().unwrap(),
-                team: 0,
+                team: side::Team::First,
                 stations: &stations,
                 bots: &[home; 3],
                 enemies: &[],
@@ -714,7 +719,7 @@ mod tests {
                 humans_inside,
             })
         };
-        let humans_inside = research_plan::humans_inside(&s.view, Side::FIRST);
+        let humans_inside = research_plan::humans_inside(&s.view, side::Team::First);
         assert_eq!(humans_inside, [1, 0, 0]);
         s.team.orders.research = plan_with(&s, &humans_inside);
         assert_eq!(capture_slots(&s), [(TargetRef::Unit(0), 1)]);
@@ -1016,7 +1021,7 @@ mod tests {
     fn the_plan_asks_each_bot_whether_it_bears_the_zone_errand() {
         use crate::v026g::bots::zone_cost::{Budget, ZoneArmour};
         let armour = std::sync::Arc::new(ZoneArmour::of_items(std::iter::empty::<u16>()));
-        let payer = |health| Payer { team: 0, side: Some(0), budget: Budget::of_bot(health, None, &armour), armour: &armour };
+        let payer = |health| Payer { team: side::Team::First, side: Some(0), budget: Budget::of_bot(health, None, &armour), armour: &armour };
         for (max_hit, full, low) in [(0.01, true, false), (0.5, false, false)] {
             let s = priced_b(max_hit);
             let map = ErrandMap { tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning };
