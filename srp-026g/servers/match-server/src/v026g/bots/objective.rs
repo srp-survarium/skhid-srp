@@ -769,6 +769,12 @@ impl Progress {
     pub(crate) fn share(self) -> f32 {
         self.done as f32 / self.goal as f32
     }
+
+    /// How much of what a quarry is worth beyond a kill ([`ObjectiveMap::quarry`]) one this far is worth: half of it from the start (he
+    /// must be stopped, and every player goes for him), all of it as he is about to win. The aim's and Prowl's one rule.
+    pub(crate) fn quarry_share(self) -> f32 {
+        (1.0 + self.share()) / 2.0
+    }
 }
 
 /// A body doing the scoring act.

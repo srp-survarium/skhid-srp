@@ -309,7 +309,7 @@ fn win(cx: &Ctx, track: &Track) -> f32 {
 /// What the death of `who` is worth, in men: one the rule makes more of counts for more, the nearer he is to winning by it.
 fn prize(cx: &Ctx, who: Place) -> f32 {
     let quarry = cx.view.objective().quarry(cx.view, who);
-    quarry.map_or(1.0, |progress| 1.0 + cx.num(n::QUARRY) * (1.0 + progress.share()) / 2.0)
+    quarry.map_or(1.0, |progress| 1.0 + cx.num(n::QUARRY) * progress.quarry_share())
 }
 
 /// The danger the bot met on the straight way to `to`, a mean over the regions, its last [`n::FIGHT_M`] left out: he himself is there.
