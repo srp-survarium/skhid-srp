@@ -294,9 +294,10 @@ package
       }
 
       // The rooms window told a room's state: `extra` rows after its head, cards and members.
-      private function room(win:*, Win:*, key:int, pin:Boolean, extra:Array) : String
+      private function room(win:*, Win:*, key:int, pin:Boolean, extra:Array, mixed:Boolean = false) : String
       {
-         var names:Array = [["S1","R",key,3,pin ? 0 : 15,8,30,0,0,1,1,1,key,pin ? 1 : 0,0,1,0].join(";"),"C;0;300;0;0;8","P;0;3;1;1;0;0;0;Alice"];
+         var head:String = ["S1","R",key,3,pin ? 0 : 15,8,30,0,0,1,1,1,key,pin ? 1 : 0,0,1,0].join(";") + (mixed ? ";0;4" : "");
+         var names:Array = [head,"C;0;300;0;0;8","P;0;3;1;1;0;0;0;Alice"];
          names = names.concat(extra);
          var rows:Array = [];
          for(var r:int = 0; r < names.length; r++)
@@ -362,6 +363,47 @@ package
             expect("a private own-sides match says 10 players and has no teams",ownBots.indexOf(players) >= 0 && ownBots.indexOf(team) < 0);
             expect("a private own-sides match: 9 BOT places after its member",count(ownBots,"BOT") - count(bots,"BOT") == 9);
          }
+         // The counts of a waiting room: its banner and, with the window hidden, the Rooms tab's label
+         // (the top bar's, RoomsWindow.topMenu): two sides of 8 without Z, 10 in all with it, and no
+         // "/ 16" left in the window then.
+         var top:* = new (domain.getDefinition("SrvTopMenu") as Class)();
+         var DataProvider:Class = domain.getDefinition("scaleform.clik.data.DataProvider") as Class;
+         top.tabPage.dataProvider = new DataProvider([{},{},{},{},{},{},{}]);
+         Win.topMenu = top;
+         var mapTab:int = top.MAP_INDEX;
+         for each(var mixed:Boolean in [false,true])
+         {
+            var what:String = mixed ? "a mixed open room, waiting" : "a private room with bots, waiting";
+            var key:int = mixed ? 1003 : 1002;
+            var rows:Array = mixed ? ["L;0"] : ["A;0","B","L;0"];
+            var plain:String = room(win,Win,key,!mixed,rows,mixed);
+            var plainTab:String = tab(win,Win,key,!mixed,rows,mixed,top,mapTab);
+            var own:String = room(win,Win,key,!mixed,rows.concat(["Z;10"]),mixed);
+            var ownTab:String = tab(win,Win,key,!mixed,rows.concat(["Z;10"]),mixed,top,mapTab);
+            trace("SIZES " + what + ": tab \"" + plainTab + "\", with Z;10 \"" + ownTab + "\"");
+            expect(what + ": banner and tab 1 / 16",plain.indexOf("1 / 16") >= 0 && /1\/16$/.test(plainTab));
+            if(old)
+               expect(what + ", Z;10: an old movie as before",own == plain && ownTab == plainTab);
+            else
+            {
+               expect(what + ", Z;10: banner 1 / 10",own.indexOf("1 / 10") >= 0);
+               expect(what + ", Z;10: tab 1/10",/1\/10$/.test(ownTab));
+               expect(what + ", Z;10: no / 16 left in the window",own.indexOf("/ 16") < 0);
+            }
+         }
+      }
+
+      // The Rooms tab's label for a room's state, the window hidden (its count shows then; the window
+      // names the tab each frame, retitle at once).
+      private function tab(win:*, Win:*, key:int, pin:Boolean, extra:Array, mixed:Boolean, top:*, at:int) : String
+      {
+         room(win,Win,key,pin,extra,mixed);
+         win.show(false);
+         room(win,Win,key,pin,extra,mixed);
+         win.retitle();
+         var label:String = String(top.tabPage.dataProvider[at].name);
+         win.show(true);
+         return label;
       }
 
       private function finish(result:String) : void

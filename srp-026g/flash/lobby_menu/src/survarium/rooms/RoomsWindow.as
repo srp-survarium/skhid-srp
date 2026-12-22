@@ -1528,7 +1528,7 @@ package survarium.rooms
             }
             var left:int = _room.secs - int((getTimer() - _roomAt) / 1000);
             var tail:String = _room.phase == RoomPhase.COUNTDOWN || _room.phase == RoomPhase.VOTE ? RoomsText.clock(left)
-                : _room.phase == RoomPhase.IN_MATCH ? say("st_srp_rooms_in_match") : _room.members.length + "/" + _room.size * 2;
+                : _room.phase == RoomPhase.IN_MATCH ? say("st_srp_rooms_in_match") : _room.members.length + "/" + RoomsLook.places(_room);
             setTab(say("st_srp_rooms_room") + " " + tail);
         }
 
