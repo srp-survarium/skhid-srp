@@ -87,10 +87,11 @@ use udp_transport::relay::Peer;
 use std::time::Instant;
 
 use session::matchmaking_policy::{self as policy, Closed, Worth};
+use session::v026g::match_kind::BotsFrom;
 use session::v026g::presets::{self, Offer};
 use session::v026g::room_settings::{self, RoomSettings};
 use session::v026g::rooms::{
-    self as model, Door, Due, Host, QueueChoice, Refused, Spec, Stage, Waiting,
+    self as model, Door, Due, Host, QueueChoice, Refused, Row, Spec, Stage, Waiting,
 };
 use session::v026g::{matchmaking, quests, rules};
 use session::{LockExt, QueuePool, Strength};
@@ -389,7 +390,10 @@ impl Core<'_> {
             .extra_maps
             .iter()
             .filter(|id| !pool.contains(id));
-        let bot_maps = self.settings.pvb.bot_maps_ready();
+        // The create window marks one list of bots' maps, with a PIN or without: its create keeps those of its own
+        // kind ([`Self::bot_maps_behind`]).
+        let made_with_bots = [BotsFrom::Room(wire::Entry::Pin), BotsFrom::Room(wire::Entry::Open)];
+        let bot_maps = self.settings.pvb.bot_maps_ready(&made_with_bots);
         let entries: Vec<(maps::Build, PoolEntry)> = pool
             .iter()
             .map(|id| (*id, false))
@@ -779,9 +783,11 @@ impl Core<'_> {
                     min_side: default.min_side,
                 };
                 let cooldown = self.pvb_cooldown_remaining(who.account_id, now);
+                let entry = wire::Entry::Pin;
+                let no_maps = self.settings.pvb.bot_maps_ready(&[BotsFrom::Room(entry)]).is_empty();
                 let code = match self
                     .room_fit(who)
-                    .and(if self.settings.pvb.bot_maps_ready().is_empty() || cooldown.is_some() {
+                    .and(if no_maps || cooldown.is_some() {
                         Err(RoomCode::Bad)
                     } else {
                         Ok(())
@@ -793,7 +799,7 @@ impl Core<'_> {
                             spec,
                             Made::Before {
                                 kind: wire::RoomKind {
-                                    entry: wire::Entry::Pin,
+                                    entry,
                                     players: Players::WithBots,
                                 },
                             },
@@ -1185,6 +1191,7 @@ impl Core<'_> {
                         players,
                     },
                 };
+                let bot_maps = self.bot_maps_behind(door);
                 let rng = &mut self.rng;
                 self.rooms.create(
                     who.account_id,
@@ -1197,13 +1204,14 @@ impl Core<'_> {
                     },
                     &entries,
                     &default,
-                    &self.settings.pvb.bot_maps_ready(),
+                    &bot_maps,
                     self.settings.rooms.max_rooms,
                     now,
                     &mut |bound| rng.below(bound as u32) as usize,
                 )?
             }
             Made::InRequest { door, pool } => {
+                let bot_maps = self.bot_maps_behind(door);
                 let rng = &mut self.rng;
                 self.rooms.create_with_pool(
                     who.account_id,
@@ -1215,7 +1223,7 @@ impl Core<'_> {
                         min_players: 2 * spec.min_side,
                     },
                     pool,
-                    &self.settings.pvb.bot_maps_ready(),
+                    &bot_maps,
                     self.settings.rooms.max_rooms,
                     &mut |bound| rng.below(bound as u32) as usize,
                 )?
@@ -2025,12 +2033,33 @@ impl Core<'_> {
             && pvb.enabled
             && pvb.max_matches > 0
             && usize::from(pvb.max_team_size) >= model::BOT_SIDE
-            && self.room_entries().iter().any(|entry| entry.bots && !entry.extra)
+            && !self.standing_bot_pool(&self.standing_pool()).is_empty()
         {
             PublicRooms::Levels
         } else {
             PublicRooms::Brackets
         }
+    }
+
+    /// The maps the permanent level rooms are made with: the room list's but the experimental ones.
+    fn standing_pool(&self) -> Vec<maps::MapId> {
+        self.room_entries().iter().filter(|entry| !entry.extra).map(|entry| entry.map_id).collect()
+    }
+
+    /// Those of `pool` a level room's BOTS row is drawn from now.
+    fn standing_bot_pool(&self, pool: &[maps::MapId]) -> Vec<maps::MapId> {
+        let ready = self.settings.pvb.bot_maps_ready(&[BotsFrom::Standing]);
+        pool.iter().copied().filter(|id| ready.contains(id)).collect()
+    }
+
+    /// The maps the server's bots play now in a room made behind `door`: a private room's own bots, or an open room's
+    /// BOTS row, which it has when it is one of the mixed rooms. None in a private room of players alone.
+    fn bot_maps_behind(&self, door: Door) -> Vec<maps::MapId> {
+        let row = match door {
+            Door::Open { .. } => Row::Bots,
+            Door::Private { .. } => Row::Room,
+        };
+        row.bots_from(door).map_or_else(Vec::new, |from| self.settings.pvb.bot_maps_ready(&[from]))
     }
 
     /// Restore the permanent rooms at startup or after cancelled maintenance:
@@ -2047,9 +2076,8 @@ impl Core<'_> {
         }
         // PvP from every map of the pool, BOTS from those whose bots' files are ready: a day map
         // on either row (the owner's of 2026-12-13: "Let the day maps be both").
-        let entries: Vec<PoolEntry> = self.room_entries().into_iter().filter(|entry| !entry.extra).collect();
-        let bot_pool: Vec<_> = entries.iter().filter(|entry| entry.bots).map(|entry| entry.map_id).collect();
-        let pool: Vec<_> = entries.iter().map(|entry| entry.map_id).collect();
+        let pool = self.standing_pool();
+        let bot_pool = self.standing_bot_pool(&pool);
         let rng = &mut self.rng;
         for bracket in PublicBracket::ALL {
             if self.rooms.len() >= self.settings.rooms.max_rooms {
@@ -2622,9 +2650,9 @@ impl Core<'_> {
         }
         // A room with bots plays only while the server's bots may play
         // one more match (`pvb`: the mode on, under its most at once), and
-        // only on an offered PvB map whose bots' built files are still ready.
-        let plays_bots = public_bots || door.players() == Players::WithBots;
-        if plays_bots {
+        // only what they play from this kind of room, on a map whose bots'
+        // built files are still ready.
+        if let Some(from) = card.row.bots_from(door) {
             if !self.settings.pvb.enabled
                 || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches
             {
@@ -2633,7 +2661,7 @@ impl Core<'_> {
                 return;
             }
             let map = played.map();
-            if !super::pvb::MAPS.contains(&map.id) || !super::pvb::bots_play(map.mode) {
+            if !session::v026g::pvb::plays(&played, from) {
                 log::error!(
                     "Room {key}: refusing to start with bots on unsupported map {} ({}, {:?})",
                     map.id,
@@ -2652,7 +2680,7 @@ impl Core<'_> {
                 self.rooms.not_started(key, now);
                 return;
             }
-            if !self.settings.pvb.bot_maps_ready().contains(&map.id) {
+            if !self.settings.pvb.bot_maps_ready(&[from]).contains(&map.id) {
                 log::error!(
                     "Room {key}: refusing to start with bots on map {} ({}): not in bot_maps_ready",
                     map.id,
