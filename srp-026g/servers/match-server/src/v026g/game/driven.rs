@@ -160,14 +160,22 @@ impl MapHold {
     }
 }
 
+/// [A331] What a place's speed candidates were worked out for (`bot_skills::profile_kit_speeds`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct SpeedKit {
+    kit: u8,
+    hands_slot: Option<u8>,
+    /// Arms Race's rung whose gun is in the hands slot; `None`: the slot's own gun.
+    rung: Option<RungGun>,
+}
+
 /// The bots of a match and their map.
 pub(super) struct Walkers {
     pub(super) bots: Bots,
     /// The worlds name the kit each place is in (`AvoidTuning::kit_in_use`).
     kit_in_use: bool,
-    /// [A331] The kit, the hands slot and the ladder's rung whose gun is in it each place's speed candidates were last sent for
-    /// (`bot_skills::profile_kit_speeds`), by place; none: not sent (no profile, or the measured level).
-    speed_kits: Vec<Option<(u8, Option<u8>, Option<RungGun>)>>,
+    /// [A331] What each place's speed candidates were last sent for, by place; none: not sent (no profile, or the measured level).
+    speed_kits: Vec<Option<SpeedKit>>,
     /// The kit each place's zone armour was last worked out for (`zone_armour_of`): its first until a world names the
     /// kit in use (`Supplies::kit`), as the client prices the live kit.
     armour_kits: Vec<u8>,
@@ -337,7 +345,10 @@ impl Walkers {
         // [A331] The first kit's computed speed factor for each weapon in hands (and empty hands), until a world names the kit in use.
         let kit_speeds: Vec<Option<survarium::v026g::bot_skills::KitSpeeds>> =
             first_kits().map(|(profile, kit)| survarium::v026g::bot_skills::profile_kit_speeds(profile, kit)).collect();
-        let speed_kits = first_kits().zip(&kit_speeds).map(|((_, kit), s)| s.as_ref().map(|_| (kit as u8, None, None))).collect();
+        let speed_kits = first_kits()
+            .zip(&kit_speeds)
+            .map(|((_, kit), speeds)| speeds.as_ref().map(|_| SpeedKit { kit: kit as u8, hands_slot: None, rung: None }))
+            .collect();
         let bots = Bots::new_with(
             id,
             rules.mode,
@@ -1444,12 +1455,13 @@ impl Game {
             let rung = rung_of(pick);
             if let (Some(supplies), Some(profile)) = (supplies, self.formed.profiles.get(place))
                 && let Some(Some(sent)) = walkers.speed_kits.get(place).copied()
-                && sent != (supplies.kit, supplies.hands_slot, rung)
+                && let now = (SpeedKit { kit: supplies.kit, hands_slot: supplies.hands_slot, rung })
+                && sent != now
                 && let kit = usize::from(supplies.kit)
                 && let on = rung.zip(ladder).map(|(gun, ladder)| on_rung(profile, kit, &ladder.gun(gun)))
                 && let Some(speeds) = survarium::v026g::bot_skills::profile_kit_speeds(on.as_ref().unwrap_or(profile), kit)
             {
-                walkers.speed_kits[place] = Some((supplies.kit, supplies.hands_slot, rung));
+                walkers.speed_kits[place] = Some(now);
                 let candidates = match supplies.hands_slot {
                     Some(slot) => vec![speeds.in_hands(Some(slot))],
                     None => speeds.candidates(),
