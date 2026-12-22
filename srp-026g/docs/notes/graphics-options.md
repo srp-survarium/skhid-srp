@@ -22,6 +22,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Horizon AO.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Wide bloom.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Reflections.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Tone mapping.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -100,6 +101,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   size. Turning TAA back on resumes the requested scale. The menu stores
   85 or 67 in `srp_render_scale`. The first three entries retain their
   original order and 100% is still the default. See renderer-026g.md §10.1.
+- Tone mapping (`srp_tone_mapping`) is also independent of the presets.
+  Classic is the default. Filmic uses a trimmed luminance meter and maps
+  luminance while keeping colour ratios before grading. Bright light and
+  dark corners can look different. Apply and restart to change the running
+  choice. See renderer-026g.md §10 for measurements.
 - **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
   to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
   `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as

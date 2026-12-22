@@ -812,3 +812,16 @@ Review those two shaders together when the temporal AA contract changes.
 effect compilation, projection jitter, history, motion blur, final draw and
 fallback in Unicorn. See `docs/notes/renderer-026g.md` §10.1 for the choices
 and their test limits.
+## Filmic tone mapping and histogram exposure (#4295)
+
+`tools/dev python3 srp-026g/shaders/filmic_meter_pack.py <three-maps-021-lighting-29> <output>`
+builds `filmic-meter@1`. Its new blend family carries a shader mask for the
+twelve post quality and DOF keys. The three weather families and the meter
+have one key each. It generates `filmic_profiles.h` only in the build
+directory from two pinned inputs in the lighting pack. Recheck those inputs
+and the meter markers together on a lighting update.
+
+`tools/check filmic-meter` compares the rebuilt pack and its manifest.
+`tools/check filmic-meter-draw` exercises both compiler paths from startup.
+`tools/check post-blend` covers the default 0.26g program. The new curve
+is compiled only with `SRP_FILMIC`. See renderer-026g.md §10.

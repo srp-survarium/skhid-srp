@@ -2205,6 +2205,7 @@ va	name	location	role	basis
 0x001d43e0	vostok::render::effect_exponential_volume_fog::compile	entry ESP+4	effect compiler passed to state and pass methods	observed
 0x001d49a0	vostok::render::effect_gather_bloom::compile	entry ESP+4	effect compiler object	observed
 0x001d4c90	vostok::render::effect_gather_luminance::compile	entry ESP+4	effect compiler object	observed
+0x001d4c90	vostok::render::effect_gather_luminance::compile	ESP at 0x1D4D8F	technique 1 pixel shader name, pushed at 0x1D4D65 before begin_pass at 0x1D4D9B. Technique 0 and 2 have separate names at 0x1D4CCD and 0x1D4DFD.	observed
 0x001d4e80	vostok::render::effect_gather_luminance_histogram::compile	entry ESP+4	effect compiler object	observed
 0x001d5130	vostok::render::effect_copy_image::compile	entry ESP+4	effect compiler object	observed
 0x001d5370	vostok::render::effect_eye_adaptation::compile	entry ESP+4	effect compiler object	observed

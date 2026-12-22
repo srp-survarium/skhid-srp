@@ -5075,6 +5075,10 @@ st_srp_technical_rearm	Ponovno se otvara nakon pucnja
 st_srp_technical_smoke_duration	Trajanje dima
 st_srp_technical_toxic_damage	Otrovna šteta
 st_srp_texture_filtering_hint	Oštrina tekstura pri gledanju pod kutom.\n+ Uz 16x udaljene ceste i podovi izgledaju oštrije.\n- 16x malo više opterećuje grafičku karticu od 8x.
+st_srp_tone_mapping	Mapiranje tonova
+st_srp_tone_mapping_classic	Klasično
+st_srp_tone_mapping_filmic	Filmsko
+st_srp_tone_mapping_hint	Prilagođava svjetlinu prizora zaslonu.\n+ Filmsko čuva jarke boje i smanjuje promjene svjetline.\n- Drugačiji kontrast. Ponovno pokreni igru.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

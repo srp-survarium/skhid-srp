@@ -1,0 +1,109 @@
+// Technique 1 of effect_gather_luminance. The original first draw
+// measures 256 x 256 points. Seven reductions write 128 down to 2.
+// Technique 2 still produces the 1 x 1 input to eye adaptation.
+Texture2D<float4> t_frame_color1 : register(t0);
+cbuffer static_globals : register(b0)
+{
+    float4 atmosphere_parameters3 : packoffset(c18);
+};
+
+bool geometric_meter(float marker)
+{
+    // These ports' first draw returns log2(L) and an inclusion weight.
+    return marker == 33001 || marker == 33100 || marker == 33002 ||
+           marker == 33003 || marker == 33008 || marker == 33021;
+}
+
+float4 tap(int2 p)
+{
+    return t_frame_color1.Load(int3(p, 0));
+}
+
+float4 extremes(float4 a, float4 b)
+{
+    return float4(a.x + b.x, min(a.y, b.y), max(a.z, b.z), a.w + b.w);
+}
+
+// Fifteen texels store two bins each as (mass, weighted sum) pairs.
+// The last texel carries the untrimmed sum, extrema and sample count.
+// Partition each reading between neighbouring stops for a continuous
+// response when the camera or the light moves across a bin boundary.
+float4 tile(int2 origin, int slot, bool geometric)
+{
+    float4 total = 0;
+    [branch] if (slot == 15)
+    {
+        total.y = 1e9;
+        [loop] for (uint k = 0; k < 64; ++k)
+            total = extremes(total, tap(origin + int2(k & 7, k >> 3)));
+    }
+    else
+    {
+        float2 centres = slot * 2 + float2(0, 1);
+        [loop] for (uint i = 0; i < 64; ++i)
+        {
+            float4 m = tap(origin + int2(i & 7, i >> 3));
+            float value = m.x / max(1, m.w);
+            float stop = geometric ? value : log2(max(value, 0.001));
+            float2 w = saturate(1 - abs(clamp(stop + 15, 0, 29) - centres));
+            total += w.xxyy * m.wxwx;
+        }
+    }
+    return total;
+}
+
+// Integrate the middle 94% of the histogram, allowing partial bins at
+// both ends. Limit the shift from the authored meter to half a stop.
+float4 trimmed(bool geometric)
+{
+    float4 allSamples = tap(int2(3, 3));
+    float n = max(1, allSamples.w);
+    float start = n * 0.03, end = n * 0.97;
+    float seen = 0, sum = 0;
+    [loop] for (uint i = 0; i < 15; ++i)
+    {
+        float4 bins = tap(int2(i & 3, i >> 2));
+        float2 first = seen + float2(0, bins.x);
+        float2 last = first + bins.xz;
+        float2 included = max(0, min(end, last) - max(start, first));
+        sum += dot(included / max(1e-8, bins.xz), bins.yw);
+        seen = last.y;
+    }
+    float raw = allSamples.x / n;
+    float meter = sum / (end - start);
+    // Each of the four texels feeds the existing final reduction, which
+    // divides a linear sum by 65536, or a log sum by its sample count.
+    float result = geometric ? clamp(meter, raw - 0.5, raw + 0.5)
+                             : clamp(meter, raw * 0.70710678, raw * 1.41421356) * 16384;
+    return float4(result, allSamples.yz, 1);
+}
+
+float4 main(float4 at : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target
+{
+    uint width, height;
+    t_frame_color1.GetDimensions(width, height);
+    uint2 p = uint2(at.xy);
+    bool geometric = geometric_meter(atmosphere_parameters3.w);
+    [branch] if (width == 256)
+    {
+        // A 2 x 2 footprint represents at most four original samples.
+        int2 q = p * 2;
+        float4 a = extremes(tap(q), tap(q + int2(1, 0)));
+        float4 b = extremes(tap(q + int2(0, 1)), tap(q + 1));
+        float4 m = extremes(a, b);
+        if (!geometric) m.w = 4;
+        return m;
+    }
+    [branch] if (width == 4) return trimmed(geometric);
+
+    int2 origin = (p >> 2) * 8;
+    int2 local = p & 3;
+    int slot = local.x + 4 * local.y;
+    [branch] if (width == 128) return tile(origin, slot, geometric);
+
+    int2 t = origin + local;
+    float4 tl = tap(t), tr = tap(t + int2(4, 0));
+    float4 bl = tap(t + int2(0, 4)), br = tap(t + 4);
+    if (slot == 15) return extremes(extremes(tl, tr), extremes(bl, br));
+    return (tl + tr) + (bl + br);
+}

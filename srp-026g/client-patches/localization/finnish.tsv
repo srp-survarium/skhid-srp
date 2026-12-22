@@ -5075,6 +5075,10 @@ st_srp_technical_rearm	Aukeaa uudelleen ammuttaessa
 st_srp_technical_smoke_duration	Savun kesto
 st_srp_technical_toxic_damage	Myrkkyvahinko
 st_srp_texture_filtering_hint	Pintojen tarkkuus viistosta katsottuna.\n+ 16x näyttää kaukaiset tiet ja lattiat tarkemmin.\n- 16x kuormittaa näytönohjainta hieman enemmän kuin 8x.
+st_srp_tone_mapping	Sävykartoitus
+st_srp_tone_mapping_classic	Perinteinen
+st_srp_tone_mapping_filmic	Elokuva
+st_srp_tone_mapping_hint	Sovittaa näkymän kirkkauden näytölle.\n+ Elokuva säilyttää kirkkaat värit ja tasaa valotusta.\n- Eri kontrasti. Käynnistä peli uudelleen.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s pv
 st_srp_unit_hours	%1$s h

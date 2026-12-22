@@ -1,6 +1,9 @@
 // 0.11e post on 0.26g render targets. The effect selects the native DOF mode.
 // The light scattering target is already linear. The gamma copy follows grading.
 #include "common.h"
+#ifdef SRP_FILMIC
+#include "filmic_colour.h"
+#endif
 
 uniform float4 filmic_tonemap_packed_parameters_0;
 uniform float4 filmic_tonemap_packed_parameters_1;
@@ -63,8 +66,20 @@ float4 main( v2p_post I ) : SV_TARGET
 	float D					= filmic_tonemap_packed_parameters_0.w;
 	float E					= filmic_tonemap_packed_parameters_1.x;
 	float F					= filmic_tonemap_packed_parameters_1.y;
+#ifdef SRP_FILMIC
+	// Keep the map's authored filmic curve and shoulder. Its output
+	// already carries 1/2.2, so put the colour ratios in that space.
+	float3 positive = max(0, color);
+	float y = filmic_luminance(positive);
+	float level = max(A, y);
+	float grey = saturate((level * (B * level + C)) / max(1e-8, level * (D * level + E) + F));
+	float3 chroma = y > 1e-8 ? pow(positive / max(1e-8, y), 1.0 / 2.2) : 1;
+	color = filmic_gamut(chroma * grey, grey);
+#else
 	color					= max(0, color - A) + A;
 	color					= (color * (B * color + C)) / (color * (D * color + E) + F);
+
+#endif
 
 	// 0.11e's dark desaturation after the curve
 	float lum				= dot(float3(0.3f, 0.7f, 0.2f), color);

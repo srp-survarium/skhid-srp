@@ -794,19 +794,42 @@ pub fn on_post_blend_11_grain(ctx: &mut Context<'_>) -> Flow<NoExit> {
     bind_grain(ctx, CompileSite::PostBlend11Grain)
 }
 
-/// A post blend's technique begins its pass: the twin's with 0.11e's post.
+/// Keep the first meter and the last 2x2 reduction. Technique 1 runs
+/// seven times on the same reduction targets, 128x128 down to 2x2.
+pub fn on_luminance_reduce(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if crate::hud_options::tone(ctx.thread()) == crate::hud_options::Tone::Filmic {
+        effect_compile::set_pixel_shader(ctx, PassSite::LuminanceReduce, c"filmic_histogram");
+    }
+    Flow::Continue
+}
+
+/// Both post techniques use the same launch choice as the meter. Each
+/// keeps its own bokeh mode, exposure profile, grading and lens settings.
+fn post_pass(ctx: &Context<'_>, site: CompileSite, pass: PassSite, classic: &'static CStr, filmic: &'static CStr) {
+    use crate::hud_options::{self, Tone};
+    let compiler = effect_compile::compiler_id(ctx, site);
+    let round = ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler));
+    let name = match (hud_options::tone(ctx.thread()), round) {
+        (Tone::Classic, Some(Twins::PostBlend)) => classic,
+        (Tone::Classic, _) => return,
+        (Tone::Filmic, Some(Twins::PostBlend)) => filmic,
+        (Tone::Filmic, _) => c"filmic_blend",
+    };
+    effect_compile::set_pixel_shader(ctx, pass, name);
+}
+
 pub fn on_post_blend_00_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend00Pass, PassSite::PostBlend00, Twins::PostBlend, POST_PS);
+    post_pass(ctx, CompileSite::PostBlend00Pass, PassSite::PostBlend00, POST_PS, c"filmic_weather");
     Flow::Continue
 }
 
 pub fn on_post_blend_10_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, Twins::PostBlend, POST_DOF_PS);
+    post_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, POST_DOF_PS, c"filmic_weather_dof");
     Flow::Continue
 }
 
 pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, Twins::PostBlend, POST_BOKEH_PS);
+    post_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, POST_BOKEH_PS, c"filmic_weather_bokeh");
     Flow::Continue
 }
 
