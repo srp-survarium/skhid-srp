@@ -348,7 +348,9 @@ fn a_bot_leaves_for_each_human_where_every_player_is_alone() {
     // Bots 2, 4 and 1 leave in that order; 3 leads.
     let kills = |leader: u16| [0, 3, 1, leader, 2];
     let tell = |bench: &mut Bench, leader: u16| {
-        let records = kills(leader).map(|kills| KillsDeaths { kills, ..KillsDeaths::default() }).to_vec();
+        let mut records = kills(leader).map(|kills| KillsDeaths { kills, ..KillsDeaths::default() }).to_vec();
+        // Of the player: a world of kills and no deaths is not believed.
+        records[0].deaths = kills(leader).iter().sum();
         for client in &mut bench.clients {
             client.sim.kd_from = Some((0, records.clone()));
             client.sim.player_states[1..PLACES].fill(Some(dead_body()));

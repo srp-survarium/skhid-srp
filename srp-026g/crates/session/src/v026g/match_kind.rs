@@ -47,8 +47,8 @@ impl BotsFrom {
             // The match of the one player who chose it.
             (Self::Play, Sides::Teams | Sides::Own) => false,
             // Its two teams play the size their room was made with from the start: who comes plays the next match.
-            (Self::Room(_), Sides::Teams) => false,
-            (Self::Room(_), Sides::Own) => true,
+            (Self::Room(Entry::Pin | Entry::Open), Sides::Teams) => false,
+            (Self::Room(Entry::Pin | Entry::Open), Sides::Own) => true,
             (Self::Standing, Sides::Teams | Sides::Own) => true,
         }
     }
