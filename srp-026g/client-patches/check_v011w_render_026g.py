@@ -913,7 +913,7 @@ def check_occlusion(stock, patched):
     print("  ok SSAO compile, both qualities, neutral clear, lobby, removal and destruction")
 
 
-def check_bloom(stock, patched, wide=False):
+def check_bloom(stock, patched, wide=False, apply=None):
     """Run the actual effect compiler and execute through the final flare draw."""
     for m in (stock, patched):
         compile_stubs(m)
@@ -922,23 +922,22 @@ def check_bloom(stock, patched, wide=False):
         assert len(native) == 3
         for _ in range(2):
             tech = run_compile(patched, 0x1D49A0, caching)
-            assert tech[:3] == native and len(tech) == (19 if wide else 6)
+            assert tech[:3] == native and len(tech) == 19
             assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[3:6]] == [
                 "gather_bloom_v011w", "lens_flares_v011w", "bloom_combine_v011w"]
             bindings = [[e[2:4] for e in t if e[0] == "set_texture"] for t in tech]
             assert bindings[3] == [("t_frame_color", "$user$generic0"), ("t_frame_luminance", "$user$frame_luminance")]
             assert bindings[4] == [("t_blurred_frame_bloom_only_color", "$user$bloom_temp_4x")]
             assert bindings[5] == bindings[2]
-            if wide:
-                names = ["first", "gather", "tent"] + ["down"] * 5 + ["up"] * 5
-                assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[6:]] == [
-                    "wide_bloom_" + name for name in names]
-                inputs = ["generic0", "bright_pixels_2x", "bloom_4x"]
-                inputs += [f"bloom_temp_{x}x" for x in (4, 8, 16, 32, 64)]
-                expect = [[("t_frame_color", "$user$" + x)] for x in inputs]
-                expect += [[("t_frame_color", f"$user$bloom_{2*x}x"), ("t_fine", f"$user$bloom_temp_{x}x")]
-                           for x in (64, 32, 16, 8, 4)]
-                assert bindings[6:] == expect, bindings[6:]
+            names = ["first", "gather", "tent"] + ["down"] * 5 + ["up"] * 5
+            assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[6:]] == [
+                "wide_bloom_" + name for name in names]
+            inputs = ["generic0", "bright_pixels_2x", "bloom_4x"]
+            inputs += [f"bloom_temp_{x}x" for x in (4, 8, 16, 32, 64)]
+            expect = [[("t_frame_color", "$user$" + x)] for x in inputs]
+            expect += [[("t_frame_color", f"$user$bloom_{2*x}x"), ("t_fine", f"$user$bloom_temp_{x}x")]
+                       for x in (64, 32, 16, 8, 4)]
+            assert bindings[6:] == expect, bindings[6:]
     for m in (stock, patched):
         m.stubs = {}
 
@@ -1020,6 +1019,23 @@ def check_bloom(stock, patched, wide=False):
     execute(stock, RENDER_SCENE, False)
     execute(patched, RENDER_SCENE, False)
     patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    if apply:
+        # Without reloading either the executable or the effect. First
+        # gather wide, Apply while the flare still uses its output, and
+        # finish the original blur before changing paths on the next draw.
+        from unicorn import UC_HOOK_CODE
+        apply("1")
+        wide = True
+        pending = ["0"]
+        hook = patched.emu.hook_add(UC_HOOK_CODE, lambda *_: apply(pending.pop()),
+                                    begin=0x1B2666, end=0x1B2666)
+        execute(patched, RENDER_SCENE, False, flare=True, long=True)
+        patched.emu.hook_del(hook)
+        assert not pending
+        wide = False
+        execute(patched, RENDER_SCENE, False)
+        apply("1")
+        wide = True
     if wide:
         for long in (False, True):
             for flare in (False, True):
@@ -1044,19 +1060,41 @@ def check_bloom(stock, patched, wide=False):
     print("  ok full-frame bloom gather, five blur levels, combine, masked lens flare, lobby and removal")
 
 
+def chooser(ui, render, span, name):
+    """Run real Settings callbacks on the UI machine. Transfer only writes
+    to shared arena data, keeping any in-flight renderer state intact."""
+    start, size = span
+
+    def apply(value):
+        before = ui.emu.mem_read(start, size)
+        answer, saves = ui.callback(name, value)
+        assert saves == 1 and answer[0][2][2] == value, (saves, answer)
+        after = ui.emu.mem_read(start, size)
+        for i, (a, b) in enumerate(zip(before, after)):
+            if a != b:
+                render.emu.mem_write(start + i, bytes([b]))
+
+    return apply
+
+
 def check_wide_bloom(original, built):
     import check_hud_options_026g as options
     start, size = next((base.IMAGE_BASE + rva, vsize)
                        for name, rva, vsize, *_ in base.Headers(built).sections(built)
                        if name == base.ARENA_DATA_NAME)
-    check_bloom(Machine(original), Machine(built))
+    ui = options.Run(built)
+    ui.windows_world()
+    ui.start()
+    draw = Machine(built)
+    apply = chooser(ui, draw, (start, size), "srp_wide_bloom")
+    check_bloom(Machine(original), draw, apply=apply)
     startup = options.Run(built)
     kept, _ = startup.process_start(user_cfg=b"srp_wide_bloom on\r\n")
     assert kept
     patched = Machine(built)
     patched.emu.mem_write(start, bytes(startup.emu.mem_read(start, size)))
     check_bloom(Machine(original), patched, wide=True)
-    print("  ok wide bloom from startup through both compilers, both chains, lens flares and 0.11e fallback")
+    print("  ok wide bloom at startup and live, Apply between gather and blur, both compilers, both chains, lens flares and 0.11e fallback")
 
 
 def check_motion(stock, patched):

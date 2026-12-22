@@ -80,7 +80,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   twelve languages were tested in Ruffle. Scaleform still needs a game test.
 - **Wide bloom** is off by default and independent of presets. Apply
   saves `srp_wide_bloom on` or `off` to user.cfg. Cancel leaves it
-  alone. Restart for the new shader techniques. It changes the native
+  alone. The next bloom pass uses the new setting. It changes the native
   bloom path in either renderer, preserving 0.11e profiles. See
   renderer-026g.md section 10. The Ruffle test covers all twelve
   languages. Scaleform still needs a game test.

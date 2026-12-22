@@ -5174,7 +5174,7 @@ st_srp_weight_penalty	%1$s% postihu za hmotnost
 st_srp_weight_speed	Rychlost pohybu
 st_srp_weight_sprint_stamina	Spotřeba výdrže při sprintu
 st_srp_weight_title	Vliv hmotnosti
-st_srp_wide_bloom_hint	Rozšiřuje záři jasných světel.\n+ Plynulejší záře při pohybu.\n- Měkčí odlesky. Vyžaduje restart hry.
+st_srp_wide_bloom_hint	Rozšiřuje záři jasných světel.\n+ Plynulejší záře při pohybu.\n- Měkčí odlesky.
 st_srp_wide_bloom_option	Široká záře
 st_srp_world_fov_option	FOV světa
 st_stamina_boost_name	Druhý dech
