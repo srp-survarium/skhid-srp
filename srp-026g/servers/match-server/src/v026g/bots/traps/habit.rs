@@ -310,7 +310,7 @@ pub(super) fn urgent(play: PlayKind) -> bool {
         | PlayKind::Contest | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike => true,
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Sneak | PlayKind::Flank | PlayKind::Crossfire
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Buddy
-        | PlayKind::Cut | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot => false,
+        | PlayKind::Cut | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Prowl => false,
     }
 }
 

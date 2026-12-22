@@ -429,7 +429,7 @@ fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
         | PlayKind::Crossfire | PlayKind::Retreat | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Cut
         | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike => false,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
     })
 }
 

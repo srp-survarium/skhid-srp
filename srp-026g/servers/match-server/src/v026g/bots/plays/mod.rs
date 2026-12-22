@@ -42,6 +42,7 @@ mod evade;
 pub(super) mod flank;
 pub(super) mod goals;
 pub(super) mod grab;
+mod ground;
 pub(super) mod guard_lead;
 pub(super) mod heal;
 pub(super) mod hold_exit;
@@ -53,10 +54,12 @@ pub(super) mod memory;
 pub(super) mod num;
 pub(super) mod objective_way;
 pub(super) mod pair_up;
+pub(super) mod prowl;
 pub(super) mod raid;
 pub(super) mod resupply;
 pub(super) mod retreat;
 pub(super) mod roam;
+mod search_area;
 mod sneak;
 mod station;
 pub(super) mod strike;
@@ -238,6 +241,8 @@ plays! {
     Evade(evade),
     /// Arms Race's last rung: close on an enemy unseen and strike him with the battery.
     Strike(strike),
+    /// Every player alone: look for a fight, all match long (Hunt is Team Deathmatch's endgame).
+    Prowl(prowl),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -663,6 +668,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) set_aside: &'a [(PlayKind, TargetRef, u32)],
     /// Stands its takes of batteries gave up at lately (`collect`).
     pub(super) failed_stands: &'a [collect::FailedStand],
+    /// The ground it has seen and the shooters it has heard, for its Prowl; empty for a bot of a team.
+    pub(super) prowling: &'a prowl::Prowling,
     /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for [`Intent::use_on_meet`]
     /// (`Bot::use_pressed`); none once the play asks for no such press.
     pub(super) use_pressed: Option<collect::UsePresses>,
@@ -2009,7 +2016,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl, _) => None,
     }
 }
 
