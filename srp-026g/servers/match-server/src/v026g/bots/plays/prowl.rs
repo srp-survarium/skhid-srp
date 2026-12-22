@@ -643,7 +643,7 @@ mod tests {
     use crate::v026g::bots::geom::yaw_to;
     use crate::v026g::bots::know::Percept;
     use crate::v026g::bots::objective::{LoneMode, TeamMode};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::view::{LoneShown, Mode, Standing};
 
     /// The bot of place 0 at `feet`, a player alone, on the field.
     fn alone(feet: Vec3) -> Scenario {
@@ -952,6 +952,45 @@ mod tests {
         let (one, two, three, four) = (worth(&mut s, 1), worth(&mut s, 2), worth(&mut s, 3), worth(&mut s, 4));
         assert_eq!(one, two, "he and one more are no crowd");
         assert!((three / two - 0.6).abs() < 1e-3 && (four / two - 0.36).abs() < 1e-3, "{two} {three} {four}");
+    }
+
+    /// Of two men known alike the nearer is gone for, unless the farther has the battery one strike from the win.
+    #[test]
+    fn the_rules_quarry_is_worth_a_longer_way() {
+        let goes_for = |far_mans_kills: u8| {
+            let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+            s.view.mode = Mode::Lone(LoneMode::ArmsRace);
+            s.view.standing = Standing::Lone(LoneShown::Race { to_battery: 30, ladder_kills: vec![0, far_mans_kills, 29] });
+            for (who, x) in [(1, 73.0), (2, 50.0)] {
+                man(&mut s, who, Vec3::new(x, 0.0, 35.0));
+                sensed(&mut s, who, Vec3::new(x, 0.0, 35.0), Source::Heard, false);
+            }
+            let mut state = State::Choose { past: Past::default() };
+            think(&mut s, &ShotsKnown::default(), &mut state, &mut Rng::new(7), 250);
+            state.after()
+        };
+        assert_eq!(goes_for(29), Some(2));
+        assert_eq!(goes_for(30), Some(1));
+    }
+
+    /// A way it met danger on costs more than the same way without.
+    #[test]
+    fn danger_met_on_the_way_makes_a_man_worth_less() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        let at = Vec3::new(73.0, 0.0, 35.0);
+        man(&mut s, 1, at);
+        sensed(&mut s, 1, at, Source::Heard, false);
+        let worth = |s: &Scenario| {
+            let cx = s.cx(0);
+            Worth::of(&cx, &cx.memory.tracks()[0])
+        };
+        let before = worth(&s);
+        let now = s.view.clock;
+        let hits = [(Vec3::new(46.0, 0.0, 35.0), now - 200), (Vec3::new(52.0, 0.0, 35.0), now - 100)];
+        s.team.combat.region_field.update(&s.tactics, now, &[], &[], &[], &hits);
+        let after = worth(&s);
+        assert_eq!((before.there, before.win, before.prize), (after.there, after.win, after.prize));
+        assert!(after.cost > before.cost, "{before:?} {after:?}");
     }
 
     /// Not where he was known: it looks round the place, spot by spot, and goes on with its sweep once it has seen it all. It never
