@@ -15,9 +15,11 @@ site = "composite_sound.item_play"
 handler = "on_item_play"
 
 # a proxy's first emit: whether its stereo samples are forced to mono
+# (before patch 494's emit, order 1)
 [[hook]]
 site = "sound_scene.emit"
 handler = "on_proxy_emit"
+order = 0
 
 # a voice's output matrix: a forced stereo sample's left channel alone
 [[hook]]
