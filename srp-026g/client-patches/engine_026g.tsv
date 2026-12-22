@@ -669,7 +669,7 @@ engine_hdr_update	ID3D11DeviceContext+0xc0	-	void engine_hdr_update(struct immed
 engine_hdr_execute	ID3D11DeviceContext+0xe8	-	void engine_hdr_execute(struct immediate_context *context, void *list, unsigned int restore)	com
 engine_hdr_flush	ID3D11DeviceContext+0x1bc	-	void engine_hdr_flush(struct immediate_context *context)	com
 engine_hdr_finish	ID3D11DeviceContext+0x1c8	-	unsigned int engine_hdr_finish(struct immediate_context *context, unsigned int restore, void **out)	com
-engine_device_create_shader_resource_view	ID3D11Device+0x1c	-	unsigned int engine_device_create_shader_resource_view(void *device, struct hw_resource *texture, const void *desc, void **view)	com
+engine_pane_srv	ID3D11Device+0x1c	-	unsigned int engine_pane_srv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
 engine_view_get_resource	ID3D11View+0x1c	-	void engine_view_get_resource(void *view, struct hw_resource **resource)	com
 engine_stage_execute	vostok::render::stage+0x4	ECX:receiver	void engine_stage_execute(struct stage *stage)	virtual	
 engine_set_render_targets	0x11b650	ECX:slot0 EDX:slot1 ESI:slot2 EDI:slot3 ESP+4:backend	void engine_set_render_targets(struct render_target *slot0, struct render_target *slot1, struct render_target *slot2, struct render_target *slot3, struct backend *backend)	thunk	
