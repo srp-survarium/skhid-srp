@@ -680,6 +680,9 @@ engine_gbuffer_render_forward_models	0x1771a0	ESP+4:receiver	void engine_gbuffer
 engine_gbuffer_fill_surface	0x176940	ESP+4:target ESP+8:context	void engine_gbuffer_fill_surface(struct render_target *target, struct renderer_context *context)	cdecl	
 engine_system_fill_surface	0x11d950	ESP+4:owner ESP+8:target0 ESP+12:target1 ESP+16:target2 ESP+20:target3 ESP+24:depth ESP+28:flag	void engine_system_fill_surface(struct system_renderer *owner, struct render_target *target0, struct render_target *target1, struct render_target *target2, struct render_target *target3, struct render_target *depth, unsigned int flag)	stdcall	
 engine_stage_clear_surfaces	vostok::render::stage+0x10	ECX:receiver	void engine_stage_clear_surfaces(struct stage *stage)	virtual	
+engine_stage_is_enabled	vostok::render::stage+0x24	ECX:receiver	unsigned char engine_stage_is_enabled(struct stage *stage)	virtual	
+engine_stage_is_effects_ready	vostok::render::stage+0x1c	ECX:owner	unsigned char engine_stage_is_effects_ready(struct stage *stage)	virtual	
+engine_accumulate_particle_lighting	0x1961b0	ESP+4:owner ESP+8:selector	void engine_accumulate_particle_lighting(struct stage *stage, unsigned int selector)	stdcall	
 engine_context_clear_depth_stencil	ID3D11DeviceContext+0xd4	-	void engine_context_clear_depth_stencil(struct immediate_context *context, void *view, unsigned int flags, float depth, unsigned int stencil)	com	
 engine_context_rs_set_scissor_rects	ID3D11DeviceContext+0xb4	-	void engine_context_rs_set_scissor_rects(struct immediate_context *context, unsigned int count, const void *rects)	com	
 engine_context_copy_subresource_region	ID3D11DeviceContext+0xb8	-	void engine_context_copy_subresource_region(struct immediate_context *context, struct hw_resource *destination, unsigned int destination_subresource, unsigned int x, unsigned int y, unsigned int z, struct hw_resource *source, unsigned int source_subresource, const void *box)	com	

@@ -3259,6 +3259,8 @@ vostok::render::render_target_place	target	0x98	ptr<vostok::render::render_targe
 vostok::render::render_target_place	size	0xA0	size	one place
 vostok::render::res_render_output	depth_texture	0xD8	ptr<vostok::render::res_texture>	its depth-stencil as a texture (R24G8_TYPELESS; stage_gbuffer::execute binds it as t_depth_render_target, 0x177CEE)
 vostok::render::render_options	ssao_temporal	0x12F	u8	r_ssao_use_temporal_filtering: with post-process quality 3 the AO filters over its history (0x17D908)
+vostok::render::render_options	forward_lighting	0x119	u8	slot 16's enable byte: stage_lights::execute draws the forward lights and the lit particles only with it (0x193541)
+vostok::render::render_options	particle_lighting_quality	0xE0	u32	the lit particles' quality, 0 to 2: stage_lights::execute passes whether it is not 2 to accumulate_particle_lighting (0x1935DF), which chooses its programs by it (0x1961E6)
 survarium::image	ao_statics	0xA2B38F0	obj<vostok::render::ao_statics>	stage_ambient_occlusion::execute's static prev_view, 16 f32: read by its temporal mask and filter (0x17DB65, 0x17DBF5), written from the context's view at the end of every execute (0x17E029)
 survarium::image	depth_texture_name	0x9F3120	obj<vostok::render::shader_name>	the text "t_depth_render_target" (stage_gbuffer::execute pushes it at 0x177CFD)
 vostok::render::ao_statics	prev_view	0x0	f32	the previous frame's view, 16 f32 (image ao_statics)

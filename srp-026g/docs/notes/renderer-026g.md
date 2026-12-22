@@ -1901,6 +1901,9 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 - Distortion: slot 3 accumulates `$user$distortion` (R16G16F) / `distortion_mask` (R8) from
   `distortion_base`/`distortion_panner` materials; slot 19 `apply_distortion.ps` offsets the
   generic0 lookup by distortion * mask. PROVEN (shader).
+  Slot 3 clears both targets itself (0x17B784) and nothing else does; with no distortion surface and
+  no particle emitter in the view it returns before that (0x17B5B7) and they keep the last offsets
+  drawn. PROVEN (the only uses of table +A98h and +B38h are 0x17B5EC, 0x17B632, 0x17B6A5, 0x17B6BF).
   Each distortion surface writes its offset and a mask of 1 where it passes the depth test, so
   both are 0 on anything in front of it: the held gun (its G-buffer is drawn at the front of the
   depth range, section 6.2) and the world's things before an anomaly. The stock program reads the
@@ -2108,9 +2111,9 @@ history from different places at different weights), the temporal upscale's dept
 (10.2), depth of field, and slot 20's particles, tested against the glass on odd rows only.
 PROVEN (the programs); which of them the owner's lines on the 0.11 weathers' bricks were: not measured.
 
-**The glass layer** (#4569, pack `glass-layer@1`, exe patch 447: glass-layer.md) ends the rows:
+**The glass layer** (#4569, pack `glass-layer@2`, exe patch 447: glass-layer.md) ends the rows:
 `gbuffer_pass` splits the see-through texels by a mode in place of the row, the stages run a second
-time over them, and `olta_blend`'s two programs are the composite of that layer over the kept frame.
+time over them, and `olta_blend`'s two programs are the composite of that layer over the frame.
 The rules other passes had for the rows go with them (Horizon AO's in `horizon-ao@18`, the motion
 blur's in `v011e-radar-fog@25`, SMAA's outline test's in `smaa@6`), and so do the trials before it:
 the resolve at every row (`vostok-glass@3`, #4472), the stock glass tile in the forward pass with up

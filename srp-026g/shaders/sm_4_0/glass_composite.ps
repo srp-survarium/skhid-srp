@@ -2,7 +2,8 @@
 // of olta_blend.ps, drawn by exe patch 447 through the resolve's effect.
 //
 // The nearest sheet of a pixel is drawn and lit. The first fill writes C, its light times its
-// opacity, and its opacity; the second lays that over the frame kept from before the layer.
+// opacity, and its opacity; the second is that again, blended ONE, INV_SRC_ALPHA over the frame, which by
+// then has everything behind the glass.
 //
 // Which pixels are glass is told by the albedo's alpha as the sheets' own draw left it (slot 122):
 // a fill before that draw makes it 1 everywhere (a decal drawn into the albedo leaves its own), and
@@ -16,12 +17,10 @@ Texture2D t_frame_color : register(t1);  // the lit layer
 #if REFLECTION
 // The reflection the engine reads names its own two textures alone.
 #define t_sheet t_frame_color
-#define t_kept t_frame_color
 #define t_glass t_frame_color
 #define t_mode t_frame_color
 #else
 Texture2D t_sheet : register(t122);      // the albedo before the decals (the first fill)
-Texture2D t_kept : register(t123);       // the frame under the glass (the second)
 Texture2D t_glass : register(t124);      // (C, opacity) (the second)
 Texture2D t_mode : register(t125);
 #endif
@@ -44,10 +43,7 @@ float4 main(Input input) : SV_Target
         return 0.025f < sheet && sheet < 0.975f ? glass : 0;
     }
     [branch] if (mode > 0.375f)
-    {
-        float4 glass = t_glass.Load(pixel);
-        return float4(glass.rgb + (1 - glass.a) * t_kept.Load(pixel).rgb, 1);
-    }
+        return t_glass.Load(pixel);
     [branch] if (mode > 0)
         return 1;
     return t_frame_color.Load(pixel);

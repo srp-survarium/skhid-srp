@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Split the one-layer glass's G-buffer programs by a mode in place of the screen row, lay the layer
-they draw over the kept frame, and draw what comes after it behind the pane as under it (#4569).
+they draw over the frame, and split what is drawn after it at the pane into what is behind and before (#4569).
 
     glass_layer_pack.py <stock resources.db> <base patches folder> <content packs folder> <new pack folder>
 
@@ -43,7 +43,7 @@ Both programs of the one-layer resolve (olta_blend.ps, the game's) become
 sm_4_0/glass_composite.ps, which the mode at slot 125 gives three forms: the first fill
 writes the lit glass times the albedo's alpha, and that alpha, where the albedo as the
 sheets' draw left it (slot 122, before the decals) has a see-through texel's; the second
-lays it (slot 124) over the kept frame (slot 123); a fill before the sheets is 1, for the
+is that (slot 124), which the exe blends over the frame; a fill before the sheets is 1, for the
 albedo's alpha alone; with nothing bound it is the frame as it is. Its reflection is the same source's
 with the engine's two textures alone, at the game's slots. It loads texels and reads no
 constant, so the game's sampler and constant buffer are not in it.
@@ -55,23 +55,31 @@ albedo at slot 124, it marks the see-through texels alone, so the trace runs on 
 glass and not again on every reflective pixel of the view. Its instructions follow
 the new ones unchanged, and its reflection is the game's.
 
-The forward and particle programs drawn after the layer (UNDER's families, as the base
-patches and the packs of LAYERS leave them) find the pane already in the frame: a draw
-turns the frame D into A*D + B, and for a fragment behind the pane that has to happen
-under it. Each program ends, with o its colour and the exe's three textures (the class
-of the draw's blend at slot 122, the pane's view depth at 123, its light times its
-opacity C and its opacity at 124):
+The exe draws everything after the water twice when glass is in the frame: before the
+pane is laid what is behind it, after it what is in front. Each forward, particle and
+distortion program (UNDER's families, as the base patches and the packs of LAYERS leave
+them) begins with one test of its fragment:
 
-    behind = class.z != 0 && SV_Position.w > nearest + (2.5e-4 + nearest * 2^-20)
-    o.rgb  = behind ? (1 - opacity) * o.rgb + (class.x + class.y * o.a) * C : o.rgb
+    rule   = srp_rule.Load(int3(0, 0, 0))                         (slot 122)
+    pane   = 0 < srp_pane.Load(int3(SV_Position.xy, 0)).a         (slot 124)
+    behind = SV_Position.w > nearest + (2.5e-4 + nearest * 2^-20) (nearest: slot 123)
+    if (rule.w != 0 && (pane ? behind ? rule.y : rule.x : rule.z) == 0) discard
 
-Every write of the colour goes to a temporary, the end writes the target, and with
-nothing bound, or in front of the pane, the colour is the program's own bit for bit.
-The particle lighting drawn at half size reads the three at twice its pixel. The
-programs that write black alone are left as they are. The volume fog (volume_fog.ps,
-the game's source with SRP_GLASS_LAYER) is one fragment for the fog of a whole ray:
-the share of it behind the pane, by the same integral cut at the pane, is drawn as
-under the pane. Needs Wine and fxc (fxc.sh).
+The rest of the program is as it was, instruction for instruction, whatever its blend; with
+nothing bound every texture reads 0 and nothing is discarded. The programs that write black
+alone are left as they are.
+
+The particles lit at half size (offscreen_particle_lighting.ps) read the rule's second texel.
+Unbound there, they are drawn at half size as ever, for the pixels without a pane. Bound,
+the exe draws them into a target of the scene's size, for the panes' pixels alone: every
+read of SV_Position's x and y takes half of it, which is where the same point is in a
+half-size target (the program doubles it for the scene's textures). Their resolve gives a pane's pixel its own texel of that target
+(slot 125, resolve_particles_copy.ps and resolve_particles.ps), and marks no pane's pixel for
+the upsample (resolve_particles_mask2.ps). The volume fog (volume_fog.ps) is one fragment for a whole
+ray: it is the fog behind the pane before the pane is laid and the fog in front after. The
+distortion's apply (apply_distortion.ps) bends the room before the panes are laid, and the
+frame after. These five are the installed programs' sources (the game's, particle-upsample's and
+distortion-behind's) with SRP_GLASS_LAYER. Needs Wine and fxc (fxc.sh).
 """
 import argparse
 import functools
@@ -87,25 +95,38 @@ sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import (INPUT, OUTPUT, Program, dest, float_bits, ins, resources, scalar, store, string,  # noqa: E402
                      swizzled, uint, value)
 
-RESOLVE, MASK, FOG = 'olta_blend.ps', 'ssr_stencil_mask.ps', 'volume_fog.ps'
-GLASS = {'gbuffer_pass.ps': (9058, 498), 'gbuffer_spec_aa.ps': (9058, 498)}
-# The families drawn after the layer: their programs installed, those that are not black alone, and
-# how many pixels of the scene one of theirs covers along an axis.
-UNDER = {
-    'forward_base.ps': (2115, 2115, 1), 'forward_lighting.ps': (900, 900, 1), 'forward_probe_lighting.ps': (225, 225, 1),
-    'offscreen_particle_lighting.ps': (21600, 14112, 2),
-    'forward_base_subuv.ps': (30, 30, 1), 'forward_base_fire_subuv.ps': (45, 45, 1),
-    'forward_fake_translucency.ps': (7, 7, 1), 'forward_sphere_projection.ps': (15, 15, 1),
-    'forward_view_angle_dependent.ps': (15, 15, 1), 'forward_volume_cone_base.ps': (30, 30, 1),
-    **{f'forward_volume_cone_base_v011w_{n}.ps': (1, 1, 1) for n in range(1, 7)},
-    'forward_volume_sphere_base.ps': (15, 15, 1), 'gbuffer_emissive_pass.ps': (149, 68, 1),
-    'rain_sprite_drops.ps': (1, 1, 1), 'forward_base_goo_v021d.ps': (1, 1, 1),
-    'forward_probe_lighting_goo_v021d.ps': (1, 1, 1),
+RESOLVE, MASK, FOG, APPLY = 'olta_blend.ps', 'ssr_stencil_mask.ps', 'volume_fog.ps', 'apply_distortion.ps'
+PARTICLES, PARTICLE_COPY, PARTICLE_FILTER, PARTICLE_MARK = (
+    'offscreen_particle_lighting.ps', 'resolve_particles_copy.ps', 'resolve_particles.ps', 'resolve_particles_mask2.ps')
+# The programs compiled from their source with SRP_GLASS_LAYER: its folder, the defines of what is
+# installed, and the slots of the program made.
+SOURCES = {
+    FOG: ('stock/sm_4_0', [], [0, 1, 122, 123, 124]),
+    PARTICLE_COPY: ('stock/sm_4_0', [], [0, 122, 124, 125]),
+    PARTICLE_FILTER: ('sm_4_0', [], [0, 1, 2, 122, 124, 125]),
+    PARTICLE_MARK: ('stock/sm_4_0', [], [0, 1, 2, 122, 124]),
+    APPLY: ('stock/sm_4_0', [('SRP_BEHIND_ONLY', '1')], [0, 1, 2, 122, 123, 124, 125]),
 }
-FAMILIES = ({family: installed for family, (installed, _) in GLASS.items()} | {RESOLVE: 2, MASK: 1, FOG: 1}
-            | {family: installed for family, (installed, _, _) in UNDER.items()})
-CHANGED = ({family: changed for family, (_, changed) in GLASS.items()} | {RESOLVE: 2, MASK: 1, FOG: 1}
-           | {family: changed for family, (_, changed, _) in UNDER.items()})
+GLASS = {'gbuffer_pass.ps': (9058, 498), 'gbuffer_spec_aa.ps': (9058, 498)}
+# The families drawn after the layer: their programs installed, and those that are not black alone.
+UNDER = {
+    'forward_base.ps': (2115, 2115), 'forward_lighting.ps': (900, 900), 'forward_probe_lighting.ps': (225, 225),
+    PARTICLES: (21600, 14112),
+    'forward_base_subuv.ps': (30, 30), 'forward_base_fire_subuv.ps': (45, 45),
+    'forward_fake_translucency.ps': (7, 7), 'forward_sphere_projection.ps': (15, 15),
+    'forward_view_angle_dependent.ps': (15, 15), 'forward_volume_cone_base.ps': (30, 30),
+    **{f'forward_volume_cone_base_v011w_{n}.ps': (1, 1) for n in range(1, 7)},
+    'forward_volume_sphere_base.ps': (15, 15), 'gbuffer_emissive_pass.ps': (149, 68),
+    'rain_sprite_drops.ps': (1, 1), 'forward_base_goo_v021d.ps': (1, 1),
+    'forward_probe_lighting_goo_v021d.ps': (1, 1),
+}
+FAMILIES = ({family: installed for family, (installed, _) in (GLASS | UNDER).items()} | {RESOLVE: 2, MASK: 1, FOG: 1})
+# And those of the distortion and the particles' resolve, with their packs.
+HAZE = {'distortion_base.ps': (60, 60), 'distortion_panner.ps': (30, 30)}
+HAZE_FAMILIES = {family: installed for family, (installed, _) in HAZE.items()} | {
+    PARTICLE_COPY: 1, PARTICLE_FILTER: 1, PARTICLE_MARK: 1, APPLY: 1}
+UNDER |= HAZE
+CHANGED = {family: changed for family, (_, changed) in (GLASS | UNDER).items()} | {RESOLVE: 2, MASK: 1} | dict.fromkeys(SOURCES, 1)
 # Every pack of release/content.tsv that makes or replaces a program of these families, in its order.
 LAYERS = (
     'v021d-material-visibility', 'v021d-vertex-blend', 'v021d-vertex-blend-normal-off',
@@ -115,19 +136,21 @@ LAYERS = (
     'v021d-goo-fog', 'parallax-near', 'static-detail', 'olta-coverage', 'srgb-albedo', 'specular-aa',
     'grass-edges', 'weather-share',
 )
+HAZE_LAYERS = ('particle-upsample', 'distortion-behind')
 COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
 INPUTS = '69a5bb62e03c5c61b8fc0c4f02ab43692927bb166d4499d40dbd0ae627a25a14'
+HAZE_INPUTS = '2b8f33d1e8171fc0463bdde81a9760e3abe2f3c2ec04cff73328f030fe83dd19'
 # What the exe binds for a layer's run: to the G-buffer programs the mode, the nearest sheet's view depth
 # and the opaque depth, to the stencil mark the mode and the albedo before the decals, to the composite the
-# mode, that albedo, the lit glass and the kept frame.
-MODE_SLOT, ALBEDO_SLOT, LIT_SLOT, NEAREST_SLOT, KEPT_SLOT, OPAQUE_SLOT, SHEET_SLOT = 125, 124, 124, 123, 123, 122, 122
-# And after the layer, to what is drawn over it: the pane's light and opacity, its view depth, the draw's class.
-PANE_SLOT, CLASS_SLOT = 124, 122
+# mode, that albedo and the lit glass.
+MODE_SLOT, ALBEDO_SLOT, LIT_SLOT, NEAREST_SLOT, OPAQUE_SLOT, SHEET_SLOT = 125, 124, 124, 123, 122, 122
+# And to what is drawn after the water: the pane's light and opacity, its view depth, what of a draw is kept.
+PANE_SLOT, RULE_SLOT = 124, 122
 LAYER_MODE = 0.75  # above it the layer's draw, from it down to 0 the depth draw
 SAME_PLANE, SAME_PLANE_SHARE = 2.5e-4, 2.0 ** -20  # metres, and of the view depth
 OPAQUE_STEP = 3e-8
-ADD, AND, DISCARD, ENDIF, FTOI, FTOU, GE, IADD, IEQ, IF, INE = 0, 1, 13, 21, 27, 28, 29, 30, 32, 31, 39
-LD, LT, MOV, MOVC, MUL, NE, OR, RET, RETC = 45, 49, 54, 55, 56, 57, 60, 62, 63
+ADD, AND, DISCARD, ENDIF, EQ, FTOI, FTOU, GE, IEQ, IF, INE = 0, 1, 13, 21, 24, 27, 28, 29, 32, 31, 39
+LD, LT, MOV, MOVC, MUL, NE, OR = 45, 49, 54, 55, 56, 57, 60
 CUSTOM_DATA, INPUTS_FROM, POSITION, OUTPUT_DECLARED, TEMPORARIES = 53, 95, 100, 101, 0x02000068  # declarations
 NEGATED = 0x41
 NONZERO = 1 << 18
@@ -345,31 +368,15 @@ def black(dx):
 
 
 @functools.cache
-def under_pane(dx, scale):
-    """A program drawn after the layer, with a fragment behind the pane drawn as under it."""
+def split_at_pane(dx, lit):
+    """A program drawn after the layer that keeps the fragments the exe's rule asks for. `lit`: the
+    half-size particle lighting, drawn at the scene's size too, with a rule of its own."""
     p = Program(bytes(4) + dx)
     ops = p.ops
-    code = next(i for i, op in enumerate(ops) if op[0] & 2047 < RESOURCE and op[0] & 2047 != CUSTOM_DATA)
-    if ([op[1:] for op in ops if op[0] & 2047 == OUTPUT_DECLARED] != [dest(0, 15, OUTPUT)] or ops[-1] != ins(RET) or
-            sum(op[0] & 2047 in (RET, RETC) for op in ops) != 1):
-        raise ValueError('expected one colour target and one return')
     if not any(op[0] == TEMPORARIES for op in ops):
+        code = next(i for i, op in enumerate(ops) if op[0] & 2047 < RESOURCE and op[0] & 2047 != CUSTOM_DATA)
         ops.insert(code, [TEMPORARIES, 0])
         p.original_ops += 1
-    # Every write of the colour to a temporary: an output is named by its writes alone.
-    saved, kind, work, pane = (p.temp() for _ in range(4))
-    written = 0
-    for op in ops:
-        if op[0] & 2047 >= RESOURCE or op[0] & 2047 == CUSTOM_DATA:
-            continue
-        for at in starts(op):
-            if op[at] >> 12 & 255 == OUTPUT:
-                if op[at] & ~0xf0 != 0x102002 or op[at + 1] != 0:
-                    raise ValueError('unexpected output operand')
-                written |= op[at] >> 4 & 15
-                op[at:at + 2] = dest(saved, op[at] >> 4 & 15)
-    if written != 15:
-        raise ValueError('expected the whole colour written')
     # The position: its x and y for the pixel, its w for the view depth.
     signature = p.chunks[b'ISGN']
     at = position(signature)
@@ -383,7 +390,7 @@ def under_pane(dx, scale):
             raise ValueError('unexpected position')
         declared[0][1] |= 11 << 4
     else:
-        if any(INPUTS_FROM <= op[0] & 2047 <= POSITION and op[2] == register for op in ops):
+        if lit or any(INPUTS_FROM <= op[0] & 2047 <= POSITION and op[2] == register for op in ops):
             raise ValueError('unexpected position')
         after = next(i for i, op in enumerate(ops) if OUTPUT_DECLARED <= op[0] & 2047 <= 105 or
                      INPUTS_FROM <= op[0] & 2047 <= POSITION and op[2] > register)
@@ -392,67 +399,86 @@ def under_pane(dx, scale):
         stats = p.chunks[b'STAT']
         store(stats, 4 * DECLARED, uint(stats, 4 * DECLARED) + 1)
     textures = [i for i, op in enumerate(ops) if op[0] & 2047 == RESOURCE]
-    if any(ops[i][2] >= CLASS_SLOT for i in textures):
+    if any(ops[i][2] >= RULE_SLOT for i in textures):
         raise ValueError('occupied texture slots')
     after = textures[-1] + 1 if textures else next(i for i, op in enumerate(ops) if INPUTS_FROM <= op[0] & 2047 <= 105)
-    ops[after:after] = [[0x04001858, 0x107000, slot, 0x5555] for slot in (CLASS_SLOT, NEAREST_SLOT, PANE_SLOT)]
+    ops[after:after] = [[0x04001858, 0x107000, slot, 0x5555] for slot in (RULE_SLOT, NEAREST_SLOT, PANE_SLOT)]
     p.original_ops += 3
 
     def literal(number):
         return value(float_bits(number))
 
-    x, y, z, w = (scalar(work, lane) for lane in range(4))
-    opacity = scalar(pane, 3)
-    zero = [0x4002, 0, 0, 0, 0]
-    ops[-1:] = [
-        ins(LD, dest(kind, 15), zero, [0x107e46, CLASS_SLOT]),  # u, v, whether a pane is there
+    rule, work = p.temp(), p.temp()
+    in_front, behind, uncovered, bound = (scalar(rule, lane) for lane in range(4))
+    x, y, z = (scalar(work, lane) for lane in range(3))
+    test = [
+        ins(LD, dest(rule, 15), [0x4002, int(lit), 0, 0, 0], [0x107e46, RULE_SLOT]),
         ins(FTOI, dest(work, 3), swizzled(register, 'xyxx', INPUT)),
-        *([ins(IADD, dest(work, 3), swizzled(work, 'xyxx'), swizzled(work, 'xyxx'))] if scale == 2 else []),
-        ins(MOV, dest(work, 12), zero),
-        ins(LD, dest(pane, 15), swizzled(work, 'xyzw'), [0x107e46, PANE_SLOT]),
-        ins(LD, dest(work, 1), swizzled(work, 'xyzw'), [0x107006, NEAREST_SLOT]),
+        ins(MOV, dest(work, 12), [0x4002, 0, 0, 0, 0]),
+        ins(LD, dest(work, 4), swizzled(work, 'xyzw'), [0x100006 | 7 << 12 | 0xff << 4, PANE_SLOT]),
+        ins(LD, dest(work, 1), swizzled(work, 'xyww'), [0x107006, NEAREST_SLOT]),
         ins(MUL, dest(work, 2), x, literal(SAME_PLANE_SHARE)),
         ins(ADD, dest(work, 2), y, literal(SAME_PLANE)),
         ins(ADD, dest(work, 2), y, x),
-        ins(LT, dest(work, 2), y, scalar(register, 3, INPUT)),
-        ins(NE, dest(work, 4), scalar(kind, 2), literal(0)),
-        ins(AND, dest(work, 2), y, z),  # behind the pane
-        ins(MUL, dest(work, 4), scalar(kind, 1), scalar(saved, 3)),
-        ins(ADD, dest(work, 4), z, scalar(kind, 0)),  # u + v * alpha
-        ins(ADD, dest(work, 8), [opacity[0] | 1 << 31, NEGATED, opacity[1]], literal(1)),
-        ins(MUL, dest(pane, 7), swizzled(pane, 'xyzx'), swizzled(work, 'zzzz')),
-        ins(MUL, dest(kind, 7), swizzled(saved, 'xyzx'), swizzled(work, 'wwww')),
-        ins(ADD, dest(kind, 7), swizzled(kind, 'xyzx'), swizzled(pane, 'xyzx')),
-        ins(MOVC, dest(0, 7, OUTPUT), swizzled(work, 'yyyy'), swizzled(kind, 'xyzx'), swizzled(saved, 'xyzx')),
-        ins(MOV, dest(0, 8, OUTPUT), scalar(saved, 3)),
-        ins(RET),
+        ins(LT, dest(work, 2), y, scalar(register, 3, INPUT)),  # behind the pane
+        ins(MOVC, dest(work, 1), y, behind, in_front),
+        ins(LT, dest(work, 4), literal(0), z),  # a pane at the pixel
+        ins(MOVC, dest(work, 1), z, x, uncovered),
+        ins(EQ, dest(work, 1), x, literal(0)),
+        ins(NE, dest(work, 2), bound, literal(0)),
+        ins(AND, dest(work, 1), x, y),
+        ins(DISCARD | NONZERO, x),
     ]
+    halved = []
+    code = next(i for i, op in enumerate(ops) if op[0] & 2047 < RESOURCE and op[0] & 2047 != CUSTOM_DATA)
+    if lit:
+        # Where the point is in a half-size target: the position itself there, half of it at full size.
+        place = p.temp()
+        halved = [
+            ins(NE, dest(work, 1), bound, literal(0)),
+            ins(MOVC, dest(work, 1), x, literal(0.5), literal(1)),
+            ins(MUL, dest(place, 3), swizzled(register, 'xyxx', INPUT), swizzled(work, 'xxxx')),
+        ]
+        for op in ops[code:]:
+            for at in starts(op):
+                index = at + 1 + (op[at] >> 31)
+                if op[at] >> 12 & 255 != INPUT or op[index] != register:
+                    continue
+                read = operand(op, at)[1]
+                op[at] &= ~(255 << 12)
+                op[index] = place
+                if any(lane > 1 for _, lane in lanes((place, *read[1:]), 15)):
+                    raise ValueError('unexpected read of the position')
+    ops[code:code] = test + halved
     stats = p.chunks[b'STAT']
-    for field, change in ((FLOAT, 10), (INT, scale == 2), (UINT, 1), (MOVES, 2), (CHOICES, 1), (CONVERSIONS, 1)):
+    for field, change in ((FLOAT, 7 + 2 * lit), (UINT, 1), (MOVES, 2), (CHOICES, 2 + lit), (CONVERSIONS, 1)):
         store(stats, 4 * field, uint(stats, 4 * field) + change)
     return p.finish()[4:]
 
 
-def fog(dx, defines):
-    """The game's volume fog with the share of it behind the pane drawn as under the pane."""
+def from_source(family, dx, defines):
+    """The installed program's source with SRP_GLASS_LAYER, with the installed reflection."""
+    folder, known, slots = SOURCES[family]
     built = []
     for layer in ([], [('SRP_GLASS_LAYER', '1')]):
-        program, error = Fxc(1).compile(HERE / 'stock/sm_4_0' / FOG, 'ps_4_0', defines + layer)
+        program, error = Fxc(1).compile(HERE / folder / family, 'ps_4_0', defines + known + layer)
         if error:
             raise ValueError(error)
         built.append(Program(bytes(4) + program.data))
     game, p = built
+    # The compiler's flags are a word of the reflection: particle-upsample's program was built with /WX.
+    game.chunks[b'RDEF'][20:24] = Program(bytes(4) + dx).chunks[b'RDEF'][20:24]
     if game.finish()[4:] != dx:
-        raise ValueError('not the game\'s program')
-    if (any(p.chunks[tag] != game.chunks[tag] for tag in (b'ISGN', b'OSGN')) or
-            [op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, CLASS_SLOT, NEAREST_SLOT, PANE_SLOT]):
-        raise ValueError('unexpected volume fog')
+        raise ValueError('not the installed program')
+    if (interface(p.finish()[4:])[1] != interface(dx)[1] or
+            [op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != slots):
+        raise ValueError('unexpected program')
     p.chunks[b'RDEF'] = game.chunks[b'RDEF']
     return p.finish()[4:]
 
 
 def composite():
-    """glass_composite.ps, with the reflection of its build without the exe's four textures."""
+    """glass_composite.ps, with the reflection of its build without the exe's three textures."""
     built = []
     for reflection in (0, 1):
         program, error = Fxc(1).compile(COMPOSITE, 'ps_4_0', [('REFLECTION', str(reflection))])
@@ -460,7 +486,7 @@ def composite():
             raise ValueError(error)
         built.append(Program(bytes(4) + program.data))
     p, engine = built
-    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, SHEET_SLOT, KEPT_SLOT, LIT_SLOT, MODE_SLOT] or
+    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, SHEET_SLOT, LIT_SLOT, MODE_SLOT] or
             [op[2] for op in engine.ops if op[0] & 2047 == RESOURCE] != [0, 1] or
             any(p.chunks[tag] != engine.chunks[tag] for tag in (b'ISGN', b'OSGN'))):
         raise ValueError('unexpected composite')
@@ -518,10 +544,11 @@ def main():
     if args.out.exists():
         parser.error(f'{args.out} already exists')
     db = Db(args.stock)
-    files = installed(db, args.packs, FAMILIES, LAYERS, INPUTS, args.bases)
+    files = (installed(db, args.packs, FAMILIES, LAYERS, INPUTS, args.bases)
+             | installed(db, args.packs, HAZE_FAMILIES, HAZE_LAYERS, HAZE_INPUTS, args.bases))
     over = composite()
     outputs, operations = {}, []
-    for path, base in files.items():
+    for path, base in sorted(files.items()):
         at = dxbc_at(base)
         dx = base[at:]
         family, key = path.split('/')[2:]
@@ -534,8 +561,8 @@ def main():
         try:
             outputs[path] = base[:at] + (resolve(dx, over) if family == RESOLVE
                                          else mask(dx, db.registry.defines(MASK, key)) if family == MASK
-                                         else fog(dx, db.registry.defines(FOG, key)) if family == FOG
-                                         else under_pane(dx, UNDER[family][2]) if family in UNDER
+                                         else from_source(family, dx, db.registry.defines(family, key)) if family in SOURCES
+                                         else split_at_pane(dx, family == PARTICLES) if family in UNDER
                                          else split(dx))
         except ValueError as exc:
             parser.error(f'{path}: {exc}')
@@ -544,13 +571,13 @@ def main():
     if counts != CHANGED:
         parser.error(f'unexpected number of programs, {counts}')
     pack = {
-        'format_version': 1, 'id': 'glass-layer', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'glass-layer', 'version': '2', 'target_build': '0.26g',
         'description': 'One-layer glass split by the mode texture at slot 125, not by row, the nearest '
-                       'sheet of a pixel drawn by its view depth and laid over the kept frame, its reflections '
-                       'traced on the glass alone, and what is drawn after it behind the pane drawn as under it. '
+                       'sheet of a pixel drawn by its view depth and laid over the frame, its reflections traced '
+                       'on the glass alone, and what is drawn after it split at the pane into behind and before. '
                        'Built by srp-026g/shaders/glass_layer_pack.py. '
                        f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
-        'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
+        'base_db_sha256': STOCK_DB, 'requires': LAYERS + HAZE_LAYERS, 'operations': operations,
     }
     for path, data in outputs.items():
         target = args.out / 'files' / path

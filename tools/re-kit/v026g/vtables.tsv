@@ -514,3 +514,5 @@ vtable	slot	va	class	base	basis
 0x009f363c	0x10	0x0017d530	vostok::render::stage_ambient_occlusion	vostok::render::stage	observed: perform_surfaces_clearing calls [vtable+10h] of every stage (0x13C970); the vtable's +10h holds stage_ambient_occlusion::clear_surfaces
 0x009f3b98	0x10	0x00180820	vostok::render::stage_ambient_lighting	vostok::render::stage	observed: perform_surfaces_clearing calls [vtable+10h] of every stage (0x13C970); the vtable's +10h holds stage_ambient_lighting::clear_surfaces
 0x009f4710	0x10	0x001a1850	vostok::render::stage_shadow_mask	vostok::render::stage	observed: perform_surfaces_clearing calls [vtable+10h] of every stage (0x13C970); the vtable's +10h holds stage_shadow_mask::clear_surfaces
+0x009f44f0	0x1c	0x001902e0	vostok::render::stage_lights	vostok::render::stage	observed: stage_lights::execute returns at once when [vtable+1Ch] answers 0 (0x193378); the vtable's +1Ch holds stage_lights::is_effects_ready
+0x009f44f0	0x24	0x001bd6a0	vostok::render::stage_lights	vostok::render::stage	observed: stage_lights::execute draws nothing when [vtable+24h] answers 0 (0x193388); the vtable's +24h holds stage::is_enabled
