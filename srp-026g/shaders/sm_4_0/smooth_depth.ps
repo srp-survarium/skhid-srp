@@ -1,10 +1,10 @@
 // The half through 1/64-size bloom targets are free during
-// composition. Keep to complete 2x2 groups. The ray marcher goes down
-// to the original R32F depth on the unpaired right and bottom edges.
+// composition. Retain the nearest depth from every input pixel.
 Texture2D t_source;
 
-float unpackDepth(float2 s)
+float readDepth(int2 p)
 {
+    float2 s = t_source.Load(int3(p, 0)).xy;
 #if FIRST
     return s.x;
 #else
@@ -14,11 +14,24 @@ float unpackDepth(float2 s)
 
 float4 main(float4 at : SV_POSITION) : SV_Target
 {
-    int3 p = int3(int2(at.xy) * 2, 0);
-    float d = min(min(unpackDepth(t_source.Load(p).xy),
-                      unpackDepth(t_source.Load(p, int2(1, 0)).xy)),
-                  min(unpackDepth(t_source.Load(p, int2(0, 1)).xy),
-                      unpackDepth(t_source.Load(p, int2(1, 1)).xy)));
+    // Fold an unpaired row or column into the last cell. On a
+    // singleton axis read the same texel twice.
+    uint w, h;
+    t_source.GetDimensions(w, h);
+    int2 p = int2(at.xy) * 2;
+    int2 q = min(p + 1, int2(w, h) - 1);
+    float d = min(min(readDepth(p), readDepth(q)),
+                  min(readDepth(int2(q.x, p.y)), readDepth(int2(p.x, q.y))));
+    bool right = p.x + 3 == int(w), bottom = p.y + 3 == int(h);
+    [branch] if (right)
+    {
+        d = min(d, min(readDepth(p + int2(2, 0)), readDepth(int2(p.x + 2, q.y))));
+        if (bottom) d = min(d, readDepth(p + 2));
+    }
+    [branch] if (bottom)
+    {
+        d = min(d, min(readDepth(p + int2(0, 2)), readDepth(int2(q.x, p.y + 2))));
+    }
 #if FIRST
     // Round positive view depth down once to the ten fraction bits
     // of the later FP16 targets. At half size R11G11B10 has only six

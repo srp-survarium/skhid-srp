@@ -1512,9 +1512,12 @@ step compares both endpoint depths of a projected segment to the nearest
 depth in the current cell. It advances across empty cells or refines to
 one texel, up to 64 visits and 36 m. With cells no larger than eight
 pixels even a straight ray could visit at most 512 pixels, less once
-it has to refine. The largest cell now spans 64 pixels. On a partial
-tile at the right or bottom edge the trace descends until it finds a
-complete tile. It never reads a truncated cell. An unresolved interval,
+it has to refine. The coarsest level now uses 64-pixel cells. When a
+dimension is odd, the final cell also covers the unpaired row or column
+(#4458). At level L the last cell starts at (number of cells − 1) × 2^L
+and ends at the original image boundary. This rule holds independently
+on both axes. It lets a ray follow the right or bottom edge without
+spending visits on tiles that do not exist. An unresolved interval,
 a foreground blocker or an off-screen endpoint gives no reflection. A
 hit attenuates towards all four edges. The resolve uses the probe BRDF,
 with a fixed 3×3 blur weighted by roughness, depth, normals and confidence.
