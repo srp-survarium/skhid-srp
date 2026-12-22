@@ -95,7 +95,7 @@ impl Bots {
         sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
         let others_standing = self.sides.others_standing_traps(slot);
         let (state, crew) = self.sides.parts_mut(slot);
-        let percepts = know::living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons), view, bot.place);
+        let percepts = know::living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons, rays), view, bot.place);
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
         remember(&due, bot, &percepts);
@@ -430,13 +430,14 @@ fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
 }
 
 /// Whether the bot has a man who stands at `at` in its sight now, were he there: in its view, near enough, no wall and no smoke before
-/// his chest.
-fn man_in_sight(due: &Due, at: Vec3) -> bool {
+/// his chest. A ray of the poll's budget; refused it, the bot has not looked.
+fn man_in_sight(due: &Due, at: Vec3, rays: &mut RayBudget) -> bool {
     let Due { view, me, tactics, tuning, .. } = *due;
     let (eye, chest) = (me.eye(), at + Vec3::new(0.0, super::foliage::CHEST_M, 0.0));
     (chest - eye).length() <= tuning.sense.sight_m
         && sense::in_view(me.feet, me.yaw, at, tuning.sense.view_deg)
         && !view.smoke.veil(view.clock, &tuning.smoke).hides(eye, chest)
+        && rays.take(me.place)
         && tactics.sees(eye, chest)
 }
 
@@ -450,6 +451,7 @@ fn share(
     tracker: &Tracker,
     sensed: Sensed,
     weapons: &[Option<reflex::WeaponKind>],
+    rays: &mut RayBudget,
 ) -> Vec<Percept> {
     let Due {
         now,
@@ -495,7 +497,7 @@ fn share(
         quiet,
         &mut bot.rng,
     ));
-    percepts.extend(know::carrier_dot(view, me, &bot.memory, tactics, |at| man_in_sight(due, at)));
+    percepts.extend(know::carrier_dot(view, me, &bot.memory, tactics, |at| man_in_sight(due, at, rays)));
     // An enemy carrier's place, first-hand or the thief cheat's (a
     // callout is a teammate's own): whether he stays put (Intercept's
     // camping carrier). For `Source::Heard`, only update when the team
@@ -1346,7 +1348,8 @@ mod phase_tests {
     use crate::v026g::bots::side::{Side, Team};
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
-    /// A man would be in sight before the bot over open ground; not behind its back, nor past a wall.
+    /// A man would be in sight before the bot over open ground; not behind its back, nor past a wall. Each look is a ray of the poll's
+    /// budget, and with none left the bot has not looked.
     #[test]
     fn a_man_would_be_in_sight_in_the_view_with_nothing_between() {
         let tactics = tactics::Tactics::new(tactics::tests::field(), 1.0);
@@ -1355,7 +1358,10 @@ mod phase_tests {
         let me = PlaceView { yaw: super::super::geom::yaw_to(at(25.0), at(35.0)), ..PlaceView::for_test(0, Side::Lone(0), at(25.0)) };
         let view = MatchView::for_test(10_000, vec![me.clone()]);
         let due = Due { now: 10_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
-        assert_eq!([35.0, 15.0, 45.0].map(|x| man_in_sight(&due, at(x))), [true, false, false], "before it, behind it, past the wall at 40 m");
+        let mut rays = RayBudget::new(2);
+        assert_eq!([35.0, 15.0, 45.0].map(|x| man_in_sight(&due, at(x), &mut rays)), [true, false, false], "before it, behind it, past the wall at 40 m");
+        assert_eq!((rays.left, rays.starved()), (0, 0), "behind it no ray is cast");
+        assert!(!man_in_sight(&due, at(35.0), &mut rays) && rays.starved() == 1);
     }
 
     fn enemy(place: Place, spawned: u32) -> PlaceView {
@@ -2173,7 +2179,7 @@ mod phase_tests {
         assert_eq!(sensed.vulnerable.len(), 1, "only <= 9 m PinPull triggers fair cue: {:?}", sensed.vulnerable);
         assert_eq!(sensed.vulnerable[0].who, 1);
         assert_eq!(sensed.vulnerable[0].ready_at, 5_000 + tuning.sense.callout_ms);
-        let _ = share(&due, &mut bot, &mut state, &tracker, sensed, &[None; 3]);
+        let _ = share(&due, &mut bot, &mut state, &tracker, sensed, &[None; 3], &mut rays);
         assert!(state.knowledge.vulnerable_for(1, 5_000).is_none(), "callout delay respected");
         assert!(state.knowledge.vulnerable_for(1, 5_000 + tuning.sense.callout_ms).is_some());
         assert!(state.knowledge.vulnerable_for(2, 6_000).is_none());
