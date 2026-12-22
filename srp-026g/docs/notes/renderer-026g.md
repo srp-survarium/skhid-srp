@@ -3259,3 +3259,71 @@ materials without alpha testing. At 1080p the card took 148 → 120 µs
 for a full-screen window draw and the high resolve including the new
 clear. With opaque input the same pair took 88 µs either way. These
 are medians from 21 alternating GPU timestamp pairs on synthetic draws.
+
+## Hardware sRGB albedo trial (patch 427)
+
+This changes the stock paths in 3.2, 9.1, 9.3 and 10.1. The pack and executable
+have to agree. Swapping just one would exchange albedo and normals.
+
+* Allocate RT 13 at 0x1632EB as format 29. The entry at 0x162952 + 29
+  now selects four bytes. A typed texture suffices with the game's null
+  RTV descriptor (0x3D2470) and its explicit SRV (0x3D0C40, format 29
+  passes through 0x3D0A80 with either gamma flag). No pass needs a raw
+  view of this texture any more. The RGB channels use standard sRGB,
+  including the linear segment near black. Alpha carries OLTA as before.
+* Bind albedo, normal and surface parameters in that order at the draw
+  calls 0x177C4E and 0x178B34. The targets still have ids 13, 10 and 15.
+  The GL backend of WineD3D based its encoding choice on the first RTV
+  in an offscreen test. With an R16G16_FLOAT first, linear 0.25 in an
+  sRGB second target stored 64. With the sRGB view first it stored 137,
+  matching DXVK. The decal compiler's 0x1E365C call sets the same blend
+  state for both slots (0x3E2EA0). The normal copy, the optional separate
+  clear at 0x177850 and the normal-only wet passes keep their order.
+* A second kind of decal uses one target. The material cook writes
+  `forward/draw_to_gbuffer/value` at +0Ah (0x136D08). The visibility
+  stage filters scene view +104C4h by this byte (0x1B748D, 0x1B74A3).
+  0x1771A0 binds RT 13 alone in slot zero for their forward technique 0.
+  This already writes unencoded colour. Those decals also blend through
+  the new view. Ten stock material files and 24 in the examined pack
+  sources set the flag, counting repeated files across packs.
+* RT 32, `$user$accum_ambient_lights`, is a full-size RGBA8_UNORM target
+  (0x1635E1..0x163602) cleared for the next ambient pass at 0x180820.
+  After lighting it is the raw post colour. The TAA input, the two-sample
+  history source, the full-size weather motion blur, channel desaturation
+  and final aberration use it. The eight-place history still copies the
+  resolve from present. No new full-size texture. Patch 426 clears RT 13
+  to opaque black at 0x177C24 so pixels missed by geometry cannot keep the last
+  frame's glass alpha after moving post-processing off RT 13.
+
+The installed paths run in `tools/check srgb-views` including the D3D
+descriptor calls with stand-ins, the same scene moving in and out of a
+weather profile and both decal paths. `tools/check olta-clear` exercises
+missing and replaced views under this new order. The pack check rebuilds
+9,518 files from the exact layers named in the builder. Both are separate
+from the following offscreen measurements.
+
+* On WineD3D with llvmpipe and on DXVK with llvmpipe and an RTX 3060 Ti,
+  143 paired decal programs drew half-transparent white over black with
+  source-alpha blending. RGB went from 128 to 188 in all three channels,
+  storing the same 128 alpha. Normal and parameter bytes agreed. Terrain
+  over stock masks and DDS layers (2,621,440 pixels per backend) differed
+  by at most one RGB code. Normal, parameters and alpha agreed exactly.
+* All 226 composition and skin readers sampled an eight-row colour ramp
+  spanning every byte value. All outputs were finite. The largest linear
+  difference was 0.01225 or less, in the 0.11 weather composition.
+* All 1,920 distinct programs passed CreatePixelShader on all three
+  backends. On the RTX, 9 of 215,040 pixels in 560 static material
+  draws differed by one alpha code. Changing the colour format can
+  change alpha rounding too. The 498 glass and 30 no-material keys
+  were rebuilt over #4415. In a repeat of all 22 distinct static glass
+  draws the same nine differed by one. No pixel changed pair status.
+  On two 512×512 glass textures at three scales with both OLTA resolves,
+  the maximum difference was one code, down from 254 before #4415.
+  Both software paths agreed exactly on the glass resolves.
+* At 1280×720 on the card, draw one full-screen material (solid or six
+  input textures), then combine its three targets with synthetic lighting,
+  clearing albedo on both sides as in #4415. The six high-quality
+  pairs ran 2.2–4.4% faster. The other six ranged from 1.2% faster to
+  1.8% slower. Each uses 21 alternating GPU timestamp pairs. This measures
+  those draws only. Check actual decal layers, dark materials, wet ground,
+  glass edges, both history paths and final effects in game before choosing.

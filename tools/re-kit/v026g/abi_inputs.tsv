@@ -4249,6 +4249,8 @@ va	name	location	role	basis
 0x003d09b0	vostok::render::res_texture::`scalar deleting destructor'	stack+4	deletion flags bit0	inferred
 0x003d09d0	vostok::render::res_texture::~res_texture	ECX	res_texture receiver	inferred
 0x003d0a20	vostok::render::res_texture::desc_update	ESI	res_texture receiver	inferred
+0x003d0a80	vostok::render::shader_resource_view_format	EAX	Texture format. 27 or 28 to 28 or 29, compressed formats to UNORM or sRGB.	observed
+0x003d0a80	vostok::render::shader_resource_view_format	DL	Nonzero requests the sRGB view in the mapped cases.	observed
 0x003d0b40	vostok::render::res_texture::width	EAX	res_texture receiver	inferred
 0x003d0b60	vostok::render::res_texture::height	EAX	res_texture receiver	inferred
 0x003d0b80	vostok::render::res_texture::create_shader_resource_view	ESI	the hardware resource (ID3D11Resource::GetType through [esi]+1Ch at 0x3D0BA7, ID3D11Texture2D::GetDesc +28h at 0x3D0BC3); set_hw_texture passes its new resource (mov esi,ebp 0x3D0E2A)	observed
@@ -8928,3 +8930,11 @@ va	name	location	role	basis
 0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	ECX	the macro vector (fill_shader_macro_list's ESI)	observed
 0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	ESP+20h at 0x3DCA83	managed file view {data, bytes} from 0x3DD990, held at binary_shader_source+118h	observed
 0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	EAX, ECX at 0x3DCA83	DXBC pointer and byte count after the 4 + 264*n byte include prefix, stored at EDX +120h and +12Ch	observed
+0x001b7310	vostok::render::stage_visibility::skip_forward_gbuffer [descriptive]	EAX	Model entry. Surface at +38h, as at 0x177288.	observed
+0x001b9960	vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]	EAX	Beginning of the model list at scene view +104C4h.	observed
+0x001b9960	vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]	entry ESP+4	End of the model list at scene view +104C8h.	observed
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	entry ESP+4	First entry after the one to skip.	observed
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	entry ESP+8	End of the source range.	observed
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	entry ESP+12	Destination in the model list, starts at first skipped entry.	observed
+0x001363c0	vostok::render::material_effects_instance_cook::on_effect_ready	at 0x136CC3..0x136D08	forward/draw_to_gbuffer/value (0x9EEA90) sets material_effects+0Ah. Tested in the filter at 0x1B99AA.	observed
+0x001771a0	vostok::render::stage_gbuffer::render_forward_models	at 0x1771AF..0x1772D3	The scene view list +104C4h..+104C8h filtered at 0x1B748D. Bind RT 13 alone in slot zero then apply material_effects+64h, technique zero.	observed

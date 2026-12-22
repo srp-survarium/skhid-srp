@@ -598,7 +598,7 @@ va	name	source	ret_cleanup	result
 0x001606f0	vostok::render::grass_world::render	manual	36	
 0x00160970	vostok::render::grass_world::clear	manual	4	
 0x00160a90	vostok::render::grass_world::initialize	manual	12	
-0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343 and R8G8B8A8_UNORM_SRGB (29) until patch 426
 0x001629a0	vostok::render::renderer_context_targets::new_rt	manual	12	
 0x00162b20	vostok::render::renderer_context_targets::new_lt	manual	8	
 0x00162da0	vostok::render::renderer_context_targets::create_targets	manual	12	
@@ -1823,6 +1823,7 @@ va	name	source	ret_cleanup	result
 0x003d09b0	vostok::render::res_texture::`scalar deleting destructor'	manual	4	
 0x003d09d0	vostok::render::res_texture::~res_texture	manual	0	
 0x003d0a20	vostok::render::res_texture::desc_update	manual	0	
+0x003d0a80	vostok::render::shader_resource_view_format	manual	0	EAX: DXGI format for the SRV. Called at 0x3D0C40. Format 29 passes through at 0x3D0ADB.
 0x003d0b40	vostok::render::res_texture::width	manual	0	
 0x003d0b60	vostok::render::res_texture::height	manual	0	
 0x003d0b80	vostok::render::res_texture::create_shader_resource_view	manual	0	EAX: the new ID3D11ShaderResourceView (set_hw_texture stores it at res_texture+1B4h, 0x3D0E34); 0 when stack+8 is set or the resource is no 2D texture; a failed CreateShaderResourceView asserts (res_texture.cpp line 259, int3 0x3D0D2B)
@@ -3819,3 +3820,6 @@ va	name	source	ret_cleanup	result
 0x00242850	survarium::game_camera::on_activate [descriptive]	manual	4	copies the director's current view to the camera
 0x00243570	survarium::camera_director::set_input_active [descriptive]	manual	4	forwards to the current camera if present
 0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	manual	0	none: appends a macro for each option command at options+0 whose vtable+0 answers yes (0x3CF47F), through 0x3CA1A0
+0x001b7310	vostok::render::stage_visibility::skip_forward_gbuffer [descriptive]	manual	0	AL set if material_effects+0Ah is zero.
+0x001b9960	vostok::render::stage_visibility::find_forward_gbuffer_skip [descriptive]	manual	0	EAX points to the first entry skipped by 0x1B7310, or the end.
+0x001b92c0	vostok::render::stage_visibility::copy_forward_gbuffer_models [descriptive]	manual	0	EAX points just after the entries copied for stage_gbuffer::render_forward_models.

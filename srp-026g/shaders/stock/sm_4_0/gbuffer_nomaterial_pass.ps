@@ -20,11 +20,17 @@ struct ps_output
 ps_output 	main			(in vertex_output_struct input)
 {
 	ps_output	output;
+#ifdef SRP_SRGB_ALBEDO
+    // Albedo first. Match the encoded middle grey and opaque fallback.
+    output.target0 = float4(0.2158605, 0.2158605, 0.2158605, 1);
+    output.target1 = 0.5;
+#else
 	output.target0			= 0.5f;
 	output.target1			= 0.5f;
 #ifdef SRP_OLTA_COVERAGE
     // Both rows were drawn. A half grey fallback is opaque.
     output.target1.a = 1.f;
+#endif
 #endif
 	output.target2			= 0.5f;
 	return	output;

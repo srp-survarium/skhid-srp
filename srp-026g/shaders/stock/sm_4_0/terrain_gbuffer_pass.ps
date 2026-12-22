@@ -40,8 +40,13 @@ uniform float4				constant_detail_tiles;	// xy: the detail pair
 
 struct terrain_output
 {
+#ifdef SRP_SRGB_ALBEDO
+    float4 color  : SV_Target0;
+    float4 normal : SV_Target1;
+#else
 	float4	normal				: SV_Target0;
 	float4	color				: SV_Target1;
+#endif
 	float4	surface_parameters	: SV_Target2;
 };
 
@@ -123,7 +128,14 @@ terrain_output main( in vertex_output_struct input )
 #endif // #if CONFIG_TDETAIL
 
 	terrain_output output;
+#ifdef SRP_SRGB_ALBEDO
+    // The terrain layers were mixed as encoded colours. Put them into
+    // linear space for RT 13, keeping smoothness and specular below intact.
+    float3 encoded = abs(color);
+    output.color = float4(encoded <= 0.04045 ? encoded / 12.92 : convert_to_linear_space(encoded), 1);
+#else
 	output.color					= float4( ABS_TO_REMOVE_WARNING( color ), 1.f );
+#endif
 	float smoothness				= ( 1.f - color.g ) * 1.4f;
 	float linear_green				= convert_to_linear_space( color ).y;
 #if CONFIG_TNORMAL

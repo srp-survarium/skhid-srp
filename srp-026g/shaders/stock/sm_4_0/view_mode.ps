@@ -43,7 +43,12 @@ void main(in vertex_output_struct input, out float4 result : SV_TARGET)
 	if (type == 2)
 	{
 		float3 diffuse_color	= t_diffuse.SampleLevel(s_accumulator, uv, 0).rgb;
+#ifdef SRP_SRGB_ALBEDO
+    // Diffuse-only debug view shows the encoded albedo.
+    result = float4(diffuse_color <= 0.0031308 ? diffuse_color * 12.92 : convert_from_linear_space(diffuse_color), 0);
+#else
 		result					= float4(abs(diffuse_color), 0.0f);
+#endif
 	}
 	else if (type == 4)
 	{

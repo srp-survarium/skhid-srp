@@ -3,14 +3,14 @@
 //!
 //! stage_postprocess::execute draws the frame (generic0, gamma-encoded by
 //! copy_image.ps) into $user$present, then, with TAA on, copies $user$present
-//! whole into $user$albedo, the TAA's input, and the TAA draws over
+//! whole into the scratch target, the TAA's input, and the TAA draws over
 //! $user$present: a full-screen copy each frame. The pass now draws into
-//! $user$albedo itself (same size and format, same viewport and program) and
+//! RT 32 after ambient lighting (same size, format, viewport and program) and
 //! the copy is left out.
 //!
 //! Equal-size frames retain the original rule (direct only if the final
 //! pass runs). Patch 347 now writes a depth code in resolved alpha. For
-//! temporal upscaling the TAA must always read the scene-size albedo, even
+//! temporal upscaling the TAA must always read the scene-size RT 32, even
 //! without that final pass. Present and history are both window size.
 
 #![forbid(unsafe_code)]
@@ -31,7 +31,7 @@ enum Pass {
 /// The pass of the frame being drawn (the render thread's).
 static PASS: Lock<Pass> = Lock::new(Pass::Stock);
 
-/// A reduced TAA frame always draws the scene into albedo. Its resolve
+/// A reduced TAA frame always draws the scene into RT 32. Its resolve
 /// writes all four present channels, and its last pass has separate scratch.
 /// Only equal-size frames can use the original CopyResource fallback.
 fn pass(frame: Option<Postprocess>, upscale: bool) -> Pass {
@@ -47,7 +47,7 @@ pub fn on_rewrite_target(ctx: &mut Context<'_>) -> Flow<TaaInputDirectOnRewriteT
     PASS.with(ctx.thread(), |slot| *slot = chosen);
     match chosen {
         Pass::Direct => {
-            render_stage::rewrite_into_taa_input(ctx);
+            render_stage::select_taa_input(ctx);
             Flow::Exit(TaaInputDirectOnRewriteTargetExit::Chosen)
         }
         Pass::Stock => Flow::Continue,
