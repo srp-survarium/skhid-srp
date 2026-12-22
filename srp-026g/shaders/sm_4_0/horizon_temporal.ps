@@ -79,11 +79,93 @@ float searchSeen(float2 c, float z, float2 size, float2 invProjection)
     return seen / (16 * 0.8);
 }
 
+// Where a view-space point falls on the target, in pixels (centres at .5).
+float2 pixelOf(float3 view, float2 size)
+{
+    float4 clip = mul(m_P, float4(view, 1));
+    return (clip.xy / clip.w * float2(0.5, -0.5) + 0.5) * size;
+}
+
+static const int DIRECTIONS = 8;
+static const int STEPS = 6;
+
+// The marches' place for direction d and step i around a receiver at depth
+// z: the search's own reach, in pixels.
+float2 marchOffset(int d, int i, float z, float2 size, float2 invProjection)
+{
+    float radius = lerp(0.3, 0.5 * ao_parameters.y, saturate((z - 0.25) * 2));
+    float angle = (d + 0.5) * (6.2831853 / DIRECTIONS);
+    return float2(cos(angle), sin(angle)) * size * (0.5 * radius / z) / abs(invProjection) * ((i + 0.5) / STEPS);
+}
+
+// The share of the reach around the receiver that a nearer surface cuts:
+// nearer than the receiver by more than the radius (out of the search's
+// falloff: what horizon_ao.ps calls in front), the first person too.
+float cutShare(float2 pixel, float z, float radius, float2 size, float2 invProjection)
+{
+    float total = 0;
+    [loop] for (int d = 0; d < DIRECTIONS; ++d)
+    {
+        float found = 0;
+        [loop] for (int i = STEPS - 1; i >= 0; --i)
+        {
+            float t = (i + 0.5) / STEPS;
+            float tap = t_position.Load(int3(floor(pixel + 0.5 + marchOffset(d, i, z, size, invProjection)), 0)).x;
+            found = tap > 0 && tap < z - radius ? 1 - t * t : found;
+        }
+        total += found;
+    }
+    return total / DIRECTIONS;
+}
+
+// Whether anything the earlier frame showed within 1.2 radii of the
+// receiver is not there now: its place in this frame shows something
+// farther.
+bool anyGone(float2 at, float3 before, float2 size, float2 invProjection)
+{
+    float radius = lerp(0.3, 0.5 * ao_parameters.y, saturate((before.z - 0.25) * 2));
+    float3x3 rotation = (float3x3)prev_view;
+    float3 translation = float3(prev_view[0][3], prev_view[1][3], prev_view[2][3]);
+    float gone = 0;
+    [loop] for (int d = 0; d < DIRECTIONS; ++d)
+    {
+        [loop] for (int i = 0; i < STEPS; ++i)
+        {
+            float2 texel = floor(at + 0.5 + marchOffset(d, i, before.z, size, invProjection));
+            float zBefore = t_ssao_prev_z.Load(int3(texel, 0)).x;
+            float3 old = float3(((texel + 0.5) * (2 / size) - 1) * invProjection, 1) * zBefore;
+            float3 away = old - before;
+            // prev_view is a rotation and a move: back to the world, then
+            // into this frame.
+            float3 now = mul(m_V, float4(mul(old - translation, rotation), 1));
+            float2 pixel = floor(pixelOf(now, size));
+            bool close = zBefore > 0 && dot(away, away) < 1.44 * radius * radius;
+            gone += close && now.z > 0.05 && all(pixel >= 0) && all(pixel < size)
+                 && t_position.Load(int3(pixel, 0)).x > now.z * 1.02 + 0.03 ? 1 : 0;
+        }
+    }
+    return gone > 0;
+}
+
+// The count target holds the share of the search the output saw, in 7
+// bits, and in the last bit whether the output is a kept shade.
+float2 seenAndKept(float stored)
+{
+    float code = floor(stored * 255 + 0.5);
+    float kept = code - 2 * floor(code * 0.5);
+    return float2((code - kept) / 254, kept);
+}
+
+float storeSeen(float seen, bool kept)
+{
+    return (2 * floor(saturate(seen) * 127 + 0.5) + (kept ? 1 : 0)) / 255;
+}
+
 Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
 {
     Occlusion result;
     result.visibility = 1;
-    result.seen = 1;
+    result.seen = 254.0 / 255;  // the whole search, not a kept shade (storeSeen)
     result.depth = 0;
 #if DIRECTIONAL
     result.directional = float4(0.5, 0.5, 0.5, 0);
@@ -134,12 +216,12 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float2 invProjection = float2(1 / m_P[0][0], -1 / m_P[1][1]);
     float seen = searchSeen(position.xy, z, size, invProjection);
     result.visibility = visibility;
-    result.seen = seen;
 #if DIRECTIONAL
     result.directional = directional;
 #endif
-    // Where the search is whole, nothing earlier can add to it.
-    [branch] if (seen >= 0.999 || ao_parameters.y <= 0)
+    float seenOut = seen;
+    result.seen = storeSeen(seen, false);
+    [branch] if (ao_parameters.y <= 0)
         return result;
 
     // The same world point last frame: its view depth there and its place
@@ -147,15 +229,14 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float3 p = float3(((position.xy) * (2 / size) - 1) * invProjection, 1) * z;
     float3 world = mul(m_V2W, float4(p, 1));
     float3 before = mul(prev_view, float4(world, 1)).xyz;
-    float4 clip = mul(m_P, float4(before, 1));
-    float2 at = (clip.xy / clip.w * float2(0.5, -0.5) + 0.5) * size - 0.5;
+    float2 at = pixelOf(before, size) - 0.5;
     [branch] if (before.z <= 0 || any(at < 0) || any(at > size - 1))
         return result;
 
     // Bilinear over the four texels that held this surface last frame.
     float2 base = floor(at);
     float2 f = at - base;
-    float held = 0, heldSeen = 0, total = 0;
+    float held = 0, heldSeen = 0, heldKept = 0, total = 0;
 #if DIRECTIONAL
     float4 heldDirectional = 0;
 #endif
@@ -167,32 +248,108 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         w *= abs(zBefore - before.z) < 0.02 + 0.01 * before.z ? 1 : 0;
         total += w;
         held += w * t_ssao_prev_result.Load(texel).x;
-        heldSeen += w * t_ssao_prev_counts_result.Load(texel).x;
+        float2 stored = seenAndKept(t_ssao_prev_counts_result.Load(texel).x);
+        heldSeen += w * stored.x;
+        heldKept += w * stored.y;
 #if DIRECTIONAL
         heldDirectional += w * t_ssdo_prev_result.Load(texel);
 #endif
     }
-    [branch] if (total < 0.5)
-        return result;
-    held /= total;
-    heldSeen /= total;
-
-    // Keep the shade that frame saw beyond this one's, as far as the part
-    // of the search this frame misses could hold it: at most that share
-    // of occlusion. Kept whole, the earlier share goes on with it, so a
-    // still view holds it; kept in part (something that shaded has gone),
-    // the share falls towards this frame's, and the rest goes in a few
-    // frames. A frame that sees less of the search but more darkness is
-    // taken half way each frame: something new shades in three or four
-    // frames, and the frame's own unrest does not ratchet the held shade
-    // darker.
-    float slack = max(heldSeen - seen, 0);
-    float kept = max(held, visibility - slack);
-    float t = held < visibility ? saturate((visibility - kept) / (visibility - held)) : slack > 0 ? 0.5 : 0;
-    result.visibility = lerp(visibility, held, t);
-    result.seen = lerp(seen, heldSeen, t);
+    bool shown = total >= 0.5;
+    [branch] if (shown)
+    {
+        held /= total;
+        heldSeen /= total;
+        heldKept /= total;
 #if DIRECTIONAL
-    result.directional = lerp(directional, heldDirectional / total, t);
+        heldDirectional /= total;
 #endif
+        // Keep the shade that frame saw beyond this one's, as far as the
+        // part of the search this frame misses past the edge of the view
+        // could hold it: at most that share of occlusion. Kept whole, the
+        // earlier share goes on with it, so a still view holds it; kept in
+        // part (something that shaded has gone), the share falls towards
+        // this frame's, and the rest goes in a few frames. A frame that
+        // sees less of the search but more darkness is taken half way each
+        // frame: something new shades in three or four frames, and the
+        // frame's own unrest does not ratchet the held shade darker. Where
+        // the search is whole (the middle of the view), none of this.
+        [branch] if (seen < 0.999)
+        {
+            float slack = max(heldSeen - seen, 0);
+            float kept = max(held, visibility - slack);
+            float t = held < visibility ? saturate((visibility - kept) / (visibility - held)) : slack > 0 ? 0.5 : 0;
+            result.visibility = lerp(visibility, held, t);
+            seenOut = lerp(seen, heldSeen, t);
+#if DIRECTIONAL
+            result.directional = lerp(directional, heldDirectional, t);
+#endif
+        }
+    }
+    else
+    {
+        // A receiver the earlier frame did not show (it comes out from
+        // behind the near thing) takes the earlier result of the places
+        // beside it on its own surface that were shown: next to a kept
+        // shade it starts with that shade, and not open until the frame
+        // sees for itself.
+        static const float2 beside[8] = { float2(6, 0), float2(-6, 0), float2(0, 6), float2(0, -6),
+                                          float2(14, 0), float2(-14, 0), float2(0, 14), float2(0, -14) };
+        float3 sum = 0;
+        [loop] for (int k = 0; k < 8; ++k)
+        {
+            float2 pixel = clamp(floor(position.xy + beside[k]), 0, size - 1);
+            float depth = t_position.Load(int3(pixel, 0)).x;
+            float3 there = mul(prev_view, float4(mul(m_V2W, float4(float3(((pixel + 0.5) * (2 / size) - 1) * invProjection, 1) * depth, 1)), 1)).xyz;
+            float2 texel = floor(pixelOf(there, size));
+            bool same = abs(depth - z) < 0.1 * z && there.z > 0 && all(texel >= 0) && all(texel < size)
+                     && abs(t_ssao_prev_z.Load(int3(texel, 0)).x - there.z) < 0.02 + 0.01 * there.z;
+            sum += same ? float3(t_ssao_prev_result.Load(int3(texel, 0)).x, 1, seenAndKept(t_ssao_prev_counts_result.Load(int3(texel, 0)).x).y) : 0;
+        }
+        held = sum.y > 0 ? sum.x / sum.y : 1;
+        heldKept = sum.z > 0 ? 1 : 0;
+    }
+
+    // What a nearer surface hides, kept from the frames that saw it
+    // (#4562). When a nearer thing's edge comes to cover what shades a
+    // receiver (a room's corner behind lockers that stand well in front of
+    // it), the receiver stays in view and its taps fall on the near thing,
+    // unknown: nothing in this frame says the shade was there, and the
+    // surface seen last before the edge is the receiver's own wall. The
+    // frames before saw it. Where the earlier result is darker than this
+    // frame's, as much of that darkness is kept as a nearer surface cuts of
+    // the reach around the receiver now (twice its share of 8 directions,
+    // counted by where on the way it begins). A shade starts being kept
+    // only in a frame whose view differs from the earlier one's (with the
+    // eye still, nothing that stands still comes to be hidden: what goes
+    // then went with a thing that moved), and never when anything the
+    // earlier frame showed around the receiver is not there now. A kept
+    // shade is marked in the count target and goes on being kept by that
+    // mark: standing still it holds. When the near thing uncovers the
+    // place, or goes, the frame's own value is back; a shade never seen is
+    // not made up.
+    bool kept = false;
+    float extra = result.visibility - held;
+    [branch] if (extra > 1.0 / 255)
+    {
+        float radius = lerp(0.3, 0.5 * ao_parameters.y, saturate((z - 0.25) * 2));
+        float3 moved = mul(prev_view, float4(mul(m_V2W, float4(0, 0, 0, 1)), 1)).xyz;
+        float turned = 1 - mul(prev_view, float4(mul(m_V2W, float4(0, 0, 1, 0)), 0)).z;
+        float cut = cutShare(position.xy - 0.5, z, radius, size, invProjection);
+        [branch] if (cut > 0 && (heldKept > 0.5 || dot(moved, moved) > 1e-6 || turned > 1e-6))
+        {
+            [branch] if (!anyGone(at, before, size, invProjection))
+            {
+                float keep = min(extra, 2 * cut);
+                result.visibility -= keep;
+                kept = true;
+#if DIRECTIONAL
+                if (shown)
+                    result.directional = lerp(result.directional, heldDirectional, keep / extra);
+#endif
+            }
+        }
+    }
+    result.seen = storeSeen(seenOut, kept);
     return result;
 }

@@ -18,6 +18,101 @@ Texture2D	t_ssao_prev_counts_result;
 Texture2D	t_ssao_temporal_mask;
 Texture2D	t_frame_depth_downsampled;
 
+#if SRP_AO_HISTORY
+// What a nearer surface hides, kept from the frames that saw it (#4562). The search reads the depth
+// target alone: when a nearer thing's edge comes to cover what shades a receiver (a room's corner
+// behind lockers that stand well in front of it), the receiver stays in view and its samples fall
+// on the near thing, far in front and so open: the shade goes in two or three frames of a sideways
+// step, with nothing in this frame to say it was there. The frames before saw it.
+//
+// Where the earlier result at the receiver's place is darker than this frame's, as much of that
+// darkness is kept as a much nearer surface cuts of the reach around the receiver now (twice its
+// share of 8 directions, counted by where on the way it begins). A shade starts being kept only
+// in a frame whose view differs from the earlier one's (with the eye still, nothing that stands
+// still comes to be hidden: what goes then went with a thing that moved), and never when anything
+// the earlier frame showed around the receiver is not there now. A kept shade is marked in the count
+// target (0, which the game's own counts never are) and goes on being kept by that mark: standing
+// still it holds. When the near thing uncovers the place, or goes, the frame's own value is back; a
+// shade never seen is not made up. Compiled without SRP_AO_HISTORY this file is the shipped program.
+Texture2D	t_ssao_prev_z;
+
+static const int	history_directions	= 8;
+static const int	history_steps		= 6;
+
+// The surface seen at tc with depth in this frame, in the earlier frame's view.
+float3 history_before( float2 tc, float depth )
+{
+	float3	eye_ray;
+	eye_ray.xy				= ( 1 - tc*2 )*s_eye_ray_corner.xy/s_eye_ray_corner.z;
+	eye_ray.z				= 1;
+	return	mul( prev_view, float4( mul( m_V2W, float4( eye_ray*depth, 1.f)), 1.f)).xyz;
+}
+
+float2 history_tc( float3 view_position )
+{
+	float4	projected		= mul( m_P, float4( view_position, 1.f));
+	return	projected.xy/projected.w*float2( 0.5f, -0.5f) + 0.5f;
+}
+
+// The march's place for direction d and step i around a receiver at depth z, in texels: the reach
+// of 0.11e's hemisphere, which is the widest of the programs this filter follows.
+float2 history_offset( int d, int i, float z, float2 size )
+{
+	float	angle		= ( d + 0.5f )*( 6.2831853f/history_directions );
+	float	reach		= 0.03f*( 1.f + 5.f/max( z, 0.05f ) );
+	return	float2( cos( angle ), sin( angle ) )*size*( reach*( i + 0.5f )/history_steps );
+}
+
+// The share of the reach around the receiver that a much nearer surface cuts: nearer than two thirds
+// of the receiver's depth, from where 0.11e's program counts a sample behind it as open.
+float history_cut( float2 texel, float z, float2 size )
+{
+	float	total		= 0.f;
+	[loop] for ( int d = 0; d < history_directions; ++d )
+	{
+		float	found	= 0.f;
+		[loop] for ( int i = history_steps - 1; i >= 0; --i )
+		{
+			float	t	= ( i + 0.5f )/history_steps;
+			float	tap	= gbuffer_read_frame_depth( ( floor( texel + history_offset( d, i, z, size ) ) + 0.5f )/size );
+			found		= tap > 0.f && tap*1.5f < z ? 1.f - t*t : found;
+		}
+		total			+= found;
+	}
+	return	total/history_directions;
+}
+
+// Whether anything the earlier frame showed around the receiver, of what a search could have counted
+// (not far in front of it, not 0.75 m behind), is not there now: its place in this frame shows
+// something farther.
+bool history_gone( float2 prev_texel, float3 prev_position, float2 size )
+{
+	float3x3	rotation	= (float3x3)prev_view;
+	float3		translation	= float3( prev_view[0][3], prev_view[1][3], prev_view[2][3] );
+	float		gone		= 0.f;
+	[loop] for ( int d = 0; d < history_directions; ++d )
+	{
+		[loop] for ( int i = 0; i < history_steps; ++i )
+		{
+			float2	texel		= floor( prev_texel + history_offset( d, i, prev_position.z, size ) );
+			// outside the earlier frame: 0, which counts for nothing
+			float	prev_z		= t_ssao_prev_z.Load( int3( texel, 0 ) ).x;
+			float2	tc			= ( texel + 0.5f )/size;
+			float3	eye_ray;
+			eye_ray.xy			= ( 1 - tc*2 )*s_eye_ray_corner.xy/s_eye_ray_corner.z;
+			eye_ray.z			= 1;
+			// prev_view is a rotation and a move: back to the world, then into this frame
+			float3	now			= mul( m_V, float4( mul( eye_ray*prev_z - translation, rotation ), 1.f));
+			float2	now_tc		= history_tc( now );
+			float	seen		= gbuffer_read_frame_depth( now_tc);
+			bool	counted		= prev_z > 0.f && prev_z*1.5f >= prev_position.z && prev_z < prev_position.z + 0.75f;
+			gone				+= counted && now.z > 0.05f && all( now_tc == saturate( now_tc)) && seen > now.z*1.02f + 0.03f ? 1.f : 0.f;
+		}
+	}
+	return	gone > 0.f;
+}
+#endif // #if SRP_AO_HISTORY
+
 struct v2p_ssao_filter_upsample_temporal
 {
 	float4	hpos	: SV_POSITION;
@@ -137,6 +232,58 @@ p_ssao_filter_upsample_temporal main( v2p_ssao_filter_upsample_temporal I )
 		output.ssdo				= directional_occlusion;
 #endif // #if CONFIG_TNORMAL
 	}
+
+#if SRP_AO_HISTORY
+	{
+		float2	size;
+		t_position.GetDimensions( size.x, size.y );
+		// the receiver in the earlier frame, that frame's result there and whether it was a kept one
+		float3	before			= history_before( I.tc, center_depth );
+		float2	before_tc		= history_tc( before );
+		bool	shown			= center_mask.x > 0.f;
+		float	held			= t_ssao_prev_result.SampleLevel( s_linear, before_tc, 0).x;
+		bool	marked			= t_ssao_prev_counts_result.Load( int3( before_tc*size, 0 ) ).x < 0.06f;
+		// A receiver the earlier frame did not show (it comes out from behind the near thing) takes
+		// the earlier result of the places beside it on its own surface that were shown: next to a
+		// kept shade it starts with that shade, and not open until the frame sees for itself.
+		[branch] if ( !shown )
+		{
+			static const float2 beside[8] = { float2( 6.f, 0.f ), float2( -6.f, 0.f ), float2( 0.f, 6.f ), float2( 0.f, -6.f ),
+				float2( 14.f, 0.f ), float2( -14.f, 0.f ), float2( 0.f, 14.f ), float2( 0.f, -14.f ) };
+			float3	sum			= 0.f;
+			[loop] for ( int k = 0; k < 8; ++k )
+			{
+				float2	tc		= I.tc + beside[k]/size;
+				float	depth	= gbuffer_read_frame_depth( tc);
+				float	there	= t_ssao_temporal_mask.SampleLevel( s_material1, tc, 0).x;
+				if ( there > 0.f && abs( depth - center_depth) < 0.1f*center_depth )
+				{
+					float2	place	= history_tc( history_before( tc, depth ) );
+					sum			+= float3( t_ssao_prev_result.SampleLevel( s_linear, place, 0).x, 1.f,
+										t_ssao_prev_counts_result.Load( int3( place*size, 0 ) ).x < 0.06f ? 1.f : 0.f );
+				}
+			}
+			held				= sum.y > 0.f ? sum.x/sum.y : 1.f;
+			marked				= sum.z > 0.f;
+		}
+		float	extra			= output.result.x - held;
+		[branch] if ( extra > 1.f/255.f )
+		{
+			// the eye's move and turn since the earlier frame
+			float3	moved		= mul( prev_view, float4( mul( m_V2W, float4( 0.f, 0.f, 0.f, 1.f)), 1.f)).xyz;
+			float	turned		= 1.f - mul( prev_view, float4( mul( m_V2W, float4( 0.f, 0.f, 1.f, 0.f)), 0.f)).z;
+			float	cut			= history_cut( I.tc*size, center_depth, size );
+			[branch] if ( cut > 0.f && ( marked || dot( moved, moved) > 1e-6f || turned > 1e-6f ) )
+			{
+				[branch] if ( !history_gone( before_tc*size, before, size ) )
+				{
+					output.result	-= min( extra, 2.f*cut );
+					count			= 0.f;
+				}
+			}
+		}
+	}
+#endif // #if SRP_AO_HISTORY
 
 	output.count	= count*0.125f;
 	output.depth	= position.z;

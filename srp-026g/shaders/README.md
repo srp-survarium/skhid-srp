@@ -729,7 +729,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@15` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@16` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -1466,6 +1466,86 @@ slats; 2 to 4 % of the contact program's samples and 6 % of the
 hemisphere's around a near edge. The contact and SSDO loops are real
 loops now (428 and 365 instruction slots, from 545/961 and 984); the
 Horizon AO search has 4649 slots (2562). Not timed on a GPU, not played.
+
+#### Kept from the frames that saw it (`horizon-ao@16`, `ssao-filter@7`)
+
+Played with the above (2026-12-22, map 287, a 0.11 weather): "as broken
+as ever". His case is the one the search cannot reach: a room's corner
+whose other wall is wholly behind lockers that stand at 0.58 of its depth.
+The wall beside the corner stays in view; every sample towards the corner
+falls on the lockers, far in front; the surface seen last before their
+edge is the receiver's own wall. In his two screenshots the same 80
+pixels of wall (matched by the paint's pattern, correlation 0.5 to 0.7)
+are at a luminance of 13 to 55 beside the corner in view and 56 to 70
+with the corner covered. On that map Horizon AO is never drawn
+(`ao_contact.rs`): the search is 0.11e's hemisphere and the resolve the
+game's own temporal filter.
+
+Only the frames before know that shade. Both temporal resolves keep it:
+the game's `ssao_filter_upsample_temporal.ps` (its recovered source under
+`stock/sm_4_0`, which still rebuilds both shipped programs without
+`SRP_AO_HISTORY`; the filter of 0.11e's search, of the contact program
+and of the stock programs) and `horizon_temporal.ps`.
+
+- Where the earlier result at the receiver's place is darker than this
+  frame's, as much of that darkness is kept as a much nearer surface cuts
+  of the reach around the receiver now: 8 directions, 6 steps each, a
+  direction cut from its first step that is nearer than two thirds of the
+  receiver's depth (the game's filter: from there 0.11e counts a sample
+  as open) or nearer by more than the radius (Horizon AO), counted by
+  where on the way it begins (1 - t^2), twice the mean.
+- A shade starts being kept only in a frame whose view differs from the
+  earlier one's. With the eye still, nothing that stands still comes to
+  be hidden: what goes then went with a thing that moved.
+- Never when anything the earlier frame showed around the receiver, of
+  what the search could have counted, is not there now: each of the 48
+  places of the earlier depth is carried into this frame, and one that
+  shows something farther there (by 2 % and 3 cm) releases the shade.
+- A kept shade is marked in the count target (0 in the game's filter,
+  whose own counts are never 0; the last bit in Horizon AO's, whose share
+  seen takes the other 7) and goes on being kept by that mark, so it
+  holds while the eye stands. When the near thing uncovers the place, or
+  goes, the frame's own value is back.
+- A receiver the earlier frame did not show (it comes out from behind the
+  near thing) takes the earlier result of the places 6 and 14 pixels
+  beside it on its own surface: next to a kept shade it starts with that
+  shade.
+- A shade no frame saw is not made up: walking up to the lockers with
+  the corner never in view, the wall beside them is as before.
+
+The model with these rules (each search with its resolve; lockers 0.5 m
+in front of a corner 2.5 m away; the eye stepping 3 cm a frame until
+their edge covers the corner, standing 10 frames, stepping back), the
+last 30 cm of the wall before the corner:
+
+| | corner in view | covered, the frame alone | covered, kept |
+|---|---|---|---|
+| 0.11e's hemisphere | 0.716 | 0.999 | 0.712 |
+| contact, 8 samples | 0.871 | 0.993 | 0.856 |
+| Horizon AO | 0.901 | 0.990 | 0.897 |
+
+The shade goes within 3 frames without the history. The points still in
+view while standing are within 0.009 of their value before on the mean
+(the worst 0.020 lighter, 0.051 darker; Horizon AO 0.008 and 0.004), and
+change by 0.0000 over the 10 frames. Stepping back, points that change
+by more than 0.03 in a step: hemisphere 11.2 % to 5.9 %, contact 5.4 to
+2.9 %, Horizon AO 4.8 to 1.8 %; the points that were themselves behind
+the lockers come back with the shade beside them and darken as the
+corner shows (the largest step at a point 0.73 to 0.49 with the
+hemisphere). With the eye still, a crate that shades beside a near
+edge and is taken away, or slides along the wall, leaves nothing.
+
+What it gives up. While the eye moves, a thing that takes its shade away
+beside a nearer edge can leave it there if none of the 48 places falls
+on where it was, and the shade then stays until the view uncovers the
+place. A kept shade is the earlier frame's estimate, the darkest of the
+views that led here. Cost: the reprojection and 2 reads for every pixel
+of Horizon AO's resolve (the game's filter had them); 48 depths where the
+earlier result is darker than the frame's, 96 more where a nearer
+surface is in reach: in the model's window around the event 12 to 22 %
+and 12 to 14 % of the pixels. Instruction slots: the game's filter 331
+(102), Horizon AO's resolve 541 (290). The SSDO target follows in Horizon
+AO, not in the game's filter. Not timed on a GPU, not played.
 
 ### Still depth edges (#4512)
 
