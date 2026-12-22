@@ -96,11 +96,49 @@ already uses 250, so the three Research configs use 704–706.
   does extend shadows too much"). Keep the environment saturation and radius from the weather
   pack (1.5 and 1.5 for day and rain, 1.3 and 1 for evening). These projects
   no longer pass through the contact shader's saturation override.
+  Past the view's edge the port's program does not read as 0.11e's does (`v011e-radar-fog@22`, #4521).
+  Its samples are screen offsets of up to 5 % of the view (radius 1.5), times 1 + 5 / depth: at 2 m
+  up to a sixth of the picture, and a wall within that of an edge has samples past it. `s_position`
+  clamps, so such a sample read the edge texel of its own column (row, at a side edge). Where a
+  ceiling leaves the view over a wall, that texel shows the ceiling farther than it is above the
+  edge, the samples came out open, and the wall's shade ended on a line straight in from the point
+  where the corner left the view: a cut that slid along the wall with the camera (the owner, map 287,
+  2026-12-22; Horizon AO is not drawn on a 0.11 weather's scene, so its versions changed nothing
+  there). A sample past one edge now reads the surface the edge shows continued out as the plane it
+  is (1/z affine on the screen: the slope over the edge's last 8 texels), where those texels are in
+  line to the depth's own steps, and farther by what the steps leave unknown of the slope. A flat
+  wall reads as it does inside the view. Not continued: a surface seen only further along the edge
+  than the sample's column (a corner at a shallow angle to the edge keeps its shade about one kernel
+  width past the point where it leaves, fading), anything not in the view at all, uneven surfaces
+  (foliage, creased meshes: the edge texel as before), a sample past two edges.
+  And a sample never lies behind the surface it shades (`v011e-radar-fog@23`; the owner, the same map, a
+  brick wall 1.5 m ahead: "lighting on a wall changes" "as you turn"). The kernel's tangents are
+  normalized in the projection's space and an offset moves a sample 1 + 5 / depth of itself across the
+  screen, at 1.5 m eight times as far to the side as in depth, so they are not in the surface: on a wall
+  nearer than about 2 m and turned 11 to 35 degrees from facing the view the samples to one side came out
+  behind its own plane, fully hidden. A CPU model of the program on a lone flat wall, the pass's result
+  (1.01 is no shade) by the turn: at 1.5 m 1.01 to 10 degrees, 0.93 at 12, 0.84 at 14, 0.80 at 16 to 22,
+  0.94 at 30, 1.01 from 40; at 1 m 0.75 from 12 to 20 degrees; at 2 m 0.95 at 20; at 3 m none. His two
+  screenshots of that wall, facing it and turned, have the wall at 0.64 to 0.70 of its brightness and the
+  gun at 0.95 to 1.1 of its own. 0.11e draws the same (the program is its blob). On 0.26g the receiver's
+  plane is taken from the depth target (the slopes of 1/z over 8 texels in line, across the receiver or to
+  one side) and a sample behind it is put on it: the lone wall is 1.01 at every turn and distance, and the
+  corners' shade does not change (the model's rooms, to 0.05 everywhere). At a crease or on foliage, with no
+  8 texels in line, the sample stays where 0.11e puts it. 4 more depths a pixel, 8 at a crease.
   The original stores visibility in units of 2.5. Probes use the saturated
   fifth power for specular. For diffuse the probes and sky supply the scale,
   then the native apply pass multiplies the filtered sample once. The disabled
   clear is 102/255, giving visibility 1. The 0.26g filters and history still
   operate on their own R8 targets.
+  And a sample behind a nearer surface is unknown, not open (`v011e-radar-fog@24`, #4562). 0.11e counts
+  a sample behind a surface more than half its depth in front of it as open; where a nearer wall's edge
+  crossed a far corner on the screen the corner's shade faded towards the edge (62 % of it at the edge,
+  a third still 40 pixels away), a gap that moved with every sideways step. From half open on, such a
+  sample reads the surface seen last on the way to it before the near surface's edge, continued as a
+  plane (three texels 8 apart in line to the depth's steps), and what that does not hide of it counts
+  half. Model: the shade lost at a wall under a ceiling 62, 58, 57, 52, 44, 32 % by 0-4 to 32-48 pixels
+  from the edge, after 50, 44, 43, 32, 21, 9 %; a plain wall unchanged. 7 more depth reads for each such
+  sample.
 - The 32-tap ring program also drew bright horizontal lines across glass bricks,
   fixed to the screen (the owner, 2026-12-14, map 515, eye -29.624 6.927
   -33.884, yaw 13.6, pitch 12.7). The pass is half resolution: each pixel's

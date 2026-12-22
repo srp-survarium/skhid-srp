@@ -1160,6 +1160,9 @@ At 0x17D70B and 0x17D7C4, offset DB8h is rt 21 (98h + 21 × A0h, see 0x11C1D0).
 Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral red is
 102/255, which decodes to exactly 1. This includes the disabled path. No other clear
 changes. The 0.11e profiles use their authored AO radius and saturation.
+From `v011e-radar-fog@22` a sample past the view's edge reads the edge's surface continued as a plane
+instead of the clamped edge texel (`v011-weather.md`, #4521): 2 more depths for each such sample.
+From @23 a sample behind the receiver's own plane (from the depth target) is put on it: 4 more depths a pixel.
 
 0.26g offers rt 1 as `t_frame_position_downsampled` to both SSAO techniques and the SSDO pass
 (0x1CE6F3, 0x1CE88C, 0x1CEA3A), and to nothing else: no other code takes entry 1 of the target
@@ -1254,6 +1257,21 @@ and 25 R8, 26 and 27 R16_FLOAT, 30 RGBA8, full size; no branch there).
 The count target holds the share of the search the output saw; the
 resolve keeps an earlier frame's shade where the current frame sees less
 of the search (#4521, `srp-026g/shaders/README.md`).
+From `horizon-ao@10` a search line that falls past the edge of the view
+reads there what the edge shows, continued as planes in 1/z (the tap's
+own column straight out, or a surface seen along the edge beside it where
+nearer and not in front of the column), so a corner's shade from its part
+beyond the frame is there; the share the resolve counts as seen stays the
+share in view.
+From `horizon-ao@15`, `ao-contact@6`, `ssao-filter@6` (ssdo.ps) and
+`v011e-radar-fog@24` a sample that lands on a surface far in front of the
+receiver (a nearer wall, the first person) is unknown, not open: it reads
+the surface seen last before the near surface's edge, continued behind it
+as a plane in 1/z where three texels 8 apart are in line to the depth's
+steps, and where that does not occlude it leaves the result's mean (Horizon
+AO: its line's share; the kernel programs: half). Before, a far corner's
+shade faded where a nearer wall's edge crossed it on the screen, and the
+gap moved with every sideways step (#4562, `srp-026g/shaders/README.md`).
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with

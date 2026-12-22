@@ -440,6 +440,7 @@ ambient occlusion, bloom, lens flares, motion blur, temporal AA, aberration and 
 engine's bindings. `ssao_accumulation_low` is 0.11e's depth comparison with 16 taps (ambient occlusion quality 1; shipped in
 pack v011e-radar-fog@20, drawn by no exe since patch 240 draws `ssao_accumulation_hq` at quality 1 too);
 `ssao_accumulation_hq` is the program 0.11e draws at quality 2 and 3, written from its blob (no source survives).
+Built for 0.26g it continues the edge's surface for a sample past the view and keeps a sample from behind the receiver's own plane (`TARGET_026G`, #4521); for 0.11e it stays the blob's.
 `god_rays` is 0.11e's god rays at post-process quality 3, written from its blob for 0.26g's inputs only (its
 falloff exp(-20 d^p), 0.26g's pre-squared `engine/sun_rays`, a linear result).
 The target gather keeps the eight highlights from the original's two-output draw. A separate
@@ -728,7 +729,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@9` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@15` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -886,7 +887,7 @@ selector. Each pack using this format also needs a check that rebuilds both prog
 and verifies the pinned files. Compare actual renders for that particular change.
 A matching interface can produce different pixels.
 
-Pair it with `ao-contact@5`. The two programs use the same odd full-resolution
+Pair it with `ao-contact@6`. The two programs use the same odd full-resolution
 index per axis from SV_Position, clamped for a one-pixel input (#4413). A tap
 on a blocker still uses its own UV. The contact pack builds with
 `ao.sh pack <stock resources.db> <new folder> 5`.
@@ -1146,6 +1147,65 @@ smooth curve leaves the rows two away off both lines, and so does an
 ordinary silhouette. The horizontal difference, horizon taps, spatial
 filter and material are unchanged.
 
+One-layer glass in Horizon AO (#4528, `horizon-ao@14`). level_07's
+debris glass is three sheets of `tiled/window/glass` laid over each
+other, 18, 24 and 26 mm over the hall's tiled floor (10 mm in places)
+and 34 to 42 mm over the lower floor beside it.
+
+- **The line** (`horizon_filter.ps`, and the same taps in
+  `horizon_temporal.ps`). The resolve weighs its 16 half-size taps by
+  how near their depth is to the pixel's, within 0.025 + 0.015 z, and a
+  pixel with no tap in that took no shade at all (visibility 1). The
+  taps are the odd rows. The floor seen through the glass is on even
+  rows and e·z/h deeper than every glass row beside it; only the row
+  three up comes back within reach, where three rows of the floor's
+  slope make the difference up. Under the sheets 34 to 42 mm over the
+  lower floor that is beyond 6 m of view depth at 1440 rows and beyond
+  8 m at render scale 125: nearer, the floor under the shards had no
+  shade, beyond it the glass's, on a line square to the view that
+  walked with the eye. Every tap now keeps a weight of 0.0001, so such
+  a pixel takes the mean of the taps around it; a tap at the pixel's
+  depth outweighs the others ten thousand times as before. In the model
+  below, with every receiver's visibility set to 0.6 (a shaded place),
+  17 to 62 % of the floor's pixels under the three sheets had
+  visibility 1 from 2 to 6 m at 1440 rows (16 to 81 % from 2 to 8 m at
+  render scale 125) and under 2 % beyond; with the least weight none
+  has, at any depth to 20 m. The cost: a pixel of a thing too thin to
+  hold a tap of its own (a wire, a blade of grass off the odd rows and
+  columns, with nothing of its depth within four pixels) takes the
+  shade of what is behind it where it took none.
+- **Its normal.** A row two away on another sheet is on neither line,
+  so such a receiver was left to `tangent`'s rule for an isolated pixel,
+  which asks 1 % of the depth to the nearer adjacent row: a sheet e
+  over the floor seen from h has that only to (e - h/100)·F, 4.4 m for
+  the 18 mm sheet from a standing eye at 1440 rows (5.5 m at render
+  scale 125, none at all for a sheet under h/100). Past that line of
+  equal view depth, which walks with the eye, the receiver took the
+  slope from the glass to the floor under it. `layered()` now also takes
+  a receiver that is off the adjacent rows' line by more than 0.2 % of
+  its 1/z (no plane is: the depth's steps are far finer), with each row
+  two away over that line on its side by up to three times as much. A
+  crease, a curve and a silhouette put a row two away on the other side.
+- **What occludes.** The search read the depth on every row, so down a
+  line of taps the glass (odd rows) and the floor under it (even rows)
+  alternated: a sheet two fingers over a floor shaded the floor beside
+  and under it like a slab, by which rows the taps fell on. It now takes
+  what occludes, the thin probe and the edge's continuation from even
+  rows alone (`evenRow`): one-layer glass is not in the search, and the
+  receivers (odd rows, the glass with its stored normal) see what is
+  behind it. The cost: a thing one row high on an odd row occludes
+  nothing until it is on an even one; a pane of glass shades nothing at
+  its foot.
+
+In a model of this source (numpy; the material's cut-out and opacity
+textures, the three sheets, a 24-bit depth, 2560×1440, the eye 1.41 m
+over the floor), `horizon-ao@11` with the first rule alone leaves no
+receiver of the glass to the depth from 2 to 11 m, and after the filter
+the glass has 0.96 to 1.00 of its light, the floor seen through it 0.86
+to 0.99 and the floor between the shards 0.70 to 0.99, changing from one
+half metre of view depth to the next. With both, all three are 0.995 to
+1.000 from 1.5 to 20 m over either floor. Not drawn by a game yet.
+
 `horizon-ao@4` took the rows two away only at a depth extremum and
 within one percent of the depth. Two rows of a floor differ by about
 2z/(hF) of z, F the focal length in pixels, so that held only to about
@@ -1262,6 +1322,150 @@ hold it; kept whole, its share goes on, so a still view holds it; kept in
 part, the share falls and the rest goes in a few frames. A darker frame
 there is followed half way a frame. Without temporal filtering the
 spatial technique 4 stays.
+
+The view past its edge (#4521, the owner's 2026-12-22 "where the corner
+and screen ends the shadow doesn't cover left part", "this vertical cut on
+a shadow is what slides"): a corner that leaves the view shades the
+surface beside it from its part beyond the frame, which the depth target
+does not hold. Up to `horizon-ao@9` that shade stopped on a line through
+the point where the corner left the view, and the point slid along the
+corner as the camera moved; history keeps only what an earlier frame saw.
+`horizon-ao@10` reads past the edge what the edge shows, continued: the
+1/z of a plane is affine on the screen, and corners are mostly two flat
+surfaces meeting in a line. A tap of a search line past the edge takes
+the surface the edge shows in its own column (row, at a side edge),
+continued straight out by the flatter of the two slopes over its last
+three rows, or where nearer, a surface seen two reaches to either side
+along the edge (its slopes the flatter of two each way), continued over
+it: at a corner leaving the top, the ceiling beside the exit point over
+the wall. A surface more than 1 % nearer than what the edge shows in the
+tap's column stands in front of it and is not continued there, so a box
+crossing the bottom edge is not continued over the floor beside it. The
+thin probe reads past the edge the same way. A line builds this only when
+one of its taps or its probe falls past the edge; elsewhere the search
+reads as before. The share of the search the temporal resolve counts as
+seen is still the share in view: an earlier frame that saw the rest is
+kept over the guess where it was darker. It costs a line that leaves the
+view ten more depth reads, and each read past the edge three for one: in
+rooms 1 to 6 m deep 15 to 28 % of the lines, 24 to 45 % more reads
+of the search (not measured on a GPU). In a CPU model of the search and
+spatial filter (rooms of planes and boxes at 3200×1800, against the same
+search reading depth beyond the frame), wall–ceiling and wall–floor
+corners leaving the top and bottom at 18 to 58° lost up to 0.29 to 0.41
+of visibility beside the exit point and now lose none; a pillar crossing
+the top lost 0.23, now 0.008 (0.016 too dark at its front edge). What it
+gives up: something that ends just past the edge is continued: a 0.2 ×
+0.3 m beam under a ceiling that ends 2 cm past the top leaves 0.019 too
+much shade in the top rows beside it (0.006 at 10 cm, 0.002 at 20 cm). A
+surface the edge does not show within two reaches (a ceiling corner just
+above a level view, as on London) is not known; its shade goes as the
+corner leaves, in a few frames with the history, as before. To see it,
+stand where a corner leaves the top of the view (map 287
+`v011w_level_03_4`, the lit brick wall where it meets the plaster, or map
+340 at the pose above and pitch up) and strafe or turn: the shade beside
+the corner reaches past the exit point to the side and no longer ends on
+a vertical line that slides.
+
+`horizon-ao@10` failed in the game (the owner, 2026-12-22: "now even the
+wall itself changes lighting as I move", "not just corners"). The depth
+comes from the 24-bit depth buffer (D24S8, `copy_depth_rt.ps`), so 1/z
+comes in steps of 2^-24 (1/n - 1/f); @10's slopes from neighbouring
+pixels carried a step per pixel, and the surfaces to the side were
+carried two reaches and more: on a flat wall they stood a little in front
+of it past the edge and shaded it, differently at every step and turn
+(in the model with that depth: up to 0.16 on a lone wall 6 m away, 0 with
+@9). `horizon-ao@11` takes every slope over 8 pixels, the flatter of two,
+uses a surface to the side only where it is flat over them, and only
+where it is nearer than the tap's own column by more than the depth steps
+its slopes carry that far: a flat wall continues into itself. Not yet
+played.
+
+### What a nearer surface hides (#4562)
+
+Every ambient occlusion program reads the depth target alone, the front
+surface. A sample on a wall far in front of the receiver is outside the
+sample's falloff, so it counted as open, although what is behind that
+wall there is not known. Where a nearer wall's edge crosses a shaded
+corner on the screen (out of a doorway: the far wall under its ceiling,
+at its foot, under a ledge, beside a crate), the corner's shade faded
+towards the edge, and the gap walked over the corner with every sideways
+step, as the near edge moves over what is behind it. The first person is
+such a wall, fixed to the screen. Horizon AO lost more: of the lines that
+did find the corner, the thin probe, landing on the near wall, took 85 %.
+The filters after the search lose nothing there (a far pixel beside a
+silhouette keeps taps of its own depth; `horizon-ao@14`'s floor weight
+changes no pixel in these scenes).
+
+`horizon-ao@15`, `ao-contact@6`, `ssao-filter@6` (ssdo.ps; the filter is
+@4's) and `v011e-radar-fog@24`: such a sample is unknown, not open.
+
+- It is in front when it is nearer than the receiver, out of the falloff
+  and over the receiver's plane, by a step towards the eye steeper than a
+  surface seen at 16 degrees makes (a wall running towards the eye is no
+  silhouette); in Horizon AO also when it is the first person.
+- Four reads halve the way from the last known place to it: where the
+  near surface begins. Three more, 8 texels apart and exactly in line
+  (whole texels along the line), are the surface seen last before it. 1/z
+  of a plane is affine on the screen: where the three are in line to the
+  24-bit depth's own steps, and the first texel in front stands off that
+  plane by more than 1 %, the plane is continued behind the near surface,
+  farther by what the steps leave unknown of its slope. The receiver's
+  own wall, continued, is at or behind the receiver's plane: it shades
+  nothing.
+- The sample reads the continued surface. Horizon AO's thin probe does
+  too, and behind a silhouette with no plane before it the blocker is
+  taken whole, as behind the first person.
+- Where the continued surface does not occlude, the sample stays unknown.
+  In Horizon AO it leaves its line's share of the result (by the falloff
+  on a plane, 1 - u^4): the shade is that of what the lines know. In the
+  kernel programs it counts half, half open and half out of the mean:
+  nothing says whether the shade goes on behind the near wall (a corner
+  crossing its edge) or ends there (a crate beside it).
+
+A CPU model of each program with its filter, line by line from the HLSL,
+with the 24-bit depth (2560 x 1440, 60 degrees): a room, a partition 2 m
+ahead whose vertical edge crosses the front wall 6 m away, against the
+same program on the room without the partition, where the far side stays
+visible. Share of the truth's shade lost, by pixels from the near edge
+(0-4, 4-8, 8-16, 16-24, 24-32, 32-48):
+
+| program, wall under the ceiling | before | after |
+|---|---|---|
+| Horizon AO | 46, 37, 27, 20, 13, 7 % | 15, 10, 4, 0, -2, -3 % |
+| contact, 8 samples (SSAO) | 46, 40, 24, 14, 6, 0 % | 32, 24, 7, 0, -3, -3 % |
+| 0.11e's hemisphere | 62, 58, 57, 52, 44, 32 % | 50, 44, 43, 32, 21, 9 % |
+
+Horizon AO, pixels lighter than the truth by more than 0.05: wall under
+the ceiling 1.27 % of the window to 0.04 %, under a ledge 1.20 to 0.03 %,
+a corner behind a parapet 2.72 to 0.08 %, beside a crate 0.85 to 0.26 %.
+The eye stepping 3 cm a frame, fixed points of the far wall changing by
+more than 0.03 from one frame to the next: Horizon AO ceiling 1.48 to
+0.33 %, floor 1.54 to 0.63 %, ledge 1.24 to 0.18 %, crate 1.25 to 0.85 %
+(the truth 0 to 0.18 %); contact with 8 samples ceiling 3.15 to 2.26 %,
+floor 4.26 to 2.96 %, crate 3.98 to 3.34 %, ledge 3.41 to 3.67 %; the
+hemisphere ceiling 6.74 to 6.24 %, ledge 9.42 to 8.77 %. A lone flat wall
+behind a near edge and a post, 3 to 25 m away (Horizon AO to 40 m) and
+turned up to 75 degrees: unchanged (Horizon AO by at most 0.0002,
+contact 0, hemisphere 0.002). ssdo.ps takes the contact program's rule;
+it is compiled, not modelled. A room with no nearer thing in it: unchanged.
+
+What it gives up. Shade whose other side really ends at the near edge is
+deeper beside it: a crate standing next to the edge, up to 7 % of its
+shade in Horizon AO within 48 pixels of the edge, 8 % in the contact
+program; the wall under a thin ledge in the contact program by 8 to 18 %
+(up to 13 % already: its rail probes on the near wall count the ledge
+whole). A
+corner wholly behind the near wall stays unknown: the wall beside it has
+no shade until the corner shows. The kernel programs close half the gap,
+not all of it. A thing itself hides its far side: the wall beside a
+crate's hidden face takes shade it did not have (up to 0.10 in Horizon
+AO). Cost: 7 more depth reads for each line (sample) that meets a
+silhouette: in the model 2 to 5 % of Horizon AO's lines in a room's
+corners, 9 to 22 % in the 400 pixels around a near edge, 44 % behind
+slats; 2 to 4 % of the contact program's samples and 6 % of the
+hemisphere's around a near edge. The contact and SSDO loops are real
+loops now (428 and 365 instruction slots, from 545/961 and 984); the
+Horizon AO search has 4649 slots (2562). Not timed on a GPU, not played.
 
 ### Still depth edges (#4512)
 

@@ -32,6 +32,123 @@ static const float distances[24] =
 	0.0108596683f, 0.0113121551f, 0.0117834946f, 0.0122744739f, 0.0127859097f, 0.013318656f,
 };
 
+#if TARGET_026G
+// Two things of 0.11e's program are not kept on 0.26g (#4521); compiled for 0.11e it is the blob's.
+//
+// A sample never lies behind the surface it shades. The kernel is laid out in the projection's space:
+// its tangents are normalized there, and an offset moves a sample 5*(0.2 + 1/depth) of itself across
+// the screen (at 1.5 m eight times as far to the side as the same offset moves it in depth). So the
+// tangents are not in the surface: on a wall nearer than about 2 m and turned 11 to 35 degrees from
+// facing the view, the samples to one side came out behind the wall's own plane and counted as
+// hidden: a fifth of its ambient light at 1.5 m, a quarter at 1 m, and none again when it faces the
+// view or stands at a slant, so the wall's light changed as the view turned. The receiver's plane is
+// taken from the depth target (1/z is affine on the screen: its slopes over 8 texels in line, across
+// the receiver or to one side of it) and a sample behind it is put on it. At a crease or on foliage,
+// with no such texels, the sample stays where 0.11e puts it.
+//
+// A sample past the view's edge reads the edge's surface continued. s_position clamps, so 0.11e
+// reads there the edge texel of the sample's column (row, at a side edge): the depth of another
+// place. Where a ceiling runs out of the view over a wall, the wall beside the corner is shaded by
+// the ceiling above the edge, which the edge texel shows farther than it is up there: the samples
+// came out open, and the wall's shade ended on a line straight in from the point where the corner
+// left the view, sliding along the wall with every move of the camera. The surface the edge shows is
+// continued instead as the plane it is, by its slope over the last 8 texels, where they are in line.
+//
+// In line: to the 24-bit depth's steps. What they leave unknown of a slope, carried out, is taken
+// off: a continued surface is that much farther, a sample on the receiver's plane that much nearer.
+
+// 1/z at a texel; outside the target, or at no depth, a value in line with nothing.
+float inverse_depth( float2 texel, float2 size )
+{
+	float z = t_position.Load( int3( texel, 0 ) ).x;
+	return all( texel >= 0.f ) && all( texel < size ) && z > 0.f ? 1.f/z : 1e9f;
+}
+
+// The slope of 1/z along step at a texel whose 1/z is w, per texel (x), where 8 texels across it or
+// to one side of it are in line (y).
+float2 own_slope( float2 texel, float2 step, float w, float uneven, float2 size )
+{
+	float before = inverse_depth( texel - 4.f*step, size );
+	float after = inverse_depth( texel + 4.f*step, size );
+	float2 slope = float2( ( after - before )/8.f, 1.f );
+	[branch] if ( abs( before + after - 2.f*w ) >= uneven )
+	{
+		float further_before = inverse_depth( texel - 8.f*step, size );
+		float further_after = inverse_depth( texel + 8.f*step, size );
+		if ( abs( w + further_before - 2.f*before ) < uneven )
+			slope.x = ( w - further_before )/8.f;
+		else if ( abs( w + further_after - 2.f*after ) < uneven )
+			slope.x = ( further_after - w )/8.f;
+		else
+			slope = 0.f;
+	}
+	return slope;
+}
+
+// The depth at a sample past one edge of the view: the edge texel's surface continued. A sample
+// past two edges keeps the corner texel.
+float continued( float2 at, float shown, float uneven, float2 size )
+{
+	float2 past = max( max( -at, at - 1.f ), 0.f );
+	float2 inward = past.x > 0.f ? float2( at.x < 0.f ? 1.f : -1.f, 0.f ) : float2( 0.f, at.y < 0.f ? 1.f : -1.f );
+	float2 texel = clamp( floor( at*size ), 0.f, size - 1.f );
+	float3 w = float3( shown > 0.f ? 1.f/shown : 1e9f, inverse_depth( texel + 4.f*inward, size ), inverse_depth( texel + 8.f*inward, size ) );
+	float carried = dot( texel + 0.5f - at*size, inward )/8.f;
+	float there = w.x + ( w.x - w.z )*carried - uneven*( carried + 1.f );
+	float result = shown;
+	if ( min( past.x, past.y ) <= 0.f && abs( w.x + w.z - 2.f*w.y ) < uneven )
+		result = there > near_far_invn_invf.w ? 1.f/there : near_far_invn_invf.y;
+	return result;
+}
+
+// What a nearer surface hides (#4562). A sample behind a surface that stands more than half its
+// depth in front of it counts as open in 0.11e, although what is behind that surface there is not
+// known: where a nearer wall's edge crosses a far corner on the screen, the samples the corner's
+// other side blocks fall on the near wall and come out open, and the corner's shade fades towards
+// the edge, a gap that walks over the corner with every sideways step. From half open on, such a
+// sample is unknown by as much: it reads the surface seen last on the way to it before the near
+// surface's edge, continued as the plane it is (three texels 8 apart in line to the depth's steps,
+// farther by what the steps leave unknown), and what that surface does not hide of it counts
+// half: half open, half out of the mean (nothing says whether the shade goes on behind the near
+// wall or ends there). The receiver's own wall, continued, hides nothing of a sample in front of it.
+//
+// x: how much of the sample the continued surface hides, y: 1 where a silhouette is on the way.
+float2 behind( float2 own_texel, float2 at, float depth, float expected, float seen, float uneven, float2 size )
+{
+	float2 c = own_texel + 0.5f;
+	float2 step = at*size - c;
+	float lo = 0.f, hi = 1.f, in_front = seen;
+	[unroll] for ( int i = 0; i < 4; ++i )
+	{
+		float mid = 0.5f*( lo + hi );
+		float z = t_position.Load( int3( floor( c + step*mid ), 0 ) ).x;
+		// half open or more there, as the sample itself is
+		bool front = z > 0.f && z*1.25f < depth + ( expected - depth )*mid;
+		in_front = front ? z : in_front;
+		hi = front ? mid : hi;
+		lo = front ? lo : mid;
+	}
+	float2 s = floor( c + step*lo );
+	float2 along = round( 8.f*normalize( step ) );
+	float3 w = float3( inverse_depth( s, size ), inverse_depth( s - along, size ), inverse_depth( s - 2.f*along, size ) );
+	float slope = ( w.x - w.z )*0.5f;
+	bool flat = abs( w.x + w.z - 2.f*w.y ) < uneven;
+	float span = dot( along, along );
+	float a = dot( floor( c + step*hi ) - s, along )/span;
+	bool continued = flat && 1.f/in_front > ( w.x + a*slope )*1.01f + uneven*( a + 1.f );
+	bool silhouette = continued || ( !flat && w.x < 1e8f && in_front*1.1f*w.x < 1.f );
+	float hides = 0.f;
+	a = dot( at*size - ( s + 0.5f ), along )/span;
+	float there = w.x + a*slope - uneven*( a + 1.f );
+	if ( continued && a > 0.f && there > near_far_invn_invf.w )
+	{
+		float beyond = 1.f/there;
+		hides = expected < beyond ? 0.f : 1.f - saturate( ( expected - beyond )/( beyond*0.5f ) );
+	}
+	return float2( hides, silhouette ? 1.f : 0.f );
+}
+#endif
+
 float4 main( v2p_post_process input ) : SV_TARGET
 {
 	float2 uv = input.uv;
@@ -51,18 +168,63 @@ float4 main( v2p_post_process input ) : SV_TARGET
 		v.x, v.y, v.z );
 
 	float depth = gbuffer_read_frame_depth( uv );
+#if TARGET_026G
+	float2 size;
+	t_position.GetDimensions( size.x, size.y );
+	float2 own_texel = min( floor( uv*size ), size - 1.f );
+	float own = inverse_depth( own_texel, size );
+	// one step of the depth target in 1/z (copy_depth_rt.ps), and the rounding of three depths
+	float uneven = 4.f*5.96e-8f/near_far_invn_invf.x + 1e-6f/max( depth, 0.0001f );
+	float2 across = own_slope( own_texel, float2( 1.f, 0.f ), own, uneven, size );
+	float2 down = own_slope( own_texel, float2( 0.f, 1.f ), own, uneven, size );
+	float2 own_slopes = float2( across.x, down.x );
+	// a sample reads the texel it falls in, up to a texel from where it is
+	float own_slack = uneven + abs( across.x ) + abs( down.x );
+	bool flat = across.y*down.y > 0.f;
+#endif
 
 	float visibility = 0.f;
+#if TARGET_026G
+	float known = 0.f;
+#endif
 	[unroll] for ( int i = 0; i < 24; ++i )
 	{
 		float2 turned = normalize( mul( directions[i%8], rotation ) ).xy;
 		float3 offset = ( ( 1.f + 0.25f*( i/8 )*radius )*( turned.x*tangent + turned.y*bitangent + normalize( axis ) ) )*( radius*distances[i] );
 		float expected = depth + depth*offset.z;
+#if TARGET_026G
+		float2 at = uv + offset.xy/depth*5.f*( depth*0.2f + 1.f );
+		float2 away = at*size - ( own_texel + 0.5f );
+		float on_surface = own + dot( own_slopes, away ) + uneven*( abs( away.x ) + abs( away.y ) )/8.f + own_slack;
+		if ( flat && on_surface > 0.f )
+			expected = min( expected, 1.f/on_surface );
+		float seen = gbuffer_read_frame_depth( at );
+		[branch] if ( any( at != saturate( at ) ) )
+			seen = continued( at, seen, uneven, size );
+#else
 		float seen = gbuffer_read_frame_depth( uv + offset.xy/depth*5.f*( depth*0.2f + 1.f ) );
+#endif
 		float in_front = expected < seen;
+#if TARGET_026G
+		float open = ( 1.f - in_front )*saturate( ( expected - seen )/( seen*0.5f ) );
+		// unknown from half open on, where a nearer surface's edge is on the way
+		float2 share = float2( in_front + open, 1.f );
+		[branch] if ( open > 0.5f && all( at == saturate( at ) ) )
+		{
+			float2 found = behind( own_texel, at, depth, expected, seen, uneven, size );
+			float unknown = found.y*( 2.f*open - 1.f );
+			float half_out = 0.5f*unknown*( 1.f - found.x );
+			share = float2( ( 1.f - unknown )*open + half_out, 1.f - half_out );
+		}
+		visibility += share.x;
+		known += share.y;
+	}
+	visibility = known > 0.5f ? visibility/known : 1.f;
+#else
 		visibility += in_front + ( 1.f - in_front )*saturate( ( expected - seen )/( seen*0.5f ) );
 	}
 	visibility /= 24.f;
+#endif
 
 	return float4( min( ( pow( pow( visibility, 2.f*ao_parameters.x ), 0.7f ) + 0.01f )*0.4f, 1.f ), depth, 0.f, 0.f );
 }

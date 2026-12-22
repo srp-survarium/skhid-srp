@@ -53,6 +53,11 @@ cbuffer static_globals : register(b1)
     row_major float3x4 m_V;
     row_major float3x4 m_V2W;
     float4 screen_res;
+    float4 atmosphere_parameters0;
+    float4 atmosphere_parameters1;
+    float4 atmosphere_parameters2;
+    float4 atmosphere_parameters3;
+    float4 near_far_invn_invf;
 };
 
 SamplerState s_base : register(s0);
@@ -107,6 +112,86 @@ float3 tangent(float3 p, float3 a, float3 b)
     return abs(before.z - after.z) < 0.003 * p.z ? (b - a) * 0.5 : side;
 }
 
+// What a nearer surface hides (#4562). The depth target has the front surface only: a sample on
+// a wall that stands between the eye and the receiver's radius says nothing of what is behind
+// that wall. Its falloff is 0, so it counted as open, and a far corner's shade went where a
+// nearer wall's edge crossed it on the screen (half of it at the edge, some of it for a quarter
+// of the radius), a gap that walked over the corner with every sideways step; the first person is
+// such a wall, fixed to the screen. Such a sample is unknown. It reads the surface seen last on
+// the way to it before the near surface's edge, continued as the plane it is: 1/z is affine on
+// the screen, so three texels 8 apart, in line, give it, where they are in line to the depth's
+// own steps; what the steps leave unknown of the slope is taken off (the continued surface is
+// that much farther), so the receiver's own wall, continued, is at or behind the receiver's
+// plane and occludes nothing. A sample that stays unknown (the continued surface does not
+// occlude, or is not flat) counts half: half of it is open, half leaves the mean. Nothing says
+// whether the shade goes on behind the near wall (a corner crossing its edge: leaving the mean
+// whole is exact) or ends there (a crate beside the edge: open is exact); half is the smaller
+// error both ways, and a wall with no shade has none either way.
+static const float BASE = 8;
+
+float inverse_depth(float2 texel)
+{
+    float z = t_position.Load(int3(texel, 0)).x;
+    return z > 0 ? 1 / z : 0;
+}
+
+// q stands between the eye and the receiver's radius: nearer than the receiver, out of the
+// falloff, over the receiver's plane by the angle a sample counts from.
+bool in_front(float3 p, float3 n, float3 q, float falloff)
+{
+    float3 v = q - p;
+    float d2 = dot(v, v);
+    return q.z > 0 && q.z < p.z && 1 + falloff * d2 <= 0 && dot(v, n) > 0.25 * sqrt(d2);
+}
+
+// The sample at `reached` of the way along `step` (texels) from the texel centre c, which is in
+// front: x its occlusion read from the surface continued behind what hides it, y its share of
+// the mean. (occlusion, 1) as it was where no silhouette is found on the way.
+float2 behind(float3 p, float3 n, float2 c, float2 step, float reached, float z_front, float occlusion,
+              float falloff, float radius, float2 size)
+{
+    float2 texel = 1 / size;
+    float lo = 0, hi = reached;
+    [unroll] for (int i = 0; i < 4; i++)
+    {
+        float mid = 0.5 * (lo + hi);
+        float3 q = point_at((floor(c + step * mid) + 0.5) * texel);
+        bool front = in_front(p, n, q, falloff);
+        z_front = front ? q.z : z_front;
+        hi = front ? mid : hi;
+        lo = front ? lo : mid;
+    }
+    // The surface seen last before the near one: three texels in line.
+    float2 s = floor(c + step * lo);
+    float2 along = round(BASE * normalize(step));
+    float3 w = float3(inverse_depth(s), inverse_depth(s - along), inverse_depth(s - 2 * along));
+    float one = (near_far_invn_invf.z - near_far_invn_invf.w) / 16777216;   // a step of the 24-bit depth in 1/z
+    float slack = 2 * one + 3e-7 * w.x;
+    float slope = abs(w.x - w.y) < abs(w.y - w.z) ? w.x - w.y : w.y - w.z;
+    bool flat = all(w > 0) && abs(w.x - 2 * w.y + w.z) <= 4 * one + 1e-6 * w.x;
+    // The first texel in front stands off that plane: a silhouette, not the plane's own far part.
+    float span = dot(along, along);
+    float a = dot(floor(c + step * hi) - s, along) / span;
+    float w_front = 1 / z_front;
+    bool continued = flat && w_front > (w.x + a * slope) * 1.01 + slack * (a + 1);
+    bool silhouette = continued || (!flat && w.x > 0 && w_front > w.x * 1.05 && 1 / w.x - z_front > radius);
+    float2 result = float2(occlusion, 1);
+    if (silhouette)
+    {
+        a = dot(c + step * reached - (s + 0.5), along) / span;
+        float there = w.x + a * slope - slack * (a + 1);
+        result = 0;
+        if (continued && a > 0 && there > 0)
+        {
+            float3 v = view_point((s + 0.5 + a * along) * texel, 1 / there) - p;
+            float d2 = dot(v, v);
+            result.x = max(1 + falloff * d2, 0) * saturate(dot(v, n) * rsqrt(max(d2, 1e-8)) - 0.25);
+        }
+        result.y = result.x > 0 ? 1 : 0.5;
+    }
+    return result;
+}
+
 float4 main(v2p i) : SV_Target
 {
     // Reconstruct the receiver and its blockers on the full-resolution depth
@@ -148,8 +233,8 @@ float4 main(v2p i) : SV_Target
     float2 per_metre = float2(m_P[0][0], m_P[1][1]) * 0.5 / z;
     float reach = ao_parameters.y * 0.25 * z / (z + 1);
 
-    float sum = 0;
-    [unroll] for (int k = 0; k < SAMPLES; k++)
+    float sum = 0, known = 0;
+    [loop] for (int k = 0; k < SAMPLES; k++)
     {
         float t = (k + jitter) / SAMPLES;
         float a = turn + k * 2.3999632;   // the golden angle
@@ -160,6 +245,17 @@ float4 main(v2p i) : SV_Target
         float d2 = dot(v, v);
         float facing = saturate(dot(v, n) * rsqrt(max(d2, 1e-8)) - 0.25);
         float occlusion = max(1 + falloff * d2, 0) * facing;
+        // In front of the radius, by a step towards the eye steeper than a surface seen at 16
+        // degrees makes over the way to the sample: what is behind it there is unknown.
+        float share = 1;
+        [branch] if (in_front(p, n, q, falloff) && p.z - q.z >= 3.5 * reach * t)
+        {
+            float2 found = behind(p, n, centre * size, direction * reach * per_metre * size, t, q.z, occlusion,
+                                  falloff, radius, size);
+            occlusion = found.x;
+            share = found.y;
+        }
+        known += share;
 
         // A foreground depth sample alone gives a rail the same weight as a wall.
         // Probe the apparent blocker on two perpendicular rays beyond the sample.
@@ -177,8 +273,8 @@ float4 main(v2p i) : SV_Target
         }
         sum += occlusion;
     }
-    // 0.69d: the sum of 8 over 6.
-    float ao = pow(1 - min(sum / (SAMPLES * 0.75), 1), 4 * ao_parameters.x);
+    // 0.69d: the sum of 8 over 6. Of the samples that are known.
+    float ao = pow(1 - min(sum / (max(known, 1) * 0.75), 1), 4 * ao_parameters.x);
     // The bindings the effect makes stay the shader's (never true: a radius is finite).
     if (ao_parameters.y > 1e30)
         ao += t_random_rotates.SampleLevel(s_base, i.tc, 0).x + t_frame_depth_downsampled.SampleLevel(s_accumulator, i.tc, 0).x;

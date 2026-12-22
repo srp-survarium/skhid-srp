@@ -50,6 +50,75 @@ float3 viewPoint(float2 pixel, float2 size, float2 invProjection)
     return float3(ray, 1) * z;
 }
 
+// What a nearer surface hides (#4562; ssao_contact.ps has the reasons). A tap on a surface that
+// stands between the eye and the half metre a tap counts within says nothing of what is behind
+// it: it reads the surface seen last on the way to it before the near surface's edge, continued
+// as the plane it is (three texels 8 apart in line to the depth's steps, farther by what the
+// steps leave unknown), and where that does not count it counts half: half open, half out of the
+// sum, which is of the taps that are known.
+static const float BASE = 8;
+
+float inverseDepth(float2 texel)
+{
+    float z = t_position.Load(int3(texel, 0)).x;
+    return z > 0 ? 1 / z : 0;
+}
+
+// q stands between the eye and the receiver's half metre, over its plane by the angle a tap
+// counts from.
+bool inFront(float3 p, float3 n, float3 q)
+{
+    float3 d = q - p;
+    float d2 = dot(d, d);
+    return q.z > 0 && q.z < p.z && d2 >= 0.25 && dot(n, d) >= 0.25 * sqrt(d2);
+}
+
+// The tap at pixel + step, in front: xyz the way to the surface continued behind what hides it
+// (0: it does not count), w its share of the sum. (0, 1) where no silhouette is on the way.
+float4 behind(float3 p, float3 n, float2 pixel, float2 step, float zFront, float2 size, float2 invProjection)
+{
+    float lo = 0, hi = 1;
+    [unroll] for (int i = 0; i < 4; ++i)
+    {
+        float mid = 0.5 * (lo + hi);
+        float3 q = viewPoint(pixel + step * mid, size, invProjection);
+        bool front = inFront(p, n, q);
+        zFront = front ? q.z : zFront;
+        hi = front ? mid : hi;
+        lo = front ? lo : mid;
+    }
+    float2 s = floor(pixel + step * lo);
+    float2 along = round(BASE * normalize(step));
+    float3 w = float3(inverseDepth(s), inverseDepth(s - along), inverseDepth(s - 2 * along));
+    float one = (near_far_invn_invf.z - near_far_invn_invf.w) / 16777216;
+    float slack = 2 * one + 3e-7 * w.x;
+    float slope = abs(w.x - w.y) < abs(w.y - w.z) ? w.x - w.y : w.y - w.z;
+    bool flat = all(w > 0) && abs(w.x - 2 * w.y + w.z) <= 4 * one + 1e-6 * w.x;
+    float span = dot(along, along);
+    float a = dot(floor(pixel + step * hi) - s, along) / span;
+    float wFront = 1 / zFront;
+    bool continued = flat && wFront > (w.x + a * slope) * 1.01 + slack * (a + 1);
+    bool silhouette = continued || (!flat && w.x > 0 && wFront > w.x * 1.05 && 1 / w.x - zFront > 0.5);
+    float4 result = float4(0, 0, 0, 1);
+    if (silhouette)
+    {
+        a = dot(pixel + step - (s + 0.5), along) / span;
+        float there = w.x + a * slope - slack * (a + 1);
+        result.w = 0.5;
+        if (continued && a > 0 && there > 0)
+        {
+            float2 centre = s + 0.5 + a * along;
+            float3 delta = float3((centre * (2 / size) - 1) * invProjection, 1) / there - p;
+            float d2 = dot(delta, delta);
+            float3 dir = delta * rsqrt(max(d2, 1e-12));
+            float weight = saturate(1 - 2 * sqrt(d2));
+            if (dot(n, dir) >= 0.25 && weight > 0)
+                result = float4(dir * (weight * weight), 1);
+        }
+    }
+    return result;
+}
+
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     float2 size;
@@ -74,15 +143,26 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float2 axis = t_random_rotates.SampleLevel(s_base, uv * screen_res.xy / 8, 0).xy * 2 - 1;
     float2 reach = max(0.2 / abs(p.z), 0.025) * size;
     float4 sum = 0;
-    [unroll] for (int i = 0; i < 32; ++i)
+    float known = 0;
+    // Metres a pixel at the receiver's depth.
+    float2 metres = (2 / size) * invProjection * p.z;
+    [loop] for (int i = 0; i < 32; ++i)
     {
-        float2 tap = pixel + reflect(disk[i], axis) * reach;
-        float3 delta = viewPoint(tap, size, invProjection) - p;
+        float2 step = reflect(disk[i], axis) * reach;
+        float3 q = viewPoint(pixel + step, size, invProjection);
+        float3 delta = q - p;
         float d2 = dot(delta, delta);
         float3 dir = delta * rsqrt(max(d2, 1e-12));
         float weight = saturate(1 - 2 * sqrt(d2));
-        if (dot(n, dir) >= 0.25)
-            sum += float4(dir * 0.152688, 0.017631) * (weight * weight);
+        float4 counted = float4(dot(n, dir) >= 0.25 ? dir * (weight * weight) : 0, 1);
+        // In front of the half metre, by a step towards the eye steeper than a surface seen at
+        // 16 degrees makes over the way to the tap: what is behind it there is unknown.
+        [branch] if (inFront(p, n, q) && p.z - q.z >= 3.5 * length(step * metres))
+            counted = behind(p, n, pixel, step, q.z, size, invProjection);
+        // The alpha's weight * weight * 0.017631 where the tap counts.
+        sum += float4(counted.xyz * 0.152688, length(counted.xyz) * 0.017631);
+        known += counted.w;
     }
+    sum *= 32 / max(known, 1);
     return float4(saturate(sum.xyz * 0.5 + 0.5), sum.w);
 }

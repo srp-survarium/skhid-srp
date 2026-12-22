@@ -46,7 +46,14 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         // Equal weights on a plane cancel every nonconstant tile frequency.
         float2 at = min(2 * tap + 1, size - 1);
         float depth = t_position.Load(int3(at, 0)).x;
-        float w = 1 - smoothstep(0.25, 1, abs(depth - z) / (0.025 + 0.015 * z));
+        // Every tap keeps a ten-thousandth: a pixel with no tap at its
+        // depth takes the shade around it and not none. The floor seen
+        // through one-layer glass (even rows) has only the glass's rows
+        // (odd) for taps, e z / h nearer: under a sheet 34 to 42 mm over
+        // the floor it had no shade from 2 m to 6 m of view depth at 1440
+        // rows (to 8 m at render scale 125) and the glass's beyond, a
+        // line across the glass that walked with the eye (#4528).
+        float w = max(1 - smoothstep(0.25, 1, abs(depth - z) / (0.025 + 0.015 * z)), 1e-4);
         weight += w;
         visibility += w * t_ssao_accumulator.Load(int3(tap, 0)).x;
 #if DIRECTIONAL

@@ -5,7 +5,7 @@ set -euo pipefail
 load_env SKHID_PACKS_DIR
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-tools/dev python3 srp-026g/shaders/horizon_ao_pack.py "$tmp/horizon-ao-9"
-diff -r "$tmp/horizon-ao-9" "$SKHID_PACKS_DIR/horizon-ao-9"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "horizon-ao@9" {print $3}' release/content.tsv)
-echo "$expected  $tmp/horizon-ao-9/pack.json" | sha256sum --check
+tools/dev python3 srp-026g/shaders/horizon_ao_pack.py "$tmp/horizon-ao-15"
+diff -r "$tmp/horizon-ao-15" "$SKHID_PACKS_DIR/horizon-ao-15"
+expected=$(awk -F '\t' '$1 == "pack" && $2 == "horizon-ao@15" {print $3}' release/content.tsv)
+echo "$expected  $tmp/horizon-ao-15/pack.json" | sha256sum --check
