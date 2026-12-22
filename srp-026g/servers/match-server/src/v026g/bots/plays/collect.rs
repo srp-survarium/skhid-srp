@@ -1788,4 +1788,4 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
