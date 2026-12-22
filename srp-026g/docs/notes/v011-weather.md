@@ -130,8 +130,7 @@ already uses 250, so the three Research configs use 704–706.
   over the bricks that stay put as the bricks move: of the bricks' vertical
   detail at 516 (2560x1440, the owner's settings, 125 %), 5.3 % is at 0.35 to
   0.5 cycles a pixel, against 1.4 % across. `vostok-glass@3`
-  (`srp-026g/shaders/olta_pack.py`) resolves at every row (renderer-026g.md
-  9.3). Over the switch8 build at 516: lines 2.1 % in the still, 2.1 % in a
+  resolved at every row. Over the switch8 build at 516: lines 2.1 % in the still, 2.1 % in a
   slow turn and 1.7 % in a strafe (release 5.3, 5.6 and 5.2 %; with the stipple
   off, `vostok-glass@2`, 1.9, 2.0 and 1.6 %). The room behind is the
   release's: over `vostok-glass@2`'s opaque bricks it adds a picture of
@@ -155,14 +154,8 @@ already uses 250, so the three Research configs use 704–706.
   behind it. `vostok-glass@2` (#4510) turned the stipple off (`use_olta`) and
   darkened the colour by the opacity: lit as the release, no lines, but opaque,
   the room behind no longer seen.
-  `vostok-glass@4` (2026-12-22, the owner in his build with @3: "glass bricks still have the same
-  lines") takes the weathers' bricks out of the G-buffer: @3 resolved the colour, and the rows of
-  depth, normal and gloss stayed for every pass that reads them (the temporal AA's reprojection among
-  them, which no capture above had on). Their own material `ported/v011w/tiled/window/glass_tile`
-  (`v011w-glass-1.json`) draws them forward on every row, lit as the weathers light a G-buffer
-  surface, every probe by the ambient stage's weight (exe patch 445): renderer-026g.md 9.3, "The 0.11
-  weathers' bricks", with what it gives up. #4479's forward draw was twice as bright because the
-  forward pass lit all the building's windows with one box probe of the next room.
+  Since the glass layer (#4569, glass-layer.md) the bricks are the port's one-layer material again,
+  `ported/v011e/tiled/window/glass_tile`, drawn by the glass layer; `vostok-glass` and its drafts are removed.
 - The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
   each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
   `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
