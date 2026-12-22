@@ -1560,6 +1560,15 @@ unless marked; the research of 2026-10-14 is private):
   50 ms grid: energy, state, groups (a sequential group switches when its
   time comes and draws the next: `t + min + (x·(max−min))>>32` ms), then
   artefact spawns (four draws each, from the same stream).
+- A state with an active time ends on the first tick past it (`now > end`,
+  0x31BD16) and sets the energy to its `energy_on_exit`; every tick chooses
+  a state (0x31B61A), and only one whose end time stands is kept
+  (0x31BAAB), so the next state begins the tick after. Vostok's transformer
+  Electra is such a cycle, with no draw in it: 20 s of waiting, 1 s of
+  hurting, again every 21.2 s, the first at 20.15 s. One pulse is lethal
+  (0.9 of full health to each of six parts). PROVEN (code; the live deaths
+  in its box fall on this clock). Until 2026-12-21 the simulation stood
+  still at such an end until the next world.
 - Each checked world holds every core's state in its objects section:
   `[u8 artefact pending, u32 next] f32 energy, u8 state, u32 finish, per
   group (u32 next, mask bytes), 5 bytes per active zone (u32 last hit, u8
@@ -1599,6 +1608,17 @@ a body moving inside would switch on within 10 s (the fruit's lvl1 at 20
 and lvl2 at 400) is always active; its higher states' zones (1000 and up)
 follow the energy the worlds give, falling between worlds. Every other
 zone is always active, as is every zone before `attach`.
+
+A zone on a clock the players cannot move (no core of it takes energy from
+moves or artefacts: `Anomalies::clock_known`) is asked for the time the
+body is on its floors, by the plays as by the route search
+(`zone_errand.rs`): the goal test at the soonest arrival, a battery's fetch
+at each floor of the way in, the take and the way out to the first dry
+floor. Shut then, but open for all of it within `collect.zone_wait_s`
+(20 s): the battery stays a candidate and the bot waits on that dry floor.
+A failed search or fetch while such a zone shuts the goal's floor proves
+nothing for the team. A cloud the players feed (level_02's fruit) and a
+live field have no such clock: asked as they are now, as before.
 
 ## 8. Not done, not proven
 

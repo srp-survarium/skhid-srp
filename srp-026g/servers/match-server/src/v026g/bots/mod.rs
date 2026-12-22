@@ -153,6 +153,7 @@ mod view_schedule;
 mod walk_off;
 mod worth;
 pub(super) mod zone_cost;
+mod zone_errand;
 mod zone_search;
 
 #[cfg(test)]

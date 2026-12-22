@@ -57,6 +57,8 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         && !escaping
         && !there
         && (bot.stuck.no_way_is_proof(time) || unshut_proof || off_floor)
+        // [zone errand] Zones that shut its goal's floor for the moment only prove nothing.
+        && !tactics.shut_for_now(at, me.feet, time)
     {
         bot.routing.no_ways.prove_no_way(at, time);
     }
