@@ -3,14 +3,17 @@
 This ledger lists the inputs bots read that players get from the HUD. Each section corresponds to a
 `HudLine` in `objective.rs`. Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
 The visibility notes below describe the player's HUD (`docs/notes/blackout.md`).
-`the_hud_ledger_names_every_line` checks the section names and full bot visibility in every supported mode.
+A match where every player is alone (`Mode::Lone`: the free-for-alls, Catch the Battery, Arms Race) hides the lines that are a
+team's; each says below what the bots get instead, which is nothing. `the_hud_ledger_names_every_line` checks the section names,
+that the bots of a team mode get every line, and which lines a lone mode hides (`Hud::of`).
 
 Each entry: where the input comes from (the `MatchView` or knowledge field), where it enters the bots' knowledge or
 decisions, and its main readers. Functions, not line numbers.
 
 ## `ScoreBar`
 
-The score bar: batteries home, or tickets, by team. Blackout hides it.
+The score bar: batteries home, or tickets, by team. Blackout hides it. A lone mode hides it: `Standing::points` is none there
+(`Standing::Lone`), so there is no score gap, no tickets and no enemy who is spent.
 
 - `MatchView::standing` (`Standing`, made by the tracker from the worlds' points by team, or from what a lone rule shows; `Standing::points` gives a team its
   points and the other team's, none for a lone side) → `ObjectiveMap::score_gap_full_at`, `MatchSignals` (`signals.rs`: `score_gap`) → the push's
@@ -33,7 +36,8 @@ The match clock. Blackout keeps it.
 ## `NextBattery`
 
 Timed batteries: the message that a battery spawned (to everyone, no place), the match clock, and the mode's period.
-No HUD shows the rule's due time (`m_next_spawn_time_ms`); the bots do not read it.
+No HUD shows the rule's due time (`m_next_spawn_time_ms`); the bots do not read it. A lone mode hides it: its rule brings no
+battery home (`ObjectiveMap::clock` says never).
 
 - `MatchView::battery_clock` (the rule's start, `vi_spawn_time` and `vi_spawn_variation`, the batteries announced so far:
   `game/driven.rs` from the world, the stand-in from its rule) → `ObjectiveMap::clock` (the next battery's mark: the rule's
@@ -58,7 +62,7 @@ Who killed whom. Blackout hides it.
 
 ## `TeammateMarkers`
 
-Teammates' positions and their death spots. Blackout keeps them.
+Teammates' positions and their death spots. Blackout keeps them. A lone mode hides it: a place's side is its own, so it has no mate.
 
 - The mates' feet and hands (`MatchView::team`, `known_place` in `plays/mod.rs`, `friends.rs`) → everywhere a bot asks
   for its mates.
@@ -78,7 +82,8 @@ enemy is the bot's own sight or a callout (`sense.rs`, `know.rs`).
 
 ## `BatteryMarks`
 
-The world marks of the batteries the team has spotted. Blackout keeps the marks on the Tab map only.
+The world marks of the batteries the team has spotted. Blackout keeps the marks on the Tab map only. A lone mode hides it: its
+world has no gather rule, so `MatchView::batteries` and `marks` are empty.
 
 - `MatchView::marks` (each battery's spotted mask) → `TeamKnowledge::hud_update_on` (from `facts.rs`) →
   `KnownBattery::hud` → `TeamKnowledge::battery`, the push targets, `batteries_unaccounted`, the spawner checks, Collect,
@@ -87,6 +92,7 @@ The world marks of the batteries the team has spotted. Blackout keeps the marks 
 ## `TheftNotice`
 
 The notice that a battery was taken from a container. Part of the score area: Blackout likely hides it (unconfirmed).
+A lone mode hides it: no container, no battery, no theft.
 
 - `TeamKnowledge::thefts` (`record_theft`, from `facts.rs`) → `MatchSignals::since_theft_s`, GuardLead, Intercept,
   Collect, `TeamObjectiveView::enemy_actors` (`Told`), `knew_carrying`, the thief cheat (`cheats.rs`).

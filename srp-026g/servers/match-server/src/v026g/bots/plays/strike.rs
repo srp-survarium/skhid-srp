@@ -348,22 +348,19 @@ mod tests {
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::tactics::tests::field_with_solids;
-    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
     /// Every place alone, and the bot (place 0) at `feet` with the battery in its hands.
     fn last_rung(feet: Vec3) -> Scenario {
-        // joins M1b: Arms Race's own mode.
-        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
-        let me = s.bot(0, 0, feet);
-        (me.side, me.carrying) = (Side::Lone(0), Some(0));
+        let mut s = Scenario::field(Mode::Lone(LoneMode::ArmsRace));
+        s.bot(0, 0, feet).carrying = Some(0);
         s
     }
 
     /// An enemy it sees at `feet`, who looks at `at`.
     fn man(s: &mut Scenario, place: Place, feet: Vec3, at: Vec3) {
         s.enemy(place, 1, feet, Some(Source::Seen));
-        let him = &mut s.view.places[place];
-        (him.side, him.yaw) = (Side::Lone(place), yaw_to(feet, at));
+        s.view.places[place].yaw = yaw_to(feet, at);
     }
 
     fn chosen(s: &Scenario, after: Option<Place>) -> Option<Approach> {
@@ -385,9 +382,9 @@ mod tests {
         s.view.places[0].carrying = None;
         assert!(!offered(&s), "a gun's rung");
         s.view.places[0].carrying = Some(0);
-        s.view.places[0].side = Side::FIRST;
+        (s.view.mode, s.view.places[0].side) = (Mode::Teams(TeamMode::Batteries), Side::FIRST);
         assert!(!offered(&s), "a team's carrier brings its battery home");
-        s.view.places[0].side = Side::Lone(0);
+        (s.view.mode, s.view.places[0].side) = (Mode::Lone(LoneMode::ArmsRace), Side::Lone(0));
         s.number(n::FRESH_S, 0.0);
         assert!(!offered(&s), "off");
         s.number(n::FRESH_S, 10.0);

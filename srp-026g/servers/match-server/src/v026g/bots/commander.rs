@@ -14,6 +14,7 @@ mod team_memory;
 mod team_push;
 mod team_signals;
 mod team_strike;
+mod threat_jobs;
 mod threats;
 mod trap_lanes;
 mod unit_answers;
@@ -62,6 +63,9 @@ struct CommanderPass<'a> {
     features: &'a mut super::MatchFeatures,
     trace: &'a mut super::Trace,
     notes: &'a mut Vec<Note>,
+    /// The side's held spots now (`threat_spots`, read by `threat_jobs`, taken by `threat_picture`); none with no spot, job or
+    /// Breach.
+    held: Option<threats::HeldNow>,
     /// The quiet holders let go to support a mate, each with the mate (`support`, read by `preempt`).
     idle_hold_pivots: Vec<(Place, Place)>,
     /// Each living bot's candidates and its running play (`candidates`, thinned by `comeback` and `preempt`, read by `assign`).
@@ -74,27 +78,51 @@ struct CommanderPass<'a> {
     commits: Vec<(Place, team::Commit)>,
 }
 
-/// The pass's stages, in the order they run. The order is behaviour: each reads what the ones before it wrote.
-const COMMANDER_STAGES: &[fn(&mut CommanderPass<'_>)] = &[
-    |pass| pass.stage_clock(),
-    |pass| pass.stage_team_memory(),
-    |pass| pass.stage_team_signals(),
-    |pass| pass.stage_partners(),
-    |pass| pass.stage_running_plays(),
-    |pass| pass.stage_support(),
-    |pass| pass.stage_sightings(),
-    |pass| pass.stage_trap_lanes(),
-    |pass| pass.stage_threats(),
-    |pass| pass.stage_team_push(),
-    |pass| pass.stage_team_strike(),
-    |pass| pass.stage_swing(),
-    |pass| pass.stage_research_plan(),
-    |pass| pass.stage_unit_answers(),
-    |pass| pass.stage_candidates(),
-    |pass| pass.stage_comeback(),
-    |pass| pass.stage_preempt(),
-    |pass| pass.stage_assign(),
-    |pass| pass.stage_battery_blocks(),
+/// In whose passes a stage runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Runs {
+    EverySide,
+    /// Two teams only: it hands work or word to mates, or is about a thing only a team has. A side of one never runs it, so what it
+    /// writes of the side's knowledge stays empty there.
+    TeamsOnly,
+}
+
+impl Runs {
+    fn in_pass_of(self, side: Side) -> bool {
+        match (self, side) {
+            (Self::EverySide, _) | (Self::TeamsOnly, Side::Team(_)) => true,
+            (Self::TeamsOnly, Side::Lone(_)) => false,
+        }
+    }
+}
+
+/// A stage of the pass.
+type Stage = fn(&mut CommanderPass<'_>);
+
+/// The pass's stages, in the order they run, each with whose passes it runs in. The order is behaviour: each reads what the ones
+/// before it wrote.
+const COMMANDER_STAGES: &[(Runs, Stage)] = &[
+    (Runs::EverySide, |pass| pass.stage_clock()),
+    (Runs::EverySide, |pass| pass.stage_team_memory()),
+    (Runs::EverySide, |pass| pass.stage_team_signals()),
+    (Runs::TeamsOnly, |pass| pass.stage_partners()),
+    (Runs::TeamsOnly, |pass| pass.stage_running_plays()),
+    (Runs::TeamsOnly, |pass| pass.stage_support()),
+    (Runs::EverySide, |pass| pass.stage_sightings()),
+    (Runs::EverySide, |pass| pass.stage_trap_lanes()),
+    (Runs::EverySide, |pass| pass.stage_threat_spots()),
+    (Runs::TeamsOnly, |pass| pass.stage_threat_jobs()),
+    (Runs::EverySide, |pass| pass.stage_threat_picture()),
+    (Runs::TeamsOnly, |pass| pass.stage_team_push()),
+    (Runs::TeamsOnly, |pass| pass.stage_team_strike()),
+    (Runs::TeamsOnly, |pass| pass.stage_swing()),
+    (Runs::TeamsOnly, |pass| pass.stage_research_plan()),
+    (Runs::TeamsOnly, |pass| pass.stage_unit_answers()),
+    (Runs::EverySide, |pass| pass.stage_candidates()),
+    (Runs::TeamsOnly, |pass| pass.stage_comeback()),
+    (Runs::TeamsOnly, |pass| pass.stage_preempt()),
+    (Runs::EverySide, |pass| pass.stage_assign()),
+    (Runs::TeamsOnly, |pass| pass.stage_battery_blocks()),
 ];
 
 impl CommanderPass<'_> {
@@ -183,14 +211,17 @@ impl Bots {
             features: &mut self.features,
             trace: &mut self.trace,
             notes,
+            held: None,
             idle_hold_pivots: Vec::new(),
             asked: Vec::new(),
             blocks: Vec::new(),
             shaky: Vec::new(),
             commits: Vec::new(),
         };
-        for stage in COMMANDER_STAGES {
-            stage(&mut pass);
+        for (runs, stage) in COMMANDER_STAGES {
+            if runs.in_pass_of(side) {
+                stage(&mut pass);
+            }
         }
     }
 }

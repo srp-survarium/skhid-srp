@@ -112,6 +112,15 @@ impl Mode {
         Self::Lone(LoneMode::ArmsRace),
     ];
 
+    /// A mode in which a player of `side`'s kind has a battery in his hands.
+    #[cfg(test)]
+    pub(super) fn with_batteries(side: Side) -> Self {
+        match side {
+            Side::Team(_) => Self::Teams(TeamMode::Batteries),
+            Side::Lone(_) => Self::Lone(LoneMode::ArmsRace),
+        }
+    }
+
     /// The mode of a map's `mode.mode` id.
     #[cfg(test)]
     fn parse(id: u8) -> Result<Self, Unsupported> {
@@ -363,7 +372,7 @@ impl HudLine {
     ];
 }
 
-/// HUD inputs available to bots. Both variants keep full Batteries awareness
+/// HUD inputs available to bots, by the mode. Both battery variants keep full Batteries awareness
 /// even where the player's HUD hides an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Hud {
@@ -371,8 +380,22 @@ struct Hud {
 }
 
 impl Hud {
-    /// Every line shown.
-    const FULL: Self = Self { hidden: &[] };
+    /// What the bots of `mode` get. Two teams: every line. Every player alone: no line of a team's (its score, its mates, its
+    /// batteries and containers); the lone rule's own picture is `view::LoneShown`.
+    const fn of(mode: Mode) -> Self {
+        match mode {
+            Mode::Teams(_) => Self { hidden: &[] },
+            Mode::Lone(_) => Self {
+                hidden: &[
+                    HudLine::ScoreBar,
+                    HudLine::NextBattery,
+                    HudLine::TeammateMarkers,
+                    HudLine::BatteryMarks,
+                    HudLine::TheftNotice,
+                ],
+            },
+        }
+    }
 
     /// Whether the HUD shows `line`.
     #[cfg(test)]
@@ -455,7 +478,7 @@ impl ModeRules {
                 (WonBy::Lone(goal), Respawn::Always { ms }, None)
             }
         };
-        Ok(Self { mode, game, won_by, respawn, items, hud: Hud::FULL })
+        Ok(Self { mode, game, won_by, respawn, items, hud: Hud::of(mode) })
     }
 
     /// A team mode's static part.
@@ -513,7 +536,7 @@ impl From<Mode> for ModeRules {
                 (game, WonBy::Lone(goal), Respawn::Always { ms }, None)
             }
         };
-        Self { mode, game, won_by, respawn, items, hud: Hud::FULL }
+        Self { mode, game, won_by, respawn, items, hud: Hud::of(mode) }
     }
 }
 
@@ -614,8 +637,10 @@ impl ObjectiveMap {
 
     /// Whether the body wins the match with one strike of the battery in its hands, and does nothing else: Arms Race's last rung.
     pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
-        // joins M1b and M4: the mode's own arm, and what the rule shows of the place.
-        matches!(body.side, Side::Lone(_)) && body.carrying.is_some()
+        match self.mode {
+            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery) => false,
+            Mode::Lone(LoneMode::ArmsRace) => body.carrying.is_some(),
+        }
     }
 
     /// Whether the body keeps its way whatever happens to it: hit from a known bearing it seeks no cover and reloads where
@@ -1037,7 +1062,8 @@ mod tests {
         }
     }
 
-    /// `bots/HUD-LEDGER.md` has one section per [`HudLine`], in its order, and no other; no mode hides a line yet.
+    /// `bots/HUD-LEDGER.md` has one section per [`HudLine`], in its order, and no other. No team mode hides a line; a lone mode
+    /// hides a team's, and each hidden line's section says so.
     #[test]
     fn the_hud_ledger_names_every_line() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/v026g/bots");
@@ -1048,10 +1074,20 @@ mod tests {
             .collect();
         let lines: Vec<String> = HudLine::ALL.iter().map(|line| format!("{line:?}")).collect();
         assert_eq!(sections, lines);
+        let hidden = |rules: &ModeRules| HudLine::ALL.into_iter().filter(|&line| !rules.hud.shows(line)).collect::<Vec<_>>();
+        let teams_own =
+            [HudLine::ScoreBar, HudLine::NextBattery, HudLine::TeammateMarkers, HudLine::BatteryMarks, HudLine::TheftNotice];
         for map in survarium::v026g::maps::playable() {
             if let Ok(rules) = ModeRules::of(map) {
-                assert!(HudLine::ALL.into_iter().all(|line| rules.hud.shows(line)), "{:?}", map.id);
+                match rules.mode {
+                    Mode::Teams(_) => assert_eq!(hidden(&rules), [], "{:?}", map.id),
+                    Mode::Lone(_) => assert_eq!(hidden(&rules), teams_own, "{:?}", map.id),
+                }
             }
+        }
+        for line in teams_own {
+            let section = doc.split("\n## ").find(|section| section.starts_with(&format!("`{line:?}`"))).expect("its section");
+            assert!(section.contains("A lone mode hides it"), "{line:?}");
         }
     }
 

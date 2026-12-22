@@ -451,6 +451,10 @@ pub(crate) fn lone_players_race_to_the_kills_that_win() {
             assert!(state.cheats.is_none(), "{}", state.side);
             assert_eq!(state.knowledge.heard_by(place, game.tick), [], "{}: another player's callout", state.side);
             assert_eq!(state.knowledge.stolen.thefts_match, 0, "{}", state.side);
+            // What only the commander's team stages write (`Runs::TeamsOnly`) is as it began.
+            let (orders, fights) = (&state.knowledge.orders, &state.knowledge.fights);
+            assert!(orders.breaches.is_empty() && fights.fighting.is_empty() && fights.answers.is_empty(), "{}", state.side);
+            assert_eq!((&orders.push, &orders.tdm_strike), (&super::super::push::Push::Idle, &super::super::tdm_strike::TdmStrike::Idle), "{}", state.side);
         }
     }
 }

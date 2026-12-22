@@ -268,9 +268,9 @@ write (the callouts others hear, `fights`, the push, the strike, the Breaches, t
   Deathmatch, `units` only in Research. A cut by shape would leave that as it is.
 - There is no clean seam by shape: `orders` holds the push and the strike (teams) beside the held-spot picture (every side);
   `calls` holds the callouts (teams) beside the shots a side heard itself (every side).
-- What keeps those parts empty for a lone side: only the commander's team stages and the battery and Research readings of
-  `facts.rs` write them, and the plays that read them are for teams. When lone play comes, the stage list says which stages
-  run for teams alone, and a lone soak checks the parts are empty at the match's end.
+- What keeps those parts empty for a lone side: only the commander's team stages (`Runs::TeamsOnly` in `COMMANDER_STAGES`) and
+  the battery and Research readings of `facts.rs` write them, and the plays that read them are for teams (`Play::lone`). The lone
+  soak checks at the match's end that the team stages wrote nothing (`lone_players_race_to_the_kills_that_win`).
 
 A full split of `TeamKnowledge` by mode would be a refactor of the know layer of its own.
 
@@ -521,6 +521,8 @@ Six passes are ordered lists of stages. The place in the list is behaviour: choo
 
 1. One file for the stage, with a doc line that says what it decides; its `mod` line in the sorted list (`tests/sorted.rs`).
 2. Its line in the list of stages.
+   A commander stage's line also says in whose passes it runs (`Runs`): every side's, or a team's alone (it gives mates work or
+   word, or is about a thing only a team has). A side of one skips it.
 3. What it hands on is a field of the pass's context, with a doc that names the stage that writes it. Before that stage the
    field holds a neutral value, so a stage that reads it must stand after the one that sets it. Nothing checks this: look up
    who sets each field you read.
