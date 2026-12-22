@@ -16,9 +16,10 @@ fn size() -> usize {
 }
 
 /// A lobby whose bots have free-for-alls alone, each card dealt a version of its own.
-fn world_of_bots_alone() -> World {
+pub(super) fn world_of_bots_alone() -> World {
     let mut world = with_maps();
-    world.core.settings.pvb.bot_maps = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+    let alone = crate::v026g::pvb::offered_maps().filter(|map| map.mode.sides() == maps::Sides::Own);
+    world.core.settings.pvb.bot_maps = alone.map(|map| map.id).collect();
     world
 }
 

@@ -65,7 +65,7 @@ fn one_row(world: &mut World, index: usize, start: u32) -> (String, u32) {
 }
 
 /// The status: its header and its map rows, each checked at its place.
-fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
+pub(super) fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
     let answers = answered(world, index, PVB_STATUS_START, u8::MAX);
     let [rows] = &answers[..] else {
         panic!("not one answer: {answers:?}");
@@ -90,6 +90,15 @@ fn map_and_free(row: &str) -> (MapId, &str) {
     (fields[map].parse().unwrap(), fields[free])
 }
 
+/// A free-for-all row's map with the number of each version listed there; none of any other row.
+pub(super) fn free_for_alls_modes(row: &str) -> Vec<(MapId, u8)> {
+    if !has_versions(row) {
+        return Vec::new();
+    }
+    let map_id = map_and_free(row).0;
+    row.split(';').nth(3).unwrap().split('.').map(|mode| (map_id, mode.parse().unwrap())).collect()
+}
+
 /// The maps offered whose `mode` has `sides`, in the menu's order.
 fn offered_of(sides: maps::Sides) -> Vec<MapId> {
     pvb::offered_maps().filter(|map| map.mode.sides() == sides).map(|map| map.id).collect()
@@ -111,10 +120,14 @@ fn choose(world: &mut World, index: usize, size: u8, map_id: MapId) -> String {
 
 /// The player chooses and presses Play: the match it was sent to.
 pub(super) fn play_vs_bots(world: &mut World, index: usize, size: u8, map_id: MapId) -> (u32, u8) {
-    assert_eq!(
-        choose(world, index, size, map_id),
-        format!("B2;ok;{size};{map_id}")
-    );
+    play_choice(world, index, PvbChoice { size, map_id, mode: None })
+}
+
+/// [`play_vs_bots`] of `choice`.
+pub(super) fn play_choice(world: &mut World, index: usize, choice: PvbChoice) -> (u32, u8) {
+    let PvbChoice { size, map_id, .. } = choice;
+    let start = choice.start().expect("a bot map's choice");
+    assert_eq!(one_row(world, index, start), (format!("B2;ok;{size};{map_id}"), start), "{choice:?}");
     world.take(index);
     world.ask(index, request::play(1));
     world.advance(Duration::from_secs(1));
@@ -703,21 +716,15 @@ fn every_version_listed_on_a_free_for_alls_row_is_played_against_bots() {
     };
     let row = maps.iter().find(any).expect("a free-for-all's row");
     let map_id = map_and_free(row).0;
-    // An equipment level under 5: Roulette's lowest band, no Pistols past it.
-    let modes: Vec<u8> = row.split(';').nth(3).unwrap().split('.').map(|mode| mode.parse().unwrap()).collect();
+    // An equipment level under 5: Roulette's lowest band, no Pistols past it. Not Catch the Battery and Arms Race, which
+    // the tests' data has no map of: `rooms_tests::every_version` plays them too, on a release's.
+    let modes: Vec<u8> = free_for_alls_modes(row).into_iter().map(|(_, mode)| mode).collect();
     assert_eq!(modes, [8, 9, 14, 18, 10, 11]);
-    let start = |size, mode: u8| {
-        PvbChoice { size, map_id, mode: LobbyMode::of_number(mode) }.start().expect("a choice's start")
-    };
+    let choice = |size, mode: u8| PvbChoice { size, map_id, mode: LobbyMode::of_number(mode) };
     for (n, &mode) in modes.iter().enumerate() {
         let size = [8, 10][n % 2];
         let player = world.connect(&format!("Player{mode}"));
-        let (granted, _) = one_row(&mut world, player, start(size, mode));
-        assert!(granted.starts_with("B2;ok;"), "{mode}: {granted}");
-        world.take(player);
-        world.ask(player, request::play(1));
-        world.advance(Duration::from_secs(1));
-        let (ticket, _) = sent_to_match(&world.take(player)).expect("a match");
+        let (ticket, _) = play_choice(&mut world, player, choice(size, mode));
         let setup = world.host.made.locked().iter().find(|(id, _)| *id == ticket).unwrap().1.clone();
         assert_eq!(setup.played.map().id, map_id);
         let made = LobbyMode::of_number(setup.played.lobby_number()).unwrap();
@@ -731,8 +738,9 @@ fn every_version_listed_on_a_free_for_alls_row_is_played_against_bots() {
         let running = world.core.matches.values().find(|running| running.ticket.match_id == ticket).unwrap();
         assert!(running.fixed_teams, "one player's");
     }
-    for start in [start(6, 8), start(8, 19), start(8, 20)] {
-        assert!(one_row(&mut world, scout, start).0.starts_with("B2;no;10;"), "{start}");
+    for refused in [choice(6, 8), choice(8, 19), choice(8, 20)] {
+        let start = refused.start().expect("a choice's start");
+        assert!(one_row(&mut world, scout, start).0.starts_with("B2;no;10;"), "{refused:?}");
     }
     world.assert_clean();
 }
