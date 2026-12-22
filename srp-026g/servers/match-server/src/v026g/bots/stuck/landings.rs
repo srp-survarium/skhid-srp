@@ -285,11 +285,16 @@ impl Stuck {
         (!links.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(links)))
     }
 
-    /// [keep off] The jump just given up is the link's fault (`motor::Motor::no_press_lands`): the match hears it failed twice, which is
-    /// its rule for a dead link ([`super::super::tuning::DeadLinksTuning::after`]), as no other body finds a press there either. Told only
-    /// by a body that jumps as the others do (`drive::route_walk`).
+    /// [keep off] The jump just given up is the link's fault (`motor::Motor::no_press_lands`): the match shuts it at this word
+    /// ([`super::super::dead_links::DeadLinks::at_word`]), as no other body finds a press there either. Told only by a body that jumps as
+    /// the others do (`drive::route_walk`).
     pub(crate) fn tell_link_at_fault(&mut self, take_off: Vec3, landing: Vec3) {
-        self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing });
+        self.links_at_fault.push(super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing });
+    }
+
+    /// The links it called at fault since the match last heard, each told as failed too ([`Self::tell_failed_links`], heard first).
+    pub(crate) fn tell_links_at_fault(&mut self) -> Vec<super::super::dead_links::FailedLink> {
+        std::mem::take(&mut self.links_at_fault)
     }
 
     /// Shuts the ledge siblings of a jump this bot just failed (`dead_links::ledge_siblings`) for [`JUMP_SHUT_MS`] on this
@@ -378,6 +383,7 @@ impl Stuck {
         self.spent.retain(|&old| !on_landing(old, landing));
         self.given_up.retain(|jump| !jump.is(take_off, landing));
         self.failed_links.retain(|failed| !failed.same(&link));
+        self.links_at_fault.retain(|failed| !failed.same(&link));
         self.fails.retain(|(_, failed)| !failed.same(&link));
         if !self.made_links.iter().any(|made| made.same(&link)) {
             self.made_links.push(link);

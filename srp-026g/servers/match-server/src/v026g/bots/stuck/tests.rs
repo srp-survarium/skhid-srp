@@ -321,22 +321,26 @@ fn a_given_up_jump_stays_shut_by_its_link_until_the_body_is_seen_up_there() {
     assert!(stuck.given_up_jumps().is_none(), "seen up there");
 }
 
-/// [keep off] A jump the forecast finds no press for is told to the match twice, whose rule of two failures shuts it for every bot at
-/// once.
+/// [keep off] A jump called the link's fault is told so to the match, once, after its failure; a world that shows the body up there takes
+/// both back.
 #[test]
-fn a_link_at_fault_is_dead_at_its_first_failure() {
+fn a_link_at_fault_is_told_once_and_taken_back_when_made() {
     use super::super::dead_links::DeadLinks;
     use super::super::tuning::DeadLinksTuning;
     let (take_off, landing) = (Vec3::new(1.0, 0.0, 1.0), Vec3::new(1.0, 1.0, 1.5));
-    for at_fault in [false, true] {
+    let failed = || {
         let mut stuck = Stuck::default();
         stuck.failed_jump(1_000, take_off, Some(landing));
-        if at_fault {
-            stuck.tell_link_at_fault(take_off, landing);
-        }
-        let mut dead = DeadLinks::default();
-        assert_eq!(dead.learn(1_000, 3, &stuck.tell_failed_links(), &DeadLinksTuning::default()).len(), usize::from(at_fault));
-    }
+        stuck.tell_link_at_fault(take_off, landing);
+        stuck
+    };
+    let (mut stuck, mut dead) = (failed(), DeadLinks::default());
+    assert!(dead.learn(1_000, 3, &stuck.tell_failed_links(), &DeadLinksTuning::default()).is_empty(), "one failure");
+    assert_eq!(dead.at_word(1_000, &stuck.tell_links_at_fault()).len(), 1);
+    assert!(stuck.tell_links_at_fault().is_empty(), "told once");
+    let mut made = failed();
+    made.link_made(take_off, landing);
+    assert!(made.tell_failed_links().is_empty() && made.tell_links_at_fault().is_empty());
 }
 
 /// `unstick.drop_shut_from_top` (A251): a drop's landing is kept off a search from the top it was shut at, and not from
