@@ -136,6 +136,7 @@ pub(super) fn lone_sums(m: &mut MatchBench, _: &mut Report) {
             Some(super::super::tuning::FirstHas::Even) => "by-place",
             Some(super::super::tuning::FirstHas::Odd) => "by-place-swapped",
         },
+        twist: super::arming::twist_of(bench_settings()).map(|(word, _)| word),
         played_s,
         seats,
         roles: roster.identities.iter().map(|bot| bot.map_or("none", |bot| bot.role.name())).collect(),

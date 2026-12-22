@@ -1,10 +1,14 @@
 //! The stand-in game of one match, as the run's settings have it.
 
-use super::*;
+use super::arming::Kits;
 use super::seat::Seats;
+use super::*;
 use survarium::v026g::lobby::rooms::RoomSize;
 use survarium::v026g::maps::{self, MapMode, RuleMode, Sides};
 
+use super::super::standin_catch::CatchRule;
+use super::super::standin_ffa::{Goal, LoneRule};
+use super::super::standin_race::RaceRule;
 use crate::v026g::bots::objective::{Mode, ModeRules};
 
 /// Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
@@ -70,12 +74,26 @@ fn map_row(level: u8, mode: RuleMode) -> &'static MapMode {
     maps::find(level, maps::weather::DAY, mode.into()).unwrap_or_else(|| panic!("level {level}: the game data has no map of mode {mode}"))
 }
 
-/// The rule of a match of lone players, by the map's config; none in a mode of two teams.
-fn lone_rule(run: &Run, map: &MapBench, size: RoomSize) -> Option<standin_ffa::LoneRule> {
+/// The rule of a match of lone players, by the map's config and the match's kits; none in a mode of two teams.
+fn lone_rule(run: &Run, map: &MapBench, size: RoomSize, seated: &Seats) -> Option<LoneRule> {
     let MapBench { level, mode, ref world, .. } = *map;
-    let to_win = match mode {
-        RuleMode::FreeForAll => map_row(level, mode).kills_to_win,
-        RuleMode::CatchTheBattery | RuleMode::ArmsRace => panic!("the stand-in has no rule of mode {mode} yet"), // joins B3
+    let seed = u64::from(run.seed);
+    let (goal, what) = match mode {
+        RuleMode::FreeForAll => {
+            let to_win = map_row(level, mode).kills_to_win;
+            (Goal::Kills { to_win }, format!("{to_win} kills win"))
+        }
+        RuleMode::CatchTheBattery => {
+            let rule = CatchRule::new(map_row(level, mode).catch_battery.expect("the config of the mode has its rule's numbers"), seed);
+            let what = format!("the artefact held {} s wins", rule.goal_s());
+            (Goal::Catch(rule), what)
+        }
+        RuleMode::ArmsRace => match &seated.kits {
+            Kits::Race(ladder) => {
+                (Goal::Race(RaceRule::new(*ladder, &seated.roster.profiles)), format!("{} ladder kills win", RaceRule::GOAL))
+            }
+            Kits::Lobbys | Kits::Factions | Kits::Twist => panic!("an Arms Race with no ladder"),
+        },
         RuleMode::Batteries
         | RuleMode::TimedBatteries
         | RuleMode::TeamDeathmatch
@@ -83,12 +101,13 @@ fn lone_rule(run: &Run, map: &MapBench, size: RoomSize) -> Option<standin_ffa::L
         | RuleMode::FreezeTag
         | RuleMode::ArtefactHunt => return None,
     };
-    eprintln!("  free for all: {} places, {to_win} kills win", size.places());
-    Some(standin_ffa::LoneRule::new(&world.map, size.places(), to_win, u64::from(run.seed)))
+    eprintln!("  every player alone: {} places, {what}", size.places());
+    Some(LoneRule::new(&world.map, size.places(), goal, seed))
 }
 
 /// The stand-in game, with the match's rules and the run's models.
 pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &mut Seats) -> Game {
+    let lone = lone_rule(run, map, size, seated);
     let Seats { ref seats, ref mut bots, protection_on, spawn_protection, .. } = *seated;
     let Run { live_data, seed, .. } = *run;
     let MapBench { level, mode, ref world, .. } = *map;
@@ -104,7 +123,7 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
         u64::from(size.number()) + u64::from(seed) * 1000,
         tickets,
         timed,
-        lone_rule(run, map, size),
+        lone,
     );
     game.research = research_rule(map, size);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;

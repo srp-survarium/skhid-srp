@@ -5,15 +5,19 @@
 //!   match's places and the tick's due players, with each player's last two points. The one thing that is not the game's is the
 //!   test whether a point is clear, native code in the game: `ffa_spawn::clear_of`, "no living player within the point's enemy
 //!   radius", stands for it (**model**).
-//! - **The kill race** ([`Race`]): the first to the map's `kills_to_win` wins, and the kill that reaches it is the last one counted
-//!   (the patch's `on_kill_event`).
+//! - **What wins** ([`Goal`]): the first to the map's `kills_to_win`, and the kill that reaches it is the last one counted (the patch's
+//!   `on_kill_event`); or the rule of one of the two modes that have their own, Catch the Artifact ([`super::standin_catch`]) and Arms
+//!   Race ([`super::standin_race`]).
 
 use mapdata::{MapData, Vec3};
 use srp_validate::world::SpawnHistory;
 use survarium::v026g::maps::SOLO_TEAM;
 use survarium::v026g::match_msgs::TICK_MS;
 
-use super::super::view::Place;
+use super::super::view::{LoneShown, Place};
+use super::standin::KillWith;
+use super::standin_catch::CatchRule;
+use super::standin_race::RaceRule;
 
 /// How far every enemy must be from a solo point for it to be clear, m: `enemy_check_radius` of every solo point of every map
 /// (`docs/notes/ffa.md`, "Choice"). The dumped map does not hold it.
@@ -29,7 +33,7 @@ pub(crate) struct Start {
     pub(crate) yaw: f32,
 }
 
-/// The rules of a match of lone players: its points and its race.
+/// The rules of a match of lone players: its points, and what wins it.
 #[derive(Clone, Debug)]
 pub(crate) struct LoneRule {
     points: Vec<ffa_spawn::Point>,
@@ -39,14 +43,16 @@ pub(crate) struct LoneRule {
     /// The match's clock at the stand-in's tick 0, ms: the choice mixes the clock in, so another seed's match begins at another
     /// time and its first spawns are others (**model**: a live match's play begins after its countdown and its late loaders).
     start_ms: u32,
-    pub(crate) race: Race,
+    pub(crate) goal: Goal,
+    /// Who won it, and the tick he did.
+    pub(crate) won: Option<(Place, u32)>,
     /// By place: the spawns with no clear point left, chosen among the best-separated.
     pub(crate) crowded: Vec<u32>,
 }
 
 impl LoneRule {
-    /// The rule of a match of `places` players on `map`, won by `to_win` kills. `seed` draws when its play begins.
-    pub(crate) fn new(map: &MapData, places: usize, to_win: u32, seed: u64) -> Self {
+    /// The rule of a match of `places` players on `map`, won by `goal`. `seed` draws when its play begins.
+    pub(crate) fn new(map: &MapData, places: usize, goal: Goal, seed: u64) -> Self {
         let solo: Vec<_> = map.spawns.iter().filter(|spawn| spawn.team == SOLO_TEAM).collect();
         assert!(!solo.is_empty(), "{}: a map with no solo points has no match of lone players", map.project);
         assert!(solo.len() <= ffa_spawn::MAX_POINTS, "{}: {} solo points", map.project, solo.len());
@@ -65,7 +71,8 @@ impl LoneRule {
                 .collect(),
             spawned: SpawnHistory::EMPTY,
             start_ms: start_ticks * TICK_MS,
-            race: Race { to_win, won: None },
+            goal,
+            won: None,
             crowded: vec![0; places],
         }
     }
@@ -93,23 +100,38 @@ impl LoneRule {
     pub(crate) fn nearest_start(&self, at: Vec3) -> f32 {
         self.starts.iter().map(|start| start.at.distance_xz(at)).fold(f32::INFINITY, f32::min)
     }
-}
 
-/// The race to the kills that win.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Race {
-    pub(crate) to_win: u32,
-    /// Who reached them, and the tick he did.
-    pub(crate) won: Option<(Place, u32)>,
-}
-
-impl Race {
-    /// `killer` has `kills` after a kill at `tick`.
-    pub(crate) fn kill(&mut self, killer: Place, kills: u32, tick: u32) {
-        if self.won.is_none() && kills >= self.to_win {
-            self.won = Some((killer, tick));
+    /// `killer` killed `victim` at `tick` `with` what: his `kills`-th.
+    pub(crate) fn kill(&mut self, killer: Place, victim: Place, with: KillWith, kills: u32, tick: u32) {
+        let winner = match &mut self.goal {
+            Goal::Kills { to_win } => (kills >= *to_win).then_some(killer),
+            Goal::Catch(_) => None,
+            Goal::Race(rule) => rule.kill(killer, victim, with, tick),
+        };
+        if self.won.is_none() {
+            self.won = winner.map(|winner| (winner, tick));
         }
     }
+
+    /// What the HUD shows everyone of the rule beside each place's kills, as a world tells the bots; none in the kill race.
+    pub(crate) fn shown(&self) -> Option<LoneShown> {
+        match &self.goal {
+            Goal::Kills { .. } => None,
+            Goal::Catch(rule) => rule.shown(),
+            Goal::Race(rule) => Some(rule.shown()),
+        }
+    }
+}
+
+/// What a match of lone players is won by, and how far it is.
+#[derive(Clone, Debug)]
+pub(crate) enum Goal {
+    /// Free for All and its twists: so many kills.
+    Kills { to_win: u32 },
+    /// Catch the Artifact.
+    Catch(CatchRule),
+    /// Arms Race.
+    Race(RaceRule),
 }
 
 #[cfg(test)]
@@ -117,6 +139,8 @@ mod tests {
     use mapdata::project::Spawn;
 
     use super::*;
+
+    const KILLS: Goal = Goal::Kills { to_win: KILLS_TO_WIN };
 
     fn map(points: &[(f32, i32)]) -> MapData {
         let spawns = points
@@ -140,13 +164,13 @@ mod tests {
     /// Only the solo points are a lone match's, and a point near someone living is not given while a clear one is left.
     #[test]
     fn a_lone_player_spawns_on_a_clear_solo_point() {
-        let mut rule = LoneRule::new(&map(&[(0.0, 0), (100.0, 1), (200.0, 2), (300.0, 2), (400.0, 2)]), 8, 30, 1);
+        let mut rule = LoneRule::new(&map(&[(0.0, 0), (100.0, 1), (200.0, 2), (300.0, 2), (400.0, 2)]), 8, KILLS, 1);
         for tick in (0..200).map(|n| n * TICK_MS) {
             let starts = rule.choose(&[3], &[Vec3::new(205.0, 0.0, 0.0)], tick);
             // His last two points are left out: of the two clear ones he has one again only as a crowded choice.
             assert!(at(&starts).iter().all(|x| [200.0, 300.0, 400.0].contains(x)), "{starts:?}");
         }
-        let mut rule = LoneRule::new(&map(&[(200.0, 2), (300.0, 2)]), 8, 30, 1);
+        let mut rule = LoneRule::new(&map(&[(200.0, 2), (300.0, 2)]), 8, KILLS, 1);
         assert_eq!(at(&rule.choose(&[3], &[Vec3::new(205.0, 0.0, 0.0)], 0)), [300.0]);
         assert_eq!(rule.crowded, [0; 8]);
     }
@@ -155,7 +179,7 @@ mod tests {
     #[test]
     fn the_players_of_a_tick_are_spread_and_none_repeats_his_last_points() {
         let points: Vec<(f32, i32)> = (0..30).map(|n| (n as f32 * 25.0, 2)).collect();
-        let mut rule = LoneRule::new(&map(&points), 10, 30, 7);
+        let mut rule = LoneRule::new(&map(&points), 10, KILLS, 7);
         let due: Vec<Place> = (0..10).collect();
         let mut last: Vec<Vec<f32>> = vec![Vec::new(); 10];
         for tick in (0..20).map(|n| n * 8_000) {
@@ -172,7 +196,7 @@ mod tests {
     #[test]
     fn a_spawn_with_no_clear_point_is_counted() {
         let points = [(0.0, 2), (30.0, 2), (60.0, 2), (90.0, 2)];
-        let mut rule = LoneRule::new(&map(&points), 8, 30, 1);
+        let mut rule = LoneRule::new(&map(&points), 8, KILLS, 1);
         let living: Vec<Vec3> = points.iter().map(|&(x, _)| Vec3::new(x + 1.0, 0.0, 0.0)).collect();
         rule.choose(&[5], &living, 0);
         assert_eq!(rule.crowded, [0, 0, 0, 0, 0, 1, 0, 0]);
@@ -182,18 +206,18 @@ mod tests {
     #[test]
     fn the_seed_draws_the_first_spawns() {
         let points: Vec<(f32, i32)> = (0..40).map(|n| (n as f32 * 25.0, 2)).collect();
-        let first = |seed| at(&LoneRule::new(&map(&points), 8, 30, seed).choose(&(0..8).collect::<Vec<_>>(), &[], 0));
+        let first = |seed| at(&LoneRule::new(&map(&points), 8, KILLS, seed).choose(&(0..8).collect::<Vec<_>>(), &[], 0));
         assert_eq!(first(1), first(1));
         assert_ne!(first(1), first(2));
     }
 
     #[test]
     fn the_first_to_the_kills_wins_the_race() {
-        let mut race = Race { to_win: 3, won: None };
-        race.kill(4, 2, 100);
-        assert_eq!(race.won, None);
-        race.kill(4, 3, 150);
-        race.kill(2, 3, 200);
-        assert_eq!(race.won, Some((4, 150)));
+        let mut rule = LoneRule::new(&map(&[(0.0, 2)]), 8, Goal::Kills { to_win: 3 }, 1);
+        rule.kill(4, 1, KillWith::Gun, 2, 100);
+        assert_eq!(rule.won, None);
+        rule.kill(4, 2, KillWith::Blast, 3, 150);
+        rule.kill(2, 4, KillWith::Gun, 3, 200);
+        assert_eq!(rule.won, Some((4, 150)));
     }
 }

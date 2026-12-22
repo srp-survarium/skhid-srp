@@ -4,7 +4,9 @@
 
 use std::collections::VecDeque;
 
-use super::super::standin_ffa::LoneRule;
+use super::super::standin_catch::CatchRule;
+use super::super::standin_ffa::{Goal, LoneRule};
+use super::super::standin_race::RaceRule;
 use super::super::standin_traps::Event as TrapEvent;
 use super::fight_tally::ShotFact;
 use super::*;
@@ -113,6 +115,8 @@ pub(crate) struct LoneCell<'a> {
     pub(crate) map: String,
     pub(crate) seed: u32,
     pub(crate) arms: &'static str,
+    /// The kit twist, by its setting's word.
+    pub(crate) twist: Option<&'static str>,
     pub(crate) played_s: u32,
     pub(crate) seats: &'a [Seat],
     /// Each place's role, by the lobby's name.
@@ -223,7 +227,7 @@ impl LoneTally {
 
     /// The line's object.
     pub(crate) fn json(&self, game: &Game, cell: &LoneCell<'_>) -> serde_json::Value {
-        let LoneCell { ref map, seed, arms, played_s, seats, ref roles, side_state_bytes } = *cell;
+        let LoneCell { ref map, seed, arms, twist, played_s, seats, ref roles, side_state_bytes } = *cell;
         let lone = game.lone.as_ref().expect("a match of lone players");
         let seconds = |ticks: u32| (f64::from(ticks) * f64::from(TICK_MS) / 100.0).round() / 10.0;
         let crews = seats.iter().map(|seat| seat.crew.index() + 1).max().unwrap_or(0);
@@ -262,9 +266,15 @@ impl LoneTally {
                 })
             })
             .collect();
+        let crew_of = |place: Place| seats[place].crew.index();
+        let (goal, catch, race) = match &lone.goal {
+            Goal::Kills { to_win } => (*to_win, None, None),
+            Goal::Catch(rule) => (rule.goal_s(), Some(catch_json(rule, game.tick, self.human, seats.len(), crew_of)), None),
+            Goal::Race(rule) => (RaceRule::GOAL, None, Some(race_json(rule, seats.len(), crew_of))),
+        };
         serde_json::json!({
-            "map": map, "seed": seed, "places": seats.len(), "arms": arms, "played_s": played_s,
-            "ended_by": if lone.race.won.is_some() { "goal" } else { "clock" }, "goal": lone.race.to_win,
+            "map": map, "seed": seed, "places": seats.len(), "arms": arms, "twist": twist, "played_s": played_s,
+            "ended_by": if lone.won.is_some() { "goal" } else { "clock" }, "goal": goal, "catch": catch, "race": race,
             "commander_passes_max": self.commander_passes_max, "searches_under_way_max": self.searches_under_way_max,
             "side_state_bytes": side_state_bytes,
             "by_crew": by_crew, "by_place": by_place, "human": self.human_json(game, seats.len()),
@@ -292,4 +302,39 @@ impl LoneTally {
             "trap_catches": catches[0], "trap_catches_of_him": catches[1], "trap_share": share(catches),
         })
     }
+}
+
+/// Catch the Artifact's own counts, seconds: how long the artefact lay and was held, how long it had been free at each take, how long
+/// each take was held (by the taker's crew), the times it went to another place by itself, and each place's time held.
+fn catch_json(rule: &CatchRule, now: u32, human: Option<Place>, places: usize, crew_of: impl Fn(Place) -> usize) -> serde_json::Value {
+    let seconds = |ms: u32| (f64::from(ms) / 100.0).round() / 10.0;
+    let mut holds: [Vec<f64>; 2] = Default::default();
+    for hold in &rule.holds {
+        holds[crew_of(hold.by)].push(seconds(hold.ms(now)));
+    }
+    let held: Vec<f64> = (0..places).map(|place| seconds(rule.held_ms(place))).collect();
+    serde_json::json!({
+        "lying_s": seconds(rule.lying_ticks * TICK_MS), "held_s": seconds(rule.held_ticks * TICK_MS),
+        "lying_to_taken_s": rule.free_before_take.iter().copied().map(seconds).collect::<Vec<_>>(), "holds_s": holds,
+        "holds_ended_by_death": rule.holds.iter().filter(|hold| hold.died).count(), "returns": rule.returns,
+        "held_by_place_s": held, "top_held_s": held.iter().copied().fold(0.0, f64::max), "human_held_s": human.map(|place| held[place]),
+    })
+}
+
+/// Arms Race's own counts: when the first body had the battery (s; null: none), the strikes, the deaths on that rung and the ticks fired
+/// with a stale gun, by crew, and each place's kills on the ladder at the end.
+fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -> serde_json::Value {
+    let mut sums = [[0u32; 2]; 4];
+    for (place, climbed) in rule.climbed.iter().enumerate() {
+        let own = [climbed.strikes_pressed, climbed.strikes_landed, climbed.battery_rung_deaths, climbed.stale_gun_ticks];
+        for (sum, own) in sums.iter_mut().zip(own) {
+            sum[crew_of(place)] += own;
+        }
+    }
+    let [pressed, landed, deaths, stale] = sums;
+    serde_json::json!({
+        "battery_rung_at_s": rule.battery_rung_at.map(|at| f64::from(at) / 1000.0),
+        "strikes_pressed": pressed, "strikes_landed": landed, "battery_rung_deaths": deaths, "stale_gun_ticks": stale,
+        "rungs": (0..places).map(|place| rule.ladder_kills(place)).collect::<Vec<_>>(),
+    })
 }

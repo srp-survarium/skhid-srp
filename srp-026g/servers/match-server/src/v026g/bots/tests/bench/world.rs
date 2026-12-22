@@ -14,6 +14,7 @@ pub(super) fn give_world(m: &mut MatchBench) {
         standin_traps::tell(&mut m.game, &mut m.bots, world_tick);
         if let Some((_, fixes, health, facts)) = m.game.world_at(world_tick) {
             bodies(m, &mut parts, fixes, health, period_ms);
+            rungs(m, world_tick);
             said(m, &mut parts, facts);
             stolen_batteries_known(m);
         }
@@ -94,6 +95,15 @@ fn bodies(m: &mut MatchBench, parts: &mut [Duration; 3], fixes: Vec<Fix>, health
     }
     routes.world(game, bots);
     push.world(game, bots);
+}
+
+/// Arms Race: the gun of his rung that the world shows each player with ([`standin_race::tell`]).
+fn rungs(m: &mut MatchBench, world_tick: u32) {
+    let MatchBench { ref mut bots, ref mut game, ref mut decisions, ref mut events, .. } = *m;
+    for note in standin_race::tell(game, bots, world_tick) {
+        decisions.note(&note);
+        events.note(&note);
+    }
 }
 
 /// What the world says beyond the bodies (`Bots::facts`).

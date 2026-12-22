@@ -1,7 +1,11 @@
 use super::*;
+use super::objective::{LoneMode, Mode};
+use super::standin_catch::{self, CatchRule};
+use super::standin_ffa::Goal;
+use super::standin_race::{self, RaceRule};
 use super::tuning::CrewTunings;
+use survarium::v026g::arms_race::{self, Race, Tier};
 use survarium::v026g::lobby::rooms::RoomSize;
-use survarium::v026g::maps::RuleMode;
 
 /// A match of `per_team` bots a side to `win` batteries (Team Deathmatch
 /// when `win` is 0: the most kills when time is up), for at most
@@ -110,15 +114,32 @@ pub(crate) fn soak_volume(
     play_soak(Soak { bots, game, name: format!("soak{per_team}-s{seed}{cheat}"), win, limit_s }).0
 }
 
-/// A match of `size` lone players on the soak's field ([`lone_field`]) by `tunings`, to the kills that win or `limit_s`: how it went,
-/// and its bots and bodies at its end.
-pub(crate) fn lone_soak(size: RoomSize, limit_s: u32, seed: u64, tunings: CrewTunings) -> (Outcome, Bots, Game) {
+/// Where the artefact may appear on the soak's field, and the seconds of it that win there. On the maps it is 180; eight on 80 by 40 m
+/// live for 13 s on the average, and every hold ends with a life.
+const ARTEFACT_PLACES: [[f32; 3]; 4] = [[12.0, 0.0, 30.0], [30.0, 0.0, 8.0], [52.0, 0.0, 32.0], [68.0, 0.0, 10.0]];
+const ARTEFACT_GOAL_S: u32 = 10;
+
+/// A match of `mode`, one of every player alone, with `size` players on the soak's field ([`lone_field`]) by `tunings`, to its end or
+/// `limit_s`: how it went, and its bots and bodies then.
+pub(crate) fn lone_soak(mode: LoneMode, size: RoomSize, limit_s: u32, seed: u64, tunings: CrewTunings) -> (Outcome, Bots, Game) {
     let world = lone_field();
     let seats = Seat::of_room(size, &tunings);
-    let roster = bench_roster(&seats, bench_equipment(), &tunings);
+    let mut roster = bench_roster(&seats, bench_equipment(), &tunings);
+    let mut ladder = None;
+    let goal = match mode {
+        LoneMode::FreeForAll => Goal::Kills { to_win: standin_ffa::KILLS_TO_WIN },
+        LoneMode::CatchTheBattery => Goal::Catch(CatchRule::new(standin_catch::params_on(&ARTEFACT_PLACES, ARTEFACT_GOAL_S), seed)),
+        LoneMode::ArmsRace => {
+            let mut rng = Rng::new(0xA235 ^ seed);
+            let race = Race::draw(Tier::Full, &mut |n| rng.below(n)).expect("the game data has a ladder");
+            roster.profiles.iter_mut().for_each(|profile| arms_race::arm(profile, &race));
+            ladder = Some(*race.ladder());
+            Goal::Race(RaceRule::new(*race.ladder(), &roster.profiles))
+        }
+    };
     let mut bots = Bots::new_with(
         0xFFA0 + seed as u32,
-        super::objective::Mode::of_rules(RuleMode::FreeForAll).expect("the bots play Free for All"),
+        Mode::Lone(mode),
         0,
         &seats.iter().map(|seat| seat.side).collect::<Vec<_>>(),
         &vec![true; seats.len()],
@@ -127,15 +148,18 @@ pub(crate) fn lone_soak(size: RoomSize, limit_s: u32, seed: u64, tunings: CrewTu
         Trace::none(0),
     )
     .with_issued_kits(&roster.identities, &roster.profiles)
-    .expect("a bot can use its role's kits");
+    .expect("a bot can use its kits");
+    if let Some(ladder) = &ladder {
+        bots = bots.with_ladder(ladder, &roster.profiles).expect("a bot can hold every gun of the ladder");
+    }
     bots.map_ready(world.clone());
-    let rule = standin_ffa::LoneRule::new(&world.map, seats.len(), standin_ffa::KILLS_TO_WIN, seed);
+    let rule = standin_ffa::LoneRule::new(&world.map, seats.len(), goal, seed);
     let game = Game::seated(world, &seats, seed, None, None, Some(rule));
-    play_soak(Soak { bots, game, name: format!("lone{}-s{seed}", seats.len()), win: 0, limit_s })
+    play_soak(Soak { bots, game, name: format!("{mode:?}{}-s{seed}", seats.len()), win: 0, limit_s })
 }
 
 /// The soak's field for lone players: solo points all over it, and nothing of a team's.
-fn lone_field() -> Arc<World> {
+pub(crate) fn lone_field() -> Arc<World> {
     super::tactics::tests::field_with_solids(&[], |map| {
         let columns = [5.0, 20.0, 34.0, 46.0, 60.0, 75.0];
         let point = |x: f32, z: f32| mapdata::project::Spawn {
@@ -200,6 +224,9 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
                     notes.iter().for_each(|note| out.carry.note(note));
                     out.notes.extend(notes);
                 }
+                let notes = standin_race::tell(&mut game, &mut bots, clock / TICK_MS * TICK_MS - 300);
+                notes.iter().for_each(|note| out.decisions.note(note));
+                out.notes.extend(notes);
                 let notes = bots.facts(facts);
                 notes.iter().for_each(|note| out.decisions.note(note));
                 notes.iter().for_each(|note| out.carry.note(note));
@@ -243,8 +270,8 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
             out.winner = Some(Side::of_byte(team));
             break;
         }
-        // Lone players: the first to the kills that win.
-        if let Some((place, _)) = game.lone.as_ref().and_then(|lone| lone.race.won) {
+        // Lone players: whoever wins by the rule.
+        if let Some((place, _)) = game.lone.as_ref().and_then(|lone| lone.won) {
             out.winner = Some(Side::Lone(place));
             break;
         }
