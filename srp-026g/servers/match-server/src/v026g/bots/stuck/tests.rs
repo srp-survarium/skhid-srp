@@ -1500,7 +1500,7 @@ impl Slope {
             assert!(!by_keys, "the reckoned watch catches it");
             let yaw = super::super::kin::yaw_of([self.way.x, self.way.z]);
             stuck.caught_before(time, feet, self.next.node);
-            let held = stuck.held_at_step(time, feet, self.next.node, by_keys, rule);
+            let held = stuck.held_at_step(time, feet, self.next.node, by_keys);
             if recovery == Recovery::GiveUp && stuck.shut_walk_on_give_up(time, &self.grid, feet, self.from, self.next, held, None, None, Some(yaw)) {
                 shut.push(caught);
             }
@@ -1509,23 +1509,18 @@ impl Slope {
     }
 }
 
-/// [slid step] A body that slides to and fro before a step it does not make: with the rule its give-ups from the fifth catch on shut the step
-/// to it, for the match, until a world shows it across; without it they never do.
+/// [slid step] A body that slides to and fro before a step it does not make: its give-ups from the fifth catch on shut the step to it, for the
+/// match, until a world shows it across.
 #[test]
 fn a_body_that_slides_before_a_step_shuts_it_once_the_spot_is_hopeless() {
     let slope = Slope::new();
     let step = (slope.from.node, slope.next.node);
-    let off = crate::v026g::bots::tuning::Tuning::all_off().unstick;
+    let rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
     let mut stuck = Stuck::default();
-    assert_eq!(slope.slides(&mut stuck, &off, 10_000, 12), Vec::<u32>::new());
-    assert!(stuck.take_own_failed().is_empty() && stuck.tell_failed_links().is_empty());
-
-    let on = UnstickTuning { shut_slid_walks: true, ..off };
-    let mut stuck = Stuck::default();
-    assert_eq!(slope.slides(&mut stuck, &on, 10_000, 4), Vec::<u32>::new(), "four catches: the fast ways out come first");
+    assert_eq!(slope.slides(&mut stuck, &rule, 10_000, 4), Vec::<u32>::new(), "four catches: the fast ways out come first");
     assert!(stuck.shut_walks(30_000).is_none());
     let mut stuck = Stuck::default();
-    assert_eq!(slope.slides(&mut stuck, &on, 10_000, 5), vec![5]);
+    assert_eq!(slope.slides(&mut stuck, &rule, 10_000, 5), vec![5]);
     assert_eq!(stuck.take_own_failed(), vec![step]);
     assert!(stuck.shut_walks(3_600_000).is_some_and(|walks| walks.shut_walk_is(step.0, step.1)), "for the match");
     let (p, q) = (slope.from.at, slope.next.at);
@@ -1537,7 +1532,7 @@ fn a_body_that_slides_before_a_step_shuts_it_once_the_spot_is_hopeless() {
 #[test]
 fn a_fall_starts_the_catches_before_a_step_anew() {
     let slope = Slope::new();
-    let rule = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
     let mut stuck = Stuck::default();
     assert_eq!(slope.slides(&mut stuck, &rule, 10_000, 4), Vec::<u32>::new());
     stuck.fell(26_000, slope.from.at);
@@ -1553,7 +1548,7 @@ fn a_body_that_slides_blames_no_step_of_a_pulled_leg() {
     let near = Slope::new();
     let node = near.grid.locate(near.next.at + near.way * 1.5, 0.5).expect("a floor");
     let far = Slope { next: Waypoint { at: near.grid.position(node), node, jump: None, low: false }, ..near };
-    let rule = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
     let mut stuck = Stuck::default();
     assert_eq!(far.slides(&mut stuck, &rule, 10_000, 12), Vec::<u32>::new());
     assert!(stuck.take_own_failed().is_empty() && stuck.tell_failed_links().is_empty() && stuck.shut_walks(60_000).is_none());
@@ -1563,7 +1558,7 @@ fn a_body_that_slides_blames_no_step_of_a_pulled_leg() {
 }
 
 /// [slid step] Level 1's step in small: a straight leg over a step 0.6 m up, its ends more than a floor off it. The body slides at the foot: of
-/// that leg the one step is shut that climbs over it, none of the level ones before it, and not without the rule.
+/// that leg the one step is shut that climbs over it, none of the level ones before it.
 #[test]
 fn a_body_that_slides_under_a_pulled_leg_shuts_the_step_that_climbs() {
     let (grid, _) = super::super::path::lane_step_route(false);
@@ -1580,16 +1575,12 @@ fn a_body_that_slides_under_a_pulled_leg_shuts_the_step_that_climbs() {
     assert!(slope.grid.position(foot).y < 0.3 && slope.grid.position(top).y > 0.3);
     assert!(slope.grid.links(foot).any(|(to, kind)| to == top && kind == mapdata::LinkKind::Walk));
 
-    let off = crate::v026g::bots::tuning::Tuning::all_off().unstick;
-    let on = UnstickTuning { shut_slid_walks: true, ..off };
+    let rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
     let mut stuck = Stuck::default();
-    slope.slides(&mut stuck, &off, 10_000, 12);
-    assert!(stuck.take_own_failed().is_empty() && stuck.shut_walks(60_000).is_none());
-    let mut stuck = Stuck::default();
-    slope.slides(&mut stuck, &on, 10_000, 4);
+    slope.slides(&mut stuck, &rule, 10_000, 4);
     assert!(stuck.take_own_failed().is_empty(), "four catches: the fast ways out come first");
     let mut stuck = Stuck::default();
-    slope.slides(&mut stuck, &on, 10_000, 5);
+    slope.slides(&mut stuck, &rule, 10_000, 5);
     assert_eq!(stuck.take_own_failed(), vec![(foot, top)]);
     assert_eq!(stuck.tell_failed_links().len(), 1);
     assert!(stuck.shut_walks(3_600_000).is_some_and(|walks| walks.shut_walk_is(foot, top)), "for the match");
@@ -1638,17 +1629,17 @@ fn a_slope_has_no_step_that_climbs_over_the_body() {
 #[test]
 fn a_step_caught_before_once_or_twice_is_not_shut() {
     let slope = Slope::new();
-    let on = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
     let steps: Vec<_> = slope.grid.links(slope.from.node).filter(|&(_, kind)| kind == mapdata::LinkKind::Walk).map(|(to, _)| to).take(3).collect();
     assert_eq!(steps.len(), 3);
     let (mut stuck, mut caught) = (Stuck::default(), 0);
     let held = (0..14).filter_map(|k| {
         let (time, feet) = (10_000 + 2_000 * k, slope.from.at - slope.way * if k % 2 == 0 { 0.0 } else { 0.3 });
-        let (_, by_keys) = stuck.walking_in(time, feet, Some(4.5), None, key::FORWARD, &on)?;
+        let (_, by_keys) = stuck.walking_in(time, feet, Some(4.5), None, key::FORWARD, &rule)?;
         let to = steps[caught % 3];
         caught += 1;
         stuck.caught_before(time, feet, to);
-        Some(stuck.held_at_step(time, feet, to, by_keys, &on).is_some())
+        Some(stuck.held_at_step(time, feet, to, by_keys).is_some())
     });
     assert_eq!(held.collect::<Vec<bool>>(), [false, false, false, false, false, false, true]);
 }
@@ -1657,14 +1648,14 @@ fn a_step_caught_before_once_or_twice_is_not_shut() {
 #[test]
 fn a_body_that_gets_on_never_shuts_the_step_it_slid_before() {
     let slope = Slope::new();
-    let on = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
     let beyond = slope.next.at + slope.way * 3.0;
     let mut stuck = Stuck::default();
     for pass in 0..10 {
         let start = 10_000 + 60_000 * pass;
-        assert_eq!(slope.slides(&mut stuck, &on, start, 4), Vec::<u32>::new(), "pass {pass}");
+        assert_eq!(slope.slides(&mut stuck, &rule, start, 4), Vec::<u32>::new(), "pass {pass}");
         stuck.seen(start + 20_000, beyond);
-        assert_eq!(stuck.walking_in(start + 20_000, beyond, Some(4.5), None, key::FORWARD, &on), None);
+        assert_eq!(stuck.walking_in(start + 20_000, beyond, Some(4.5), None, key::FORWARD, &rule), None);
     }
     assert!(stuck.shut_walks(600_000).is_none() && stuck.take_own_failed().is_empty() && stuck.tell_failed_links().is_empty());
 }

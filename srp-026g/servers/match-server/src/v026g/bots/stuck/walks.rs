@@ -4,7 +4,6 @@
 use mapdata::Vec3;
 
 use super::super::geom::flat_to_segment_sqrt;
-use super::super::tuning::UnstickTuning;
 use super::{Stuck, AGAIN_MS, BESIDE_M, near};
 use super::landings::JUMP_SHUT_MS;
 
@@ -213,22 +212,22 @@ impl Stuck {
     }
 
     /// How a give-up at `time` at `feet` says that what is before the body holds it ([`Self::shut_walk_on_give_up`]), if it does: its keys held
-    /// and the body still (`by_keys`), or [slid step] with `UnstickTuning::shut_slid_walks`, by whichever watch, at a spot hopeless already where
-    /// it was caught before this step, to the floor `to`, [`SAME_STEP_CATCHES`] times.
+    /// and the body still (`by_keys`), or [slid step] by whichever watch, at a spot hopeless already where it was caught before this step, to
+    /// the floor `to`, [`SAME_STEP_CATCHES`] times.
     ///
     /// A body before a step its walk does not make does not stand still where the ground slopes: it slides to and fro, the reckoned watch
-    /// catches it, and the step stayed open. Level 6's hollow: the grid walks up the rock at (62.6, 23.2, 74.9) to (62.9, 23.4, 75.1), the
+    /// catches it, and the step would stay open. Level 6's hollow: the grid walks up the rock at (62.6, 23.2, 74.9) to (62.9, 23.4, 75.1), the
     /// client's body does not (0 of 50 in the exe rig), and bots got that step again after up to 12 give-ups in 90 s.
     ///
     /// The reckoned watch also catches a body that turns to and fro between two goals, and the step at that moment may be any good one: in
     /// 192 team matches 3 of the 8 give-ups at a hopeless spot had a step nobody had been caught before. So the step has to come again.
-    pub(crate) fn held_at_step(&self, time: u32, feet: Vec3, to: mapdata::NodeId, by_keys: bool, rule: &UnstickTuning) -> Option<HeldBy> {
+    pub(crate) fn held_at_step(&self, time: u32, feet: Vec3, to: mapdata::NodeId, by_keys: bool) -> Option<HeldBy> {
         let caught = |spot: &super::Spot| spot.before.iter().find(|&&(floor, _)| floor == to).map_or(0, |&(_, times)| times);
         let again = || self.spots.iter().any(|spot| spot.last == time && near(spot.at, feet) && caught(spot) >= SAME_STEP_CATCHES);
         if by_keys {
             return Some(HeldBy::Keys);
         }
-        (rule.shut_slid_walks && self.hopeless_here(time, feet) && again()).then_some(HeldBy::Slides)
+        (self.hopeless_here(time, feet) && again()).then_some(HeldBy::Slides)
     }
 
     /// [slid step] The body was caught at `time` at `feet` (the catch [`Self::walking_in`] just told) with its route going on to the floor `to`.

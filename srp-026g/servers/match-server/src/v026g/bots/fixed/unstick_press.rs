@@ -95,10 +95,9 @@ impl Bots {
             .body(place)
             .and_then(|body| body.estimate())
             .map_or(feet, |at| at.feet);
-        let slid = self.sides.tuning_of(bot.side).unstick.shut_slid_walks;
         let leg = bot.routing.route.as_ref().and_then(|(route, _)| {
             let points = route.points();
-            let k = if slid { route.segment_under(feet) } else { route.segment() };
+            let k = route.segment_under(feet);
             Some((*points.get(k)?, *points.get(k + 1)?))
         });
         if let Some((_, next)) = leg {
@@ -124,8 +123,7 @@ impl Bots {
                 bot.end_route(RouteEnd::NoProgress, time);
             }
             Recovery::GiveUp => {
-                let rule = &self.sides.tuning_of(bot.side).unstick;
-                let held = leg.and_then(|(_, next)| bot.stuck.held_at_step(time, feet, next.node, by_keys, rule));
+                let held = leg.and_then(|(_, next)| bot.stuck.held_at_step(time, feet, next.node, by_keys));
                 if let Some(tactics) = self.tactics.as_ref()
                     && let Some((from, next)) = leg
                     && bot.stuck.shut_walk_on_give_up(

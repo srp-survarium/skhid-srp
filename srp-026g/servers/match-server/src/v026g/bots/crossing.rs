@@ -512,15 +512,15 @@ pub(super) fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &
 pub(super) struct GivenUp {
     /// The landings of the jumps its motor gave up for the match (`Stuck::spent_landings`).
     pub(super) spent: Vec<Vec3>,
-    /// [slid step] The walk steps shut to its searches (`Stuck::shut_walks`), with `UnstickTuning::shut_slid_walks`. The way out went over
-    /// them: a body in the fire's zone in level 6's hollow was led up the rock again after its give-ups had shut that step, 1 m from the
-    /// zone's edge, and never the 10 m back the way it came.
+    /// [slid step] The walk steps shut to its searches (`Stuck::shut_walks`): those it gave up or was held at, and the match's dead walks.
+    /// Before, the way out went over them: a body in the fire's zone in level 6's hollow was led up the rock again after its give-ups had
+    /// shut that step, 1 m from the zone's edge, and never the 10 m back the way it came.
     pub(super) walks: Option<Arc<ShutWalks>>,
 }
 
 impl GivenUp {
-    pub(super) fn of(stuck: &stuck::Stuck, rule: &super::tuning::UnstickTuning, time: u32) -> Self {
-        Self { spent: stuck.spent_landings(), walks: rule.shut_slid_walks.then(|| stuck.shut_walks(time)).flatten() }
+    pub(super) fn of(stuck: &stuck::Stuck, time: u32) -> Self {
+        Self { spent: stuck.spent_landings(), walks: stuck.shut_walks(time) }
     }
 }
 

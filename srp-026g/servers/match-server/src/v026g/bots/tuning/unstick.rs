@@ -75,13 +75,6 @@ pub(crate) struct UnstickTuning {
     /// search of every bot of the team for the rest of the match, and the map's dead-link list is written to the log
     /// (`dead_links.rs`). None: each bot remembers only its own failures, for their own time.
     pub(crate) dead_links: Option<DeadLinksTuning>,
-    /// [slid step] A give-up at a spot hopeless already shuts the walk step before the body, though the body does not stand still there,
-    /// when it was caught before that step three times (`stuck::Stuck::held_at_step`): on a slope it slides to and fro before a step its
-    /// walk does not make, and its searches gave it the same step again. A body under a leg that only turns
-    /// on the step's top is held at the leg before (`path::Route::segment_under`), whichever watch caught it. The way out of a zone keeps off
-    /// the steps shut to the body too, which it did not (`crossing::GivenUp::walks`): all of them, those its walk was held at and the match's
-    /// dead walks as well. Off until its benches: level 6's hollow and level 1's step, then the teams.
-    pub(crate) shut_slid_walks: bool,
 }
 
 /// [`UnstickTuning::suicide_loud`]: a hopeless bot may kill itself with enemies sensed around it, once it has been hopeless
@@ -152,7 +145,6 @@ impl Default for UnstickTuning {
             home_gate_max_ms: Some(90_000),
             drop_shut: Some(DropShut::default()),
             dead_links: Some(DeadLinksTuning::default()),
-            shut_slid_walks: false,
         }
     }
 }
