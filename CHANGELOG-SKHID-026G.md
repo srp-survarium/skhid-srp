@@ -9,6 +9,23 @@ release that made it what it is now.
 
 ---
 
+## 22 Dec, 04:36 — Two new workshop guns, and new materials for the first nine (update required)
+
+<!-- Revision 112 (026g-rev112), released 2026-12-22 04:36 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 610 MB).
+
+- **New: the Tikhar, an air rifle that fires steel balls** (level 2). It is nearly silent and holds 8 rounds.
+  - Every shot uses air. **Hold the reload key to pump it**; a short press reloads as usual.
+  - With less air the ball flies slower and does less damage. At full pressure: damage 72, armour penetration 40.
+- **New: the Helsing, a crossbow with an 8-bolt drum** (level 3). It is nearly silent, and its bolts fly in an arc.
+  - Damage 118, armour penetration 52.
+- Both shoot through thin sheet metal, with part of the damage left. Each has a round of its own.
+- **The nine earlier workshop weapons look better**: new materials and sharper textures, on their sights, mounts and shells too.
+- A bullet that goes through a wall and then through a player no longer gets its damage back for the next player behind. This is for every gun.
+
+Replays recorded before update 112 won’t play on this version.
+
 ## 21 Dec, 23:56 — Bots: Vostok's electric anomaly, and bushes in Research
 
 <!-- A server update on revision 111 (no new revision, no game update), released 2026-12-21 23:56 UTC. -->
