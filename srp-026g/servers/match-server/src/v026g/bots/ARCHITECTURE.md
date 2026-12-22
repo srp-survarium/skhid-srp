@@ -238,6 +238,11 @@ and the two-column counts are still kept by team; the bridge `side::two_teams` r
 - **A side** (`SideState`): what it knows (`TeamKnowledge`), its modifiers and signals, its features (`SideFeatures`), its cheat
   clock (none for a lone side: no cheat percept), its commander's clock (`CommanderClock`, `commander/clock.rs`; a wake-up
   goes through `CommanderClock::wake`), the plays an interrupter suspended.
+- **When a side's commander runs** has two rules, by the match's shape (`SideStates::shape`, `maps::Sides`), asked where the poll
+  picks the passes (`Bots::commanders`) and in the pass's `clock` stage (`commander/clock.rs`). Two teams: the rule they always had
+  (team 1 put off a tick, or pulled half a period early, so the two passes seldom share a poll). Every player alone: at most two
+  passes a poll, the side due longest first, its due time counted from no earlier than the match's latest pass, so a wake-up to an
+  old time (a world's new life) does not put a side ahead of those waiting longer; each side due runs by the `ceil(n / 2)`-th poll.
 
 **`TeamKnowledge` is not split by the match's shape.** A lone side has the whole struct, and the parts only a team's stages
 write (the callouts others hear, `fights`, the push, the strike, the Breaches, the battery and Research parts) stay empty:
