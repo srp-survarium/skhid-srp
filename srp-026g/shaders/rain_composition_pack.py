@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
 """Fold the zero wet-material factor in the rain resolve.
 
-    rain_composition_pack.py <stock resources.db> <three-maps-021-lighting folder> <out>
+    rain_composition_pack.py <stock resources.db> <pack folders in LAYERS order> <out>
 
 Apply the same SM4 edit on the 60 native and four adapted composition
-programs. Preserve all weather selectors and constants.
+programs, as the packs of LAYERS leave them (srgb-albedo's linear albedo
+read among them). Preserve all weather selectors and constants.
 """
 import argparse
+from collections import Counter
 import hashlib
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 
-from post_blend_pack import HERE, LIGHTING, STOCK_DB, listed_pack
+from point_light_pack import installed_programs
+from post_blend_pack import HERE, LIGHTING, STOCK_DB
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import Program, dest, float_bits, ins, scalar, value  # noqa: E402
 
-PREFIX = 'shaders/sm_4_0/composition.ps/'
+FAMILY = 'composition.ps'
+PREFIX = f'shaders/sm_4_0/{FAMILY}/'
+LAYERS = [LIGHTING, 'srgb-albedo']
 
 
 def sha(data):
@@ -69,45 +71,30 @@ def change(base, key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stock', type=Path)
-    parser.add_argument('lighting', type=Path)
+    parser.add_argument('folders', type=Path, nargs=len(LAYERS), help=', '.join(LAYERS))
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    repo = Path(subprocess.check_output(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
-    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
-    pack = listed_pack(args.lighting, LIGHTING)
-    installed = {op['path']: op['base_sha256'] for op in pack['operations']
-                 if op['op'] == 'replace_file' and op['path'].startswith(PREFIX)}
+    programs = installed_programs(args.stock, [FAMILY], zip(args.folders, LAYERS, strict=True))
+    if len(programs) != 64 or Counter(ident for _, ident in programs.values()) != {'srgb-albedo': 64}:
+        parser.error('unexpected composition coverage')
     operations, outputs = [], {}
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([dbgrab, args.stock, 'get', PREFIX, tmp], check=True, stdout=subprocess.DEVNULL)
-        files = sorted(Path(tmp).iterdir())
-        if len(files) != 64 or len(installed) != 4:
-            parser.error('unexpected composition coverage')
-        for file in files:
-            key = file.name.split('__', 3)[-1]
-            path = PREFIX + key
-            base = file.read_bytes()
-            if path in installed:
-                if sha(base) != installed.pop(path):
-                    parser.error(f'{path}: wrong lighting base')
-                base = (args.lighting / 'files' / path).read_bytes()
-            try:
-                blob = change(base, key)
-            except ValueError as exc:
-                parser.error(f'{path}: {exc}')
-            if blob != base:
-                outputs[path] = blob
-                operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
-    if installed or len(outputs) != 64:
+    for path, (base, _) in programs.items():
+        try:
+            blob = change(base, path[len(PREFIX):])
+        except ValueError as exc:
+            parser.error(f'{path}: {exc}')
+        if blob != base:
+            outputs[path] = blob
+            operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
+    if len(outputs) != 64:
         parser.error(f'unexpected composition coverage, {len(outputs)} changed')
     pack = {
-        'format_version': 1, 'id': 'rain-composition', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'rain-composition', 'version': '2', 'target_build': '0.26g',
         'description': 'Fold the zero wet-material factor in the rain resolve. Built by srp-026g/shaders/rain_composition_pack.py. '
                        'SHA-256 of all 64 resources in path order ' + sha(b''.join(outputs.values())),
-        'base_db_sha256': STOCK_DB, 'requires': [LIGHTING], 'operations': operations,
+        'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
     }
     for path, data in outputs.items():
         dest = args.out / 'files' / path

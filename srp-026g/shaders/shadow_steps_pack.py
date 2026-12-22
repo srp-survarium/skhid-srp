@@ -1,31 +1,30 @@
 #!/usr/bin/env python3
 """Local shadows use the four texel offsets supplied by patch 435.
 
-    shadow_steps_pack.py <stock resources.db> <three-maps-021-lighting> <light-skip> <out>
+    shadow_steps_pack.py <stock resources.db> <pack folders in LAYERS order> <out>
 
-Adjust the installed SM4 code. The shadowed point programs in light-skip
-already contain the point-light-faces receiver test. The other point and
-spot programs come from light-skip or the lighting pack. Both include the
-earlier map profiles and the native body.
+Adjust the installed SM4 code: the programs as the packs of LAYERS leave
+them (the lighting pack's map profiles and native body, the point-light-faces
+receiver test, light-skip, light-direction's shared direction, and light-range's fade)
 """
 import argparse
 from collections import Counter
 import hashlib
 import json
-import os
 import struct
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 
-from post_blend_pack import HERE, LIGHTING, STOCK_DB, listed_pack
+from point_light_pack import installed_lights
+from post_blend_pack import HERE, LIGHTING, STOCK_DB
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import Program, dest, float_bits, ins, store, string, uint  # noqa: E402
 
 FAMILIES = {'point': 16, 'spot': 16, 'obb': 8, 'plane_spot': 8, 'capsule': 1}
 SKIP = 'light-skip'
+LAYERS = [LIGHTING, 'point-light-faces', SKIP, 'light-direction', 'light-range']
+SOURCES = {'light-range': 49}  # where each program comes from
 
 
 def sha(data):
@@ -173,48 +172,32 @@ def change(base, shape):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stock', type=Path)
-    parser.add_argument('lighting', type=Path)
-    parser.add_argument('skip', type=Path)
+    parser.add_argument('folders', type=Path, nargs=len(LAYERS), help=', '.join(LAYERS))
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    repo = Path(subprocess.check_output(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
-    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
-    installed = {}
-    for folder, ident in ((args.lighting, LIGHTING), (args.skip, SKIP)):
-        for op in listed_pack(folder, ident)['operations']:
-            if op['op'] == 'replace_file' and '_light_accumulator.ps/' in op['path']:
-                installed[op['path']] = folder / 'files' / op['path'], ident
-
     counts, sources = Counter(), Counter()
     operations, outputs = [], {}
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([dbgrab, args.stock, 'get', 'light_accumulator.ps/', tmp],
-                       check=True, stdout=subprocess.DEVNULL)
-        for file in sorted(Path(tmp).iterdir()):
-            _, _, family, key = file.name.split('__', 3)
-            shape = family.removesuffix('_light_accumulator.ps')
-            path = f'shaders/sm_4_0/{family}/{key}'
-            src, ident = installed.pop(path, (file, 'stock'))
-            base = src.read_bytes()
-            counts[shape] += 1
-            sources[ident] += 1
-            try:
-                blob = change(base, shape)
-            except ValueError as exc:
-                parser.error(f'{path}: {exc}')
-            if blob != base:
-                outputs[path] = blob
-                operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
-    if installed or counts != FAMILIES or sources != {LIGHTING: 8, SKIP: 32, 'stock': 9} or len(outputs) != 24:
+    for path, (base, ident) in installed_lights(args.stock, zip(args.folders, LAYERS, strict=True)).items():
+        family = path.split('/')[2]
+        shape = family.removesuffix('_light_accumulator.ps')
+        counts[shape] += 1
+        sources[ident] += 1
+        try:
+            blob = change(base, shape)
+        except ValueError as exc:
+            parser.error(f'{path}: {exc}')
+        if blob != base:
+            outputs[path] = blob
+            operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
+    if counts != FAMILIES or sources != SOURCES or len(outputs) != 24:
         parser.error(f'unexpected lighting coverage {counts} {sources}, {len(outputs)} changed')
     pack = {
-        'format_version': 1, 'id': 'shadow-steps', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'shadow-steps', 'version': '2', 'target_build': '0.26g',
         'description': 'Local shadows use the four texel offsets supplied by patch 435. Built by srp-026g/shaders/shadow_steps_pack.py. '
                        'SHA-256 of all 24 resources in path order ' + sha(b''.join(outputs.values())),
-        'base_db_sha256': STOCK_DB, 'requires': [LIGHTING, SKIP], 'operations': operations,
+        'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
     }
     for path, data in outputs.items():
         dest = args.out / 'files' / path

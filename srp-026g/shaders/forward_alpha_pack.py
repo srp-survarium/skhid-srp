@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Drop the extra Fresnel term in forward_lighting.ps opacity (#4323).
 
-    forward_alpha_pack.py <v021d-forward-fog folder> <out>
+    forward_alpha_pack.py <v021d-forward-fog folder> <forward-shadow folder> <out>
 
-The 840 programs with a varying term all come from the fog adapter.
+The 840 programs with a varying term all come from the fog adapter, 420 of
+them as forward-shadow changes them over it (installed before this pack).
 In the remaining 60 (vertex input 12) the compiler already folded it.
 """
 import argparse
@@ -20,6 +21,7 @@ sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import INPUT, Program, dest, float_bits, ins, scalar, value  # noqa: E402
 
 FOG = 'v021d-forward-fog'
+SHADOW = 'forward-shadow'
 PREFIX = 'shaders/sm_4_0/forward_lighting.ps/'
 
 
@@ -81,6 +83,7 @@ def change(base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('fog', type=Path)
+    parser.add_argument('shadow', type=Path)
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
@@ -90,20 +93,29 @@ def main():
                    if op['op'] == 'replace_file' and op['path'].startswith(PREFIX))
     if len(set(paths)) != 840 or len(paths) != 840:
         parser.error('unexpected forward-lighting coverage')
+    shadow = {}
+    for op in listed_pack(args.shadow, SHADOW)['operations']:
+        if op['path'] not in paths:
+            continue
+        if op['op'] != 'replace_file' or sha((args.fog / 'files' / op['path']).read_bytes()) != op['base_sha256']:
+            parser.error(f'{op["path"]}: {SHADOW} is not over {FOG}')
+        shadow[op['path']] = args.shadow / 'files' / op['path']
+    if len(shadow) != 420:
+        parser.error(f'unexpected {SHADOW} coverage')
     operations, outputs = [], {}
     for path in paths:
-        base = (args.fog / 'files' / path).read_bytes()
+        base = shadow.get(path, args.fog / 'files' / path).read_bytes()
         try:
             outputs[path] = change(base)
         except ValueError as exc:
             parser.error(f'{path}: {exc}')
         operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
     pack = {
-        'format_version': 1, 'id': 'forward-alpha', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'forward-alpha', 'version': '2', 'target_build': '0.26g',
         'description': 'Forward opacity without the extra 1e-6 Fresnel term. Built by '
                        'srp-026g/shaders/forward_alpha_pack.py. SHA-256 of all 840 resources in path order '
                        + sha(b''.join(outputs.values())),
-        'base_db_sha256': STOCK_DB, 'requires': [FOG], 'operations': operations,
+        'base_db_sha256': STOCK_DB, 'requires': [FOG, SHADOW], 'operations': operations,
     }
     for path, data in outputs.items():
         dest_path = args.out / 'files' / path

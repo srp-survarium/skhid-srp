@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Water's sun shadow and rain reads, one pack a define.
 
-    water_shadow_pack.py --pack <water-skip|water-rain> <stock resources.db> <three-maps-021-lighting folder> <out>
+    water_shadow_pack.py --pack <water-skip|water-rain> <stock resources.db> <three-maps-021-lighting folder>
+                         [--under <water-skip folder>] <out>
 
 water-skip skips the shadow taps of cascades outside the receiver; water-rain skips
-rain shadow reads outside their map and puddle rings under shelter.
+rain shadow reads outside their map and puddle rings under shelter. water-rain is
+layered over water-skip (--under): its programs are compiled with both defines.
 
 Build the 60 quality-3 water programs. Keep the 18 weather profiles on
 the eight static-mesh programs and check the fog boundary on every join.
@@ -26,9 +28,12 @@ from shaders import Program  # noqa: E402
 FAMILY = 'forward_water.ps'
 PREFIX = f'shaders/sm_4_0/{FAMILY}/'
 SOURCE = HERE / 'stock/sm_4_0' / FAMILY
+SKIP = 'SRP_SKIP_OUTSIDE_WATER_SHADOWS'
+# id: (defines, the pack it is layered over, version, description)
 PACKS = {
-    'water-skip': ('SRP_SKIP_OUTSIDE_WATER_SHADOWS', 'Water skips the shadow taps of cascades outside the receiver.'),
-    'water-rain': ('SRP_WATER_SKIP_SHELTER', 'Skip rain shadow reads outside their map and puddle rings under shelter.'),
+    'water-skip': ([SKIP], None, '1', 'Water skips the shadow taps of cascades outside the receiver.'),
+    'water-rain': ([SKIP, 'SRP_WATER_SKIP_SHELTER'], 'water-skip', '2',
+                   'Skip rain shadow reads outside their map and puddle rings under shelter.'),
 }
 
 
@@ -76,11 +81,18 @@ def main():
     parser.add_argument('--pack', choices=PACKS, required=True)
     parser.add_argument('stock', type=Path)
     parser.add_argument('lighting', type=Path)
+    parser.add_argument('--under', type=Path)
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    define, description = PACKS[args.pack]
+    defines_on, under_id, version, description = PACKS[args.pack]
+    if (args.under is None) != (under_id is None):
+        parser.error(f'{args.pack}: --under <{under_id} folder>' if under_id else f'{args.pack} has no --under')
+    under = {}
+    if under_id:
+        for op in listed_pack(args.under, under_id)['operations']:
+            under[op['path']] = op, args.under / 'files' / op['path']
     lighting = listed_pack(args.lighting, LIGHTING)
     installed = {op['path']: op for op in lighting['operations']
                  if op['op'] == 'replace_file' and op['path'].startswith(PREFIX)}
@@ -94,7 +106,8 @@ def main():
         jobs = []
         for key in keys:
             defines = db.registry.defines(FAMILY, key)
-            jobs.extend([(SOURCE, 'ps_4_0', defines), (SOURCE, 'ps_4_0', defines + [(define, '1')])])
+            jobs.extend([(SOURCE, 'ps_4_0', defines),
+                         (SOURCE, 'ps_4_0', defines + [(define, '1') for define in defines_on])])
         programs = iter(compiler.map(jobs))
         for key in keys:
             path = PREFIX + key
@@ -114,17 +127,22 @@ def main():
             else:
                 base = resource
                 blob = resource[:dxbc_at(resource)] + trial.data
+            if under_id:
+                op, file = under.pop(path, (None, None))
+                if op is None or op['op'] != 'replace_file' or op['base_sha256'] != sha(base):
+                    parser.error(f'{key}: {under_id} is not over the program this one starts from')
+                base = file.read_bytes()
             if blob == base:
                 parser.error(f'{key}: unchanged')
             outputs[path] = blob
             operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
-    if installed:
-        parser.error('unhandled water program in the lighting pack')
+    if installed or under:
+        parser.error(f'unhandled water program in the lighting or {under_id} pack')
     pack = {
-        'format_version': 1, 'id': args.pack, 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': args.pack, 'version': version, 'target_build': '0.26g',
         'description': description + ' Built by srp-026g/shaders/water_shadow_pack.py. '
                        'SHA-256 of all 60 resources in path order ' + sha(b''.join(outputs.values())),
-        'base_db_sha256': STOCK_DB, 'requires': [LIGHTING], 'operations': operations,
+        'base_db_sha256': STOCK_DB, 'requires': [LIGHTING] + ([under_id] if under_id else []), 'operations': operations,
     }
     for path, data in outputs.items():
         dest = args.out / 'files' / path

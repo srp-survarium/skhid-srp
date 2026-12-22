@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Try the 0.26g forward path on tiled/window/glass_tile alone (#4297).
 
-Run under tools/dev with the stock resources.db, forward-effects and
-v021d-forward-fog pack folders, and a new pack directory.
+Run under tools/dev with the stock resources.db, the pack folders of LAYERS
+(release/content.tsv's order) and a new pack directory. The panes start from
+the forward programs as those packs leave them.
 The stock glass_tile_forward is a test of distortion as well as lighting.
 Keep its pass layout for transparent lighting, with the tile's own optics.
 """
@@ -26,6 +27,7 @@ from shaders import Program, string, uint  # noqa: E402
 
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 TILE = 'material_instances/tiled/window/glass_tile.material'
+LAYERS = ['v021d-forward-fog', 'forward-shadow', 'forward-alpha', 'forward-effects', 'weather-share']
 TEMPLATE = 'material_instances/tiled/window/glass_tile_forward.material'
 SOURCES = {
     TILE: 'da7689787851aaee2c4c8b996b8c8cf193d6c0f9cd1e4e24fd6dac4f31724d89',
@@ -168,13 +170,23 @@ def compile_tail(work, collect):
     return path.read_bytes()
 
 
-def shaders(work, effects, fog):
-    def inputs(folder, name):
-        return {op['path']: folder / 'files' / op['path']
-                for op in listed_pack(folder, name)['operations'] if 'path' in op}
+def installed(folders):
+    """{path: file} of the forward programs as the packs leave them, each replace checked."""
+    files = {}
+    for folder, name in zip(folders, LAYERS, strict=True):
+        for op in listed_pack(folder, name)['operations']:
+            path = op.get('path', '')
+            parts = path.split('/')
+            if len(parts) != 4 or parts[2] not in ('forward_base.ps', 'forward_lighting.ps', 'forward_probe_lighting.ps'):
+                continue
+            if path in files and (op['op'] != 'replace_file' or op['base_sha256'] != sha(files[path].read_bytes())):
+                raise ValueError(f'{name}: {path} is not over the program under it')
+            files[path] = folder / 'files' / path
+    return files
 
-    base = inputs(effects, 'forward-effects')
-    lights = inputs(fog, 'v021d-forward-fog')
+
+def shaders(work, folders):
+    base = lights = installed(folders)
     root = 'shaders/sm_4_0/'
     single = '_' * 67
     capture = compile_tail(work, True)
@@ -194,8 +206,7 @@ def shaders(work, effects, fog):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stock_db', type=Path)
-    parser.add_argument('effects', type=Path)
-    parser.add_argument('fog', type=Path)
+    parser.add_argument('folders', type=Path, nargs=len(LAYERS), help=', '.join(LAYERS))
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
@@ -211,14 +222,14 @@ def main():
             if sha(data) != digest:
                 parser.error(f'unexpected 0.26g {path}')
             sources[path] = data
-        programs = dict(shaders(Path(work), args.effects, args.fog))
+        programs = dict(shaders(Path(work), args.folders))
     data = forward(sources[TILE], sources[TEMPLATE])
     pack = {
-        'format_version': 1, 'id': 'forward-glass', 'version': '2', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'forward-glass', 'version': '3', 'target_build': '0.26g',
         'description': '0.26g forward glass with two pairs of layers. Built by '
                        'srp-026g/shaders/forward_glass_pack.py. Material and shaders SHA-256 '
                        + sha(data + b''.join(programs.values())),
-        'requires': ['forward-effects', 'v021d-forward-fog'],
+        'requires': LAYERS,
         'base_db_sha256': STOCK_DB,
         'operations': [
             {'op': 'replace_file', 'path': TILE, 'base_sha256': SOURCES[TILE]},

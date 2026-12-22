@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Steady the sun shadow on lit particles at Shadows High and Ultra.
 
-    particle_shadow_pack.py <forward-effects folder> <out>
+    particle_shadow_pack.py <forward-effects folder> <lit-subuv folder> <out>
 
-Only the installed programs matter. The extended mask has 17,280 keys.
+Only the installed programs matter: forward-effects', and lit-subuv's where
+it replaces them (its sub-UV blend is under this change, as installed). The extended mask has 17,280 keys.
 Some use a different light loop from the native program with the same
 material. Locate both rotated discs in each actual sun branch.
 """
@@ -118,11 +119,17 @@ def stable(dx, size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('effects', type=Path)
+    parser.add_argument('subuv', type=Path)
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
     effects = listed_pack(args.effects, 'forward-effects')
+    subuv = {}
+    for op in listed_pack(args.subuv, 'lit-subuv')['operations']:
+        if op['op'] != 'replace_file' or sha((args.effects / 'files' / op['path']).read_bytes()) != op['base_sha256']:
+            parser.error(f'{op["path"]}: lit-subuv is not over forward-effects')
+        subuv[op['path']] = args.subuv / 'files' / op['path']
     paths = sorted(op['path'] for op in effects['operations'] if op['path'].startswith(PREFIX))
     if len(set(paths)) != 17280 or len(paths) != 17280:
         parser.error('unexpected particle coverage')
@@ -131,7 +138,7 @@ def main():
         key = path[len(PREFIX):]
         if key[4] not in '23':
             continue
-        base = (args.effects / 'files' / path).read_bytes()
+        base = subuv.get(path, args.effects / 'files' / path).read_bytes()
         start = dxbc_at(base)
         try:
             new = stable(base[start:], 1024 if key[4] == '2' else 2048)
@@ -145,11 +152,11 @@ def main():
     if counts != {'2': 270, '3': 270}:
         parser.error(f'unexpected shadow coverage {counts}')
     pack = {
-        'format_version': 1, 'id': 'particle-shadow', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'particle-shadow', 'version': '2', 'target_build': '0.26g',
         'description': 'Four fixed sun comparisons in the first two particle cascades. Built by '
                        'srp-026g/shaders/particle_shadow_pack.py. SHA-256 of all 540 resources in path order '
                        + sha(b''.join(outputs.values())),
-        'base_db_sha256': effects['base_db_sha256'], 'requires': [effects['id']], 'operations': operations,
+        'base_db_sha256': effects['base_db_sha256'], 'requires': [effects['id'], 'lit-subuv'], 'operations': operations,
     }
     for path, data in outputs.items():
         dest_path = args.out / 'files' / path

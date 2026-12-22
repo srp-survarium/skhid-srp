@@ -181,10 +181,11 @@ def main():
     print(kinds, animated.cache_info())
     digest = hashlib.sha256(b''.join(files.values())).hexdigest()
     pack = {
-        'format_version': 1, 'id': 'lit-subuv', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'lit-subuv', 'version': '2', 'target_build': '0.26g',
         'description': 'Blend the two atlas frames of animated lit particles. '
                        'Built by srp-026g/shaders/lit_subuv_pack.py. SHA-256 ' + digest,
-        'base_db_sha256': effects['base_db_sha256'], 'operations': operations,
+        # @2: vostok-port layers a replace only over a pack it requires.
+        'base_db_sha256': effects['base_db_sha256'], 'requires': ['forward-effects'], 'operations': operations,
     }
     args.out.mkdir(parents=True)
     for path, data in files.items():

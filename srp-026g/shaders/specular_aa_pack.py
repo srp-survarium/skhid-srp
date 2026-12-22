@@ -4,8 +4,10 @@
     specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>
 
 Take the installed programs, including ported vertex blends and weapon
-decals. The filtered families carry one uniform toggle for live
-comparison (#4485). The ordinary families and their masks stay untouched.
+decals, as the packs of LAYERS leave them: srgb-albedo's writers put the
+albedo first, so the Lambert normal is o1.xy. The filtered families carry
+one uniform toggle for live comparison (#4485). The ordinary families and
+their masks stay untouched.
 """
 import argparse
 from collections import Counter
@@ -33,7 +35,9 @@ LAYERS = [
     'v021d-material-visibility', 'v021d-vertex-blend', 'v021d-vertex-blend-normal-off',
     'v021d-vertex-blend-normal-on', 'v021d-vertex-alpha', 'v021d-vertex-alpha-parallax',
     'v021d-vertex-blend-consider-off', 'v021d-vertex-blend-parallax', 'london-v042', 'weapon-decal-uv',
+    'terrain-detail', 'parallax-near', 'static-detail', 'olta-coverage', 'srgb-albedo',
 ]
+NORMAL = 1  # the render target of the Lambert normal: srgb-albedo's writers put the albedo at 0
 
 
 def filter_ops(n, work):
@@ -189,11 +193,11 @@ def alternative(dx):
     ops = p.ops
     if ops[-1] != ins(62) or sum(op[0] & 2047 == 62 for op in ops) != 1:
         raise ValueError('expected one return at the end of the material')
-    i = write_index(ops, 0, 3)
+    i = write_index(ops, NORMAL, 3)
     j = write_index(ops, 2, 2)
-    if ops[i] == ins(54, dest(0, 15, OUTPUT), vector(.5, .5, 0, 0)):
+    if ops[i] == ins(54, dest(NORMAL, 15, OUTPUT), vector(.5, .5, 0, 0)):
         return bytes(4) + dx  # a constant normal, both derivatives zero
-    if (ops[i][0] & 2047 != 0 or ops[i][1:3] != dest(0, 3, OUTPUT)
+    if (ops[i][0] & 2047 != 0 or ops[i][1:3] != dest(NORMAL, 3, OUTPUT)
             or ops[i][5:] != vector(.5, .5, 0, 0) or ops[j][0] & 2047 not in (54, 56)
             or ops[j][1:3] != dest(2, 2, OUTPUT)):
         raise ValueError('unexpected Lambert or material output')
@@ -204,7 +208,7 @@ def alternative(dx):
     # if_nz on a draw-uniform value. With the filter off move the untouched
     # material channel. The other outputs and all texture reads are shared.
     ops[-1:-1] = [
-        ins(54, dest(0, 3, OUTPUT), swizzled(n, 'xyxx')),
+        ins(54, dest(NORMAL, 3, OUTPUT), swizzled(n, 'xyxx')),
         ins(31 | 0x40000, enabled),
         *filter_ops(n, work),
         ins(18),
@@ -234,8 +238,9 @@ def overlay(files, folders):
     for folder, ident in zip(folders, LAYERS, strict=True):
         for op in listed_pack(folder, ident)['operations']:
             path = op.get('path', '')
-            if path.startswith(ROOT + 'gbuffer_pass.ps/'):
-                key = ('gbuffer_pass', path.split('/')[-1])
+            family = path[len(ROOT):].split('/')[0].removesuffix('.ps')
+            if path.startswith(ROOT) and family in FAMILIES:
+                key = (family, path.split('/')[-1])
                 expected = 'replace_file' if key in files else 'add_file'
                 if op['op'] != expected:
                     raise ValueError(f'{ident}: {path}: expected {expected}')
@@ -277,7 +282,7 @@ def main():
     if changed != 7230:
         parser.error(f'unexpected number of varying normals, {changed}')
     pack = {
-        'format_version': 1, 'id': 'specular-aa', 'version': '3', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'specular-aa', 'version': '4', 'target_build': '0.26g',
         'description': 'Live specular AA on G-buffer materials and terrain built by srp-026g/shaders/specular_aa_pack.py. '
                        'SHA-256 of all 9118 resources in path order ' + digest.hexdigest(),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,

@@ -3,6 +3,8 @@
 
     normal_decode_pack.py <stock resources.db> <pack folders in LAYERS order> <out>
 
+The programs as the packs of LAYERS leave them (in release/content.tsv's order).
+
 Match the whole five-instruction normalize/clamp after the unpack, also
 in the adapted map profiles. The shorter unclamped decodes and the SSDO
 program that folds normalization into later products are left alone.
@@ -11,20 +13,20 @@ import argparse
 from collections import Counter
 import hashlib
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 
-from post_blend_pack import HERE, LIGHTING, STOCK_DB, listed_pack
+from point_light_pack import installed_programs
+from post_blend_pack import HERE, LIGHTING, STOCK_DB
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import Program, dest, float_bits, ins, scalar, swizzled, value, vector  # noqa: E402
 
 ROOT = 'shaders/sm_4_0/'
 LAYERS = [LIGHTING, 'london-probes', 'composition-v044a', 'v011e-radar-composition',
-          'sun-shadow', 'light-skip']
+          'sun-shadow', 'point-light-faces', 'light-skip', 'light-direction', 'light-range',
+          'shadow-steps', 'light-products', 'skin-scattering', 'ssr-hits', 'srgb-albedo',
+          'rain-composition', 'composition-view', 'wet-gloss']
 STOCK = {
     'ambient_light': 24, 'capsule_light_accumulator': 1, 'composition': 64,
     'environment_probe_lighting': 32, 'obb_light_accumulator': 8,
@@ -106,29 +108,8 @@ def change(data):
 
 
 def installed(stock, folders):
-    repo = Path(subprocess.check_output(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
-    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
-    programs = {}
-    with tempfile.TemporaryDirectory() as tmp:
-        for name, count in STOCK.items():
-            prefix = ROOT + name + '.ps/'
-            subprocess.run([dbgrab, stock, 'get', prefix, tmp], check=True, stdout=subprocess.DEVNULL)
-            files = sorted(Path(tmp).glob(prefix.replace('/', '__') + '*'))
-            if len(files) != count:
-                raise ValueError(f'{name}: expected {count} stock programs, got {len(files)}')
-            for path in files:
-                programs[prefix + path.name.split('__', 3)[-1]] = path.read_bytes()
-    # light-skip supplies all of the point-light-faces keys already.
-    prefixes = tuple(ROOT + name + '.ps/' for name in CHANGED)
-    for folder, ident in zip(folders, LAYERS, strict=True):
-        for op in listed_pack(folder, ident)['operations']:
-            path = op.get('path', '')
-            if path.startswith(prefixes):
-                if op['op'] not in ('add_file', 'replace_file'):
-                    raise ValueError(f'{path}: unexpected layer operation')
-                programs[path] = (folder / 'files' / path).read_bytes()
-    return programs
+    programs = installed_programs(stock, [name + '.ps' for name in CHANGED], zip(folders, LAYERS, strict=True))
+    return {path: program for path, (program, _) in programs.items()}
 
 
 def main():
@@ -153,7 +134,7 @@ def main():
     if counts != CHANGED or total != 1050:
         parser.error(f'unexpected normal decode coverage, {counts}, {total} sites')
     pack = {
-        'format_version': 1, 'id': 'normal-decode', 'version': '2', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'normal-decode', 'version': '3', 'target_build': '0.26g',
         'description': 'Keep the Lambert normal inside its encoding disc. Built by '
                        'srp-026g/shaders/normal_decode_pack.py. SHA-256 of all 364 resources '
                        'in path order ' + sha(b''.join(outputs.values())),

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Share each identical weather body in the installed 0.26g forward fog and local lights.
 
-    weather_share_pack.py <lighting> <forward-fog> <forward-effects> <point-light-faces> <light-skip> <out>
+    weather_share_pack.py <pack folders in PACKS order> <out>
 
-All inputs are pack folders. The input order is the order in release/content.tsv.
+All inputs are pack folders. The input order is the order in release/content.tsv:
+the programs as every pack before this one that changes them leaves them.
 """
 import argparse
 from collections import Counter
@@ -18,7 +19,8 @@ from post_blend_pack import HERE, LIGHTING, STOCK_DB, dxbc_at, listed_pack
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import Program, store  # noqa: E402
 
-PACKS = (LIGHTING, 'v021d-forward-fog', 'forward-effects', 'point-light-faces', 'light-skip')
+PACKS = (LIGHTING, 'v021d-forward-fog', 'forward-shadow', 'forward-alpha', 'forward-effects', 'point-light-faces',
+         'light-skip', 'light-direction', 'light-range', 'shadow-steps', 'light-products', 'normal-decode')
 FOG = {'forward_base.ps', 'forward_lighting.ps', 'forward_probe_lighting.ps'}
 LIGHTS = {'point_light_accumulator.ps', 'spot_light_accumulator.ps'}
 ELSE, END, RET = (0x01000012,), (0x01000015,), (0x0100003e,)
@@ -229,10 +231,10 @@ def main():
         output.write_bytes(data)
     for fog, name in [(True, 'forward fog'), (False, 'local lights')]:
         print(f'{name}: {keys[fog]} keys, {distinct[fog]} programs, {sizes[fog]} distinct bytes removed')
-    if keys != {True: 2338, False: 32} or distinct != {True: 1144, False: 12}:
+    if keys != {True: 2338, False: 32} or distinct != {True: 814, False: 12}:
         parser.error('unexpected weather shader coverage')
     pack = {
-        'format_version': 1, 'id': 'weather-share', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'weather-share', 'version': '2', 'target_build': '0.26g',
         'description': 'One body for 18 profiles in the installed forward fog and local lights. '
                        'Built by srp-026g/shaders/weather_share_pack.py. SHA-256 in path order '
                        + digest.hexdigest(),

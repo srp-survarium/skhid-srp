@@ -4,9 +4,11 @@
     srgb_albedo_pack.py <stock resources.db> <content packs folder> <new pack folder>
 
 Apply the same local SM4 substitution to the stock and adapted material
-writers, both decal families, the three composition families and skin.
-Terrain, the editor view and the no-material fallback need their own
-conversions. Compile those from recovered source.
+writers, both decal families, the three composition families and skin, as
+the packs of LAYERS leave them (skin-scattering's table, parallax-near's
+and static-detail's G-buffer writers among them). Terrain, the editor view
+and the no-material fallback need their own conversions. Compile those from
+recovered source, terrain with terrain-detail's single detail lookup.
 """
 import argparse
 import functools
@@ -30,11 +32,14 @@ LAYERS = (
     'three-maps-021-lighting', 'v021d-material-visibility', 'v021d-vertex-blend',
     'v021d-vertex-blend-normal-off', 'v021d-vertex-blend-normal-on', 'v021d-vertex-alpha',
     'v021d-vertex-alpha-parallax', 'v021d-vertex-blend-consider-off', 'v021d-vertex-blend-parallax',
-    'london-v042', 'composition-v044a', 'v011e-radar-composition', 'weapon-decal-uv', 'olta-coverage',
+    'london-v042', 'composition-v044a', 'v011e-radar-composition', 'weapon-decal-uv', 'skin-scattering',
+    'terrain-detail', 'parallax-near', 'static-detail', 'olta-coverage',
 )
 # Includes register allocation, weather joins and baked weapon channels.
 # Check the entire input set before relying on the lifetimes of the SM4 temporaries.
-INPUTS = 'f2e845d3250814070ee31e3b078808d478417247b17a5e1ed39fbe00d4b1c07d'
+INPUTS = 'b7bf1dbba8d0e7a985acaa9aeef4288a6ba84219e3a75940ab3305f5260c20e7'
+# The defines a compiled family takes besides the conversions': terrain-detail's (installed under it).
+LAYERED = {'terrain_gbuffer_pass.ps': [('SRP_TERRAIN_SINGLE_DETAIL', '1')]}
 
 
 def adjust(p, field, delta):
@@ -143,7 +148,8 @@ def compiled(db, files):
     jobs = []
     for path in paths:
         _, _, family, key = path.split('/')
-        defines = db.registry.defines(family, key) + [('SRP_SRGB_ALBEDO', '1'), ('SRP_OLTA_COVERAGE', '1')]
+        defines = (db.registry.defines(family, key) + LAYERED.get(family, [])
+                   + [('SRP_SRGB_ALBEDO', '1'), ('SRP_OLTA_COVERAGE', '1')])
         jobs.append((HERE / 'stock/sm_4_0' / family, 'ps_4_0', defines))
     out = {}
     for path, (program, error) in zip(paths, Fxc(4).map(jobs), strict=True):
@@ -183,7 +189,7 @@ def main():
         outputs[path] = base[:at] + dx
         operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
     pack = {
-        'format_version': 1, 'id': 'srgb-albedo', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'srgb-albedo', 'version': '2', 'target_build': '0.26g',
         'description': 'Linear RGB at the hardware sRGB albedo views for patch 427. '
                        'Built by srp-026g/shaders/srgb_albedo_pack.py. '
                        'SHA-256 of all 9518 resources in path order ' + sha(b''.join(outputs.values())),

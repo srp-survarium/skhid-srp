@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build grass-edges: the grass's G-buffer programs with a straight outline up close (#4474).
 
-    grass_edges_pack.py <stock resources.db> <london-v042 pack folder> <new pack folder>
+    grass_edges_pack.py <stock resources.db> <london-v042 folder> <srgb-albedo folder> <specular-aa folder> <new pack folder>
 
 A blade's outline is its texture's alpha against the material's alpha_ref (0.15 on flora_2/grass_base),
 one read through the anisotropic sampler. The alpha is all but binary (2.6 % of grass_base's texels are
@@ -17,7 +17,8 @@ that is not magnified takes the old read and the old test (renderer-026g.md 3.6)
 
 Every other instruction, the reflection and the include records of each program stay as they are: the
 programs are the installed ones (0.26g's 54 and the six London (v0.42) adds; 48 of the 60 test the
-alpha), not rebuilt from source.
+alpha), as srgb-albedo leaves them (its linear albedo write), not rebuilt from source; and their
+specular-aa twins (gbuffer_spec_aa.ps), so that the outline is the same with Specular AA on.
 """
 import argparse
 import hashlib
@@ -35,6 +36,9 @@ from shaders import Program, dest, float_bits, ins, scalar, swizzled, value, vec
 
 FAMILY = 'shaders/sm_4_0/gbuffer_pass.ps/'
 LONDON = 'london-v042'
+SRGB = 'srgb-albedo'
+SPECULAR = 'specular-aa'
+TWINS = 'shaders/sm_4_0/gbuffer_spec_aa.ps/'
 # The vertex input type's slot in a permutation's name, and the grass's value there.
 SLOT, GRASS = slice(22, 24), '11'
 # How far the texture is magnified, 0 to 1: REACH (1 - texels a pixel), so 1 from 1 - 1 / REACH texels a pixel.
@@ -141,8 +145,9 @@ def straight_outline(resource):
     return p.finish()
 
 
-def installed(stock, london, directory):
-    """{permutation: file} of the grass's G-buffer programs as players have them."""
+def installed(stock, london, srgb, specular, directory):
+    """{path: file} of the grass's G-buffer programs and their specular-aa twins as the packs under
+    this one leave them."""
     repo = Path(subprocess.check_output(
         ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
     dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
@@ -162,6 +167,22 @@ def installed(stock, london, directory):
             files[path[len(FAMILY):]] = london / 'files' / path
     if len(files) != 60:
         raise ValueError(f'expected 60 installed grass programs, found {len(files)}')
+    for op in listed_pack(srgb, SRGB)['operations']:
+        path = op.get('path', '')
+        if path.startswith(FAMILY) and is_grass(path[len(FAMILY):]):
+            key = path[len(FAMILY):]
+            if op['op'] != 'replace_file' or op['base_sha256'] != hashlib.sha256(files[key].read_bytes()).hexdigest():
+                raise ValueError(f'{SRGB}: {path}: expected a replace of the program under it')
+            files[key] = srgb / 'files' / path
+    files = {FAMILY + key: file for key, file in files.items()}
+    for op in listed_pack(specular, SPECULAR)['operations']:
+        path = op.get('path', '')
+        if path.startswith(TWINS) and FAMILY + path[len(TWINS):] in files:
+            if op['op'] != 'add_file':
+                raise ValueError(f'{SPECULAR}: {path}: expected a twin of its own')
+            files[path] = specular / 'files' / path
+    if len(files) != 120:
+        raise ValueError(f'expected 60 grass programs and their twins, found {len(files)}')
     return files
 
 
@@ -169,14 +190,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stock', type=Path)
     parser.add_argument('london', type=Path, help=f'the {LONDON} pack release/content.tsv lists')
+    parser.add_argument('srgb', type=Path, help=f'the {SRGB} pack release/content.tsv lists')
+    parser.add_argument('specular', type=Path, help=f'the {SPECULAR} pack release/content.tsv lists')
     parser.add_argument('out', type=Path)
-    parser.add_argument('--version', default='1')
+    parser.add_argument('--version', default='3')
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
     operations, digest = [], hashlib.sha256()
     with tempfile.TemporaryDirectory() as tmp:
-        for key, file in sorted(installed(args.stock, args.london, Path(tmp)).items()):
+        for path, file in sorted(installed(args.stock, args.london, args.srgb, args.specular, Path(tmp)).items()):
             base = file.read_bytes()
             try:
                 result = straight_outline(base)
@@ -184,19 +207,20 @@ def main():
                 parser.error(f'{file}: {exc}')
             if result is None:
                 continue
-            operations.append({'op': 'replace_file', 'path': FAMILY + key, 'base_sha256': hashlib.sha256(base).hexdigest()})
+            operations.append({'op': 'replace_file', 'path': path, 'base_sha256': hashlib.sha256(base).hexdigest()})
             digest.update(result)
-            target = args.out / 'files' / FAMILY / key
+            target = args.out / 'files' / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(result)
-    if len(operations) != 48:
-        parser.error(f'expected 48 grass programs with an alpha test, found {len(operations)}')
+    if len(operations) != 96:
+        parser.error(f'expected 48 grass programs with an alpha test and their twins, found {len(operations)}')
     pack = {
         'format_version': 1, 'id': 'grass-edges', 'version': args.version, 'target_build': '0.26g',
         'description': 'The grass\'s G-buffer programs with a straight outline where the texture is magnified, '
-                       'built by srp-026g/shaders/grass_edges_pack.py. SHA-256 of the 48 programs in path order '
+                       '(and their specular-aa twins), built by srp-026g/shaders/grass_edges_pack.py. '
+                       'SHA-256 of the 96 programs in path order '
                        + digest.hexdigest(),
-        'base_db_sha256': STOCK_DB, 'requires': [LONDON], 'operations': operations,
+        'base_db_sha256': STOCK_DB, 'requires': [LONDON, SRGB, SPECULAR], 'operations': operations,
     }
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
