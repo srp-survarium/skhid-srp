@@ -32,11 +32,14 @@
 
 use core::ffi::CStr;
 
+use crate::wide_bloom::{Levels, Pass as WidePass};
+
+use crate::hud_options::{self, Tone};
 use crate::vostok::config::{ConfigTable, ConfigValue};
 use crate::vostok::effect_compile::{self, CloudEffect, CloudPass, CompileSite, End, MaterialPass, Pass, PassSite, Rounds, VertexInput};
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::project::{ProjectId, ProjectView};
-use crate::vostok::render_stage::{self, ApplySite, AtmosphereStage, RenderSceneId, StageSite};
+use crate::vostok::render_stage::{self, ApplySite, AtmosphereStage, RenderSceneId, StageSite, Technique, ToneSite, ViewFrame};
 use crate::vostok::{self, Context, Flow, Lock, NoExit};
 
 /// The key of a project config's root that makes its map a 0.11 weather: a
@@ -379,13 +382,20 @@ static TABLES: Lock<Tables> = Lock::new(Tables::Unmade);
 /// The effects this patch compiles twins for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Twins {
+    Upscale,
+    MotionUpscale,
     Bloom,
+    Wide(WidePass),
     Motion,
     Sphere,
     Scattering,
     Temporal,
+    SmaaResolve,
     Aberration,
     PostBlend,
+    FilmicBlend,
+    FilmicWeather,
+    Histogram,
     Skylight,
     Clouds,
     Copy,
@@ -499,6 +509,8 @@ pub fn on_geometry_fog(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnGeome
 pub fn on_geometry_fog_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Fog::Multiplied(Distance(metres)) = FOG.with(ctx.thread(), |fog| *fog) {
         render_stage::set_multiply_constants(ctx, metres);
+        // The weather's forward panes fog themselves by the same distance (patch 445).
+        vostok::pane_probes::inscatter(metres);
     }
     Flow::Continue
 }
@@ -667,11 +679,18 @@ pub fn on_sky_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnSkyApply
     }
 }
 
-/// An effect_complex_post_process_blend compile's end: the first time back to
-/// its start, for the twin; the second time its return.
+/// The native and weather techniques remain at 0 and 1. Append a Filmic
+/// version of each, using the same DOF variant and weather bindings.
 fn post_blend_end(ctx: &Context<'_>, site: CompileSite) -> End {
     let compiler = effect_compile::compiler_id(ctx, site);
-    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::PostBlend))
+    ROUNDS_NOW.with(ctx.thread(), |rounds| {
+        rounds.end_rounds(compiler, Twins::PostBlend, |round| match round {
+            Twins::PostBlend => Some(Twins::FilmicBlend),
+            Twins::FilmicBlend => Some(Twins::FilmicWeather),
+            Twins::FilmicWeather => None,
+            _ => unreachable!("a compiler compiles one effect at a time"),
+        })
+    })
 }
 
 pub fn on_post_blend_00_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostBlend00CompiledExit> {
@@ -698,25 +717,57 @@ pub fn on_post_blend_11_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRen
 /// The alpha resolve needs exactly two opposite offsets and the
 /// previous input, as supplied by the stock engine.
 pub(crate) fn uses_two_samples(ctx: &Context<'_>, site: StageSite) -> bool {
-    matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. }))
+    // All upscaled maps use patch 347's eight phases. A raw scene
+    // sample cannot be copied into an output-size history texture.
+    // SMAA T2x's frames take this path with `smaa_resolve`, at every look.
+    !crate::hud_options::upscaling(ctx.thread())
+        && (crate::smaa::two_samples() || matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. })))
+}
+
+/// Keep the profile-specific techniques at their existing indices and
+/// append the scale-specific ones, whatever the launch choice: the 3D
+/// render scale changes at Apply, and the effects are compiled once.
+fn end_scaled(ctx: &Context<'_>, site: CompileSite, profile: Twins, scaled: Twins) -> End {
+    let compiler = effect_compile::compiler_id(ctx, site);
+    ROUNDS_NOW.with(ctx.thread(), |r| r.end_rounds(compiler, profile, |pass| (pass == profile).then_some(scaled)))
 }
 
 pub fn on_temporal_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::TemporalPass, PassSite::Temporal, Twins::Temporal, c"temporal_antialiasing_v011w");
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::TemporalPass);
+    let ps = match ROUNDS_NOW.with(ctx.thread(), |r| r.twins(compiler)) {
+        Some(Twins::Temporal) => c"temporal_antialiasing_v011w",
+        Some(Twins::SmaaResolve) => c"smaa_resolve",
+        Some(Twins::Upscale) => c"temporal_upscale",
+        _ => return Flow::Continue,
+    };
+    effect_compile::set_pixel_shader(ctx, PassSite::Temporal, ps);
     Flow::Continue
 }
 
+/// The temporal effect's twins: 0.11e's resolve, SMAA T2x's, then the
+/// upscale (render_stage's POST_V011W, SMAA_RESOLVE, TEMPORAL_UPSCALE), at
+/// every start: Apply can pick any of them.
 pub fn on_temporal_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnTemporalCompiledExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::TemporalEnd);
-    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Temporal)) {
+    let next = |round| match round {
+        Twins::Temporal => Some(Twins::SmaaResolve),
+        Twins::SmaaResolve => Some(Twins::Upscale),
+        _ => None,
+    };
+    match ROUNDS_NOW.with(ctx.thread(), |r| r.end_rounds(compiler, Twins::Temporal, next)) {
         End::Twins => Flow::Exit(vostok::V011WRenderOnTemporalCompiledExit::Begin),
         End::Return => Flow::Continue,
     }
 }
 
 pub fn on_temporal_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnTemporalApplyExit> {
+    if crate::hud_options::upscaling(ctx.thread()) {
+        render_stage::apply_technique(ctx, ApplySite::Temporal, render_stage::TEMPORAL_UPSCALE);
+        return Flow::Exit(vostok::V011WRenderOnTemporalApplyExit::Apply);
+    }
     if uses_two_samples(ctx, StageSite::TemporalApply) {
-        render_stage::apply_technique(ctx, ApplySite::Temporal, render_stage::POST_V011W);
+        let resolve = if crate::smaa::two_samples() { render_stage::SMAA_RESOLVE } else { render_stage::POST_V011W };
+        render_stage::apply_technique(ctx, ApplySite::Temporal, resolve);
         return Flow::Exit(vostok::V011WRenderOnTemporalApplyExit::Apply);
     }
     Flow::Continue
@@ -749,7 +800,8 @@ pub fn on_aberration_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnA
 
 fn bind_grain(ctx: &Context<'_>, site: CompileSite) -> Flow<NoExit> {
     let compiler = effect_compile::compiler_id(ctx, site);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::PostBlend) {
+    let round = ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler));
+    if matches!(round, Some(Twins::PostBlend | Twins::FilmicWeather)) {
         effect_compile::bind_grain(ctx, site);
     }
     Flow::Continue
@@ -767,19 +819,82 @@ pub fn on_post_blend_11_grain(ctx: &mut Context<'_>) -> Flow<NoExit> {
     bind_grain(ctx, CompileSite::PostBlend11Grain)
 }
 
-/// A post blend's technique begins its pass: the twin's with 0.11e's post.
+/// Only repeat the middle technique, after all three stock ones. At the
+/// end of the repeated pass jump to the same epilogue to clear the round.
+pub fn on_luminance_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnLuminanceCompiledExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::LuminanceCompiled);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Histogram)) {
+        End::Twins => Flow::Exit(vostok::V011WRenderOnLuminanceCompiledExit::Begin),
+        End::Return => Flow::Continue,
+    }
+}
+
+pub fn on_luminance_reduce(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::LuminanceReduce, PassSite::LuminanceReduce, Twins::Histogram, c"filmic_histogram");
+    Flow::Continue
+}
+
+pub fn on_luminance_reduced(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnLuminanceReducedExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::LuminanceReduced);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::Histogram) => Flow::Exit(vostok::V011WRenderOnLuminanceReducedExit::Finish),
+        _ => Flow::Continue,
+    }
+}
+
+/// All seven reductions and the final blend use one choice. A different
+/// view, a new frame or a missing meter cannot consume an older choice.
+static METER: Lock<Option<(ViewFrame, Tone)>> = Lock::new(None);
+
+fn tone_for(ctx: &Context<'_>, site: ToneSite) -> Tone {
+    let frame = render_stage::tone_frame(ctx, site);
+    let choice = hud_options::tone(ctx.thread());
+    METER.with(ctx.thread(), |meter| {
+        let tone = match *meter {
+            Some((seen, tone)) if seen == frame => tone,
+            _ => choice,
+        };
+        *meter = match site {
+            ToneSite::Meter => Some((frame, tone)),
+            ToneSite::Blend => None,
+        };
+        tone
+    })
+}
+
+pub fn on_luminance_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnLuminanceApplyExit> {
+    match tone_for(ctx, ToneSite::Meter) {
+        Tone::Classic => Flow::Continue,
+        Tone::Filmic => {
+            render_stage::set_luminance_technique(ctx, Technique::new(3));
+            Flow::Exit(vostok::V011WRenderOnLuminanceApplyExit::Apply)
+        }
+    }
+}
+
+fn post_pass(ctx: &Context<'_>, site: CompileSite, pass: PassSite, classic: &'static CStr, filmic: &'static CStr) {
+    let compiler = effect_compile::compiler_id(ctx, site);
+    let name = match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::PostBlend) => classic,
+        Some(Twins::FilmicBlend) => c"filmic_blend",
+        Some(Twins::FilmicWeather) => filmic,
+        _ => return,
+    };
+    effect_compile::set_pixel_shader(ctx, pass, name);
+}
+
 pub fn on_post_blend_00_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend00Pass, PassSite::PostBlend00, Twins::PostBlend, POST_PS);
+    post_pass(ctx, CompileSite::PostBlend00Pass, PassSite::PostBlend00, POST_PS, c"filmic_weather");
     Flow::Continue
 }
 
 pub fn on_post_blend_10_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, Twins::PostBlend, POST_DOF_PS);
+    post_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, POST_DOF_PS, c"filmic_weather_dof");
     Flow::Continue
 }
 
 pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, Twins::PostBlend, POST_BOKEH_PS);
+    post_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, POST_BOKEH_PS, c"filmic_weather_bokeh");
     Flow::Continue
 }
 
@@ -787,14 +902,27 @@ pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// compiler may be collecting names or building the effect on this thread.
 pub fn on_bloom_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomCompiledExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomCompiled);
-    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Bloom)) {
+    let next = ROUNDS_NOW.with(ctx.thread(), |rounds| {
+        rounds.end_rounds(compiler, Twins::Bloom, |round| match round {
+            Twins::Bloom => Some(Twins::Wide(WidePass::First)),
+            Twins::Wide(pass) => pass.next().map(Twins::Wide),
+            _ => None,
+        })
+    });
+    match next {
         End::Twins => Flow::Exit(vostok::V011WRenderOnBloomCompiledExit::Begin),
         End::Return => Flow::Continue,
     }
 }
 
 pub fn on_bloom_gather(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::BloomGather, PassSite::BloomGather, Twins::Bloom, c"gather_bloom_v011w");
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomGather);
+    let name = match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::Bloom) => c"gather_bloom_v011w",
+        Some(Twins::Wide(pass)) => pass.shader(),
+        _ => return Flow::Continue,
+    };
+    effect_compile::set_pixel_shader(ctx, PassSite::BloomGather, name);
     Flow::Continue
 }
 
@@ -810,11 +938,22 @@ pub fn on_bloom_combine(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_bloom_gather_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomGatherInputsExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomGatherInputs);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Bloom) {
-        effect_compile::bind_bloom_gather(ctx);
-        return Flow::Exit(vostok::V011WRenderOnBloomGatherInputsExit::Bound);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) {
+        Some(Twins::Bloom) => effect_compile::bind_bloom_gather(ctx),
+        Some(Twins::Wide(pass)) => effect_compile::bind_wide_bloom(ctx, pass),
+        _ => return Flow::Continue,
     }
-    Flow::Continue
+    Flow::Exit(vostok::V011WRenderOnBloomGatherInputsExit::Bound)
+}
+
+/// A wide-bloom round repeats just the first technique.
+pub fn on_bloom_after_gather(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomAfterGatherExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomAfterGather);
+    if matches!(ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)), Some(Twins::Wide(_))) {
+        Flow::Exit(vostok::V011WRenderOnBloomAfterGatherExit::Done)
+    } else {
+        Flow::Continue
+    }
 }
 
 pub fn on_bloom_flare_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomFlareInputsExit> {
@@ -826,12 +965,39 @@ pub fn on_bloom_flare_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderO
     Flow::Continue
 }
 
+// Both paths are compiled. The render thread picks one when the gather
+// starts, before the optional flare. Apply can run on the UI thread in
+// between the two draws, so the blur consumes this gather's choice.
+static WIDE_GATHERED: Lock<bool> = Lock::new(false);
+
 pub fn on_postprocess_bloom_gather(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomGatherExit> {
-    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::BloomGather) {
-        render_stage::gather_highlights(ctx);
-        return Flow::Exit(vostok::V011WRenderOnPostprocessBloomGatherExit::Blur);
+    use vostok::V011WRenderOnPostprocessBloomGatherExit as Exit;
+    let profile = look(ctx, StageSite::BloomGather);
+    let wide = matches!(profile, Look::Native) && crate::hud_options::wide_bloom(ctx.thread());
+    WIDE_GATHERED.with(ctx.thread(), |gathered| *gathered = wide);
+    match profile {
+        Look::V011w(Profile { post: Post::Filmic(_), .. }) => {
+            render_stage::gather_highlights(ctx);
+            Flow::Exit(Exit::Blur)
+        }
+        Look::Native if wide => {
+            render_stage::gather_wide(ctx);
+            Flow::Exit(Exit::FlareGate)
+        }
+        _ => Flow::Continue,
     }
-    Flow::Continue
+}
+
+pub fn on_postprocess_bloom_blur(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomBlurExit> {
+    use vostok::V011WRenderOnPostprocessBloomBlurExit as Exit;
+    if WIDE_GATHERED.with(ctx.thread(), core::mem::take) {
+        Flow::Exit(match render_stage::resolve_wide(ctx) {
+            Levels::Three => Exit::Short,
+            Levels::Six => Exit::Long,
+        })
+    } else {
+        Flow::Continue
+    }
 }
 
 pub fn on_postprocess_bloom_combine(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomCombineExit> {
@@ -852,13 +1018,16 @@ pub fn on_postprocess_flare_target(ctx: &mut Context<'_>) -> Flow<vostok::V011WR
 /// The first motion pass samples the original frame. The later passes
 /// read intermediate targets which the single alpha gather does not need.
 pub fn on_motion_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::MotionPass, PassSite::Motion, Twins::Motion, c"motion_blur_v011w");
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::MotionPass);
+    if matches!(ROUNDS_NOW.with(ctx.thread(), |r| r.twins(compiler)), Some(Twins::Motion | Twins::MotionUpscale)) {
+        effect_compile::set_pixel_shader(ctx, PassSite::Motion, c"motion_blur_v011w");
+    }
     Flow::Continue
 }
 
 pub fn on_motion_after_first(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionAfterFirstExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::MotionAfterFirst);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Motion) {
+    if matches!(ROUNDS_NOW.with(ctx.thread(), |r| r.twins(compiler)), Some(Twins::Motion | Twins::MotionUpscale)) {
         return Flow::Exit(vostok::V011WRenderOnMotionAfterFirstExit::Finish);
     }
     Flow::Continue
@@ -866,8 +1035,7 @@ pub fn on_motion_after_first(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderO
 
 pub fn on_motion_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionCompiledExit> {
     use vostok::V011WRenderOnMotionCompiledExit as Exit;
-    let compiler = effect_compile::compiler_id(ctx, CompileSite::MotionEnd);
-    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Motion)) {
+    match end_scaled(ctx, CompileSite::MotionEnd, Twins::Motion, Twins::MotionUpscale) {
         End::Return => Flow::Continue,
         End::Twins => Flow::Exit(match effect_compile::pass(ctx, CompileSite::MotionEnd) {
             Pass::Building => Exit::Begin,
@@ -878,7 +1046,12 @@ pub fn on_motion_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMo
 
 pub fn on_motion_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionApplyExit> {
     if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::MotionApply) {
-        render_stage::apply_technique(ctx, ApplySite::Motion, render_stage::MOTION_V011W);
+        let technique = if crate::hud_options::upscaling(ctx.thread()) {
+            render_stage::MOTION_FROM_HISTORY
+        } else {
+            render_stage::MOTION_V011W
+        };
+        render_stage::apply_technique(ctx, ApplySite::Motion, technique);
         return Flow::Exit(vostok::V011WRenderOnMotionApplyExit::Apply);
     }
     Flow::Continue
@@ -886,16 +1059,22 @@ pub fn on_motion_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotio
 
 pub fn on_motion_frame(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionFrameExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::MotionFrame);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Motion) {
-        effect_compile::bind_motion_frame(ctx);
-        return Flow::Exit(vostok::V011WRenderOnMotionFrameExit::Bound);
-    }
-    Flow::Continue
+    let source = match ROUNDS_NOW.with(ctx.thread(), |r| r.twins(compiler)) {
+        Some(Twins::Motion) => c"$user$accum_ambient_lights",
+        Some(Twins::MotionUpscale) => c"$user$previous_present",
+        _ => return Flow::Continue,
+    };
+    effect_compile::bind_motion_frame(ctx, source);
+    Flow::Exit(vostok::V011WRenderOnMotionFrameExit::Bound)
 }
 
 pub fn on_motion_input(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionInputExit> {
     if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::MotionInput) {
-        render_stage::copy_motion_input(ctx);
+        // The native-size resolve was already copied to previous_present
+        // at 0x1B2F85. Leave that copy intact for motion and the next frame.
+        if !crate::hud_options::upscaling(ctx.thread()) {
+            render_stage::copy_motion_input(ctx);
+        }
         return Flow::Exit(vostok::V011WRenderOnMotionInputExit::Copied);
     }
     Flow::Continue
@@ -948,16 +1127,20 @@ pub fn on_copy_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnCopyApp
     }
 }
 
-/// The post blend's pass: 0.11e's on the 0.11 weather's scene.
+/// Keep the authored weather curve and grain on both weather techniques.
 pub fn on_post_blend_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostBlendApplyExit> {
-    match look(ctx, StageSite::PostBlendApply) {
-        Look::V011w(Profile { post: Post::Filmic(_), .. }) => {
-            render_stage::prepare_alpha_post(ctx);
-            render_stage::apply_technique(ctx, ApplySite::PostBlend, render_stage::POST_V011W);
-            Flow::Exit(vostok::V011WRenderOnPostBlendApplyExit::Apply)
-        }
-        Look::V011w(Profile { post: Post::Native, .. }) | Look::Native => Flow::Continue,
+    let weather = look(ctx, StageSite::PostBlendApply).post_v011w();
+    let technique = match (tone_for(ctx, ToneSite::Blend), weather) {
+        (Tone::Classic, false) => return Flow::Continue,
+        (Tone::Classic, true) => render_stage::POST_V011W,
+        (Tone::Filmic, false) => Technique::new(2),
+        (Tone::Filmic, true) => Technique::new(3),
+    };
+    if weather {
+        render_stage::prepare_alpha_post(ctx);
     }
+    render_stage::apply_technique(ctx, ApplySite::PostBlend, technique);
+    Flow::Exit(vostok::V011WRenderOnPostBlendApplyExit::Apply)
 }
 
 /// Its constants set: on the 0.11 weather's scene the filmic curve, which

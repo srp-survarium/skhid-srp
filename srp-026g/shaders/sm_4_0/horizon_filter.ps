@@ -1,0 +1,57 @@
+// Patch 240, spatial filter technique 4. A whole 4 x 4 period of the
+// horizon search at half resolution. No per-frame phase or history.
+Texture2D t_position;
+Texture2D t_ssao_accumulator;
+#if DIRECTIONAL
+Texture2D t_ssdo_accumulator;
+#endif
+
+struct Occlusion
+{
+    float visibility : SV_Target0;
+#if DIRECTIONAL
+    float4 directional : SV_Target1;
+#endif
+};
+
+Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
+{
+    Occlusion result;
+    result.visibility = 1;
+#if DIRECTIONAL
+    result.directional = float4(0.5, 0.5, 0.5, 0);
+#endif
+    float z = t_position.Load(int3(position.xy, 0)).x;
+    [branch] if (z <= 0 || z >= 50)
+        return result;
+    float2 size, low;
+    t_position.GetDimensions(size.x, size.y);
+    t_ssao_accumulator.GetDimensions(low.x, low.y);
+    float2 first = clamp(floor(uv * low - 0.5) - 1, 0, max(0, low - 4));
+    float weight = 0, visibility = 0;
+#if DIRECTIONAL
+    float4 directional = 0;
+#endif
+    [loop] for (int i = 0; i < 16; ++i)
+    {
+        float2 tap = min(first + float2(i & 3, i >> 2), low - 1);
+        // Use the very same full-precision receiver as the horizon search.
+        // Equal weights on a plane cancel every nonconstant tile frequency.
+        float2 at = floor((tap + 0.5) * (size / low) + 0.001);
+        float depth = t_position.Load(int3(at, 0)).x;
+        float w = 1 - smoothstep(0.25, 1, abs(depth - z) / (0.025 + 0.015 * z));
+        weight += w;
+        visibility += w * t_ssao_accumulator.Load(int3(tap, 0)).x;
+#if DIRECTIONAL
+        directional += w * t_ssdo_accumulator.Load(int3(tap, 0));
+#endif
+    }
+    if (weight > 0.001)
+    {
+        result.visibility = visibility / weight;
+#if DIRECTIONAL
+        result.directional = directional / weight;
+#endif
+    }
+    return result;
+}

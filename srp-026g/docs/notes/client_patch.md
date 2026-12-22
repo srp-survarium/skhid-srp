@@ -2625,6 +2625,10 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   pool has a free slot (the slot reserved, the request's mips and size made that size), and the
   next batch asks the full size again. A request with no such size, or for fewer mips, goes on
   as stock.
+- **Whose the slots are** (2026-12-22): the made slots' budgets and the sizes a hidden lobby
+  keeps are one owner's, by what the player sees (`texture_pool::SLOTS`; `lobby-dress.md`, "The
+  slots belong to what is on screen"). A texture left below the size it asks is a warning of the
+  game's log without any switch, and a line says how many are when a map has loaded.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
   texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
   (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and

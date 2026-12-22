@@ -349,7 +349,9 @@ def check_particle_gate(data):
     site = 0x35DAF5
     assert s.read(site, 1)[0] == 0xE9
     entry = (site + 5 + s.read(site + 1)) & 0xFFFFFFFF
-    save = entry + bytes(s.emu.mem_read(entry, 64)).index(b'\x0f\xae\x04\x24')
+    # The generated stub calls machine_save after aligning ESP. The
+    # shared routine can now take a fast path without executing FXSAVE.
+    save = entry + bytes(s.emu.mem_read(entry, 64)).index(b'\x83\xe4\xf0\xe8') + 3
     saves = 0
 
     def saved(*_):

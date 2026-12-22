@@ -1358,8 +1358,6 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Ahead::Parked(sharp) = AHEAD.get(thread)
         && STAGE.with(thread, |stage| stage.lobby) == Lobby::Open
     {
-        // the lobby's own texture slots may be made for them (let go at a match's connect)
-        crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Grow);
         let nearest = STAGE.with(thread, |stage| stage.nearest_kept());
         character.park_fresh(sharp, &nearest);
     }
@@ -1397,8 +1395,6 @@ pub fn on_match_connect(ctx: &mut Context<'_>) -> Flow<NoExit> {
         memory_line(thread, "at the match's connect", true);
     }
     engine::leaving(thread);
-    // the lobby's texture slots go as their looks' textures leave them
-    crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Release);
     take(thread, Event::Leaving);
     timing(thread, |t| t.leaving = Some(counter(thread)));
     Flow::Continue
@@ -1406,12 +1402,14 @@ pub fn on_match_connect(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The lobby is shown again (`lobby_menu.activated`): looks are made ahead again.
 pub fn on_back(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::texture_pool::turn(ctx.thread(), crate::texture_pool::Event::Shown);
     take(ctx.thread(), Event::Back);
     Flow::Continue
 }
 
 /// The match closed (`match_recovery.close`), entered or not: looks are made ahead again.
 pub fn on_match_closed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::texture_pool::turn(ctx.thread(), crate::texture_pool::Event::Closed);
     take(ctx.thread(), Event::Back);
     Flow::Continue
 }
@@ -1423,8 +1421,9 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if TIMING.get(thread).is_some() {
         memory_line(thread, "before the lobby is hidden", true);
     }
+    // whatever the menu: the scene drawn is no longer the lobby's
+    crate::texture_pool::turn(thread, crate::texture_pool::Event::Hidden);
     if engine::hidden(ctx) {
-        crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Release);
         take(thread, Event::Hidden);
     }
     Flow::Continue
@@ -1642,10 +1641,11 @@ fn memory_line(thread: &Thread, what: &str, whole: bool) {
             ]);
         }
     });
+    let (made, lobby) = crate::texture_pool::made(thread);
     line(&[
         Piece::Text("lobby timing: memory "), Piece::Text(what), Piece::Text(": every pool's slots "), Piece::Dec((table >> 10) as u32),
-        Piece::Text(" KiB, of them made for requests "), Piece::Dec((crate::texture_pool::grown() >> 10) as u32),
-        Piece::Text(" KiB and the lobby's own "), Piece::Dec((crate::texture_pool::lobby_grown() >> 10) as u32), Piece::Text(" KiB"),
+        Piece::Text(" KiB, of them made for requests "), Piece::Dec((made >> 10) as u32),
+        Piece::Text(" KiB and the lobby's own "), Piece::Dec((lobby >> 10) as u32), Piece::Text(" KiB"),
     ]);
     let process = memory::process(thread);
     line(&[

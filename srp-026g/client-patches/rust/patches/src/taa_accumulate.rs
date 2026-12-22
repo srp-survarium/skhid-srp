@@ -104,9 +104,24 @@ impl History {
 
 static HISTORY: Lock<History> = Lock::new(History::Empty);
 
+/// Even an equal-sized replacement can get the same D3D resource address.
+/// No part of the previous history survives forced target creation.
+pub(crate) fn targets_replaced(thread: &crate::vostok::Thread) {
+    HISTORY.with(thread, |history| *history = History::Empty);
+}
+
 /// The last frame whose objects' motion the stage drew (with temporal
 /// anti-aliasing or the motion blur).
 static OBJECT_MOTION: Lock<Option<ViewFrame>> = Lock::new(None);
+
+/// `temporal.inputs`: the resolve reads where the distortion bent the frame.
+/// The distortion (slot 19) reads a pixel that a distortion surface covers at
+/// its place plus the surface's offset, which moves every frame with no
+/// vector of its own: a history kept there is the picture of earlier bends.
+pub fn on_inputs(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::effect_compile::bind_distortion(ctx);
+    Flow::Continue
+}
 
 /// `motion_vectors.accumulate`: the stage draws this frame's object motion.
 pub fn on_object_motion(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -129,9 +144,11 @@ pub fn on_frame_index(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_history_source(ctx: &mut Context<'_>) -> Flow<TaaAccumulateOnHistorySourceExit> {
     HISTORY.with(ctx.thread(), |history| history.transition(Event::Copy));
     if crate::v011w_render::uses_two_samples(ctx, render_stage::StageSite::HistorySource) {
-        return Flow::Continue;
+        // Keep the input as history on this path. It lives on RT 32.
+        render_stage::select_taa_input(ctx);
+    } else {
+        render_stage::history_from_resolve(ctx);
     }
-    render_stage::history_from_resolve(ctx);
     Flow::Exit(TaaAccumulateOnHistorySourceExit::Chosen)
 }
 

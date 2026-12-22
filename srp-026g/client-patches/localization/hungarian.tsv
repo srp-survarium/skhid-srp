@@ -3368,6 +3368,8 @@ st_options_off	Ki
 st_options_ok	OK
 st_options_on	Be
 st_options_optimal_video	Optimális beállítások
+st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Hang
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3971,6 +3973,11 @@ st_sr3m_bundle_descr	<white>Tartalma:\n- Továbbfejlesztett SR-3M "Vikhr".\n- 20
 st_sr3m_bundle_name	SR-3M "Vikhr" csomag
 st_sr3m_description	A leírás még nem érhető el.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	+ FXAA: sima élek; kevés FPS-be kerül\n- FXAA: lágyabb az SMAA 1x-nél; a vékony vonalak így is vibrálnak
+st_srp_aa_off_hint	+ Ki: a legélesebb kép; nem kerül FPS-be\n- Ki: recés élek; a vékony vonalak és a fű vibrálnak
+st_srp_aa_smaa_hint	+ SMAA 1x: éles, sima élek; kevés FPS-be kerül\n- SMAA 1x: a vékony távoli vonalak szakadoznak és vibrálnak
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: a vékony vonalak egészben maradnak; a fű nyugodtabb\n- SMAA T2x: kissé lágyabb; mozgásnál rövid kettős kép lehet; kicsit több FPS-be kerül
+st_srp_aa_taa_hint	+ TAA: a legnyugodtabb vonalak és fű; kevés FPS-be kerül; ezzel megy a 67% és a 85%\n- TAA: a leglágyabb, főleg mozgásban; a mozgó dolgok csíkot húzhatnak
 st_srp_aim_movement	Mozgás célzás közben
 st_srp_ak74_legs	Villaállvány
 st_srp_ak74_legs_desc	AK-74 · Villaállvány
@@ -3989,7 +3996,7 @@ st_srp_ammo_slug	Golyó
 st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
-st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ A TAA csökkenti a vezetékek és a fű vibrálását. Az FXAA gyorsabb.\n- A TAA a mozgást, az FXAA a finom mintákat moshatja el.
+st_srp_antialiasing_hint	Simítja a recés éleket. A lista vége felé stabilabb, de lágyabb a kép.
 st_srp_ao_quality_hint	Sötétíti a sarkokat és a tárgyak érintkezési pontjait.\n+ A HDAO csökkenti a vibrálást. Az SSDO a közvetlen fényt is kezeli.\n- Az SSDO terheli legjobban a videokártyát.
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát
@@ -4134,6 +4141,9 @@ st_srp_desk_refused	Ez a fegyver most nem adható ki.
 st_srp_desk_take	Fegyver felvétele
 st_srp_distance_detail_hint	Milyen messziről látszanak a tárgyak és a fű részletei.\n+ Maximumon ritkábban változnak ugrásszerűen a körvonalak és az árnyékok.\n- Nyílt terepen csökkenhet az FPS.
 st_srp_drop_skin	Skin
+st_srp_effects_apply	Az Alkalmazás gombbal módosul.
+st_srp_effects_back	Vissza a minőséghez
+st_srp_effects_button	További effektek
 st_srp_equipment029_bm_back_6_desc	A leírás még nem érhető el.
 st_srp_equipment029_bm_back_6_name	Őrszem hátizsák
 st_srp_equipment029_bm_back_8_desc	A leírás még nem érhető el.
@@ -4398,6 +4408,8 @@ st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran eg
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
+st_srp_hdr_output	HDR-kimenet
+st_srp_hdr_output_hint	A menü fehérszintje cd/m²-ben. Teljes képernyő keret nélkül.\n+ Fényesebb csúcsfények HDR-kijelzőn.\n- Több videomemória.
 st_srp_hide_quests_option	Feladatok elrejtése
 st_srp_hide_scores_option	Pontszámok elrejtése
 st_srp_hit_markers_all	Minden találatjelző
@@ -4407,6 +4419,8 @@ st_srp_hit_slow	Lassítás golyóktól
 st_srp_hold_move	A billentyű nyomva tartása már ki van osztva: "%s". Áthelyezed?
 st_srp_hold_row	(nyomva tartás)
 st_srp_hold_time_option	Billentyű nyomva tartási ideje, s
+st_srp_horizon_ao_hint	A sarkokat magas és ultra AO mellett árnyékolja.\n+ Nincs árnyékcsóva mozgáskor.\n- Csökkenhet az FPS.
+st_srp_horizon_ao_option	Horizont alapú AO
 st_srp_hud_add_friend	Hozzáadás a barátokhoz
 st_srp_hud_artefact_hunt_carrying	Nálad van az artefaktum
 st_srp_hud_artefact_hunt_sudden_death	Hirtelen halál
@@ -4621,7 +4635,7 @@ st_srp_mode_roulette_high	FFA: Rulett
 st_srp_mode_roulette_low	FFA: Rulett
 st_srp_mode_roulette_mid	FFA: Rulett
 st_srp_mode_team_deathmatch	Csapatos deathmatch
-st_srp_motion_blur_quality_hint	Elmossa a mozgó tárgyakat és forduláskor a képet.\n+ Alacsony FPS mellett folyamatosabbnak tűnik a mozgás.\n- Forduláskor nehezebb kivenni a részleteket.\nAz utófeldolgozást a minimum fölé kell állítani.
+st_srp_motion_blur_quality_hint	Elmossa a mozgó tárgyakat és forduláskor a képet.\n+ Alacsony FPS mellett folyamatosabbnak tűnik a mozgás.\n- Forduláskor nehezebb kivenni a részleteket.
 st_srp_mountain_rucksack_desc	Vászon túrahátizsák két oldalzsebbel és megerősített aljjal. A vállpántok az évek során simára koptak.
 st_srp_mountain_rucksack_name	Bundeswehr hátizsák, 35 l
 st_srp_mouse_accel_hint	A gyors mozdulat tovább fordít.
@@ -4633,6 +4647,7 @@ st_srp_mouse_lock_option	Függőleges érzékenység rögzítése
 st_srp_mouse_scope_option	Távcső érzékenysége
 st_srp_mouse_vertical_option	Függőleges érzékenység
 st_srp_muzzle_slot	Csőszájeszköz
+st_srp_needs	Szükséges: %1$s — %2$s.
 st_srp_no_muzzle_flash	Nincs torkolattűz
 st_srp_not_with	Nem tehető fel ezzel együtt: %1$s
 st_srp_occlusion	Kitakart tárgyak
@@ -4761,7 +4776,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Állóképesség-regeneráció
 st_srp_regeneration_to	Regeneráció %1$s-ig
 st_srp_render_scale	3D renderelési skála
-st_srp_render_scale_hint	A 3D-s jelenet felbontása újraindítás után.\n+ 100% felett simábbak az élek. A kezelőfelület mérete változatlan.\n- 150% esetén a videokártya 2,25-ször annyi képpontot rajzol ki.
+st_srp_render_scale_hint	A 3D-s kép mérete. A kezelőfelület mérete marad.\n+ 67% és 85% esetén TAA kell, kevesebb képpontot rajzol a játék.\n- A vékony élek villódzhatnak. 100% felett simább és lassabb.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Hogyan vezérli a játék a videokártyát. Újraindítás után érvényes.\n+ Vulkan: egyes gépeken gördülékenyebb\n- A Vulkan több memóriát használ, egyes AMD kártyákon összeomolhat
@@ -5002,11 +5017,17 @@ st_srp_skill_points_anomalies	Erdőismereti pontok
 st_srp_skill_points_survival	Túlélési képességpontok
 st_srp_skill_points_technical	Műszaki képességpontok
 st_srp_skills	Képességek
+st_srp_smooth_reflections_hint	Sima felületek tükröződését számítja ki magas megvilágítási minőségnél.\n+ Több részlet a nedves utakon és padlókon.\n- Hézagok a kép szélén.
+st_srp_smooth_reflections_option	Tükröződés
+st_srp_specular_aa_hint	Szélesíti a fényfoltokat az érdes felületeken.\n+ Kevesebb villódzás mozgáskor.\n- Lágyabb tükröződés.
+st_srp_specular_aa_option	Csillogás simítása
 st_srp_speed_label	Sebesség
 st_srp_speed_title	Mozgási sebesség: %1$s
 st_srp_stamina_hit_loss	Állóképesség-vesztés találatoktól
 st_srp_static_minimap_option	Statikus minitérkép
 st_srp_stays_with	Fent marad, amíg fel van szerelve: %1$s
+st_srp_sun_contact_hint	Rövid árnyékot ad a napfényes tárgyakhoz.\n+ Jobban látszik, hol érintkeznek a talajjal.\n- Jobban terheli a videokártyát.
+st_srp_sun_contact_option	Érintkezési árnyékok
 st_srp_tank_autostart_option	Oxigénpalack indítása újraéledéskor
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Akkumulátor felvételének és a lőszeresládánál való feltöltés sebessége:
@@ -5055,6 +5076,10 @@ st_srp_technical_rearm	Lövés után újra kinyílik
 st_srp_technical_smoke_duration	Füst időtartama
 st_srp_technical_toxic_damage	Mérgező sebzés
 st_srp_texture_filtering_hint	A ferdén nézett textúrák élessége.\n+ 16x mellett a távoli utak és padlók élesebbek.\n- A 16x kissé jobban terheli a videokártyát, mint a 8x.
+st_srp_tone_mapping	Tónusleképezés
+st_srp_tone_mapping_classic	Klasszikus
+st_srp_tone_mapping_filmic	Filmes
+st_srp_tone_mapping_hint	A jelenet fényerejét a kijelzőhöz igazítja.\n+ A filmes mód megőrzi az élénk színeket és tompítja a fényváltozást.\n- Más kontraszt.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s nap
 st_srp_unit_hours	%1$s óra
@@ -5148,6 +5173,8 @@ st_srp_weight_penalty	%1$s% súlybüntetés
 st_srp_weight_speed	Mozgási sebesség
 st_srp_weight_sprint_stamina	Állóképesség-fogyasztás sprinteléskor
 st_srp_weight_title	A súly hatásai
+st_srp_wide_bloom_hint	Kiszélesíti az erős fények ragyogását.\n+ Egyenletesebb fény mozgáskor.\n- Lágyabb csúcsfények.
+st_srp_wide_bloom_option	Széles ragyogás
 st_srp_world_fov_option	Világ FOV
 st_stamina_boost_name	Újult erő
 st_stamina_boost_time_description	Ellenségöléssel visszanyert állóképesség:

@@ -1,0 +1,8 @@
+# Patch 424. Select a feature-level 11 program within a shader file, before
+# the resource manager reads its bytes. See shader_model.rs and renderer-026g.md.
+name = "shader_model"
+patch = 424
+
+[[hook]]
+site = "shader_model.loaded"
+handler = "on_loaded"

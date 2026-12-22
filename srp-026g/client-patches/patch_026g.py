@@ -3015,6 +3015,27 @@ POSITION_PRECISION = (
     (0x162952 + 41, b"\x05", b"\x02"),
 )
 
+# Hardware sRGB albedo (patch 427). Give RT 13 its own typed format.
+# Both views inherit it. As for patch 343, mark the new format as four
+# bytes in the format table. No present-colour operations may touch this
+# view. RT 32, cleared by ambient lighting and free after that stage, is
+# full-size RGBA8_UNORM. The two absolute name operands keep their existing
+# relocations. Patches 291, 347 and 350 choose the matching paths in Rust.
+SRGB_ALBEDO = (
+    (0x1632EB, bytes.fromhex("6a1c"), bytes.fromhex("6a1d")),
+    (0x162952 + 29, bytes([5]), bytes([2])),
+    # Geometry and decal draws bind albedo then normal. WineD3D's
+    # OpenGL backend enables sRGB writes according to the first RTV.
+    (0x177C45, bytes.fromhex("8b55f48b4df0"), bytes.fromhex("8b4df48b55f0")),
+    (0x178B30, bytes.fromhex("8bd38bc8"), bytes.fromhex("8bcb8bd0")),
+    # TAA's copy destination, the last pass's target and its copy source.
+    *((va, bytes.fromhex("b90d000000"), bytes.fromhex("b920000000"))
+      for va in (0x1B2E8D, 0x1B3476, 0x1B3494)),
+    # effect_channel_blur and effect_temporal_antialiasing read RT 32.
+    *((va, struct.pack("<I", 0x9F1EC0), struct.pack("<I", 0x9F20E0))
+      for va in (0x1D6936, 0x1D6A09)),
+)
+
 # The hi-Z's depth with its nearest and its spread beside its farthest (patch 392,
 # renderer-026g.md 5.7). hw_hiz_occlusion_manager's constructor (0x1D6AA0) makes its depth levels
 # R16_FLOAT (DXGI 54): the work targets (0x1D6C3D), the mip chain (0x1D6D79), its staging copy
@@ -3603,10 +3624,14 @@ INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array
 INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
 
-# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190 and 213).
+# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190, 213 and 431).
 INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the foreground, then load the index", None, None)
 INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, None)
 INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
+INSTALLS[0x1B8516] = (JUMP, "hi-Z: store the particle emitter as visible", None, None)
+
+# Patch 436's test in kept_shadow_casters_026g.asm.
+INSTALLS[0x190E6A] = (JUMP, "render_to_hw_shadowmap: a kept shadow face draws a caster the hi-Z answered occluded", None, None)
 
 # Patch 385's pass test in first_person_emission_026g.asm.
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
@@ -3659,6 +3684,8 @@ DETAIL_HOOKS = (
     (0x17528E, bytes.fromhex("f30f11442410"), "detail_shadow_threshold", 0xE9),
     (0x1CCB4C, bytes.fromhex("83fe1a750140"), "detail_grass_shadow_lod", 0xE9),
     (0x175724, bytes.fromhex("8b5424586a01"), "detail_grass_shadow_distance", 0xE9),
+    # The local lights' shadow faces: the caster cull by the camera's screen factor.
+    (0x190E4E, bytes.fromhex("f30f108a68030000"), "detail_light_shadow_threshold", 0xE9),
 )
 DETAIL_PATCHES = (
     (0x261373, bytes.fromhex("80f90a"), bytes.fromhex("80f90b")),
@@ -3981,7 +4008,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # lobby's part sets) to 0x3f0000, the shooting range's bench (patch 418) to 0x400000,
 # the shared shaders' table (patch 419: 64 KiB of state) to 0x410000,
 # the range desk's display and asynchronous weapon preparation to 0x420000.
-ARENA_LIMIT = 0x420000
+# Local combined shader replay. Only the space used by the final two sections grows.
+ARENA_LIMIT = 0x430000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -5277,6 +5305,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
+                    patch(data, *change)
+                for change in SRGB_ALBEDO:
                     patch(data, *change)
                 for change in HIZ_DEPTH_RANGE:
                     patch(data, *change)

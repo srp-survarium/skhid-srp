@@ -1,0 +1,97 @@
+// SMAA 1x for the 0.26g post stage. The input after the complex
+// blend is still linear. The final copy applies the game's gamma.
+Texture2D t_frame_color;
+Texture2D t_edges;
+Texture2D t_area;
+Texture2D t_search;
+Texture2D t_blend;
+SamplerState s_rtlinear;
+SamplerState s_accumulator;
+
+#if EDGE
+// Approximate display luma only for the edge decision. Use integer
+// samples even at the boundary. The neighbourhood blend stays linear.
+float luminance(int2 p, int2 last)
+{
+    float3 c = t_frame_color.Load(int3(clamp(p, 0, last), 0)).rgb;
+    return dot(sqrt(saturate(c)), float3(0.2126, 0.7152, 0.0722));
+}
+
+float4 main(float4 position : SV_Position) : SV_Target
+{
+    uint2 size;
+    t_frame_color.GetDimensions(size.x, size.y);
+    int2 last = int2(size) - 1;
+    int2 p = int2(position.xy);
+    int2 x = int2(1, 0), y = int2(0, 1);
+    float center = luminance(p, last);
+    float2 near = float2(luminance(p - x, last), luminance(p - y, last));
+    float2 contrast = abs(center - near);
+    // This target just held scene colour. Write the non-edges too.
+    [branch] if (max(contrast.x, contrast.y) < 0.1)
+        return 0;
+    float2 opposite = float2(luminance(p + x, last), luminance(p + y, last));
+    float2 beyond = float2(luminance(p - x - x, last), luminance(p - y - y, last));
+    float2 strongest = max(contrast, max(abs(center - opposite), abs(near - beyond)));
+    float threshold = max(0.1, 0.5 * max(strongest.x, strongest.y));
+    return float4(step(threshold, contrast), 0, 0);
+}
+#elif BLEND
+// The four weights for this pixel are split between three texels of
+// the RGBA8 target. Fetch them exactly. On R11G11B10 a linear sample
+// even a fraction off centre can cost one output code at zero weight.
+float4 main(float4 position : SV_Position) : SV_Target
+{
+    uint2 size;
+    t_blend.GetDimensions(size.x, size.y);
+    int2 last = int2(size) - 1;
+    int2 p = int2(position.xy);
+    float2 negative = t_blend.Load(int3(p, 0)).br;
+    float2 positive;
+    positive.x = t_blend.Load(int3(min(p + int2(1, 0), last), 0)).a;
+    positive.y = t_blend.Load(int3(min(p + int2(0, 1), last), 0)).g;
+    float2 strongest = max(negative, positive);
+    [branch] if (max(strongest.x, strongest.y) == 0)
+        return t_frame_color.Load(int3(p, 0));
+
+    // Blend along the stronger axis. Each weight is also the fraction
+    // of a pixel towards the corresponding neighbour.
+    bool horizontal = strongest.x > strongest.y;
+    float2 axis = horizontal ? float2(1, 0) : float2(0, 1);
+    float a = horizontal ? positive.x : positive.y;
+    float b = horizontal ? negative.x : negative.y;
+    float2 texel = 1.0 / float2(size);
+    float4 plus = t_frame_color.SampleLevel(s_rtlinear, (position.xy + a * axis) * texel, 0);
+    float4 minus = t_frame_color.SampleLevel(s_rtlinear, (position.xy - b * axis) * texel, 0);
+    return (a * plus + b * minus) / (a + b);
+}
+#elif WEIGHT
+// The reference library's custom interface. Every source has just
+// one level. s_rtlinear clamps, including at the ends of the searches.
+#define SMAA_CUSTOM_SL
+#define SMAA_PRESET_HIGH
+#define SMAATexture2D(t) Texture2D t
+#define SMAATexturePass2D(t) t
+#define SMAASampleLevelZero(t, uv) t.SampleLevel(s_rtlinear, uv, 0)
+#define SMAASampleLevelZeroPoint(t, uv) t.SampleLevel(s_accumulator, uv, 0)
+#define SMAASampleLevelZeroOffset(t, uv, delta) t.SampleLevel(s_rtlinear, uv, 0, delta)
+#define SMAASample(t, uv) SMAASampleLevelZero(t, uv)
+#define SMAASamplePoint(t, uv) SMAASampleLevelZeroPoint(t, uv)
+#define SMAASampleOffset(t, uv, delta) SMAASampleLevelZeroOffset(t, uv, delta)
+#define SMAA_FLATTEN [flatten]
+#define SMAA_BRANCH [branch]
+static float4 SMAA_RT_METRICS;
+#include "SMAA.hlsl"
+
+float4 main(float4 position : SV_Position) : SV_Target
+{
+    float2 size;
+    t_edges.GetDimensions(size.x, size.y);
+    SMAA_RT_METRICS = float4(1 / size, size);
+    float2 uv = position.xy * SMAA_RT_METRICS.xy;
+    float2 pixel;
+    float4 offsets[3];
+    SMAABlendingWeightCalculationVS(uv, pixel, offsets);
+    return SMAABlendingWeightCalculationPS(uv, pixel, offsets, t_edges, t_area, t_search, 0);
+}
+#endif

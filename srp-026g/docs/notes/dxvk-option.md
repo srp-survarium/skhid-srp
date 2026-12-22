@@ -14,11 +14,13 @@ The owner (2026-11-05): let Windows players try DXVK; off by default.
   "we can move fov to game maybe?"; `client-patches/README.md`,
   "Field-of-view slider") (`flash/main_menu/src/SrpRendererChoice.as`, `SrpVulkanOptions.as`,
   `SrpVideoTab.as`).
-- **Restart hint:** the Language choice's "Applies after restart." (`st_srp_language_restart`, its
-  style) under the Vulkan options' button at the labels' left edge, while a saved value (the choice
-  or a Vulkan option) is not what this process runs (the exe's answers say it: DXVK loaded at the
-  start or not, the options DXVK was given). Its room is kept whether it shows or not, so nothing
-  moves when it appears; the lists' open popups lie over it.
+- **Restart hint:** the Settings window's one "Applies after restart." (`st_srp_language_restart`),
+  left of Apply on every tab (the owner, 2026-12-22: "It should be a general text where apply is, not
+  where Vulkan options is"), while a saved value (the choice, a Vulkan option, 3D render scale, the
+  frame rate limit, Borderless, or the Language choice) is not what this process runs (the exe's
+  answers say it: DXVK loaded at the start or not, the options DXVK was given). Right aligned in the
+  window's bottom panel, centred on the buttons' row; a long text takes two lines
+  (`survarium/menu/Settings.as`).
 - **DirectX 11 by default.** Apply saves it as `srp_dxvk on|off` (on: Vulkan) in
   `game\user\user.cfg`, as the HUD crosshair list keeps its Hidden choice (exe patch 83's
   saved bools, `hide-hit-markers-scores.md`); Cancel puts the saved choice back.

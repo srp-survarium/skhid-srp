@@ -1,0 +1,155 @@
+// Patch 240, techniques 6 and 7. Two view-space slices, both half arcs.
+// DIRECTIONAL adds the first angular moment in the game's SSDO encoding.
+float4 ao_parameters; // saturation, radius in metres
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+};
+
+Texture2D t_normal;
+Texture2D t_position;
+
+struct Occlusion
+{
+    float visibility : SV_Target0;
+#if DIRECTIONAL
+    float4 directional : SV_Target1;
+#endif
+};
+
+float3 viewPoint(float2 pixel, float2 size, float2 invProjection)
+{
+    float z = t_position.Load(int3(pixel, 0)).x;
+    return float3(((pixel + 0.5) * (2 / size) - 1) * invProjection, 1) * z;
+}
+
+// Pick the difference on this surface at a discontinuity. Out-of-bounds
+// loads return zero, so the interior neighbour wins at the image edge.
+float4 tangent(float3 p, float3 a, float3 b)
+{
+    float3 l = p - a, r = b - p;
+    float3 side = abs(l.z) < abs(r.z) ? l : r;
+    // A steep plane can change rapidly, yet is monotone across the pixel.
+    // Only fall back at an extremum with two valid, separated neighbours.
+    bool isolated = a.z > 0 && b.z > 0 && l.z * r.z < 0 && abs(side.z) > p.z * 0.01;
+    return float4(side, isolated ? 1 : 0);
+}
+
+float3 face(float3 p, float2 at, float2 size, float2 invProjection)
+{
+    float4 x = tangent(p, viewPoint(at - float2(1, 0), size, invProjection),
+                          viewPoint(at + float2(1, 0), size, invProjection));
+    float4 y = tangent(p, viewPoint(at - float2(0, 1), size, invProjection),
+                          viewPoint(at + float2(0, 1), size, invProjection));
+    float3 shape = cross(x.xyz, y.xyz);
+    // A rail only one pixel wide may have no neighbour on its own plane.
+    if (x.w + y.w > 0 || dot(shape, shape) < 1e-20)
+    {
+        float2 e = t_normal.Load(int3(at, 0)).xy * 4 - 2;
+        float f = dot(e, e);
+        shape = float3(e * sqrt(abs(1 - f * 0.25)), f * 0.5 - 1);
+    }
+    return normalize(dot(shape, p) > 0 ? -shape : shape);
+}
+
+// L = V cos(theta) + T sin(theta). Integrate dot(N,L) sin(theta)
+// from zero to acos(c). The other two integrals include L's components
+// along V and T respectively, to recover the bend of the visible lobe.
+float3 arc(float a, float b, float c)
+{
+    float s2 = saturate(1 - c * c);
+    float s = sqrt(s2);
+    float c3 = c * c * c;
+    return float3(0.5 * (a * s2 + b * (acos(c) - s * c)),
+                  (a * (1 - c3) + b * s2 * s) / 3,
+                  (a * s2 * s + b * (2 - 3 * c + c3)) / 3);
+}
+
+Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
+{
+    Occlusion result;
+    result.visibility = 1;
+#if DIRECTIONAL
+    result.directional = float4(0.5, 0.5, 0.5, 0);
+#endif
+    float2 size;
+    t_position.GetDimensions(size.x, size.y);
+    // Even sizes put uv right between two pixels. Resolve interpolation
+    // roundoff towards the higher one, as in the resolve pass.
+    float2 pixel = floor(uv * size + 0.001);
+    float2 invProjection = float2(1 / m_P[0][0], -1 / m_P[1][1]);
+    float3 p = viewPoint(pixel, size, invProjection);
+    [branch] if (p.z <= 0 || p.z >= 50 || ao_parameters.y <= 0 || ao_parameters.x <= 0)
+        return result;
+
+    float3 n = face(p, pixel, size, invProjection);
+    float3 v = -normalize(p);
+    float a = max(dot(n, v), 0.0001);
+    float radius = lerp(0.3, ao_parameters.y, saturate((p.z - 0.25) * 2));
+    float2 reach = size * (0.5 * radius / p.z) / invProjection;
+    uint2 xy = uint2(position.xy) & 3;
+    uint cell = xy.x + 4 * xy.y;
+    float turn = (((7 * cell) & 15) + 0.5) * (3.14159265 / 32);
+    float jitter = (((11 * cell) & 15) + 0.5) / 16;
+    float2 axis = float2(cos(turn), sin(turn));
+    float total = 0, missing = 0;
+    float3 moment = 0;
+
+    [unroll] for (int slice = 0; slice < 2; ++slice)
+    {
+        float3 t = normalize(float3(axis, 0) - v * dot(v.xy, axis));
+        [unroll] for (int side = -1; side <= 1; side += 2)
+        {
+            float b = dot(n, t) * side;
+            // Where dot(N,L) reaches zero on the unobstructed plane.
+            float plane = clamp(-b * rsqrt(a * a + b * b), -1, 1);
+            float horizon = plane;
+            float3 blocker = float3(pixel, p.z);
+            [loop] for (int k = 0; k < 8; ++k)
+            {
+                float u = (k + jitter) / 8;
+                float2 at = floor(pixel + 0.5 + axis * side * reach * (u * u));
+                float3 q = viewPoint(at, size, invProjection);
+                float3 d = q - p;
+                float d2 = dot(d, d);
+                // Reconstructing the receiver in the loop can round
+                // differently with fused multiply-add. A repeated pixel
+                // has no well-defined direction and must never occlude.
+                float3 dir = d * rsqrt(max(d2, 1e-12));
+                float w = saturate(1 - d2 / (radius * radius)) * smoothstep(0.02, 0.06, dot(n, dir));
+                // No occluder off screen or at a cleared depth.
+                float h = lerp(plane, dot(v, dir), q.z > 0 && any(at != pixel) ? w : 0);
+                blocker = h > horizon ? float3(at, q.z) : blocker;
+                horizon = max(horizon, h);
+            }
+            // The depth buffer has only the front of a blocker. If the
+            // receiver is visible just beyond it, reduce the solid angle
+            // assigned to this silhouette (a rail).
+            float gap = max(p.z - blocker.z, 0);
+            float2 probe = floor(blocker.xy + 0.5 + axis * side * reach * (0.5 * gap / radius));
+            float back = t_position.Load(int3(probe, 0)).x;
+            float thin = back > 0 ? saturate((back - blocker.z) / max(gap, 1e-4)) : 1;
+            horizon = lerp(horizon, plane, 0.85 * thin);
+            float3 full = arc(a, b, plane);
+            float3 loss = full - arc(a, b, min(horizon, 1));
+            total += full.x;
+            missing += loss.x;
+            moment += v * loss.y + t * (side * loss.z);
+        }
+        axis = float2(-axis.y, axis.x);
+    }
+    float fade = saturate((50 - p.z) / 30);
+    float strength = fade * saturate(ao_parameters.x);
+    float occluded = saturate(missing / max(total, 1e-5));
+    result.visibility = 1 - fade * (1 - pow(1 - occluded, ao_parameters.x));
+#if DIRECTIONAL
+    // The light shaders subtract the projection towards blocked light.
+    // The bent normal points the other way. Bound the tangent by the
+    // occluded fraction so even a light on the open side cannot gain.
+    float3 blocked = (moment - n * dot(moment, n)) / max(total, 1e-5);
+    blocked *= min(1, occluded * rsqrt(max(dot(blocked, blocked), 1e-10)));
+    result.directional = float4(0.5 + 0.08 * strength * blocked, 0.16 * strength * occluded);
+#endif
+    return result;
+}

@@ -147,3 +147,37 @@ pub fn destroyed(ctx: &Context<'_>, stage: Stage) -> Option<Shader> {
     };
     NonZeroU32::new(address).map(Shader)
 }
+
+/// At shader_model.loaded the cook still holds the managed file. It has
+/// skipped the include records and is about to store EAX and ECX together
+/// in binary_shader_source. A selection borrows the same file and owns no
+/// storage. A failed selection leaves both the registers and file alone.
+pub fn select_on_level_eleven(ctx: &mut Context<'_>, select: fn(&[u8]) -> Option<core::ops::Range<usize>>) {
+    // SAFETY: the render device slot is global. Its feature level is
+    // immutable after creation. A cook without a device gets the base.
+    let level = unsafe { raw::image::device_global().device().map(|d| read(d.feature_level())) };
+    if !level.is_some_and(|level| level >= 0xb000) {
+        return;
+    }
+    // SAFETY: at this site ESP holds the file view returned at 0x3DCA64.
+    let Some(frame) = (unsafe { raw::site::shader_model_loaded::frame(ctx) }) else { return };
+    // SAFETY: the view's two words are live throughout the callback.
+    let file = unsafe { frame.file() };
+    // SAFETY: the second word is the managed file's size.
+    let size = unsafe { read(frame.size()) } as usize;
+    let length = ctx.reg(Reg::Ecx) as usize;
+    if file.is_null() || size > isize::MAX as usize || length > size {
+        return;
+    }
+    let code = file.wrapping_add(size - length);
+    if code as usize != ctx.reg(Reg::Eax) as usize {
+        return;
+    }
+    // SAFETY: file is the managed byte allocation of size bytes pinned
+    // by the cook. length <= size, so this is a suffix of that allocation.
+    let bytes = unsafe { core::slice::from_raw_parts(code, length) };
+    if let Some(program) = select(bytes).and_then(|which| bytes.get(which)).filter(|p| !p.is_empty()) {
+        ctx.set_reg(Reg::Eax, program.as_ptr() as usize as u32);
+        ctx.set_reg(Reg::Ecx, program.len() as u32);
+    }
+}

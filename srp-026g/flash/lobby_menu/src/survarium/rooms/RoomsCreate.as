@@ -60,8 +60,6 @@ package survarium.rooms
             win._view = "create";
             win._code = RoomCode.NONE;
             look._scrollPx = 0;
-            if (win._poolTotal < 0)
-                win.ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
             start(win._form);
             win.render();
         }
@@ -313,8 +311,9 @@ package survarium.rooms
             look.text(look._content, win.say("st_srp_rooms_pool").toUpperCase() + ": " + on + " / " + usable,
                 x0 + 16, 58, 260, 16, RoomsLook.LIGHT);
             look.text(look._content, win.say("st_srp_rooms_pool_hint"), x0 + 230, 60, w - 430, 14, RoomsLook.GREY);
-            look.button(look._content, win.say("st_srp_rooms_all"), x0 + w - 190, 54, 84, onAll, true);
-            look.button(look._content, win.say("st_srp_rooms_nothing"), x0 + w - 100, 54, 84, onAll, false);
+            // Off until the pool is in (it comes whole, RoomsWindow.takePool): no tile to take yet.
+            look.button(look._content, win.say("st_srp_rooms_all"), x0 + w - 190, 54, 84, onAll, true).enabled = win.poolIn();
+            look.button(look._content, win.say("st_srp_rooms_nothing"), x0 + w - 100, 54, 84, onAll, false).enabled = win.poolIn();
             // The maps in the pool's order, each with its weathers.
             var rows:Array = [];
             var at:Object = {};

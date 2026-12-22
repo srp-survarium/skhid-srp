@@ -5,7 +5,7 @@ set -euo pipefail
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-tools/dev python3 srp-026g/shaders/sun_pack.py "$SKHID_STOCK_DB" "$tmp/sun-shadow-1"
-diff -r "$tmp/sun-shadow-1" "$SKHID_PACKS_DIR/sun-shadow-1"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "sun-shadow@1" {print $3}' release/content.tsv)
-echo "$expected  $tmp/sun-shadow-1/pack.json" | sha256sum --check
+tools/dev python3 srp-026g/shaders/sun_pack.py "$SKHID_STOCK_DB" "$tmp/sun-shadow-3"
+diff -r "$tmp/sun-shadow-3" "$SKHID_PACKS_DIR/sun-shadow-3"
+expected=$(awk -F '\t' '$1 == "pack" && $2 == "sun-shadow@3" {print $3}' release/content.tsv)
+echo "$expected  $tmp/sun-shadow-3/pack.json" | sha256sum --check

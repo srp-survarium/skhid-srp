@@ -29,6 +29,10 @@
 //! 2026-12-14: "shadow from the roof", "it moves with camera"); the hemisphere
 //! draws that corner by the radius in metres. Its light shaders decode 1.0 at
 //! 102/255 in the R8 target.
+//! Both compiler rounds append techniques 6 (scalar) and
+//! 7 (directional) and technique 4 on each spatial filter. A High or
+//! Ultra contact frame with filtering enabled uses that pair of passes.
+//! It needs neither a separate SSDO draw nor any temporal pass.
 //! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
@@ -48,21 +52,24 @@
 
 use core::ffi::CStr;
 
-use crate::vostok::effect_compile::{CompilerId, ROUNDS};
+use crate::vostok::effect_compile::{self, CompilerId, End, ROUNDS};
 use crate::vostok::render_stage::{self, StageSite};
-use crate::vostok::ssao::{self, CompileSite, Pass, Reader};
+use crate::vostok::ssao::{self, CompileSite, Filter, Pass, Reader};
 use crate::vostok::{self, Context, Flow, Lock, NoExit, Reg};
 
-/// Each extra compile appends one pair of techniques in quality order.
+/// Each extra compile appends one pair of techniques.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pair {
     Contact,
     V011w,
+    Horizon,
 }
 
 impl Pair {
     fn shader(self, pass: Pass) -> &'static CStr {
         match (self, pass) {
+            (Self::Horizon, Pass::Quality1) => c"horizon_ao",
+            (Self::Horizon, Pass::Quality23) => c"horizon_ao_bent",
             (Self::Contact, Pass::Quality1) => c"ssao_contact",
             (Self::Contact, Pass::Quality23) => c"ssao_contact_hq",
             (Self::V011w, Pass::Quality1 | Pass::Quality23) => c"ssao_accumulation_hq_v011w",
@@ -73,6 +80,7 @@ impl Pair {
         match self {
             Self::Contact => stock + 2,
             Self::V011w => stock + 4,
+            Self::Horizon => stock + 6,
         }
     }
 }
@@ -89,14 +97,15 @@ impl Rounds {
         self.0.iter().flatten().find(|(id, _)| *id == compiler).map(|&(_, pair)| pair)
     }
 
-    /// Stock -> contact -> 0.11e -> return to the effect cook.
+    /// Stock -> contact -> 0.11e -> horizon -> return to the effect cook.
     fn end(&mut self, compiler: CompilerId) -> Option<Pair> {
         let index = self.0.iter().position(|slot| slot.is_some_and(|(id, _)| id == compiler))
             .or_else(|| self.0.iter().position(Option::is_none)).expect("one compile per resource thread");
         let next = match self.0[index] {
             None => Some(Pair::Contact),
             Some((_, Pair::Contact)) => Some(Pair::V011w),
-            Some((_, Pair::V011w)) => None,
+            Some((_, Pair::V011w)) => Some(Pair::Horizon),
+            Some((_, Pair::Horizon)) => None,
         };
         self.0[index] = next.map(|pair| (compiler, pair));
         next
@@ -113,12 +122,12 @@ fn begin_pass(ctx: &mut Context<'_>, pass: Pass) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `ssao_accumulation.begin_pass0`: techniques 0, 2 and 4.
+/// `ssao_accumulation.begin_pass0`: techniques 0, 2, 4 and 6.
 pub fn on_pass0(ctx: &mut Context<'_>) -> Flow<NoExit> {
     begin_pass(ctx, Pass::Quality1)
 }
 
-/// `ssao_accumulation.begin_pass1`: techniques 1, 3 and 5.
+/// `ssao_accumulation.begin_pass1`: techniques 1, 3, 5 and 7.
 pub fn on_pass1(ctx: &mut Context<'_>) -> Flow<NoExit> {
     begin_pass(ctx, Pass::Quality23)
 }
@@ -137,12 +146,167 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExi
 // ---------------------------------------------------------------------------
 // The pass.
 
+// Each effect's second round repeats only the spatial technique, for
+// the shader request and the build. No change to native indices 0..3.
+static FILTERS: Lock<effect_compile::Rounds<Filter>> = Lock::new(effect_compile::Rounds::new());
+
+fn repeat_filter(ctx: &mut Context<'_>, filter: Filter) -> bool {
+    let id = ssao::compiler_id(ctx, CompileSite::FilterEnd(filter));
+    if FILTERS.with(ctx.thread(), |rounds| rounds.end(id, filter)) == End::Return {
+        return false;
+    }
+    // Restore the two constants live on entry to technique 2.
+    ctx.set_reg(Reg::Esi, 0);
+    ctx.set_reg(Reg::Edi, 1);
+    true
+}
+
+fn extra_filter(ctx: &Context<'_>, site: CompileSite) -> Option<Filter> {
+    let id = ssao::compiler_id(ctx, site);
+    FILTERS.with(ctx.thread(), |rounds| rounds.twins(id))
+}
+
+fn filter_name(ctx: &Context<'_>, filter: Filter) -> Flow<NoExit> {
+    if let Some(extra) = extra_filter(ctx, CompileSite::FilterBegin(filter)) {
+        let name = match extra {
+            Filter::Scalar => c"horizon_filter",
+            Filter::Bent => c"horizon_filter_bent",
+        };
+        ssao::set_filter_shader(ctx, filter, name);
+    }
+    Flow::Continue
+}
+
+pub fn on_begin_scalar(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_name(ctx, Filter::Scalar)
+}
+
+pub fn on_temporal_scalar(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnTemporalScalarExit> {
+    if extra_filter(ctx, CompileSite::FilterTemporal(Filter::Scalar)).is_some() {
+        Flow::Exit(vostok::AoContactOnTemporalScalarExit::Done)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_end_scalar(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndScalarExit> {
+    if repeat_filter(ctx, Filter::Scalar) {
+        Flow::Exit(vostok::AoContactOnEndScalarExit::Again)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_begin_bent(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_name(ctx, Filter::Bent)
+}
+
+pub fn on_temporal_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnTemporalBentExit> {
+    if extra_filter(ctx, CompileSite::FilterTemporal(Filter::Bent)).is_some() {
+        Flow::Exit(vostok::AoContactOnTemporalBentExit::Done)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_end_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndBentExit> {
+    if repeat_filter(ctx, Filter::Bent) {
+        Flow::Exit(vostok::AoContactOnEndBentExit::Again)
+    } else {
+        Flow::Continue
+    }
+}
+
+// The render thread selects one path per execute. A horizon draw
+// leaves the temporal history untouched. The first draw that would
+// read it instead runs the native spatial filter and primes history.
+// Preserve this obligation through any intervening spatial-only draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Frame {
+    Native,
+    Horizon(Filter),
+    AwaitTemporal,
+    Prime,
+}
+
+impl Frame {
+    fn next(self, selected: Option<Filter>, temporal: bool) -> Self {
+        match (self, selected, temporal) {
+            (_, Some(filter), _) => Self::Horizon(filter),
+            (Self::Horizon(_) | Self::AwaitTemporal, None, true) => Self::Prime,
+            (Self::Horizon(_) | Self::AwaitTemporal, None, false) => Self::AwaitTemporal,
+            (Self::Native | Self::Prime, None, _) => Self::Native,
+        }
+    }
+}
+
+static FRAME: Lock<Frame> = Lock::new(Frame::Native);
+
+/// The window's targets were made again (render_size.rs): the history
+/// targets are new and hold nothing. The first native draw that would read
+/// them primes them, as after a horizon draw.
+pub(crate) fn targets_replaced(thread: &vostok::Thread) {
+    FRAME.with(thread, |frame| *frame = Frame::AwaitTemporal);
+}
+
+fn horizon(ctx: &Context<'_>) -> Option<Filter> {
+    FRAME.with(ctx.thread(), |frame| match *frame {
+        Frame::Horizon(filter) => Some(filter),
+        _ => None,
+    })
+}
+
+pub fn on_history(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnHistoryExit> {
+    if FRAME.with(ctx.thread(), |frame| *frame == Frame::Prime) {
+        Flow::Exit(vostok::AoContactOnHistoryExit::Copy)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_directional(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDirectionalExit> {
+    if horizon(ctx) == Some(Filter::Bent) {
+        Flow::Exit(vostok::AoContactOnDirectionalExit::End)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_targets(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if horizon(ctx) == Some(Filter::Bent) {
+        ssao::add_directional_target(ctx);
+    }
+    Flow::Continue
+}
+
+pub fn on_spatial(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSpatialExit> {
+    if horizon(ctx).is_some() {
+        ssao::set_technique(ctx, 4);
+        Flow::Exit(vostok::AoContactOnSpatialExit::Apply)
+    } else {
+        Flow::Continue
+    }
+}
+
 /// `ssao.decode_position`: the stage's first pass, drawn only for a frame
 /// with a pass that has its target bound. Every SSAO technique counts: the
 /// one the frame applies is chosen after this.
 pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
+    let plan = if crate::hud_options::horizon_ao(ctx.thread()) && !alpha(ctx, StageSite::SsaoDecode) {
+        ssao::horizon_filter(ctx)
+    } else {
+        None
+    };
+    let temporal = ssao::temporal(ctx);
+    let frame = FRAME.with(ctx.thread(), |current| {
+        *current = current.next(plan, temporal);
+        *current
+    });
+    if matches!(frame, Frame::Horizon(_) | Frame::Prime) {
+        ssao::spatial_only(ctx);
+    }
     let read = ssao::reads_half_position(ctx, Reader::Ssao)
-        || (ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo));
+        || (plan != Some(Filter::Bent) && ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo));
     if read {
         Flow::Continue
     } else {
@@ -175,7 +339,11 @@ fn technique(stock: u32, radius: f32, alpha: bool) -> u32 {
 
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let (stock, radius) = ssao::technique_at(ctx);
-    let selected = technique(stock, radius, alpha(ctx, StageSite::SsaoTechnique));
+    let selected = match horizon(ctx) {
+        Some(Filter::Scalar) => Pair::Horizon.technique(0),
+        Some(Filter::Bent) => Pair::Horizon.technique(1),
+        None => technique(stock, radius, alpha(ctx, StageSite::SsaoTechnique)),
+    };
     ssao::set_technique(ctx, selected);
     Flow::Continue
 }
@@ -184,8 +352,10 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// keeps 0.26g's programs with its own radius).
 pub fn on_parameters(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let radius = ssao::sent_radius(ctx);
-    if radius < 0.0 {
-        ssao::set_sent_radius(ctx, -radius);
+    // While a baked grid shades the scene (patch 446), the screen-space search keeps contact scale.
+    let contact = crate::baked_ao::screen_space_reach(ctx);
+    if radius < 0.0 || contact != 1.0 {
+        ssao::set_sent_radius(ctx, radius.abs() * contact);
     }
     Flow::Continue
 }
@@ -203,15 +373,45 @@ mod tests {
         assert_eq!(rounds.end(b), Some(Pair::Contact));
         assert_eq!(rounds.end(a), Some(Pair::V011w));
         assert_eq!(rounds.pair(b), Some(Pair::Contact));
+        assert_eq!(rounds.end(a), Some(Pair::Horizon));
         assert_eq!(rounds.end(a), None);
         assert_eq!(rounds.pair(a), None);
         assert_eq!(rounds.end(b), Some(Pair::V011w));
+        assert_eq!(rounds.end(b), Some(Pair::Horizon));
         assert_eq!(rounds.end(b), None);
         assert_eq!(rounds.end(a), Some(Pair::Contact));
     }
 
     #[test]
-    fn only_alpha_scenes_take_the_last_pair() {
+    fn appended_round_releases_the_compiler_after_both_programs() {
+        let mut rounds = Rounds::new();
+        let id = CompilerId::for_test(1);
+        for pair in [Some(Pair::Contact), Some(Pair::V011w), Some(Pair::Horizon), None] {
+            assert_eq!(rounds.end(id), pair);
+            assert_eq!(rounds.pair(id), pair);
+        }
+        assert_eq!(Pair::Horizon.shader(Pass::Quality1), c"horizon_ao");
+        assert_eq!(Pair::Horizon.shader(Pass::Quality23), c"horizon_ao_bent");
+    }
+
+    #[test]
+    fn rebuild_history_once_before_returning_to_temporal_ao() {
+        let start = Frame::Native;
+        assert_eq!(start.next(None, true), start);
+        for filter in [Filter::Scalar, Filter::Bent] {
+            let on = start.next(Some(filter), true);
+            assert_eq!(on.next(Some(filter), true), on);
+            assert_eq!(on.next(None, true), Frame::Prime);
+            let waiting = on.next(None, false);
+            assert_eq!(waiting.next(None, false), waiting);
+            assert_eq!(waiting.next(None, true), Frame::Prime);
+            assert_eq!(Frame::Prime.next(None, true), start);
+            assert_eq!(Frame::Prime.next(Some(filter), true), on);
+        }
+    }
+
+    #[test]
+    fn only_alpha_scenes_take_the_011_pair() {
         for stock in [0, 1] {
             assert_eq!(technique(stock, 1.5, true), stock + 4);
             assert_eq!(technique(stock, 1.5, false), stock + 2);

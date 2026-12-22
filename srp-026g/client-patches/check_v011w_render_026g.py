@@ -2,7 +2,9 @@
 """Patch 350 (v011w_render): the ported 0.11 weathers render their atmosphere the 0.11 way
 (srp-026g/docs/notes/v011-weather.md, README "The 0.11 weathers' fog").
 
-    python check_v011w_render_026g.py <original survarium.exe>
+    python check_v011w_render_026g.py <original survarium.exe> [--bloom]
+
+--bloom runs only the bloom stage, also with the optional wide pyramid enabled at startup.
 
 Runs the game's own code in the original exe and in the patched one (Unicorn), with
 stage_atmosphere::execute's engine calls stubbed and recorded (res_effect::apply_pass,
@@ -421,15 +423,20 @@ def check_post_compiles(stock, patched):
             assert next(e[4] for e in native[0] if e[0] == "begin_pass") == "complex_post_process_blend"
             for _ in range(2):
                 ours = run_compile(patched, start, caching)
-                assert len(ours) == 2 and ours[0] == native[0], (name, len(ours))
+                assert len(ours) == 4 and ours[0] == native[0], (name, len(ours))
                 twin = [("begin_pass", e[1], e[2], e[3], shader, e[5]) if e[0] == "begin_pass"
                         else e for e in native[0]]
                 first = next(i for i, e in enumerate(twin) if e[0] == "set_texture")
                 twin.insert(first, ("set_texture", 0, "t_grain_noise", "engine/noise_64x64_v011w",
                                     (0, 0xFFFFFFFF, 0, 0x3F800000, 1)))
                 assert ours[1] == twin, (name, ours[1][first], twin[first])
+                weather = {"<0,0>": "filmic_weather", "<1,0>": "filmic_weather_dof",
+                           "<1,1>": "filmic_weather_bokeh"}[name]
+                for index, pixel in ((2, "filmic_blend"), (3, weather)):
+                    expected = [(*e[:4], pixel, e[5]) if e[0] == "begin_pass" else e for e in ours[index - 2]]
+                    assert ours[index] == expected, (name, index, caching)
         print(f"  ok effect_complex_post_process_blend{name}::compile (building, caching): its technique, then the"
-              f" twin with ps {shader} (0.11e noise, all other textures and states unchanged), twice")
+              f" twin with ps {shader}, and both Filmic variants with the same states, twice")
     for m in (stock, patched):
         m.stubs = {}
 
@@ -442,8 +449,14 @@ def check_temporal(stock, patched):
         native, = run_compile(stock, 0x1D6960, caching)
         # Patch 347 writes the alpha channel too (TAA_HISTORY_RGBA).
         native = [("write", 0x503BC, 1, 15) if e == ("write", 0x503BC, 1, 7) else e for e in native]
-        twin = [(*e[:4], "temporal_antialiasing_v011w", e[5]) if e[0] == "begin_pass" else e for e in native]
-        assert run_compile(patched, 0x1D6960, caching) == [native, twin]
+        # Patch 427 keeps the post colour on a plain UNORM target.
+        assert any(e[0] == "set_texture" and e[2:4] == ("t_current_frame_color", "$user$albedo") for e in native)
+        native = [(*e[:3], "$user$accum_ambient_lights", e[4]) if e[0] == "set_texture"
+                  and e[2] == "t_current_frame_color" else e for e in native]
+        # 0.11e's resolve, SMAA T2x's and the upscale, at every start.
+        twins = [[(*e[:4], ps, e[5]) if e[0] == "begin_pass" else e for e in native]
+                 for ps in ("temporal_antialiasing_v011w", "smaa_resolve", "temporal_upscale")]
+        assert run_compile(patched, 0x1D6960, caching) == [native, *twins]
     for m in (stock, patched):
         m.stubs = {}
 
@@ -460,8 +473,17 @@ def check_temporal(stock, patched):
         m.run(0x1B2EC2, {0x1B2ECA}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT
         assert m.emu.reg_read(UC_X86_REG_ECX) == int(alpha)
+        # Resolve before copying. The history state machine checks the pair.
+        table, view, history = HEAP + 0x590000, HEAP + 0x600000, HEAP + 0x630000
+        m.w(CONTEXT + 0x119C, table)
+        m.w(CONTEXT + 0x4170, view)
+        m.w(table + 0x225C, history)
+        m.w(history + 0x1AC, history + 0x400)
+        m.w(0x2260498, HEAP + 0x650000)
+        m.w(view + 0x1DE08, m.r(view + 0x1DE08) + 1)
+        m.run(0x1B2F19, {0x1B2F1F}, regs={UC_X86_REG_EBP: POST_STAGE})
         m.run(0x1B2F4A, {0x1B2F4F}, regs={UC_X86_REG_EBP: POST_STAGE})
-        assert m.emu.reg_read(UC_X86_REG_ECX) == (0x0D if alpha or m is stock else 0x34)
+        assert m.emu.reg_read(UC_X86_REG_ECX) == (0x0D if m is stock else 0x20 if alpha else 0x34)
 
     draw(stock, RENDER_SCENE, False)
     draw(patched, RENDER_SCENE, False)
@@ -513,6 +535,7 @@ def check_aberration(stock, patched):
 
 
 def post_stage(m, drawn):
+    m.w(CONTEXT + 0x4170, VIEW)
     m.w(POST_STAGE + 4, CONTEXT)
     for index, effect in BLENDS.items():
         m.w(POST_STAGE + 0xA4 + 4 * index, effect)
@@ -532,7 +555,7 @@ def blend_apply(m, drawn, index, quality=3, grain=1):
     struct.pack_into("<4f", frame, 0x68, 0.25, 0.75, 0.06, 1.0)
     struct.pack_into("<If", frame, 0x318, grain, 0.09)
     _, sp = m.run(0x1B2A35, {0x1B2A3E}, regs={UC_X86_REG_EBP: POST_STAGE, UC_X86_REG_EAX: index}, frame=bytes(frame))
-    if m.emu.reg_read(UC_X86_REG_ECX) == 1:
+    if m.emu.reg_read(UC_X86_REG_ECX) in (1, 3):
         struct.pack_into("<f", frame, 0x70, 0.09 if grain and quality else 0.0)
         frame[0x318] = 0
         frame[0x324] = 1
@@ -863,9 +886,10 @@ def check_occlusion(stock, patched):
         assert len(native) == 2
         for _ in range(2):
             tech = run_compile(patched, 0x1CE5D0, caching)
-            assert tech[:2] == native and len(tech) == 6
+            assert tech[:2] == native and len(tech) == 8
             for i, name in enumerate(("ssao_contact", "ssao_contact_hq",
-                                      "ssao_accumulation_hq_v011w", "ssao_accumulation_hq_v011w")):
+                                      "ssao_accumulation_hq_v011w", "ssao_accumulation_hq_v011w",
+                                      "horizon_ao", "horizon_ao_bent")):
                 expected = [(*e[:4], name, *e[5:]) if e[0] == "begin_pass" else e for e in native[i % 2]]
                 assert tech[i + 2] == expected, tech[i + 2]
     for m in (stock, patched):
@@ -898,7 +922,7 @@ def check_occlusion(stock, patched):
     print("  ok SSAO compile, both qualities, neutral clear, lobby, removal and destruction")
 
 
-def check_bloom(stock, patched):
+def check_bloom(stock, patched, wide=False, apply=None):
     """Run the actual effect compiler and execute through the final flare draw."""
     for m in (stock, patched):
         compile_stubs(m)
@@ -907,33 +931,46 @@ def check_bloom(stock, patched):
         assert len(native) == 3
         for _ in range(2):
             tech = run_compile(patched, 0x1D49A0, caching)
-            assert tech[:3] == native and len(tech) == 6
-            assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[3:]] == [
+            assert tech[:3] == native and len(tech) == 19
+            assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[3:6]] == [
                 "gather_bloom_v011w", "lens_flares_v011w", "bloom_combine_v011w"]
             bindings = [[e[2:4] for e in t if e[0] == "set_texture"] for t in tech]
             assert bindings[3] == [("t_frame_color", "$user$generic0"), ("t_frame_luminance", "$user$frame_luminance")]
             assert bindings[4] == [("t_blurred_frame_bloom_only_color", "$user$bloom_temp_4x")]
             assert bindings[5] == bindings[2]
+            names = ["first", "gather", "tent"] + ["down"] * 5 + ["up"] * 5
+            assert [next(e[4] for e in t if e[0] == "begin_pass") for t in tech[6:]] == [
+                "wide_bloom_" + name for name in names]
+            inputs = ["generic0", "bright_pixels_2x", "bloom_4x"]
+            inputs += [f"bloom_temp_{x}x" for x in (4, 8, 16, 32, 64)]
+            expect = [[("t_frame_color", "$user$" + x)] for x in inputs]
+            expect += [[("t_frame_color", f"$user$bloom_{2*x}x"), ("t_fine", f"$user$bloom_temp_{x}x")]
+                       for x in (64, 32, 16, 8, 4)]
+            assert bindings[6:] == expect, bindings[6:]
     for m in (stock, patched):
         m.stubs = {}
 
     hosts = {"bloom_parameters": HEAP + 0x390000, "bloom_parameters1": HEAP + 0x390100,
              "lens_flares_parameters": HEAP + 0x390200}
 
-    def execute(m, scene, alpha):
+    def execute(m, scene, alpha, flare=False, long=False):
         post_stage(m, scene)
         m.w(POST_STAGE + 0x74, EFFECT)
         m.w(POST_STAGE + 0x318, hosts["bloom_parameters"])
         m.w(POST_STAGE + 0x31C, hosts["bloom_parameters1"])
         m.w(POST_STAGE + 0x16C, hosts["lens_flares_parameters"])
         regs = {UC_X86_REG_EBP: POST_STAGE}
-        if not alpha:
+        pyramid = wide and m is patched and not alpha
+        if not alpha and not pyramid:
             for start, end in [(0x1B2521, 0x1B2526), (0x1B290C, 0x1B2911), (0x1B2705, 0x1B270A)]:
                 stop, _ = m.run(start, {end, 0x1B2742, 0x1B267F, 0x1B29BF}, regs=regs)
                 assert stop == end
             return
         frame = bytearray(0x400)
-        frame[0x17] = 1
+        frame[0x17] = int(alpha or long)
+        regs[UC_X86_REG_EBX] = int(flare)
+        m.w(POST_STAGE + 0xD0, EFFECT)
+        struct.pack_into("<f", frame, 0x33C, 0.6)
         struct.pack_into("<f", frame, 0x314, 0.5)
         struct.pack_into("<fI3f", frame, 0x340, 0.3, 3, 0.8, 0.7, 1.0)
         stubs(m, hosts)
@@ -950,6 +987,7 @@ def check_bloom(stock, patched):
 
         m.stubs.update({
             GET_RT: get_target, 0x1392E0: get_target,
+            0x141240: lambda sp: (8, ("copy", m.r(sp + 8) - TARGET, m.r(sp + 4) - TARGET)),
             0x1B10E0: lambda sp: (4, ("fill", m.r(sp + 4) - TARGET)),
             0x141310: lambda sp: (12, ("blur", m.r(sp + 8) - TARGET, m.r(sp + 12) - TARGET, reg(UC_X86_REG_EAX))),
             0x141700: lambda sp: (16, ("downsample", m.r(sp + 12) - TARGET, m.r(sp + 8) - TARGET)),
@@ -961,6 +999,22 @@ def check_bloom(stock, patched):
         events, m.events = m.events, None
         m.stubs = {}
         assert reg(UC_X86_REG_ESP) == sp
+        if pyramid:
+            expected = [("apply_pass", True, 6), ("fill", 38), ("apply_pass", True, 7),
+                        ("constant", "bloom_parameters", True, (0.6, 1, 0, 0)),
+                        ("constant", "bloom_parameters1", True, (0.8, 0.7, 1, 1)), ("fill", 40)]
+            mask_event = [("mask", "t_lensdirt", True)] if long else []
+            if flare:
+                expected.extend([("apply_pass", True, int(long)), *mask_event,
+                                 ("constant", "lens_flares_parameters", True, (0.5, 0, 0, 0)),
+                                 ("fill", 46), ("copy", 46, 40)])
+            passes = range(8, 19) if long else [8, 9, 10, 17, 18]
+            targets = [46, 47, 48, 49, 50, 45, 44, 43, 42, 41, 40] if long else [46, 47, 42, 41, 40]
+            for technique, target in zip(passes, targets, strict=True):
+                expected.extend([("apply_pass", True, technique), ("fill", target)])
+            expected.extend([("apply_pass", True, 2 if long else 1), *mask_event, ("fill", 39)])
+            assert events == expected, (flare, long, events)
+            return
         expected = [("apply_pass", True, 3), ("constant", "bloom_parameters", True, (0.3, 1, 0, 0)),
                     ("constant", "bloom_parameters1", True, (0.8, 0.7, 1, 1)), ("fill", 0x28)]
         for level in range(0x28, 0x2D):
@@ -974,6 +1028,38 @@ def check_bloom(stock, patched):
     execute(stock, RENDER_SCENE, False)
     execute(patched, RENDER_SCENE, False)
     patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    if apply:
+        # Without reloading either the executable or the effect. First
+        # gather wide, Apply while the flare still uses its output, and
+        # finish the original blur before changing paths on the next draw.
+        from unicorn import UC_HOOK_CODE
+        apply("1")
+        wide = True
+        pending = ["0"]
+        hook = patched.emu.hook_add(UC_HOOK_CODE, lambda *_: apply(pending.pop()),
+                                    begin=0x1B2666, end=0x1B2666)
+        execute(patched, RENDER_SCENE, False, flare=True, long=True)
+        patched.emu.hook_del(hook)
+        assert not pending
+        wide = False
+        execute(patched, RENDER_SCENE, False)
+        apply("1")
+        wide = True
+    if wide:
+        for long in (False, True):
+            for flare in (False, True):
+                execute(patched, RENDER_SCENE, False, flare, long)
+        # With startup's logging state, project.insert can try the log directory.
+        def windows(slot, offset, pop, value):
+            def result(_):
+                patched.emu.reg_write(UC_X86_REG_EAX, value)
+                return pop, None
+            patched.w(slot, rig.STUBS + offset)
+            patched.stubs[rig.STUBS + offset] = result
+
+        windows(0x870220, 0x30, 8, 0)            # CreateDirectoryA
+        windows(0x870238, 0x40, 8, 0xFFFFFFFF)   # FindFirstFileA
+        windows(0x870228, 0x50, 4, 0)            # FindClose
     set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(300)})
     insert(patched, PROJECT)
     execute(patched, RENDER_SCENE, True)
@@ -981,6 +1067,43 @@ def check_bloom(stock, patched):
     remove(patched, PROJECT)
     execute(patched, RENDER_SCENE, False)
     print("  ok full-frame bloom gather, five blur levels, combine, masked lens flare, lobby and removal")
+
+
+def chooser(ui, render, span, name):
+    """Run real Settings callbacks on the UI machine. Transfer only writes
+    to shared arena data, keeping any in-flight renderer state intact."""
+    start, size = span
+
+    def apply(value):
+        before = ui.emu.mem_read(start, size)
+        answer, saves = ui.callback(name, value)
+        assert saves == 1 and answer[0][2][2] == value, (saves, answer)
+        after = ui.emu.mem_read(start, size)
+        for i, (a, b) in enumerate(zip(before, after)):
+            if a != b:
+                render.emu.mem_write(start + i, bytes([b]))
+
+    return apply
+
+
+def check_wide_bloom(original, built):
+    import check_hud_options_026g as options
+    start, size = next((base.IMAGE_BASE + rva, vsize)
+                       for name, rva, vsize, *_ in base.Headers(built).sections(built)
+                       if name == base.ARENA_DATA_NAME)
+    ui = options.Run(built)
+    ui.windows_world()
+    ui.start()
+    draw = Machine(built)
+    apply = chooser(ui, draw, (start, size), "srp_wide_bloom")
+    check_bloom(Machine(original), draw, apply=apply)
+    startup = options.Run(built)
+    kept, _ = startup.process_start(user_cfg=b"srp_wide_bloom on\r\n")
+    assert kept
+    patched = Machine(built)
+    patched.emu.mem_write(start, bytes(startup.emu.mem_read(start, size)))
+    check_bloom(Machine(original), patched, wide=True)
+    print("  ok wide bloom at startup and live, Apply between gather and blur, both compilers, both chains, lens flares and 0.11e fallback")
 
 
 def check_motion(stock, patched):
@@ -996,7 +1119,7 @@ def check_motion(stock, patched):
                 e = (*e[:4], "motion_blur_v011w", e[5])
             elif e[0] == "set_texture" and e[2] == "t_frame_color":
                 assert e[3] == "$user$present_downsampled"
-                e = (*e[:3], "$user$albedo", e[4])
+                e = (*e[:3], "$user$accum_ambient_lights", e[4])
             expected.append(e)
         for _ in range(2):
             assert run_compile(patched, 0x1D61E0, caching) == native + [expected]
@@ -1006,12 +1129,12 @@ def check_motion(stock, patched):
     def draw(m, scene, alpha):
         post_stage(m, scene)
         m.w(POST_STAGE + 0xD4, EFFECT)
-        targets, albedo, present = HEAP + 0x420000, HEAP + 0x430000, HEAP + 0x431000
+        targets, scratch, present = HEAP + 0x420000, HEAP + 0x430000, HEAP + 0x431000
         device, immediate, vtable = HEAP + 0x440000, HEAP + 0x441000, HEAP + 0x442000
         m.w(CONTEXT + 0x119C, targets)
-        m.w(targets + 0x8BC, albedo)
+        m.w(targets + 0x149C, scratch)
         m.w(targets + 0x211C, present)
-        m.w(albedo + 0x1AC, albedo + 0x400)
+        m.w(scratch + 0x1AC, scratch + 0x400)
         m.w(present + 0x1AC, present + 0x400)
         m.w(0x2260478, device)
         m.w(device + 0x180, immediate)
@@ -1026,7 +1149,7 @@ def check_motion(stock, patched):
         m.stubs = {RET + 0x100: copy}
         stop, _ = m.run(0x1B2FB9, {0x1B2FBE, 0x1B2FE6}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert stop == (0x1B2FE6 if alpha else 0x1B2FBE)
-        assert copies == ([(immediate, albedo + 0x400, present + 0x400)] if alpha else [])
+        assert copies == ([(immediate, scratch + 0x400, present + 0x400)] if alpha else [])
         m.stubs = {}
         m.run(0x1B2FF0, {0x1B2FFE}, regs={UC_X86_REG_EBP: POST_STAGE})
         assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT
@@ -1201,11 +1324,14 @@ def check_cones(stock, patched):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == "--bloom"):
         sys.exit(__doc__)
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    if len(sys.argv) == 3:
+        check_wide_bloom(original, bytes(built))
+        return
     print("patch 350 (v011w_render), original and patched exe")
     stock, patched = Machine(original), Machine(bytes(built))
     check(stock, patched)

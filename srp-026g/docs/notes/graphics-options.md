@@ -17,7 +17,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 - Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling;
+  the Antialiasing row's hint carries its choices' lines too ("Antialiasing: five choices" below).
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -45,7 +46,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 - **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.
-  The presets leave 3D render scale alone. Its changes take effect after restart.
+  The presets leave 3D render scale alone. Apply changes it at the next frame, without a restart
+  (the window's targets are made again at the new size; renderer-026g.md §10.1, "Changed at Apply").
 - **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
   to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
   `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as
@@ -83,6 +85,44 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   Motion blur says), no sun rays; the AO's temporal filter works only at High. Motion blur's three
   levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
 - Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
+- **Antialiasing: five choices, the sharpest picture first** (patch 422; the owner, 2026-12-22, of SMAA
+  T2x: its own choice, "all need explanations for people to know what they choose", "good UX").
+  - The list: Off, SMAA 1x, FXAA, SMAA T2x, TAA (`smaa.rs` LIST). `r_antialiasing_method` keeps the
+    method's value (Off 0, FXAA 1, TAA 2, SMAA 1x 3, SMAA T2x 4), so a saved stock value means what it
+    meant. The row shows the running method at its place (`options.item_initialized`, in
+    options_tab::initialize_data after the item's initialize, patch 348's) and Apply writes the method
+    of the place shown (`options.item_applied`, after patch 348's option_apply_value). A value outside
+    the five draws no anti-aliasing and shows as Off.
+  - Apply changes it at the next frame, from any choice to any other: SMAA's three passes and SMAA
+    T2x's resolve are compiled at every start (the FXAA effect's techniques 1 to 3; the temporal
+    effect's technique 2, `smaa_resolve`, before the upscale's 3).
+  - What each draws, as its lines of the hint say:
+    - Off: nothing; the sharpest picture; jagged edges, thin lines and grass flicker.
+    - SMAA 1x: one sample a pixel, its edges found and blended (three passes); sharp; a line thinner
+      than a pixel breaks into pieces that flicker as the view moves (#4525).
+    - FXAA: one pass after a light pre-sharpen; softer than SMAA 1x, and thin lines flicker as with
+      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). GPU time
+      (#4399): about SMAA 1x's.
+    - SMAA T2x: SMAA on frames jittered by the stock pair, each averaged with the one before
+      (renderer-026g.md 10, version 4): far rods 47 to 79 % lit, 2.7 to 1.0 pieces; grass changes
+      0.19 to 0.03 % standing; textures 2 to 4 % softer; what the motion vectors miss (particles, a
+      moving thing's edge) shows for a frame where it was. SMAA 1x's passes, one resolve and the
+      objects' motion vectors: the most GPU time of the five (not timed).
+    - TAA: eight jittered frames accumulated (patch 347): the steadiest and the softest, more in
+      motion; what the vectors miss can trail. The 85 % and 67 % scales reconstruct with it alone.
+  - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene
+    larger (the jitter half a scene pixel) and scale it down; 85 % and 67 % reconstruct with TAA only:
+    with any other choice they draw at the window's size, so the scale's list is dimmed with "Needs
+    Antialiasing: TAA." and picking 85 % or 67 % sets TAA (`SrpNeeds.as`). SMAA T2x serves Motion
+    blur's need at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).
+  - The hint: the row's line (`st_srp_antialiasing_hint`) and each choice's "+" and "-" lines, five
+    texts of their own (`st_srp_aa_*_hint`), which the exe joins under the row's line in the list's
+    order into the one hint `srp_hud_texts` gives (`hud_options.rs` antialiasing_hint, `smaa.rs`
+    CHOICE_HINTS): a dictionary's text holds less than 512 bytes (translate_text copies a text under
+    200h bytes, `check_localization_026g.py`), and the eleven lines in Cyrillic are 1.4 KB. In the tip
+    each line is a field of its own, no wrap: the longest is 91 characters (Serbian), about 620 pixels
+    at the tip's font, inside the 1280 of the smallest window the harness checks; eleven lines are
+    about 200 pixels high, under the row (or over it where the window ends first).
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
   #4207) uses `OptionStepperCyclic` with quality increasing to the right. **Fast** is on the left

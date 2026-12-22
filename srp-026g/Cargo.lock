@@ -59,6 +59,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ao-bake"
+version = "0.1.0"
+dependencies = [
+ "ao-grid",
+ "binary-config-parser",
+ "clap",
+ "crc32fast",
+ "flate2",
+ "resources-db",
+ "sha2",
+]
+
+[[package]]
+name = "ao-grid"
+version = "0.1.0"
+
+[[package]]
 name = "argon2"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

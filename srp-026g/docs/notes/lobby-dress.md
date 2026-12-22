@@ -354,15 +354,73 @@ lobby? We don't load big maps".
   The movie tells up to 256 pieces near (48 before). Looks beyond what can be parked wait out of
   the scene, their meshes ready and their textures as loaded (0.02 MiB a look).
 - **Sharp first, nearest the pointer.** A fresh look is parked in the order of the pieces near.
-- **The lobby's own slots.** While the lobby parks looks and a large pool is full, patch 182 makes a
+- **The lobby's own slots.** While the lobby is shown and a large pool is full, patch 182 makes a
   slot of the lobby's own for a texture that wants one (192 MiB of them at most; its own budget is
-  apart). From a match's connect (and the lobby's hiding) none is made, and at each streaming
-  batch (`streaming.batch`, process_streaming before it gives its requests slots: no slot is
-  promised then) each pool's last slot goes when it is free and one of the lobby's is still
-  counted: its texture and its two views released as the pool's own clear releases them
-  (0x3D31D1..0x3D3204), the pool's end one slot back. A texture's release finds its slot by the
-  slot's texture (0x3D3570) and the take scans the pool (0x3D3240), so nothing holds a slot's
-  place. When all are gone, growth is as before.
+  apart). They go when a match loads (next).
+
+### The slots belong to what is on screen (2026-12-22)
+
+The owner, of a UAZ two metres away on Vostok Radar Station (v0.11): "I remember that red insignia
+being high quality", "now it is very pixelated"; "many textures didn't load completely/fully";
+then "why cannot we fix lobby?", "we need proper fix, not just if somewhere".
+
+- **What was wrong.** From revision 88 a match made no slot while one of the lobby's own was still
+  counted, and one stayed counted to the match's end whenever a texture that lives through the
+  match sat in its pool's last slot. The lobby's scene stays loaded through a match and kept its
+  textures at the sizes its last view asked. His game's memory 1 s after a connect (2560x1440,
+  the Room, an AK-74N; a crash dump of 12-22 12:39, another fault's): the lobby's textures in
+  all 31 slots of 2048 x 2048 BC3 and 45 of the 60 of BC1, 457 MiB of slots in all, none of it
+  drawn in a match; the one lobby slot the 31st of BC3 with `weapons/assault/ak_74n/ak74n_nmap`
+  in it; the state "let the lobby's go", nothing made for requests. A local game of 12-18 with
+  the timing on: "made for requests 0 KiB" through two matches, the lobby's own 10922 KiB, then
+  35669, then 45226, and at a match's end 13 textures at 2048 x 2048 beyond the lobby's 89. So
+  every texture of the match that wanted a size with no free slot stepped down to one that had,
+  the car's 2048 x 2048 body to about 256 x 256 by the picture's texels.
+- **One owner** (`texture_pool::SLOTS`: a phase and the bytes of the made slots that stay; one
+  transition, `texture_pool::step`, total over its events). The phases are what the player sees:
+  | phase | entered at | the scene streamed is asked | a slot made is |
+  |---|---|---|---|
+  | lobby | the start; `lobby_menu.activated` from any match phase; `match_recovery.close` under a loading screen | its view's sizes | the lobby's own (192 MiB), past that one that stays |
+  | leaving | `level_loading.ui` from the lobby: lobby_menu::switch_to_level_loading (0x220400, process_static_match_info's call at 0x27BEA0) has shown the loading screen (show_loading_screen 0x2203A0 at 0x220433: the movie's `lobbyGameLoad` and its background) | every texture's smallest size | none |
+  | entering | `lobby_menu.deactivate` (the lobby is no longer drawn) | its view's | the match's (256 MiB for the game, stays) |
+  | filling | the match scene's first batch with requests | its view's | the match's |
+  | match | its first batch with nothing to load: the map has loaded | its view's | the match's |
+- **Leaving frees.** The lobby is still drawn under the loading screen until the load's end
+  (`lobby_menu.deactivate`, which takes the loading screen down, 0x21D54A), so its own
+  process_streaming still runs each frame. Its launch
+  (`streaming.launch`, patch 137's hook) gives the worker an eye 1e8 m up: every instance's
+  screen size (calculate_needed_texture_mip_levels 0x1C8640) falls with the distance and the
+  wanted mips are each texture's least, 5 (0x1C89A0: a 2048 x 2048 becomes 64 x 64). The next
+  batch gives every lobby texture a small slot and loads its small mips, the engine's own way
+  down, and each big slot is free when its small load is made. The scene's own switch for its
+  first loads (+2AE1B8h, 0x154A92) is set each of those frames, so every loaded texture is made
+  that frame, not four. Each batch then lets go the lobby's own slots that are the last of
+  their pool and free. A request for fewer mips whose small size has no free slot takes the
+  nearest larger size that has one (it stayed as it was).
+- **Hidden hands over.** What the lobby could not give back before it was hidden stays where it
+  is: its scene is no longer streamed. Its own slots still counted are the match's from then
+  (their bytes go to the match's count; the patches' log says how many MiB). A lobby load still
+  on its way then is made when the lobby is shown again, and its promise is gone (each batch of
+  any scene clears every pool's promises, 0x3D3510): texture_pool::take (0x3D3220) would make
+  the pool a new slot for it (0x3D3259), in a room of 1024 that asserts when full. Now take
+  gives any free slot of the pool first (`texture_pool.take_none`), for a made texture too.
+- **The match takes.** Its textures find the table's slots free and make more to 256 MiB as
+  before; no state of the lobby's is read by a request.
+- **Back in the lobby** its streaming asks its view's sizes again: the same loads as the lobby's
+  first at the game's start (every texture from 64 x 64 up, four made a frame, about 300 above
+  the least in the Room: some 75 frames and the read of up to 457 MiB from resources.db). The
+  Room is drawn soft for that long after a match; the character and the gun too.
+- **Not covered.** A replay shows no loading screen (it never passes switch_to_level_loading):
+  the lobby is hidden as it is, as before. A lobby hidden before its small loads came keeps the
+  big slots of those textures through the match.
+- **Said in the game's log** (the console shows it; no switch): a texture left below the size it
+  asks is a warning, once while what it asks and gets stays the same, `texture <path> asks
+  2048x2048 BC1, has 512x512: all 60 slots taken (38 this scene's, 22 a hidden scene's, 0 baked,
+  0 promised); no new slot: 256 of 256 MiB used`; and when the map has loaded
+  `textures: the map has loaded, 12 below the size they ask (9 one size down, 2 two, 1 three or
+  more); new slots 112 of 256 MiB`, a warning when any is, else `every one at the size it asks`.
+  The patches' log has both, and each turn of the phase.
+- Read in the code, that dump and that log; the unit tests of the transition; not run in a game.
 
 ### The limit: a look is the whole kit
 

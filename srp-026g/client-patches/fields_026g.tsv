@@ -1381,6 +1381,11 @@ vostok::c_line_frame	value	0x8	u32	its second: the value the line ends with (in 
 vostok::log_message_frame	file	0x10	ptr<u8>	logging.message's source file (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	format	0x24	ptr<u8>	logging.message's format (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	first	0x28	ptr<u8>	the format's first argument, a C string only for a format whose first conversion is %s ("cook of %s failed": the query's log_string)
+vostok::log_message_frame	level	0x20	u32	the line's level (2 error, 3 warning, 4 info: has_passed_filters' verbosities, 0x111910): log_message's own argument, which it reads after the site
+vostok::logging::image	match_closed_format	0xA089C4	u32	"network_client::close_current_match [%s]" (game, error): close_current_match (0x27A790, at 0x27A918) for a reason of 1, 5 or 2, its argument the reason's name
+vostok::logging::image	closed_by_initiator	0xA075D8	u32	"disconnected_by_initiator": the name close_current_match gives reason 2, the player's own leave from the menu (0x27A89D; match.md section 25)
+vostok::logging::image	disconnect_started_format	0xA2D5EC	u32	"--initiating_disconnection" (network_core, error): udp_match_connection::disconnect (0x3FE000, at 0x3FE0A0), the match link closed by the game (its one caller match_client_impl::disconnect, 0x386224), at every match's end
+vostok::logging::image	grass_cooked_format	0x9ED67C	u32	"cook(before erasing)" (render_pc_dx11, error): grass_cook::on_layers_loaded (0x12A820, at 0x12AC3B; grass_cook.cpp line 275) after its layers' loop, with no condition: once a grass world cooked (every map load, a lobby scene with grass)
 vostok::logging::image	client_status_format	0x9FFBD0	u32	"Unknown Client status received. type = %d" (game, error): lobby_menu::on_client_status_received's default (0x21D8D9), every 98 and 9B and their like (lobby.md, the client's own flaw)
 vostok::logging::image	display_mode_format	0xA25794	u32	"  %dx%d" (render, info): each display mode of each monitor at the renderer's start (0x3BA6CD), some twenty a start
 vostok::logging::image	atmosphere_format	0x9F4998	u32	"atmosphere recalculated ( scene_changed:%s, parameters_changed:%s, window_resized:%s )" (render_pc_dx11, info) (0x1A43D3): at every scene and weather change
@@ -1411,6 +1416,7 @@ vostok::render::scene	in_flight	0x1CA164	u32	the vector of streamed textures not
 vostok::render::scene	in_flight_end	0x1CA168	u32	its end
 vostok::render::scene	loaded	0x210170	u32	the vector of textures whose mips are loaded (124h bytes each), its begin; compared with its end only: process_ready_streaming_textures (0x154A00) makes a few a frame and, while one waits, process_streaming launches no streaming work that frame (0x154120)
 vostok::render::scene	loaded_end	0x210174	u32	its end
+vostok::render::scene	ready_unlimited	0x2AE1B8	u8	process_ready_streaming_textures makes every loaded texture this frame, not four and not within its time (0x154A92; 1 from the scene's constructor 0x14F657 and clear_streaming 0x153FF8, so a scene's first loads come at once; each batch's dispatch clears it, 0x154423)
 vostok::render::scene	record_pool_free	0x138	ptr<vostok::render::streaming_texture_instance>	the streaming records' pool's free list, each free record's +0 the next (free_next): process_pending_remove_texture_instances pushes a removed record (0x155AA6..0x155AB3), process_streaming's erase of an unused texture each of its records (remove_texture_predicate 0x153ED0, its inlined copies 0x157392 and 0x1568F0), gather_streamable_textures' allocation takes one (0x156F40); clear_streaming (0x153EF0) pushes none of the records it drops (patch 137 does)
 vostok::render::scene	record_pool_used	0x13C	u32	the pool's records in use: gather +1 (0x1551C1, 0x1552A7), the removal -1 (0x155AB9), the erase of an unused texture -1 a record (0x153EDD, 0x15739D, 0x1568FB)
 vostok::render::scene	record_pool_capacity	0x140	u32	the pool's records in all, 8000h (its constructor, 0x1523FC); gather compares the count in use with it (0x155195)
@@ -1778,6 +1784,16 @@ vostok::render::skylight_fill_frame	default_depth	0x10	u32	render_skylight's fil
 vostok::render::stage_postprocess	bloom_effect	0x74	ptr<vostok::render::res_effect>	effect_gather_bloom (0x1B25B0 and 0x1B296F)
 vostok::render::stage_postprocess	bloom_scale	0x318	ptr<vostok::render::constant_host>	bloom_parameters, the first host passed at 0x1B25C3
 vostok::render::stage_postprocess	bloom_color	0x31C	ptr<vostok::render::constant_host>	bloom_parameters1, the second host read by 0x1AF542
+survarium::aa_choices_frame	labels	0x4	ptr<u8>	Address of the array of localized keys on the stack at options.aa_choices, pointer pushed at 0x262863
+survarium::aa_choices_frame	count	0x8	u32	Entry count pushed by 0x262861 before the labels and command
+survarium::options_tab	items	0x0	ptr<survarium::options_item_slot>	its items, an array of pointers, its count the byte at +4 (options_tab::initialize_data's loop 0x26315E..0x263276, options_tab::apply 0x262FF0)
+survarium::options_item_slot	size	0x4	size	one of an options tab's items: a pointer
+survarium::options_item_slot	item	0x0	ptr<survarium::options_item_int>	the item, of any kind (int, bool or float; options_item_int's vtable 0xA0670C); its command is options_item_base's, read first: only an item whose command is an int row's is an options_item_int
+survarium::options_item_int	command	0x8	ptr<vostok::console_commands::console_command>	the console variable the row sets (options_item_base's, every kind's: 0 none; initialize 0x261130 reads its value through +40h, apply 0x2612EF executes it)
+survarium::options_item_int	shown	0x1D	u8	the choice the menu shows, the index of its label (fill_value 0x26126C; options_item_int::scaleform_call 0x261324 sets it, below the count)
+survarium::options_item_int	saved	0x1E	u8	the choice saved, which Cancel gives back (revert 0x261300; apply 0x2612AD)
+vostok::console_commands::console_command	name	0x10	u32	the command's name, the address of the string its registration gives (cc_value's +10h; patch 348's option_initialize compares Texture filtering's)
+vostok::render::stage_postprocess	spatial_effect	0xBC	ptr<vostok::render::res_effect>	The FXAA effect applied at 0x1B2CA4..0x1B2CAC to generic1
 vostok::render::stage_postprocess	temporal_effect	0xE4	ptr<vostok::render::res_effect>	effect_temporal_antialiasing, read at 0x1B2EC2
 vostok::render::stage_postprocess	aberration_effect	0xF8	ptr<vostok::render::res_effect>	effect_aberration_and_sharpen<1,0,0>, 0x1B33E8 with edx=3Eh
 vostok::render::stage_postprocess	blend_00	0xA4	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<0,0> (the constructor's 0x1B00CC; execute's blend index 0)
@@ -1815,6 +1831,7 @@ vostok::render::environment_properties	rayleigh_sun	0xB8	f32	atmosphere_rayleigh
 vostok::render::environment_properties	mie_sun	0xBC	f32	atmosphere_mieSun_multiplier (0x34E6C5); the tables pass's atmosphere_rayleigh_mie_parameters.y
 vostok::render::environment_properties	rayleigh_pi	0xC0	f32	atmosphere_rayleighPi_multiplier (0x34E6F7); .z
 vostok::render::environment_properties	mie_pi	0xC4	f32	atmosphere_miePi_multiplier (0x34E729); .w
+vostok::render::stage_composition	reflections	0x34	ptr<vostok::render::res_effect>	The opaque effect_ssr, applied at 0x1A7F92, 0x1A7FC5, 0x1A8041 and 0x1A8119
 vostok::render::stage_composition	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (its constructor 0x1A7280 stores EAX there first, 0x1A7293; execute reads +5098h of it, 0x1A866E)
 vostok::render::res_effect	technique	0x5620	u32	the technique res_effect::apply_pass (0x3D7230) applies: stage_composition::execute writes 0 into its composition effect's (0x1A85B4) and 2 into its +30h effect's (0x1A838E) before each call; the techniques are in the order the effect's compile ends them (end_technique 0x3DA6B0; patch 130's twins 3 and 2, patch 178's 1)
 survarium::player_profile	name	0x8	u8	the player's name, 64 bytes with its zero (the account body's first string, deserialize_static 0x1F1070; a match place's too, match_place +8h): patch 123's key of a face
@@ -1855,6 +1872,7 @@ vostok::animation::finger_set	size	0x3C0	size	a set's stride (set_weapon_model 0
 vostok::animation::fingers_corrector	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the corrector at its +8D0h (correct_fingers 0x29863F); only a weapon's object has one (vtable 0xA04C34)
 survarium::weapon	hands_object_vtable	0x1820	u32	the vtable of the object weapon_cook::allocate_weapon builds in place at +1820h (0x24A7DF): FINGER_CORRECTION_VTABLE, the only one with a hand IK solver (+200h) and a finger corrector (+8D0h)
 survarium::image	finger_correction_vtable	0xA04C34	u32	portable_interactive_object_with_finger_correction's vtable (RTTI, vtables.tsv): a weapon's object at +1820h, its hand IK solver +200h and finger corrector +8D0h (deserialize 0x2988A0)
+survarium::image	antialiasing_command_name	0xA06570	u32	"r_antialiasing_method": the command's name, the one string its registration (0x3CF084) and the Antialiasing row (0x262868) give
 survarium::weapon	hand_ik	0x1A20	obj<vostok::animation::hand_ik>	hand_to_weapon_ik_solver's two hands (the object at +1820h, its solver +200h): 0 left, 1 right (set_target 0x392CE0 indexes them by 33Ch; deserialize 0x393C20 restores both)
 vostok::animation::hand_ik	blend_end	0x320	u32	ms the change to `target` ends (set_target 0x392D66; 0 after the constructor 0x392860)
 vostok::animation::hand_ik	target	0x330	u32	the hand's target: 0..3 the idle, reload, reload pivot and lobby locators, 4 the gun's hand bone, 5 the hand's own place; a clip's left_hand_ik / right_hand_ik knot gives it (on_ik_event 0x392D90: 0..1 5, 2..3 4, 4..5 0, 6..7 1, 8..9 2, 10..11 3); 4 after the constructor
@@ -2341,8 +2359,11 @@ vostok::render::environment_probe	smart_attenuation	0x33A	u8	smart_attenuation (
 vostok::render::environment_probe	geometry	0x33C	u32	0 sphere, 1 box (any other value drawn as a box: 0x180BC4)
 vostok::render::stage_ambient_lighting	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (render_environment_probes 0x1809AE; clear_surfaces 0x180824)
 vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_target_table>	the render targets' table (renderer_context::get_rt 0x11C1D0: index x A0h + 98h)
+vostok::render::renderer_context	screen_res	0x5464	f32	the shaders' screen_res, 4 f32: the frame's targets' width and height, then their inverses (set_target_context 0x149BD0 makes it from the target table's size +2F80h/+2F84h, 0x149C8D and 0x149CB3; the constructor names it at 0x149654); the 2D programs (stub_notransform_t.vs: the vostok ui, the console, the renderer's statistics text) map pixels to the viewport with it
+vostok::render::renderer_context	targets_size	0x4120	u32	the target table's size set_target_context took last, 2 u32: it remakes screen_res and rebinds the targets only for another table or another size (0x149BDD..0x149BFF), otherwise it returns
+vostok::render::main_renderer	context	0x1D4	ptr<vostok::render::renderer_context>	vostok::render::renderer (renderer::render 0x13D010 takes it as its first argument; this kind has another last name, vostok::render::game::renderer has `renderer`): its renderer context (setup_render_output_window 0x13BACD: mov esi,[ecx+1D4h]; renderer::render passes it to set_static_frame_parameters at 0x13DBEE)
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
-vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
+vostok::render::render_target_table	post_scratch	0x149C	ptr<vostok::render::res_texture>	get_t(20h), RT 32 after ambient lighting. Full-size TAA and motion input from patch 427 (20h * A0h + 9Ch).
 vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
 vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
@@ -2425,12 +2446,16 @@ vostok::render::shadow_loop_frame	scroll	0x34	f32	in the scroll's loop, the casc
 vostok::render::postprocess_frame	grain_scale	0x70	f32	z of image_grain_parameters at esp+68h, scaled by render width at 0x1B2518, passed to 0x1AFB10 at 0x1B2B75
 vostok::render::postprocess_frame	grain_intensity	0x31C	f32	authored image_grain_intensity in the frame copy of the environment (+20Ch, 0x34F399)
 vostok::render::postprocess_frame	has_lens_mask	0x17	u8	texture presence (setne 0x1B248C), tested before binding t_lensdirt
+vostok::render::postprocess_frame	bloom_intensity	0x33C	f32	Native bloom_parameters.x sent in XMM0 to bloom_shader_constants::set at 0x1B25BA..0x1B25D1
+vostok::render::ao_depth_frame	technique	0x4	u32	Technique index for renderer::downsample (0x141719), pushed as 1 by the AO stage at 0x17D987. Patch 425 selects 2 only here.
 vostok::render::postprocess_frame	bloom_ratio	0x340	f32	environment+230h (0x34F530), alpha bloom_scale
 vostok::render::postprocess_frame	bloom_red	0x348	f32	environment+238h (0x34F581), linear halo colour passed to 0x1AF500
 vostok::render::postprocess_frame	bloom_green	0x34C	f32	environment+23Ch
 vostok::render::postprocess_frame	bloom_blue	0x350	f32	environment+240h
-vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+13h]: 1 while r_antialiasing_method (render options +F0h) is 2, temporal anti-aliasing (sete bl at 0x1B22F4); rewritten after the TAA, at 0x1B3357
-vostok::render::postprocess_frame	final_c	0x318	u8	its copy of the scene view's environment (+118h, copied by 0x2A0D0 at 0x1B23B6 into [esp+110h]), byte +208h: on, the last pass (an aberration effect into $user$albedo and its copy into $user$present, 0x1B33D4..0x1B34E1) runs at any post-process quality (mov al,[esp+318h], 0x1B337D)
+vostok::render::postprocess_frame	spatial_aa	0x16	u8	Spatial AA choice read at 0x1B2C7E, 0 bypass, 1 FXAA, 3 SMAA
+vostok::render::postprocess_frame	sharpen	0x15	u8	Second FXAA step set at 0x1B230F and read at 0x1B2D20
+vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+13h]: 1 while r_antialiasing_method (render options +F0h) is 2, temporal anti-aliasing (sete bl at 0x1B22F4) or 4, SMAA T2x (patch 422); rewritten after the TAA, at 0x1B3357
+vostok::render::postprocess_frame	final_c	0x318	u8	its copy of the scene view's environment (+118h, copied by 0x2A0D0 at 0x1B23B6 into [esp+110h]), byte +208h: on, the last pass (an aberration effect into the post scratch (RT 32 with patch 427) and its copy into $user$present, 0x1B33D4..0x1B34E1) runs at any post-process quality (mov al,[esp+318h], 0x1B337D)
 vostok::render::postprocess_frame	final_a	0x324	u8	the environment copy's byte +214h: on, the last pass runs from post-process quality 1 (cmp byte [esp+324h],0 at 0x1B334F)
 vostok::render::postprocess_frame	final_b	0x334	u8	the environment copy's byte +224h: on, the last pass runs from post-process quality 1, after a downsample of $user$present (cmp byte [esp+334h],0 at 0x1B3368)
 vostok::render::postprocess_frame	aberration	0x13	u8	the same byte from 0x1B3357 on: 1 when the last pass draws the chromatic aberration (post-process quality 1 or more and the environment copy's byte +214h, final_a; 0x1B334F..0x1B335E), read at 0x1B3378 for the pass's effect: effect_aberration_and_sharpen<aberration, sharpen (final_b, BL), grain (final_c, [esp+14h])> at stage +E8h + 4 x (grain + 2 sharpen + 4 aberration) (0x1B33D4..0x1B33E8), the shader aberration.ps _____<aberration><sharpen>___..._<grain>___...
@@ -2448,7 +2473,7 @@ vostok::render::render_options	shadow_quality	0x9C	u32	r_shadow_quality (registe
 vostok::render::render_options	texture_quality	0xC8	u32	r_texture_quality (0x3CE40D, 0..2; the menu's low, medium, high, 0x2629C2)
 vostok::render::render_options	geometry_quality	0xD4	u32	r_geometry_quality (0x3CEA48, console 0..5; the menu's medium, high, 0x262A00)
 vostok::render::render_options	ambient_occlusion_quality	0xEC	u32	r_ambient_occlusion_quality (0x3CF001, console 0..100; the menu's off, ssao, hbao, ssdo, 0x262B74; renderer-026g.md 3)
-vostok::render::render_options	antialiasing_method	0xF0	u32	r_antialiasing_method (0x3CF084, console 0..100; the menu's off, fxaa, 2xtaa, 0x262864; stage_postprocess::execute 0x1B22F1: 1 FXAA, 2 TAA)
+vostok::render::render_options	antialiasing_method	0xF0	u32	r_antialiasing_method (0x3CF084, console 0..100; the menu's off, fxaa, 2xtaa, 0x262864; stage_postprocess::execute 0x1B22F1: 1 FXAA, 2 TAA, patch 422 adds 3 SMAA 1x and 4 SMAA T2x, and lists them Off, SMAA 1x, FXAA, SMAA T2x, TAA)
 vostok::render::render_options	decorations_quality	0xF4	u32	r_decorations_quality (0x3CF107, console 0..100; the menu's low, medium, high, 0x262AF8)
 vostok::render::render_options	graphics_quality	0xF8	u32	r_graphics_quality (0x3CF18A, console 0..100; the menu's minimum..ultra and custom, 0x262989)
 vostok::render::render_options	resolution_x	0xFC	u32	r_resolution_x (0x3CEBBB)
@@ -2466,6 +2491,9 @@ vostok::render::scene_view	ao_radius	0x28C	f32	the environment's ao_radius (envi
 vostok::render::stage_ambient_occlusion	context	0x4	ptr<vostok::render::renderer_context>	stage_ambient_occlusion::execute uses [ebp+4] for the scene view at 0x17D8C4 and clear_surfaces uses [edi+4] at 0x17D7BB
 vostok::render::stage_ambient_occlusion	ssao_effect	0x14	ptr<vostok::render::res_effect>	its effect_ssao_accumulation (0x1CE5D0; the constructor 0x17CEC0): execute writes the SSAO pass's technique into it and applies it (mov eax,[ebp+14h] 0x17DA3E, 0x17DA44..0x17DA4A)
 vostok::render::stage_ambient_occlusion	ssdo_effect	0x1C	ptr<vostok::render::res_effect>	its effect_ssdo (0x1CE930): execute applies its technique 0 while options::use_ssdo is true (mov eax,[ebp+1Ch] / xor ecx,ecx / res_effect::apply 0x11C1B0, 0x17D9D5..0x17D9DA)
+vostok::render::render_options	ssao_filtering	0x12E	u8	r_ssao_use_filtering at 0x17DB20. Zero bypasses the spatial resolve.
+vostok::render::ssao_stage_frame	temporal	0x14	f32	[esp+14h] at 0x17D92B initialized at 0x17D912 or 0x17D925. The mask, filter and history use this frame-local copy.
+vostok::render::ssao_draw_frame	second	0x4	ptr<u8>	[esp+4] at 0x17DAAB, zeroed at 0x17DAA9. The owned RT1 reference passed to fill_surface 0x17D260.
 vostok::render::ao_parameters_frame	radius	0x30	f32	[esp+30h] at 0x17DA8B (stage_ambient_occlusion::execute, after the push of the float4's address at 0x17DA78): ao_parameters.y, the scene view's ao_radius (+28Ch) as the pass sends it
 survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
 survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from
@@ -2609,6 +2637,7 @@ survarium::recoil_tick_frame	now	0x4	u32	recoil_calculator's tick (0x331A50) ent
 survarium::weapon	recoil_parameters	0x430	f32	its recoil's parameters as 0x331840 loads them, fourteen floats: min/max left, right (over 21.48), top (over 63.735), shake, shake_time_scale, recoil_power, the three compensation gains (copied into the controller, 0x2DF2FC), 60 / rounds_per_minute
 vostok::render::res_render_output	buffer_width	0x90	u32	its DXGI_SWAP_CHAIN_DESC (+90h..+CBh) begins here: BufferDesc.Width, the back buffer's width (initialize_swap_chain hands CreateSwapChain the desc at +90h, 0x3CF6F0; resize writes the size 0x3CFC06 and hands ResizeBuffers +90h, +94h, +A0h, +B8h, 0x3CFCE3..0x3CFCF9)
 vostok::render::res_render_output	buffer_height	0x94	u32	the desc's BufferDesc.Height, the back buffer's height (resize 0x3CFC0C)
+vostok::render::res_render_output	buffer_format	0xA0	u32	BufferDesc.Format, 28 at 0x3CF574, also passed to ResizeBuffers at 0x3CFCD8
 vostok::render::res_render_output	buffer_count	0xB8	u32	the desc's BufferCount: 1 from the constructor (0x3CF57E); ResizeBuffers is given it (0x3CFCF3)
 vostok::render::res_render_output	swap_effect	0xC4	u32	the desc's SwapEffect: 0, DXGI_SWAP_EFFECT_DISCARD, from the constructor (0x3CF5DD)
 vostok::render::res_render_output	swap_flags	0xC8	u32	the desc's Flags: 0 from the constructor (0x3CF5ED); ResizeBuffers is given 0, not these (push ebx 0x3CFCE3)
@@ -2812,12 +2841,17 @@ vostok::render::res_render_output	depth_stencil_view	0xD4	u32	m_base_zb: its own
 vostok::render::render_target	references	0x0	u32	its references, plain adds (new_rt's inc [eax] 0x162A3F / add [eax],-1 0x162A53, then resource_manager::release 0x3BFBC0 at 0)
 vostok::render::render_target	depth_stencil_view	0x18	u32	m_zrt: a depth-stencil target's view (render_target::create 0x3D23DD, CreateDepthStencilView), 0 for a colour target
 vostok::render::render_target	texture	0x1C	ptr<vostok::render::res_texture>	m_texture: the target as a texture (new_rt reads it at 0x162A78)
+vostok::render::new_rt_size_frame	width	0x0	u32	The new_rt size before its format is pushed (0x16322F and 0x163255)
+vostok::render::new_rt_size_frame	height	0x4	u32	Second half of the new_rt size
+vostok::render::set_size_targets_frame	force	0x0	u8	Force recreation when output sizes round to the same scene size, tested at 0x162DAF
 vostok::render::set_size_targets_frame	width	0x4	u32	render_output_window::set_size's create_targets arguments at 0x119B2B: the force at [esp], the width the targets are made at
 vostok::render::set_size_targets_frame	height	0x8	u32	the height the targets are made at
 vostok::render::render_output_window	width	0x108	u32	m_current_size.x, the window's size set_size was given (0x119B04)
 vostok::render::render_output_window	height	0x10C	u32	m_current_size.y (0x119B18)
 vostok::render::render_output_window	windowed	0x114	u8	m_windowed: 1 when set_size's fullscreen argument was 0 (sete al, 0x119B0A)
 vostok::render::render_frame	window	0x2C	ptr<vostok::render::render_output_window>	renderer::render's [esp+2Ch] between its set_scene_view (0x13D244) and its present stage (0x13DB16): the output window it was given (pushed to setup_render_output_window at 0x13D278 as [esp+34h] after two pushes)
+vostok::render::render_frame	scene_height	0x30	u32	saved at 0x13D105 and used for projection jitter at 0x13D3D0, same ESP as 0x13D273
+vostok::render::render_frame	scene_width	0x34	u32	saved at 0x13D101 and used for projection jitter at 0x13D3B3, same ESP as 0x13D273
 survarium::image	sort_switches	0x1F1D978	obj<vostok::render::sort_switches>	the model sort's console switches (cc_bool r_sort_by_distance, r_sort0, r_sort2: objects 0xA93A58, 0xA93AA0, 0xA93B30, registered at 0x84FBD9..0x84FCC9) at +3, +4 and +6 of this dword-aligned block of the renderer's console bools, 0 in the image; only the console or user.cfg writes them
 vostok::render::sort_switches	by_distance	0x3	u8	r_sort_by_distance: sort_surfaces_predicate (0x13C090) then orders by the surfaces' +5Ch alone (0x13C09C)
 vostok::render::sort_switches	sort0	0x4	u8	r_sort0: the predicate orders by the material effects' bytes +4 and +0Dh and the vertex shader before the pixel shader (0x13C0F2..0x13C11D)
@@ -3143,3 +3177,58 @@ survarium::image	game_options_methods	0x9FD450	obj<survarium::game_options_metho
 survarium::game	input_world	0x5358	ptr<vostok::input::input_world>	the input world: game::tick ticks it (0x1ECB56, [+5358h] vtable+0: the frame's keys, buttons and moves dispatched to its handlers); add_handler 0x3B7D60 and remove_handler 0x3B7E70 take handlers in and out of it
 survarium::lobby_menu	cursor	0x68C	ptr<vostok::ui::movie_holder>	its cursor movie's holder: update_ui advances it every call (0x220A00: [[+68Ch]+108h]+4)
 vostok::ui::movie_view	order	0x18	u8	its place in a render scene's movies, drawn in ascending order (the render world's sort after show_movie 0x118F80, its comparison 0x15EF24 on [[holder+108h]+18h]): the hud's and the lobby movie's 10, the cursors' 100
+dxgi::swap_chain	methods	0x0	ptr<u8>	IDXGISwapChain vtable, beginning with IUnknown::QueryInterface
+vostok::render::shader_file_frame	file	0x20	ptr<u8>	converted_shader_loaded at 0x3DCA83, ESP+20h the managed file start read at 0x3DCA69
+vostok::render::shader_file_frame	size	0x24	u32	the managed file size read at 0x3DCA6F, before taking off the include records
+vostok::render::renderer_context	frame_seconds	0x413C	f32	renderer::render stores its capped clock delta times the scene scale (0x13D219) at 0x13D26B and 0x13DBBA. The eye pass reads it at 0x1B142D.
+vostok::render::particle_draw_frame	all	0x2040	obj<vostok::render::particle_draw_list>	All entries in visibility order (0x14C31A..0x14C348, appended at 0x14C4D7), later the separate distortion draw at 0x14C817
+vostok::render::particle_draw_frame	near	0x5050	obj<vostok::render::particle_draw_list>	Unlit entries drawn after the lit resolve (push at 0x14C57B, draw 0x14C808)
+vostok::render::particle_draw_frame	far	0x8060	obj<vostok::render::particle_draw_list>	Unlit entries drawn before the lit resolve (push at 0x14C561, draw 0x14C639)
+vostok::render::particle_draw_stage	pass	0x30	u32	0 before distortion or 1 for the ordinary pass, which resolves lit particles (0x14C64E)
+vostok::render::particle_draw_list	begin	0x0	ptr<u8>	First entry, the inline storage at header +0Ch (0x14C4F7..0x14C538)
+vostok::render::particle_draw_list	end	0x4	ptr<u8>	One past the last entry, advanced by 0Ch at 0x14CA33
+vostok::render::particle_draw_list	limit	0x8	ptr<u8>	One past the room for 1024 entries (0x14C31A, 0x14C50C, 0x14C52F)
+vostok::render::image	forward_world_return	0x1ABD8D	u8	stage_forward::execute after the pass for world surfaces in the opaque stage (0x1ABD88)
+vostok::render::forward_models_frame	caller	0x0	ptr<vostok::render::pane_models_frame>	saved caller EBP, a stage_forward::execute frame only at the return to 0x1ABD8D
+vostok::render::pane_models_frame	world	-0x2318	obj<vostok::render::surface_list>	the forward list passed to the world and foreground draws (0x1ABD82 and 0x1ABD9A)
+vostok::render::material_effects	before_opaque	0xC	u8	nonzero means skip this material in the mode 0 loop at 0x1AB485
+vostok::render::pane_lights_frame	stage	0x4	ptr<vostok::render::stage_lights>	first argument of render_forward_lighting (0x192D10)
+vostok::render::pane_lights_frame	foreground	0x8	u8	second argument of render_forward_lighting, compared at 0x192DDC
+vostok::render::light	color	0x204	f32	three floats copied for light_color (render_light 0x194A21..0x194A68, render_shadowed_light 0x19367D..0x1936BE)
+vostok::render::light	intensity	0x210	f32	light_intensity (0x194EEE, 0x1948D3)
+vostok::render::light	range	0x260	f32	the raw range bound by render_shadowed_light's inlined point draw (0x194669..0x194680)
+vostok::render::local_draw_frame	range	0x24	f32	render_light's range local from 0x194A3F, still the pass's at 0x194EA8, 0x195288, 0x195404 and 0x195534
+vostok::render::local_draw_frame	spot_range	0x1C	f32	after the cone correction at 0x1950A1..0x1950B7, before the next cosine reuses the slot
+vostok::render::local_draw_frame	plane_range	0x28	f32	after the cone correction at 0x19570B..0x195721
+vostok::render::shadow_light_args	light	0xC	ptr<vostok::render::light>	render_shadowed_light's EBP frame, second argument (0x193642, 0x194037, 0x194239 and 0x194669)
+vostok::render::face_draw_frame	range	0x30	f32	render_shadowed_light's clamped bound range (0x19366F or 0x193677, 0x19402D and 0x19422F)
+vostok::render::backend	pixel_program_stamp	0x2A3C	u32	matched against the host's +28h before setting a pixel constant (0x19463B and 0x132A90)
+vostok::particle::append_particles_frame	index	0x78	u32	Zero-based attempt in this batch (0x35EBD2, 0x35EDF4), independent of allocations
+vostok::particle::particle_emitter	material	0x0	u8	128-byte material path, zero terminated (0x3649F2..0x364A66)
+vostok::particle::particle_emitter	world_space	0x171	u8	WorldSpace (0x36488C), selects the position transform at 0x35ECD6
+vostok::particle::particle_emitter	burst_count	0x154	u32	Number of burst records (0x35EAA4)
+vostok::particle::particle_emitter	bursts	0x140	ptr<vostok::particle::emission_burst>	First burst record (0x35EAB8)
+vostok::particle::emission_burst	count	0x4	i32	Burst count (0x35EAF0)
+vostok::particle::emission_burst	variance	0x8	u32	Burst count variance (0x35EAED)
+vostok::particle::base_particle	initial_position	0x38	f32	Local float3 set with position by the source at 0x368EA3..0x368EC1
+vostok::particle::base_particle	previous_position	0x44	f32	Local float3 set by the source at 0x368F0B, replaced by position before each update at 0x35F1B0
+vostok::particle::base_particle	size_now	0x74	f32	Width, height, depth (0x36B278)
+vostok::particle::base_particle	initial_size	0x80	f32	Initial dimensions copied into size_now on each tick (0x35F188)
+vostok::particle::base_particle	rotation	0x12C	f32	Rotation in radians, float3 (0x369F6C)
+vostok::particle::base_particle	turn_rate	0x138	f32	Turns per second, float3 (0x35F2FD)
+vostok::particle::base_particle	initial_turn_rate	0x144	f32	Initial turns per second, float3 (0x36A650, 0x35F169)
+survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h used for the blast's particle transform (0x248765, 0x248795 and 0x2488E4..0x2488EF)
+vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)
+vostok::render::stage_lights	shadow_width	0x220	f32	shadow_map_size after scaling the 1024 texel map (0x1937EF..0x193808 and 0x193EFB..0x193F01), supplied to the host at +180h
+vostok::render::forward_lighting_frame	stage	0x8	ptr<vostok::render::stage_lights>	stage_lights::render_forward_lighting's (0x192D10, push ebp / mov ebp,esp) EBP frame: its first argument, the stage (mov ecx,[ebp+8] at 0x1930B4)
+vostok::render::environment_probe	outer_transform	0x234	f32	the probe's outer transform, a row-vector 4x4, 16 f32: the object's (rows 0 to 2 a box's half sides, row 3 its centre); render_forward_lighting meets a surface's box with it for a box (0x192FF3), the ambient stage draws the unit cube under it (renderer-026g.md 5.3)
+vostok::render::environment_probe	inner_transform	0x274	f32	the inner transform, 16 f32: the outer with each row shorter by probe_side_width (object_environment_probe::insert 0x2903BA..0x290417); the row lengths are inner_cube_side_sizes
+vostok::render::environment_probe	location	0x314	f32	the probe's place, 3 f32: probe_location of the ambient stage's sphere pass, probe_parameters0.xyz of the forward pass (render_model_probe_lighting 0x191483)
+vostok::render::environment_probe	ready	0x339	u8	render_forward_lighting takes a probe for a surface only with this set (0x192E5E) and both cubes loaded
+vostok::render::environment_probe	specular_cube	0x36C	ptr<vostok::render::res_texture>	the probe's cube (t_probe_cubemap of the forward pass, 0x19140E); +370h its diffuse cube
+vostok::render::environment_probe	diffuse_cube	0x370	ptr<vostok::render::res_texture>	the probe's diffuse cube (0x1913C5)
+vostok::render::res_texture	loaded	0x8	u8	set once the texture is made: render_forward_lighting takes a probe only with it set on both cubes (0x192E79, 0x192E9E)
+vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView, 0 none (render_forward_lighting 0x192E83, 0x192EA8)
+vostok::render::scene_view	sorted_probes_end	0x16CF8	ptr<vostok::render::probe_slot>	the end of the frame's sorted probes (+16CF4h)
+vostok::render::scene_view	gloss_multiplier	0x2DC	f32	what stage_gbuffer::render_models sends its programs as smoothness_multiplier (0x17758C), LIKELY the weather's wetness (renderer-026g.md 3.2)
+vostok::render::render_options	plain_gloss	0xE8	u32	not 0: stage_gbuffer::render_models sends smoothness_multiplier 1.0 instead of scene_view+2DCh (0x17757A); which console option it is was not read

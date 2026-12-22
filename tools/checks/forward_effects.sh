@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 169: the forward effects as 0.44a5 draws them; the two effect compiles alone.
+# Check forward effect compilation, probe constants and the deferred light constants (169, 434).
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

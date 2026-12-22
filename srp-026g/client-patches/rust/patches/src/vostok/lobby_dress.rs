@@ -644,7 +644,7 @@ fn textures_room(thread: &Thread) -> bool {
         room &= !large || pool.slots.saturating_sub(pool.occupied) >= SLOTS_SPARE.min(pool.slots / 2);
     });
     // full pools: the lobby may make slots of its own while its budget lasts
-    room || crate::texture_pool::lobby_room()
+    room || crate::texture_pool::lobby_room(thread)
 }
 
 /// Every surface of `model` is drawn in `views`.

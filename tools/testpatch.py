@@ -11,7 +11,8 @@ files that differ from what the setup's game mounts, in about a minute (a conten
                               run: when they differ from those of the newest earlier version
                               beside it, it is refused.
               <movie tree>    srp-026g/flash/<movie>: compiled (seconds), its code put into the
-                              setup's movie, whose graphics (the packs' icons) stay as they are;
+                              setup's movie, whose graphics (the packs' icons) stay as they are,
+                              but for the rows of its placements.tsv that movie has not had;
                               the tables movie.json derives from the game data (the lobby's: what
                               each item can roll) made of the setup's game with the other inputs
               <file>=<path>   a file at <path> of resources.db, as it is; a .swf at flash_movies/
@@ -166,7 +167,10 @@ def code_into(current, built, tree=None, donor_tags=None):
     its own where it has them (a tree's bitmaps/ are its source: an earlier test's stay otherwise),
     and the classes an earlier test bound that the tree no longer binds unbound; the tree's bindings
     (bindings.tsv) bound; its fonts given the glyphs the tree's glyphs.tsv gives them (from
-    `donor_tags`, flash_tree.donors())."""
+    `donor_tags`, flash_tree.donors()); the rows of the tree's placements.tsv the setup's movie has
+    not had applied (flash_tree.still_wrong), so a character a row takes off the timeline is off it
+    here as in a release's movie (the code no longer hides it). Any movie: no character it lacks
+    stays exported (flash_tree.exported, in assemble)."""
     import glyphs
     import flash_tree
     import swf
@@ -183,7 +187,8 @@ def code_into(current, built, tree=None, donor_tags=None):
     if new - {b.name for b in added} - {name for _, name in tied}:
         raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
-    movie = flash_tree.assemble(current, code_tags, added, (), (), glyphs.rows(tree) if tree else (), donor_tags,
+    fixes = flash_tree.still_wrong(swf.split(current)[1], flash_tree.placements(tree)) if tree else ()
+    movie = flash_tree.assemble(current, code_tags, added, fixes, (), glyphs.rows(tree) if tree else (), donor_tags,
                                 bound=tied)
     flash_tree.check(movie)
     return movie

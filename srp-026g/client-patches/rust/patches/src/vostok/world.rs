@@ -1110,3 +1110,18 @@ pub fn match_shown(_: &Thread) -> bool {
         raw::image::engine_world().world().and_then(|w| w.game()).is_some_and(|game| read(game.world().active()) != 0)
     }
 }
+
+impl GameWorld<'_> {
+    pub fn trial_follow(&self, slot: usize) {
+        let Some(client) = self.network_client() else { return };
+        if client.playback() != Playback::Replay || slot >= Places::COUNT {
+            return;
+        }
+        let Some(places) = self.places_in_match() else { return };
+        if places.each()[slot] {
+            // SAFETY: the live replay owns this world on its tick. Like its
+            // select_player, pass an active place to the replay's +7Ch.
+            unsafe { raw::engine_trial_follow(Some(client.this), Some(self.this), slot as u32) };
+        }
+    }
+}

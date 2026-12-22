@@ -241,11 +241,17 @@ class MovieTests(unittest.TestCase):
     def test_a_picture_takes_the_place_of_the_original_s_bitmap_of_its_name(self):
         jpeg = (6, tag(6, struct.pack('<H', 7) + b'\xff\xd8\xff\xd9'))
         kept = (36, tag(36, struct.pack('<HBHH', 8, 5, 1, 1) + zlib.compress(b'\0' * 4)))
-        original = movie([jpeg, kept, do_abc('a', 'Map', 'Icon'), symbols((7, 'Map'), (8, 'Icon')), (1, tag(1, b''))])
+        # its export goes with it: Scaleform cannot export a character the movie no longer has
+        exports = (swf.EXPORT_ASSETS, swf.export_assets([(7, 'Map'), (8, 'Icon')]))
+        original = movie([jpeg, kept, exports, do_abc('a', 'Map', 'Icon'), symbols((7, 'Map'), (8, 'Icon')), (1, tag(1, b''))])
         built = flash_tree.assemble(original, [do_abc('x', 'Map', 'Icon')], pictures=['Map', 'Other'])
         _, tags = swf.split(built)
-        self.assertEqual([k for k, _ in tags], [36, 82, 76, 1, 0])
+        self.assertEqual([k for k, _ in tags], [36, 56, 82, 76, 1, 0])
         self.assertEqual(swf.symbol_classes(tags), [(8, 'Icon')])
+        self.assertEqual(swf.exports(tags), [(8, 'Icon')])
+        # a movie built before the build dropped such exports (the setup's, tools/test-patch): dropped now
+        stale = movie([kept, exports, do_abc('a', 'Icon'), symbols((8, 'Icon')), (1, tag(1, b''))])
+        self.assertEqual(swf.exports(swf.split(flash_tree.assemble(stale, [do_abc('x', 'Icon')]))[1]), [(8, 'Icon')])
         placing = (39, tag(39, struct.pack('<HH', 9, 1) + tag(26, b'\x02' + struct.pack('<HH', 1, 7)) + tag(0, b'')))
         with self.assertRaisesRegex(ValueError, 'placed on a frame'):
             flash_tree.assemble(movie([jpeg, placing, do_abc('a', 'Map'), symbols((7, 'Map'))]), [], pictures=['Map'])
@@ -270,6 +276,13 @@ class MovieTests(unittest.TestCase):
         self.assertEqual([kind for kind, _ in sub].count(swf.SHOW_FRAME), 2)
         with self.assertRaises(ValueError):
             flash_tree.placed_right(tags, [flash_tree.Placement(9, 1, 1, 8, None)])
+        # a movie that has had some of the rows (the setup's, tools/test-patch): the others are still wrong
+        swap, drop = flash_tree.Placement(9, 2, 1, 8, 6), flash_tree.Placement(9, 2, 1, 8, None)
+        self.assertEqual(flash_tree.still_wrong(tags, [swap]), [swap])
+        self.assertEqual(flash_tree.still_wrong(fixed, [swap]), [])
+        self.assertEqual(flash_tree.still_wrong(removed, [drop]), [])
+        with self.assertRaisesRegex(ValueError, 'neither 8 nor'):
+            flash_tree.still_wrong(fixed, [drop])
 
 
 class TreeTests(unittest.TestCase):

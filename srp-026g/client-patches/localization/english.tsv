@@ -3368,6 +3368,8 @@ st_options_off	Off
 st_options_ok	OK
 st_options_on	On
 st_options_optimal_video	Optimal settings
+st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Audio
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3971,6 +3973,11 @@ st_sr3m_bundle_descr	<white>Contains the following items:\n- Improved CF-3M "Vik
 st_sr3m_bundle_name	SR-3M "Vikhr" bundle
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	+ FXAA: smooth edges; small FPS cost\n- FXAA: softer than SMAA 1x; thin lines still flicker
+st_srp_aa_off_hint	+ Off: sharpest; no FPS cost\n- Off: jagged edges; thin lines and grass flicker
+st_srp_aa_smaa_hint	+ SMAA 1x: sharp, smooth edges; small FPS cost\n- SMAA 1x: thin far lines break up and flicker
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: thin lines stay whole; grass steadier\n- SMAA T2x: a little softer; moving things can ghost for a frame; a bit more FPS cost
+st_srp_aa_taa_hint	+ TAA: steadiest lines and grass; small FPS cost; allows 67% and 85%\n- TAA: softest, most in motion; moving things can trail
 st_srp_aim_movement	Movement while aiming
 st_srp_ak74_legs	Bipod
 st_srp_ak74_legs_desc	AK-74 · Bipod
@@ -3989,7 +3996,7 @@ st_srp_ammo_slug	Slug
 st_srp_ammo_socom16_desc	Armour-piercing 7.62x51 M59 cartridges for the SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammo stats
-st_srp_antialiasing_hint	Smooths jagged edges.\n+ TAA reduces shimmer on wires and grass. FXAA costs less.\n- TAA can soften motion. FXAA can blur fine textures.
+st_srp_antialiasing_hint	Smooths jagged edges. From Off to TAA: steadier but softer.
 st_srp_ao_quality_hint	Darkens corners and places where surfaces meet.\n+ HDAO can reduce flicker. SSDO also affects direct light.\n- SSDO takes the most GPU time.
 st_srp_armor_zone_arms	Arms
 st_srp_armor_zone_back	Back
@@ -4134,6 +4141,9 @@ st_srp_desk_refused	This weapon cannot be given now.
 st_srp_desk_take	Take this weapon
 st_srp_distance_detail_hint	Sets how far objects and grass keep their detail.\n+ Maximum reduces sudden changes in shape and shadows.\n- Drawing distant detail can lower FPS in open areas.
 st_srp_drop_skin	Skin
+st_srp_effects_apply	Changes on Apply.
+st_srp_effects_back	Back to quality
+st_srp_effects_button	Extra effects
 st_srp_equipment029_bm_back_6_desc	Description not available yet.
 st_srp_equipment029_bm_back_6_name	Watchman backpack
 st_srp_equipment029_bm_back_8_desc	Description not available yet.
@@ -4398,6 +4408,8 @@ st_srp_fullscreen_hint	The game takes over the whole screen.\n+ Often steadier f
 st_srp_graphics_preset_hint	Changes several graphics settings at once.\n+ Higher presets add richer lighting and finer shadows.\n- They can lower FPS. Only Minimal reduces distance detail.\nResolution, render scale and antialiasing stay as set.
 st_srp_grenade_throw_time	Grenade throw time
 st_srp_grip_slot	Grip
+st_srp_hdr_output	HDR output
+st_srp_hdr_output_hint	Sets interface white in cd/m². Fullscreen uses borderless.\n+ Brighter highlights on HDR displays.\n- Uses more video memory.
 st_srp_hide_quests_option	Hide quests
 st_srp_hide_scores_option	Hide player scores
 st_srp_hit_markers_all	All hit markers
@@ -4407,6 +4419,8 @@ st_srp_hit_slow	Slow from bullets
 st_srp_hold_move	This key is already the hold for "%s". Move it?
 st_srp_hold_row	(hold)
 st_srp_hold_time_option	Key hold time, s
+st_srp_horizon_ao_hint	Uses nearby surfaces to shade corners on High and Ultra AO.\n+ No shadow trails in motion.\n- May cost frames.
+st_srp_horizon_ao_option	Horizon AO
 st_srp_hud_add_friend	Add to friends
 st_srp_hud_artefact_hunt_carrying	You carry the artifact
 st_srp_hud_artefact_hunt_sudden_death	Sudden death
@@ -4621,7 +4635,7 @@ st_srp_mode_roulette_high	FFA: Roulette
 st_srp_mode_roulette_low	FFA: Roulette
 st_srp_mode_roulette_mid	FFA: Roulette
 st_srp_mode_team_deathmatch	Team Deathmatch
-st_srp_motion_blur_quality_hint	Blurs moving objects and the view as you turn.\n+ Motion can look smoother at low FPS.\n- Fine details are harder to see while turning.\nRequires postprocessing above Minimal.
+st_srp_motion_blur_quality_hint	Blurs moving objects and the view as you turn.\n+ Motion can look smoother at low FPS.\n- Fine details are harder to see while turning.
 st_srp_mountain_rucksack_desc	A canvas mountain pack with two side pockets and a reinforced base. Years of use have worn the shoulder straps smooth.
 st_srp_mountain_rucksack_name	Bundeswehr 35 L backpack
 st_srp_mouse_accel_hint	Fast moves turn further.
@@ -4633,6 +4647,7 @@ st_srp_mouse_lock_option	Lock vertical sensitivity
 st_srp_mouse_scope_option	Scope sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity
 st_srp_muzzle_slot	Muzzle device
+st_srp_needs	Needs %1$s: %2$s.
 st_srp_no_muzzle_flash	No muzzle flash
 st_srp_not_with	Not with the %1$s fitted
 st_srp_occlusion	Occlusion culling
@@ -4761,7 +4776,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Stamina regeneration
 st_srp_regeneration_to	Heals to %1$s in
 st_srp_render_scale	3D render scale
-st_srp_render_scale_hint	Sets the resolution of the 3D scene after restart.\n+ Above 100%, fine edges look smoother. The HUD stays the same size.\n- 150% draws 2.25 times as many pixels as 100%.
+st_srp_render_scale_hint	Scales the 3D scene. The HUD stays native.\n+ 67% and 85% need TAA and draw fewer pixels.\n- Fine edges can shimmer. Above 100% is smoother and slower.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics
@@ -5002,11 +5017,17 @@ st_srp_skill_points_anomalies	Forest knowledge points
 st_srp_skill_points_survival	Survival skill points
 st_srp_skill_points_technical	Technical skill points
 st_srp_skills	Skills
+st_srp_smooth_reflections_hint	Trace reflections on smooth surfaces with High lighting.\n+ More detail on wet streets and floors.\n- Gaps at screen edges.
+st_srp_smooth_reflections_option	Reflections
+st_srp_specular_aa_hint	Widens small highlights on bumpy surfaces.\n+ Less sparkle in motion.\n- Softer reflections.
+st_srp_specular_aa_option	Specular AA
 st_srp_speed_label	Speed
 st_srp_speed_title	Movement speed: %1$s
 st_srp_stamina_hit_loss	Stamina loss from hits
 st_srp_static_minimap_option	Static minimap
 st_srp_stays_with	Stays on with the %1$s fitted
+st_srp_sun_contact_hint	Adds short shadows near sunlit objects.\n+ Small objects look grounded.\n- Uses more GPU time.
+st_srp_sun_contact_option	Sun contact shadows
 st_srp_tank_autostart_option	Start oxygen tank on respawn
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Battery pick-up and ammo crate resupply speed:
@@ -5055,6 +5076,10 @@ st_srp_technical_rearm	Opens again after a shot
 st_srp_technical_smoke_duration	Smoke duration
 st_srp_technical_toxic_damage	Toxic damage
 st_srp_texture_filtering_hint	Keeps textures sharp when seen at an angle.\n+ 16x makes roads and floors clearer in the distance.\n- 16x puts a little more load on the GPU than 8x.
+st_srp_tone_mapping	Tone mapping
+st_srp_tone_mapping_classic	Classic
+st_srp_tone_mapping_filmic	Filmic
+st_srp_tone_mapping_hint	Maps scene brightness to your screen.\n+ Filmic keeps bright colours and steadies exposure.\n- Different contrast.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h
@@ -5148,6 +5173,8 @@ st_srp_weight_penalty	%1$s% weight penalty
 st_srp_weight_speed	Movement speed
 st_srp_weight_sprint_stamina	Sprint stamina use
 st_srp_weight_title	Weight effects
+st_srp_wide_bloom_hint	Spreads the glow of bright lights over a wider area.\n+ Smoother glow around moving lights.\n- Softer highlights.
+st_srp_wide_bloom_option	Wide bloom
 st_srp_world_fov_option	World FOV
 st_stamina_boost_name	Second wind
 st_stamina_boost_time_description	Energy recovered by killing the enemy:

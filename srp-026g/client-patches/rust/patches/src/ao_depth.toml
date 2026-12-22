@@ -1,0 +1,15 @@
+# Patch 425. A third technique of effect_downsample for the AO depth writer.
+name = "ao_depth"
+patch = 425
+
+[[hook]]
+site = "ao_depth.pass"
+handler = "on_pass"
+
+[[hook]]
+site = "ao_depth.compiled"
+handler = "on_compiled"
+
+[[hook]]
+site = "ao_depth.draw"
+handler = "on_depth"

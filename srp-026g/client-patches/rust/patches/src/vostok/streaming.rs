@@ -189,6 +189,29 @@ pub fn before_update(ctx: &Context<'_>) -> Option<(Turn, SceneKey, [f32; 3])> {
     }
 }
 
+/// At `streaming.launch`: the worker this frame may launch measures every instance from an eye
+/// so far off that each texture's needed size is its smallest (calculate_needed_texture_mip_levels
+/// 0x1C8640: the screen size falls with the distance and the mips are never under 5, 0x1C89A0).
+/// The eye is process_streaming's by-value argument, which only the launch reads (0x15497C).
+///
+/// The loaded textures of this frame are all made, not four of them (the scene's own switch for
+/// its first loads, 0x154A92): the scene is not seen, and its slots are wanted back.
+pub fn seen_from_afar(ctx: &Context<'_>) {
+    /// A square of it is 1e16, a float; a texel factor under a million metres gives 5 mips.
+    const FAR: f32 = 1.0e8;
+    use raw::site::streaming_launch as site;
+    // SAFETY: the site's EBP, process_streaming's frame, alive through the frame: its own copy
+    // of the eye, three floats, and the site's EDI, its scene, whose byte only this function
+    // and its own callee read; both written on the render thread that runs them.
+    unsafe {
+        let frame = site::frame(ctx).expect("process_streaming's frame");
+        frame.eye_x().write_volatile(0.0);
+        frame.eye_y().write_volatile(FAR);
+        frame.eye_z().write_volatile(0.0);
+        site::scene(ctx).expect("process_streaming's scene").ready_unlimited().write_volatile(1);
+    }
+}
+
 /// scene::update_streaming_data at its start (`streaming.update`): every record of every
 /// streamable texture rewritten with what `record` makes of its proxy and the proxy's owner
 /// (+4), then the proxy's slot 14h (a surface's streaming mark cleared). The caller leaves by

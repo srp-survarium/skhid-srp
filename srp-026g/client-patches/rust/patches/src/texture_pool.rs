@@ -1,35 +1,308 @@
-//! Patch 182: a streamed texture that wants a size whose pool slots are all taken gets a new
-//! slot of that size, while the slots made so stay within [`GROWN_BUDGET`] and the pool and the
-//! device can take one (`NoSlot::grow`); otherwise it takes the largest smaller size that has a
-//! free slot (client_patch.md 3.99).
+//! Patch 182: the streamed textures' slots belong to what is on screen ([`Phase`]), and a
+//! streamed texture that wants a size whose pool slots are all taken gets a new slot of that
+//! size while the phase's budget, the pool and the device can take one (`NoSlot::grow`);
+//! otherwise it takes the nearest size that has a free slot (client_patch.md 3.99).
 //!
 //! The pools are a fixed table of slots per size (60 of 2048x2048 BC1, 30 of BC3, 120 of
 //! 1024x1024, ...; `vostok::texture_pool`), whatever the video memory. Stock, a request for a
 //! size whose slots are all taken is cancelled, so the texture keeps the mips it has, however
 //! few (often the small ones it was loaded with), until a slot of exactly that size frees: a
-//! surface stays blurred while other textures hold every slot of its size. Some sizes have few:
-//! 30 of 2048x2048 BC3, which a map such as Cologne fills with its own, 10 of 512x256 BC1, which
-//! the players' boots, helmets and torsos fill. A request now makes its slot as a load with no
-//! slot left does (texture_pool::take), and asks again at the next batch when it took a smaller
-//! one. Slot assignment for reductions stays the same. After a camera cut,
-//! a large upgrade can trade dispatch order with an earlier reduction (see `on_dispatch`).
+//! surface stays blurred while other textures hold every slot of its size. A request now makes
+//! its slot as a load with no slot left does (texture_pool::take), and asks again at the next
+//! batch when it took another size. After a camera cut, a large upgrade can trade dispatch
+//! order with an earlier reduction (see `on_dispatch`).
 //!
-//! With `SKHID_TEXTURE_STREAMING_LOG=on` (read once) each such request is logged, once a texture
-//! while what it wants and gets stays the same: the texture, the sizes, its pool's slots and
-//! whose textures fill them (the scene's, or textures still alive that no scene streams).
+//! The lobby's scene stays loaded through a match, and stock it kept its textures at the sizes
+//! its last view asked: in the Room at 2560x1440 every 2048x2048 BC3 slot and 45 of the 60 BC1
+//! ones, 457 MiB of slots, none of it drawn. So the slots have one owner, [`SLOTS`], and it
+//! turns with what the player sees ([`step`]): under a match's loading screen the lobby's
+//! textures are asked at their smallest and the slots made for the lobby go; the match's scene
+//! then has the table and its own budget; back in the lobby its textures are asked at its
+//! view's sizes again.
+//!
+//! A texture that ends below the size it asks is said in the game's log, a warning, once while
+//! what it asks and gets stays the same ([`report`]), and the first time a match's streaming
+//! has nothing left to load a line says how many are ([`summary`]). With
+//! `SKHID_TEXTURE_STREAMING_LOG=on` (read once) the patches' log has every request without a
+//! slot, the made ones too.
 
 #![forbid(unsafe_code)]
 
+use crate::vostok::console;
 use crate::vostok::log::{Piece, Piece::*, parts};
 use crate::vostok::streaming::SceneKey;
 use crate::vostok::texture_pool::{Batch, Dispatch, Level, NoSlot, Pool, PoolRef, Requests, Want};
-use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
-use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, TexturePoolOnNoSlotExit, Thread};
+use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, TexturePoolOnNoSlotExit, TexturePoolOnTakeNoneExit, Thread};
 
-/// The sizes a request may take instead of `wanted`, largest first: each above `resident`.
-fn smaller_levels(resident: Level, wanted: Level) -> impl Iterator<Item = Level> {
-    (1..wanted.mips.saturating_sub(resident.mips)).filter_map(move |steps| wanted.smaller(steps))
+/// The sizes a request may take instead of `wanted`, nearest it first: for more mips those
+/// below it and above `resident`, for fewer those above it and below `resident`.
+fn between(resident: Level, wanted: Level) -> impl Iterator<Item = Level> {
+    let more = wanted.mips > resident.mips;
+    let (large, small) = if more { (wanted, resident) } else { (resident, wanted) };
+    let gap = large.mips.saturating_sub(small.mips);
+    (1..gap).filter_map(move |step| large.smaller(if more { step } else { gap - step }))
+}
+
+/// Whose the slots are: what the player sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// The lobby is shown: its textures at the sizes its view asks. A slot made now is the
+    /// lobby's own (its count here), let go when a match loads.
+    Lobby(LobbyMade),
+    /// A match's loading screen is up over the lobby, which is still drawn under it: its
+    /// textures are asked at their smallest, no slot is made, and each batch lets go the
+    /// lobby's own slots that are free.
+    Leaving(LobbyMade),
+    /// The lobby is hidden and the match's scene is shown; its streaming has asked nothing yet.
+    Entering,
+    /// The match's textures load (its scene, whose batches tell when they have): a slot made is
+    /// the match's, and stays.
+    Filling(SceneKey),
+    /// The match's streaming had nothing left to load once: the map has loaded.
+    Match,
+}
+
+/// What the player's way through the game tells the slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// A match's loading screen is shown (`level_loading.ui`).
+    Loading,
+    /// The lobby is no longer the scene drawn (`lobby_menu.deactivate`).
+    Hidden,
+    /// The lobby is the scene drawn again (`lobby_menu.activated`).
+    Shown,
+    /// The match was closed (`match_recovery.close`): before it was entered, the lobby stays.
+    Closed,
+    /// A streaming batch of this scene gave slots to requests.
+    Loads(SceneKey),
+    /// A streaming batch of this scene had no request to give a slot.
+    Idle(SceneKey),
+}
+
+/// What a turn leaves to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Action {
+    Nothing,
+    /// The lobby's own slots that it still held when it was hidden are the match's now: their
+    /// bytes go to the match's count.
+    HandOver(u64),
+    /// The map has loaded: the summary line.
+    Summary,
+}
+
+/// The slots' one transition: total over the events, an event that tells a phase nothing
+/// leaves it.
+fn step(phase: Phase, event: Event) -> (Phase, Action) {
+    use Event as E;
+    use Phase as P;
+    match (phase, event) {
+        (P::Lobby(made), E::Loading) => (P::Leaving(made), Action::Nothing),
+        // a world entered without a loading screen (a replay) hides the lobby as it is
+        (P::Lobby(made) | P::Leaving(made), E::Hidden) => (P::Entering, Action::HandOver(made.bytes())),
+        (P::Leaving(made), E::Closed | E::Shown) => (P::Lobby(made), Action::Nothing),
+        // the lobby's last batch can come after it was hidden: the scene whose loads came last
+        // is the one whose idle batch tells the map has loaded
+        (P::Entering, E::Loads(scene)) => (P::Filling(scene), Action::Nothing),
+        (P::Filling(filling), E::Loads(scene)) if filling != scene => (P::Filling(scene), Action::Nothing),
+        (P::Filling(filling), E::Idle(scene)) if filling == scene => (P::Match, Action::Summary),
+        (P::Entering | P::Filling(_) | P::Match, E::Shown) => (P::Lobby(LobbyMade::NONE), Action::Nothing),
+        (phase, _) => (phase, Action::Nothing),
+    }
+}
+
+/// What the scene being streamed is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// The sizes its view needs.
+    View,
+    /// Every texture's smallest size: the scene is drawn but not seen.
+    Smallest,
+}
+
+/// The slots' owner: the phase, and the bytes of the slots made that stay (the match's).
+struct Slots {
+    phase: Phase,
+    made: u64,
+}
+
+static SLOTS: Lock<Slots> = Lock::new(Slots { phase: Phase::Lobby(LobbyMade::NONE), made: 0 });
+
+/// The video memory the slots made for a match may take in all, for the game's life (they
+/// stay in their pools for any texture of their size, as the table's do), and only while the
+/// table is at full size: a card that holds it and 60 MB more (vostok::texture_pool). The
+/// camouflage a game bakes holds big slots of the table at full size, outside the streaming
+/// (none when patch 70 had the bakes on disk): on a live Cologne match with an empty bake
+/// folder, 39 of 2048x2048 BC1, 43 of 1024x1024, 10 of 2048x2048 BC3, about 200 MB. As much
+/// as patch 70 keeps of them (KEPT_BYTES).
+const MATCH_BUDGET: u64 = 256 << 20;
+
+/// The slots the lobby may add for the looks it keeps (its own, not [`MATCH_BUDGET`]'s): they
+/// go when a match loads, slots and video memory both.
+const LOBBY_BUDGET: u64 = 192 << 20;
+
+/// Whose count a new slot goes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    Lobby,
+    Match,
+}
+
+/// Why a request that wants more mips got no new slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NotMade {
+    /// The table has no pool of its format to grow (BC1 and BC3 only).
+    Format,
+    /// The lobby is giving its slots back under a loading screen.
+    Leaving,
+    /// The budget is used.
+    Budget,
+    /// The pool's room is full, the table was halved for the video memory, or the device made
+    /// no texture of that size.
+    Refused,
+}
+
+impl Slots {
+    /// Whose count a new slot of `bytes` would go to now.
+    fn source(&self, bytes: u64) -> Result<Source, NotMade> {
+        match self.phase {
+            Phase::Lobby(made) if made.bytes() + bytes <= LOBBY_BUDGET => Ok(Source::Lobby),
+            Phase::Leaving(_) => Err(NotMade::Leaving),
+            Phase::Lobby(_) | Phase::Entering | Phase::Filling(_) | Phase::Match => {
+                if self.made + bytes <= MATCH_BUDGET { Ok(Source::Match) } else { Err(NotMade::Budget) }
+            }
+        }
+    }
+
+    /// A slot of `bytes` was made in `pool` for `source`. The lobby's is counted with its pool
+    /// while the lobby is still shown and has a place for the pool; any other stays.
+    fn count(&mut self, pool: Option<PoolRef>, bytes: u64, source: Source) {
+        let counted = match (&mut self.phase, source, pool) {
+            (Phase::Lobby(made), Source::Lobby, Some(pool)) => made.count(pool, bytes),
+            _ => false,
+        };
+        if !counted {
+            self.made += bytes;
+        }
+    }
+
+    fn turn(&mut self, event: Event) -> (Phase, Action) {
+        let (next, action) = step(self.phase, event);
+        self.phase = next;
+        if let Action::HandOver(bytes) = action {
+            self.made += bytes;
+        }
+        (next, action)
+    }
+}
+
+/// The lobby's own slots of each pool: the pool, how many, the bytes of one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LobbyMade([Option<(PoolRef, u32, u64)>; 32]);
+
+impl LobbyMade {
+    const NONE: LobbyMade = LobbyMade([None; 32]);
+
+    fn bytes(&self) -> u64 {
+        self.0.iter().flatten().map(|&(_, count, bytes)| u64::from(count) * bytes).sum()
+    }
+
+    /// One more slot of `pool`; false when 32 other pools have slots already.
+    fn count(&mut self, pool: PoolRef, bytes: u64) -> bool {
+        if let Some(entry) = self.0.iter_mut().flatten().find(|entry| entry.0 == pool) {
+            entry.1 += 1;
+        } else if let Some(room) = self.0.iter_mut().find(|room| room.is_none()) {
+            *room = Some((pool, 1, bytes));
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Each counted slot whose pool's last slot is free goes (slots of one pool are alike:
+    /// whichever is last and free is the one let go).
+    fn let_go(&mut self, batch: &Batch) {
+        for room in self.0.iter_mut() {
+            let Some((pool, count, _)) = room.as_mut() else { continue };
+            while *count > 0 && batch.pop_free(*pool) {
+                *count -= 1;
+            }
+            if *count == 0 {
+                *room = None;
+            }
+        }
+    }
+}
+
+/// The player's way through the game, told by the hooks that see it (the lobby's are
+/// lobby_dress's): the slots turn, and a turn that changes the phase is a line of the
+/// patches' log.
+pub fn turn(thread: &Thread, event: Event) {
+    let (before, after, action, made) = SLOTS.with(thread, |slots| {
+        let before = slots.phase;
+        let (after, action) = slots.turn(event);
+        (before, after, action, slots.made)
+    });
+    if core::mem::discriminant(&before) == core::mem::discriminant(&after) {
+        return;
+    }
+    // another scene's textures: what was said of the last one's is forgotten
+    LAST.with(thread, |last| last.fill(None));
+    let mib = |bytes: u64| Dec((bytes >> 20) as u32);
+    let what: &[Piece] = match after {
+        Phase::Lobby(_) => &[Text("the lobby is shown: its textures at its view's sizes")],
+        Phase::Leaving(_) => &[Text("a match loads: the lobby's textures asked at their smallest, its own slots let go")],
+        Phase::Entering => &[Text("the lobby is hidden: the slots are the match's")],
+        Phase::Filling(_) => &[Text("the match's textures load")],
+        Phase::Match => &[Text("the map has loaded")],
+    };
+    let kept;
+    let handed: &[Piece] = match action {
+        Action::HandOver(bytes) if bytes > 0 => {
+            kept = [Text("; "), mib(bytes), Text(" MiB of the lobby's own slots were still held and stay")];
+            &kept
+        }
+        _ => &[],
+    };
+    let total = [Text("; slots made that stay "), mib(made), Text(" of "), mib(MATCH_BUDGET), Text(" MiB")];
+    parts(&[&[Text("texture_pool: ")], what, handed, &total]);
+    if action == Action::Summary {
+        summary(thread, made);
+    }
+}
+
+/// What the scene being streamed is asked for now (process_streaming's launch, patch 137's
+/// hook, gives the worker a far eye for the smallest).
+pub fn asked(thread: &Thread) -> Asked {
+    match SLOTS.with(thread, |slots| slots.phase) {
+        Phase::Leaving(_) => Asked::Smallest,
+        Phase::Lobby(_) | Phase::Entering | Phase::Filling(_) | Phase::Match => Asked::View,
+    }
+}
+
+/// `level_loading.ui`: lobby_menu::switch_to_level_loading shows a match's loading screen over
+/// the lobby.
+pub fn on_loading(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    turn(ctx.thread(), Event::Loading);
+    Flow::Continue
+}
+
+/// The bytes of the slots made that stay, and of the lobby's own alive (the lobby's timing
+/// says them).
+pub(crate) fn made(thread: &Thread) -> (u64, u64) {
+    SLOTS.with(thread, |slots| {
+        let lobby = match slots.phase {
+            Phase::Lobby(made) | Phase::Leaving(made) => made.bytes(),
+            Phase::Entering | Phase::Filling(_) | Phase::Match => 0,
+        };
+        (slots.made, lobby)
+    })
+}
+
+/// Whether the lobby may still add slots for a look: while it is shown, a look's worth of its
+/// budget left (a parked look takes up to 7 MiB of slots, lobby-dress.md).
+pub fn lobby_room(thread: &Thread) -> bool {
+    SLOTS.with(thread, |slots| matches!(slots.phase, Phase::Lobby(made) if made.bytes() + (8 << 20) <= LOBBY_BUDGET))
 }
 
 /// process_streaming at a request whose size has no free slot (`streaming.no_slot`).
@@ -39,148 +312,57 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
     };
     let thread = ctx.thread();
     let want = request.want();
-    let grown = GROWN.load(Ordering::Relaxed);
     let more = want.wanted.mips > want.resident.mips;
-    let lobby = lobby_mode();
-    let outcome = match slot_bytes(want.wanted, want.format) {
-        // the lobby's own slots, let go at a match's connect
-        Some(bytes) if more && lobby == Lobby::Grow && lobby_grown() + bytes <= LOBBY_BUDGET && request.grow(want.wanted) => {
-            note_lobby_slot(thread, request.pool_ref(want.wanted), bytes);
-            Outcome::Grew
-        }
-        // the lobby's slots are being let go: nothing grows meanwhile (they must stay the last)
-        Some(_) if lobby == Lobby::Release => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
-            Some(level) => Outcome::Took(level),
-            None => Outcome::Stays,
-        },
-        Some(bytes) if more && grown + bytes <= GROWN_BUDGET && request.grow(want.wanted) => {
-            GROWN.store(grown + bytes, Ordering::Relaxed);
-            Outcome::Grew
-        }
-        _ => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
-            Some(level) => Outcome::Took(level),
-            None => Outcome::Stays,
-        },
+    // a slot is made for more mips only: a request for fewer takes a size that has one
+    let source = match slot_bytes(want.wanted, want.format) {
+        _ if !more => None,
+        None => Some(Err(NotMade::Format)),
+        Some(bytes) => Some(SLOTS.with(thread, |slots| slots.source(bytes)).map(|source| (bytes, source))),
     };
-    if log_on(thread) {
-        report(thread, &request, want, outcome, GROWN.load(Ordering::Relaxed));
-    }
+    let (outcome, why) = match source {
+        Some(Ok((bytes, source))) if request.grow(want.wanted) => {
+            let pool = request.pool_ref(want.wanted);
+            SLOTS.with(thread, |slots| slots.count(pool, bytes, source));
+            (Outcome::Made, None)
+        }
+        _ => {
+            let why = source.map(|made| made.err().unwrap_or(NotMade::Refused));
+            match between(want.resident, want.wanted).find(|&level| request.take(level)) {
+                Some(level) => (Outcome::Took(level), why),
+                None => (Outcome::Stays, why),
+            }
+        }
+    };
+    report(thread, &request, want, outcome, why);
     match outcome {
-        Outcome::Grew | Outcome::Took(_) => Flow::Exit(TexturePoolOnNoSlotExit::Next),
+        Outcome::Made | Outcome::Took(_) => Flow::Exit(TexturePoolOnNoSlotExit::Next),
         Outcome::Stays => Flow::Continue,
     }
 }
 
-/// The video memory the slots made for requests may take in all, for the game's life (they
-/// stay in their pools for any texture of their size, as the table's do), and only while the
-/// table is at full size: a card that holds it and 60 MB more (vostok::texture_pool). The
-/// camouflage a game bakes holds big slots of the table at full size, outside the streaming
-/// (none when patch 70 had the bakes on disk): on a live Cologne match with an empty bake
-/// folder, 39 of 2048x2048 BC1, 43 of 1024x1024, 10 of 2048x2048 BC3, about 200 MB. As much
-/// as patch 70 keeps of them (KEPT_BYTES).
-const GROWN_BUDGET: u64 = 256 << 20;
-
-/// The bytes the slots made so far take: written by the render thread alone (a request with
-/// no slot), read by the lobby's timing on the game's.
-static GROWN: AtomicU64 = AtomicU64::new(0);
-
-/// The bytes of the slots made for requests so far (the lobby's timing says them).
-pub(crate) fn grown() -> u64 {
-    GROWN.load(Ordering::Relaxed)
-}
-
-/// The slots the lobby may add for the looks it keeps (its own, not [`GROWN_BUDGET`]'s): they
-/// are let go when a match is connected to, slots and video memory both.
-const LOBBY_BUDGET: u64 = 192 << 20;
-
-/// What the lobby's slots do now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lobby {
-    /// None is made (a match, or no lobby yet).
-    Off,
-    /// The lobby is shown: a request with no slot of its size may get one of the lobby's.
-    Grow,
-    /// A match was connected to: each of the lobby's slots goes at a batch when it is free; none
-    /// is made meanwhile.
-    Release,
-}
-
-static LOBBY: AtomicU8 = AtomicU8::new(0);
-/// The bytes of the lobby's slots alive.
-static LOBBY_GROWN: AtomicU64 = AtomicU64::new(0);
-
-/// The lobby's slots of each pool: the pool, how many, the bytes of one.
-type LobbySlots = [Option<(PoolRef, u32, u64)>; 32];
-static LOBBY_SLOTS: Lock<LobbySlots> = Lock::new([None; 32]);
-
-fn lobby_mode() -> Lobby {
-    match LOBBY.load(Ordering::Acquire) {
-        1 => Lobby::Grow,
-        2 => Lobby::Release,
-        _ => Lobby::Off,
+/// texture_pool::take with no slot of the kind asked (`texture_pool.take_none`): a free slot of
+/// the pool before a new one. A load's promise is gone when another scene's batch came before
+/// it (each batch clears every pool's): the lobby's, hidden with loads on their way.
+pub fn on_take_none(ctx: &mut Context<'_>) -> Flow<TexturePoolOnTakeNoneExit> {
+    if crate::vostok::texture_pool::take_any_free(ctx) {
+        Flow::Exit(TexturePoolOnTakeNoneExit::Taken)
+    } else {
+        Flow::Continue
     }
 }
 
-/// The lobby is shown (`Grow`) or a match was connected to (`Release`): lobby_dress's. A release
-/// asked while nothing is the lobby's is none.
-pub fn set_lobby(mode: Lobby) {
-    let value = match mode {
-        Lobby::Grow => 1,
-        Lobby::Release if lobby_grown() > 0 => 2,
-        Lobby::Release | Lobby::Off => 0,
-    };
-    LOBBY.store(value, Ordering::Release);
-}
-
-/// The bytes of the lobby's slots alive (the lobby's timing says them).
-pub(crate) fn lobby_grown() -> u64 {
-    LOBBY_GROWN.load(Ordering::Relaxed)
-}
-
-/// Whether the lobby may still add slots for a look: while it is shown, a look's worth of its
-/// budget left (a parked look takes up to 7 MiB of slots, lobby-dress.md).
-pub fn lobby_room() -> bool {
-    lobby_mode() == Lobby::Grow && lobby_grown() + (8 << 20) <= LOBBY_BUDGET
-}
-
-fn note_lobby_slot(thread: &Thread, pool: Option<PoolRef>, bytes: u64) {
-    LOBBY_GROWN.fetch_add(bytes, Ordering::Relaxed);
-    let Some(pool) = pool else { return };
-    LOBBY_SLOTS.with(thread, |slots| {
-        if let Some(entry) = slots.iter_mut().flatten().find(|entry| entry.0 == pool) {
-            entry.1 += 1;
-        } else if let Some(room) = slots.iter_mut().find(|room| room.is_none()) {
-            *room = Some((pool, 1, bytes));
-        }
-    });
-}
-
-/// process_streaming before a batch is given slots (`streaming.batch`): while the lobby's slots
-/// are let go, each that is the last of its pool and free goes; when none is left, none is
-/// made until the lobby is shown again.
+/// process_streaming before a batch is given slots (`streaming.batch`): a new batch's tally,
+/// and under a loading screen each of the lobby's own slots that is the last of its pool and
+/// free goes.
 pub fn on_batch(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if lobby_mode() != Lobby::Release {
-        return Flow::Continue;
-    }
-    let Some(batch) = Batch::at_site(ctx) else { return Flow::Continue };
     let thread = ctx.thread();
-    let left = LOBBY_SLOTS.with(thread, |slots| {
-        for room in slots.iter_mut() {
-            let Some((pool, count, bytes)) = room.as_mut() else { continue };
-            while *count > 0 && batch.pop_free(*pool) {
-                *count -= 1;
-                LOBBY_GROWN.fetch_sub(*bytes, Ordering::Relaxed);
-            }
-            if *count == 0 {
-                *room = None;
-            }
+    BELOW.with(thread, |below| *below = Below::default());
+    let Some(batch) = Batch::at_site(ctx) else { return Flow::Continue };
+    SLOTS.with(thread, |slots| {
+        if let Phase::Leaving(made) = &mut slots.phase {
+            made.let_go(&batch);
         }
-        slots.iter().flatten().count()
     });
-    if left == 0 {
-        LOBBY_GROWN.store(0, Ordering::Relaxed);
-        let _ = LOBBY.compare_exchange(2, 0, Ordering::AcqRel, Ordering::Acquire);
-    }
     Flow::Continue
 }
 
@@ -188,8 +370,8 @@ pub fn on_batch(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     /// A new slot of the size it wants.
-    Grew,
-    /// A free slot of a smaller size.
+    Made,
+    /// A free slot of another size, the nearest to the one it wants.
     Took(Level),
     /// Nothing: it keeps the mips it has (stock).
     Stays,
@@ -208,19 +390,62 @@ pub(crate) fn slot_bytes(level: Level, format: u32) -> Option<u64> {
     Some((0..level.mips.min(32)).map(mip_bytes).sum())
 }
 
-/// The textures logged, by their index in the scene, with what they wanted and got then.
+/// The textures of a batch that end below the size they ask: by one size, by two, by more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Below([u32; 3]);
+
+impl Below {
+    fn note(&mut self, sizes: u32) {
+        self.0[(sizes.clamp(1, 3) - 1) as usize] += 1;
+    }
+}
+
+/// This batch's, the render thread's.
+static BELOW: Lock<Below> = Lock::new(Below([0; 3]));
+
+/// The textures said, by their index in the scene, with the mips they wanted and had then.
 const LOGGED: usize = 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Logged {
     wanted: u8,
-    outcome: Outcome,
+    got: u8,
 }
 
 static LAST: Lock<[Option<Logged>; LOGGED]> = Lock::new([None; LOGGED]);
 
-fn report(thread: &Thread, request: &NoSlot, want: Want, outcome: Outcome, grown: u64) {
-    let now = Logged { wanted: want.wanted.mips as u8, outcome };
+/// A line's pieces as text for the game's log.
+fn game_text(parts: &[&[Piece]]) -> console::Line {
+    let mut line = console::Line::new();
+    for piece in parts.iter().flat_map(|part| part.iter()) {
+        match *piece {
+            Text(text) => line.push(text),
+            Dec(value) => line.number(value),
+            Hex(value) => line.number(value),
+        }
+    }
+    line
+}
+
+/// A request with no slot of its size, said: a texture left below the size it asks is a
+/// warning of the game's log (the console shows it) and a line of the patches' log, once while
+/// what it asks and gets stays the same; with the switch every request is in the patches' log.
+/// Under a loading screen the lobby's textures are meant to be small: nothing is said.
+fn report(thread: &Thread, request: &NoSlot, want: Want, outcome: Outcome, why: Option<NotMade>) {
+    let got = match outcome {
+        Outcome::Made => want.wanted,
+        Outcome::Took(level) => level,
+        Outcome::Stays => want.resident,
+    };
+    let below = want.wanted.mips.saturating_sub(got.mips);
+    let warn = below > 0 && why != Some(NotMade::Leaving);
+    if warn {
+        BELOW.with(thread, |tally| tally.note(below));
+    }
+    if !warn && !log_on(thread) {
+        return;
+    }
+    let now = Logged { wanted: want.wanted.mips as u8, got: got.mips as u8 };
     let fresh = match LAST.with(thread, |last| last.get_mut(want.texture as usize).map(|at| at.replace(now))) {
         Some(before) => before != Some(now),
         None => true,
@@ -229,49 +454,98 @@ fn report(thread: &Thread, request: &NoSlot, want: Want, outcome: Outcome, grown
         return;
     }
     let path = core::str::from_utf8(request.path()).unwrap_or("(a path not text)");
+    let format = match want.format {
+        0x46 => Text("BC1"),
+        0x4C => Text("BC3"),
+        other => Dec(other),
+    };
     let slots;
     let pool: &[Piece] = match request.pool(want.wanted) {
-        Pool::Absent => &[Text(": no pool of that size")],
+        Pool::Absent => &[Text("no pool of that size")],
         Pool::Slots { total, reserved, occupied } => {
             slots = [
-                Text(": its pool "),
+                Text("all "),
                 Dec(total),
-                Text(" slots, "),
-                Dec(reserved),
-                Text(" reserved, occupied by "),
+                Text(" slots taken ("),
                 Dec(occupied.in_scene),
-                Text(" of the scene's, "),
-                Dec(occupied.baked_elsewhere),
-                Text(" baked and "),
+                Text(" this scene's, "),
                 Dec(occupied.other_elsewhere),
-                Text(" other textures it does not stream"),
+                Text(" a hidden scene's, "),
+                Dec(occupied.baked_elsewhere),
+                Text(" baked, "),
+                Dec(reserved),
+                Text(" promised)"),
             ];
             &slots
         }
     };
-    let grown_mb = [Text("; grows it ("), Dec((grown >> 20) as u32), Text(" MB grown)")];
-    let took;
-    let outcome: [&[Piece]; 2] = match outcome {
-        Outcome::Grew => [&grown_mb, &[]],
-        Outcome::Took(level) => {
-            took = size(level);
-            [&[Text("; takes ")], &took]
+    let made = SLOTS.with(thread, |slots| slots.made);
+    let used;
+    let reason: &[Piece] = match why {
+        None if outcome == Outcome::Made => &[Text("; a slot made")],
+        None => &[],
+        Some(NotMade::Format) => &[Text("; no new slot: none for its format")],
+        Some(NotMade::Leaving) => &[Text("; no new slot: a match loads")],
+        Some(NotMade::Refused) => &[Text("; no new slot: the pool or the device gave none")],
+        Some(NotMade::Budget) => {
+            used = [
+                Text("; no new slot: "),
+                Dec((made >> 20) as u32),
+                Text(" of "),
+                Dec((MATCH_BUDGET >> 20) as u32),
+                Text(" MiB used"),
+            ];
+            &used
         }
-        Outcome::Stays => [&[Text("; stays")], &[]],
     };
-    parts(&[
-        &[Text("texture_pool: "), Text(path), Text(" wants ")],
+    let line: [&[Piece]; 7] = [
+        &[Text("texture "), Text(path), Text(" asks ")],
         &size(want.wanted),
-        &[Text(" (format "), Dec(want.format), Text(") from ")],
-        &size(want.resident),
+        &[Text(" "), format, Text(", has ")],
+        &size(got),
+        &[Text(": ")],
         pool,
-        outcome[0],
-        outcome[1],
-    ]);
+        reason,
+    ];
+    if warn {
+        console::game_warning(thread, game_text(&line).c_str());
+    }
+    parts(&[&[Text("texture_pool: ")], line[0], line[1], line[2], line[3], line[4], line[5], line[6]]);
 }
 
-fn size(level: Level) -> [Piece<'static>; 5] {
-    [Dec(level.width), Text("x"), Dec(level.height), Text("/"), Dec(level.mips)]
+/// The map has loaded (the match's streaming had nothing left to load for the first time): how
+/// many textures the last batch left below the size they ask, and by how much; a warning when
+/// any is.
+fn summary(thread: &Thread, made: u64) {
+    let Below([one, two, more]) = BELOW.with(thread, |below| *below);
+    let budget = [Text("; new slots "), Dec((made >> 20) as u32), Text(" of "), Dec((MATCH_BUDGET >> 20) as u32), Text(" MiB")];
+    let short = [
+        Text("textures: the map has loaded, "),
+        Dec(one + two + more),
+        Text(" below the size they ask ("),
+        Dec(one),
+        Text(" one size down, "),
+        Dec(two),
+        Text(" two, "),
+        Dec(more),
+        Text(" three or more)"),
+    ];
+    let line: [&[Piece]; 2] = if one + two + more > 0 {
+        [&short, &budget]
+    } else {
+        [&[Text("textures: the map has loaded, every one at the size it asks")], &budget]
+    };
+    let text = game_text(&line);
+    if one + two + more > 0 {
+        console::game_warning(thread, text.c_str());
+    } else {
+        console::game_line(thread, text.c_str());
+    }
+    parts(&[&[Text("texture_pool: ")], line[0], line[1]]);
+}
+
+fn size(level: Level) -> [Piece<'static>; 3] {
+    [Dec(level.width), Text("x"), Dec(level.height)]
 }
 
 /// SKHID_TEXTURE_STREAMING_LOG as the game was started with it, read at the first request.
@@ -335,11 +609,18 @@ pub(crate) fn clear_view(thread: &Thread) {
 }
 
 pub fn on_dispatch(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some((mut batch, scene, eye)) = Dispatch::at_site(ctx).filter(|_| lobby_mode() == Lobby::Off) else {
-        clear_view(ctx.thread());
+    let thread = ctx.thread();
+    let Some((mut batch, scene, eye)) = Dispatch::at_site(ctx) else {
+        clear_view(thread);
         return Flow::Continue;
     };
-    let returning = VIEW.with(ctx.thread(), |last| {
+    let loads = batch.requests().is_some_and(|requests| !requests.indices().is_empty());
+    turn(thread, if loads { Event::Loads(scene) } else { Event::Idle(scene) });
+    if !matches!(SLOTS.with(thread, |slots| slots.phase), Phase::Filling(_) | Phase::Match) {
+        clear_view(thread);
+        return Flow::Continue;
+    }
+    let returning = VIEW.with(thread, |last| {
         let old = last.filter(|(key, _)| *key == scene).map(|(_, view)| view);
         let (now, returning) = View::advance(old, eye);
         *last = Some((scene, now));
@@ -399,11 +680,14 @@ mod tests {
     }
 
     #[test]
-    fn the_sizes_between_largest_first() {
-        let got: Vec<Level> = smaller_levels(level(64, 64, 5), level(2048, 2048, 10)).collect();
+    fn the_sizes_between_nearest_the_wanted_first() {
+        let got: Vec<Level> = between(level(64, 64, 5), level(2048, 2048, 10)).collect();
         assert_eq!(got, [level(1024, 1024, 9), level(512, 512, 8), level(256, 256, 7), level(128, 128, 6)]);
-        let got: Vec<Level> = smaller_levels(level(256, 128, 6), level(2048, 1024, 9)).collect();
+        let got: Vec<Level> = between(level(256, 128, 6), level(2048, 1024, 9)).collect();
         assert_eq!(got, [level(1024, 512, 8), level(512, 256, 7)]);
+        // for fewer mips: the smallest above the wanted first
+        let got: Vec<Level> = between(level(2048, 2048, 10), level(64, 64, 5)).collect();
+        assert_eq!(got, [level(128, 128, 6), level(256, 256, 7), level(512, 512, 8), level(1024, 1024, 9)]);
     }
 
     #[test]
@@ -416,9 +700,87 @@ mod tests {
 
     #[test]
     fn none_for_one_mip_more_or_fewer() {
-        assert_eq!(smaller_levels(level(1024, 1024, 9), level(2048, 2048, 10)).count(), 0);
-        assert_eq!(smaller_levels(level(2048, 2048, 10), level(1024, 1024, 9)).count(), 0);
-        assert_eq!(smaller_levels(level(512, 512, 8), level(512, 512, 8)).count(), 0);
+        assert_eq!(between(level(1024, 1024, 9), level(2048, 2048, 10)).count(), 0);
+        assert_eq!(between(level(2048, 2048, 10), level(1024, 1024, 9)).count(), 0);
+        assert_eq!(between(level(512, 512, 8), level(512, 512, 8)).count(), 0);
+    }
+
+    /// The phases a game goes through for `events`, and what each turn left to do.
+    fn turns(slots: &mut Slots, events: &[Event]) -> Vec<Action> {
+        events.iter().map(|&event| slots.turn(event).1).collect()
+    }
+
+    #[test]
+    fn the_slots_follow_what_is_shown() {
+        use Event::*;
+        let (lobby, map) = (SceneKey::at(0x1000), SceneKey::at(0x2000));
+        let mut slots = Slots { phase: Phase::Lobby(LobbyMade::NONE), made: 0 };
+        // the lobby's batches tell it nothing
+        turns(&mut slots, &[Loads(lobby), Idle(lobby), Shown, Closed]);
+        assert_eq!(slots.phase, Phase::Lobby(LobbyMade::NONE));
+        // a match: the loading screen, the lobby hidden
+        assert_eq!(turns(&mut slots, &[Loading]), [Action::Nothing]);
+        assert_eq!(slots.phase, Phase::Leaving(LobbyMade::NONE));
+        assert_eq!(turns(&mut slots, &[Idle(lobby), Loads(lobby), Hidden]), [Action::Nothing, Action::Nothing, Action::HandOver(0)]);
+        assert_eq!(slots.phase, Phase::Entering);
+        // the lobby's last batch, the map's first (nothing asked yet), its requests, nothing
+        // left to load: the summary once, at the map's own idle batch
+        assert_eq!(turns(&mut slots, &[Loads(lobby), Idle(map), Loads(map), Loads(map), Idle(lobby), Idle(map), Idle(map), Loads(map)]), [
+            Action::Nothing, Action::Nothing, Action::Nothing, Action::Nothing, Action::Nothing, Action::Summary, Action::Nothing, Action::Nothing,
+        ]);
+        assert_eq!(slots.phase, Phase::Match);
+        // its end, and the lobby again
+        assert_eq!(turns(&mut slots, &[Closed, Shown]), [Action::Nothing, Action::Nothing]);
+        assert_eq!(slots.phase, Phase::Lobby(LobbyMade::NONE));
+        // a match closed under its loading screen: the lobby stays, with its own slots
+        turns(&mut slots, &[Loading, Closed]);
+        assert_eq!(slots.phase, Phase::Lobby(LobbyMade::NONE));
+    }
+
+    #[test]
+    fn each_phase_makes_slots_for_what_is_shown() {
+        let slot = slot_bytes(level(2048, 2048, 10), 0x4C).unwrap();
+        let mut slots = Slots { phase: Phase::Lobby(LobbyMade::NONE), made: 0 };
+        // the lobby: its own, counted with its pool
+        assert_eq!(slots.source(slot), Ok(Source::Lobby));
+        slots.count(Some(PoolRef::at(0x1000)), slot, Source::Lobby);
+        slots.count(Some(PoolRef::at(0x1000)), slot, Source::Lobby);
+        assert_eq!((slots.made, lobby_bytes(&slots)), (0, 2 * slot));
+        // under the loading screen: none
+        slots.turn(Event::Loading);
+        assert_eq!(slots.source(slot), Err(NotMade::Leaving));
+        // hidden with the two still held (a texture of the match in them): they are the match's
+        assert_eq!(slots.turn(Event::Hidden), (Phase::Entering, Action::HandOver(2 * slot)));
+        assert_eq!((slots.made, lobby_bytes(&slots)), (2 * slot, 0));
+        // the match: its own, to its budget, whatever the lobby did
+        assert_eq!(slots.source(slot), Ok(Source::Match));
+        slots.count(Some(PoolRef::at(0x2000)), slot, Source::Match);
+        assert_eq!(slots.made, 3 * slot);
+        slots.made = MATCH_BUDGET - slot + 1;
+        assert_eq!(slots.source(slot), Err(NotMade::Budget));
+        // a slot asked for the lobby and made after the lobby was hidden stays
+        slots.made = 0;
+        slots.count(Some(PoolRef::at(0x1000)), slot, Source::Lobby);
+        assert_eq!(slots.made, slot);
+        // the lobby past its own budget makes one that stays
+        let mut full = LobbyMade::NONE;
+        full.0[0] = Some((PoolRef::at(0x3000), (LOBBY_BUDGET / slot) as u32, slot));
+        let slots = Slots { phase: Phase::Lobby(full), made: 0 };
+        assert_eq!(slots.source(slot), Ok(Source::Match));
+    }
+
+    fn lobby_bytes(slots: &Slots) -> u64 {
+        match slots.phase {
+            Phase::Lobby(made) | Phase::Leaving(made) => made.bytes(),
+            Phase::Entering | Phase::Filling(_) | Phase::Match => 0,
+        }
+    }
+
+    #[test]
+    fn a_batch_counts_the_textures_left_below() {
+        let mut below = Below::default();
+        [1, 1, 2, 3, 5].into_iter().for_each(|sizes| below.note(sizes));
+        assert_eq!(below, Below([2, 1, 2]));
     }
 
     #[test]
