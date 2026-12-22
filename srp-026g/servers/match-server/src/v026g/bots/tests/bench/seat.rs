@@ -50,7 +50,7 @@ impl Seats {
         let throws = bench_throws(&roster, &tunings);
         let mut bots = Bots::new_with(
             0xBE7C + u32::from(size.number()) + seed * 1000,
-            crate::v026g::bots::objective::Mode::of_rules(mode).unwrap(),
+            super::game::bots_rules(level, mode),
             level,
             &seats.iter().map(|seat| seat.side).collect::<Vec<_>>(),
             &driven,

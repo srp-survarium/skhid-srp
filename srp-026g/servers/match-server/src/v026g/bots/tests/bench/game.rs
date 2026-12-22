@@ -3,7 +3,9 @@
 use super::*;
 use super::seat::Seats;
 use survarium::v026g::lobby::rooms::RoomSize;
-use survarium::v026g::maps::RuleMode;
+use survarium::v026g::maps::{self, MapMode, RuleMode, Sides};
+
+use crate::v026g::bots::objective::{Mode, ModeRules};
 
 /// Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
 /// drawn from a match id of this run, the period and its give from the mode's config. Map data with no draw
@@ -53,14 +55,26 @@ pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static resea
     survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.research)
 }
 
+/// The rules the bots play by: a mode of two teams as the stock configs have it, a lone mode by its map's own config, as the server
+/// gives them (the kills that win are what a bot's place in the race is read against).
+pub(super) fn bots_rules(level: u8, mode: RuleMode) -> ModeRules {
+    let known = Mode::of_rules(mode).unwrap_or_else(|why| panic!("mode {mode}: {why}"));
+    match mode.sides() {
+        Sides::Teams => known.into(),
+        Sides::Own => ModeRules::of(map_row(level, mode)).unwrap_or_else(|why| panic!("mode {mode} on level {level}: {why}")),
+    }
+}
+
+/// The config of the map of `mode` on `level`.
+fn map_row(level: u8, mode: RuleMode) -> &'static MapMode {
+    maps::find(level, maps::weather::DAY, mode.into()).unwrap_or_else(|| panic!("level {level}: the game data has no map of mode {mode}"))
+}
+
 /// The rule of a match of lone players, by the map's config; none in a mode of two teams.
 fn lone_rule(run: &Run, map: &MapBench, size: RoomSize) -> Option<standin_ffa::LoneRule> {
     let MapBench { level, mode, ref world, .. } = *map;
     let to_win = match mode {
-        RuleMode::FreeForAll => {
-            let row = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into());
-            row.expect("the Free for All config of the map").kills_to_win
-        }
+        RuleMode::FreeForAll => map_row(level, mode).kills_to_win,
         RuleMode::CatchTheBattery | RuleMode::ArmsRace => panic!("the stand-in has no rule of mode {mode} yet"), // joins B3
         RuleMode::Batteries
         | RuleMode::TimedBatteries
