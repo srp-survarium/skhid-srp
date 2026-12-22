@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{BotsFrom, MatchKind};
+use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
 use survarium::v026g::keeper;
@@ -164,8 +165,7 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, outside the supported Player vs Bots maps (`session::v026g::pvb::MAPS`: batteries, timed batteries,
-    /// Team Deathmatch, Blackout, Faction Wars and Research).
+    /// the match, nothing they play where it was made (`session::v026g::pvb::plays`).
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -353,6 +353,19 @@ pub fn start_of(kind: MatchKind, places: usize) -> Start {
         MatchKind::ShootingRange => Start::AtOnce,
         MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Start::of_roster(places),
     }
+}
+
+/// Whether the server's bots may be in a match of `kind` that plays `played`: whether they are offered in it where the
+/// match says it was made ([`pvb::plays`]).
+fn bots_may_play(kind: MatchKind, played: &Played) -> bool {
+    let made_at: &[BotsFrom] = match &kind {
+        MatchKind::WithBots(from) => std::slice::from_ref(from),
+        // The lobby makes no such match with bots. The tests do: it may play what is offered anywhere.
+        MatchKind::Normal | MatchKind::PrivateRoom => pvb::EVERYWHERE,
+        // Its targets do not fight.
+        MatchKind::ShootingRange => &[],
+    };
+    made_at.iter().any(|&from| pvb::plays(played, from))
 }
 
 /// Why a shooting range match cannot be made ([`CreateError::Range`]).
@@ -785,12 +798,12 @@ impl MatchRegistry {
             }
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => None,
         };
-        // The server's bots play only on the offered Player vs Bots maps (`session::v026g::pvb::MAPS`), and only where
-        // their mode rules hold (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots
-        // play its source's project.
+        // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
+        // (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots play its source's
+        // project.
         if range.is_none()
             && setup.players.iter().any(|player| player.driven)
-            && (!session::v026g::pvb::MAPS.contains(&map.id)
+            && (!bots_may_play(setup.kind, &played)
                 || crate::v026g::bots::objective::ModeRules::of(map).is_err())
         {
             return Err(CreateError::Map(map.id));
