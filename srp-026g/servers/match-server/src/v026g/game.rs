@@ -6209,7 +6209,7 @@ impl Game {
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
             for line in self.race().iter().flat_map(|race| race.human_lines(&result.players)) {
-                log::info!("Match {:#x}: {line}; the bots' dial {}", self.id, walkers.bots.dial_report());
+                log::info!("Match {:#x}: {line}; the bots' dial: {}", self.id, walkers.bots.dial_report());
             }
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {

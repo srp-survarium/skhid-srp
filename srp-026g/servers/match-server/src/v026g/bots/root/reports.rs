@@ -110,7 +110,7 @@ impl Bots {
     /// Where the difficulty dial has been: a match of single players says it at its end with each human's line
     /// (`race::Race::human_lines`).
     pub(crate) fn dial_report(&self) -> String {
-        self.sides.crews().map(|crew| crew.dial.line()).collect::<Vec<_>>().join(" and ")
+        self.sides.dial_line()
     }
 
     /// [accuracy] The match's end: the accuracy record into the trace (`{"t", "accuracy"}`), and its log line.
