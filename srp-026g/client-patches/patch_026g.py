@@ -5304,9 +5304,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
-                    # The glass layer's two: test byte [0A2B3930h],1 and mov eax,[2260490h].
-                    operand = {0xA58D0: 2, 0xA5AEA: 2, 0x17DAC6: 2, 0x3D77A0: 1}.get(va)
-                    expected_relocations = [] if operand is None else [va + operand]
+                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
                     if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
