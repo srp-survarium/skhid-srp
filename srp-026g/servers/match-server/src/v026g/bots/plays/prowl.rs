@@ -19,6 +19,7 @@
 
 use super::goals;
 use super::ground::{Eyes, LookSpots, Seen, walks_from};
+use super::memo::STOREY_GAP_M;
 use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, walk_to};
 use super::{
     Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
@@ -29,6 +30,7 @@ use crate::v026g::bots::nav_log;
 use crate::v026g::bots::protection::ShotsKnown;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::side::Side;
+use crate::v026g::bots::stuck::ByWorlds;
 use crate::v026g::bots::tactics::{Tactics, ZoneRule};
 use crate::v026g::bots::view::{MatchView, Place, PlaceView};
 
@@ -149,21 +151,22 @@ struct Stay {
     /// How long it has prowled there with nobody in sight, ms, at that think and at the one before.
     tried_ms: u32,
     tried_before_ms: u32,
+    seen: ByWorlds,
 }
 
 impl Trail {
-    /// A think at `feet`; `tries`: it has prowled since the last one ([`Watch::prowls`]), and nobody is in sight. The other time does not
-    /// count and takes nothing back either.
-    fn think(&mut self, feet: Vec3, tries: bool, now: u32, headway_m: f32) {
+    /// A think with the body last seen at `feet`, in the world of `world_ms`; `tries`: it has prowled since the last think
+    /// ([`Watch::prowls`]), and nobody is in sight. The other time does not count and takes nothing back either.
+    fn think(&mut self, (feet, world_ms): (Vec3, u32), tries: bool, now: u32, headway_m: f32) {
         match &mut self.at {
             // Up or down as far is on too: a stair about its well leads a storey on over a few metres of the map.
             Some(stay) if stay.at.distance_xz(feet) < headway_m && (stay.at.y - feet.y).abs() < headway_m => {
                 stay.tried_before_ms = stay.tried_ms;
-                stay.tried_ms += if tries { now.saturating_sub(stay.thought) } else { 0 };
+                stay.tried_ms += stay.seen.count(if tries { now.saturating_sub(stay.thought) } else { 0 }, tries, world_ms);
                 stay.thought = now;
             }
             at => {
-                if let Some(left) = at.replace(Stay { at: feet, thought: now, tried_ms: 0, tried_before_ms: 0 }) {
+                if let Some(left) = at.replace(Stay { at: feet, thought: now, tried_ms: 0, tried_before_ms: 0, seen: ByWorlds::new(world_ms) }) {
                     self.before.push(left.at);
                     if self.before.len() > TRAIL_KEPT {
                         self.before.remove(0);
@@ -204,17 +207,19 @@ pub(crate) struct Watch<'a> {
     /// Whether it has been in a run of this play since its last think: in another play it may stand by its will, and between two it has
     /// none (the pause after the stuck watch ended one).
     pub(crate) prowls: bool,
+    /// Its feet in the latest world, and that world's time: between two worlds `me` is the server's own reckoning.
+    pub(crate) seen_at: (Vec3, u32),
 }
 
 impl Prowling {
     /// A think of a player alone, after its memory took what it sensed: the ground it sees now, and the shooters it hears. One it has
     /// not heard for [`n::CROWD_S`] is heard anew, and taken into the choice after a delay the bot draws.
     pub(crate) fn think(&mut self, watch: &Watch<'_>, rng: &mut Rng) {
-        let Watch { now, view, me, tactics, memo, tuning, memory, shots, prowls } = *watch;
+        let Watch { now, view, me, tactics, memo, tuning, memory, shots, prowls, seen_at } = *watch;
         let eyes = Eyes { me, view_deg: tuning.sense.view_deg, tactics, smoke: view.smoke.veil(view.clock, &tuning.smoke) };
         self.seen.look(memo.look_spots(tactics), &eyes, now);
         let in_sight = memory.tracks().iter().any(|t| t.sight_since.is_some());
-        self.trail.think(me.feet, prowls && !in_sight, now, tuning.number(n::HEADWAY_M));
+        self.trail.think(seen_at, prowls && !in_sight, now, tuning.number(n::HEADWAY_M));
         let fresh_ms = ms(tuning.number(n::CROWD_S));
         self.heard.retain(|h| now <= h.last.saturating_add(fresh_ms));
         for who in memory.tracks().iter().map(|t| t.who) {
@@ -555,7 +560,8 @@ fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
 impl Walk {
     fn done(self, feet: Vec3) -> bool {
         match self {
-            Self::Way(at) => feet.distance_xz(at) <= SPOT_REACH_M,
+            // On its own storey: the places it came by on a stair about its well lie over one another.
+            Self::Way(at) => feet.distance_xz(at) <= SPOT_REACH_M && (feet.y - at.y).abs() < STOREY_GAP_M,
             Self::Keys { to, .. } => feet.distance_xz(to) <= STEP_OFF_REACH_M,
             Self::Stand => false,
         }
@@ -817,7 +823,7 @@ mod tests {
     /// What a think of the bot's begins with: it looks and hears. `prowls`: [`Watch::prowls`].
     fn watch(s: &mut Scenario, shots: &ShotsKnown, rng: &mut Rng, prowls: bool) {
         let mut prowling = std::mem::take(&mut s.prowling);
-        let watch = Watch { now: s.view.clock, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots, prowls };
+        let watch = Watch { now: s.view.clock, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots, prowls, seen_at: (s.view.places[0].feet, s.view.clock) };
         prowling.think(&watch, rng);
         s.prowling = prowling;
     }
@@ -920,7 +926,7 @@ mod tests {
             let mut prowling = Prowling::default();
             let shots = ShotsKnown::default();
             let (view, tactics, memo, tuning, memory) = (&s.view, &s.tactics, &s.memo, &s.tuning, &s.memory);
-            prowling.think(&Watch { now: view.clock, view, me: &view.places[0], tactics, memo, tuning, memory, shots: &shots, prowls: false }, &mut Rng::new(1));
+            prowling.think(&Watch { now: view.clock, view, me: &view.places[0], tactics, memo, tuning, memory, shots: &shots, prowls: false, seen_at: (view.places[0].feet, view.clock) }, &mut Rng::new(1));
             prowling.seen.last(k).is_some()
         };
         assert!(looked(false), "in the open");
@@ -999,12 +1005,21 @@ mod tests {
             let mut trail = Trail::default();
             let at = |now: u32| Vec3::new(12.0 + (now as f32 / 1_000.0).sin(), height(now), 35.0 + (now as f32 / 1_000.0).cos());
             (0..80).map(|k| k * 250).any(|now| {
-                trail.think(at(now), true, now, 3.0);
+                trail.think((at(now), now), true, now, 3.0);
                 trail.gets_nowhere(6_000).is_some()
             })
         };
         assert!(!steps_back(|now| 28.0 - now as f32 / 1_000.0), "a metre down a second");
         assert!(steps_back(|now| if now % 1_000 < 500 { 28.0 } else { 29.0 }), "hops");
+    }
+
+    /// Under the place it goes back to, on the storey below, it is not there yet.
+    #[test]
+    fn the_way_back_ends_on_its_own_storey() {
+        let to = Vec3::new(12.0, 28.0, 35.0);
+        let done = |down: f32| Walk::Way(to).done(to + Vec3::new(1.0, -down, 0.0));
+        assert!(done(0.0) && done(1.0), "a step or two under it");
+        assert!(!done(3.0), "a storey under it");
     }
 
     /// Its first two steps of getting nowhere, the body held at `held` whatever it does: how it walks in each.
