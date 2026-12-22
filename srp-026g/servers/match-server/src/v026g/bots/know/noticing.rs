@@ -13,9 +13,10 @@
 //!   plain delay, so what it holds counts as he steps into the leaves or out of them; a break over [`BREAK_MS`] empties it.
 //! - He gives himself away ([`GivenAway`]): near by, by a hit, or by firing at this bot the leaves count for nothing; a shot at
 //!   another, or a mate's death by his hand, halves their part for [`SHOT_MS`].
-//! - A bush is no fort ([`Known`]): for [`KNOWN_MS`] and within [`KNOWN_M`] of the place where the bot itself noticed him, heard him or
-//!   saw him fire, the leaves' part is halved; where he has fired [`NEST_BURSTS`] bursts it is quartered. Who slips away behind leaves
-//!   is hidden as before. What its mates call out does not count: they call out every sight, and nobody would be hidden from a team.
+//! - A bush is no fort ([`Known`]): within [`KNOWN_M`] of the place where the bot itself noticed him or heard him the leaves' part is
+//!   halved for [`KNOWN_MS`], and of the place where it saw him fire for [`NEST_MS`]; where he has fired [`NEST_BURSTS`] bursts it is
+//!   quartered. A bot cannot always go to such a bush, and he could rest in it till he is forgotten. Who slips away behind leaves is
+//!   hidden as before. What its mates call out does not count: they call out every sight, and nobody would be hidden from a team.
 //! - A man once noticed stays so, unless leaves hide [`DEEP_HIDDEN`] of him for [`DEEP_MS`] with no break and he has not fired for
 //!   [`QUIET_MS`]: then his sight ends, and he has to be noticed anew.
 //!
@@ -45,8 +46,10 @@ const SHOT_LEAVES: f32 = 0.5;
 pub(in super::super) const AIMED_DEG: f32 = 6.0;
 /// A man is at a place the bot knows of within this of it, metres...
 const KNOWN_M: f32 = 8.0;
-/// ...and this long after it learned of it, ms...
+/// ...and this long after it learned of it, ms, where it saw or heard him...
 const KNOWN_MS: u32 = 20_000;
+/// ...and where it saw him fire...
+const NEST_MS: u32 = 60_000;
 /// ...and then this much of the leaves' part of the delay is left...
 const KNOWN_LEAVES: f32 = 0.5;
 /// ...or this much, once he has fired so many bursts from there.
@@ -165,21 +168,19 @@ struct Nest {
     fired: u32,
 }
 
-/// Whether a man at `at` at `time` is at the place `known`, of which the bot learned at `since`.
-fn is_there((known, since): (Vec3, u32), at: Vec3, time: u32) -> bool {
-    (at - known).length() <= KNOWN_M && time.saturating_sub(since) <= KNOWN_MS
+/// Whether a man at `at` at `time` is at the place `known`, of which the bot learned at `since` and which counts for `long`, ms.
+fn is_there((known, since): (Vec3, u32), long: u32, at: Vec3, time: u32) -> bool {
+    (at - known).length() <= KNOWN_M && time.saturating_sub(since) <= long
 }
 
 impl Known {
     /// How much of the leaves' part of the delay is left for the man of `look`.
     fn leaves(&self, look: &Look) -> f32 {
-        let there = |place| is_there(place, look.at, look.time);
-        if self.nest.is_some_and(|nest| nest.bursts >= NEST_BURSTS && there((nest.at, nest.fired))) {
-            NEST_LEAVES
-        } else if there((self.at, self.time)) {
-            KNOWN_LEAVES
-        } else {
-            1.0
+        match self.nest.filter(|nest| is_there((nest.at, nest.fired), NEST_MS, look.at, look.time)) {
+            Some(nest) if nest.bursts >= NEST_BURSTS => NEST_LEAVES,
+            Some(_) => KNOWN_LEAVES,
+            None if is_there((self.at, self.time), KNOWN_MS, look.at, look.time) => KNOWN_LEAVES,
+            None => 1.0,
         }
     }
 
@@ -187,7 +188,7 @@ impl Known {
     fn shot(&mut self, at: Vec3, fired: u32) {
         self.nest = Some(match self.nest {
             Some(nest) if fired <= nest.fired => nest,
-            Some(nest) if is_there((nest.at, nest.fired), at, fired) => {
+            Some(nest) if is_there((nest.at, nest.fired), NEST_MS, at, fired) => {
                 let another = fired - nest.fired > BURST_MS;
                 Nest { bursts: nest.bursts + u32::from(another), fired, ..nest }
             }
@@ -549,7 +550,8 @@ mod tests {
         assert!(fires(&mut noticing, 20_000, meters(1.0)).abs_diff(2_000) <= 2, "the second");
         assert!(fires(&mut noticing, 30_000, meters(0.5)).abs_diff(2_000) <= 2, "and every one after");
         assert!(fires(&mut noticing, 40_000, meters(15.0)).abs_diff(4_000) <= 2, "the next bush");
-        assert_eq!(found_after(&noticing, 61_000, meters(15.0)), OPEN_MS + 8_000, "quiet for twenty seconds");
+        assert!(found_after(&noticing, 70_000, meters(15.0)).abs_diff(OPEN_MS + 4_000) <= 2, "half a minute of rest is not enough");
+        assert_eq!(found_after(&noticing, 100_300, meters(15.0)), OPEN_MS + 8_000, "a minute is");
     }
 
     /// The view keeps a shot for three seconds: the place it tells of is where he fired, not where he has run to since.
