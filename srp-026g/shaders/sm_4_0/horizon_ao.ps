@@ -96,6 +96,15 @@ float3 face(float3 p, float2 at, float2 size, float2 invProjection)
     return normalize(dot(shape, p) > 0 ? -shape : shape);
 }
 
+// How far along offset from the pixel centre c the view goes, in units
+// of offset: past it the depth target has nothing.
+float extent(float2 c, float2 offset, float2 size)
+{
+    float2 room = offset > 0 ? size - c : c;
+    float2 steps = room / max(abs(offset), 1e-6);
+    return min(steps.x, steps.y);
+}
+
 // L = V cos(theta) + T sin(theta). Integrate dot(N,L) sin(theta)
 // from zero to acos(c). The other two integrals include L's components
 // along V and T respectively, to recover the bend of the visible lobe.
@@ -159,11 +168,16 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
             // Where dot(N,L) reaches zero on the unobstructed plane.
             float plane = clamp(-b * rsqrt(a * a + b * b), -1, 1);
             float horizon = plane;
-            float3 blocker = float3(pixel, p.z);
+            float2 blockerAt = pixel;
+            float3 blocker = p;
+            // Taps past the edge of the view stop at its last pixel on
+            // the slice: an occluder in view counts up to the edge.
+            float2 offset = axis * side * reach;
+            float last = extent(pixel + 0.5, offset, size);
             [loop] for (int k = 0; k < 8; ++k)
             {
                 float u = (k + jitter) / 8;
-                float2 at = floor(pixel + 0.5 + axis * side * reach * (u * u));
+                float2 at = min(floor(pixel + 0.5 + offset * min(u * u, last)), size - 1);
                 float3 q = viewPoint(at, size, invProjection);
                 float3 d = q - p;
                 float d2 = dot(d, d);
@@ -172,20 +186,32 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
                 // has no well-defined direction and must never occlude.
                 float3 dir = d * rsqrt(max(d2, 1e-12));
                 float w = saturate(1 - d2 / (radius * radius)) * smoothstep(0.02, 0.06, dot(n, dir));
-                // No occluder off screen, at a cleared depth or held.
+                // No occluder at a cleared depth or held.
                 bool occluder = q.z > 0 && any(at != pixel) && (q.z >= held || !world);
                 float h = lerp(plane, dot(v, dir), occluder ? w : 0);
-                blocker = h > horizon ? float3(at, q.z) : blocker;
+                bool higher = h > horizon;
+                blockerAt = higher ? at : blockerAt;
+                blocker = higher ? q : blocker;
                 horizon = max(horizon, h);
             }
             // The depth buffer has only the front of a blocker. If the
-            // receiver is visible just beyond it, reduce the solid angle
-            // assigned to this silhouette (a rail).
+            // receiver's surface is visible just beyond it, reduce the
+            // solid angle assigned to this silhouette (a rail). The test
+            // is by height over the receiver's plane, not by depth: a wall
+            // or pilaster seen at a slant recedes behind its edge, yet
+            // stands as high there. What is beyond, within the radius of
+            // the edge, at its height or more, is the same solid. The probe
+            // stops at the edge of the view; behind the first person it
+            // is unknown, and the blocker is taken whole.
             float gap = max(p.z - blocker.z, 0);
-            float2 probe = floor(blocker.xy + 0.5 + axis * side * reach * (0.5 * gap / radius));
-            float back = t_position.Load(int3(probe, 0)).x;
-            float thin = back > 0 ? saturate((back - blocker.z) / max(gap, 1e-4)) : 1;
-            horizon = lerp(horizon, plane, 0.85 * thin);
+            float beyond = min(0.5 * gap / radius, extent(blockerAt + 0.5, offset, size));
+            float2 probe = min(floor(blockerAt + 0.5 + offset * beyond), size - 1);
+            float3 back = viewPoint(probe, size, invProjection);
+            float3 behind = back - blocker;
+            float solid = saturate(dot(back - p, n) / max(dot(blocker - p, n), 1e-4))
+                        * saturate(2 - sqrt(dot(behind, behind)) / radius);
+            solid = world && back.z < held ? 1 : solid;
+            horizon = lerp(horizon, plane, 0.85 * (1 - solid));
             float3 full = arc(a, b, plane);
             float3 loss = full - arc(a, b, min(horizon, 1));
             total += full.x;

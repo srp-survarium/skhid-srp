@@ -1231,6 +1231,13 @@ The search reaches half the map's `ao_radius` in metres from
 radius, blockers up to 1.25 m from a receiver counted by what the view
 showed of them, and a corridor wall beside a door arch shaded and
 cleared as the eye stepped (#4508).
+From `horizon-ao@8` the taps and the thin probe stop at the last pixel
+of the view on their line (a load past it returns 0, which the probe
+took for a rail: 85 % of a blocker's shade went near the edge of the
+frame while the blocker was in view), and the probe calls a blocker thin
+only where the surface beyond it is lower over the receiver's plane, not
+deeper (#4521). A blocker out of the view or behind the first person is
+not in the target; its shade goes when it leaves.
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
