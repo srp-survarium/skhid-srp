@@ -2173,6 +2173,62 @@ included three base draws, one probe and one direct light each (714 indices per 
 matching ATP top). That checks the real rendering path. Inspect the greenhouse in motion
 before expanding the trial.
 
+**The 0.11 weathers' bricks** (#4472, `vostok-glass@4`, patch 445). A one-layer surface leaves the
+G-buffer's rows alternating between two surfaces: depth, normal, gloss and albedo are the glass's on
+odd rows and the room's on even rows. `olta_blend` (slot 19) resolves the colour only. Every pass
+that reads a pixel with its neighbours, or by its depth, takes the alternation: before the resolve
+the AO and SSDO (5.6), the sun's contact shadows and the reflections' depth march; after it, what
+reads `$user$position` for a pixel of the resolved colour: the temporal AA's reprojection (10.1;
+0.11e's twin `v011w/temporal_antialiasing.ps` moves each pixel by its own depth and weighs its
+history by the length of that move, so in a strafe the odd and even rows of the bricks take their
+history from different places at different weights), the temporal upscale's depth test, motion blur
+(10.2), depth of field, and slot 20's particles, tested against the glass on odd rows only. Each was
+met by a pass of its own (#4486, #4501, @3's resolve, v011e-radar-fog@21's motion blur); the rows
+stay. PROVEN (the programs); which of them the owner's lines were: not measured.
+
+The weathers' bricks (`ported/v011w/level/03/antenna/antenna_base`, both window LODs, 655 and 275
+triangles) therefore take a material of their own, `ported/v011w/tiled/window/glass_tile`: the
+forward tile above with the port's texture (the same opacity, normal, gloss, Fresnel; one-sided as
+the port's, so a window is one layer from either side). The G-buffer holds the room on every row;
+slot 15 leaves (1 - a) of the lit, fogged frame (`pane_base`), slot 16 adds the brick's light times
+a, and patch 433 counts the bricks among its four layers. Its two lighting programs are the 0.11
+weathers' deferred light on the forward pass's inputs (`shaders/sm_4_0/vostok_glass.h`):
+
+- the surface as `gbuffer_pass.ps` stores it (8-bit Fresnel, gloss and specular scale);
+- the probes as the ambient stage blends them (5.3). `render_forward_lighting` gives a surface one
+  probe at full weight, the smallest (+324h) whose box meets the surface's (0x192E5C..0x193093). The
+  windows' box is the building's (36 x 4 x 36 m): the rule takes a box probe of the next room,
+  radius 5, where the ambient stage lights nearly every brick with the building's sphere (radius
+  21.8, multiplier 0.5 against 1.4 and 3). Patch 445 (`pane_probes`) draws the pass
+  (`render_model_probe_lighting` 0x191370) once for every probe of the frame's sorted list
+  (scene_view+16CF4h, the ambient stage's own list and order) that the forward pass can draw (its
+  flag +339h, both cubes loaded) and whose volume reaches the surface's bound sphere, and before each
+  draw (0x19189B) sends 32 constants `srp_pane_probe_<n>_<row>`: the volume of the pass's probe and
+  of up to seven probes after it in the list (a box: three rows taking a world point to its cube, and
+  the inner box's share of each side; a sphere: centre, drawn radius +324h, +324h - 0.05 and 0.98 x
+  +320h). The program adds its probe's light (0.11e's decode and cone, `v011w/environment_probe.h`)
+  times its weight there times (1 - weight) of each later probe: the stage's successive lerps, as a
+  sum. Limits: 16 probes a surface (the largest left out), seven later probes a pass (the smallest
+  kept); a box probe's rows are taken as orthogonal; smart_attenuation's normal term is not
+  modelled (no probe of these scenes has it);
+- the sun as `v011w/composition_v011w.ps` (Beckmann, Schlick at V.H), shadowed by the cascades as
+  the forward pass reads them; the point and spot lights as the forward pass computes them;
+- 0.11e's geometry fog at the brick (`atmospheric_scattering_on_geometry_mul/_add`), from the
+  stage's own constants (`inscatter_parameters`, `to_sun_direction_parameter`) and tables.
+
+What the forward bricks give up against the G-buffer's: the ambient occlusion on their ambient light
+and the reflection's occlusion test (both read at the corner of the two layers before); the square-
+root sum of the sun with the ambient light (composition_v011w adds their encodings: in direct sun a
+brick was brighter by 2 sqrt(sun x ambient), which a forward pass adding to the frame cannot
+form); shadows of the local lights; depth: particles and smoke behind a brick draw over it
+unweakened, as over any forward pane, and the temporal AA moves a brick's pixels by the room's
+depth. The base pass keeps 0.26g's forward fog (`calculate_fog`: on these scenes Rayleigh density 1
+over 200 m, under 1 % of the brick within 10 m). Cost: with the bricks in view, one base draw and one sun draw as any forward pane, and one
+probe draw for each probe reaching the building (five to seven on Vostok) with 32 constants each;
+a pixel no probe lights leaves the probe program before its cube reads. The live day (v0.11-skhid,
+`ported/v011e`, 0.26g's own lighting) and the other ports keep their one-layer tile. Not run in a
+game.
+
 ## 10. Post-process (`stage_postprocess::execute` 0x1B2270)
 
 Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):

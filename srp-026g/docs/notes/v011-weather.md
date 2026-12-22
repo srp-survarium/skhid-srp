@@ -155,6 +155,14 @@ already uses 250, so the three Research configs use 704–706.
   behind it. `vostok-glass@2` (#4510) turned the stipple off (`use_olta`) and
   darkened the colour by the opacity: lit as the release, no lines, but opaque,
   the room behind no longer seen.
+  `vostok-glass@4` (2026-12-22, the owner in his build with @3: "glass bricks still have the same
+  lines") takes the weathers' bricks out of the G-buffer: @3 resolved the colour, and the rows of
+  depth, normal and gloss stayed for every pass that reads them (the temporal AA's reprojection among
+  them, which no capture above had on). Their own material `ported/v011w/tiled/window/glass_tile`
+  (`v011w-glass-1.json`) draws them forward on every row, lit as the weathers light a G-buffer
+  surface, every probe by the ambient stage's weight (exe patch 445): renderer-026g.md 9.3, "The 0.11
+  weathers' bricks", with what it gives up. #4479's forward draw was twice as bright because the
+  forward pass lit all the building's windows with one box probe of the next room.
 - The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
   each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
   `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
