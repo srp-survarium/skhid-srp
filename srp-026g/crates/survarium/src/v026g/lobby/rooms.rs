@@ -19,6 +19,7 @@ use binary_config_parser::tree::ConfigValue;
 use super::push::{Ranked, elo_rows};
 use super::{ServerMessage, WireError, at_most};
 use crate::v026g::dictionary::MapId;
+use crate::v026g::maps::Sides;
 
 /// The first start of a room request: the list of the rooms.
 pub const ROOMS_FIRST: u32 = 2_060_000_000;
@@ -207,8 +208,116 @@ pub struct PvbRules {
     pub sizes: Vec<u8>,
     /// The one the window shows first.
     pub default_size: u8,
+    /// Free for All's sizes, players in all. None: game data made before them
+    /// (`pvb/ffa_sizes`), which then offers no Free for All size.
+    pub ffa: Option<FfaSizes>,
     /// The highest equipment level let in (the bots wear the player's).
     pub max_gear: u8,
+}
+
+/// The fewest players a Free for All with bots may have: the player and one bot.
+pub const FFA_SIZE_LEAST: u8 = 2;
+
+/// Free for All's sizes offered against the server's bots, players in all, and the one a
+/// window shows first. Made only by [`FfaSizes::new`]: never empty, each size from
+/// [`FFA_SIZE_LEAST`] to [`MEMBERS_MAX`], the default one of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FfaSizes {
+    sizes: Vec<u8>,
+    default: u8,
+}
+
+impl FfaSizes {
+    /// `sizes` with `default` shown first; else why not.
+    pub fn new(sizes: Vec<u8>, default: u8) -> Result<Self, String> {
+        let most = MEMBERS_MAX as u8;
+        if sizes.is_empty() {
+            return Err("no size".to_owned());
+        }
+        if let Some(size) = sizes.iter().find(|&&size| !(FFA_SIZE_LEAST..=most).contains(&size)) {
+            return Err(format!("{size} is not {FFA_SIZE_LEAST} to {most} players"));
+        }
+        if !sizes.contains(&default) {
+            return Err(format!("the default {default} is none of {sizes:?}"));
+        }
+        Ok(Self { sizes, default })
+    }
+
+    pub fn sizes(&self) -> &[u8] {
+        &self.sizes
+    }
+
+    pub fn default(&self) -> u8 {
+        self.default
+    }
+}
+
+/// The sizes a match against the server's bots may be chosen with now, for each kind of sides,
+/// and the one each window shows first: what the lobby offers (its cap on a side's players
+/// applied) and what a choice is read against ([`RoomSize::parse`]), one value for both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SizeOffer {
+    /// Two teams: each side's players.
+    pub team_sizes: Vec<u8>,
+    pub team_default: u8,
+    /// Each player alone: players in all. None: no Free for All size is offered.
+    pub ffa: Option<FfaSizes>,
+}
+
+/// How big a match against the server's bots is, in the unit of its sides. A number alone is
+/// no size: 8 is 16 places a side, 8 places in all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RoomSize {
+    /// Two teams of this many players each, humans and bots.
+    ASide(u8),
+    /// Each player a side of its own: this many players in all, humans and bots.
+    InAll(u8),
+}
+
+impl RoomSize {
+    /// `n` chosen for a match of `sides`: a size `offer` has for those sides, else none.
+    pub fn parse(sides: Sides, n: u8, offer: &SizeOffer) -> Option<Self> {
+        match sides {
+            Sides::Teams => offer.team_sizes.contains(&n).then_some(Self::ASide(n)),
+            Sides::Own => offer
+                .ffa
+                .as_ref()
+                .is_some_and(|ffa| ffa.sizes.contains(&n))
+                .then_some(Self::InAll(n)),
+        }
+    }
+
+    /// The match's places, humans and bots.
+    pub fn places(self) -> usize {
+        match self {
+            Self::ASide(n) => 2 * usize::from(n),
+            Self::InAll(n) => usize::from(n),
+        }
+    }
+
+    /// The number the wire carries (a choice's start, its `B2;ok` row), in its sides' unit.
+    pub fn number(self) -> u8 {
+        match self {
+            Self::ASide(n) | Self::InAll(n) => n,
+        }
+    }
+
+    pub fn sides(self) -> Sides {
+        match self {
+            Self::ASide(_) => Sides::Teams,
+            Self::InAll(_) => Sides::Own,
+        }
+    }
+}
+
+/// As the logs write it: `8 v 8`, `10 in all`.
+impl std::fmt::Display for RoomSize {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ASide(n) => write!(f, "{n} v {n}"),
+            Self::InAll(n) => write!(f, "{n} in all"),
+        }
+    }
 }
 
 impl RoomRules {
@@ -253,6 +362,19 @@ impl RoomRules {
                 .and_then(|n| fit::<u64>(path, n))
                 .map(Duration::from_secs)
         };
+        // Both keys or neither: game data made before them offers no Free for All size.
+        let ffa = match (at("pvb/ffa_sizes").is_ok(), at("pvb/ffa_default_size").is_ok()) {
+            (false, false) => None,
+            (true, true) => Some(
+                FfaSizes::new(bytes("pvb/ffa_sizes")?, byte("pvb/ffa_default_size")?)
+                    .map_err(|why| format!("{RULES_PATH}: `pvb/ffa_sizes`: {why}"))?,
+            ),
+            (true, false) | (false, true) => {
+                return Err(format!(
+                    "{RULES_PATH}: `pvb/ffa_sizes` and `pvb/ffa_default_size` come together"
+                ));
+            }
+        };
         Ok(RoomRules {
             sizes: byte("size_least")?..=byte("size_most")?,
             min_sides: 1..=byte("min_side_most")?,
@@ -274,6 +396,7 @@ impl RoomRules {
             pvb: PvbRules {
                 sizes: bytes("pvb/sizes")?,
                 default_size: byte("pvb/default_size")?,
+                ffa,
                 max_gear: byte("pvb/max_gear")?,
             },
         })
@@ -1784,6 +1907,88 @@ mod tests {
             RoomRules::parse(&config),
             Err(format!("{RULES_PATH}: no `vote_s`"))
         );
+    }
+
+    /// The rules' `pvb` table of the test data (`rooms.tsv`), its entries changed by `edit`, read.
+    fn pvb_rules_with(edit: impl FnOnce(&mut Vec<(String, ConfigValue)>)) -> Result<RoomRules, String> {
+        let config = super::super::super::game_data::file(RULES_PATH);
+        let Ok(ConfigValue::Named(mut entries)) = ConfigValue::parse(config) else {
+            panic!("a table")
+        };
+        let Some((_, ConfigValue::Named(pvb))) = entries.iter_mut().find(|(key, _)| key == "pvb") else {
+            panic!("a pvb table")
+        };
+        edit(pvb);
+        RoomRules::parse(&ConfigValue::Named(entries).to_bytes().expect("a config"))
+    }
+
+    fn sizes(list: &[i32]) -> ConfigValue {
+        ConfigValue::Indexed(list.iter().map(|&n| ConfigValue::Integer(n)).collect())
+    }
+
+    /// Free for All's two keys: both, read into one value; neither, as game data made before them
+    /// is, reads as no Free for All size with every other rule as it was; one alone, an empty
+    /// list, a size outside 2 to 20 or a default none of them is refused at load, naming the key.
+    #[test]
+    fn free_for_alls_sizes_come_together_or_not_at_all() {
+        let ffa = rules().pvb.ffa.clone().expect("the test data's Free for All sizes");
+        assert_eq!((ffa.sizes(), ffa.default()), (&[8, 10][..], 10));
+        // Today's team sizes, as the content edit has always had them.
+        assert_eq!((rules().pvb.sizes.as_slice(), rules().pvb.default_size), (&[6, 8, 10][..], 8));
+        let without = pvb_rules_with(|pvb| pvb.retain(|(key, _)| !key.starts_with("ffa_"))).expect("older data loads");
+        assert_eq!(without.pvb.ffa, None);
+        assert_eq!(RoomRules { pvb: PvbRules { ffa: Some(ffa), ..without.pvb.clone() }, ..without }, *rules());
+        let together = format!("{RULES_PATH}: `pvb/ffa_sizes` and `pvb/ffa_default_size` come together");
+        for alone in ["ffa_sizes", "ffa_default_size"] {
+            assert_eq!(pvb_rules_with(|pvb| pvb.retain(|(key, _)| key != alone)), Err(together.clone()), "{alone}");
+        }
+        let refused = |list: &[i32], default: i32| {
+            pvb_rules_with(|pvb| {
+                for (key, value) in pvb.iter_mut() {
+                    match key.as_str() {
+                        "ffa_sizes" => *value = sizes(list),
+                        "ffa_default_size" => *value = ConfigValue::Integer(default),
+                        _ => {}
+                    }
+                }
+            })
+            .err()
+        };
+        let why = |what: &str| Some(format!("{RULES_PATH}: `pvb/ffa_sizes`: {what}"));
+        assert_eq!(refused(&[], 10), why("no size"));
+        assert_eq!(refused(&[1, 10], 10), why("1 is not 2 to 20 players"));
+        assert_eq!(refused(&[8, 21], 8), why("21 is not 2 to 20 players"));
+        assert_eq!(refused(&[8, 10], 6), why("the default 6 is none of [8, 10]"));
+        assert_eq!(refused(&[2, 20], 20), None);
+    }
+
+    /// A size is read in its sides' unit against the sizes offered for them, never another's: a
+    /// team size is no Free for All size and the other way round, whatever the number.
+    #[test]
+    fn a_room_size_is_read_by_its_sides() {
+        let offer = SizeOffer {
+            team_sizes: vec![6, 8],
+            team_default: 8,
+            ffa: Some(FfaSizes::new(vec![8, 10], 10).unwrap()),
+        };
+        for n in 0..=u8::MAX {
+            let team = RoomSize::parse(Sides::Teams, n, &offer);
+            let own = RoomSize::parse(Sides::Own, n, &offer);
+            assert_eq!(team, [6, 8].contains(&n).then_some(RoomSize::ASide(n)), "{n}");
+            assert_eq!(own, [8, 10].contains(&n).then_some(RoomSize::InAll(n)), "{n}");
+            for size in team.into_iter().chain(own) {
+                assert_eq!(size.number(), n);
+            }
+        }
+        assert_eq!(RoomSize::parse(Sides::Own, 8, &SizeOffer { ffa: None, ..offer.clone() }), None);
+        for (size, places, sides, shown) in [
+            (RoomSize::ASide(8), 16, Sides::Teams, "8 v 8"),
+            (RoomSize::ASide(6), 12, Sides::Teams, "6 v 6"),
+            (RoomSize::InAll(8), 8, Sides::Own, "8 in all"),
+            (RoomSize::InAll(10), 10, Sides::Own, "10 in all"),
+        ] {
+            assert_eq!((size.places(), size.sides(), size.to_string()), (places, sides, shown.to_owned()));
+        }
     }
 
     #[test]

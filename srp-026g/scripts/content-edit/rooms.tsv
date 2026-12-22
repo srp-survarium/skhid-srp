@@ -18,6 +18,9 @@
 #                            who is in (match ms)
 #   pvb/sizes[]              Player vs Bots: the team sizes offered
 #   pvb/default_size         the one the window shows first
+#   pvb/ffa_sizes[]          Player vs Bots' Free for All: the sizes offered, players in all (2 to 20);
+#                            with pvb/ffa_default_size or neither (older data: no Free for All size)
+#   pvb/ffa_default_size     the one the window shows first
 #   pvb/max_gear             the highest equipment level let in (the bots wear the player's)
 key	value
 size_least	6
@@ -48,6 +51,9 @@ pvb/sizes[0]	6
 pvb/sizes[1]	8
 pvb/sizes[2]	10
 pvb/default_size	8
+pvb/ffa_sizes[0]	8
+pvb/ffa_sizes[1]	10
+pvb/ffa_default_size	10
 pvb/max_gear	15
 # One camouflage per faction across all levels and both roles. Light grey, navy,
 # olive and sand stripes stay distinct on the vest and trousers without HUD markers.
