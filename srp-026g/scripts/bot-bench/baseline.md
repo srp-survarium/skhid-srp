@@ -70,3 +70,60 @@
 | Vector Laboratory (`m7`) | `45.9` | `4.4 / 23.4 ms` | `32.0` | `2.8 / 9.7 ms` |
 | Cologne (`m8`) | `49.8` | `4.7 / 21.7 ms` | `41.9` | `3.8 / 15.4 ms` |
 | **16-map mean / worst** | **`45.52 ms/s` mean** | **`76.2 ms/s` worst map** | **`26.9 ms` worst poll** | **`16` maps** |
+
+# Lone play: Free for All, its twists, Catch the Battery, Arms Race
+
+The limits were written before the first run (2026-12-22) and are read by `ab-read.py` (`lone_read.py`, `GATES`; a test holds this
+table and that one together). A run that misses one is a failed gate. **GUESS** marks a number with no measurement behind it; it is
+still a limit. To change one: write the new number and its reason here, before the next run, never after the run that missed it.
+
+A *room* below is a version, a map and a size, its seeds pooled. *Short cells* are 240 s; *end cells* run to the rule's end or 15:00.
+OFF and ON are the change's two sides. **Rooms** is a run of rooms of one arm each, as a live room is; **mixed** is a run of rooms
+with both arms by place (`ARMS=by-place`).
+
+| gate | limit | mark | run | read over | why this number |
+|---|---|---|---|---|---|
+| mixed room, pace | at least 0.98 | | mixed | ON's kills a place-minute over OFF's, short cells, all maps | the limits of the bots' route plan: -0.02 in all |
+| mixed room, worst map's pace | at least 0.90 | | mixed | the same by map, both sizes together | the same plan: -0.10 on a map |
+| room against room, pace | 0.90 to 1.10 | | rooms | the same between arm B's rooms and arm A's; not read when the change's aim is pace (`CHANGE=pace`) | a live room has one arm: it must stay the same game |
+| room against room, time to the goal | 0.90 to 1.10 | | rooms | end cells, mean length; a match the clock ends counts with its whole length; not read with `CHANGE=pace` | the same |
+| zone deaths | 0 | | both | all cells, zones hurting (`SRP_BENCH_ZONE_DAMAGE=1`) | the team gate's |
+| lockouts and loops | 0 | | rooms | all cells: `verdict stuck: SPREAD`, `verdict no way` no `LOOP` | the team gate's |
+| CPU, clean mean of a size | at most 50 ms/s | | rooms, `CPU_CHECK=1` | mean over the maps, for rooms of 8 and of 10 apart | the team gate's: the match thread is the same one |
+| CPU, worst clean poll | at most 30000 us | | rooms, `CPU_CHECK=1` | thread CPU, any map and size | the team gate's |
+| commander passes a poll | at most 2 | | rooms | the most in any match | the lone commander's rule |
+| memory of the side states | at most 8 MB | GUESS | rooms | rooms of 10 at the match's end | an estimate said tens of KB to a few MB |
+| searches under way | at most 2 | | rooms | the most in any match | the search lanes' rule |
+| memory of the offline program | at most 1500 MB | | `--offline-peak-mb` | peak of a 10-place offline match on the largest new map | a 32-bit program has 2 GB; a quarter kept free |
+| bots without a play | 0 | | both | times a living bot had no play past one commander pass | the solo loop's rule |
+| traps near a spawn | 0 | | both | traps laid within the lone clear radius of a spawn point | the trap rule |
+| stranded lives | 0 | | both | lives that never leave their spawn point's floor, every offered map | no spawn point without a way off is accepted |
+| lives ended in 10 s | at most 19 % | | rooms | of the deaths, short cells, all maps | the humans' highest group: rooms of 7-9 (18.6 %) |
+| deaths out of rounds | at most 2 % | GUESS | rooms | of a room's deaths, the worst room | above it a dry bot needs a play of its own |
+| knows of no enemy | at most 25 % | GUESS | rooms | of the living time, the worst map | humans' lives are 24-38 s, their fights at 15 m |
+| three on one | at most 10 % | GUESS | rooms | of a room's kills, those with three or more bots firing at the victim in his last 2 s; the worst room | no pile on one fight |
+| three on one, ON less OFF | at most 0 % | | rooms, `CHANGE=piling` | the same share, all rooms, ON's less OFF's | the two rules against piling must not add to it |
+| the human's share of shots | 0.70 to 1.50 | GUESS | rooms with the stand-in human | the bots' shots at him over an even share (one of each bot's others) | the code's even hand only: the stand-in is a bot |
+| the human's share of traps | 0.70 to 1.50 | GUESS | rooms with the stand-in human | catches in the bots' traps, the placer's own left out | the same |
+| the dial in its band | at least 80 % | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | runs in which a look of the dial finds the K/D of its window inside the band by 300 s | 8 of 10 runs |
+| the dial out of its bracket | 0 | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | polls with a skill outside the tier's bracket | the bracket is a clamp |
+| the artefact lies | at most 30 % | GUESS | rooms, `catch` | of the play time, short cells | Grab |
+| from lying to taken | at most 20 s | GUESS | rooms, `catch` | median, short cells | Grab |
+| a carrier's hold | at least 10 s | GUESS | rooms, `catch` | median of a take, short cells | Evade |
+| a carrier's hold, ON over OFF | at least 1.15 | GUESS | both, `catch`, `CHANGE=evade` | the same median, ON's over OFF's | Evade |
+| matches the hold ends | at least 25 % | GUESS | rooms, `catch` | of the end cells: ended by 180 s of holding, not the clock | the mode's own end |
+| matches at the battery rung | at least 25 % | GUESS | rooms, `race` | of the end cells: a body on the battery rung before 15:00 | 30 own-gun kills at 1.1 a place-minute is near the clock |
+| of those, ended by a strike | at least 50 % | GUESS | rooms, `race` | of the end cells at the battery rung | Strike |
+| strikes landed | at least 20 % | GUESS | rooms, `race` | of the strikes pressed, end cells | Strike |
+| A/A, off level | at most 2 spreads | | both, `CHANGE=aa` | how far the pace of two equal arms is from 1 | two equal arms must read level |
+| A/A, worst map's spread | at most 5 % | | both, `CHANGE=aa` | the standard error of a map's pace ratio, from match to match | the seeds a cell are chosen so |
+
+Each version is read alone, against all of these but the other modes' own; so a twist must meet the plain game's.
+
+What the table leaves to the reader's rules:
+- A number the log does not have is `NOT-MEASURED`, a share with an even part of under 10 events is `TOO-FEW`. Neither is a pass: the
+  verdict is `INCOMPLETE`.
+- The zeros are read in both kinds of run. Every other limit on how the bots play is read in rooms, for a live room has one arm.
+- An A/A run plays arm B on other seeds (`SEED_OFFSET_B`): with the same seeds the two arms decide the same and the spread is 0 by
+  construction. A map's spread is what the limit of 0.90 on a map stands on, so it, and not that of all maps together, sets the seeds.
+- No limit: a match's length and the kills by role, printed by map and size beside the humans' band. The default size is chosen from them.
