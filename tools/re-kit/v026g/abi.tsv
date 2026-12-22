@@ -602,6 +602,8 @@ va	name	source	ret_cleanup	result
 0x00162da0	vostok::render::renderer_context_targets::create_targets	manual	12	
 0x00164120	vostok::render::render_particle_emitter_instance::parent_ptr	manual	0	EAX (32bits): parent field value
 0x00164130	vostok::render::render_particle_emitter_instance::user_priority	manual	0	EAX (32bits): user-priority field value
+0x00164150	vostok::render::write_particle_sprite_vertex	manual	72	Stores the common sprite vertex through +68h. EAX advances by 60h.
+0x00164200	vostok::render::write_subuv_sprite_vertex	manual	100	Stores the sprite vertex including size_tc at +6Ch and blend_tc at +74h.
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	manual	48	EAX (32bits): constructed owner pointer
 0x00164430	vostok::render::render_particle_emitter_instance::`scalar deleting destructor'	manual	4	EAX (32bits): owner pointer
 0x00164450	vostok::render::render_particle_emitter_instance::~render_particle_emitter_instance	manual		

@@ -1562,6 +1562,12 @@ va	name	location	role	basis
 0x00162da0	vostok::render::renderer_context_targets::create_targets	EBP at 0x163432	DXGI format pushed for new_rt target 18 ($user$object_motion_vectors) at 0x16343A. Shares the HDR colour choice, 26 (R11G11B10_FLOAT) or 10 (R16G16B16A16_FLOAT).	observed
 0x00164120	vostok::render::render_particle_emitter_instance::parent_ptr	ECX	particle instance receiver	observed
 0x00164130	vostok::render::render_particle_emitter_instance::user_priority	ECX	particle instance receiver	observed
+0x00164150	vostok::render::write_particle_sprite_vertex	EAX	sprite vertex destination	0x16415A..0x1641F3 store through +68h, including the three basis vectors
+0x00164150	vostok::render::write_particle_sprite_vertex	ECX	three padded basis vectors	0x1641C2..0x1641F0 read float3 at +0, +10h, +20h
+0x00164150	vostok::render::write_particle_sprite_vertex	entry ESP+4	72 bytes of position, colour, UV, size, rotation, previous position and centre	0x164150..0x1641BF copy to +0..+47h before the basis
+0x00164200	vostok::render::write_subuv_sprite_vertex	ESI	sub-UV sprite vertex destination	0x16429C passes ESI in EAX to 0x164150 and 0x1642B1..0x1642C2 append the last 24 bytes
+0x00164200	vostok::render::write_subuv_sprite_vertex	entry ESP+0x50	size_tc float2	0x1642A9..0x1642BF copy to +6Ch and +70h
+0x00164200	vostok::render::write_subuv_sprite_vertex	entry ESP+0x58	blend_tc float4, weight and second UV in xyz	0x1642A3..0x1642C2 copy to +74h and +7Ch. render_subuv_sprites computes the fraction at 0x16773F..0x1677EB
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	entry ESP+4	particle instance receiver copiedEBX	observed
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	entry ESP+0x8	opaque value stored at+150	observed
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	entry ESP+0xC	parent value returned by parent_ptr	observed
