@@ -1,4 +1,6 @@
 use super::*;
+use super::standin_ffa::LoneRule;
+use super::super::view::{ArtefactShown, LoneShown};
 use super::team_kit::CarrierDeaths;
 
 use survarium::v026g::lobby::rooms::RoomSize;
@@ -262,6 +264,18 @@ impl BenchEvents {
         }
         for (tick, shooter, killed) in kills {
             self.line(serde_json::json!({"t": tick, "kill": [shooter, killed]}));
+        }
+        // Catch the Battery: where its artefact lies, or who has it, as everyone's map shows it in this world.
+        if let Some(LoneShown::Catch { artefact, .. }) = game.lone.as_ref().and_then(LoneRule::shown) {
+            let artefact = match artefact {
+                ArtefactShown::NotYet => serde_json::Value::Null,
+                ArtefactShown::Lying { at, .. } => {
+                    let at = [at.x, at.y, at.z].map(|c| (f64::from(c) * 100.0).round() / 100.0);
+                    serde_json::json!({"at": at})
+                }
+                ArtefactShown::Carried { by } => serde_json::json!({"by": by}),
+            };
+            self.line(serde_json::json!({"t": clock, "artefact": artefact}));
         }
         // Each battery the first world it is there (timed batteries: when the rule puts it at its spawner), and where it lies
         // then: [index, x, y, z]; null where it is not lying (taken in the same world). The station study reads them.
