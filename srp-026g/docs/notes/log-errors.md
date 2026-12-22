@@ -9,7 +9,7 @@ reports nothing is left out of the log (patch 174).
 
 Counted with the timestamps and numbers taken out. Checked by loads: one headless load a level and
 weather of every map the server's game data offers (`scripts/capture/capture.py`, 61 maps, nobody in
-them; the 0.69 maps and level 8's night are not offered), with the exe and the files of this change:
+them; the 0.69 maps and level 8's night are not offered), with the exe before patches 493 and 494 and the files of this change:
 no error line in any. The same loads before the material files wrote their lines on levels 1, 2 and 4.
 What needs players or the lobby (the vertex pool with ten players, the sounds after a stall, the
 lobby's windows, leaving a match) was not run.
