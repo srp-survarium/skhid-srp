@@ -5,7 +5,7 @@ use crate::v026g::drive::key;
 #[cfg(test)]
 use super::super::guns::LoopEnd;
 use super::super::guns::{Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, ModCounts, Reload, ReloadClip};
-use super::super::recoil::{Repeat, hold_of};
+use super::super::recoil::{Cadence, Repeat, hold_of};
 use super::super::tuning::CombatTuning;
 use super::super::view::PlaceView;
 use super::Reflex;
@@ -81,6 +81,7 @@ impl Reflex {
         self.gun.clip_end = 0;
         self.gun.pressure = None;
         self.gun.stroke = None;
+        self.mirror.cadence = Cadence::default();
         self.mirror.ready_at = 0.0;
         self.shots.held_ms = 0;
         self.shots.press_until = 0;

@@ -426,11 +426,11 @@ impl Cadence {
                 if held && !self.down {
                     (self.left, self.next) = (shots, Some(now_ms));
                 }
-                while let Some(next) = self.next.filter(|&next| self.left > 0 && next <= now_ms + 1e-3) {
+                while let Some(next) = self.next.filter(|&next| next <= now_ms + 1e-3) {
                     shot(next);
                     self.last = Some(next);
                     self.left -= 1;
-                    self.next = Some(next + interval_ms);
+                    self.next = (self.left > 0).then_some(next + interval_ms);
                 }
             }
         }
