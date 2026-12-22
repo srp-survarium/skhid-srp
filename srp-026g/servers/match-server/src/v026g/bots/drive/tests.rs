@@ -1050,7 +1050,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     use crate::v026g::bots::kin::yaw_of;
     use crate::v026g::bots::plays::collect::UsePresses;
     let tuning = crate::v026g::bots::tuning::Tuning::default();
-    let mut s = crate::v026g::bots::plays::tests::Scenario::field(crate::v026g::bots::view::Mode::Batteries);
+    let mut s = crate::v026g::bots::plays::tests::Scenario::field(crate::v026g::bots::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries));
     let at = Vec3::new(25.0, 0.0, 12.0);
     let me = s.bot(0, 0, Vec3::new(26.0, 0.0, 12.0));
     me.keys = 0;
@@ -1219,7 +1219,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
     let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
     let view = MatchView {
-        mode: super::view::Mode::Batteries,
+        mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
         total_s: 600.0,
         world_time: 1_000,
         ..MatchView::for_test(1_000, vec![me.clone()])
@@ -1259,7 +1259,7 @@ fn a_leg_of_a_drawn_way_draws_no_lane() {
         bot.playing.intent = if marked { walk.way_drawn() } else { walk };
         let me = PlaceView { feet: Vec3::new(10.0, 0.0, 10.0), ..on_the_slab(10.0, 0.0, 0.0) };
         let view = MatchView {
-            mode: super::view::Mode::Research,
+            mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Research),
             total_s: 600.0,
             world_time: 1_000,
             ..MatchView::for_test(1_000, vec![me.clone()])
@@ -1439,7 +1439,7 @@ fn a_goal_whose_floor_is_the_failed_jumps_landing_is_given_up() {
     let me = PlaceView { feet: Vec3::new(30.75, 0.0, 2.5), ..on_the_slab(30.75, kin::yaw_of([0.0, -1.0]), 0.0) };
     let tick = |bot: &mut Bot, time: u32| {
         let view = MatchView {
-            mode: super::view::Mode::Batteries,
+            mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
             total_s: 600.0,
             world_time: time,
             ..MatchView::for_test(time, vec![me.clone()])

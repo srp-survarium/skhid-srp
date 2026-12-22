@@ -1317,7 +1317,7 @@ mod phase_tests {
 
     use crate::v026g::bots::know::{Percept, SIGHT_GRACE_MS};
     use crate::v026g::bots::side::{Side, Team};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn enemy(place: Place, spawned: u32) -> PlaceView {
         PlaceView {
@@ -1678,7 +1678,7 @@ mod phase_tests {
         let mut shooter = enemy(1, 0);
         shooter.feet = shooter_at;
         let mut view = view_at(5_000, vec![pt.clone(), pa.clone(), pb.clone(), shooter]);
-        view.mode = super::super::view::Mode::Batteries;
+        view.mode = super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries);
         let mut knowledge = know::TeamKnowledge::default();
         let mut line = HeldLine::at_battery(&know::BatteryHold::new(1, shooter_at, 4_500, 0, target_at));
         line.reach_m = 40.0;
@@ -1810,7 +1810,7 @@ mod phase_tests {
         p1.place = 2;
         p1.feet = Vec3::new(19.0, 0.0, 33.0);
         let mut view = view_at(5_000, vec![p0.clone(), p1.clone()]);
-        view.mode = super::super::view::Mode::Batteries;
+        view.mode = super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries);
         view.containers.push(super::super::view::ContainerView {
             id: 1,
             team: Team::Second,
@@ -1961,7 +1961,7 @@ mod phase_tests {
 
         // ObjectiveActor (Push escort) STILL fires even when self-smoke is culled!
         tuning.mods.push = Some(super::super::tuning::PushRule::default());
-        view.mode = super::super::view::Mode::Batteries;
+        view.mode = super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries);
         let target_at = Vec3::new(35.0, 0.0, 32.0);
         let shooter_at = Vec3::new(45.0, 0.0, 32.0);
         let mut push_line = HeldLine::at_battery(&know::BatteryHold::new(1, shooter_at, 4_500, 0, target_at));
@@ -2127,7 +2127,7 @@ mod phase_tests {
         ];
         let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let mut state = mk_state();
-        let tracker = view::Tracker::new(Mode::TeamDeathmatch, &[Side::FIRST, Side::SECOND, Side::SECOND], &[true, false, false], vec![]);
+        let tracker = view::Tracker::new(Mode::Teams(TeamMode::TeamDeathmatch), &[Side::FIRST, Side::SECOND, Side::SECOND], &[true, false, false], vec![]);
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         let mut rays = sense::RayBudget::new(50);
         let sensed = sense(&due, &mut bot, &mut rays);
@@ -2247,7 +2247,7 @@ mod phase_tests {
         me.feet = Vec3::new(10.0, 0.0, 10.0);
         me.health = 0.25;
         let mut view = view_at(5_000, vec![me.clone()]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         view.batteries = vec![view::BatteryState::Free(at)];
         let memo = plays::memo::Memo::default();
         let weapons = vec![None; 2];

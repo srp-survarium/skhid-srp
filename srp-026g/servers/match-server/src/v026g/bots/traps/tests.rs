@@ -24,7 +24,7 @@ use crate::v026g::bots::{Bot, kin};
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tuning::Check;
-use crate::v026g::bots::view::Mode;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 
 fn t() -> TrapTuning {
     crate::v026g::bots::tuning::Tuning::all_off().traps
@@ -264,7 +264,7 @@ fn search<'a>(
 
 #[test]
 fn the_spot_is_on_the_enemys_lane_off_the_bots_own_route_and_clear_of_mates() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -330,7 +330,7 @@ fn the_spot_is_on_the_enemys_lane_off_the_bots_own_route_and_clear_of_mates() {
 /// nothing.
 #[test]
 fn no_trap_is_put_on_a_way_home_the_teams_carriers_keep() {
-    let s = Scenario::field(Mode::Batteries);
+    let s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -367,7 +367,7 @@ fn no_trap_is_put_on_a_way_home_the_teams_carriers_keep() {
 /// a mate within the wider guard; the others keep their rules.
 #[test]
 fn a_killed_holders_spot_is_taken_without_lanes_and_with_no_mate_near() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -433,7 +433,7 @@ fn a_wall_makes_the_floor_beside_it_unfit() {
     // The field's wall across x = 40 (z 0 to 25): floor in the open is
     // fit, floor in the wall's lee, with too little open round it, is not,
     // and nor is the field's edge.
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let grid = &s.tactics.world.grid;
     assert!(good_floor(grid, Vec3::new(30.0, 0.0, 10.0), &tuning).is_some());
@@ -448,7 +448,7 @@ fn a_route_over_a_trap_is_dropped_and_one_that_keeps_off_it_is_kept() {
     use crate::v026g::bots::path::{Route, Waypoint};
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(15.0, 0.0, 10.0));
     let me = s.view.places[0].clone();
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
@@ -499,7 +499,7 @@ fn a_promised_trap_shuts_its_floors_wider_and_never_shuts_its_placer_in() {
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
     let trap = Vec3::new(25.0, 0.0, 10.0);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, trap + Vec3::new(1.2, 0.0, 0.0));
     let grid = &s.tactics.world.grid;
     let tuning = crate::v026g::bots::tuning::Tuning::default();
@@ -528,7 +528,7 @@ fn a_promised_trap_shuts_its_floors_wider_and_never_shuts_its_placer_in() {
 fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept() {
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let walls = crate::v026g::bots::body::tests::wall_x(40.0, 27.5, 40.0);
     s.tactics = crate::v026g::bots::tactics::Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(&walls, |_| {}), 1.0);
     let trap = Vec3::new(39.0, 0.0, 26.25);
@@ -593,7 +593,7 @@ fn a_way_past_an_own_trap_nearer_than_the_clearance_is_the_fallbacks_and_is_kept
 fn a_climb_beside_an_own_trap_nearer_than_the_clearance_is_taken_at_its_contact() {
     use crate::v026g::bots::path::{Route, Waypoint};
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let trap = Vec3::new(20.0, 0.0, 20.0);
     let feet = Vec3::new(21.5, 0.0, 14.0);
     s.bot(0, 0, feet);
@@ -630,7 +630,7 @@ fn a_climb_beside_an_own_trap_nearer_than_the_clearance_is_taken_at_its_contact(
 /// trap's floor.
 fn lockout_scenario() -> (Scenario, Bot, Vec3) {
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let trap = Vec3::new(20.0, 0.0, 20.0);
     s.bot(0, 0, Vec3::new(26.0, 0.0, 14.0));
     let tuning = crate::v026g::bots::tuning::Tuning::default();
@@ -743,7 +743,7 @@ fn a_body_by_its_own_trap_always_finds_a_way_out() {
     use crate::v026g::bots::trap_know::TrapList;
     let trap = Vec3::new(25.0, 0.0, 10.0);
     let feet = trap + Vec3::new(0.70, 0.0, 0.0);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, feet);
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let keep = tuning.traps.keep_off;
@@ -769,7 +769,7 @@ fn a_route_within_the_ring_is_searched_again_once_for_each_change_of_the_traps()
     use crate::v026g::bots::path::{Route, Waypoint};
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(15.0, 0.0, 10.0));
     let me = s.view.places[0].clone();
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
@@ -830,7 +830,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     use crate::v026g::bots::route_filter::RouteFilter;
     use crate::v026g::bots::think::Due;
     use crate::v026g::bots::trap_know::TrapList;
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let grid = &s.tactics.world.grid;
     let trap = Vec3::new(25.0, 0.0, 10.0);
     let mut list = TrapList::default();
@@ -854,7 +854,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     // keep_off keeps it, from its start and from each point along it.
     let goal = grid.position(to);
     for k in 0..points.len() {
-        let mut s2 = Scenario::field(Mode::TeamDeathmatch);
+        let mut s2 = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s2.bot(0, 0, points[k]);
         let me = s2.view.places[0].clone();
         let due = Due { now: 1_000, view: &s2.view, me: &me, tactics: &s2.tactics, tuning: &tuning };
@@ -875,7 +875,7 @@ fn one_clearance_from_own_traps_holds_for_the_search_keep_off_and_the_side_step(
     assert!(end.distance_xz(trap) >= OWN_TRAP_CLEAR_M, "{end:?}");
     assert!(end.x < guard.x, "away from the trap: {end:?}");
     assert!(keeps_clear(&route_points(&out, guard, f32::MAX), field.discs(), guard, OWN_TRAP_CLEAR_M));
-    let mut s3 = Scenario::field(Mode::TeamDeathmatch);
+    let mut s3 = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s3.bot(0, 0, Vec3::new(15.0, 0.0, 11.0));
     let me = s3.view.places[0].clone();
     let due = Due { now: 2_000, view: &s3.view, me: &me, tactics: &s3.tactics, tuning: &tuning };
@@ -1198,7 +1198,7 @@ fn a_press_waits_for_the_landing_and_the_steepness_and_says_why() {
 
 #[test]
 fn the_candidates_lie_where_the_look_reaches_for_their_own_floor() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = TrapTuning::default();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -1221,7 +1221,7 @@ fn a_spot_short_of_the_middle_is_refused_with_the_forward_rule() {
     let (own, enemy) = (Vec3::new(0.0, 0.0, 10.0), Vec3::new(100.0, 0.0, 10.0));
     assert!((forward_share(own, enemy, Vec3::new(25.0, 0.0, 10.0)) - 0.25).abs() < 1e-4);
     assert!((forward_share(own, enemy, Vec3::new(50.0, 0.0, 10.0)) - 0.5).abs() < 1e-4);
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let not_spawn = |_: Vec3| false;
     // The enemy's lane by the bot; the bot at a third of the way: no spot with the rule, the same spot without it.
@@ -1249,7 +1249,7 @@ fn a_spot_short_of_the_middle_is_refused_with_the_forward_rule() {
 #[test]
 fn the_trap_lanes_take_every_sensed_enemy() {
     use crate::v026g::bots::know::{CheatKind, Source};
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     s.bot(1, 1, Vec3::new(20.0, 0.0, 10.0));
     s.human(2, 1, Vec3::new(30.0, 0.0, 10.0));
@@ -1393,7 +1393,7 @@ fn a_trap_lies_where_the_client_puts_it_or_nowhere() {
 /// lie 6, 9, ... 18 m before the spot, on the side of home; a way shorter than `near_m` gives none.
 #[test]
 fn the_way_back_to_a_spot_is_the_stretch_before_it() {
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let j = crate::v026g::bots::tuning::CamperJob::default();
     let (home, spot) = (Vec3::new(10.0, 0.0, 10.0), Vec3::new(50.0, 0.0, 10.0));
     let points = approach_points(&s.tactics, home, spot, &j);
@@ -1539,7 +1539,7 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     use crate::v026g::bots::threat::HeldLine;
     let world = crate::v026g::bots::tactics::tests::field_with(|map| map.spawns.retain(|s| s.team == 0));
     let tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let held = Vec3::new(42.0, 0.0, 10.0);
     s.human(11, 1, held);
     s.human(12, 1, Vec3::new(60.0, 0.0, 30.0));
@@ -1605,7 +1605,7 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
     use crate::v026g::bots::threat::HeldLine;
     let t = TrapTuning::default();
     assert_eq!(t.camper_job.unwrap().max_walk_m, 22.75);
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(15.0, 0.0, 10.0));
     let held = Vec3::new(42.0, 0.0, 10.0);
     s.human(11, 1, held);
@@ -1647,7 +1647,7 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
 fn a_bot_whose_walk_passes_an_open_camper_point_wishes_it() {
     use crate::v026g::bots::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals};
     let t = TrapTuning::default();
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
     let tuning = crate::v026g::bots::tuning::Tuning::all_off();
     let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
@@ -1793,7 +1793,7 @@ fn guard_max_stop_m_bounds_actual_forecast_travel_and_rejects_far_traps() {
 
 #[test]
 fn trap_spots_near_containers_and_spawners_are_excluded_and_cut_short_uses_fallback_reach() {
-    let s = Scenario::field(Mode::Batteries);
+    let s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let tuning = t();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let not_spawn = |_: Vec3| false;
@@ -1931,7 +1931,7 @@ fn the_spot_that_shuts_its_placer_in_is_refused() {
         let (a, b, c, d) = (Vec3::new(x0, 0.0, z), Vec3::new(x1, 0.0, z), Vec3::new(x1, 3.0, z), Vec3::new(x0, 3.0, z));
         [Triangle { v: [a, b, c], walker }, Triangle { v: [a, c, d], walker }]
     };
-    let s = Scenario::field(Mode::TeamDeathmatch);
+    let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     let tuning = t();
     let not_spawn = |_: Vec3| false;
     // A corridor 1.5 m wide from x = 0 (its dead end) to x = 12, walls along both sides, in a wider floor.

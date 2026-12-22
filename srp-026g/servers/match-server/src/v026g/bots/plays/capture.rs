@@ -113,6 +113,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -570,7 +571,8 @@ mod tests {
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::unit_spots::UnitSpots;
     use crate::v026g::bots::unit_spots::tests::{field_units, zone_over_b};
-    use crate::v026g::bots::view::{Mode, UnitsShown};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::UnitsShown;
     use research_rule::{self as rr, Params, Team};
 
     /// What the HUD shows of the field's three units (`unit_spots`' A, B and C at x 25, 40 and 55, z 20): each owned by its
@@ -615,7 +617,7 @@ mod tests {
     }
 
     fn field(hud: Hud) -> Scenario {
-        let mut s = with_units(Scenario::field(Mode::Research), hud);
+        let mut s = with_units(Scenario::field(Mode::Teams(TeamMode::Research)), hud);
         s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
         s
     }
@@ -652,7 +654,7 @@ mod tests {
         assert!(!capture_targets(&s).contains(&TargetRef::Unit(0)));
         assert_eq!(best_capture(&s), Some(TargetRef::Unit(1)));
         // Another mode's match has no units: no Capture.
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
         assert!(capture_targets(&s).is_empty());
     }
