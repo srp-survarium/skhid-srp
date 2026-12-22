@@ -9,6 +9,7 @@ use super::super::standin_ffa::{Goal, LoneRule};
 use super::super::standin_race::RaceRule;
 use super::super::standin_traps::Event as TrapEvent;
 use super::fight_tally::ShotFact;
+use super::lone_dial::DialTally;
 use super::*;
 
 /// A life that ends so soon after its spawn is a short one, ms.
@@ -108,6 +109,9 @@ pub(crate) struct LoneTally {
     searches_under_way_max: usize,
     /// How many of the traps' events are counted.
     trap_events: usize,
+    /// The room's dial, where it counts the stand-in human's duels. None with two arms in the room: each has a dial of its own there, and
+    /// neither is the live room's.
+    dial: Option<DialTally>,
 }
 
 /// The cell a line is of.
@@ -137,6 +141,7 @@ impl LoneTally {
             commander_passes_max: 0,
             searches_under_way_max: 0,
             trap_events: 0,
+            dial: None,
         }
     }
 
@@ -161,6 +166,10 @@ impl LoneTally {
         }
         self.passes_and_searches(bots);
         self.traps(game);
+        let mut crews = bots.sides.crews();
+        if let (true, Some(crew), None) = (bots.bench_human_dial, crews.next(), crews.next()) {
+            self.dial.get_or_insert_default().tick(crew);
+        }
         for (place, body) in game.bodies.iter().enumerate() {
             let (life, counts) = (&mut self.lives[place], &mut self.counts[place]);
             if life.alive && !body.alive {
@@ -276,7 +285,7 @@ impl LoneTally {
             "map": map, "seed": seed, "places": seats.len(), "arms": arms, "twist": twist, "played_s": played_s,
             "ended_by": if lone.won.is_some() { "goal" } else { "clock" }, "goal": goal, "catch": catch, "race": race,
             "commander_passes_max": self.commander_passes_max, "searches_under_way_max": self.searches_under_way_max,
-            "side_state_bytes": side_state_bytes,
+            "side_state_bytes": side_state_bytes, "dial": self.dial.as_ref().map(DialTally::json),
             "by_crew": by_crew, "by_place": by_place, "human": self.human_json(game, seats.len()),
         })
     }
