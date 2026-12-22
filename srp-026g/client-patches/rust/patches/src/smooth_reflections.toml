@@ -1,0 +1,35 @@
+# Patch 423. Opaque reflection mask and current-frame depth pyramid.
+name = "smooth_reflections"
+patch = 423
+
+[[hook]]
+site = "reflection.mask"
+handler = "on_mask"
+
+[[hook]]
+site = "reflection.trace"
+handler = "on_trace"
+
+[[hook]]
+site = "reflection.trace_inputs"
+handler = "on_trace_inputs"
+
+[[hook]]
+site = "reflection.resolve"
+handler = "on_resolve"
+
+[[hook]]
+site = "reflection.compose"
+handler = "on_compose"
+
+[[hook]]
+site = "reflection.compose_inputs"
+handler = "on_compose_inputs"
+
+[[hook]]
+site = "reflection.compiled"
+handler = "on_compiled"
+
+[[hook]]
+site = "reflection.pyramid"
+handler = "on_pyramid"

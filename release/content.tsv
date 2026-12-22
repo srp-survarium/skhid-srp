@@ -240,6 +240,7 @@ pack	smaa@1	a2f5d6eecfee21ceffb09312d273e297a48e338b521f5c4f8d616593f253503a	SMA
 pack	fxaa-pre-sharpen@1	0f392e3d803a75e7fad7fb7783a5c612483411bad9628398442317e61e0f29db	One centre read for the first FXAA sharpening pass at the original gain.
 pack	fxaa-edge@1	db286a613627bce3c62a4f71508cb7e06dbb0dc58073fad026c8c196b31eab8c	Clamp the FXAA search to the visible frame.
 pack	ssr-hits@1	644eb01a7eb8206bae3950004a1cce860d609d69bf6234c439f0f070c31cf92b	Reject missed reflection rays and normalize the blur by valid weight.
+pack	smooth-reflections@1	744c5db04977a097f1d1382af4d472dc0d8c000ad68f0129df42cc3d5d720505	Optional deterministic reflections on smooth opaque surfaces at High lighting.
 edit	close-combat-tdm-hold-1.json	-	Hold the Close Combat source TDM row before the map dictionary edits. Free for All is registered by close-combat-ffa-1.
 edit	v011e-vostok-research-config-1.json	-	Vostok v0.11 Research config from native Vostok; before modes.tsv and music
 edit	v011e-radar-weather-names-1.json	-	Vostok Radar Station (v0.11), level 33 (pack v011e-radar-weather): its mode configs name it by st_level_33_name, "Vostok Radar Station (v0.11)" (they come from native Vostok's and say st_level_03_name); the live day, level 13, is named "Vostok Radar Station (v0.11-skhid)"

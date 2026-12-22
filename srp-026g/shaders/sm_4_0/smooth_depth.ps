@@ -1,0 +1,19 @@
+// The half, quarter and eighth-size bloom targets are free during
+// composition. Keep to complete 2x2 groups. The ray marcher goes down
+// to the original R32F depth on the unpaired right and bottom edges.
+Texture2D t_source;
+
+float4 main(float4 at : SV_POSITION) : SV_Target
+{
+    int3 p = int3(int2(at.xy) * 2, 0);
+    float d = min(min(t_source.Load(p).x, t_source.Load(p, int2(1, 0)).x),
+                  min(t_source.Load(p, int2(0, 1)).x, t_source.Load(p, int2(1, 1)).x));
+    // R11G11B10 at half resolution, RGBA16F thereafter. Round towards
+    // the camera by more than one ULP even when the target rounds up.
+#if FIRST
+    d *= 0.98;
+#else
+    d *= 0.998;
+#endif
+    return float4(d, 0, 0, 0);
+}

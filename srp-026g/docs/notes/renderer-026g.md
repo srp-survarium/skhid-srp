@@ -1457,6 +1457,40 @@ ssdo_factor = (1.5 - 0.5*sat(dot(-L, ssdo.xyz*2-1)*0.5+0.5 ...))^6-style term fr
 depends on the environment flag (LIKELY on for outdoor maps). So the sun is lit here,
 not in `stage_lights`.
 
+#### Opaque screen-space reflections (High, patch 423)
+
+At 0x1A87B3 the SSR arm calls `process_ssr_and_compose_result` (0x1A7E80).
+This exists in stock 0.26g. Water in slot 14 has its own effect. The ambient
+stage first writes a grazing mask at 0x18283E. Composition applies techniques
+1, 0, 2 and 3 of its +34h effect. They put the mask in stencil, trace from
+generic0 into ssr_result and ssr_validation_mask (rt 35 and 37), blend into
+generic1 and add the specular layers to generic0. The local lights' specular
+stays separate in rt 7. The stage still owns the original four techniques.
+
+With the option enabled at startup the ambient mask uses roughness, facing and
+specular strength. The trace and resolve change with it. Three new techniques
+on the same effect build nearest depth at half, quarter and eighth size
+directly before the original target setup (0x1A7E92). The compiler repeats
+only the last technique and skips its composite bindings, stencil and blend.
+Targets 38, 40 and 41 are bloom scratch (0x163679, 0x163873, 0x163893).
+Bloom fills them later. No new targets or history. The visibility pyramid
+in §5.7 is one frame old and optional, so this pass cannot depend on it.
+
+The trace stays at the original full resolution, masked in stencil. Each
+step compares both endpoint depths of a projected segment to the nearest
+depth in the current cell. It advances across empty cells or refines to
+one texel, up to 64 visits and 36 m. An unresolved interval, a foreground
+blocker or an off-screen endpoint gives no reflection. A hit attenuates
+towards all four edges. The resolve uses the probe BRDF, with a fixed 3×3
+blur weighted by roughness, depth, normals and confidence. The zero-alpha
+case keeps the specular layer. Forward glass cannot act as an opaque
+receiver. It does not write these G-buffer attributes.
+
+`tools/check smooth-reflections-draw` runs startup, both effect compilation
+modes and the scratch draws in Unicorn. Tests use synthetic inputs for the
+GPU part. The option needs game checks for real map material responses,
+motion, holes behind the gun and the cost of dense rain scenes.
+
 ### 6.2 Emission
 
 Forward mode 0 (slot 15, `stage_forward::execute` 0x1AB900, enabled by opt+114h) first copies

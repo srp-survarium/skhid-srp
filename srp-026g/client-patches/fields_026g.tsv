@@ -1818,6 +1818,7 @@ vostok::render::environment_properties	rayleigh_sun	0xB8	f32	atmosphere_rayleigh
 vostok::render::environment_properties	mie_sun	0xBC	f32	atmosphere_mieSun_multiplier (0x34E6C5); the tables pass's atmosphere_rayleigh_mie_parameters.y
 vostok::render::environment_properties	rayleigh_pi	0xC0	f32	atmosphere_rayleighPi_multiplier (0x34E6F7); .z
 vostok::render::environment_properties	mie_pi	0xC4	f32	atmosphere_miePi_multiplier (0x34E729); .w
+vostok::render::stage_composition	reflections	0x34	ptr<vostok::render::res_effect>	The opaque effect_ssr, applied at 0x1A7F92, 0x1A7FC5, 0x1A8041 and 0x1A8119
 vostok::render::stage_composition	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (its constructor 0x1A7280 stores EAX there first, 0x1A7293; execute reads +5098h of it, 0x1A866E)
 vostok::render::res_effect	technique	0x5620	u32	the technique res_effect::apply_pass (0x3D7230) applies: stage_composition::execute writes 0 into its composition effect's (0x1A85B4) and 2 into its +30h effect's (0x1A838E) before each call; the techniques are in the order the effect's compile ends them (end_technique 0x3DA6B0; patch 130's twins 3 and 2, patch 178's 1)
 survarium::player_profile	name	0x8	u8	the player's name, 64 bytes with its zero (the account body's first string, deserialize_static 0x1F1070; a match place's too, match_place +8h): patch 123's key of a face

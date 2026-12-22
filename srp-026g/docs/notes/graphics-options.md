@@ -21,6 +21,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Specular AA.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Horizon AO.
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Wide bloom.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Reflections.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -81,6 +82,15 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   bloom path in either renderer, preserving 0.11e profiles. See
   renderer-026g.md section 10. The Ruffle test covers all twelve
   languages. Scaleform still needs a game test.
+- **Reflections** changes the opaque reflection pass on Lighting High.
+  Patch 423 uses the saved `srp_smooth_reflections on` at process start.
+  It defaults to off, including for old user.cfg files with Lighting 3.
+  Low and Medium do not run the opaque reflection pass. The independent
+  switch avoids opting old Ultra users in by accident. Apply and restart
+  to change the effect. Presets leave it alone. The DirectX and Vulkan
+  choices use the same shaders. Check the edges of wet ground in motion,
+  especially in front of other players. The GPU cost depends on how much
+  of the picture is glossy.
 - **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.

@@ -1,0 +1,169 @@
+// The existing High path owns the mask, colour and confidence targets.
+// The mask also sets the stencil. Ignore matte receivers and the sky.
+Texture2D t_parameters;
+Texture2D t_position;
+Texture2D t_normal;
+float3 s_eye_ray_corner;
+
+float3 normalAt(int2 p)
+{
+    float2 e = t_normal.Load(int3(p, 0)).xy * 4 - 2;
+    float f = dot(e, e);
+    return normalize(float3(e * sqrt(abs(1 - f * 0.25)), f * 0.5 - 1));
+}
+
+float3 eye(float2 uv)
+{
+    return float3((1 - 2 * uv) * (s_eye_ray_corner.xy / s_eye_ray_corner.z), 1);
+}
+
+#if MASK
+float main(float4 at : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target
+{
+    int2 p = int2(at.xy);
+    float z = t_position.Load(int3(p, 0)).x;
+    float4 m = t_parameters.Load(int3(p, 0));
+    if (z <= 0.1 || z >= 1200 || m.w < 0.01) return 0;
+    float facing = dot(normalAt(p), -normalize(eye(uv)));
+    return smoothstep(0.01, 0.08, facing) * (1 - smoothstep(0.20, 0.50, m.y));
+}
+#elif TRACE
+Texture2D t_half;
+Texture2D t_quarter;
+Texture2D t_eighth;
+Texture2D t_frame_color;
+Texture2D t_ssr_mask;
+
+struct Hit
+{
+    float4 color : SV_Target0;
+    float confidence : SV_Target1;
+};
+
+float depthAt(int2 p, int level)
+{
+    float z = 0;
+    [branch] if (level == 3) z = t_eighth.Load(int3(p, 0)).x;
+    else [branch] if (level == 2) z = t_quarter.Load(int3(p, 0)).x;
+    else [branch] if (level == 1) z = t_half.Load(int3(p, 0)).x;
+    else z = t_position.Load(int3(p, 0)).x;
+    return z;
+}
+
+Hit main(float4 at : SV_POSITION, float2 uv : TEXCOORD0)
+{
+    Hit miss = (Hit)0;
+    int3 p = int3(at.xy, 0);
+    [branch] if (t_ssr_mask.Load(p).x == 0) return miss;
+    float z = t_position.Load(p).x;
+    float3 n = normalAt(p.xy);
+    float3 start = eye(uv) * z;
+    float3 ray = reflect(normalize(start), n);
+    float distance = 36;
+    if (ray.z < 0) distance = min(distance, (z - 0.1) / -ray.z);
+    float3 end = start + ray * distance;
+    uint2 size;
+    t_position.GetDimensions(size.x, size.y);
+    float2 delta = (0.5 - 0.5 * end.xy / end.z *
+                    (s_eye_ray_corner.z / s_eye_ray_corner.xy)) * size - at.xy;
+    float span = max(abs(delta.x), abs(delta.y));
+    if (span < 1) return miss;
+    float2 direction = delta / span;
+    float2 positive = step(0, direction);
+    float2 rate = (positive * 2 - 1) / max(abs(direction), 1e-7);
+    float inv = 1 / z;
+    float slope = (1 / end.z - inv) / span;
+
+    // Traverse the projected ray from the first neighbouring pixel.
+    // 1/z is linear along that line. Skip a whole cell only when even
+    // the far end of this interval is in front of its nearest surface.
+    float t = 0.501;
+    int level = 0;
+    [loop] for (int stepIndex = 0; stepIndex < 64; ++stepIndex)
+    {
+        float2 projected = at.xy + direction * t;
+        if (t >= span || any(projected < 0) || any(projected >= float2(size))) break;
+        int cell = 1 << level;
+        int2 tile = int2(projected) >> level;
+        if (any((tile + 1) * cell > int2(size)))
+        {
+            level = 0;
+            continue;
+        }
+        float2 border = (tile + positive) * cell;
+        float2 exitAt = (border - at.xy) * rate;
+        float exitT = min(span, min(exitAt.x, exitAt.y));
+        float a = 1 / (inv + t * slope), b = 1 / (inv + exitT * slope);
+        float scene = depthAt(tile, level);
+        if (max(a, b) < scene)
+        {
+            t = max(exitT, t) + 0.001;
+            level = min(level + 1, 3);
+            continue;
+        }
+        if (level > 0)
+        {
+            --level;
+            continue;
+        }
+
+        // A foreground silhouette hides the ray. Do not look through
+        // it for something to reflect. Reject the receiver's own plane.
+        float thickness = 0.035 + scene * 0.005;
+        if (scene <= 0.1 || scene >= 1200 || min(a, b) - scene > thickness) break;
+        float2 hitUV = (tile + 0.5) / size;
+        float3 offset = eye(hitUV) * scene - start;
+        if (dot(n, offset) <= 0.005 + z * 0.001) break;
+        float2 edge = min(hitUV, 1 - hitUV);
+        float fade = smoothstep(0, 0.08, min(edge.x, edge.y));
+        fade *= smoothstep(0.5, 3, exitT) * (1 - smoothstep(27, 36, length(offset)));
+        Hit hit;
+        hit.confidence = round(255 * fade) / 255;
+        hit.color = float4(t_frame_color.Load(int3(tile, 0)).rgb * hit.confidence, 0);
+        return hit;
+    }
+    return miss;
+}
+#else
+Texture2D t_ssr_mask;
+Texture2D t_ssr_mip_0;
+Texture2D t_validation_mask;
+Texture2D t_probe_brdf;
+SamplerState s_material1;
+
+float4 main(float4 at : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target
+{
+    int3 p = int3(at.xy, 0);
+    float4 m = t_parameters.Load(p);
+    float alpha = t_ssr_mask.Load(p).x * t_validation_mask.Load(p).x;
+    [branch] if (alpha == 0) return 0;
+    float3 n = normalAt(p.xy);
+    float facing = saturate(dot(n, -normalize(eye(uv))));
+    float2 brdf = t_probe_brdf.SampleLevel(s_material1, float2(facing, m.y), 0).xy;
+    brdf *= brdf;
+    float strength = max(0, brdf.x * (m.x - 0.04) + brdf.y) * m.w;
+
+    // Bounded bilateral blur. A zero confidence centre stays on the probe.
+    // The four pairs are fixed in screen space, with no frame history.
+    float z = t_position.Load(p).x;
+    float3 sum = t_ssr_mip_0.Load(p).rgb;
+    float weight = t_validation_mask.Load(p).x;
+    float blur = smoothstep(0.05, 0.35, m.y);
+    [branch] if (blur > 0)
+    {
+        [unroll] for (int i = 0; i < 9; ++i)
+        {
+            if (i == 4) continue;
+            int2 shift = int2(i % 3 - 1, i / 3 - 1);
+            int3 q = p + int3(shift, 0);
+            float dz = abs(t_position.Load(q).x - z);
+            float w = blur * saturate(1 - dz / (0.02 + 0.04 * z));
+            w *= saturate(dot(n, normalAt(q.xy)) * 10 - 9);
+            w *= (shift.x == 0 || shift.y == 0) ? 0.5 : 0.25;
+            sum += t_ssr_mip_0.Load(q).rgb * w;
+            weight += t_validation_mask.Load(q).x * w;
+        }
+    }
+    return float4(sum * (strength / max(weight, 0.001)), alpha);
+}
+#endif
