@@ -69,7 +69,8 @@ fn a_recorded_race_shows_the_ladder_and_who_has_the_battery() {
 fn the_recorded_worlds_agree_with_what_is_shown() {
     use crate::v026g::{record, sur_convert};
     use std::collections::BTreeMap;
-    use survarium::v026g::maps::RuleMode;
+    use srp_validate::arms_race_rule::PLACES as LADDER_PLACES;
+    use survarium::v026g::maps::{MapId, MatchMap, RuleMode};
     use survarium::v026g::match_msgs::snapshot::{self, event};
     survarium::v026g::game_data::init().expect("SRP_GAME_DATA");
     let listed = std::env::var("SRP_LONE_RECORDINGS").expect("SRP_LONE_RECORDINGS");
@@ -86,26 +87,27 @@ fn the_recorded_worlds_agree_with_what_is_shown() {
     let mut counts: BTreeMap<&'static str, u32> = BTreeMap::new();
     for path in &paths {
         let notes = record::read_notes(path).expect("notes");
-        let revisions: std::collections::BTreeSet<u16> = notes
-            .iter()
-            .filter(|n| n.kind == record::NOTE)
-            .filter_map(|n| serde_json::from_slice::<serde_json::Value>(&n.bytes).ok())
+        let told = || {
+            notes.iter().filter(|n| n.kind == record::NOTE).filter_map(|n| serde_json::from_slice::<serde_json::Value>(&n.bytes).ok())
+        };
+        let revisions: std::collections::BTreeSet<u16> = told()
             .filter(|v| v["note"] == "revision")
             .filter_map(|v| u16::try_from(v["revision"].as_u64()?).ok())
             .collect();
         let layouts: Vec<Option<u16>> = revisions.into_iter().map(Some).chain(std::iter::once(None)).collect();
         let tables = sur_convert::tables_of_file(path, &notes).expect("tables");
-        let (_, (_, options)) = tables.rosters.iter().next_back().expect("a roster");
-        let map = options.map.map();
+        let map = told().find_map(|v| v["map_id"].as_u64()).and_then(|id| MatchMap::of(MapId::new(id as u16))).expect("a known map").map();
         let mode = map.mode.rules();
         assert!(matches!(mode, RuleMode::CatchTheBattery | RuleMode::ArmsRace), "{} is of mode {mode:?}", path.display());
         *counts.entry(if mode == RuleMode::ArmsRace { "Arms Race matches" } else { "Catch the Artifact matches" }).or_default() += 1;
         let mut last: Option<(u32, LoneShown)> = None;
         for (&time, bodies) in &tables.worlds {
-            let read = tables.rosters.keys().rev().find_map(|&places| {
+            // The roster grows as players join: a world reads at its own size alone, the one at which its rule is whole.
+            let read = (1..=LADDER_PLACES).rev().find_map(|places| {
                 bodies.iter().find_map(|body| {
-                    let decoded = snapshot::decode(time, body, usize::from(places), mode, 0)?;
-                    Some((body, decoded.rules?, decoded.statistics))
+                    let decoded = snapshot::decode(time, body, places, mode, 0)?;
+                    let rules = decoded.rules.filter(|rules| rules.catch_the_battery.is_some() || rules.arms_race.is_some())?;
+                    Some((body, rules, decoded.statistics))
                 })
             });
             let Some((body, rules, statistics)) = read else {

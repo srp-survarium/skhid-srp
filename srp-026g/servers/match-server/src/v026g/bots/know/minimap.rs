@@ -11,7 +11,7 @@ const DOT_ERROR_M: f32 = 2.0;
 /// The marked dot, for a player of `side`; none while nobody but `side` itself carries the artefact.
 pub(in super::super) fn carrier_dot(view: &MatchView, side: Side) -> Option<Percept> {
     let carrier = view.place(view.standing.artefact_carrier()?)?;
-    (carrier.present && carrier.alive && carrier.side != side).then(|| Percept {
+    (carrier.present && carrier.alive && carrier.side != side).then_some(Percept {
         who: carrier.place,
         at: carrier.feet,
         error_m: DOT_ERROR_M,
