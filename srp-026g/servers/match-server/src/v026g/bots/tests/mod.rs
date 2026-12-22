@@ -67,6 +67,7 @@ mod blind_walk;
 mod blocked_census;
 mod camper;
 mod dead_links_carry;
+mod dealt_guns;
 mod deep_landing_spots;
 mod door_walk;
 mod drift_replay;

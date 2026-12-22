@@ -231,9 +231,6 @@ impl Reflex {
         }
         let fired = shots.min(held.rounds);
         if fired > 0 {
-            if gun.needs_pump {
-                self.gun.shots_since_pump = self.gun.shots_since_pump.saturating_add(fired);
-            }
             // This tick's last round left as its `fired`-th shot: an automatic's k-th shot of the hold leaves k - 1 clips
             // after the hold began (`Gun::shots_held`, after any `spin_up_ms`), a press's at once. Its clip ends a shot
             // later, and a bolt chambers after it while a round is left.
@@ -267,9 +264,6 @@ impl Reflex {
             let gun = self.hands().held().gun;
             let load = self.hands().held_mut();
             load.rounds = (load.rounds + shots).min(gun.magazine);
-            if gun.needs_pump {
-                self.gun.shots_since_pump = self.gun.shots_since_pump.saturating_sub(shots);
-            }
             if !gun.auto {
                 self.shots.next_press = now;
             }

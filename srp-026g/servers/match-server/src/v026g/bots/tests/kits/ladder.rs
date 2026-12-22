@@ -58,6 +58,18 @@ fn fire(bot: &mut Bot, rounds: u32) {
 /// kit's bags carry, whole again at each change; and the next life has the rung's gun, whole.
 #[test]
 fn each_rung_is_its_own_gun_with_its_own_rounds() {
+    climb_ladders();
+}
+
+/// The same with the guns of the players' data.
+#[test]
+#[ignore = "needs the live game data (SRP_GAME_DATA)"]
+fn on_the_live_data_each_rung_is_its_own_gun_with_its_own_rounds() {
+    survarium::v026g::game_data::init().expect("SRP_GAME_DATA names the server's game data");
+    climb_ladders();
+}
+
+fn climb_ladders() {
     for tier in Tier::ALL {
         for seed in 0..12 {
             let (race, profile) = race(tier, seed);

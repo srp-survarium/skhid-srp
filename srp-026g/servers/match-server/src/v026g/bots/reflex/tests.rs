@@ -6641,7 +6641,7 @@ fn count_reload(r: &mut Reflex, now: u32) -> u32 {
 }
 
 fn gun_at(at: u32, state: GunAt, magazine: u32, spare: Option<u32>) -> GunWorld {
-    GunWorld { at, kit: 0, slot: 7, state, rounds: magazine, spare }
+    GunWorld { at, kit: 0, slot: 7, state, rounds: magazine, spare, pressure: None }
 }
 
 /// A Saloon kit's reflex: a rifle of `rounds` and `spare`, the pistol beside it whole.
@@ -8381,24 +8381,19 @@ fn a_leash_ends_what_would_take_the_legs_off_the_units_stands() {
     assert_eq!(r.maneuver.cover, on_a_stand);
 }
 
-/// Defensive guards for mechanism weapons (`4510` Tikhar, `4513` Flamethrower, `4514` Gatling):
+/// What the bots go by for the mechanism weapons with a trigger of their own (`4513` Flamethrower, `4514` Gatling):
 /// - Flamethrower clamps engagement range to `10.5 m` and holds continuously with `pause = 0`.
 /// - Gatling excludes `550 ms` cold spin-up from `Gun::shots_held` and holds `>= 550 + 900 ms` with `pause = 0`.
-/// - `needs_pump` guns emit `srp_validate::messages::PUMP` (`1 << 28`) for `1,600 ms` when out of
-///   combat and cover-safe after `>= 8` shots.
 #[test]
-fn mechanism_weapons_enforce_range_cap_spin_up_and_out_of_combat_pumping() {
-    use super::super::guns::{
-        DICT_METRO_FLAMETHROWER, DICT_METRO_GATLING, DICT_METRO_TIKHAR, Gun,
-    };
-    use super::gun::{PUMP_AFTER_SHOTS, PUMP_HOLD_MS};
+fn mechanism_weapons_enforce_range_cap_and_spin_up() {
+    use super::super::guns::{DICT_METRO_FLAMETHROWER, DICT_METRO_GATLING, Gun};
 
     let base_params = survarium::v026g::weapons::all()
         .iter()
         .find(|w| w.automatic() && w.magazine_capacity >= 30)
         .expect("an automatic weapon in game data");
 
-    // 1. Flamethrower (4513): 10.5 m range cap, continuous stream, needs_pump.
+    // 1. Flamethrower (4513): 10.5 m range cap, continuous stream.
     let mut flame_params = *base_params;
     flame_params.dict_id = DICT_METRO_FLAMETHROWER;
     flame_params.rounds_per_minute = 900;
@@ -8406,7 +8401,6 @@ fn mechanism_weapons_enforce_range_cap_spin_up_and_out_of_combat_pumping() {
     let flame = Gun::of(&flame_params);
     assert_eq!(flame.max_engage_m, Some(10.5));
     assert_eq!(flame.spin_up_ms, 0);
-    assert!(flame.needs_pump);
     assert!(flame.continuous_fire);
 
     let aim = AimTuning::default();
@@ -8421,7 +8415,6 @@ fn mechanism_weapons_enforce_range_cap_spin_up_and_out_of_combat_pumping() {
     let gatling = Gun::of(&gatling_params);
     assert_eq!(gatling.max_engage_m, None);
     assert_eq!(gatling.spin_up_ms, 550);
-    assert!(gatling.needs_pump);
     assert_eq!(gatling.shots_held(0), 0);
     assert_eq!(gatling.shots_held(550), 0, "spin-up time spends no rounds");
     assert_eq!(gatling.shots_held(600), 1, "first 50 ms past spin-up fires 1 round");
@@ -8447,41 +8440,43 @@ fn mechanism_weapons_enforce_range_cap_spin_up_and_out_of_combat_pumping() {
         r_flame.bursts.pause_until, r_flame.bursts.burst_until,
         "Flamethrower pause_ms must be 0"
     );
+}
 
-    // 3. Tikhar (4510): needs_pump emits PUMP (1 << 28) for 1,600 ms when out of combat & cover-safe after >= 8 shots.
-    let mut tikhar_params = *base_params;
-    tikhar_params.dict_id = DICT_METRO_TIKHAR;
-    tikhar_params.first_fire_mode = 1;
-    tikhar_params.rounds_per_minute = 300;
-    tikhar_params.magazine_capacity = 18;
-    let tikhar: &'static Gun = Box::leak(Box::new(Gun::of(&tikhar_params)));
-    assert!(tikhar.needs_pump);
-    assert_eq!(tikhar.max_engage_m, None);
-    assert_eq!(tikhar.spin_up_ms, 0);
-
-    let arms: &'static Arms = Box::leak(Box::new(Arms {
-        primary: (tikhar, 72),
-        pistol: None,
-        reserve: 72,
-    }));
-    let mut r = Reflex::armed(Some(arms));
-    // Raise reload_some_share so tactical magazine reload does not preempt the pump check at 8/18 shots.
-    let c = CombatTuning {
-        reload_some_share: 0.9,
-        ..CombatTuning::default()
-    };
-    r.hands();
-    r.gun.shots_since_pump = PUMP_AFTER_SHOTS - 1;
-    assert_eq!(r.reload(false, 5_000, &c), 0, "under 8 shots: no pump");
-    r.gun.shots_since_pump = PUMP_AFTER_SHOTS;
-    assert_eq!(r.reload(true, 5_000, &c), 0, "enemy in sight: no pump");
-    // Unsafe line of fire: no pump.
+/// The mechanism of its gun (a Tikhar's tank) is worked with the reload key: out of a fight, with nothing to load and the pressure a
+/// world showed low, one stroke, and no other before a world of after it shows it low again. A stroke is no reload to the ledger.
+#[test]
+fn a_low_mechanism_is_pumped_with_the_reload_key() {
+    use super::gun::{PUMP_STROKE_MS, PUMP_UNDER};
+    let c = CombatTuning::default();
+    let shown = |at: u32, state: GunAt, rounds: u32, pressure: Option<u8>| GunWorld { pressure, ..gun_at(at, state, rounds, Some(60)) };
+    let mut r = gun_ledger(30, 60);
+    keep_ticks(&mut r, 1_000, 2_000);
+    assert_eq!(r.reload(false, 2_050, &c), 0, "no world has shown a mechanism");
+    for (pressure, why) in [(None, "a gun without one"), (Some(PUMP_UNDER), "enough")] {
+        r.gun_world(shown(1_900, GunAt::Idle, 30, pressure));
+        assert_eq!(r.reload(false, 2_050, &c), 0, "{why}");
+    }
+    r.gun_world(shown(1_950, GunAt::Busy, 30, Some(PUMP_UNDER - 1)));
+    assert_eq!(r.reload(true, 2_050, &c), 0, "an enemy in sight");
     r.cover_reload.known_line = Some((1, Vec3::new(10.0, 0.0, 0.0)));
-    assert_eq!(r.reload(false, 5_000, &c), 0, "exposed line of fire: no pump");
+    assert_eq!(r.reload(false, 2_050, &c), 0, "in a known enemy's line of fire");
     r.cover_reload.known_line = None;
-    // Out of combat and cover-safe: emits PUMP for 1,600 ms.
-    assert_eq!(r.reload(false, 5_000, &c), srp_validate::messages::PUMP);
-    assert_eq!(r.gun.shots_since_pump, 0);
-    assert_eq!(r.reload(false, 5_000 + PUMP_HOLD_MS - 50, &c), srp_validate::messages::PUMP);
-    assert_eq!(r.reload(false, 5_000 + PUMP_HOLD_MS, &c), 0, "pump hold finishes after 1,600 ms");
+    r.hands().held_mut().rounds = 5;
+    assert_ne!(r.reload(false, 2_050, &c), 0, "a magazine to load comes first");
+    assert_eq!(r.reload_note().map(|note| note.left), Some(5));
+
+    let mut r = gun_ledger(30, 60);
+    keep_ticks(&mut r, 1_000, 2_000);
+    r.gun_world(shown(1_950, GunAt::Idle, 30, Some(PUMP_UNDER - 1)));
+    assert_eq!(r.reload(false, 2_050, &c), key::RELOAD);
+    assert_eq!(r.reload_note(), None, "no reload to the count");
+    let done = 2_050 + PUMP_STROKE_MS;
+    assert_eq!(r.gun.busy_until, done);
+    keep_ticks(&mut r, 2_050, done + 200);
+    // A world made in the stroke: the reload state, the pressure as before it.
+    r.gun_world(shown(2_500, GunAt::Reloading, 30, Some(PUMP_UNDER - 1)));
+    assert_eq!((r.gun_reads().reload_found, r.gun.busy_until), (0, done));
+    assert_eq!(r.reload(false, done + 50, &c), 0, "one stroke, until a world of after it");
+    r.gun_world(shown(done + 100, GunAt::Idle, 30, Some(40)));
+    assert_eq!(r.reload(false, done + 250, &c), key::RELOAD, "still low: another");
 }

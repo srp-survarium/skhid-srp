@@ -22,7 +22,7 @@ pub(super) fn rolls(seed: u64) -> impl FnMut(usize) -> usize {
 }
 
 /// Every version of every twist, the drawn ones by `seeds` seeds a band.
-pub(super) fn every_twist(seeds: u64) -> Vec<Armed> {
+pub(in super::super) fn every_twist(seeds: u64) -> Vec<Armed> {
     let mut all = Vec::new();
     all.extend(racket::Gun::ALL.map(Armed::Racket));
     all.extend([Variation::WinchesterAndColt, Variation::Colt].map(Armed::Cowboy));
@@ -46,6 +46,18 @@ fn dealt(profile: &MatchProfile, number: usize, weapon: usize) -> Option<(&'stat
 /// life's rounds, the pistol beside it.
 #[test]
 fn a_bot_holds_what_a_twist_dealt_it() {
+    every_bot_holds_what_every_twist_deals();
+}
+
+/// The same with the guns of the players' data.
+#[test]
+#[ignore = "needs the live game data (SRP_GAME_DATA)"]
+fn on_the_live_data_a_bot_holds_what_a_twist_dealt_it() {
+    survarium::v026g::game_data::init().expect("SRP_GAME_DATA names the server's game data");
+    every_bot_holds_what_every_twist_deals();
+}
+
+fn every_bot_holds_what_every_twist_deals() {
     let mut pistols = 0;
     for tier in BotTier::ALL {
         for role in BotRole::ALL {

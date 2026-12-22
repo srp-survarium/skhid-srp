@@ -4,7 +4,7 @@ use super::bot_state::KitArms;
 mod faction_arms;
 mod issued;
 mod ladder;
-mod twists;
+pub(super) mod twists;
 
 /// A bot's kits the match loads, the lowest number first.
 fn kits(bot: &Bot) -> Vec<KitArms> {

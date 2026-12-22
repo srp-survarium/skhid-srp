@@ -81,8 +81,9 @@ use survarium::v026g::loadouts::{
     upgrades_on,
 };
 use survarium::v026g::match_msgs::static_info::{KIT_USABLE, MAX_KITS, MatchItem, MatchKit, MatchProfile};
+use survarium::v026g::modifications::Modifications;
 #[cfg(test)]
-use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modifications};
+use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY};
 #[cfg(test)]
 use survarium::v026g::skills::SkillsTree;
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
@@ -110,7 +111,6 @@ pub(super) enum Reload {
 }
 
 /// Dictionary IDs for weapons with custom lockstep mechanisms (patch 420/421).
-pub(super) const DICT_METRO_TIKHAR: u16 = 4510;
 pub(super) const DICT_METRO_FLAMETHROWER: u16 = 4513;
 pub(super) const DICT_METRO_GATLING: u16 = 4514;
 
@@ -163,15 +163,13 @@ pub struct Gun {
     /// the class the bots went by before the data's, and still go by with
     /// the switch off.
     pub(super) by_category: WeaponClass,
-    /// [A307] What the kit's `recoil_modifier` multiplies each shot's kick by: `max(0, 1 + Factors::recoil)`; 1 for the
-    /// weapon alone ([`Gun::of`]).
+    /// [A307] What the kit's `recoil_modifier` (`max(0, 1 + Factors::recoil)`) and the weapon's own recoil roll multiply each
+    /// shot's kick by; 1 for the weapon alone ([`Gun::of`]).
     pub(super) recoil_scale: f32,
     /// Hard engagement-range cap for short-range stream weapons (`Some(10.5)` m for Flamethrower `4513`).
     pub(super) max_engage_m: Option<f32>,
     /// Cold spin-up delay before the first shot leaves on a trigger hold, ms (`550` for Gatling `4514`; `0` otherwise).
     pub(super) spin_up_ms: u16,
-    /// Whether this weapon requires periodic manual pumping/cranking (`4510` Tikhar, `4513` Flamethrower, `4514` Gatling).
-    pub(super) needs_pump: bool,
     /// Whether this weapon fires a continuous stream (`4513` Flamethrower: hold continuously with zero inter-burst pause).
     pub(super) continuous_fire: bool,
 }
@@ -246,6 +244,7 @@ impl WeaponClass {
     }
 
     /// Its name in the measure's tables.
+    #[cfg(test)]
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Pistol => "pistol",
@@ -474,10 +473,6 @@ impl Gun {
             recoil_scale: 1.0,
             max_engage_m: (w.dict_id == DICT_METRO_FLAMETHROWER).then_some(10.5),
             spin_up_ms: if w.dict_id == DICT_METRO_GATLING { 550 } else { 0 },
-            needs_pump: matches!(
-                w.dict_id,
-                DICT_METRO_TIKHAR | DICT_METRO_FLAMETHROWER | DICT_METRO_GATLING
-            ),
             continuous_fire: w.dict_id == DICT_METRO_FLAMETHROWER,
         }
     }
@@ -589,6 +584,11 @@ impl Gun {
         factors: Factors,
     ) -> Self {
         let mut w = w.with_mods(mods);
+        // The rolls the item cook writes into the weapon's own config beside those (`weapon-rolls.md`): its aim time, and one share
+        // of all its kick bounds.
+        let rolls = Modifications::shared();
+        w.aim_time = rolls.modified(mods, "parameters/aim_time", w.aim_time);
+        let kick_roll = rolls.modified(mods, "recoil/max_top_recoil", 1.0);
         w.reload_time /= (1.0 + factors.reload_speed).max(MIN_RELOAD_SPEED);
         w.aim_time *= (1.0 + factors.aim_time).max(0.0);
         w.chamber_a_round_time *= factors.chamber_round;
@@ -596,7 +596,7 @@ impl Gun {
         w.show_time /= (1.0 + factors.swap_speed).max(MIN_RELOAD_SPEED);
         w.hide_time /= (1.0 + factors.swap_speed).max(MIN_RELOAD_SPEED);
         Self {
-            recoil_scale: (1.0 + factors.recoil).max(0.0),
+            recoil_scale: (1.0 + factors.recoil).max(0.0) * kick_roll,
             ..Self::of(&w)
         }
     }
@@ -1534,6 +1534,8 @@ pub(crate) struct GunWorld {
     /// `None`: the slot holds no stack of the kit's in this world (how the client keeps a stack it has emptied is not
     /// read here, so an absent stack says nothing).
     pub(super) spare: Option<u32>,
+    /// The pressure of its mechanism (client patch 420: a Tikhar's tank), 0 to 255; `None` for a gun without one.
+    pub(super) pressure: Option<u8>,
 }
 
 impl GunWorld {
@@ -1584,6 +1586,7 @@ impl GunWorld {
             state: GunAt::of_index(in_hand.state_index()),
             rounds,
             spare: (!stacks.is_empty()).then(|| stacks.iter().sum()),
+            pressure: gun.mechanism().map(|mechanism| mechanism.pressure),
         })
     }
 
@@ -2050,6 +2053,22 @@ mod tests {
         // The players' data has the weapons' aim-time modifications (type 8; the tests' data has none): in the bound.
         let weapon_aim = weapon_shortening(Modifications::shared(), "parameters/aim_time");
         assert!(weapon_aim < 0.0, "{weapon_aim}");
+    }
+
+    /// A weapon's own rolls of its recoil and its aim time (the tests' data has their old keys, which no weapon has) reach what
+    /// the bots go by, beside the character's.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA, the server's game data"]
+    fn on_the_live_data_a_weapons_own_rolls_change_its_kick_and_its_sights() {
+        live_data();
+        let ak = survarium::v026g::weapons::weapon_named("ak_74m").unwrap();
+        let factors = Factors { recoil: -0.05, aim_time: -0.1, ..Factors::default() };
+        let (plain, rolled) = (Gun::of_kit(ak, &[], factors), Gun::of_kit(ak, &[(2084, false), (2074, false)], factors));
+        // The strongest of each: the kick -10 %, the aim time -8 %.
+        let share = |new: f32, old: f32| new / old;
+        assert!((share(rolled.recoil_scale, plain.recoil_scale) - 0.90).abs() < 1e-3, "{}", rolled.recoil_scale);
+        assert!((share(rolled.aim_ms as f32, plain.aim_ms as f32) - 0.92).abs() < 5e-3, "{} {}", rolled.aim_ms, plain.aim_ms);
+        assert_eq!(Gun { recoil_scale: plain.recoil_scale, aim_ms: plain.aim_ms, ..rolled }, plain, "nothing else");
     }
 
     /// Every kit of every tier and each rusher kit the game data can make:

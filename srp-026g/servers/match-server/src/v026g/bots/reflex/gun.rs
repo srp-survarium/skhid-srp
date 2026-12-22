@@ -31,11 +31,12 @@ pub(crate) enum ReloadWhy {
 /// value: a world older than it is not read (counted, [`GunReads::unkept`]).
 const KEPT_TICKS: usize = 400;
 
-/// Shots fired on a `needs_pump` weapon before pumping out of combat.
-pub(super) const PUMP_AFTER_SHOTS: u32 = 8;
+/// A mechanism is pumped once its pressure is under this: a stroke's worth (44 of a Tikhar's 255, `MechanismKind::default_pump_gain`)
+/// below 204, where its shots carry their whole damage (client patch 420, `ballistic_scale`: 0.93 of it here, 0.35 at 36).
+pub(super) const PUMP_UNDER: u8 = 160;
 
-/// Duration to hold `srp_validate::messages::PUMP` (`1 << 28`) for one manual pump/crank stroke, ms.
-pub(super) const PUMP_HOLD_MS: u32 = 1_600;
+/// One pump stroke, ms, as long as the reload state plays it: the weapon takes no other key meanwhile. ESTIMATE.
+pub(super) const PUMP_STROKE_MS: u32 = 1_600;
 
 /// [measure] The last reload: when it started and is done, why, and the
 /// rounds left of the magazine.
@@ -63,8 +64,8 @@ impl Reflex {
         self.gun.loop_end = None;
         self.gun.emptied = None;
         self.gun.clip_end = 0;
-        self.gun.shots_since_pump = 0;
-        self.gun.pump_until = 0;
+        self.gun.pressure = None;
+        self.gun.pumped = 0;
         self.mirror.ready_at = 0.0;
         self.shots.held_ms = 0;
         self.shots.press_until = 0;
@@ -244,13 +245,6 @@ impl Reflex {
     /// predicate 0x2E3EF0 takes the trigger with nothing in it); the count
     /// keeps the bot from needing that.
     pub(super) fn reload(&mut self, seen: bool, now: u32, c: &CombatTuning) -> u32 {
-        if now < self.gun.pump_until {
-            if seen || self.weapon_refused(now) {
-                self.gun.pump_until = now;
-                return 0;
-            }
-            return srp_validate::messages::PUMP;
-        }
         if now < self.gun.busy_until {
             return 0;
         }
@@ -291,8 +285,6 @@ impl Reflex {
             self.shots.press_until = 0;
             self.shots.next_press = 0;
             self.cover_reload.reload_here = false;
-            self.gun.shots_since_pump = 0;
-            self.gun.pump_until = 0;
             return key::WEAPON_2;
         }
         let load = hands.held_mut();
@@ -302,20 +294,8 @@ impl Reflex {
         if load.loadable() == 0
             || !(load.rounds == 0 && (!seen || hiding || reload_here) || tactical)
         {
-            if !seen
-                && cover_safe
-                && load.gun.needs_pump
-                && self.gun.shots_since_pump >= PUMP_AFTER_SHOTS
-            {
-                self.gun.shots_since_pump = 0;
-                self.gun.pump_until = now + PUMP_HOLD_MS;
-                self.gun.busy_until = now + PUMP_HOLD_MS;
-                self.gating.busy_why = gate::RELOAD;
-                self.shots.held_ms = 0;
-                self.shots.press_until = 0;
-                return srp_validate::messages::PUMP;
-            }
-            return 0;
+            let nothing_to_load = load.rounds > 0 && load.loadable() == 0;
+            return if !seen && cover_safe && nothing_to_load { self.pump(now) } else { 0 };
         }
         let (left, magazine) = (load.rounds, load.gun.magazine);
         let ms = load.reload(now);
@@ -340,6 +320,22 @@ impl Reflex {
         self.cover_reload.reload_cover = ReloadCover::Free;
         // A reload resets the kick (0x310E52; when in it: not traced).
         self.mirror.recoil.reset();
+        key::RELOAD
+    }
+
+    /// A stroke of its gun's pump when its pressure is low ([`PUMP_UNDER`]), out of a fight and with nothing to load: the reload
+    /// key, which the client takes as a stroke then (client patch 420, `mechanism::wants_pump`). The pump's own key is a chord of
+    /// the marker bit a bot never sends (`key::NEVER`).
+    fn pump(&mut self, now: u32) -> u32 {
+        if self.gun.pressure.is_none_or(|pressure| pressure >= PUMP_UNDER) {
+            return 0;
+        }
+        self.gun.pressure = None;
+        self.gun.pumped = now + PUMP_STROKE_MS;
+        self.gun.busy_until = self.gun.pumped;
+        self.gating.busy_why = gate::RELOAD;
+        self.shots.held_ms = 0;
+        self.shots.press_until = 0;
         key::RELOAD
     }
 
@@ -467,6 +463,10 @@ impl Reflex {
     /// between its two weapons says nothing of the one in hand now; one that shows the other weapon in hand than the ledger's
     /// at its time puts that one in its hands ([`Self::other_weapon`]).
     pub(crate) fn gun_world(&mut self, world: GunWorld) {
+        // A world of before its last stroke's end does not show it.
+        if world.at >= self.gun.pumped {
+            self.gun.pressure = world.pressure;
+        }
         if world.state == GunAt::Busy {
             return;
         }
@@ -608,6 +608,10 @@ impl Reflex {
     /// [`Self::gun_world`] of a weapon in its reload.
     fn reload_world(&mut self, world: GunWorld, kept: Kept, now: u32) {
         if kept.reload.is_some() || self.reload_under_way(now).is_some() {
+            return;
+        }
+        // A mechanism's gun with nothing to load is pumped in the reload state.
+        if world.pressure.is_some() && (world.rounds >= self.hands().held().gun.magazine || world.spare == Some(0)) {
             return;
         }
         self.gun.gun_reads.reload_found += 1;
