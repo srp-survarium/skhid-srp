@@ -770,6 +770,9 @@ and spatial review; they still need multiplayer playtesting for balance.
   - Maps: those whose solo project the bots have a map of (`bot-projects.tsv`): levels 1 to 8 in their three weathers
     (the day's files serve all), Experimental Pool and Training Camp. A kit twist, Catch the Battery and Arms Race are
     played on the same project, so a map has all its versions or none.
+  - Every version from every one of these places, for each equipment bracket, is made by two tests run by hand on a release's game
+    data (the tests' own has no map of Catch the Battery or Arms Race): the lobby's `rooms_tests::every_version` and the
+    match server's `on_a_releases_data_server_bots_play_every_version`. Each names its command.
   - A card draws its version as in an open room, by the same shares, in a private room with bots too: only a private room of
     players alone plays every free-for-all plain. In Player vs Bots the player picks the version.
   - Size: players in all, not a side: 8 or 10 (`pvb/ffa_sizes`, `pvb/ffa_default_size` in the rooms' config). A room fills to the
