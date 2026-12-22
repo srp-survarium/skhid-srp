@@ -31,7 +31,7 @@ pub(super) fn sums(m: &mut MatchBench, r: &mut Report) {
     // the rusher's kit (`SRP_BENCH_RUSHER`) against the other three's.
     let mut kd_by_role: std::collections::BTreeMap<&str, [u32; 2]> = Default::default();
     for (place, stat) in game.stats.iter().enumerate() {
-        let role = roster.roles.get(place).copied().flatten().unwrap_or("none");
+        let role = roster.identities.get(place).copied().flatten().map_or("none", |bot| bot.role.name());
         let row = kd_by_role.entry(role).or_default();
         row[0] += stat.0;
         row[1] += stat.1;

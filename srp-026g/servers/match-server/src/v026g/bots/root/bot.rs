@@ -32,7 +32,7 @@ use super::super::{Bot, Note, Unstick, UnstickKind, UnstickPress, bot_state, gun
 use super::super::{bench_probe, hold_trace, tests};
 
 impl Bot {
-    pub(crate) fn new(match_id: u32, place: Place, side: Side, role: Option<&str>, tuning: &Tuning) -> Self {
+    pub(crate) fn new(match_id: u32, place: Place, side: Side, role: Option<BotRole>, tuning: &Tuning) -> Self {
         let mut rng = Rng::for_bot(match_id, place);
         let motor = Motor::new(tuning.feel.clone(), &mut rng);
         // The personality of its role (play 14: the lobby gave it that
@@ -40,7 +40,7 @@ impl Bot {
         // drawn by the shares.
         let mut pick = rng.unit();
         let personality = role
-            .and_then(|role| tuning.personalities.iter().position(|p| p.name == role))
+            .and_then(|role| tuning.personalities.iter().position(|p| p.name == role.name()))
             .unwrap_or_else(|| {
                 tuning
                     .personalities
@@ -55,7 +55,7 @@ impl Bot {
         // `Bots::with_tiers` says another), else its personality's name as
         // a role (the tests' bots), else the fallback.
         let kits = Self::kits_of(role, BotEquipment::of(BotTier::Low, RusherKits::default()));
-        let arms = role.and_then(guns::Arms::of_role).or_else(|| {
+        let arms = role.map(BotRole::name).and_then(guns::Arms::of_role).or_else(|| {
             tuning
                 .personalities
                 .get(personality)
@@ -79,7 +79,7 @@ impl Bot {
             skill: tuning.skill.of_tier(BotTier::default()).start,
             map_side: None,
             control: Driver::Own,
-            role: role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role)),
+            role,
             smokes: bot_state::BotSmokes::new(),
             sensing: bot_state::BotSensing::new(),
             effort: bot_state::BotEffort::new(),
@@ -106,11 +106,10 @@ impl Bot {
         }
     }
 
-    /// The kits of a bot of `role` (a personality's name) with `equipment`,
-    /// each with its whole storage; none for no role.
-    fn kits_of(role: Option<&str>, equipment: BotEquipment) -> Vec<(&'static guns::Arms, u32)> {
-        role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role))
-            .map(|role| guns::Arms::kits_of(equipment, role))
+    /// The kits of a bot of `role` with `equipment`, each with its whole
+    /// storage; none for no role.
+    fn kits_of(role: Option<BotRole>, equipment: BotEquipment) -> Vec<(&'static guns::Arms, u32)> {
+        role.map(|role| guns::Arms::kits_of(equipment, role))
             .unwrap_or_default()
             .into_iter()
             .map(|arms| (arms, arms.reserve))
@@ -123,7 +122,7 @@ impl Bot {
         // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
         #[cfg(test)]
         let _kit = tests::team_kit_scope(self.side);
-        let kits = Self::kits_of(self.role.map(BotRole::name), equipment);
+        let kits = Self::kits_of(self.role, equipment);
         if kits.is_empty() {
             return;
         }

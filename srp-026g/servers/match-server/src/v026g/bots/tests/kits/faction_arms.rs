@@ -147,7 +147,8 @@ fn arming() -> String {
 /// two kits; and two kits on the same ammunition.
 fn made_up(guns: &mut Guns, text: &mut String) {
     let tier = BotTier::High;
-    let mut apart = bot_profile(1, 0, BotRole::Flanker, BotEquipment::of(tier, RusherKits::default()));
+    let flanker = BotIdentity { equipment: BotEquipment::of(tier, RusherKits::default()), role: BotRole::Flanker };
+    let mut apart = bot_profile(1, 0, flanker.role, flanker.equipment);
     apart.kits.truncate(2);
     for (kit, scale) in apart.kits.iter_mut().zip([1.0f32, 2.0]) {
         for (n, modifier) in kit.modifiers.iter_mut().enumerate() {
@@ -164,7 +165,7 @@ fn made_up(guns: &mut Guns, text: &mut String) {
             0x41D, survarium::v026g::maps::RuleMode::Batteries, 1,
             &[Side::FIRST], &[true], &[Some("flanker")], Arc::new(Tuning::default()), Trace::none(0),
         )
-        .with_faction_kits(std::slice::from_ref(&profile), tier)
+        .with_faction_kits(&[Some(flanker)], std::slice::from_ref(&profile))
         .expect("a bot can use both kits");
         write!(text, "\nmade up, tier {tier}, {what}\n{}", bot_text(&mut bots, 0, &profile, guns)).unwrap();
     }
@@ -185,11 +186,12 @@ fn meeting_text(tier: BotTier, teams: Teams, guns: &mut Guns, text: &mut String)
         .collect();
     let sides: Vec<u8> = seats.iter().map(|&(team, _)| team).collect();
     let roles: Vec<_> = seats.iter().map(|(_, role)| Some(role.name())).collect();
+    let identities: Vec<_> = seats.iter().map(|&(_, role)| Some(BotIdentity { equipment, role })).collect();
     let mut bots = Bots::new(
         0x41C, survarium::v026g::maps::RuleMode::Batteries, 1,
         &Side::of_bytes(&sides), &vec![true; seats.len()], &roles, Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_faction_kits(&profiles, tier)
+    .with_faction_kits(&identities, &profiles)
     .expect("a bot can use both issued kits");
     let factions = teams.factions();
     for team in 0..2 {

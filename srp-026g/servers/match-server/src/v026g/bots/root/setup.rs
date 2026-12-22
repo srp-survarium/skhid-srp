@@ -4,9 +4,10 @@
 #[cfg(test)]
 use std::sync::Arc;
 
-use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
+
+use crate::v026g::registry::BotIdentity;
 
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
@@ -29,9 +30,15 @@ use super::super::jump_test;
 #[cfg(test)]
 use super::super::tests;
 
+/// The tier a match's bots start from: the highest among them (the lobby gives a match's bots one); the lowest without a bot
+/// that has one.
+fn tier_of(identities: &[Option<BotIdentity>]) -> BotTier {
+    identities.iter().flatten().map(|bot| bot.equipment.tier).max().unwrap_or_default()
+}
+
 impl Bots {
     /// `sides[place]`, `driven[place]` (a bot's place), `roles[place]` (a
-    /// bot's role by its gear); `mode` and `level` the map's. For tests that name the mode by its id.
+    /// bot's role by its name, in the lowest tier's gear); `mode` and `level` the map's. For tests that name the mode by its id.
     #[cfg(test)]
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named at each test's start")]
     pub(crate) fn new(
@@ -44,11 +51,16 @@ impl Bots {
         tuning: Arc<Tuning>,
         trace: Trace,
     ) -> Self {
+        use survarium::v026g::loadouts::{BotEquipment, BotRole, RusherKits};
         let mode = Mode::of_rules(mode).expect("a test names a mode the bots play");
-        Self::new_with(match_id, mode, level, sides, driven, roles, tuning::CrewTunings::new(tuning), trace)
+        let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
+        let role = |name| BotRole::ALL.into_iter().find(|role| role.name() == name).expect("a test names a role");
+        let identities: Vec<_> = roles.iter().map(|name| name.map(|name| BotIdentity { equipment, role: role(name) })).collect();
+        Self::new_with(match_id, mode, level, sides, driven, &identities, tuning::CrewTunings::new(tuning), trace)
     }
 
-    /// [`Self::new`] with the tuning each crew plays by (the bench's one-sided runs give team 1 another).
+    /// The bots of a match: `sides[place]`, `driven[place]` (a bot's place), `identities[place]` (who the bot there is); `mode`
+    /// and `level` the map's; `tunings` what each crew plays by (the bench's one-sided runs give team 1 another).
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
     pub(crate) fn new_with(
         match_id: u32,
@@ -56,7 +68,7 @@ impl Bots {
         level: u8,
         sides: &[Side],
         driven: &[bool],
-        roles: &[Option<&str>],
+        identities: &[Option<BotIdentity>],
         tunings: tuning::CrewTunings,
         trace: Trace,
     ) -> Self {
@@ -67,7 +79,7 @@ impl Bots {
             .zip(driven)
             .enumerate()
             .map(|(place, (&side, &driven))| {
-                let role = roles.get(place).copied().flatten();
+                let role = identities.get(place).copied().flatten().map(|bot| bot.role);
                 driven.then(|| Bot::new(match_id, place, side, role, states.tuning_of(side)))
             })
             .collect();
@@ -155,36 +167,26 @@ impl Bots {
         self
     }
 
-    /// The equipment of each bot's gear (`equipments[place]`, read from its
-    /// profile: `survarium::v026g::loadouts::bot_equipment_of`): its kits
-    /// are its role's of that tier and of the kit that tier's rusher wears
-    /// (`Bots::new` gives the lowest tier's), and the skill starts at the
-    /// highest tier among them ([`Bots::with_tier`]; the lobby gives a
-    /// match's bots one tier). Before play.
-    pub(crate) fn with_tiers(mut self, equipments: &[Option<BotEquipment>]) -> Self {
-        for (bot, equipment) in self.bots.iter_mut().zip(equipments) {
-            if let (Some(bot), Some(equipment)) = (bot.as_mut(), equipment) {
-                bot.arm(*equipment);
+    /// The bots armed by who they are (`identities[place]`): their kits
+    /// are their role's, of the tier and of the kit that tier's rusher wears
+    /// (`Bots::new_with` gives the lowest tier's), and the skill starts at the
+    /// match's tier ([`Bots::with_tier`]). Before play.
+    pub(crate) fn with_tiers(mut self, identities: &[Option<BotIdentity>]) -> Self {
+        for (bot, identity) in self.bots.iter_mut().zip(identities) {
+            if let (Some(bot), Some(identity)) = (bot.as_mut(), identity) {
+                bot.arm(identity.equipment);
             }
         }
-        match equipments
-            .iter()
-            .flatten()
-            .map(|equipment| equipment.tier)
-            .max()
-        {
-            Some(tier) => self.with_tier(tier),
-            None => self,
-        }
+        self.with_tier(tier_of(identities))
     }
 
-    /// The lobby chose a skill tier and personality for each bot before
+    /// The lobby chose who each bot is (`identities[place]`: its tier and personality) before
     /// Faction Wars replaced the initial gear with the team's two kits.
-    pub(crate) fn with_faction_kits(mut self, profiles: &[MatchProfile], tier: BotTier) -> Option<Self> {
+    pub(crate) fn with_faction_kits(mut self, identities: &[Option<BotIdentity>], profiles: &[MatchProfile]) -> Option<Self> {
         for bot in self.bots.iter_mut().flatten() {
             bot.arm_faction(profiles.get(bot.place)?)?;
         }
-        Some(self.with_tier(tier))
+        Some(self.with_tier(tier_of(identities)))
     }
 
     /// The speed level each place's profile gives, by place

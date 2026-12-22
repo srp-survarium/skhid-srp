@@ -38,24 +38,27 @@ impl Seats {
         // profile as the match server does, built with its team's pocket store.
         let mut roster = bench_roster(&teams, bench_equipment(), &tunings);
         // Faction Wars: its tier, the profiles armed anew.
-        let factions = bench_settings().is_on("SRP_BENCH_FACTION_WARS").then(|| arm_factions(&mut roster, level, seed));
+        let factions = bench_settings().is_on("SRP_BENCH_FACTION_WARS");
+        if factions {
+            arm_factions(&mut roster, level, seed);
+        }
         let throws = bench_throws(&roster, &tunings);
-        let roles = &roster.roles;
         let mut bots = Bots::new_with(
             0xBE7C + per_team as u32 + seed * 1000,
             crate::v026g::bots::objective::Mode::of_rules(mode).unwrap(),
             level,
             &Side::of_bytes(&teams),
             &driven,
-            roles,
+            &roster.identities,
             tunings,
             bench_trace(level, mode.number(), per_team, seed),
         );
         // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): its
         // kits and its skill; in Faction Wars the issued kits, as `game/driven.rs` gives them.
-        bots = match factions {
-            Some(tier) => bots.with_faction_kits(&roster.profiles, tier).expect("a bot can use both issued kits"),
-            None => bots.with_tiers(&roster.equipments),
+        bots = if factions {
+            bots.with_faction_kits(&roster.identities, &roster.profiles).expect("a bot can use both issued kits")
+        } else {
+            bots.with_tiers(&roster.identities)
         };
         bots = bots.with_client_sway(bench_client_sway());
         bots.set_pantries(roster.profiles.iter().map(super::super::stock::Pantry::of_profile).collect());
@@ -65,7 +68,7 @@ impl Seats {
         bots.set_throws(throws);
         let ping_ms = see_late(&mut bots, &teams, seed);
         give_map_data(&mut bots, run, map);
-        give_weapons(&mut bots, &roster, factions.is_some());
+        give_weapons(&mut bots, &roster, factions);
         // [Gap 8, patch 179] `SRP_BENCH_PROTECTION` (on unless `off`): the map's spawn protection by team, as the live
         // server gives it (`game/driven.rs`), each bot's protected enemies after every world (`Bots::share_protection`),
         // and the stand-in's damage model's protection (`standin_protection.rs`: the spawn, the bases, a shot's end).
@@ -92,9 +95,9 @@ impl Seats {
 /// A Faction Wars match (`SRP_BENCH_FACTION_WARS`): the roster's profiles armed by the server's own draw and arming
 /// (`faction_wars::Teams`, as `registry::Equipment` draws and arms a match without a ballot), after each bot's role and tier
 /// were read from the lobby's gear, and what the roster says of the profiles read again. The meeting goes by the map and the
-/// seed. Its tier, for [`Bots::with_faction_kits`].
-fn arm_factions(roster: &mut BenchRoster, level: u8, seed: u32) -> survarium::v026g::loadouts::BotTier {
-    let tier = roster.equipments.iter().flatten().map(|equipment| equipment.tier).max().unwrap_or_default();
+/// seed.
+fn arm_factions(roster: &mut BenchRoster, level: u8, seed: u32) {
+    let tier = roster.identities.iter().flatten().map(|bot| bot.equipment.tier).max().unwrap_or_default();
     let match_level = u16::from(*tier.levels().end());
     let teams = survarium::v026g::faction_wars::Teams::draw(match_level, u32::from(level) * 1000 + seed)
         .expect("SRP_BENCH_FACTION_WARS: the game data has no Faction Wars draw at the bots' level");
@@ -113,7 +116,6 @@ fn arm_factions(roster: &mut BenchRoster, level: u8, seed: u32) -> survarium::v0
         .collect();
     // run-ab.sh takes a `factions` cell for one only with this line in its log.
     eprintln!("  faction wars: tier {tier}, match level {match_level}, {}", sides.join(", "));
-    tier
 }
 
 /// The name of the weapon 1 a profile's kit holds.

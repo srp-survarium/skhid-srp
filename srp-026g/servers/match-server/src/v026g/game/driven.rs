@@ -65,7 +65,7 @@ use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
-use crate::v026g::registry::Equipment;
+use crate::v026g::registry::{BotIdentity, Equipment};
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
 /// the clients' upload: two of them, 30 to 60 KB each [LIKELY, the worlds saved]). While a bot waits to see its
@@ -292,14 +292,13 @@ impl Walkers {
         log::info!("Match {id:#x}: {}", switch_log::env_switches());
         let project = session::v026g::pvb::bot_project(formed.played.map());
         maps.request(project);
-        let identities = || formed.places.iter().map(|place| place.bot_identity);
-        let roles: Vec<Option<&str>> = identities().map(|bot| bot.map(|bot| bot.role.name())).collect();
-        let equipments: Vec<_> = identities().map(|bot| bot.map(|bot| bot.equipment)).collect();
+        let identities: Vec<Option<BotIdentity>> = formed.places.iter().map(|place| place.bot_identity).collect();
         log::info!(
-            "Match {id:#x}: the bots' roles by place {roles:?}, equipment {:?}",
-            equipments
+            "Match {id:#x}: the bots' roles by place {:?}, equipment {:?}",
+            identities.iter().map(|bot| bot.map(|bot| bot.role.name())).collect::<Vec<_>>(),
+            identities
                 .iter()
-                .map(|equipment| equipment.map(|equipment| {
+                .map(|bot| bot.map(|BotIdentity { equipment, .. }| {
                     format!("{} {}", equipment.tier.name(), equipment.rusher.name())
                 }))
                 .collect::<Vec<_>>()
@@ -347,7 +346,7 @@ impl Walkers {
             formed.played.map().level,
             &sides,
             &driven,
-            &roles,
+            &identities,
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
@@ -355,11 +354,8 @@ impl Walkers {
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
         let bots = match &formed.equipment {
-            Equipment::FactionWars { .. } => {
-                let tier = equipments.iter().flatten().map(|equipment| equipment.tier).max().unwrap_or_default();
-                bots.with_faction_kits(&formed.profiles, tier)?
-            }
-            _ => bots.with_tiers(&equipments),
+            Equipment::FactionWars { .. } => bots.with_faction_kits(&identities, &formed.profiles)?,
+            _ => bots.with_tiers(&identities),
         };
         Some(Self {
             bots,
