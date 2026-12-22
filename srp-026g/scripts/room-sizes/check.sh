@@ -9,8 +9,9 @@
 # every language the size names with their number inside the size menu; the rooms window without a
 # `Z` row as before, with `Z;10` "10 players" and one list of 10 places; the rooms list's count of such a
 # room's match. An old movie given (the base
-# commit's, tools/checks/movie.sh of its tree) runs the same harness: its team menus the same with
-# both headers, its rooms window the same with `Z` as without.
+# commit's, tools/checks/movie.sh of its tree) has its team menus the same with both headers and its
+# rooms window the same with `Z` as without, or counts players in all itself (a base with the sizes):
+# then nothing is compared.
 # Exits 0 when every run says pass; prints their lines. A work dir given is kept.
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail
@@ -34,7 +35,9 @@ harness_display 1280x720
 logs=()
 for movie in "${movies[@]}"; do
     log=RoomSizesHarness-${movie%.swf}.log
-    HARNESS_TIMEOUT=120 harness_run "$log" -p low --width 1280 --height 720 -Pmovie="$movie" RoomSizesHarness.swf
+    old=0
+    [[ $movie != lobby_menu_before.swf ]] || old=1
+    HARNESS_TIMEOUT=120 harness_run "$log" -p low --width 1280 --height 720 -Pmovie="$movie" -Pold="$old" RoomSizesHarness.swf
     wait_for "$log" 'SIZES RESULT' 1200 || true
     kill "$ruffle_pid" 2>/dev/null || true
     wait "$ruffle_pid" 2>/dev/null || true
