@@ -112,6 +112,15 @@ impl Mode {
         Self::Lone(LoneMode::ArmsRace),
     ];
 
+    /// A mode in which a player of `side`'s kind has a battery in his hands.
+    #[cfg(test)]
+    pub(super) fn with_batteries(side: Side) -> Self {
+        match side {
+            Side::Team(_) => Self::Teams(TeamMode::Batteries),
+            Side::Lone(_) => Self::Lone(LoneMode::ArmsRace),
+        }
+    }
+
     /// The mode of a map's `mode.mode` id.
     #[cfg(test)]
     fn parse(id: u8) -> Result<Self, Unsupported> {
@@ -628,8 +637,10 @@ impl ObjectiveMap {
 
     /// Whether the body wins the match with one strike of the battery in its hands, and does nothing else: Arms Race's last rung.
     pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
-        // joins M1b and M4: the mode's own arm, and what the rule shows of the place.
-        matches!(body.side, Side::Lone(_)) && body.carrying.is_some()
+        match self.mode {
+            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery) => false,
+            Mode::Lone(LoneMode::ArmsRace) => body.carrying.is_some(),
+        }
     }
 
     /// Whether the body keeps its way whatever happens to it: hit from a known bearing it seeks no cover and reloads where

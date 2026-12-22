@@ -67,6 +67,7 @@ mod tests {
     use super::super::{Bot, DriveTick, Intent, MatchView, PlaceView, RouteProgressCache, Searching, Tactics, Tuning, body, lane_draw, threat};
     use super::*;
     use crate::v026g::bots::know::{Percept, Source};
+    use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::side_states::SideState;
 
@@ -82,7 +83,7 @@ mod tests {
             bot.memory.update(&[seen], time, |_| 200, 3_000, 20_000);
         }
         bot.playing.intent = Intent::stay();
-        let view = MatchView::for_test(60_000, vec![me.clone(), him]);
+        let view = MatchView { mode: Mode::with_batteries(sides[0]), ..MatchView::for_test(60_000, vec![me.clone(), him]) };
         let mut searching = Searching::default();
         let (mut press, mut lanes, mut route_prog) = (body::PressMatch::default(), lane_draw::TeamLanes::default(), RouteProgressCache::default());
         let mut shared = DriveShared { searching: &mut searching, crew: SideState::fresh(sides[0]).crew, press: &mut press, lanes: &mut lanes };
