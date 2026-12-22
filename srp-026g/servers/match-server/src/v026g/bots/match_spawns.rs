@@ -15,7 +15,7 @@ use super::tactics::SPAWN_AREA_M;
 
 /// How near a solo point counts as at it, metres across: bots keep their traps and their goals off it. Not a team's
 /// [`SPAWN_AREA_M`]: 28 to 97 discs of that cover most of a map. GUESS: the ground a sprint covers in the points' 0.5 s of
-/// protection and a trap's notice time.
+/// protection and a trap's notice time. The default of `TrapTuning::lone_clear_m`, which a match goes by.
 pub(super) const LONE_CLEAR_M: f32 = 5.0;
 
 /// The points a match spawns at, by its shape.
@@ -23,8 +23,9 @@ pub(crate) enum MatchSpawns {
     /// Two teams: every point of the map, each of the side of the map its `team` names. A third team's points stay in the list
     /// (level_02's Team Deathmatch has one).
     Teams(Arc<World>),
-    /// Every player alone: the solo points. They are no side's, whatever number their `team` holds.
-    Lone(Vec<Spawn>),
+    /// Every player alone: the solo points, and how near one counts as at it, metres. They are no side's, whatever number their
+    /// `team` holds.
+    Lone { points: Vec<Spawn>, clear_m: f32 },
 }
 
 /// The points of `map` a match of `sides` spawns at, each with its number in the map file's list.
@@ -39,7 +40,18 @@ impl MatchSpawns {
     pub(super) fn of(world: &Arc<World>, sides: Sides) -> Self {
         match sides {
             Sides::Teams => Self::Teams(world.clone()),
-            Sides::Own => Self::Lone(numbered(&world.map, sides).map(|(_, spawn)| spawn.clone()).collect()),
+            Sides::Own => {
+                let points = numbered(&world.map, sides).map(|(_, spawn)| spawn.clone()).collect();
+                Self::Lone { points, clear_m: LONE_CLEAR_M }
+            }
+        }
+    }
+
+    /// Counts a body as at a solo point within `metres` of it, where every player is alone.
+    pub(super) fn keep_clear(&mut self, metres: f32) {
+        match self {
+            Self::Teams(_) => {}
+            Self::Lone { clear_m, .. } => *clear_m = metres,
         }
     }
 
@@ -47,7 +59,7 @@ impl MatchSpawns {
     pub(super) fn points(&self) -> &[Spawn] {
         match self {
             Self::Teams(world) => &world.map.spawns,
-            Self::Lone(points) => points,
+            Self::Lone { points, .. } => points,
         }
     }
 
@@ -55,7 +67,7 @@ impl MatchSpawns {
     fn sided(&self) -> &[Spawn] {
         match self {
             Self::Teams(world) => &world.map.spawns,
-            Self::Lone(_) => &[],
+            Self::Lone { .. } => &[],
         }
     }
 
@@ -73,7 +85,7 @@ impl MatchSpawns {
     pub(super) fn groups(&self) -> Vec<Vec<&Spawn>> {
         match self {
             Self::Teams(_) => self.sides().into_iter().map(|side| self.of_side(Some(side)).collect()).collect(),
-            Self::Lone(points) => vec![points.iter().collect()],
+            Self::Lone { points, .. } => vec![points.iter().collect()],
         }
     }
 
@@ -102,14 +114,22 @@ impl MatchSpawns {
     }
 
     /// Whether `at` is in a spawn area: of `side`, of any if `None`. Where every player is alone, whether it is at a solo point
-    /// ([`LONE_CLEAR_M`]).
+    /// ([`Self::keep_clear`]).
     pub(super) fn area_holds(&self, at: Vec3, side: Option<i32>) -> bool {
         let within = |spawn: &Spawn, radius: f32| spawn.position.distance_xz(at) < radius;
         match self {
             Self::Teams(world) => {
                 world.map.spawns.iter().filter(|spawn| side.is_none_or(|side| spawn.team == side)).any(|spawn| within(spawn, SPAWN_AREA_M))
             }
-            Self::Lone(points) => side.is_none() && points.iter().any(|spawn| within(spawn, LONE_CLEAR_M)),
+            Self::Lone { points, clear_m } => side.is_none() && points.iter().any(|spawn| within(spawn, *clear_m)),
+        }
+    }
+
+    /// Whether `at` is within `margin` metres of being at a solo point ([`Self::keep_clear`]). Two teams have none.
+    pub(super) fn solo_point_within(&self, at: Vec3, margin: f32) -> bool {
+        match self {
+            Self::Teams(_) => false,
+            Self::Lone { points, clear_m } => points.iter().any(|spawn| spawn.position.distance_xz(at) < clear_m + margin),
         }
     }
 }
@@ -183,12 +203,16 @@ mod tests {
 
     #[test]
     fn a_lone_match_keeps_clear_of_a_solo_point_by_its_own_radius() {
-        let spawns = of_points(vec![spawn(0, 0.0), spawn(SOLO_TEAM, 50.0)], Sides::Own);
+        let mut spawns = of_points(vec![spawn(0, 0.0), spawn(SOLO_TEAM, 50.0)], Sides::Own);
         let at = |x: f32| Vec3::new(x, 0.0, 0.0);
         assert!(spawns.area_holds(at(50.0 + LONE_CLEAR_M - 0.1), None));
         assert!(!spawns.area_holds(at(50.0 + LONE_CLEAR_M), None));
         assert!(!spawns.area_holds(at(0.0), None), "a team's point is none of this match's");
         assert!(!spawns.area_holds(at(50.0), Some(SOLO_TEAM)), "no side has an area");
+        spawns.keep_clear(8.0);
+        assert!(spawns.area_holds(at(57.9), None) && !spawns.area_holds(at(58.0), None), "the tuning's");
+        assert!(spawns.solo_point_within(at(58.9), 1.0) && !spawns.solo_point_within(at(59.0), 1.0));
+        assert!(!of_points(vec![spawn(0, 0.0)], Sides::Teams).solo_point_within(at(0.0), 1.0), "a team's point is no solo point");
     }
 
     /// The map files of a folder: a team mode's match reads its file's list whole, whichever teams its points name, and a match

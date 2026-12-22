@@ -2,10 +2,10 @@ use super::*;
 use mapdata::WalkGrid;
 
 use super::aim::{
-    Down, PRESS_SLACK, RAY_MARGIN_M, RELEASE_LEAD_S, clears_own_path, dir, eye_for, look_point, press_of, swept_m,
+    Down, PRESS_SLACK, RAY_MARGIN_M, RELEASE_LEAD_S, aim_of, clears_own_path, dir, eye_for, look_point, press_of, swept_m,
 };
 use super::camper_job::{LEFT_PLAY_GRACE_MS, out_of_his_sight};
-use super::guard::{GuardDisc, guard_max_stop_m};
+use super::guard::{GuardDisc, PROMISE_MARGIN_M, guard_max_stop_m};
 use super::habit::{Aim, Ended, Facts, Out, Press, Refusal, Tick, gate, step};
 use super::keep_off::{field_of, keep_off, keep_off_open};
 use super::look::OverHeard;
@@ -15,8 +15,10 @@ use super::spot::{
     SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
 };
 use crate::v026g::bots::know::{HumanLanes, Track};
-use crate::v026g::bots::plays::PlayKind;
+use crate::v026g::bots::match_spawns::MatchSpawns;
+use crate::v026g::bots::plays::{Intent, Pace, PlayKind};
 use crate::v026g::bots::tactics::Access;
+use crate::v026g::bots::think::Due;
 use crate::v026g::bots::trap_clear::{CLEAR_SLACK_M, INSIDE_FLOOR_M, off_route_m};
 use crate::v026g::bots::tuning::{PressClear, TrapTuning};
 use crate::v026g::bots::view::PlaceView;
@@ -24,7 +26,7 @@ use crate::v026g::bots::{Bot, kin};
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tuning::Check;
-use crate::v026g::bots::objective::{Mode, TeamMode};
+use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
 fn t() -> TrapTuning {
     crate::v026g::bots::tuning::Tuning::all_off().traps
@@ -41,7 +43,7 @@ fn facts() -> Facts {
         last_hit: None,
         reloading: false,
         jump_ahead: false,
-        team_standing: 0,
+        crew_standing: 0,
     }
 }
 
@@ -67,7 +69,7 @@ fn the_gate_refuses_each_thing_that_calls_the_bot_away() {
     assert_eq!(refused(|f| f.last_hit = Some(95_000)), Refusal::Hit);
     assert_eq!(refused(|f| f.reloading = true), Refusal::Reloading);
     assert_eq!(refused(|f| f.jump_ahead = true), Refusal::Jump);
-    assert_eq!(refused(|f| f.team_standing = 4), Refusal::TeamCap);
+    assert_eq!(refused(|f| f.crew_standing = 4), Refusal::CrewCap);
     // A hit long ago does not count; the plays that wait do not refuse.
     let mut f = facts();
     f.last_hit = Some(90_000);
@@ -1242,6 +1244,83 @@ fn a_spot_short_of_the_middle_is_refused_with_the_forward_rule() {
         ..search(&s, &tuning, feet, &lanes, &not_spawn)
     });
     assert!(past.is_some_and(|c| forward_share(Vec3::new(0.0, 0.0, 10.0), Vec3::new(100.0, 0.0, 10.0), c.spot) >= 0.5), "{past:?}");
+}
+
+/// The tactics of a match where every player is alone, on the tests' field, with solo points at `points`.
+fn lone_tactics(points: &[Vec3]) -> crate::v026g::bots::tactics::Tactics {
+    use crate::v026g::bots::tactics::{Tactics, TacticsBase, tests::field_with};
+    use survarium::v026g::maps::{SOLO_TEAM, Sides};
+    let world = field_with(|map| {
+        let spawn = |&position: &Vec3| mapdata::Spawn { position, team: SOLO_TEAM, ..map.spawns[0].clone() };
+        map.spawns = points.iter().map(spawn).collect();
+    });
+    Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), Sides::Own)
+}
+
+/// Whether a bot with a trap plans one on the enemies' lane beside it, by its mode and whether its play has it stay there: a team's
+/// does either way, a bot that plays alone only on its walk past (a trap beside its stay would guard it).
+#[test]
+fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
+    use crate::v026g::bots::side_states::SideStates;
+    use crate::v026g::bots::tuning::{CrewTunings, Tuning};
+    let mut tuning = Tuning::default();
+    tuning.traps.chance = 1.0;
+    tuning.skill.tactics = None;
+    let plans = |mode: Mode, stays: bool| {
+        let mut s = Scenario::field(mode);
+        if matches!(mode, Mode::Lone(_)) {
+            s.tactics = lone_tactics(&[Vec3::new(75.0, 0.0, 10.0)]);
+        }
+        let me = s.bot(0, 0, Vec3::new(30.0, 0.0, 10.0)).clone();
+        let mut bot = Bot::new(1, 0, me.side, None, &tuning);
+        bot.features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
+        bot.set_intent(if stays { Intent::stay() } else { Intent::to(Vec3::new(36.0, 0.0, 30.0), Pace::Run) });
+        let mut sides = SideStates::new(&[(me.side, true)], CrewTunings::new(Arc::new(tuning.clone())));
+        let state = sides.of_mut(me.side);
+        let lanes = lanes_at(Vec3::new(33.0, 0.0, 10.0), 6, 100_000);
+        state.knowledge.enemies.humans = lanes.clone();
+        state.features.traps.lanes = lanes;
+        let due = Due { now: 100_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
+        think(&mut bot, &due, state, 0, &mut Vec::new());
+        matches!(bot.features.traps.habit.state(), State::Looking { .. })
+    };
+    let (team, lone) = (Mode::Teams(TeamMode::TeamDeathmatch), Mode::Lone(LoneMode::FreeForAll));
+    assert_eq!([(team, true), (team, false), (lone, false), (lone, true)].map(|(mode, stays)| plans(mode, stays)), [true, true, true, false]);
+}
+
+/// A placer that walked on since it chose its spot asks again at the press: no trap is let go of where it may come to lie within
+/// the clear radius of a solo point, the landing's own error counted. Two teams' press asks nothing of their spawn points.
+#[test]
+fn a_press_that_may_land_at_a_solo_point_waits() {
+    use crate::v026g::bots::match_spawns::LONE_CLEAR_M;
+    let t = TrapTuning::default();
+    let feet = Vec3::new(30.0, 0.0, 10.0);
+    let wanted = wanted_m(&t, t.press_landing_m);
+    let look = press_look(false, wanted, 0.0).expect("a look");
+    let spot = feet + Vec3::new(dir(0.0)[0] * look.run_m, 0.0, dir(0.0)[1] * look.run_m);
+    let mut s = Scenario::field(Mode::Lone(LoneMode::FreeForAll));
+    let me = PlaceView { yaw: 0.0, pitch: look.pitch.view(), ..s.bot(0, 0, feet).clone() };
+    let mut bot = Bot::new(1, 0, me.side, None, &crate::v026g::bots::tuning::Tuning::default());
+    bot.features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
+    bot.features.traps.habit.plan(0.0, spot, 1_000);
+    let press = |spawns: &MatchSpawns| match aim_of(&bot, &me, false, &t, None, spawns) {
+        Aim::Look { press, .. } => press,
+        other => panic!("{other:?}"),
+    };
+    // Ahead of the feet: the landing's own few centimetres off the spot are on the same line, so the point lies to its side.
+    let beside = |m: f32| lone_tactics(&[spot + Vec3::new(dir(0.0)[1] * m, 0.0, -dir(0.0)[0] * m)]).spawns;
+    assert_eq!(press(&beside(LONE_CLEAR_M - 0.2)), Press::Wait(Why::AtSpawn));
+    assert_eq!(press(&beside(LONE_CLEAR_M + PROMISE_MARGIN_M - 0.2)), Press::Wait(Why::AtSpawn), "it may land nearer");
+    assert_eq!(press(&beside(LONE_CLEAR_M + PROMISE_MARGIN_M + 0.2)), Press::Ready);
+    let mut teams = field_of_teams_with_a_point_at(spot);
+    teams.keep_clear(LONE_CLEAR_M);
+    assert_eq!(press(&teams), Press::Ready);
+}
+
+/// The spawn points of a match of two teams with one of team 0's at `at`.
+fn field_of_teams_with_a_point_at(at: Vec3) -> MatchSpawns {
+    use crate::v026g::bots::tactics::{Tactics, tests::field_with};
+    Tactics::new(field_with(|map| map.spawns[0].position = at), 1.0).spawns
 }
 
 /// A292 S1: with `lanes: enemies` the trap map takes every enemy the team sensed itself, bot or human; a mate, a cheat or a

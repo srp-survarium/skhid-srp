@@ -674,7 +674,7 @@ mod tests {
     #[test]
     fn the_defaults_are_the_options_the_owner_turned_on() {
         let on = Tuning::default();
-        assert_eq!((on.traps.per_life, on.traps.cap_team), (1, 4));
+        assert_eq!((on.traps.per_life, on.traps.cap_crew), (1, 4));
         assert_eq!(on.cheats.sight_hold_ms, 450);
         assert_eq!(on.unstick.progress_ms, Some(6_000));
         assert_eq!(on.unstick.suicide_after_ms, Some(SUICIDE_AFTER_OWNER_MS));

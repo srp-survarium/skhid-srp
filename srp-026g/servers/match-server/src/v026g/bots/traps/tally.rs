@@ -131,7 +131,7 @@ enum Gate {
     Hit,
     Reloading,
     Jump,
-    TeamCap,
+    CrewCap,
 }
 
 impl Gate {
@@ -143,7 +143,7 @@ impl Gate {
         Self::Hit,
         Self::Reloading,
         Self::Jump,
-        Self::TeamCap,
+        Self::CrewCap,
     ];
 
     const fn index(self) -> usize {
@@ -155,7 +155,7 @@ impl Gate {
             Self::Hit => 4,
             Self::Reloading => 5,
             Self::Jump => 6,
-            Self::TeamCap => 7,
+            Self::CrewCap => 7,
         }
     }
 
@@ -168,7 +168,7 @@ impl Gate {
             Self::Hit => "hit lately",
             Self::Reloading => "reloading",
             Self::Jump => "a jump ahead",
-            Self::TeamCap => "the team's cap",
+            Self::CrewCap => "the crew's cap",
         }
     }
 
@@ -182,7 +182,7 @@ impl Gate {
             Refusal::Hit => Some(Self::Hit),
             Refusal::Reloading => Some(Self::Reloading),
             Refusal::Jump => Some(Self::Jump),
-            Refusal::TeamCap => Some(Self::TeamCap),
+            Refusal::CrewCap => Some(Self::CrewCap),
             Refusal::NoTrap | Refusal::LifeSpent | Refusal::Busy | Refusal::Skill => None,
         }
     }
@@ -202,7 +202,7 @@ pub(super) struct Tally {
     /// The urgent plays that stopped a think, by play.
     plays: Vec<(PlayKind, u32)>,
     chance: u32,
-    /// Thinks of a bot that stays, with `stayer: never`.
+    /// Thinks of a bot that stays where it is, every player being alone.
     stayer: u32,
     no_look: u32,
     waited_wish: u32,
@@ -251,6 +251,10 @@ impl Tally {
                 None => self.plays.push((play, 1)),
             }
         }
+    }
+
+    pub(super) fn stays(&mut self) {
+        self.stayer += 1;
     }
 
     pub(super) fn chance(&mut self) {

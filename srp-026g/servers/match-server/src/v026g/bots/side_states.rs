@@ -242,6 +242,14 @@ impl SideStates {
         self.crew_names().zip(sums).map(|(name, sum)| format!("{name}: {}", line(sum))).collect::<Vec<_>>().join("; ")
     }
 
+    /// The traps the other sides of `slot`'s crew have standing: with its own side's, what the crew's limit counts
+    /// (`TrapTuning::cap_crew`). None for a team, a crew of its own.
+    pub(super) fn others_standing_traps(&self, slot: SideSlot) -> usize {
+        let crew = self.side(slot).crew;
+        let others = self.slots().filter(|&other| other != slot).map(|other| self.side(other)).filter(|state| state.crew == crew);
+        others.map(|state| state.knowledge.trapping.traps.standing_count()).sum()
+    }
+
     /// The tuning `slot`'s side plays by: every decision of one of its bots or of its commander reads this.
     pub(super) fn tuning(&self, slot: SideSlot) -> &Arc<Tuning> {
         &self.crew_of(slot).tuning
@@ -354,6 +362,23 @@ mod tests {
     fn a_side_with_no_state_stops_the_match_where_one_is_needed() {
         let states = SideStates::new(&[(Side::Lone(1), true), (Side::Lone(3), false)], tunings());
         states.slot_of(Side::Lone(3));
+    }
+
+    /// The crew's limit counts the traps of every side of it: a team's own alone, every bot's where all are alone.
+    #[test]
+    fn a_crews_other_sides_traps_are_counted_with_a_lone_sides_own() {
+        let promise = |states: &mut SideStates, side, n: usize| {
+            for k in 0..n {
+                states.of_mut(side).knowledge.trapping.traps.promise(1, mapdata::Vec3::new(10.0 * k as f32, 0.0, 0.0), 1_000);
+            }
+        };
+        let mut teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], tunings());
+        promise(&mut teams, Side::SECOND, 3);
+        assert_eq!([Side::FIRST, Side::SECOND].map(|side| teams.others_standing_traps(teams.slot_of(side))), [0, 0]);
+        let mut lone = SideStates::new(&[(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), true)], tunings());
+        promise(&mut lone, Side::Lone(1), 1);
+        promise(&mut lone, Side::Lone(3), 2);
+        assert_eq!([1, 2, 3].map(|place| lone.others_standing_traps(lone.slot_of(Side::Lone(place)))), [2, 3, 1]);
     }
 
     /// A side's crew is reached from its slot, also to change both at once.

@@ -261,6 +261,11 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   side, or a side's thing, by a team's number (`1 - team`, `team & 1`, `points[team]`): `tests/two_team_lines.rs`; `tactics/`,
   where a side is a map side, is not read.
 
+- **Traps where every player is alone.** The limit of standing traps is the crew's (`TrapTuning::cap_crew`,
+  `SideStates::others_standing_traps`): four a team, four a room. No trap within `TrapTuning::lone_clear_m` of a point players
+  spawn at, planned or pressed (`traps::spot::may_lie_at_a_solo_point`), and none beside a place its placer stays at: a lone
+  bot's trap is on a way others use, it guards no stay.
+
 **`TeamKnowledge` is not split by the match's shape.** A lone side has the whole struct, and the parts only a team's stages
 write (the callouts others hear, `fights`, the push, the strike, the Breaches, the battery and Research parts) stay empty:
 
