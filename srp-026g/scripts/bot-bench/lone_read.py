@@ -1,0 +1,758 @@
+"""The lone cells of a bench run (Free for All, its twists, Catch the Battery, Arms Race) against their limits.
+
+run-ab.sh names a lone cell `<version><places>[end]-m<map>-s<seed>` (`ffa10-m3-s7`, `catch8end-m6-s1`), and its log has one line
+more than a team cell's: `lone sums: {json}`. ab-read.py reads a run folder of such cells with `read_run` and prints `print_run`.
+
+Two kinds of run, by the bench's SRP_BENCH_ARMS:
+  rooms     every room is one arm's, as a live room is: arm A's rooms are OFF, arm B's ON. Every limit is read here but the mixed
+            room's own two.
+  by-place  both arms are in every room and change places between logs A and B of a seed: crew 0 is OFF, crew 1 is ON.
+
+The limits are GATES. `baseline.md` ("Lone play") says why each is what it is; test_lone_read.py holds the two tables together.
+A number that a log does not have is never a pass: its gate is NOT-MEASURED and the run INCOMPLETE.
+"""
+
+from __future__ import annotations
+
+import enum
+import json
+import math
+import pathlib
+import re
+import statistics
+import sys
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Any, Callable, Iterable
+
+TWISTS = ("racket", "cowboy", "roulette", "pistols")
+VERSIONS = ("ffa", *TWISTS, "catch", "race")
+CELL = re.compile(rf"^({'|'.join(VERSIONS)})(\d+)(end)?-m(\d+)-s(\d+)$")
+LONE_SUMS = re.compile(r"lone sums: (\{.*\})")
+SUMS = re.compile(r"(?<!lone )sums: (\{.*\})")
+# `bench models:` names every model setting and its value; one that is unset has its default in brackets.
+ZONES_HURT = re.compile(r"^bench models: .*\bZONE_DAMAGE=1\b", re.M)
+
+# What a run's ON arm changes (run-ab.sh CHANGE), where a limit depends on it.
+CHANGES = {
+    "aa": "nothing: both arms are the same, on other seeds",
+    "pace": "the pace of the game is the change's aim: the room-against-room limits of pace are not read",
+    "piling": "the solo loop's two rules against piling on one fight",
+    "evade": "the carrier's play in Catch the Battery",
+}
+# A share of fewer expected events than this says nothing (it is TOO-FEW, not a pass).
+MIN_EXPECTED = 10
+DIAL_IN_BAND_S = 300
+MB = 1_000_000
+HUMANS = (
+    "humans: rooms of 5-9 reach 30 kills in 10.0-12.6 min on Training Camp (4 of 5 that got there); elsewhere 1 room of 4 did; "
+    "1.04 kills a player-minute"
+)
+
+
+class NotMeasured(Exception):
+    """The logs do not have the number a gate reads; the text says which."""
+
+
+class TooFew(Exception):
+    """The number stands on too few events to be read; the text says how many."""
+
+
+class Kind(enum.Enum):
+    ROOMS = "rooms"
+    BY_PLACE = "by-place"
+
+
+ROOMS, BY_PLACE, BOTH_KINDS = (Kind.ROOMS,), (Kind.BY_PLACE,), (Kind.ROOMS, Kind.BY_PLACE)
+# `arms` of `lone sums`.
+ARMS = {"one": Kind.ROOMS, "by-place": Kind.BY_PLACE, "by-place-swapped": Kind.BY_PLACE}
+
+
+class Unit(enum.Enum):
+    SHARE = "share"
+    RATIO = "ratio"
+    COUNT = "count"
+    SECONDS = "s"
+    MS_A_SECOND = "ms/s"
+    US = "us"
+    MEGABYTES = "MB"
+    SPREADS = "spreads"
+
+    def show(self, value: float) -> str:
+        if self is Unit.SHARE:
+            return f"{100 * value:.1f} %".replace(".0 %", " %")
+        if self is Unit.RATIO:
+            return f"{value:.2f}" if value == round(value, 2) else f"{value:.3f}"
+        if self is Unit.COUNT:
+            return f"{value:g}"
+        return f"{value:.1f} {self.value}".replace(".0 ", " ")
+
+
+@dataclass(frozen=True)
+class Limit:
+    low: float | None
+    high: float | None
+    unit: Unit
+
+    def met(self, value: float) -> bool:
+        return (self.low is None or value >= self.low) and (self.high is None or value <= self.high)
+
+    def __str__(self) -> str:
+        if self.low is not None and self.high is not None:
+            return f"{self.unit.show(self.low)} to {self.unit.show(self.high)}"
+        if self.low is not None:
+            return f"at least {self.unit.show(self.low)}"
+        return "0" if self == NONE else f"at most {self.unit.show(self.high)}"
+
+
+def at_most(high: float, unit: Unit) -> Limit:
+    return Limit(None, high, unit)
+
+
+def at_least(low: float, unit: Unit) -> Limit:
+    return Limit(low, None, unit)
+
+
+NONE = at_most(0, Unit.COUNT)
+
+
+@dataclass(frozen=True)
+class Cell:
+    """What run-ab.sh played, from the log's name: the log itself does not tell a version's mode or an end cell."""
+
+    version: str
+    places: int
+    end: bool
+    level: int
+    seed: int
+
+    @staticmethod
+    def parse(name: str) -> Cell | None:
+        m = CELL.match(name)
+        return Cell(m[1], int(m[2]), m[3] is not None, int(m[4]), int(m[5])) if m else None
+
+    @property
+    def room(self) -> str:
+        """The cell without its seed: a map and a size."""
+        return f"m{self.level} of {self.places}"
+
+
+@dataclass(frozen=True)
+class Match:
+    cell: Cell
+    kind: Kind
+    sums: dict[str, Any]
+    lone: dict[str, Any]
+    zones_hurt: bool
+    stuck_untold: bool
+
+    @staticmethod
+    def parse(cell: Cell, text: str) -> Match | None:
+        """The match of a log; None when the log is no whole lone match of its cell (it failed, or another version ran)."""
+        sums, lone = SUMS.search(text), LONE_SUMS.search(text)
+        if "test result: ok" not in text or not sums or not lone:
+            return None
+        sums, lone = json.loads(sums[1]), json.loads(lone[1])
+        if lone.get("places") != cell.places:
+            return None
+        # A build that does not know the version plays plain Free for All under its name.
+        if cell.version in TWISTS and lone.get("twist") != cell.version:
+            return None
+        if cell.version in ("catch", "race") and not isinstance(lone.get(cell.version), dict):
+            return None
+        kind = ARMS.get(lone.get("arms"))
+        if kind is None:
+            return None
+        stuck = (sums.get("owner") or {}).get("stuck") or 0
+        untold = bool(stuck) and "STUCKEP place=" not in text
+        return Match(cell, kind, sums, lone, ZONES_HURT.search(text) is not None, untold)
+
+    def value(self, *path: str) -> Any:
+        """A number of the lone sums (`human`, `bot_shots`)."""
+        at: Any = self.lone
+        for key in path:
+            at = at.get(key) if isinstance(at, dict) else None
+        if at is None:
+            raise NotMeasured(f"no `{'.'.join(path)}` in `lone sums`")
+        return at
+
+    @property
+    def minutes(self) -> float:
+        return self.value("played_s") / 60
+
+    @property
+    def at_goal(self) -> bool:
+        return self.value("ended_by") == "goal"
+
+
+@dataclass(frozen=True)
+class Part:
+    """An arm's part of a match: all its crews, or the one crew that plays the arm in a mixed room."""
+
+    match: Match
+    crews: tuple[int, ...]
+
+    def total(self, field: str) -> float:
+        crews = self.match.value("by_crew")
+        if any(field not in crews[c] for c in self.crews):
+            raise NotMeasured(f"no `by_crew[].{field}` in `lone sums`")
+        return sum(crews[c][field] for c in self.crews)
+
+    @property
+    def place_minutes(self) -> float:
+        return self.total("places") * self.match.minutes
+
+    def by_crew(self, *path: str) -> list[Any]:
+        """The crews' entries of a list with one a crew (`catch.holds_s`)."""
+        entries = self.match.value(*path)
+        return [entries[c] for c in self.crews if c < len(entries)]
+
+
+@dataclass(frozen=True)
+class Reading:
+    value: float
+    over: str
+    where: str = ""
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """What ab-read.py read of a version's logs beside the lone sums."""
+
+    stuck_verdict: str = "SPREAD"
+    no_way_verdict: str = "NO_EVENTS"
+    clean_cpu: tuple[dict[str, Any], ...] = ()
+    offline_peak_mb: float | None = None
+
+
+@dataclass(frozen=True)
+class Run:
+    """One version's matches of a run folder."""
+
+    version: str
+    kind: Kind
+    a: dict[Cell, Match]
+    b: dict[Cell, Match]
+    changes: frozenset[str]
+    evidence: Evidence
+
+    def parts(self, end: bool | None = False) -> list[tuple[Part, Part]]:
+        """(OFF, ON) of each pair of rooms, or of each mixed room; short cells, end cells, or (None) both."""
+        cells = [cell for cell in sorted(self.a.keys() & self.b.keys(), key=str) if end is None or cell.end == end]
+        if self.kind is Kind.BY_PLACE:
+            return [(Part(m, (0,)), Part(m, (1,))) for cell in cells for m in (self.a[cell], self.b[cell])]
+        return [(self._room(self.a[cell]), self._room(self.b[cell])) for cell in cells]
+
+    @staticmethod
+    def _room(match: Match) -> Part:
+        return Part(match, tuple(range(len(match.value("by_crew")))))
+
+    def on(self, end: bool | None = False) -> list[Part]:
+        return [on for _, on in self.parts(end)]
+
+    def on_matches(self, end: bool | None = False) -> list[Match]:
+        """The matches the ON arm is in."""
+        return [part.match for part in self.on(end)]
+
+
+def share(parts: Iterable[Part], field: str, whole: str) -> tuple[float, float]:
+    """(share, how many) of a count of the crews over another."""
+    parts = list(parts)
+    of = sum(part.total(whole) for part in parts)
+    if not of:
+        raise TooFew(f"0 {whole}")
+    return sum(part.total(field) for part in parts) / of, of
+
+
+def highest_share(parts: Iterable[Part], key: Callable[[Cell], str], field: str, whole: str) -> tuple[str, float, float]:
+    """(group, share, how many) of the group `key` makes with the highest share."""
+    groups = defaultdict(list)
+    for part in parts:
+        groups[key(part.match.cell)].append(part)
+    shares = ((name, *share(group, field, whole)) for name, group in groups.items())
+    return max(shares, key=lambda row: row[1])
+
+
+def worst_share(parts: list[Part], key: Callable[[Cell], str], field: str, whole: str, unit: str) -> Reading:
+    """The highest share over the groups `key` makes; the share of all beside it."""
+    where, value, of = highest_share(parts, key, field, whole)
+    return Reading(value, f"{of:.0f} {unit}; all together {Unit.SHARE.show(share(parts, field, whole)[0])}", where)
+
+
+def by_map(cell: Cell) -> str:
+    return f"m{cell.level}"
+
+
+def by_room(cell: Cell) -> str:
+    return cell.room
+
+
+@dataclass(frozen=True)
+class Pace:
+    """ON's kills a place-minute over OFF's, and its spread: the standard error of that ratio, from match to match."""
+
+    ratio: float
+    spread: float
+    kills: float
+
+    @staticmethod
+    def of(pairs: list[tuple[Part, Part]]) -> Pace:
+        rows = [(off.total("kills"), off.place_minutes, on.total("kills"), on.place_minutes) for off, on in pairs]
+        off_k, off_m, on_k, on_m = (sum(column) for column in zip(*rows))
+        if not off_k or not on_k:
+            raise TooFew("an arm has no kills")
+        off_rate, on_rate, n = off_k / off_m, on_k / on_m, len(rows)
+        # Each pair's part of the ratio's error: the map's own pace is in both of its halves and falls out.
+        errors = [(k1 - on_rate * m1) / on_k - (k0 - off_rate * m0) / off_k for k0, m0, k1, m1 in rows]
+        ratio = on_rate / off_rate
+        spread = ratio * math.sqrt(n / (n - 1) * sum(e * e for e in errors)) if n > 1 else math.inf
+        return Pace(ratio, spread, off_k + on_k)
+
+
+def pace(run: Run) -> Pace:
+    pairs = run.parts()
+    if not pairs:
+        raise NotMeasured("no short cells")
+    return Pace.of(pairs)
+
+
+def pace_by_map(run: Run) -> dict[str, Pace]:
+    groups = defaultdict(list)
+    for pair in run.parts():
+        groups[by_map(pair[1].match.cell)].append(pair)
+    return {name: Pace.of(pairs) for name, pairs in groups.items()}
+
+
+def read_pace(run: Run) -> Reading:
+    p = pace(run)
+    return Reading(p.ratio, f"{p.kills:.0f} kills, spread {Unit.SHARE.show(p.spread)}")
+
+
+def read_worst_map_pace(run: Run) -> Reading:
+    where, p = min(pace_by_map(run).items(), key=lambda row: row[1].ratio)
+    return Reading(p.ratio, f"{p.kills:.0f} kills, spread {Unit.SHARE.show(p.spread)}", where)
+
+
+def read_level(run: Run) -> Reading:
+    p = pace(run)
+    return Reading(abs(p.ratio - 1) / p.spread, f"ratio {p.ratio:.3f}, spread {Unit.SHARE.show(p.spread)}")
+
+
+def read_spread(run: Run) -> Reading:
+    where, p = max(pace_by_map(run).items(), key=lambda row: row[1].spread)
+    return Reading(p.spread, f"{p.kills:.0f} kills; {seeds_for_a_spread(run, p.spread)} seeds a cell for 5 %", where)
+
+
+def seeds_for_a_spread(run: Run, spread: float, wanted: float = 0.05) -> int:
+    """The seeds a cell that bring a map's `spread` under `wanted`: it falls with the root of the matches."""
+    seeds = len({match.cell.seed for match in run.on_matches()})
+    return math.ceil(seeds * (spread / wanted) ** 2) if math.isfinite(spread) else 0
+
+
+def read_goal_time(run: Run) -> Reading:
+    """The mean length of an end cell; a match the clock ends counts with its whole length."""
+    pairs = run.parts(end=True)
+    off, on = (statistics.fmean(pair[k].match.value("played_s") for pair in pairs) for k in (0, 1))
+    goals = [sum(pair[k].match.at_goal for pair in pairs) for k in (0, 1)]
+    return Reading(on / off, f"{off:.0f} s -> {on:.0f} s, at the goal {goals[0]} -> {goals[1]} of {len(pairs)}")
+
+
+def read_zone_deaths(run: Run) -> Reading:
+    matches = run.on_matches(end=None)
+    if not all(match.zones_hurt for match in matches):
+        raise NotMeasured("zones hurt nobody in this run (SRP_BENCH_ZONE_DAMAGE)")
+    return Reading(sum(match.sums["zone_deaths"] for match in matches), f"{len(matches)} matches")
+
+
+def read_stuck(run: Run) -> Reading:
+    """How many of ab-read.py's two verdicts are bad, against arm A as in the team gate."""
+    evidence = run.evidence
+    if any(match.stuck_untold for match in run.on_matches(end=None)):
+        raise NotMeasured("stuck bots without their episodes (SRP_BENCH_STUCK_EPISODES)")
+    if evidence.no_way_verdict == "NO_EVENTS":
+        raise NotMeasured("no events folders (EVENTS=1)")
+    bad = [v for v in (evidence.stuck_verdict, evidence.no_way_verdict) if v in ("LOCKOUT", "LOOP")]
+    return Reading(len(bad), " and ".join(bad) or f"stuck {evidence.stuck_verdict}, no way {evidence.no_way_verdict}")
+
+
+def read_cpu_mean(run: Run) -> Reading:
+    sizes = defaultdict(list)
+    for row in run.evidence.clean_cpu:
+        sizes[row["cell"].places].append(row["ms_per_s"])
+    places, rows = max(sizes.items(), key=lambda size: statistics.fmean(size[1]))
+    return Reading(statistics.fmean(rows), f"{len(rows)} maps", f"rooms of {places}")
+
+
+def read_cpu_poll(run: Run) -> Reading:
+    worst = max(run.evidence.clean_cpu, key=lambda row: row["max_us"])
+    return Reading(worst["max_us"], f"{len(run.evidence.clean_cpu)} matches", worst["cell"].room)
+
+
+def largest(matches: list[Match], field: str, scale: float = 1.0) -> Reading:
+    worst = max(matches, key=lambda match: match.value(field))
+    return Reading(worst.value(field) / scale, f"{len(matches)} matches", worst.cell.room)
+
+
+def rooms_of_10(run: Run) -> list[Match]:
+    return [match for match in run.on_matches(end=None) if match.cell.places == 10]
+
+
+def counted(run: Run, field: str) -> Reading:
+    parts = run.on(end=None)
+    total = sum(part.total(field) for part in parts)
+    worst = max(parts, key=lambda part: part.total(field))
+    return Reading(total, f"{sum(part.total('lives') for part in parts):.0f} lives", worst.match.cell.room if total else "")
+
+
+def read_offline(run: Run) -> Reading:
+    assert run.evidence.offline_peak_mb is not None
+    return Reading(run.evidence.offline_peak_mb, "one offline match")
+
+
+def read_short_lives(run: Run) -> Reading:
+    value, of = share(run.on(), "short_lives", "lives_ended")
+    where, worst, _ = highest_share(run.on(), by_map, "short_lives", "lives_ended")
+    return Reading(value, f"{of:.0f} deaths; highest {Unit.SHARE.show(worst)} on {where}")
+
+
+def read_piling(run: Run) -> Reading:
+    return worst_share(run.on(), by_room, "piled_deaths", "kills", "kills")
+
+
+def read_piling_change(run: Run) -> Reading:
+    pairs = run.parts()
+    off, on = (share([pair[k] for pair in pairs], "piled_deaths", "kills")[0] for k in (0, 1))
+    return Reading(on - off, f"{Unit.SHARE.show(off)} -> {Unit.SHARE.show(on)}")
+
+
+def read_human(run: Run, hit: str, whole: str) -> Reading:
+    """The stand-in human's part of `whole` over an even part, which is one of a bot's `places - 1` others."""
+    matches = run.on_matches()
+    even = sum(match.value("human", whole) / (match.cell.places - 1) for match in matches)
+    if even < MIN_EXPECTED:
+        raise TooFew(f"an even share is {even:.1f} of {sum(match.value('human', whole) for match in matches):.0f}")
+    got = sum(match.value("human", hit) for match in matches)
+    return Reading(got / even, f"{got:.0f} at him, even {even:.0f}")
+
+
+def read_dial_band(run: Run) -> Reading:
+    matches = run.on_matches(end=None)
+    times = [match.value("dial").get("kd_in_band_at_s") for match in matches]
+    return Reading(sum(t is not None and t <= DIAL_IN_BAND_S for t in times) / len(times), f"{len(times)} runs, in {DIAL_IN_BAND_S} s")
+
+
+def read_dial_bracket(run: Run) -> Reading:
+    matches = run.on_matches(end=None)
+    return Reading(sum(match.value("dial", "outside_bracket_polls") for match in matches), f"{len(matches)} runs")
+
+
+def read_untaken(run: Run) -> Reading:
+    matches = run.on_matches()
+    played = sum(match.value("played_s") for match in matches)
+    return Reading(sum(match.value("catch", "lying_s") for match in matches) / played, f"{played / 60:.0f} minutes")
+
+
+def median_of(values: list[float], what: str) -> Reading:
+    if not values:
+        raise TooFew(f"no {what}")
+    return Reading(statistics.median(values), f"{len(values)} {what}")
+
+
+def read_time_to_take(run: Run) -> Reading:
+    return median_of([t for match in run.on_matches() for t in match.value("catch", "lying_to_taken_s")], "takes")
+
+
+def holds(parts: Iterable[Part]) -> list[float]:
+    return [hold for part in parts for crew in part.by_crew("catch", "holds_s") for hold in crew]
+
+
+def read_hold(run: Run) -> Reading:
+    return median_of(holds(run.on()), "holds")
+
+
+def read_hold_change(run: Run) -> Reading:
+    pairs = run.parts()
+    off, on = (median_of(holds([pair[k] for pair in pairs]), "holds") for k in (0, 1))
+    return Reading(on.value / off.value, f"{off.value:.1f} s ({off.over}) -> {on.value:.1f} s ({on.over})")
+
+
+def read_goal_share(run: Run) -> Reading:
+    matches = run.on_matches(end=True)
+    return Reading(sum(match.at_goal for match in matches) / len(matches), f"{len(matches)} end cells")
+
+
+def at_the_rung(run: Run) -> list[Match]:
+    """The end cells in which a body reached the battery rung (null: none did)."""
+    for match in run.on_matches(end=True):
+        if "battery_rung_at_s" not in match.value("race"):
+            raise NotMeasured("no `race.battery_rung_at_s` in `lone sums`")
+    return [match for match in run.on_matches(end=True) if match.lone["race"]["battery_rung_at_s"] is not None]
+
+
+def read_rung(run: Run) -> Reading:
+    matches = run.on_matches(end=True)
+    return Reading(len(at_the_rung(run)) / len(matches), f"{len(matches)} end cells")
+
+
+def read_strike_ends(run: Run) -> Reading:
+    reached = at_the_rung(run)
+    if not reached:
+        raise TooFew("no end cell reached the battery rung")
+    return Reading(sum(match.at_goal for match in reached) / len(reached), f"{len(reached)} end cells at the rung")
+
+
+def read_strikes_landed(run: Run) -> Reading:
+    pressed, landed = (sum(sum(match.value("race", key)) for match in run.on_matches(end=True))
+                       for key in ("strikes_pressed", "strikes_landed"))
+    if not pressed:
+        raise TooFew("no strike pressed")
+    return Reading(landed / pressed, f"{pressed} pressed")
+
+
+class Needs(enum.Enum):
+    """What a run must hold for a gate to be read in it; the value is said of a run without it."""
+
+    SHORT = "no short cells"
+    END = "no end cells"
+    ANY = "no cells"
+    ROOMS_OF_10 = "no rooms of 10"
+    HUMAN = "no stand-in human"
+    DIAL = "the dial is not on"
+    CLEAN_CPU = "no CPU_CHECK"
+    OFFLINE = "no --offline-peak-mb"
+
+    def held(self, run: Run) -> bool:
+        if self is Needs.CLEAN_CPU:
+            return bool(run.evidence.clean_cpu)
+        if self is Needs.ROOMS_OF_10:
+            return bool(rooms_of_10(run))
+        if self is Needs.OFFLINE:
+            return run.evidence.offline_peak_mb is not None
+        if self is Needs.HUMAN:
+            return any(match.lone.get("human") for match in run.on_matches())
+        if self is Needs.DIAL:
+            return any(match.lone.get("dial") for match in run.on_matches(end=None))
+        return bool(run.parts({Needs.SHORT: False, Needs.END: True, Needs.ANY: None}[self]))
+
+
+@dataclass(frozen=True)
+class Gate:
+    name: str
+    limit: Limit
+    read: Callable[[Run], Reading]
+    guess: bool = False
+    kinds: tuple[Kind, ...] = ROOMS
+    versions: tuple[str, ...] = VERSIONS
+    needs: Needs = Needs.SHORT
+    # Read only in a run whose ON arm changes this, or never in one that changes one of those.
+    only: str | None = None
+    never: tuple[str, ...] = ()
+
+    def absent(self, run: Run) -> str | None:
+        """Why the gate is not one of this run's, or None."""
+        if run.kind not in self.kinds:
+            return f"read in a run of {' or '.join(kind.value for kind in self.kinds)}"
+        if self.only and self.only not in run.changes:
+            return f"read with CHANGE={self.only}"
+        if stopped := [change for change in self.never if change in run.changes]:
+            return f"not read with CHANGE={stopped[0]}"
+        return None if self.needs.held(run) else self.needs.value
+
+
+SAME_PACE = Limit(0.90, 1.10, Unit.RATIO)
+EVEN_HAND = Limit(0.70, 1.50, Unit.RATIO)
+
+# The limits of lone play, in the order of `baseline.md`'s table. A twist is read against all of the plain game's.
+GATES: tuple[Gate, ...] = (
+    Gate("mixed room, pace", at_least(0.98, Unit.RATIO), read_pace, kinds=BY_PLACE, never=("aa",)),
+    Gate("mixed room, worst map's pace", at_least(0.90, Unit.RATIO), read_worst_map_pace, kinds=BY_PLACE, never=("aa",)),
+    Gate("room against room, pace", SAME_PACE, read_pace, never=("aa", "pace")),
+    Gate("room against room, time to the goal", SAME_PACE, read_goal_time, needs=Needs.END, never=("aa", "pace")),
+    Gate("zone deaths", NONE, read_zone_deaths, kinds=BOTH_KINDS, needs=Needs.ANY),
+    Gate("lockouts and loops", NONE, read_stuck, needs=Needs.ANY),
+    Gate("CPU, clean mean of a size", at_most(50, Unit.MS_A_SECOND), read_cpu_mean, needs=Needs.CLEAN_CPU),
+    Gate("CPU, worst clean poll", at_most(30_000, Unit.US), read_cpu_poll, needs=Needs.CLEAN_CPU),
+    Gate("commander passes a poll", at_most(2, Unit.COUNT), lambda run: largest(run.on_matches(end=None), "commander_passes_max"),
+         needs=Needs.ANY),
+    Gate("memory of the side states", at_most(8, Unit.MEGABYTES), lambda run: largest(rooms_of_10(run), "side_state_bytes", MB),
+         guess=True, needs=Needs.ROOMS_OF_10),
+    Gate("searches under way", at_most(2, Unit.COUNT), lambda run: largest(run.on_matches(end=None), "searches_under_way_max"),
+         needs=Needs.ANY),
+    Gate("memory of the offline program", at_most(1500, Unit.MEGABYTES), read_offline, needs=Needs.OFFLINE),
+    Gate("bots without a play", NONE, lambda run: counted(run, "no_play_runs"), kinds=BOTH_KINDS, needs=Needs.ANY),
+    Gate("traps near a spawn", NONE, lambda run: counted(run, "traps_near_spawn"), kinds=BOTH_KINDS, needs=Needs.ANY),
+    Gate("stranded lives", NONE, lambda run: counted(run, "stranded"), kinds=BOTH_KINDS, needs=Needs.ANY),
+    Gate("lives ended in 10 s", at_most(0.19, Unit.SHARE), read_short_lives),
+    Gate("deaths out of rounds", at_most(0.02, Unit.SHARE),
+         lambda run: worst_share(run.on(), by_room, "dry_deaths", "lives_ended", "deaths"), guess=True),
+    Gate("knows of no enemy", at_most(0.25, Unit.SHARE),
+         lambda run: worst_share(run.on(), by_map, "no_enemy_s", "living_s", "living s"), guess=True),
+    Gate("three on one", at_most(0.10, Unit.SHARE), read_piling, guess=True),
+    Gate("three on one, ON less OFF", at_most(0, Unit.SHARE), read_piling_change, only="piling"),
+    Gate("the human's share of shots", EVEN_HAND, lambda run: read_human(run, "bot_shots_at_him", "bot_shots"), guess=True,
+         needs=Needs.HUMAN),
+    Gate("the human's share of traps", EVEN_HAND, lambda run: read_human(run, "trap_catches_of_him", "trap_catches"), guess=True,
+         needs=Needs.HUMAN),
+    Gate("the dial in its band", at_least(0.80, Unit.SHARE), read_dial_band, guess=True, needs=Needs.DIAL),
+    Gate("the dial out of its bracket", NONE, read_dial_bracket, guess=True, needs=Needs.DIAL),
+    Gate("the artefact lies", at_most(0.30, Unit.SHARE), read_untaken, guess=True, versions=("catch",)),
+    Gate("from lying to taken", at_most(20, Unit.SECONDS), read_time_to_take, guess=True, versions=("catch",)),
+    Gate("a carrier's hold", at_least(10, Unit.SECONDS), read_hold, guess=True, versions=("catch",)),
+    Gate("a carrier's hold, ON over OFF", at_least(1.15, Unit.RATIO), read_hold_change, guess=True, kinds=BOTH_KINDS,
+         versions=("catch",), only="evade"),
+    Gate("matches the hold ends", at_least(0.25, Unit.SHARE), read_goal_share, guess=True, versions=("catch",), needs=Needs.END),
+    Gate("matches at the battery rung", at_least(0.25, Unit.SHARE), read_rung, guess=True, versions=("race",), needs=Needs.END),
+    Gate("of those, ended by a strike", at_least(0.50, Unit.SHARE), read_strike_ends, guess=True, versions=("race",), needs=Needs.END),
+    Gate("strikes landed", at_least(0.20, Unit.SHARE), read_strikes_landed, guess=True, versions=("race",), needs=Needs.END),
+    Gate("A/A, off level", at_most(2, Unit.SPREADS), read_level, kinds=BOTH_KINDS, only="aa"),
+    Gate("A/A, worst map's spread", at_most(0.05, Unit.SHARE), read_spread, kinds=BOTH_KINDS, only="aa"),
+)
+
+
+@dataclass(frozen=True)
+class Result:
+    gate: Gate
+    status: str
+    reading: Reading | None = None
+    note: str = ""
+
+
+def judge(gate: Gate, run: Run) -> Result:
+    if (why := gate.absent(run)) is not None:
+        return Result(gate, "not here", note=why)
+    try:
+        reading = gate.read(run)
+    except NotMeasured as cause:
+        return Result(gate, "NOT-MEASURED", note=str(cause))
+    except TooFew as cause:
+        return Result(gate, "TOO-FEW", note=str(cause))
+    return Result(gate, "PASS" if gate.limit.met(reading.value) else "FAIL", reading)
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """A version's gates, and the logs that could not be read."""
+
+    run: Run
+    results: tuple[Result, ...]
+    broken: tuple[str, ...]
+
+    @property
+    def word(self) -> str:
+        read = [result.status for result in self.results if result.status != "not here"]
+        if self.broken or "FAIL" in read:
+            return "FAIL"
+        return "PASS" if read and all(status == "PASS" for status in read) else "INCOMPLETE"
+
+
+def is_lone(names: Iterable[str]) -> bool:
+    """Whether a folder's cells are lone ones; a folder of both kinds is refused, for one reader's verdict would hide the other's."""
+    lone = {Cell.parse(name) is not None for name in names}
+    if len(lone) == 2:
+        raise SystemExit("ab-read.py: the folder has team cells and lone cells; read them in runs of their own")
+    return lone == {True}
+
+
+def read_run(
+    a_files: dict[str, pathlib.Path],
+    b_files: dict[str, pathlib.Path],
+    changes: Iterable[str],
+    evidence: Callable[[str, dict[str, pathlib.Path], dict[str, pathlib.Path]], Evidence],
+) -> list[Verdict]:
+    """Every version of the folder, each against its gates. `evidence` reads what a version's logs say beside the lone sums."""
+    verdicts = []
+    for version in VERSIONS:
+        files = [{n: p for n, p in arm.items() if (c := Cell.parse(n)) and c.version == version} for arm in (a_files, b_files)]
+        if not any(files):
+            continue
+        arms: list[dict[Cell, Match]] = [{}, {}]
+        broken = sorted({f"{'AB'[k]}-{name}" for k in (0, 1) for name in files[1 - k].keys() - files[k].keys()})
+        for k, arm in enumerate(files):
+            for name, path in arm.items():
+                cell = Cell.parse(name)
+                match = Match.parse(cell, path.read_text(encoding="utf-8", errors="replace"))
+                if match is None:
+                    broken.append(path.name)
+                else:
+                    arms[k][cell] = match
+        kinds = {match.kind for arm in arms for match in arm.values()}
+        if len(kinds) > 1:
+            raise SystemExit(f"ab-read.py: the {version} cells are of rooms and of mixed rooms; read them in runs of their own")
+        run = Run(version, kinds.pop() if kinds else Kind.ROOMS, *arms, frozenset(changes), evidence(version, *files))
+        results = tuple(judge(gate, run) for gate in GATES if version in gate.versions)
+        verdicts.append(Verdict(run, results, tuple(broken)))
+    return verdicts
+
+
+def _rate(parts: list[Part], field: str) -> float:
+    minutes = sum(part.place_minutes for part in parts)
+    return sum(part.total(field) for part in parts) / minutes if minutes else 0.0
+
+
+def rooms_table(run: Run) -> list[str]:
+    """By map and size, the ON arm: how fast it kills, how long a match is, who kills. No limits: the default size is chosen from it."""
+    lines = [f"  {'room':10} {'kills/pl.min':>12} {'length':>8} {'at goal':>8}  kills a place-minute by role"]
+    groups: dict[tuple[int, int], list[Part]] = defaultdict(list)
+    for part in run.on(end=None):
+        groups[part.match.cell.level, part.match.cell.places].append(part)
+    for _, parts in sorted(groups.items()):
+        ends = [part.match for part in parts if part.match.cell.end]
+        roles: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
+        for part in parts:
+            for place in part.match.lone.get("by_place") or []:
+                if place["crew"] in part.crews:
+                    roles[place["role"]][0] += place["kills"]
+                    roles[place["role"]][1] += part.match.minutes
+        length = f"{statistics.fmean(match.minutes for match in ends):.1f} min" if ends else "-"
+        goals = f"{sum(match.at_goal for match in ends)}/{len(ends)}" if ends else "-"
+        by_role = " ".join(f"{role} {kills / minutes:.2f}" for role, (kills, minutes) in sorted(roles.items()) if minutes)
+        lines.append(f"  {parts[0].match.cell.room:10} {_rate(parts, 'kills'):>12.2f} {length:>8} {goals:>8}  {by_role}")
+    return [*lines, f"  {HUMANS}"]
+
+
+def print_verdict(verdict: Verdict, out: Any = sys.stdout) -> None:
+    run = verdict.run
+    matches = sum(len(arm) for arm in (run.a, run.b))
+    change = f", CHANGE={' '.join(sorted(run.changes))}" if run.changes else ""
+    on = "arm B's rooms are ON" if run.kind is Kind.ROOMS else "crew 1 is ON in every room"
+    print(f"== lone play, {run.version}: {matches} matches, {run.kind.value} ({on}{change})", file=out)
+    if verdict.broken:
+        print(f"FAIL: logs missing or no whole match of their cell (rerun them): {', '.join(verdict.broken)}", file=out)
+    print(f"  {'gate':36} {'measured':>10}  {'limit':16} {'':6} {'':12} over", file=out)
+    for result in verdict.results:
+        if result.status == "not here":
+            continue
+        gate, reading = result.gate, result.reading
+        measured = gate.limit.unit.show(reading.value) if reading else "-"
+        over = f"{reading.over}{f' ({reading.where})' if reading.where else ''}" if reading else result.note
+        guess = "GUESS" if gate.guess else ""
+        print(f"  {gate.name:36} {measured:>10}  {str(gate.limit):16} {guess:6} {result.status:12} {over}", file=out)
+    if absent := [f"{result.gate.name} ({result.note})" for result in verdict.results if result.status == "not here"]:
+        print(f"  not in this run: {'; '.join(absent)}", file=out)
+    if run.parts(end=None):
+        for line in rooms_table(run):
+            print(line, file=out)
+    missed = [result.gate.name for result in verdict.results if result.status in ("FAIL", "NOT-MEASURED", "TOO-FEW")]
+    print(f"verdict lone {run.version}: {verdict.word}{f' ({chr(59).join(missed)})' if missed else ''}", file=out)
+
+
+def summary(verdicts: list[Verdict]) -> dict[str, Any]:
+    """The verdicts as plain data (ab-read.py --json)."""
+    return {
+        v.run.version: {
+            "verdict": v.word,
+            "kind": v.run.kind.value,
+            "broken": list(v.broken),
+            "gates": {
+                r.gate.name: {
+                    "status": r.status,
+                    "value": r.reading.value if r.reading else None,
+                    "limit": str(r.gate.limit),
+                    "over": r.reading.over if r.reading else r.note,
+                    "where": r.reading.where if r.reading else "",
+                }
+                for r in v.results
+            },
+        }
+        for v in verdicts
+    }

@@ -4,6 +4,7 @@
 Usage:
     python3 ab-read.py <ab_dir> [--arm B] [--clean-cpu <dir>] [--json <out.json>] [--strict]
     python3 ab-read.py --pair-dirs <dir_a> <dir_b> [--clean-cpu <dir>] [--json <out.json>] [--strict]
+    python3 ab-read.py <dir of lone cells> [--change pace,piling] [--offline-peak-mb <n>] ...
 
 In single-folder mode, compares A-*.log against <ARM>-*.log in <ab_dir> (read-only; creates
 no symlinks or temporary files). In --pair-dirs mode, compares matching *.log filenames across
@@ -20,6 +21,8 @@ Computes:
   - Tactical / camper / held-lane / raid / steal summary
   - Optional clean uncontended JOBS=4 16-map CPU summary (auto-detected at <ab_dir>/clean-cpu-j4
     or passed via --clean-cpu)
+  - For a folder of lone cells (Free for All, its twists, Catch the Battery, Arms Race): each version against the
+    limits of lone play (lone_read.py; baseline.md, "Lone play"). Those decide, and the paired table is only shown
 """
 
 from __future__ import annotations
@@ -36,8 +39,11 @@ import sys
 from collections import defaultdict
 from typing import Any, Callable
 
+import lone_read
+
 NOTICE = re.compile(r"test \S+ has been running for over \d+ seconds\n?")
-DECISIONS = re.compile(r"^\s*(\S+) (\d+v\d+): decisions ([0-9a-f]+)", re.M)
+DECISIONS = re.compile(r"^\s*(\S+) (\d+(?:v\d+|ffa)): decisions ([0-9a-f]+)", re.M)
+SUMS = lone_read.SUMS
 STUCKEP = re.compile(
     r"STUCKEP place=(\d+) team=(\d+) t0=([\d.]+) t1=([\d.]+) at=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)"
 )
@@ -90,7 +96,7 @@ def _routes(key: str) -> Callable[[str], int | None]:
 
 def _sums(key: str) -> Callable[[str], Any]:
     def read(block: str) -> Any:
-        m = re.search(r"sums: (\{.*\})", block)
+        m = SUMS.search(block)
         if not m:
             return None
         v = json.loads(m.group(1)).get(key)
@@ -105,7 +111,7 @@ def _owner(key: str) -> Callable[[str], Any]:
     parts = key.split(".")
 
     def read(block: str) -> Any:
-        m = re.search(r"sums: (\{.*\})", block)
+        m = SUMS.search(block)
         if not m:
             return None
         v: Any = json.loads(m.group(1)).get("owner", {})
@@ -757,7 +763,7 @@ def _parse_tactical_arm(cell_files: dict[str, pathlib.Path]) -> dict[str, Any]:
     }
     for cell, path in sorted(cell_files.items()):
         t = path.read_text(encoding="utf-8", errors="replace")
-        m_sum = re.search(r"sums: (\{.*\})", t)
+        m_sum = SUMS.search(t)
         if not m_sum:
             continue
         out["n"] += 1
@@ -893,12 +899,41 @@ def parse_clean_cpu_dir(folder: pathlib.Path) -> dict[str, Any] | None:
     }
 
 
+def lone_evidence(
+    events_root: pathlib.Path | None,
+    arm: str,
+    clean_cpu: dict[str, Any] | None,
+    offline_peak_mb: float | None,
+) -> Callable[..., lone_read.Evidence]:
+    """What this reader finds in a version's logs for the lone gates, by the same rules as for a team run."""
+    clean = [
+        row | {"cell": cell}
+        for row in (clean_cpu["rows"] if clean_cpu else ())
+        if (cell := lone_read.Cell.parse(row["name"].removesuffix(".log")))
+    ]
+
+    def evidence(
+        version: str, a_files: dict[str, pathlib.Path], b_files: dict[str, pathlib.Path]
+    ) -> lone_read.Evidence:
+        stuck = compute_stuck_spots(a_files, b_files, events_root, arm)
+        return lone_read.Evidence(
+            stuck_verdict=stuck["stuck_verdict"],
+            no_way_verdict=stuck["no_way_verdict"],
+            clean_cpu=tuple(row for row in clean if row["cell"].version == version),
+            offline_peak_mb=offline_peak_mb,
+        )
+
+    return evidence
+
+
 def analyze(
     a_files: dict[str, pathlib.Path],
     b_files: dict[str, pathlib.Path],
     arm: str = "B",
     events_root: pathlib.Path | None = None,
     clean_cpu_dir: pathlib.Path | None = None,
+    changes: tuple[str, ...] = (),
+    offline_peak_mb: float | None = None,
 ) -> dict[str, Any]:
     rows_a, bad_a = parse_logs(a_files)
     rows_b, bad_b = parse_logs(b_files)
@@ -908,6 +943,12 @@ def analyze(
     tac_a = _parse_tactical_arm(a_files)
     tac_b = _parse_tactical_arm(b_files)
     clean_cpu = parse_clean_cpu_dir(clean_cpu_dir) if clean_cpu_dir else None
+
+    lone = None
+    if lone_read.is_lone(a_files.keys() | b_files.keys()):
+        lone = lone_read.read_run(
+            a_files, b_files, changes, lone_evidence(events_root, arm, clean_cpu, offline_peak_mb)
+        )
 
     by_metric = {m["name"]: m for m in core["metrics"]}
     deaths_dry_b = by_metric["deaths dry"]["b"]
@@ -920,6 +961,7 @@ def analyze(
         "stuck": stuck,
         "tactical": {"A": tac_a, arm: tac_b},
         "clean_cpu": clean_cpu,
+        "lone": lone,
         "gate": {
             "verdict": core["verdict"],
             "deaths_dry_b": deaths_dry_b,
@@ -1106,7 +1148,24 @@ def _print_gate(gate: dict[str, Any], out: Any) -> None:
     )
 
 
+def print_lone_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
+    """A folder of lone cells: rooms' paired numbers to look at, then each version against its limits, which decide."""
+    arm, core = result["arm"], result["core"]
+    _print_pairs(core, arm, out)
+    if any(verdict.run.kind is lone_read.Kind.ROOMS for verdict in result["lone"]) and core["pairs"]:
+        _print_paired_table(core, arm, out)
+        print("(the table above is to look at: lone play has no limit on it)", file=out)
+        _print_cpu(result["cpu"], arm, out)
+        _print_stuck(result["stuck"], arm, out)
+    _print_clean_cpu(result["clean_cpu"], out)
+    for verdict in result["lone"]:
+        lone_read.print_verdict(verdict, out)
+
+
 def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
+    if result["lone"] is not None:
+        print_lone_report(result, out)
+        return
     arm, core = result["arm"], result["core"]
     _print_pairs(core, arm, out)
     if core["pairs"] == 0:
@@ -1130,7 +1189,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--clean-cpu", help="Optional folder of uncontended JOBS=4 16-map CPU logs")
     parser.add_argument("--json", help="Optional path to write machine-readable summary JSON")
     parser.add_argument("--strict", action="store_true", help="Exit 1 if verdict is FAIL or release gates fail")
+    parser.add_argument(
+        "--change",
+        default="",
+        help="Lone cells: what the ON arm changes, `,`-joined: "
+        + "; ".join(f"{name} ({what})" for name, what in lone_read.CHANGES.items()),
+    )
+    parser.add_argument("--offline-peak-mb", type=float, help="Lone cells: the offline program's peak memory, as measured")
     args = parser.parse_args(argv)
+    changes = tuple(change for change in args.change.split(",") if change)
+    if unknown := [change for change in changes if change not in lone_read.CHANGES]:
+        parser.error(f"--change: {unknown[0]!r} is none of {', '.join(lone_read.CHANGES)}")
 
     if args.pair_dirs and args.folder:
         parser.error("pass either <folder> or --pair-dirs DIR_A DIR_B, not both")
@@ -1149,8 +1218,18 @@ def main(argv: list[str] | None = None) -> int:
         events_root = root
         clean_cpu_dir = pathlib.Path(args.clean_cpu) if args.clean_cpu else (root / "clean-cpu-j4")
 
-    result = analyze(a_files, b_files, arm=args.arm, events_root=events_root, clean_cpu_dir=clean_cpu_dir)
-    print_report(result)
+    result = analyze(
+        a_files,
+        b_files,
+        arm=args.arm,
+        events_root=events_root,
+        clean_cpu_dir=clean_cpu_dir,
+        changes=changes,
+        offline_peak_mb=args.offline_peak_mb,
+    )
+    if result["lone"] is None and (changes or args.offline_peak_mb is not None):
+        parser.error("--change and --offline-peak-mb are for lone cells")
+    print_report(result, sys.stdout)
 
     if args.json:
         serializable = {
@@ -1164,8 +1243,12 @@ def main(argv: list[str] | None = None) -> int:
             },
             "clean_cpu": result["clean_cpu"],
         }
+        if result["lone"] is not None:
+            serializable["lone"] = lone_read.summary(result["lone"])
         pathlib.Path(args.json).write_text(json.dumps(serializable, indent=2) + "\n", encoding="utf-8")
 
+    if args.strict and result["lone"] is not None:
+        return int(any(verdict.word != "PASS" for verdict in result["lone"]))
     if args.strict:
         gate = result["gate"]
         if (
