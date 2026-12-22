@@ -5,8 +5,7 @@ use crate::v026g::bots::know::Source;
 use crate::v026g::bots::objective::{LoneMode, Mode};
 use crate::v026g::bots::plays::Go;
 use crate::v026g::bots::plays::tests::Scenario;
-use crate::v026g::bots::tactics::Tactics;
-use crate::v026g::bots::tactics::tests::field_with_solids;
+use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
 use crate::v026g::bots::view::{ArtefactShown, LoneShown, Standing};
 
 /// Catch the Artifact on the field, the artefact as `artefact` says.
@@ -88,7 +87,7 @@ fn with_a_room() -> Scenario {
         [[p, q, r], [p, r, t], [r, q, p], [t, r, p]].map(|v| mapdata::Triangle { v, walker: mapdata::WalkerBehaviour::BySlope })
     };
     let walls = [wall((56.0, 0.0), (56.0, 24.0)), wall((56.0, 24.0), (77.0, 24.0))].concat();
-    s.tactics = Tactics::new(field_with_solids(&walls, |_| {}), 1.0);
+    s.play_on(field_with_solids(&walls, solo_points));
     s
 }
 

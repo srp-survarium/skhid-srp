@@ -344,8 +344,7 @@ mod tests {
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::side::Side;
-    use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::tactics::tests::field_with_solids;
+    use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
     use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
     /// Every place alone, and the bot (place 0) at `feet` with the battery in its hands.
@@ -418,7 +417,7 @@ mod tests {
     #[test]
     fn it_comes_at_a_man_who_faces_it_by_ground_he_does_not_see() {
         let mut s = last_rung(Vec3::new(30.0, 0.0, 12.0));
-        s.tactics = Tactics::new(field_with_solids(&wall_x(18.0, 10.0, 17.5), |_| {}), 1.0);
+        s.play_on(field_with_solids(&wall_x(18.0, 10.0, 17.5), solo_points));
         let him = Vec3::new(15.0, 0.0, 20.0);
         man(&mut s, 1, him, Vec3::new(30.0, 0.0, 12.0));
         let corner = chosen(&s, None).and_then(|way| way.corner).expect("round by the wall");

@@ -8,7 +8,7 @@ use crate::v026g::bots::plays::Go;
 use crate::v026g::bots::plays::collect::UsePresses;
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::tactics::Tactics;
-use crate::v026g::bots::tactics::tests::field_with_solids;
+use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
 
 /// Where the artefact lies in these tests: dropped on the floor (`Params::dropped_at`).
 const AT: Vec3 = Vec3::new(30.0, 0.13, 30.0);
@@ -134,7 +134,7 @@ fn on_a_crate_it_is_taken_from_beside() {
     let (top, mut s) = (1.6, catch(ArtefactShown::NotYet, &[]));
     let on_top = Vec3::new(30.0, top + 0.13, 30.0);
     let solids = crate_of(Vec3::new(29.5, 0.0, 29.5), Vec3::new(30.5, top, 30.5));
-    s.tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
+    s.play_on(field_with_solids(&solids, solo_points));
     s.view.standing = Standing::Lone(LoneShown::catch_for_test(lies(on_top, 360_000), &[]));
     let rule = LoneShown::rule_for_test();
     let beside = stands_to_try(&s.cx(0), rule, on_top);
