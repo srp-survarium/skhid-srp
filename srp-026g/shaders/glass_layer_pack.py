@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Split the one-layer glass's G-buffer programs by a mode in place of the screen row (#4569).
+"""Split the one-layer glass's G-buffer programs by a mode in place of the screen row, and lay the
+layer they draw over the kept frame (#4569).
 
     glass_layer_pack.py <stock resources.db> <content packs folder> <new pack folder>
 
@@ -21,6 +22,12 @@ with alpha 1, the layer pass (the exe binds a nonzero texel) keeps what is, with
 alpha. The texture is declared in the code alone: the engine builds a program's
 texture table from the reflection, which stays as it was, as do the signatures.
 Every other instruction stays where it was: the alpha test's discard is before the test.
+
+Both programs of the one-layer resolve (olta_blend.ps, vostok-glass's) become
+sm_4_0/glass_composite.ps: the lit layer over the kept frame, which the exe binds at
+slot 125 too, by the albedo's alpha where that is a see-through texel's. Its reflection
+is the same source's with the engine's two textures alone, the replaced program's byte
+for byte. Needs Wine and fxc (fxc.sh).
 """
 import argparse
 import functools
@@ -30,17 +37,19 @@ import sys
 
 from gbuffer_inputs import MATERIAL_PACKS, installed, sha
 from post_blend_pack import HERE, STOCK_DB, dxbc_at
-from recover import Db
+from recover import Db, Dxbc, Fxc
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import INPUT, OUTPUT, Program, dest, float_bits, ins, scalar, store, string, uint, value  # noqa: E402
 
-FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058}
-GLASS = {'gbuffer_pass.ps': 498, 'gbuffer_spec_aa.ps': 498}
-# Every pack of release/content.tsv that makes or replaces a program of the two families.
+RESOLVE = 'olta_blend.ps'
+FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058, RESOLVE: 2}
+CHANGED = {'gbuffer_pass.ps': 498, 'gbuffer_spec_aa.ps': 498, RESOLVE: 2}
+# Every pack of release/content.tsv that makes or replaces a program of the three families.
 LAYERS = MATERIAL_PACKS + ('parallax-near', 'static-detail', 'olta-coverage', 'srgb-albedo', 'specular-aa',
-                           'grass-edges')
-INPUTS = 'd50168193e29db607f3add817a01b53eaab2fe8d861ccaf0a2136c70c8f79908'
+                           'grass-edges', 'vostok-glass')
+COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
+INPUTS = '2a49bb1e5c7c6ded646f4f49acb760436947b7d6213ad1dace09aeafba49366f'
 MODE_SLOT = 125
 AND, DISCARD, ENDIF, FTOU, IEQ, IF, INE, LD, LT, MOVC, NE = 1, 13, 21, 28, 32, 31, 39, 45, 49, 55, 57
 NONZERO = 1 << 18
@@ -202,6 +211,30 @@ def split(dx):
     return p.finish()[4:]
 
 
+def composite():
+    """glass_composite.ps, with the reflection of its build without the kept frame's texture."""
+    built = []
+    for reflection in (0, 1):
+        program, error = Fxc(1).compile(COMPOSITE, 'ps_4_0', [('REFLECTION', str(reflection))])
+        if error:
+            raise ValueError(error)
+        built.append(Program(bytes(4) + program.data))
+    p, engine = built
+    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, MODE_SLOT] or
+            [op[2] for op in engine.ops if op[0] & 2047 == RESOURCE] != [0, 1] or
+            any(p.chunks[tag] != engine.chunks[tag] for tag in (b'ISGN', b'OSGN'))):
+        raise ValueError('unexpected composite')
+    p.chunks[b'RDEF'] = engine.chunks[b'RDEF']
+    return p.finish()[4:]
+
+
+def resolve(dx, over):
+    """The composite for a resolve program: the engine's effect binds what that one's reflection names."""
+    if any(Dxbc(dx).chunks[tag] != Dxbc(over).chunks[tag] for tag in ('RDEF', 'ISGN', 'OSGN')):
+        raise ValueError('changed shader interface')
+    return over
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stock', type=Path)
@@ -211,25 +244,28 @@ def main():
     if args.out.exists():
         parser.error(f'{args.out} already exists')
     files = installed(Db(args.stock), args.packs, FAMILIES, LAYERS, INPUTS)
+    over = composite()
     outputs, operations = {}, []
     for path, base in files.items():
         at = dxbc_at(base)
         dx = base[at:]
-        if b't_transparency\0' not in dx:
+        layered = path.split('/')[2] == RESOLVE
+        if not layered and b't_transparency\0' not in dx:
             if float_bits(0.975).to_bytes(4, 'little') in dx:
                 parser.error(f'{path}: a one-layer test without its texture')
             continue
         try:
-            outputs[path] = base[:at] + split(dx)
+            outputs[path] = base[:at] + (resolve(dx, over) if layered else split(dx))
         except ValueError as exc:
             parser.error(f'{path}: {exc}')
         operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
-    counts = {family: sum(path.split('/')[2] == family for path in outputs) for family in GLASS}
-    if counts != GLASS:
-        parser.error(f'unexpected number of one-layer programs, {counts}')
+    counts = {family: sum(path.split('/')[2] == family for path in outputs) for family in CHANGED}
+    if counts != CHANGED:
+        parser.error(f'unexpected number of programs, {counts}')
     pack = {
         'format_version': 1, 'id': 'glass-layer', 'version': '1', 'target_build': '0.26g',
-        'description': 'One-layer glass split by the mode texture at slot 125, not by row. '
+        'description': 'One-layer glass split by the mode texture at slot 125, not by row, and the layer '
+                       'laid over the kept frame. '
                        'Built by srp-026g/shaders/glass_layer_pack.py. '
                        f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,

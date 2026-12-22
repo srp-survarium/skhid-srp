@@ -1,0 +1,31 @@
+// The glass layer over the kept frame (#4569), in place of the one-layer resolve: both programs
+// of olta_blend.ps, drawn by exe patch 447 through the resolve's effect after the stages ran a
+// second time over the see-through texels alone.
+//
+// The layer pass of gbuffer_pass (glass_layer_pack.py) wrote a see-through texel's opacity, which
+// is between 0.025 and 0.975, to the albedo's alpha; every other pixel has 1 there. Such a pixel
+// is the lit layer over the first layer's frame by that opacity. Every other pixel is the first
+// layer's frame as it was. Each pixel reads its own texel of the three, no row and no neighbour.
+Texture2D t_diffuse : register(t0);      // albedo; .a the glass's opacity
+Texture2D t_frame_color : register(t1);  // the lit layer
+#if REFLECTION
+// The reflection the engine reads names its own two textures alone.
+#define t_kept t_frame_color
+#else
+Texture2D t_kept : register(t125);       // the first layer's frame, bound by the exe
+#endif
+
+struct Input
+{
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+};
+
+float4 main(Input input) : SV_Target
+{
+    int3 pixel = int3(input.position.xy, 0);
+    float a = t_diffuse.Load(pixel).a;
+    float3 kept = t_kept.Load(pixel).rgb;
+    float3 layer = t_frame_color.Load(pixel).rgb;
+    return float4(0.025f < a && a < 0.975f ? kept * (1 - a) + layer * a : kept, 1);
+}
