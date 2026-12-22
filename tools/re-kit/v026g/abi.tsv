@@ -169,6 +169,7 @@ va	name	source	ret_cleanup	result
 0x0004fbd0	vostok::vfs::physical_path_mounter::mount_root	manual	4	
 0x000573c0	vostok::math::float4x4::create_translation	manual	0	EAX = the matrix: identity rotation, the vector in row 3 (row-vector, v * M)
 0x0005afe0	vostok::sound::sound_instance_proxy_internal::stop	manual	0	
+0x0005d2a0	vostok::sound::sound_scene::create_sound_propagator	manual		EAX the propagator, 0 when the scene's pool is full (scene+1D0h: count +24h, capacity +28h, 50h each; 0x5D2CC), which it logs as an error: "can't allocate sound_propagator, memory pool is empty :(" (0x5D359)
 0x000621b0	vostok::render::animated_model_instance_cook::delete_resource	manual	4	
 0x00067089		auto	0	
 0x0006771c		auto	0	
@@ -2905,7 +2906,7 @@ va	name	source	ret_cleanup	result
 0x00373ad0	vostok::network::torrent_client::set_debug_info_state	manual	4	none; posts set_debug_info_state_impl(lobby_torrent_stats 0x1F1D9D1)
 0x00373c20	vostok::network::torrent_client::start_seeding_impl	manual	8	none; a pipe in state 1 is deleted; with no pipe: new win_utils::pipe, accept L"\\.\pipe\vostok_updater_pipe-%s" (the narrow product name 0xE4390 through a wide %s: garbled, 0x373CB0), message handler 0x373BD0 into this+0Ch; OpenSCManagerA/OpenServiceA("<product> Update Service", SERVICE_START); 9 argv (<exe dir>\survarium_updater.exe, seed, pipe, InstallLocation, user data folder, user name, port_number, true/false, limit x 1024 "%d"); StartServiceW (0x373F4A) only when HKCU Software\Vostok Games\<garbled product> opens (it never does, 0x373EE2: silent return); its failure logs "Can't start survarium updater for seeding torrents". No CreateProcess fallback
 0x00374020	vostok::network::torrent_client::stop_seeding_impl	manual	0	none; pipe state neither 0 nor 1: pipe::disconnect, debug info's seeding byte (this+0Ch) := 0. The updater exits on the pipe's close
-0x00374050	vostok::network::torrent_client::change_upload_speed_limit_impl	manual	4	none; pipe state 3: sends id 1Eh, u64 limit x 1024 (bytes/s), logs "Can't change upload speed limit to value %d. Error code: [%d]" on a send error; pipe not connected: binds itself as the pipe's on_connected (pipe+20h), so the limit goes out when the updater connects; no pipe: nothing
+0x00374050	vostok::network::torrent_client::change_upload_speed_limit_impl	manual	4	none; pipe state 3: sends id 1Eh, u64 limit x 1024 (bytes/s), logs "Can't change upload speed limit to value %d. Error code: [%d]" on a send error; pipe not connected: binds itself as the pipe's on_connected (pipe+20h), so the limit goes out when the updater connects; no pipe: nothing Sends the seeding pipe message 1Eh (pipe::send 0x373400); logs "Can't change upload speed limit ..." when the send's error code is 0, the test inverted (0x37411F; patch 492 turns it).
 0x00374260	vostok::network::torrent_client::set_debug_info_state_impl	manual	4	none; pipe state 3 and the flag differs from this+8: sends id 22h, u8 FFh (on) or 0, then this+8 := flag
 0x00373bd0	vostok::network::torrent_client::start_seeding_impl's pipe message handler (seeding debug info)	manual	0	none; copies packet bytes +3 (u8, != 0 = seeding), +4, +8, +0Ch (three u32) into the 16-byte debug info; reads no id (the updater's 18h seeding_debug_tick is the shape it expects)
 0x003736d0	vostok::network::torrent_client's registry string read (RegQueryValueExW, REG_SZ only)	manual	8	AL: 1 when the value is REG_SZ and fits (terminated in place)
@@ -3021,7 +3022,7 @@ va	name	source	ret_cleanup	result
 0x00132a90	vostok::render::backend::set_ps_constant	manual	4	void
 0x001af590	vostok::render::dof_shader_constants::dof_shader_constants	manual	0	EAX=this
 0x001af6d0	vostok::render::dof_shader_constants::set	manual	24	void
-0x0011aa10	vostok::render::resource_pools::allocate_geometry_pool [descriptive]	manual	4	EDX:EAX: the two pools' chunk bytes summed (resource_pools::initialize logs it as "geometry pool size" and takes it from the texture pool's budget)
+0x0011aa10	vostok::render::resource_pools::allocate_geometry_pool [descriptive]	manual	4	EDX:EAX: the two pools' chunk bytes summed (resource_pools::initialize logs it as "geometry pool size" and takes it from the texture pool's budget) EDX:EAX the bytes of the chunks of the two hw_buffer_pools it makes (0x3D40D0): indices 20 x 1 MiB (pushed at 0x11AA37), vertices 22 x 4 MiB (0x11AA6D; patch 491: 28).
 0x003d40d0	vostok::render::hw_buffer_pool::hw_buffer_pool [descriptive]	manual	12	EAX: the receiver (EDI)
 0x003d3c70	vostok::render::hw_buffer_pool_chunk::hw_buffer_pool_chunk [descriptive]	manual	4	EAX: the receiver (ESI)
 0x003d43a0	vostok::render::hw_buffer_pool::used_memory [descriptive]	manual	0	EAX: the bytes of every chunk's taken ranges (last - first + 1 each; untyped_buffer's "No enough memory" line prints it as the first figure)
@@ -3078,7 +3079,7 @@ va	name	source	ret_cleanup	result
 0x003dd990	vostok::resources::pinned_ptr_const<unsigned char>::pinned_ptr_const [descriptive]	manual	4	EAX: the pinned pointer it filled {+0 the resource, a reference of its own; +4 its bytes, the node [resource+0D4h] + 34h, the node's pin count +2Ch one more; +8 their count, [resource+5Ch]}; a 0 resource gives {0, 0, 0}
 0x003c1020	vostok::resources::pinned_ptr_const<unsigned char>::~pinned_ptr_const [descriptive]	manual	0	none; the node's pin count one less (bytes - 34h, +2Ch), the reference given back (tail jump to 0x11450)
 0x002c88d0	survarium::items_dictionary_cook::translate_query	manual	4	none; one query of five binary configs (class 1Fh; resources/gameplay/db_static_dictionaries, quests/quests.options, items/modifications/modifications.options, skills/skills_tree.options, item_categories), its callback on_configs_loaded 0x2C8AA0 bound to the cook: mov ecx,5 / lea eax,[esp+3Ch] at 0x2C8963, query_resources at 0x2C896C
-0x002c8aa0	survarium::items_dictionary_cook::on_configs_loaded	manual	4	none; reads its five results by place (queries_result +12Ch, +40Ch, +6ECh, +9CCh, +0CACh: 0x2C8AF5..0x2C8BEC), never their count: a sixth result is not read
+0x002c8aa0	survarium::items_dictionary_cook::on_configs_loaded	manual	4	none; reads its five results by place (queries_result +12Ch, +40Ch, +6ECh, +9CCh, +0CACh: 0x2C8AF5..0x2C8BEC), never their count: a sixth result is not read Logs "old items dictionary format" (game_core, error) once for each items_dict row whose dict_id is lower than the row before (0x2C8FC2, at 0x2C906E), then sorts the table (0x2C91BF).
 0x001ec170	survarium::game::query_base_resources	manual	0	none; resources/startup.cfg and user_data/user.cfg as raw data, class 3 (mov eax,3 at 0x1EC182 into both requests), their callback game::on_configs_loaded 0x1EA210, which takes each result's managed resource (queries_result +128h, +408h) and reads its bytes through a pinned pointer (0x1EC380: 0x3DD990, 0x3C1020)
 0x002f4b40	survarium::shared_statistics::shared_statistics	manual	0	EAX the statistics
 0x002f4c20	survarium::shared_statistics::clear	manual	0	

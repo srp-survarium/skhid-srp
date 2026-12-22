@@ -5056,6 +5056,35 @@ and the new match's objects once each, the own objects kept in order with their 
 a match never made ready or of another match, and a match without a project, change nothing; both
 sites return with the original's stack and registers.
 
+## The vertex pool holds London (v0.42) (patch 491, unreleased)
+
+The render keeps every static mesh's vertices in a pool of 22 chunks of 4 MiB (88 MiB;
+resource_pools::allocate_geometry_pool, 0x11AA10). A buffer the full pool refuses is logged ("No enough
+memory in vertices pool, size:.., stride:.., ... fragmented memory: 87.9x of 88", an error, each line
+walking every range of the pool) and made a D3D11 buffer of its own, drawn the same
+(`../docs/notes/client_patch.md` section 3.88). In the owner's 100 live games of 2026-12-12..22 it came
+in three: London (v0.42) in the evening with 4 and with 10 players (276 and 230 lines, most of them
+right after the load) and a stock map, the sixth of its session, with 10 players (91 lines 2.5 s into
+the match); the buffers refused were 1.2 to 7.6 MiB in all. The pool's use at each load falls as well
+as rises between matches: what a map and its players need, no leak. Stock maps with stock gear sit at
+43 to 70 MiB; London (v0.42) alone is about 75, and the lobby's scene stays loaded under a match.
+
+`VERTEX_POOL` (0x11AA74, the chunk count pushed for hw_buffer_pool, 16h -> 1Ch): 28 chunks, 112 MiB.
+resource_pools::initialize takes the pools' bytes (summed from the chunks made) out of the streamed
+textures' budget, so the video memory in all is the same and 24 MiB of it move from textures to
+vertices ("geometry pool size: 132.00 Mb" in the log); six more chunk objects are 288 KiB of the render
+arena. A chunk is a buffer of usage DEFAULT with no CPU access. The index pool is as it was (20 MiB,
+18.3 at the most seen, no line). Not run in a game.
+
+## The upload limit's line only for a failed send (patch 492, unreleased)
+
+"Can't change upload speed limit to value 256. Error code: [0]" (network, an error) came whenever the
+game's word to the seeding pipe got through: torrent_client::change_upload_speed_limit_impl (0x374050)
+tests pipe::send's error code the wrong way round (0x37411D `cmp esi,ebp` / `jnz` past the log, EBP 0)
+and wrote the line for code 0, nothing for a failure. `UPLOAD_LIMIT_LOG` (0x37411F, `jnz` -> `jz`): the
+line for a failed send, with its code. The value is user.cfg's `change_seeding_upload_rate`. Not run in
+a game.
+
 ## Shots stay audible under heavy fire (patch 96, unreleased)
 
 The owner (2026-11-05): with a lot of shooting the sound breaks up and the bullets' sound
