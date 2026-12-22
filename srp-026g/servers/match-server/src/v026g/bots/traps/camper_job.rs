@@ -7,10 +7,11 @@ use super::super::plays::PlayKind;
 use super::super::side::{Side, Team};
 use super::super::tuning::TrapTuning;
 use super::habit::urgent;
+use super::ways_in::{WaysIn, homes};
 #[cfg(test)]
 use super::counts::camper;
 
-/// [bot traps] Why a held place gets no way-in point ([`way_in_ask`]): the camper job's note says it, the bench counts it.
+/// [bot traps] Why a held place gets no way-in point ([`WaysIn::ask`]): the camper job's note says it, the bench counts it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NoWayIn {
     /// The place (or his home) on no floor (`path::goal_floor`).
@@ -77,12 +78,12 @@ pub fn approach_way(
 
 /// [sliced way-in] A camper ask's answer once its search ended: the answer, and the asks and floors the search took (none when
 /// the regions answered with no search).
-type Answered<T> = (Result<T, NoWayIn>, Option<(u32, usize)>);
+pub(super) type Answered<T> = (Result<T, NoWayIn>, Option<(u32, usize)>);
 
 /// [sliced way-in] [`approach_way`] with at most `iters` floors of its search popped
 /// ([`super::tactics::Tactics::route_all_match_ask`], kept for `side`): none while the search goes on (it is kept for the
 /// next ask) or waits for a free slot; else the answer.
-fn approach_way_ask(
+pub(super) fn approach_way_ask(
     tactics: &super::super::tactics::Tactics,
     home: Vec3,
     spot: Vec3,
@@ -122,7 +123,7 @@ fn way_in_ends(tactics: &super::super::tactics::Tactics, home: Vec3, spot: Vec3)
 }
 
 /// On `route`, one point every `step_m` from `near_m` to `far_m` before its end, nearest first.
-fn points_before_end(route: &super::super::path::Route, j: &super::super::tuning::CamperJob) -> Vec<Vec3> {
+pub(super) fn points_before_end(route: &super::super::path::Route, j: &super::super::tuning::CamperJob) -> Vec<Vec3> {
     let length = route.length();
     let mut points = Vec::new();
     let mut back = j.near_m;
@@ -137,49 +138,6 @@ fn points_before_end(route: &super::super::path::Route, j: &super::super::tuning
 /// `near_m` to `far_m` before the spot, nearest first. None when either end has no floor or no way joins them.
 pub fn approach_points(tactics: &super::super::tactics::Tactics, home: Vec3, spot: Vec3, j: &super::super::tuning::CamperJob) -> Vec<Vec3> {
     approach_way(tactics, home, spot).map_or(Vec::new(), |route| points_before_end(&route, j))
-}
-
-/// [A324] The way-in point of a place `held`: the first point of his way there from `home`, `near_m`..`far_m` before it, out of
-/// his sight both ways for a placer crouched there ([`out_of_his_sight`]: the `TrapSpot` play stays on it crouched), and in no
-/// side's spawn area (his side's has no way for the walk, the team's own is no place for a trap). Else why there is none.
-/// [sliced way-in] At most `iters` floors of its search popped ([`approach_way_ask`], kept for `side`): none while the
-/// search goes on; else the answer.
-fn way_in_ask(
-    tactics: &super::super::tactics::Tactics,
-    home: Vec3,
-    held: Vec3,
-    j: &super::super::tuning::CamperJob,
-    side: Side,
-    iters: &mut usize,
-) -> Option<Answered<Vec3>> {
-    let (way, searched) = approach_way_ask(tactics, home, held, side, iters)?;
-    Some((
-        way.and_then(|route| way_in_on(tactics, &route, held, j)),
-        searched,
-    ))
-}
-
-/// [`way_in_ask`]'s point on `route`, the way to the place `held`.
-fn way_in_on(
-    tactics: &super::super::tactics::Tactics,
-    route: &super::super::path::Route,
-    held: Vec3,
-    j: &super::super::tuning::CamperJob,
-) -> Result<Vec3, NoWayIn> {
-    let way_m = route.length();
-    let points = points_before_end(route, j);
-    if points.is_empty() {
-        return Err(NoWayIn::TooShort { way_m });
-    }
-    let mut in_spawn = 0;
-    for &p in &points {
-        if tactics.in_spawn_area(p, None) {
-            in_spawn += 1;
-        } else if out_of_his_sight(&tactics.world.sight, held, p) {
-            return Ok(p);
-        }
-    }
-    Err(NoWayIn::AllRefused { way_m, points: points.len(), in_spawn })
 }
 
 /// The eye over the feet of a body moving crouched (`view::eye_height`: any speed over the still class's).
@@ -213,12 +171,12 @@ pub(super) const LEFT_PLAY_GRACE_MS: u32 = 1_300;
 ///   while that lasts;
 ///
 /// The point is the first of his way from his side's nearest spawn, `near_m`..`far_m` before the place, that his eye there does
-/// not see ([`way_in_ask`]); the nearest free bot with a trap within `max_walk_m` is sent (`plays::trap_spot`); a bot not done in
+/// not see ([`WaysIn::ask`]); the nearest free bot with a trap within `max_walk_m` is sent (`plays::trap_spot`); a bot not done in
 /// `give_up_s` is let go. Every decision is a note.
 #[allow(clippy::too_many_arguments, reason = "one commander step: the bots, the team's memory, the map and the sources")]
 pub(crate) fn camper_tick(
     bots: &[Option<Bot>],
-    knowledge: &mut super::super::know::TeamKnowledge,
+    (knowledge, ways_in): (&mut super::super::know::TeamKnowledge, &mut Vec<WaysIn>),
     view: &super::super::view::MatchView,
     tactics: &super::super::tactics::Tactics,
     t: &TrapTuning,
@@ -232,6 +190,7 @@ pub(crate) fn camper_tick(
     let Some(j) = t.camper_job else {
         knowledge.trapping.camper_traps.clear();
         knowledge.trapping.camper_no_way.clear();
+        ways_in.clear();
         return;
     };
     let map_side = bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
@@ -392,12 +351,11 @@ pub(crate) fn camper_tick(
         over.is_none()
     });
     knowledge.trapping.camper_no_way.retain(|spot| sources.iter().any(|l| l.id == *spot));
+    ways_in.retain(|ways| sources.iter().any(|l| l.id == ways.spot));
     // The way in of each held place without a point, searched once while it is held: [sliced way-in] each asking place gets an
     // equal share of `ROUTE_ALL_MATCH_PASS` floors a pass (`way_in_share`: at most `ROUTE_ALL_MATCH_SLICE`); past as many places
     // as the pass has shares, they take turns pass by pass. A place whose search goes on, or waits for a slot or its turn, is
     // asked again next pass.
-    let homes: Vec<Vec3> = tactics.spawns.of_others(map_side).map(|s| s.position).collect();
-    let nearest_home = |at: Vec3| homes.iter().copied().min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at)));
     let asks = |line: &super::super::threat::HeldLine| {
         !knowledge.trapping.camper_traps.iter().any(|c| c.spot == line.id) && !knowledge.trapping.camper_no_way.contains(&line.id)
     };
@@ -414,41 +372,36 @@ pub(crate) fn camper_tick(
         let in_turn = (rank + asking - first) % asking < turns;
         rank += 1;
         let kind = if line.battery.is_some() { CamperTrapKind::Battery } else { CamperTrapKind::Job };
-        let asked = match nearest_home(line.at) {
-            Some(home) => {
-                // [sliced way-in] This place's share of the pass; out of its turn it asks with nothing to pop, so its search
-                // waits for the next pass as it is.
-                let given = if in_turn { share } else { 0 };
-                let mut slice = given;
-                #[cfg(test)]
-                let cpu = super::super::cpu_time::thread();
-                let asked = way_in_ask(tactics, home, line.at, &j, side, &mut slice);
-                // A pass of a search (floors popped): its cost, for the bench's camper line.
-                #[cfg(test)]
-                if slice < given {
-                    let us = u64::try_from(super::super::cpu_time::thread().saturating_sub(cpu).as_micros()).unwrap_or(u64::MAX);
-                    camper::count(side, camper::WAY_IN_ASKS);
-                    camper::add(side, camper::WAY_IN_ASK_US, us);
-                    camper::max(side, camper::WAY_IN_ASK_MAX_US, us);
-                }
-                if asked.is_none()
-                    && let Some(ends) = way_in_ends(tactics, home, line.at)
-                {
-                    wanted.push(ends);
-                    // [sliced way-in] A pass that left its search not under way (no free slot of the team's: not kept) or
-                    // out of its turn: the passes it has waited, at 1, 2, 4, 8, .. of them.
-                    let waited = given == 0 || !tactics.route_all_match_under_way(side.byte(), ends);
-                    let passes = tactics.route_all_match_waits(side.byte(), ends, waited);
-                    if waited && passes.is_power_of_two() {
-                        let why = if given == 0 { "its turn for the pass's floors" } else { "a free search slot of the team's" };
-                        said.push(format!("{side}: {kind:?} {}'s way in waits for {why}: {passes} passes", line.id));
-                    }
-                }
-                asked
-            }
-            None => Some((Err(NoWayIn::NoFloor), None)),
-        };
+        let homes = homes(tactics, side, map_side, line.at, &j);
+        let mut ways = WaysIn::take(ways_in, line);
+        // [sliced way-in] This place's share of the pass; out of its turn it asks with nothing to pop, so its search
+        // waits for the next pass as it is.
+        let given = if in_turn { share } else { 0 };
+        let mut slice = given;
+        #[cfg(test)]
+        let cpu = super::super::cpu_time::thread();
+        let asked = ways.ask(tactics, &homes, &j, side, &mut slice);
+        // A pass of a search (floors popped): its cost, for the bench's camper line.
+        #[cfg(test)]
+        if slice < given {
+            let us = u64::try_from(super::super::cpu_time::thread().saturating_sub(cpu).as_micros()).unwrap_or(u64::MAX);
+            camper::count(side, camper::WAY_IN_ASKS);
+            camper::add(side, camper::WAY_IN_ASK_US, us);
+            camper::max(side, camper::WAY_IN_ASK_MAX_US, us);
+        }
         let Some((way_in, searched)) = asked else {
+            if let Some(ends) = ways.next(&homes).and_then(|home| way_in_ends(tactics, home, line.at)) {
+                wanted.push(ends);
+                // [sliced way-in] A pass that left its search not under way (no free slot of the team's: not kept) or
+                // out of its turn: the passes it has waited, at 1, 2, 4, 8, .. of them.
+                let waited = given == 0 || !tactics.route_all_match_under_way(side.byte(), ends);
+                let passes = tactics.route_all_match_waits(side.byte(), ends, waited);
+                if waited && passes.is_power_of_two() {
+                    let why = if given == 0 { "its turn for the pass's floors" } else { "a free search slot of the team's" };
+                    said.push(format!("{side}: {kind:?} {}'s way in waits for {why}: {passes} passes", line.id));
+                }
+            }
+            ways_in.push(ways);
             continue;
         };
         // [sliced way-in] A search that took more than one pass: how many, and its floors.

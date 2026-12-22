@@ -154,10 +154,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
             Some(threat::Mate { place: b.place, feet: p.feet, busy, playing, offer })
         })
         .collect();
-    let mut holds = match tuning.threat.cue_merge_m {
-        Some(m) => threat::holds_merged(held, tuning.threat.job_kills, m),
-        None => threat::holds(held, tuning.threat.job_kills),
-    };
+    let mut holds = threat::cued_holds(held, &tuning.threat);
     // [A342c] A spot cued for the first time: each of the team's bots looks once at its route ahead.
     if tuning.threat.replan_on_cue {
         let new = holds.iter().any(|l| !threat.cued_seen.contains(&l.id));
@@ -320,7 +317,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
             held.iter().filter(|l| threat.jobs.iter().any(|j| j.spot == l.id)).chain(battery_lines).cloned().collect();
         traps::camper_tick(
             bots,
-            &mut state.knowledge,
+            (&mut state.knowledge, &mut state.features.traps.ways_in),
             view,
             tactics,
             &tuning.traps,

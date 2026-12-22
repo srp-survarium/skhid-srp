@@ -98,6 +98,7 @@ mod kits;
 mod late_map;
 mod layer_table;
 mod live_zones;
+mod lone_traps;
 mod match_wide;
 mod motion_fidelity;
 mod narrow_census;

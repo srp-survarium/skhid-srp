@@ -50,6 +50,7 @@ mod plan;
 mod spot;
 #[cfg(test)]
 mod tests;
+mod ways_in;
 
 use std::sync::Arc;
 
@@ -96,6 +97,7 @@ pub(super) use look::{LookAt, TrapDrive, TrapLegs, drive};
 pub(super) use own_route::{OwnTrapRoute, own_trap_note, own_trap_route, own_trap_route_checked, own_trap_route_within};
 pub(super) use plan::{enemy_near_at, think};
 pub(super) use spot::learn_enemy_lanes;
+pub(super) use ways_in::WaysIn;
 use keep_off::{FallbackRoute, MineFields};
 use own_route::RefusedWay;
 

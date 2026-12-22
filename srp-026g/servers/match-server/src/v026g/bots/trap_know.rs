@@ -500,6 +500,8 @@ pub(super) struct TeamTraps {
     /// [A292 S1] The lanes of every enemy the side sensed, for the trap habit's score while it reads them
     /// (`SideState::trap_lanes`, `traps::learn_enemy_lanes`); empty otherwise.
     pub(super) lanes: super::know::HumanLanes,
+    /// The ways to held places still searched, in slices of the commander's passes (`traps::camper_tick`).
+    pub(super) ways_in: Vec<super::traps::WaysIn>,
 }
 
 #[cfg(test)]
