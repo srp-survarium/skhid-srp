@@ -941,13 +941,24 @@ impl IdTarget {
     }
 }
 
-/// The size of the G-buffer's targets this frame: the viewport the stage draws into.
+/// The size of the G-buffer's targets this frame: that of the texture behind the backend's first target, which
+/// `stage_gbuffer::execute` has just set (`gbuffer.targets_set`).
 pub fn frame_size(_: &Context<'_>) -> Option<[u32; 2]> {
-    // SAFETY: the backend's viewport, six floats the render thread set for the stage.
+    // SAFETY: the backend's first slot holds the view set_render_targets (0x11B666) wrote, an
+    // ID3D11RenderTargetView of a 2D texture the game's target table keeps alive; GetResource gives a reference
+    // of its texture, released here; the description is a whole D3D11_TEXTURE2D_DESC of ours.
     unsafe {
         let backend = raw::image::backend_global().backend()?;
-        let viewport = backend.viewport();
-        let (width, height) = (read(viewport.add(2)), read(viewport.add(3)));
-        (width >= 1.0 && height >= 1.0).then_some([width as u32, height as u32])
+        let view = read(backend.render_target0());
+        if view == 0 {
+            return None;
+        }
+        let mut resource = None;
+        raw::engine_view_get_resource(view as *mut c_void, &mut resource);
+        let resource = resource?;
+        let mut desc = TextureDesc { width: 0, height: 0, mip_levels: 0, array_size: 0, format: 0, sample_count: 0, sample_quality: 0, usage: 0, bind: 0, cpu_access: 0, misc: 0 };
+        raw::engine_texture2d_get_desc(Some(resource), (&raw mut desc).cast());
+        raw::engine_d3d_resource_release(Some(resource));
+        (desc.width > 0 && desc.height > 0).then_some([desc.width, desc.height])
     }
 }

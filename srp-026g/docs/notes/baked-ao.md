@@ -249,3 +249,41 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 - **Not read yet:** the grass's G-buffer effect; which passes besides `render_models` draw with the
   G-buffer's targets bound (decals rebind; the forward `draw_to_gbuffer` decals bind target 13
   alone); the sky's readers.
+
+### 6.3 The files and the game side, as built (2026-12-22; linked into an exe, not yet run)
+
+- **Files** (`ao_grid::surface`): a placed model's block (its surfaces' triangle records, its charts'
+  and tiles' records counted from 0, its three images: the received share BC4, the blocked directions
+  BC5, the sky BC4); bundles of blocks of about 4 MiB named by their content
+  (`baked_ao/store/<id>.aobundle`); a project's index (`baked_ao/<project>.aosurf`: the bundles, and
+  for each block its render visual and that visual's position, its bundle and offset, its images'
+  places in the pages, its record counts). `ao-bake --texels <spacing> --out <folder>` writes them;
+  a block already in the folder's store is not written again.
+- **Not in the bake at all:** the render visuals the breakable fixtures' patch shows, hides or moves
+  (`srp_lamps` in the project: 752 of Vector's 2206, 114 of the Radar Station's 1290). They neither
+  occlude nor have texels; they read the grids.
+- **Loading** (`baked_ao.rs` `Texels`, `vostok/baked_surface.rs`): the index is asked with the grids
+  at `project.insert`; `gbuffer.targets_set` (the render thread, every frame the G-buffer stage
+  draws) checks the project's render visuals against it (count, each block's position, bit for bit),
+  makes three texture arrays of 4096² pages and three buffers, and feeds an arrived bundle's blocks,
+  2 MiB a frame; `game.tick` asks for the next bundle. One bundle is in the process's memory at a
+  time.
+- **Drawing.** At `gbuffer.targets_set`, while the map's grids and surface are whole and its scene
+  is the one drawn, the patch's R32_UINT target (of the G-buffer's size, cleared to 0) becomes the
+  backend's fourth target. `gbuffer.draw` (0x1777F4, every surface `render_models` draws) runs
+  `baked_draw_026g.asm`: a table of surface instance to view, two entries a slot; a hit binds the
+  view at t126 unless it is the bound one, a miss calls the handler, which finds the instance's
+  render visual (the project's visual whose model holder's render instance it is), checks the model
+  (each baked surface's place in its level's list is a record of as many triangles) and enters the
+  record's view, or none. `gbuffer.models_drawn` empties the slot. Entries without a view are
+  forgotten every 64 frames (a model that loads later may get a freed model's record addresses).
+- **The resolve** reads the id target at t44 and the tables and pages at t45..t49; a pixel with a
+  record takes its values from the pages, any other from the grids.
+- **A map is whole or off:** `frame` answers true only with the grids ready, the surface ready and
+  this frame's G-buffer recorded.
+
+Open, in the order I take them: the first run (a rebake with the fixtures out and the index's last
+form, the surface-id programs over the test setup's layers); a check at the G-buffer effects'
+compile that the pixel program has the fourth output; the sky's readers; the stitch with moving
+things' own screen-space occlusion (needs the motion lane's class target); the option row, the
+Unicorn check, the README and PR text.
