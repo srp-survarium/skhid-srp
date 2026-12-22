@@ -99,6 +99,7 @@ with both arms by place (`ARMS=by-place`).
 | traps near a spawn | 0 | | both, not `race` | traps laid within the lone clear radius of a spawn point; Arms Race has no traps | the trap rule |
 | stranded lives | 0 | | both | lives of 10 s or more that never stand on a floor with a way back to the map's main area, every offered map; how far they walk says nothing (a cut-off roof can be 463 m2) | a bot that cannot get to the match is no player in it |
 | spawns with no way off | 0 | | both | lives that begin on such a floor, however short, every offered map | no spawn point without a way off is accepted |
+| lives given up in a match | at most 1 | GUESS | rooms | the most in any match, all cells: lives a bot gave up after 30 s of getting nowhere (`self_kill: nowhere` in the log says where and what failed) | each is a spot of the map or a fault of the walk to look at |
 | lives ended in 10 s | at most 19 % | | rooms | of the deaths, short cells, all maps | the humans' highest group: rooms of 7-9 (18.6 %) |
 | deaths out of rounds | at most 2 % | GUESS | rooms | of a room's deaths, the worst room | above it a dry bot needs a play of its own |
 | knows of no enemy | at most 25 % | GUESS | rooms, not `catch` | of the living time, the worst map: has sensed none in the last 20 s; in `catch` the carrier's dot is known to all | humans' lives are 24-38 s, their fights at 15 m |

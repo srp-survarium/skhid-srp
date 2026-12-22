@@ -460,6 +460,14 @@ def read_stranded(run: Run) -> Reading:
     return counted(run, "stranded")
 
 
+def read_given_up(run: Run) -> Reading:
+    """The most lives the bots of one match gave up, stuck beyond doubt."""
+    total = counted(run, "gave_up")
+    parts = run.on(end=None)
+    worst = max(parts, key=lambda part: part.total("gave_up"))
+    return Reading(worst.total("gave_up"), f"{len(parts)} matches, {total.value:.0f} in all", total.where)
+
+
 def read_traps(run: Run) -> Reading:
     near = counted(run, "traps_near_spawn")
     laid = sum(part.total("traps_laid") for part in run.on(end=None))
@@ -654,6 +662,7 @@ GATES: tuple[Gate, ...] = (
     Gate("traps near a spawn", NONE, read_traps, kinds=BOTH_KINDS, versions=all_but("race"), needs=Needs.ANY),
     Gate("stranded lives", NONE, read_stranded, kinds=BOTH_KINDS, needs=Needs.ANY),
     Gate("spawns with no way off", NONE, lambda run: counted(run, "closed_spawns"), kinds=BOTH_KINDS, needs=Needs.ANY),
+    Gate("lives given up in a match", at_most(1, Unit.COUNT), read_given_up, guess=True, needs=Needs.ANY),
     Gate("lives ended in 10 s", at_most(0.19, Unit.SHARE), read_short_lives),
     Gate("deaths out of rounds", at_most(0.02, Unit.SHARE),
          lambda run: worst_share(run.on(), by_room, "dry_deaths", "lives_ended", "deaths"), guess=True),

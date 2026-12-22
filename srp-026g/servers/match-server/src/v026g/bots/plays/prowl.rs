@@ -77,6 +77,8 @@ super::num::numbers! { Prowl {
 
 /// How many of the best look spots are asked for a way before the bot has nowhere to go.
 const LOOKS_ASKED: usize = 24;
+/// How many look spots stand for the way on from a place ([`Prowling::ways_off`]).
+const LOOKS_OFF: usize = 3;
 /// A bot shut in asks for a way on this often, ms.
 const ASK_AGAIN_MS: u32 = 2_000;
 /// A bot that got nowhere goes back the way it came for so long at most, ms, and so many places back ([`n::HEADWAY_M`] and more apart).
@@ -233,11 +235,12 @@ impl Prowling {
         self.trail.at.map_or(0, |stay| stay.tried_ms / ms(tuning.number(n::HEADWAY_S)).max(1))
     }
 
-    /// Where a way off from `feet` would lead: the places it came by, and the nearest look spot over `past_m` away.
+    /// Where a way off from `feet` would lead: the places it came by (none at its spawn), and the [`LOOKS_OFF`] nearest look spots over
+    /// `past_m` away.
     pub(crate) fn ways_off(&self, memo: &super::memo::Memo, tactics: &Tactics, feet: Vec3, past_m: f32) -> Vec<Vec3> {
-        let off = memo.look_spots(tactics).all().iter().map(|spot| (spot.at.distance_xz(feet), spot.at)).filter(|&(far, _)| far > past_m);
-        let nearest = off.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, at)| at);
-        self.trail.before.iter().copied().chain(nearest).collect()
+        let mut looks: Vec<Vec3> = memo.look_spots(tactics).all().iter().map(|spot| spot.at).filter(|at| at.distance_xz(feet) > past_m).collect();
+        looks.sort_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)));
+        self.trail.before.iter().copied().chain(looks.into_iter().take(LOOKS_OFF)).collect()
     }
 
     /// A new life begins elsewhere: no way it came.
@@ -1027,6 +1030,27 @@ mod tests {
             stood |= matches!(state, State::About { walk: Walk::Stand, .. });
         }
         assert!(stood, "{state:?}");
+    }
+
+    /// The ways off a place: back by where it came from, and on to the nearest look spots that are some way off; at its spawn those alone.
+    #[test]
+    fn the_ways_off_are_its_trail_and_the_nearest_look_spots() {
+        let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
+        man(&mut s, 1, Vec3::new(75.0, 0.0, 5.0));
+        let feet = s.view.places[0].feet;
+        let spawned = s.prowling.ways_off(&s.memo, &s.tactics, feet, 15.0);
+        assert_eq!(spawned.len(), LOOKS_OFF);
+        assert!(spawned.iter().all(|at| at.distance_xz(feet) > 15.0), "{spawned:?}");
+        let farthest = spawned.iter().map(|at| at.distance_xz(feet)).fold(0.0, f32::max);
+        let nearer = s.memo.look_spots(&s.tactics).all().iter().filter(|spot| (15.0..farthest).contains(&spot.at.distance_xz(feet))).count();
+        assert!(nearer < LOOKS_OFF, "{nearer} are nearer than one of {spawned:?}");
+        let (mut state, mut rng, shots) = (start(TargetRef::None, &s.cx(0), &mut Rng::new(1)), Rng::new(7), ShotsKnown::default());
+        for _ in 0..8 {
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+        }
+        let there = s.view.places[0].feet;
+        let walked = s.prowling.ways_off(&s.memo, &s.tactics, there, 15.0);
+        assert!(walked.len() > LOOKS_OFF && walked[0].distance_xz(feet) < 3.0, "{walked:?}");
     }
 
     /// The same on a top 3 m up: down off its edge, not along it; and not into a zone that is on under it.
