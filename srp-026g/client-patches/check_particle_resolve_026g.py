@@ -78,8 +78,9 @@ def check(m, patched, slot, lit):
     pivot = choose((i for i, flag in enumerate(lit) if flag), default=-1)
     far = [i for i, flag in enumerate(lit) if not flag and i < pivot]
     near = [i for i, flag in enumerate(lit) if not flag and i > pivot]
-    far.reverse()
-    near.reverse()
+    if not patched:
+        far.reverse()
+        near.reverse()
     expected = []
     for off, indices in ((FAR, far), (NEAR, near), (ALL, range(len(rows)))):
         if off == NEAR and any(lit) and slot == 1:

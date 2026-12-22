@@ -73,8 +73,9 @@ def check(m, patched, slot, lit):
     m.run(0x14C4E9, {0x14C81C}, {EBP: STAGE}, frame=bytes(frame))
     assert m.emu.reg_read(ESP) == SP and m.emu.reg_read(EBP) == STAGE
 
-    # The split is at the nearest lit emitter in both images.
-    pivot = max((i for i, flag in enumerate(lit) if flag), default=-1)
+    # The pre-distortion slot keeps its original split.
+    choose = min if patched and slot == 1 else max
+    pivot = choose((i for i, flag in enumerate(lit) if flag), default=-1)
     far = [i for i, flag in enumerate(lit) if not flag and i < pivot]
     near = [i for i, flag in enumerate(lit) if not flag and i > pivot]
     if not patched:
