@@ -6,10 +6,11 @@
 
 use super::*;
 use crate::v026g::registry::LivePhase;
-use crate::v026g::{CreateError, JoinError, MatchEnd};
+use crate::v026g::{CreateError, JoinError, MatchEnd, PlayerResult};
 use survarium::v026g::maps::{self, GameMode};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::rules::state;
+use survarium::v026g::match_msgs::snapshot::event;
 use survarium::v026g::match_msgs::static_info::parse_options;
 
 /// The free-for-all on level_01 by day.
@@ -379,6 +380,26 @@ fn a_free_for_all_ends_when_a_player_has_the_kills_that_win_and_not_one_before()
         [4, 5]
     );
     assert!(result.players.iter().all(|player| player.present_at_end));
+    bench.assert_no_faults();
+}
+
+/// Thirty kills of one opponent who kills nobody win the match and pay ten: repeated kills are
+/// held to the same limit where each plays alone.
+#[test]
+fn a_free_for_all_won_on_one_passive_opponent_pays_ten_kills() {
+    let mut bench = in_play();
+    let at = bench.clock() / 50 * 50 + 100;
+    let kills = free_for_all().kills_to_win as u16;
+    for client in &mut bench.clients {
+        client.sim.feed_from(at, kills);
+    }
+    assert!(bench.until(12_000, |bench| bench.clients.iter().all(|client| client.closed)));
+    let result = bench.results.try_recv().expect("a result");
+    let player = &result.players[0];
+    assert_eq!((result.end, player.kills), (MatchEnd::ModeRule, kills));
+    let paid = |player: &PlayerResult| player.pay_statistics.as_ref().map(|paid| paid.total(event::KILL));
+    assert_eq!(paid(player), Some(10));
+    assert_eq!(player.statistics.as_ref().map(|played| played.total(event::KILL)), Some(u32::from(kills)));
     bench.assert_no_faults();
 }
 
