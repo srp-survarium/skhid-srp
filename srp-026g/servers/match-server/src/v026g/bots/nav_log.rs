@@ -678,16 +678,14 @@ pub(super) fn route_line(from: Option<Vec3>, goal: Vec3, verdict: &str) -> Strin
 }
 
 /// [T2] A route jump given up after its tries (`Stuck::failed_jump`): `nav: jump failed: from (..) to (..|no landing), feet (..),
-/// its landing shut for S s[, the jump until it is seen up there][; the goal on its landing]`. One line a link a shut
-/// (`drive/route_walk.rs`). `kept`: the jump stays shut (`Stuck::keep_failed_jump`).
-pub(super) fn failed_jump_line(take_off: Vec3, landing: Option<Vec3>, feet: Vec3, shut_ms: u32, kept: bool, goal_on_landing: bool) -> String {
+/// its landing shut for S s[; the goal on its landing]`. One line a link a shut (`drive/route_walk.rs`).
+pub(super) fn failed_jump_line(take_off: Vec3, landing: Option<Vec3>, feet: Vec3, shut_ms: u32, goal_on_landing: bool) -> String {
     format!(
-        "{PREFIX}jump failed: from {} to {}, feet {}, its landing shut for {:.0} s{}{}",
+        "{PREFIX}jump failed: from {} to {}, feet {}, its landing shut for {:.0} s{}",
         at(take_off),
         landing.map_or("no landing".to_string(), at),
         at(feet),
         shut_ms as f32 / 1000.0,
-        if kept { ", the jump until it is seen up there" } else { "" },
         if goal_on_landing { "; the goal on its landing" } else { "" }
     )
 }

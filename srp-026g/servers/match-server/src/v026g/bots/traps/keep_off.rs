@@ -224,11 +224,11 @@ pub(crate) fn soften(bot: &Bot, filter: RouteFilter, start: Option<NodeId>) -> R
     filter.avoiding_floors(move |node| Some(node) == start || (noticed.open(node) && team.ring_open(node)))
 }
 
-/// The hard part of a search's filter: the landings and the jumps it gave up shut, and the
+/// The hard part of a search's filter: the landings it gave up shut, and the
 /// floors of the team's traps shut, but for the floor the body stands on
 /// (`start`: a trap let go of a metre off must not shut the way out).
 pub(crate) fn filter(bot: &Bot, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
-    filter_state(&bot.features.traps, landings, start).shutting_jumps(bot.stuck.given_up_jumps())
+    filter_state(&bot.features.traps, landings, start)
 }
 
 /// [`filter`] reading directly from [`BotState`] (for callers borrowing other disjoint `Bot` fields, such as `BlastAround`).
@@ -238,7 +238,7 @@ pub(crate) fn filter_state(state: &BotState, landings: Vec<super::super::stuck::
 
 /// [`filter`] with the team's traps of `field`.
 fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
-    filter_state_of(&bot.features.traps, field, landings, start).shutting_jumps(bot.stuck.given_up_jumps())
+    filter_state_of(&bot.features.traps, field, landings, start)
 }
 
 fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {

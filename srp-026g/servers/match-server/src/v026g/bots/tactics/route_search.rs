@@ -151,27 +151,24 @@ const SOFT_NOWAYS_KEPT: usize = 8;
 #[derive(Default)]
 pub(super) struct SoftNoWays(Vec<(SoftNoWayKey, path::Exhausted)>);
 
-/// [`SoftNoWays`]' key: the start floor, the goal floor, the body's reach, and the links of the jumps it gave up.
-#[derive(Clone, PartialEq)]
+/// [`SoftNoWays`]' key: the start floor, the goal floor, and the body's reach.
+#[derive(Clone, Copy, PartialEq)]
 struct SoftNoWayKey {
     start: NodeId,
     goal: NodeId,
     reach: mapdata::Reach,
-    jumps: Option<Arc<mapdata::regions::ShutWalks>>,
 }
 
 impl SoftNoWays {
     /// The key of a search with `filter`: none for a filter with no soft part, or a weighed one (a weight may shut a floor).
     fn key(start: NodeId, goal: NodeId, filter: &RouteFilter) -> Option<SoftNoWayKey> {
-        // [held fail-fast] Not with walk steps shut: a kept search's floor tests do not say what its shut steps took out. The jumps the
-        // body gave up are shut for the match, so they are the key's instead ([keep off]).
-        let jumps = filter.jumps();
-        (filter.has_soft() && !filter.weighs() && filter.walks() == jumps).then(|| SoftNoWayKey { start, goal, reach: filter.reach(), jumps })
+        // [held fail-fast] Not with walk steps shut: a kept search's floor tests do not say what its shut steps took out.
+        (filter.has_soft() && !filter.weighs() && filter.walks().is_none()).then(|| SoftNoWayKey { start, goal, reach: filter.reach() })
     }
 
     /// The kept search of `key` whose every tested floor `allowed` answers the same; one that does not is dropped.
-    fn known(&mut self, key: &SoftNoWayKey, allowed: impl Fn(NodeId) -> bool) -> Option<&path::Exhausted> {
-        let i = self.0.iter().position(|(k, _)| k == key)?;
+    fn known(&mut self, key: SoftNoWayKey, allowed: impl Fn(NodeId) -> bool) -> Option<&path::Exhausted> {
+        let i = self.0.iter().position(|(k, _)| *k == key)?;
         if self.0[i].1.holds(&allowed) {
             return Some(&self.0[i].1);
         }
@@ -785,7 +782,7 @@ impl Tactics {
         // [bot CPU] A soft-filtered search that ended over the whole grid with no way lately, from this start to this goal: when
         // the floor test gives every floor it tested the same answer now, it would end the same ([`SoftNoWays`]).
         let key = SoftNoWays::key(start, goal, filter);
-        if let Some(key) = &key {
+        if let Some(key) = key {
             let mut kept = self.soft_noways.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(known) = kept.known(key, allowed) {
                 return Ok(path::plan_start_known(self.ground(), start, goal, allowed, region_ok, filter.reach(), known));
@@ -980,11 +977,11 @@ impl Tactics {
         access: Access,
         max: usize,
     ) -> bool {
-        self.ringed_for(from, access, max, |_, _| true)
+        self.ringed_for(from, access, max, |_| true)
     }
 
-    /// [no-way crossing] [`Self::ringed`] for a body that takes no link, from a floor to a floor, that `open` shuts (the jumps
-    /// and drops it gave up, the team's dead links: `RouteFilter::step_open`): such a link is no way out of the patch, nor
+    /// [no-way crossing] [`Self::ringed`] for a body that takes no link onto a floor `open` shuts (the landings of the jumps
+    /// and drops it gave up, the team's dead links: `RouteFilter::hard_open`): such a link is no way out of the patch, nor
     /// its wall. Mamayev Kurgan's pit: its ways out of the fire's ring are gap jumps the client does not make from rest; with
     /// them shut the body is ringed, with them open it is not.
     pub(crate) fn ringed_for(
@@ -992,7 +989,7 @@ impl Tactics {
         from: NodeId,
         access: Access,
         max: usize,
-        open: impl Fn(NodeId, NodeId) -> bool,
+        open: impl Fn(NodeId) -> bool,
     ) -> bool {
         let Access { time, side, objective } = access;
         let grid = &self.world.grid;
@@ -1002,7 +999,7 @@ impl Tactics {
         let mut walled = false;
         while let Some(n) = queue.pop() {
             for (b, _) in grid.links(n) {
-                if seen.contains(&b) || !open(n, b) {
+                if seen.contains(&b) || !open(b) {
                     continue;
                 }
                 if self.allowed_from(b, time, side, objective, at) {

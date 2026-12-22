@@ -1098,38 +1098,6 @@ fn a_way_out_of_a_mild_zone_does_not_cross_a_strong_one() {
     assert!(hits.iter().all(|&h| h <= 0.05 + 1e-4), "{hits:?}");
 }
 
-/// [keep off] A mild zone with stronger ones all round it: the nearest way out is through the one that kills in a moment, east. With
-/// [`Deadly::Last`] the way out takes a longer side and keeps off the floors that one hurts on, from its band too, whose floors count its
-/// whole hit. Where the ring is that zone all round, the nearest way is all there is.
-#[test]
-fn a_way_out_goes_through_a_zone_that_kills_only_where_no_other_is() {
-    let out_of = |ring: f32, from_x: f32, deadly: Deadly| {
-        let world = field_with(|map| {
-            map.zones.push(box_zone("mild", Vec3::new(16.0, 0.0, 20.0), Vec3::new(2.0, 3.0, 2.0), 0.04));
-            map.zones.push(box_zone("kills", Vec3::new(19.0, 0.0, 20.0), Vec3::new(1.0, 3.0, 8.0), 120.0));
-            for (x, z, hx, hz) in [(11.0, 20.0, 3.0, 8.0), (16.0, 25.0, 2.0, 3.0), (16.0, 15.0, 2.0, 3.0)] {
-                map.zones.push(box_zone("ring", Vec3::new(x, 0.0, z), Vec3::new(hx, 3.0, hz), ring));
-            }
-        });
-        let tactics = Tactics::new(world.clone(), 1.0);
-        let grid = &world.grid;
-        let inside = grid.locate(Vec3::new(from_x, 0.0, 20.0), 1.0).unwrap();
-        assert!(!tactics.hazards.hit_from(inside, 1.0), "{from_x}: beside it");
-        let access = Access { time: 0, side: Some(0), objective: false };
-        let (out, end) = tactics.escape_way(inside, None, access, &RouteFilter::open(), deadly).expect("a way out");
-        assert_eq!(end, EscapeEnd::Searched);
-        let end = grid.locate(out.point_at(out.length()), 0.3).unwrap();
-        assert!(tactics.allowed(end, 0, Some(0), false), "{ring} {deadly:?}: it ends out of the zones");
-        let steps = (out.length() / 0.1) as u32;
-        (0..=steps).filter_map(|k| grid.locate(out.point_at(k as f32 * 0.1), 0.3)).any(|node| tactics.hazards.hit_from(node, 1.0))
-    };
-    for from_x in [16.0, 17.25] {
-        assert!(out_of(0.14, from_x, Deadly::AsAny), "{from_x}: the nearest way goes through it");
-        assert!(!out_of(0.14, from_x, Deadly::Last), "{from_x}: round it");
-    }
-    assert!(out_of(120.0, 16.0, Deadly::Last), "no way beside it: the nearest");
-}
-
 /// [zone exit clear] A zone wider than the escape search reaches (x 3-77 across the whole field: about 47,000 floors):
 /// the way out is the exit field's at once, and it ends clear of the zone by the motor's arrival radius, from deep
 /// inside and from the floor next to the edge (Cologne batteries s1: the edge's own floor, 0.25 m off, was "arrived"
@@ -1159,7 +1127,7 @@ fn a_way_out_of_a_zone_wider_than_the_search_ends_clear_of_it() {
         let inside = grid.locate(start, 1.0).unwrap();
         assert!(!tactics.allowed(inside, 0, Some(0), false), "{start:?}");
         let (out, end) = tactics
-            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), Deadly::AsAny)
+            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
             .expect("a way out");
         // A searched way out ends ESCAPE_MIN_M on with every neighbour out, and the next search from where the body
         // arrives goes on; the field's way is the same from anywhere near, so it must end clear.
@@ -2370,8 +2338,8 @@ fn bounded_escape_and_route_helpers_respect_iter_cap() {
     let grid = &tactics.world.grid;
     let from = grid.locate(Vec3::new(20.0, 0.0, 10.0), 1.5).unwrap();
     let to = grid.locate(Vec3::new(55.0, 0.0, 30.0), 1.5).unwrap();
-    assert!(tactics.plan_escape_bounded(from, to, |_| true, None, ESCAPE_PLAN_ITERS).is_some());
-    assert!(tactics.plan_escape_bounded(from, to, |_| true, None, 1).is_none(), "tiny iter cap stops early");
+    assert!(tactics.plan_escape_bounded(from, to, |_| true, ESCAPE_PLAN_ITERS).is_some());
+    assert!(tactics.plan_escape_bounded(from, to, |_| true, 1).is_none(), "tiny iter cap stops early");
     assert!(tactics.route_nodes_bounded(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), 16_000).is_some());
     assert!(tactics.route_nodes_bounded(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), 1).is_none());
 }

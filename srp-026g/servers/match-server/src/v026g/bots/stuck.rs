@@ -82,7 +82,7 @@ pub(super) use counts::{blind, drop_shuts, escape_floors, fall_locks, fix_gaps, 
 #[cfg(test)]
 pub(super) use landings::Lasts;
 pub(super) use landings::{
-    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, jumps_off, spent_covers, take_off_unreached,
+    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
 };
 pub(super) use nowhere::{BodySeen, ByWorlds, GivesUp, Nowhere, Proof, ROUND_M, Shown, way_opens};
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};
@@ -316,8 +316,6 @@ pub(super) struct Stuck {
     last_fast: Option<u32>,
     /// The links it failed since the match last heard ([`Self::tell_failed_links`], `dead_links.rs`).
     failed_links: Vec<super::dead_links::FailedLink>,
-    /// [keep off] Those of them it calls the link's fault, since the match last heard ([`Self::tell_link_at_fault`]).
-    links_at_fault: Vec<super::dead_links::FailedLink>,
     /// The links it failed last and when, for [`Nowhere`] alone.
     fails: Vec<(u32, super::dead_links::FailedLink)>,
     /// [unstick.link_made] The route jumps a world showed it up since the match last heard ([`Self::link_made`]).
@@ -332,8 +330,6 @@ pub(super) struct Stuck {
     /// it ([`Self::link_made`]), so a route over one ends at once. The last resort keeps their dead links shut
     /// ([`Self::last_resort`]).
     spent: Vec<Vec3>,
-    /// [keep off] The jumps its motor gave up, each with its links ([`Self::keep_failed_jump`]).
-    given_up: Vec<landings::GivenUp>,
     /// The drops it shut last, watched for what followed (the bench's counts, [`drop_shuts`]): when, and where it was held.
     #[cfg(test)]
     drop_watch: Option<(u32, Vec3)>,

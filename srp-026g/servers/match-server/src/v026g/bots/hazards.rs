@@ -759,12 +759,6 @@ impl Hazards {
             || self.live.on_at(node, time)
     }
 
-    /// [keep off] Whether a zone that takes `hit_per_s` a second or more (or one the map gives no hit for) lists a body standing on
-    /// `node` ([`HazardMarks::hurt_set`]). The floors its margin alone marks are no such: a body passes there unhurt.
-    pub(super) fn hit_from(&self, node: NodeId, hit_per_s: f32) -> bool {
-        self.zones_of_set(self.marks.hurt_set.get(node as usize)).any(|zone| zone.hit_per_s() >= hit_per_s)
-    }
-
     /// [A395a] Whether `node` is on the margin's band only: within the margin of a zone, and no zone lists a standing
     /// body there ([`HazardMarks::hurt_set`]). Priced at the band's share ([`HurtTest`]).
     pub(super) fn in_band(&self, node: NodeId) -> bool {

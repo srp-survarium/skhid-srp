@@ -95,7 +95,7 @@ use walk_up::WalkUp;
 use walk_up::WalkUpKey;
 #[cfg(test)]
 pub(super) use walk_up::walk_up_counts;
-pub(super) use way_out::{Deadly, EscapeEnd};
+pub(super) use way_out::EscapeEnd;
 pub(super) use way_out::StepOut;
 pub(super) use way_out::StepOutPick;
 pub(super) use way_out::clear_escape_scratch;
