@@ -120,6 +120,7 @@
       40.0,
       95.0
     ],
+    "band_by_sights": false,
     "keep_from_shotgun_m": 15.0,
     "close_on_sniper_m": 30.0,
     "band_slack_m": 3.0,

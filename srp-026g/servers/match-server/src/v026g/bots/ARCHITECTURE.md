@@ -470,7 +470,8 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
 
 ### Add a lone mode
 
-A kit twist is no mode: it is `LoneMode::FreeForAll` with other kits, and nothing here changes for it.
+A kit twist is no mode: it is `LoneMode::FreeForAll` with other kits, and nothing here changes for it. How its bots come to
+another kit for their next life is `Bots::with_twist` (`root/setup.rs`).
 
 1. In `objective.rs`: a `LoneMode` variant, its entries in `Mode::ALL` and `LoneMode::ALL`, its `RuleMode` out of the refused arm of
    `Mode::of_rules`, its arm in `Mode::rules()`. What wins it is a `LoneGoal`, read from the map in `LoneGoal::of`: an old variant, or

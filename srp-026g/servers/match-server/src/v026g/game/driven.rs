@@ -366,7 +366,7 @@ impl Walkers {
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
         let bots = match arm(bots, &formed.equipment, map_sides, &identities, &formed.profiles) {
-            Ok(bots) => bots,
+            Ok(bots) => bots.with_twist(formed.played.armed()),
             Err((place, why)) => {
                 log::error!("Match {id:#x}: no bots: place {place} cannot be armed: {why}");
                 return None;

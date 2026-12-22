@@ -4787,6 +4787,8 @@ fn the_matchup_keeps_each_weapon_at_its_range() {
         preferred_band(Some(WeaponKind::Rifle), Some(WeaponKind::Sniper), &c),
         Some((c.band_rifle.0, c.close_on_sniper_m))
     );
+    // A sniper's gun with iron sights has the rifles' band.
+    assert_eq!(preferred_band(Some(WeaponKind::IronSniper), Some(WeaponKind::Smg), &c), Some(c.band_rifle));
     // A shotgun does not keep off another shotgun.
     assert_eq!(
         preferred_band(Some(WeaponKind::Shotgun), Some(WeaponKind::Shotgun), &c),
@@ -5550,6 +5552,8 @@ fn outranged_by_a_seen_sniper_a_short_weapon_hides_instead_of_stepping_in() {
         (WeaponKind::Smg, WeaponKind::Rifle, false, Some(LegsWhy::Range)),
         (WeaponKind::Rifle, WeaponKind::Rifle, false, None),
         (WeaponKind::Sniper, WeaponKind::Sniper, false, None),
+        // Its rounds reach him, whatever its sights: it steps into its band.
+        (WeaponKind::IronSniper, WeaponKind::Sniper, false, Some(LegsWhy::Range)),
         (WeaponKind::Smg, WeaponKind::Sniper, true, None),
     ] {
         let mut me = body(0, 0, start, 0.0);

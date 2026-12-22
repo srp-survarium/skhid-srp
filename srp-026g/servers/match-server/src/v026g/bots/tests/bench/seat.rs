@@ -70,6 +70,9 @@ impl Seats {
         if let Kits::Race(ladder) = &kits {
             bots = bots.with_ladder(ladder, &roster.profiles).expect("a bot can hold every gun of the ladder");
         }
+        if let Kits::Twist(twist) = kits {
+            bots = bots.with_twist(Some(twist));
+        }
         bots = bots.with_client_sway(bench_client_sway());
         bots.set_pantries(roster.profiles.iter().map(super::super::stock::Pantry::of_profile).collect());
         // The tracker reads every body's pockets from its profile, as the live server does for its bots

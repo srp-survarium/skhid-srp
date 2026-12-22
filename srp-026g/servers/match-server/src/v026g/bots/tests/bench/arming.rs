@@ -9,7 +9,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::faction_wars::Teams;
 use survarium::v026g::maps::{self, GameMode, MatchMap, RuleMode, weather};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
-use survarium::v026g::twist::{self, Played, Twist, Version};
+use survarium::v026g::twist::{self, Armed, Played, Twist, Version};
 
 /// The kits of a match.
 pub(super) enum Kits {
@@ -18,7 +18,7 @@ pub(super) enum Kits {
     /// Faction Wars', by a meeting of two factions (`SRP_BENCH_FACTION_WARS`).
     Factions,
     /// A twist's of Free for All (`SRP_BENCH_TWIST`).
-    Twist,
+    Twist(Armed),
     /// Arms Race's: one kit for everyone, and the ladder whose guns it changes.
     Race(Ladder),
 }
@@ -62,7 +62,7 @@ fn deal_kits(
                 .unwrap_or_else(|| panic!("level {level}: no {name} in a room of level {room_level}"));
             arm(roster, played, room_level, seed);
             eprintln!("  twist: {name}, room level {room_level}, {:?}", guns_of(&roster.profiles[0]));
-            Kits::Twist
+            Kits::Twist(played.armed().expect("a twist is drawn armed"))
         }
         (GameMode::ArmsRace, None) => {
             let tier = Tier::of_room(room_level).unwrap_or_else(|| panic!("no Arms Race in a room of level {room_level} (SRP_BENCH_TIER)"));
@@ -165,7 +165,7 @@ mod tests {
             for seed in 0..4 {
                 let (mut one, mut again) = (room(tier), room(tier));
                 match (deal_kits(&mut one, at, seed, twist, false), twist) {
-                    (Kits::Twist, Some(_)) => {}
+                    (Kits::Twist(_), Some(_)) => {}
                     (Kits::Race(ladder), None) => {
                         let first = ladder.guns().next().map(|(_, rung)| rung.gun).expect("a rung");
                         assert_eq!(Dictionary::shared().item(first).map(|item| item.name.as_str()), guns(&one)[0].first().copied());

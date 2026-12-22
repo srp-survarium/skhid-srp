@@ -9,7 +9,9 @@ use survarium::v026g::racket;
 use survarium::v026g::roulette::{Band, Hand};
 use survarium::v026g::twist::Armed;
 
+use super::super::super::bot_state::NextKit;
 use super::super::super::guns::loaded_kits;
+use super::super::super::reflex::WeaponKind;
 use super::*;
 
 /// Rolls from a seed: the same seed, the same rolls.
@@ -19,6 +21,20 @@ pub(super) fn rolls(seed: u64) -> impl FnMut(usize) -> usize {
         state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         (state >> 33) as usize % n.max(1)
     }
+}
+
+/// A support of the middle tier who plays for `side`, armed by `twist`, in a match of it.
+fn in_a_match_of(twist: Armed, side: Side) -> Bots {
+    let who = BotIdentity { equipment: BotEquipment::of(BotTier::Mid, RusherKits::default()), role: BotRole::Support };
+    let mut profile = bot_profile(1, 0, who.role, who.equipment);
+    twist.arm(&mut profile);
+    Bots::new(
+        0x424, survarium::v026g::maps::RuleMode::FreeForAll, 1,
+        &[side], &[true], &[Some(who.role.name())], Arc::new(Tuning::default()), Trace::none(0),
+    )
+    .with_issued_kits(&[Some(who)], std::slice::from_ref(&profile))
+    .expect("a bot can use every kit of a twist")
+    .with_twist(Some(twist))
 }
 
 /// Every version of every twist, the drawn ones by `seeds` seeds a band.
@@ -56,6 +72,78 @@ fn a_bot_holds_what_a_twist_dealt_it() {
 fn on_the_live_data_a_bot_holds_what_a_twist_dealt_it() {
     survarium::v026g::game_data::init().expect("SRP_GAME_DATA names the server's game data");
     assert_eq!(every_bot_holds_what_every_twist_deals(), 0);
+}
+
+/// Roulette and Pistols deal everyone the same kits: a bot draws one for every life, once a life, by the players' shares of those
+/// the match loads and with a round left. Its choice stands until it draws another.
+#[test]
+fn a_bot_draws_its_kit_for_every_life_of_a_dealt_hand() {
+    const LIVES: usize = 20_000;
+    let rolls = || rolls(3);
+    for (twist, spent, shares) in [
+        (Armed::Roulette(Hand::deal(Band::Low, &mut rolls())), None, [0.69, 0.21, 0.10]),
+        (Armed::Roulette(Hand::deal(Band::Low, &mut rolls())), Some(0), [0.0, 0.677, 0.323]),
+        (Armed::Pistols(Pair::deal(pistols::Band::Low, &mut rolls())), None, [0.767, 0.233, 0.0]),
+    ] {
+        let mut bots = in_a_match_of(twist, Side::Lone(0));
+        let bot = bots.bots[0].as_mut().unwrap();
+        let mut lives = [0_usize; 3];
+        for _ in 0..LIVES {
+            if let Some(kit) = spent {
+                set_left(bot, kit, 0);
+            }
+            let (before, chosen) = (bot.gear.kit_chosen, bot.pick_kit().map(|(kit, ..)| kit));
+            assert_ne!(chosen, Some(before), "{twist:?}: a choice that changes nothing is none");
+            assert_eq!(bot.gear.kit_chosen, chosen.unwrap_or(before));
+            assert_eq!(bot.pick_kit(), None, "{twist:?}: one draw a life");
+            bot.new_life(0.5, None, Vec3::ZERO);
+            assert_eq!(bot.gear.kit, chosen.unwrap_or(before));
+            lives[bot.gear.kit] += 1;
+        }
+        for (kit, share) in shares.into_iter().enumerate() {
+            let drawn = lives[kit] as f32 / LIVES as f32;
+            assert!((drawn - share).abs() < 0.015, "{twist:?} kit {kit}: {drawn} of its lives, not {share}");
+        }
+    }
+}
+
+/// Racket and Saloon change the guns of a player's own kits, and a match of no twist has the lobby's: a bot keeps its kit until it is
+/// spent, and draws no number for it.
+#[test]
+fn a_bot_draws_no_kit_of_its_own() {
+    let changed = racket::Gun::ALL.map(Armed::Racket).into_iter().chain([Variation::WinchesterAndColt, Variation::Colt].map(Armed::Cowboy));
+    for twist in changed.map(Some).chain([None]) {
+        let mut bots = in_a_match_of(Armed::Cowboy(Variation::Colt), Side::Lone(0)).with_twist(twist);
+        let bot = bots.bots[0].as_mut().unwrap();
+        let stream = bot.rng.state();
+        assert_eq!(bot.gear.next_kit, NextKit::WhenSpent, "{twist:?}");
+        assert_eq!(bot.pick_kit(), None, "{twist:?}");
+        assert_eq!(bot.rng.state(), stream, "{twist:?}");
+    }
+}
+
+/// A Winchester has iron sights: a bot that plays alone fights with it at the rifles' distances, one of a team at the snipers' until
+/// `combat.band_by_sights` is on. The others take him for a sniper either way.
+#[test]
+fn a_saloon_bot_alone_fights_at_a_rifles_distance() {
+    let mut tuning = Tuning::default();
+    let bands = tuning.aim.combat.clone();
+    for (side, by_sights, kind) in [
+        (Side::Lone(0), false, WeaponKind::IronSniper),
+        (Side::FIRST, false, WeaponKind::Sniper),
+        (Side::FIRST, true, WeaponKind::IronSniper),
+    ] {
+        tuning.aim.combat.band_by_sights = by_sights;
+        let bots = in_a_match_of(Armed::Cowboy(Variation::WinchesterAndColt), side);
+        let bot = bots.bots[0].as_ref().unwrap();
+        assert_eq!(bot.reflex.held_gun().item, "winchester_1894");
+        assert_eq!(bot.weapon(&[], &tuning), Some(kind), "{side:?}, by sights {by_sights}");
+    }
+    assert_eq!(bands.band(WeaponKind::IronSniper), bands.band_rifle);
+    // Its own rifle, and a sniper's with a scope, are what they are.
+    for (gun, kind) in [("ak_74n", WeaponKind::Rifle), ("sv_98", WeaponKind::Sniper), ("mosin_nagant", WeaponKind::IronSniper)] {
+        assert_eq!(WeaponKind::of_gun(super::super::super::guns::gun(gun).unwrap()), kind, "{gun}");
+    }
 }
 
 /// How many of the kits have a pistol.

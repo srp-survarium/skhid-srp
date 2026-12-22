@@ -35,6 +35,7 @@ impl<'a> MatchBench<'a> {
         let world_ms = super::super::settings::bench_world_ms(bench_settings());
         let refresh = crate::v026g::Timing::default().refresh;
         let (clock, next_world) = (0, world_ms);
+        let worlds = Worlds::start(world_ms, refresh, next_world, seats.len());
         let by = ByPlay::start(&game);
         threat::new_match();
         let threat_searches_before = threat::searches();
@@ -121,7 +122,7 @@ impl<'a> MatchBench<'a> {
                 threat_spent_before,
                 perch_before,
             },
-            worlds: Worlds::start(world_ms, refresh, next_world),
+            worlds,
             takes: Takes::default(),
             stood,
             by,

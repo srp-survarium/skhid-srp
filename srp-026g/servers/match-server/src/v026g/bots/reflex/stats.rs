@@ -587,7 +587,7 @@ impl OutrangedStats {
             Some(WeaponKind::Smg) => 1,
             Some(WeaponKind::Shotgun) => 2,
             Some(WeaponKind::Rifle) => 3,
-            Some(WeaponKind::Sniper) => 4,
+            Some(WeaponKind::Sniper | WeaponKind::IronSniper) => 4,
             None => 5,
         }
     }

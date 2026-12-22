@@ -11,7 +11,7 @@ use survarium::v026g::loadouts::RusherKits;
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 
-use super::super::bot_state::{KitArms, LadderArms};
+use super::super::bot_state::{KitArms, LadderArms, NextKit};
 use super::super::control::Driver;
 use super::super::encode::Encoder;
 use super::super::features::BotFeatures;
@@ -299,17 +299,37 @@ impl Bot {
         }
     }
 
-    /// The kit for its next life, when it changes (the owner's words,
-    /// 2026-10-16 and 2026-10-23: another kit, with its own ammo, when the
-    /// present one is spent). Only when the present kit has less than a
-    /// magazine left for the match: the kit of the others with the most
-    /// rounds; when every other has less than a magazine too, that one
-    /// only if it has more rounds than the present one; none with no
-    /// round. Ties go to the lower index. Chosen once: a choice is not
-    /// made again while it stands, so the choice does not go back and
-    /// forth. Its index, and the rounds left in the present kit and in
-    /// it.
+    /// The kit for its next life, when it changes ([`NextKit`]). A choice is not made again while it stands. Its index, and the
+    /// rounds left in the present kit and in it.
     pub(crate) fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
+        let next = match self.gear.next_kit {
+            NextKit::WhenSpent => self.fullest_when_spent(),
+            NextKit::Drawn { drawn: true, .. } => None,
+            NextKit::Drawn { shares, drawn: false } => {
+                self.gear.next_kit = NextKit::Drawn { shares, drawn: true };
+                self.draw_kit(shares)
+            }
+        }
+        .filter(|&next| next != self.gear.kit_chosen)?;
+        self.gear.kit_chosen = next;
+        Some((next, self.kit_left(self.gear.kit), self.kit_left(next)))
+    }
+
+    /// A kit by its share of `shares`, of those with a round left; `None` with none.
+    fn draw_kit(&mut self, shares: [f32; MAX_KITS]) -> Option<usize> {
+        let shares: [f32; MAX_KITS] = std::array::from_fn(|i| if self.kit_left(i) > 0 { shares[i] } else { 0.0 });
+        let mut pick = self.rng.unit() * shares.iter().sum::<f32>();
+        shares.iter().position(|share| {
+            pick -= share;
+            pick < 0.0
+        })
+    }
+
+    /// Another kit, with its own ammo, when the present one is spent (the owner's words, 2026-10-16 and 2026-10-23). Only when
+    /// the present kit has less than a magazine left for the match: the kit of the others with the most rounds; when every other
+    /// has less than a magazine too, that one only if it has more rounds than the present one; none with no round. Ties go to
+    /// the lower index.
+    fn fullest_when_spent(&self) -> Option<usize> {
         let low = |bot: &Self, i: usize| bot.gear.kits[i].is_some_and(|kit| bot.kit_left(i) < kit.arms.primary.0.magazine);
         if !low(self, self.gear.kit) {
             return None;
@@ -322,14 +342,7 @@ impl Bot {
             }
         }
         let best = best?;
-        if low(self, best) && self.kit_left(best) <= present {
-            return None;
-        }
-        if best == self.gear.kit_chosen {
-            return None;
-        }
-        self.gear.kit_chosen = best;
-        Some((best, present, self.kit_left(best)))
+        (!low(self, best) || self.kit_left(best) > present).then_some(best)
     }
 
     pub(crate) fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
@@ -344,7 +357,8 @@ impl Bot {
     /// (`weapons`, the kit it wears: an SMG rusher is an SMG), else its
     /// personality's name as a role (the tests' bots, whose place has none).
     /// With `weapon_class_by_data` on, the kind of the weapon it holds, by
-    /// the game data's class (it follows a change of kit).
+    /// the game data's class (it follows a change of kit), and by its sights
+    /// for a bot that plays alone (`combat.band_by_sights` for a team's).
     pub(crate) fn weapon(
         &self,
         weapons: &[Option<reflex::WeaponKind>],
@@ -361,9 +375,9 @@ impl Bot {
         by_data: bool,
     ) -> Option<reflex::WeaponKind> {
         let held = if by_data {
-            self.reflex
-                .arms()
-                .map(|_| reflex::WeaponKind::of_class(self.reflex.held_gun().class))
+            let by_sights = self.side.team().is_none() || tuning.aim.combat.band_by_sights;
+            let kind = |gun: &guns::Gun| if by_sights { reflex::WeaponKind::of_gun(gun) } else { reflex::WeaponKind::of_class(gun.class) };
+            self.reflex.arms().map(|_| kind(self.reflex.held_gun()))
         } else {
             None
         };

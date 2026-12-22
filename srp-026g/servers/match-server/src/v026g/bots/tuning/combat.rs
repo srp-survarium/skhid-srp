@@ -52,6 +52,10 @@ pub(crate) struct CombatTuning {
     pub(crate) band_shotgun: (f32, f32),
     pub(crate) band_rifle: (f32, f32),
     pub(crate) band_sniper: (f32, f32),
+    /// [iron sights] A team's bot takes the rifles' band with a gun of the snipers' classes that has iron sights
+    /// (`WeaponKind::IronSniper`), as a bot that plays alone always does. Only Faction Wars deals such guns to a team. Off until
+    /// its bench there: `SRP_BENCH_TUNING={"aim":{"combat":{"band_by_sights":true}}}`.
+    pub(crate) band_by_sights: bool,
     /// Keep an enemy shotgun at least this far; close on an enemy sniper
     /// to at most this, metres.
     pub(crate) keep_from_shotgun_m: f32,
@@ -377,6 +381,7 @@ impl Default for CombatTuning {
             band_shotgun: (5.0, 25.0),
             band_rifle: (15.0, 50.0),
             band_sniper: (40.0, 95.0),
+            band_by_sights: false,
             keep_from_shotgun_m: 15.0,
             close_on_sniper_m: 30.0,
             band_slack_m: 3.0,
@@ -517,7 +522,7 @@ impl CombatTuning {
             WeaponKind::Pistol => self.band_pistol,
             WeaponKind::Smg => self.band_smg,
             WeaponKind::Shotgun => self.band_shotgun,
-            WeaponKind::Rifle => self.band_rifle,
+            WeaponKind::Rifle | WeaponKind::IronSniper => self.band_rifle,
             WeaponKind::Sniper => self.band_sniper,
         }
     }

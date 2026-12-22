@@ -512,7 +512,7 @@ impl Reflex {
         } else {
             sit.weapon
         };
-        if own == Some(WeaponKind::Sniper) {
+        if own.is_some_and(WeaponKind::is_snipers) {
             self.outrange.outranged_by = None;
         } else if let Some(prev) = self.outrange.outranged_by {
             let expired = sit.view.clock.saturating_sub(prev.seen_at) > OUTRANGED_MEMORY_MS;
@@ -542,7 +542,7 @@ impl Reflex {
             return;
         }
         let d = track.at().distance_xz(me.feet);
-        let short = own.filter(|&own| own != WeaponKind::Sniper);
+        let short = own.filter(|own| !own.is_snipers());
         // Outranged by a sniper: no step in at him.
         let by_kind = short.is_some_and(|own| enemy == Some(WeaponKind::Sniper) && d > c.band(own).1 + c.band_slack_m);
         // [FT1] Outranged by what he did: beyond the trigger's range with the weapon in hand, he hit it lately or kills from
