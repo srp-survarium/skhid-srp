@@ -432,7 +432,8 @@ impl Reflex {
     /// [Gap 3] The ledger at this tick's keys, kept for the worlds to come ([`Self::gun_world`]). A world is at most a few
     /// seconds old (one world interval and its upload); [`KEPT_TICKS`] only bounds the memory of a bot that gets none.
     fn keep_ledger(&mut self, now: u32) {
-        let held = *self.hands().held();
+        let hands = *self.hands();
+        let held = *hands.held();
         let reload = self.reload_under_way(now);
         if self.gun.journal.len() >= KEPT_TICKS {
             self.gun.journal.pop_front();
@@ -442,6 +443,7 @@ impl Reflex {
             rounds: held.rounds,
             spare: held.spare,
             reload,
+            pistol_out: hands.pistol_out,
         });
     }
 
@@ -461,15 +463,24 @@ impl Reflex {
     ///   world's mixing tree, F55: not read yet);
     /// - any other state has a clip under way (a shot may have left or not): nothing is read.
     ///
-    /// The ledger's present is its last kept tick (a world reaches the bots between ticks).
+    /// The ledger's present is its last kept tick (a world reaches the bots between ticks). A world older than a change
+    /// between its two weapons says nothing of the one in hand now; one that shows the other weapon in hand than the ledger's
+    /// at its time puts that one in its hands ([`Self::other_weapon`]).
     pub(crate) fn gun_world(&mut self, world: GunWorld) {
-        if world.state == GunAt::Busy || self.hands().pistol_out {
+        if world.state == GunAt::Busy {
             return;
         }
         let Some(kept) = self.gun.journal.iter().rev().find(|kept| kept.now <= world.at).copied() else {
             self.gun.gun_reads.unkept += 1;
             return;
         };
+        if kept.pistol_out != self.hands().pistol_out {
+            return;
+        }
+        if kept.pistol_out != world.pistol_out() {
+            self.other_weapon(world);
+            return;
+        }
         self.gun.gun_reads.read += 1;
         let now = self.gun.journal.back().map_or(world.at, |last| last.now);
         // The ticks before it are of no later world (worlds reach the bots in order: an older one is dropped).
@@ -481,6 +492,24 @@ impl Reflex {
             GunAt::Reloading => self.reload_world(world, kept, now),
             GunAt::Busy => {}
         }
+    }
+
+    /// [`Self::gun_world`] of the weapon the ledger has put away, idle or in its reload: the client has it in hand (it did not
+    /// take the key of the change). The ledger goes on with it, at the world's count.
+    fn other_weapon(&mut self, world: GunWorld) {
+        let hands = self.hands();
+        if world.pistol_out() && hands.pistol.is_none() {
+            return;
+        }
+        hands.pistol_out = world.pistol_out();
+        let load = hands.held_mut();
+        load.rounds = world.rounds.min(load.gun.magazine);
+        load.spare = world.spare.unwrap_or(load.spare);
+        load.stop_loading();
+        self.gun.journal.clear();
+        self.gun.emptied = None;
+        self.gun.busy_until = world.at;
+        log::debug!("reflex: the {} is in hand at {} ms, not the weapon it changed to", self.held_gun().item, world.at);
     }
 
     /// [Gap 3] A world made at `at` that shows the weapon reloading shows its reload clip `clip` ([`ReloadClip`]): a

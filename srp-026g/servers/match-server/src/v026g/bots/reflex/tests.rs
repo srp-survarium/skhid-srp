@@ -6644,6 +6644,64 @@ fn gun_at(at: u32, state: GunAt, magazine: u32, spare: Option<u32>) -> GunWorld 
     GunWorld { at, kit: 0, slot: 7, state, rounds: magazine, spare }
 }
 
+/// A Saloon kit's reflex: a rifle of `rounds` and `spare`, the pistol beside it whole.
+fn with_a_pistol(rounds: u32, spare: u32) -> Reflex {
+    let support = Arms::of_test_role("support").unwrap();
+    let pistol = super::super::guns::gun("tt_33").unwrap();
+    let mut r = Reflex::armed(Some(Box::leak(Box::new(Arms { pistol: Some((pistol, 24)), ..*support }))));
+    let load = r.hands().held_mut();
+    (load.rounds, load.spare) = (rounds, spare);
+    r
+}
+
+fn pistol_at(at: u32, state: GunAt, rounds: u32, spare: Option<u32>) -> GunWorld {
+    GunWorld { slot: 10, ..gun_at(at, state, rounds, spare) }
+}
+
+/// The key of the change to the pistol the client did not take: a world shows weapon 1 idle in its hands, so the ledger has it
+/// back in hand, empty, and the habit presses the key again.
+#[test]
+fn a_change_to_the_pistol_the_client_did_not_take_is_undone() {
+    let c = CombatTuning::default();
+    let mut r = with_a_pistol(0, 0);
+    keep_ticks(&mut r, 1_000, 1_000);
+    assert_eq!(r.reload(false, 1_050, &c), key::WEAPON_2);
+    keep_ticks(&mut r, 1_050, 1_500);
+    assert_eq!(r.held_gun().item, "tt_33");
+    r.gun_world(gun_at(1_000, GunAt::Idle, 0, None));
+    assert!(r.hands().pistol_out, "a world of before the key says nothing of it");
+    r.gun_world(gun_at(1_400, GunAt::Busy, 0, None));
+    assert!(r.hands().pistol_out, "a clip under way");
+    r.gun_world(gun_at(1_400, GunAt::Idle, 0, None));
+    assert_eq!((r.hands().pistol_out, r.held_gun().item), (false, "ak_74u"));
+    assert_eq!(r.reload(false, 1_550, &c), key::WEAPON_2, "the habit's key again");
+}
+
+/// With the pistol in hand on both sides the worlds put its count right, as weapon 1's; a pistol the ledger had put away is in
+/// hand when the world shows it; a bot with no pistol keeps its weapon.
+#[test]
+fn the_pistol_in_hand_goes_by_the_worlds_count() {
+    let mut r = with_a_pistol(0, 0);
+    r.hands().pistol_out = true;
+    keep_ticks(&mut r, 1_000, 1_200);
+    r.gun_world(pistol_at(1_100, GunAt::Idle, 5, Some(9)));
+    let held = *r.hands().held();
+    assert_eq!((held.gun.item, held.rounds, held.spare), ("tt_33", 5, 9));
+    assert_eq!((r.hands().primary.rounds, r.hands().primary.spare), (0, 0), "weapon 1's is its own");
+
+    let mut r = with_a_pistol(12, 30);
+    keep_ticks(&mut r, 1_000, 1_200);
+    r.gun_world(pistol_at(1_100, GunAt::Idle, 6, Some(8)));
+    let held = *r.hands().held();
+    assert_eq!((held.gun.item, held.rounds, held.spare), ("tt_33", 6, 8));
+    assert_eq!((r.hands().primary.rounds, r.hands().primary.spare), (12, 30));
+
+    let mut r = gun_ledger(12, 30);
+    keep_ticks(&mut r, 1_000, 1_200);
+    r.gun_world(pistol_at(1_100, GunAt::Idle, 6, Some(8)));
+    assert_eq!((r.held_gun().item, r.left()), ("ak_74u", 42));
+}
+
 /// [Gap 3] The weapon state's index in the cook's order: idle 2, reload 3, any other a clip under way.
 #[test]
 fn the_weapon_states_index_is_read_in_the_cooks_order() {

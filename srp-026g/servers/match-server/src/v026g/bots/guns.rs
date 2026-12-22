@@ -1543,6 +1543,11 @@ impl GunWorld {
             spare: (!stacks.is_empty()).then(|| stacks.iter().sum()),
         })
     }
+
+    /// The weapon in hands is weapon 2, a bot's pistol.
+    pub(super) fn pistol_out(&self) -> bool {
+        usize::from(self.slot) == WEAPON_2.weapon
+    }
 }
 
 /// [Gap 3] What the ledger held at a tick's keys ([`super::reflex::Reflex::keys_sent`]): the weapon in hand's rounds, its
@@ -1553,6 +1558,8 @@ pub(super) struct Kept {
     pub(super) rounds: u32,
     pub(super) spare: u32,
     pub(super) reload: Option<KeptReload>,
+    /// The pistol was the weapon in hand.
+    pub(super) pistol_out: bool,
 }
 
 /// [Gap 3] A reload the ledger counted under way at a tick: when its key went and when it is done.
