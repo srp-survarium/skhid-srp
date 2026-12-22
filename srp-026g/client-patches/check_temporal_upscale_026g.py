@@ -62,7 +62,7 @@ def compiles(stock, trial):
                     expect = [(*e[:4], pixel, e[5]) if e[0] == "begin_pass" else e for e in original[0]]
                 else:
                     expect = [(*e[:3], "$user$previous_present", e[4]) if e[:4] ==
-                              ("set_texture", 0, "t_frame_color", "$user$albedo") else e for e in original[-2]]
+                              ("set_texture", 0, "t_frame_color", "$user$accum_ambient_lights") else e for e in original[-2]]
                     assert expect != original[-2]
                 assert result[-1] == expect
     for m in (stock, trial):
@@ -83,14 +83,14 @@ def windows(m):
 
 
 def draw(m, final):
-    # No last-pass flags. The TAA input must still go directly to albedo.
+    # No last-pass flags. The TAA input must still go directly to RT 32.
     post_stage(m, RENDER_SCENE)
     m.w(STAGE + 0xE4, EFFECT)
     m.w(STAGE + 0xD4, EFFECT)
     reg = m.emu.reg_read
     regs = {EBP: STAGE}
     m.run(0x1B2E3E, {0x1B2E43}, regs, frame=bytes(0x1B) + b"\1" + bytes(0x380))
-    assert reg(ECX) == 13
+    assert reg(ECX) == 32
     m.run(0x1B2E6C, {0x1B2EC2}, regs)
     m.run(0x1B2EC2, {0x1B2ECA}, regs)
     assert reg(EAX) == EFFECT and reg(ECX) == 2
