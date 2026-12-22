@@ -63,7 +63,10 @@ Texture2D	t_rayleigh_scattering;
 //	the sun's cascades, one map each
 ////////////////////////////////////////////////////////////////////////////
 
-#if GLOBAL_SHADOWMAP_QUALITY < 2
+#if SRP_STATIC_FORWARD_PCF && GLOBAL_SHADOWMAP_QUALITY >= 2
+// Use the four fixed comparisons at the matching map scale.
+static const float cascade_shadow_texel	= 0.9f/( 1280.f*( GLOBAL_SHADOWMAP_QUALITY - 1 ) );
+#elif GLOBAL_SHADOWMAP_QUALITY < 2
 static const float cascade_shadow_texel	= 0.9f/( 1280.f*( GLOBAL_SHADOWMAP_QUALITY + 1 ) );
 #else // #if GLOBAL_SHADOWMAP_QUALITY < 2
 static const float cascade_shadow_texel	= 1.5f/( 1280.f*( GLOBAL_SHADOWMAP_QUALITY - 1 ) );
@@ -76,7 +79,7 @@ bool inside_cascade( float3 tc )
 
 float sample_cascade( Texture2D shadow_map, float3 tc )
 {
-#if GLOBAL_SHADOWMAP_QUALITY < 2
+#if GLOBAL_SHADOWMAP_QUALITY < 2 || SRP_STATIC_FORWARD_PCF
 	float s0		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, -1.f )*cascade_shadow_texel, tc.z ).x;
 	float s1		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( +1.f, -1.f )*cascade_shadow_texel, tc.z ).x;
 	float s2		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, +1.f )*cascade_shadow_texel, tc.z ).x;

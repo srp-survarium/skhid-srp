@@ -632,3 +632,18 @@ the same number. It marks all components written by the removed expression
 as undefined and checks the rest of each program through all 19 fog paths.
 The source RGB stays the same. Expect occasional rounding differences on
 an HDR target that uses source alpha in its blend.
+## Stable sun shadows on forward-lit surfaces (#4321)
+
+`forward_shadow_pack.py <stock resources.db> <v021d-forward-fog folder> <out>`
+builds `forward-shadow`. `tools/check forward-shadow` rebuilds and compares it.
+Shadows High and Ultra use the four comparison taps of qualities 0 and 1
+at the corresponding scale. The centre follows the projected position
+without rotating a single offset by a hash of the coordinate. The cascade
+order, receiver offset and choices for the other lights stay as they are.
+
+For each of 450 keys the builder compiles `forward_lighting.ps` as shipped
+and with `SRP_STATIC_FORWARD_PCF`. The two results have to match the high
+and corresponding lower quality programs exactly. The installed lower
+quality program then provides the ready-made combination with the same
+weather profiles for 420 keys. The builder checks the interface and keeps
+each destination's own include records.
