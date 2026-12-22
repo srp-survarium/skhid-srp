@@ -63,7 +63,7 @@ use survarium::v026g::match_msgs::players;
 use super::encode::Decision;
 use super::kin::{TICK_S, forward, wrap, yaw_of};
 use super::plays::{Go, Intent, Pace};
-use super::side::{Side, two_teams};
+use super::side::{Side, Team};
 use super::view::{MatchView, Place};
 use super::Bot;
 use super::motor::RoutePress;
@@ -945,7 +945,7 @@ pub(crate) struct JumpTest {
     start_costs: HashMap<(i32, i32), mapdata::grid::DistanceMap>,
     /// The tries refused for a fall over 5 m ([`launch_fall_m`]), by id, logged once.
     refused_falls: HashSet<String>,
-    /// Suicides so far, by team.
+    /// Suicides so far, by [`Team::index`].
     suicides: [u32; 2],
     /// The reach of both teams' spawns, made at the first try file read.
     reach: Option<ReachSets>,
@@ -1422,7 +1422,7 @@ impl JumpTest {
                         keep_clear(&enemy, world, bot, me.feet);
                     }
                 } else if active.def.suicides == 0
-                    && self.suicides[two_teams::index(bot.side)] < SUICIDE_CAP
+                    && bot.side.team().is_some_and(|team| self.suicides[team.index()] < SUICIDE_CAP)
                     && now - *since > 8_000
                     && {
                         let costs = start_costs(&mut self.start_costs, world, &active.def);
@@ -1434,7 +1434,9 @@ impl JumpTest {
                     let costs = start_costs(&mut self.start_costs, world, &active.def);
                     let (walked_ms, budget_ms) = (now - *since, suicide_budget_ms(world, bot.side, &active.def, costs));
                     active.def.suicides += 1;
-                    self.suicides[two_teams::index(bot.side)] += 1;
+                    if let Some(team) = bot.side.team() {
+                        self.suicides[team.index()] += 1;
+                    }
                     active.phase = Phase::Suicide { since: now, walked_ms, budget_ms };
                 } else if now > *since + GO_MAX_MS {
                     log::warn!("jump test: bot {} could not walk to the start of {}", bot.place, active.def.id);
@@ -1794,7 +1796,7 @@ fn split_sites(spawns: &[(Vec3, u8)], sites: Vec<((i32, i32), Vec3)>) -> HashMap
     let mut by_lean: Vec<((i32, i32), f32)> = sites.into_iter().map(|(key, at)| (key, nearest(0, at) - nearest(1, at))).collect();
     by_lean.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
     let own = by_lean.len() / 2;
-    by_lean.into_iter().enumerate().map(|(i, (key, _))| (key, two_teams::SIDES[usize::from(i >= own)])).collect()
+    by_lean.into_iter().enumerate().map(|(i, (key, _))| (key, Side::Team(if i < own { Team::First } else { Team::Second }))).collect()
 }
 
 /// Gives a ledge up: its tries leave the pool and no later one is taken.
@@ -1910,7 +1912,7 @@ fn keep_clear(zones: &[Zone], world: &World, bot: &mut Bot, feet: Vec3) {
     }
 }
 
-/// From each team's first spawn: the floors it reaches and the floors that reach it (any link of finite
+/// By [`Team::index`], from each team's first spawn: the floors it reaches and the floors that reach it (any link of finite
 /// cost), to check a site once.
 struct ReachSets {
     forward: [Vec<bool>; 2],
@@ -1966,15 +1968,16 @@ impl ReachSets {
         if !def.site.gap && top.is_none() {
             return Some("the top is on no floor".to_owned());
         }
-        for team in 0..2usize {
+        for team in [Team::First, Team::Second] {
+            let (forward, back) = (&self.forward[team.index()], &self.back[team.index()]);
             let checks = [
-                ("start reached from", Some(self.forward[team][start as usize])),
-                ("top reached from", top.map(|top| self.forward[team][top as usize])),
-                ("start has a way back to", Some(self.back[team][start as usize])),
-                ("top has a way back to", top.map(|top| self.back[team][top as usize])),
+                ("start reached from", Some(forward[start as usize])),
+                ("top reached from", top.map(|top| forward[top as usize])),
+                ("start has a way back to", Some(back[start as usize])),
+                ("top has a way back to", top.map(|top| back[top as usize])),
             ];
             if let Some((what, _)) = checks.iter().find(|c| c.1 == Some(false)) {
-                return Some(format!("{what} the spawns of team {team}: no"));
+                return Some(format!("{what} the spawns of team {}: no", team.index()));
             }
         }
         None

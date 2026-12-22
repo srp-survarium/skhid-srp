@@ -1,4 +1,4 @@
-use super::super::side::two_teams;
+use super::super::side::Side;
 use super::{BatteryState, Bot, Due, Note, Vec3, key, know, plays, reflex, signals};
 
 /// [smoke] How far past a lane's crossing the open stretch is looked for, metres (`smoke.lane_open_m`'s test).
@@ -594,7 +594,7 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if !assigned_steal {
             return None;
         }
-        let enemy_box = view.container_of(two_teams::other(bot.side))?;
+        let enemy_box = view.container_of(Side::Team(bot.side.team()?.other()))?;
         if enemy_box.batteries == 0 {
             return None;
         }

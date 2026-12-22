@@ -1315,7 +1315,7 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let (end, _) = self.protection.get(place).copied().unwrap_or((None, 0));
                 let spawned = (state.spawned != u32::MAX && state.spawned != 0).then_some(state.spawned);
-                let point_ms = self.spawn_protection_ms[two_teams::index(state.side)];
+                let point_ms = state.side.team().and_then(|team| self.spawn_protection_ms[team.index()]);
                 super::protection::fully_until(exact, end, spawned, point_ms).map(|until| (place, until))
             })
             .collect()
