@@ -150,6 +150,8 @@ mod tests {
             if (rolls || built_in)
                 && GROUPS.contains(&item.category)
                 && item.form_of.is_none()
+                // the icons' build leaves out a gun the wiki does not show
+                && crate::modifiers::in_game(item.dict_id)
                 && url(IconSet::Item, &item.name).is_none()
             {
                 missing.push(item.name.as_str());
