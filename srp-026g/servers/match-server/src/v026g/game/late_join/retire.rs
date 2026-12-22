@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::v026g::race::Race;
+use crate::v026g::registry;
 use session::matchmaking_policy::{BotFill, OwnFill, TeamFill};
 use srp_validate::Team;
 
@@ -42,8 +43,8 @@ enum Stays {
 /// weighs it.
 struct LoneBot {
     place: usize,
-    /// How far it is from the nearest living player ([`apart`]); `None`:
-    /// not known.
+    /// How far it is from the nearest living player ([`Game::apart`]);
+    /// `None`: not known.
     apart: Option<f32>,
 }
 
@@ -103,34 +104,6 @@ pub(super) enum Replacements {
     Wait,
 }
 
-/// How far the player at `place` is from its nearest living enemy, squared:
-/// infinite when it is dead, the most a number holds with no enemy alive.
-/// `None`: `checked` does not tell.
-fn apart(
-    checked: &world_validation::Checked,
-    place: usize,
-    enemy: impl Fn(usize) -> bool,
-) -> Option<f32> {
-    let own = checked.places.get(place)?.as_ref()?.motion.as_ref()?;
-    if !own.alive {
-        return Some(f32::INFINITY);
-    }
-    let [x, y, z] = own.body.as_ref()?.feet();
-    Some(
-        checked
-            .places
-            .iter()
-            .enumerate()
-            .filter(|&(other, _)| enemy(other))
-            .filter_map(|(_, world)| {
-                let motion = world.as_ref()?.motion.as_ref().filter(|motion| motion.alive)?;
-                let [a, b, c] = motion.body.as_ref()?.feet();
-                Some((a - x).powi(2) + (b - y).powi(2) + (c - z).powi(2))
-            })
-            .fold(f32::MAX, f32::min),
-    )
-}
-
 /// Who has a place in the match now, for [`Game::replacements`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Playing {
@@ -155,7 +128,7 @@ impl Game {
                 let race = rules.and_then(|rules| Race::of(self.formed.played.map(), rules));
                 let bots: Vec<LoneBot> = (0..self.players())
                     .filter(|&place| self.drives[place].is_some())
-                    .map(|place| LoneBot { place, apart: apart(checked, place, |other| other != place) })
+                    .map(|place| LoneBot { place, apart: self.apart(checked, place) })
                     .collect();
                 RetireOrder::own(race.as_ref(), &bots)
             }
@@ -172,9 +145,8 @@ impl Game {
         rules: Option<&Rules>,
     ) -> [Vec<usize>; 2] {
         let mut order = [Vec::new(), Vec::new()];
-        let places = &self.formed.places;
         let mut choices = Vec::new();
-        for (index, (place, world)) in places.iter().zip(&checked.places).enumerate() {
+        for (index, (place, world)) in self.formed.places.iter().zip(&checked.places).enumerate() {
             let (Some(team), Some(world)) = (Team::of(place.team), world) else { continue };
             let Some(motion) = &world.motion else { continue };
             if self.drives[index].is_none()
@@ -183,8 +155,7 @@ impl Game {
             {
                 continue;
             }
-            let opponent = |other: usize| places.get(other).is_some_and(|other| other.team != place.team);
-            let Some(distance) = apart(checked, index, opponent) else { continue };
+            let Some(distance) = self.apart(checked, index) else { continue };
             choices.push((distance, team, index));
         }
         choices.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -192,6 +163,31 @@ impl Game {
             order[team.index()].push(index);
         }
         order
+    }
+
+    /// How far the player at `place` is from its nearest living enemy
+    /// ([`registry::enemies`]), squared: infinite when it is dead, the most a
+    /// number holds with no enemy alive. `None`: `checked` does not tell.
+    fn apart(&self, checked: &world_validation::Checked, place: usize) -> Option<f32> {
+        let own = checked.places.get(place)?.as_ref()?.motion.as_ref()?;
+        if !own.alive {
+            return Some(f32::INFINITY);
+        }
+        let [x, y, z] = own.body.as_ref()?.feet();
+        let sides = self.game_mode().sides();
+        Some(
+            checked
+                .places
+                .iter()
+                .enumerate()
+                .filter(|&(other, _)| registry::enemies(sides, &self.formed.places, place, other))
+                .filter_map(|(_, world)| {
+                    let motion = world.as_ref()?.motion.as_ref().filter(|motion| motion.alive)?;
+                    let [a, b, c] = motion.body.as_ref()?.feet();
+                    Some((a - x).powi(2) + (b - y).powi(2) + (c - z).powi(2))
+                })
+                .fold(f32::MAX, f32::min),
+        )
     }
 
     /// Who has the place at `index` as `entering` come in: they, the bots
