@@ -1039,8 +1039,8 @@ ITEM_CONFIG_ARENAS = (
 # The game world's sound scene (game_world::load 0x1F8CA0, its
 # sound_scene_creation_params on the stack: proxies [ebp-10h], propagators
 # [ebp-0Ch]) has 512 sound instances and 196 propagators (one a layer of a
-# playing composite: a shot is 2 to 13). A propagator lives the sound's
-# length plus its way to the listener; the ported guns' shot layers include
+# playing composite: a shot is 2 to 13). A propagator lives its layer's
+# start delay plus its length; the ported guns' shot layers include
 # 9.2 to 9.9 s tails, so automatic fire takes all 196 in seconds, and every
 # new sound gets none (create_sound_propagator 0x5D2A0 returns 0, the sound
 # is never heard). 1024 of each: 0x400 x (90h + 50h) bytes from the
@@ -1078,6 +1078,16 @@ VERTEX_POOL = (
 # the line for a failed send, with its code. A relative jump, no relocation.
 UPLOAD_LIMIT_LOG = (
     (0x37411F, bytes.fromhex("0f85b5000000"), bytes.fromhex("0f84b5000000")),
+)
+
+# Patch 494 (rust/patches/src/stale_sounds.rs): sound_instance_proxy_internal::
+# tick (0x5B470) makes a new propagator (state 3) propagate (0), adds it no
+# time and writes its elapsed 0 again (`mov [edi+24h],edx`, 0x5B521), which
+# its constructor wrote (0x5CB22) and nothing else sets before. A nop: the
+# elapsed a sound played late starts with stays, whatever the sound thread's
+# first tick measures. No relocation.
+NEW_PROPAGATOR_ELAPSED = (
+    (0x5B521, bytes.fromhex("895724"), bytes.fromhex("0f1f00")),
 )
 
 # Patch 37: the resource arenas' floor when the command line has none.
@@ -4878,7 +4888,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
-        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG:
+        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS + VERTEX_POOL + UPLOAD_LIMIT_LOG + NEW_PROPAGATOR_ELAPSED:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
         patch(data, *SPOT_COOLDOWN)

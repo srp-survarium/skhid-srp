@@ -98,6 +98,7 @@ pub mod raw_mouse;
 pub mod match_input;
 pub mod game_log;
 pub mod item_cook;
+pub mod stale_sound;
 pub mod log;
 pub mod run_log;
 pub mod melee;

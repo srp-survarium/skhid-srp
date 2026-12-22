@@ -354,6 +354,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/head_clearance.rs`, `src/head_clearance.toml`, `src/vostok/camera.rs` (`given_eye`), `check_head_clearance_026g.py` | Patch 158: the first-person eye stays out of the level's surfaces (`../docs/notes/head-clearance.md`): a lohook at update_camera's eye (`camera.eye`, 0x1F3643, after the ragdoll's), for a living player's own eye in modes 0 and 4: one ray from 0.4 m under the eye over the body's axis to 0.12 m past the eye against the level's shot collision; a hit puts the view's eye 0.12 m short of it at once, eased back at 6/s; the view alone, nothing a match computes; its check runs update_camera in both exes (needs Unicorn) |
 | `rust/patches/src/aim_pose.rs`, `src/aim_pose.toml`, `src/vostok/aim.rs`, `check_aim_pose_026g.py` | Patch 172: the aimed view is aligned to the gun's idle pose, as 0.45a6's (`../docs/notes/aim-pose.md`): a lohook in process_hands_ik before its calculate_aim_alignment (`hands_ik.aim_alignment`, 0x295AA5) moves the weapon's aim locator from its bone into the model at the idle pose, the first aimed frame the idle clip alone poses the gun; a fire clip's kick of that bone is then seen in sights and scopes; drawing only, nothing a match computes |
 | `rust/patches/src/modifier_clash.rs`, `src/modifier_clash.toml`, `src/vostok/item_cook.rs`, `check_modifier_clash_026g.py` | Patch 493: the item cook's "applying several modifiers to the same key" says, before the engine's lines, the item, the key and every modification the query carried, where each came from, the one kept and the one dropped (README, "The item cook's second replace explains itself") |
+| `rust/patches/src/stale_sounds.rs`, `src/stale_sounds.toml`, `src/vostok/stale_sound.rs`, `check_stale_sounds_026g.py` | Patch 494: after a stall, a one-shot sound of the time the game catches up is not started when it is already over, and starts where it would be when it is not (README, "Sounds already over are not started after a stall"; `NEW_PROPAGATOR_ELAPSED` in `patch_026g.py`); its check runs the hooks and the game's own emit and proxy tick, the original beside (needs Unicorn) |
 | `rust/patches/src/quiet_log.rs`, `src/quiet_log.toml`, `src/vostok/game_log.rs` | Patch 174: the engine's log (and the console, which shows it) without the engine's lines that tell nothing: a lohook at logging::log_message's start returns at once for seven known formats (README, "The engine's log without the lines that tell nothing") |
 | `audio_device_026g.c`, `audio_device_026g.h`, `audio_device_engine_026g.c`, `test_audio_device_026g.c` | Patch 100: the sound follows the audio output device (XAudio2's engine and voices proxied, made again on the default device after a lost device or a new default); the test runs the core on i686 under the sanitizers against a made-up XAudio2 that keeps its rules (no Unicorn) |
 | `rust/patches/src/sound_voices.rs`, `src/sound_voices.toml`, `src/vostok/voices.rs`, `check_sound_voices_026g.py` | Patch 96: shots no longer go silent under heavy fire (`../docs/notes/sound_voices.md`): the game world's sound scene has 1024 sound instances and propagators (`SOUND_POOLS`, game_world::load 0x1F8DB6/0x1F8DBD), and a sound refused a voice takes the voice of the quietest one playing when that one is less than half as loud (a lohook after create_sound_voice, 0x5CAB0), and the source voice walk is bounded to one pass (`sound_voices_026g.asm`, 0x5E5E7, 0x631D9, 0x59F8E); the check runs the voice loop from that site on made-up scenes with a model of the world's voice pool, and the self-test's `test_sound_pools` (needs Unicorn) |
@@ -5128,13 +5129,45 @@ and what the cook reads next of its frame the same; one modification replacing t
 stays; no clash, and the count of ten spent: no line. `cargo clippy -p patches` clean; not run in a
 game.
 
+## Sounds already over are not started after a stall (patch 494, unreleased)
+
+A frame that comes more than 2000 ms after the one before still moves its world over the whole gap,
+and every sound of those steps was started in that one frame, from its beginning. On 2026-12-18 one
+such frame, 17.6 s late in a ten-player match, asked the scene for more than its 1024 propagators:
+"can't allocate sound_propagator, memory pool is empty", 63 times in 22 ms, each a sound not heard.
+
+The Rust patch `stale_sounds` skips only a sound that is certainly over:
+
+- **How late a sound is**: the frame's clock less the end of the step that played it, written into a
+  dword of the sound's order that the game sets to 0 and never reads. Only a one-shot sound, played
+  by a step of such a frame, on the thread that simulates it.
+- **Not touched**, as the game plays them: looped sounds; the present step's; what plays outside the
+  world's steps (a packet's handler, the interface, a weapon's drawing) or on another thread; every
+  sound of a frame on time. Voice chat does not pass here.
+- **On the sound thread**, for each layer of a late sound: its start delay and its length both past,
+  it gets no propagator (the engine's own outcome for a full pool; a sound with no layer left has its
+  finished callback at once, as one out of its distance has today). Any other layer starts that far
+  into its life: its sample from there on, or its delay that much shorter.
+- `NEW_PROPAGATOR_ELAPSED` (0x5B521, a nop over `mov [edi+24h],edx`): the proxy's first tick no longer
+  writes 0 over the elapsed its constructor had set to 0, so a late layer's stays.
+
+What a match computes does not change. `SKHID_STALE_SOUND_LOG=on` writes a line for each such frame to
+srp_patches.log: its gap, its steps, the sounds stamped and how late, the layers not made, started
+into their sample, with a shorter delay, and made as usual.
+
+**Checked:** `check_stale_sounds_026g.py` (`tools/check native-stale-sounds`, Unicorn): the hooks, and
+the game's own emit and proxy tick on a composite and on a single sound; an order on time gives the
+original's propagators byte for byte. `cargo clippy -p patches` clean. **Not run in a game**: the
+replay stopped 30 s (987 error lines with the stock pool of 196) has not been run with the patch. The
+module's cargo tests compile but were not run: the crate's tests do not link on release/next.
+
 ## Shots stay audible under heavy fire (patch 96, unreleased)
 
 The owner (2026-11-05): with a lot of shooting the sound breaks up and the bullets' sound
 disappears. The engine's limits, all fixed: the game world's sound scene has 512 sound instances
 and 196 propagators (game_world::load 0x1F8DB6, 0x1F8DBD), the world 64 voices (sound_world +68h);
 a shot is one instance and one propagator a layer of its composite, and a propagator lives its
-layer's length plus its way to the listener. The ported guns' shot composites carry a 9.2 to 9.9 s
+layer's start delay plus its length. The ported guns' shot composites carry a 9.2 to 9.9 s
 tail at every distance (`environments/level_01/automatic/outdoor/rudnya_outdoor*`: Vepr-12,
 Saiga-12, Jackhammer, PKP, Glock and the other 0.29/0.69 ports), the AK family a 4.2 s forest
 echo. Under automatic fire the tails take every propagator and every voice: create_sound_propagator
