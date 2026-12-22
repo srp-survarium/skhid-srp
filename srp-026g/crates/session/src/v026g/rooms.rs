@@ -97,7 +97,7 @@ use survarium::v026g::twist::{self, Played, Version};
 
 use super::level_stats;
 use super::match_kind::BotsFrom;
-use super::pvb::{self, What};
+use super::pvb;
 use crate::Strength;
 use crate::matchmaking_policy::{BotFill, OwnFill, TeamFill};
 
@@ -1753,7 +1753,7 @@ impl Rooms {
     /// 2026-11-15: "we can also remove from private lobbies FFA: Saloon and
     /// FFA: Racket"), a map played with a twist only too (the owner, 2026-11-27:
     /// "we removed FFA from them, which is fine for pub lobbies, not for private
-    /// ones"). A card played with bots draws only what they play there ([`pvb::offers`]),
+    /// ones"). A card played with bots draws only what they play there ([`pvb::card_plays`]),
     /// so the match's start never refuses it.
     /// A pool's id no match can play is no card.
     /// The lobby's own room's ([`Host::Lobby`]) are every free-for-all version once, in the wiki's
@@ -1768,17 +1768,17 @@ impl Rooms {
         door: Door,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Vec<Card> {
-        Self::deal_of(host, pool, bot_pool, door, pvb::offers, below)
+        Self::deal_of(host, pool, bot_pool, door, pvb::card_plays, below)
     }
 
-    /// [`Self::deal`], what the bots play as `offers` has it (the table's, [`pvb::offers`]; a
-    /// test's).
+    /// [`Self::deal`], what a free-for-all's card plays with bots as `card_plays` has it (the table's,
+    /// [`pvb::card_plays`]; a test's).
     fn deal_of(
         host: Host,
         pool: &[MapId],
         bot_pool: &[MapId],
         door: Door,
-        offers: impl Fn(What, BotsFrom) -> bool,
+        card_plays: impl Fn(maps::MatchMap, Version, BotsFrom) -> bool,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Vec<Card> {
         let room = |played| Card { row: Row::Room, played };
@@ -1787,14 +1787,14 @@ impl Rooms {
             return twist::deal_each(&maps, max_level, below).into_iter().map(room).collect();
         }
         let max_level = door.max_level();
-        // Whether a card on `row` may play a version of the free-for-all: players alone, any.
-        let allows = |row: Row, version: Version| {
-            row.bots_from(door).is_none_or(|from| offers(What::Lone(version), from))
+        // Whether a card on `row`, on a free-for-all's `map`, may play a version of it: players alone, any.
+        let allows = |row: Row, map: maps::MatchMap, version: Version| {
+            row.bots_from(door).is_none_or(|from| card_plays(map, version, from))
         };
         let mut draw = |row: Row, pool: &[MapId], cards: usize| -> Vec<(Row, MapId)> {
             // Not a free-for-all map the row's bots play nothing on: it would be a card lost. Players alone play
             // something on every map.
-            let something_on = |map| twist::may_play(map, max_level, &|version| allows(row, version));
+            let something_on = |map| twist::may_play(map, max_level, &|version| allows(row, map, version));
             let cut = row.bots_from(door).is_some();
             let pool: Vec<MapId> =
                 pool.iter().copied().filter(|&id| !cut || maps::MatchMap::of(id).is_none_or(something_on)).collect();
@@ -1812,7 +1812,7 @@ impl Rooms {
             .filter_map(|(row, id)| Some((row, maps::MatchMap::of(id)?)))
             .unzip();
         let played: Vec<Option<Played>> = if door.deals_versions() {
-            twist::deal(&maps, max_level, &|at, version| allows(rows[at], version), below)
+            twist::deal(&maps, max_level, &|at, version| allows(rows[at], maps[at], version), below)
         } else {
             maps.into_iter().map(Played::plain).map(Some).collect()
         };
@@ -3384,7 +3384,7 @@ mod tests {
     #[test]
     fn a_card_with_bots_plays_only_the_versions_offered_where_it_is_dealt() {
         use twist::Twist;
-        let racket = What::Lone(Version::Twist(Twist::Racket));
+        let racket = Version::Twist(Twist::Racket);
         let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
         let open = Door::Open { max_level: 15 };
         let rooms = [
@@ -3397,16 +3397,16 @@ mod tests {
         let mut rng = Rng::new(20_261_222);
         let mut below = |bound: usize| rng.below(bound as u32) as usize;
         for &place in pvb::EVERYWHERE {
-            let offers = |what, from| what == racket && from == place;
+            let racket_here = |_, version, from| version == racket && from == place;
             for (host, door, bot_pool) in rooms {
                 // What the cards of the room play, by whose bots they have.
                 let mut played: HashMap<Option<Version>, usize> = HashMap::new();
                 for _ in 0..200 {
-                    for card in Rooms::deal_of(host, &free_for_alls, bot_pool, door, offers, &mut below) {
+                    for card in Rooms::deal_of(host, &free_for_alls, bot_pool, door, racket_here, &mut below) {
                         let version = card.played.version();
                         match card.row.bots_from(door) {
                             Some(from) => {
-                                assert_eq!((from, version), (place, Some(Version::Twist(Twist::Racket))), "{door:?}");
+                                assert_eq!((from, version), (place, Some(racket)), "{door:?}");
                             }
                             None => *played.entry(version).or_default() += 1,
                         }
@@ -3436,8 +3436,8 @@ mod tests {
         ] {
             for version in [Version::Plain, Version::Twist(twist::Twist::Racket), Version::Twist(twist::Twist::Pistols)] {
                 let dealt = |here: bool| {
-                    let offers = |what, from| what == What::Lone(version) && (from == place) == here;
-                    Rooms::deal_of(host, &free_for_alls, &free_for_alls, door, offers, &mut first)
+                    let it_alone = |_, each, from| each == version && (from == place) == here;
+                    Rooms::deal_of(host, &free_for_alls, &free_for_alls, door, it_alone, &mut first)
                         .into_iter()
                         .filter(|card| card.row == row)
                         .map(|card| card.played.version())

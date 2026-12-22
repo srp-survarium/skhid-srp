@@ -189,21 +189,28 @@ pub fn arms_race_map(map: MatchMap) -> Option<MatchMap> {
     maps::find(of.level, of.weather, GameMode::ArmsRace).and_then(|race| MatchMap::of(race.id))
 }
 
+/// The map a free-for-all card on `map` plays `version` on: `map`, or the version's own of its level and weather.
+/// `None` where it has none, and for a map that is no free-for-all's.
+pub fn version_map(map: MatchMap, version: Version) -> Option<MatchMap> {
+    match version {
+        Version::Plain | Version::Twist(_) => (map.mode() == GameMode::FreeForAll).then_some(map),
+        Version::CatchTheBattery => catch_the_battery_map(map),
+        Version::ArmsRace => arms_race_map(map),
+    }
+}
+
 /// What a free-for-all card on `map` may draw in a room of `max_level` (0: any), each with its
 /// share. Nothing on another mode's map.
 pub fn choices(map: MatchMap, max_level: u8) -> impl Iterator<Item = (Pick, u32)> {
-    let free_for_all = map.mode() == GameMode::FreeForAll;
     let open = map.map().open_play;
-    let battery = catch_the_battery_map(map).is_some();
     SHARES.into_iter().filter(move |&(pick, _)| {
-        free_for_all
-            && open.allows(pick)
+        open.allows(pick)
+            && version_map(map, pick.version()).is_some()
             && match pick {
                 Pick::Roulette => Band::allowed(max_level).next().is_some(),
                 Pick::Pistols => pistols::Band::allowed(max_level).next().is_some(),
-                Pick::CatchTheBattery => battery,
-                Pick::ArmsRace => arms_race_map(map).is_some() && Tier::of_room(max_level).is_some(),
-                Pick::Plain | Pick::Racket | Pick::Cowboy(_) => true,
+                Pick::ArmsRace => Tier::of_room(max_level).is_some(),
+                Pick::Plain | Pick::Racket | Pick::Cowboy(_) | Pick::CatchTheBattery => true,
             }
     })
 }
@@ -781,6 +788,7 @@ mod tests {
         // The test data has no Catch the Battery maps: no card draws it (`catch_the_battery_map`).
         assert_eq!(catch_the_battery_map(plain), None);
         assert_eq!(arms_race_map(plain), None);
+        assert_eq!([Version::CatchTheBattery, Version::ArmsRace].map(|version| version_map(plain, version)), [None; 2]);
         // 15 / 15 / 15 / 5 / 5 / 5 (plain, Racket, Roulette, Pistols, the Saloons; no Catch the Battery or
         // Arms Race map in the test data), Roulette's band
         // the room's first (`below` 0), Racket by the gun.
