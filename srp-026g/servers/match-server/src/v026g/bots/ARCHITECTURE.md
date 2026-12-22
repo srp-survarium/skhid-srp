@@ -234,10 +234,12 @@ bridge `side::two_teams` reaches them until their PRs. The route searches are sh
   place order, and none for a human (his side has nobody to share with).
 - **Crews.** The bots that play by one tuning and share the difficulty dial and the memory of bad ground (`CrewGround`: the
   stuck spots, the goals proven to have no way, the self-kills of the last minute). Two teams: a team's bots. Every player
-  alone: all the bots. Ground flaws are the map's, not a secret of a side.
+  alone: all the bots. Ground flaws are the map's, not a secret of a side. The dial's dead band is the match's shape's
+  (`SkillTuning::kd_band`): a team is to be about even with the humans, the bots of a lone room to lose more duels than they win.
 - **A side** (`SideState`): what it knows (`TeamKnowledge`), its modifiers and signals, its features (`SideFeatures`), its cheat
-  clock (none for a lone side: no cheat percept), its commander's clock (`CommanderClock`, `commander/clock.rs`; a wake-up
-  goes through `CommanderClock::wake`), the plays an interrupter suspended.
+  clock (none for a lone side: no cheat percept), whose lanes its trap habit reads (`LaneSource::of`: a team the enemy humans'
+  while one is in the match, a lone side always every enemy's), its commander's clock (`CommanderClock`, `commander/clock.rs`; a
+  wake-up goes through `CommanderClock::wake`), the plays an interrupter suspended.
 - **When a side's commander runs** has two rules, by the match's shape (`SideStates::shape`, `maps::Sides`), asked where the poll
   picks the passes (`Bots::commanders`) and in the pass's `clock` stage (`commander/clock.rs`). Two teams: the rule they always had
   (team 1 put off a tick, or pulled half a period early, so the two passes seldom share a poll). Every player alone: at most two
