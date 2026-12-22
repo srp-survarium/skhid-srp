@@ -1,0 +1,161 @@
+"""Tests of run-ab.sh with a stand-in for the test binary, which writes the settings it was given and a match's log (no game data
+or compiled binaries required). What is tested is the cells run-ab.sh makes, and the environment each of them runs in."""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+STAND_IN = """#!{python}
+import os, sys
+sys.path.insert(0, {here!r})
+from test_lone_read import crew, lone_log
+for name in sorted(n for n in os.environ if n.startswith("SRP_")):
+    print("ENV", name + "=" + os.environ[name])
+places = os.environ.get("SRP_BENCH_PLACES")
+if places is None:
+    print("test result: ok. 1 passed; 0 failed")
+else:
+    level, mode = os.environ["SRP_BENCH_MAPS"].split("/")
+    version = os.environ.get("SRP_BENCH_TWIST") or {{"8": "ffa", "19": "catch", "20": "race"}}[mode]
+    arms = os.environ.get("SRP_BENCH_ARMS", "one")
+    half = int(places) // 2
+    crews = None if arms == "one" else [crew(half, 20), crew(half, 20)]
+    print(lone_log(f"{{version}}{{places}}-m{{level}}-s{{os.environ['SRP_BENCH_SEED']}}", arms=arms, crews=crews))
+"""
+
+
+@unittest.skipUnless(os.name == "posix" and shutil.which("bash") and shutil.which("xargs"), "run-ab.sh is run on Linux")
+class RunAb(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.binary = self.root / "stand-in"
+        self.binary.write_text(STAND_IN.format(python=sys.executable, here=str(HERE)), encoding="utf-8")
+        self.binary.chmod(0o755)
+        (self.root / "mapdata").mkdir()
+        (self.root / "game.db").touch()
+        self.runs = 0
+
+    def run_ab(self, **settings: str) -> tuple[int, str, pathlib.Path]:
+        self.runs += 1
+        out = self.root / f"out{self.runs}"
+        env = {name: value for name, value in os.environ.items() if not name.startswith(("SRP_", "BENCH_"))}
+        env |= {"SRP_MAPDATA_DIR": str(self.root / "mapdata"), "SRP_GAME_DATA": str(self.root / "game.db"), "OUT_DIR": str(out)}
+        env |= {"BIN_A": str(self.binary), "JOBS": "2"} | settings
+        done = subprocess.run(["bash", str(HERE / "run-ab.sh")], env=env, capture_output=True, text=True, timeout=120)
+        return done.returncode, done.stdout + done.stderr, out
+
+    def cells(self, out: pathlib.Path) -> dict[str, dict[str, str]]:
+        """Each log's name and the bench settings its match ran with."""
+        logs = {}
+        for log in sorted(out.glob("[AB]-*.log")):
+            settings = dict(re.findall(r"^ENV SRP_BENCH_(\w+)=(.*)$", log.read_text(encoding="utf-8"), re.M))
+            logs[log.stem] = settings
+        return logs
+
+    def test_a_team_cells_settings_are_the_presets(self) -> None:
+        rc, text, out = self.run_ab(BIN_B=str(self.binary), MODES="batt timed factions", MAPS="3 6", TIMED_MAPS="3", SEEDS="7")
+        cells = self.cells(out)
+        self.assertEqual(len(cells), 2 * 5, text)
+        preset = {"MAPS": "3/2", "SECONDS": "180", "SIDES": "8", "BATTERIES": "10", "USE_LINE": "1", "SPREAD": "1", "PING": "20-150", "SEED": "7"}
+        self.assertEqual(cells["A-batt-m3-s7"], preset)
+        self.assertEqual(cells["B-timed-m3-s7"], preset | {"MAPS": "3/3"})
+        self.assertEqual(cells["A-factions-m6-s7"], preset | {"MAPS": "6/2", "FACTION_WARS": "on"})
+        # The stand-in plays no Faction Wars: its cells are failed ones.
+        self.assertIn("FAILED A factions m3 s7", (out / "FAILED").read_text(encoding="utf-8"))
+        self.assertEqual(rc, 1)
+
+    def test_rooms_of_one_arm(self) -> None:
+        rc, text, out = self.run_ab(
+            BIN_B=str(self.binary), CELLS="cells-ffa.env", MAPS="3", SEEDS="1 2", END_MAPS="17", END_SEEDS="4", EVENTS="0", CPU_CHECK="1",
+        )
+        self.assertEqual(rc, 0, text)
+        cells = self.cells(out)
+        rooms = [f"ffa{places}-m3-s{seed}" for places in (8, 10) for seed in (1, 2)] + ["ffa8end-m17-s4", "ffa10end-m17-s4"]
+        self.assertEqual(sorted(cells), sorted(f"{arm}-{room}" for arm in "AB" for room in rooms))
+        short = cells["B-ffa10-m3-s2"]
+        self.assertEqual(short | {"PLACES": "10", "MAPS": "3/8", "SECONDS": "240", "HUMAN": "0", "SEED": "2"}, short)
+        self.assertEqual((short["ZONE_DAMAGE"], short["STUCK_EPISODES"]), ("1", "1"))
+        self.assertNotIn("ARMS", short)
+        self.assertEqual((cells["A-ffa8end-m17-s4"]["SECONDS"], cells["A-ffa8end-m17-s4"]["MAPS"]), ("match", "17/8"))
+        self.assertEqual(sorted(log.name for log in (out / "clean-cpu-j4").glob("*.log")), ["ffa10-m3-s7.log", "ffa8-m3-s7.log"])
+        self.assertIn("verdict lone ffa: INCOMPLETE", text)
+
+    def test_both_arms_in_a_room_change_places_between_a_seeds_logs(self) -> None:
+        rc, text, out = self.run_ab(
+            CELLS="cells-ffa.env", ARMS="by-place", MODES="racket", MAPS="3", PLACES="8", SEEDS="1", EVENTS="0",
+            SRP_BENCH_TUNING_B='{"traps":{"ring_m":2.0}}',
+        )
+        self.assertEqual(rc, 0, text)
+        cells = self.cells(out)
+        self.assertEqual(sorted(cells), ["A-racket8-m3-s1", "B-racket8-m3-s1"])
+        for arm, arms in (("A", "by-place"), ("B", "by-place-swapped")):
+            cell = cells[f"{arm}-racket8-m3-s1"]
+            self.assertEqual((cell["ARMS"], cell["TWIST"], cell["SEED"]), (arms, "racket", "1"))
+            self.assertEqual(cell["TUNING"], '{"traps": {"cap_crew": 2}}')
+            self.assertEqual(cell["SIDE1_TUNING"], '{"traps": {"cap_crew": 2, "ring_m": 2.0}}')
+            self.assertNotIn("HUMAN", cell)
+
+    def test_an_aa_run_plays_arm_b_on_other_seeds(self) -> None:
+        rc, text, out = self.run_ab(
+            CELLS="cells-ffa.env", LENGTHS="short", MAPS="3", PLACES="8", SEEDS="1", EVENTS="0", CHANGE="aa", SEED_OFFSET_B="100",
+        )
+        self.assertEqual(rc, 1 if "FAILED" in text else 0, text)
+        cells = self.cells(out)
+        self.assertEqual((cells["A-ffa8-m3-s1"]["SEED"], cells["B-ffa8-m3-s1"]["SEED"]), ("1", "101"))
+        self.assertIn("CHANGE=aa", text)
+
+    def test_a_versions_mode_number_twist_and_tier(self) -> None:
+        both = {"BIN_B": str(self.binary), "CELLS": "cells-ffa.env", "LENGTHS": "short", "MAPS": "3", "PLACES": "8", "SEEDS": "1", "EVENTS": "0"}
+        versions = "ffa racket cowboy roulette pistols catch race"
+        _, text, out = self.run_ab(**both, MODES=versions)
+        cells = self.cells(out)
+        told = {name: tuple(cells[f"A-{name}8-m3-s1"].get(key) for key in ("MAPS", "TWIST", "TIER")) for name in versions.split()}
+        # The lowest tier's rooms are dealt no Roulette, no Pistols and no Arms Race.
+        self.assertEqual(told, {
+            "ffa": ("3/8", None, None),
+            "racket": ("3/8", "racket", None),
+            "cowboy": ("3/8", "cowboy", None),
+            "roulette": ("3/8", "roulette", "9-10"),
+            "pistols": ("3/8", "pistols", "9-10"),
+            "catch": ("3/19", None, None),
+            "race": ("3/20", None, "9-10"),
+        }, text)
+        _, text, out = self.run_ab(**both, MODES="roulette", SRP_BENCH_TIER="13-15")
+        self.assertEqual(self.cells(out)["A-roulette8-m3-s1"]["TIER"], "13-15", text)
+
+    def test_a_run_that_would_read_wrong_is_refused(self) -> None:
+        both, mixed = {"BIN_B": str(self.binary)}, {"MODES": "ffa", "ARMS": "by-place"}
+        for settings, said in (
+            (both | {"MODES": "ffa tdm"}, "team and lone modes"),
+            (both | {"MODES": "tdm", "CHANGE": "pace"}, "are for lone modes"),
+            (both | {"MODES": "ffa", "CHANGE": "aa"}, "needs SEED_OFFSET_B"),
+            (both | {"MODES": "ffa", "SRP_BENCH_ONE_SIDE": "on"}, "are of two teams"),
+            (both | {"MODES": "ffa", "LENGTHS": "long"}, "is no length"),
+            (both | mixed, "BIN_A (or SRC_A) alone"),
+            (mixed, "the arms' tunings are the same"),
+            (mixed | {"SRP_BENCH_TUNING_B": "{}", "SRP_BENCH_HUMAN": "0"}, "a stand-in human"),
+            (mixed | {"SRP_BENCH_TUNING_B": "{"}, "is no JSON"),
+        ):
+            with self.subTest(said):
+                rc, text, out = self.run_ab(**settings)
+                self.assertEqual((rc, self.cells(out)), (1, {}))
+                self.assertIn(said, text)
+
+    def test_an_unknown_mode_stops_the_run(self) -> None:
+        rc, text, _ = self.run_ab(BIN_B=str(self.binary), MODES="tdmm", MAPS="3", SEEDS="1")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("no such mode: tdmm", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

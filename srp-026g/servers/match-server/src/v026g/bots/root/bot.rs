@@ -3,6 +3,7 @@
 
 use crate::v026g::drive::key;
 use mapdata::Vec3;
+use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::loadouts::BotRole;
 use survarium::v026g::loadouts::BotTier;
@@ -10,7 +11,7 @@ use survarium::v026g::loadouts::RusherKits;
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 
-use super::super::bot_state::KitArms;
+use super::super::bot_state::{KitArms, LadderArms};
 use super::super::control::Driver;
 use super::super::encode::Encoder;
 use super::super::features::BotFeatures;
@@ -154,9 +155,18 @@ impl Bot {
             kits[number] = Some(KitArms::issued(profile, number)?);
         }
         let first = guns::loaded_kits(profile).next().ok_or(guns::ArmError::NoKit)?;
-        self.hits.fall_scale = Some(fall_scale(&profile.kits[first].modifiers));
+        let modifiers = &profile.kits[first].modifiers;
+        self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
+        self.hits.fall_scale = Some(fall_scale(modifiers));
         self.features.traps.habit = traps::Habit::issued(profile);
         self.start_in(first, kits);
+        Ok(())
+    }
+
+    /// [Arms Race] What it is armed with on each rung of `ladder`, the one `profile` was issued with; after
+    /// [`Self::arm_issued`].
+    pub(super) fn arm_ladder(&mut self, profile: &MatchProfile, ladder: &Ladder) -> Result<(), guns::ArmError> {
+        self.gear.ladder = Some(LadderArms::issued(profile, self.gear.kit, ladder)?);
         Ok(())
     }
 
@@ -188,6 +198,20 @@ impl Bot {
         self.gear.life_carried = left.min(arms.primary.1);
         self.reflex.rearm(arms, self.gear.life_carried);
         self.gear.worn_kit_moves += 1;
+        true
+    }
+
+    /// [Arms Race] A world shows the gun of rung `gun` of the ladder as its weapon 1: the client put it in its hands with
+    /// `carried` rounds in all (`None`: the world does not say, a life's whole count). Its kit is the one with that gun from
+    /// here on, the next lives' too. Whether it moved: not for the rung it has, nor in a match with no ladder.
+    pub(super) fn hold_rung(&mut self, gun: RungGun, carried: Option<u32>) -> bool {
+        let Some(ladder) = self.gear.ladder.as_mut().filter(|ladder| ladder.held() != gun) else {
+            return false;
+        };
+        let kit = ladder.hold(gun);
+        self.gear.kits[self.gear.kit] = Some(kit);
+        self.gear.life_carried = carried.unwrap_or(kit.arms.primary.1).min(kit.left);
+        self.reflex.rearm(kit.arms, self.gear.life_carried);
         true
     }
 

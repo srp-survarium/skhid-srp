@@ -1,24 +1,23 @@
-//! The modes offered against the server's bots, wired everywhere a mode must be. The one list of them is
-//! `session::v026g::pvb::bots_play` (with `bot-projects.tsv` it gives `pvb::MAPS`, and the lobby's `bots_play` is it);
-//! a mode added there without the rest fails here, by name, before a match is ever made of it:
-//! - the bots play it: [`Mode::of_rules`] takes its rules, and [`Mode::ALL`] has it, so every per-mode table and every
-//!   test that loops the bots' modes (the plays' `ByMode` numbers, the objective's shape) has its row (Blackout and
-//!   Faction Wars play as batteries);
+//! What is offered against the server's bots, wired everywhere it must be. The one list is
+//! `session::v026g::pvb::BOT_PLAYS` (with `bot-projects.tsv` it gives `pvb::MAPS`); a row added there without the rest
+//! fails here, by name, before a match is ever made of it:
+//! - the bots play its mode: [`Mode::of_rules`] takes its rules, and [`Mode::ALL`] has it, so every per-mode table and
+//!   every test that loops the bots' modes (the plays' `ByMode` numbers, the objective's shape) has its row (Blackout and
+//!   Faction Wars play as batteries, a free-for-all's twists as the free-for-all);
 //! - every offered map is of an offered mode (`pvb::MAPS`);
-//! - the real-map bench runs it: `scripts/bot-bench/run-ab.sh` has its bot mode in both of its `case` blocks (a mode's
-//!   cells are its maps' `day_<n>` files);
-//! - the lobby's bot menu shows it as a kind of its own: the movie's `PVB_MODE_ROWS` is the number of modes,
-//!   `pvbKind` keeps it apart (the batteries are the menu's default kind), and `pvbModeName` names it by the rooms'
-//!   table when the game has no name of its own for it (`Modes.tsv` has its row).
+//! - the real-map bench has a cell of it: `scripts/bot-bench/run-ab.sh` knows its map index, and a free-for-all's
+//!   version by a word of its own;
+//! - the lobby can name it: the movie lists whatever number the server's rows have, by its row of the rooms' table
+//!   (`Modes.tsv`).
 //!
-//! The lobby's `bots_play` is `pvb::bots_play`, so it cannot differ. It replaces the Research design's "extensibility
-//! test (review A2)", whose source was not found.
+//! It replaces the Research design's "extensibility test (review A2)", whose source was not found.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use session::v026g::pvb::{MAPS, bots_play};
+use session::v026g::pvb::{BOT_PLAYS, MAPS, What};
 use survarium::v026g::maps::{self, GameMode};
+use survarium::v026g::twist::{LobbyMode, Twist, Version};
 
 use super::super::objective::Mode;
 
@@ -31,19 +30,23 @@ fn read(path: &str) -> String {
     std::fs::read_to_string(tree().join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
 }
 
-/// The bench's number of a mode: its rules' (Blackout and Faction Wars are batteries there).
-fn number(game: GameMode) -> u8 {
-    game.rules().number()
+/// What is offered somewhere.
+fn offered() -> impl Iterator<Item = What> {
+    BOT_PLAYS.iter().map(|play| play.what)
 }
 
-/// The modes offered against the server's bots ([`bots_play`]).
-fn offered() -> impl Iterator<Item = GameMode> {
-    GameMode::ALL.into_iter().filter(|&game| bots_play(game))
+/// The mode of the maps `what` is played on.
+fn mode_of(what: What) -> GameMode {
+    match what {
+        What::Team(mode) => mode,
+        What::Lone(version) => version.mode(),
+    }
 }
 
 #[test]
 fn every_offered_mode_is_one_the_bots_play_and_every_offered_map_is_of_one() {
-    for game in offered() {
+    let modes: Vec<GameMode> = offered().map(mode_of).collect();
+    for game in &modes {
         let mode = Mode::of_rules(game.rules())
             .unwrap_or_else(|_| panic!("{game:?} is offered and the bots do not play it (`Mode::of_rules`)"));
         assert!(Mode::ALL.contains(&mode), "{mode:?} is offered and not in `Mode::ALL`: its per-mode tables are not checked");
@@ -52,103 +55,89 @@ fn every_offered_mode_is_one_the_bots_play_and_every_offered_map_is_of_one() {
     for &id in MAPS.iter() {
         assert!(once.insert(id), "{id:?} twice among the offered maps");
         let map = maps::map_mode(id).expect("an offered map is in the data");
-        assert!(bots_play(map.mode), "{id:?}: mode {:?}", map.mode);
-    }
-    // A mode the bots cannot play is never offered.
-    for game in GameMode::ALL {
-        if bots_play(game) {
-            assert!(Mode::of_rules(game.rules()).is_ok(), "{game:?}");
-        }
+        assert!(modes.contains(&map.mode), "{id:?}: mode {:?}", map.mode);
     }
 }
 
-/// `run-ab.sh`'s cells: in each `case $mode in` block, the map index of each named mode and of the default (`*)`).
-fn bench_cases(script: &str) -> Vec<BTreeSet<u8>> {
-    let mut blocks = Vec::new();
-    let mut lines = script.lines();
-    while let Some(line) = lines.next() {
-        if !line.trim().starts_with("case $mode in") {
-            continue;
-        }
+/// `run-ab.sh`'s cells: the map index of each of its mode words, and the words of the modes where every player is alone.
+struct BenchCells<'a> {
+    indexes: BTreeSet<u8>,
+    lone_words: Vec<&'a str>,
+}
+
+impl<'a> BenchCells<'a> {
+    fn read(script: &'a str) -> Self {
+        let from = script.find("case $mode in\n").expect("run-ab.sh: `case $mode in`");
+        let mut open = 0;
         let mut indexes = BTreeSet::new();
-        for line in lines.by_ref() {
-            let line = line.trim();
-            if line == "esac" {
+        for line in script[from..].lines().map(str::trim) {
+            open += i32::from(line.starts_with("case "));
+            open -= i32::from(line == "esac");
+            if open == 0 {
                 break;
             }
-            if let Some((_, index)) = line.split_once("idx=") {
+            if let Some((_, index)) = line.split_once(" idx=") {
                 let index: String = index.chars().take_while(char::is_ascii_digit).collect();
                 indexes.insert(index.parse().unwrap_or_else(|_| panic!("run-ab.sh: `{line}`")));
             }
         }
-        blocks.push(indexes);
+        let words = script.lines().find_map(|line| line.strip_prefix("LONE_MODES=")).expect("run-ab.sh: `LONE_MODES`");
+        Self { indexes, lone_words: words.trim_matches('"').split(' ').collect() }
     }
-    blocks
+}
+
+/// The bench's word of a version.
+fn bench_word(version: Version) -> &'static str {
+    match version {
+        Version::Plain => "ffa",
+        Version::Twist(Twist::Racket) => "racket",
+        Version::Twist(Twist::Cowboy) => "cowboy",
+        Version::Twist(Twist::Roulette) => "roulette",
+        Version::Twist(Twist::Pistols) => "pistols",
+        Version::CatchTheBattery => "catch",
+        Version::ArmsRace => "race",
+    }
 }
 
 #[test]
-fn the_bench_runs_every_offered_mode() {
-    let blocks = bench_cases(&read("scripts/bot-bench/run-ab.sh"));
-    assert_eq!(blocks.len(), 2, "run-ab.sh has two `case $mode in` blocks (the cells and the workers)");
-    for (n, indexes) in blocks.iter().enumerate() {
-        for game in offered() {
-            assert!(
-                indexes.contains(&number(game)),
-                "run-ab.sh's case block {n} has no cell for {game:?} (mode {})",
-                number(game)
-            );
+fn the_bench_has_a_cell_of_everything_offered() {
+    let script = read("scripts/bot-bench/run-ab.sh");
+    let cells = BenchCells::read(&script);
+    for what in offered() {
+        // Blackout's and Faction Wars' cells are the batteries': a match's rules name its map's file.
+        let index = mode_of(what).rules().number();
+        assert!(cells.indexes.contains(&index), "{what:?} is offered and run-ab.sh has no cell of map index {index}");
+        if let What::Lone(version) = what {
+            let word = bench_word(version);
+            assert!(cells.lone_words.contains(&word), "{what:?} is offered and run-ab.sh has no mode word `{word}`");
         }
     }
 }
 
-/// The `GameMode` constants the ActionScript `body` names (`GameMode.NAME`), as numbers by `GameMode.as`.
-fn movie_modes(body: &str, constants: &str) -> BTreeSet<u8> {
-    let value = |name: &str| -> u8 {
-        let line = constants
-            .lines()
-            .find(|line| line.contains(&format!(" {name}:int = ")))
-            .unwrap_or_else(|| panic!("GameMode.as has no {name}"));
-        line.rsplit("= ").next().unwrap().trim_end_matches(';').trim().parse().unwrap()
-    };
-    body.split("GameMode.")
-        .skip(1)
-        .map(|rest| rest.chars().take_while(|c| c.is_ascii_uppercase() || *c == '_').collect::<String>())
-        .map(|name| value(&name))
-        .collect()
+/// The lobby numbers `what` is listed, voted and played under.
+fn numbers(what: What) -> Vec<u8> {
+    match what {
+        What::Team(mode) => vec![mode.lobby_number()],
+        What::Lone(version) => {
+            let of_version = |mode: &LobbyMode| mode.pick().is_some_and(|pick| pick.version() == version);
+            LobbyMode::ALL.into_iter().filter(of_version).map(LobbyMode::number).collect()
+        }
+    }
 }
 
-/// The movie's function `name`: from its line to its closing brace (a method's, at the class's indent).
-fn function<'a>(movie: &'a str, name: &str) -> &'a str {
-    let start = movie.find(&format!("function {name}(")).unwrap_or_else(|| panic!("the movie has no {name}"));
-    let rest = &movie[start..];
-    let end = rest.find("\n      }\n").unwrap_or_else(|| panic!("{name} has no end"));
-    &rest[..end]
-}
-
+/// The movie names a mode by its row of the rooms' table and drops a number that has none (`pvbRowsOf`), so one without a
+/// row would be offered by the server and shown nowhere.
 #[test]
-fn the_lobby_menu_shows_every_offered_mode_as_a_kind() {
-    let movie = read("flash/lobby_menu/src/survarium/gsearch/MatchMakingSettings.as");
-    let constants = read("flash/lobby_menu/src/survarium/constants/GameMode.as");
-    let rows = movie.lines().find(|line| line.contains("PVB_MODE_ROWS:int = ")).expect("PVB_MODE_ROWS");
-    let rows: usize = rows.rsplit("= ").next().unwrap().trim_end_matches(';').trim().parse().unwrap();
-    assert_eq!(rows, offered().count(), "the bot menu's mode rows (PVB_MODE_ROWS)");
-    let kind = function(&movie, "pvbKind");
-    let named = function(&movie, "pvbModeName");
-    // The batteries are the menu's default kind and the game's own name for it; Team Deathmatch has its own name too.
-    let default_kind = movie_modes(kind.rsplit(':').next().unwrap(), &constants);
-    let kinds = movie_modes(kind, &constants);
-    let srp_named = movie_modes(named.split("return RoomsText").next().unwrap(), &constants);
+fn the_lobby_can_name_everything_offered() {
     let rooms = read("flash/lobby_menu/tables/survarium/rooms/Modes.tsv");
-    let faction_wars_named = named.contains("GameMode.FACTION_WARS");
-    for game in offered() {
-        let n = game.lobby_number();
-        assert!(kinds.contains(&n), "pvbKind does not keep {game:?} (mode {n}) apart");
-        let own_name = default_kind.contains(&n) || game == GameMode::TeamDeathmatch;
-        let named_here = srp_named.contains(&n) || (game == GameMode::FactionWars && faction_wars_named);
-        assert!(own_name || named_here, "pvbModeName gives {game:?} (mode {n}) no name");
-        assert!(
-            rooms.lines().any(|line| line.starts_with(&format!("MODES\t{n}\t"))),
-            "Modes.tsv has no row for mode {n}"
-        );
+    for what in offered() {
+        let numbers = numbers(what);
+        assert!(!numbers.is_empty(), "{what:?} has no lobby number");
+        for n in numbers {
+            assert!(
+                rooms.lines().any(|line| line.starts_with(&format!("MODES\t{n}\t"))),
+                "{what:?} is offered and Modes.tsv has no row for {n}"
+            );
+        }
     }
 }

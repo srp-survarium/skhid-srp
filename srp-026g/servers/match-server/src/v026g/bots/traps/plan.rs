@@ -256,7 +256,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
         staying,
         ahead: &ahead,
         mates: &mates,
-        lanes: lanes_of(t, state),
+        lanes: lanes_of(state),
         own: &own,
         promised: &promised,
         containers: &containers,
@@ -294,7 +294,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
             onpass::count(me.side, onpass::LOST_STALE);
         }
     }
-    let lanes = lanes_of(t, state);
+    let lanes = lanes_of(state);
     let here = chosen.map(|c| presence(lanes, c.spot, due.now));
     // Place on the pass: a cell ahead on the route that is richer in enemy lanes than this spot is waited for.
     if !staying && !wished {
@@ -426,7 +426,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
             bot.features.traps.planned_by = Some((source, way, to_home, share));
         }
         let play = bot.playing.assignment.as_ref().map(|a| a.kind);
-        let near = nearest_lane(lanes_of(t, state), chosen.spot);
+        let near = nearest_lane(lanes_of(state), chosen.spot);
         notes.push(tally::note(
             bot.place,
             due.now,

@@ -7,7 +7,8 @@
 # fields; a free-for-all's mode with Free for All's sizes ("8 players", "10 players"), its default
 # first, its hint, each kind of sides keeping its own choice, none with the header of before; in
 # every language the size names with their number inside the size menu; the rooms window without a
-# `Z` row as before, with `Z;10` "10 players" and one list of 10 places. An old movie given (the base
+# `Z` row as before, with `Z;10` "10 players" and one list of 10 places; the rooms list's count of such a
+# room's match. An old movie given (the base
 # commit's, tools/checks/movie.sh of its tree) runs the same harness: its team menus the same with
 # both headers, its rooms window the same with `Z` as without.
 # Exits 0 when every run says pass; prints their lines. A work dir given is kept.
@@ -21,7 +22,7 @@ harness_work "${2:-}"
 
 # The texts the exe gives the movie (set_localization_data), from the dictionaries.
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
-harness_compile "$here/RoomSizesHarness.as" 1280,720 -source-path+="$work"
+harness_compile "$here/RoomSizesHarness.as" 1280,720 -source-path+="$work" -source-path+="$here/../pvb-menu"
 # Ruffle needs the movie's Scaleform placements adapted (a copy; the top bar's named parts).
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf"
 movies=(lobby_menu.swf)

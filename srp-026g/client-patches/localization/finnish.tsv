@@ -4882,6 +4882,7 @@ st_srp_rooms_join_why_5	Palvelinhuolto alkaa pian. Uusia liittyjiä ei oteta.
 st_srp_rooms_join_why_6	Ottelu päättyy. Pääset seuraavaan.
 st_srp_rooms_join_why_7	Ottelun pelaajaraja on täynnä. Liityt seuraavaan otteluun.
 st_srp_rooms_join_why_8	Ottelu ei voi ottaa pelaajia juuri nyt. Liityt seuraavaan otteluun.
+st_srp_rooms_join_why_9	Ottelu on lähes ratkennut. Liityt seuraavaan otteluun.
 st_srp_rooms_late_hint	Uudet liittyjät näkevät ensin huoneen ja siirtyvät sitten otteluun.
 st_srp_rooms_leave	Poistu
 st_srp_rooms_leave_queue	Poistu

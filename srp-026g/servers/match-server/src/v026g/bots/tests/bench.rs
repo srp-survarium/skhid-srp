@@ -3,6 +3,7 @@ use super::team_kit::CarrierDeaths;
 
 use survarium::v026g::lobby::rooms::RoomSize;
 
+mod arming;
 mod game;
 mod open;
 mod poll;

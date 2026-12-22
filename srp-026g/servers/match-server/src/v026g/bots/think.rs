@@ -9,6 +9,7 @@ use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
 use super::commander::Wake;
+use super::side::Side;
 use super::side_states::SideState;
 use know::{LookOutcome, Miss};
 use smoke_uses::smoke_uses;
@@ -97,6 +98,14 @@ impl Bots {
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
         remember(&due, bot, &percepts);
+        // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
+        match bot.side {
+            Side::Lone(_) => {
+                let watch = plays::prowl::Watch { now, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known };
+                bot.features.memory.prowling.think(&watch, &mut bot.rng);
+            }
+            Side::Team(_) => {}
+        }
         // [A393, fix-move] The sights-up enemy: the memory's track lifetime, the bot's own weapon's shot reach, the last corner
         // (his place in sight of the eye or of a corner of the route within the window's lead: a sight ray each, from the budget).
         let pick = match self.tracker.shot_reach_of(bot.place) {
@@ -471,6 +480,7 @@ fn share(
         quiet,
         &mut bot.rng,
     ));
+    percepts.extend(know::carrier_dot(view, bot.side));
     // An enemy carrier's place, first-hand or the thief cheat's (a
     // callout is a teammate's own): whether he stays put (Intercept's
     // camping carrier). For `Source::Heard`, only update when the team
@@ -913,7 +923,7 @@ fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &m
         hit_quiet_ms: bot.hits.fight_hit_ms.filter(|&at| at >= me.spawned).map_or(u32::MAX, |at| now.saturating_sub(at)),
         life_ms: now.saturating_sub(me.spawned),
         match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
-        carrying: me.carrying.is_some(),
+        carrying: view.objective().carries(me),
         tickets: view.objective().tickets(view, bot.side),
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: ground.self_kills.len() as u32,
@@ -1062,6 +1072,7 @@ fn decide(
             no_way: bot.routing.no_ways.held(),
             set_aside: &bot.features.memory.set_aside,
             failed_stands: &bot.features.memory.failed_stands,
+            prowling: &bot.features.memory.prowling,
             use_pressed: bot.playing.use_pressed,
             dry: bot.reflex.dry(),
             hit: bot.reflex.last_hit(),

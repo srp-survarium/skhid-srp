@@ -15,6 +15,8 @@
 
 use std::collections::VecDeque;
 
+use survarium::v026g::maps::Sides;
+
 use super::curve::Input;
 use super::side::Side;
 use super::tuning::{BotTier, ModTuning, SkillTuning};
@@ -205,10 +207,22 @@ pub(super) enum Balance {
     Held { skill: f32, kd: f32 },
 }
 
-/// A team's skill and its self-balancing (play 23).
+/// Where a dial has been over the match, for the log.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct DialPath {
+    pub(super) start: f32,
+    pub(super) lowest: f32,
+    pub(super) highest: f32,
+    pub(super) steps: u32,
+}
+
+/// A crew's skill and its self-balancing (play 23): a team's bots, or all of a match of single players.
 #[derive(Clone, Debug)]
 pub(super) struct Skill {
     pub(super) skill: f32,
+    /// The match's shape: whose dead band the K/D is held to ([`SkillTuning::kd_band`]).
+    shape: Sides,
+    path: DialPath,
     steps_down: u32,
     steps_up: u32,
     duels: VecDeque<Duel>,
@@ -223,11 +237,13 @@ pub(super) struct Skill {
 }
 
 impl Skill {
-    /// A team of bots of `tier`: its tier's start, floor and ceiling.
-    pub(super) fn new(tuning: &SkillTuning, tier: BotTier) -> Self {
+    /// A crew of bots of `tier` in a match of `shape`: its tier's start, floor and ceiling.
+    pub(super) fn new(tuning: &SkillTuning, tier: BotTier, shape: Sides) -> Self {
         let row = tuning.of_tier(tier);
         Self {
             skill: row.start,
+            shape,
+            path: DialPath { start: row.start, lowest: row.start, highest: row.start, steps: 0 },
             floor: row.min,
             ceiling: row.max,
             steps_down: 0,
@@ -249,10 +265,29 @@ impl Skill {
         self.new_duels += 1;
     }
 
+    /// Where it has been, for the match-end log.
+    pub(super) fn line(&self) -> String {
+        let DialPath { start, lowest, highest, steps } = self.path;
+        format!("from {start:.2} to {:.2} in {steps} steps (lowest {lowest:.2}, highest {highest:.2})", self.skill)
+    }
+
     /// The duels it keeps, for the tests of who books one.
     #[cfg(test)]
     pub(super) fn duels_kept(&self) -> usize {
         self.duels.len()
+    }
+
+    /// Its last look, for the bench's tally of it: when it was, and the K/D of its window, none with too few duels to go by.
+    #[cfg(test)]
+    pub(super) fn last_look(&self, tuning: &SkillTuning) -> (u32, Option<f32>) {
+        let (kd, duels) = self.kd(self.last_look, tuning.window_s * 1000);
+        (self.last_look, (duels >= tuning.min_events).then_some(kd))
+    }
+
+    /// Whether the skill is inside the bracket of its bots' tier.
+    #[cfg(test)]
+    pub(super) fn in_bracket(&self) -> bool {
+        (self.floor..=self.ceiling).contains(&self.skill)
     }
 
     /// The bots' K/D against humans over the window, and how many duels.
@@ -279,9 +314,10 @@ impl Skill {
         if events < tuning.min_events {
             return None;
         }
-        let way = if kd > tuning.kd_high {
+        let (low, high) = tuning.kd_band(self.shape);
+        let way = if kd > high {
             StepWay::Down
-        } else if kd < tuning.kd_low {
+        } else if kd < low {
             StepWay::Up
         } else {
             return None;
@@ -317,6 +353,9 @@ impl Skill {
             }
         }
         self.skill = self.skill.clamp(self.floor, self.ceiling);
+        self.path.lowest = self.path.lowest.min(self.skill);
+        self.path.highest = self.path.highest.max(self.skill);
+        self.path.steps += 1;
     }
 }
 
@@ -536,7 +575,7 @@ mod tests {
     #[test]
     fn skill_steps_outside_the_dead_band_in_damped_steps() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::default());
+        let mut skill = Skill::new(&tuning, BotTier::default(), Sides::Teams);
         // Bots win 8 of 10: too strong, a step down.
         for k in 0..10 {
             skill.duel(Duel {
@@ -548,7 +587,7 @@ mod tests {
         assert!(after < before && kd > tuning.kd_high);
         // Not again before `every_s` (30 s); in the band nothing changes.
         assert!(skill.balance(75_000, &tuning).is_none());
-        let mut even = Skill::new(&tuning, BotTier::default());
+        let mut even = Skill::new(&tuning, BotTier::default(), Sides::Teams);
         for k in 0..10 {
             even.duel(Duel {
                 time: k * 1_000,
@@ -568,6 +607,44 @@ mod tests {
         assert!(((b2 - a2) - first / 2.0).abs() < 1e-4);
     }
 
+    /// Each shape has its own dead band: even fights are inside a team's and over a lone room's (its bots are to lose more than
+    /// they win), three won of five lost inside the lone room's and under a team's.
+    #[test]
+    fn a_lone_room_has_a_dead_band_of_its_own() {
+        let tuning = SkillTuning::default();
+        let step = |shape, won: u32, lost: u32| {
+            let mut skill = Skill::new(&tuning, BotTier::Mid, shape);
+            for k in 0..won + lost {
+                skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: k < won });
+            }
+            skill.balance(60_000, &tuning);
+            (skill.skill - skill.path.start).partial_cmp(&0.0).unwrap()
+        };
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        assert_eq!((step(Sides::Teams, 5, 5), step(Sides::Own, 5, 5)), (Equal, Less));
+        assert_eq!((step(Sides::Teams, 6, 10), step(Sides::Own, 6, 10)), (Greater, Equal));
+        assert_eq!((step(Sides::Teams, 2, 8), step(Sides::Own, 2, 8)), (Greater, Greater));
+    }
+
+    /// The path the log gives: the start, the lowest and the highest skill and every step, both ways.
+    #[test]
+    fn the_dial_keeps_its_path() {
+        let tuning = SkillTuning::default();
+        let mut skill = Skill::new(&tuning, BotTier::Mid, Sides::Own);
+        let start = skill.skill;
+        assert_eq!(skill.path, DialPath { start, lowest: start, highest: start, steps: 0 });
+        let mut look = |minute: u32, bot_won: bool| {
+            for k in 0..10 {
+                skill.duel(Duel { time: minute * 400_000 + k * 1_000, bot_won });
+            }
+            skill.balance(minute * 400_000 + 30_000, &tuning);
+            skill.skill
+        };
+        let after = [look(1, true), look(2, false), look(3, false)];
+        assert!(after[0] < start && after[2] > start, "{after:?}");
+        assert_eq!(skill.path, DialPath { start, lowest: after[0], highest: after[2], steps: 3 });
+    }
+
     /// A look's step: before, after, K/D (a panic for anything else).
     fn stepped(look: Option<Balance>) -> (f32, f32, f32) {
         match look {
@@ -580,7 +657,7 @@ mod tests {
     #[test]
     fn skill_steps_only_after_a_new_duel() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::default());
+        let mut skill = Skill::new(&tuning, BotTier::default(), Sides::Teams);
         for k in 0..5 {
             skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: true });
         }
@@ -608,7 +685,7 @@ mod tests {
     fn the_replay_of_0e44747b_takes_no_step_without_a_new_duel() {
         let duels = [(57_600, true), (149_900, true), (173_000, false), (174_000, true), (229_200, true), (447_900, true)];
         let steps = |tuning: &SkillTuning| {
-            let mut skill = Skill::new(tuning, BotTier::High);
+            let mut skill = Skill::new(tuning, BotTier::High, Sides::Teams);
             let mut booked = duels.iter().peekable();
             let mut steps = Vec::new();
             // The commander's tick, every 100 ms; each duel booked at its world.
@@ -638,7 +715,7 @@ mod tests {
             (BotTier::Mid, 0.5, 0.2, 0.8),
             (BotTier::High, 0.6, 0.3, 0.9),
         ] {
-            let mut skill = Skill::new(&tuning, tier);
+            let mut skill = Skill::new(&tuning, tier, Sides::Teams);
             assert_eq!(skill.skill, start, "{tier:?}");
             // The bots win every duel for ten minutes: down to the floor,
             // never under it.
@@ -677,7 +754,7 @@ mod tests {
             tiers: Default::default(),
             ..SkillTuning::default()
         };
-        assert_eq!(Skill::new(&old, BotTier::High).skill, old.start);
+        assert_eq!(Skill::new(&old, BotTier::High, Sides::Teams).skill, old.start);
         assert_eq!(old.of_tier(BotTier::High).max, old.max);
         // The JSON names a tier by its band.
         let json = r#"{"tiers":{"9-10":{"start":0.8,"min":0.4,"max":0.9}}}"#;

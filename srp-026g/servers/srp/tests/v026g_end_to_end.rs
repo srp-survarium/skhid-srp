@@ -1769,7 +1769,7 @@ fn reserved_rows(game: &Game, place: u32) -> Option<Vec<(String, u32, u16, i16)>
 
 #[test]
 fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
-    use survarium::v026g::lobby::{PVB_STATUS_START, pvb_choice_start};
+    use survarium::v026g::lobby::{PVB_STATUS_START, PvbChoice};
     let dir = temp_dir("pvb");
     let stack = start_with(&dir, &[], |options| {
         options.lobby.pvb.enabled = true;
@@ -1800,14 +1800,14 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     assert!(rows.iter().any(|row| row.0 == "240;8;6;5"), "{rows:?}");
     assert!(rows.iter().any(|row| row.0 == "220;1;6;5;3"), "{rows:?}");
     assert!(rows.iter().any(|row| row.0.ends_with(";1;21;5;3")), "{rows:?}");
-    assert!(
-        rows[1..].iter().all(|row| row.0.split(';').nth(2) != Some("8")),
-        "{rows:?}"
-    );
+    // A free-for-all's map is a row of its versions, never one of a mode 8 of two teams.
+    let (versions, teams): (Vec<_>, Vec<_>) = rows[1..].iter().partition(|row| row.0.starts_with("F;"));
+    assert!(versions.iter().any(|row| row.0.starts_with("F;46;1;8.")), "{versions:?}");
+    assert!(teams.iter().all(|row| row.0.split(';').nth(2) != Some("8")), "{teams:?}");
 
     let vostok_rain = survarium::v026g::maps::MapId::new(125);
     assert!(rows.iter().any(|row| row.0 == "125;3;4;5;2"), "{rows:?}");
-    let start = pvb_choice_start(6, vostok_rain).expect("a bot map");
+    let start = PvbChoice { size: 6, map_id: vostok_rain, mode: None }.start().expect("a bot map");
     solo.ask(request::ranking(start, 1));
     until(&mut [&mut solo], SOON, "the choice", |games| {
         reserved_rows(games[0], start).is_some()

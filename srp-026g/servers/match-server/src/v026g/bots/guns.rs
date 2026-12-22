@@ -73,6 +73,7 @@
 //! the weapon's [`Gun::cycle_ms`], so each press is one shot whatever that
 //! answer is.
 
+use survarium::v026g::arms_race::LadderGun;
 use survarium::v026g::bot_skills::{bot_kit_modifiers, item_added, wire_mods};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{
@@ -80,12 +81,14 @@ use survarium::v026g::loadouts::{
     upgrades_on,
 };
 use survarium::v026g::match_msgs::static_info::{KIT_USABLE, MAX_KITS, MatchItem, MatchKit, MatchProfile};
+use survarium::v026g::modifications::Modifications;
 #[cfg(test)]
-use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modifications};
+use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY};
 #[cfg(test)]
 use survarium::v026g::skills::SkillsTree;
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 use survarium::v026g::weapons::{Dispersion, Optic, ReloadBank};
+use weapon_pickup::Recipe;
 
 /// How a weapon reloads, ms (see the module's notes for where each comes
 /// from).
@@ -108,7 +111,6 @@ pub(super) enum Reload {
 }
 
 /// Dictionary IDs for weapons with custom lockstep mechanisms (patch 420/421).
-pub(super) const DICT_METRO_TIKHAR: u16 = 4510;
 pub(super) const DICT_METRO_FLAMETHROWER: u16 = 4513;
 pub(super) const DICT_METRO_GATLING: u16 = 4514;
 
@@ -123,8 +125,11 @@ pub struct Gun {
     /// `60 000 / rpm` ms.
     pub(super) rpm: u32,
     /// Its first fire mode is automatic (`fire_queue_types[0] == -1`): a
-    /// shot at every pass while the trigger is held; else one shot a press.
+    /// shot at every pass while the trigger is held; else [`Self::a_press`] shots a press.
     pub(super) auto: bool,
+    /// The shots of a press of a gun that is not automatic, whatever the trigger does after it (`fire_queue_types[0]`): 1, but
+    /// for a gun of fixed bursts (3: the Beretta 93R).
+    pub(super) a_press: u32,
     /// After a shot with a round left, the bolt is worked this long (a
     /// `chamber_a_round` state), ms; 0: none.
     pub(super) chamber_ms: u32,
@@ -161,15 +166,13 @@ pub struct Gun {
     /// the class the bots went by before the data's, and still go by with
     /// the switch off.
     pub(super) by_category: WeaponClass,
-    /// [A307] What the kit's `recoil_modifier` multiplies each shot's kick by: `max(0, 1 + Factors::recoil)`; 1 for the
-    /// weapon alone ([`Gun::of`]).
+    /// [A307] What the kit's `recoil_modifier` (`max(0, 1 + Factors::recoil)`) and the weapon's own recoil roll multiply each
+    /// shot's kick by; 1 for the weapon alone ([`Gun::of`]).
     pub(super) recoil_scale: f32,
     /// Hard engagement-range cap for short-range stream weapons (`Some(10.5)` m for Flamethrower `4513`).
     pub(super) max_engage_m: Option<f32>,
     /// Cold spin-up delay before the first shot leaves on a trigger hold, ms (`550` for Gatling `4514`; `0` otherwise).
     pub(super) spin_up_ms: u16,
-    /// Whether this weapon requires periodic manual pumping/cranking (`4510` Tikhar, `4513` Flamethrower, `4514` Gatling).
-    pub(super) needs_pump: bool,
     /// Whether this weapon fires a continuous stream (`4513` Flamethrower: hold continuously with zero inter-burst pause).
     pub(super) continuous_fire: bool,
 }
@@ -244,6 +247,7 @@ impl WeaponClass {
     }
 
     /// Its name in the measure's tables.
+    #[cfg(test)]
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Pistol => "pistol",
@@ -349,9 +353,9 @@ impl Gun {
     }
 
     /// From one press to the next press that fires again, ms: the fire
-    /// clip, and the bolt after it.
+    /// clips of its shots, and the bolt after them.
     pub(super) fn cycle_ms(&self) -> u32 {
-        self.shot_ms().ceil() as u32 + self.chamber_ms
+        (self.shot_ms() * self.a_press as f32).ceil() as u32 + self.chamber_ms
     }
 
     /// The shots of an automatic weapon's trigger held `held_ms`: one as
@@ -456,6 +460,7 @@ impl Gun {
             magazine: w.magazine_capacity,
             rpm: w.rounds_per_minute,
             auto,
+            a_press: u32::try_from(w.first_fire_mode).unwrap_or(1).max(1),
             chamber_ms,
             reload,
             show_ms: ms(w.show_time),
@@ -472,10 +477,6 @@ impl Gun {
             recoil_scale: 1.0,
             max_engage_m: (w.dict_id == DICT_METRO_FLAMETHROWER).then_some(10.5),
             spin_up_ms: if w.dict_id == DICT_METRO_GATLING { 550 } else { 0 },
-            needs_pump: matches!(
-                w.dict_id,
-                DICT_METRO_TIKHAR | DICT_METRO_FLAMETHROWER | DICT_METRO_GATLING
-            ),
             continuous_fire: w.dict_id == DICT_METRO_FLAMETHROWER,
         }
     }
@@ -587,6 +588,11 @@ impl Gun {
         factors: Factors,
     ) -> Self {
         let mut w = w.with_mods(mods);
+        // The rolls the item cook writes into the weapon's own config beside those (`weapon-rolls.md`): its aim time, and one share
+        // of all its kick bounds.
+        let rolls = Modifications::shared();
+        w.aim_time = rolls.modified(mods, "parameters/aim_time", w.aim_time);
+        let kick_roll = rolls.modified(mods, "recoil/max_top_recoil", 1.0);
         w.reload_time /= (1.0 + factors.reload_speed).max(MIN_RELOAD_SPEED);
         w.aim_time *= (1.0 + factors.aim_time).max(0.0);
         w.chamber_a_round_time *= factors.chamber_round;
@@ -594,7 +600,7 @@ impl Gun {
         w.show_time /= (1.0 + factors.swap_speed).max(MIN_RELOAD_SPEED);
         w.hide_time /= (1.0 + factors.swap_speed).max(MIN_RELOAD_SPEED);
         Self {
-            recoil_scale: (1.0 + factors.recoil).max(0.0),
+            recoil_scale: (1.0 + factors.recoil).max(0.0) * kick_roll,
             ..Self::of(&w)
         }
     }
@@ -1221,6 +1227,11 @@ pub(super) fn loaded_kits(profile: &MatchProfile) -> impl Iterator<Item = usize>
     profile.kits.iter().take(MAX_KITS).enumerate().filter(|(_, kit)| kit.state == KIT_USABLE).map(|(number, _)| number)
 }
 
+/// The kit of a place's first life ([`loaded_kits`]). `None`: the match loads none of its kits.
+pub(crate) fn first_kit(profile: &MatchProfile) -> Option<usize> {
+    loaded_kits(profile).next()
+}
+
 /// A weapon's slot in a kit and the two of its ammunition.
 struct WeaponSlots {
     weapon: usize,
@@ -1229,6 +1240,35 @@ struct WeaponSlots {
 
 const WEAPON_1: WeaponSlots = WeaponSlots { weapon: 7, ammo: [8, 9] };
 const WEAPON_2: WeaponSlots = WeaponSlots { weapon: 10, ammo: [11, 12] };
+
+impl WeaponSlots {
+    /// Those of the weapon in kit slot `slot`.
+    fn of(slot: u8) -> Option<&'static Self> {
+        [&WEAPON_1, &WEAPON_2].into_iter().find(|slots| slots.weapon == usize::from(slot))
+    }
+}
+
+/// `profile` with the gun of Arms Race's rung `rung` in its kit `kit`: the kit the rung's holder plays, by the client's own rules
+/// (`docs/notes/arms-race.md`, "A gun in the hands"). The gun and its ammunition are the profile's items the ladder names, in
+/// weapon 1's slot and its first ammunition slot (`gun_cook::start_ladder`). A life's rounds are the whole clips of that
+/// ammunition the bags of the kit's own rounds carry (`weapon_pickup::crate_refill`): what a spawn on the rung has, and the
+/// resupply's count.
+pub(crate) fn on_rung(profile: &MatchProfile, kit: usize, rung: &LadderGun) -> MatchProfile {
+    let mut profile = profile.clone();
+    let MatchProfile { items, kits, .. } = &mut profile;
+    let Some(kit) = kits.get_mut(kit) else { return profile };
+    let bags_of = |item: u16| {
+        let ammo = survarium::v026g::item_params::item_params(items.get(usize::from(item))?.dict_id)?;
+        weapon_pickup::AmmoBags::parse(ammo.clip_size, ammo.required_bags)
+    };
+    let [ammo_slot, _] = WEAPON_1.ammo;
+    let bags = kit.slots[ammo_slot].and_then(|(own, rounds)| Some(bags_of(own)?.bags(rounds))).unwrap_or(0);
+    let ammo = u16::from(rung.ammo_item);
+    let rounds = bags_of(ammo).map_or(0, |ammo| ammo.rounds(bags));
+    kit.slots[WEAPON_1.weapon] = Some((u16::from(rung.gun_item), 1));
+    kit.slots[ammo_slot] = Some((ammo, u16::try_from(rounds).unwrap_or(u16::MAX)));
+    profile
+}
 
 /// A weapon of an issued kit, with the rounds of its ammunition slots and of their storage.
 struct IssuedGun {
@@ -1482,8 +1522,8 @@ impl GunAt {
 /// - The ammo: a reload loads from the stack the weapon is bound to and takes the rounds off it in the same call
 ///   (`load_magazine` 0x2E17D0: weapon +538h, the item's `m_amount`); a bot's weapon draws from the lowest non-empty kit
 ///   slot holding its ammo (exactness on 60 live recordings: 9,107 exact bot reloads from slot 8, then 9, then 11). So
-///   the ammo is every stack of the kit in use holding the item the kit's first ammo slot holds
-///   (`loadouts::BOT_AMMO_SLOTS`).
+///   the ammo is every stack of the kit in use holding the item the weapon's first ammo slot holds ([`WeaponSlots`]). A gun
+///   of Arms Race's ladder draws from the stacks in its weapon's ammo slots (`weapon_pickup::Recipe::Ladder`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GunWorld {
     /// The world's time.
@@ -1498,42 +1538,51 @@ pub(crate) struct GunWorld {
     /// `None`: the slot holds no stack of the kit's in this world (how the client keeps a stack it has emptied is not
     /// read here, so an absent stack says nothing).
     pub(super) spare: Option<u32>,
+    /// The pressure of its mechanism (client patch 420: a Tikhar's tank), 0 to 255; `None` for a gun without one.
+    pub(super) pressure: Option<u8>,
 }
 
 impl GunWorld {
-    /// The weapon in hands of a living place whose kit items the world names as its own (the header's owner: this place,
-    /// the kit in use, the slot), with `guns` the world's weapon states by slot (`PlaceWorld::guns`). `None`: a dead body,
-    /// an inventory not read, no weapon of its own kit in hands, or a gun never put in a hand since its cook (no state
-    /// machine saved).
-    /// `profile` names the kit's items: the ammo is the item in the kit's first ammo slot.
+    /// The weapon in hands of a living place, with `guns` the world's weapon states by slot (`PlaceWorld::guns`): one whose
+    /// kit items the world names as its own (the header's owner: this place, the kit in use, the slot), or the ladder's gun
+    /// that `pick`, the pickup record's of the hands slot, names. `None`: a dead body, an inventory not read, another gun
+    /// picked up, or a gun never put in a hand since its cook (no state machine saved).
+    /// `profile` names the kit's items; `stacks` are the world's stacks by slot (`PlaceWorld::stacks`).
     pub(crate) fn of(
         at: u32,
         supplies: &survarium::v026g::match_msgs::players::Supplies,
         guns: &[(u8, srp_validate::world::WeaponState)],
+        (pick, stacks): (Option<Recipe>, &[(u8, u16)]),
         profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     ) -> Option<Self> {
         if !supplies.alive || !supplies.inventory_read {
             return None;
         }
         let slot = supplies.hands_slot?;
-        // The kit's own weapon in that slot: the one `Supplies` found under this place's header (a picked gun is not).
-        supplies.items.iter().find(|item| item.slot == Some(slot))?.magazine?;
         let (_, gun) = guns.iter().find(|(at, _)| *at == slot)?;
         let in_hand = gun.in_hand()?;
         let rounds = u32::from(gun.ammo_in_magazine()) + u32::from(gun.round_chambered() == Some(true));
-        let [ammo_slot] = BOT_AMMO_SLOTS;
-        let ammo = profile
-            .kits
-            .get(usize::from(supplies.kit))
-            .and_then(|kit| kit.slots.get(usize::from(ammo_slot)).copied().flatten())
-            .and_then(|(index, _)| profile.items.get(usize::from(index)))
-            .map(|item| item.dict_id);
-        let stacks: Vec<u32> = supplies
-            .items
-            .iter()
-            .filter(|item| item.stack && Some(item.dict_id) == ammo && item.slot.is_some())
-            .filter_map(|item| item.in_hand.map(u32::from))
-            .collect();
+        let stacks: Vec<u32> = match pick {
+            // The copy and its ammunition name the place they were cooked for, not always their holder.
+            Some(Recipe::Ladder(_)) => ladder_stacks(slot, stacks),
+            None | Some(Recipe::Kit(_) | Recipe::Desk(_)) => {
+                // The kit's own weapon in that slot: the one `Supplies` found under this place's header (a picked gun is not).
+                supplies.items.iter().find(|item| item.slot == Some(slot))?.magazine?;
+                let [ammo_slot, _] = WeaponSlots::of(slot)?.ammo;
+                let ammo = profile
+                    .kits
+                    .get(usize::from(supplies.kit))
+                    .and_then(|kit| kit.slots.get(ammo_slot).copied().flatten())
+                    .and_then(|(index, _)| profile.items.get(usize::from(index)))
+                    .map(|item| item.dict_id);
+                supplies
+                    .items
+                    .iter()
+                    .filter(|item| item.stack && Some(item.dict_id) == ammo && item.slot.is_some())
+                    .filter_map(|item| item.in_hand.map(u32::from))
+                    .collect()
+            }
+        };
         Some(Self {
             at,
             kit: supplies.kit,
@@ -1541,8 +1590,25 @@ impl GunWorld {
             state: GunAt::of_index(in_hand.state_index()),
             rounds,
             spare: (!stacks.is_empty()).then(|| stacks.iter().sum()),
+            pressure: gun.mechanism().map(|mechanism| mechanism.pressure),
         })
     }
+
+    /// All its rounds: those it holds and its ammo's, where the world shows them.
+    pub(crate) fn carried(&self) -> Option<u32> {
+        Some(self.rounds + self.spare?)
+    }
+
+    /// The weapon in hands is weapon 2, a bot's pistol.
+    pub(super) fn pistol_out(&self) -> bool {
+        usize::from(self.slot) == WEAPON_2.weapon
+    }
+}
+
+/// The rounds of the stacks a ladder gun in weapon slot `slot` fires from, of the world's `stacks` by slot.
+fn ladder_stacks(slot: u8, stacks: &[(u8, u16)]) -> Vec<u32> {
+    let Some(slots) = WeaponSlots::of(slot) else { return Vec::new() };
+    stacks.iter().filter(|(at, _)| slots.ammo.contains(&usize::from(*at))).map(|&(_, rounds)| u32::from(rounds)).collect()
 }
 
 /// [Gap 3] What the ledger held at a tick's keys ([`super::reflex::Reflex::keys_sent`]): the weapon in hand's rounds, its
@@ -1553,6 +1619,8 @@ pub(super) struct Kept {
     pub(super) rounds: u32,
     pub(super) spare: u32,
     pub(super) reload: Option<KeptReload>,
+    /// The pistol was the weapon in hand.
+    pub(super) pistol_out: bool,
 }
 
 /// [Gap 3] A reload the ledger counted under way at a tick: when its key went and when it is done.
@@ -1777,18 +1845,37 @@ pub(super) mod reload_picks {
     }
 }
 
-/// [3B (a)] [`reload_clip_s`] of the weapon in hands of a world: the kit's own one (the item `supplies` found in the hands
-/// slot under this place's header, as [`GunWorld::of`] takes it) with its magazine in `guns` (`PlaceWorld::guns`).
+/// The item of the weapon in hands of a world, of its place's `items`, as [`GunWorld::of`] takes it: the ladder's gun `pick`
+/// names (gun n is every profile's item n), else the kit's own one, the item `supplies` found in the hands slot under this
+/// place's header.
+fn hands_item<'a>(
+    supplies: &survarium::v026g::match_msgs::players::Supplies,
+    pick: Option<Recipe>,
+    items: &'a [MatchItem],
+) -> Option<&'a MatchItem> {
+    let slot = supplies.hands_slot?;
+    match pick {
+        Some(Recipe::Ladder(gun)) => items.get(usize::from(gun.get())),
+        // Supplies retains the profile's item order. Two copies of the same
+        // weapon can have different magazines, so use the instance in this slot.
+        None | Some(Recipe::Kit(_) | Recipe::Desk(_)) => {
+            let (_, item) = supplies.items.iter().zip(items)
+                .find(|(left, _)| left.slot == Some(slot) && left.magazine.is_some())?;
+            Some(item)
+        }
+    }
+}
+
+/// [3B (a)] [`reload_clip_s`] of the weapon in hands of a world ([`hands_item`]) with its magazine in `guns`
+/// (`PlaceWorld::guns`); `pick` is the pickup record's of the hands slot.
 pub(crate) fn world_reload_clip_s(
     supplies: &survarium::v026g::match_msgs::players::Supplies,
     guns: &[(u8, srp_validate::world::WeaponState)],
+    pick: Option<Recipe>,
     items: &[MatchItem],
 ) -> Option<f32> {
     let slot = supplies.hands_slot?;
-    // Supplies retains the profile's item order. Two copies of the same
-    // weapon can have different magazines, so use the instance in this slot.
-    let (_, item) = supplies.items.iter().zip(items)
-        .find(|(left, _)| left.slot == Some(slot) && left.magazine.is_some())?;
+    let item = hands_item(supplies, pick, items)?;
     let (_, gun) = guns.iter().find(|(at, _)| *at == slot)?;
     let picked = match gun.in_hand().map(|in_hand| in_hand.state()) {
         Some(srp_validate::world::StateData::AnimationEnd(wait)) => reload_pick(wait.index_of_animation_to_wait()),
@@ -1857,6 +1944,40 @@ mod tests {
             Some(ReloadPick { bank: ReloadBank::Second, empty: true }),
         ]);
         assert_eq!([1, 3, 8, 0xFE].map(|i| reload_pick(Some(i))), [None; 4], "no pick of the table");
+    }
+
+    /// A ladder gun's item is the profile's of its number, and its ammunition the stacks in its weapon's slots, whoever's
+    /// header they have; the kit's own gun is the one found under the place's header, and no other picked gun is read.
+    #[test]
+    fn a_ladder_guns_item_and_stacks_are_read_from_its_slot() {
+        use survarium::v026g::match_msgs::players::{ItemLeft, Supplies};
+        let left = |slot: Option<u8>, magazine: Option<u8>| ItemLeft {
+            dict_id: 1, stack: false, stored: 0, in_hand: None, condition: None, magazine, slot,
+        };
+        let supplies = |own: Option<u8>| Supplies {
+            alive: true,
+            kit: 0,
+            inventory_read: true,
+            items: vec![left(own.map(|_| 7), own), left(None, None), left(None, None)],
+            hands_slot: Some(7),
+            carried_weight: None,
+            carrying: None,
+        };
+        let items: Vec<MatchItem> = (0..3).map(|n| MatchItem { instance_id: n + 1, ..MatchItem::default() }).collect();
+        let item = |own: Option<u8>, pick| hands_item(&supplies(own), pick, &items).map(|item| item.instance_id);
+        let ladder = Some(Recipe::Ladder(weapon_pickup::LadderGun::new(2).unwrap()));
+        assert_eq!((item(Some(5), None), item(None, None)), (Some(1), None));
+        assert_eq!((item(Some(5), ladder), item(None, ladder)), (Some(3), Some(3)));
+        let of_place_2 = Recipe::Kit(weapon_pickup::KitGun {
+            place: weapon_pickup::Place::new(2).unwrap(),
+            kit: weapon_pickup::Kit::new(0).unwrap(),
+            slot: weapon_pickup::WeaponSlot::First,
+        });
+        assert_eq!(item(None, Some(of_place_2)), None);
+
+        let stacks = [(8, 60), (9, 30), (11, 7), (13, 2)];
+        assert_eq!((ladder_stacks(7, &stacks), ladder_stacks(10, &stacks)), (vec![60, 30], vec![7]));
+        assert!(ladder_stacks(14, &stacks).is_empty(), "no weapon's slot");
     }
 
     #[test]
@@ -1936,6 +2057,22 @@ mod tests {
         // The players' data has the weapons' aim-time modifications (type 8; the tests' data has none): in the bound.
         let weapon_aim = weapon_shortening(Modifications::shared(), "parameters/aim_time");
         assert!(weapon_aim < 0.0, "{weapon_aim}");
+    }
+
+    /// A weapon's own rolls of its recoil and its aim time (the tests' data has their old keys, which no weapon has) reach what
+    /// the bots go by, beside the character's.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA, the server's game data"]
+    fn on_the_live_data_a_weapons_own_rolls_change_its_kick_and_its_sights() {
+        live_data();
+        let ak = survarium::v026g::weapons::weapon_named("ak_74m").unwrap();
+        let factors = Factors { recoil: -0.05, aim_time: -0.1, ..Factors::default() };
+        let (plain, rolled) = (Gun::of_kit(ak, &[], factors), Gun::of_kit(ak, &[(2084, false), (2074, false)], factors));
+        // The strongest of each: the kick -10 %, the aim time -8 %.
+        let share = |new: f32, old: f32| new / old;
+        assert!((share(rolled.recoil_scale, plain.recoil_scale) - 0.90).abs() < 1e-3, "{}", rolled.recoil_scale);
+        assert!((share(rolled.aim_ms as f32, plain.aim_ms as f32) - 0.92).abs() < 5e-3, "{} {}", rolled.aim_ms, plain.aim_ms);
+        assert_eq!(Gun { recoil_scale: plain.recoil_scale, aim_ms: plain.aim_ms, ..rolled }, plain, "nothing else");
     }
 
     /// Every kit of every tier and each rusher kit the game data can make:
@@ -2053,6 +2190,10 @@ mod tests {
         // A tier weapon from the data: the PP-2000's 750 a minute, 80 ms a
         // shot.
         assert_eq!(gun("pp2000").unwrap().cycle_ms(), 80);
+        // A gun of fixed bursts: its presses are three clips apart. An automatic one has no such count.
+        let burst = Gun::of(&survarium::v026g::weapons::WeaponParams { first_fire_mode: 3, ..*survarium::v026g::weapons::weapon_named("tt_33").unwrap() });
+        assert_eq!((burst.auto, burst.a_press, burst.cycle_ms()), (false, 3, 600));
+        assert_eq!((tt.a_press, ak.a_press), (1, 1));
     }
 
     /// A role's arms with the TT-33 and a clip of its ammo as weapon 2:

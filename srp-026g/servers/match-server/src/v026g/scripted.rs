@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use srp_validate::world::{Held, Item, own_gun_id};
+use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::{MatchProfile, Start};
 use survarium::v026g::maps::{self, RuleMode};
@@ -70,7 +70,8 @@ pub struct Sim {
     /// Each from its tick on: a place's count of an event, in kit 0.
     pub events_from: Vec<(u32, usize, usize, u16)>,
     /// From a tick on the game counts per weapon too (exe patch 165):
-    /// each place's weapons, after the statistics' tail.
+    /// each place's weapons, after the statistics' tail, and after them who
+    /// killed whom, of `kills_from`'s kills.
     pub weapons_from: Option<(u32, Vec<Vec<WeaponCounts>>)>,
     /// From a tick on the world differs from the others' by this byte.
     pub salt_from: Option<(u32, u8)>,
@@ -212,6 +213,16 @@ impl Sim {
         self.base_time = u32::MAX;
     }
 
+    /// From tick `from` on: `kills` of player 0, all of player 1, with one gun, as a game
+    /// that counts per weapon tells them (`weapons_from`).
+    pub fn feed_from(&mut self, from: u32, kills: u16) {
+        let dict_id = Dictionary::shared().items[0].dict_id;
+        let killer = WeaponCounts { dict_id, kills, ..WeaponCounts::default() };
+        let victim = WeaponCounts { deaths: kills, ..WeaponCounts::default() };
+        self.kills_from = Some((from, kills));
+        self.weapons_from = Some((from, vec![vec![killer], vec![victim]]));
+    }
+
     /// The world's body at `time`.
     pub fn world(&self, time: u32) -> Vec<u8> {
         let since = |from: u32| from <= time;
@@ -259,6 +270,20 @@ impl Sim {
                 .filter(|(from, _)| since(*from))
                 .map_or([0, 0], |(_, points)| points),
         };
+        let weapons = self
+            .weapons_from
+            .as_ref()
+            .filter(|(from, _)| since(*from))
+            .map(|(_, weapons)| weapons.clone());
+        let deaths = weapons.as_ref().map(|_| {
+            let mut table = death_block::Table::NONE;
+            let kills = self.kills_from.filter(|(from, _)| since(*from)).map_or(0, |(_, kills)| kills);
+            let [killer, victim] = [0, 1].map(srp_validate::Place::new);
+            for _ in 0..kills {
+                table.count(victim.expect("a place"), Death { killer, ..Death::default() });
+            }
+            table.places()[..self.snapshot_players].to_vec()
+        });
         let statistics = Statistics {
             players,
             victory_items: vec![VictoryItemStatus::default(); self.batteries()],
@@ -273,12 +298,8 @@ impl Sim {
                 winner_team: 2,
                 active_players_mask: rule.mask,
             },
-            weapons: self
-                .weapons_from
-                .as_ref()
-                .filter(|(from, _)| since(*from))
-                .map(|(_, weapons)| weapons.clone()),
-            deaths: None,
+            weapons,
+            deaths,
         }
         .encode();
         // Modes 2 and 3: each team's points are batteries in its container

@@ -9,7 +9,9 @@ use crate::v026g::modifications::RerollChoices;
 use crate::v026g::prices::PriceItem;
 use crate::v026g::skills::MODIFIERS;
 use crate::v026g::dictionary::MapId;
-use crate::v026g::lobby::rooms::{self, RoomSize, SizeOffer};
+use crate::v026g::lobby::rooms::{self, SizeOffer};
+use crate::v026g::maps::GameMode;
+use crate::v026g::twist::LobbyMode;
 
 /// The TT-33 (no stack) and its ammo (a stack): 0.26g dict ids 18 and 50.
 const PISTOL: u16 = 18;
@@ -735,14 +737,16 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         assert!(RESERVED_START < PVB_STATUS_START);
         assert!(PVB_STATUS_START + PVB_MAP_ROWS as u32 + 1 < PVB_CHOOSE_BASE);
     }
-    assert_eq!(pvb_choice_start(8, MapId::new(61)), Some(2_051_008_061));
-    assert_eq!(pvb_choice(2_051_008_061), Some((8, MapId::new(61))));
-    assert_eq!(pvb_choice(2_051_010_138), Some((10, MapId::new(138))));
-    assert_eq!(pvb_choice(PVB_CHOOSE_BASE - 1), None);
-    assert_eq!(pvb_choice(PVB_CHOOSE_LAST + 1), None);
-    assert_eq!(pvb_choice(PVB_CHOOSE_BASE + 256_000), None);
-    assert_eq!(pvb_choice(PVB_CHOOSE_BASE + 1_256), Some((1, MapId::new(256))));
-    assert_eq!(pvb_choice_start(8, MapId::new(1000)), None);
+    // What every menu before the versions asks: a size and a map, no mode.
+    let plain = |size, map_id| PvbChoice { size, map_id: MapId::new(map_id), mode: None };
+    assert_eq!(plain(8, 61).start(), Some(2_051_008_061));
+    assert_eq!(PvbChoice::of_start(2_051_008_061), Some(plain(8, 61)));
+    assert_eq!(PvbChoice::of_start(2_051_010_138), Some(plain(10, 138)));
+    assert_eq!(PvbChoice::of_start(PVB_CHOOSE_BASE - 1), None);
+    assert_eq!(PvbChoice::of_start(PVB_CHOOSE_LAST + 1), None);
+    assert_eq!(PvbChoice::of_start(PVB_CHOOSE_BASE + 1_256), Some(plain(1, 256)));
+    assert_eq!(plain(8, 1000).start(), None);
+    assert_eq!(plain(100, 61).start(), None);
 
     let widest = PvbNumbers {
         gear: u8::MAX,
@@ -769,23 +773,23 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         PvbMap {
             map_id: MapId::new(61),
             level: 1,
-            mode: 2,
             weather: 1,
             free: 4,
+            plays: PvbPlays::Teams(GameMode::Batteries),
         },
         PvbMap {
             map_id: MapId::new(220),
             level: 1,
-            mode: 6,
             weather: 3,
             free: 4,
+            plays: PvbPlays::Teams(GameMode::Blackout),
         },
         PvbMap {
             map_id: MapId::new(138),
             level: 8,
-            mode: 4,
             weather: 1,
             free: 0,
+            plays: PvbPlays::Teams(GameMode::TeamDeathmatch),
         },
     ];
     let mut client = Client::signed_in();
@@ -806,9 +810,13 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     assert_eq!(full[2].0, "220;1;6;4;3");
     // The full bot menu crosses the old page boundary. An old menu must
     // never label a Faction Wars entry as an ordinary Batteries match.
-    let wars = PvbMap { map_id: MapId::new(720), mode: 21, ..maps[0] };
-    let mut expanded = vec![maps[0]; 99];
-    expanded.insert(0, wars);
+    let wars = PvbMap {
+        map_id: MapId::new(720),
+        plays: PvbPlays::Teams(GameMode::FactionWars),
+        ..maps[0].clone()
+    };
+    let mut expanded = vec![maps[0].clone(); 99];
+    expanded.insert(0, wars.clone());
     expanded.push(wars);
     let legacy = read(&mut client, pvb_status(&status, &expanded, 100).unwrap());
     assert_eq!(legacy.len(), 100);
@@ -826,13 +834,13 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         1
     );
     // The bot menu can request more rows than a regular ranking page.
-    let choices = [maps[0]; PVB_MAP_ROWS];
+    let choices = vec![maps[0].clone(); PVB_MAP_ROWS];
     for count in [100, u8::MAX] {
         let rows = read(&mut client, pvb_status(&status, &choices, count).unwrap());
         assert_eq!(rows.len(), usize::from(count));
         assert_eq!(rows.last().unwrap().1, PVB_STATUS_START + u32::from(count) - 1);
     }
-    assert!(pvb_status(&status, &[maps[0]; PVB_MAP_ROWS + 1], 32).is_err());
+    assert!(pvb_status(&status, &vec![maps[0].clone(); PVB_MAP_ROWS + 1], 32).is_err());
     let wide = PvbStatus {
         numbers: widest,
         code: PvbCode::UnknownChoice,
@@ -866,13 +874,14 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     assert!(pvb_status(&long, &[], 1).is_err());
 
     assert_eq!(
-        read(&mut client, pvb_choose_ok(RoomSize::ASide(8), MapId::new(61)).unwrap()),
+        read(&mut client, pvb_choose_ok(plain(8, 61)).unwrap()),
         vec![("B2;ok;8;61".into(), 2_051_008_061, 0, 0)]
     );
-    // A size in all is answered by its number as the choice gave it.
+    // A size in all is answered by its number as the choice gave it, a version's at its own start.
+    let racket = PvbChoice { mode: Some(LobbyMode::Racket), ..plain(10, 117) };
     assert_eq!(
-        read(&mut client, pvb_choose_ok(RoomSize::InAll(10), MapId::new(117)).unwrap()),
-        vec![("B2;ok;10;117".into(), 2_051_010_117, 0, 0)]
+        read(&mut client, pvb_choose_ok(racket).unwrap()),
+        vec![("B2;ok;10;117".into(), 2_051_910_117, 0, 0)]
     );
     assert_eq!(
         read(
@@ -903,6 +912,56 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
     ] {
         assert_eq!(code as u8, number);
     }
+}
+
+/// A choice names the mode it is of: every lobby mode's number is read back, on the widest map id and size, under the
+/// rooms' starts. A number that is no mode's (7, 17, 22) is no choice, not the plain mode.
+#[test]
+fn a_player_vs_bots_choice_carries_its_modes_number() {
+    const { assert!(PVB_CHOOSE_LAST < rooms::ROOMS_FIRST) };
+    for mode in LobbyMode::ALL {
+        let choice = PvbChoice { size: 99, map_id: MapId::new(999), mode: Some(mode) };
+        let start = choice.start().unwrap();
+        assert_eq!(start, 2_051_099_999 + 100_000 * u32::from(mode.number()));
+        assert_eq!(PvbChoice::of_start(start), Some(choice));
+        assert!(rooms::room_request(start, 1).is_none());
+    }
+    for number in [1, 7, 17, 22, 89] {
+        assert_eq!(PvbChoice::of_start(PVB_CHOOSE_BASE + number * 100_000 + 8_061), None, "{number}");
+    }
+}
+
+/// A free-for-all's map is one row with its versions' numbers, for the menus that ask for every row alone. Its first
+/// field is no number: the rule by which a menu of before drops a row it cannot read (`pvbStatus`).
+#[test]
+fn a_free_for_alls_versions_are_one_row_no_older_menu_shows() {
+    let map = |modes: &[LobbyMode], weather| PvbMap {
+        map_id: MapId::new(300),
+        level: 3,
+        weather,
+        free: 4,
+        plays: PvbPlays::Versions(modes.to_vec()),
+    };
+    let teams = PvbMap { plays: PvbPlays::Teams(GameMode::Batteries), ..map(&[], 1) };
+    let status = PvbStatus {
+        code: PvbCode::Allowed,
+        numbers: PvbNumbers::default(),
+        sizes: SizeOffer { team_sizes: vec![6, 8], team_default: 8, ffa: rooms::rules().pvb.ffa.clone() },
+        default_map: MapId::new(61),
+    };
+    let mut client = Client::signed_in();
+    let mut names = |maps: &[PvbMap], count| match client.receive(&pvb_status(&status, maps, count).unwrap()).unwrap() {
+        Decoded::EloList(rows) => rows.into_iter().skip(1).map(|row| row.0).collect::<Vec<_>>(),
+        other => panic!("not a ranking list: {other:?}"),
+    };
+    let all: Vec<LobbyMode> = LobbyMode::ALL.into_iter().filter(|mode| mode.is_free_for_all_version()).collect();
+    let maps = [teams, map(&all[..1], 1), map(&all, 3)];
+    assert_eq!(names(&maps, u8::MAX), ["300;3;2;4", "F;300;3;8;4", "F;300;3;8.19.20.9.10.11.14.15.16.18;4;3"]);
+    for count in [32, 100] {
+        assert_eq!(names(&maps, count), ["300;3;2;4"], "{count}");
+    }
+    let wide = PvbMap { map_id: MapId::new(999), level: u8::MAX, weather: u8::MAX, free: u32::MAX, ..map(&all, 1) };
+    assert_eq!(names(&[wide], u8::MAX)[0].len(), 52);
 }
 
 /// The status header's Free for All sizes are its last two fields, there only when the game data

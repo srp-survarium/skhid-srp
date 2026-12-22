@@ -130,8 +130,9 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   - Never twice in one vote, as no version is.
   - Military Warehouses (a twist only) may draw it, Station (Racket only) not. *(pick: "only ffa:
     racket and other variants")*
-  - A private room's free-for-all is plain, as for the twists: no private room plays it. Not with
-    bots (they do not know the mode), not in plain Play or clan matches.
+  - A private room's of players alone is plain, as for the twists: it does not play this mode. With bots
+    it is drawn as any version (since 2026-12-22: `ffa.md`, "With the server's bots"). Not in plain Play
+    or clan matches.
 - **Maps:** every Free for all map, on its Free for all project. Free for all's own configs and
   projects are not changed.
 - **Late joiners, resyncs, replays:** everything above is in the world: the batteries, each
@@ -335,7 +336,7 @@ inside one step") reads the world and acts; nothing else of the patch changes th
 - **Kill feed, kills, the strike**: team equality only (ffa.md "Why two sides are the limit").
 - **Minimap players**: `update_minimap_players` lists an enemy only while spotted (0x239505) and sets
   `is_carrying_item` from `inventory+178h` (0x239521).
-- **Quests and bots**: srp's (the statistics have no battery events; no bots in this mode).
+- **Quests**: srp's (the statistics have no battery events).
 
 ### Always on the map
 
@@ -667,8 +668,8 @@ or played:
   - No default pool holds its maps (`DEFAULT_MODES` leaves 19 out). `SRP_MATCH_MODES` may still
     name 19: its maps are then that pool's as a mode of their own (a private room's cards too), a
     local test's way to play it at will. A live server never names it.
-  - Never with bots (`pvb::bot_maps`), not in plain Play or clan matches, no private room (its
-    free-for-all is plain, as for the twists).
+  - Not in plain Play or clan matches, nor in a private room of players alone (its free-for-all is
+    plain, as for the twists). With bots since 2026-12-22 (`ffa.md`, "With the server's bots").
   - The site: a version under Free for all on the wiki's modes page (`catch-the-battery`, its share
     and its rules) and on the boards (counted as Free for all, its version under it).
 - **Maps:** `scripts/mode-maps/make.py --catch-battery` writes `catch-the-battery-maps-1.json`, the last

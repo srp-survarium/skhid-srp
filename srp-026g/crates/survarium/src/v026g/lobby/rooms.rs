@@ -879,6 +879,8 @@ pub struct RoomRow {
     /// match's: leavers and bots counted; before it: its members and the bots it would start
     /// with).
     pub free: u8,
+    /// As [`RoomView::own_players`].
+    pub own_players: Option<u8>,
 }
 
 /// What a room is, two facts apart (the owner's of 2026-12-07: "allow with bots rooms without
@@ -1119,6 +1121,10 @@ pub enum JoinHold {
     /// the room's next match, as for [`Self::PlayerLimit`], or goes in
     /// sooner once an upload passes.
     NoWorld = 8,
+    /// The leader of a match with bots where every player is alone has two
+    /// thirds of its goal: the member plays the room's next match (a movie
+    /// before it shows the row with no reason).
+    RaceLate = 9,
 }
 
 /// A room to switch to (`W` row of [`room_state`]).
@@ -1185,13 +1191,18 @@ fn row(name: String) -> Ranked {
 /// cut and ends with "…" (the owner's of 2026-10-20: long names shown as
 /// cut, not as other names).
 fn row_name(name: &str) -> String {
+    row_name_within(name, ROW_NAME)
+}
+
+/// [`row_name`] of at most `most` bytes.
+fn row_name_within(name: &str, most: usize) -> String {
     let name = name.replace(';', "_");
-    if name.len() <= ROW_NAME {
+    if name.len() <= most {
         return name;
     }
     let mut cut = String::new();
     for c in name.chars() {
-        if cut.len() + c.len_utf8() + '…'.len_utf8() > ROW_NAME {
+        if cut.len() + c.len_utf8() + '…'.len_utf8() > most {
             break;
         }
         cut.push(c);
@@ -1216,7 +1227,10 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 ///   <my key>`, `my key` the asker's room's (0: none);
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
 ///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>;<bots>;<free>` (`pin`:
-///   [`RoomKind::number`]; `players` humans, `bots` and `free` as [`RoomRow`]'s).
+///   [`RoomKind::number`]; `players` humans, `bots` and `free` as [`RoomRow`]'s), and
+///   `;<own players>` in a room that has them ([`RoomRow::own_players`]; a movie before it
+///   reads the fields it knows by their places). The name is cut to what the row's 63 bytes
+///   leave it.
 ///
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
@@ -1227,24 +1241,31 @@ pub fn room_list(
 ) -> Result<ServerMessage, WireError> {
     let most = usize::from(count).saturating_sub(1).min(LIST_ROWS);
     let mut names = vec![format!("{ROOMS_VERSION};L;{total};{my_key}")];
-    names.extend(rooms.iter().take(most).map(|room| {
-        format!(
-            "{};{};{};{};{};{};{};{};{};{};{};{}",
-            room.key,
-            room.level,
-            room.max_level,
-            room.size,
-            room.players,
-            room.phase as u8,
-            room.secs,
-            room.map_id.map_or(0, MapId::get),
-            room.kind.number(),
-            row_name(&room.name),
-            room.bots,
-            room.free
-        )
-    }));
+    names.extend(rooms.iter().take(most).map(list_row));
     rows_at(ROOMS_LIST, names)
+}
+
+/// A room's row of [`room_list`].
+fn list_row(room: &RoomRow) -> String {
+    let head = format!(
+        "{};{};{};{};{};{};{};{};{};",
+        room.key,
+        room.level,
+        room.max_level,
+        room.size,
+        room.players,
+        room.phase as u8,
+        room.secs,
+        room.map_id.map_or(0, MapId::get),
+        room.kind.number(),
+    );
+    let mut tail = format!(";{};{}", room.bots, room.free);
+    if let Some(players) = room.own_players {
+        tail.push_str(&format!(";{players}"));
+    }
+    // The counts are never cut: a row past its bytes would lose them.
+    let left = super::limits::NAME.saturating_sub(head.len() + tail.len());
+    format!("{head}{}{tail}", row_name_within(&room.name, left.min(ROW_NAME)))
 }
 
 /// `91` with the asker's room, the answer to its state and to every action
@@ -2045,6 +2066,47 @@ mod tests {
         let own = names(&RoomView { own_players: Some(10), ..view });
         assert_eq!(own[..before.len()], before);
         assert_eq!(own[before.len()..], ["Z;10"]);
+    }
+
+    /// The list's row of a room is the one of before, which every movie reads as it did; of one whose match has each
+    /// player alone, a last field more. A long name gives way to the counts after it.
+    #[test]
+    fn a_list_row_ends_with_an_own_sides_matchs_players_and_never_loses_its_counts() {
+        let row = RoomRow {
+            key: 1234,
+            level: 3,
+            max_level: 15,
+            size: 8,
+            players: 3,
+            phase: RoomPhase::InMatch,
+            secs: 65,
+            map_id: Some(MapId::new(61)),
+            kind: RoomKind::OPEN,
+            name: "Level 3".to_owned(),
+            bots: 7,
+            free: 10,
+            own_players: None,
+        };
+        let phase = RoomPhase::InMatch as u8;
+        assert_eq!(list_row(&row), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10"));
+        let own = RoomRow { own_players: Some(10), ..row };
+        assert_eq!(list_row(&own), format!("1234;3;15;8;3;{phase};65;61;0;Level 3;7;10;10"));
+        let widest = RoomRow {
+            key: ROOM_KEY_MAX,
+            level: 15,
+            players: 20,
+            secs: 86_399,
+            map_id: Some(MapId::new(9999)),
+            kind: RoomKind { entry: Entry::Pin, players: Players::WithBots },
+            name: "Ш".repeat(31),
+            bots: 19,
+            free: 20,
+            own_players: Some(20),
+            ..own
+        };
+        let line = list_row(&widest);
+        assert!(line.len() <= crate::v026g::lobby::limits::NAME, "{line}");
+        assert!(line.ends_with("…;19;20;20"), "{line}");
     }
 
     /// A size is read in its sides' unit against the sizes offered for them, never another's: a

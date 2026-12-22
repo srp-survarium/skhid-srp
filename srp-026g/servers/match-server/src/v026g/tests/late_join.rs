@@ -5,7 +5,10 @@
 use super::*;
 use crate::v026g::JoinError;
 use session::matchmaking_policy::Closed;
+use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
+use survarium::v026g::maps;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Status};
+use survarium::v026g::match_msgs::snapshot::KillsDeaths;
 use survarium::v026g::match_msgs::{ServerMessage, id, rules::state};
 use survarium::v026g::match_msgs::static_info::{Privacy, parse_options};
 
@@ -218,6 +221,22 @@ fn a_roster_grows_across_both_mask_boundaries_and_stops_at_twenty() {
     );
 }
 
+/// A bot's body in a world, dead.
+fn dead_body() -> survarium::v026g::match_msgs::players::PlayerState {
+    survarium::v026g::match_msgs::players::PlayerState {
+        current_index: 0,
+        target_index: 0,
+        pickup: weapon_pickup::Record::EMPTY,
+        items: vec![990_000],
+        alive: false,
+        has_to_die: false,
+        look_pitch: 0.0,
+        rotation_y: 0.0,
+        actions_mask: 0,
+        effects: 0,
+    }
+}
+
 #[test]
 fn standing_room_grows_then_retires_each_bot_once_after_catchup() {
     for map in [MAP_BATTERIES, MAP_TDM] {
@@ -237,18 +256,7 @@ fn standing_room_grows_then_retires_each_bot_once_after_catchup() {
         bench.run_long(25_000);
         assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
         assert_eq!(bench.game().live_now(bench.now()).players, [5, 5]);
-        let body = survarium::v026g::match_msgs::players::PlayerState {
-            current_index: 0,
-            target_index: 0,
-            pickup: weapon_pickup::Record::EMPTY,
-            items: vec![990_000],
-            alive: false,
-            has_to_die: false,
-            look_pitch: 0.0,
-            rotation_y: 0.0,
-            actions_mask: 0,
-            effects: 0,
-        };
+        let body = dead_body();
         // Exercise failed loading on one map and the entire 20-place
         // roster on the other. A failed reservation consumes a place.
         let fail = map == MAP_BATTERIES;
@@ -313,6 +321,60 @@ fn standing_room_grows_then_retires_each_bot_once_after_catchup() {
         left.dedup();
         assert_eq!(left.len(), 4 - usize::from(fail));
         assert_eq!(bench.clients.len(), 20);
+        assert_eq!(bench.game().resyncs(0), 0);
+        bench.assert_no_faults();
+    }
+}
+
+/// A free-for-all of one player and the server's bots, its places after the first, made at `from`.
+fn alone_with_bots(places: usize, from: BotsFrom) -> Bench {
+    let map = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
+    let mut setup = setup(places, map.id);
+    setup.kind = MatchKind::WithBots(from);
+    Bench::with_setup(setup, Settings::default(), &[], &(1..places).collect::<Vec<_>>(), true)
+}
+
+/// Where every player is alone, a bot leaves for each human who comes, in a public round and in the match of a room made
+/// with bots alike: the one with the fewest kills, once the newcomer is in. The one who leads stays, and the last human
+/// plays beside it. With two thirds of the kills that win the match takes nobody.
+#[test]
+fn a_bot_leaves_for_each_human_where_every_player_is_alone() {
+    const PLACES: usize = 5;
+    // Bots 2, 4 and 1 leave in that order; 3 leads.
+    let kills = |leader: u16| [0, 3, 1, leader, 2];
+    let tell = |bench: &mut Bench, leader: u16| {
+        let mut records = kills(leader).map(|kills| KillsDeaths { kills, ..KillsDeaths::default() }).to_vec();
+        // Of the player: a world of kills and no deaths is not believed.
+        records[0].deaths = kills(leader).iter().sum();
+        for client in &mut bench.clients {
+            client.sim.kd_from = Some((0, records.clone()));
+            client.sim.player_states[1..PLACES].fill(Some(dead_body()));
+        }
+    };
+    for from in [BotsFrom::Standing, BotsFrom::Room(Entry::Pin), BotsFrom::Room(Entry::Open)] {
+        let mut bench = alone_with_bots(PLACES, from);
+        bench.join(0);
+        tell(&mut bench, 9);
+        bench.run_long(60_000);
+        assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+        let mut left = Vec::new();
+        for leaves in [Some(2), Some(4), Some(1), None] {
+            assert!(bench.until(3_000, |b| b.game().admitting()), "{from:?}: {left:?} left");
+            let place = reserve(&mut bench);
+            tell(&mut bench, 9);
+            bench.run(200);
+            assert_eq!(bench.clients[0].left(), left, "nobody leaves before the newcomer is in");
+            bench.join(place);
+            assert!(bench.until(8_000, |b| b.clients[0].entered().contains(&(place as u8))), "place {place}");
+            bench.run(400);
+            left.extend(leaves);
+            assert_eq!(bench.clients[0].left(), left, "{from:?}: for place {place}");
+            let present = bench.game().live_now(bench.now()).present.count_ones() as usize;
+            assert_eq!(present, PLACES + usize::from(leaves.is_none()));
+        }
+        tell(&mut bench, 20);
+        bench.run_long(12_000);
+        assert_eq!(bench.game().closed_to_joiners(), Some(Closed::RaceLate));
         assert_eq!(bench.game().resyncs(0), 0);
         bench.assert_no_faults();
     }

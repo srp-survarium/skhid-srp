@@ -257,6 +257,17 @@ pub(crate) enum Kill {
     Own,
 }
 
+/// What a kill is made with, for who asks it: the count of the teammates' deaths, and Arms Race's ladder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KillWith {
+    /// The gun in the killer's hands.
+    Gun,
+    /// A grenade's blast.
+    Blast,
+    /// The strike of a battery in his hands ([`super::standin_race`]).
+    Strike,
+}
+
 /// A teammate's death, for the owner counts of the team kills (`tallies/owner/team_kills.rs`): when, who, by what.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TeamKill {
@@ -600,6 +611,8 @@ pub(crate) struct Game {
     pub(crate) stats: Vec<(u32, u32, u32)>,
     /// [Gap 9] By place, the tick of its last kill of an enemy (the statistics' `last_killed_enemy_ms`; 0 none).
     pub(crate) last_kills: Vec<u32>,
+    /// Who killed whom, counted as the game counts it (exe patch 165's table).
+    pub(crate) deaths: srp_validate::world::death_block::Table,
     pub(crate) points: [u32; 2],
     /// Team Deathmatch's tickets.
     pub(crate) tickets: Option<[u32; 2]>,
@@ -607,7 +620,7 @@ pub(crate) struct Game {
     pub(crate) timed: Option<super::standin_timed::TimedRule>,
     /// Research: the game's rule ([`super::standin_research`]); its scores are [`Self::points`].
     pub(crate) research: Option<super::standin_research::ResearchRule>,
-    /// A match of lone players: its points and its kill race ([`super::standin_ffa`]). None: two teams.
+    /// A match of lone players: its points and what wins it ([`super::standin_ffa`]). None: two teams.
     pub(crate) lone: Option<super::standin_ffa::LoneRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
     /// By place: its bot's kit now (`Reflex::arms`), which a body's weapon is
@@ -724,8 +737,8 @@ pub(crate) struct Game {
     pub(crate) kills_all: Vec<(u32, Place, Place)>,
     /// Every teammate's death ([`TeamKill`]), for the owner counts.
     pub(crate) team_kill_log: Vec<TeamKill>,
-    /// The next [`Self::kill`] is a grenade's blast (set around its call).
-    pub(crate) kill_by_frag: bool,
+    /// What the next [`Self::kill`] is made with (set around its call where it is not the gun).
+    pub(crate) kill_with: KillWith,
     /// Every hit on an enemy: (tick, the shooter, the one hit), for the
     /// bench's hit tally ([`HitTally`]).
     pub(crate) hit_log: Vec<(u32, Place, Place)>,
@@ -1097,6 +1110,7 @@ impl Game {
             containers,
             stats: vec![(0, 0, 0); seats.len()],
             last_kills: vec![0; seats.len()],
+            deaths: srp_validate::world::death_block::Table::NONE,
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
             timed,
@@ -1155,7 +1169,7 @@ impl Game {
             kill_log: Vec::new(),
             kills_all: Vec::new(),
             team_kill_log: Vec::new(),
-            kill_by_frag: false,
+            kill_with: KillWith::Gun,
             hit_log: Vec::new(),
             stolen_marks: Vec::new(),
             stolen_drops: Vec::new(),
@@ -1344,6 +1358,7 @@ impl Game {
         body.spread.reset();
         body.stock.spawn(fill_of(&self.kits, place, body.gun, tier));
         body.stamina.spawn(tick, tier, body.gun.item);
+        self.race_spawned(place);
     }
 
     /// Where the game's bullet starts, from the bots' own function
@@ -1373,6 +1388,8 @@ impl Game {
         let tick = self.tick;
         self.put_in.clear();
         self.team_hit_shots.clear();
+        self.catch_tick();
+        self.race_kits();
         let n = self.bodies.len();
         let mut pressed = vec![0u32; n];
         let mut released = vec![0u32; n];
@@ -1423,6 +1440,18 @@ impl Game {
                 }
                 body.keys = keys;
                 body.target = target;
+                // Arms Race: the gun its client put in its hands, whatever the bot takes it to hold; drawn when it is another.
+                let gun = match self.lone.as_mut().map(|lone| &mut lone.goal) {
+                    Some(super::standin_ffa::Goal::Race(rule)) => {
+                        rule.count_stale_gun(place, keys, gun);
+                        let held = rule.arms_of(place).primary.0;
+                        if held.item != body.gun.item {
+                            body.drawn_at = tick + draw_ms(held);
+                        }
+                        held
+                    }
+                    Some(super::standin_ffa::Goal::Kills { .. } | super::standin_ffa::Goal::Catch(_)) | None => gun,
+                };
                 // Another weapon taken, or a reload: no kick.
                 if gun.item != body.gun.item {
                     let _kit = super::team_kit::scope(body.side);
@@ -2050,7 +2079,9 @@ impl Game {
             self.respawn_lone(tick);
         }
         standin_damage::regenerate(&self.damage, &mut self.bodies, tick);
+        self.strikes(tick);
         self.use_and_drop(&pressed);
+        self.catch_keys(&pressed);
         self.resupply(&pressed);
         if let Some((m, next)) = self.nudge
             && tick >= next
@@ -2145,11 +2176,12 @@ impl Game {
     /// teammate's too (the game has friendly fire).
     pub(crate) fn shoot(&mut self, tick: u32) {
         for shooter in 0..self.bodies.len() {
+            let carrying = self.bodies[shooter].carrying.is_some() || self.battery_in_hands(shooter);
             let body = &mut self.bodies[shooter];
             body.stock.tick(tick, body.keys, body.alive);
             let held = body.alive
                 && body.keys & key::FIRE != 0
-                && body.carrying.is_none()
+                && !carrying
                 && tick >= body.drawn_at
                 && body.stock.may_fire(tick)
                 && !body.spread.gated(tick, self.gates);
@@ -2162,7 +2194,7 @@ impl Game {
                 1
             } else if body.keys & key::FIRE == 0 {
                 2
-            } else if body.carrying.is_some() {
+            } else if carrying {
                 3
             } else if tick < body.drawn_at {
                 4
@@ -2801,16 +2833,6 @@ impl Game {
         scale
     }
 
-    /// `place`'s death in the statistics, and off his team's tickets.
-    fn book_death(&mut self, place: Place) {
-        self.stats[place].1 += 1;
-        self.stats[place].2 = 0;
-        if let Some(tickets) = self.tickets.as_mut() {
-            let left = &mut tickets[team_of(self.bodies[place].side)];
-            *left = left.saturating_sub(1);
-        }
-    }
-
     /// Whether `place` comes back after a death: not when his team is out of tickets.
     fn may_respawn(&self, place: Place) -> bool {
         self.tickets.is_none_or(|tickets| tickets[team_of(self.bodies[place].side)] > 0)
@@ -2869,11 +2891,11 @@ impl Game {
             self.kill_log.push((tick, killer, target));
         }
         self.kills_all.push((tick, killer, target));
-        // The match's kills are counted up to the one that wins it (`standin_ffa::Race`).
-        if self.lone.as_ref().is_some_and(|lone| lone.race.won.is_some()) {
+        // The match's kills are counted up to the end of it (`standin_ffa::LoneRule::won`).
+        if self.lone.as_ref().is_some_and(|lone| lone.won.is_some()) {
             return;
         }
-        self.book_death(target);
+        self.book_death(target, Some(killer));
         match kind {
             Kill::Mate => {
                 self.team_kills += 1;
@@ -2881,7 +2903,7 @@ impl Game {
                     tick,
                     killer,
                     target,
-                    frag: self.kill_by_frag,
+                    frag: self.kill_with == KillWith::Blast,
                     killer_feet: self.bodies[killer].feet,
                     target_feet: self.bodies[target].feet,
                 });
@@ -2891,7 +2913,7 @@ impl Game {
                 self.last_kills[killer] = tick;
                 self.stats[killer].2 += 1;
                 if let Some(lone) = self.lone.as_mut() {
-                    lone.race.kill(killer, self.stats[killer].0, tick);
+                    lone.kill(killer, target, self.kill_with, self.stats[killer].0, tick);
                 }
                 // Research: the invader's kill, by the rule's state before this tick's.
                 let sides = (self.bodies[killer].side, self.bodies[target].side);
@@ -2900,6 +2922,21 @@ impl Game {
                 }
             }
             Kill::Own => {}
+        }
+    }
+
+    /// `victim` died at `by`'s hand (its own too), or the world's: its statistics, off its team's tickets, and the table by the game's
+    /// own count.
+    fn book_death(&mut self, victim: Place, by: Option<Place>) {
+        self.stats[victim].1 += 1;
+        self.stats[victim].2 = 0;
+        if let Some(tickets) = self.tickets.as_mut() {
+            let left = &mut tickets[team_of(self.bodies[victim].side)];
+            *left = left.saturating_sub(1);
+        }
+        let place = |place: Place| u8::try_from(place).ok().and_then(srp_validate::Place::new);
+        if let Some(victim) = place(victim) {
+            self.deaths.count(victim, srp_validate::world::Death { killer: by.and_then(place), ..Default::default() });
         }
     }
 
@@ -3028,7 +3065,7 @@ impl Game {
             }
             self.zone_deaths += 1;
             self.fields.stats.deaths += u32::from(per_live >= per_baked);
-            self.book_death(place);
+            self.book_death(place, None);
         }
         self.restart_zone_clocks(&struck, tick);
     }
@@ -3243,7 +3280,7 @@ impl Game {
             self.zone_deaths += 1;
             self.zone_pool_deaths[which] += 1;
             self.fields.stats.deaths += u32::from(per_live > 0.0 && baked_cost.most() <= 0.0);
-            self.book_death(place);
+            self.book_death(place, None);
         }
         self.restart_zone_clocks(&struck, tick);
     }
@@ -3588,12 +3625,14 @@ impl Game {
             kill_kinds: Vec::new(),
             time: self.tick,
             stats: self.stats.clone(),
+            kills: Some(self.deaths.places().iter().take(self.bodies.len()).copied().collect()),
             // The two teams' of the score display; a match of lone players has none.
             points: self.lone.is_none().then(|| self.tickets.unwrap_or(self.points)),
             can_respawn: self.lone.is_none().then(|| self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
             // Research: what the HUD shows of the rule's state, as the server makes it from a world's rule.
             research: self.research.as_ref().map(super::standin_research::ResearchRule::shown),
+            lone: self.lone.as_ref().and_then(super::standin_ffa::LoneRule::shown),
             batteries: self
                 .batteries
                 .iter()

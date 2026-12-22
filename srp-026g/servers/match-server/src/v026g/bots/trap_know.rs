@@ -497,12 +497,9 @@ pub(super) struct TeamTraps {
     pub(super) world_traps: std::sync::Arc<Vec<survarium::v026g::match_msgs::traps::PlacedTrap>>,
     /// Bots that began shooting a trap lately: which, who, when (`trap_react.rs`, the count of double shooters).
     pub(super) shooters: Vec<(super::trap_react::TrapKey, Place, u32)>,
-    /// [A292 S1] The lanes of every enemy the team sensed, for the trap habit's score when `TrapTuning::lanes` is `enemies`
-    /// (`traps::learn_enemy_lanes`); empty otherwise.
+    /// [A292 S1] The lanes of every enemy the side sensed, for the trap habit's score while it reads them
+    /// (`SideState::trap_lanes`, `traps::learn_enemy_lanes`); empty otherwise.
     pub(super) lanes: super::know::HumanLanes,
-    /// [fix-team PvB traps] Whether an enemy human is in the match, as the commander's last tick saw it (`TrapLanes::source`);
-    /// none before its first tick.
-    pub(super) faces_humans: Option<bool>,
 }
 
 #[cfg(test)]

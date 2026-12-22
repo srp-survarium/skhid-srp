@@ -7,6 +7,7 @@ pub(crate) mod fight_tally;
 pub(crate) mod hit;
 pub(crate) mod human;
 pub(crate) mod lone;
+mod lone_dial;
 pub(crate) mod owner;
 pub(crate) mod push;
 pub(crate) mod raid;

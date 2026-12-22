@@ -47,6 +47,21 @@ impl Pick {
             Self::ArmsRace => Version::ArmsRace,
         }
     }
+
+    /// What a list of the picks a room of `max_level` (0: any) may play names it by ([`choices`]; the
+    /// Player vs Bots menu). Roulette is one pick with one name whatever its band, which is drawn when
+    /// it is played ([`play`]): it is listed by the highest band the room allows, `None` without one.
+    pub fn lobby_mode(self, max_level: u8) -> Option<LobbyMode> {
+        Some(match self {
+            Self::Plain => LobbyMode::Plain(GameMode::FreeForAll),
+            Self::Racket => LobbyMode::Racket,
+            Self::Cowboy(variation) => LobbyMode::Cowboy(variation),
+            Self::Roulette => LobbyMode::Roulette(Band::allowed(max_level).last()?),
+            Self::Pistols => LobbyMode::Pistols,
+            Self::CatchTheBattery => LobbyMode::Plain(GameMode::CatchTheBattery),
+            Self::ArmsRace => LobbyMode::Plain(GameMode::ArmsRace),
+        })
+    }
 }
 
 /// What a free-for-all card plays, whatever it is armed with: what no two free-for-all cards of a
@@ -347,8 +362,9 @@ pub fn draw(
 }
 
 /// `pick` on free-for-all `map` in a room of `max_level`, armed for the room as [`draw`] arms it;
-/// `None` where the map or the room has none of it ([`choices`] has no such pick).
-fn play(map: MatchMap, max_level: u8, pick: Pick, below: &mut impl FnMut(usize) -> usize) -> Option<Played> {
+/// `None` where the map or the room has none of it. Whether the map may play it is
+/// [`choices`]' to say.
+pub fn play(map: MatchMap, max_level: u8, pick: Pick, below: &mut impl FnMut(usize) -> usize) -> Option<Played> {
     match pick {
         Pick::Plain => Some(Played::plain(map)),
         Pick::Racket => Played::twisted(map, Armed::Racket(Gun::of_room(max_level))),
@@ -516,6 +532,30 @@ impl LobbyMode {
         match self {
             Self::Plain(mode) => mode,
             Self::Racket | Self::Cowboy(_) | Self::Roulette(_) | Self::Pistols => GameMode::FreeForAll,
+        }
+    }
+
+    /// The free-for-all card's pick it names ([`Pick::lobby_mode`]'s other way; Roulette's bands one
+    /// pick); `None` for a mode of two teams.
+    pub const fn pick(self) -> Option<Pick> {
+        match self {
+            Self::Plain(GameMode::FreeForAll) => Some(Pick::Plain),
+            Self::Plain(GameMode::CatchTheBattery) => Some(Pick::CatchTheBattery),
+            Self::Plain(GameMode::ArmsRace) => Some(Pick::ArmsRace),
+            Self::Plain(
+                GameMode::Batteries
+                | GameMode::TimedBatteries
+                | GameMode::TeamDeathmatch
+                | GameMode::Research
+                | GameMode::Blackout
+                | GameMode::FactionWars
+                | GameMode::FreezeTag
+                | GameMode::ArtefactHunt,
+            ) => None,
+            Self::Racket => Some(Pick::Racket),
+            Self::Cowboy(variation) => Some(Pick::Cowboy(variation)),
+            Self::Roulette(_) => Some(Pick::Roulette),
+            Self::Pistols => Some(Pick::Pistols),
         }
     }
 
@@ -891,6 +931,25 @@ mod tests {
             assert!(share(a) > share(b) || (share(a) == share(b) && tie_place(a) < tie_place(b)), "{pair:?}");
         }
         assert!(SHARES.iter().all(|&(pick, _)| order.contains(&pick)));
+    }
+
+    /// Every version is listed by a lobby mode that names it again, in a room of any level; a mode of two teams names
+    /// none.
+    #[test]
+    fn a_listed_pick_is_found_by_its_lobby_mode() {
+        for max_level in [0, 6, 10, 15] {
+            let listed: Vec<LobbyMode> =
+                versions_in_order().into_iter().map(|pick| pick.lobby_mode(max_level).expect("a band")).collect();
+            let named: Vec<Pick> = listed.iter().filter_map(|mode| mode.pick()).collect();
+            assert_eq!(named, versions_in_order(), "{max_level}");
+        }
+        for mode in LobbyMode::ALL {
+            assert_eq!(mode.pick().is_some(), mode.is_free_for_all_version(), "{mode:?}");
+        }
+        // Roulette, by the highest band a room of the level deals.
+        for (max_level, band) in [(5, None), (6, Some(Band::Low)), (10, Some(Band::Mid)), (15, Some(Band::High))] {
+            assert_eq!(Pick::Roulette.lobby_mode(max_level), band.map(LobbyMode::Roulette), "{max_level}");
+        }
     }
 
     /// A card's pick, as [`deal_each`] dealt it.

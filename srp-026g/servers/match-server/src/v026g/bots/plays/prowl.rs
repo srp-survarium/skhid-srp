@@ -1,0 +1,886 @@
+//! A player alone looking for a fight (every place its own side): what a person does alone in a deathmatch, all match long.
+//!
+//! - **Seek** a known enemy. Among those it knows of it goes for the one worth most ([`Worth`]): the chance that he is still there when
+//!   it comes, times the chance to win, less what the walk costs. It changes to another only for one worth more by a margin. One in
+//!   sight is closed in on to the distance its gun is good at; the reflex does the shooting.
+//! - **Search** round his place when he is not in sight there: Hunt's rings of look spots (`search_area.rs`), less those whose ground it
+//!   has seen since. It gives the search up once he is no longer worth it.
+//! - **Sweep** when it knows of nobody worth the walk: from look spot to look spot (`ground.rs`), each valued by how long it has not seen
+//!   that ground, less the walk. What it does at the match's start and after most kills. While a zone shuts every way on it stays on the
+//!   floor it has and asks again: it gives itself up for no other play, which would find no way either.
+//!
+//! **No piling on one fight**, by two rules, both from what the bot itself heard (no bot counts other bots, nobody tells it anything):
+//! a shooter it hears is taken into the choice only after a delay it draws ([`Prowling::think`]), so that a room of bots does not turn on
+//! one tick; and a place is worth less the more shooters it has heard there, beyond two ([`crowd`]).
+//!
+//! It reads no enemy but through its own memory, and nothing that says who is a human. It takes no spot to wait at (no camping). The
+//! busy ground of the match is left out of the sweep on purpose: the busiest ground a bot knows is where it last fought, and that is
+//! where the dead come back. Rank `Fight`; Roam's side-less arm is under it, for a bot with nothing left to fire.
+
+use super::goals;
+use super::ground::{LookSpots, Seen, sees_ground, walks_from};
+use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, walk_to};
+use super::{
+    Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+};
+use crate::v026g::bots::know::{Memory, Source, Track};
+use crate::v026g::bots::nav_log;
+use crate::v026g::bots::protection::ShotsKnown;
+use crate::v026g::bots::reflex::WeaponKind;
+use crate::v026g::bots::side::Side;
+use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::view::{Place, PlaceView};
+
+super::num::numbers! { Prowl {
+    /// Inside this of the place it goes to it walks (quiet), farther it runs, metres.
+    NEAR_M = 20.0,
+    /// How fast a man gets away from the place he was last known at, m/s: he stands, fights and walks on by turns. GUESS.
+    DRIFT_MPS = 1.5,
+    /// The distance a fight is expected at, metres: humans' kills in Free for All are at a median of 13-17 m on every map.
+    FIGHT_M = 15.0,
+    /// The share of its rounds for a life under which it counts as short of them.
+    ROUNDS_ENOUGH = 0.15,
+    /// What a second of the walk to an enemy costs.
+    WALK_COST = 0.01,
+    /// What a point of the danger met on the way costs (`know::RegionField`: a loss 1.5, a heavy hit 0.9, a contact 0.6).
+    DANGER_COST = 0.05,
+    /// What a lone rule's quarry who is about to win is worth beside another man, in men (`ObjectiveMap::quarry`): half of it from the
+    /// start.
+    QUARRY = 2.0,
+    /// An enemy worth less than this is not set out for.
+    SEEK_MIN = 0.05,
+    /// Another enemy is gone for instead only when he is worth this much more.
+    SWITCH_MARGIN = 0.08,
+    /// A shooter heard is taken into the choice this long after his first shot, seconds: drawn between the two.
+    HEARD_MIN_S = 0.5,
+    HEARD_MAX_S = 3.0,
+    /// Shooters heard within this of a place, metres, and within the last so many seconds are shooters there ...
+    CROWD_M = 25.0,
+    CROWD_S = 10.0,
+    /// ... and each beyond the second leaves this share of what the place is worth (1: no such rule).
+    CROWD_SHARE = 0.6,
+    /// Ground not seen for this long is worth half of what ground never seen is, seconds.
+    STALE_S = 30.0,
+    /// What a second of the walk to a look spot costs, against ground never seen (1).
+    LOOK_WALK_COST = 0.02,
+    /// How much of a look spot's value is drawn, so that two bots of one room sweep it in two ways.
+    LOOK_DRAW = 0.15,
+    /// A look spot is done with once its ground was seen from within this, metres.
+    LOOK_DONE_M = 10.0,
+    /// Not this much farther in so long, with nobody in sight: it gets nowhere, metres and seconds. GUESS: Roam's.
+    HEADWAY_M = 3.0,
+    HEADWAY_S = 10.0,
+}}
+
+/// How many of the best look spots are asked for a way before the bot has nowhere to go.
+const LOOKS_ASKED: usize = 24;
+/// A bot shut in asks for a way on this often, ms.
+const ASK_AGAIN_MS: u32 = 2_000;
+/// A bot that got nowhere goes back the way it came for so long at most, ms, and so many places back ([`n::HEADWAY_M`] and more apart).
+const STEP_BACK_MS: u32 = 5_000;
+const TRAIL_KEPT: usize = 5;
+
+fn tuning() -> PlayTuning {
+    PlayTuning {
+        rank: Rank::Fight,
+        considerations: vec![considerations::personality()],
+        numbers: Default::default(),
+    }
+}
+
+/// This play's row of the table.
+pub(super) const PLAY: Play = Play {
+    kind: PlayKind::Prowl,
+    family: Family::Push,
+    seeks_fight: true,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    lone: true,
+    tuning,
+    numbers: NUMBERS,
+};
+
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+    match cx.me.side {
+        Side::Lone(_) => out.extend(cx.candidate(PlayKind::Prowl, TargetRef::None, None)),
+        Side::Team(_) => {}
+    }
+}
+
+/// What a player alone keeps for its Prowl over the runs of the play and over its lives (`plays::memory::BotState`): the ground it has
+/// seen, the shooters it has heard, and the way it came in this life.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Prowling {
+    seen: Seen,
+    heard: Vec<Heard>,
+    trail: Trail,
+}
+
+/// Where the bot got to, by its thinks. Kept here and not by what it goes for: a player alone changes that every few seconds, and a body
+/// at a jump it cannot make would stand there for a minute, each goal its own ten seconds.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Trail {
+    /// The place it got to last ([`n::HEADWAY_M`] on from the one before), and since when it is there with nobody in sight.
+    at: Option<(Vec3, u32)>,
+    /// The places before it, the latest last: the way it came.
+    before: Vec<Vec3>,
+}
+
+impl Trail {
+    fn think(&mut self, feet: Vec3, in_sight: bool, now: u32, headway_m: f32) {
+        match &mut self.at {
+            Some((at, since)) if at.distance_xz(feet) < headway_m => {
+                if in_sight {
+                    *since = now;
+                }
+            }
+            at => {
+                if let Some((left, _)) = at.replace((feet, now)) {
+                    self.before.push(left);
+                    if self.before.len() > TRAIL_KEPT {
+                        self.before.remove(0);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether it has got nowhere for `ms` at `now`, counted from no earlier than `after`.
+    fn stands(&self, now: u32, after: u32, ms: u32) -> bool {
+        self.at.is_some_and(|(_, since)| now.saturating_sub(since.max(after)) >= ms)
+    }
+}
+
+/// A shooter the bot knows by his shots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Heard {
+    who: Place,
+    /// From when on his sound is in the bot's choice.
+    from: u32,
+    /// His latest shot it heard or saw.
+    last: u32,
+}
+
+/// What a think knows, for [`Prowling::think`].
+pub(crate) struct Watch<'a> {
+    pub(crate) now: u32,
+    pub(crate) me: &'a PlaceView,
+    pub(crate) tactics: &'a Tactics,
+    pub(crate) memo: &'a super::memo::Memo,
+    pub(crate) tuning: &'a super::Tuning,
+    pub(crate) memory: &'a Memory,
+    pub(crate) shots: &'a ShotsKnown,
+}
+
+impl Prowling {
+    /// A think of a player alone, after its memory took what it sensed: the ground it sees now, and the shooters it hears. One it has
+    /// not heard for [`n::CROWD_S`] is heard anew, and taken into the choice after a delay the bot draws.
+    pub(crate) fn think(&mut self, watch: &Watch<'_>, rng: &mut Rng) {
+        let Watch { now, me, tactics, memo, tuning, memory, shots } = *watch;
+        self.seen.look(memo.look_spots(tactics), tactics, me, tuning.sense.view_deg, now);
+        let in_sight = memory.tracks().iter().any(|t| t.sight_since.is_some());
+        self.trail.think(me.feet, in_sight, now, tuning.number(n::HEADWAY_M));
+        let fresh_ms = ms(tuning.number(n::CROWD_S));
+        self.heard.retain(|h| now <= h.last.saturating_add(fresh_ms));
+        for who in memory.tracks().iter().map(|t| t.who) {
+            let Some(last) = shots.last(who).filter(|&last| now <= last.saturating_add(fresh_ms)) else {
+                continue;
+            };
+            match self.heard.iter_mut().find(|h| h.who == who) {
+                Some(heard) => heard.last = last,
+                None => {
+                    let delay_s = rng.range(tuning.number(n::HEARD_MIN_S), tuning.number(n::HEARD_MAX_S));
+                    self.heard.push(Heard { who, from: now.saturating_add(ms(delay_s)), last });
+                }
+            }
+        }
+    }
+
+    /// A new life begins elsewhere: no way it came.
+    pub(crate) fn new_life(&mut self) {
+        self.trail = Trail::default();
+    }
+
+    /// Whether `track` is in the bot's choice at `now`: a man it only heard, once the delay it drew for him is over.
+    fn takes(&self, track: &Track, now: u32) -> bool {
+        track.source != Source::Heard || self.heard.iter().all(|h| h.who != track.who || now >= h.from)
+    }
+
+    /// Whether `who` shot lately ([`n::CROWD_S`]), as far as the bot heard or saw.
+    fn shot_lately(&self, who: Place) -> bool {
+        self.heard.iter().any(|h| h.who == who)
+    }
+}
+
+fn ms(seconds: f32) -> u32 {
+    (seconds * 1000.0) as u32
+}
+
+/// What the bot has done with so far in this run.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Past {
+    /// The sensings whose places it searched through (one a man): not gone for again until he is sensed anew.
+    searched: Vec<Sensed>,
+    /// The look spots it could not get to since it last got to one: not taken again next.
+    left: Vec<usize>,
+    /// When it last stepped back.
+    backed: u32,
+}
+
+/// What the bot does now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum State {
+    /// Nothing chosen yet: the next step chooses.
+    Choose { past: Past },
+    /// To a known enemy's place `goal`.
+    Seek { who: Place, goal: Vec3, past: Past },
+    /// He is in sight: closing in on him, no nearer than the gun likes.
+    Fight { who: Place, past: Past },
+    /// Round the place of one who is not in sight there.
+    Search { search: Search, past: Past },
+    /// Knowing of nobody worth the walk: to look spot `to` (its place in [`LookSpots::all`]), chosen at `since`.
+    Sweep { to: usize, since: u32, past: Past },
+    /// Nothing to go for from here: to `to`, near by, till it chooses again at `until`. Either no way leads on now (a zone round the
+    /// place shuts them for a while), or it got nowhere and steps back the way it came.
+    About { to: Option<Vec3>, until: u32, past: Past },
+}
+
+pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
+    State::Choose { past: Past::default() }
+}
+
+/// What a known enemy is worth going for: `there` (the chance that he is still about his place when the bot comes, `[0, 1]`) times
+/// `win` (the chance to win the fight, `[0, 1]`) times `prize` (what his death is worth: 1, more for the rule's quarry), less `cost`
+/// (the walk).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Worth {
+    there: f32,
+    win: f32,
+    prize: f32,
+    cost: f32,
+}
+
+impl Worth {
+    fn of(cx: &Ctx, track: &Track) -> Self {
+        let num = |number| cx.num(number);
+        let walk_s = cx.path_dist(track.at) / cx.tuning.kin.sprint;
+        // Where he may be by then grows with the time since he was sensed and the bot's own walk to him: a search covers the inner part.
+        let gone_s = cx.now.saturating_sub(track.time) as f32 / 1000.0 + walk_s;
+        let off_m = track.error_m + num(n::DRIFT_MPS) * gone_s;
+        Self {
+            there: crowd(cx, track) * SEARCH_MAX_M / (SEARCH_MAX_M + off_m),
+            win: win(cx, track),
+            prize: prize(cx, track.who),
+            cost: num(n::WALK_COST) * walk_s + num(n::DANGER_COST) * danger_on_the_way(cx, track.at),
+        }
+    }
+
+    fn net(self) -> f32 {
+        self.there * self.win * self.prize - self.cost
+    }
+}
+
+/// The share of its worth a fight keeps for the shooters the bot heard there: all of it with two (he and one more), less with each
+/// further one.
+fn crowd(cx: &Ctx, track: &Track) -> f32 {
+    let near = |t: &&Track| t.at.distance_xz(track.at) <= cx.num(n::CROWD_M);
+    let others = cx.memory.tracks().iter().filter(near).filter(|t| t.who != track.who && cx.bot.prowling.shot_lately(t.who)).count();
+    cx.num(n::CROWD_SHARE).powi(others.saturating_sub(1) as i32)
+}
+
+/// The chance to win against `track`'s man, `[0, 1]`: the bot's health, rounds and gun against his known wounds and gun, at the distance
+/// they would fight at. Even: 0.5. A gun it does not know counts as one that suits the distance.
+fn win(cx: &Ctx, track: &Track) -> f32 {
+    let at_m = if track.sight_since.is_some() { track.at.distance_xz(cx.me.feet) } else { cx.num(n::FIGHT_M) };
+    let suits = |kind: Option<WeaponKind>| {
+        let (low, high) = kind.map_or((0.0, f32::MAX), |kind| cx.tuning.aim.combat.band(kind));
+        if at_m < low { at_m / low } else if at_m > high { high / at_m } else { 1.0 }
+    };
+    let rounds = (cx.bot.ammo.share() / cx.num(n::ROUNDS_ENOUGH)).min(1.0);
+    let mine = cx.health() * rounds * suits(cx.bot.weapon);
+    let life = cx.view.place(track.who).map_or(0, |p| p.spawned);
+    let hurt = cx.team.enemies.wounds.hurt(track.who, life, cx.now, cx.me.place, 0);
+    let his = (1.0 - hurt) * suits(cx.team.enemies.weapons.kind(track.who));
+    if mine <= 0.0 { 0.0 } else { mine / (mine + his) }
+}
+
+/// What the death of `who` is worth, in men: one the rule makes more of counts for more, the nearer he is to winning by it.
+fn prize(cx: &Ctx, who: Place) -> f32 {
+    let quarry = cx.view.objective().quarry(cx.view, who);
+    quarry.map_or(1.0, |progress| 1.0 + cx.num(n::QUARRY) * (1.0 + progress.share()) / 2.0)
+}
+
+/// The danger the bot met on the straight way to `to`, a mean over the regions, its last [`n::FIGHT_M`] left out: he himself is there.
+fn danger_on_the_way(cx: &Ctx, to: Vec3) -> f32 {
+    const STEP_M: f32 = 8.0;
+    let (from, grid, regions) = (cx.me.feet, &cx.tactics.world.grid, cx.tactics.regions());
+    let way_m = from.distance_xz(to);
+    let steps = ((way_m - cx.num(n::FIGHT_M)) / STEP_M).max(0.0) as usize;
+    let danger = |k: usize| {
+        let at = from + (to - from) * (k as f32 * STEP_M / way_m);
+        grid.locate(at, 3.0).map_or(0.0, |node| cx.team.region_danger(regions.of(node)))
+    };
+    if steps == 0 { 0.0 } else { (1..=steps).map(danger).sum::<f32>() / steps as f32 }
+}
+
+/// The enemies the bot may go for, the one worth most first: those it knows of, less the ones whose place it searched through and those
+/// it heard a moment ago.
+fn known<'a>(cx: &'a Ctx, past: &Past) -> Vec<(&'a Track, Worth)> {
+    let mut known: Vec<(&Track, Worth)> = cx
+        .threats()
+        .into_iter()
+        .filter(|t| cx.bot.prowling.takes(t, cx.now) && !past.searched.contains(&(t.who, t.time)))
+        .map(|t| (t, Worth::of(cx, t)))
+        .collect();
+    known.sort_by(|a, b| b.1.net().total_cmp(&a.1.net()));
+    known
+}
+
+impl State {
+    /// What it has done with.
+    fn past(&self) -> &Past {
+        match self {
+            Self::Choose { past }
+            | Self::Seek { past, .. }
+            | Self::Fight { past, .. }
+            | Self::Search { past, .. }
+            | Self::Sweep { past, .. }
+            | Self::About { past, .. } => past,
+        }
+    }
+
+    /// The enemy it is after.
+    fn after(&self) -> Option<Place> {
+        match self {
+            Self::Seek { who, .. } | Self::Fight { who, .. } => Some(*who),
+            Self::Search { search, .. } => Some(search.sensed.0),
+            Self::Choose { .. } | Self::Sweep { .. } | Self::About { .. } => None,
+        }
+    }
+}
+
+/// Whom it goes for: the enemy it is `after`, while he is worth it, or another worth more by a margin; one it is not after yet has to be
+/// worth setting out for.
+fn target<'a>(cx: &'a Ctx, past: &Past, after: Option<Place>) -> Option<(&'a Track, Worth)> {
+    let known = known(cx, past);
+    let held = known.iter().find(|(t, worth)| Some(t.who) == after && worth.net() > 0.0).copied();
+    let best = known.first().filter(|(_, worth)| worth.net() >= cx.num(n::SEEK_MIN)).copied();
+    match (held, best) {
+        (Some(held), Some(best)) if best.1.net() > held.1.net() + cx.num(n::SWITCH_MARGIN) => Some(best),
+        (Some(held), _) => Some(held),
+        (None, best) => best,
+    }
+}
+
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+    if cx.bot.prowling.trail.stands(cx.now, state.past().backed, ms(cx.num(n::HEADWAY_S))) {
+        *state = step_back(state, cx, rng);
+    }
+    if let State::About { to, until, .. } = state
+        && cx.now < *until
+        && to.is_none_or(|at| cx.me.feet.distance_xz(at) > SPOT_REACH_M)
+        && !cx.threats().iter().any(|t| cx.memory.seen(t.who, cx.now, cx.view.clock).is_some())
+    {
+        return pace_about(cx, *to);
+    }
+    // A place searched through, or with no floor to look from, ends one choice and asks for the next: a man each time, so few.
+    for _ in 0..3 {
+        let mut past = state.past().clone();
+        past.searched.retain(|&(who, time)| cx.memory.tracks().iter().any(|t| (t.who, t.time) == (who, time)));
+        let Some((track, worth)) = target(cx, &past, state.after()) else {
+            return sweep(state, past, cx, rng);
+        };
+        if state.after() != Some(track.who) {
+            set_out_line(cx, track, worth);
+        }
+        match go_for(state, past, track, cx) {
+            Ok(step) => return step,
+            Err(past) => *state = State::Choose { past },
+        }
+    }
+    Step::Continue(Intent::stay())
+}
+
+/// It got nowhere for a while: what it went for is set aside, and it goes back the way it came, so that the next goal is not tried
+/// through the same place at once.
+fn step_back(state: &State, cx: &Ctx, rng: &mut Rng) -> State {
+    let mut past = state.past().clone();
+    match state {
+        State::Seek { who, .. } => past.searched.extend(cx.memory.tracks().iter().find(|t| t.who == *who).map(|t| (t.who, t.time))),
+        State::Search { search, .. } => past.searched.push(search.sensed),
+        State::Sweep { to, .. } => past.left.push(*to),
+        State::Choose { .. } | State::Fight { .. } | State::About { .. } => {}
+    }
+    past.backed = cx.now;
+    let came_by = cx.bot.prowling.trail.before.iter().filter_map(|&at| spot_floor(cx, at)).find(|&at| cx.can_go(at));
+    let to = came_by.or_else(|| shut_in_spot(cx, &walks(cx)?, rng));
+    State::About { to, until: cx.now.saturating_add(STEP_BACK_MS), past }
+}
+
+/// The walks from the bot to every region ([`walks_from`]); none: it stands on no floor.
+fn walks(cx: &Ctx) -> Option<Vec<f32>> {
+    let regions = cx.tactics.regions();
+    cx.tactics.world.grid.locate(cx.me.feet, 1.5).map(|node| walks_from(regions, regions.of(node)))
+}
+
+/// A step after `track`'s man. `Err`: done with this sensing of him (kept in the past handed back).
+fn go_for(state: &mut State, mut past: Past, track: &Track, cx: &Ctx) -> Result<Step, Past> {
+    let near_m = cx.num(n::NEAR_M);
+    if cx.memory.seen(track.who, cx.now, cx.view.clock).is_some() {
+        *state = State::Fight { who: track.who, past };
+        return Ok(close_in(cx, track));
+    }
+    // On its way to him: the goal stays while he is known about it, so that a sound placed anew at each shot does not draw a new route.
+    if let State::Seek { who, goal, .. } = state
+        && *who == track.who
+        && goal.distance_xz(track.at) <= search_radius(track)
+        && cx.me.feet.distance_xz(*goal) > search_radius(track)
+        && !cx.no_way_lately(*goal)
+    {
+        return Ok(walk_to(cx, *goal, near_m));
+    }
+    // Searching for him: on, unless he was sensed off the area.
+    if let State::Search { search, .. } = state
+        && !search.left_by(track)
+    {
+        search.drop_spots(|at| sees_ground(cx.tactics, cx.me, cx.tuning.sense.view_deg, at));
+        return next_open_spot(cx, search).map(|at| walk_to(cx, at, near_m)).ok_or_else(|| {
+            past.searched.push((track.who, track.time));
+            past
+        });
+    }
+    match go_after(cx, track) {
+        Plan::Walk(goal) if cx.search_refuses(goal, true) => {
+            past.searched.push((track.who, track.time));
+            Err(past)
+        }
+        Plan::Walk(goal) => {
+            *state = State::Seek { who: track.who, goal, past };
+            Ok(walk_to(cx, goal, near_m))
+        }
+        Plan::Search(mut search) => {
+            let Some(at) = next_open_spot(cx, &mut search) else {
+                past.searched.push(search.sensed);
+                return Err(past);
+            };
+            let what = format!("searching round {} ({:.0} m), player {}'s place:", nav_log::at(search.centre), search.radius_m, track.who);
+            spot_line(cx, "prowl", &what, search.next, search.spots.len(), at);
+            *state = State::Search { search, past };
+            Ok(walk_to(cx, at, near_m))
+        }
+        Plan::Searched(sensed) => {
+            past.searched.push(sensed);
+            Err(past)
+        }
+    }
+}
+
+/// The next spot of `search` that the drive's own search would not refuse at once (it ends the play: `think::decide`).
+fn next_open_spot(cx: &Ctx, search: &mut Search) -> Option<Vec3> {
+    loop {
+        let at = next_spot(cx, &search.spots, &mut search.next)?;
+        if !cx.search_refuses(at, true) {
+            return Some(at);
+        }
+        search.next += 1;
+    }
+}
+
+/// An enemy in sight and noticed: nearer, to the distance fights are at as far as the gun in hand likes it, and no nearer. The reflex
+/// fights, and takes the legs when it wants them.
+fn close_in(cx: &Ctx, track: &Track) -> Step {
+    let (low, high) = cx.bot.weapon.map_or((0.0, f32::MAX), |kind| cx.tuning.aim.combat.band(kind));
+    let far = cx.me.feet.distance_xz(track.at) > cx.num(n::FIGHT_M).clamp(low, high);
+    match spot_floor(cx, track.at).filter(|&at| far && !cx.no_way_lately(at) && !cx.search_refuses(at, true)) {
+        Some(at) => walk_to(cx, at, cx.num(n::NEAR_M)),
+        None => Step::Continue(Intent::stay().looking(Look::At(track.at))),
+    }
+}
+
+/// A step of the sweep: on to the look spot it goes to, or to the next one.
+fn sweep(state: &mut State, mut past: Past, cx: &Ctx, rng: &mut Rng) -> Step {
+    let spots = cx.memo.look_spots(cx.tactics);
+    if let State::Sweep { to, since, .. } = state
+        && let Some(spot) = spots.all().get(*to)
+    {
+        let far = cx.me.feet.distance_xz(spot.at);
+        let seen = cx.bot.prowling.seen.last(*to).is_some_and(|at| at >= *since);
+        let done = far <= SPOT_REACH_M || (seen && far <= cx.num(n::LOOK_DONE_M));
+        if done {
+            past.left.clear();
+        } else if cx.no_way_lately(spot.at) {
+            past.left.push(*to);
+        } else {
+            return look_on(cx, spot.at);
+        }
+    }
+    let walks = walks(cx);
+    let Some(to) = next_look(cx, spots, walks.as_deref(), &past.left, rng) else {
+        past.left.clear();
+        let to = walks.and_then(|walks| shut_in_spot(cx, &walks, rng));
+        *state = State::About { to, until: cx.now.saturating_add(ASK_AGAIN_MS), past };
+        return pace_about(cx, to);
+    };
+    *state = State::Sweep { to, since: cx.now, past };
+    look_on(cx, spots.all()[to].at)
+}
+
+/// A step of [`State::About`]: to the floor it chose, or where it is when there is none.
+fn pace_about(cx: &Ctx, to: Option<Vec3>) -> Step {
+    to.filter(|&at| !cx.no_way_lately(at)).map_or_else(|| Step::Continue(Intent::stay()), |at| look_on(cx, at))
+}
+
+/// Some floor near the bot that it can go to now, drawn: what a bot shut in has of the map.
+fn shut_in_spot(cx: &Ctx, walks: &[f32], rng: &mut Rng) -> Option<Vec3> {
+    let (grid, regions) = (&cx.tactics.world.grid, cx.tactics.regions());
+    let mut near: Vec<(f32, u32)> = (0..regions.len() as u32)
+        .filter(|&region| (SPOT_REACH_M..=SEARCH_MAX_M).contains(&walks[region as usize]))
+        .map(|region| (rng.range(0.0, 1.0), region))
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut floors = near.into_iter().take(LOOKS_ASKED).filter_map(|(_, region)| goals::drive_goal(grid, grid.position(regions.middle(region))));
+    floors.find(|&at| cx.can_go(at))
+}
+
+/// The walk to a look spot: as Roam's, a run where no danger is known.
+fn look_on(cx: &Ctx, at: Vec3) -> Step {
+    Step::Continue(Intent::to(at, cx.pace_toward(at)).within(SPOT_REACH_M))
+}
+
+/// The look spot worth most that a way leads to, but `left`: how long the bot has not seen its ground, less the walk (`walks`: from the
+/// bot to each region; none: it stands on no floor), and a share drawn.
+fn next_look(cx: &Ctx, spots: &LookSpots, walks: Option<&[f32]>, left: &[usize], rng: &mut Rng) -> Option<usize> {
+    let mut looks: Vec<(f32, usize)> = Vec::with_capacity(spots.all().len());
+    for (k, spot) in spots.all().iter().enumerate() {
+        let walk_m = walks.map_or(cx.me.feet.distance_xz(spot.at), |walks| walks[spot.region as usize]);
+        let draw = rng.range(0.0, cx.num(n::LOOK_DRAW));
+        // One at its feet is no walk: it was looked at from here.
+        if walk_m.is_finite() && !left.contains(&k) && cx.me.feet.distance_xz(spot.at) > SPOT_REACH_M {
+            let stale = cx.bot.prowling.seen.last(k).map_or(1.0, |at| {
+                let unseen_s = cx.now.saturating_sub(at) as f32 / 1000.0;
+                unseen_s / (unseen_s + cx.num(n::STALE_S))
+            });
+            looks.push((stale + draw - cx.num(n::LOOK_WALK_COST) * walk_m / cx.tuning.kin.sprint, k));
+        }
+    }
+    looks.sort_by(|a, b| b.0.total_cmp(&a.0));
+    looks.into_iter().take(LOOKS_ASKED).map(|(_, k)| k).find(|&k| cx.can_go(spots.all()[k].at))
+}
+
+/// The log's line for an enemy set out for (a nav line: the bench's decision hash leaves it out).
+fn set_out_line(cx: &Ctx, track: &Track, worth: Worth) {
+    let Worth { there, win, prize, cost } = worth;
+    cx.lines.push(
+        nav_log::Kind::Play,
+        None,
+        format!(
+            "{}prowl: goes for player {} at {} ({:?} {:.1} s ago), worth {:.2}: there {there:.2}, wins {win:.2}, prize {prize:.1}, cost {cost:.2}",
+            nav_log::PREFIX,
+            track.who,
+            nav_log::at(track.at),
+            track.source,
+            cx.now.saturating_sub(track.time) as f32 / 1000.0,
+            worth.net(),
+        ),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Go;
+    use super::super::tests::Scenario;
+    use super::*;
+    use crate::v026g::bots::geom::yaw_to;
+    use crate::v026g::bots::know::Percept;
+    use crate::v026g::bots::objective::{LoneMode, TeamMode};
+    use crate::v026g::bots::view::Mode;
+
+    /// The bot of place 0 at `feet`, a player alone, on the field.
+    fn alone(feet: Vec3) -> Scenario {
+        let mut s = Scenario::field(Mode::Lone(LoneMode::FreeForAll));
+        s.weapon = Some(WeaponKind::Rifle);
+        s.bot(0, 0, feet);
+        s
+    }
+
+    /// A living man at `place`, standing at `feet`, whom the bot does not know of.
+    fn man(s: &mut Scenario, place: Place, feet: Vec3) {
+        s.human(place, 1, feet);
+    }
+
+    /// The bot senses the man at `who`: where, how, and whether he shot.
+    fn sensed(s: &mut Scenario, who: Place, at: Vec3, source: Source, shot: bool) {
+        let now = s.view.clock;
+        s.memory.update(&[Percept { who, at, error_m: 1.0, time: now, source, busy: shot }], now, |_| 0, 5_000, 20_000);
+    }
+
+    /// A think of the bot's (it looks and hears) and a step, `ms` long: it walks straight to where the step sends it, at 5 m/s, and looks
+    /// that way.
+    fn think(s: &mut Scenario, shots: &ShotsKnown, state: &mut State, rng: &mut Rng, ms: u32) -> Step {
+        let mut prowling = std::mem::take(&mut s.prowling);
+        let watch = Watch { now: s.view.clock, me: &s.view.places[0], tactics: &s.tactics, memo: &s.memo, tuning: &s.tuning, memory: &s.memory, shots };
+        prowling.think(&watch, rng);
+        s.prowling = prowling;
+        let step = step(state, TargetRef::None, &s.cx(0), rng);
+        let me = &mut s.view.places[0];
+        if let Step::Continue(Intent { go: Go::To { at, .. }, .. }) = step {
+            let (far, walk) = (me.feet.distance_xz(at), 5.0 * ms as f32 / 1000.0);
+            me.yaw = yaw_to(me.feet, at);
+            me.feet = if far <= walk { at } else { me.feet + (at - me.feet) * (walk / far) };
+        }
+        s.view.clock += ms;
+        s.memory.update(&[], s.view.clock, |_| 0, 5_000, 20_000);
+        step
+    }
+
+    /// Where a step sends the bot.
+    fn goal(step: &Step) -> Vec3 {
+        match step {
+            Step::Continue(Intent { go: Go::To { at, .. }, .. }) => *at,
+            other => panic!("it stands: {other:?}"),
+        }
+    }
+
+    /// A player alone is offered it over Roam, a dry one Roam alone; a bot of a team never.
+    #[test]
+    fn it_is_a_player_alones_play_and_a_dry_bots_never() {
+        let offered = |s: &Scenario| s.candidates(0).iter().map(|c| c.kind).collect::<Vec<_>>();
+        let mut s = alone(Vec3::new(30.0, 0.0, 30.0));
+        man(&mut s, 1, Vec3::new(50.0, 0.0, 30.0));
+        assert_eq!(offered(&s), [PlayKind::Prowl, PlayKind::Roam]);
+        s.dry = true;
+        assert_eq!(offered(&s), [PlayKind::Roam]);
+        let mut team = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        team.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
+        team.human(1, 1, Vec3::new(50.0, 0.0, 30.0));
+        assert!(!offered(&team).contains(&PlayKind::Prowl));
+    }
+
+    /// Knowing of nobody it never stands: it goes from look spot to look spot, sees the whole field, and comes back to the ground it
+    /// has not seen for the longest.
+    #[test]
+    fn with_nobody_known_it_sweeps_the_whole_map_and_never_stands() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 30.0));
+        man(&mut s, 1, Vec3::new(50.0, 0.0, 5.0));
+        let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        let mut goals: Vec<Vec3> = Vec::new();
+        for _ in 0..400 {
+            let at = goal(&think(&mut s, &shots, &mut state, &mut rng, 250));
+            if goals.last() != Some(&at) {
+                goals.push(at);
+            }
+        }
+        let spots = s.memo.look_spots(&s.tactics).all();
+        assert!(spots.len() >= 4, "{spots:?}");
+        for (k, spot) in spots.iter().enumerate() {
+            assert!(s.prowling.seen.last(k).is_some(), "{spot:?} never seen; walked {goals:?}");
+            assert!(!s.tactics.in_spawn_area(spot.at, None), "{spot:?} is by a spawn point");
+        }
+        assert!(goals.len() >= 8, "it went on: {goals:?}");
+        assert!(goals.iter().any(|g| g.x < 38.0) && goals.iter().any(|g| g.x > 42.0), "both sides of the wall: {goals:?}");
+    }
+
+    /// Shut in by zones that are on for now (level_03's antenna building): it keeps its play and walks about the floor it has, and is off
+    /// once they let it.
+    #[test]
+    fn shut_in_it_walks_about_the_floor_it_has_until_a_way_opens() {
+        use crate::v026g::bots::anomalies::Control;
+        use crate::v026g::bots::hazards::Activity;
+        use mapdata::{Rotation, Shape, ShapeKind, Zone, ZoneKind};
+        let world = crate::v026g::bots::tactics::tests::field_with(|map| {
+            // The middle and the half of each side of the ring.
+            for (x, z, half_x, half_z) in [(30.0, 25.0, 8.0, 1.0), (30.0, 39.0, 8.0, 1.0), (23.0, 32.0, 1.0, 8.0), (37.0, 32.0, 1.0, 8.0)] {
+                let (center, half) = (Vec3::new(x, 1.0, z), Vec3::new(half_x, 1.5, half_z));
+                map.zones.push(Zone {
+                    kind: ZoneKind::Damage,
+                    name: "shock".into(),
+                    team: -1,
+                    position: center,
+                    protection: None,
+                    damage_type: "shock".into(),
+                    damage: None,
+                    shapes: vec![Shape { kind: ShapeKind::Box, center, rotation: Rotation::IDENTITY, half }],
+                });
+            }
+        });
+        let mut s = alone(Vec3::new(30.0, 0.0, 32.0));
+        s.tactics = Tactics::new(world, 1.0);
+        let opens = s.view.clock + 30_000;
+        for zone in &mut s.tactics.hazards.zones {
+            zone.control = Control::Timer;
+            zone.activity = Activity::Spans(vec![(0, opens)]);
+        }
+        man(&mut s, 1, Vec3::new(50.0, 0.0, 5.0));
+        let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        let inside = |at: Vec3| (24.0..36.0).contains(&at.x) && (26.0..38.0).contains(&at.z);
+        let mut walked = 0.0;
+        while s.view.clock < opens - 5_000 {
+            let from = s.view.places[0].feet;
+            let step = think(&mut s, &shots, &mut state, &mut rng, 250);
+            assert!(matches!(step, Step::Continue(_)), "{step:?}");
+            assert!(inside(s.view.places[0].feet), "into the zones: {state:?}");
+            walked += s.view.places[0].feet.distance_xz(from);
+        }
+        assert!(walked > 25.0, "{walked} m in 25 s: {state:?}");
+        while inside(s.view.places[0].feet) {
+            assert!(s.view.clock < opens + 10_000, "still there: {state:?}");
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+        }
+    }
+
+    /// Held where it is (a jump its body does not make): after ten seconds it goes back the way it came, whatever it went
+    /// for meanwhile, and not to the same look spot after.
+    #[test]
+    fn getting_nowhere_it_goes_back_the_way_it_came_and_then_elsewhere() {
+        let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
+        man(&mut s, 1, Vec3::new(75.0, 0.0, 5.0));
+        let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        let mut came: Vec<Vec3> = Vec::new();
+        while came.len() < 16 {
+            came.push(s.view.places[0].feet);
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+        }
+        let (held, from) = (s.view.places[0].feet, s.view.clock);
+        let mut wanted = None;
+        let back = loop {
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+            s.view.places[0].feet = held;
+            match state {
+                State::Sweep { to, .. } => wanted = Some(to),
+                State::About { to, .. } => break to.expect("a way back"),
+                ref other => panic!("{other:?}"),
+            }
+        };
+        let after = s.view.clock - from;
+        assert!((9_500..=11_000).contains(&after), "{after} ms");
+        assert!(back.distance_xz(held) >= 3.0 && came.iter().any(|at| at.distance_xz(back) < 2.0), "from {held:?} to {back:?}, came by {came:?}");
+        let next = loop {
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+            if let State::Sweep { to, .. } = state {
+                break to;
+            }
+        };
+        assert_ne!(Some(next), wanted, "to the same look spot at once");
+    }
+
+    /// The enemy worth most: the nearer of two equal ones; the one it goes for stays its choice until another is worth more by the margin.
+    #[test]
+    fn it_goes_for_the_enemy_worth_most_and_does_not_flip() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        let (near, far) = (Vec3::new(50.0, 0.0, 35.0), Vec3::new(73.0, 0.0, 35.0));
+        man(&mut s, 1, far);
+        man(&mut s, 2, near);
+        sensed(&mut s, 1, far, Source::Heard, false);
+        sensed(&mut s, 2, near, Source::Heard, false);
+        let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        think(&mut s, &shots, &mut state, &mut rng, 250);
+        assert!(matches!(state, State::Seek { who: 2, .. }), "{state:?}");
+        // A third, a little nearer than the second: not worth the change.
+        let third = Vec3::new(31.0, 0.0, 17.0);
+        man(&mut s, 3, third);
+        sensed(&mut s, 3, third, Source::Heard, false);
+        think(&mut s, &shots, &mut state, &mut rng, 250);
+        assert!(matches!(state, State::Seek { who: 2, .. }), "{state:?}");
+        // The bot hurt him badly: he is.
+        for k in 0..3 {
+            s.team.enemies.wounds.landed(3, 0, 0.3, 0, s.view.clock + k);
+        }
+        think(&mut s, &shots, &mut state, &mut rng, 250);
+        assert!(matches!(state, State::Seek { who: 3, .. }), "{state:?}");
+    }
+
+    /// A shooter it only hears is taken into the choice after a delay drawn from the bot's own numbers, not at once.
+    #[test]
+    fn a_shot_heard_is_gone_for_after_a_delay_the_bot_draws() {
+        let after = |seed: u64| {
+            let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+            let at = Vec3::new(52.0, 0.0, 35.0);
+            man(&mut s, 1, at);
+            let (mut state, mut rng, mut shots) = (State::Choose { past: Past::default() }, Rng::new(seed), ShotsKnown::default());
+            let from = s.view.clock;
+            for _ in 0..100 {
+                sensed(&mut s, 1, at, Source::Heard, true);
+                shots.fired(1, s.view.clock);
+                think(&mut s, &shots, &mut state, &mut rng, 100);
+                if matches!(state, State::Seek { who: 1, .. }) {
+                    return s.view.clock - 100 - from;
+                }
+            }
+            panic!("never gone for: {state:?}");
+        };
+        let delays: Vec<u32> = (1..=8).map(after).collect();
+        assert!(delays.iter().all(|&d| (500..=3_100).contains(&d)), "{delays:?}");
+        assert!(delays.iter().min() < delays.iter().max(), "each its own: {delays:?}");
+    }
+
+    /// A place where it heard four shooters is worth less than one with a single shooter as far off.
+    #[test]
+    fn a_crowded_fight_is_worth_less() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        let at = Vec3::new(52.0, 0.0, 35.0);
+        for who in 1..=4 {
+            man(&mut s, who, at);
+        }
+        let worth = |s: &mut Scenario, shooters: Place| {
+            s.memory = Memory::default();
+            s.prowling = Prowling::default();
+            let mut shots = ShotsKnown::default();
+            for who in 1..=shooters {
+                sensed(s, who, at, Source::Heard, true);
+                shots.fired(who, s.view.clock);
+            }
+            think(s, &shots, &mut State::Choose { past: Past::default() }, &mut Rng::new(3), 0);
+            let cx = s.cx(0);
+            Worth::of(&cx, cx.memory.tracks().iter().find(|t| t.who == 1).expect("heard")).there
+        };
+        let (one, two, three, four) = (worth(&mut s, 1), worth(&mut s, 2), worth(&mut s, 3), worth(&mut s, 4));
+        assert_eq!(one, two, "he and one more are no crowd");
+        assert!((three / two - 0.6).abs() < 1e-3 && (four / two - 0.36).abs() < 1e-3, "{two} {three} {four}");
+    }
+
+    /// Not where he was known: it looks round the place, spot by spot, and goes on with its sweep once it has seen it all. It never
+    /// stands and never goes back to the same sensing.
+    #[test]
+    fn a_man_gone_is_searched_for_round_his_place_and_then_let_go() {
+        let mut s = alone(Vec3::new(26.0, 0.0, 35.0));
+        let place = Vec3::new(50.0, 0.0, 34.0);
+        man(&mut s, 1, Vec3::new(5.0, 0.0, 5.0));
+        sensed(&mut s, 1, place, Source::Heard, false);
+        let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        let mut did: Vec<&str> = Vec::new();
+        for _ in 0..60 {
+            goal(&think(&mut s, &shots, &mut state, &mut rng, 250));
+            let now = match state {
+                State::Choose { .. } => "choose",
+                State::Seek { .. } => "seek",
+                State::Fight { .. } => "fight",
+                State::Search { .. } => "search",
+                State::Sweep { .. } => "sweep",
+                State::About { .. } => "about",
+            };
+            if did.last() != Some(&now) {
+                did.push(now);
+            }
+        }
+        assert_eq!(did, ["seek", "search", "sweep"]);
+    }
+
+    /// One in sight is closed in on to the distance fights are at, and faced there.
+    #[test]
+    fn a_man_in_sight_is_closed_in_on_and_then_faced() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        let him = Vec3::new(65.0, 0.0, 35.0);
+        man(&mut s, 1, him);
+        let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        let mut last = Step::Continue(Intent::stay());
+        for _ in 0..40 {
+            sensed(&mut s, 1, him, Source::Seen, false);
+            last = think(&mut s, &shots, &mut state, &mut rng, 250);
+        }
+        let far = s.view.places[0].feet.distance_xz(him);
+        assert!((13.0..=15.0).contains(&far), "{far}");
+        assert!(matches!(last, Step::Continue(Intent { go: Go::Stay, look: Look::At(at), .. }) if at == him), "{last:?}");
+    }
+}

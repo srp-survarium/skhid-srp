@@ -91,6 +91,7 @@ package
                     require(words.codeText(3) == text.st_srp_rooms_code_3 && words.codeText(0) == "", "room code " + language);
                     require(words.joinWhyText(7) == text.st_srp_rooms_join_why_7, "join reason " + language);
                     require(words.joinWhyText(8) == text.st_srp_rooms_join_why_8, "no-world join reason " + language);
+                    require(words.joinWhyText(9) == text.st_srp_rooms_join_why_9, "late-race join reason " + language);
                     // Every text: its placeholders filled, its letters in the font.
                     keys = 0;
                     for (var key:String in text)

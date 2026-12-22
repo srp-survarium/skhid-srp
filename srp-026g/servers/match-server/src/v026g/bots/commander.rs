@@ -44,6 +44,8 @@ struct CommanderPass<'a> {
     level: u8,
     mode: Mode,
     opening_pass: bool,
+    /// The side's first pass of the match.
+    first_pass: bool,
     /// Whether the other team's bodies all count as humans for the team's lanes ([`Bots::bench_enemy_human_lanes`]).
     enemy_human_lanes: bool,
     /// Research's units (`MapMode::research`); none in another mode.
@@ -193,6 +195,7 @@ impl Bots {
             level: self.level,
             mode: self.mode,
             opening_pass: self.opening_pass,
+            first_pass: self.sides.side(slot).clock.last.is_none(),
             enemy_human_lanes,
             research_units: self.research_units.as_ref(),
             #[cfg(test)]
@@ -262,6 +265,7 @@ fn bot_facts<'a>(
         no_way: bot.routing.no_ways.held(),
         set_aside: &bot.features.memory.set_aside,
         failed_stands: &bot.features.memory.failed_stands,
+        prowling: &bot.features.memory.prowling,
         use_pressed: bot.playing.use_pressed,
         dry: bot.reflex.dry(),
         hit: bot.reflex.last_hit(),

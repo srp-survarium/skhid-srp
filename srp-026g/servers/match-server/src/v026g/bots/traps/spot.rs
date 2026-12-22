@@ -155,10 +155,9 @@ pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, side: Side, view: &s
     }
 }
 
-/// The lanes the spot score reads (`TrapTuning::lanes`; [fix-team PvB traps] `facing` by whether the team faces an enemy human, the
-/// humans' lanes before the commander's first tick).
-pub(super) fn lanes_of<'a>(_t: &TrapTuning, state: &'a SideState) -> &'a HumanLanes {
-    match LaneSource::facing(state.features.traps.faces_humans.unwrap_or(true)) {
+/// The lanes the spot score reads (`SideState::trap_lanes`).
+pub(super) fn lanes_of(state: &SideState) -> &HumanLanes {
+    match state.trap_lanes {
         LaneSource::Humans => &state.knowledge.enemies.humans,
         LaneSource::Enemies => &state.features.traps.lanes,
     }

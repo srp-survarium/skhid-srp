@@ -1,8 +1,8 @@
 use super::{Deserialize, FireTuning, Serialize};
 use crate::v026g::bots::arc;
-use crate::v026g::bots::guns::Gun;
+use crate::v026g::bots::guns::{Gun, WeaponClass};
 use crate::v026g::bots::reflex::{
-    ClientGate, HUMAN_SMOKE_HOLD_MS, HoldDraw, LOST_MS, NO_FLOOR_M, SightsUpWindow, WeaponKind, players_hit_reach_m,
+    ClientGate, HUMAN_SMOKE_HOLD_MS, HoldDraw, LOST_MS, SightsUpWindow, WeaponKind, players_hit_reach_m,
 };
 
 /// The reflex's numbers besides the aim (`AimTuning::combat`). None of
@@ -244,7 +244,10 @@ pub(crate) struct CombatTuning {
     pub(crate) hip_cone_share: f32,
     pub(crate) aim_carry_ms: u32,
     /// The players' range by weapon class, metres: no bot shoots farther
-    /// than the players land hits.
+    /// than the players land hits. The pistols and the machine guns had too few runs for a measured one
+    /// (`docs/notes/player_bots_weapons.md`, "the fire range by weapon"). ESTIMATE: a machine gun's is the rifles', whose bursts and
+    /// band it has too; a pistol's is 1.6 times the 22 m under which three quarters of its hits land, as the measured classes'
+    /// ranges are of theirs (1.4 for the rifles, 1.8 for the shotguns).
     pub(crate) range_floor_rifle_m: f32,
     pub(crate) range_floor_smg_m: f32,
     pub(crate) range_floor_shotgun_m: f32,
@@ -430,8 +433,8 @@ impl Default for CombatTuning {
             range_floor_rifle_m: 65.0,
             range_floor_smg_m: 40.0,
             range_floor_shotgun_m: 49.0,
-            range_floor_pistol_m: NO_FLOOR_M,
-            range_floor_mg_m: NO_FLOOR_M,
+            range_floor_pistol_m: 35.0,
+            range_floor_mg_m: 65.0,
             range_floor_marksman_m: 74.0,
             range_floor_bolt_m: 105.0,
             body_half_m: 0.25,
@@ -483,22 +486,22 @@ impl Default for CombatTuning {
 
 impl CombatTuning {
     /// [PR C] The players' floor of a weapon class ([`Gun::class`]).
-    pub(crate) fn range_floor_m(&self, class: &str) -> f32 {
+    pub(crate) fn range_floor_m(&self, class: WeaponClass) -> f32 {
         match class {
-            "smg" => self.range_floor_smg_m,
-            "shotgun" => self.range_floor_shotgun_m,
-            "pistol" => self.range_floor_pistol_m,
-            "mg" => self.range_floor_mg_m,
-            "marksman" => self.range_floor_marksman_m,
-            "bolt" => self.range_floor_bolt_m,
-            _ => self.range_floor_rifle_m,
+            WeaponClass::Rifle => self.range_floor_rifle_m,
+            WeaponClass::Smg => self.range_floor_smg_m,
+            WeaponClass::Shotgun => self.range_floor_shotgun_m,
+            WeaponClass::Pistol => self.range_floor_pistol_m,
+            WeaponClass::MachineGun => self.range_floor_mg_m,
+            WeaponClass::Marksman => self.range_floor_marksman_m,
+            WeaponClass::Bolt => self.range_floor_bolt_m,
         }
     }
 
     /// [PR C] The trigger's range with `gun` in hand, under the ceiling `ceiling_m` and any hard
     /// per-weapon engagement cap ([`Gun::max_engage_m`]).
     pub(crate) fn fire_range_m(&self, gun: &Gun, ceiling_m: f32) -> f32 {
-        let range = self.range_floor_m(self.fire.class_of(gun).name()).min(ceiling_m);
+        let range = self.range_floor_m(self.fire.class_of(gun)).min(ceiling_m);
         gun.max_engage_m.map_or(range, |cap| range.min(cap))
     }
 

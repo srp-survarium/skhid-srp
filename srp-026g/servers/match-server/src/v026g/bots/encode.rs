@@ -150,6 +150,19 @@ mod tests {
         assert_eq!(sent, key::FORWARD);
     }
 
+    /// The strike's key goes out as it is, and a key down for one tick is two inputs: the game reads it when the keys change.
+    #[test]
+    fn a_melee_press_of_one_tick_is_sent_and_let_go() {
+        let mut encoder = Encoder::default();
+        assert_eq!(key::MELEE & key::NEVER, 0);
+        let sent: Vec<u32> = [key::FORWARD, key::FORWARD | key::MELEE, key::FORWARD, key::FORWARD]
+            .into_iter()
+            .enumerate()
+            .filter_map(|(k, keys)| encoder.encode(1_050 + 50 * k as u32, Decision { keys, turn: (0.0, 0.0) }).0.map(|i| i.actions))
+            .collect();
+        assert_eq!(sent, [key::FORWARD, key::FORWARD | key::MELEE, key::FORWARD]);
+    }
+
     #[test]
     fn ticks_lead_the_clock_once_each_and_only_changes_are_sent() {
         let mut encoder = Encoder::default();

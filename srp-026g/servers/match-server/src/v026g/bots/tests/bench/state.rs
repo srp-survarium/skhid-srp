@@ -282,10 +282,10 @@ pub(super) struct Zones {
 
 impl MatchBench<'_> {
     /// Whether the match's mode has ended it before its time limit, as the live match ends there: a Research team reached the
-    /// goal (the rule's end, after which nothing moves), or a lone player won his race.
+    /// goal (the rule's end, after which nothing moves), or a lone player won.
     pub(super) fn goal_reached(&self) -> bool {
         self.game.research.as_ref().is_some_and(|research| research.reached_ms().is_some())
-            || self.game.lone.as_ref().is_some_and(|lone| lone.race.won.is_some())
+            || self.game.lone.as_ref().is_some_and(|lone| lone.won.is_some())
     }
 
     /// The seconds the match was played, whole, rounded up: its time limit, or less when its goal ended it. What the

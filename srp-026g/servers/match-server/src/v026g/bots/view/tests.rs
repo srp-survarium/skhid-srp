@@ -198,7 +198,7 @@ fn a_death_is_dated_at_its_one_killers_kill_time() {
             tracker.fixed(place, fix(1_000, Vec3::new(10.0 * place as f32, 0.0, 10.0)), None, &kin, None);
         }
         tracker.facts(WorldFacts { time: 1_000, stats: vec![(0, 0, 0); 3], ..WorldFacts::default() });
-        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kill_times, ..WorldFacts::default() });
+        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kill_times, ..WorldFacts::default() }).deaths;
         deaths.iter().map(|death| (death.place, death.time)).collect::<Vec<_>>()
     };
     assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![1_350, 0, 0]), [(1, 1_350)]);
@@ -287,7 +287,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 2_000,
         stats: stats([1, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     let death = Death {
         place: 0,
         at: fell,
@@ -310,7 +311,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 3_000,
         stats: stats([2, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert!(new.is_empty());
     // A life a world showed, then its death: its own spot.
     let there = Vec3::new(30.0, 0.0, 2.0);
@@ -324,7 +326,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 5_000,
         stats: stats([3, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert_eq!(new.len(), 1);
     assert_eq!(new[0].at, there);
     // Statistics ahead of the body (the world still has it alive):
@@ -335,7 +338,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 6_000,
         stats: stats([3, 1, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert_eq!(new.len(), 1);
     assert_eq!(new[0].at, Vec3::new(21.0, 0.0, 7.0));
     tracker.fixed(1, dead(7_000), None, &kin, None);
@@ -343,7 +347,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 7_000,
         stats: stats([3, 1, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert!(new.is_empty());
 }
 
@@ -1060,14 +1065,14 @@ fn every_mode_starts_its_matchs_standing() {
 #[test]
 fn the_standing_keeps_each_worlds_last_word() {
     let mut standing = Standing::start(&Mode::Teams(TeamMode::TeamDeathmatch).into(), 2);
-    standing.read(Some([3, 1]), None);
-    standing.read(None, Some([false, true]));
+    standing.read(Some([3, 1]), None, None);
+    standing.read(None, Some([false, true]), None);
     assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
-    standing.read(None, None);
+    standing.read(None, None, None);
     assert_eq!(standing, Standing::Teams { points: [3, 1], can_respawn: [false, true] });
     let start = Standing::start(&Mode::Lone(LoneMode::FreeForAll).into(), 2);
     let mut lone = start.clone();
-    lone.read(Some([3, 1]), Some([false, false]));
+    lone.read(Some([3, 1]), Some([false, false]), None);
     assert_eq!(lone, start);
 }
 
@@ -1089,4 +1094,25 @@ fn a_side_reads_the_standing_as_its_own() {
 #[should_panic(expected = "place 2 came to the standing of a match of the other shape")]
 fn a_side_of_the_other_shape_stops_the_match() {
     Standing::start(&Mode::Teams(TeamMode::Batteries).into(), 4).points(Side::Lone(2));
+}
+
+/// What a lone rule shows reaches the view by the worlds' facts, and a world that says nothing of it leaves the last word. On Arms
+/// Race's battery rung the battery, a place its own, is in the hands; Catch the Artifact's carrier has his gun.
+#[test]
+fn a_lone_rules_picture_reaches_the_view_with_the_battery_in_the_hands() {
+    let sides = [Side::Lone(0), Side::Lone(1), Side::Lone(2)];
+    let mut tracker = Tracker::new(Mode::Lone(LoneMode::ArmsRace), &sides, &[true, false, false], vec![]);
+    let clock = Clock { clock: 3_000, time_left_s: 0.0, total_s: 0.0, playing: true };
+    let carrying = |view: &MatchView| [0, 1, 2].map(|place| view.places[place].carrying);
+    let race = LoneShown::Race { to_battery: 30, ladder_kills: vec![0, 30, 29] };
+    tracker.facts(WorldFacts { time: 1_000, lone: Some(race.clone()), ..WorldFacts::default() });
+    tracker.facts(WorldFacts { time: 2_000, points: Some([1, 2]), ..WorldFacts::default() });
+    let view = tracker.view(&clock, &Kinematics::default(), None);
+    assert_eq!(view.standing, Standing::Lone(race));
+    assert_eq!(carrying(&view), [None, Some(1), None]);
+    let mut tracker = Tracker::new(Mode::Lone(LoneMode::CatchTheBattery), &sides, &[true, false, false], vec![]);
+    let catch = LoneShown::catch_for_test(ArtefactShown::Carried { by: 1 }, &[]);
+    tracker.facts(WorldFacts { time: 3_000, lone: Some(catch), ..WorldFacts::default() });
+    let view = tracker.view(&clock, &Kinematics::default(), None);
+    assert_eq!((view.standing.artefact_carrier(), carrying(&view)), (Some(1), [None; 3]));
 }

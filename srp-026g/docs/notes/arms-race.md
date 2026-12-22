@@ -283,9 +283,7 @@ info, decoded with the server's own parser):
   (kills, score, fewer deaths, place) **(pick)**.
 - **Score and pay:** Free for all's (a kill 10, an assist 5), no score of its own; Free for all's
   pay, with the winners above **(pick)**.
-- **Bots:** none. The server's bots play the battery modes and Team Deathmatch only
-  (`pvb::bots_play`), and the match server refuses them in any other mode
-  (`bots::objective::ModeRules::of`): mode 20 is refused the same way **(pick)**.
+- **Bots:** the server's bots play it since 2026-12-22 (`ffa.md`, "With the server's bots").
 - **Dropped guns:** no pickup in this mode (a picked gun would be a second firearm) **(pick)**.
 
 ## Where it is played
@@ -297,7 +295,8 @@ info, decoded with the server's own parser):
   15, Pistols 5, Saloon (Winchester) 5, Saloon 5.
   - Never twice in one vote (`twist::Version`). Military Warehouses (a twist only) may draw it,
     Station (Racket only) not, as Catch the Artifact. A room capped under level 10 does not.
-  - No private room plays it (their free-for-all is plain), no plain Play, no clan match, no bots.
+  - No private room of players alone plays it (their free-for-all is plain), no plain Play, no clan match.
+    With bots it is drawn in every room, and picked in Player vs Bots.
   - `SRP_MATCH_MODES` may name 20 for a local test: its maps become a pool's, as mode 19's.
 - **Mode** **(owner: "let's then have it as its own mode sure")**: mode 20, rule class 482 (shared
   with mode 19, below), lobby number 20, its own configs `game_modes/arms_race/<map>_20.options`,
@@ -414,8 +413,9 @@ section) and the place's pickup record (the player state's head, read before the
   (`weapon_pickup::Recipe::Ladder`). Same 29 bytes, same version 8: every older world reads as
   before, and a ladder recipe out of range (gun 0, 15, slot 10's bit) is refused. srp-validate's
   pick takes a ladder gun's shape from the match's ladder (`Inventory::ladder`, the server's
-  `arms_race::ladder_items`); the match server's bots read a ladder pick as the slot's own gun
-  (no bots play mode 20).
+  `arms_race::ladder_items`); the match server's bots take a ladder pick for the rung's gun in
+  its holder's own kit (`bots/guns.rs`, `on_rung`), their own (`Bots::hold_rung`) and every
+  other place's.
 - **The cook** (`gun_cook::start_ladder`): a copy of the holder's own profile whose current kit
   holds only the ladder gun's item in slot 7 and its ammunition's in slot 8 (every profile holds
   the ladder's items alike, gun `n` item `n`): the copies of one gun are interchangeable, so a gun

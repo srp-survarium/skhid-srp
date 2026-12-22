@@ -127,7 +127,6 @@ const _: () = assert!(
 use super::afk::{self, Watch};
 use super::battery_cap;
 use super::bots::MatchCounts;
-use super::kill_cap;
 use super::against_humans;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
@@ -1301,8 +1300,6 @@ pub(crate) struct Game {
     mode_end_at: Option<u32>,
     state: Option<Observed>,
     best_streaks: Vec<u16>,
-    /// Who killed whom, as far as the snapshots tell ([`kill_cap`]).
-    kill_pairs: kill_cap::Pairs,
     /// By place: the kit choices relayed for a tick before play began
     /// (`TimelimitRule::before_play`), when a patched game (patch 31)
     /// respawns a live player in the chosen kit where it stands. At most as
@@ -1408,7 +1405,6 @@ impl Game {
             mode_end_at: None,
             state: None,
             best_streaks: vec![0; players],
-            kill_pairs: kill_cap::Pairs::default(),
             kit_changes: vec![0; players],
             load_waits: vec![late_join::LoadWait::First; players],
             install_waits: vec![late_join::InstallWait::Grace; players],
@@ -1531,6 +1527,11 @@ impl Game {
     /// the world (the top of this file).
     fn is_bot(&self, index: usize) -> bool {
         self.formed.places.get(index).is_some_and(super::registry::Place::is_bot)
+    }
+
+    /// The team byte of each roster place.
+    fn teams(&self) -> Vec<u8> {
+        self.formed.places.iter().map(|place| place.team).collect()
     }
 
     /// The batteries of modes 2 and 3; none in Team Deathmatch and
@@ -4763,7 +4764,7 @@ impl Game {
             return;
         }
         self.observe_driven(snapshot, checked, &decoded);
-        let teams: Vec<u8> = self.formed.places.iter().map(|place| place.team).collect();
+        let teams = self.teams();
         let standing = decoded.standing(self.game_mode(), &teams);
         if let Err(why) = self.plausible(&decoded, standing, snapshot.time) {
             log::warn!(
@@ -4780,11 +4781,6 @@ impl Game {
                     .max(player.longest_killstreak)
                     .max(u16::from(player.killstreak));
             }
-            let before = self
-                .state
-                .as_ref()
-                .and_then(|state| state.statistics.as_ref());
-            self.kill_pairs.observe(before, statistics, &teams);
         }
         if let Some(read) = &decoded.rules {
             // The map's respawn points are known from its project: a rule
@@ -5934,7 +5930,7 @@ impl Game {
         let payment = statistics.map(|played| {
             let payment = super::reward_caps::Payment::of(
                 played,
-                &self.kill_pairs,
+                &self.teams(),
                 super::reward_caps::Objectives::of(self.formed.played.map()),
                 super::reward_caps::Farming::of(
                     self.formed.kind,
@@ -6206,6 +6202,10 @@ impl Game {
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            let in_match_ms: Vec<u32> = result.players.iter().map(|player| player.time_in_match_ms).collect();
+            for line in walkers.bots.human_lines(clock, &in_match_ms) {
+                log::info!("Match {:#x}: {line}", self.id);
+            }
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {
                 log::info!("Match {:#x}: the bots' {line}", self.id);

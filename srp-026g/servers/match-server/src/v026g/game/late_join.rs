@@ -5,7 +5,7 @@
 use super::*;
 use crate::v026g::race::Race;
 use session::matchmaking_policy::{self as policy, Closed};
-use session::v026g::match_kind::{BotsFrom, MatchKind};
+use session::v026g::match_kind::MatchKind;
 use srp_validate::Team;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Proposal, Status};
 use survarium::v026g::match_msgs::{MAX_PLAYERS, id};
@@ -265,8 +265,9 @@ impl Game {
         }
     }
 
+    /// Whether its bots leave for newcomers (`match_kind::BotsFrom::makes_room`).
     pub(super) fn replaces_bots(&self) -> bool {
-        self.formed.kind == MatchKind::WithBots(BotsFrom::Standing)
+        matches!(self.formed.kind, MatchKind::WithBots(from) if from.makes_room(self.game_mode().sides()))
             && self.drives.iter().any(Option::is_some)
     }
 

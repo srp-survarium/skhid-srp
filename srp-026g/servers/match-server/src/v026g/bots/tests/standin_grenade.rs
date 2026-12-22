@@ -39,7 +39,7 @@ use survarium::v026g::damage::{self, SplashParams};
 use survarium::v026g::loadouts::BOT_GRENADE;
 
 use super::standin_damage::Pool;
-use super::{Body, Game, Kill, Place};
+use super::{Body, Game, Kill, KillWith, Place};
 
 /// The RGD-5's `stopping_power` (the grenade block's, PROVEN, sprint-jump RE `FINDINGS.md` §1.1: 0.1).
 const GRENADE_STOPPING_POWER: f32 = 0.1;
@@ -233,9 +233,9 @@ pub(crate) fn explode(game: &mut Game, thrower: Place, at: Vec3, tick: u32) -> V
         });
     }
     for (place, kind) in deaths {
-        game.kill_by_frag = true;
+        game.kill_with = KillWith::Blast;
         game.kill(place, thrower, kind, tick);
-        game.kill_by_frag = false;
+        game.kill_with = KillWith::Gun;
     }
     hurt
 }
@@ -304,6 +304,10 @@ mod tests {
         assert_eq!(game.stats[0].0, 1, "one enemy kill");
         assert_eq!(game.kill_log.len(), 2);
         assert!(game.bodies.iter().all(|b| !b.alive));
+        // The world's table names him for both, a mate's death too, and nobody for his own.
+        let by_him = game.deaths.places().map(|died| died.by(srp_validate::Place::new(0)).deaths());
+        assert_eq!(by_him[..3], [0, 1, 1]);
+        assert_eq!(game.deaths.places()[0].by(None).deaths(), 1);
     }
 
     /// The dead are not hurt again.

@@ -4,15 +4,18 @@
 
 use std::collections::VecDeque;
 
-use super::super::standin_ffa::LoneRule;
+use super::super::standin_catch::CatchRule;
+use super::super::standin_ffa::{Goal, LoneRule};
+use super::super::standin_race::RaceRule;
 use super::super::standin_traps::Event as TrapEvent;
 use super::fight_tally::ShotFact;
+use super::lone_dial::DialTally;
 use super::*;
 
 /// A life that ends so soon after its spawn is a short one, ms.
 const SHORT_LIFE_MS: u32 = 10_000;
-/// A life that never went so far from where it began, in [`SHORT_LIFE_MS`] or more, was stranded there, m.
-const STRANDED_M: f32 = 3.0;
+/// A life has left the place where it began once it went so far from it, m.
+const LEFT_M: f32 = 3.0;
 /// The bots that fired on a body so long before its death, ms, and how many of them make it a death to a pile.
 const PILE_MS: u32 = 2_000;
 const PILE: usize = 3;
@@ -26,8 +29,11 @@ struct Life {
     alive: bool,
     spawned: u32,
     from: Vec3,
-    /// It went [`STRANDED_M`] from where it began.
+    /// It went [`LEFT_M`] from where it began.
     left: bool,
+    /// It stood on a floor of the grid, and on one with a walk back to the map's main area (`WalkGrid::returns`).
+    stood: bool,
+    led_back: bool,
     /// Its bot was out of rounds at the last tick.
     dry: bool,
     /// What its bot named the life before by (`BotLife::life_key`): it knows of this one once it has named it anew, at the first world
@@ -38,9 +44,18 @@ struct Life {
 }
 
 impl Life {
-    /// Whether it was stranded, `at` its end or the match's.
+    /// It stands on the floor `node`. Whether it began on one that leads nowhere: true at the first floor of such a life.
+    fn stand(&mut self, grid: &mapdata::WalkGrid, node: mapdata::NodeId) -> bool {
+        let (first, back) = (!self.stood, grid.returns(node));
+        self.stood = true;
+        self.led_back |= back;
+        first && !back
+    }
+
+    /// Whether it was stranded, `at` its end or the match's: it lived for [`SHORT_LIFE_MS`] and no floor it stood on leads back to the
+    /// map, however far it walked there. A fight on the spot, or a zone that shuts the way for a while, strands nobody.
     fn stranded(&self, at: u32) -> bool {
-        !self.left && at.saturating_sub(self.spawned) >= SHORT_LIFE_MS
+        !self.led_back && at.saturating_sub(self.spawned) >= SHORT_LIFE_MS
     }
 }
 
@@ -52,7 +67,9 @@ struct Counts {
     lives_ended: u32,
     short_lives: u32,
     stranded: u32,
-    /// The lives still where they began after [`SHORT_LIFE_MS`], the stranded and those that left later.
+    /// The lives that began on a floor that leads nowhere: a map with such a point shows them here, or [`Life::stranded`] is blind.
+    closed_spawns: u32,
+    /// The lives still within [`LEFT_M`] of where they began after [`SHORT_LIFE_MS`].
     slow_to_leave: u32,
     dry_deaths: u32,
     piled_deaths: u32,
@@ -71,7 +88,7 @@ struct Counts {
 impl Counts {
     fn add(&mut self, other: &Self) {
         let Self {
-            living_ticks, lives, lives_ended, short_lives, stranded, slow_to_leave, dry_deaths, piled_deaths, no_enemy_ticks, no_play_runs, no_play_ms_max,
+            living_ticks, lives, lives_ended, short_lives, stranded, closed_spawns, slow_to_leave, dry_deaths, piled_deaths, no_enemy_ticks, no_play_runs, no_play_ms_max,
             shots, traps_laid, traps_near_spawn,
         } = *other;
         self.living_ticks += living_ticks;
@@ -79,6 +96,7 @@ impl Counts {
         self.lives_ended += lives_ended;
         self.short_lives += short_lives;
         self.stranded += stranded;
+        self.closed_spawns += closed_spawns;
         self.slow_to_leave += slow_to_leave;
         self.dry_deaths += dry_deaths;
         self.piled_deaths += piled_deaths;
@@ -106,6 +124,9 @@ pub(crate) struct LoneTally {
     searches_under_way_max: usize,
     /// How many of the traps' events are counted.
     trap_events: usize,
+    /// The room's dial, where it counts the stand-in human's duels. None with two arms in the room: each has a dial of its own there, and
+    /// neither is the live room's.
+    dial: Option<DialTally>,
 }
 
 /// The cell a line is of.
@@ -113,6 +134,8 @@ pub(crate) struct LoneCell<'a> {
     pub(crate) map: String,
     pub(crate) seed: u32,
     pub(crate) arms: &'static str,
+    /// The kit twist, by its setting's word.
+    pub(crate) twist: Option<&'static str>,
     pub(crate) played_s: u32,
     pub(crate) seats: &'a [Seat],
     /// Each place's role, by the lobby's name.
@@ -133,6 +156,7 @@ impl LoneTally {
             commander_passes_max: 0,
             searches_under_way_max: 0,
             trap_events: 0,
+            dial: None,
         }
     }
 
@@ -157,6 +181,10 @@ impl LoneTally {
         }
         self.passes_and_searches(bots);
         self.traps(game);
+        let mut crews = bots.sides.crews();
+        if let (true, Some(crew), None) = (bots.bench_human_dial, crews.next(), crews.next()) {
+            self.dial.get_or_insert_default().tick(crew);
+        }
         for (place, body) in game.bodies.iter().enumerate() {
             let (life, counts) = (&mut self.lives[place], &mut self.counts[place]);
             if life.alive && !body.alive {
@@ -178,7 +206,10 @@ impl LoneTally {
                 continue;
             }
             counts.living_ticks += 1;
-            life.left |= (body.feet - life.from).length() >= STRANDED_M;
+            life.left |= (body.feet - life.from).length() >= LEFT_M;
+            if let (Some(node), false) = (body.node, body.in_air(now)) {
+                counts.closed_spawns += u32::from(life.stand(&game.world.grid, node));
+            }
             counts.slow_to_leave += u32::from(!life.left && now == life.spawned + SHORT_LIFE_MS);
             let Some(bot) = bots.bots[place].as_ref() else {
                 continue;
@@ -223,7 +254,7 @@ impl LoneTally {
 
     /// The line's object.
     pub(crate) fn json(&self, game: &Game, cell: &LoneCell<'_>) -> serde_json::Value {
-        let LoneCell { ref map, seed, arms, played_s, seats, ref roles, side_state_bytes } = *cell;
+        let LoneCell { ref map, seed, arms, twist, played_s, seats, ref roles, side_state_bytes } = *cell;
         let lone = game.lone.as_ref().expect("a match of lone players");
         let seconds = |ticks: u32| (f64::from(ticks) * f64::from(TICK_MS) / 100.0).round() / 10.0;
         let crews = seats.iter().map(|seat| seat.crew.index() + 1).max().unwrap_or(0);
@@ -243,7 +274,7 @@ impl LoneTally {
                 serde_json::json!({
                     "places": places, "kills": kills, "deaths": deaths,
                     "living_s": seconds(sum.living_ticks), "lives": sum.lives, "lives_ended": sum.lives_ended,
-                    "short_lives": sum.short_lives, "stranded": sum.stranded, "slow_to_leave": sum.slow_to_leave, "dry_deaths": sum.dry_deaths,
+                    "short_lives": sum.short_lives, "stranded": sum.stranded, "closed_spawns": sum.closed_spawns, "slow_to_leave": sum.slow_to_leave, "dry_deaths": sum.dry_deaths,
                     "piled_deaths": sum.piled_deaths, "no_enemy_s": seconds(sum.no_enemy_ticks),
                     "no_play_runs": sum.no_play_runs, "no_play_ms_max": sum.no_play_ms_max, "spawn_fallbacks": crowded,
                     "shots": sum.shots, "traps_laid": sum.traps_laid, "traps_near_spawn": sum.traps_near_spawn,
@@ -262,11 +293,17 @@ impl LoneTally {
                 })
             })
             .collect();
+        let crew_of = |place: Place| seats[place].crew.index();
+        let (goal, catch, race) = match &lone.goal {
+            Goal::Kills { to_win } => (*to_win, None, None),
+            Goal::Catch(rule) => (rule.goal_s(), Some(catch_json(rule, game.tick, self.human, seats.len(), crew_of)), None),
+            Goal::Race(rule) => (RaceRule::GOAL, None, Some(race_json(rule, seats.len(), crew_of))),
+        };
         serde_json::json!({
-            "map": map, "seed": seed, "places": seats.len(), "arms": arms, "played_s": played_s,
-            "ended_by": if lone.race.won.is_some() { "goal" } else { "clock" }, "goal": lone.race.to_win,
+            "map": map, "seed": seed, "places": seats.len(), "arms": arms, "twist": twist, "played_s": played_s,
+            "ended_by": if lone.won.is_some() { "goal" } else { "clock" }, "goal": goal, "catch": catch, "race": race,
             "commander_passes_max": self.commander_passes_max, "searches_under_way_max": self.searches_under_way_max,
-            "side_state_bytes": side_state_bytes,
+            "side_state_bytes": side_state_bytes, "dial": self.dial.as_ref().map(DialTally::json),
             "by_crew": by_crew, "by_place": by_place, "human": self.human_json(game, seats.len()),
         })
     }
@@ -291,5 +328,71 @@ impl LoneTally {
             "bot_shots": self.bot_shots[0], "bot_shots_at_him": self.bot_shots[1], "shot_share": share(self.bot_shots),
             "trap_catches": catches[0], "trap_catches_of_him": catches[1], "trap_share": share(catches),
         })
+    }
+}
+
+/// Catch the Artifact's own counts, seconds: how long the artefact lay and was held, how long it had been free at each take, how long
+/// each take was held (by the taker's crew), the times it went to another place by itself, and each place's time held.
+fn catch_json(rule: &CatchRule, now: u32, human: Option<Place>, places: usize, crew_of: impl Fn(Place) -> usize) -> serde_json::Value {
+    let seconds = |ms: u32| (f64::from(ms) / 100.0).round() / 10.0;
+    let mut holds: [Vec<f64>; 2] = Default::default();
+    for hold in &rule.holds {
+        holds[crew_of(hold.by)].push(seconds(hold.ms(now)));
+    }
+    let held: Vec<f64> = (0..places).map(|place| seconds(rule.held_ms(place))).collect();
+    serde_json::json!({
+        "lying_s": seconds(rule.lying_ticks * TICK_MS), "held_s": seconds(rule.held_ticks * TICK_MS),
+        "lying_to_taken_s": rule.free_before_take.iter().copied().map(seconds).collect::<Vec<_>>(), "holds_s": holds,
+        "holds_ended_by_death": rule.holds.iter().filter(|hold| hold.died).count(), "returns": rule.returns,
+        "held_by_place_s": held, "top_held_s": held.iter().copied().fold(0.0, f64::max), "human_held_s": human.map(|place| held[place]),
+    })
+}
+
+/// Arms Race's own counts: when the first body had the battery (s; null: none), the strikes, the deaths on that rung and the ticks fired
+/// with a stale gun, by crew, and each place's kills on the ladder at the end.
+fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -> serde_json::Value {
+    let mut sums = [[0u32; 2]; 4];
+    for (place, climbed) in rule.climbed.iter().enumerate() {
+        let own = [climbed.strikes_pressed, climbed.strikes_landed, climbed.battery_rung_deaths, climbed.stale_gun_ticks];
+        for (sum, own) in sums.iter_mut().zip(own) {
+            sum[crew_of(place)] += own;
+        }
+    }
+    let [pressed, landed, deaths, stale] = sums;
+    serde_json::json!({
+        "battery_rung_at_s": rule.battery_rung_at.map(|at| f64::from(at) / 1000.0),
+        "strikes_pressed": pressed, "strikes_landed": landed, "battery_rung_deaths": deaths, "stale_gun_ticks": stale,
+        "rungs": (0..places).map(|place| rule.ladder_kills(place)).collect::<Vec<_>>(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v026g::bots::body::tests::floor;
+
+    /// Ground, and a roof 8 m over it that no walk and no jump leads off: a life on the roof is stranded wherever it goes there, one on the
+    /// ground never, though it stands still, and one that came down to the ground no more.
+    #[test]
+    fn a_life_is_stranded_where_no_floor_leads_back() {
+        let mut triangles = floor(0.0, 0.0, 60.0, 40.0, 0.0).to_vec();
+        triangles.extend(floor(20.0, 10.0, 40.0, 30.0, 8.0));
+        let (roof, ground) = (Vec3::new(30.0, 8.0, 20.0), Vec3::new(5.0, 0.0, 5.0));
+        let spawns = [ground, roof];
+        let grid = mapdata::WalkGrid::build_kept(&triangles, [0.0, 0.0, 60.0, 40.0], 0.25, mapdata::Body::default(), &spawns, &spawns);
+        let node = |at: Vec3| grid.locate_within(at, 0.5, 0.5).expect("a floor");
+        let spawned = 1_000;
+        let life = Life { alive: true, spawned, ..Life::default() };
+        let (mut on_roof, mut on_ground) = (life, life);
+        assert!(on_roof.stand(&grid, node(roof)), "it began on a floor that leads nowhere");
+        for x in 22..38 {
+            assert!(!on_roof.stand(&grid, node(Vec3::new(x as f32, 8.0, 12.0))), "told once");
+        }
+        assert!(!on_ground.stand(&grid, node(ground)));
+        let ten_s = spawned + SHORT_LIFE_MS;
+        assert!(on_roof.stranded(ten_s) && !on_roof.stranded(ten_s - 1) && !on_ground.stranded(ten_s));
+        on_roof.stand(&grid, node(Vec3::new(45.0, 0.0, 20.0)));
+        assert!(!on_roof.stranded(ten_s), "it found a way down");
+        assert!(life.stranded(ten_s), "a body that stands on no floor of the grid has no way either");
     }
 }

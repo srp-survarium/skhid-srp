@@ -7,10 +7,12 @@ use std::num::NonZeroU16;
 use super::super::dictionary::{Dictionary, MapId};
 use super::super::faces::{Face, Faces};
 use super::super::lzma2;
+use super::super::maps::GameMode;
 use super::super::modifications::{Modifications, REROLL_CHOICES, RerollChoices};
 use super::super::prices::PriceItem;
 use super::super::skills::{MODIFIERS, write_modifier_block};
-use super::rooms::{RoomSize, SizeOffer};
+use super::super::twist::LobbyMode;
+use super::rooms::SizeOffer;
 use super::{
     FIRST_CLIENT_ID, LAST_CLIENT_ID, ServerId, ServerMessage, WireError, Writer, at_most, limits,
 };
@@ -823,15 +825,19 @@ pub const REPLAY_ANSWER_VERSION: &str = "R1";
 /// [`pvb_status`]. **srp's own** ([`RESERVED_START`]).
 pub const PVB_STATUS_START: u32 = 2_050_000_000;
 /// The `start` of a `3B` that chooses a match against the server's bots:
-/// `PVB_CHOOSE_BASE + size × 1000 + map_id` ([`pvb_choice`]), answered at
-/// the same place with [`pvb_choose_ok`] or [`pvb_choose_no`].
+/// `PVB_CHOOSE_BASE + mode × 100 000 + size × 1000 + map_id` ([`PvbChoice`]),
+/// answered at the same place with [`pvb_choose_ok`] or [`pvb_choose_no`].
 pub const PVB_CHOOSE_BASE: u32 = 2_051_000_000;
-/// The last start of a choice: `PVB_CHOOSE_BASE + 999 999`.
-pub const PVB_CHOOSE_LAST: u32 = PVB_CHOOSE_BASE + 999_999;
+/// The last start of a choice, the one before the rooms' ([`rooms::ROOMS_FIRST`]):
+/// a mode's number up to 89.
+pub const PVB_CHOOSE_LAST: u32 = PVB_CHOOSE_BASE + 8_999_999;
 /// A choice's size step: the movie's `PVB_SIZE_STEP`, so a bot map's id is
 /// under it.
 const PVB_SIZE_STEP: u32 = 1000;
+/// A choice's mode step: the movie's `PVB_MODE_STEP`, so a size is under 100.
+const PVB_MODE_STEP: u32 = 100 * PVB_SIZE_STEP;
 const BOT_MAP_OVER: &str = "a bot map's id over 999";
+const CHOICE_OVER: &str = "a choice's map id over 999 or size over 99";
 const STATUS_OVER: &str = "a bot status header longer than a row's name";
 /// The first field of [`pvb_status`]'s header row.
 pub const PVB_STATUS_VERSION: &str = "B1";
@@ -839,7 +845,8 @@ pub const PVB_STATUS_VERSION: &str = "B1";
 pub const PVB_CHOOSE_VERSION: &str = "B2";
 /// One status header and the maps fit in the u8 row count of a 91 reply.
 pub const PVB_MAP_ROWS: usize = u8::MAX as usize - 1;
-/// The previous menu requests 100 rows and shows unknown modes as Batteries.
+/// Menus of before 2026-12-16 request 100 rows or fewer and show the modes they do not know as
+/// Batteries ([`older_menus_know`]).
 const PVB_LEGACY_ROWS: u8 = 100;
 /// Older menus request 32 rows and have no weather labels.
 const PVB_DAY_ONLY_ROWS: u8 = 32;
@@ -902,15 +909,39 @@ pub struct PvbStatus {
 }
 
 /// A map of [`pvb_status`]: one row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PvbMap {
     pub map_id: MapId,
-    /// `maps::MapMode`'s level and mode.
+    /// `maps::MapMode`'s level and weather.
     pub level: u8,
-    pub mode: u8,
     pub weather: u8,
     /// How many more matches against bots may start on it now; 0: none.
     pub free: u32,
+    pub plays: PvbPlays,
+}
+
+/// What a map of [`pvb_status`] is offered for, which is also its row's form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PvbPlays {
+    /// Its own mode, of two teams.
+    Teams(GameMode),
+    /// A free-for-all's: the versions offered on it now, in the menu's order.
+    Versions(Vec<LobbyMode>),
+}
+
+/// Whether the menus of [`PVB_LEGACY_ROWS`] know `mode`; a new one they do not.
+const fn older_menus_know(mode: GameMode) -> bool {
+    match mode {
+        GameMode::Batteries | GameMode::TeamDeathmatch | GameMode::Blackout => true,
+        GameMode::TimedBatteries
+        | GameMode::Research
+        | GameMode::FactionWars
+        | GameMode::FreeForAll
+        | GameMode::CatchTheBattery
+        | GameMode::ArmsRace
+        | GameMode::FreezeTag
+        | GameMode::ArtefactHunt => false,
+    }
 }
 
 /// `91` as the answer to `3B 00 <PVB_STATUS_START> <count>`. **srp's own**,
@@ -924,26 +955,30 @@ pub struct PvbMap {
 ///   before them). Every menu reads fields 1 to 8 by their place and nothing after
 ///   them, so an older one takes this header as it took the shorter one;
 /// - row `i` from 1, a map: `place = PVB_STATUS_START + i`, `name =
-///   "<map_id>;<level>;<mode>;<free>[;<weather>]"`.
+///   "<map_id>;<level>;<mode>;<free>[;<weather>]"`;
+/// - a free-for-all's map: `"F;<map_id>;<level>;<modes>;<free>[;<weather>]"`, `modes` the lobby
+///   numbers of its versions ([`LobbyMode::number`]) joined by `.` (`8.9.16.20`). One row for all of
+///   them: a row each would be over the reply's 254. No menu before it takes a row whose
+///   first field is no number, so none shows a version it cannot ask for.
 ///
-/// Day omits weather. Requests for up to 32 rows get the original daytime list.
-/// Menus that know Faction Wars, timed batteries and Research ask for the full u8 row count.
+/// Day omits weather. Requests for up to 32 rows get the original daytime list, and up to 100 no
+/// mode those menus do not know ([`older_menus_know`]); later menus ask for the full u8 row count.
 /// At most `count` rows (the header always), and [`PVB_MAP_ROWS`] maps.
-/// A map is 22 bytes at most; a header longer than [`limits::NAME`] is an error, not cut.
+/// A map is 52 bytes at most; a header longer than [`limits::NAME`] is an error, not cut.
 pub fn pvb_status(
     status: &PvbStatus,
     maps: &[PvbMap],
     count: u8,
 ) -> Result<ServerMessage, WireError> {
     at_most("bot maps", maps.len(), PVB_MAP_ROWS)?;
-    if maps.iter().any(|map| pvb_choice_start(0, map.map_id).is_none()) {
+    if maps.iter().any(|map| u32::from(map.map_id.get()) >= PVB_SIZE_STEP) {
         return Err(WireError::BadValue(BOT_MAP_OVER));
     }
     let row = |name: String| Ranked {
         name,
         favourite: None,
     };
-    let joined = |sizes: &[u8]| sizes.iter().map(u8::to_string).collect::<Vec<_>>().join(".");
+    let joined = |numbers: &[u8]| numbers.iter().map(u8::to_string).collect::<Vec<_>>().join(".");
     let offer = &status.sizes;
     let numbers = status.numbers;
     let mut header = format!(
@@ -966,19 +1001,24 @@ pub fn pvb_status(
     let mut rows = vec![row(header)];
     let most = usize::from(count).saturating_sub(1);
     let day = super::super::maps::weather::DAY;
-    // The modes only the menus that ask for every row know: older menus would show them as Batteries.
-    let newer = [
-        super::super::maps::GameMode::FactionWars,
-        super::super::maps::GameMode::TimedBatteries,
-        super::super::maps::GameMode::Research,
-    ]
-    .map(super::super::maps::GameMode::lobby_number);
+    let known = |plays: &PvbPlays| match plays {
+        PvbPlays::Teams(mode) => older_menus_know(*mode),
+        PvbPlays::Versions(modes) => modes.iter().all(|version| older_menus_know(version.mode())),
+    };
     let visible = maps.iter().filter(|map| {
         (count > PVB_DAY_ONLY_ROWS || map.weather == day)
-            && (count > PVB_LEGACY_ROWS || !newer.contains(&map.mode))
+            && (count > PVB_LEGACY_ROWS || known(&map.plays))
     });
     rows.extend(visible.take(most).map(|map| {
-        let mut name = format!("{};{};{};{}", map.map_id, map.level, map.mode, map.free);
+        let mut name = match &map.plays {
+            PvbPlays::Teams(mode) => {
+                format!("{};{};{};{}", map.map_id, map.level, mode.lobby_number(), map.free)
+            }
+            PvbPlays::Versions(modes) => {
+                let numbers: Vec<u8> = modes.iter().map(|mode| mode.number()).collect();
+                format!("F;{};{};{};{}", map.map_id, map.level, joined(&numbers), map.free)
+            }
+        };
         if map.weather != day {
             name.push(';');
             name.push_str(&map.weather.to_string());
@@ -993,35 +1033,53 @@ pub fn pvb_status(
     elo_rows(&placed)
 }
 
-/// What a choice's start asks for: `(size, map_id)`, the size in the unit of the map's
-/// sides (`RoomSize::parse` reads it); `None` for a start that is no choice (outside
-/// `PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST` or a size over 255). Whether the server offers it
-/// is the lobby's to say.
-pub fn pvb_choice(start: u32) -> Option<(u8, MapId)> {
-    if !(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&start) {
-        return None;
-    }
-    let offset = start - PVB_CHOOSE_BASE;
-    let size = u8::try_from(offset / PVB_SIZE_STEP).ok()?;
-    let map_id = MapId::new(u16::try_from(offset % PVB_SIZE_STEP).ok()?);
-    Some((size, map_id))
+/// What a choice's start asks for. Whether the server offers it is the lobby's to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PvbChoice {
+    /// In the unit of the map's sides (`rooms::RoomSize::parse` reads it).
+    pub size: u8,
+    /// The id of the map's row; a free-for-all's version is chosen on the free-for-all's map, also
+    /// one that plays a map of its own.
+    pub map_id: MapId,
+    /// Which of the modes of the map's row. `None` (0 on the wire): the map as it is, all a menu
+    /// from before the versions can ask for.
+    pub mode: Option<LobbyMode>,
 }
 
-/// The start a choice of `size` and `map_id` is asked with; none for a map
-/// the movie's `size × 1000 + map` cannot name (an id over 999).
-pub fn pvb_choice_start(size: u8, map_id: MapId) -> Option<u32> {
-    let map = u32::from(map_id.get());
-    (map < PVB_SIZE_STEP).then(|| PVB_CHOOSE_BASE + u32::from(size) * PVB_SIZE_STEP + map)
+impl PvbChoice {
+    /// `None` for a start that is no choice: outside `PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST`, or a
+    /// number that is no mode's.
+    pub fn of_start(start: u32) -> Option<Self> {
+        if !(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&start) {
+            return None;
+        }
+        let offset = start - PVB_CHOOSE_BASE;
+        Some(Self {
+            size: u8::try_from(offset % PVB_MODE_STEP / PVB_SIZE_STEP).ok()?,
+            map_id: MapId::new(u16::try_from(offset % PVB_SIZE_STEP).ok()?),
+            mode: match u8::try_from(offset / PVB_MODE_STEP).ok()? {
+                0 => None,
+                number => Some(LobbyMode::of_number(number)?),
+            },
+        })
+    }
+
+    /// The start it is asked with; `None` for a map id over 999 or a size over 99.
+    pub fn start(self) -> Option<u32> {
+        let map = u32::from(self.map_id.get());
+        let size = u32::from(self.size) * PVB_SIZE_STEP;
+        let mode = u32::from(self.mode.map_or(0, LobbyMode::number)) * PVB_MODE_STEP;
+        (map < PVB_SIZE_STEP && size < PVB_MODE_STEP).then_some(PVB_CHOOSE_BASE + mode + size + map)
+    }
 }
 
 /// `91` as the answer to a choice that was granted: one row at its start,
-/// `"B2;ok;<size>;<map_id>"`, the size as the choice gave it ([`RoomSize::number`]). A
-/// place is held for the asker for a few seconds; the movie then presses Play for it.
-pub fn pvb_choose_ok(size: RoomSize, map_id: MapId) -> Result<ServerMessage, WireError> {
-    let size = size.number();
-    let start = pvb_choice_start(size, map_id).ok_or(WireError::BadValue(BOT_MAP_OVER))?;
+/// `"B2;ok;<size>;<map_id>"`, both as the choice gave them. A place is held for the asker
+/// for a few seconds; the movie then presses Play for it.
+pub fn pvb_choose_ok(choice: PvbChoice) -> Result<ServerMessage, WireError> {
+    let start = choice.start().ok_or(WireError::BadValue(CHOICE_OVER))?;
     let row = Ranked {
-        name: format!("{PVB_CHOOSE_VERSION};ok;{size};{map_id}"),
+        name: format!("{PVB_CHOOSE_VERSION};ok;{};{}", choice.size, choice.map_id),
         favourite: None,
     };
     elo_rows(&[(start, &row)])

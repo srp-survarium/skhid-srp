@@ -158,16 +158,16 @@ fn a_full_room_plays_a_free_for_all_with_every_member() {
     assert_eq!(world.core.rooms.get(key).unwrap().in_match, accounts(&world, &members));
 }
 
-/// A room with bots holds no free-for-all, even with its maps named as bots'
-/// maps: the server's bots play none (the match server refuses them in one),
-/// so the lobby takes no such map into a room with bots (`pvb::bots_play`).
+/// Every room with bots holds the free-for-alls the bots have a project for: all the test data has.
 #[test]
-fn a_room_with_bots_holds_no_free_for_all() {
+fn a_room_with_bots_holds_the_free_for_alls_its_bots_play() {
     let mut world = free_for_all_world();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = free_for_alls();
-    assert!(!world.core.settings.pvb.bot_maps.is_empty());
-    assert!(world.core.settings.pvb.bot_maps_ready(session::v026g::pvb::EVERYWHERE).is_empty());
+    assert!(!free_for_alls().is_empty());
+    for from in session::v026g::pvb::EVERYWHERE {
+        assert_eq!(world.core.settings.pvb.bot_maps_ready(&[*from]), free_for_alls(), "{from:?}");
+    }
 }
 
 /// A private room's owner starts a free-for-all alone: a match of one, the

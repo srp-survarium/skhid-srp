@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
 import pathlib
 import tempfile
 import unittest
+
+from test_lone_read import lone_log
 
 HERE = pathlib.Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("ab_read", HERE / "ab-read.py")
@@ -228,6 +231,69 @@ class AbReadTests(unittest.TestCase):
             self.assertIsNotNone(result["clean_cpu"])
             self.assertAlmostEqual(result["clean_cpu"]["mean_ms"], 42.0, places=2)
             self.assertTrue(result["clean_cpu"]["target_met"])
+
+
+class LoneFolderTests(unittest.TestCase):
+    """A run folder of lone cells: the limits of lone play decide, by the evidence this reader finds in the logs."""
+
+    def folder(self, tmp: str, **b: object) -> pathlib.Path:
+        root = pathlib.Path(tmp)
+        for seed in (1, 2):
+            cell = f"ffa8-m3-s{seed}"
+            for arm, more in (("A", {}), ("B", b)):
+                (root / f"{arm}-{cell}.log").write_text(lone_log(cell, **more), encoding="utf-8")
+                # The bots' notes: an empty folder of them is a run that wrote notes and had no loop.
+                (root / f"events-{arm}-{cell}").mkdir()
+        return root
+
+    def report(self, root: pathlib.Path, *args: str) -> tuple[int, str]:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = ab_read.main([str(root), "--strict", *args])
+        return rc, out.getvalue()
+
+    def test_the_lone_limits_decide(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rc, text = self.report(self.folder(tmp))
+            self.assertEqual(rc, 0, text)
+            self.assertIn("pairs 2 (A only 0, B only 0)", text)
+            self.assertIn("verdict lone ffa: PASS", text)
+            self.assertNotIn("release gate summary", text)
+
+    def test_a_missed_limit_fails_strict_and_is_in_the_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.folder(tmp, fields={"stranded": 1})
+            rc, text = self.report(root, "--json", str(root / "out.json"))
+            self.assertEqual(rc, 1)
+            self.assertIn("verdict lone ffa: FAIL (stranded lives)", text)
+            lone = json.loads((root / "out.json").read_text(encoding="utf-8"))["lone"]["ffa"]
+            self.assertEqual(lone["gates"]["stranded lives"]["value"], 2)
+
+    def test_the_clean_cpu_folder_and_the_stuck_spots_are_read_for_lone_cells(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.folder(tmp)
+            path = root / "B-ffa8-m3-s1.log"
+            spot = "STUCKEP place=2 team=0 t0=10.0 t1=90.0 at=12.0,1.0,16.0\n"
+            path.write_text(spot + path.read_text(encoding="utf-8"), encoding="utf-8")
+            (root / "clean-cpu-j4").mkdir()
+            cost = "  thread CPU: bots 61.0 ms a second\n  thread CPU poll us p50 490, p99 4000, p99.9 9000, max 20000\n"
+            (root / "clean-cpu-j4" / "ffa8-m3-s7.log").write_text(cost, encoding="utf-8")
+            rc, text = self.report(root)
+            self.assertEqual(rc, 1)
+            self.assertIn("verdict lone ffa: FAIL (lockouts and loops;CPU, clean mean of a size)", text)
+
+    def test_the_teams_sums_line_is_not_taken_from_the_lone_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.folder(tmp)
+            rows, bad = ab_read.parse_logs(ab_read.discover_logs(root, "A"))
+            self.assertEqual(bad, [])
+            self.assertEqual([row["kills"] for row in rows.values()], [40, 40])
+
+    def test_the_changes_word_is_one_of_the_table(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            root = self.folder(tmp)
+            with self.assertRaises(SystemExit):
+                self.report(root, "--change", "speed")
+            self.assertEqual(self.report(root, "--change", "pace,piling")[0], 0)
 
 
 if __name__ == "__main__":

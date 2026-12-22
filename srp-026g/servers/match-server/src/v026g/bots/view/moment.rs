@@ -4,9 +4,9 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::Place;
+use super::{ArtefactShown, LoneShown, Place};
 use super::super::live_grenades::LiveGrenade;
-use super::super::objective::{LoneGoal, Mode, ModeRules, ObjectiveMap, WonBy};
+use super::super::objective::{Mode, ModeRules, ObjectiveMap, WonBy};
 use super::super::side::{Side, Team};
 use super::super::smoke::Clouds;
 
@@ -318,47 +318,6 @@ pub(crate) enum Standing {
     Lone(LoneShown),
 }
 
-/// What the HUD shows everyone of a lone rule, with the number that wins ([`LoneGoal`]): the mode's own picture, never more
-/// than a player sees.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum LoneShown {
-    /// Free for all: nothing beyond each place's kills; the first to `to_win` wins.
-    Kills { to_win: u32 },
-    /// Catch the Battery: the artefact, and by place how long each has held it in all, ms (the Tab list); the first to
-    /// `to_win_ms` wins.
-    Catch { to_win_ms: u32, artefact: ArtefactShown, held_ms: Vec<u32> },
-    /// Arms Race: by place its ladder kills (the Tab list). A place with `to_battery` has the battery in its hands, and one
-    /// kill with its strike wins.
-    Race { to_battery: u8, ladder_kills: Vec<u8> },
-}
-
-/// Catch the Battery's artefact as the minimap shows it to everyone (`docs/notes/catch-the-battery.md`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum ArtefactShown {
-    /// Not in the world yet.
-    NotYet,
-    /// Lying at `at`; at `returns_at`, match ms, it goes to another place if nobody took it.
-    #[cfg_attr(not(test), expect(dead_code, reason = "made from the world's rule with the lone picture"))]
-    Lying { at: Vec3, returns_at: u32 },
-    #[cfg_attr(not(test), expect(dead_code, reason = "made from the world's rule with the lone picture"))]
-    Carried { by: Place },
-}
-
-impl LoneShown {
-    /// The picture of a match to `goal` with `places` places before any world: nobody has anything yet.
-    fn start(goal: LoneGoal, places: usize) -> Self {
-        match goal {
-            LoneGoal::Kills { to_win } => Self::Kills { to_win },
-            LoneGoal::Held { to_win_ms } => {
-                Self::Catch { to_win_ms, artefact: ArtefactShown::NotYet, held_ms: vec![0; places] }
-            }
-            LoneGoal::Ladder { guns, kills_a_gun } => {
-                Self::Race { to_battery: guns * kills_a_gun, ladder_kills: vec![0; places] }
-            }
-        }
-    }
-}
-
 /// A team's points and its enemy's, as the score bar shows them to it ([`Standing::points`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct TeamPoints {
@@ -383,9 +342,9 @@ impl Standing {
         }
     }
 
-    /// A world's word on the score, by team as the world keeps it (`WorldFacts::points`, `WorldFacts::can_respawn`); where it
-    /// says nothing, its last word stands. Where every player is alone the world's team arrays mean nothing.
-    pub(crate) fn read(&mut self, points: Option<[u32; 2]>, can_respawn: Option<[bool; 2]>) {
+    /// A world's word on the score: by team as the world keeps it (`WorldFacts::points`, `WorldFacts::can_respawn`), or what a lone
+    /// rule shows (`WorldFacts::lone`). Where it says nothing, its last word stands; the other shape's word means nothing.
+    pub(crate) fn read(&mut self, points: Option<[u32; 2]>, can_respawn: Option<[bool; 2]>, lone: Option<LoneShown>) {
         match self {
             Self::Teams { points: kept, can_respawn: kept_respawn } => {
                 if let Some(points) = points {
@@ -395,7 +354,11 @@ impl Standing {
                     *kept_respawn = can_respawn;
                 }
             }
-            Self::Lone(_) => {}
+            Self::Lone(kept) => {
+                if let Some(shown) = lone {
+                    *kept = shown;
+                }
+            }
         }
     }
 
@@ -420,19 +383,23 @@ impl Standing {
         }
     }
 
-    /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Battery's artefact (the
-    /// carrier's dot on the minimap), Arms Race's battery (every gun's ladder kills made, on the Tab list). Nobody in the plain
-    /// free-for-all, nor in a team mode, whose carriers are [`PlaceView::carrying`].
+    /// Who carries Catch the Battery's artefact, if anyone does: his dot is on everyone's maps.
+    pub(crate) fn artefact_carrier(&self) -> Option<Place> {
+        match self {
+            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Carried { by }, .. }) => Some(*by),
+            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::NotYet | ArtefactShown::Lying { .. }, .. }) => None,
+            Self::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Self::Teams { .. } => None,
+        }
+    }
+
+    /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Battery's artefact
+    /// ([`Self::artefact_carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
+    /// a team mode, whose carriers are [`PlaceView::carrying`].
     pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
         match self {
             Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,
-            Self::Lone(LoneShown::Catch { artefact, .. }) => match artefact {
-                ArtefactShown::Carried { by } => *by == place,
-                ArtefactShown::NotYet | ArtefactShown::Lying { .. } => false,
-            },
-            Self::Lone(LoneShown::Race { to_battery, ladder_kills }) => {
-                ladder_kills.get(place).is_some_and(|kills| kills >= to_battery)
-            }
+            Self::Lone(LoneShown::Catch { .. }) => self.artefact_carrier() == Some(place),
+            Self::Lone(shown @ LoneShown::Race { .. }) => shown.battery_in_hands(place),
         }
     }
 

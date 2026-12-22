@@ -195,6 +195,8 @@ pub(crate) struct Memo {
     /// Research's units' stands and watch spots: made at the map's load (`MapLoad`, `LoadPart::UnitSpots`) on a map with
     /// units, none on any other.
     unit_spots: OnceLock<crate::v026g::bots::unit_spots::UnitSpots>,
+    /// The map's look spots, for a player alone ([`Memo::look_spots`]).
+    look_spots: OnceLock<super::ground::LookSpots>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -1971,6 +1973,11 @@ impl Memo {
     /// Research's units' stands and watch spots, made at the map's load; none on a map without units.
     pub(crate) fn unit_spots(&self) -> Option<&crate::v026g::bots::unit_spots::UnitSpots> {
         self.unit_spots.get()
+    }
+
+    /// The map's look spots, made at the first ask.
+    pub(super) fn look_spots(&self, tactics: &Tactics) -> &super::ground::LookSpots {
+        self.look_spots.get_or_init(|| super::ground::LookSpots::of(tactics))
     }
 
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],

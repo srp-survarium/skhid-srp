@@ -27,7 +27,7 @@
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
 //! boundary: a mode the bots do not play (Freeze Tag, Artifact Hunt) is an error there, not
 //! batteries. What a mode has is fixed per mode; its numbers are the map's (`MapMode`), never a literal
-//! here. Which modes the server's bots are offered in is another thing: `session::v026g::pvb::bots_play` and the maps
+//! here. Which modes the server's bots are offered in is another thing: `session::v026g::pvb::BOT_PLAYS` and the maps
 //! `pvb::MAPS` (`bots::tests::pvb_modes` checks that every mode offered there is played here).
 
 use std::fmt;
@@ -338,11 +338,14 @@ enum HudLine {
     HitMarkers,
     TabScreen,
     ResearchUnits,
+    ArtefactOnMap,
+    HeldTimes,
+    LadderKills,
 }
 
 impl HudLine {
     #[cfg(test)]
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 14] = [
         Self::ScoreBar,
         Self::Clock,
         Self::NextBattery,
@@ -354,6 +357,9 @@ impl HudLine {
         Self::HitMarkers,
         Self::TabScreen,
         Self::ResearchUnits,
+        Self::ArtefactOnMap,
+        Self::HeldTimes,
+        Self::LadderKills,
     ];
 }
 
@@ -620,6 +626,12 @@ impl ObjectiveMap {
         self.carrier(body)
     }
 
+    /// Whether the body wins the match with one strike of the battery in its hands, and does nothing else: Arms Race's last rung.
+    pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
+        // joins M1b and M4: the mode's own arm, and what the rule shows of the place.
+        matches!(body.side, Side::Lone(_)) && body.carrying.is_some()
+    }
+
     /// Whether the body keeps its way whatever happens to it: hit from a known bearing it seeks no cover and reloads where
     /// it stands, it does not rush or push, does not break sight of a weapon that outranges it, and is never calm to stop
     /// for a trap.
@@ -644,7 +656,7 @@ impl ObjectiveMap {
     ) -> Option<ObjectiveBusy> {
         let carrying = match self.mode {
             Mode::Teams(_) => self.carrier(body),
-            // Not `body.carrying`: that is a battery of the gather rule, which no lone match has.
+            // Not `body.carrying`: Catch the Battery's carrier has his gun in the hands.
             Mode::Lone(_) => view.standing.holds_the_prize(body.place),
         };
         if carrying {
@@ -729,7 +741,6 @@ impl ObjectiveMap {
 
     /// How far `place` has come to a lone mode's goal, as the Tab list shows everyone of everyone: its kills, its held time,
     /// its ladder kills. None in a team mode, whose score is a team's, and for a place the match has not.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the lone rules' plays and the quarry's worth ask it"))]
     pub(crate) fn progress(self, view: &MatchView, place: Place) -> Option<Progress> {
         let Standing::Lone(shown) = &view.standing else {
             return None;
@@ -744,14 +755,11 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whom the mode's rule makes worth more to `side` than a kill; nobody in a team mode and in the plain free-for-all.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the quarry's worth asks it"))]
-    pub(crate) fn quarry(self, _view: &MatchView, _side: Side) -> Option<Quarry> {
-        match self.mode {
-            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll) => None,
-            // The world's word on who holds the artefact and who has the battery comes with the lone picture.
-            Mode::Lone(LoneMode::CatchTheBattery | LoneMode::ArmsRace) => None,
-        }
+    /// How near `place` is to winning, where the mode's rule makes him worth more than a kill to everyone else: Catch the
+    /// Battery's carrier, and an Arms Race body with the battery in his hands (one strike from the win; several may be). None for
+    /// anyone else, in the plain free-for-all, and in a team mode, whose thief and carrier are their plays' own.
+    pub(crate) fn quarry(self, view: &MatchView, place: Place) -> Option<Progress> {
+        view.standing.holds_the_prize(place).then(|| self.progress(view, place)).flatten()
     }
 
     /// One team's view of the objective ([`TeamObjectiveView`]).
@@ -772,19 +780,9 @@ pub(crate) struct Progress {
 
 impl Progress {
     /// Its share of the goal: 0 at the start, 1 at the win.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the lone rules' plays and the quarry's worth ask it"))]
     pub(crate) fn share(self) -> f32 {
         self.done as f32 / self.goal as f32
     }
-}
-
-/// Whom a lone rule makes worth more than a kill ([`ObjectiveMap::quarry`]): Catch the Battery's holder, an Arms Race body
-/// with the battery in its hands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Quarry {
-    pub(crate) place: Place,
-    /// How far he has come: the nearer the goal, the more he is worth.
-    pub(crate) progress: Progress,
 }
 
 /// A body doing the scoring act.
@@ -928,7 +926,7 @@ mod tests {
     }
 
     /// Every playable map of a mode the bots play gives its rules with its own numbers; every other mode is refused
-    /// by name. Every offered Player vs Bots map gives its rules, in the three modes the test data has them of (it has no
+    /// by name. Every offered Player vs Bots map gives its rules, in the four modes the test data has them of (it has no
     /// Research pack, so it offers no Research map: a Research map's rules:
     /// [`a_research_map_gives_its_rules_numbers`]; every offered map on a release's data: the lobby's
     /// `every_offered_map_is_on_the_game_data`).
@@ -989,7 +987,7 @@ mod tests {
             let rules = ModeRules::of(map).unwrap_or_else(|error| panic!("{id:?}: {error}"));
             offered.insert(rules.mode.id());
         }
-        assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
+        assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4, 8]);
     }
 
     /// The `has_homes` split changes no answer: at every one of its 24 old sites, for every mode the bots played then
@@ -1285,6 +1283,30 @@ mod tests {
         assert_eq!(Mode::Teams(TeamMode::Batteries).objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), Some(-5.0));
     }
 
+    /// No mode of two teams names a quarry, whoever carries; a lone rule names who is winning by its own act: the artefact's carrier,
+    /// the nearer to its goal the more, and every body with Arms Race's battery, one strike from it.
+    #[test]
+    fn only_a_lone_rule_names_a_quarry() {
+        use super::super::view::ArtefactShown;
+        let quarries = |s: &Scenario| [0, 1, 2, 3].map(|place| s.view.objective().quarry(&s.view, place).map(Progress::share));
+        for mode in [Mode::Teams(TeamMode::Batteries), Mode::Teams(TeamMode::TeamDeathmatch), Mode::Lone(LoneMode::FreeForAll)] {
+            let mut s = Scenario::field(mode);
+            s.human(1, 1, Vec3::new(60.0, 0.0, 30.0)).carrying = Some(3);
+            assert_eq!(quarries(&s), [None; 4], "{mode:?}");
+        }
+        let mut s = Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
+        let mut catch = |artefact| {
+            s.view.standing = Standing::Lone(LoneShown::catch_for_test(artefact, &[(1, 90), (2, 170)]));
+            quarries(&s)
+        };
+        assert_eq!(catch(ArtefactShown::Carried { by: 1 }), [None, Some(0.5), None, None]);
+        assert_eq!(catch(ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 9_000, rule: LoneShown::rule_for_test() }), [None; 4]);
+        let mut s = Scenario::field(Mode::Lone(LoneMode::ArmsRace));
+        s.view.standing = Standing::Lone(LoneShown::Race { to_battery: 30, ladder_kills: vec![30, 29, 30, 0] });
+        let a_strike_off = Some(30.0 / 31.0);
+        assert_eq!(quarries(&s), [a_strike_off, None, a_strike_off, None]);
+    }
+
     /// A lone mode's answer to every question of the objective: nothing of a team's (items, homes, tickets, a gap, a number by
     /// team mode, an actor), its dead always come back, its enemies are never spent, and nobody is a quarry before a world.
     #[test]
@@ -1309,7 +1331,7 @@ mod tests {
             assert_eq!(objective.score_gap_full_at(&s.view, side, Some(5.0)), None, "{lone:?}");
             assert!(objective.may_respawn(&s.view, side), "{lone:?}");
             assert!(!objective.enemy_spent(&s.view, side), "{lone:?}");
-            assert_eq!(objective.quarry(&s.view, side), None, "{lone:?}");
+            assert_eq!(objective.quarry(&s.view, 0), None, "{lone:?}");
         }
     }
 
@@ -1334,7 +1356,7 @@ mod tests {
         let mut s = field(LoneMode::CatchTheBattery);
         for (shown, want) in [
             (ArtefactShown::NotYet, [false, false]),
-            (ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 60_000 }, [false, false]),
+            (ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 60_000, rule: LoneShown::rule_for_test() }, [false, false]),
             (ArtefactShown::Carried { by: 1 }, [false, true]),
         ] {
             let Standing::Lone(LoneShown::Catch { artefact, .. }) = &mut s.view.standing else { panic!("not its picture") };
@@ -1380,7 +1402,7 @@ mod tests {
             let mut s = Scenario::field(Mode::Teams(team));
             s.bot(0, 0, Vec3::ZERO);
             assert_eq!(progress(&s, 0), None, "{team:?}");
-            assert_eq!(s.view.objective().quarry(&s.view, Side::FIRST), None, "{team:?}");
+            assert_eq!(s.view.objective().quarry(&s.view, 0), None, "{team:?}");
         }
     }
 

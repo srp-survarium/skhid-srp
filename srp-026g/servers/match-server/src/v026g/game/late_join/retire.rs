@@ -282,6 +282,7 @@ mod tests {
     use super::*;
     use crate::v026g::race::fixtures::*;
     use crate::v026g::tests::Bench;
+    use session::v026g::match_kind::BotsFrom;
     use survarium::v026g::maps::GameMode;
 
     /// Every place of `0..count` a bot, dead: only its count tells it apart.

@@ -1,5 +1,6 @@
 //! The bots of one match as the lobby and the live server give them, before the stand-in game is set up.
 
+use super::arming::Kits;
 use super::*;
 use std::time::Instant;
 use survarium::v026g::lobby::rooms::RoomSize;
@@ -9,6 +10,8 @@ use survarium::v026g::maps::{Sides, SpawnProtection};
 pub(super) struct Seats {
     pub(super) seats: Vec<Seat>,
     pub(super) roster: BenchRoster,
+    /// What dealt the kits of the roster.
+    pub(super) kits: Kits,
     pub(super) bots: Bots,
     /// Each place's ping, ms (`SRP_BENCH_PING`; empty: none).
     pub(super) ping_ms: Vec<u32>,
@@ -42,11 +45,8 @@ impl Seats {
         // The bots as the lobby gives them (`bench_roster`): each its role and the tier's kits, read back from its
         // profile as the match server does, built with its team's pocket store.
         let mut roster = bench_roster(&seats, bench_equipment(), &tunings);
-        // Faction Wars: its tier, the profiles armed anew.
-        let factions = bench_settings().is_on("SRP_BENCH_FACTION_WARS");
-        if factions {
-            arm_factions(&mut roster, level, seed);
-        }
+        // A mode or a version of its own kits: the profiles armed anew, as the server arms them.
+        let kits = super::arming::deal(&mut roster, run, map);
         let throws = bench_throws(&roster, &tunings);
         let mut bots = Bots::new_with(
             0xBE7C + u32::from(size.number()) + seed * 1000,
@@ -59,13 +59,17 @@ impl Seats {
             bench_trace(level, mode.number(), size, seed),
         );
         // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): its
-        // kits and its skill; in Faction Wars, and where every player is alone, the issued kits, as `game/driven.rs` gives them.
-        let issued = factions || size.sides() == Sides::Own;
-        bots = if issued {
-            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use both issued kits")
+        // kits and its skill; in Faction Wars, where every player is alone, and with `kit.issued`, the issued kits, as
+        // `game/driven.rs` gives them.
+        let own_kits = size.sides() == Sides::Own || matches!(kits, Kits::Factions);
+        bots = if own_kits || bots.match_wide_tuning().kit.issued {
+            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use every issued kit")
         } else {
             bots.with_tiers(&roster.identities)
         };
+        if let Kits::Race(ladder) = &kits {
+            bots = bots.with_ladder(ladder, &roster.profiles).expect("a bot can hold every gun of the ladder");
+        }
         bots = bots.with_client_sway(bench_client_sway());
         bots.set_pantries(roster.profiles.iter().map(super::super::stock::Pantry::of_profile).collect());
         // The tracker reads every body's pockets from its profile, as the live server does for its bots
@@ -74,7 +78,7 @@ impl Seats {
         bots.set_throws(throws);
         let ping_ms = see_late(&mut bots, seats.len(), seed);
         give_map_data(&mut bots, run, map);
-        give_weapons(&mut bots, &roster, issued);
+        give_weapons(&mut bots, &roster, own_kits);
         // [Gap 8, patch 179] `SRP_BENCH_PROTECTION` (on unless `off`): the map's spawn protection, as the live
         // server gives it (`game/driven.rs`), each bot's protected enemies after every world (`Bots::share_protection`),
         // and the stand-in's damage model's protection (`standin_protection.rs`: the spawn, the bases, a shot's end).
@@ -94,45 +98,12 @@ impl Seats {
         let ready_ms = started.elapsed().as_secs_f32() * 1e3;
         let ready_mb = memory_mb().map(|(now, _)| now);
         reset_peak_memory();
-        Self { seats, roster, bots, ping_ms, protection_on, spawn_protection, summary, late_map, ready_ms, ready_mb }
+        Self { seats, roster, kits, bots, ping_ms, protection_on, spawn_protection, summary, late_map, ready_ms, ready_mb }
     }
-}
-
-/// A Faction Wars match (`SRP_BENCH_FACTION_WARS`): the roster's profiles armed by the server's own draw and arming
-/// (`faction_wars::Teams`, as `registry::Equipment` draws and arms a match without a ballot), after each bot's role and tier
-/// were read from the lobby's gear, and what the roster says of the profiles read again. The meeting goes by the map and the
-/// seed.
-fn arm_factions(roster: &mut BenchRoster, level: u8, seed: u32) {
-    let tier = roster.identities.iter().flatten().map(|bot| bot.equipment.tier).max().unwrap_or_default();
-    let match_level = u16::from(*tier.levels().end());
-    let teams = survarium::v026g::faction_wars::Teams::draw(match_level, u32::from(level) * 1000 + seed)
-        .expect("SRP_BENCH_FACTION_WARS: the game data has no Faction Wars draw at the bots' level");
-    for profile in &mut roster.profiles {
-        teams.arm(profile);
-    }
-    roster.upgrades = roster.profiles.iter().map(Upgrades::of).collect();
-    roster.grenades = roster.profiles.iter().map(frags_of).collect();
-    let sides: Vec<String> = (0u8..)
-        .zip(teams.factions())
-        .filter_map(|(team, faction)| {
-            let profile = roster.profiles.iter().find(|profile| profile.team == team)?;
-            let guns: Vec<&str> = (0..profile.kits.len()).filter_map(|kit| primary_of(profile, kit)).collect();
-            Some(format!("team {team} faction {faction} {guns:?}"))
-        })
-        .collect();
-    // run-ab.sh takes a `factions` cell for one only with this line in its log.
-    eprintln!("  faction wars: tier {tier}, match level {match_level}, {}", sides.join(", "));
-}
-
-/// The name of the weapon 1 a profile's kit holds.
-fn primary_of(profile: &survarium::v026g::match_msgs::static_info::MatchProfile, kit: usize) -> Option<&'static str> {
-    let (index, _) = profile.kits.get(kit)?.slots[7]?;
-    let item = profile.items.get(usize::from(index))?;
-    survarium::v026g::dictionary::Dictionary::shared().item(item.dict_id).map(|item| item.name.as_str())
 }
 
 /// The frag grenades of a profile's kits, as [`BenchRoster::grenades`] has them of the role's: none for a kit it lacks.
-fn frags_of(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> [standin_grenade::KitGrenades; 3] {
+pub(super) fn frags_of(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> [standin_grenade::KitGrenades; 3] {
     let pockets = crate::v026g::bots::pockets::ProfilePockets::of_profile(profile, true);
     std::array::from_fn(|kit| {
         let slots = pockets.as_ref().and_then(|pockets| pockets.kits().get(kit)).into_iter().flatten().flatten();
@@ -204,7 +175,7 @@ fn give_map_data(bots: &mut Bots, run: &Run, map: &MapBench) {
 }
 
 /// What each bot's weapon is to the others: its kind, its shot reach, its shots.
-fn give_weapons(bots: &mut Bots, roster: &BenchRoster, issued: bool) {
+fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
     // Every place's weapon known as a live match knows it (the
     // weapon 1 of its role; an issued kit's by the game data): play 11's matchup against the enemy's.
     if bench_settings().is_on("SRP_BENCH_WEAPONS") {
@@ -213,7 +184,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, issued: bool) {
             .iter()
             .map(|bot| {
                 let bot = bot.as_ref()?;
-                if issued {
+                if own_kits {
                     let kit = bot.gear.kits[0]?;
                     return Some(super::super::reflex::WeaponKind::of_class(kit.arms.primary.0.class));
                 }

@@ -4,8 +4,9 @@
 #[cfg(test)]
 use std::sync::Arc;
 
+use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
-use survarium::v026g::maps::SpawnProtection;
+use survarium::v026g::maps::{Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use crate::v026g::registry::BotIdentity;
@@ -95,7 +96,9 @@ impl Bots {
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(rules, sides, driven, Vec::new()).with_use_ray_m(states.match_wide().sense.use_ray_m),
+            tracker: Tracker::new(rules, sides, driven, Vec::new())
+                .with_use_ray_m(states.match_wide().sense.use_ray_m)
+                .with_kill_feed(view::KillFeed::of(states.shape(), states.match_wide().skill.kills_from_table)),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
@@ -164,8 +167,9 @@ impl Bots {
     /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
+        let shape = self.sides.shape();
         for crew in self.sides.crews_mut() {
-            crew.dial = Skill::new(&crew.tuning.skill, tier);
+            crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
         }
         for bot in self.bots.iter_mut().flatten() {
             bot.skill = self.sides.tuning_of(bot.side).skill.of_tier(tier).start;
@@ -197,8 +201,22 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten() {
             let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
             armed.map_err(|why| (bot.place, why))?;
+            // Faction Wars as before the switch.
+            if self.sides.shape() == Sides::Teams && !self.sides.tuning_of(bot.side).kit.issued {
+                bot.gear.technical = technical_skills::Skills::default();
+            }
         }
         Ok(self.with_tier(tier_of(identities)))
+    }
+
+    /// [Arms Race] The bots with every gun of the match's `ladder` they can come to hold ([`Bots::hold_rung`]), as `profiles`,
+    /// armed with that ladder, name them. After [`Self::with_issued_kits`]; an error as there.
+    pub(crate) fn with_ladder(mut self, ladder: &Ladder, profiles: &[MatchProfile]) -> Result<Self, (Place, ArmError)> {
+        for bot in self.bots.iter_mut().flatten() {
+            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_ladder(profile, ladder));
+            armed.map_err(|why| (bot.place, why))?;
+        }
+        Ok(self)
     }
 
     /// The speed level each place's profile gives, by place

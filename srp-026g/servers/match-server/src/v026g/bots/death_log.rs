@@ -7,9 +7,11 @@
 //! (`owner-final-local-matches-20261122.md` section 6, row 1).
 //!
 //! Every field is the server's own, read from the worlds:
-//! - the killer: the one enemy whose statistics' kills rose with the death (the kill feed's pairing; none when two rose);
+//! - the killer: the one hand the kill feed gives the death to (`view::KillFeed`: the world's own table, a teammate's hand too; or,
+//!   with `skill.kills_from_table` off in a match of two teams, the one enemy whose statistics' kills rose with it, none when two
+//!   rose);
 //! - the kind: which of the statistics' kill events rose with it for the killer (`HEADSHOT_KILL`, `MELEE_KILL`,
-//!   `GRENADE_KILL`, `SILENT_KILL`; none of them: a plain kill);
+//!   `GRENADE_KILL`, `SILENT_KILL`; none of them: a plain kill), or that he was a teammate (no kill event);
 //! - the weapon: the kind of the weapon the worlds show in each side's hands (`MatchFeatures::weapons`);
 //! - the posture: each body's keys (crouch, sprint) as its last input held them;
 //! - the pace (TR1): each body's ground speed in the last world that showed it alive, the world's own
@@ -47,6 +49,8 @@ pub(super) enum KillKind {
     Silent,
     /// A kill and none of the kinds above.
     Plain,
+    /// A teammate's hand: the statistics book no kill.
+    Teammate,
 }
 
 impl KillKind {
@@ -68,6 +72,7 @@ impl KillKind {
             KillKind::Grenade => "grenade",
             KillKind::Silent => "silent",
             KillKind::Plain => "plain",
+            KillKind::Teammate => "teammate",
         }
     }
 }
@@ -184,7 +189,7 @@ impl FirstHit {
 pub(super) struct Death {
     pub(super) time: u32,
     pub(super) victim: Party,
-    /// The paired killer; none when the kill feed did not pair one (`killers` then lists whose kills rose).
+    /// The paired killer; none when the kill feed did not pair one (`killers` then lists all it could be).
     pub(super) killer: Option<Party>,
     pub(super) killers: Vec<Place>,
     pub(super) kind: Option<KillKind>,

@@ -4882,6 +4882,7 @@ st_srp_rooms_join_why_5	Održavanje servera uskoro: nema novih ulazaka.
 st_srp_rooms_join_why_6	Meč se završava: igraćeš sledeći.
 st_srp_rooms_join_why_7	Ovaj meč je dostigao ograničenje broja igrača. Pridružićeš se sledećem meču.
 st_srp_rooms_join_why_8	Meč trenutno ne može da primi igrače. Pridružićeš se sledećem meču.
+st_srp_rooms_join_why_9	Meč je skoro odlučen. Pridružićeš se sledećem meču.
 st_srp_rooms_late_hint	Ko se sada pridruži, prvo vidi sobu, zatim ulazi u meč.
 st_srp_rooms_leave	Napusti
 st_srp_rooms_leave_queue	Napusti red

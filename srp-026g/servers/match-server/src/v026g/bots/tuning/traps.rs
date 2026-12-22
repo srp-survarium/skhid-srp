@@ -2,6 +2,7 @@
 //! unless it is the game's (`docs/notes/bear_traps.md`); the bench decides.
 
 use super::{Check, Deserialize, Serialize, check};
+use crate::v026g::bots::side::Side;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -95,20 +96,23 @@ impl Default for KeepOff {
     }
 }
 
-/// [fix-team PvB traps] The lanes a team's trap spot score reads, for this match:
-/// `Humans` for a team facing an enemy human, `Enemies` for a team facing bots only.
+/// [fix-team PvB traps] The lanes a side's trap spot score reads ([`LaneSource::of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LaneSource {
     /// The enemy humans' lanes (`know::HumanLanes`).
     Humans,
-    /// Every enemy the team sensed (`trap_know::TeamTraps::lanes`).
+    /// Every enemy the side sensed (`trap_know::TeamTraps::lanes`).
     Enemies,
 }
 
 impl LaneSource {
-    /// The lanes a team reads: `faces_humans`, whether an enemy human is in the match.
-    pub(crate) fn facing(faces_humans: bool) -> Self {
-        if faces_humans { Self::Humans } else { Self::Enemies }
+    /// The lanes `side` reads. A team: the enemy humans' while one is in the match (`enemy_human`), else every enemy's. A player
+    /// alone: every enemy's always, a bot's as a human's (nobody is trapped before another).
+    pub(crate) fn of(side: Side, enemy_human: bool) -> Self {
+        match side {
+            Side::Team(_) if enemy_human => Self::Humans,
+            Side::Team(_) | Side::Lone(_) => Self::Enemies,
+        }
     }
 }
 

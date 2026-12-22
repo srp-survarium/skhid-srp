@@ -14,8 +14,9 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use survarium::v026g::lobby::rooms::rules;
 use survarium::v026g::maps::{self, GameMode, MapId, MapMode, MatchMap, Sides};
-use survarium::v026g::twist::{self, Pick, Played, Version};
+use survarium::v026g::twist::{self, Pick, Played, Twist, Version};
 
 use super::match_kind::{BotsFrom, Entry};
 
@@ -46,7 +47,7 @@ pub fn bot_project(map: &MapMode) -> &'static str {
 /// A match the server's bots play, and where players can make it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BotPlay {
-    what: What,
+    pub what: What,
     from: &'static [BotsFrom],
 }
 
@@ -94,22 +95,37 @@ pub const BOT_PLAYS: &[BotPlay] = &[
     BotPlay { what: What::team(GameMode::Blackout), from: EVERYWHERE },
     BotPlay { what: What::team(GameMode::FactionWars), from: EVERYWHERE },
     BotPlay { what: What::team(GameMode::Research), from: EVERYWHERE },
+    BotPlay { what: What::Lone(Version::Plain), from: EVERYWHERE },
+    BotPlay { what: What::Lone(Version::Twist(Twist::Racket)), from: EVERYWHERE },
+    BotPlay { what: What::Lone(Version::Twist(Twist::Cowboy)), from: EVERYWHERE },
+    BotPlay { what: What::Lone(Version::Twist(Twist::Roulette)), from: EVERYWHERE },
+    BotPlay { what: What::Lone(Version::Twist(Twist::Pistols)), from: EVERYWHERE },
+    BotPlay { what: What::Lone(Version::CatchTheBattery), from: EVERYWHERE },
+    BotPlay { what: What::Lone(Version::ArmsRace), from: EVERYWHERE },
 ];
 
 /// A room of any equipment level ([`twist::choices`]).
 const ANY_LEVEL: u8 = 0;
 
-/// The table and the bot projects it is read with: the server's ([`OFFER`]), or a test's.
+/// The table and what it is read with: the server's ([`OFFER`]), or a test's.
 struct Offer<'a> {
     plays: &'a [BotPlay],
     projects: &'a HashMap<&'static str, &'static str>,
+    /// Whether the game data has Free for All's sizes (`pvb/ffa_sizes`). Without them no version of the free-for-all
+    /// is offered: bots would have no size to fill its match to.
+    lone_sizes: bool,
 }
 
-static OFFER: LazyLock<Offer<'static>> = LazyLock::new(|| Offer { plays: BOT_PLAYS, projects: &PROJECTS });
+static OFFER: LazyLock<Offer<'static>> =
+    LazyLock::new(|| Offer { plays: BOT_PLAYS, projects: &PROJECTS, lone_sizes: rules().pvb.ffa.is_some() });
 
 impl Offer<'_> {
     fn offers(&self, what: What, from: BotsFrom) -> bool {
-        self.plays.iter().any(|play| play.what == what && play.from.contains(&from))
+        let sized = match what {
+            What::Team(_) => true,
+            What::Lone(_) => self.lone_sizes,
+        };
+        sized && self.plays.iter().any(|play| play.what == what && play.from.contains(&from))
     }
 
     /// Whether the bots have a project for `map`. A listed port can have a different level id. Its exact source must
@@ -200,8 +216,8 @@ pub fn offered_maps() -> impl Iterator<Item = &'static MapMode> {
     MAPS.iter().filter_map(|&id| maps::map_mode(id))
 }
 
-/// Whether the table has a row of `mode`: for a list of modes (`bots::tests::pvb_modes`). Whether a match may be made is
-/// [`plays`]' to say.
+/// Whether the table has a row of `mode`: for the tests that list modes. Whether a match may be made is [`plays`]' to
+/// say.
 pub fn bots_play(mode: GameMode) -> bool {
     BOT_PLAYS.iter().any(|play| play.what.mode() == mode)
 }
@@ -314,13 +330,14 @@ mod tests {
     use std::ops::RangeInclusive;
 
     use survarium::v026g::cowboy::Variation;
-    use survarium::v026g::twist::{Armed, OpenPlay, Twist};
+    use survarium::v026g::twist::{Armed, OpenPlay};
 
     use super::*;
 
     const RACKET: Version = Version::Twist(Twist::Racket);
 
-    /// The maps offered with bots before the table was (2026-12-22), as that code listed them: the test data's.
+    /// The maps of two teams offered with bots before the table was (2026-12-22), as that code listed them: the test
+    /// data's.
     const BEFORE: &[RangeInclusive<u16>] = &[61..=106, 109..=110, 117..=140, 219..=242, 724..=747];
     /// The same on revision 103's game data: then School's, Chemical Plant's and Rudnya's v0.21 ports, by weather.
     const BEFORE_ON_103: &[RangeInclusive<u16>] = &[
@@ -330,56 +347,73 @@ mod tests {
         763..=763, 268..=269, 723..=723, 764..=764,
     ];
 
+    /// Every place offers the maps of two teams `before` lists, in its order, and beside them, with Free for All's sizes in
+    /// the game data, each map where every player is alone whose project the bots have.
     fn offered_as(before: &[RangeInclusive<u16>]) {
         let before: Vec<u16> = before.iter().cloned().flatten().collect();
-        let ids = |maps: &[MapId]| maps.iter().map(|id| id.get()).collect::<Vec<_>>();
-        for &from in EVERYWHERE {
-            assert_eq!(ids(maps(from)), before, "{from:?}");
+        let of = |maps: &[MapId], sides: Sides| -> Vec<u16> {
+            let has = |id: &&MapId| maps::map_mode(**id).is_some_and(|map| map.mode.sides() == sides);
+            maps.iter().filter(has).map(|id| id.get()).collect()
+        };
+        let mut alone: Vec<u16> = maps::playable()
+            .filter(|map| OFFER.lone_sizes && map.mode.sides() == Sides::Own && PROJECTS.contains_key(map.project))
+            .map(|map| map.id.get())
+            .collect();
+        alone.sort_unstable();
+        assert_eq!(!alone.is_empty(), OFFER.lone_sizes);
+        for (maps, place) in EVERYWHERE.iter().map(|&from| (maps(from), format!("{from:?}"))).chain([(&MAPS[..], "all".into())]) {
+            assert_eq!(of(maps, Sides::Teams), before, "{place}");
+            let mut lone = of(maps, Sides::Own);
+            lone.sort_unstable();
+            assert_eq!(lone, alone, "{place}");
         }
-        assert_eq!(ids(&MAPS), before, "everywhere together");
     }
 
     #[test]
-    fn every_room_kind_offers_the_maps_it_did_before_the_table() {
+    fn every_room_kind_offers_every_map_the_bots_have() {
         offered_as(BEFORE);
     }
 
     /// `SRP_GAME_DATA=<revision 103's server-game-data.db> cargo test -p session --lib -- --ignored --exact
-    /// v026g::pvb::tests::every_room_kind_offers_the_maps_it_did_on_revision_103`.
+    /// v026g::pvb::tests::every_room_kind_offers_every_map_the_bots_have_on_revision_103`.
     #[test]
     #[ignore = "needs SRP_GAME_DATA: revision 103's server game data; run alone"]
-    fn every_room_kind_offers_the_maps_it_did_on_revision_103() {
+    fn every_room_kind_offers_every_map_the_bots_have_on_revision_103() {
         let path = std::env::var_os(survarium::v026g::game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
         survarium::v026g::game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
         offered_as(BEFORE_ON_103);
         a_match_is_played_where_its_map_is_offered();
     }
 
-    /// The question of a match and the list of maps agree on every map there is, and no version of a free-for-all is
-    /// played with bots anywhere: with the server's projects, and with Rudnya's Batteries alone.
+    /// The question of a match and the list of maps agree on every map there is, and an offered free-for-all map is
+    /// played with bots in every version a card of players could draw on it: with the server's projects, and with
+    /// Rudnya's Batteries alone.
     #[test]
     fn a_match_is_played_where_its_map_is_offered() {
         let rudnya = PROJECTS.iter().filter(|(_, source)| **source == "level_01/day_2");
         let rudnya: HashMap<_, _> = rudnya.map(|(&project, &source)| (project, source)).collect();
-        let cut = Offer { plays: BOT_PLAYS, projects: &rudnya };
+        let cut = Offer { plays: BOT_PLAYS, projects: &rudnya, lone_sizes: true };
         assert!(!cut.maps(EVERYWHERE).is_empty() && cut.maps(EVERYWHERE).len() < MAPS.len());
         for offer in [&*OFFER, &cut] {
             for &from in EVERYWHERE {
                 let offered = offer.maps(&[from]);
                 for map in maps::all().iter().filter_map(|map| MatchMap::of(map.id)) {
                     let id = map.map().id;
-                    assert_eq!(offer.plays(&Played::plain(map), from), offered.contains(&id), "{id} {from:?}");
-                    assert_eq!(offer.versions(map, ANY_LEVEL, from).count(), 0, "{id} {from:?}");
+                    let here = offered.contains(&id);
+                    assert_eq!(offer.plays(&Played::plain(map), from), here, "{id} {from:?}");
+                    let versions: Vec<Pick> = offer.versions(map, ANY_LEVEL, from).collect();
+                    let drawn = twist::choices(map, ANY_LEVEL).map(|(pick, _)| pick).filter(|_| here);
+                    assert_eq!(versions, drawn.collect::<Vec<_>>(), "{id} {from:?}");
                     if let Some(saloon) = Played::twisted(map, Armed::Cowboy(Variation::Colt)) {
-                        assert!(!offer.plays(&saloon, from), "{id} {from:?}");
+                        assert_eq!(offer.plays(&saloon, from), here, "{id} {from:?}");
                     }
                 }
             }
         }
     }
 
-    /// Each row has a match of its own, so taking it out takes the match out, and is offered somewhere. The modes are
-    /// those of before the table.
+    /// Each row has a match of its own, so taking it out takes the match out, and is offered somewhere. Every version of
+    /// the free-for-all is offered everywhere, as decided on 2026-12-21.
     #[test]
     fn the_table_names_each_match_once() {
         for (n, play) in BOT_PLAYS.iter().enumerate() {
@@ -387,8 +421,32 @@ mod tests {
             assert!(!play.from.is_empty(), "{:?} is offered nowhere", play.what);
         }
         let modes: Vec<GameMode> = GameMode::ALL.into_iter().filter(|&mode| bots_play(mode)).collect();
-        use GameMode::{Batteries, Blackout, FactionWars, Research, TeamDeathmatch, TimedBatteries};
-        assert_eq!(modes, [Batteries, TimedBatteries, TeamDeathmatch, Research, Blackout, FactionWars]);
+        use GameMode::{Batteries, Blackout, FactionWars, FreeForAll, Research, TeamDeathmatch, TimedBatteries};
+        let teams = [Batteries, TimedBatteries, TeamDeathmatch, Research, Blackout, FactionWars];
+        let (team_modes, lone_modes): (Vec<GameMode>, Vec<GameMode>) =
+            modes.into_iter().partition(|mode| mode.sides() == Sides::Teams);
+        assert_eq!(team_modes, teams);
+        assert_eq!(lone_modes, [FreeForAll, GameMode::CatchTheBattery, GameMode::ArmsRace]);
+        for pick in twist::versions_in_order() {
+            for &from in EVERYWHERE {
+                assert!(offers(What::Lone(pick.version()), from), "{pick:?} {from:?}");
+            }
+        }
+    }
+
+    /// Game data made before Free for All's sizes: its bots have nothing to fill the match to.
+    #[test]
+    fn no_free_for_all_is_offered_without_its_sizes() {
+        let old = Offer { plays: BOT_PLAYS, projects: &PROJECTS, lone_sizes: false };
+        for play in BOT_PLAYS {
+            for &from in play.from {
+                let team = matches!(play.what, What::Team(_));
+                assert_eq!(old.offers(play.what, from), team, "{:?} {from:?}", play.what);
+            }
+        }
+        let alone = |id: &MapId| maps::map_mode(*id).is_some_and(|map| map.mode.sides() == Sides::Own);
+        assert!(!old.maps(EVERYWHERE).iter().any(alone));
+        assert!(OFFER.maps(EVERYWHERE).iter().any(alone));
     }
 
     /// In [`BOT_PLAYS`] the refusal is the compiler's: the row is a constant.
@@ -400,7 +458,7 @@ mod tests {
         }
     }
 
-    /// The free-for-all maps of the test data, each its own bot project: the real list has none of them.
+    /// The free-for-all maps of the test data, each its own bot project, whatever the real list shares.
     fn lone_projects() -> HashMap<&'static str, &'static str> {
         maps::playable_in(GameMode::FreeForAll).map(|map| (map.project, map.project)).collect()
     }
@@ -420,7 +478,7 @@ mod tests {
         let all: Vec<MapId> = maps::playable_in(GameMode::FreeForAll).map(|map| map.id).collect();
         for place in EVERYWHERE {
             let plays = [BotPlay { what: What::Lone(RACKET), from: std::slice::from_ref(place) }];
-            let offer = Offer { plays: &plays, projects: &projects };
+            let offer = Offer { plays: &plays, projects: &projects, lone_sizes: true };
             for from in EVERYWHERE {
                 let here = from == place;
                 assert_eq!(offer.offers(What::Lone(RACKET), *from), here, "{place:?} {from:?}");
@@ -433,7 +491,7 @@ mod tests {
             assert_eq!(offer.maps(EVERYWHERE), all);
             // Without the bots' project of its map it is offered nowhere.
             let no_projects = HashMap::new();
-            let offer = Offer { plays: &plays, projects: &no_projects };
+            let offer = Offer { plays: &plays, projects: &no_projects, lone_sizes: true };
             assert!(!offer.plays(&racket, *place) && offer.maps(&[*place]).is_empty());
         }
     }
@@ -449,21 +507,21 @@ mod tests {
         let (any, twisted) = (free_for_all(OpenPlay::Any), free_for_all(OpenPlay::Twisted));
 
         let plain = of(Version::Plain);
-        let offer = Offer { plays: &plain, projects: &projects };
+        let offer = Offer { plays: &plain, projects: &projects, lone_sizes: true };
         assert_eq!(offer.versions(any, 15, from).collect::<Vec<_>>(), [Pick::Plain]);
         assert_eq!(offer.versions(twisted, 15, from).count(), 0);
         let maps = offer.maps(&[from]);
         assert!(maps.contains(&any.map().id) && !maps.contains(&twisted.map().id));
 
         let pistols = of(Version::Twist(Twist::Pistols));
-        let offer = Offer { plays: &pistols, projects: &projects };
+        let offer = Offer { plays: &pistols, projects: &projects, lone_sizes: true };
         assert_eq!(offer.versions(any, 15, from).collect::<Vec<_>>(), [Pick::Pistols]);
         assert_eq!(offer.versions(any, 4, from).count(), 0);
         assert!(offer.maps(&[from]).contains(&any.map().id));
 
         // Both Saloons are one version.
         let saloon = of(Version::Twist(Twist::Cowboy));
-        let offer = Offer { plays: &saloon, projects: &projects };
+        let offer = Offer { plays: &saloon, projects: &projects, lone_sizes: true };
         let both = [Pick::Cowboy(Variation::WinchesterAndColt), Pick::Cowboy(Variation::Colt)];
         assert_eq!(offer.versions(any, 15, from).collect::<Vec<_>>(), both);
     }

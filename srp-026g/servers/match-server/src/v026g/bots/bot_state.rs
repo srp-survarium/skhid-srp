@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use mapdata::Vec3;
+use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
@@ -175,6 +176,8 @@ pub(super) struct BotWalking {
     /// ([`drive::creep_watch`]).
     pub(super) creep: Option<(Vec3, u32)>,
     pub(super) carrier_keeping: bool,
+    /// Since when it has had the battery to win by in this life, by its own ticks (`drive/strike.rs`).
+    pub(super) strikes_since: Option<u32>,
 }
 
 impl BotWalking {
@@ -188,6 +191,7 @@ impl BotWalking {
             held: drive::Held::Free,
             creep: None,
             carrier_keeping: false,
+            strikes_since: None,
         }
     }
 
@@ -204,6 +208,7 @@ impl BotWalking {
             creep,
             // Whether the last drive tick kept off a carrier: the next one sets it.
             carrier_keeping: _,
+            strikes_since,
         } = self;
         *rest = rest::RestWatch::default();
         *lane = apart::Lane::Centre;
@@ -211,6 +216,7 @@ impl BotWalking {
         *view = view_schedule::View::default();
         *held = drive::Held::Free;
         *creep = None;
+        *strikes_since = None;
     }
 }
 
@@ -660,11 +666,39 @@ impl KitArms {
     }
 }
 
+/// Arms Race: its kit with the gun of each rung of the match's ladder, and the rung whose gun it has.
+pub(super) struct LadderArms {
+    /// By [`RungGun::index`]; the first is its kit as issued.
+    guns: Vec<KitArms>,
+    held: RungGun,
+}
+
+impl LadderArms {
+    /// Kit `kit` of `profile`, armed by a match of `ladder`, on each rung. The first gun is the one a life begins with.
+    pub(super) fn issued(profile: &MatchProfile, kit: usize, ladder: &Ladder) -> Result<Self, guns::ArmError> {
+        let on = |(_, rung)| KitArms::issued(&guns::on_rung(profile, kit, &rung), kit);
+        Ok(Self { guns: ladder.guns().map(on).collect::<Result<_, _>>()?, held: RungGun::FIRST })
+    }
+
+    /// The rung whose gun it has.
+    pub(super) fn held(&self) -> RungGun {
+        self.held
+    }
+
+    /// It has the gun of rung `gun` now: its kit with that gun.
+    pub(super) fn hold(&mut self, gun: RungGun) -> KitArms {
+        self.held = gun;
+        self.guns[gun.index()]
+    }
+}
+
 /// Its kits, the one in hand and the next.
 pub(super) struct BotGear {
     /// Its kits by the world's number, the profile's (a world's `current_index`, a kit choice's value). `None`: the match does
     /// not load it; every one for a bot of no role.
     pub(super) kits: [Option<KitArms>; MAX_KITS],
+    /// Arms Race's rungs ([`Bot::hold_rung`]); `None` in a match with no ladder.
+    pub(super) ladder: Option<LadderArms>,
     /// [faster hands] Its kits' technical skills (modifier 47 of its tier's skills, the same in every kit; none for a bot
     /// of no role).
     pub(super) technical: technical_skills::Skills,
@@ -686,6 +720,7 @@ impl BotGear {
     pub(super) fn new(kits: [Option<KitArms>; MAX_KITS], life_carried: u32) -> Self {
         Self {
             kits,
+            ladder: None,
             technical: technical_skills::Skills::default(),
             life_carried,
             worn_kit_moves: 0,
@@ -713,6 +748,8 @@ impl BotGear {
     pub(super) fn new_life(&mut self, left: u32) {
         let Self {
             kits,
+            // A life begins with the gun of the rung it is on.
+            ladder: _,
             // Its tier's skills.
             technical: _,
             life_carried,
@@ -750,6 +787,8 @@ pub(super) struct BotMeasured {
     pub(super) drift: nav_drift::Tally,
     /// [patch 143] [measure] Its keep-off from enemy carriers' strikes this match, and whether the last tick kept off.
     pub(super) carrier_keep: carrier_strike::KeepCounts,
+    /// [measure] The strikes it pressed the key for (`drive/strike.rs`).
+    pub(super) swings: carrier_strike::Swings,
     /// Rolls for a grenade refused because its kit held no frag (`CombatTuning::grenade_kit_cap`), the lives before this one's
     /// reflex (which counts its own).
     pub(super) frag_rolls_refused: u32,
@@ -776,6 +815,7 @@ impl BotMeasured {
             heard: sense::HeardCounts::default(),
             drift: nav_drift::Tally::default(),
             carrier_keep: carrier_strike::KeepCounts::default(),
+            swings: carrier_strike::Swings::default(),
             frag_rolls_refused: 0,
             empty_reloads: reflex::EmptyReloads::default(),
             gun_reads: guns::GunReads::default(),
@@ -795,6 +835,7 @@ impl BotMeasured {
             // `Bots::fix_drift_seen` tells it of the new life.
             drift: _,
             carrier_keep: _,
+            swings: _,
             frag_rolls_refused,
             empty_reloads,
             gun_reads,

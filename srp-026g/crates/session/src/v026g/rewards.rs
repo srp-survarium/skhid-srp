@@ -1555,20 +1555,7 @@ impl Results {
                     notices: Vec::new(),
                 },
             };
-            log::info!(
-                "Match {:#x}: {} ({:?}) gets {} experience, {} money, {} reputation with faction \
-                 {}, quests {} money, drop {:?} (score {})",
-                result.match_id,
-                player.name,
-                report.reward.standing,
-                report.reward.experience,
-                report.reward.money,
-                report.reward.reputation,
-                report.reward.reputation_faction,
-                report.reward.quest_money,
-                report.reward.drop,
-                report.reward.score
-            );
+            log::info!("{}", reward_line(result, player, &report.reward));
             players.push(report);
         }
 
@@ -1833,6 +1820,29 @@ impl std::fmt::Display for DropCardRefusal {
             Self::NoRoll => f.write_str("the drop card table rolled nothing; card kept"),
         }
     }
+}
+
+/// The log's one line of what `result` paid `player`. The mode ([`LobbyMode::number`]) and the
+/// player's time are in it so that what a mode pays an hour can be counted from the log alone.
+fn reward_line(result: &MatchResult, player: &PlayerResult, reward: &Reward) -> String {
+    format!(
+        "Match {:#x}: {} ({:?}) gets {} experience, {} money, {} reputation with faction {}, quests \
+         {} money, drop {:?} (score {}, {} kills, {} s in the match; mode {}, paid as {:?})",
+        result.match_id,
+        player.name,
+        reward.standing,
+        reward.experience,
+        reward.money,
+        reward.reputation,
+        reward.reputation_faction,
+        reward.quest_money,
+        reward.drop,
+        reward.score,
+        player.kills,
+        player.time_in_match_ms / 1000,
+        LobbyMode::of(result.mode, result.twist).number(),
+        result.paid_as,
+    )
 }
 
 /// The id a screen's row names a player by.
