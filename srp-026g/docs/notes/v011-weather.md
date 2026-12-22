@@ -130,8 +130,7 @@ already uses 250, so the three Research configs use 704–706.
   over the bricks that stay put as the bricks move: of the bricks' vertical
   detail at 516 (2560x1440, the owner's settings, 125 %), 5.3 % is at 0.35 to
   0.5 cycles a pixel, against 1.4 % across. `vostok-glass@3`
-  (`srp-026g/shaders/olta_pack.py`) resolves at every row (renderer-026g.md
-  9.3). Over the switch8 build at 516: lines 2.1 % in the still, 2.1 % in a
+  resolved at every row. Over the switch8 build at 516: lines 2.1 % in the still, 2.1 % in a
   slow turn and 1.7 % in a strafe (release 5.3, 5.6 and 5.2 %; with the stipple
   off, `vostok-glass@2`, 1.9, 2.0 and 1.6 %). The room behind is the
   release's: over `vostok-glass@2`'s opaque bricks it adds a picture of
@@ -155,6 +154,8 @@ already uses 250, so the three Research configs use 704–706.
   behind it. `vostok-glass@2` (#4510) turned the stipple off (`use_olta`) and
   darkened the colour by the opacity: lit as the release, no lines, but opaque,
   the room behind no longer seen.
+  Since the glass layer (#4569, glass-layer.md) the bricks are the port's one-layer material again,
+  `ported/v011e/tiled/window/glass_tile`, drawn by the glass layer; `vostok-glass` and its drafts are removed.
 - The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
   each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
   `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
@@ -198,12 +199,10 @@ already uses 250, so the three Research configs use 704–706.
   the velocity vector and divides by 12. This also affects still views. The 0.26g object
   flag keeps stationary foreground objects out of camera blur. The normal
   off and pause gates still bypass the entire stage.
-  A tap nearer than the pixel is replaced by the pixel. One-layer glass is in
-  the depth on odd rows only, so an even row between two of its rows had the
-  room's depth, kept the glass rows' taps out and stayed sharper than the
-  glass rows in a turn, which takes taps across rows where the view moves
-  up or down. Such a row (both rows beside it nearer by over 1 % and on one
-  line) is blurred at their mean depth, the glass's (#4472).
+  A tap nearer than the pixel is replaced by the pixel, at every pixel alike
+  (`v011e-radar-fog@21` to `@24` blurred a row between two nearer rows at their
+  mean depth, for the stipple's glass rows, #4472; `@25` does not: the glass
+  layer, #4569, leaves the depth one real surface on every row).
 - Grain belongs between the filmic curve and colour grading. Bind the alpha
   64×64 noise texture under a separate name. Use the original intensity
   (0.08 day and rain, 0.09 evening) and frequency 2. At sky depth alone use

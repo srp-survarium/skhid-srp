@@ -38,16 +38,13 @@ float nearness(int2 p, int2 last)
 // outline or a crease it is not, at b, at c or at both. Two faces part
 // between two texels where it is large at both, of opposite signs: such
 // a parting beside the pair, between a and b or c and d, is that pair's
-// outline and not this one's. Glass of one layer is drawn on alternate
-// rows: there every other texel agrees, which is no outline.
+// outline and not this one's.
 bool breaks(float e, float a, float b, float c, float d, float f)
 {
     float4 second = float4(e - 2 * a + b, a - 2 * b + c, b - 2 * c + d, c - 2 * d + f);
     bool4 bent = abs(second) > 0.0005 * max(b, c);
     bool3 parting = bent.xyz && bent.yzw && second.xyz * second.yzw < 0;
-    bool here = parting.y || ((bent.y || bent.z) && !parting.x && !parting.z);
-    float rows = abs(a - c) + abs(b - d);
-    return here && rows > 0.25 * abs(b - c);
+    return parting.y || ((bent.y || bent.z) && !parting.x && !parting.z);
 }
 
 bool outline_along(int2 p, int2 step, int2 last)

@@ -9,6 +9,13 @@ uniform float4	fog_parameters2;
 uniform float4	fog_parameters3;
 
 Texture2D		t_fog_noise;
+#ifdef SRP_GLASS_LAYER
+// The glass layer (#4569, glass_layer_pack.py): the exe binds these, and the engine's reflection of
+// the program names none of them.
+Texture2D		srp_glass_class		: register( t122 );	// .z nonzero: a pane is in the frame; unbound, 0
+Texture2D		srp_glass_nearest	: register( t123 );	// .x the view depth of the pixel's pane
+Texture2D		srp_glass_pane		: register( t124 );	// .rgb the pane's light times its opacity, .a the opacity
+#endif
 
 struct	v2p_volume_fog
 {
@@ -85,5 +92,32 @@ float4 	main	( v2p_volume_fog I ) : SV_TARGET
 	float	amount			= max( density - fog_parameters3.y, 0.f);
 	float	alpha			= 1.f - exp2( amount*-fog_parameters0.w);
 
+#ifdef SRP_GLASS_LAYER
+	// The frame under this fog already has the pane over the room. One fragment is the fog of the whole
+	// ray up to the room: the part in front of the pane is drawn as it is, the part behind it as under
+	// the pane. With f the whole fog, fa the fog of the same ray cut at the pane (the same integral, the
+	// fragment's noise) and q = ( f - fa)/f the share behind the pane, the colour that the blend by f
+	// turns into that is c*( 1 - q*opacity) + q*light.
+	float	fog				= saturate( alpha*noise*fog_parameters3.z);
+	float3	color			= fog_parameters0.rgb;
+	int3	pixel			= int3( I.hpos.xy, 0);
+	float	pane_depth		= srp_glass_nearest.Load( pixel).x;
+	[branch] if ( srp_glass_class.Load( int3( 0, 0, 0)).z != 0.f && pane_depth < depth && fog > 0.f)
+	{
+		float	front_segment	= max( distances.x, min( max( pane_depth, 0.f)/dot( world_direction, m_V[2].xyz), distances.y)) - distances.x;
+		float3	front_vector	= front_segment*world_direction;
+		float	front_falloff	= front_vector.y*fog_parameters3.x;
+		float	front_density	= length( front_vector)*exp( -falloff);
+		if ( abs( front_falloff) > 0.001f)
+			front_density		= front_density*( ( 1.f - exp( -front_falloff))/front_falloff);
+		float	front_amount	= max( front_density - fog_parameters3.y, 0.f);
+		float	front_fog		= saturate( ( 1.f - exp2( front_amount*-fog_parameters0.w))*noise*fog_parameters3.z);
+		float	behind			= saturate( ( fog - front_fog)/fog);
+		float4	pane			= srp_glass_pane.Load( pixel);
+		color					= color*( 1.f - behind*pane.a) + behind*pane.rgb;
+	}
+	return	float4( color, fog);
+#else
 	return	float4( fog_parameters0.rgb, saturate( alpha*noise*fog_parameters3.z));
+#endif
 }

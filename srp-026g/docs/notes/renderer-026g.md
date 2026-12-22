@@ -1928,6 +1928,9 @@ first-person group. Slot 22 calls `stage_forward::execute_foreground` (0x1AB750)
 over the same list (0x1AB82C), this time drawing both first-person groups at
 0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
 and one after. A displacement at its screen position can separate them.
+With patch 447 both calls of the second group (the lenses: 0x1ABB0E the world's,
+0x1ABB27 the first person's) are made in slot 15, before its own draws
+(`LENSES_AFTER_WATER`); their return addresses are the same.
 
 `forward.reticle` at 0x1AB433 runs on the foreground branch only. The two
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
@@ -2070,19 +2073,6 @@ the resolve runs there. OBSERVED. 0.11b's and 0.11e's `olta_blend.ps` (`_0`, `_3
 bytecode in both) are the same resolve, the marker in a texture of its own (`t_olta.x`) for
 albedo.a: the donor of the v0.11 Radar drew its bricks this way too.
 
-**Every row** (pack `vostok-glass@3`, `shaders/sm_4_0/olta_blend.ps`, both programs, #4472): each
-row keeps its own layer and takes the other from that layer's rows around it. An odd row with
-albedo.a = a < 1 is the glass: its light times a, over the room of the even rows behind the glass
-among y-3..y+3 (a tent four rows wide, weights 1, 3, 3, 1; at `_3` each row the mean of three
-columns, as the game's blur). An even row whose row below kept the glass (the game's rule, so the
-same pixels) is the room (weights 1, 2, 1 over y-2, y, y+2), under the glass of the odd rows around
-it: the mean of the two nearest (premultiplied by their a), with the next two a Catmull-Rom kept
-between the two, or the row below alone at the glass's top. Only an opacity the stipple drops
-(0.025 to 0.975) marks glass: the game's "< 1" also took the sky's stale alpha (below) for glass and
-blurred the sky and the rows beside it. No two-row steps; the room as soft as the game's; the
-glass's relief at its own rows and between them. The stipple, the G-buffer and the lighting are
-unchanged.
-
 The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
 ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO
 off the pairs remain and no line shows. OBSERVED (captures).
@@ -2106,72 +2096,52 @@ glass_det_test, glass_tile, window, window_tiles, windows_broken, windows_factor
 `vehicle/military/ocelot/ocelot_glass`; patch 20 `ported/v021d/` glass, glass_tile, window,
 `props/light/lamp_lights_glass_light`; patch 22 `ported/v011e/` glass, glass_tile.
 
-**One tile in the forward pass** (#4297, `forward-glass@1`, for evaluation). Eight stock material
-slots on three models use `tiled/window/glass_tile`, counting lower LODs. Try `level/01/atp_top`,
-`level/02/greenhouse` and `level/03/antenna/antenna_base`. No ported materials change. The tile
-has no alpha test. Ordinary `glass`, `windows_broken` and `windows_factory` need a separate solution
-to retain their holes. The forward lighting programs do not apply that cutout.
+**The rows in every other pass.** A one-layer surface leaves the
+G-buffer's rows alternating between two surfaces: depth, normal, gloss and albedo are the glass's on
+odd rows and the room's on even rows. `olta_blend` (slot 19) resolves the colour only. Every pass
+that reads a pixel with its neighbours, or by its depth, takes the alternation: before the resolve
+the AO and SSDO (5.6), the sun's contact shadows and the reflections' depth march; after it, what
+reads `$user$position` for a pixel of the resolved colour: the temporal AA's reprojection (10.1;
+0.11e's twin `v011w/temporal_antialiasing.ps` moves each pixel by its own depth and weighs its
+history by the length of that move, so in a strafe the odd and even rows of the bricks take their
+history from different places at different weights), the temporal upscale's depth test, motion blur
+(10.2), depth of field, and slot 20's particles, tested against the glass on odd rows only.
+PROVEN (the programs); which of them the owner's lines on the 0.11 weathers' bricks were: not measured.
 
-The base is black, with the original window alpha (`forward_default`, blend 1, SRC_ALPHA /
-INV_SRC_ALPHA, depth test and no depth write at 0x1D9134). The lighting effect (`lighting_default`,
-blend 2, both static-mesh passes SRC_ALPHA / ONE at 0x1D9DD3 and 0x1DA6BD) uses the same window,
-the normal and window_spec, Fresnel 0.1 and gloss 0..0.85. It already multiplies diffuse light by
-the window alpha, once. Specular light is additive like the stock forward material. The base key
-is in `forward-effects@1` and the probe and four direct keys in `v021d-forward-fog@5`. The stage
-and texture changes also take this surface out of the deferred depth, shadow and AO paths.
-Check the back face, shadows, rain, edge flicker, low settings and scope depth in a game.
+**The glass layer** (#4569, pack `glass-layer@1`, exe patch 447: glass-layer.md) ends the rows:
+`gbuffer_pass` splits the see-through texels by a mode in place of the row, the stages run a second
+time over them, and `olta_blend`'s two programs are the composite of that layer over the kept frame.
+The rules other passes had for the rows go with them (Horizon AO's in `horizon-ao@18`, the motion
+blur's in `v011e-radar-fog@25`, SMAA's outline test's in `smaa@6`), and so do the trials before it:
+the resolve at every row (`vostok-glass@3`, #4472), the stock glass tile in the forward pass with up
+to four panes attenuated (`forward-glass`, #4297 and #4435, patch 433) and the 0.11 weathers' bricks
+drawn forward (`vostok-glass@4`, patch 445). "The bricks' programs" and patch 445 in the list below
+are those bricks'.
 
-**Overlap caveat.** Slot 15 draws the bases (0x1ABD88). Slot 16 then adds the lighting over
-those bases (`render_forward_lighting`, including 0x1930BA, 0x19311C and 0x1932E2). This exposes
-both panes but does not attenuate the rear pane's added light by the nearer pane. Offscreen D3D11
-with those blends and the live programs, two synthetic alpha grids, 81×65, no fog, sun or point
-light, got background × (1 − a) × (1 − b) within 0.000001 on WineD3D, software DXVK and
-RTX 3060 Ti DXVK. The actual 512² tile is nearly opaque. Overlapping two identical UVs, R11G11B10F,
-synthetic probes and sun, mean RGB was about 86% higher than if the front tile had also attenuated
-the rear lighting. A content-only conversion has this limit even with perfect sorting. Hold for
-an in-game look before considering use on any further material.
+**What a forward program may read** (found by a crash, 2026-12-22: the first version sent the volumes
+as 32 float4 and read three constants of other stages). PROVEN (code):
 
-**Up to four panes of that tile** (#4435, `forward-glass@2`, patch 433). The greenhouse can
-put several panes in one draw. Projecting its highest detail tile surface from 72 directions
-(24 azimuths and three pitches, orthographic, ignoring walls), 10.35% of the rays that hit
-a pane hit at least two, 5.14% hit at least three, and 2.32% hit four. Sorting by model
-would leave those overlaps.
-
-- At the return at 0x1AB581 from the world call at 0x1ABD88, keep the same visible list
-  for two more passes over just the tile. Reject foreground surfaces and models, the early
-  pass and missing effects. Run technique 0 of slot 15 again. At the final DrawIndexed
-  (0x1AB2FF), temporarily replace the colour target and blend state. Keep the current
-  depth test, geometry and culling. Restore the original views, state, factors and mask
-  before returning. The ordinary draw is unchanged.
-- The first pass finds the nearest and furthest pane at each pixel. A key combines positive
-  view Z (static mesh TEXCOORD4.z) with 10-bit opacity in its low mantissa bits. MIN blending
-  on (key, −key) in RG32F finds both ends in any order. The second pass reads the first
-  pair and takes only depths strictly between them. The clear is (65504, 65504).
-  In the first pass the cleared second target marks collection. In an ordinary draw
-  the unbound slot reads zero and the shader returns the base unaltered.
-- At world forward lighting (0x192D10) bind both pairs at t126 and t127 only for the
-  same renderer context and view. Multiply each additive RGB by the product of (1 − opacity)
-  for strictly nearer depths, counting a singleton pair once. Leave the light's alpha
-  alone. The common return at 0x193352 restores both slots. Discard unused results at
-  the UI boundary. Drop the resources on shutdown and replace them on a size or device
-  change. A failed allocation leaves the material-only result and retries on next use.
-- Cost when visible is two additional draws per tile surface, two clears and the extra
-  shader work. The two targets take 16 bytes per scene pixel (31.6 MiB at 1080p,
-  56.3 MiB at 1440p). They are allocated on first use and cached. The middle panes
-  beyond four are omitted from the attenuation. Coplanar or very close panes may share
-  a depth bin (at most about 0.0122% of depth). Opacity rounds to the nearest 1/1023.
-  The original base colour blending, other transparent materials and the deferred
-  depth, shadow and AO limitations of the trial remain.
-
-The two-tile R11G11B10F stress case above also has a direct reference. Draw the rear base,
-probe and sun, then the front base, probe and sun. On both software backends the original
-two-stage result averaged 85.07% high against that order, the two extra passes 0.0112% high.
-On the 3060 Ti four synthetic alpha layers gave the same pair textures across three orders
-and a worst absolute channel error of 0.028% of peak against a floating-point reference.
-In an offline 0.26g replay at 1920×1080, the submitted draws on 1,439 frames with this tile
-included three base draws, one probe and one direct light each (714 indices per draw,
-matching ATP top). That checks the real rendering path. Inspect the greenhouse in motion
-before expanding the trial.
+- A program's constant table holds 32 records (`shader_constant_table` 0x3BB800: an inline
+  buffer_vector of 300h bytes, 18h a record). `parse_constant_buffer` (0x3D79D0) pushes one for
+  every variable of every cbuffer with D3D_SVF_USED (0x3D7A68), an array or a matrix being one, and
+  the 33rd asserts "buffer overflow" (`push_back` 0x3D7FD0, the int3 at 0x3D802D). 0.26g's fullest
+  program has 30 (forward_lighting.ps); the bricks' probe program 16, their light program 19. The
+  table's cbuffer list (+310h) holds 32 (80h bytes of pointers): the bricks' programs have 4.
+- A record's type: scalars and vectors of 2 to 4, and row_major matrices of four columns and 2 to
+  4 rows (0x120, 0x130, 0x140: the low byte is the bytes a setter copies, 0x132AC9); a column_major
+  matrix or a struct is fatal (the jump table 0x3D7C3C).
+- A constant has a value only from its material (`apply_bindings` 0x3D7F40), from a registered
+  binding (host +0 its address; `register_constant_binding` 0x3BCCC0), or from `set_ps_constant`
+  (0x132A90) while its program is bound: the setter writes the bound program's buffer and nothing
+  else, so a constant a stage sets for its own programs (`smoothness_multiplier`,
+  `inscatter_parameters`) is never written in another's. A map likewise: `0x3D6960` sets a name in
+  the bound program's list only. So the bricks' programs read only the constants, maps and samplers
+  0.26g's programs of the same pass read (`forward_probe_lighting`, `forward_lighting`), and patch
+  445's.
+- The bindings' list holds 32 (resource manager +94680h, 280h bytes of 14h; 0x3BC033): the game
+  registers 20 (19 in renderer_context's constructor, one at 0x11C64F), patch `forward_scroll` one,
+  `srp_gloss_filter` one, patch 445 two. The hosts' list holds 512 (backend +2174h, 800h bytes;
+  0x3C82AC): 0.26g's 14745 programs use 237 names, patch 445 adds ten.
 
 ## 10. Post-process (`stage_postprocess::execute` 0x1B2270)
 
@@ -2256,10 +2226,11 @@ the view depth has the same ones.
 From version 2 a step under 0.1 is an edge from 0.02 where the geometry
 breaks between the two texels or beside them: a second difference of
 1 / view depth along the axis over 0.0005 of its value (zero across one
-flat face at any slant, large at an outline or a crease). Glass of one
-layer is drawn on alternate rows; there every other texel's depth
-agrees, and that is no outline. Texture away from the geometry keeps
-the old threshold. The edge pass reads the position target for this:
+flat face at any slant, large at an outline or a crease). Up to `smaa@4`
+a pair whose every other texel's depth agreed was no outline, for
+one-layer glass on alternate rows; `smaa@6` has no such rule (the glass
+layer, #4569: the depth is one real surface on every row). Texture away
+from the geometry keeps the old threshold. The edge pass reads the position target for this:
 seven loads on the pixels with a step from 0.02 to 0.1 on an axis.
 
 Of each staircase what is left (a fit of the measured edge to the drawn
