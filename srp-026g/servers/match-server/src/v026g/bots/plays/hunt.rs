@@ -91,19 +91,23 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 /// A sensing of an enemy: who, and when it was last sensed (`Track::time`).
 type Sensed = (Place, u32);
 
+/// A search round a known place `centre` (the enemy `sensed` there), out to `radius_m`: walking `spots` (nearest first),
+/// `spots[next]` the one it goes to.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Search {
+    centre: Vec3,
+    radius_m: f32,
+    sensed: Sensed,
+    spots: Vec<Vec3>,
+    next: usize,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
     /// To the nearest known enemy's place, but the one `searched` stands for (searched through, nothing newer sensed).
     Seek { searched: Option<Sensed> },
-    /// Round a known place `centre` (the enemy `sensed` there), out to `radius_m`: walking `spots` (nearest first),
-    /// `spots[next]` the one it goes to.
-    Search {
-        centre: Vec3,
-        radius_m: f32,
-        sensed: Sensed,
-        spots: Vec<Vec3>,
-        next: usize,
-    },
+    /// Round a known enemy's place.
+    Search(Search),
     /// Nothing known (but `searched`): walking the enemy side's spawns `spots` (nearest first), `spots[next]` the one it
     /// goes to, until something is known.
     Sweep {
@@ -223,14 +227,14 @@ fn next_spot(cx: &Ctx, spots: &[Vec3], next: &mut usize) -> Option<Vec3> {
     None
 }
 
-/// The log's line for a spot set: `nav: hunt: <what> spot K of N at (..)` (a nav line: the bench's decision hash leaves it
+/// The log's line for a spot set: `nav: <play>: <what> spot K of N at (..)` (a nav line: the bench's decision hash leaves it
 /// out, `nav_log::PREFIX`).
-fn spot_line(cx: &Ctx, what: &str, k: usize, n: usize, at: Vec3) {
+fn spot_line(cx: &Ctx, play: &str, what: &str, k: usize, n: usize, at: Vec3) {
     cx.lines.push(
         nav_log::Kind::Play,
         None,
         format!(
-            "{}hunt: {what} spot {} of {n} at {}",
+            "{}{play}: {what} spot {} of {n} at {}",
             nav_log::PREFIX,
             k + 1,
             nav_log::at(at)
@@ -240,8 +244,8 @@ fn spot_line(cx: &Ctx, what: &str, k: usize, n: usize, at: Vec3) {
 
 /// The walk to a look spot or a known place: quiet within `near_m` (the enemy may be round the next corner), a run farther;
 /// the enemy's spawn area open.
-fn walk_to(cx: &Ctx, at: Vec3) -> Step {
-    let pace = if cx.me.feet.distance_xz(at) < cx.num(n::NEAR_M) {
+fn walk_to(cx: &Ctx, at: Vec3, near_m: f32) -> Step {
+    let pace = if cx.me.feet.distance_xz(at) < near_m {
         Pace::Walk
     } else {
         Pace::Run
@@ -253,8 +257,8 @@ fn walk_to(cx: &Ctx, at: Vec3) -> Step {
 enum Plan {
     /// Walk (or run) to his place, where the drive searches it.
     Walk(Vec3),
-    /// Search the area his place stands for: the new [`State::Search`].
-    Search(State),
+    /// Search the area his place stands for.
+    Search(Search),
     /// No floor to look from round his place: searched as far as it can be.
     Searched(Sensed),
 }
@@ -274,7 +278,7 @@ fn go_after(cx: &Ctx, track: &Track) -> Plan {
     if spots.is_empty() {
         return Plan::Searched(sensed);
     }
-    Plan::Search(State::Search {
+    Plan::Search(Search {
         centre: track.at,
         radius_m,
         sensed,
@@ -283,14 +287,15 @@ fn go_after(cx: &Ctx, track: &Track) -> Plan {
     })
 }
 
-/// The known enemy that takes over a search round `centre` (`radius_m`) of the enemy `sensed` there, nearest first:
+/// The known enemy that takes over `search`, nearest first:
 /// - the same enemy sensed again outside the area, or much sharper than it (a sight, a sound: its own area is a ring
 ///   step smaller);
 /// - another enemy whose place is nearer the bot than `centre` by [`SWITCH_MARGIN_M`], or sensed after `sensed` and
 ///   nearer than `centre`.
 ///
 /// None: the search goes on.
-fn takes_over<'a>(cx: &'a Ctx, centre: Vec3, radius_m: f32, sensed: Sensed) -> Option<&'a Track> {
+fn takes_over<'a>(cx: &'a Ctx, search: &Search) -> Option<&'a Track> {
+    let &Search { centre, radius_m, sensed, .. } = search;
     let to_centre = cx.me.feet.distance_xz(centre);
     cx.threats().into_iter().find(|t| {
         if (t.who, t.time) == sensed {
@@ -324,6 +329,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     // A state goes on to another at most twice in one step (Search -> Search, Sweep -> Seek -> Sweep); `fresh`: the
     // state it is in began this step (its first spot gets its line).
     let mut fresh = false;
+    let near_m = cx.num(n::NEAR_M);
     for _ in 0..3 {
         match state {
             State::Seek { searched } => {
@@ -343,7 +349,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
                     continue;
                 };
                 match go_after(cx, track) {
-                    Plan::Walk(at) => return walk_to(cx, at),
+                    Plan::Walk(at) => return walk_to(cx, at, near_m),
                     Plan::Searched(sensed) => {
                         // No floor to look from round it: searched as far as it can be; the next step goes on.
                         *state = State::Seek {
@@ -352,25 +358,19 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
                         return Step::Continue(Intent::stay());
                     }
                     Plan::Search(search) => {
-                        *state = search;
+                        *state = State::Search(search);
                         fresh = true;
                         continue;
                     }
                 }
             }
-            State::Search {
-                centre,
-                radius_m,
-                sensed,
-                spots,
-                next,
-            } => {
+            State::Search(search) => {
                 // A newer sensing that takes the search over ([`takes_over`]): the hunt goes to it.
-                if let Some(track) = takes_over(cx, *centre, *radius_m, *sensed) {
+                if let Some(track) = takes_over(cx, search) {
                     match go_after(cx, track) {
                         Plan::Walk(at) => {
                             *state = State::Seek { searched: None };
-                            return walk_to(cx, at);
+                            return walk_to(cx, at, near_m);
                         }
                         Plan::Searched(sensed) => {
                             *state = State::Seek {
@@ -379,12 +379,13 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
                             return Step::Continue(Intent::stay());
                         }
                         Plan::Search(search) => {
-                            *state = search;
+                            *state = State::Search(search);
                             fresh = true;
                             continue;
                         }
                     }
                 }
+                let Search { centre, radius_m, sensed, spots, next } = search;
                 let before = *next;
                 let Some(at) = next_spot(cx, spots, next) else {
                     *state = State::Seek {
@@ -399,9 +400,9 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
                         radius_m,
                         sensed.0
                     );
-                    spot_line(cx, &what, *next, spots.len(), at);
+                    spot_line(cx, "hunt", &what, *next, spots.len(), at);
                 }
-                return walk_to(cx, at);
+                return walk_to(cx, at, near_m);
             }
             State::Sweep {
                 searched,
@@ -425,13 +426,14 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
                 if fresh || *next != before {
                     spot_line(
                         cx,
+                        "hunt",
                         "nothing known, sweeping the enemy spawns:",
                         *next,
                         spots.len(),
                         at,
                     );
                 }
-                return walk_to(cx, at);
+                return walk_to(cx, at, near_m);
             }
         }
     }
@@ -646,7 +648,7 @@ mod tests {
         s.current = Some((PlayKind::Hunt, TargetRef::None, now));
         let mut state = start(TargetRef::None, &s.cx(0), &mut rng);
         step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
-        assert!(matches!(state, State::Search { .. }), "{state:?}");
+        assert!(matches!(state, State::Search(_)), "{state:?}");
         // Inside: the same search.
         s.view.clock += 5_000;
         let later = s.view.clock;
@@ -659,7 +661,7 @@ mod tests {
         );
         step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
         assert!(
-            matches!(state, State::Search { centre, .. } if centre == radar),
+            matches!(state, State::Search(Search { centre, .. }) if centre == radar),
             "{state:?}"
         );
         // Heard inside it, 4 m off (inside its own 5 m): the search is made again round that place.
@@ -677,7 +679,7 @@ mod tests {
         s.memory.update(&[percept], heard, |_| 200, 3_000, 20_000);
         step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
         assert!(
-            matches!(state, State::Search { centre, radius_m, .. } if centre == sound && radius_m == SEARCH_MIN_M),
+            matches!(state, State::Search(Search { centre, radius_m, .. }) if centre == sound && radius_m == SEARCH_MIN_M),
             "{state:?}"
         );
         // Outside: to it (where the drive searches it).
@@ -726,12 +728,12 @@ mod tests {
         let mut nearer_b = false;
         for _ in 0..400 {
             let step = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
-            if let State::Search {
+            if let State::Search(Search {
                 centre,
                 next,
                 ref spots,
                 ..
-            } = state
+            }) = state
             {
                 searches.push((centre, next, spots.len()));
             }
