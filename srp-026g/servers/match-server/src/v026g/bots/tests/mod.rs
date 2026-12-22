@@ -56,6 +56,7 @@ use super::tuning::Tuning;
 use super::view::{BatteryState, Clock, WorldFacts};
 use super::*;
 use crate::v026g::drive::{half_value, key};
+use crate::v026g::registry::BotIdentity;
 
 mod architecture;
 mod arrival_height;

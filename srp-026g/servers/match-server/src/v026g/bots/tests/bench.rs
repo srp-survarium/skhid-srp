@@ -1118,12 +1118,12 @@ pub(crate) fn bench_equipment() -> survarium::v026g::loadouts::BotEquipment {
 /// (`loadouts::bot_profile`, the role's three kits of `equipment`), and the
 /// role and equipment read back from the profile with
 /// `loadouts::bot_equipment_of`, as `game/driven.rs` does for a match's
-/// `Bots::new` and `with_tiers`. One home each, so the bench and a live
+/// `Bots::new_with` and `with_tiers`. One home each, so the bench and a live
 /// match cannot drift: a bot carries what the lobby gives it, not a
 /// lowest-tier kit in every tier.
 pub(crate) struct BenchRoster {
-    pub(crate) roles: Vec<Option<&'static str>>,
-    pub(crate) equipments: Vec<Option<survarium::v026g::loadouts::BotEquipment>>,
+    /// Who each bot is, as its place in a match has it (`registry::Place::bot_identity`).
+    pub(crate) identities: Vec<Option<BotIdentity>>,
     /// What each bot's profile carries of upgrades ([`Upgrades`]).
     pub(crate) upgrades: Vec<Upgrades>,
     /// The frag grenades each of a bot's three kits holds and has in store (the profile's `count` and `stored` of its grenade pockets),
@@ -1229,14 +1229,7 @@ pub(crate) fn bench_roster(
             .collect(),
         profiles: profiles.clone(),
         upgrades: profiles.iter().map(Upgrades::of).collect(),
-        roles: bots
-            .iter()
-            .map(|bot| bot.map(|(_, role)| role.name()))
-            .collect(),
-        equipments: bots
-            .iter()
-            .map(|bot| bot.map(|(equipment, _)| equipment))
-            .collect(),
+        identities: bots.iter().map(|bot| bot.map(|(equipment, role)| BotIdentity { equipment, role })).collect(),
     }
 }
 
@@ -1253,40 +1246,36 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
         for tier in BotTier::ALL {
             let equipment = BotEquipment::of(tier, RusherKits::default());
             let roster = bench_roster(&teams, equipment, &super::tuning::CrewTunings::new(Arc::new(Tuning::default())));
-            let mut bots = Bots::new(
+            let mut bots = Bots::new_with(
                 0xBE7C,
-                survarium::v026g::maps::RuleMode::Batteries,
+                crate::v026g::bots::objective::Mode::Batteries,
                 6,
                 &Side::of_bytes(&teams),
                 &vec![true; teams.len()],
-                &roster.roles,
-                Arc::new(Tuning::default()),
+                &roster.identities,
+                super::tuning::CrewTunings::new(Arc::new(Tuning::default())),
                 Trace::none(0),
             )
-            .with_tiers(&roster.equipments);
+            .with_tiers(&roster.identities);
             let mut on_team = [0usize; 2];
             for (place, &team) in teams.iter().enumerate() {
                 let role = BotRole::nth(on_team[usize::from(team)]);
                 on_team[usize::from(team)] += 1;
-                assert_eq!(roster.roles[place], Some(role.name()), "{per_team} {tier} place {place}");
-                assert_eq!(
-                    roster.equipments[place].map(|equipment| equipment.tier),
-                    Some(tier),
-                    "{per_team} {tier} place {place}"
-                );
                 // The bot carries the tier's kits of its role: the very Arms
                 // (the rusher's kit is read back as the lobby gave it; the
                 // flanker's, where another kit makes the same bot, may not
                 // be).
-                let read = roster.equipments[place].expect("a bot of an equipment");
+                let BotIdentity { equipment: read, role: read_role } = roster.identities[place].expect("a bot of the lobby's");
+                assert_eq!(read_role, role, "{per_team} {tier} place {place}");
+                assert_eq!(read.tier, tier, "{per_team} {tier} place {place}");
                 if role == BotRole::Rusher {
                     assert_eq!(read, equipment, "{per_team} {tier} place {place}");
                 }
                 let want = Arms::kits_of(read, role);
                 let bot = bots.bots[place].as_mut().expect("a bot");
                 assert_eq!(bot.gear.kits.len(), want.len(), "{tier} {role}");
-                for ((arms, _), want) in bot.gear.kits.iter().zip(&want) {
-                    assert!(std::ptr::eq(*arms, *want), "{tier} {role}");
+                for (kit, want) in bot.gear.kits.iter().zip(&want) {
+                    assert!(std::ptr::eq(kit.expect("a kit of the role").arms, *want), "{tier} {role}");
                 }
                 // Its first kit's weapon is the lobby profile's weapon in slot 7.
                 let profile = bot_profile(place + 1, team, role, equipment);

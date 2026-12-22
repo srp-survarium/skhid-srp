@@ -420,6 +420,7 @@ pub(crate) fn a_trap_lands_where_the_head_ray_meets_the_floor() {
 pub(crate) fn a_bots_habit_is_armed_from_the_traps_in_its_kit() {
     use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, new_kit};
     let roles = [Some("flanker"), Some("rusher"), Some("support"), Some("camper")];
+    let role_of = |name| BotRole::ALL.into_iter().find(|each| Some(each.name()) == name).unwrap();
     let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
     let bots = Bots::new(
         0x41C,
@@ -431,9 +432,8 @@ pub(crate) fn a_bots_habit_is_armed_from_the_traps_in_its_kit() {
         Arc::new(Tuning::all_off()),
         Trace::none(0),
     )
-    .with_tiers(&[Some(equipment); 4]);
-    for (place, role) in roles.iter().enumerate() {
-        let role = BotRole::ALL.into_iter().find(|each| Some(each.name()) == *role).unwrap();
+    .with_tiers(&roles.map(|name| Some(BotIdentity { equipment, role: role_of(name) })));
+    for (place, role) in roles.into_iter().map(role_of).enumerate() {
         let kit = bots.bots[place].as_ref().unwrap().features.traps.habit.kit();
         let wanted = (new_kit() && role.carries_traps()).then_some(TrapKit { count: 2, key: key::QUICK[2] });
         assert_eq!(kit, wanted, "{role:?} (owner's kit on: {})", new_kit());

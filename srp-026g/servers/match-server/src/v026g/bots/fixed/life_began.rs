@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::super::commander::Wake;
-use super::super::{Bots, Rng, RouteEnd, signals, stamina};
+use super::super::{Bots, Rng, RouteEnd, signals};
 use super::WorldFix;
 
 impl Bots {
@@ -23,7 +23,7 @@ impl Bots {
             // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.
             self.sides.side_mut(slot).clock.wake(Wake::By(time));
             // The bar's rates of the kit this life is in; the light kit's by default.
-            bot.effort.stamina.set_rates(bot.gear.kit_rates.get(bot.gear.kit).copied().unwrap_or(stamina::Rates::LIGHT));
+            bot.effort.stamina.set_rates(bot.gear.rates());
             // The sprint's gate and this life's bar reserve (`pace.rs`).
             bot.effort.pace.new_life();
             // Drawn from a stream of its own (the spawn's time and the place), so the bot's own random numbers, which every decision shares, are the same with or without the reserve.

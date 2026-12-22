@@ -121,7 +121,7 @@ impl Bots {
         // world course/stock updates apply to the active kit.
         bot.features.stock.pantry.new_life(bot.gear.kit);
         // The bar's rates of the kit this life is in, as at a spawn in it.
-        bot.effort.stamina.set_rates(bot.gear.kit_rates.get(bot.gear.kit).copied().unwrap_or(stamina::Rates::LIGHT));
+        bot.effort.stamina.set_rates(bot.gear.rates());
         log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.gear.kit + 1, was + 1);
         bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.gear.kit + 1, was + 1));
         notes

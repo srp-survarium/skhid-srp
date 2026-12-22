@@ -1133,11 +1133,11 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
         level,
         &Side::of_bytes(&teams),
         &driven,
-        &roster.roles,
+        &roster.identities,
         tunings,
         super::Trace::none(0),
     );
-    bots = bots.with_tiers(&roster.equipments).with_client_sway(bench_client_sway());
+    bots = bots.with_tiers(&roster.identities).with_client_sway(bench_client_sway());
     bots.set_pantries(roster.profiles.iter().map(super::stock::Pantry::of_profile).collect());
     bots.set_throws(throws);
     bots.map_ready(world.clone());

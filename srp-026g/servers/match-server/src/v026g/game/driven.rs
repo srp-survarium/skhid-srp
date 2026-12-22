@@ -44,9 +44,11 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
+use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::*;
 use crate::v026g::bots::body::Fix;
+use crate::v026g::bots::guns::ArmError;
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -65,7 +67,7 @@ use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
-use crate::v026g::registry::Equipment;
+use crate::v026g::registry::{BotIdentity, Equipment};
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
 /// the clients' upload: two of them, 30 to 60 KB each [LIKELY, the worlds saved]). While a bot waits to see its
@@ -292,14 +294,13 @@ impl Walkers {
         log::info!("Match {id:#x}: {}", switch_log::env_switches());
         let project = session::v026g::pvb::bot_project(formed.played.map());
         maps.request(project);
-        let identities = || formed.places.iter().map(|place| place.bot_identity);
-        let roles: Vec<Option<&str>> = identities().map(|bot| bot.map(|bot| bot.role.name())).collect();
-        let equipments: Vec<_> = identities().map(|bot| bot.map(|bot| bot.equipment)).collect();
+        let identities: Vec<Option<BotIdentity>> = formed.places.iter().map(|place| place.bot_identity).collect();
         log::info!(
-            "Match {id:#x}: the bots' roles by place {roles:?}, equipment {:?}",
-            equipments
+            "Match {id:#x}: the bots' roles by place {:?}, equipment {:?}",
+            identities.iter().map(|bot| bot.map(|bot| bot.role.name())).collect::<Vec<_>>(),
+            identities
                 .iter()
-                .map(|equipment| equipment.map(|equipment| {
+                .map(|bot| bot.map(|BotIdentity { equipment, .. }| {
                     format!("{} {}", equipment.tier.name(), equipment.rusher.name())
                 }))
                 .collect::<Vec<_>>()
@@ -347,19 +348,19 @@ impl Walkers {
             formed.played.map().level,
             &sides,
             &driven,
-            &roles,
+            &identities,
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
         .with_container_teams(formed.played.map().container_teams)
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
-        let bots = match &formed.equipment {
-            Equipment::FactionWars { .. } => {
-                let tier = equipments.iter().flatten().map(|equipment| equipment.tier).max().unwrap_or_default();
-                bots.with_faction_kits(&formed.profiles, tier)?
+        let bots = match arm(bots, &formed.equipment, map_sides, &identities, &formed.profiles) {
+            Ok(bots) => bots,
+            Err((place, why)) => {
+                log::error!("Match {id:#x}: no bots: place {place} cannot be armed: {why}");
+                return None;
             }
-            _ => bots.with_tiers(&equipments),
         };
         Some(Self {
             bots,
@@ -566,6 +567,24 @@ impl Walkers {
             }
         }
         self.world.clone()
+    }
+}
+
+/// The bots with the kits they play. A match that replaces the lobby's kits, or is one of own sides (its twists and its ladder
+/// do), arms them by what it issued: `profiles`, the ones the games were given. Any other by their roles' kits, which are the
+/// lobby's own.
+fn arm(
+    bots: Bots,
+    equipment: &Equipment,
+    sides: Sides,
+    identities: &[Option<BotIdentity>],
+    profiles: &[MatchProfile],
+) -> Result<Bots, (usize, ArmError)> {
+    match (equipment, sides) {
+        (Equipment::FactionWars { .. } | Equipment::ArmsRace(_), _) | (Equipment::AsPlayed, Sides::Own) => {
+            bots.with_issued_kits(identities, profiles)
+        }
+        (Equipment::AsPlayed, Sides::Teams) => Ok(bots.with_tiers(identities)),
     }
 }
 
@@ -1839,6 +1858,67 @@ mod tests {
         let mut bad = (*formed).clone();
         bad.places[2].team = 9;
         assert!(Walkers::new(&bad, &settings).is_none(), "team 9 is no side of a match of two teams");
+    }
+
+    /// Whether the bot at `place` has its third kit: a role's bot has three, one armed by the profiles below two.
+    fn has_a_third_kit(bots: &mut Bots, place: usize) -> bool {
+        !bots.worn_kit(place, 2, 1_000).is_empty()
+    }
+
+    /// Which matches arm their bots by the kits they issued: Faction Wars, and every match of own sides, whatever its mode. The
+    /// others give them their roles' kits. The profile here is a Pistols free-for-all's.
+    #[test]
+    fn a_match_of_own_sides_arms_its_bots_by_the_kits_it_issued() {
+        use crate::v026g::bots::objective::Mode;
+        use crate::v026g::bots::tuning::{CrewTunings, Tuning};
+        use survarium::v026g::faction_wars::Teams;
+        use survarium::v026g::loadouts::RusherKits;
+        use survarium::v026g::maps::GameMode;
+        use survarium::v026g::pistols::{self, Band, Pair};
+        let bot = BotIdentity { equipment: BotEquipment::of(BotTier::Mid, RusherKits::default()), role: BotRole::Support };
+        let mut profile = bot_profile(1, 0, bot.role, bot.equipment);
+        pistols::arm(&mut profile, &Pair::deal(Band::Low, &mut |n| n / 2));
+        let third_kit = |equipment: &Equipment, sides: Sides| {
+            let side = match sides {
+                Sides::Own => Side::Lone(0),
+                Sides::Teams => Side::FIRST,
+            };
+            let tunings = CrewTunings::new(Arc::new(Tuning::default()));
+            let bots = Bots::new_with(1, Mode::Batteries, 1, &[side], &[true], &[Some(bot)], tunings, Trace::none(0));
+            let mut bots = arm(bots, equipment, sides, &[Some(bot)], std::slice::from_ref(&profile)).expect("two pistol kits");
+            has_a_third_kit(&mut bots, 0)
+        };
+        for mode in GameMode::ALL {
+            assert_eq!(third_kit(&Equipment::AsPlayed, mode.sides()), mode.sides() == Sides::Teams, "{mode:?}");
+        }
+        assert!(GameMode::ALL.iter().any(|mode| mode.sides() == Sides::Own));
+        let factions = Equipment::FactionWars { teams: Teams::draw(10, 1).expect("two factions") };
+        assert!(!third_kit(&factions, Sides::Teams), "Faction Wars");
+    }
+
+    /// A Faction Wars match's bots have its two kits from the start; with a kit one of them cannot use, the match has no bots.
+    #[test]
+    fn a_faction_wars_match_has_bots_in_its_two_kits_or_none() {
+        use session::v026g::match_kind::{BotsFrom, MatchKind};
+        use survarium::v026g::loadouts::RusherKits;
+        use survarium::v026g::maps::{self, GameMode};
+        let map = maps::find(1, maps::weather::EVENING, GameMode::FactionWars).expect("a Faction Wars map");
+        let mut setup = crate::v026g::tests::setup(4, map.id);
+        setup.kind = MatchKind::WithBots(BotsFrom::Standing);
+        for (n, player) in setup.players.iter_mut().enumerate().skip(2) {
+            (player.driven, player.session_id, player.account_id) = (true, 0, 0);
+            player.profile = bot_profile(n, (n % 2) as u8, BotRole::Flanker, BotEquipment::of(BotTier::Mid, RusherKits::default()));
+        }
+        let registry = crate::v026g::registry::MatchRegistry::new("127.0.0.1", 1236);
+        let ticket = registry.create(setup).expect("a match");
+        let formed = registry.formed(ticket.match_id).expect("its roster");
+        let settings = Settings { maps: Some(Maps::new(None)), ..Settings::default() };
+        let mut walkers = Walkers::new(&formed, &settings).expect("the match has bots");
+        assert!(!has_a_third_kit(&mut walkers.bots, 3));
+        assert_eq!(walkers.bots.worn_kit(3, 1, 1_000).len(), 1, "the second kit");
+        let mut bad = (*formed).clone();
+        bad.profiles[3].kits[1].slots[7] = None;
+        assert!(Walkers::new(&bad, &settings).is_none(), "a kit with no weapon");
     }
 
     /// [owner-14 row 1] The bots' entry waits while their map is built, and only then: a map ready at the first poll holds

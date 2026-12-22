@@ -1,6 +1,23 @@
 use super::*;
+use super::bot_state::KitArms;
 
 mod faction_arms;
+mod issued;
+
+/// A bot's kits the match loads, the lowest number first.
+fn kits(bot: &Bot) -> Vec<KitArms> {
+    bot.gear.kits.iter().copied().flatten().collect()
+}
+
+/// The items of their guns.
+fn guns(bot: &Bot) -> Vec<&'static str> {
+    kits(bot).iter().map(|kit| kit.arms.primary.0.item).collect()
+}
+
+/// Kit `number` of a bot has `rounds` left for the match.
+fn set_left(bot: &mut Bot, number: usize, rounds: u32) {
+    bot.gear.kits[number].as_mut().unwrap().left = rounds;
+}
 
 #[test]
 fn faction_wars_uses_each_issued_kits_actual_quick_keys() {
@@ -16,7 +33,7 @@ fn faction_wars_uses_each_issued_kits_actual_quick_keys() {
     let profile = MatchProfile::from_loadouts(
         "bot", 0, &[&combat, &anomaly], [0.0; survarium::v026g::skills::MODIFIERS], dictionary, 1,
     );
-    let mut traps = Habit::issued(&profile).unwrap();
+    let mut traps = Habit::issued(&profile);
     let mut pantry = Pantry::of_profile(&profile);
     let keys = |pantry: &Pantry| pantry.held().iter().map(|held| (held.drug, held.quick)).collect::<Vec<_>>();
     assert_eq!(traps.kit(), None);
@@ -54,18 +71,18 @@ fn faction_wars_bots_spawn_and_respawn_in_the_two_issued_kits() {
     let formed = registry.formed(ticket.match_id).unwrap();
     let Equipment::FactionWars { .. } = &formed.equipment else { panic!("no faction draw") };
     assert_eq!(formed.places[2].bot_identity.unwrap().equipment.tier, BotTier::Six);
-    let roles: Vec<_> = formed.places.iter().map(|place| place.bot_identity.map(|bot| bot.role.name())).collect();
+    let identities: Vec<_> = formed.places.iter().map(|place| place.bot_identity).collect();
+    let roles: Vec<_> = identities.iter().map(|bot| bot.map(|bot| bot.role.name())).collect();
     assert_eq!(roles, [None, None, Some("flanker"), Some("flanker")]);
     let mut bots = Bots::new(
         formed.match_id, map.mode.rules(), map.level,
         &[Side::FIRST, Side::SECOND, Side::FIRST, Side::SECOND], &[false, false, true, true], &roles, Arc::new(Tuning::default()), Trace::none(0),
-    ).with_faction_kits(&formed.profiles, BotTier::Six).unwrap();
+    ).with_issued_kits(&identities, &formed.profiles).unwrap();
     for place in [2, 3] {
         let bot = bots.bots[place].as_mut().unwrap();
         let player = &formed.profiles[place - 2];
         let profile = &formed.profiles[place];
-        assert_eq!(bot.gear.kits.len(), 2);
-        assert_eq!(bot.gear.kit_rates.len(), 2);
+        assert_eq!(kits(bot).len(), 2);
         for (index, kit) in profile.kits.iter().enumerate() {
             let teammate = &player.kits[index];
             assert_eq!(kit.name, teammate.name);
@@ -76,22 +93,23 @@ fn faction_wars_bots_spawn_and_respawn_in_the_two_issued_kits() {
                 );
             }
             let item = &profile.items[usize::from(kit.slots[7].unwrap().0)];
-            let (arms, reserve) = bot.gear.kits[index];
+            let KitArms { arms, left: reserve, .. } = kits(bot)[index];
             assert_eq!(arms.primary.0.item, Dictionary::shared().item(item.dict_id).unwrap().name);
             let stacks = kit.slots[8..=9].iter().flatten();
             assert_eq!(arms.primary.1, stacks.clone().map(|&(_, count)| u32::from(count)).sum::<u32>());
             assert_eq!(reserve, stacks.map(|&(i, _)| profile.items[usize::from(i)].condition_or_stack).sum::<u32>());
         }
-        assert_eq!(bot.reflex.held_gun().item, bot.gear.kits[0].0.primary.0.item);
+        assert_eq!(bot.reflex.held_gun().item, kits(bot)[0].arms.primary.0.item);
         assert_eq!(bot.pick_kit(), None);
-        bot.gear.kits[0].1 = bot.gear.life_carried;
+        let carried = bot.gear.life_carried;
+        set_left(bot, 0, carried);
         let hands = bot.reflex.hands();
         (hands.primary.rounds, hands.primary.spare) = (0, 0);
-        assert_eq!(bot.pick_kit(), Some((1, 0, bot.gear.kits[1].1)));
+        assert_eq!(bot.pick_kit(), Some((1, 0, kits(bot)[1].left)));
         bot.new_life(0.5, None, Vec3::ZERO);
         assert_eq!(bot.gear.kit, 1);
-        assert_eq!(bot.reflex.held_gun().item, bot.gear.kits[1].0.primary.0.item);
-        assert_eq!(bot.reflex.left(), bot.gear.kits[1].0.primary.1);
+        assert_eq!(bot.reflex.held_gun().item, kits(bot)[1].arms.primary.0.item);
+        assert_eq!(bot.reflex.left(), kits(bot)[1].arms.primary.1);
         assert!(bots.worn_kit(place, 2, 1_000).is_empty());
         assert_eq!(bots.bots[place].as_ref().unwrap().gear.kit, 1);
     }
@@ -110,7 +128,7 @@ fn faction_wars_backpack_change_keeps_shared_storage() {
     let mut bots = Bots::new(
         0x417, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST], &[true], &[Some("support")], Arc::new(Tuning::default()), Trace::none(0),
-    ).with_faction_kits(&[profile], BotTier::Low).unwrap();
+    ).with_issued_kits(&[Some(BotIdentity { equipment, role: BotRole::Support })], &[profile]).unwrap();
     let bot = bots.bots[0].as_mut().unwrap();
     let start = bot.kit_left(0);
     bot.reflex.hands().primary.rounds -= 1;
@@ -142,16 +160,11 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
         Trace::none(0),
     );
     let bot = bots.bots[0].as_mut().unwrap();
-    let items: Vec<&str> = bot
-        .gear.kits
-        .iter()
-        .map(|(arms, _)| arms.primary.0.item)
-        .collect();
-    assert_eq!(items, ["vityaz", "ak_74u", "mp_153"]);
+    assert_eq!(guns(bot), ["vityaz", "ak_74u", "mp_153"]);
     // Each kit full: a life's rounds (the bags' most) times the lives.
-    let life: Vec<u32> = bot.gear.kits.iter().map(|(arms, _)| arms.primary.1).collect();
+    let life: Vec<u32> = kits(bot).iter().map(|kit| kit.arms.primary.1).collect();
     assert_eq!(life, [200, 120, 60]);
-    let left: Vec<u32> = bot.gear.kits.iter().map(|&(_, left)| left).collect();
+    let left: Vec<u32> = kits(bot).iter().map(|kit| kit.left).collect();
     assert_eq!(
         left,
         life.iter().map(|n| n * BOT_AMMO_LIVES).collect::<Vec<_>>()
@@ -165,11 +178,11 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
     assert_eq!(bot.pick_kit(), None);
     // The next life in the same kit starts full again from its storage.
     bot.new_life(0.5, None, Vec3::ZERO);
-    assert_eq!((bot.gear.kit, bot.gear.kits[0].1, bot.reflex.left()), (0, 1040, 200));
+    assert_eq!((bot.gear.kit, kits(bot)[0].left, bot.reflex.left()), (0, 1040, 200));
     // Its storage down to 210, and this life fires 190 of them: 20 left,
     // under a magazine. The fullest other kit for the next life (the
     // AK-74U's 720 before the MP-153's 360), chosen once.
-    bot.gear.kits[0].1 = 210;
+    set_left(bot, 0, 210);
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (10, 0);
     assert_eq!(bot.pick_kit(), Some((1, 20, 720)));
@@ -180,15 +193,10 @@ pub(crate) fn a_bot_spent_of_its_first_kit_picks_its_second_for_the_next_life() 
     assert_eq!(bot.gear.kit, 1);
     assert_eq!(bot.reflex.held_gun().item, "ak_74u");
     assert_eq!(bot.reflex.left(), 120);
-    assert_eq!(bot.gear.kits[0].1, 20);
+    assert_eq!(kits(bot)[0].left, 20);
     // The rusher's kits: the MP-153, the Vityaz, the AK-74U.
     let rusher = bots.bots[1].as_ref().unwrap();
-    let items: Vec<&str> = rusher
-        .gear.kits
-        .iter()
-        .map(|(arms, _)| arms.primary.0.item)
-        .collect();
-    assert_eq!(items, ["mp_153", "vityaz", "ak_74u"]);
+    assert_eq!(guns(rusher), ["mp_153", "vityaz", "ak_74u"]);
 }
 
 /// Three kits, the first empty: the bot picks the fullest of the others,
@@ -208,11 +216,11 @@ pub(crate) fn a_bot_with_its_first_kit_empty_picks_the_fullest() {
         Trace::none(0),
     );
     let bot = bots.bots[0].as_mut().unwrap();
-    assert_eq!(bot.gear.kits.len(), 3);
+    assert_eq!(kits(bot).len(), 3);
     // This life's 200 were the kit's last, all fired.
-    bot.gear.kits[0].1 = 200;
-    bot.gear.kits[1].1 = 100;
-    bot.gear.kits[2].1 = 300;
+    set_left(bot, 0, 200);
+    set_left(bot, 1, 100);
+    set_left(bot, 2, 300);
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (0, 0);
     assert!(bot.reflex.dry());
@@ -221,7 +229,7 @@ pub(crate) fn a_bot_with_its_first_kit_empty_picks_the_fullest() {
     bot.new_life(0.5, None, Vec3::ZERO);
     assert_eq!((bot.gear.kit, bot.reflex.held_gun().item), (2, "mp_153"));
     assert_eq!(bot.reflex.left(), 60);
-    assert_eq!(bot.gear.kits[0].1, 0);
+    assert_eq!(kits(bot)[0].left, 0);
 }
 
 /// Every kit under a magazine: another only when it has more rounds than
@@ -244,9 +252,9 @@ pub(crate) fn every_kit_low_the_bot_picks_the_fullest_once() {
     let bot = bots.bots[0].as_mut().unwrap();
     // The Vityaz's storage 200, this life fired 180: 20 left (under a
     // magazine). The AK-74U's kit 10 (of 30), the MP-153's 1.
-    bot.gear.kits[0].1 = 200;
-    bot.gear.kits[1].1 = 10;
-    bot.gear.kits[2].1 = 1;
+    set_left(bot, 0, 200);
+    set_left(bot, 1, 10);
+    set_left(bot, 2, 1);
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (20, 0);
     // Nothing fuller than the present kit: it stays.
@@ -286,26 +294,18 @@ pub(crate) fn a_bot_of_a_higher_tier_carries_that_tiers_kits() {
         Trace::none(0),
     )
     .with_tiers(&[
-        Some(equipment(BotTier::High)),
-        Some(equipment(BotTier::Mid)),
-        Some(equipment(BotTier::High)),
+        Some(BotIdentity { equipment: equipment(BotTier::High), role: BotRole::Support }),
+        Some(BotIdentity { equipment: equipment(BotTier::Mid), role: BotRole::Camper }),
+        None,
     ]);
-    let items = |place: usize| -> Vec<&str> {
-        bots.bots[place]
-            .as_ref()
-            .unwrap()
-            .gear.kits
-            .iter()
-            .map(|(arms, _)| arms.primary.0.item)
-            .collect()
-    };
+    let items = |place: usize| guns(bots.bots[place].as_ref().unwrap());
     assert_eq!(items(0), ["ak_12", "sr3m", "vsk_94"]);
     assert_eq!(items(1), ["sv_98", "akmn", "pp2000"]);
     // A bot of no role keeps none.
     assert!(items(2).is_empty());
     let support = bots.bots[0].as_ref().unwrap();
     assert_eq!(support.reflex.held_gun().item, "ak_12");
-    assert_eq!(support.reflex.left(), support.gear.kits[0].0.primary.1);
+    assert_eq!(support.reflex.left(), kits(support)[0].arms.primary.1);
     assert_eq!(support.role, Some(BotRole::Support));
 }
 
@@ -338,16 +338,11 @@ pub(crate) fn a_rusher_carries_the_kit_its_equipment_says() {
                 Arc::new(Tuning::default()),
                 Trace::none(0),
             )
-            .with_tiers(&[Some(equipment); 4]);
-            let items = |place: usize| -> Vec<&str> {
-                bots.bots[place]
-                    .as_ref()
-                    .unwrap()
-                    .gear.kits
-                    .iter()
-                    .map(|(arms, _)| arms.primary.0.item)
-                    .collect()
-            };
+            .with_tiers(
+                &[BotRole::Rusher, BotRole::Flanker, BotRole::Support, BotRole::Camper]
+                    .map(|role| Some(BotIdentity { equipment, role })),
+            );
+            let items = |place: usize| guns(bots.bots[place].as_ref().unwrap());
             let weapon = |role| tier.gear().of_kit(role, rusher).weapon;
             let at = format!("{tier} {}", rusher.name());
             assert_eq!(
@@ -380,7 +375,7 @@ pub(crate) fn a_rusher_carries_the_kit_its_equipment_says() {
             );
             assert_eq!(
                 rusher_bot.reflex.left(),
-                rusher_bot.gear.kits[0].0.primary.1,
+                kits(rusher_bot)[0].arms.primary.1,
                 "{at}"
             );
         }
@@ -436,7 +431,7 @@ pub(crate) fn a_top_up_moves_the_kits_storage_into_the_stack_and_nowhere_else() 
     assert_eq!(bot.ammo().missing(), 0);
     // The storage short: only what it has. The kit's last 70 rounds, 10 in
     // hand: 60 more, not the 190 the life's count would allow.
-    bot.gear.kits[0].1 = 70;
+    set_left(bot, 0, 70);
     let hands = bot.reflex.hands();
     (hands.primary.rounds, hands.primary.spare) = (0, 10);
     bot.gear.life_carried = 80;
@@ -466,19 +461,20 @@ pub(crate) fn a_life_the_world_shows_in_another_kit_takes_that_kits_arms() {
         )
     };
     let mut bots = new(Tuning::default());
-    let storage: Vec<u32> = bots.bots[0].as_ref().unwrap().gear.kits.iter().map(|&(_, left)| left).collect();
+    let left = |bot: &Bot| kits(bot).iter().map(|kit| kit.left).collect::<Vec<u32>>();
+    let storage = left(bots.bots[0].as_ref().unwrap());
     assert!(bots.worn_kit(0, 0, 1_000).is_empty(), "its own kit");
     assert!(bots.worn_kit(0, 5, 1_000).is_empty(), "no such kit");
     let notes = bots.worn_kit(0, 1, 1_000);
     assert_eq!(notes.len(), 1, "{notes:?}");
     let bot = bots.bots[0].as_mut().unwrap();
     assert_eq!((bot.gear.kit, bot.reflex.held_gun().item, bot.reflex.left()), (1, "ak_74u", 120));
-    assert_eq!(bot.gear.kits.iter().map(|&(_, left)| left).collect::<Vec<_>>(), storage, "no storage spent");
+    assert_eq!(left(bot), storage, "no storage spent");
     assert_eq!(bot.worn_kit_moves(), 1);
     // This life fires 20 of the AK-74U's: at the next spawn (in the kit of its choice, the first) that kit has them off.
     let hands = bot.reflex.hands();
     hands.primary.rounds -= 20;
     bot.new_life(0.5, None, Vec3::ZERO);
-    assert_eq!((bot.gear.kits[0].1, bot.gear.kits[1].1), (storage[0], storage[1] - 20));
+    assert_eq!((kits(bot)[0].left, kits(bot)[1].left), (storage[0], storage[1] - 20));
     assert_eq!((bot.gear.kit, bot.reflex.held_gun().item), (0, "vityaz"));
 }

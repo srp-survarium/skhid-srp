@@ -1462,7 +1462,7 @@ mod phase_tests {
     #[test]
     fn an_smg_rusher_is_an_smg_whatever_its_role_is_called() {
         let tuning = Tuning::all_off();
-        let mut rusher = Bot::new(1, 3, Side::FIRST, Some("rusher"), &tuning);
+        let mut rusher = Bot::new(1, 3, Side::FIRST, Some(survarium::v026g::loadouts::BotRole::Rusher), &tuning);
         rusher.reflex = reflex::Reflex::armed(None);
         assert_eq!(tuning.personalities[rusher.personality].name, "rusher");
         let mut weapons = vec![None; 4];
