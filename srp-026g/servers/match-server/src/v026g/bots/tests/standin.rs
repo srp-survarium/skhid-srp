@@ -3515,6 +3515,7 @@ impl Game {
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
             // Research: what the HUD shows of the rule's state, as the server makes it from a world's rule.
             research: self.research.as_ref().map(super::standin_research::ResearchRule::shown),
+            lone: None,
             batteries: self
                 .batteries
                 .iter()

@@ -338,11 +338,14 @@ enum HudLine {
     HitMarkers,
     TabScreen,
     ResearchUnits,
+    ArtefactOnMap,
+    HeldTimes,
+    LadderKills,
 }
 
 impl HudLine {
     #[cfg(test)]
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 14] = [
         Self::ScoreBar,
         Self::Clock,
         Self::NextBattery,
@@ -354,6 +357,9 @@ impl HudLine {
         Self::HitMarkers,
         Self::TabScreen,
         Self::ResearchUnits,
+        Self::ArtefactOnMap,
+        Self::HeldTimes,
+        Self::LadderKills,
     ];
 }
 
@@ -630,7 +636,7 @@ impl ObjectiveMap {
     ) -> Option<ObjectiveBusy> {
         let carrying = match self.mode {
             Mode::Teams(_) => self.carrier(body),
-            // Not `body.carrying`: that is a battery of the gather rule, which no lone match has.
+            // Not `body.carrying`: Catch the Battery's carrier has his gun in the hands.
             Mode::Lone(_) => view.standing.holds_the_prize(body.place),
         };
         if carrying {
@@ -1309,7 +1315,7 @@ mod tests {
         let mut s = field(LoneMode::CatchTheBattery);
         for (shown, want) in [
             (ArtefactShown::NotYet, [false, false]),
-            (ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 60_000 }, [false, false]),
+            (ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 60_000, rule: LoneShown::rule_for_test() }, [false, false]),
             (ArtefactShown::Carried { by: 1 }, [false, true]),
         ] {
             let Standing::Lone(LoneShown::Catch { artefact, .. }) = &mut s.view.standing else { panic!("not its picture") };

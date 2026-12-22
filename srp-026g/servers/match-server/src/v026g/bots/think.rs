@@ -470,6 +470,7 @@ fn share(
         quiet,
         &mut bot.rng,
     ));
+    percepts.extend(know::carrier_dot(view, bot.side));
     // An enemy carrier's place, first-hand or the thief cheat's (a
     // callout is a teammate's own): whether he stays put (Intercept's
     // camping carrier). For `Source::Heard`, only update when the team

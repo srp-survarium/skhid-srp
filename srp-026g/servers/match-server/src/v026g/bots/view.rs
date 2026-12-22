@@ -28,6 +28,7 @@
 //!   walked off with unaware.)
 
 mod carriers;
+mod lone;
 mod moment;
 pub(super) mod research;
 mod throws;
@@ -49,12 +50,11 @@ use super::smoke::{Cloud, Clouds, Flown, MatchMs, SmokeCounts, SmokeGrenade, Smo
 use crate::v026g::drive::key;
 
 use carriers::{Carry, UsePress};
+pub(crate) use lone::{ArtefactShown, LoneShown};
 pub(crate) use moment::{
-    BatteryClock, BatteryState, CHEST, ContainerView, Death, LoneShown, MatchView, PlaceView, Sound, SoundKind, Standing,
+    BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
-#[cfg(test)]
-pub(crate) use moment::ArtefactShown;
 pub(crate) use research::{Shown, UnitShown, UnitsShown, team_of};
 
 /// A body this far over or under another is not beside it, metres.
@@ -111,6 +111,8 @@ pub(crate) struct WorldFacts {
     pub(crate) battery_clock: Option<BatteryClock>,
     /// Research: what the HUD shows of the units ([`UnitsShown`]); `None` outside Research.
     pub(crate) research: Option<UnitsShown>,
+    /// What the HUD shows of a lone rule besides the kills; `None`: nothing, a match of two teams, or the world did not say.
+    pub(crate) lone: Option<LoneShown>,
     /// [Gap 13] The respawn rule's waiting places and when each respawns (`m_player_respawn_times`, absolute match ms);
     /// `None` when the world has no respawn rule.
     pub(crate) respawns: Option<Vec<(Place, u32)>>,
@@ -1251,7 +1253,7 @@ impl Tracker {
             }
             state.stats = *stats;
         }
-        self.standing.read(facts.points, facts.can_respawn);
+        self.standing.read(facts.points, facts.can_respawn, facts.lone);
         if facts.battery_clock.is_some() {
             self.battery_clock = facts.battery_clock;
         }
@@ -1452,10 +1454,13 @@ impl Tracker {
                         }
                     }
                 };
+                // Arms Race has a battery a place, its own number (`docs/notes/arms-race.md`, "The battery in the hands").
+                let own_battery = matches!(&self.standing, Standing::Lone(shown) if shown.battery_in_hands(place)).then_some(place);
                 let carrying = self
                     .carries
                     .iter()
-                    .position(|carry| carry.carrier == Some(place));
+                    .position(|carry| carry.carrier == Some(place))
+                    .or(own_battery);
                 PlaceView {
                     place,
                     side: state.side,
