@@ -11,7 +11,7 @@ use crate::v026g::bots::nav_log;
 pub(super) const SEARCH_MIN_M: f32 = 5.0;
 /// The radius of a search at most, metres: a stale track's error grows 0.5 m a think (`Memory::update`); the radar's
 /// blur (15 m) and a few steps of the enemy's walk are inside it.
-const SEARCH_MAX_M: f32 = 20.0;
+pub(super) const SEARCH_MAX_M: f32 = 20.0;
 /// The look spots' spacing on and between the rings round the known place, metres.
 const SPOT_STEP_M: f32 = 7.0;
 /// Two look spots whose floors are nearer than this are one, metres.
@@ -41,8 +41,26 @@ pub(crate) struct Search {
     pub(super) next: usize,
 }
 
+impl Search {
+    /// Whether `track`, a sensing of the man searched for, takes the search off its area: it is outside the area, or much sharper than it
+    /// (a sight, a sound: its own area is a ring step smaller).
+    pub(super) fn left_by(&self, track: &Track) -> bool {
+        track.at.distance_xz(self.centre) > self.radius_m || search_radius(track) + SPOT_STEP_M < self.radius_m
+    }
+
+    /// Takes out the spots still to walk that `done` says need no look any more.
+    pub(super) fn drop_spots(&mut self, done: impl Fn(Vec3) -> bool) {
+        let mut k = 0;
+        let next = self.next;
+        self.spots.retain(|&at| {
+            k += 1;
+            k <= next || !done(at)
+        });
+    }
+}
+
 /// The radius a search round `track`'s place takes: its error, within [`SEARCH_MIN_M`] and [`SEARCH_MAX_M`].
-fn search_radius(track: &Track) -> f32 {
+pub(super) fn search_radius(track: &Track) -> f32 {
     track.error_m.clamp(SEARCH_MIN_M, SEARCH_MAX_M)
 }
 
@@ -185,15 +203,14 @@ pub(super) fn go_after(cx: &Ctx, track: &Track) -> Plan {
 ///
 /// None: the search goes on.
 pub(super) fn takes_over<'a>(cx: &'a Ctx, search: &Search) -> Option<&'a Track> {
-    let &Search { centre, radius_m, sensed, .. } = search;
+    let &Search { centre, sensed, .. } = search;
     let to_centre = cx.me.feet.distance_xz(centre);
     cx.threats().into_iter().find(|t| {
         if (t.who, t.time) == sensed {
             return false;
         }
         if t.who == sensed.0 {
-            return t.at.distance_xz(centre) > radius_m
-                || search_radius(t) + SPOT_STEP_M < radius_m;
+            return search.left_by(t);
         }
         let to_him = cx.me.feet.distance_xz(t.at);
         to_him + SWITCH_MARGIN_M < to_centre || (t.time > sensed.1 && to_him < to_centre)

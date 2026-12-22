@@ -9,6 +9,7 @@ use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
 use super::commander::Wake;
+use super::side::Side;
 use super::side_states::SideState;
 use know::{LookOutcome, Miss};
 use smoke_uses::smoke_uses;
@@ -97,6 +98,14 @@ impl Bots {
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
         remember(&due, bot, &percepts);
+        // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
+        match bot.side {
+            Side::Lone(_) => {
+                let watch = plays::prowl::Watch { now, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known };
+                bot.features.memory.prowling.think(&watch, &mut bot.rng);
+            }
+            Side::Team(_) => {}
+        }
         // [A393, fix-move] The sights-up enemy: the memory's track lifetime, the bot's own weapon's shot reach, the last corner
         // (his place in sight of the eye or of a corner of the route within the window's lead: a sight ray each, from the budget).
         let pick = match self.tracker.shot_reach_of(bot.place) {
@@ -1063,6 +1072,7 @@ fn decide(
             no_way: bot.routing.no_ways.held(),
             set_aside: &bot.features.memory.set_aside,
             failed_stands: &bot.features.memory.failed_stands,
+            prowling: &bot.features.memory.prowling,
             use_pressed: bot.playing.use_pressed,
             dry: bot.reflex.dry(),
             hit: bot.reflex.last_hit(),

@@ -108,10 +108,14 @@ impl ShotsKnown {
         }
     }
 
+    /// `who`'s latest gun shot the bot heard or saw (match ms).
+    pub(super) fn last(&self, who: Place) -> Option<u32> {
+        self.last.iter().find(|(place, _)| *place == who).map(|&(_, time)| time)
+    }
+
     /// Whether a known shot ended the protection of the life that started at `spawned`.
     fn ends(&self, who: Place, spawned: Option<u32>) -> bool {
-        let shot = self.last.iter().find(|(place, _)| *place == who).map(|&(_, time)| time);
-        matches!((spawned, shot), (Some(spawned), Some(shot)) if shot >= spawned)
+        matches!((spawned, self.last(who)), (Some(spawned), Some(shot)) if shot >= spawned)
     }
 
     /// Takes off `list` (enemy, until) each enemy whose present life (its start by `spawned`) has a known shot: the

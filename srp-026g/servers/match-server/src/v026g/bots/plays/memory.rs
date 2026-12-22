@@ -2,6 +2,7 @@
 
 use super::collect::FailedStand;
 use super::goals::Apart;
+use super::prowl::Prowling;
 use super::{PlayKind, TargetRef};
 use crate::v026g::bots::features::{Feature, Life};
 
@@ -18,11 +19,14 @@ pub(crate) struct BotState {
     pub(crate) failed_stands: Vec<FailedStand>,
     /// [take.clear_first] Its state at a held battery, if any (`clear_first::clear_first`).
     pub(crate) clearing: Option<super::clear_first::Clearing>,
+    /// A player alone: the ground it has seen, the shooters it has heard and the way it came (`prowl`).
+    pub(crate) prowling: Prowling,
 }
 
 impl Feature for BotState {
     /// It remembers over its lives: each entry runs out by its own time, or the plays end it.
     fn new_life(&mut self, _life: &Life) {
-        let Self { set_aside: _, apart: _, failed_stands: _, clearing: _ } = self;
+        let Self { set_aside: _, apart: _, failed_stands: _, clearing: _, prowling } = self;
+        prowling.new_life();
     }
 }
