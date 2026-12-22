@@ -118,7 +118,10 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
     if let Some(in_play) = timed.as_ref().and_then(|timed| timed.in_play()) {
         bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
     }
-    let tickets = (mode == RuleMode::TeamDeathmatch).then_some(60);
+    let tickets = (mode == RuleMode::TeamDeathmatch).then(|| tickets(bench_settings(), map_row(level, mode).tickets_count));
+    if let Some(tickets) = tickets {
+        eprintln!("  team deathmatch: {tickets} tickets a team");
+    }
     let mut game = Game::seated(
         world.clone(),
         seats,
@@ -172,6 +175,15 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
     game
 }
 
+/// A team's tickets at the start of a Team Deathmatch (`SRP_BENCH_TICKETS`): the bench's own, or `of_map`, the map's as live.
+fn tickets(settings: &BenchSettings, of_map: u32) -> u32 {
+    match settings.var("SRP_BENCH_TICKETS").ok().as_deref() {
+        None | Some("") => 60,
+        Some("map") => of_map,
+        Some(other) => panic!("SRP_BENCH_TICKETS={other:?}: map, or unset for the bench's 60"),
+    }
+}
+
 /// As the game does (`gather_victory_items_rule::select_spawners`):
 /// this many batteries at spawners drawn at random (the mode's
 /// count is 10), not one at every spawner.
@@ -220,4 +232,16 @@ pub(super) fn head_start(game: &mut Game, mode: RuleMode) -> [u32; 2] {
         }
     }
     game.points
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_team_deathmatch_has_the_benchs_tickets_or_the_maps() {
+        let of = |pairs: &[(&str, &str)]| tickets(&BenchSettings::from_pairs(pairs), 150);
+        assert_eq!((of(&[]), of(&[("SRP_BENCH_TICKETS", "")]), of(&[("SRP_BENCH_TICKETS", "map")])), (60, 60, 150));
+        assert!(std::panic::catch_unwind(|| of(&[("SRP_BENCH_TICKETS", "100")])).is_err());
+    }
 }
