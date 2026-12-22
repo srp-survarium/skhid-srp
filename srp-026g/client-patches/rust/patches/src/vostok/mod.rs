@@ -325,3 +325,4 @@ pub mod decal_edit;
 pub mod lobby_idle;
 
 pub mod render_size;
+pub mod surface_detail;

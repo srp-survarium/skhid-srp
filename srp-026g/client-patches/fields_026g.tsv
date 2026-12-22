@@ -3317,3 +3317,5 @@ vostok::render::model_lods	list0	0x4	ptr<u8>	level 0's surface record indices, a
 vostok::render::model_lods	list1	0x8	ptr<u8>	level 1's (as list0)
 vostok::render::model_lods	list2	0xC	ptr<u8>	level 2's (as list0)
 vostok::render::image	static_instance_vtable	0x9F2B24	u32	static_render_model_instance's vtable (renderer-026g.md 2.1)
+vostok::render::render_target_place	texture	0x9C	ptr<vostok::render::res_texture>	the place's target as a texture, 0 while not made: set_target_context clones it into the context's texture of the same place (0x149CD1..), which the effects bound by name when they were compiled
+vostok::render::backend	ps_samplers_changed	0x6E	u8	m_dirty_objects.pixel_samplers: the next draw's flush calls samplers_handler<1>::apply only with it set (0x3C91B5), which then sets every sampler of the pass's list

@@ -109,9 +109,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
       moving thing's edge) shows for a frame where it was. SMAA 1x's passes, one resolve and the
       objects' motion vectors: the most GPU time of the five (not timed).
     - TAA: eight jittered frames accumulated (patch 347): the steadiest and the softest, more in
-      motion; what the vectors miss can trail. The 85 % and 67 % scales reconstruct with it alone.
+      motion; what the vectors miss can trail. The 85 % and 67 % scales need it.
   - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene
-    larger (the jitter half a scene pixel) and scale it down; 85 % and 67 % reconstruct with TAA only:
+    larger (the jitter half a scene pixel) and scale it down; 85 % and 67 % compute the opaque
+    scene's colour at fewer points and draw all else at the window's size, with TAA only
+    (renderer-026g.md 10.1, "Below native resolution"):
     with any other choice they draw at the window's size, so the scale's list is dimmed with "Needs
     Antialiasing: TAA." and picking 85 % or 67 % sets TAA (`SrpNeeds.as`). SMAA T2x serves Motion
     blur's need at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).

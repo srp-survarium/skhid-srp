@@ -9,7 +9,7 @@ use core::ptr::{null, null_mut, write};
 
 use super::back_buffer::Desc;
 use super::motion_vectors::Matrix;
-use super::render_size::{ColourTarget, Scratch, Size};
+use super::render_size::{self, ColourTarget, Scratch, Size, WindowTargets};
 use super::render_stage::{self, RenderSceneId, ViewFrame};
 use super::world::{floats, read};
 use super::{Context, Thread};
@@ -19,6 +19,8 @@ use crate::raw;
 const POSITION: usize = 9;
 const MOTION: usize = 18;
 const FRAME: usize = 55;
+const NORMAL: usize = 10;
+const ALBEDO: usize = 13;
 /// The gloss, in y (the G-buffer's parameters).
 const PARAMETERS: usize = 15;
 /// The distortion's offsets and mask.
@@ -30,6 +32,7 @@ const LIGHT: usize = 31;
 const COPY: usize = 56;
 /// The stages' places in the renderer's: the G-buffer and the distortion's offsets.
 const GBUFFER: usize = 1;
+pub const DECALS: usize = 2;
 const OFFSETS: usize = 3;
 /// The sky's forward stage (stage_forward +94h).
 const SKY: u32 = 1;
@@ -81,6 +84,23 @@ impl Hosts {
     }
 }
 
+/// What [`Frame::draw_depth`] draws of the frame's surfaces.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Drawn {
+    Depth,
+    /// Their G-buffer and the decals on it too.
+    Surfaces,
+}
+
+/// The depth and the motion the lit frame was drawn with; nothing after the
+/// resolve reads them.
+enum Sampled {
+    /// Copies: what the window's pixels are resolved with is drawn in their place.
+    Copied(Scratch),
+    /// Still in the samples' own targets.
+    InPlace,
+}
+
 /// The targets of ours, made at the frame's size and formats.
 pub struct Targets {
     size: Size,
@@ -89,9 +109,7 @@ pub struct Targets {
     newest: usize,
     /// The unjittered depth of the frame before.
     kept_depth: ColourTarget,
-    /// The depth and the motion the lit frame was drawn with; nothing after
-    /// the resolve reads them.
-    sampled: Scratch,
+    sampled: Sampled,
     /// The last two resolves' light and gloss, from the first frame that
     /// draws something that reads them; `newest` is the last one's.
     light: Option<([ColourTarget; 2], usize)>,
@@ -129,7 +147,8 @@ impl Seen {
     }
 }
 
-/// The frame at `frame.opaque_lit`.
+/// The frame at `frame.opaque_lit`: `table` its targets from the resolve on,
+/// `lit` those the lit frame is in, the same but below the window's size.
 pub struct Frame {
     stage: raw::StageForward,
     owner: raw::StageOwner,
@@ -137,6 +156,7 @@ pub struct Frame {
     gbuffer: raw::Stage,
     context: raw::RendererContext,
     table: raw::RenderTargetTable,
+    lit: raw::RenderTargetTable,
     backend: raw::Backend,
     d3d: raw::ImmediateContext,
     /// The resolve's effect and the depth copy's.
@@ -157,9 +177,11 @@ impl Frame {
             let post = owner.stages().and_then(|stages| stages.postprocess()).expect("the post-process stage");
             let gbuffer = owner.places().and_then(|places| places.at(GBUFFER).stage()).expect("the G-buffer stage");
             let context = stage.context().expect("the stage's context");
+            let table = context.targets().expect("the context's targets");
             Some(Frame {
                 stage, owner, post, gbuffer, context,
-                table: context.targets().expect("the context's targets"),
+                table,
+                lit: table,
                 backend: raw::image::backend_global().backend().expect("the backend"),
                 d3d: raw::image::device_global().device().and_then(|device| device.context()).expect("the device"),
                 resolve: post.temporal_effect()?,
@@ -168,9 +190,25 @@ impl Frame {
         }
     }
 
+    /// The lit frame stays where it is and all that follows is drawn at the
+    /// window's size, into targets of its own.
+    pub fn show_at_window(self, thread: &Thread, window: WindowTargets) -> Frame {
+        self.release();
+        let table = render_size::show_at_window(thread, self.context, self.owner, self.lit, window);
+        Frame { table, ..self }
+    }
+
+    fn at_window(&self) -> bool {
+        self.table != self.lit
+    }
+
     fn target(&self, place: usize) -> raw::RenderTarget {
-        // SAFETY: a place of the context's table; the frame's targets are made.
-        unsafe { self.table.places().at(place).target() }.expect("a target of the frame")
+        Self::target_of(self.table, place)
+    }
+
+    fn target_of(table: raw::RenderTargetTable, place: usize) -> raw::RenderTarget {
+        // SAFETY: a place of one of the frame's tables, whose targets are made.
+        unsafe { table.places().at(place).target() }.expect("a target of the frame")
     }
 
     fn texture(target: raw::RenderTarget) -> raw::HwResource {
@@ -207,7 +245,11 @@ impl Frame {
             history: [of(HISTORY), of(HISTORY)],
             newest: 0,
             kept_depth: of(Scratch::DEPTH),
-            sampled: Scratch::of(thread, size).expect("frame_resolve: the targets shared with the glass"),
+            sampled: if self.at_window() {
+                Sampled::InPlace
+            } else {
+                Sampled::Copied(Scratch::of(thread, size).expect("frame_resolve: the targets shared with the glass"))
+            },
             light: None,
         }
     }
@@ -242,9 +284,10 @@ impl Frame {
     /// The depth and motion the lit frame was drawn with, kept beside the
     /// ones about to be drawn in their place.
     pub fn keep_sampled(&self, targets: &Targets) {
+        let Sampled::Copied(kept) = &targets.sampled else { return };
         self.release();
-        self.copy(targets.sampled.depth.target(), self.target(POSITION));
-        self.copy(targets.sampled.colour.target(), self.target(MOTION));
+        self.copy(kept.depth.target(), self.target(POSITION));
+        self.copy(kept.colour.target(), self.target(MOTION));
     }
 
     /// Takes the jitter off the frame's projection, for everything drawn
@@ -262,9 +305,13 @@ impl Frame {
 
     /// The frame's opaque surfaces into its depth again, by the G-buffer
     /// stage's own draws in its own order (0x177C9A..0x177CD2) with no
-    /// colour bound, then target 9 from that depth, as it does (0x177CD7).
-    /// Every later stage tests and reads this depth.
-    pub fn draw_depth(&self, ctx: &Context<'_>) {
+    /// colour bound, or its own three targets, then target 9 from that depth,
+    /// as it does (0x177CD7). Every later stage tests and reads this depth.
+    pub fn draw_depth(&self, ctx: &Context<'_>, what: Drawn) {
+        let [albedo, normal, parameters] = match what {
+            Drawn::Depth => [None; 3],
+            Drawn::Surfaces => [ALBEDO, NORMAL, PARAMETERS].map(|place| Some(self.target(place))),
+        };
         const DEPTH_AND_STENCIL: u32 = 3;
         let mut drawn = 0;
         // SAFETY: the frame's own depth-stencil, cleared as the frame's
@@ -276,7 +323,7 @@ impl Frame {
             let depth = read(self.backend.base_depth_stencil());
             self.release();
             raw::engine_context_clear_depth_stencil(Some(self.d3d), depth as usize as *mut c_void, DEPTH_AND_STENCIL, 1.0, 0);
-            raw::engine_set_render_targets(None, None, None, None, Some(self.backend));
+            raw::engine_set_render_targets(albedo, normal, parameters, None, Some(self.backend));
             write(self.backend.depth_stencil(), depth);
             write(self.backend.depth_stencil_dirty(), 1);
             let surfaces: *const c_void = self.context.scene_view().expect("the frame's view").gbuffer_surfaces().cast();
@@ -301,6 +348,16 @@ impl Frame {
             raw::engine_gbuffer_fill_surface(Some(position), Some(self.context));
         }
         self.release();
+        if what == Drawn::Surfaces {
+            // SAFETY: the decals' own stage, as execute_stages calls it after
+            // the G-buffer's: it reads the depth just copied.
+            unsafe {
+                if let Some(stage) = self.owner.places().and_then(|places| places.at(DECALS).stage()) {
+                    raw::engine_stage_execute(Some(stage));
+                }
+            }
+            self.release();
+        }
     }
 
     /// The motion pass again, against that depth: every surface's vector and
@@ -376,12 +433,13 @@ impl Frame {
         let of = || ColourTarget::make(thread, size, HISTORY).expect("frame_resolve: a target of the light's history");
         let (light, newest) = targets.light.take().unwrap_or_else(|| ([of(), of()], 0));
         let next = 1 - newest;
+        let [sampled_light, sampled_gloss] = [LIGHT, PARAMETERS].map(|place| Self::target_of(self.lit, place));
         let [lit, gloss] = [LIGHT, PARAMETERS].map(|place| self.target(place));
         let draw = match history {
             LightHistory::None => Draw::Light,
             LightHistory::Last => Draw::LightOverLast,
         };
-        let views = [Self::shader_view(lit), Self::shader_view(gloss), Self::shader_view(light[newest].target())];
+        let views = [Self::shader_view(sampled_light), Self::shader_view(sampled_gloss), Self::shader_view(light[newest].target())];
         self.draw(targets, hosts, constants, draw, views, [Some(light[next].target()), None]);
         let made = [null_mut(), null_mut(), Self::shader_view(light[next].target())];
         self.draw(targets, hosts, constants, Draw::LightBack, made, [Some(lit), Some(gloss)]);
@@ -396,9 +454,13 @@ impl Frame {
         // SAFETY: the context's last adapted luminance, a 1x1 texture made
         // with its targets.
         let adapted = unsafe { self.table.adapted_luminance().map_or(0, |texture| read(texture.shader_view())) } as usize as *mut c_void;
+        let (depth, motion) = match &targets.sampled {
+            Sampled::Copied(kept) => (kept.depth.target(), kept.colour.target()),
+            Sampled::InPlace => (Self::target_of(self.lit, POSITION), Self::target_of(self.lit, MOTION)),
+        };
         let own = [
-            Self::shader_view(targets.sampled.depth.target()), Self::shader_view(targets.sampled.colour.target()),
-            Self::shader_view(self.target(FRAME)), Self::shader_view(targets.history[targets.newest].target()),
+            Self::shader_view(depth), Self::shader_view(motion),
+            Self::shader_view(Self::target_of(self.lit, FRAME)), Self::shader_view(targets.history[targets.newest].target()),
             Self::shader_view(targets.kept_depth.target()), adapted,
         ];
         assert!(own.iter().all(|view| !view.is_null()), "frame_resolve: an input without a view");

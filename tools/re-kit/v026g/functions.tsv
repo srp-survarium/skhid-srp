@@ -550,6 +550,8 @@ va	status	ref_021d	name
 0x001606f0	reviewed	0x000fc0b3	vostok::render::grass_world::render
 0x00160970	reviewed	0x000fc268	vostok::render::grass_world::clear
 0x00160a90	reviewed	0x000fc314	vostok::render::grass_world::initialize
+0x00162860	reviewed		vostok::render::renderer_context_targets::renderer_context_targets
+0x001628b0	reviewed		vostok::render::renderer_context_targets::~renderer_context_targets
 0x001629a0	reviewed	0x000fd7c3	vostok::render::renderer_context_targets::new_rt
 0x00162b20	reviewed	0x000fd8e0	vostok::render::renderer_context_targets::new_lt
 0x00162da0	reviewed	0x000fd97d	vostok::render::renderer_context_targets::create_targets

@@ -2382,6 +2382,83 @@ changed the first two temporal measures by at most 2%. Walking at
 to 3.55 and 5.70 to 5.36. The wall held its contrast through a turn.
 Foliage and the skyline softened, and wind varies between captures.
 
+#### Below native resolution (render scale 85 and 67 %)
+
+State 2026-12-23: written and compiled; the resolve's arithmetic is checked on made-up frames (a port of
+it in Python: a still and a moving edge, a wire); **no game has run it**. 100 % and above are drawn as before.
+
+The rule (the owner's): every pixel of the window has its exact depth, motion and surface. Only the
+colour of the lit opaque scene is computed at fewer points, and a pixel takes it from samples of its own
+surface: this frame's, and those the history holds where the exact motion lands on that surface at the
+depth it had. No colour decides anything.
+
+**Two sizes in a frame.** The engine has one table of targets for a window (window+118h, 76 places of A0h) and
+its effects bind their textures by name when they are compiled: the context's own `res_texture` of each
+place (+123Ch + n * A0h). `renderer_context::set_target_context` 0x149BD0 (ESI the context, EAX a table,
+the force on the stack) puts every pass on another table: it clones each place's texture into the
+context's (`res_texture::clone` 0x3D1000, counted references) and makes `screen_res` of the table's size. So a
+scale below 100 % has two whole tables (`vostok/render_size.rs`, `WindowTable`):
+
+- the window's own, of the samples' size (`render_window.targets_size`), with a depth-stencil of ours;
+- a second of the window's size, made by the engine's constructor 0x162860 (create_targets with it) at the same
+  set_size and taken down by its destructor 0x1628B0. A place points into itself: the table never moves.
+
+At `frame.opaque_lit` (0x1AB912, the start of slot 13) the frame changes over, once: the emission is added to the
+samples; the places of one size whatever the frame's (59 to 72, 74, 75: the eye's luminance, the
+scattering tables) and the god rays (4, 5) become the second table's too, by reference; the context
+takes the second table; viewport and depth-stencil are the render output's; `perform_surfaces_clearing`
+0x13C660 clears them as at a frame's start. The next frame's setup_render_output_window (0x13D297) puts the
+window's table back. `hud_options/render_size.rs` holds which part a frame is in (`Part`).
+
+| Drawn | At | Reads |
+| --- | --- | --- |
+| slots 0 to 12: shadows, G-buffer, decals, wetness, AO, probes, lights, sun, sky, composition and its reflections, fog; the emission | the samples | their own table |
+| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the G-buffer (10, 13, 15) and the decals too |
+| the resolve: 55, and 31 and 15.y always | the window's | samples: 55, 9, 18, 31, 15 of the first table; the window's 9 and 18; its history and kept depth |
+| slot 13, the sky's forward stage | the window's | the window's depth |
+| slot 14, water | the window's; its reflection (6) half of that | 55, 56 (its copy), 9, 31 (foam), 15.y (gloss), 71, 72 |
+| the glass run (patch 447), slots 2, 4 to 7, 9, 11, 12 again | the window's; its AO as at 100 % | the window's G-buffer it writes itself over the one above, 9, depth; its own 8, 20 to 38, 40 to 44; the frame's god rays (5), of the samples |
+| slots 15, 16: forward, lights on it, the lit particles | the window's; 57, 58 half of that | 9, depth, 71, 72 |
+| slot 17, rain | the window's | 9, 31 (the 0.11 weathers'), 56 |
+| slots 18, 20: particles | the window's | 9, depth, 57, 58 |
+| slot 19, distortion | the window's | 55, 56, 16, 17 |
+| slot 21, volume fog | the window's | 9, 55 |
+| slot 22, the foreground | the window's | depth |
+| slot 23, post-process: bloom, lenses, motion blur, eye adaptation, sharpening | the window's and its halvings | 55, 18, 9 of the window; 59 to 70 |
+
+**The gather** (`temporal_antialiasing.ps`, `sampled()`; pack temporal-aa@29). A sample counts for a pixel when it
+fell on the pixel (within half a pixel of its centre) and does not move apart from the surface there: that is the
+surface's share of the pixel, an edge's smoothness; or, from further off, when it is the pixel's own surface: of its
+class (patch 450), of its motion within half a pixel, and on its plane. One over the depth is linear on the
+screen over a plane, so the plane is known from the pixels beside: the slope of a side whose next two pixels are
+on one line with this one. A first-person surface is compared in its own depth. The weight is exp(-4 d²), d in the window's
+pixels; the history's w holds the weight gathered, at most one cycle's (2π), 1.5 where it was resampled
+between texels. The light and the gloss that water and the 0.11 rain read are gathered the same way.
+
+**The jitter** has 8 places for each window pixel a sample stands for: 12 at 85 %, 18 at 67 % (Halton 2, 3).
+By arithmetic a still pixel has 5 to 11 samples of its own in a cycle and waits 5 frames at most (85 %: 6
+to 11, and 3). The 0.11 weathers accumulate too: the pair of places they keep at 100 % leaves pixels without a sample.
+
+**The textures' detail.** The device picks a level by the distance of the samples, the picture has the
+window's pixels: the G-buffer's and the decals' programs and the emission's sample with the engine's states moved by
+log2(samples / pixels) / 2 (-0.23 and -0.58 levels; `samplers.pixel` 0x3D5EF3,
+`vostok/surface_detail.rs`), and the texture streamer is given the window's size (`render.streaming_size` 0x13D42D).
+
+**What has no exact form**, whatever the method, because no data says it:
+
+- what changes in place (a moving light or shadow, a scrolling texture) has no motion: with nothing guessed
+  from colours it comes in over a cycle, 12 to 18 frames, where 100 % holds the history within the frame's colours;
+- a pixel whose surface neither a sample in reach nor the history has (a thin thing just uncovered) has no
+  colour that frame. It shows the nearest sample with no weight, so the first sample of its own replaces it whole;
+- the edge of a thing that moves against what is behind it is as the pixels' centres say: no smoothing until it rests;
+- beside a pane the glass run's AO reads the opaque surfaces' normals without their wetness: slot 4 wets the samples alone.
+
+**Memory** at 2560x1440 with every option on, by the places' formats: 511 MiB of frame and resolve targets at 100 %
+(567 with water or 0.11 rain in view); 804 at 85 % and 691 at 67 % (42 more with glass in view, as at 100 %). A lower scale saves shading, not memory.
+
+A scale below 100 % without TAA waits at the window's size (`Frame::WaitingForTaa`) and the menu dims it
+(`SrpNeeds.as`). Apply, and TAA on or off, make the targets again at the next frame; the old go first.
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and

@@ -44,6 +44,7 @@ order = 21
 [[hook]]
 site = "gbuffer.targets_set"
 handler = "on_targets_set"
+order = 0
 
 # a surface instance the draws' table does not hold (the filter binds the ones it holds)
 [[hook]]

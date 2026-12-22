@@ -695,3 +695,10 @@ engine_foreground_begin	0x13e010	ESP+4:receiver	void engine_foreground_begin(str
 engine_foreground_end	0x13e120	EAX:receiver	void engine_foreground_end(struct stage_owner *receiver)	thunk	
 engine_set_projection	0x14a6f0	EAX:projection ESP+4:context	void engine_set_projection(const float *projection, struct renderer_context *context)	thunk	
 engine_device_create_buffer	ID3D11Device+0xc	-	unsigned int engine_device_create_buffer(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **buffer)	com	
+engine_set_target_context	0x149bd0	ESI:renderer EAX:target ESP+4:force	void engine_set_target_context(struct renderer_context *context, struct render_target_table *table, unsigned int force)	thunk	
+engine_construct_target_table	0x162860	ESI:table ESP+4:estimate ESP+8:width ESP+12:height	struct render_target_table *engine_construct_target_table(void *table, unsigned int estimate, unsigned int width, unsigned int height)	thunk	
+engine_destroy_target_table	0x1628b0	EAX:table	void engine_destroy_target_table(struct render_target_table *table)	thunk	
+engine_clear_frame_surfaces	0x13c660	ESP+4:renderer	void engine_clear_frame_surfaces(struct stage_owner *renderer)	stdcall	
+engine_device_create_sampler_state	ID3D11Device+0x5c	-	unsigned int engine_device_create_sampler_state(void *device, const void *desc, void **state)	com	
+engine_sampler_state_get_desc	ID3D11SamplerState+0x1c	-	void engine_sampler_state_get_desc(void *state, void *desc)	com	
+engine_context_ps_set_samplers	ID3D11DeviceContext+0x28	-	void engine_context_ps_set_samplers(struct immediate_context *context, unsigned int start, unsigned int count, void *const *samplers)	com	

@@ -6,19 +6,27 @@
 //! through eight places of the Halton (2, 3) sequence, one a frame, and the
 //! resolve (patch 451) accumulates them. SMAA T2x and the 0.11 weathers keep
 //! the game's pair, half a pixel apart on each axis.
+//!
+//! Below the window's size (hud_options/render_size.rs) the places are more,
+//! so that a pixel of the window gets as many samples in a cycle as one of
+//! the frame's own does: eight for each of the window's pixels a sample
+//! stands for. A pair of places cannot give each pixel a sample, so there the
+//! 0.11 weathers accumulate as the others do.
 
 #![forbid(unsafe_code)]
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::frame_resolve::{self, Jitter};
+use crate::hud_options::Sampling;
+use crate::vostok::render_size::Size;
 use crate::vostok::render_stage;
 use crate::vostok::{Context, Flow, NoExit};
 
-/// The jitter's places in pixels, the Halton (2, 3) sequence's first eight
-/// points less a half: each a frame, so every eight frames sample a still
-/// pixel evenly.
-pub const PLACES: [[f32; 2]; 8] = [
+/// The jitter's places in pixels, the Halton (2, 3) sequence's first points
+/// less a half: each a frame. The first [`NATIVE`] sample a still pixel
+/// evenly, and so do the first 12 (85 %) and all 18 (67 %).
+const PLACES: [[f32; 2]; 18] = [
     [0.0, -1.0 / 6.0],
     [-0.25, 1.0 / 6.0],
     [0.25, -7.0 / 18.0],
@@ -27,19 +35,38 @@ pub const PLACES: [[f32; 2]; 8] = [
     [-0.125, -5.0 / 18.0],
     [0.375, 1.0 / 18.0],
     [-0.4375, 7.0 / 18.0],
+    [0.0625, -25.0 / 54.0],
+    [-0.1875, -7.0 / 54.0],
+    [0.3125, 11.0 / 54.0],
+    [-0.3125, -19.0 / 54.0],
+    [0.1875, -1.0 / 54.0],
+    [-0.0625, 17.0 / 54.0],
+    [0.4375, -13.0 / 54.0],
+    [-0.46875, 5.0 / 54.0],
+    [0.03125, 23.0 / 54.0],
+    [-0.21875, -23.0 / 54.0],
 ];
+/// The places of a cycle where the scene has the window's pixels or more.
+const NATIVE: usize = 8;
 
-/// The frame's place in [`PLACES`], counted by the render thread at each
+/// The places of a cycle.
+fn cycle(sampling: Option<Sampling>) -> usize {
+    let points = |size: Size| size.width as usize * size.height as usize;
+    sampling.map_or(NATIVE, |s| (NATIVE * points(s.window)).div_ceil(points(s.scene))).min(PLACES.len())
+}
+
+/// The frame's place in its cycle of [`PLACES`], counted by the render thread at each
 /// jittered frame (push_jittering runs once a frame).
 static PLACE: AtomicU32 = AtomicU32::new(0);
 
-/// `taa.jitter_offsets`: this frame's place, the next of the eight.
+/// `taa.jitter_offsets`: this frame's place, the next of its cycle.
 pub fn on_jitter(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if crate::v011w_render::uses_two_samples(ctx, render_stage::StageSite::Jitter) {
+    let sampling = crate::hud_options::sampling(ctx.thread());
+    if sampling.is_none() && crate::v011w_render::uses_two_samples(ctx, render_stage::StageSite::Jitter) {
         frame_resolve::jittered(ctx.thread(), Jitter::Pair);
         return Flow::Continue;
     }
-    let place = (PLACE.load(Ordering::Relaxed) + 1) % PLACES.len() as u32;
+    let place = (PLACE.load(Ordering::Relaxed) + 1) % cycle(sampling) as u32;
     PLACE.store(place, Ordering::Relaxed);
     let [x, y] = PLACES[place as usize];
     render_stage::set_jitter(ctx, [x, y]);
@@ -63,6 +90,10 @@ mod tests {
             }
             r
         };
+        let of = |scene: [u32; 2]| {
+            Some(Sampling::for_test(Size { width: scene[0], height: scene[1] }, Size { width: 2560, height: 1440 }))
+        };
+        assert_eq!([cycle(None), cycle(of([2176, 1224])), cycle(of([1716, 964]))], [8, 12, 18]);
         for (i, place) in PLACES.iter().enumerate() {
             let i = i as u32 + 1;
             assert!((f64::from(place[0]) - (halton(i, 2) - 0.5)).abs() < 1e-6);

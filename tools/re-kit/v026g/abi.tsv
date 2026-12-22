@@ -444,7 +444,7 @@ va	name	source	ret_cleanup	result
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	manual	12	
 0x0013c090	vostok::render::sort_surfaces_predicate::operator()	manual	4	
 0x0013c160	vostok::render::renderer::sort_models	manual	12	
-0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	
+0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	none; clears places 7, 34, 31, 57, 56, 55 of the context's current table, the backend's base depth-stencil and every stage's own (clear_surfaces, vtable+10h); nothing outside that table and depth-stencil
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	manual	0	
 0x0013c9e0	vostok::render::renderer::is_ready_for_render	manual	16	
 0x0013ccd0	vostok::render::renderer::start_profile_stages	manual	0	
@@ -462,7 +462,7 @@ va	name	source	ret_cleanup	result
 0x00148570	vostok::render::renderer_context::renderer_context	manual	4	EAX: same context storage receiver
 0x00149a90	vostok::render::renderer_context::set_scene_view	manual	4	
 0x00149b90	vostok::render::renderer_context::get_view2shadow	manual	0	EAX: interior selected matrix address
-0x00149bd0	vostok::render::renderer_context::set_target_context	manual	4	
+0x00149bd0	vostok::render::renderer_context::set_target_context	manual	4	none; another table, another size than the last (+4120h/+4124h) or force: +119Ch and the size stored, screen_res (+5464h) made of the size, and each of the 76 places' textures (+9Ch, not 0) cloned by res_texture::clone into the context's own at +123Ch + place * A0h, which the effects bound by name when compiled: one call puts every pass on another table. The next frame's setup_render_output_window (0x13BAC0, from 0x13D297) calls it with the window's (+118h)
 0x00149d10	vostok::render::renderer_context::set_w	manual	4	
 0x00149ec0	vostok::render::renderer_context::set_static_frame_parameters	manual	4	
 0x0014a240	vostok::render::renderer_context::set_v	manual	8	
@@ -3799,3 +3799,5 @@ va	name	source	ret_cleanup	result
 0x003b9d90	vostok::input::platform::mouse::process	manual	4	none; the poll's state to the input world's handlers in priority order: each changed button a press or a release, a held one, then the move to each handler's on_mouse_move (vtable+0Ch: the input world, x +4h, y +8h, the wheel +0Ch) until one answers 1, only when one of the three is not 0 (0x3B9EF8..0x3B9F08): input_world::tick runs it right after execute (0x3B7C72)
 0x00176940	vostok::render::fill_surface	manual	0	
 0x001a1850	vostok::render::stage_shadow_mask::clear_surfaces	manual	0	
+0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	manual	12	EAX = the table (its address in ESI); its 76 places are constructed in place with pointers into themselves (0x149A50): the object is not moved after
+0x001628b0	vostok::render::renderer_context_targets::~renderer_context_targets	manual	0	none; lets go of one reference of every place's texture (+9Ch) and target (+98h), 0 ones passed over

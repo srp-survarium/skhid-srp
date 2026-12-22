@@ -111,6 +111,17 @@ site = "render.output_setup"
 handler = "on_output_setup"
 install = "on_demand"
 
+# below the window's size the streamer still takes the window's
+[[hook]]
+site = "render.streaming_size"
+handler = "on_streaming_size"
+install = "on_demand"
+
+[[hook]]
+site = "samplers.pixel"
+handler = "on_pixel_sampler"
+install = "on_demand"
+
 # The 2D drawing (the console, the renderer's statistics, the vostok ui) in
 # the window's pixels at every scale: after the stages and after the
 # interface's movies.

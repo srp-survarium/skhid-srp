@@ -140,7 +140,8 @@ pub fn seen(thread: &Thread) -> Option<Region> {
 }
 
 /// At `glass_layer.surface`, which the entry reaches for a one-layer
-/// material alone: the surface the G-buffer pass is drawing.
+/// material alone: the surface the G-buffer pass is drawing. The layer is
+/// drawn at the window's size, also where the pass draws fewer samples.
 pub fn collect(ctx: &Context<'_>) {
     use raw::site::glass_layer_surface as site;
     if DRAWN.with(ctx.thread(), |sheets| sheets.list) == List::Closed {
@@ -158,7 +159,8 @@ pub fn collect(ctx: &Context<'_>) {
         let [x, y, z, radius]: [f32; 4] = floats(surface.sphere());
         (surface, read(args.pre_pass()) != 0, read(args.first_person()) != 0, floats::<6>(surface.bounds()),
          Ball { centre: [x, y, z], radius }, floats::<16>(context.view_projection()),
-         Size { width: desc.width, height: desc.height })
+         crate::hud_options::sampling(ctx.thread())
+             .map_or(Size { width: desc.width, height: desc.height }, |sampling| sampling.window))
     };
     if pre_pass {
         return; // the colour pass draws it again

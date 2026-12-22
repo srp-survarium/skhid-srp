@@ -112,6 +112,7 @@ typedef struct {
     int object;           /* the front layer moves by a vector of its own */
     int wire, pair;
     int cut;              /* the frame whose kept depths are of another place */
+    int percent;          /* the render scale where it is below 100: fewer samples than pixels */
 } Scene;
 
 static const Scene scenes[] = {
@@ -121,7 +122,21 @@ static const Scene scenes[] = {
     {"moving object", .60, 0, 1, 0, 0, 0},
     {"two samples", 0, 0, 0, 0, 1, 0},
     {"cut", 0, 0, 0, 0, 0, 40},
+    {"67% still edge", 0, 0, 0, 0, 0, 0, 67},
+    {"67% still wire", 0, 0, 0, 1, 0, 0, 67},
+    {"67% camera", -.70, -.07, 0, 0, 0, 0, 67},
+    {"67% moving object", .60, 0, 1, 0, 0, 0, 67},
+    {"67% cut", 0, 0, 0, 0, 0, 40, 67},
+    {"85% still edge", 0, 0, 0, 0, 0, 0, 85},
+    {"85% camera", -.70, -.07, 0, 0, 0, 0, 85},
 };
+
+/* taa_accumulate.rs's places: the Halton sequence less a half. */
+static double halton(int i, int base) {
+    double f = 1, r = 0;
+    for (; i; i /= base) r += (f /= base) * (i % base);
+    return r - .5;
+}
 
 static double line(const Scene *s, int t, double y) {
     return 26 + .223 * y + s->front * (t - 24);
@@ -134,9 +149,9 @@ static int is_front(const Scene *s, int t, double x, double y) {
 
 /* The camera's own movement is what moves the wall; the front layer, ten
  * times nearer, moves ten times as far unless it is an object. */
-static void draw(const Scene *s, int t, double jx, double jy, float depth[][W], float motion[][W][4], float colour[][W][4]) {
-    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
-        int front = is_front(s, t, x + .5 - jx, y + .5 - jy);
+static void draw(const Scene *s, int t, int w, int h, double jx, double jy, float depth[][W], float motion[][W][4], float colour[][W][4]) {
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        int front = is_front(s, t, (x + .5 - jx) * W / w, (y + .5 - jy) * H / h);
         depth[y][x] = front ? FRONT : BACK;
         memset(motion[y][x], 0, sizeof(motion[y][x]));
         if (front && s->object) {
@@ -157,8 +172,6 @@ static void fail(const Scene *s, int t, int x, int y, const char *what, float go
 }
 
 static void check_resolve(ID3D11PixelShader *ps) {
-    static const double px[] = {0, -.25, .25, -.375, .125, -.125, .375, -.4375};
-    static const double py[] = {3, -3, 7, 1, -5, 5, -1, -7}; /* eighteenths, y down */
     enum { LIGHT = 2, GLOSS, LIGHT_HISTORY, SAMPLED_DEPTH, SAMPLED_MOTION, CURRENT, HISTORY, KEPT, ADAPTED, COUNT };
     const DXGI_FORMAT half = DXGI_FORMAT_R16G16B16A16_FLOAT, full = DXGI_FORMAT_R32G32B32A32_FLOAT, one = DXGI_FORMAT_R32_FLOAT;
     const DXGI_FORMAT formats[COUNT] = {one, full, full, full, half, one, full, full, half, one, one};
@@ -198,10 +211,22 @@ static void check_resolve(ID3D11PixelShader *ps) {
         const Scene *s = &scenes[n];
         double jump = 0, error = 0, trail = 0, lightJump = 0, lightTrail = 0;
         int counted = 0;
+        /* what the lit frame is drawn into has the samples' size */
+        int w = s->percent ? (W * s->percent + 100) / 200 * 2 : W, h = s->percent ? (H * s->percent + 100) / 200 * 2 : H;
+        int cycle = (int)ceil(8. * W * H / (w * h));
+        const int sampled[] = {LIGHT, GLOSS, SAMPLED_DEPTH, SAMPLED_MOTION, CURRENT};
+        for (size_t i = 0; i < sizeof(sampled) / sizeof(*sampled); ++i) {
+            int at = sampled[i];
+            ID3D11ShaderResourceView_Release(views[at]);
+            ID3D11Resource_Release(src[at]);
+            src[at] = (ID3D11Resource *)sized(formats[at], D3D11_BIND_SHADER_RESOURCE, w, h);
+            OK(ID3D11Device_CreateShaderResourceView(device, src[at], NULL, &views[at]));
+        }
+        ID3D11DeviceContext_PSSetShaderResources(ctx, 113, 9, views + 2);
         for (int t = 0; t < 48; ++t) {
-            double jx = s->pair ? (t & 1 ? -.25 : .25) : px[t % 8];
-            double jy = s->pair ? (t & 1 ? -.25 : .25) : py[t % 8] / 18;
-            draw(s, t, jx, jy, depth, motion, colour);
+            double jx = s->pair ? (t & 1 ? -.25 : .25) : halton(t % cycle + 1, 2);
+            double jy = s->pair ? (t & 1 ? -.25 : .25) : -halton(t % cycle + 1, 3);
+            draw(s, t, w, h, jx, jy, depth, motion, colour);
             ID3D11DeviceContext_UpdateSubresource(ctx, src[SAMPLED_DEPTH], 0, NULL, depth, sizeof(depth[0]), 0);
             ID3D11DeviceContext_UpdateSubresource(ctx, src[SAMPLED_MOTION], 0, NULL, motion, sizeof(motion[0]), 0);
             ID3D11DeviceContext_UpdateSubresource(ctx, src[CURRENT], 0, NULL, colour, sizeof(colour[0]), 0);
@@ -212,7 +237,7 @@ static void check_resolve(ID3D11PixelShader *ps) {
             }
             ID3D11DeviceContext_UpdateSubresource(ctx, src[LIGHT], 0, NULL, light, sizeof(light[0]), 0);
             ID3D11DeviceContext_UpdateSubresource(ctx, src[GLOSS], 0, NULL, gloss, sizeof(gloss[0]), 0);
-            draw(s, t, 0, 0, depth, motion, NULL);
+            draw(s, t, W, H, 0, 0, depth, motion, NULL);
             ID3D11DeviceContext_UpdateSubresource(ctx, src[0], 0, NULL, depth, sizeof(depth[0]), 0);
             ID3D11DeviceContext_UpdateSubresource(ctx, src[1], 0, NULL, motion, sizeof(motion[0]), 0);
             Constants c = {
@@ -293,8 +318,10 @@ static void check_resolve(ID3D11PixelShader *ps) {
         }
         printf("D3D11 %s: trail %.3f, frame to frame %.3f, mean %.3f\n", s->name, trail, jump, counted ? error / counted : 0);
         printf("D3D11 %s: light trail %.3f, frame to frame %.3f\n", s->name, lightTrail, lightJump);
-        if (lightTrail > .01 || lightJump > .1) exit(1);
-        if (trail > .01 || (!s->pair && jump > .08) || (counted && !s->wire && error / counted > .12)
+        /* one sample is at most a seventh of a pixel's history below 100% */
+        double most = s->percent ? 1. / 7 : .08;
+        if (lightTrail > .01 || lightJump > (s->percent ? 1. / 7 : .1)) exit(1);
+        if (trail > .01 || (!s->pair && jump > most) || (counted && !s->wire && error / counted > .12)
             || (s->wire && error / counted < .02)) exit(1);
     }
 }

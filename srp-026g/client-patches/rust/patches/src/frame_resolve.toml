@@ -30,3 +30,15 @@ handler = "on_water"
 [[hook]]
 site = "rain.draws"
 handler = "on_rain"
+
+# below the window's size: the detail of the surfaces' textures, from the
+# G-buffer's draws to the decals'
+[[hook]]
+site = "gbuffer.targets_set"
+handler = "on_surfaces"
+order = 5
+
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+order = 5

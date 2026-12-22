@@ -23,12 +23,19 @@
 //! One rule decides the history, in the program: it counts where the motion
 //! lands on the same surface, at the depth that surface had. TAA and SMAA
 //! T2x, on the maps of 0.26g and the 0.11 weathers', are this one program.
+//!
+//! Below the window's size (hud_options/render_size.rs) the lit frame is the
+//! samples of a picture of the window's: here the frame goes over to that
+//! size, its depth, motion and offsets are drawn at it, the program gathers
+//! each pixel's samples by its surface, and all that follows is drawn at the
+//! window's size, once a pixel.
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::frame_resolve::{self, Constants, Frame, Hosts, LightHistory, Seen, Targets};
+use crate::vostok::frame_resolve::{self, Constants, Drawn, Frame, Hosts, LightHistory, Seen, Targets};
+use crate::hud_options;
 use crate::vostok::motion_vectors::Matrix;
-use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread, ThreadBound, emission};
+use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread, ThreadBound, emission, surface_detail};
 
 /// How this frame was jittered, for its resolve.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -122,35 +129,68 @@ pub fn on_opaque_lit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     emission::begin_frame();
     let readers = READERS.with(thread, |slot| core::mem::take(slot));
-    let Some(jitter) = JITTER.with(thread, |slot| slot.take()) else {
-        // no temporal anti-aliasing: its targets go
-        targets_replaced(thread);
-        return Flow::Continue;
+    let pushed = JITTER.with(thread, |slot| slot.take());
+    let sampled = hud_options::sampling(thread).is_some();
+    let jitter = match pushed {
+        Some(jitter) => jitter,
+        // a view the game does not jitter: its samples are at their centres
+        None if sampled => Jitter::Place([0.0; 2]),
+        None => {
+            // no temporal anti-aliasing: its targets go
+            targets_replaced(thread);
+            return Flow::Continue;
+        }
     };
     let Some(frame) = Frame::at(ctx) else { return Flow::Continue };
+    hud_options::surfaces_begin(thread);
+    frame.draw_emission();
+    surface_detail::end(thread);
+    let frame = match hud_options::show_at_window(thread) {
+        Some(window) => frame.show_at_window(thread, window),
+        None => frame,
+    };
     let size = frame.size();
     let resolver = RESOLVER.with(thread, |slot| slot.take());
     let (mut targets, last) = match resolver.and_then(|r| Some((r.targets.into_inner(thread).ok()?, r.last))) {
         Some((targets, last)) if targets.size() == size => (targets, last),
         _ => (frame.make_targets(thread), None),
     };
-    frame.draw_emission();
     frame.keep_sampled(&targets);
-    frame.unjitter();
-    frame.draw_depth(ctx);
+    if pushed.is_some() {
+        frame.unjitter();
+    }
+    let glass = vostok::glass_layer::seen(thread).is_some();
+    // What the layer lights the glass beside, at its own size.
+    frame.draw_depth(ctx, if glass && sampled { Drawn::Surfaces } else { Drawn::Depth });
     frame.draw_motion();
     // With glass in view the layer draws them, split at the panes.
-    if vostok::glass_layer::seen(thread).is_none() {
+    if !glass {
         frame.draw_offsets();
     }
     let seen = frame.seen();
     let constants = constants(&seen, last.as_ref(), jitter);
     let hosts = HOSTS.with(thread, |hosts| *hosts).expect("the resolve's constants");
-    let lit = readers.read_light(crate::v011w_render::uses_alpha_lighting(ctx, Some(seen.scene)));
+    // The window's targets hold no light of their own to read meanwhile.
+    let lit = sampled || readers.read_light(crate::v011w_render::uses_alpha_lighting(ctx, Some(seen.scene)));
     let light = lit.then(|| light_history(&seen, last.as_ref()));
     frame.resolve(thread, &mut targets, &hosts, &constants, light);
     let last = Some(Resolved { seen, accumulates: jitter.accumulates(), lit });
     RESOLVER.with(thread, |slot| *slot = Some(Resolver { targets: ThreadBound::new(thread, targets), last }));
+    Flow::Continue
+}
+
+/// `gbuffer.targets_set`: the frame's surfaces are about to be drawn.
+pub fn on_surfaces(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    hud_options::surfaces_begin(ctx.thread());
+    Flow::Continue
+}
+
+/// `glass_layer.stage_done`: from the decals' on nothing draws a surface's
+/// textures but the emission.
+pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if vostok::glass_layer::slot_done(ctx) == frame_resolve::DECALS {
+        surface_detail::end(ctx.thread());
+    }
     Flow::Continue
 }
 

@@ -222,6 +222,136 @@ impl<'hook> TargetsSize<'hook> {
     }
 }
 
+/// Bytes of the engine's table of a window's targets (its 76 places of A0h,
+/// then the size, the id and the estimate: the last field at +2F90h).
+const TABLE_BYTES: usize = 0x2F94;
+
+/// The places of a table whose targets have one size whatever the frame's:
+/// the eye's luminance and its history (59 to 70, 74 and 75) and the
+/// scattering tables (71 and 72). One picture has one of each.
+const OF_EVERY_SIZE: [usize; 16] = [59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 74, 75];
+/// $user$light_scattering_mask and _result: the frame's god rays, made with
+/// the samples and applied again over the glass, by their place on the screen.
+const GOD_RAYS: [usize; 2] = [4, 5];
+
+/// A second table of the engine's, whole, at the window's size: what every
+/// pass after the resolve reads and draws into where the scene's colour is
+/// computed at fewer points than the window has pixels.
+pub struct WindowTable {
+    size: Size,
+    table: raw::RenderTargetTable,
+    /// Where it is, and stays: it points into itself.
+    _memory: super::baked_ao::Bytes,
+    _local: PhantomData<*const ()>,
+}
+
+impl WindowTable {
+    pub fn make(_: &Thread, size: Size) -> Option<Self> {
+        let mut memory = super::baked_ao::Bytes::allocate(TABLE_BYTES)?;
+        memory.get_mut().fill(0);
+        // SAFETY: the engine's constructor over memory of the table's size
+        // and the allocator's alignment, on the thread that makes the
+        // window's own; not the estimate. Its targets are named by the
+        // table's id, so no name is the other table's.
+        let table = unsafe {
+            raw::engine_construct_target_table(memory.get_mut().as_mut_ptr().cast(), 0, size.width, size.height)
+        }?;
+        Some(Self { size, table, _memory: memory, _local: PhantomData })
+    }
+
+    pub fn size(&self) -> Size {
+        self.size
+    }
+
+    /// For the hook that switches to it (the table is its owner's for at
+    /// least that long).
+    pub fn targets(&self) -> WindowTargets {
+        WindowTargets(self.table)
+    }
+}
+
+impl Drop for WindowTable {
+    fn drop(&mut self) {
+        // SAFETY: the table constructed in `make`, once, on its thread; the
+        // context's own textures hold references of their own, and its next
+        // set_target_context compares the table's address alone.
+        unsafe { raw::engine_destroy_target_table(Some(self.table)) };
+    }
+}
+
+/// A [`WindowTable`]'s targets, for [`show_at_window`].
+#[derive(Clone, Copy)]
+pub struct WindowTargets(raw::RenderTargetTable);
+
+/// The frame goes on at the window's size: `context` takes `window`'s
+/// targets for every pass from here on (its effects' textures by name with
+/// them), the viewport and the depth-stencil are the render output's, and all
+/// of them are cleared as a frame's are at its start. The samples stay in the
+/// `sampled` table, which the next frame's setup_render_output_window puts
+/// back.
+pub(super) fn show_at_window(thread: &Thread, context: raw::RendererContext, renderer: raw::StageOwner, sampled: raw::RenderTargetTable,
+                             window: WindowTargets) -> raw::RenderTargetTable {
+    let WindowTargets(table) = window;
+    for place in OF_EVERY_SIZE.into_iter().chain(GOD_RAYS) {
+        share(place, sampled, table);
+    }
+    // SAFETY: the frame's context and a whole table of the engine's, between
+    // two draws of the frame, no target bound.
+    unsafe { raw::engine_set_target_context(Some(context), Some(table), 0) };
+    leave(thread);
+    // SAFETY: the backend's current depth-stencil, as `enter` writes it;
+    // then the frame's own clears, all through the context's table.
+    unsafe {
+        let backend = raw::image::backend_global().backend().expect("render_size: the backend");
+        write(backend.depth_stencil(), read(backend.base_depth_stencil()));
+        write(backend.depth_stencil_dirty(), 1);
+        write(backend.ps_textures_changed(), 1);
+        raw::engine_clear_frame_surfaces(Some(renderer));
+    }
+    table
+}
+
+/// `to`'s place holds `from`'s target, with a reference of its own.
+fn share(place: usize, from: raw::RenderTargetTable, to: raw::RenderTargetTable) {
+    // SAFETY: a place of two whole tables, on the render thread between two
+    // draws: each place holds one reference of its target and one of its
+    // texture, plain counts, let go as the table's destructor does (0x1628C0).
+    unsafe {
+        let (from, to) = (from.places().at(place), to.places().at(place));
+        let (Some(target), Some(texture)) = (from.target(), from.texture()) else { return };
+        let (own_target, own_texture) = (to.target(), to.texture());
+        if own_target.map(|own| own.address()) == Some(target.address()) {
+            return;
+        }
+        write(target.references(), read(target.references()).wrapping_add(1));
+        write(texture.references(), read(texture.references()).wrapping_add(1));
+        to.set_target(Some(target));
+        to.set_texture(Some(texture));
+        let manager = raw::image::render_resources().manager();
+        if let Some(own) = own_texture {
+            let left = read(own.references()).wrapping_sub(1);
+            write(own.references(), left);
+            if left == 0 {
+                raw::engine_resource_release(Some(own), manager);
+            }
+        }
+        if let Some(own) = own_target {
+            let left = read(own.references()).wrapping_sub(1);
+            write(own.references(), left);
+            if left == 0 {
+                raw::engine_release_render_target(manager, Some(own));
+            }
+        }
+    }
+}
+
+/// The gate of the temporal anti-aliasing (push_jittering's at 0x13D388).
+pub fn temporal_enabled(_: &Thread) -> bool {
+    // SAFETY: the options live as long as the renderer; before they exist
+    // there is no frame.
+    unsafe { raw::image::render_options_global().options().is_some_and(|options| read(options.antialiasing_method()) == 2) }
+}
+
 /// At `render.output_set`: the stages' base viewport is `depth`'s size (the
 /// frame's targets') and their depth-stencil is `depth`, in place of the
 /// render output's. [`leave`] ends it; the next frame's
@@ -375,6 +505,19 @@ pub fn remake_targets(ctx: &Context<'_>) -> Option<Size> {
         let fullscreen = u32::from(read(window.windowed()) == 0);
         raw::engine_render_window_set_size(width, Some(window), height, fullscreen, 1);
         Some(Size { width, height })
+    }
+}
+
+/// At `render.streaming_size`: the texture streamer takes `window`'s pixels.
+/// The samples of the frame add up to a picture of that size, so a texture
+/// needs the detail that has.
+pub fn stream_for(ctx: &Context<'_>, window: Size) {
+    // SAFETY: the site's ESP is renderer::render's frame; its two copies of
+    // the scene's size are read once more, by the pushes that follow.
+    unsafe {
+        let frame = raw::site::render_streaming_size::frame(ctx).expect("render_size: renderer::render's frame");
+        write(frame.scene_width(), window.width);
+        write(frame.scene_height(), window.height);
     }
 }
 

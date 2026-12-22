@@ -5,6 +5,7 @@ patch = 447
 [[hook]]
 site = "glass_layer.stage_done"
 handler = "on_stage_done"
+order = 0
 
 [[hook]]
 site = "glass_layer.surface"
