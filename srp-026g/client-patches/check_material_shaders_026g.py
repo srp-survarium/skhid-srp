@@ -123,6 +123,26 @@ def check_compile_begin(stock, patched):
           f" own, its srp_constants sent after it began (a malformed entry skipped), else as the original ({cases} cases)")
 
 
+def check_families(stock, patched):
+    families = {"forward_lighting": "pane_light", "forward_probe_lighting": "pane_probe",
+                "pane_probe": "never_follow", "forward_water": 1}
+    cases = [
+        ({"srp_pixel_shaders": families}, "forward_lighting", "pane_light"),
+        ({"srp_pixel_shaders": families}, "forward_probe_lighting", "pane_probe"),
+        ({"srp_pixel_shaders": families}, "forward_base", "forward_base"),
+        ({"srp_pixel_shaders": families}, "forward_water", "forward_water"),
+        ({"srp_pixel_shaders": "pane_light"}, "forward_lighting", "forward_lighting"),
+        ({"srp_pixel_shaders": families, **marked()}, "forward_lighting", "forward_lighting"),
+        ({"srp_pixel_shaders": families, **marked()}, "forward_water", OURS),
+    ]
+    for config, family, expected in cases:
+        native, before = compile_begin(stock, family, config)
+        ours, after = compile_begin(patched, family, config)
+        assert before == after and native[0] == ("begin_pass", family)
+        assert ours[0] == ("begin_pass", expected), (family, ours[0])
+    print("  ok per-pass pixel shader names, no chaining, bad entries and single-family precedence")
+
+
 def water(m, config):
     """effect_fstage_simpe_water_materials::compile from its start to past t_normal_map's set_texture."""
     emu = m.emu
@@ -186,6 +206,7 @@ def main():
     stock, patched = rig.Machine(original), rig.Machine(bytes(built))
     print("patch 221 (material_shaders), original and patched exe")
     check_compile_begin(stock, patched)
+    check_families(stock, patched)
     check_water(stock, patched)
     check_filtered(bytes(built))
 

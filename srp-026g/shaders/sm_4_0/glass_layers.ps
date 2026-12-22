@@ -1,0 +1,48 @@
+// The static mesh VS supplies the same positive view Z to both stages.
+// Keep its exponent and high mantissa. Pack opacity in the low ten bits.
+Texture2D<float2> outside : register(t126);
+static const uint opacity_mask = 1023u;
+
+uint distance_key(float z)
+{
+    return asuint(z) & ~opacity_mask;
+}
+
+#if COLLECT
+float4 main(float4 position : SV_Position, float4 original : TEXCOORD0,
+            float4 view : TEXCOORD4) : SV_Target0
+{
+    // An unbound slot reads zero during normal rendering. The first
+    // capture reads the cleared inner target, the second the outer pair.
+    float2 pair = outside.Load(int3(position.xy, 0));
+    uint distance = distance_key(view.z);
+    uint opacity = uint(saturate(original.a) * 1023.0 + 0.5);
+    float key = asfloat(distance | opacity);
+    bool between = distance_key(pair.x) < distance && distance < distance_key(-pair.y);
+    float2 ends = pair.y >= 0.0 || between ? float2(key, -key) : float2(65504, 65504);
+    return pair.x > 0.0 ? float4(ends, 0, 0) : original;
+}
+#else
+Texture2D<float2> inside : register(t127);
+
+float transmission(float2 pair, uint distance)
+{
+    uint near_key = distance_key(pair.x);
+    uint far_key = distance_key(-pair.y);
+    float2 factor = 1.0 - float2(asuint(pair) & opacity_mask) / 1023.0;
+    // A single pane occupies both ends. Count it once.
+    float closer = near_key < distance ? factor.x : 1.0;
+    float further = far_key < distance && far_key != near_key ? factor.y : 1.0;
+    return pair.y < 0.0 ? closer * further : 1.0;
+}
+
+float4 main(float4 position : SV_Position, float4 original : TEXCOORD0,
+            float4 view : TEXCOORD4) : SV_Target0
+{
+    int3 pixel = int3(position.xy, 0);
+    uint distance = distance_key(view.z);
+    float factor = transmission(outside.Load(pixel), distance)
+                 * transmission(inside.Load(pixel), distance);
+    return float4(original.rgb * factor, original.a);
+}
+#endif

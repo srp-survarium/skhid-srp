@@ -3217,3 +3217,9 @@ vostok::particle::base_particle	initial_size	0x80	f32	Initial dimensions copied 
 vostok::particle::base_particle	rotation	0x12C	f32	Rotation in radians, float3 (0x369F6C)
 vostok::particle::base_particle	turn_rate	0x138	f32	Turns per second, float3 (0x35F2FD)
 vostok::particle::base_particle	initial_turn_rate	0x144	f32	Initial turns per second, float3 (0x36A650, 0x35F169)
+vostok::render::image	forward_world_return	0x1ABD8D	u8	stage_forward::execute after the pass for world surfaces in the opaque stage (0x1ABD88)
+vostok::render::forward_models_frame	caller	0x0	ptr<vostok::render::pane_models_frame>	saved caller EBP, a stage_forward::execute frame only at the return to 0x1ABD8D
+vostok::render::pane_models_frame	world	-0x2318	obj<vostok::render::surface_list>	the forward list passed to the world and foreground draws (0x1ABD82 and 0x1ABD9A)
+vostok::render::material_effects	before_opaque	0xC	u8	nonzero means skip this material in the mode 0 loop at 0x1AB485
+vostok::render::pane_lights_frame	stage	0x4	ptr<vostok::render::stage_lights>	first argument of render_forward_lighting (0x192D10)
+vostok::render::pane_lights_frame	foreground	0x8	u8	second argument of render_forward_lighting, compared at 0x192DDC

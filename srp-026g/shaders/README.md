@@ -825,14 +825,7 @@ and the meter markers together on a lighting update.
 `tools/check filmic-meter-draw` exercises both compiler paths from startup.
 `tools/check post-blend` covers the default 0.26g program. The new curve
 is compiled only with `SRP_FILMIC`. See renderer-026g.md §10.
-### Glass tile in the forward pass (#4297)
 
-`tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <new directory>`
-builds `forward-glass@1`. Its one replacement is `material_instances/tiled/window/glass_tile.material`.
-The original is an OLTA tile without holes cut by an alpha test. Start with the stock forward test
-material, take out its distortion, and keep the tile's culling, Fresnel, gloss range and maps.
-See the renderer notes, section 9.3, for the limitation when two panes overlap. Only use this pack
-for the trial. It needs no new shader or executable and changes no model or collision data.
 ### Shader Model 5 on feature level 11 (#4287)
 
 `shader_models.pair(four, five)` takes the raw compiled DXBC for a pixel or vertex
@@ -929,3 +922,20 @@ GPU timestamps on the 3060 Ti, 21 paired batches of 15 draws over
 flat, stepped, varying and distant depths, 720p and 1080p, measured
 12–28% less time. These full-screen draws have no stencil rejection.
 Check the transition at depth edges in motion in a game.
+### Glass tile in the forward pass (#4297, #4435)
+
+```
+tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <forward-effects-1> <v021d-forward-fog-5> <new directory>
+```
+
+Use `forward-glass@2` and exe patch 433 together. The original tile
+`material_instances/tiled/window/glass_tile.material` uses OLTA and has no alpha cutout.
+Start with the stock forward test material, remove distortion, and keep the tile's
+culling, Fresnel, gloss range and maps. No model or collision data changes.
+Compile the two forms of `glass_layers.ps` as SM4. The builder appends them to the live
+base, probe and four direct light programs for this material. It checks the input
+signature, texture slots and output writes before redirecting the last colour through
+the added instructions. This preserves the weather branches. The engine's material table
+keeps the original inputs. The renderer owns the extra two slots and supplies the textures
+directly. Only `pane_light` needs a permutation mask, for the four shadow settings.
+See the renderer notes, section 9.3, for the four-layer limit, cost and fallback.
