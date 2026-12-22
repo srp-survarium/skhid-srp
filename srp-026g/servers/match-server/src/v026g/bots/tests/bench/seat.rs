@@ -189,7 +189,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
                 let bot = bot.as_ref()?;
                 if own_kits {
                     let kit = bot.gear.kits[0]?;
-                    return Some(super::super::reflex::WeaponKind::of_class(kit.arms.primary.0.class));
+                    return Some(super::super::reflex::WeaponKind::of_gun(kit.arms.primary.0));
                 }
                 super::super::reflex::WeaponKind::of_role(&bot.personality(bots.sides.tuning_of(bot.side)).name)
             })

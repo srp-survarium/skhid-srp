@@ -48,10 +48,11 @@ pub struct KitTuning {
     ///
     /// Off until its bench: `SRP_BENCH_TUNING={"kit":{"issued":true}}`.
     pub(crate) issued: bool,
-    /// [dealt hand] In a twist that deals one hand of kits to everyone (Roulette, Pistols), the share of a bot's lives it draws
-    /// each kit for, by the kit's number (`NextKit::Drawn`), among those the match loads. The players', measured
-    /// (`docs/notes/ffa.md`, "With the server's bots").
-    pub(crate) hand_shares: [f32; MAX_KITS],
+    /// [dealt hand] The share of a bot's lives it draws each kit of a Roulette hand for, by the kit's number (`NextKit::Drawn`),
+    /// among those with a round left. ESTIMATE: hardly a recorded match is of it (`docs/notes/ffa.md`, "With the server's bots").
+    pub(crate) roulette_shares: [f32; MAX_KITS],
+    /// [dealt hand] The same of a Pistols pair, which has no third kit. MEASURED: the players', 326 lives in 3 matches.
+    pub(crate) pistols_shares: [f32; MAX_KITS],
 }
 
 impl Default for KitTuning {
@@ -61,7 +62,8 @@ impl Default for KitTuning {
             frags: KitFrags::SupportAndCamper,
             medkit: KitMedkit::Military,
             issued: false,
-            hand_shares: [0.69, 0.21, 0.10],
+            roulette_shares: [0.69, 0.21, 0.10],
+            pistols_shares: [0.65, 0.35, 0.0],
         }
     }
 }

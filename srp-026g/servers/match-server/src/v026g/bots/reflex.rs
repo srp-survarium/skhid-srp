@@ -104,7 +104,7 @@ mod tables;
 mod target;
 
 use mapdata::Vec3;
-use survarium::v026g::weapons::Optic;
+use survarium::v026g::weapons::{Optic, WeaponParams};
 
 use crate::v026g::drive::key;
 use super::aim_settle;
@@ -163,8 +163,8 @@ pub(crate) enum WeaponKind {
     Shotgun,
     Rifle,
     Sniper,
-    /// A gun of the snipers' classes with iron sights, in its own bot's hands ([`Self::of_gun`]): a sniper's in all but the band,
-    /// which is the rifles'. The others take it for a [`Self::Sniper`].
+    /// A gun of the snipers' classes with iron sights: a sniper's in all but the band, which is the rifles'. A
+    /// [`Self::Sniper`] to who does not go by the sights ([`Self::read`]).
     IronSniper,
 }
 
@@ -220,16 +220,35 @@ impl WeaponKind {
         }
     }
 
-    /// The kind of `gun` in its own bot's hands, by its class and its sights.
-    pub(crate) fn of_gun(gun: &Gun) -> Self {
-        match (Self::of_class(gun.class), gun.optic) {
+    /// The kind of a weapon of class `class` with the sights `optic`.
+    fn of_sights(class: WeaponClass, optic: Optic) -> Self {
+        match (Self::of_class(class), optic) {
             (Self::Sniper, Optic::Iron { .. }) => Self::IronSniper,
             (kind, _) => kind,
         }
     }
 
+    /// The kind of `gun`, one a bot is armed with.
+    pub(crate) fn of_gun(gun: &Gun) -> Self {
+        Self::of_sights(gun.class, gun.optic)
+    }
+
+    /// The kind of `weapon`, as the game data has it.
+    pub(crate) fn of_weapon(weapon: &WeaponParams) -> Self {
+        Self::of_sights(WeaponClass::of(weapon), weapon.optic)
+    }
+
+    /// This kind to who goes by the sights, or without `by_sights` by the class alone. A bot's own gun ([`super::Bot::weapon`]) and
+    /// the others' ([`super::Bots::set_weapon`]) are both read here, so the same gun is the same in every hand.
+    pub(crate) fn read(self, by_sights: bool) -> Self {
+        match self {
+            Self::IronSniper if !by_sights => Self::Sniper,
+            kind => kind,
+        }
+    }
+
     /// Whether it is a gun of the snipers' classes, whatever its sights.
-    fn is_snipers(self) -> bool {
+    pub(crate) fn is_snipers(self) -> bool {
         matches!(self, Self::Sniper | Self::IronSniper)
     }
 

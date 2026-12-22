@@ -247,9 +247,11 @@ side-stepped, and only a bolt action crouched.
     the rifles' 15-50 m (`WeaponKind::IronSniper`): the snipers' band is
     where players fight with a scope, and in Free for All's Saloon and
     Roulette the whole room can hold such a gun. GUESS: no players' distance
-    is measured for them. A bot of a team has the snipers' band with them
-    until `band_by_sights` has its bench (only Faction Wars deals them to
-    teams).
+    is measured for them. A bot reads the others' guns the same way as its
+    own, so two with the same gun make the same of a fight; they still close
+    on such a gun as on a sniper's. A bot of a team has the snipers' band
+    with them until `band_by_sights` has its bench (only Faction Wars deals
+    them to teams).
 - **Reloads** (section 3): a partly spent magazine is reloaded once no enemy
   has been seen for 400 ms (was 1 s) and at least 40 % of it is fired (was
   30 %), nearer the top players' half a magazine.
