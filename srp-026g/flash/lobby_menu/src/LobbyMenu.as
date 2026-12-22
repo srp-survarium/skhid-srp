@@ -4361,6 +4361,7 @@ package
          else
          {
             this.lobbyGameLoad.releaseBackground();
+            LobbyGameLoad.botsTwist = 0;
             // a match begins: a shooting range's launch is over, its match is the range's or not
             RangeLaunch.lobbyGone();
          }
