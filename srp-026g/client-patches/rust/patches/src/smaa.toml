@@ -1,10 +1,18 @@
-# Patch 422. Add a fourth choice to the Antialiasing row.
+# Patch 422. SMAA 1x and SMAA T2x in the Antialiasing row, which lists its
+# choices from the sharpest picture to the steadiest.
 name = "smaa"
 patch = 422
 
 [[hook]]
 site = "options.aa_choices"
 handler = "on_choices"
+# The row shows a method at its place in the list; Apply writes the method.
+[[hook]]
+site = "options.item_initialized"
+handler = "on_item_initialized"
+[[hook]]
+site = "options.item_applied"
+handler = "on_item_applied"
 
 [[hook]]
 site = "fxaa.pass"
@@ -23,8 +31,8 @@ handler = "on_method"
 site = "postprocess.aa_draw"
 handler = "on_draw"
 
-# SMAA's two samples: the stock pair of jitter places, and the object motion
-# vectors cleared as with temporal anti-aliasing (the resolve is the
+# SMAA T2x's two samples: the stock pair of jitter places, and the object
+# motion vectors cleared as with temporal anti-aliasing (the resolve is the
 # engine's two-sample one, v011w_render::uses_two_samples).
 [[hook]]
 site = "render.jitter_gate"

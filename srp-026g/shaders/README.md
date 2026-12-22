@@ -239,13 +239,13 @@ For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_l
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
 
-## SMAA T2x (#4294)
+## SMAA 1x and SMAA T2x (#4294)
 
 `tools/dev python3 srp-026g/shaders/smaa_pack.py <new folder>`
-builds `smaa@4` for the fourth AA choice. See renderer-026g.md section
+builds `smaa@4` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
 10 for the three passes and their targets, and for the fourth program,
 `smaa_resolve`: the temporal effect's twin that averages each frame with
-the one before (SMAA's second sample, from version 4). `smaa.nix` pins the
+the one before (SMAA T2x's second sample, from version 4). `smaa.nix` pins the
 [reference library and its license](https://github.com/iryoku/smaa/tree/71c806a838bdd7d517df19192a20f0c61b3ca29d)
 and the two table headers. The builder expands the area and search
 tables into 160×560 and 64×16 linear BGRA8 textures with one level.

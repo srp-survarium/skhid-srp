@@ -698,13 +698,13 @@ pub fn on_post_blend_11_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRen
 
 /// The two-sample resolve (0.11e's, the stock 2xTAA's) needs exactly two
 /// opposite offsets and the previous input, as supplied by the stock engine:
-/// the alpha profiles' frames, and SMAA's (its second sample, `smaa.rs`).
+/// the alpha profiles' frames, and SMAA T2x's (its second sample, `smaa.rs`).
 pub(crate) fn uses_two_samples(ctx: &Context<'_>, site: StageSite) -> bool {
-    render_stage::smaa_chosen() || matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. }))
+    crate::smaa::two_samples() || matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. }))
 }
 
 /// The temporal effect's twins, techniques 1 and 2: 0.11e's two-sample
-/// resolve, then SMAA's (`smaa.rs`), which averages in linear light.
+/// resolve, then SMAA T2x's (`smaa.rs`), which averages in linear light.
 pub fn on_temporal_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     twin_pass(ctx, CompileSite::TemporalPass, PassSite::Temporal, Twins::Temporal, c"temporal_antialiasing_v011w");
     twin_pass(ctx, CompileSite::TemporalPass, PassSite::Temporal, Twins::SmaaResolve, c"smaa_resolve");
@@ -722,7 +722,7 @@ pub fn on_temporal_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOn
 
 pub fn on_temporal_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnTemporalApplyExit> {
     if uses_two_samples(ctx, StageSite::TemporalApply) {
-        let resolve = if render_stage::smaa_chosen() { render_stage::SMAA_RESOLVE } else { render_stage::POST_V011W };
+        let resolve = if crate::smaa::two_samples() { render_stage::SMAA_RESOLVE } else { render_stage::POST_V011W };
         render_stage::apply_technique(ctx, ApplySite::Temporal, resolve);
         return Flow::Exit(vostok::V011WRenderOnTemporalApplyExit::Apply);
     }

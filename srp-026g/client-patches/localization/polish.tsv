@@ -3369,6 +3369,7 @@ st_options_ok	OK
 st_options_on	Włączone
 st_options_optimal_video	Ustawienia optymalne
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Audio
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3972,6 +3973,11 @@ st_sr3m_bundle_descr	<white>Zawiera następujące przedmioty:\n- Ulepszony WSS "
 st_sr3m_bundle_name	Zestaw SR-3M "Wichr"
 st_sr3m_description	OPIS NIE JEST GOTOWY
 st_sr3m_name	SR-3M "Wichr"
+st_srp_aa_fxaa_hint	+ FXAA: gładkie krawędzie; mały koszt FPS\n- FXAA: mniej ostro niż SMAA 1x; cienkie linie nadal migoczą
+st_srp_aa_off_hint	+ Wyłączone: najostrzejszy obraz; bez kosztu FPS\n- Wyłączone: postrzępione krawędzie; cienkie linie i trawa migoczą
+st_srp_aa_smaa_hint	+ SMAA 1x: ostre, gładkie krawędzie; mały koszt FPS\n- SMAA 1x: cienkie dalekie linie rwą się i migoczą
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: cienkie linie zostają całe; trawa stabilniejsza\n- SMAA T2x: nieco mniej ostro; ruch może się dwoić przez klatkę; trochę większy koszt FPS
+st_srp_aa_taa_hint	+ TAA: najstabilniejsze linie i trawa; mały koszt FPS\n- TAA: najmniej ostro, zwłaszcza w ruchu; za ruchomym może ciągnąć się smuga
 st_srp_aim_movement	Ruch podczas celowania
 st_srp_ak74_legs	Dwójnóg
 st_srp_ak74_legs_desc	AK-74 · Dwójnóg
@@ -3990,7 +3996,7 @@ st_srp_ammo_slug	Breneka
 st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
-st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ TAA ogranicza migotanie. SMAA zachowuje detale. FXAA działa szybko.\n- Przy SMAA i FXAA krawędzie mogą migotać w ruchu. TAA może rozmyć obraz.
+st_srp_antialiasing_hint	Wygładza postrzępione krawędzie. Od Wyłączone do TAA: stabilniej, ale mniej ostro.
 st_srp_ao_quality_hint	Przyciemnia narożniki i miejsca styku obiektów.\n+ HDAO ogranicza migotanie. SSDO uwzględnia też światło bezpośrednie.\n- SSDO najbardziej obciąża kartę graficzną.
 st_srp_armor_zone_arms	Ręce
 st_srp_armor_zone_back	Plecy

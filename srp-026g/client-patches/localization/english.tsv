@@ -3369,6 +3369,7 @@ st_options_ok	OK
 st_options_on	On
 st_options_optimal_video	Optimal settings
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Audio
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3972,6 +3973,11 @@ st_sr3m_bundle_descr	<white>Contains the following items:\n- Improved CF-3M "Vik
 st_sr3m_bundle_name	SR-3M "Vikhr" bundle
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	+ FXAA: smooth edges; small FPS cost\n- FXAA: softer than SMAA 1x; thin lines still flicker
+st_srp_aa_off_hint	+ Off: sharpest; no FPS cost\n- Off: jagged edges; thin lines and grass flicker
+st_srp_aa_smaa_hint	+ SMAA 1x: sharp, smooth edges; small FPS cost\n- SMAA 1x: thin far lines break up and flicker
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: thin lines stay whole; grass steadier\n- SMAA T2x: a little softer; moving things can ghost for a frame; a bit more FPS cost
+st_srp_aa_taa_hint	+ TAA: steadiest lines and grass; small FPS cost\n- TAA: softest, most in motion; moving things can trail
 st_srp_aim_movement	Movement while aiming
 st_srp_ak74_legs	Bipod
 st_srp_ak74_legs_desc	AK-74 · Bipod
@@ -3990,7 +3996,7 @@ st_srp_ammo_slug	Slug
 st_srp_ammo_socom16_desc	Armour-piercing 7.62x51 M59 cartridges for the SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammo stats
-st_srp_antialiasing_hint	Smooths jagged edges.\n+ TAA reduces shimmer. SMAA keeps fine detail. FXAA is fast.\n- SMAA and FXAA can shimmer in motion. TAA can look soft.
+st_srp_antialiasing_hint	Smooths jagged edges. From Off to TAA: steadier but softer.
 st_srp_ao_quality_hint	Darkens corners and places where surfaces meet.\n+ HDAO can reduce flicker. SSDO also affects direct light.\n- SSDO takes the most GPU time.
 st_srp_armor_zone_arms	Arms
 st_srp_armor_zone_back	Back

@@ -3369,6 +3369,7 @@ st_options_ok	ОК
 st_options_on	Укл
 st_options_optimal_video	Аптымальныя налады
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Гук
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3972,6 +3973,11 @@ st_sr3m_bundle_descr	<white>Змяшчае наступныя прадметы:\
 st_sr3m_bundle_name	Набор СР-3М "Віхор"
 st_sr3m_description	Апісанне пакуль недаступнае.
 st_sr3m_name	СР-3М "Віхор"
+st_srp_aa_fxaa_hint	+ FXAA: гладкія краі; амаль не ўплывае на FPS\n- FXAA: мякчэй за SMAA 1x; тонкія лініі ўсё роўна мігцяць
+st_srp_aa_off_hint	+ Выкл: самая выразная выява; не ўплывае на FPS\n- Выкл: зубчастыя краі; тонкія лініі і трава мігцяць
+st_srp_aa_smaa_hint	+ SMAA 1x: выразныя гладкія краі; амаль не ўплывае на FPS\n- SMAA 1x: тонкія далёкія лініі рвуцца і мігцяць
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: тонкія лініі цэлыя; трава стабільней\n- SMAA T2x: крыху мякчэй; рухомае можа двоіцца на кадр; крыху мацней уплывае на FPS
+st_srp_aa_taa_hint	+ TAA: найстабільнейшыя лініі і трава; амаль не ўплывае на FPS\n- TAA: самы мяккі, асабліва ў руху; за рухомым можа цягнуцца след
 st_srp_aim_movement	Хуткасць пры прыцэльванні
 st_srp_ak74_legs	Сошкі
 st_srp_ak74_legs_desc	AK-74 · Сошкі
@@ -3990,7 +3996,7 @@ st_srp_ammo_slug	Куля
 st_srp_ammo_socom16_desc	Бранябойныя патроны 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характарыстыкі патронаў
-st_srp_antialiasing_hint	Згладжвае краі прадметаў.\n+ TAA памяншае мігценне. SMAA захоўвае дэталі. FXAA хуткі.\n- SMAA і FXAA могуць мігцець у руху. TAA можа размываць выяву.
+st_srp_antialiasing_hint	Згладжвае краі прадметаў. Ад Выкл да TAA: стабільней, але мякчэй.
 st_srp_ao_quality_hint	Зацямняе вуглы і месцы судакранання прадметаў.\n+ HDAO змяншае мігценне. SSDO ўлічвае і прамое святло.\n- SSDO найбольш нагружае відэакарту.
 st_srp_armor_zone_arms	Рукі
 st_srp_armor_zone_back	Спіна

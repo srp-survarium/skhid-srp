@@ -3369,6 +3369,7 @@ st_options_ok	OK
 st_options_on	Päällä
 st_options_optimal_video	Optimaaliset asetukset
 st_options_smaa	SMAA 1x
+st_options_smaa_t2x	SMAA T2x
 st_options_sound	Ääni
 st_options_ssao	SSAO
 st_options_ssdo	SSDO
@@ -3972,6 +3973,11 @@ st_sr3m_bundle_descr	<white>Sisältö:\n- Parannettu CF-3M Vihr.\n- 2000 patruun
 st_sr3m_bundle_name	SR-3M Vihr -paketti
 st_sr3m_description	Kuvausta ei vielä ole.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aa_fxaa_hint	+ FXAA: tasaiset reunat; pieni FPS-kustannus\n- FXAA: pehmeämpi kuin SMAA 1x; ohuet viivat välkkyvät yhä
+st_srp_aa_off_hint	+ Pois: terävin kuva; ei FPS-kustannusta\n- Pois: sahalaitaiset reunat; ohuet viivat ja ruoho välkkyvät
+st_srp_aa_smaa_hint	+ SMAA 1x: terävät, tasaiset reunat; pieni FPS-kustannus\n- SMAA 1x: ohuet kaukaiset viivat katkeilevat ja välkkyvät
+st_srp_aa_smaa_t2x_hint	+ SMAA T2x: ohuet viivat pysyvät ehjinä; ruoho vakaampi\n- SMAA T2x: hieman pehmeämpi; liike voi hetken kahdentua; vähän suurempi FPS-kustannus
+st_srp_aa_taa_hint	+ TAA: vakaimmat viivat ja ruoho; pieni FPS-kustannus\n- TAA: pehmein, varsinkin liikkeessä; liikkuvasta voi jäädä vana
 st_srp_aim_movement	Liike tähdätessä
 st_srp_ak74_legs	Kaksijalka
 st_srp_ak74_legs_desc	AK-74 · Kaksijalka
@@ -3990,7 +3996,7 @@ st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 16:lle.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
-st_srp_antialiasing_hint	Tasoittaa sahalaitoja.\n+ TAA vähentää välkkymistä. SMAA säilyttää yksityiskohdat. FXAA on nopea.\n- SMAA ja FXAA voivat välkkyä liikkeessä. TAA voi sumentaa kuvaa.
+st_srp_antialiasing_hint	Tasoittaa sahalaitoja. Mitä pidemmälle listassa, sitä vakaampi mutta pehmeämpi kuva.
 st_srp_ao_quality_hint	Tummentaa nurkkia ja pintojen kosketuskohtia.\n+ HDAO vähentää välkkymistä. SSDO huomioi myös suoran valon.\n- SSDO kuormittaa näytönohjainta eniten.
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä

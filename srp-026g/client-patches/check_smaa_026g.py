@@ -7,16 +7,26 @@ from pathlib import Path
 import sys
 
 from unicorn.x86_const import (UC_X86_REG_EAX as EAX, UC_X86_REG_EBP as EBP, UC_X86_REG_EBX as EBX,
-                               UC_X86_REG_ECX as ECX, UC_X86_REG_EDX as EDX, UC_X86_REG_ESI as ESI,
-                               UC_X86_REG_ESP as ESP)
+                               UC_X86_REG_ECX as ECX, UC_X86_REG_EDI as EDI, UC_X86_REG_EDX as EDX,
+                               UC_X86_REG_ESI as ESI, UC_X86_REG_ESP as ESP)
 
 import patch_026g as base
 from check_rain_v021d_026g import Machine, compile_stubs, run_compile, HEAP, RET, CONTEXT
 from check_v011w_render_026g import POST_STAGE, EFFECT, TARGET, GET_RT, stubs
 
 
-def menu(m, choices):
-    item, command, value = HEAP + 0x300000, HEAP + 0x301000, HEAP + 0x302000
+# The render options' global (`mov eax,[2260498h]`), which patch 422's gates read.
+OPTIONS = 0x2260498
+
+
+def menu(m, choices, places):
+    """The row's labels in the list's order; the tab's load gives it the saved method's place
+    (`places`, a method's value to its index) and Apply the method again."""
+    # The command's variable is the render options' r_antialiasing_method, as in the game.
+    item, command, options = HEAP + 0x300000, HEAP + 0x301000, HEAP + 0x392000
+    value = options + 0xF0
+    tab, items, local = HEAP + 0x303000, HEAP + 0x304000, HEAP + 0x305000
+    m.w(OPTIONS, options)
     m.stubs = {0x260E90: lambda sp: (12, None)}
     _, sp = m.run(0x262861, {0x262877}, regs={EAX: item, EBX: HEAP})
     reg = m.emu.reg_read
@@ -27,12 +37,16 @@ def menu(m, choices):
     m.w(item + 8, command)
     m.w(command + 0x40, value)
     m.w(command + 0x10, 0xA06570)
-    for i in range(len(choices)):
-        m.w(value, i)
+    m.w(tab, items)
+    m.w(items + 4, item)
+    for method, place in places.items():
+        m.w(value, method)
         m.run(0x261130, {RET}, regs={ECX: item}, stack=(RET,))
-        assert bytes(m.emu.mem_read(item + 0x1D, 2)) == bytes([i, i])
-        m.run(0x2612AA, {0x2612B0}, regs={ESI: item})
-        assert reg(EAX) & 255 == i
+        # options_tab::initialize_data after the item's initialize: the item at index 1.
+        m.run(0x26316F, {0x263174}, regs={EDI: tab, ESI: 1, EBP: local})
+        assert bytes(m.emu.mem_read(item + 0x1D, 2)) == bytes([place, place]), (method, place)
+        m.run(0x2612A6, {0x2612C3}, regs={ESI: item})
+        assert reg(EDX) & 255 == method
 
 
 def compiles(stock, patched):
@@ -53,17 +67,14 @@ def compiles(stock, patched):
                 assert [(e[2], e[3], e[4][-1]) for e in part if e[0] == 'set_texture'] == bindings
 
 
-# The render options' global (`mov eax,[2260498h]`), which patch 422's gates read.
-OPTIONS = 0x2260498
-
-
-def draw(m, method, selected):
+def draw(m, method, patched):
     options = HEAP + 0x392000
     reg = m.emu.reg_read
     m.w(options + 0xF0, method)
     m.w(OPTIONS, options)
-    # SMAA's two samples: its frames take temporal AA's jitter, motion and resolve.
-    temporal = method == 2 or selected
+    # SMAA 1x (3) and SMAA T2x (4) draw SMAA; T2x's frames take temporal AA's jitter, motion and resolve.
+    smaa = patched and method in (3, 4)
+    temporal = method == 2 or (patched and method == 4)
     end, _ = m.run(0x13D388, {0x13D391, 0x13D3B1}, regs={EAX: options})
     assert end == (0x13D391 if temporal else 0x13D3B1)
     m.run(0x1B1E75, {0x1B1E7F}, regs={EAX: options})
@@ -74,7 +85,7 @@ def draw(m, method, selected):
     _, sp = m.run(0x1B22EB, {0x1B2314}, regs={EDX: options}, frame=bytes([0xCC]) * 64)
     frame = bytes(m.emu.mem_read(sp, 64))
     assert frame[0x13] == int(temporal) and frame[0x15] == int(method == 1)
-    assert frame[0x16] == (3 if selected else int(method == 1))
+    assert frame[0x16] == (3 if smaa else int(method == 1))
     assert reg(EBX) & 255 == int(temporal)
     stubs(m)
 
@@ -87,18 +98,18 @@ def draw(m, method, selected):
     m.events = []
     end, sp = m.run(0x1B2C7E, {0x1B2C95, 0x1B2D96}, regs={EBP: POST_STAGE}, frame=frame)
     assert reg(ESP) == sp and end == (0x1B2C95 if method == 1 else 0x1B2D96)
-    assert reg(EBX) & 255 == int(selected or method == 1)
+    assert reg(EBX) & 255 == int(smaa or method == 1)
     expected = []
-    if selected:
+    if smaa:
         for i, index in enumerate([55, 52, 55], 1):
             expected.extend([('apply_pass', True, i), ('fill', index)])
     assert m.events == expected, m.events
     m.events = None
     if end == 0x1B2D96:
         # Pick up after applying copy_rewrite and verify its actual source: SMAA's
-        # generic0, with the temporal flag set too.
+        # generic0, with the temporal flag set too (T2x).
         end, _ = m.run(0x1B2DBA, {0x1B2DD2, 0x1B2DFC}, regs={EBP: POST_STAGE, EBX: reg(EBX)}, frame=frame)
-        assert reg(ECX) == (55 if selected else 56)
+        assert reg(ECX) == (55 if smaa else 56)
 
 
 def main():
@@ -109,13 +120,15 @@ def main():
                           Path(base.late_join_bin()).read_bytes())
     stock, patched = Machine(original), Machine(bytes(built))
     keys = ['st_options_off', 'st_options_fxaa', 'st_options_2taa']
-    menu(stock, keys)
-    menu(patched, keys + ['st_options_smaa'])
+    menu(stock, keys, {0: 0, 1: 1, 2: 2})
+    # The sharpest picture first: Off, SMAA 1x, FXAA, SMAA T2x, TAA.
+    menu(patched, ['st_options_off', 'st_options_smaa', 'st_options_fxaa', 'st_options_smaa_t2x', 'st_options_2taa'],
+         {0: 0, 3: 1, 1: 2, 4: 3, 2: 4})
     compiles(stock, patched)
-    for method in (0, 1, 2, 3, 100, 3, 1, 2, 0):
+    for method in (0, 1, 2, 3, 4, 100, 4, 3, 1, 2, 0):
         draw(stock, method, False)
-        draw(patched, method, method == 3)
-    print("ok SMAA menu, compiler, sources, target order, AA switches and the temporal gates")
+        draw(patched, method, True)
+    print("ok SMAA menu and its order, compiler, sources, target order, AA switches and T2x's temporal gates")
 
 
 if __name__ == '__main__':
