@@ -1533,6 +1533,19 @@ fn a_body_that_slides_before_a_step_shuts_it_once_the_spot_is_hopeless() {
     assert!(stuck.shut_walks(61_000).is_none());
 }
 
+/// [slid step] A fall off the spot starts its catches anew, those before a step too: two before it and one after are not three.
+#[test]
+fn a_fall_starts_the_catches_before_a_step_anew() {
+    let slope = Slope::new();
+    let rule = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let mut stuck = Stuck::default();
+    assert_eq!(slope.slides(&mut stuck, &rule, 10_000, 4), Vec::<u32>::new());
+    stuck.fell(26_000, slope.from.at);
+    let caught = stuck.spots.iter().map(|spot| spot.before.len()).sum::<usize>();
+    assert_eq!(caught, 0);
+    assert_eq!(slope.slides(&mut stuck, &rule, 28_000, 5), vec![5], "the fifth catch after the fall");
+}
+
 /// [slid step] With the route's next point floors on (a pulled leg) the steps blamed are those round the feet, and a body that slides may stand
 /// short of the face: it blames none. Standing still at it does, as before.
 #[test]

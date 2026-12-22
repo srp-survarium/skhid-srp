@@ -841,6 +841,7 @@ impl Stuck {
                 spot.times += 1;
                 // [ladder after a fall] Each genuine route fall starts its catches again: only the stucks after the last fall count.
                 spot.mark = Mark::Marked(None);
+                spot.before.clear();
                 // [NV2] The body fell off it.
                 spot.stay = Stay::Left;
             }
