@@ -566,3 +566,24 @@ five instructions ending in `lerp(0.1, 1, wet)` and replaces them with
 the constant 0.1. Retain the multiply by five and the final shadow
 interpolation in the same order. The four programs adapted by the
 lighting pack still use 0.70 under cover with marker 32919, 0.85 otherwise.
+### Static mesh detail and normal masks (#4311)
+
+`static_detail_pack.py <stock resources.db> <v021d-vertex-blend folder> <v021d-vertex-alpha folder> <out>`
+builds `static-detail@1` with `SRP_STATIC_DETAIL_UV=1`. Run
+`tools/check static-detail`. In the G-buffer, a static vertex now supplies
+the mesh UV to the detail texture, which applies `ditail_texture_tile`,
+and to the normal blend mask, which uses that UV directly.
+
+The 36 colour and 24 normal-mask permutations do not overlap. On 40
+programs with material selectors, the only native changes are one sample
+and, for colour, one multiply. Check those exact instruction boundaries
+and put the change inside the installed program. Its extra vertex blend
+and painted-alpha cases, vertex declarations and scratch space stay in
+place. The detail tile's reflection entry now reports it as used.
+
+In the stock database, the material switches are `use_tditail_diffuse`
+and `use_alphablended_normal` in the G-buffer effect. 20 and five static
+materials set them respectively. Eight of the first set and all five of
+the second are named in model settings. Inspect the School basement,
+fruit tree leaves, birch and willow bark with this change. A uniform
+alpha in the mask still gives a uniform blend.
