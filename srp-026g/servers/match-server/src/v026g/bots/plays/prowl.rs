@@ -326,12 +326,12 @@ fn danger_on_the_way(cx: &Ctx, to: Vec3) -> f32 {
 }
 
 /// The enemies the bot may go for, the one worth most first: those it knows of, less the ones whose place it searched through and those
-/// it heard a moment ago.
-fn known<'a>(cx: &'a Ctx, past: &Past) -> Vec<(&'a Track, Worth)> {
+/// it heard a moment ago. The man it is `after` stays when he shoots: the delay is for turning to another.
+fn known<'a>(cx: &'a Ctx, past: &Past, after: Option<Place>) -> Vec<(&'a Track, Worth)> {
     let mut known: Vec<(&Track, Worth)> = cx
         .threats()
         .into_iter()
-        .filter(|t| cx.bot.prowling.takes(t, cx.now) && !past.searched.contains(&(t.who, t.time)))
+        .filter(|t| (Some(t.who) == after || cx.bot.prowling.takes(t, cx.now)) && !past.searched.contains(&(t.who, t.time)))
         .map(|t| (t, Worth::of(cx, t)))
         .collect();
     known.sort_by(|a, b| b.1.net().total_cmp(&a.1.net()));
@@ -364,7 +364,7 @@ impl State {
 /// Whom it goes for: the enemy it is `after`, while he is worth it, or another worth more by a margin; one it is not after yet has to be
 /// worth setting out for.
 fn target<'a>(cx: &'a Ctx, past: &Past, after: Option<Place>) -> Option<(&'a Track, Worth)> {
-    let known = known(cx, past);
+    let known = known(cx, past, after);
     let held = known.iter().find(|(t, worth)| Some(t.who) == after && worth.net() > 0.0).copied();
     let best = known.first().filter(|(_, worth)| worth.net() >= cx.num(n::SEEK_MIN)).copied();
     match (held, best) {
@@ -443,6 +443,7 @@ fn go_for(state: &mut State, mut past: Past, track: &Track, cx: &Ctx) -> Result<
     }
     // Searching for him: on, unless he was sensed off the area.
     if let State::Search { search, .. } = state
+        && search.sensed.0 == track.who
         && !search.left_by(track)
     {
         search.drop_spots(|at| sees_ground(cx.tactics, cx.me, cx.tuning.sense.view_deg, at));
@@ -813,6 +814,50 @@ mod tests {
         let delays: Vec<u32> = (1..=8).map(after).collect();
         assert!(delays.iter().all(|&d| (500..=3_100).contains(&d)), "{delays:?}");
         assert!(delays.iter().min() < delays.iter().max(), "each its own: {delays:?}");
+    }
+
+    /// The delay is for a new choice: the man it goes for already stays its choice when he fires.
+    #[test]
+    fn the_man_it_goes_for_stays_its_choice_when_he_shoots() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        let at = Vec3::new(65.0, 0.0, 35.0);
+        man(&mut s, 1, at);
+        let (mut state, mut rng, mut shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        sensed(&mut s, 1, at, Source::Heard, false);
+        think(&mut s, &shots, &mut state, &mut rng, 250);
+        assert!(matches!(state, State::Seek { who: 1, .. }), "known by a step: {state:?}");
+        for _ in 0..12 {
+            sensed(&mut s, 1, at, Source::Heard, true);
+            shots.fired(1, s.view.clock);
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+            assert!(matches!(state, State::Seek { who: 1, .. }), "he shoots: {state:?}");
+        }
+    }
+
+    /// Searching round one man's place it goes on to another worth more, by that man's own place.
+    #[test]
+    fn another_man_is_not_looked_for_by_the_first_ones_spots() {
+        let mut s = alone(Vec3::new(26.0, 0.0, 35.0));
+        let place = Vec3::new(50.0, 0.0, 34.0);
+        man(&mut s, 1, Vec3::new(5.0, 0.0, 5.0));
+        s.memory.update(&[Percept { who: 1, at: place, error_m: 12.0, time: s.view.clock, source: Source::Heard, busy: false }], s.view.clock, |_| 0, 5_000, 20_000);
+        let (mut state, mut rng, shots) = (State::Choose { past: Past::default() }, Rng::new(7), ShotsKnown::default());
+        for _ in 0..40 {
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+            if matches!(state, State::Search { .. }) {
+                break;
+            }
+        }
+        assert!(matches!(&state, State::Search { search, .. } if search.sensed.0 == 1), "{state:?}");
+        // Another, wounded, heard inside the area.
+        let him = place + Vec3::new(4.0, 0.0, 0.0);
+        man(&mut s, 2, him);
+        for k in 0..3 {
+            s.team.enemies.wounds.landed(2, 0, 0.3, 0, s.view.clock + k);
+        }
+        sensed(&mut s, 2, him, Source::Heard, false);
+        think(&mut s, &shots, &mut state, &mut rng, 250);
+        assert_eq!(state.after(), Some(2), "{state:?}");
     }
 
     /// A place where it heard four shooters is worth less than one with a single shooter as far off.
