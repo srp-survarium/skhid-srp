@@ -119,6 +119,7 @@ impl SideStates {
             }
         }
         assert!(sides.iter().all(|state| state.crew.index() < crews.len()), "the crews of a match are numbered from 0 in slot order");
+        bench!(super::side::tell_columns(sides.iter().map(|state| (state.side, state.crew)).collect()));
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
     }
 

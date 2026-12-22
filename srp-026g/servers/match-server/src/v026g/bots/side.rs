@@ -103,11 +103,23 @@ impl Crew {
     }
 }
 
-/// The column of a two-column count that `side` fills: its crew's. The tests' and the bench's counts are their thread's and know no
-/// match, so they ask here; the server's own logs ask the match (`SideStates::by_crew`).
+/// The column of a two-column count that `side` fills: its crew's, in the match this thread made last ([`tell_columns`]); a side
+/// that match did not name is [`Crew::of`]'s. The tests' and the bench's counts are their thread's, as a match is played on one, and
+/// are counted where nothing but the side is at hand; the server's own logs ask the match (`SideStates::by_crew`).
 #[cfg(test)]
 pub(crate) fn column(side: Side) -> usize {
-    Crew::of(side).index()
+    COLUMNS.with_borrow(|crews| crews.iter().find(|&&(of, _)| of == side).map_or(Crew::of(side), |&(_, crew)| crew)).index()
+}
+
+/// The crews of the match this thread makes, for its counts' columns: `SideStates::new` tells them.
+#[cfg(test)]
+pub(super) fn tell_columns(crews: Vec<(Side, Crew)>) {
+    COLUMNS.set(crews);
+}
+
+#[cfg(test)]
+thread_local! {
+    static COLUMNS: std::cell::RefCell<Vec<(Side, Crew)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The crews the tests name.
@@ -200,5 +212,15 @@ mod tests {
         assert_eq!([Side::FIRST, Side::SECOND].map(|side| Crew::of(side).index()), [0, 1]);
         assert!((0..srp_validate::MAX_PLAYERS).all(|place| Crew::of(Side::Lone(place)) == Crew::of(Side::Lone(0))));
         assert!(Crew::of(Side::SECOND).index() < Crew::MOST);
+    }
+
+    /// A count of the tests' goes to the crew the thread's match gave its side; with no match, to a team's or the lone bots' one.
+    #[test]
+    fn a_tests_count_has_the_columns_of_its_threads_match() {
+        tell_columns(Vec::new());
+        assert_eq!([Side::FIRST, Side::SECOND, Side::Lone(2), Side::Lone(3)].map(column), [0, 1, 0, 0]);
+        tell_columns(vec![(Side::Lone(2), Crew::FIRST), (Side::Lone(3), Crew::SECOND)]);
+        assert_eq!([Side::Lone(2), Side::Lone(3), Side::Lone(5)].map(column), [0, 1, 0]);
+        tell_columns(Vec::new());
     }
 }
