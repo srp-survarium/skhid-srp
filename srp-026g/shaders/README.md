@@ -759,7 +759,7 @@ sizes, half-float stores and lens dirt.
 ## SMAA 1x and SMAA T2x (#4294)
 
 `tools/dev python3 srp-026g/shaders/smaa_pack.py <new folder>`
-builds `smaa@4` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
+builds `smaa@6` for the AA choices SMAA 1x and SMAA T2x. See renderer-026g.md section
 10 for the three passes and their targets, and for the fourth program,
 `smaa_resolve`: the temporal effect's twin that averages each frame with
 the one before (SMAA T2x's second sample, from version 4). `smaa.nix` pins the

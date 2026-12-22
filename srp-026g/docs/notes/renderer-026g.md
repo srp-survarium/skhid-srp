@@ -2186,7 +2186,7 @@ history from different places at different weights), the temporal upscale's dept
 met by a pass of its own (#4486, #4501, @3's resolve, v011e-radar-fog@21's motion blur); the rows
 stay. PROVEN (the programs); which of them the owner's lines were: not measured.
 The glass layer (#4569, glass-layer.md) ends the rows, and those rules go with them: Horizon AO's in
-`horizon-ao@18`, the motion blur's in `v011e-radar-fog@25`.
+`horizon-ao@18`, the motion blur's in `v011e-radar-fog@25`, SMAA's outline test's in `smaa@6`.
 
 The weathers' bricks (`ported/v011w/level/03/antenna/antenna_base`, both window LODs, 655 and 275
 triangles) therefore take a material of their own, `ported/v011w/tiled/window/glass_tile`: the
@@ -2345,10 +2345,11 @@ the view depth has the same ones.
 From version 2 a step under 0.1 is an edge from 0.02 where the geometry
 breaks between the two texels or beside them: a second difference of
 1 / view depth along the axis over 0.0005 of its value (zero across one
-flat face at any slant, large at an outline or a crease). Glass of one
-layer is drawn on alternate rows; there every other texel's depth
-agrees, and that is no outline. Texture away from the geometry keeps
-the old threshold. The edge pass reads the position target for this:
+flat face at any slant, large at an outline or a crease). Up to `smaa@4`
+a pair whose every other texel's depth agreed was no outline, for
+one-layer glass on alternate rows; `smaa@6` has no such rule (the glass
+layer, #4569: the depth is one real surface on every row). Texture away
+from the geometry keeps the old threshold. The edge pass reads the position target for this:
 seven loads on the pixels with a step from 0.02 to 0.1 on an axis.
 
 Of each staircase what is left (a fit of the measured edge to the drawn
