@@ -25,16 +25,18 @@ fn bench_with_count(count: usize, settings: Settings, kind: MatchKind, bots: &[u
 
 /// Every simulating client's worlds have the players alive or dead.
 fn alive(bench: &mut Bench, alive: impl AsRef<[bool]>) {
-    let alive = alive.as_ref();
+    let alive: Vec<(bool, Vec<u32>)> =
+        alive.as_ref().iter().enumerate().map(|(place, &alive)| (alive, bench.untouched_items(place))).collect();
     for client in &mut bench.clients {
         client.sim.player_states = alive
             .iter()
-            .map(|&alive| {
+            .cloned()
+            .map(|(alive, items)| {
                 Some(PlayerState {
                     current_index: 0,
                     target_index: 0,
                     pickup: weapon_pickup::Record::EMPTY,
-                    items: vec![1_000_000],
+                    items,
                     alive,
                     has_to_die: false,
                     look_pitch: 0.0,
