@@ -2212,6 +2212,8 @@ va	name	location	role	basis
 0x001d5a20	vostok::render::effect_post_process_fxaa::compile	entry ESP+4	effect compiler passed to state and pass methods	observed
 0x001d5af0	vostok::render::effect_post_process_sraa::compile	entry ESP+4	effect compiler object	observed
 0x001d5c10	vostok::render::effect_post_process_downsample_frame::compile	entry ESP+4	effect compiler object	observed
+0x001d5e50	vostok::render::effect_post_process_sharpen::compile	ESI at 0x1D5F03	compiler, binds t_frame_color to generic0 for pre-sharpen, then generic1 for post-sharpen at 0x1D5FB6. The pre-pass uses s_accumulator, filter 0 and clamp addressing (0x15793A..0x1579AB).	observed
+0x0011d950	vostok::render::system_renderer::fill_surface	EBX at 0x11DA3D	selected target. +20h and +24h are width and height, viewport origin zero (0x11DA8A). Full quad at 0x11DB1A, stride 18h, UV at +10h and +14h.	observed
 0x001d5e50	vostok::render::effect_post_process_sharpen::compile	entry ESP+4	effect compiler object	observed
 0x001d5fd0	vostok::render::effect_lens_flares::compile	entry ESP+4	effect compiler object	observed
 0x001d61e0	vostok::render::effect_motion_blur::compile	entry ESP+4	effect compiler object	observed
