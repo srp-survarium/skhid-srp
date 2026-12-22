@@ -26,19 +26,44 @@ pub(crate) enum Choice {
 }
 
 impl White {
-    fn levels(self, display: Option<Peak>) -> [f32; 4] {
-        let Some(display) = display else {
-            // Moving onto an SDR screen keeps the swap chain alive. scRGB
-            // 1.0 is then reference white and there is no highlight boost.
-            return [1., 1., 0., 0.];
-        };
-        let paper: f32 = match self {
+    fn nits(self) -> f32 {
+        match self {
             Self::Low => 100.,
             Self::Standard => 200.,
             Self::High => 300.,
-        };
-        let peak = display.nits();
-        [paper.min(peak) / 80., peak / 80., 0., 0.]
+        }
+    }
+
+    fn expansion(self, peak: Peak) -> Option<(Expansion, [f32; 4])> {
+        let scale = Expansion::for_peak(self, peak.nits())?;
+        let amount = scale.amount();
+        Some((scale, [self.nits() / 80., peak.nits() / 80., amount, 1. / amount]))
+    }
+
+    /// One scRGB unit is reference white on an SDR desktop. With no
+    /// scene expansion, the final pass only has display codes to decode.
+    fn flat(self, display: Option<Peak>) -> [f32; 4] {
+        let paper = display.map_or(1., |peak| self.nits().min(peak.nits()) / 80.);
+        [paper, paper, 0., 0.]
+    }
+}
+
+/// The extra encoded range that fits above paper white. Between 1 and
+/// 2 there are exactly 1024 FP16 steps. Use whole steps so white reaches
+/// the panel peak even on a display with very little extra range.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Expansion(core::num::NonZeroU16);
+
+impl Expansion {
+    fn for_peak(white: White, peak: f32) -> Option<Self> {
+        if peak <= white.nits() { return None }
+        let extra = (peak / white.nits() - 1.).min(1.);
+        let steps = ((extra * 1024. + 0.5) as u16).max(1);
+        core::num::NonZeroU16::new(steps).map(Self)
+    }
+
+    fn amount(self) -> f32 {
+        f32::from(self.0.get()) / 1024.
     }
 }
 
@@ -67,7 +92,7 @@ impl Monitor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Image {
     Encoded,
-    Expanded,
+    Expanded(Expansion),
 }
 
 enum Session {
@@ -122,12 +147,14 @@ impl Session {
     }
 
     fn scene(&mut self, thread: &Thread, output: Output<'_>) {
-        if let Self::Active { monitor, passes, image, .. } = self
-            && *image == Image::Encoded && monitor.id == output.id() && monitor.panel.is_some()
+        if let Self::Active { monitor, passes, white, image } = self
+            && matches!(image, Image::Encoded) && monitor.id == output.id()
+            && let Some(peak) = monitor.panel
+            && let Some((expansion, levels)) = white.expansion(peak)
             && let Some(passes) = passes.get(thread)
+            && output.expand(passes, levels)
         {
-            output.expand(passes);
-            *image = Image::Expanded;
+            *image = Image::Expanded(expansion);
         }
     }
 
@@ -136,7 +163,14 @@ impl Session {
         match self {
             Self::Active { monitor, passes, white, image } => {
                 if let Some(passes) = passes.get(thread) {
-                    output.finish(passes, white.levels(monitor.panel));
+                    // The scene and output lists share the same constant
+                    // buffer. Update it here only for a frame that skipped
+                    // the first pass, for example on an SDR desktop.
+                    let update = match *image {
+                        Image::Expanded(_) => None,
+                        Image::Encoded => Some(white.flat(monitor.panel)),
+                    };
+                    output.finish(passes, update);
                 }
                 *image = Image::Encoded;
                 monitor.presented(&output);
@@ -235,17 +269,19 @@ fn half(word: u16) -> f32 {
     f32::from_bits((u32::from(word.min(0x4000)) << 13) + (112 << 23))
 }
 
-fn compressed(m: f32) -> f32 {
+fn compressed(m: f32, expansion: Expansion) -> f32 {
     if m <= 0.75 { return 1. }
-    // m = x + (4*x - 3)^2 for x > 0.75. Its inverse needs the
+    // m = x + gain * (4*x - 3)^2 for x > 0.75. Its inverse needs the
     // square root of a value between 1 and 81. Six Newton steps
     // starting at 5 are sufficient even at both ends.
-    let v = 1. + 64. * (m - 0.75);
+    let v = 1. + 64. * expansion.amount() * (m - 0.75);
     let mut root = 5.;
     for _ in 0..6 {
         root = (root + v / root) * 0.5;
     }
-    (0.75 + (root - 1.) / 32.) / m
+    // Rationalise the root difference to avoid subtracting
+    // nearly equal numbers on a display close to paper white.
+    (0.75 + 2. * (m - 0.75) / (root + 1.)) / m
 }
 
 impl Image {
@@ -257,7 +293,7 @@ impl Image {
             let (r, g, b) = (channel(0), channel(2), channel(4));
             let scale = match self {
                 Self::Encoded => 1.,
-                Self::Expanded => compressed(r.max(g).max(b)),
+                Self::Expanded(scale) => compressed(r.max(g).max(b), scale),
             };
             let byte = |v: f32| (v * scale * 255. + 0.5) as u8;
             row[x * 4..x * 4 + 4].copy_from_slice(&[byte(r), byte(g), byte(b), 255]);
@@ -270,12 +306,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn headroom_uses_representable_whites() {
+        for white in [White::Low, White::Standard, White::High] {
+            let paper = white.nits();
+            assert_eq!(Expansion::for_peak(white, paper - 1.), None);
+            assert_eq!(Expansion::for_peak(white, paper), None);
+            assert_eq!(Expansion::for_peak(white, paper + 0.01).unwrap().amount(), 1. / 1024.);
+            assert_eq!(Expansion::for_peak(white, 1.5 * paper).unwrap().amount(), 0.5);
+            assert_eq!(Expansion::for_peak(white, 2. * paper).unwrap().amount(), 1.);
+            assert_eq!(Expansion::for_peak(white, 10000.).unwrap().amount(), 1.);
+        }
+    }
+
+    #[test]
     fn capture_inverts_the_complete_scene_shoulder() {
-        for code in 0..=65535 {
-            let x = code as f32 / 65535.;
-            let a = (4. * x - 3.).max(0.);
-            let m = x + a * a;
-            assert!((m * compressed(m) - x).abs() < 0.000001);
+        for peak in [300.01, 301., 325., 450., 599., 600., 1000.] {
+            let gain = Expansion::for_peak(White::High, peak).unwrap();
+            for code in 0..=65535 {
+                let x = code as f32 / 65535.;
+                let a = (4. * x - 3.).max(0.);
+                let m = x + a * a * gain.amount();
+                assert!((m * compressed(m, gain) - x).abs() < 0.000001);
+            }
         }
     }
 
@@ -284,8 +336,9 @@ mod tests {
         let mut row = [0x00,0x38, 0x00,0x34, 0x00,0x30, 0x00,0x3c,
                        0x00,0x40, 0x00,0x3c, 0x00,0x38, 0x00,0x3c,
                        0x00,0x7c, 0x01,0x7c, 0x00,0xbc, 0x00,0x3c];
-        Image::Expanded.sdr(&mut row);
+        let full = Expansion::for_peak(White::Standard, 1000.).unwrap();
+        Image::Expanded(full).sdr(&mut row);
         assert_eq!(&row[..12], &[128,64,32,255,255,128,64,255,0,0,0,255]);
-        assert_eq!(White::Standard.levels(None), [1., 1., 0., 0.]);
+        assert_eq!(White::Standard.flat(None), [1., 1., 0., 0.]);
     }
 }

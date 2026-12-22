@@ -3473,23 +3473,41 @@ after each list. No render-target, viewport or material cache adjustment is need
 The game rebinds the target after a flip as in patch 275. At 1920×1080 the two FP16
 buffers and one scratch together account for about 47.5 MiB before driver overhead.
 
+The available highlight range depends on both the display and the requested paper
+white (#4462). When paper white reaches the peak, skip the scene pass and cap white
+at the peak. Otherwise, set `gain` to the smaller of one and `peak / paper - 1`.
+Round it to a whole number of FP16 steps between one and two, at least one step
+(1/1024). An encoded white can now reach the requested brightness even on a panel
+with little headroom. The full curve is unchanged when the peak is at least twice
+paper white.
+
 1. `render.flash_ui` (0x13CED0) before F12 and capture. For peak encoded component
-   `m` in [0,1], lift it to `m + max(4m - 3, 0)²` by scaling RGB together. Preserve
-   alpha. Only the upper quarter is affected. Movies then draw into that same buffer.
+   `m` in [0,1], lift it to `m + gain × max(4m - 3, 0)²` by scaling RGB together.
+   Preserve alpha. Only the upper quarter is affected. Movies then draw into that
+   same buffer.
 2. `render_output.present` (0x3CF8FF) after F11. Divide RGB by the brightest component
    if above one, decode sRGB, then scale white linearly from paper to panel peak as
-   this component goes from one to two. An opaque white movie pixel stays at paper
-   white. [One scRGB unit is 80 cd/m²](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range).
+   this component goes from one to `1 + gain`. An opaque white movie pixel stays at
+   paper white. [One scRGB unit is 80 cd/m²](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range).
    On an SDR monitor the next refresh disables expansion and sets both levels to 1.
    Refresh at first present, every 120 presents, and on buffer changes.
+
+Upload the constant buffer once before the first active list. The frame keeps that
+gain through the UI draw, SDR capture and final output, even across a monitor
+change. The inverse for an expanded peak `v` above 0.75 uses
+`0.75 + 2(v - 0.75) / (1 + sqrt(1 + 64 × gain × (v - 0.75)))` to avoid cancellation.
+A capture after UI composition cannot separate movies from scene colour, so the
+same inverse also applies to the UI in an F11 screenshot.
 
 Drop both lists and the constant buffer at 0x3CFC3C before ResizeBuffers. Rebuild at
 0x3CFF0C before the game's first GetBuffer. On failure request an 8-bit SDR resize
 while the game still has no views. The destructor at 0x3CF650 releases the current
 generation. Screenshots remain [SDR PNGs](screenshots.md).
 
-`tools/check hdr-output` compiles the three HLSL entries and exercises the installed
-code with stub DXGI, D3D11 and Win32 calls. A separate 32-bit D3D11 test on DXVK
+`tools/check hdr-output` compiles the three HLSL entries and draws grey ramps on
+a software D3D11 device. It checks all 256 codes, scene peak and UI white at six
+brightness settings. It also exercises the installed code with stub DXGI, D3D11
+and Win32 calls. A separate 32-bit D3D11 test on DXVK
 checked actual shader compilation, state restoration, repeated Present, resize and
 readback. Xvfb's Vulkan surface was SDR even with a simulated HDR desktop. Verify a
 real monitor, OS HDR toggle, focus and monitor changes, translucent UI and capture

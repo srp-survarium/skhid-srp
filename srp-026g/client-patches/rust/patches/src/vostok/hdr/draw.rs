@@ -124,8 +124,8 @@ impl Passes {
         // D3D11_BUFFER_DESC for one default-usage constant register.
         let desc = [16u32, 0, 4, 0, 0, 0];
         let mut buffer = null_mut();
-        // SAFETY: a valid constant buffer description. Only output_color
-        // reads it, after UpdateSubresource on the immediate context.
+        // SAFETY: a valid constant buffer description. The immediate
+        // context uploads all four floats before the first list runs.
         let made = unsafe {
             raw::engine_hdr_constants(device.ptr(), desc.as_ptr().cast(), null(), &mut buffer)
         };
@@ -136,18 +136,25 @@ impl Passes {
         Some(Self { scene, output, constants })
     }
 
-    pub(super) fn scene(&self, context: raw::ImmediateContext) {
+    pub(super) fn scene(&self, context: raw::ImmediateContext, levels: [f32; 4]) {
+        self.update(context, levels);
         // SAFETY: the render thread, the current generation's list. Restore
         // all immediate state so the engine's cached bindings remain valid.
         unsafe { raw::engine_hdr_execute(Some(context), self.scene.ptr(), 1) };
     }
 
-    pub(super) fn output(&self, context: raw::ImmediateContext, levels: [f32; 4]) {
+    fn update(&self, context: raw::ImmediateContext, levels: [f32; 4]) {
         // SAFETY: the list's 16-byte constant buffer. A whole-buffer update
         // reads exactly the four floats given here.
         unsafe {
             raw::engine_hdr_update(Some(context), self.constants.ptr(), 0, null(), levels.as_ptr().cast(), 0, 0)
         };
+    }
+
+    pub(super) fn output(&self, context: raw::ImmediateContext, levels: Option<[f32; 4]>) {
+        if let Some(levels) = levels {
+            self.update(context, levels);
+        }
         // SAFETY: the render thread and current output as for the scene.
         unsafe { raw::engine_hdr_execute(Some(context), self.output.ptr(), 1) };
     }
