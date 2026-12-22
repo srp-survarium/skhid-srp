@@ -114,8 +114,11 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     Step::Continue(fights(cx, cx.num(n::FIGHT_M)).unwrap_or(away))
 }
 
-/// The bot stands and faces the nearest enemy it sees, if he is within `within_m`; the reflex fights.
+/// The bot stands and faces the nearest enemy it sees, if he is within `within_m` and it has a round left; the reflex fights.
 pub(super) fn fights(cx: &Ctx, within_m: f32) -> Option<Intent> {
+    if cx.bot.dry {
+        return None;
+    }
     let seen = cx.threats().into_iter().find(|track| cx.memory.seen(track.who, cx.now, cx.view.clock).is_some())?;
     (seen.at.distance_xz(cx.me.feet) <= within_m).then(|| Intent::stay().looking(Look::At(seen.at)))
 }
