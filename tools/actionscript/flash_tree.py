@@ -24,7 +24,7 @@ movie's life; an icon drawn into an empty cell of one of the original's atlases 
 (cells()); a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
 build makes it the class <class> holding a movie of its own that shows it (picture_classes), which
 the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop); a picture of the name of
-one of the original's bitmaps takes its place (the build leaves that bitmap out); one of the original's
+one of the original's bitmaps takes its place (the build leaves that bitmap and its export out); one of the original's
 bitmaps that no class binds is bound to a class of the tree by a row of bindings.tsv (bindings()), so
 the code makes it as it makes those of bitmaps/. A font the original embeds
 with fewer glyphs than its texts need is a row of glyphs.tsv (glyphs.py: the glyphs of glyphs.TEXT it
@@ -424,6 +424,34 @@ def placements(movie_dir):
     return out
 
 
+def still_wrong(tags, fixes):
+    """Those of `fixes` a movie has not had: tools/test-patch puts a tree's code into the setup's
+    movie, whose graphics an earlier build made with the rows placements.tsv had then. A fix it has
+    not had still places its `old` character at its sprite, frame and depth; any other must be as the
+    fix leaves it there (`to` placed, or no PlaceObject2 for a fix that leaves it out)."""
+    placed = {}
+    for kind, raw in tags:
+        if kind == swf.DEFINE_SPRITE:
+            body = swf.payload(raw)
+            sprite, = struct.unpack_from('<H', body)
+            frame = 1
+            for sub_kind, sub in swf.tags_of(body[4:]):
+                if sub_kind == swf.SHOW_FRAME:
+                    frame += 1
+                elif sub_kind == swf.PLACE_OBJECT2:
+                    depth, cid = swf.placed(sub)
+                    placed[(sprite, frame, depth)] = cid
+    out = []
+    for f in fixes:
+        there = placed.get((f.sprite, f.frame, f.depth))
+        if there == f.old:
+            out.append(f)
+        elif there != f.to:
+            raise ValueError(f'placements.tsv: sprite {f.sprite} frame {f.frame} depth {f.depth} places '
+                             f'{there}, neither {f.old} nor what the row leaves there')
+    return out
+
+
 def placed_right(tags, fixes):
     """`tags` with each of `fixes` applied: every one must match exactly one PlaceObject2 of its sprite,
     frame and depth that places its `old` character, and `to` must be a character the movie defines; a fix
@@ -551,8 +579,8 @@ def drawn(tags, icons):
 
 def replaced(tags, pictures):
     """`tags` without the bitmaps the original binds to a class of `pictures` (names of pictures/,
-    whose classes take their place) and without those bindings. Each must be a bitmap that no
-    PlaceObject2 places."""
+    whose classes take their place) and without those bindings (their exports: exported()). Each
+    must be a bitmap that no PlaceObject2 places."""
     bound = {name: cid for cid, name in swf.symbol_classes(tags)}
     gone = {bound[name] for name in pictures if name in bound}
     if not gone:
@@ -570,6 +598,23 @@ def replaced(tags, pictures):
             [sub for sub_kind, sub in swf.tags_of(body[4:]) if sub_kind == swf.PLACE_OBJECT2] if kind == swf.DEFINE_SPRITE else []
         if any(swf.placed(sub)[1] in gone for sub in placing):
             raise ValueError('pictures/: a bitmap of the original it replaces is placed on a frame')
+        out.append((kind, raw))
+    return out
+
+
+def exported(tags):
+    """`tags` with no ExportAssets entry of a character the movie does not define: Scaleform cannot
+    export it, a red "Don't know how to export Resource '<name>'" line in the game's log as the movie
+    loads (the lobby's 26 map pictures that replaced() leaves out, from 2026-11-29 to 2026-12-22).
+    No movie of ours imports a character (ImportAssets): one would be defined by no tag here."""
+    defined = swf.character_ids(tags)
+    out = []
+    for kind, raw in tags:
+        if kind == swf.EXPORT_ASSETS:
+            entries = swf.exports([(kind, raw)])
+            kept = [(cid, name) for cid, name in entries if cid in defined]
+            if len(kept) != len(entries):
+                raw = swf.export_assets(kept)
         out.append((kind, raw))
     return out
 
@@ -617,10 +662,11 @@ def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), d
     after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
     (cells()) are drawn into its atlases; `glyph_rows` (glyphs.rows()) give fonts the glyphs they lack,
     from `donor_tags` (donors()); `pictures` (names of pictures/) leave out the original's bitmaps of
-    their names (replaced()); `bound` (bindings()) binds bitmaps of the original to classes, in the
+    their names (replaced()), and no character the movie lacks stays exported (exported()); `bound`
+    (bindings()) binds bitmaps of the original to classes, in the
     same SymbolClass: each a bitmap no class binds, each class one the original binds to nothing."""
     header, tags = swf.split(original_data)
-    tags = replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures)
+    tags = exported(replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures))
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:

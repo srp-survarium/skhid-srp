@@ -2756,8 +2756,7 @@ package survarium.controls
          trace("configureInventoryTab::",this.shop_lights,black_gradient,btnClose);
          // The list has no sort to choose (the owner, 2026-11-02: "noone cares about sorting by
          // price", "it should always be per level"): its order is LIST_ORDER. The timeline's sort
-         // (its label and its choices) is taken off the list.
-         removeChild(getChildByName("sortTab"));
+         // label is taken off the list; its choices (sortTab) the build leaves out (placements.tsv).
          removeChild(getChildByName("textField"));
          // Five tabs over the width the six had (no Ammo tab: a round is chosen in the kit's ammo
          // window only, docs/notes/ammo.md).
