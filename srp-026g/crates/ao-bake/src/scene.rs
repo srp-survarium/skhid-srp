@@ -546,6 +546,8 @@ pub struct Census {
     pub strides: [usize; 4],
     /// Surfaces with over 65,535 / 3 triangles' worth of indices cannot grow: the most vertices a surface has.
     pub most_vertices: usize,
+    /// Each placement: its model and its position, rotation and scale's bits.
+    pub placements: std::collections::HashSet<(String, [u32; 9])>,
 }
 
 pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error> {
@@ -556,6 +558,13 @@ pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error>
     let mut seen = std::collections::HashSet::new();
     for visual in &visuals {
         let Some(lib) = visual.get("lib_name").and_then(ConfigValue::as_str) else { continue };
+        let mut placement = [0; 9];
+        for (key, at) in [("position", 0), ("rotation", 3), ("scale", 6)] {
+            if let Some(value) = float3(visual, key) {
+                placement[at..at + 3].copy_from_slice(&value.array().map(f32::to_bits));
+            }
+        }
+        census.placements.insert((lib.to_owned(), placement));
         if !seen.insert(lib.to_owned()) {
             continue;
         }

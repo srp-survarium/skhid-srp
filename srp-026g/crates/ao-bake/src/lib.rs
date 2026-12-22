@@ -10,4 +10,5 @@ pub mod math;
 pub mod picture;
 pub mod scene;
 pub mod surface;
+pub mod texels;
 pub mod volume;

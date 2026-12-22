@@ -103,6 +103,8 @@ pub struct Tile {
     pub coarse: Rect,
     /// The chart and its tile (of the same placed model's detailed level) whose texels it reads; `None`: its own.
     pub from: Option<[u32; 2]>,
+    /// The chart's triangles that reach the tile.
+    pub triangles: Vec<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -230,8 +232,8 @@ type Points = HashMap<[u8; 2], Option<(f32, u32)>>;
 
 #[derive(Default)]
 struct Growing {
-    /// By tile: its level, its fine points and its coarse ones.
-    tiles: BTreeMap<[i32; 2], (u8, Points, Points)>,
+    /// By tile: its level, its fine points, its coarse ones and the triangles that reach it.
+    tiles: BTreeMap<[i32; 2], (u8, Points, Points, Vec<u32>)>,
     triangles: Vec<u32>,
 }
 
@@ -285,7 +287,7 @@ impl Growing {
         let tile = lattice.tile();
         let mut fits = true;
         Self::tiles_of(flat, tile, |at| {
-            let Some((level, fine, _)) = self.tiles.get(&at) else { return };
+            let Some((level, fine, _, _)) = self.tiles.get(&at) else { return };
             let spacing = lattice.spacing_of(*level);
             let first = [(at[0] * (TILE as i32 >> level) - 1) as f32, (at[1] * (TILE as i32 >> level) - 1) as f32];
             flat.points(at, tile, spacing, |point, covered| {
@@ -299,7 +301,9 @@ impl Growing {
             return false;
         }
         Self::tiles_of(flat, tile, |at| {
-            let (level, fine, coarse) = self.tiles.entry(at).or_insert_with(|| (lattice.level(Self::distance(flat, at, lattice)), Points::new(), Points::new()));
+            let (level, fine, coarse, triangles) =
+                self.tiles.entry(at).or_insert_with(|| (lattice.level(Self::distance(flat, at, lattice)), Points::new(), Points::new(), Vec::new()));
+            triangles.push(index);
             for (points, level) in [(fine, *level), (coarse, *level + COARSE)] {
                 let spacing = lattice.spacing_of(level);
                 let first = [(at[0] * (TILE as i32 >> level) - 1) as f32, (at[1] * (TILE as i32 >> level) - 1) as f32];
@@ -342,7 +346,7 @@ impl Growing {
         let mut tiles: Vec<Tile> = self
             .tiles
             .into_iter()
-            .map(|(at, (level, fine, coarse))| Tile { at, level, fine: Self::rect(fine), coarse: Self::rect(coarse), from: None })
+            .map(|(at, (level, fine, coarse, triangles))| Tile { at, level, fine: Self::rect(fine), coarse: Self::rect(coarse), from: None, triangles })
             .filter(|tile| !tile.fine.texels.is_empty())
             .collect();
         tiles.sort_by_key(|tile| (tile.at[1], tile.at[0]));

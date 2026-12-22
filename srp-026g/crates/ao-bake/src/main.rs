@@ -102,9 +102,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Projects of one geometry and box (a map's weathers) are baked once.
     let mut baked: std::collections::HashMap<Vec<u8>, Vec<u8>> = std::collections::HashMap::new();
+    let mut first_placements = None;
     for project in &arguments.project {
         if arguments.census {
-            println!("{project}: {:?}", ao_bake::scene::census(&mut resources, project)?);
+            let mut census = ao_bake::scene::census(&mut resources, project)?;
+            let placements = std::mem::take(&mut census.placements);
+            println!("{project}: {census:?}");
+            if let Some(first) = &first_placements {
+                println!("  placements: {} of its {} are the first project's too (of {})", placements.intersection(first).count(), placements.len(), first.len());
+            } else {
+                first_placements = Some(placements);
+            }
             continue;
         }
         let started = Instant::now();

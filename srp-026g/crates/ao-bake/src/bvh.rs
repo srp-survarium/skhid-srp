@@ -238,12 +238,17 @@ impl Bvh {
 
     /// The nearest face the ray from `origin` along the unit `direction` meets within `reach`.
     pub fn nearest(&self, origin: Vec3, direction: Vec3, reach: f32) -> Option<Hit> {
-        self.walk(origin, direction, reach, false)
+        self.walk(origin, direction, reach, false, 0.0)
+    }
+
+    /// As [`Bvh::nearest`], passing through the backs of faces nearer than `skip`.
+    pub fn nearest_past(&self, origin: Vec3, direction: Vec3, reach: f32, skip: f32) -> Option<Hit> {
+        self.walk(origin, direction, reach, false, skip)
     }
 
     /// Whether the ray meets any face within `reach`.
     pub fn any(&self, origin: Vec3, direction: Vec3, reach: f32) -> bool {
-        self.walk(origin, direction, reach, true).is_some()
+        self.walk(origin, direction, reach, true, 0.0).is_some()
     }
 
     /// Where the ray enters node `index`'s box, when it does before `best`.
@@ -261,7 +266,7 @@ impl Bvh {
 
     /// The nearest face the ray meets within `reach`, or with `first` the first one the walk finds. The nearer of
     /// a node's two children is walked first, so a far box is seldom opened once a near face is found.
-    fn walk(&self, origin: Vec3, direction: Vec3, reach: f32, first: bool) -> Option<Hit> {
+    fn walk(&self, origin: Vec3, direction: Vec3, reach: f32, first: bool, skip: f32) -> Option<Hit> {
         if self.nodes.is_empty() {
             return None;
         }
@@ -323,7 +328,7 @@ impl Bvh {
                     continue;
                 }
                 let t = triangle.edge2.dot(q) * inv;
-                if t <= 0.0 || t >= best {
+                if t <= 0.0 || t >= best || (det < 0.0 && t < skip) {
                     continue;
                 }
                 if let Skin::Cutout { uv, map, reference } = triangle.skin {
