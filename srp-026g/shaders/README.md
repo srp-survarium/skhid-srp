@@ -726,9 +726,10 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@8` from `sm_4_0/horizon_ao.ps` and
-`sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
-version with the second color target. All four are new families.
+builds `horizon-ao@9` from `sm_4_0/horizon_ao.ps`,
+`sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
+scalar version and a `_bent` version with the second color target. All
+six are new families.
 `tools/check horizon-ao` compares the files and manifest. `tools/check
 ao-contact` exercises both effect compilation rounds and target lifetimes.
 
@@ -1236,3 +1237,24 @@ edge. What it cannot do: a blocker that has left the view (a ceiling
 above the frame) or is behind the gun is not in the depth target, and its
 shade still goes, now only once it has left. Thin beams that cross the
 edge of the frame take a little more shade there than in its middle.
+
+Kept from earlier frames (#4521, the owner's "I've been asking to fix that
+for weeks"): a screen-space search cannot see a blocker that has left the
+view or is behind the gun. With temporal filtering on (r_ssao_use_temporal_filtering
+and post-processing High), patch 240 compiles a sixth technique on each
+filter effect, `horizon_temporal(_bent).ps`, with the game's temporal
+technique's binding list, and applies it in place of technique 3. The
+game's history targets (rt 23, 25, 27, 30; made with the others at startup)
+and its copies carry it: the visibility, the share of the search the
+output saw (in the count target), the view depth and the directional
+target. The resolve works out, from the depth and the place, the share of
+the receiver's search that falls inside the view (eight directions, both
+ways, the taps at (k + jitter) / 8 squared of the reach, by the search's
+falloff); in the middle it is whole and the frame's own value goes out,
+so nothing there comes from history. Where it is lower than the share
+stored with last frame's reprojected value (bilinear, by view depth within
+2 cm + 1 %), the earlier shade is kept as far as the missing share could
+hold it; kept whole, its share goes on, so a still view holds it; kept in
+part, the share falls and the rest goes in a few frames. A darker frame
+there is followed half way a frame. Without temporal filtering the
+spatial technique 4 stays.

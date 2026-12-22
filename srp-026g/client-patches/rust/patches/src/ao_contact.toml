@@ -54,12 +54,16 @@ site = "ssao.spatial"
 handler = "on_spatial"
 
 [[hook]]
+site = "ssao.temporal_filter"
+handler = "on_temporal_filter"
+
+[[hook]]
 site = "ssao_filter_scalar.begin"
 handler = "on_begin_scalar"
 
 [[hook]]
-site = "ssao_filter_scalar.temporal"
-handler = "on_temporal_scalar"
+site = "ssao_filter_scalar.temporal_begin"
+handler = "on_temporal_begin_scalar"
 
 [[hook]]
 site = "ssao_filter_scalar.compiled"
@@ -70,8 +74,8 @@ site = "ssao_filter_bent.begin"
 handler = "on_begin_bent"
 
 [[hook]]
-site = "ssao_filter_bent.temporal"
-handler = "on_temporal_bent"
+site = "ssao_filter_bent.temporal_begin"
+handler = "on_temporal_begin_bent"
 
 [[hook]]
 site = "ssao_filter_bent.compiled"
