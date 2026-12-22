@@ -265,7 +265,7 @@ pub struct SizeOffer {
 }
 
 /// How big a match against the server's bots is, in the unit of its sides. A number alone is
-/// no size: 8 is 16 places a side, 8 places in all.
+/// no size: 8 a side is 16 places, 8 in all is 8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RoomSize {
     /// Two teams of this many players each, humans and bots.
