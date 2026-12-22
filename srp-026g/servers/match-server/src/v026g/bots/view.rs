@@ -42,6 +42,7 @@ use srp_validate::world::PlaceDeaths;
 use super::arc::Grenade;
 use super::body::{self, BodyTrack, Fix};
 use super::kin::{Kinematics, SpeedBonuses};
+use super::objective::ModeRules;
 use super::side::{Side, Team, two_teams};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
@@ -52,9 +53,11 @@ use crate::v026g::drive::key;
 use carriers::{Carry, UsePress};
 pub(super) use kill_feed::{Kill, KillFeed, killers_of};
 pub(crate) use moment::{
-    BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing, StationsInPlay,
-    TeamPoints, close_fix_contact, eye_height, still_eye,
+    BatteryClock, BatteryState, CHEST, ContainerView, Death, LoneShown, MatchView, PlaceView, Sound, SoundKind, Standing,
+    StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
+#[cfg(test)]
+pub(crate) use moment::ArtefactShown;
 pub(crate) use research::{Shown, UnitShown, UnitsShown, team_of};
 
 /// A body this far over or under another is not beside it, metres.
@@ -374,11 +377,12 @@ pub(super) struct Tracker {
 const JITTER_STEP_MS: i32 = 14;
 
 impl Tracker {
-    /// `sides[place]`, `bots[place]`; `containers[id]` = (team, place).
-    pub(super) fn new(mode: Mode, sides: &[Side], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
+    /// `rules` the match's (a test may give a mode alone); `sides[place]`, `bots[place]`; `containers[id]` = (team, place).
+    pub(super) fn new(rules: impl Into<ModeRules>, sides: &[Side], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
+        let rules = rules.into();
         Self {
             places: sides.iter().zip(bots).map(|(&side, &bot)| PlaceState::new(side, bot)).collect(),
-            mode,
+            mode: rules.mode,
             container_counts: vec![0; containers.len()],
             containers,
             batteries: Vec::new(),
@@ -386,7 +390,7 @@ impl Tracker {
             carries: Vec::new(),
             batteries_time: 0,
             notes: Vec::new(),
-            standing: Standing::start(mode.sides()),
+            standing: Standing::start(&rules, sides.len()),
             battery_clock: None,
             research: None,
             stations_in_play: None,
@@ -406,7 +410,7 @@ impl Tracker {
             spawn_protection_ms: [None, None],
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
-            kill_feed: KillFeed::of(mode.sides(), false),
+            kill_feed: KillFeed::of(rules.mode.sides(), false),
             world_time: 0,
             activity: Default::default(),
             #[cfg(test)]
@@ -1519,7 +1523,7 @@ impl Tracker {
             mode: self.mode,
             time_left_s: clock.time_left_s,
             total_s: clock.total_s,
-            standing: self.standing,
+            standing: self.standing.clone(),
             places,
             batteries,
             marks: self.marks.clone(),

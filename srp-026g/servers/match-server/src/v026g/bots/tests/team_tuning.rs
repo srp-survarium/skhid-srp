@@ -5,7 +5,7 @@
 //! (`Ctx::tuning`, `Reflex::think_with`), so the think and the commander are their inputs here.
 
 use super::*;
-use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::pools::LimbMax;
 
 use crate::v026g::bots::tuning::CrewTunings;
@@ -21,7 +21,7 @@ fn after_one_poll(team0: Tuning, team1: Tuning) -> (Bots, u32) {
     let teams = [0u8, 0, 1, 1];
     let mut bots = Bots::new_with(
         0x7EA3,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &Side::of_bytes(&teams),
         &[true; 4],
@@ -209,7 +209,7 @@ fn the_bots_of_team_1_are_made_of_team_1s_tuning() {
     let teams = [0u8, 1];
     let bots = Bots::new_with(
         0x7EA4,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &Side::of_bytes(&teams),
         &[true; 2],
@@ -371,7 +371,7 @@ fn the_facts_read_the_battery_cheat_of_the_team_they_are_for() {
         team1.cheats.batteries = cheat1;
         let mut bots = Bots::new_with(
             0x7EA5,
-            Mode::Batteries,
+            Mode::Teams(TeamMode::Batteries),
             0,
             &[Side::FIRST, Side::SECOND],
             &[true, true],
@@ -414,7 +414,7 @@ fn facing_bots(team0: Tuning, team1: Tuning, seed: u32) -> Bots {
     let teams = [0u8, 0, 1, 1];
     let mut bots = Bots::new_with(
         seed,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &Side::of_bytes(&teams),
         &[true; 4],
@@ -683,7 +683,7 @@ fn a_hit_is_a_teams_own_by_its_own_credit_window() {
     other.aim.combat.worth.credit_ms = 1;
     let mut bots = Bots::new_with(
         0x7EA6,
-        Mode::Batteries,
+        Mode::Teams(TeamMode::Batteries),
         6,
         &[Side::FIRST, Side::SECOND],
         &[true, true],
@@ -723,7 +723,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
     use crate::v026g::bots::motor::Hurt;
     let mut bots = Bots::new_with(
         0x14A,
-        Mode::Batteries,
+        Mode::Teams(TeamMode::Batteries),
         6,
         &[Side::FIRST, Side::SECOND],
         &[true, true],

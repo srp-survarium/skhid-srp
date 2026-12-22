@@ -378,6 +378,7 @@ pub(super) fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::objective::TeamMode;
 
     /// [fix-team 5] The share at its anchors: the floor at 0, exactly 1 at today, the top at top_at and over; rising.
     #[test]
@@ -512,7 +513,7 @@ mod tests {
         // Symmetric: holds identically for team 0 or team 1 leading by 2+ batteries.
         let view_t0 = MatchView {
             world_time: 1_000,
-            mode: Mode::Batteries,
+            mode: Mode::Teams(TeamMode::Batteries),
             time_left_s: 800.0,
             standing: crate::v026g::bots::view::Standing::Teams { points: [4, 2], can_respawn: [true, true] },
             ..MatchView::for_test(1_000, Vec::new())

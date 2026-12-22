@@ -2216,7 +2216,7 @@ mod tests {
     #[test]
     fn a_containers_stands_are_one_list_for_every_play() {
         use super::super::tests::Scenario;
-        use crate::v026g::bots::view::Mode;
+        use crate::v026g::bots::objective::{Mode, TeamMode};
         let ours = Vec3::new(12.0, 0.0, 30.0);
         let middle = ours + Vec3::new(0.0, 1.0, 0.0);
         let half = Vec3::new(1.0, 0.85, 0.65);
@@ -2237,7 +2237,7 @@ mod tests {
                 });
             },
         );
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         s.tactics = Tactics::new(world, 1.0);
         let cx = s.cx(0);
@@ -2380,8 +2380,9 @@ mod tests {
     fn take_blocks_given_the_candidates_is_take_blocks_asked() {
         use crate::v026g::bots::plays::collect::{note_take_blocks, take_blocks};
         use crate::v026g::bots::plays::tests::Scenario;
-        use crate::v026g::bots::view::{BatteryState, Mode};
-        let mut s = Scenario::field(Mode::Batteries);
+        use crate::v026g::bots::objective::{Mode, TeamMode};
+        use crate::v026g::bots::view::BatteryState;
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.tactics = hurting(0.01);
         s.battery(BatteryState::Free(IN_ZONE));
         s.battery(BatteryState::Free(Vec3::new(36.6, 0.0, 10.0)));
@@ -2435,7 +2436,7 @@ mod tests {
     #[test]
     fn a_battery_a_storey_up_is_as_far_as_the_way_up() {
         use super::super::tests::Scenario;
-        use crate::v026g::bots::view::Mode;
+        use crate::v026g::bots::objective::{Mode, TeamMode};
         use mapdata::{Triangle, WalkerBehaviour};
         let tri = |v: [Vec3; 3]| Triangle {
             v,
@@ -2452,7 +2453,7 @@ mod tests {
         );
         solids.extend([tri([a, b, c]), tri([a, c, d])]);
         let world = crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {});
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(45.0, 0.0, 30.0));
         s.tactics = Tactics::new(world, 1.0);
         let battery = Vec3::new(50.0, 3.4, 30.0);

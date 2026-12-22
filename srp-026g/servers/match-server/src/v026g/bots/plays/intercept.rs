@@ -119,6 +119,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -651,7 +652,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::{CheatKind, Source};
     use crate::v026g::bots::team::{Asking, Commit, Assignment, assign};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     const THIEF: Vec3 = Vec3::new(22.0, 0.0, 36.0);
     const THEIR_HOME: Vec3 = Vec3::new(68.0, 0.0, 30.0);
@@ -660,7 +661,7 @@ mod tests {
     /// (12, 30) and is at (22, 36), known by the thief cheat; the bot at
     /// (34, 0, 31) stands between him and his container.
     fn scene(theft: bool) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(34.0, 0.0, 31.0));
         s.enemy(1, 1, THIEF, Some(Source::Cheat(CheatKind::Thief)));
         s.view.places[1].carrying = Some(0);

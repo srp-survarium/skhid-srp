@@ -16,7 +16,7 @@ impl CommanderPass<'_> {
             && let Some(points) = view.standing.points(side)
         {
             let tdm_can_respawn =
-                view.objective().score() == objective::ScoreKind::Tickets && view.objective().may_respawn(view, side);
+                view.objective().score() == Some(objective::ScoreKind::Tickets) && view.objective().may_respawn(view, side);
             let ticket_gap = points.gap();
             let time_left_s = self.sides.side(slot).signals.time_left_s;
             let is_idle = self.sides.side(slot).knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;

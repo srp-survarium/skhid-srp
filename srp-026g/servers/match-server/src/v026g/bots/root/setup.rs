@@ -13,7 +13,9 @@ use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
 use super::super::guns::ArmError;
 use super::super::layers::MapLayers;
+#[cfg(test)]
 use super::super::objective::Mode;
+use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
 use super::super::side::Side;
 use super::super::side_states::SideStates;
@@ -60,12 +62,13 @@ impl Bots {
         Self::new_with(match_id, mode, level, sides, driven, &identities, tuning::CrewTunings::new(tuning), trace)
     }
 
-    /// The bots of a match: `sides[place]`, `driven[place]` (a bot's place), `identities[place]` (who the bot there is); `mode`
-    /// and `level` the map's; `tunings` what each crew plays by (the bench's one-sided runs give team 1 another).
+    /// The bots of a match: `sides[place]`, `driven[place]` (a bot's place), `identities[place]` (who the bot there is); `rules`
+    /// and `level` the map's (a test may give a mode alone); `tunings` what each crew plays by (the bench's one-sided runs give
+    /// team 1 another).
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
     pub(crate) fn new_with(
         match_id: u32,
-        mode: Mode,
+        rules: impl Into<ModeRules>,
         level: u8,
         sides: &[Side],
         driven: &[bool],
@@ -73,6 +76,7 @@ impl Bots {
         tunings: tuning::CrewTunings,
         trace: Trace,
     ) -> Self {
+        let rules = rules.into();
         let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
         let states = SideStates::new(&places, tunings);
         let bots = sides
@@ -86,17 +90,17 @@ impl Bots {
             .collect();
         Self {
             level,
-            mode,
+            mode: rules.mode,
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(mode, sides, driven, Vec::new())
+            tracker: Tracker::new(rules, sides, driven, Vec::new())
                 .with_use_ray_m(states.match_wide().sense.use_ray_m)
                 .with_kill_feed(view::KillFeed::of(states.shape(), states.match_wide().skill.kills_from_table)),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
-            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, mode.id(), sides)),
+            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, rules.mode.id(), sides)),
             #[cfg(all(test, not(feature = "client-test")))]
             client_tests: None,
             polls: Default::default(),
@@ -312,7 +316,7 @@ impl Bots {
     pub(crate) fn set_routes(&mut self, table: &routes::RouteTable) {
         self.layers.routes = table.for_map(self.level, self.mode.rules());
         self.layers.perches = table.perches_for(self.level);
-        self.layers.perch_share = table.perch_share(self.level, self.mode.objective().score());
+        self.layers.perch_share = self.mode.objective().score().and_then(|score| table.perch_share(self.level, score));
     }
 
     /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].

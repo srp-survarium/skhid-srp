@@ -85,6 +85,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -363,12 +364,12 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// Bot 0 at (20, 0, 35); teammate bot 2 at (32, 0, 33); the top enemy
     /// 1 (12 kills, streak 4) known at (50, 0, 32); a plain enemy 3.
     fn top() -> Scenario {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 33.0));
         s.enemy(1, 1, Vec3::new(50.0, 0.0, 32.0), Some(Source::Seen));
@@ -407,9 +408,9 @@ mod tests {
             s.view.mode = mode;
             pair_ups(&s, 0)[0].score.get()
         };
-        let tdm = score(Mode::TeamDeathmatch);
-        assert_eq!(tdm, score(Mode::Batteries));
-        assert_eq!(tdm, score(Mode::TimedBatteries));
+        let tdm = score(Mode::Teams(TeamMode::TeamDeathmatch));
+        assert_eq!(tdm, score(Mode::Teams(TeamMode::Batteries)));
+        assert_eq!(tdm, score(Mode::Teams(TeamMode::TimedBatteries)));
     }
 
     #[test]
@@ -418,7 +419,7 @@ mod tests {
         s.view.places[1].kills = 4;
         s.view.places[1].streak = 0;
         assert!(pair_ups(&s, 0).is_empty(), "no standout");
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         s.enemy(1, 1, Vec3::new(50.0, 0.0, 32.0), None);
         s.view.places[1].kills = 12;

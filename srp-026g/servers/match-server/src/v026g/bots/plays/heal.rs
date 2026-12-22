@@ -188,6 +188,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: true,
     attacks_container: false,
+    lone: true,
     tuning,
     numbers: NUMBERS,
 };
@@ -421,10 +422,10 @@ mod tests {
     }
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::stock::{Reading, Readings};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn hurt_bot(health: f32, at: Vec3) -> Scenario {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, at).health = health;
         s
     }
@@ -618,7 +619,7 @@ mod tests {
 
     #[test]
     fn no_heal_play_is_a_candidate() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 10.0)).health = 0.4;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Heal));
     }

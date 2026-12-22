@@ -105,7 +105,8 @@ fn a_sight_is_a_seen_track_only_after_the_noticing_delay() {
 }
 
 fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
-    use crate::v026g::bots::view::{Mode, PlaceView};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::PlaceView;
     let place = |place: Place, team: u8| PlaceView {
         place,
         side: Side::of_byte(team),
@@ -132,7 +133,7 @@ fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
         colliding_with_player: false,
     };
     MatchView {
-        mode: Mode::Batteries,
+        mode: Mode::Teams(TeamMode::Batteries),
         batteries,
         world_time: 10_000,
         ..MatchView::for_test(10_000, vec![place(0, 0), place(1, 1)])
