@@ -5,7 +5,8 @@
 //! Beyond doubt is, all from one place it has not left by [`AWAY_M`]: it held walk keys for its goal for so long ([`Shown::tries`]: no
 //! fight, no hit, no drug, sound legs, no way out of a pocket under way), its play stepped back and then went by the keys, and one of the two
 //! proofs ([`Proof`]): two ways failed it ([`super::Stuck::ways_failed`], the router's "no way" for one) and no zone about it opens a way by
-//! itself ([`way_opens`]); or no key moved the body at all.
+//! itself ([`way_opens`]); or no key moved the body at all. For the second the keys need not be held all that time ([`HELD_KEYS_MS`]): on the
+//! live server a held body's bot sends none for about half of it, since the reckoning gets to the end of each step and a new way is asked for.
 //!
 //! The body is the worlds' ([`BodySeen`]), and time counts once a newer world shows it again ([`ByWorlds`]): between two worlds a bot's feet
 //! are the server's own reckoning of its keys, which walks on where the game holds the body, and with no world coming every body stands still.
@@ -26,8 +27,10 @@ const HIT_MS: u32 = 5_000;
 /// Zones farther along a way than this do not hold the bot here, metres.
 pub(in super::super) const ROUND_M: f32 = 15.0;
 const WAYS_FAILED: usize = 2;
-/// A body the keys move less than this is held where it is (half through a handrail), metres.
+/// A body the keys move less than this is held where it is (half through a handrail), metres. A free one walks as far in the first moment of
+/// them, so [`HELD_KEYS_MS`] of them within the [`GIVES_UP_MS`] say it.
 const HELD_M: f32 = 0.1;
+const HELD_KEYS_MS: u32 = 10_000;
 const STEPS_BACK: u32 = 2;
 const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 /// Two links given up that end this near each other are one way, metres: the jumps up one ledge side by side, the steps along one wall.
@@ -92,10 +95,9 @@ pub(in super::super) struct Shown {
 
 impl Shown {
     /// Whether it means to get on from here and nothing else has it stay.
-    fn tries(&self) -> bool {
+    fn wants(&self) -> bool {
         matches!(self.side, Side::Lone(_))
             && self.prowls
-            && self.keys & MOVES != 0
             && !self.man_in_sight
             && !self.aims_at_one
             && !self.heals
@@ -103,6 +105,37 @@ impl Shown {
             && !self.in_pocket
             && !self.body.beside
             && self.last_hit_ms.is_none_or(|at| self.now >= at.saturating_add(HIT_MS))
+    }
+
+    /// Whether it tries to: with a walk key held.
+    fn tries(&self) -> bool {
+        self.wants() && self.keys & MOVES != 0
+    }
+}
+
+/// The time between two thinks that both found it so, counted [`ByWorlds`].
+#[derive(Clone, Copy, Debug)]
+struct Time {
+    ms: u32,
+    /// Whether the latest think found it so.
+    runs: bool,
+    seen: ByWorlds,
+}
+
+impl Time {
+    fn new(runs: bool, world_ms: u32) -> Self {
+        Self { ms: 0, runs, seen: ByWorlds::new(world_ms) }
+    }
+
+    /// A think `ms` after the one before, with the body in the world of `world_ms`.
+    fn think(&mut self, runs: bool, ms: u32, world_ms: u32) {
+        self.ms += self.seen.count(if runs && self.runs { ms } else { 0 }, runs, world_ms);
+        self.runs = runs;
+    }
+
+    /// Whether it goes on now and has for so long.
+    fn is_over(&self, ms: u32) -> bool {
+        self.runs && self.ms >= ms
     }
 }
 
@@ -116,30 +149,30 @@ pub(in super::super) struct Nowhere {
 struct Stay {
     at: Vec3,
     since: u32,
-    /// Its latest think there, and whether it tried at it.
+    /// Its latest think there.
     thought: u32,
-    tries: bool,
-    /// How long it has tried there: between two thinks that both found it trying.
-    tried_ms: u32,
-    seen: ByWorlds,
+    /// How long it has tried there.
+    tried: Time,
     by_keys: bool,
     /// The router had no way for it from there.
     no_way: bool,
     held: Held,
 }
 
-/// The point the body has not moved from by [`HELD_M`] across (a hop gets it nowhere), how long it has tried since it is there, and whether by
-/// the keys alone too.
+/// The point the body has not moved from by [`HELD_M`] across (a hop gets it nowhere), how long it has meant to get on since it is there, how
+/// long of that with a walk key held, and whether by the keys alone too.
 #[derive(Clone, Copy, Debug)]
 struct Held {
     at: Vec3,
-    tried_ms: u32,
+    wanted: Time,
+    tried: Time,
     by_keys: bool,
 }
 
 impl Held {
-    fn new(at: Vec3) -> Self {
-        Self { at, tried_ms: 0, by_keys: false }
+    fn new(shown: &Shown) -> Self {
+        let BodySeen { feet, world_ms, .. } = shown.body;
+        Self { at: feet, wanted: Time::new(shown.wants(), world_ms), tried: Time::new(shown.tries(), world_ms), by_keys: false }
     }
 }
 
@@ -167,46 +200,49 @@ impl Nowhere {
         let (tries, BodySeen { feet, world_ms, .. }) = (shown.tries(), shown.body);
         match &mut self.stay {
             Some(stay) if stay.at.distance_xz(feet) < AWAY_M && (stay.at.y - feet.y).abs() < AWAY_M => {
-                let tried_ms = if tries && stay.tries { shown.now.saturating_sub(stay.thought) } else { 0 };
-                let tried_ms = stay.seen.count(tried_ms, tries, world_ms);
-                if stay.held.at.distance_xz(feet) > HELD_M {
-                    stay.held = Held::new(feet);
-                } else {
-                    stay.held.tried_ms += tried_ms;
-                }
+                let ms = shown.now.saturating_sub(stay.thought);
                 let by_keys = tries && shown.by_keys;
-                stay.tried_ms += tried_ms;
+                stay.tried.think(tries, ms, world_ms);
                 stay.by_keys |= by_keys;
+                if stay.held.at.distance_xz(feet) > HELD_M {
+                    stay.held = Held::new(shown);
+                } else {
+                    stay.held.wanted.think(shown.wants(), ms, world_ms);
+                    stay.held.tried.think(tries, ms, world_ms);
+                }
                 stay.held.by_keys |= by_keys;
                 stay.no_way |= no_way_at.is_some_and(|at| at >= stay.since);
-                (stay.thought, stay.tries) = (shown.now, tries);
+                stay.thought = shown.now;
             }
             stay => {
-                let (at, since) = (feet, shown.now);
-                *stay = Some(Stay { at, since, thought: since, tries, tried_ms: 0, seen: ByWorlds::new(world_ms), by_keys: false, no_way: false, held: Held::new(at) });
+                let since = shown.now;
+                *stay = Some(Stay { at: feet, since, thought: since, tried: Time::new(tries, world_ms), by_keys: false, no_way: false, held: Held::new(shown) });
             }
         }
     }
 
     /// Whether it is stuck beyond doubt, but for the zones ([`way_opens`]). `steps_back`: how often its play stepped back at this place.
     pub(in super::super) fn gives_up(&self, stuck: &Stuck, steps_back: u32) -> Option<GivesUp> {
-        let stay = self.stay.filter(|stay| stay.tries && stay.tried_ms >= GIVES_UP_MS && stay.by_keys && steps_back >= STEPS_BACK)?;
-        let proof = if stay.held.tried_ms >= GIVES_UP_MS && stay.held.by_keys {
-            Proof::Held
-        } else {
+        let stay = self.stay.filter(|_| steps_back >= STEPS_BACK)?;
+        let held = stay.held;
+        let (tried_ms, proof) = if held.wanted.is_over(GIVES_UP_MS) && held.tried.ms >= HELD_KEYS_MS && held.by_keys {
+            (held.tried.ms, Proof::Held)
+        } else if stay.tried.is_over(GIVES_UP_MS) && stay.by_keys {
             let (links, no_way) = (stuck.ways_failed(stay.since), stay.no_way);
             if links.len() + usize::from(no_way) < WAYS_FAILED {
                 return None;
             }
-            Proof::WaysFailed { links, no_way }
+            (stay.tried.ms, Proof::WaysFailed { links, no_way })
+        } else {
+            return None;
         };
-        Some(GivesUp { tried_ms: stay.tried_ms, there_ms: stay.thought.saturating_sub(stay.since), proof, steps_back })
+        Some(GivesUp { tried_ms, there_ms: stay.thought.saturating_sub(stay.since), proof, steps_back })
     }
 
     /// A way opens by itself: its trying begins anew.
     pub(in super::super) fn waits(&mut self) {
         if let Some(stay) = &mut self.stay {
-            stay.tried_ms = 0;
+            stay.tried.ms = 0;
         }
     }
 }
@@ -395,6 +431,21 @@ mod tests {
         assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.body.feet, s.keys) = (HERE, 0)), None);
         assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.body.feet, s.by_keys) = (HERE, false)), None);
         assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.body.feet, s.side) = (HERE, Side::FIRST)), None);
+    }
+
+    /// Held keys or not, a held body does not move: ten seconds of them in the thirty say so, fewer do not. The ways that failed need all of it.
+    #[test]
+    fn a_held_body_need_not_press_all_the_time() {
+        let presses = |s: &mut Shown, ms: u32| s.keys = if s.now % 6_000 < ms { key::FORWARD } else { 0 };
+        let held = |ms: u32| {
+            gives_up_at(&Stuck::default(), None, |s| {
+                s.body.feet = HERE;
+                presses(s, ms);
+            })
+        };
+        assert_eq!(held(3_000), Some(31_000));
+        assert_eq!(held(750), None, "a few keys in a minute");
+        assert_eq!(gives_up_at(&two_jumps(), None, |s| presses(s, 3_000)), None, "no body held");
     }
 
     /// A match shows a world every second or two: the time between two counts when the second shows the body still there. With none coming every
