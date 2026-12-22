@@ -80,14 +80,19 @@ Texture2DArray<float> t_surface_sky : register(t49);
 #define COARSE 2
 
 // Where a rectangle is read for the place `within` its tile (metres from the tile's corner, both axes): `place`
-// its corner in the pages, `points` its lattice points (the lowest, how many), `spacing` its lattice's.
-float3 texel(float2 within, uint place, uint points, float spacing)
+// its corner in the pages, `points` its lattice points (the lowest, how many), `spacing` its lattice's, `squares`
+// that lattice's squares along a tile.
+float3 texel(float2 within, uint place, uint points, float spacing, float squares)
 {
     // The tile's first point is half a spacing before its corner; point p is at (p - 0.5) spacings from it.
     float2 at = within / spacing + 0.5;
     float2 lowest = float2(points & 255, (points >> 8) & 255);
     float2 count = float2((points >> 16) & 255, points >> 24);
-    float2 local = clamp(at - lowest, 0.0, count - 1.0);
+    float2 local = at - lowest;
+    // A place a hair past its tile's line (the depth's precision) was measured from the next tile's corner: a
+    // whole tile off the rectangle, which holds every point around a place that is on its triangles.
+    local += squares * (step(local, -1.0) - step(count, local));
+    local = clamp(local, 0.0, count - 1.0);
     float2 corner = float2(place & 4095, (place >> 12) & 4095);
     return float3((corner + local + 0.5) / PAGE, (place >> 24) & 31);
 }
@@ -162,6 +167,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
             int across = (chart.x >> 3) & 0x3FFF;
             int down = chart.x >> 17;
             int2 at = clamp(int2(tile) - int2(chart.yz), 0, int2(across, down) - 1);
+            tile = float2(int2(chart.yz) + at);
             places = t_surface_tiles.Load(int2(chart.w + at.y * across + at.x, 0));
         }
         // A tile the chart does not reach has no points: the pixel's place fell a hair outside its triangle's
@@ -169,9 +175,11 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         [branch] if ((places.y >> 16) != 0)
         {
             float2 within = uv - tile * baked_ao_lattice.y;
-            float spacing = baked_ao_lattice.x * (1u << (places.x >> 29));
-            received = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing), 0);
-            float2 parts = t_surface_blocked.SampleLevel(s_linear, texel(within, places.z, places.w, spacing * (1 << COARSE)), 0) * (255.0 / 127.0) - (128.0 / 127.0);
+            uint level = places.x >> 29;
+            float spacing = baked_ao_lattice.x * (1u << level);
+            received = t_surface_fine.SampleLevel(s_linear, texel(within, places.x, places.y, spacing, TILE >> level), 0);
+            float3 coarse = texel(within, places.z, places.w, spacing * (1 << COARSE), TILE >> (level + COARSE));
+            float2 parts = t_surface_blocked.SampleLevel(s_linear, coarse, 0) * (255.0 / 127.0) - (128.0 / 127.0);
             // Along the chart's u and v; the part along its own axis is what keeps the whole in the surface.
             float3 n = axis == 0 ? normal.yzx : axis == 1 ? normal.zxy : normal.xyz;
             float third = -(parts.x * n.x + parts.y * n.y) / (abs(n.z) < 0.3 ? (n.z < 0.0 ? -0.3 : 0.3) : n.z);
