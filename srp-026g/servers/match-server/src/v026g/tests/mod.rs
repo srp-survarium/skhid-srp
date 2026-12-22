@@ -213,7 +213,15 @@ impl Bench {
 
     /// [`Self::with_driven`] of growing rosters, as the lobby makes a match.
     pub fn vs_bots(players: usize, map_id: MapId, settings: Settings, driven: &[usize]) -> Self {
-        Self::with_setup(setup_vs_bots(players, map_id), settings, &[], driven, true)
+        let mut setup = setup_vs_bots(players, map_id);
+        seat_bots(&mut setup, driven);
+        Self::with_setup(setup, settings, &[], driven, true)
+    }
+
+    /// The items of `place` as a world shows them, one for each of its profile (`PlayerState::items`): all untouched.
+    pub fn untouched_items(&self, place: usize) -> Vec<u32> {
+        let formed = self.registry.formed(self.match_id).expect("the match's roster");
+        formed.profiles[place].items.iter().map(|item| item.condition_or_stack).collect()
     }
 
     /// The match of `setup`. The places of `driven` are marked as the server's bots' with the profiles `setup` gives them: a test

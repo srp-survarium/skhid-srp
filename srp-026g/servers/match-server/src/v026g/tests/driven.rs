@@ -508,12 +508,13 @@ fn with_the_map_the_servers_bot_sees_its_body_in_the_worlds_and_walks_smoothly()
     let mut bench = Bench::with_driven_from_id(2, MAP_TDM, settings, &[1], 0x5EED_0001);
     // The real client's worlds have the bot's body standing at (-20, 0, 0)
     // (the physics frame mirrors z), facing +z.
+    let items = bench.untouched_items(1);
     let sim = &mut bench.clients[0].sim;
     sim.player_states[1] = Some(PlayerState {
         current_index: 0,
         target_index: 0,
         pickup: weapon_pickup::Record::EMPTY,
-        items: bench.registry.formed(bench.match_id).expect("its roster").profiles[1].items.iter().map(|item| item.condition_or_stack).collect(),
+        items,
         alive: true,
         has_to_die: false,
         look_pitch: 0.0,
