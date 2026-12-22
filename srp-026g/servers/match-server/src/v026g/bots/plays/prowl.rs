@@ -504,24 +504,29 @@ fn step_back(state: &State, times: u32, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 /// A step or two by the keys alone from a place no way leads off: down off its edge where a body lands unhurt on ground the ways go on
-/// from, else to any side; never into a zone that is on but the one it stands in ([`ZoneRule`]).
+/// from, else to a side with a floor under the way, else to any, for the stuck watch; never into a zone that is on but the one it stands in
+/// ([`ZoneRule`]).
 fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
     const SIDES: u8 = 8;
-    let (feet, first) = (cx.me.feet, rng.range(0.0, std::f32::consts::TAU));
+    let (feet, turn) = (cx.me.feet, rng.range(0.0, std::f32::consts::TAU));
     let to_side = |k: u8| {
-        let [x, z] = kin::forward(first + f32::from(k) * std::f32::consts::TAU / f32::from(SIDES));
+        let [x, z] = kin::forward(turn + f32::from(k) * std::f32::consts::TAU / f32::from(SIDES));
         feet + Vec3::new(x, 0.0, z) * STEP_OFF_M
     };
-    let step_off = |zone: &ZoneRule| {
-        let sides: Vec<Vec3> = (0..SIDES).map(to_side).filter(|&to| zone.lets_step(cx.tactics, feet, to, cx.now)).collect();
-        let lands_well = |to: Vec3| {
-            let fall = cx.tactics.drop_free_step(feet, to);
-            fall.is_some_and(|fall| zone.lets_land(cx.tactics, feet, to - Vec3::new(0.0, fall, 0.0), cx.now))
-        };
-        let down = sides.iter().find(|&&to| lands_well(to));
-        down.or_else(|| sides.first()).map(|&to| Walk::Keys { to, off_edge: down.is_some() })
+    let lets = |zone: &ZoneRule, to: Vec3| zone.lets_step(cx.tactics, feet, to, cx.now);
+    let lands_well = |zone: &ZoneRule, to: Vec3| {
+        let fall = cx.tactics.drop_free_step(feet, to);
+        fall.is_some_and(|fall| zone.lets_land(cx.tactics, feet, to - Vec3::new(0.0, fall, 0.0), cx.now))
     };
-    ZoneRule::stuck_rules(cx.me.side).iter().find_map(step_off).unwrap_or(Walk::Stand)
+    let (rules, sides) = (ZoneRule::stuck_rules(cx.me.side), (0..SIDES).map(to_side).collect::<Vec<Vec3>>());
+    let keys = |off_edge: bool, fits: &dyn Fn(&ZoneRule, Vec3) -> bool| {
+        let side = |zone: &ZoneRule| sides.iter().copied().find(|&to| lets(zone, to) && fits(zone, to));
+        rules.iter().find_map(side).map(|to| Walk::Keys { to, off_edge })
+    };
+    keys(true, &lands_well)
+        .or_else(|| keys(false, &|_, to| cx.tactics.floor_free_step(feet, to)))
+        .or_else(|| keys(false, &|_, _| true))
+        .unwrap_or(Walk::Stand)
 }
 
 impl Walk {
@@ -1021,6 +1026,17 @@ mod tests {
         assert!(matches!(down, Walk::Keys { to, off_edge: true } if to.x < 30.0), "{down:?}");
         let [_, kept] = walks(true);
         assert!(!matches!(kept, Walk::Keys { off_edge: true, .. }), "into the zone: {kept:?}");
+    }
+
+    /// Beside a wall it goes by the keys along it or away from it, not at it.
+    #[test]
+    fn by_the_keys_it_does_not_push_at_a_wall() {
+        // The field's wall stands across x = 40 up to z = 25.
+        let s = alone(Vec3::new(39.0, 0.0, 10.0));
+        for seed in 0..32 {
+            let walk = by_keys(&s.cx(0), &mut Rng::new(seed));
+            assert!(matches!(walk, Walk::Keys { to, off_edge: false } if to.x < 40.0), "{walk:?}");
+        }
     }
 
     /// Held in a slow zone it goes by the keys as anywhere, on the zone's own floors, never on into a deadly one beside it.
