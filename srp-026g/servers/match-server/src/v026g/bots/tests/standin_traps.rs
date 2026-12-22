@@ -148,10 +148,12 @@ pub(crate) struct Rig {
 }
 
 impl Rig {
-    /// The kit the body's bot says it carries, filled once a life.
-    fn learn(&mut self, kit: TrapKit, spawned: u32) {
+    /// Fills the pocket, once a life, with the trap of the kit the body spawned in; none where that kit has none. What the last life
+    /// had left is gone either way: its key may be a medkit's now.
+    fn learn(&mut self, trap: Option<TrapKit>, spawned: u32) {
         if self.life != spawned || self.key == 0 {
-            *self = Self { key: kit.key, stock: kit.count, life: spawned, slow_until: self.slow_until };
+            let (key, stock) = trap.map_or((0, 0), |trap| (trap.key, trap.count));
+            *self = Self { key, stock, life: spawned, slow_until: self.slow_until };
         }
     }
 
@@ -367,7 +369,8 @@ impl Game {
         for place in 0..self.bodies.len() {
             let body = &self.bodies[place];
             let rig = body.trap;
-            if !body.alive || rig.stock == 0 || rig.key == 0 || released[place] & rig.key == 0 {
+            // A life's first moments, until its kit is told: it has none yet.
+            if !body.alive || rig.life != body.spawned || rig.stock == 0 || rig.key == 0 || released[place] & rig.key == 0 {
                 continue;
             }
             let eye = Self::eye(body);
@@ -572,16 +575,15 @@ impl Game {
 }
 
 /// Tells the bots the world of `tick` as the game shows its traps; and the stand-in learns the
-/// kit each bot carries (a body's stock is filled once a life).
+/// trap each body carries (its stock is filled once a life): that of the kit the body spawned in, for a bot counts on its last
+/// life's kit until a world shows it the new life.
 pub(crate) fn tell(game: &mut Game, bots: &mut Bots, tick: u32) {
     if !model_on() {
         return;
     }
     for (place, body) in game.bodies.iter_mut().enumerate() {
-        if let Some(Some(bot)) = bots.bots.get(place)
-            && let Some(kit) = bot.features.traps.habit.kit()
-        {
-            body.trap.learn(kit, body.spawned);
+        if let Some(Some(bot)) = bots.bots.get(place) {
+            body.trap.learn(bot.features.traps.habit.trap_in(body.heal.kit()), body.spawned);
         }
     }
     let Some((_, section)) = game.traps.worlds.iter().find(|(t, _)| *t == tick) else {
@@ -626,7 +628,7 @@ mod tests {
     /// The first body carries two traps on `KEY`, looks down at its feet and lets go of the key.
     fn placed(game: &mut Game) {
         let spawned = game.bodies[0].spawned;
-        game.bodies[0].trap.learn(TrapKit { count: 2, key: KEY }, spawned);
+        game.bodies[0].trap.learn(Some(TrapKit { count: 2, key: KEY }), spawned);
         game.bodies[0].pitch = -1.0;
         feed(game, 0, KEY);
         feed(game, 0, 0);
@@ -681,11 +683,62 @@ mod tests {
         // Looking along the ground, the ray (2 m) reaches no floor: none.
         let mut level = start();
         let spawned = level.bodies[0].spawned;
-        level.bodies[0].trap.learn(TrapKit { count: 1, key: KEY }, spawned);
+        level.bodies[0].trap.learn(Some(TrapKit { count: 1, key: KEY }), spawned);
         level.bodies[0].pitch = 0.0;
         feed(&mut level, 0, KEY);
         feed(&mut level, 0, 0);
         assert!(level.traps.list.is_empty());
+    }
+
+    /// A new life has what its own kit holds. Where that is no trap, the key of the last life's trap (never put down) lays none; nor does
+    /// it in the life's first moments, before its kit is told.
+    #[test]
+    fn a_life_in_a_kit_without_a_trap_lays_none_by_the_last_lifes_key() {
+        let mut game = start();
+        let trap = Some(TrapKit { count: 1, key: KEY });
+        let spawned = game.bodies[0].spawned;
+        game.bodies[0].trap.learn(trap, spawned);
+        game.bodies[0].pitch = -1.0;
+        let lays = |game: &mut Game| {
+            feed(game, 0, KEY);
+            feed(game, 0, 0);
+            game.traps.list.len()
+        };
+        feed(&mut game, 0, 0);
+        game.bodies[0].spawned = game.tick;
+        assert_eq!(lays(&mut game), 0, "its kit is not told yet");
+        let spawned = game.bodies[0].spawned;
+        game.bodies[0].trap.learn(None, spawned);
+        assert_eq!(lays(&mut game), 0, "its kit has none");
+        game.bodies[0].spawned = game.tick;
+        let spawned = game.bodies[0].spawned;
+        game.bodies[0].trap.learn(trap, spawned);
+        assert_eq!(lays(&mut game), 1, "a kit with one");
+    }
+
+    /// The trap is that of the kit the body spawned in, though its bot still counts on its last life's.
+    #[test]
+    fn a_body_carries_the_trap_of_the_kit_it_spawned_in() {
+        use survarium::v026g::dictionary::Dictionary;
+        use survarium::v026g::loadouts::Loadout;
+        use survarium::v026g::match_msgs::static_info::MatchProfile;
+        let dictionary = Dictionary::shared();
+        let trap = Loadout::from_names(dictionary, [(13, "base_trap")]).unwrap();
+        let medkit = Loadout::from_names(dictionary, [(13, "medkit")]).unwrap();
+        let profile = MatchProfile::from_loadouts("bot", 0, &[&trap, &medkit], [0.0; survarium::v026g::skills::MODIFIERS], dictionary, 1);
+        let mode = survarium::v026g::maps::RuleMode::TeamDeathmatch;
+        let mut bots = Bots::new(1, mode, 0, &Side::of_bytes(&[0, 1]), &[true, false], &[None, None], Arc::new(Tuning::default()), Trace::none(0));
+        bots.bots[0].as_mut().unwrap().features.traps.habit = Habit::issued(&profile);
+        let mut game = start();
+        game.bodies[0].heal = standin_heal::Heal::of_profile(&profile);
+        tell(&mut game, &mut bots, 0);
+        assert_eq!((game.bodies[0].trap.key, game.bodies[0].trap.stock), (key::QUICK[0], 1));
+        game.bodies[0].heal.kit_next = 1;
+        game.bodies[0].heal.spawn();
+        game.bodies[0].spawned = 5_000;
+        tell(&mut game, &mut bots, 0);
+        assert!(bots.bots[0].as_ref().unwrap().features.traps.habit.kit().is_some(), "the bot's word is behind");
+        assert_eq!((game.bodies[0].trap.key, game.bodies[0].trap.stock), (0, 0), "the medkit is on that key now");
     }
 
     /// A body on the sensor is caught, any team's, the placer too: the trap is fired, both legs are 0 for 8 s

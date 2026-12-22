@@ -512,7 +512,7 @@ impl Habit {
     /// A spawn or the world's correction of the kit in use: its traps, whole, where they are not the last kit's. Keep the match
     /// totals.
     pub(crate) fn wear(&mut self, kit: usize) {
-        let trap = self.kits.get(kit).copied().flatten();
+        let trap = self.trap_in(kit);
         if trap != self.kit {
             self.kit = trap;
             self.left = self.kit.map_or(0, |trap| trap.count);
@@ -603,6 +603,11 @@ impl Habit {
 
     pub(crate) fn kit(&self) -> Option<TrapKit> {
         self.kit
+    }
+
+    /// The trap of its kit `number`; none where that kit has none.
+    pub(crate) fn trap_in(&self, number: usize) -> Option<TrapKit> {
+        self.kits.get(number).copied().flatten()
     }
 
     pub(crate) fn placed_this_life(&self) -> u8 {
