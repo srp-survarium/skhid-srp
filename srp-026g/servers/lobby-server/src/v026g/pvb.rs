@@ -22,7 +22,8 @@
 //!    the rule is checked again and the match made at once with this player
 //!    alone, on team 0 against the server's bots, the teams fixed
 //!    (`Matchmaking::seat_solo`): N − 1 bots on its side and N on the
-//!    other (`play::server_bot_teams`), on the map chosen. The bots wear
+//!    other (`play::server_bot_teams`), in a free-for-all every player
+//!    alone, the size less one of them bots; on the map chosen. The bots wear
 //!    the equipment of the player's tier (`loadouts::BotTier::of_gear` of
 //!    its equipment level, `matchmaking::gear_level`: 0-5 → bots of level
 //!    4-5, 6 → 6, 7-10 → 9-10, 11-15 → 13-15; `docs/notes/pvb-tiers.md`). No rule
