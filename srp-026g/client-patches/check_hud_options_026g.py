@@ -259,6 +259,10 @@ class Run(language.Run):
     def __init__(self, data):
         super().__init__(data)
         self.refused = False
+        # srp_keys builds the binding table on the callback stack. With the
+        # current i686 build its frame crosses the 32 KiB below call_at's ESP.
+        # Keep a guard below 48 KiB and keep all stack-balance assertions.
+        self.emu.mem_map(hide.STACK - 0x4000, 0x4000, UC_PROT_ALL)
         self.windows_world()
         self.emu.mem_map(MATCH_OPTIONS, 0x60000, UC_PROT_ALL)
         self.emu.mem_map(MATCH_WORK, 0x10000, UC_PROT_ALL)
@@ -735,9 +739,10 @@ def key_bindings(stock, ours, expect):
     # the three voice keys side by side by their reach: Talk nearby (37h), Talk on team radio (47h), Talk to all (5Bh)
     actions = [int(row.split("\t")[1]) for row in rows]
     voice = actions.index(0x37) if 0x37 in actions else -1
-    reticles = [0x5C, 0x61, 0x5D, 0x5E, 0x5F, 0x60]  # next, previous, size, colour, brighter, dimmer
+    # The previous reticle action (0x61) follows next (0x5C).
+    hotkeys = actions.index(0x5A) + 1
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
-           and len(rows) == 69 and actions[actions.index(0x5A) + 1:actions.index(0x5A) + 7] == reticles
+           and len(rows) == 69 and actions[hotkeys:hotkeys + 6] == [0x5C, 0x61, 0x5D, 0x5E, 0x5F, 0x60]
            and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
            f"{len(rows)} rows (the voice keys together: {[hex(a) for a in actions[voice:voice + 3]]}), their keys "
@@ -799,19 +804,23 @@ def main():
                          "srp_occlusion", "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
+           and variables.keys() == SETTINGS.keys()
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
                    for name, (_, kind, saved, value) in variables.items()),
-           "configs.start: registers and stack as the original's; the ten settings, "
+           f"configs.start: registers and stack as the original's; the {len(SETTINGS)} settings, "
            "saved bools of kind 2, off (Prefer the dedicated GPU on), registered after patch 79's `localization`, "
            "then the Vulkan options' two lists and the hit marker list (the original registers nothing)")
     lists = {name: language.console_variable(ours, node) for name, node in zip(names, nodes) if name in LISTS}
     expect(all(size in (8, 16) and saved == 1 and ours.read(buffer, 1) == b"\0" for _, buffer, size, saved in lists.values()),
            f"configs.start: the three lists saved cc_strings, empty (the first choice) ({lists})")
+    # Patch 389 looks up the offline flag on every start. Require that exact
+    # read on each invocation, with no other system calls and no file opened.
+    offline = ("GetEnvironmentVariableA", "SKHID_OFFLINE")
+    expect(ours.calls_made == [offline], f"configs.start reads only the offline flag ({ours.calls_made})")
     _, _, again = ours.start()
     again_nodes = [node for node in registered(ours, again, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     expect(again_nodes == nodes, "configs.start again: each registered once")
-    expect(ours.calls_made == [("GetEnvironmentVariableA", "SKHID_OFFLINE")] * 2,
-           f"configs.start only checks offline mode once per call and opens no file ({ours.calls_made})")
+    expect(ours.calls_made == [offline, offline], f"configs.start again reads only the offline flag ({ours.calls_made})")
 
     value = {name: variables[name][3] for name in SETTINGS}
     for name, node in zip(names, nodes):
