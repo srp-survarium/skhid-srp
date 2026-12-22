@@ -842,6 +842,39 @@ pub(crate) fn box_zone(name: &str, centre: Vec3, half: Vec3, per_s: f32) -> mapd
     }
 }
 
+/// A stuck body in a slow zone (x 15 to 25) beside a deadly one (x 27 to 33) steps about in the slow one, whose every floor
+/// [`Tactics::zone_free_step`] refuses, not into the deadly one; from outside it steps into neither. A team's body keeps to the old rule.
+#[test]
+fn a_body_that_stands_in_a_zone_may_step_where_it_is_no_worse() {
+    use super::super::side::Side;
+    let tactics = Tactics::new(
+        field_with(|map| {
+            map.zones.push(box_zone("slow", Vec3::new(20.0, 0.0, 20.0), Vec3::new(5.0, 1.0, 10.0), 0.02));
+            map.zones.push(box_zone("deadly", Vec3::new(30.0, 0.0, 20.0), Vec3::new(3.0, 1.0, 10.0), 1.0));
+        }),
+        1.0,
+    );
+    let step = |rule: ZoneRule, x: f32, by: f32| {
+        let from = Vec3::new(x, 0.0, 20.0);
+        rule.lets_step(&tactics, from, from + Vec3::new(by, 0.0, 0.0), 0)
+    };
+    for by in [-2.0, 2.0] {
+        assert!(!step(ZoneRule::Free, 20.0, by), "every way steps into the zone");
+        assert!(step(ZoneRule::NoWorse, 20.0, by), "{by}: the zone it stands in");
+    }
+    assert!(!step(ZoneRule::NoWorse, 24.5, 3.0), "on into the deadly one");
+    assert!(!step(ZoneRule::NoWorse, 10.0, 6.0), "from outside into the slow one");
+    assert!(step(ZoneRule::Free, 10.0, -2.0) && step(ZoneRule::NoWorse, 10.0, -2.0), "in the open");
+    // From the band beside the deadly one no step leads in: there it was not hurt.
+    let edge = (0..40).map(|k| 25.0 + 0.05 * k as f32).find(|&x| {
+        let node = tactics.world.grid.locate(Vec3::new(x, 0.0, 20.0), 1.0).expect("the field's floor");
+        tactics.hazards.shutting_zones(node, 0).any(|(zone, hurts)| zone.name == "deadly" && !hurts)
+    });
+    assert!(!step(ZoneRule::NoWorse, edge.expect("a band"), 2.0), "{edge:?}");
+    assert_eq!(ZoneRule::stuck_rules(Side::FIRST), [ZoneRule::Free]);
+    assert_eq!(ZoneRule::stuck_rules(Side::Lone(3)), [ZoneRule::Free, ZoneRule::NoWorse]);
+}
+
 /// The hit a second of the zones on the floor a point of `route` is on.
 fn hits_along(tactics: &Tactics, route: &Route) -> Vec<f32> {
     let grid = &tactics.world.grid;

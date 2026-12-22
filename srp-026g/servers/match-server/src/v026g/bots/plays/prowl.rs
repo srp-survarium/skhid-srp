@@ -29,7 +29,7 @@ use crate::v026g::bots::nav_log;
 use crate::v026g::bots::protection::ShotsKnown;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::side::Side;
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::{Tactics, ZoneRule};
 use crate::v026g::bots::view::{MatchView, Place, PlaceView};
 
 super::num::numbers! { Prowl {
@@ -398,12 +398,15 @@ fn danger_on_the_way(cx: &Ctx, to: Vec3) -> f32 {
 }
 
 /// The enemies the bot may go for, the one worth most first: those it knows of, less the ones it has done with for now and those it heard
-/// a moment ago. The man it is `after` stays when he shoots: the delay is for turning to another.
+/// a moment ago. The man it is `after` stays when he shoots: the delay is for turning to another. A body that wins by the strike leaves
+/// out the men Strike could not get at too.
 fn known<'a>(cx: &'a Ctx, past: &Past, after: Option<Place>) -> Vec<(&'a Track, Worth)> {
+    let no_strike_at = |who: Place| cx.view.objective().wins_by_strike(cx.me) && cx.set_aside(PlayKind::Strike, TargetRef::Place(who));
     let mut known: Vec<(&Track, Worth)> = cx
         .threats()
         .into_iter()
         .filter(|t| (Some(t.who) == after || cx.bot.prowling.takes(t, cx.now)) && !past.aside.iter().any(|a| a.holds(t, cx.now)))
+        .filter(|t| !no_strike_at(t.who))
         .map(|t| (t, Worth::of(cx, t)))
         .collect();
     known.sort_by(|a, b| b.1.net().total_cmp(&a.1.net()));
@@ -501,7 +504,7 @@ fn step_back(state: &State, times: u32, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 /// A step or two by the keys alone from a place no way leads off: down off its edge where a body lands unhurt on ground the ways go on
-/// from, else to any side, never into a zone that is on.
+/// from, else to any side; never into a zone that is on but the one it stands in ([`ZoneRule`]).
 fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
     const SIDES: u8 = 8;
     let (feet, first) = (cx.me.feet, rng.range(0.0, std::f32::consts::TAU));
@@ -509,15 +512,16 @@ fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
         let [x, z] = kin::forward(first + f32::from(k) * std::f32::consts::TAU / f32::from(SIDES));
         feet + Vec3::new(x, 0.0, z) * STEP_OFF_M
     };
-    let sides: Vec<Vec3> = (0..SIDES).map(to_side).filter(|&to| cx.tactics.zone_free_step(feet, to, cx.now)).collect();
-    let lands_well = |to: Vec3| {
-        cx.tactics.drop_free_step(feet, to).is_some_and(|fall| {
-            let on = to - Vec3::new(0.0, fall, 0.0);
-            cx.tactics.zone_free_step(on, on, cx.now)
-        })
+    let step_off = |zone: &ZoneRule| {
+        let sides: Vec<Vec3> = (0..SIDES).map(to_side).filter(|&to| zone.lets_step(cx.tactics, feet, to, cx.now)).collect();
+        let lands_well = |to: Vec3| {
+            let fall = cx.tactics.drop_free_step(feet, to);
+            fall.is_some_and(|fall| zone.lets_land(cx.tactics, feet, to - Vec3::new(0.0, fall, 0.0), cx.now))
+        };
+        let down = sides.iter().find(|&&to| lands_well(to));
+        down.or_else(|| sides.first()).map(|&to| Walk::Keys { to, off_edge: down.is_some() })
     };
-    let down = sides.iter().find(|&&to| lands_well(to));
-    down.or_else(|| sides.first()).map_or(Walk::Stand, |&to| Walk::Keys { to, off_edge: down.is_some() })
+    ZoneRule::stuck_rules(cx.me.side).iter().find_map(step_off).unwrap_or(Walk::Stand)
 }
 
 impl Walk {
@@ -623,10 +627,11 @@ fn next_open_spot(cx: &Ctx, search: &mut Search) -> Option<Vec3> {
 
 /// An enemy in sight and noticed: nearer, to the distance fights are at as far as the gun in hand likes it, and no nearer. The reflex
 /// fights, and takes the legs when it wants them. None: farther than that and no way leads to him; it goes on with something else and
-/// shoots as it goes.
+/// shoots as it goes. A body that wins by the strike has no gun to fight with: it goes up to him, or on.
 fn close_in(cx: &Ctx, track: &Track) -> Option<Step> {
     let (low, high) = cx.bot.weapon.map_or((0.0, f32::MAX), |kind| cx.tuning.aim.combat.band(kind));
-    if cx.me.feet.distance_xz(track.at) <= cx.num(n::FIGHT_M).clamp(low, high) {
+    let near = cx.me.feet.distance_xz(track.at) <= cx.num(n::FIGHT_M).clamp(low, high);
+    if near && !cx.view.objective().wins_by_strike(cx.me) {
         return Some(Step::Continue(Intent::stay().looking(Look::At(track.at))));
     }
     let at = spot_floor(cx, track.at).filter(|&at| !cx.search_refuses(at, true))?;
@@ -1018,6 +1023,22 @@ mod tests {
         assert!(!matches!(kept, Walk::Keys { off_edge: true, .. }), "into the zone: {kept:?}");
     }
 
+    /// Held in a slow zone it goes by the keys as anywhere, on the zone's own floors, never on into a deadly one beside it.
+    #[test]
+    fn in_a_zone_it_goes_by_the_keys_too() {
+        use crate::v026g::bots::tactics::tests::{box_zone, field_with, solo_points};
+        let mut s = alone(Vec3::new(24.0, 0.0, 20.0));
+        s.play_on(field_with(|map| {
+            solo_points(map);
+            map.zones.push(box_zone("slow", Vec3::new(20.0, 0.0, 20.0), Vec3::new(5.0, 1.0, 10.0), 0.02));
+            map.zones.push(box_zone("deadly", Vec3::new(30.0, 0.0, 20.0), Vec3::new(4.0, 1.0, 10.0), 1.0));
+        }));
+        for seed in 0..32 {
+            let walk = by_keys(&s.cx(0), &mut Rng::new(seed));
+            assert!(matches!(walk, Walk::Keys { to, off_edge: false } if to.x < 25.6), "{walk:?}");
+        }
+    }
+
     /// A bot that stood in another play (it healed, or lay at a trap) does not go back the way it came at Prowl's first step.
     #[test]
     fn the_time_it_stood_in_another_play_is_no_getting_nowhere() {
@@ -1359,6 +1380,33 @@ mod tests {
         s.team.enemies.weapons.learn(1, bots.features.weapons[1], s.view.clock);
         let chance = win(&s.cx(0), &s.memory.tracks()[0]);
         assert!((chance - 0.5).abs() < 1e-6, "{chance}, {:?} against {:?}", s.weapon, bots.features.weapons[1]);
+    }
+
+    /// With the battery that wins Arms Race in its hands it never stands to face a man in sight: it goes up to him, and has nothing to do
+    /// with one Strike could not get at.
+    #[test]
+    fn a_body_that_wins_by_the_strike_never_stands_to_face() {
+        let mut s = alone(Vec3::new(30.0, 0.0, 35.0));
+        s.view.mode = Mode::Lone(LoneMode::ArmsRace);
+        let him = Vec3::new(40.0, 0.0, 35.0);
+        man(&mut s, 1, him);
+        sensed(&mut s, 1, him, Source::Seen, false);
+        let step = |s: &Scenario| {
+            let cx = s.cx(0);
+            close_in(&cx, &cx.memory.tracks()[0])
+        };
+        assert!(matches!(step(&s), Some(Step::Continue(Intent { go: Go::Stay, .. }))), "with a gun it stands and shoots");
+        s.view.places[0].carrying = Some(0);
+        assert!(goal(&step(&s).expect("a way")).distance_xz(him) < 1.0, "{:?}", step(&s));
+        let known_men = |s: &Scenario, aside: &[(PlayKind, TargetRef, u32)]| {
+            let mut cx = s.cx(0);
+            cx.bot.set_aside = aside;
+            known(&cx, &Past::default(), None).len()
+        };
+        let aside = [(PlayKind::Strike, TargetRef::Place(1), s.view.clock + 5_000)];
+        assert_eq!((known_men(&s, &[]), known_men(&s, &aside)), (1, 0));
+        s.view.places[0].carrying = None;
+        assert_eq!(known_men(&s, &aside), 1, "a gun's rung");
     }
 
     /// One in sight is closed in on to the distance fights are at, and faced there.

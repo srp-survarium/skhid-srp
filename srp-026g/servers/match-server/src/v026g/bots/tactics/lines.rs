@@ -9,7 +9,9 @@ use mapdata::grid::STEP_UP_M;
 
 use super::super::path::Route;
 use super::super::path;
+use super::super::side::Side;
 use super::Tactics;
+use super::way_out::mild;
 
 /// A body on refused floors may test a line over them this much beyond the way to the nearest allowed floor
 /// ([`Tactics::zone_exit`]), metres: the turns of a way out, a stride's overshoot.
@@ -35,6 +37,43 @@ const FLOOR_STEP_NEAR_M: f32 = 0.3;
 const HELD_AHEAD_M: f32 = 15.0;
 /// ... at points this far apart along it, metres (two floors).
 const HELD_STEP_M: f32 = 0.5;
+/// How a step of a body that no way leads on from may lie to the zones ([`Tactics::zone_free_step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ZoneRule {
+    /// Off every zone that is not open.
+    Free,
+    /// No worse than where it stands: over floors shut by no zone but those that shut its own floor, and from the band of such a zone onto
+    /// the floors it hurts on only where it is a mild one. A body that stands in a zone has no other step to take: with [`Self::Free`]
+    /// alone each was refused, and it stood there until it died (level_06's slow zone, 13 to 97 s at a time).
+    NoWorse,
+}
+
+impl ZoneRule {
+    /// The rules a stuck body of `side` tries its ways by, the better first. Two teams' bots keep to [`Self::Free`] until their bench.
+    pub(crate) fn stuck_rules(side: Side) -> &'static [Self] {
+        match side {
+            Side::Team(_) => &[Self::Free],
+            Side::Lone(_) => &[Self::Free, Self::NoWorse],
+        }
+    }
+
+    /// Whether a body at `from` may step to `to`.
+    pub(crate) fn lets_step(self, tactics: &Tactics, from: Vec3, to: Vec3, time: u32) -> bool {
+        match self {
+            Self::Free => tactics.zone_free_step(from, to, time),
+            Self::NoWorse => (1..=3).all(|k| tactics.no_worse_at(from, from + (to - from) * (k as f32 / 3.0), time)),
+        }
+    }
+
+    /// Whether a body at `from` may come down at `on`.
+    pub(crate) fn lets_land(self, tactics: &Tactics, from: Vec3, on: Vec3, time: u32) -> bool {
+        match self {
+            Self::Free => tactics.zone_free_step(on, on, time),
+            Self::NoWorse => tactics.no_worse_at(from, on, time),
+        }
+    }
+}
+
 /// [A395a] The route a body walking out of a zone's floors holds ([`Tactics::route_shut_ahead`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WalkRoute {
@@ -152,6 +191,20 @@ impl Tactics {
             grid.locate(point, 1.0)
                 .is_none_or(|node| self.hazards.allowed(node, time))
         })
+    }
+
+    /// Whether the floor at `point` is no worse for a body at `from` than its own ([`ZoneRule::NoWorse`]).
+    fn no_worse_at(&self, from: Vec3, point: Vec3, time: u32) -> bool {
+        let grid = &self.world.grid;
+        let Some(node) = grid.locate(point, 1.0) else {
+            return true;
+        };
+        let here: Vec<(usize, bool)> =
+            grid.locate(from, 1.5).into_iter().flat_map(|node| self.hazards.shutting_zones(node, time)).map(|(zone, hurts)| (zone.zone, hurts)).collect();
+        self.hazards.live_opens(node, time)
+            && self.hazards.shutting_zones(node, time).all(|(zone, hurts)| {
+                here.iter().any(|&(index, hurts_here)| index == zone.zone && (!hurts || hurts_here || mild(zone.hit_per_s())))
+            })
     }
 
     /// Whether the way from `a` to `b` has a floor under it all along, every half metre: a floor a body stands on within

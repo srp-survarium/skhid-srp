@@ -1,4 +1,5 @@
 use super::super::commander::Wake;
+use super::super::tactics::ZoneRule;
 use super::super::{Bots, Recovery, Rng, RouteEnd, UnstickKind, kin, stuck};
 use super::{Escape, Ledge, OnRoute, Press, Stop, WorldFix};
 
@@ -26,9 +27,10 @@ impl Bots {
                     && dropped.is_none()
                     && (recovery == Recovery::Hop || escape == 0) =>
             {
-                stuck::hop_way(&tactics.world.grid, feet, yaw, |way| {
-                    tactics.zone_free_step(feet, feet + way * stuck::HOP_REACH_M, time)
-                })
+                let hop = |zone: &ZoneRule| {
+                    stuck::hop_way(&tactics.world.grid, feet, yaw, |way| zone.lets_step(tactics, feet, feet + way * stuck::HOP_REACH_M, time))
+                };
+                ZoneRule::stuck_rules(bot.side).iter().find_map(hop)
             }
             _ => None,
         };

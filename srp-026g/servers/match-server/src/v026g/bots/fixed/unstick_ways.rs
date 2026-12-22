@@ -1,8 +1,9 @@
-use super::super::{Bots, Recovery, key, stuck, unstick_step};
+use super::super::tactics::ZoneRule;
+use super::super::{Bots, Recovery, Vec3, key, stuck, unstick_step};
 use super::{Escape, Ledge, OnRoute, Stop, WorldFix};
 
 impl Bots {
-    /// The escape keys: down off a ledge, else the first way with a floor under it and no zone on it.
+    /// The escape keys: down off a ledge, else the first way with a floor under it and no zone on it ([`ZoneRule`]).
     pub(super) fn fix_escape_way(&mut self, ctx: &mut WorldFix, route: OnRoute, stop: Stop) -> Option<Escape> {
         let WorldFix { place, time, .. } = *ctx;
         let OnRoute { feet, .. } = route;
@@ -16,6 +17,7 @@ impl Bots {
         // Each time again at the spot it backs off another way; not
         // into a zone that is on (none of the four: it only jumps).
         let escapes = bot.stuck.escapes(side, other);
+        let zones = ZoneRule::stuck_rules(bot.side);
         let yaw = self
             .tracker
             .body(place)
@@ -36,14 +38,22 @@ impl Bots {
                     && matches!(recovery, Recovery::Hop | Recovery::GiveUp)
                     && tactics.world.grid.locate(feet, 1.0).is_some_and(|node| tactics.world.grid.near_lip(node) || tactics.world.grid.is_lip(node)) =>
             {
-                escapes.into_iter().find_map(|keys| {
-                    let way = unstick_step(keys, yaw);
-                    let reach = feet + way * stuck::ESCAPE_REACH;
-                    if !tactics.zone_free_step(feet, reach, time) {
-                        return None;
-                    }
-                    tactics.drop_free_step(feet, reach).map(|fall| (keys, fall))
-                })
+                let down = |zone: &ZoneRule| {
+                    escapes.into_iter().find_map(|keys| {
+                        let way = unstick_step(keys, yaw);
+                        let reach = feet + way * stuck::ESCAPE_REACH;
+                        if !zone.lets_step(tactics, feet, reach, time) {
+                            return None;
+                        }
+                        // The step's own test looks a metre down; where the body lands is asked apart, but for the old rule.
+                        let lands = |fall: f32| match zone {
+                            ZoneRule::Free => true,
+                            ZoneRule::NoWorse => zone.lets_land(tactics, feet, reach - Vec3::new(0.0, fall, 0.0), time),
+                        };
+                        tactics.drop_free_step(feet, reach).filter(|&fall| lands(fall)).map(|fall| (keys, fall))
+                    })
+                };
+                zones.iter().find_map(down)
             }
             _ => None,
         };
@@ -54,18 +64,21 @@ impl Bots {
         let escape = match (self.tactics.as_ref(), yaw) {
             _ if dropped.is_some() => dropped.map_or(0, |(keys, _)| keys),
             (Some(tactics), Some(yaw)) => {
-                let found = escapes.into_iter().find(|&keys| {
-                    let way = unstick_step(keys, yaw);
-                    let reach = feet + way * stuck::ESCAPE_REACH;
-                    tactics.zone_free_step(feet, reach, time) && {
-                        let floored = !floor || tactics.floor_free_step(feet, reach);
-                        #[cfg(test)]
-                        if !floored {
-                            stuck::escape_floors::count(1);
+                let along = |zone: &ZoneRule| {
+                    escapes.into_iter().find(|&keys| {
+                        let way = unstick_step(keys, yaw);
+                        let reach = feet + way * stuck::ESCAPE_REACH;
+                        zone.lets_step(tactics, feet, reach, time) && {
+                            let floored = !floor || tactics.floor_free_step(feet, reach);
+                            #[cfg(test)]
+                            if !floored {
+                                stuck::escape_floors::count(1);
+                            }
+                            floored
                         }
-                        floored
-                    }
-                });
+                    })
+                };
+                let found = zones.iter().find_map(along);
                 #[cfg(test)]
                 if floor && found.is_none() {
                     stuck::escape_floors::count(2);
@@ -88,6 +101,7 @@ impl Bots {
         let Stop { recovery, .. } = stop;
         let Escape { yaw, .. } = escape;
         let bot = self.bots.get_mut(place)?.as_mut()?;
+        let zones = ZoneRule::stuck_rules(bot.side);
         // [pockets] No jump the game would refuse (a leg's `leg_damage`), nor one the bots' own policy holds after a hit
         // (`motor::HIT_JUMP_HOLD_MS`): the keys alone.
         // [A390] Nor on a floor a standing capsule does not fit under (`WalkGrid::can_stand` false): the body there is
@@ -113,11 +127,7 @@ impl Bots {
                     && keys & key::FORWARD != 0
                     && keys & (key::BACK | key::CROUCH) == 0
                     && jump != 0
-                    && tactics.zone_free_step(
-                        feet,
-                        feet + unstick_step(key::FORWARD, yaw),
-                        time,
-                    ) =>
+                    && zones.iter().any(|zone| zone.lets_step(tactics, feet, feet + unstick_step(key::FORWARD, yaw), time)) =>
             {
                 tactics.ledge_ahead(feet, yaw)
             }
