@@ -18,6 +18,7 @@ use super::*;
 use crate::v026g::LiveView;
 
 mod alone_with_bots;
+mod every_version;
 mod free_for_all;
 mod scaling;
 mod squads;

@@ -783,6 +783,9 @@ and spatial review; they still need multiplayer playtesting for balance.
     - Roulette: 69, 21 and 10 (`kit.roulette_shares`). An ESTIMATE: they are those of all 12 recorded matches where everyone had
       the same guns, 828 lives, and in 7 of these, 413 lives, the kits were the players' own (Saloon's). Two matches at the most
       are Roulette's, 89 lives, 78 of them in the first kit of one match.
+  - Every version from every one of these places, for each equipment bracket, is made by two tests run by hand on a release's game
+    data (the tests' own has no map of Catch the Battery or Arms Race): the lobby's `rooms_tests::every_version` and the
+    match server's `on_a_releases_data_server_bots_play_every_version`. Each names its command.
 - A live server with `SRP_MATCH_MODES` set must name 8 for it to be played.
 - **The site's live table** shows a free-for-all's players in all, not "N v N".
 
