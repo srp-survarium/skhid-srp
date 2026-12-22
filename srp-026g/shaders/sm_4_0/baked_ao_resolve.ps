@@ -1,10 +1,11 @@
 // baked_ao_resolve.ps: the occlusion stage's two targets from the map's baked grids (patch 446,
 // docs/notes/baked-ao.md; renderer-026g.md 5.6).
 //
-// On a map with baked grids the occlusion stage searches nothing: this program is its one draw (the spatial
-// filter's technique 5, patch 240), into the full-resolution occlusion target and, with the directional
-// occlusion drawn, into its direction target. Every reader of the two (the ambient pass, the probes' specular,
-// the lights and the sun) then reads what the map's static geometry gives, the same from every view.
+// On a map with baked grids this program (the spatial filter's technique 5, patch 240) draws the full-resolution
+// occlusion target and, with the directional occlusion drawn, its direction target. Every reader of the two (the ambient pass, the probes' specular,
+// the lights and the sun) then reads what the map's static geometry gives, the same from every view, less what the things that are not in
+// the bake cover (baked_ao_movers.ps's search, at half resolution; its 4 x 4 pattern is averaged here over the
+// pixels on this one's surface, and searched here when none of them is).
 //
 // A grid has two volumes (ao-grid): how much of the sphere of directions around a cell is open, and in coarser
 // cells the mean of the open directions and the sky's share. A surface of normal n receives
@@ -19,19 +20,21 @@
 // far grid's over the last EDGE metres before its faces; every face of the map is inside the far grid.
 //
 // A static surface has texels of its own (docs/notes/baked-ao.md 6). The G-buffer pass wrote the pixel's triangle
-// record into the id target: 0, or the chart's index + 1. The chart's record gives the axis it is seen along and
+// record into the id target: 0, or the chart's index + 1, or BAKED for a surface without texels that is among the bake's occluders. The chart's record gives the axis it is seen along and
 // its tile there (in place, or by its table); the tile's record gives the level of its lattice and where its two
 // rectangles of lattice points are in the pages. The pixel's place along the chart's other two axes, in the
 // tile's lattice, is where the pages are read (bilinear between the four lattice points around it, all of which
 // the rectangle holds). The fine page gives the received share, the coarse ones the blocked directions' parts
-// along the chart's axes and the sky's share. A pixel with no record (a thing that moves, a masked card, the
+// along the chart's axes and the sky's share. A pixel with no chart (a thing that moves, a masked card, the
 // first person) reads the grids at its place, as above.
 //
 // `baked_ao_shade.x` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
 // /D DIRECTIONAL=0 (the scalar filter's effect) or 1 (the directional one's). Compile: fxc /Zpr /O3 /T ps_4_0
 // /E main. The technique binds t_position; patch 446 binds t_normal, the four volumes at t40..t43, the id target
-// and the surface's tables and pages at t44..t49, and the constants.
+// and the surface's tables and pages at t44..t49, the class target at t50, and the constants. In the glass layer's
+// run (patch 447) the records are of what is behind the pane: baked_ao_lattice.z and baked_ao_stitch.x are 0, and
+// the pane reads the grids at its place.
 
 #ifndef DIRECTIONAL
 #define DIRECTIONAL 0
@@ -62,12 +65,16 @@ cbuffer static_globals : register(b1)
 SamplerState s_linear;
 Texture2D t_position;
 Texture2D t_normal;
+Texture2D t_ssao_accumulator;   // the search's: the share the things not in the bake leave open
+#if DIRECTIONAL
+Texture2D t_ssdo_accumulator;   // and where from: rgb 0.5 + 0.5 x the covered directions' sum, view space
+#endif
+#include "baked_ao_movers.h"
 // Under slot 64: a program's textures are a list by slot of at most 64.
 Texture3D<float> t_baked_near : register(t40);
 Texture3D<float4> t_baked_near_dir : register(t41);
 Texture3D<float> t_baked_far : register(t42);
 Texture3D<float4> t_baked_far_dir : register(t43);
-Texture2D<uint> t_surface_id : register(t44);
 // Tables of records, ROW a row.
 Texture2D<uint4> t_surface_charts : register(t45);
 Texture2D<uint4> t_surface_tiles : register(t46);
@@ -75,6 +82,7 @@ Texture2DArray<float> t_surface_fine : register(t47);
 Texture2DArray<float2> t_surface_blocked : register(t48);
 Texture2DArray<float> t_surface_sky : register(t49);
 
+#define BAKED 0xFFFFFFFF
 #define PAGE 4096.0
 #define ROW 4096
 #define TILE 128
@@ -96,6 +104,42 @@ float3 texel(float2 within, uint place, uint points, float spacing, float square
     local = clamp(local, 0.0, count - 1.0);
     float2 corner = float2(place & 4095, (place >> 12) & 4095);
     return float3((corner + local + 0.5) / PAGE, (place >> 24) & 31);
+}
+
+// What the things that are not in the bake cover of the pixel's half sphere (w) and their directions' sum (xyz, view
+// space; 0 without the direction target).
+float4 movers(float2 at, float z, float3 view_normal, float2 size)
+{
+    float2 low;
+    t_ssao_accumulator.GetDimensions(low.x, low.y);
+    // The 4 x 4 half-resolution pixels around this one, as horizon_filter.ps takes them.
+    float2 centre = at + 0.5;
+    float2 shift = centre * 2 > size ? size - 2 * low : 0;
+    float2 first = clamp(floor((centre - shift) * 0.5 - 1.5), 0, max(0, low - 4));
+    float weight = 0;
+    float4 sum = 0;
+    [loop] for (int i = 0; i < 16; ++i)
+    {
+        float2 tap = min(first + float2(i & 3, i >> 2), low - 1);
+        float depth = t_position.Load(int3(min(2 * tap + 1, size - 1), 0)).x;
+        float w = 1 - smoothstep(0.25, 1, abs(depth - z) / (0.025 + 0.015 * z));
+        weight += w;
+        sum.w += w * (1 - t_ssao_accumulator.Load(int3(tap, 0)).x);
+#if DIRECTIONAL
+        sum.xyz += w * (t_ssdo_accumulator.Load(int3(tap, 0)).xyz * 2 - 1);
+#endif
+    }
+    float4 covered = sum / max(weight, 0.001);
+    // None is on this pixel's surface (a wire, a leaf's edge): it is searched itself, every cell.
+    [branch] if (weight <= 0.001)
+    {
+        float4 towards = 0, away = 0;
+        float3 p = place_at(at, z, size);
+        [loop] for (uint cell = 0; cell < 16; ++cell)
+            search(at, p, view_normal, cell, size, towards, away);
+        covered = found(towards, away, 16);
+    }
+    return covered;
 }
 
 struct Occlusion
@@ -133,9 +177,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     // The view ray through the pixel (x right, y up, z ahead), as ssao_contact.ps's view_point.
     float3 world = mul(m_V2W, float4(float3((tc.x * 2.0 - 1.0) / m_P[0][0], (1.0 - tc.y * 2.0) / m_P[1][1], 1.0) * z, 1.0));
     // The G-buffer's normal (Lambert azimuthal, view space, z negated), as ssao_contact.ps decodes it.
-    float2 e = t_normal.Load(pixel).xy * 4 - 2;
-    float f = dot(e, e);
-    float3 view_normal = normalize(float3(e * sqrt(abs(1 - f * 0.25)), -(1 - f * 0.5)));
+    float3 view_normal = facing_at(pixel);
     float3 normal = mul((float3x3)m_V2W, view_normal);
 
     // Metres to the near grid's nearest face, negative outside it.
@@ -155,7 +197,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     float3 blocked = -0.75 * (mean - normal * along);
 
     uint record = t_surface_id.Load(pixel).x;
-    [branch] if (record != 0 && baked_ao_lattice.z > 0.0)
+    [branch] if (record != 0 && record != BAKED && baked_ao_lattice.z > 0.0)
     {
         uint4 chart = t_surface_charts.Load(int3((record - 1) % ROW, (record - 1) / ROW, 0));
         uint axis = chart.x & 3;
@@ -191,13 +233,20 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
         }
     }
 
-    received = saturate(received);
+    // Of what the bake leaves open the things that are not in it cover their share. The first person is not where
+    // its depth says: nothing is known to cover it.
+    float4 covered = 0;
+    [branch] if (baked_ao_stitch.x > 0 && class_at(pixel) != FIRST_PERSON)
+        covered = movers(floor(position.xy), z, view_normal, size);
+    float baked = saturate(received);
+    received = baked * (1.0 - saturate(covered.w));
     result.visibility = received * baked_ao_shade.x;
 #if DIRECTIONAL
     // The light shaders subtract the projection towards blocked light, bounded by the occluded share so that a
     // light on the open side cannot gain (horizon_ao.ps).
     float occluded = 1.0 - received;
     blocked = mul(blocked, (float3x3)m_V2W);
+    blocked += baked * (covered.xyz - view_normal * dot(covered.xyz, view_normal));
     blocked *= min(1, occluded * rsqrt(max(dot(blocked, blocked), 1e-10)));
     result.directional = float4(0.5 + 0.08 * blocked, 0.16 * occluded);
 #endif

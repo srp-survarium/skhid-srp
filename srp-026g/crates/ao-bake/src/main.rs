@@ -464,6 +464,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 visuals: scene.visuals.len() as u32,
                 bundles: bundles.len() as u32,
                 blocks: entries.len() as u32,
+                full: arguments.full,
+                reach: arguments.reach,
             };
             let mut file = header.bytes().to_vec();
             for bundle in &bundles {
@@ -472,6 +474,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for entry in &entries {
                 file.extend_from_slice(&entry.bytes());
             }
+            file.extend(ao_grid::surface::occluder_bits(&scene.occludes));
             ao_grid::surface::Index::parse(&file)
                 .map_err(|error| format!("the written index does not read back: {error}"))?;
             let path = out.join(format!("baked_ao/{project}.aosurf"));

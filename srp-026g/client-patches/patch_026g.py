@@ -4021,8 +4021,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the range desk's display and asynchronous weapon preparation to 0x420000,
 # the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000,
 # and the rendering drafts of release/next (the shader review's options, AO, reflections,
-# upscaling, particles and smoke) to 0x450000.
-ARENA_LIMIT = 0x450000
+# upscaling, particles and smoke) to 0x450000, and the baked occlusion over the
+# glass layer and the motion data (patches 446, 447, 450) to 0x470000.
+ARENA_LIMIT = 0x470000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

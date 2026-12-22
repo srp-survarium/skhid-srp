@@ -10,23 +10,27 @@
 //! ```text
 //! index
 //! 0    "SRPAOSRF"
-//! 8    u32 version (1)
+//! 8    u32 version (2)
 //! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
 //! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
 //! 36   f32 x 6 the box players can be in: its lowest corner, its highest
 //! 60   u32 fine pages; u32 coarse pages
 //! 68   u32 the project's render visuals
 //! 72   u32 bundles; u32 blocks
-//! 80   the bundles, each: [u8; 16] id; u32 its length in bytes
+//! 80   f32 x 2 the bake's rule of distance: a face as near as the first closes its direction, one as far as the
+//!      second leaves it open, a smooth step between
+//! 88   the bundles, each: [u8; 16] id; u32 its length in bytes
 //!      the blocks in the order their records take in the map's tables, each [`BLOCK_ENTRY_LEN`] bytes:
 //!          u32 the render visual's index; f32 x 3 its position
 //!          u32 its bundle's index; u32 where the block starts in the bundle
 //!          u32 the fine image's place in the pages; u32 the coarse images' place ([`Place`])
 //!          u32 its surfaces; u32 its triangles; u32 its charts; u32 its tiles (the block's own header's)
+//!      a bit for each render visual, the lowest of the first byte the first's: whether it is among the bake's
+//!      occluders (the rest are what changes in play)
 //!
 //! bundle
 //! 0    "SRPAOBND"
-//! 8    u32 version (1); u32 blocks
+//! 8    u32 version (2); u32 blocks
 //! 16   the blocks, each:
 //!      [u8; 16] id; u32 its length in bytes with this header ([`BLOCK_HEADER_LEN`])
 //!      u32 surfaces; u32 triangles; u32 charts; u32 tiles
@@ -43,7 +47,8 @@
 //! Records, as the pixel program reads them from the map's three tables (a block's are relative to the block: its
 //! charts and tiles count from 0, its places are inside its own images; the game adds the block's bases):
 //!
-//! - a triangle's: 0, or its chart's index + 1;
+//! - a triangle's: its chart's index + 1, or [`BAKED`] for one that has no texels but is among the bake's occluders
+//!   (a masked card); 0 is for what is not in the bake at all, which no file holds: the game writes it for it;
 //! - a chart's ([`Chart`]): the axis it is seen along, and either its one tile's four words in place, or its
 //!   tiles' table (the first tile's indices, how many across and down, the first record);
 //! - a tile's ([`Tile`]): the fine rectangle's place and level, its lattice points, the coarse rectangle's place,
@@ -53,8 +58,12 @@ use crate::Error;
 
 pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
 pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
-pub const VERSION: u32 = 1;
-pub const INDEX_HEADER_LEN: usize = 80;
+pub const VERSION: u32 = 2;
+/// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
+pub const BAKED: u32 = u32::MAX;
+/// The most triangles a mesh of an occluding render visual has (the game's window of [`BAKED`] is as long).
+pub const MOST_TRIANGLES: u32 = 1 << 17;
+pub const INDEX_HEADER_LEN: usize = 88;
 pub const BUNDLE_ENTRY_LEN: usize = 20;
 pub const BLOCK_ENTRY_LEN: usize = 48;
 pub const BUNDLE_HEADER_LEN: usize = 16;
@@ -273,8 +282,12 @@ pub struct Index<'a> {
     pub coarse_pages: u32,
     /// How many render visuals the project has.
     pub visuals: u32,
+    /// The bake's rule of distance: how near a face closes its direction, how far it leaves it open (metres).
+    pub full: f32,
+    pub reach: f32,
     bundles: &'a [u8],
     blocks: &'a [u8],
+    occluders: &'a [u8],
 }
 
 /// A bundle a project reads.
@@ -331,6 +344,18 @@ pub struct IndexHeader {
     pub visuals: u32,
     pub bundles: u32,
     pub blocks: u32,
+    pub full: f32,
+    pub reach: f32,
+}
+
+/// The index's last part: a bit for each render visual, whether it is among the bake's occluders.
+pub fn occluder_bits(occludes: &[bool]) -> impl Iterator<Item = u8> + '_ {
+    occludes.chunks(8).map(|eight| {
+        eight
+            .iter()
+            .enumerate()
+            .fold(0, |byte, (at, &one)| byte | u8::from(one) << at)
+    })
 }
 
 impl IndexHeader {
@@ -356,6 +381,8 @@ impl IndexHeader {
         {
             out[60 + 4 * at..64 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
+        out[80..84].copy_from_slice(&self.full.to_le_bytes());
+        out[84..88].copy_from_slice(&self.reach.to_le_bytes());
         out
     }
 }
@@ -418,6 +445,8 @@ impl<'a> Index<'a> {
             && step.is_finite()
             && step > 0.0
             && near.iter().flatten().all(|value| value.is_finite());
+        let (full, reach) = (float(header, 80), float(header, 84));
+        let lengths = lengths && full > 0.0 && reach > full && reach.is_finite();
         let (fine_pages, coarse_pages, visuals) =
             (word(header, 60), word(header, 64), word(header, 68));
         if !lengths || fine_pages > 32 || coarse_pages > 32 {
@@ -429,7 +458,12 @@ impl<'a> Index<'a> {
         let blocks_len = blocks.checked_mul(BLOCK_ENTRY_LEN).ok_or(Error::Short)?;
         let bundle_bytes = rest.get(..bundles_len).ok_or(Error::Short)?;
         let block_bytes = rest[bundles_len..].get(..blocks_len).ok_or(Error::Short)?;
-        if rest.len() != bundles_len + blocks_len {
+        let occluders = &rest[bundles_len + blocks_len..];
+        let occluders_len = visuals.div_ceil(8) as usize;
+        if occluders.len() < occluders_len {
+            return Err(Error::Short);
+        }
+        if occluders.len() > occluders_len {
             return Err(Error::Long);
         }
         let index = Self {
@@ -440,12 +474,15 @@ impl<'a> Index<'a> {
             fine_pages,
             coarse_pages,
             visuals,
+            full,
+            reach,
             bundles: bundle_bytes,
             blocks: block_bytes,
+            occluders,
         };
         // Every block names a visual and a bundle there is, and its images start inside the pages.
         let sound = index.blocks().all(|block| {
-            block.visual < visuals
+            index.occludes(block.visual)
                 && (block.bundle as usize) < bundles
                 && block.fine.page < fine_pages.max(1)
                 && block.coarse.page < coarse_pages.max(1)
@@ -491,6 +528,11 @@ impl<'a> Index<'a> {
                     tiles: word(entry, 44),
                 },
             })
+    }
+
+    /// Whether render visual `visual` is among the bake's occluders.
+    pub fn occludes(&self, visual: u32) -> bool {
+        visual < self.visuals && self.occluders[visual as usize / 8] >> (visual % 8) & 1 != 0
     }
 
     /// The sizes of the map's tables: every block's records.
@@ -1007,7 +1049,10 @@ mod tests {
             visuals: 10,
             bundles: 1,
             blocks: 1,
+            full: 1.0,
+            reach: 2.0,
         };
+        let occludes: Vec<bool> = (0..10).map(|visual| visual == 0 || visual == 9).collect();
         let counts = Counts {
             surfaces: 2,
             triangles: 300,
@@ -1039,6 +1084,7 @@ mod tests {
                 .bytes(),
             );
             bytes.extend_from_slice(&entry.bytes());
+            bytes.extend(occluder_bits(&occludes));
             bytes
         };
         let bytes = file(entry);
@@ -1061,6 +1107,17 @@ mod tests {
         );
         assert_eq!(index.blocks().collect::<Vec<_>>(), [entry]);
         assert_eq!(index.totals(), counts);
+        assert_eq!(
+            (0..12)
+                .map(|visual| index.occludes(visual))
+                .collect::<Vec<_>>(),
+            [occludes.as_slice(), &[false; 2]].concat()
+        );
+        // A block is of a visual the bake has.
+        assert_eq!(
+            Index::parse(&file(BlockEntry { visual: 3, ..entry })),
+            Err(Error::Layout)
+        );
         assert_eq!(
             Index::parse(&file(BlockEntry {
                 visual: 10,

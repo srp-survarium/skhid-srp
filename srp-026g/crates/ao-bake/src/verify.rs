@@ -95,6 +95,8 @@ pub struct Model {
     fine: Pages,
     blocked: [Pages; 2],
     sky: Pages,
+    /// The render visuals among the bake's occluders.
+    occludes: Vec<bool>,
     /// A surface's window of the triangle table, by its render visual, model level and place in the level's list.
     windows: HashMap<(u32, u8, u16), (u32, u32)>,
 }
@@ -125,6 +127,9 @@ impl Model {
             fine: Pages::default(),
             blocked: [Pages::default(), Pages::default()],
             sky: Pages::default(),
+            occludes: (0..index.visuals)
+                .map(|visual| index.occludes(visual))
+                .collect(),
             windows: HashMap::new(),
         };
         let bundles: Vec<Vec<u8>> = index
@@ -149,8 +154,11 @@ impl Model {
                 .sky
                 .put(entry.coarse, block.sizes.coarse, block.sky, 8, 0);
             for (to, record) in block.triangles().enumerate() {
-                model.triangles[base.triangles as usize + to] =
-                    if record == 0 { 0 } else { record + base.charts };
+                model.triangles[base.triangles as usize + to] = if record == surface::BAKED {
+                    record
+                } else {
+                    record + base.charts
+                };
             }
             for (to, chart) in block.charts().enumerate() {
                 model.charts[base.charts as usize + to] = chart
@@ -176,13 +184,16 @@ impl Model {
         Ok(model)
     }
 
-    /// The record the G-buffer pass writes for triangle `triangle` of a drawn surface: what its window holds there.
+    /// The record the G-buffer pass writes for triangle `triangle` of a drawn surface: what its window holds there,
+    /// or that of an occluder without texels, or nothing.
     pub fn record(&self, visual: u32, lod: u8, place: u16, triangle: u32) -> u32 {
         match self.windows.get(&(visual, lod, place)) {
             Some(&(first, count)) if triangle < count => {
                 self.triangles[(first + triangle) as usize]
             }
-            _ => 0,
+            Some(_) => 0,
+            None if self.occludes.get(visual as usize) == Some(&true) => surface::BAKED,
+            None => 0,
         }
     }
 
@@ -382,6 +393,8 @@ mod tests {
             visuals: 4,
             bundles: 1,
             blocks: 1,
+            full: 1.0,
+            reach: 2.0,
         };
         // The block's images at places of their own in the pages, as a project with other blocks before it has.
         let entry = surface::BlockEntry {
@@ -402,12 +415,14 @@ mod tests {
         let mut file = header.bytes().to_vec();
         file.extend_from_slice(&surface::BundleEntry { id: bundle, len }.bytes());
         file.extend_from_slice(&entry.bytes());
+        file.extend(surface::occluder_bits(&[true, false, true, true]));
         std::fs::create_dir_all(out.join("baked_ao/test")).unwrap();
         std::fs::write(out.join("baked_ao/test/day.aosurf"), &file).unwrap();
         let model = Model::load(&out, "test/day").unwrap();
         std::fs::remove_dir_all(&out).unwrap();
 
-        // The floor's two triangles are one chart, the wall's another; a surface the model does not have reads 0.
+        // The floor's two triangles are one chart, the wall's another; a surface the bake has no
+        // texels of reads BAKED, one that is no occluder 0.
         let floor = model.record(3, 0, 0, 0);
         assert!(
             floor != 0 && model.record(3, 0, 0, 1) == floor && model.record(3, 0, 1, 0) != floor
@@ -416,9 +431,10 @@ mod tests {
             (
                 model.record(3, 0, 0, 2),
                 model.record(3, 1, 0, 0),
-                model.record(2, 0, 0, 0)
+                model.record(2, 0, 0, 0),
+                model.record(1, 0, 0, 0)
             ),
-            (0, 0, 0)
+            (0, surface::BAKED, surface::BAKED, 0)
         );
         // On the floor, across from the wall at z = -4: dark at its foot, lit 3 m out, the same in every tile
         // along the wall (x 5, 20 and 37 are in three tiles of 16 m), and smooth across a tile's line (x = 16).

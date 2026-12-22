@@ -18,7 +18,7 @@ use crate::vostok::glass_layer::{self as stage, Replaced};
 use crate::vostok::glass_layer_gate_Run as RUN;
 use crate::vostok::{
     Context, Flow, GateState, GlassLayerOnGodRaysExit, GlassLayerOnLightExit, GlassLayerOnRainAdvanceExit,
-    GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit,
+    GlassLayerOnRainMapExit, GlassLayerOnResolveExit, NoExit, Thread,
 };
 
 /// The slot whose end starts a frame's surfaces: the sun's shadow maps, before the G-buffer.
@@ -303,6 +303,12 @@ impl Run {
             Run::Nearest(region) | Run::Sheets(region) | Run::Light(region) => Some(region),
         }
     }
+}
+
+/// Whether the lighting stages are being run over the glass (patch 446 asks: the frame's surface records are not the
+/// panes').
+pub(crate) fn lighting(thread: &Thread) -> bool {
+    matches!(RUN.read(thread), Run::Light(_))
 }
 
 /// The hooks that act in the layer's run alone are passed over in the

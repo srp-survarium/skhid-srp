@@ -54,10 +54,6 @@ site = "ssao.spatial"
 handler = "on_spatial"
 
 [[hook]]
-site = "ssao.search"
-handler = "on_search"
-
-[[hook]]
 site = "ssao.filtering"
 handler = "on_filtering"
 

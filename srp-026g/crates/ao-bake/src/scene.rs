@@ -514,6 +514,8 @@ pub struct Scene {
     pub placed: Vec<Placed>,
     /// Every render visual's position, in the project's order.
     pub visuals: Vec<Vec3>,
+    /// Whether each render visual is among the occluders (not one a fixture shows, hides or moves).
+    pub occludes: Vec<bool>,
     /// The alpha maps the faces' [`Skin::Cutout`] name.
     pub maps: Vec<AlphaMap>,
     /// Where each placed model with a face stands: what the grid's box is taken from.
@@ -657,6 +659,18 @@ impl Scene {
                 positions.push(position);
             }
         }
+        // What the game marks a masked card's pixels with is a window as long as its mesh.
+        if let Some((lib, mesh)) = models.iter().find_map(|(lib, model)| {
+            let most = ao_grid::surface::MOST_TRIANGLES as usize;
+            let long = |surface: &&Surface| surface.mesh.triangles.len() > most;
+            model.meshes.iter().find(long).map(|surface| (lib, surface))
+        }) {
+            return Err(Error(format!(
+                "{lib}: {} has {} triangles, more than the game's window holds",
+                mesh.name,
+                mesh.mesh.triangles.len()
+            )));
+        }
         counts.insert("placed models", visuals.len());
         counts.insert(
             "placed models a fixture shows, hides or moves (left out)",
@@ -721,6 +735,9 @@ impl Scene {
             lesser,
             lesser_normals,
             placed: all_placed,
+            occludes: (0..visuals.len())
+                .map(|visual| !changing.contains(&visual))
+                .collect(),
             visuals: visual_positions,
             maps: textures.maps,
             positions,

@@ -146,16 +146,7 @@ What the build of 2026-12-22 does not do yet, in the order it is being done:
    placement, the bake at each texel with the surface's own normal). The grids stay for what has no
    texels: moving things read them at their place. Chosen over a finer grid level, which at 8 to 10 cm
    cannot hold a door jamb's strip as a line (75 to 96 MiB a map for a soft version).
-4. **Moving things** cast no shade yet. The stitch: the baked visibility B at every pixel, times a
-   search D over the depth image that counts only samples whose class (target 18, #4579) is a moving
-   one; the occluder sets are disjoint, so nothing is counted twice. D reads a moving thing's visible
-   surface only.
-5. Every project rebaked in the final format (33 grids of the two test maps exist in the first format,
-   baked with one-layer glass as a wall).
-
-Not measured on Windows: whether the driver takes address space of the 32-bit process for the
-textures. The Graphics option row and the patch's Unicorn check (`check_baked_ao_026g.py`) are not
-written.
+4. **Moving things** cast no shade yet: built since, section 7.
 
 ### 5.1 The stage's flow, for the resolve (read 2026-12-22, `stage_ambient_occlusion::execute` 0x17D880)
 
@@ -169,7 +160,7 @@ What the resolve's path has to pass, from the disassembly (not built):
   `ao_parameters` (0x17DA8B) and the eye ray (the stage's hosts +3Ch and +40h), then the stage's fill
   0x17D260 into target 20 (get_rt 14h; its second argument the vacant holder patch 240 fills with
   target 28). A site at 0x17DA1A (`mov eax,[ebp+4]` / `mov edi,[eax+4170h]`, 9 bytes, no relocation)
-  with an exit to 0x17DAC6 would pass over the whole search with its profile marks (0x5044B9 at
+  with an exit to 0x17DAC6 (built, then taken out again: the search draws section 7's stitch) would pass over the whole search with its profile marks (0x5044B9 at
   0x17DA2D, 0x5044C9 at 0x17DAC1) balanced; ESI is 0 at both ends (xor at 0x17D894, again at
   0x17DAA7), EDI is loaded anew at 0x17DAEF.
 - 0x17DB20: `r_ssao_use_filtering` (opt+12Eh) off jumps to 0x17DD28, past the filters: the resolve
@@ -193,7 +184,7 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
 - **The stage draw.** Patch 240 has a baked frame (`ao_contact.rs`, `Frame::Baked`): the spatial
   filter's technique 5 (`baked_ao_resolve.ps`, compiled by a third round of each filter effect) is
   the stage's one draw, into target 21 and with SSDO into 29 (Horizon AO's encoding). Sites:
-  `ssao.search` (the search passed over), `ssao.filtering` (the filter path at any
+  `ssao.filtering` (the filter path at any
   r_ssao_use_filtering), `ssao.filter_applied` (constants and the volumes' views at t40..t43),
   `ssao_filter_*.textures` (`t_normal`), and patch 240's own. Headless on map 287: loads, draws, the
   same wall patch 0.621 wide and 0.619 zoomed.
@@ -275,18 +266,12 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   view at t126 unless it is the bound one, a miss calls the handler, which finds the instance's
   render visual (the project's visual whose model holder's render instance it is), checks the model
   (each baked surface's place in its level's list is a record of as many triangles) and enters the
-  record's view, or none. `gbuffer.models_drawn` empties the slot. Entries without a view are
+  record's view (that of `BAKED` for an occluder without texels), or none. `gbuffer.models_drawn` empties the slot. Entries without a view are
   forgotten every 64 frames (a model that loads later may get a freed model's record addresses).
 - **The resolve** reads the id target at t44 and the tables and pages at t45..t49; a pixel with a
   record takes its values from the pages, any other from the grids.
 - **A map is whole or off:** `frame` answers true only with the grids ready, the surface ready and
   this frame's G-buffer recorded.
-
-Open, in the order I take them: the first run (a rebake with the fixtures out and the index's last
-form, the surface-id programs over the test setup's layers); a check at the G-buffer effects'
-compile that the pixel program has the fourth output; the sky's readers; the stitch with moving
-things' own screen-space occlusion (needs the motion lane's class target); the option row, the
-Unicorn check, the README and PR text.
 
 ### 6.4 A level's projects in one run (2026-12-22; code, not yet run on a map)
 
@@ -308,3 +293,57 @@ projects one after another:
 
 The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects) and the 0.11 Vostok
 Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
+
+### 6.5 What was open, from the code (2026-12-22)
+
+- **A drawn model and its placement.** `Surface::of_project` compares the project's render visuals with
+  the index: their count and each block's position, bit for bit. `resolve` then takes the visual whose
+  model holder's render instance is the drawn instance, and checks every baked surface's place in its
+  level's list and its triangle count. Any difference refuses the map's surface as a whole.
+- **`SV_PrimitiveID` past a geometry shader.** The case does not exist. `res_effect::apply_pass`
+  (0x3D7230) always sets the three stages (vertex 0x3DB270, geometry 0x3DB050, pixel 0x3DAF80), so a pass
+  without a geometry shader runs with none; the only geometry program of the game data and the packs is
+  `color_grading_lut_blending.gs`, which is no G-buffer pass. PROVEN.
+- **Every permutation writes the record.** `surface_id_pack.py` edits and checks each of the 18,266
+  programs of the five families as the packs before it leave them, and writes nothing if one is refused.
+  Run whole before the glass split (#4569) was in the manifest: none refused. The split changes 996 of
+  them: those were edited and checked again, none refused, 6 read back by fxc. The pack over the split's
+  programs is still to be built.
+
+## 7. What is not in the bake (code, compiled; not yet run)
+
+A player, a prop, a door, a breakable lamp has no part in the bake. The occlusion stage's search, which
+a baked frame passed over before, now draws `baked_ao_movers.ps` (patch 240's techniques 8 and 9): it
+looks for those alone, and the resolve takes their share off what the bake leaves open.
+
+- **In the bake or not, by the record.** The class (target 18, #4579) says what a surface is, not whether
+  the bake has it: a prop at rest and a wall are both class 0. The record says it: a chart's index + 1
+  (texels), `BAKED` (0xFFFFFFFF: no texels, but among the bake's occluders: a masked card), or 0 (not in
+  the bake). The index lists the occluders, a bit for each render visual (format 2, with the bake's two
+  distances); the game binds a window of `BAKED` for one without texels. So each opaque surface is an
+  occluder of the bake or of the search, never of both.
+- **The class leaves two out** of the records of 0: grass, which casts none, and the first person, whose
+  projection is its own: its place is not where its depth says. The first person takes the grids at the
+  eye and nothing from the search, and shades nothing.
+- **The motion pass is drawn for it.** `motion_data.rs` draws the pass and clears its target also in a
+  frame whose occlusion reads it, whatever the anti-aliasing and the motion blur are.
+- **What a tap gives.** 24 taps on a spiral over the reach (2 m), half resolution. One that lands on such a
+  surface is a piece of it: its place by its depth, its facing by its normal, its area by the ring the tap
+  stands for. It takes the disc's form factor of that piece from the receiver's cosine-weighted half sphere,
+  by the bake's own rule of distance. Pieces seen from their side towards the receiver and from the other
+  side are summed apart and the larger sum taken: a closed body covers the same directions with both.
+- **The resolve** averages the 4 x 4 pattern over the pixels on its own surface (`horizon_filter.ps`'s
+  weights), or runs the 16 cells itself where none is, and writes `baked * (1 - covered)`; the covered
+  directions join the blocked direction of target 29.
+- **Glass** (#4569's second run of the lighting stages): the frame's records there are of what is behind the
+  pane, so a pane reads the grids at its place, no texels, and no stitch.
+
+What it gives up, known: only what the view shows of a mover shades. Against rays cast at a box on a floor
+(the program's arithmetic redone outside the game, 2 points in front, 3.6 to 4.0 m from the eye) it finds
+0.07 to 0.19 where the truth is 0.09 to 0.23, and beside or behind the box an eighth to two fifths of the truth;
+it was never over it. A mover off the screen or behind something shades nothing, so its shade depends on
+the view where the map's does not. Two movers that cover one direction count twice there (at most the whole
+half sphere).
+
+The sky's share is baked and has no reader yet: the skylight and the probes' diffuse take the received
+share as they took the screen's.

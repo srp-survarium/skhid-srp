@@ -61,10 +61,10 @@ from shaders import INPUT, OUTPUT, Program, dest, ins, store, string, swizzled, 
 FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058, 'gbuffer_nomaterial_pass.ps': 30,
             'terrain_gbuffer_pass.ps': 60, 'terrain_gbuffer_spec_aa.ps': 60}
 # Every pack of release/content.tsv that makes or replaces a program of the families, in its order.
-# glass-layer (#4569) goes at the end when it is listed: it edits the same programs, before this.
+# glass-layer (#4569) edits the same programs before this one does.
 LAYERS = MATERIAL_PACKS + ('terrain-detail', 'parallax-near', 'static-detail', 'olta-coverage', 'srgb-albedo',
-                           'specular-aa', 'grass-edges')
-INPUTS = '3c7ef54ea29038480faf14da63a00b9216fa6b61610843e691d18b62f838d8d1'
+                           'specular-aa', 'grass-edges', 'glass-layer')
+INPUTS = '108cb4df1169b35a97f6a801bfbb667f9b8222958c99abe3d7a4bd5748cac3cc'
 SLOT = 126
 TARGET = 3
 PRIMITIVE_ID = 7  # D3D_NAME_PRIMITIVE_ID, in a signature and in a declaration alike

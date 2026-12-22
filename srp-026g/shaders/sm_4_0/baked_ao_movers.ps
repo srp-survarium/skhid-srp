@@ -1,0 +1,61 @@
+// baked_ao_movers.ps: the occlusion stage's search on a map with baked occlusion (patch 446,
+// docs/notes/baked-ao.md 7): how much of each surface point's half sphere the things that are not in the bake
+// cover, and from where (baked_ao_movers.h). Half resolution, into the stage's targets 20 and, directional, 28;
+// baked_ao_resolve.ps takes it off what the bake leaves open. The pattern repeats every 4 x 4 pixels of the target
+// and never changes from frame to frame; the resolve's 4 x 4 mean holds each of its 16 cells once.
+//
+// The receiver is that of the horizon search: full-resolution pixel 2j + 1 for the target's pixel j (#4413).
+//
+// /D DIRECTIONAL=0 or 1. Compile: fxc /Zpr /O3 /T ps_4_0 /E main. The accumulation effect binds t_position and
+// t_normal; patch 446 binds the records at t44, the classes at t50 and the constant.
+
+#ifndef DIRECTIONAL
+#define DIRECTIONAL 0
+#endif
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 screen_res;
+};
+
+Texture2D t_position;
+Texture2D t_normal;
+
+#include "baked_ao_movers.h"
+
+struct Found
+{
+    float open : SV_Target0;
+#if DIRECTIONAL
+    float4 blocked : SV_Target1;    // rgb 0.5 + 0.5 x the covered directions' sum, view space
+#endif
+};
+
+Found main(float4 position : SV_Position, float2 uv : TEXCOORD0)
+{
+    Found result;
+    result.open = 1;
+#if DIRECTIONAL
+    result.blocked = float4(0.5, 0.5, 0.5, 0);
+#endif
+    float2 size;
+    t_position.GetDimensions(size.x, size.y);
+    float2 at = min(floor(position.xy) * 2 + 1, size - 1);
+    float z = t_position.Load(int3(at, 0)).x;
+    [branch] if (baked_ao_stitch.x > 0 && z > 0 && class_at(int3(at, 0)) != FIRST_PERSON)
+    {
+        uint2 xy = uint2(position.xy) & 3;
+        float4 towards = 0, away = 0;
+        search(at, place_at(at, z, size), facing_at(int3(at, 0)), xy.x + 4 * xy.y, size, towards, away);
+        float4 covered = found(towards, away, 1);
+        result.open = 1 - covered.w;
+#if DIRECTIONAL
+        result.blocked = float4(0.5 + 0.5 * covered.xyz, covered.w);
+#endif
+    }
+    return result;
+}

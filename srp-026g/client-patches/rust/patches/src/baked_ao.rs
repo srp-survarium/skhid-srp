@@ -4,8 +4,8 @@
 //! `ao-bake` writes the grids of a map's project from its static render models
 //! (`baked_ao/<level>/<weather>_<mode>.aogrid` in the game data, the `ao-grid` crate). When a match's project is
 //! inserted its file is asked of the resources; when its bytes come, the render thread makes 3D textures of them
-//! over a few frames. From then on the occlusion stage draws its two targets from the grids and nothing from the
-//! screen (patch 240's baked frame, ao_contact.rs: it asks [`frame`] at the stage's start, calls [`shade`] when
+//! over a few frames. From then on the occlusion stage draws its two targets from the grids and nothing of the
+//! map from the screen (patch 240's baked frame, ao_contact.rs: it asks [`frame`] at the stage's start, calls [`shade`] when
 //! the draw's program is bound and [`drawn`] after the stage's draws): what a surface gets is the same from every
 //! view (the owner, 2026-12-22: "I would expect on to be only"), and every reader of the two targets reads it.
 //! With the Ambient occlusion setting Off the stage draws nothing, as on any map.
@@ -17,6 +17,11 @@
 //! bundles come one at a time (asked at the game's tick, fed at `gbuffer.targets_set`). While the map is drawn
 //! the G-buffer pass writes each pixel's triangle record into a fourth target (`gbuffer.targets_set`,
 //! `gbuffer.draw` with `baked_draw_026g.asm`, `gbuffer.models_drawn`), and the stage's draw reads the texel by it.
+//!
+//! What is not in the bake (players, props, doors, breakable lamps) is stitched in: the stage's search, in such a
+//! frame `baked_ao_movers.ps`, looks for those alone, told by the pixels' records and by the class the motion pass
+//! wrote (patch 450), and the draw takes their share off what the bake leaves open. An occluder is in the bake or
+//! found by the search, never both.
 //!
 //! A map has its baked occlusion whole or not at all: with no grid file or no index, a file this build does not
 //! read, a model that is not the baked one, or the switch off, the stage runs as on any map.
@@ -30,12 +35,13 @@
 use core::ffi::CStr;
 
 use crate::vostok::baked_ao::{self as stage, Fill, Filled, GridFile, Refused, Textures};
-use crate::vostok::baked_surface::{self as surface, BundleFile, Drawn, Fed, IdTarget, IndexFile, Loading, ProjectVisuals, Surface};
+use crate::vostok::baked_surface::{self as surface, BundleFile, ClassView, Drawn, Fed, IdTarget, IndexFile, Loading, ProjectVisuals, Surface};
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Line};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::{self, RenderSceneId, StageSite};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
+use crate::vostok::ssao;
 use crate::vostok::world::loaded_map;
 use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao_methods_vtable_handle};
 
@@ -135,6 +141,9 @@ struct State {
     id: Option<IdTarget>,
     /// Whether this frame's G-buffer wrote the triangles' records: the map's surface is drawn.
     recorded: bool,
+    /// Whether this frame's class target was cleared for the baked occlusion to read (`reads_class_from`): the motion
+    /// pass writes it after the G-buffer.
+    class: bool,
     /// How many `render_models` are still to draw with the fourth target bound in this frame's G-buffer stage.
     recording: Recording,
     /// Frames the surface was drawn, for the draws' table's upkeep.
@@ -149,6 +158,7 @@ static STATE: Lock<State> = Lock::new(State {
     leaving: None,
     id: None,
     recorded: false,
+    class: false,
     recording: Recording::Done,
     frames: 0,
 });
@@ -174,7 +184,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `stage_lights.constructed`: the draw's constants registered.
 pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     stage::register_hosts(ctx);
-    surface::register_host(ctx);
+    surface::register_hosts(ctx);
     Flow::Continue
 }
 
@@ -422,7 +432,9 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
         let on = crate::hud_options::baked_ao(ctx.thread());
-        let whole = matches!((&state.grid, map), (Grid::Ready(..), Some(map)) if on && drawn == Some(map.scene));
+        // The stitch reads each pixel's class: a frame whose class target is not made for it (the first with the map
+        // whole) is not the bake's yet.
+        let whole = state.class && matches!((&state.grid, map), (Grid::Ready(..), Some(map)) if on && drawn == Some(map.scene));
         // A map's surface is about to be recorded by programs of which one does not write the record: the game
         // data's G-buffer programs are not the pack surface-id's. The game stops, saying which.
         if whole && matches!(state.texels, Texels::Ready(_)) {
@@ -572,14 +584,44 @@ pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool
     })
 }
 
+/// At the class target's clear, the frame's start (`motion_vectors.clear_gate`, patch 450): whether this frame's
+/// occlusion will read it. From here to the frame's occlusion [`reads_class`] gives the same answer.
+pub(crate) fn reads_class_from(ctx: &Context<'_>) -> bool {
+    let on = crate::hud_options::baked_ao(ctx.thread()) && ssao::drawn();
+    STATE.with(ctx.thread(), |state| {
+        state.class = on && matches!((&state.grid, &state.texels), (Grid::Ready(..), Texels::Ready(_)));
+        state.class
+    })
+}
+
+/// Whether this frame's occlusion reads the class target: the motion pass is drawn for it.
+pub(crate) fn reads_class(ctx: &Context<'_>) -> bool {
+    STATE.with(ctx.thread(), |state| state.class)
+}
+
+/// The search for what is not in the bake: its program is bound (`ssao.parameters` in a frame [`frame`] answered true
+/// for). In the glass layer's run (patch 447) it searches nothing: the frame's records and classes there are of what
+/// is behind the panes.
+pub(crate) fn search(ctx: &Context<'_>) {
+    let scene = !crate::glass_layer::lighting(ctx.thread());
+    let class = ClassView::at_search(ctx).expect("the frame's class target");
+    STATE.with(ctx.thread(), |state| {
+        if let (Texels::Ready(surface), Some(id)) = (&state.texels, &state.id) {
+            surface.stitch(ctx, id, class, scene);
+        }
+    });
+}
+
 /// The baked draw's program is bound (`ssao.filter_applied` in a frame [`frame`] answered true for): it gets the
 /// grids and its constants.
 pub(crate) fn shade(ctx: &Context<'_>) {
+    let scene = !crate::glass_layer::lighting(ctx.thread());
+    let class = ClassView::at_resolve(ctx).expect("the frame's class target");
     STATE.with(ctx.thread(), |state| {
         if let (Grid::Ready(_, textures), Some(encode)) = (&state.grid, state.drawing) {
             stage::shade(ctx, textures, encode);
             if let (Texels::Ready(surface), Some(id)) = (&state.texels, &state.id) {
-                surface.shade(ctx, id);
+                surface.shade(ctx, id, class, scene);
             }
         }
     });

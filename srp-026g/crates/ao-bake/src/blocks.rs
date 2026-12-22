@@ -353,7 +353,7 @@ pub fn of_visual(
     for index in surfaces {
         let surface = &placed[index];
         let base = triangle_records.len();
-        triangle_records.resize(base + surface.count, 0u32);
+        triangle_records.resize(base + surface.count, surface::BAKED);
         for (c, chart) in charts
             .iter()
             .enumerate()

@@ -82,6 +82,12 @@ pub fn set_pixel_shader(ctx: &Context<'_>, pass: Pass, name: &'static CStr) {
     unsafe { frame.expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
 }
 
+/// Whether the Ambient occlusion setting is not Off (r_ambient_occlusion_quality, what the stage tests at 0x17D8B6).
+pub fn drawn() -> bool {
+    // SAFETY: as `ssdo_drawn`.
+    unsafe { raw::image::render_options_global().options().is_some_and(|options| options.ambient_occlusion_quality().read() != 0) }
+}
+
 /// Whether the stage draws its SSDO pass this frame: the game's own answer
 /// (options::use_ssdo 0x3CD440, quality 3 with r_ssdo on), which the stage
 /// asks for after its first two passes (0x17D9B6).

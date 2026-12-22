@@ -35,9 +35,9 @@
 //! It needs neither a separate SSDO draw nor any temporal pass.
 //! A third round appends technique 5 on each spatial filter: the draw of a
 //! frame whose scene has baked occlusion (patch 446, baked_ao.rs). Such a
-//! frame draws no search, no SSDO and no temporal pass at any quality, with
-//! or without r_ssao_use_filtering: its one draw writes the stage's targets
-//! from the map's grids.
+//! frame draws no SSDO and no temporal pass at any quality, with or without
+//! r_ssao_use_filtering, and its search (techniques 8 and 9) looks only for
+//! what is not in the bake.
 //! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
@@ -68,6 +68,8 @@ enum Pair {
     Contact,
     V011w,
     Horizon,
+    /// The search of a baked frame, for what is not in the bake (baked_ao.rs).
+    Movers,
 }
 
 impl Pair {
@@ -78,6 +80,8 @@ impl Pair {
             (Self::Contact, Pass::Quality1) => c"ssao_contact",
             (Self::Contact, Pass::Quality23) => c"ssao_contact_hq",
             (Self::V011w, Pass::Quality1 | Pass::Quality23) => c"ssao_accumulation_hq_v011w",
+            (Self::Movers, Pass::Quality1) => c"baked_ao_movers",
+            (Self::Movers, Pass::Quality23) => c"baked_ao_movers_bent",
         }
     }
 
@@ -86,6 +90,7 @@ impl Pair {
             Self::Contact => stock + 2,
             Self::V011w => stock + 4,
             Self::Horizon => stock + 6,
+            Self::Movers => stock + 8,
         }
     }
 }
@@ -102,7 +107,7 @@ impl Rounds {
         self.0.iter().flatten().find(|(id, _)| *id == compiler).map(|&(_, pair)| pair)
     }
 
-    /// Stock -> contact -> 0.11e -> horizon -> return to the effect cook.
+    /// Stock -> contact -> 0.11e -> horizon -> movers -> return to the effect cook.
     fn end(&mut self, compiler: CompilerId) -> Option<Pair> {
         let index = self.0.iter().position(|slot| slot.is_some_and(|(id, _)| id == compiler))
             .or_else(|| self.0.iter().position(Option::is_none)).expect("one compile per resource thread");
@@ -110,7 +115,8 @@ impl Rounds {
             None => Some(Pair::Contact),
             Some((_, Pair::Contact)) => Some(Pair::V011w),
             Some((_, Pair::V011w)) => Some(Pair::Horizon),
-            Some((_, Pair::Horizon)) => None,
+            Some((_, Pair::Horizon)) => Some(Pair::Movers),
+            Some((_, Pair::Movers)) => None,
         };
         self.0[index] = next.map(|pair| (compiler, pair));
         next
@@ -127,12 +133,12 @@ fn begin_pass(ctx: &mut Context<'_>, pass: Pass) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `ssao_accumulation.begin_pass0`: techniques 0, 2, 4 and 6.
+/// `ssao_accumulation.begin_pass0`: techniques 0, 2, 4, 6 and 8.
 pub fn on_pass0(ctx: &mut Context<'_>) -> Flow<NoExit> {
     begin_pass(ctx, Pass::Quality1)
 }
 
-/// `ssao_accumulation.begin_pass1`: techniques 1, 3, 5 and 7.
+/// `ssao_accumulation.begin_pass1`: techniques 1, 3, 5, 7 and 9.
 pub fn on_pass1(ctx: &mut Context<'_>) -> Flow<NoExit> {
     begin_pass(ctx, Pass::Quality23)
 }
@@ -272,7 +278,7 @@ pub fn on_end_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndBentExit
 enum Plan {
     /// The horizon search and its resolve.
     Horizon(Filter),
-    /// The map's baked occlusion alone: no search.
+    /// The map's baked occlusion, and a search for what is not in it.
     Baked(Filter),
 }
 
@@ -314,13 +320,6 @@ fn frame(ctx: &Context<'_>) -> Frame {
     FRAME.with(ctx.thread(), |frame| *frame)
 }
 
-fn horizon(ctx: &Context<'_>) -> Option<Filter> {
-    match frame(ctx) {
-        Frame::Horizon(filter) => Some(filter),
-        _ => None,
-    }
-}
-
 fn baked(ctx: &Context<'_>) -> bool {
     matches!(frame(ctx), Frame::Baked(_))
 }
@@ -347,15 +346,6 @@ pub fn on_directional(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDirectio
     }
 }
 
-/// `ssao.search`: a baked frame searches nothing.
-pub fn on_search(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSearchExit> {
-    if baked(ctx) {
-        Flow::Exit(vostok::AoContactOnSearchExit::Searched)
-    } else {
-        Flow::Continue
-    }
-}
-
 /// `ssao.filtering`: a baked frame's draw is the spatial filter's technique,
 /// whatever r_ssao_use_filtering says of the search's filters.
 pub fn on_filtering(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnFilteringExit> {
@@ -376,7 +366,7 @@ pub fn on_filter_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_targets(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if horizon(ctx) == Some(Filter::Bent) {
+    if matches!(frame(ctx), Frame::Horizon(Filter::Bent) | Frame::Baked(Filter::Bent)) {
         ssao::add_directional_target(ctx);
     }
     Flow::Continue
@@ -449,18 +439,26 @@ fn technique(stock: u32, radius: f32, alpha: bool) -> u32 {
 
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let (stock, radius) = ssao::technique_at(ctx);
-    let selected = match horizon(ctx) {
-        Some(Filter::Scalar) => Pair::Horizon.technique(0),
-        Some(Filter::Bent) => Pair::Horizon.technique(1),
-        None => technique(stock, radius, alpha(ctx, StageSite::SsaoTechnique)),
+    let index = |filter| match filter {
+        Filter::Scalar => 0,
+        Filter::Bent => 1,
+    };
+    let selected = match frame(ctx) {
+        Frame::Horizon(filter) => Pair::Horizon.technique(index(filter)),
+        Frame::Baked(filter) => Pair::Movers.technique(index(filter)),
+        Frame::Native | Frame::AwaitTemporal | Frame::Prime => technique(stock, radius, alpha(ctx, StageSite::SsaoTechnique)),
     };
     ssao::set_technique(ctx, selected);
     Flow::Continue
 }
 
 /// `ssao.parameters`: the radius sent is its magnitude (a map switched off
-/// keeps 0.26g's programs with its own radius).
+/// keeps 0.26g's programs with its own radius). A baked frame's search has a
+/// constant of its own.
 pub fn on_parameters(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if baked(ctx) {
+        crate::baked_ao::search(ctx);
+    }
     let radius = ssao::sent_radius(ctx);
     if radius < 0.0 {
         ssao::set_sent_radius(ctx, -radius);
@@ -482,10 +480,12 @@ mod tests {
         assert_eq!(rounds.end(a), Some(Pair::V011w));
         assert_eq!(rounds.pair(b), Some(Pair::Contact));
         assert_eq!(rounds.end(a), Some(Pair::Horizon));
+        assert_eq!(rounds.end(a), Some(Pair::Movers));
         assert_eq!(rounds.end(a), None);
         assert_eq!(rounds.pair(a), None);
         assert_eq!(rounds.end(b), Some(Pair::V011w));
         assert_eq!(rounds.end(b), Some(Pair::Horizon));
+        assert_eq!(rounds.end(b), Some(Pair::Movers));
         assert_eq!(rounds.end(b), None);
         assert_eq!(rounds.end(a), Some(Pair::Contact));
     }
@@ -494,7 +494,7 @@ mod tests {
     fn appended_round_releases_the_compiler_after_both_programs() {
         let mut rounds = Rounds::new();
         let id = CompilerId::for_test(1);
-        for pair in [Some(Pair::Contact), Some(Pair::V011w), Some(Pair::Horizon), None] {
+        for pair in [Some(Pair::Contact), Some(Pair::V011w), Some(Pair::Horizon), Some(Pair::Movers), None] {
             assert_eq!(rounds.end(id), pair);
             assert_eq!(rounds.pair(id), pair);
         }

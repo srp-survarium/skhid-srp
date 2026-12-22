@@ -14,17 +14,19 @@
 //! Drawing. `stage_gbuffer::execute` sets three targets and an empty fourth slot; at `gbuffer.targets_set` the
 //! fourth becomes [`IdTarget`]'s (R32_UINT, cleared to 0: "no texels") while a map's surface is drawn. Every
 //! G-buffer pixel program (the pack surface-id) writes there the record it reads at the triangle's number from
-//! the buffer at slot 126. `baked_draw_026g.asm` binds that slot for each draw of `render_models` from the
+//! the buffer at slot 126. A pixel's record is then one of three: a chart's (the surface has texels), [`BAKED`] (none
+//! of its own, but it is among the bake's occluders: a masked card), or 0 (not in the bake: a player, a prop, a door,
+//! a breakable lamp, grass). The last are what the stitch searches for. `baked_draw_026g.asm` binds that slot for each draw of `render_models` from the
 //! draws' table ([`Draws`]); a surface instance it does not know comes to [`Surface::drawn`], which finds the
 //! instance's render visual among the project's, checks the model's surfaces against the block's and enters the
-//! surface's view (or none: not a render visual, or one with no texels). After the function's loop the slot is
+//! surface's view (that of [`BAKED`] for one without texels, or none: not one of the bake's occluders). After the function's loop the slot is
 //! emptied ([`Surface::models_drawn`]), so nothing else the stage draws reads a window.
 
 use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut};
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use ao_grid::surface::{BlockEntry, Chart, Counts, Index, PAGE, Tile, block_at};
+use ao_grid::surface::{BAKED, BlockEntry, Chart, Counts, Index, MOST_TRIANGLES, PAGE, Tile, block_at};
 
 use super::back_buffer::succeeded;
 use super::baked_ao::{Bytes, Com, device};
@@ -224,6 +226,14 @@ impl<T: Copy> Array<T> {
         Some(Self { bytes, len, kind: core::marker::PhantomData })
     }
 
+    /// Twice as long, the new half zeroed; false without the memory.
+    fn grow(&mut self) -> bool {
+        let Some(mut grown) = Self::zeroed(self.len * 2) else { return false };
+        grown.get_mut()[..self.len].copy_from_slice(self.get());
+        *self = grown;
+        true
+    }
+
     fn get(&self) -> &[T] {
         // SAFETY: `len` values of T in the allocation (the multithreaded allocator aligns to 8 at least, and the
         // types here are of 4), every one written (zeroed at the start).
@@ -349,7 +359,12 @@ struct DrawBinding {
 #[unsafe(no_mangle)]
 static SRP_BAKED_DRAW: DrawBinding = DrawBinding { published: AtomicU32::new(0), draws: Lock::new(None) };
 
-/// A drawn static model that is a render visual with a block: where its surface records are, and each one's view.
+/// A render visual that is not among the bake's occluders.
+const NOT_BAKED: u32 = 0;
+/// One that is, and has no texels.
+const NO_BLOCK: u32 = u32::MAX;
+
+/// A drawn static model that is one of the bake's occluders: where its surface records are, and each one's view.
 #[derive(Clone, Copy)]
 #[repr(C)]
 struct Model {
@@ -357,7 +372,7 @@ struct Model {
     instance: u32,
     /// Its first surface record's address.
     records: u32,
-    /// The first of its records' views in `Surface::by_record`, one for each record.
+    /// The first of its records' windows in `Surface::by_record`, one for each record.
     first: u32,
     count: u32,
 }
@@ -374,14 +389,19 @@ pub struct Surface {
     windows: Array<*mut c_void>,
     surfaces: Array<SurfaceInfo>,
     blocks: Array<BlockInfo>,
-    /// A render visual's block + 1, 0 none.
-    block_of_visual: Array<u32>,
-    /// The drawn models that have a block, by their instance's address (open addressing, a power of two).
+    /// What the bake has of each render visual: [`NOT_BAKED`], [`NO_BLOCK`] or its block + 1.
+    visuals: Array<u32>,
+    /// A window of [`BAKED`] as long as any mesh.
+    occluder: Viewed,
+    /// The drawn models that are occluders of the bake, by their instance's address (open addressing, a power of two).
     models: Array<Model>,
-    /// The drawn models' records' views (indices into `windows` + 1, 0 none), a model's after another's.
+    /// The drawn models' records' windows (indices into `windows` + 1, or [`BAKED`]: `occluder`), a model's after
+    /// another's.
     by_record: Array<u32>,
     by_record_used: u32,
     spacing: f32,
+    /// The bake's rule of distance: how near a face closes its direction, how far it leaves it open.
+    distances: [f32; 2],
     /// The digest of the geometry the index was baked from.
     geometry: [u8; 16],
     /// The pages' and the tables' bytes of video memory.
@@ -432,27 +452,34 @@ pub enum Fed {
 impl Loading {
     /// Makes the pages and the tables for `index`, empty; on the render thread.
     pub fn begin(_: &Context<'_>, index: IndexFile) -> Result<Loading, Refused> {
-        let (device, _) = device().ok_or(Refused::Device)?;
+        let (device, context) = device().ok_or(Refused::Device)?;
         let view = index.index();
         let totals = view.totals();
         let blocks = view.blocks().len();
         let mut bases = Array::<Counts>::zeroed(blocks).ok_or(Refused::Memory)?;
         let mut infos = Array::<BlockInfo>::zeroed(blocks).ok_or(Refused::Memory)?;
-        let mut block_of_visual = Array::<u32>::zeroed(view.visuals as usize).ok_or(Refused::Memory)?;
+        let mut visuals = Array::<u32>::zeroed(view.visuals as usize).ok_or(Refused::Memory)?;
+        let mut occluders = 0usize;
+        for (visual, slot) in visuals.get_mut().iter_mut().enumerate() {
+            if view.occludes(visual as u32) {
+                *slot = NO_BLOCK;
+                occluders += 1;
+            }
+        }
         let (mut sum, mut largest) = (Counts::default(), 0usize);
         for (at, entry) in view.blocks().enumerate() {
             bases.get_mut()[at] = sum;
             infos.get_mut()[at] = BlockInfo { visual: entry.visual, surfaces: sum.surfaces, count: entry.counts.surfaces };
-            // The index's visuals are within its count (`Index::parse`); one block a visual.
-            let slot = &mut block_of_visual.get_mut()[entry.visual as usize];
-            if *slot != 0 {
+            // A block's visual is one of the index's occluders (`Index::parse`); one block a visual.
+            let slot = &mut visuals.get_mut()[entry.visual as usize];
+            if *slot != NO_BLOCK {
                 return Err(Refused::Block);
             }
             *slot = at as u32 + 1;
             largest = largest.max(entry.counts.triangles as usize * 4).max(entry.counts.charts as usize * 16).max(entry.counts.tiles as usize * 16);
             sum = sum.and(entry.counts).ok_or(Refused::Block)?;
         }
-        let models = (blocks.max(1) * 2).next_power_of_two();
+        let models = (occluders.max(1) * 2).next_power_of_two();
         let surface = Surface {
             fine: pages(device, view.fine_pages, BC4_UNORM)?,
             blocked: pages(device, view.coarse_pages, BC5_UNORM)?,
@@ -463,12 +490,13 @@ impl Loading {
             windows: Array::zeroed(totals.surfaces as usize).ok_or(Refused::Memory)?,
             surfaces: Array::zeroed(totals.surfaces as usize).ok_or(Refused::Memory)?,
             blocks: infos,
-            block_of_visual,
+            visuals,
+            occluder: table(device, MOST_TRIANGLES, R32_UINT, 4)?,
             models: Array::zeroed(models).ok_or(Refused::Memory)?,
-            // A static model has at most 255 surface records (its count is a byte).
-            by_record: Array::zeroed(blocks * 255).ok_or(Refused::Memory)?,
+            by_record: Array::zeroed(occluders.max(1) * 8).ok_or(Refused::Memory)?,
             by_record_used: 0,
             spacing: view.spacing,
+            distances: [view.full, view.reach],
             geometry: view.geometry,
             video: {
                 let page = u64::from(PAGE) * u64::from(PAGE);
@@ -477,10 +505,14 @@ impl Loading {
                     + u64::from(view.coarse_pages.max(1)) * (page + page / 2)
                     + u64::from(totals.triangles) * 4
                     + (u64::from(totals.charts) + u64::from(totals.tiles)) * 16
+                    + u64::from(MOST_TRIANGLES) * 4
             },
             device,
         };
-        let scratch = Bytes::allocate(largest.max(16)).ok_or(Refused::Memory)?;
+        let mut scratch = Bytes::allocate(largest.max(MOST_TRIANGLES as usize * 4)).ok_or(Refused::Memory)?;
+        let marks = &mut scratch.get_mut()[..MOST_TRIANGLES as usize * 4];
+        marks.fill(BAKED as u8);
+        Self::update(context, surface.occluder.resource, 0, Region { left: 0, top: 0, front: 0, right: marks.len() as u32, bottom: 1, back: 1 }, marks, marks.len() as u32);
         Ok(Loading { surface, index, bases, scratch, bundle: 0, cursor: 0 })
     }
 
@@ -577,7 +609,7 @@ impl Loading {
             len
         }
         if entry.counts.triangles > 0 {
-            let len = write(scratch, block.triangles().map(|record| if record == 0 { 0 } else { record + base.charts }));
+            let len = write(scratch, block.triangles().map(|record| if record == BAKED { BAKED } else { record + base.charts }));
             Self::update(context, self.surface.triangles.resource, 0, span(base.triangles, entry.counts.triangles, 4), &scratch[..len], len as u32);
         }
         if entry.counts.charts > 0 {
@@ -628,20 +660,29 @@ impl Loading {
 /// The resolve's constant and its texture slots (`baked_ao_resolve.ps`: `t44` the id target, then the charts'
 /// and the tiles' tables, the fine pages, the blocked directions', the sky's).
 const LATTICE: &core::ffi::CStr = c"baked_ao_lattice";
+/// The stitch's constant, the search's and the resolve's: x 1 to search (0: nothing is searched for), then the
+/// bake's rule of distance.
+const STITCH: &core::ffi::CStr = c"baked_ao_stitch";
+/// The class target's slot in both programs.
+const CLASS_SLOT: u32 = 50;
 const RESOLVE_SLOT: u32 = 44;
 const RESOLVE_VIEWS: usize = 6;
 
-struct Host(raw::ConstantHost);
+#[derive(Clone, Copy)]
+struct Hosts {
+    lattice: raw::ConstantHost,
+    stitch: raw::ConstantHost,
+}
 
 // SAFETY: as vostok::baked_ao's hosts: alive for the process, written by the render thread alone.
-unsafe impl Send for Host {}
+unsafe impl Send for Hosts {}
 
-static HOST: Lock<Option<Host>> = Lock::new(None);
+static HOSTS: Lock<Option<Hosts>> = Lock::new(None);
 
-/// Registers the resolve's lattice constant at `stage_lights.constructed`.
-pub fn register_host(ctx: &Context<'_>) {
-    let host = register_constant(LATTICE).map(Host);
-    HOST.with(ctx.thread(), |slot| *slot = host);
+/// Registers the two programs' constants at `stage_lights.constructed`.
+pub fn register_hosts(ctx: &Context<'_>) {
+    let hosts = register_constant(LATTICE).zip(register_constant(STITCH)).map(|(lattice, stitch)| Hosts { lattice, stitch });
+    HOSTS.with(ctx.thread(), |slot| *slot = hosts);
 }
 
 /// The project a surface's render visuals are looked up in: only on the render thread while the patch's state says
@@ -729,7 +770,7 @@ impl Surface {
         Drawn::Entered
     }
 
-    /// The view for a drawn surface record: null for one that is no baked surface.
+    /// The view for a drawn surface record: null for one that is not in the bake.
     fn window(&mut self, record: raw::RenderSurfaceInstance, project: ProjectVisuals) -> Result<*mut c_void, Refused> {
         // SAFETY: a surface record being drawn: its model instance is alive, and when its vtable is the static
         // instance's, so are its original, its records and its levels' lists (assign_original 0x16ED80 made
@@ -751,7 +792,8 @@ impl Surface {
                 return Ok(null_mut());
             }
             Ok(match self.by_record.get()[(found.first + at) as usize] {
-                0 => null_mut(),
+                BAKED if mesh_triangles(record)? > MOST_TRIANGLES => return Err(Refused::Model),
+                BAKED => self.occluder.view.0.as_ptr(),
                 window => self.windows.get()[window as usize - 1],
             })
         }
@@ -770,7 +812,7 @@ impl Surface {
         }
     }
 
-    /// The render visual `model` is of, if it is one with a block: its records' views worked out and kept.
+    /// The render visual `model` is of, if it is one of the bake's occluders: its records' views worked out and kept.
     ///
     /// # Safety
     /// `model` is a static instance being drawn; the project is alive.
@@ -779,21 +821,31 @@ impl Surface {
         unsafe {
             let count = project.0.visual_count().read() as usize;
             let Some(visuals) = project.0.visuals() else { return Ok(None) };
-            let visual = (0..count.min(self.block_of_visual.get().len())).find(|&at| {
+            let visual = (0..count.min(self.visuals.get().len())).find(|&at| {
                 visuals.at(at).model().and_then(|holder| holder.render_instance().instance()).is_some_and(|instance| instance.address() == model.address())
             });
-            let Some(block) = visual.and_then(|at| self.block_of_visual.get()[at].checked_sub(1)) else { return Ok(None) };
-            let info = self.blocks.get()[block as usize];
+            // Its block's surfaces; an occluder without a block has none.
+            let baked = match visual.map(|at| self.visuals.get()[at]) {
+                None | Some(NOT_BAKED) => return Ok(None),
+                Some(NO_BLOCK) => 0..0,
+                Some(block) => {
+                    let info = self.blocks.get()[block as usize - 1];
+                    info.surfaces..info.surfaces + info.count
+                }
+            };
             let instance = model.static_render();
             let records = instance.surfaces().ok_or(Refused::Model)?;
             let record_count = u32::from(instance.surface_count().read());
             let lods = instance.original().and_then(|original| original.lods()).ok_or(Refused::Model)?;
             let first = self.by_record_used;
-            if (first + record_count) as usize > self.by_record.get().len() {
-                return Err(Refused::Model);
+            while (first + record_count) as usize > self.by_record.get().len() {
+                if !self.by_record.grow() {
+                    return Err(Refused::Memory);
+                }
             }
-            self.by_record.get_mut()[first as usize..(first + record_count) as usize].fill(0);
-            for surface in info.surfaces..info.surfaces + info.count {
+            // What the block does not name of the model (its masked cards, at every level) occludes in the bake too.
+            self.by_record.get_mut()[first as usize..(first + record_count) as usize].fill(BAKED);
+            for surface in baked {
                 let baked = self.surfaces.get()[surface as usize];
                 let list = match baked.lod {
                     0 => lods.list0(),
@@ -815,7 +867,7 @@ impl Surface {
                 }
                 // A record two levels share keeps the first level's window: the same mesh, the same texels.
                 let slot = &mut self.by_record.get_mut()[(first + at) as usize];
-                if *slot == 0 {
+                if *slot == BAKED {
                     *slot = surface + 1;
                 }
             }
@@ -832,20 +884,79 @@ impl Surface {
         }
     }
 
-    /// The resolve's program is bound: it gets the id target, the tables, the pages and the lattice.
-    pub fn shade(&self, ctx: &Context<'_>, id: &IdTarget) {
+    /// The search's program is bound: it gets the id target, the class of each pixel and the bake's rule of
+    /// distance. `scene`: false in the glass layer's run. [`unbound`] takes the views off again.
+    pub fn stitch(&self, ctx: &Context<'_>, id: &IdTarget, class: ClassView, scene: bool) {
+        let [full, reach] = self.distances;
+        constant(ctx, |hosts| hosts.stitch, [f32::from(u8::from(scene)), full, reach, 0.0]);
+        let Some((_, context)) = device().filter(|(device, _)| *device == self.device) else { return };
+        // SAFETY: the render thread's immediate context; a retained view of this device, and the target table's own,
+        // which the context references while it is bound.
+        unsafe {
+            raw::engine_context_ps_set_shader_resources(Some(context), RESOLVE_SLOT, 1, &id.view.0.as_ptr());
+            raw::engine_context_ps_set_shader_resources(Some(context), CLASS_SLOT, 1, &class.0.as_ptr());
+        }
+    }
+
+    /// The resolve's program is bound: it gets the id target, the tables, the pages, the lattice and the stitch.
+    /// `scene`: false in the glass layer's run, whose pixels' records are of what is behind the pane.
+    pub fn shade(&self, ctx: &Context<'_>, id: &IdTarget, class: ClassView, scene: bool) {
         let Some((_, context)) = device().filter(|(device, _)| *device == self.device) else { return };
         let views: [*mut c_void; RESOLVE_VIEWS] =
             [id.view.0.as_ptr(), self.charts.view.0.as_ptr(), self.tiles.view.0.as_ptr(), self.fine.view.0.as_ptr(), self.blocked.view.0.as_ptr(), self.sky.view.0.as_ptr()];
         // SAFETY: the render thread's immediate context; retained views of this device.
         unsafe { raw::engine_context_ps_set_shader_resources(Some(context), RESOLVE_SLOT, RESOLVE_VIEWS as u32, views.as_ptr()) };
-        lattice(ctx, [self.spacing, self.spacing * ao_grid::surface::TILE as f32, 1.0, 0.0]);
+        let side = self.spacing * ao_grid::surface::TILE as f32;
+        constant(ctx, |hosts| hosts.lattice, [self.spacing, side, f32::from(u8::from(scene)), 0.0]);
+        self.stitch(ctx, id, class, scene);
     }
 }
 
-/// Writes the resolve's lattice constant where the bound program has it.
-fn lattice(ctx: &Context<'_>, value: [f32; 4]) {
-    let Some(host) = HOST.with(ctx.thread(), |slot| slot.as_ref().map(|host| host.0)) else { return };
+/// How many triangles a drawn surface record's mesh has.
+///
+/// # Safety
+/// `record` is a surface record being drawn.
+unsafe fn mesh_triangles(record: raw::RenderSurfaceInstance) -> Result<u32, Refused> {
+    // SAFETY: the caller's: its mesh is alive.
+    unsafe { Ok(record.surface().ok_or(Refused::Model)?.triangles().read()) }
+}
+
+/// The view of the frame's object motion target (18), whose third channel is each pixel's class (patch 450).
+#[derive(Clone, Copy)]
+pub struct ClassView(NonNull<c_void>);
+
+/// The class target's place in the target table.
+const CLASS_TARGET: usize = 18;
+
+impl ClassView {
+    /// The frame's, at `ssao.parameters` (the search's program is bound).
+    pub fn at_search(ctx: &Context<'_>) -> Option<ClassView> {
+        // SAFETY: the site's EBP is the stage.
+        unsafe { Self::of(raw::site::ssao_parameters::stage(ctx)?) }
+    }
+
+    /// The frame's, at `ssao.filter_applied` (the resolve's program is bound).
+    pub fn at_resolve(ctx: &Context<'_>) -> Option<ClassView> {
+        // SAFETY: the site's EBP is the stage.
+        unsafe { Self::of(raw::site::ssao_filter_applied::stage(ctx)?) }
+    }
+
+    /// # Safety
+    /// `stage` is the occlusion stage being drawn.
+    unsafe fn of(stage: raw::StageAmbientOcclusion) -> Option<ClassView> {
+        // SAFETY: the caller's: its context and the target table are alive for the frame; a made target's texture
+        // and the view the table keeps.
+        unsafe {
+            let table = stage.context()?.targets()?;
+            let texture = table.places().at(CLASS_TARGET).target()?.texture()?;
+            NonNull::new(texture.shader_view().read() as *mut c_void).map(ClassView)
+        }
+    }
+}
+
+/// Writes one of the constants where the bound program has it.
+fn constant(ctx: &Context<'_>, which: fn(&Hosts) -> raw::ConstantHost, value: [f32; 4]) {
+    let Some(host) = HOSTS.with(ctx.thread(), |slot| slot.as_ref().map(which)) else { return };
     // SAFETY: as vostok::baked_ao::constants: after the technique's apply, on the render thread.
     unsafe {
         let Some(backend) = raw::image::backend_global().backend() else { return };
@@ -856,17 +967,15 @@ fn lattice(ctx: &Context<'_>, value: [f32; 4]) {
     }
 }
 
-/// The resolve draws a map without a surface: its lattice says so.
-pub fn unshaded(ctx: &Context<'_>) {
-    lattice(ctx, [0.0; 4]);
-}
-
-/// After the resolve's draw: its views are off the context.
+/// After the resolve's draw: its views and the search's are off the context.
 pub fn unbound(_: &Context<'_>) {
     let Some((_, context)) = device() else { return };
     let none: [*mut c_void; RESOLVE_VIEWS] = [null_mut(); RESOLVE_VIEWS];
     // SAFETY: the render thread's immediate context; empty slots.
-    unsafe { raw::engine_context_ps_set_shader_resources(Some(context), RESOLVE_SLOT, RESOLVE_VIEWS as u32, none.as_ptr()) };
+    unsafe {
+        raw::engine_context_ps_set_shader_resources(Some(context), RESOLVE_SLOT, RESOLVE_VIEWS as u32, none.as_ptr());
+        raw::engine_context_ps_set_shader_resources(Some(context), CLASS_SLOT, 1, none.as_ptr());
+    }
 }
 
 /// `gbuffer.models_drawn`: after render_models' surfaces nothing has a window bound.
