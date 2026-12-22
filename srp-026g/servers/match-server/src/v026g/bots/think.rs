@@ -102,7 +102,7 @@ impl Bots {
         // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
         match bot.side {
             Side::Lone(_) => {
-                let prowls = bot.intent_is_current() && bot.playing.running.as_ref().is_some_and(|running| running.kind() == PlayKind::Prowl);
+                let prowls = prowls(bot);
                 let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, prowls };
                 bot.features.memory.prowling.think(&watch, &mut bot.rng);
             }
@@ -134,7 +134,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
-        self_kill(&due, bot, &mut crew.ground, notes);
+        self_kill(&due, bot, &self.memo, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
             return;
@@ -912,9 +912,35 @@ fn note_held_line_flushed(
     }
 }
 
+/// A think of a player alone for its clock of getting nowhere, and whether it is stuck beyond doubt ([`stuck::Nowhere`]).
+fn gets_nowhere(due: &Due, bot: &mut Bot) -> Option<stuck::GivesUp> {
+    let Due { now, me, tactics, tuning, .. } = *due;
+    let shown = stuck::Shown {
+        side: bot.side,
+        now,
+        feet: me.feet,
+        prowls: prowls(bot),
+        by_keys: bot.playing.intent.straight,
+        keys: bot.keying.sent_keys,
+        man_in_sight: bot.memory.tracks().iter().any(|track| track.sight_since.is_some()),
+        aims_at_one: bot.reflex.target().is_some(),
+        last_hit_ms: bot.hits.fight_hit_ms,
+        heals: plays::heal::at_work(&bot.features.stock.pantry, now),
+        sound_legs: bot.hits.hurt.may_jump(now) && !bot.stuck.fall_locked(now),
+        in_pocket: tactics.escapes.trapped(bot.place).is_some(),
+    };
+    bot.freeing.nowhere.think(&shown, bot.routing.no_ways.no_way_at());
+    bot.freeing.nowhere.gives_up(&bot.stuck, bot.features.memory.prowling.steps_back(tuning))
+}
+
+/// Whether the bot has been in a run of Prowl since its last think.
+fn prowls(bot: &Bot) -> bool {
+    bot.intent_is_current() && bot.playing.running.as_ref().is_some_and(|running| running.kind() == PlayKind::Prowl)
+}
+
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
 /// (`Encoder::self_kill`), as the owner decided; the facts are read here once, the rules are `stuck::self_kill_step`'s.
-fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &mut Vec<Note>) {
+fn self_kill(due: &Due, bot: &mut Bot, memo: &plays::memo::Memo, ground: &mut stuck::CrewGround, notes: &mut Vec<Note>) {
     let Due {
         now,
         view,
@@ -934,9 +960,16 @@ fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &m
         .filter_map(|track| track.own.map(|(_, at)| at))
         .chain(bot.hits.fight_hit_ms)
         .max();
-    let facts = stuck::Facts {
+    let gives_up = match bot.side {
+        Side::Lone(_) => gets_nowhere(due, bot),
+        Side::Team(_) => None,
+    };
+    let mut facts = stuck::Facts {
         now,
-        hopeless: bot.stuck.hopeless(now, me.spawned),
+        hopeless: match &gives_up {
+            Some(gives_up) => Some(stuck::Hopeless { since: now.saturating_sub(gives_up.tried_ms), why: stuck::HopelessWhy::Nowhere }),
+            None => bot.stuck.hopeless(now, me.spawned),
+        },
         quiet_ms: sensed.map_or(u32::MAX, |at| now.saturating_sub(at)),
         hit_quiet_ms: bot.hits.fight_hit_ms.filter(|&at| at >= me.spawned).map_or(u32::MAX, |at| now.saturating_sub(at)),
         life_ms: now.saturating_sub(me.spawned),
@@ -946,6 +979,17 @@ fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &m
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: ground.self_kills.len() as u32,
     };
+    // A zone that opens a way by itself is waited for: asked last, it takes a few searches.
+    if let Some(gives_up) = &gives_up
+        && bot.freeing.self_kill == stuck::SelfKill::Ready
+        && facts.refusal(&tuning.unstick, false).is_none()
+    {
+        let ends = bot.features.memory.prowling.ways_off(memo, due.tactics, me.feet, stuck::ROUND_M);
+        if stuck::way_opens(due.tactics, me.feet, &ends, gives_up.ways(), now, bot.map_side) {
+            bot.freeing.nowhere.waits();
+            facts.hopeless = bot.stuck.hopeless(now, me.spawned);
+        }
+    }
     let (next, act) = stuck::self_kill_step(bot.freeing.self_kill, &facts, &tuning.unstick);
     // [self-kill facts] At each GiveUp of the stuck ladder: every fact the self-kill reads and the first rule that holds it back
     // (log only; a bot pinned 220 s at one spot never killed itself, and no line said why).
@@ -1012,6 +1056,22 @@ fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &m
                 if again { " again" } else { "" },
                 now.saturating_sub(since) / 1_000,
                 me.feet.to_array(),
+            ),
+        );
+        return;
+    }
+    if let (Some(stuck::Hopeless { why: stuck::HopelessWhy::Nowhere, .. }), Some(gives_up)) = (facts.hopeless, &gives_up) {
+        bench!(bot.bench.gave_up += u32::from(!again));
+        bot.note(
+            notes,
+            now,
+            format!(
+                "self_kill{}: nowhere, tried for {} s of {} s at {:?}; {}",
+                if again { " again" } else { "" },
+                gives_up.tried_ms / 1_000,
+                gives_up.there_ms / 1_000,
+                me.feet.to_array(),
+                gives_up.text(),
             ),
         );
         return;

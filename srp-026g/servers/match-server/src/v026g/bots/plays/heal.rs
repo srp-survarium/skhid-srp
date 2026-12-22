@@ -204,6 +204,11 @@ fn busy(held: &Held, now: u32, f: DrugFactors) -> bool {
         .is_some_and(|press| now < item(held.drug).ends(press, true, f))
 }
 
+/// Whether a drug it took is still at work at `now`.
+pub(crate) fn at_work(pantry: &Pantry, now: u32) -> bool {
+    pantry.held().iter().any(|held| busy(held, now, pantry.factors()))
+}
+
 /// [S6] Whether a drug pressed may still give the pain pool back at `now` (an item whose pools include pain, pressed and its
 /// window or the world's course not over; a hit is not taken to have stopped it): the fall gate then judges a walk-off by
 /// its hardest landing alone (`mapdata::SecondLanding::HardestOnly`).

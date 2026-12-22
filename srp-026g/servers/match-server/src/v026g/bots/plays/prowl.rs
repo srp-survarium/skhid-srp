@@ -228,6 +228,18 @@ impl Prowling {
         }
     }
 
+    /// How often it stepped back from the place it is at, having got nowhere there.
+    pub(crate) fn steps_back(&self, tuning: &super::Tuning) -> u32 {
+        self.trail.at.map_or(0, |stay| stay.tried_ms / ms(tuning.number(n::HEADWAY_S)).max(1))
+    }
+
+    /// Where a way off from `feet` would lead: the places it came by, and the nearest look spot over `past_m` away.
+    pub(crate) fn ways_off(&self, memo: &super::memo::Memo, tactics: &Tactics, feet: Vec3, past_m: f32) -> Vec<Vec3> {
+        let off = memo.look_spots(tactics).all().iter().map(|spot| (spot.at.distance_xz(feet), spot.at)).filter(|&(far, _)| far > past_m);
+        let nearest = off.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, at)| at);
+        self.trail.before.iter().copied().chain(nearest).collect()
+    }
+
     /// A new life begins elsewhere: no way it came.
     pub(crate) fn new_life(&mut self) {
         self.trail = Trail::default();

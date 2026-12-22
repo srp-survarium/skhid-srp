@@ -68,6 +68,7 @@
 #[cfg(test)]
 mod counts;
 mod landings;
+mod nowhere;
 mod walks;
 
 use mapdata::Vec3;
@@ -83,6 +84,7 @@ pub(super) use landings::Lasts;
 pub(super) use landings::{
     Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
 };
+pub(super) use nowhere::{GivesUp, Nowhere, ROUND_M, Shown, way_opens};
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};
 use walks::WalkShut;
 
@@ -234,6 +236,8 @@ pub(super) enum HopelessWhy {
     ShutPocket(mapdata::PocketId),
     /// Caught again and again at this spot.
     Ladder(Vec3),
+    /// A player alone that is stuck beyond doubt ([`Nowhere`]).
+    Nowhere,
 }
 
 /// What a stuck bot does.
@@ -312,6 +316,8 @@ pub(super) struct Stuck {
     last_fast: Option<u32>,
     /// The links it failed since the match last heard ([`Self::tell_failed_links`], `dead_links.rs`).
     failed_links: Vec<super::dead_links::FailedLink>,
+    /// The links it failed last and when, for [`Nowhere`] alone.
+    fails: Vec<(u32, super::dead_links::FailedLink)>,
     /// [unstick.link_made] The route jumps a world showed it up since the match last heard ([`Self::link_made`]).
     made_links: Vec<super::dead_links::FailedLink>,
     /// The match's dead links, as last shared ([`Self::share_dead`]): shut to every search of this body, with its own.
@@ -1230,14 +1236,16 @@ impl Facts {
             self.hopeless
                 .is_some_and(|h| matches!(h.why, HopelessWhy::ShutPocket(_) | HopelessWhy::Pocket))
         });
-        let after = shut.unwrap_or(after);
+        // A player alone stuck beyond doubt: [`Nowhere`]'s own clock ran, with no fight in it.
+        let nowhere = self.hopeless.is_some_and(|h| h.why == HopelessWhy::Nowhere);
+        let after = if nowhere { 0 } else { shut.unwrap_or(after) };
         // The quiet rule, or [A302] its waiver for a bot hopeless that much longer that no hit has come to lately.
         let loud = rule
             .suicide_loud
             .is_some_and(|loud| hopeless_ms >= after.saturating_add(loud.after_ms) && self.hit_quiet_ms >= loud.hit_quiet_ms);
         if hopeless_ms < after {
             Some(SelfKillRefusal::HopelessShort)
-        } else if shut.is_none() && !(self.quiet_ms >= rule.suicide_quiet_ms || loud) {
+        } else if shut.is_none() && !nowhere && !(self.quiet_ms >= rule.suicide_quiet_ms || loud) {
             Some(SelfKillRefusal::Fight)
         } else if self.carrying {
             Some(SelfKillRefusal::Carrying)
