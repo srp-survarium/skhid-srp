@@ -35,6 +35,7 @@ order = 1
 [[hook]]
 site = "level_loading.ui"
 handler = "on_loading"
+order = 1
 
 # a replay's options read: no theme in a replay (after patches 65, 86 and 83)
 [[hook]]
