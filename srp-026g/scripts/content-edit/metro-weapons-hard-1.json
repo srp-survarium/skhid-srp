@@ -1,5 +1,5 @@
 {
- "_about": "Mechanism parameters for the five workshop/experimental weapons (4510-4514, pack metro-weapons-hard@1): sets hip_only, flamethrower, shot_pressure_cost, and pump_pressure_gain on the mechanism weapons (Tikhar, Railgun, Flamethrower, Gatling) before weapon-stats.tsv.",
+ "_about": "Mechanism parameters and Tinplate wall-penetration tuning for the five workshop/experimental weapons (4510-4514, pack metro-weapons-hard@1): sets hip_only, flamethrower, shot_pressure_cost, pump_pressure_gain, and Tinplate srp_wall_pierce (-0.58 Tikhar, -0.65 Helsing) before weapon-stats.tsv.",
  "add_value": [
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 9},
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44},
@@ -12,6 +12,10 @@
   {"files": ["gameplay/items/weapons/wpn_metro_gatling.options"], "table": "parameters", "key": "hip_only", "value": 1},
   {"files": ["gameplay/items/weapons/wpn_metro_gatling.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 1},
   {"files": ["gameplay/items/weapons/wpn_metro_gatling.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44}
+ ],
+ "set": [
+  {"file": "gameplay/items/weapons/wpn_metro_tikhar.options", "path": "parameters/srp_wall_pierce", "from": -0.71, "to": -0.58},
+  {"file": "gameplay/items/weapons/wpn_metro_helsing.options", "path": "parameters/srp_wall_pierce", "from": -0.77, "to": -0.65}
  ],
  "remove_key": [
   {"files": "gameplay/items/weapons/wpn_metro_tikhar.options", "keys": ["parameters/reload_empty_time"]},
