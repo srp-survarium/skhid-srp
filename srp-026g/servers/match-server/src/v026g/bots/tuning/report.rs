@@ -230,9 +230,8 @@ mod tests {
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
         // S10c step 4 left 11, `kit.issued` is the twelfth, `skill.kills_from_table` the thirteenth, `aim.combat.band_by_sights` the
-        // fourteenth, `unstick.keep_off` the fifteenth and `unstick.shut_slid_walks` the sixteenth: a switch added or removed
-        // changes this number with the report golden.
-        assert_eq!(all.len(), 16, "the tuning's switches");
+        // fourteenth and `unstick.shut_slid_walks` the fifteenth: a switch added or removed changes this number with the report golden.
+        assert_eq!(all.len(), 15, "the tuning's switches");
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();

@@ -5,7 +5,7 @@ use super::super::{body_reach, drive_hard_filter, log_dead_drops_kept, path, stu
 
 /// What the searches keep out, hard and soft; the floors they go from and to, and whether the bot has to leave its own first.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
-    let SearchCtx { ref mut bot, me, tactics, tuning, time, here, grid, side, objective, at, crossing, route_from, needs_stand, .. } = *ctx;
+    let SearchCtx { ref mut bot, me, tactics, time, here, grid, side, objective, at, crossing, route_from, needs_stand, .. } = *ctx;
     // Round the spots it got stuck at, if there is a way; else
     // through them (a second search only when there are any).
     // The landings of jumps it gave up: shut to all its searches
@@ -27,9 +27,11 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         .shutting_walks(walks)
         .biasing_failing(bot.stuck.failing_landings());
     let unshut = unshut_route_filter(bot, time, &hard, unshut_landings, hard_of);
-    let spots = bot.stuck.avoided_for(time, at).collect();
-    let round = if tuning.unstick.keep_off { hard.clone().avoiding_from(me.feet, spots, grid) } else { hard.clone().avoiding(spots) };
-    let filter = traps::soften(bot, round, here);
+    let filter = traps::soften(
+        bot,
+        hard.clone().avoiding(bot.stuck.avoided_for(time, at).collect()),
+        here,
+    );
     let avoiding = filter.has_soft();
     // On no floor (the top of an object, 2.5 m or more above the floors), or in a hole under the floor
     // beside it: plans from the floor it drops to (`ThinkTuning::stranded_start`), its first leg the drop off

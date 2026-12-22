@@ -7,7 +7,6 @@ pub(crate) fn fixture(health: f32) -> CrossBody {
         left: 0.4,
         give_up_left: 0.25,
         battery_hurt: None,
-        deadly: super::super::tactics::Deadly::AsAny,
     }
 }
 
@@ -220,7 +219,7 @@ fn a_no_way_with_shut_landings_held_asks_the_crossings_search() {
     let inside = rg.locate(Vec3::new(20.0, 0.0, 10.0), 1.5).unwrap();
     let goal = rg.locate(EAST, 1.5).unwrap();
     let open = RouteFilter::open();
-    assert!(ringed.ringed_for(inside, Access { time: 0, side: Some(0), objective: false }, ring_floors(), |a, b| open.step_open(rg, a, b)), "the patch is ringed");
+    assert!(ringed.ringed_for(inside, Access { time: 0, side: Some(0), objective: false }, ring_floors(), |n| open.hard_open(rg, n)), "the patch is ringed");
     let held = RouteFilter::shutting_landings(vec![super::super::stuck::Shut::jump(Vec3::new(60.0, 0.0, 5.0))]);
     assert!(wanted_past_shuts(&ringed, None, inside, goal, Access { time: 0, side: Some(0), objective: false }, &held, false));
     assert!(!wanted_past_shuts(&ringed, None, inside, goal, Access { time: 0, side: Some(0), objective: false }, &open, false), "no shut held");
@@ -324,7 +323,7 @@ fn a_weak_body_walks_out_of_a_ring_its_shut_landings_close() {
         }
     }
     let hard = RouteFilter::shutting_landings(strip);
-    assert!(three.ringed_for(from, Access { time: 0, side: Some(0), objective: false }, ring_floors(), |a, b| hard.step_open(grid, a, b)), "ringed for the body");
+    assert!(three.ringed_for(from, Access { time: 0, side: Some(0), objective: false }, ring_floors(), |n| hard.hard_open(grid, n)), "ringed for the body");
     let goal = grid.locate(EAST, 1.5).unwrap();
     let weak = fixture(0.41);
     let mut iters = usize::MAX;

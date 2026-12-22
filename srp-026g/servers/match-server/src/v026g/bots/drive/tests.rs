@@ -1423,19 +1423,6 @@ fn riser_gait_clears_crouch_on_standable_floor() {
     assert_eq!(keys & key::SPRINT, 0, "must not sprint under low ceiling");
 }
 
-/// [keep off] A jump with no press that lands is called the link's fault by a body with free hands and sound legs alone.
-#[test]
-fn a_carrier_or_a_hurt_leg_does_not_speak_for_a_link() {
-    use super::super::legs::{LegDamage, LegGate};
-    use super::route_walk::jumps_as_the_others;
-    let me = on_the_slab(50.0, 0.0, 0.0);
-    assert!(jumps_as_the_others(&me, LegDamage::Sound.at(1_000)));
-    assert!(!jumps_as_the_others(&PlaceView { carrying: Some(0), ..me.clone() }, LegGate::Free));
-    let hurt = LegDamage::One { until: 2_000 };
-    assert!(!jumps_as_the_others(&me, hurt.at(1_000)));
-    assert!(jumps_as_the_others(&me, hurt.at(2_000)), "healed");
-}
-
 /// Repeated in-place `relaid_leg` on the same leg within 5 s refuses the relay so the caller cuts/ends and
 /// replans, without shutting Walk links in `walk_shuts`; relays on a different leg or after > 5 s are still allowed.
 #[test]

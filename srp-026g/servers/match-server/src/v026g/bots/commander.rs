@@ -1065,24 +1065,6 @@ pub(super) fn dead_links_poll(
                 ));
             }
         }
-        // [keep off] A link one bot calls at fault is shut alone: its ledge's other links wait for the second failure.
-        for newly in dead.at_word(now, &bot.stuck.tell_links_at_fault()) {
-            if tuning.unstick.dead_links.is_some() {
-                newly_shut.push(newly.link);
-            }
-            notes.push(super::dead_links::note(
-                usize::MAX,
-                now,
-                format!(
-                    "{}{level} ({mode:?}): {} at the word of player {}, for whom no press of it lands{}; the map's dead links: {}",
-                    super::dead_links::PREFIX,
-                    super::dead_links::ends(&newly.link),
-                    bot.place,
-                    if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
-                    dead.list()
-                ),
-            ));
-        }
     }
     let dead_shut = if tuning.unstick.dead_links.is_some() { dead.shut() } else { Vec::new() };
     // [held fail-fast] The match's dead walks, as steps shut one way.

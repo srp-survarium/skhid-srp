@@ -94,8 +94,6 @@ pub(super) struct CrossBody {
     /// `None` on all general non-battery crossings, preserving exact `|_| 1.0` `hurt`
     /// and unweighted crossing searches.
     battery_hurt: Option<super::hazards::HurtTest>,
-    /// How its way out of a zone counts the zones that kill (`unstick.keep_off`).
-    deadly: super::tactics::Deadly,
 }
 
 impl CrossBody {
@@ -111,7 +109,6 @@ impl CrossBody {
             left: spend.left,
             give_up_left: rows.give_up_left,
             battery_hurt: None,
-            deadly: super::tactics::Deadly::AsAny,
         }
     }
 
@@ -134,7 +131,6 @@ impl CrossBody {
             left: spend.left,
             give_up_left: rows.give_up_left,
             battery_hurt: None,
-            deadly: if tuning.unstick.keep_off { super::tactics::Deadly::Last } else { super::tactics::Deadly::AsAny },
         }
     }
 
@@ -261,13 +257,13 @@ pub(super) fn wanted_past_shuts(
     let grid = &tactics.world.grid;
     let asked = plain.is_none()
         && !held_off
-        && hard.gave_up_any()
+        && !hard.landings().is_empty()
         && tactics.hazards.zones.iter().any(|zone| !zone.switches())
         && grid.may_reach(from, to);
     if !asked {
         return false;
     }
-    let ringed = tactics.ringed_for(from, access, ring_floors(), |a, b| hard.step_open(grid, a, b));
+    let ringed = tactics.ringed_for(from, access, ring_floors(), |n| hard.hard_open(grid, n));
     #[cfg(test)]
     if !ringed {
         past_shuts::count(past_shuts::NOT_RINGED);
@@ -531,7 +527,7 @@ pub(super) fn escape_borne(
         (Some(field), None) => Some((field.to_string(), NoteKind::Decision)),
         (None, line) => line.map(|line| (line, NoteKind::Log)),
     };
-    let kept = tactics.escape_way(from, goal, access, hard, body.deadly);
+    let kept = tactics.escape_way(from, goal, access, hard);
     let cost = |route: &Route| hurt(tactics, route, 0.0, route.length(), body.armour());
     if let Some((route, end)) = kept.as_ref().filter(|(route, _)| body.leaves(cost(route))) {
         return (Some(route.clone()), field(*end, None));
@@ -549,7 +545,7 @@ pub(super) fn escape_borne(
             None => (None, None),
         };
     };
-    let any = tactics.escape_way(from, goal, access, &opened, body.deadly);
+    let any = tactics.escape_way(from, goal, access, &opened);
     match any {
         Some((any, end))
             if body.leaves(cost(&any))
@@ -676,11 +672,11 @@ fn out_of_ring(
     hard: &RouteFilter,
 ) -> Option<(Route, bool)> {
     let grid = &tactics.world.grid;
-    let shuts = hard.gave_up_alone();
-    if !tactics.ringed_for(from, access, ring_floors(), |a, b| shuts.step_open(grid, a, b)) {
+    let shuts = RouteFilter::shutting_landings(hard.landings().to_vec());
+    if !tactics.ringed_for(from, access, ring_floors(), |n| shuts.hard_open(grid, n)) {
         return None;
     }
-    let by_shuts = hard.gave_up_any() && !tactics.ringed(from, access, ring_floors());
+    let by_shuts = !hard.landings().is_empty() && !tactics.ringed(from, access, ring_floors());
     let Access { time, side, objective } = access;
     let ok = |n: NodeId| tactics.allowed(n, time, side, objective);
     let mut in_zone = false;
@@ -708,7 +704,7 @@ fn out_of_ring(
     start(tactics, from, exit, access, body, &shuts, &mut iters)
         .ok()
         .flatten()
-        .or_else(|| tactics.plan_escape_bounded(from, exit, |n| shuts.hard_open(grid, n), shuts.jumps(), RING_ESCAPE_ITERS))
+        .or_else(|| tactics.plan_escape_bounded(from, exit, |n| shuts.hard_open(grid, n), RING_ESCAPE_ITERS))
         .map(|route| (route, by_shuts))
 }
 

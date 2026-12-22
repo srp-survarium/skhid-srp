@@ -276,21 +276,8 @@ struct Link {
 enum LinkState {
     /// Failed, fewer than `after` times so far.
     Failing,
-    /// [keep off] Shut for the match since this time, ms, at one bot's word ([`DeadLinks::at_word`]), failed fewer than `after` times: its
-    /// ledge's other links are open and the map's list does not have it.
-    AtWord { at: u32 },
     /// Shut for the match since this time, ms.
     Shut { at: u32 },
-}
-
-impl LinkState {
-    /// Since when it is shut for the match, ms, if it is.
-    fn shut_since(self) -> Option<u32> {
-        match self {
-            Self::Failing => None,
-            Self::AtWord { at } | Self::Shut { at } => Some(at),
-        }
-    }
 }
 
 /// The match's links failed, for every bot of the match ([`Self::learn`], [`Self::shut`]).
@@ -379,7 +366,7 @@ impl DeadLinks {
                 .iter()
                 .enumerate()
                 .filter(|(_, l)| l.link.kind == FailedKind::Walk)
-                .min_by_key(|(_, l)| (l.state.shut_since().is_some(), l.last_at))
+                .min_by_key(|(_, l)| (matches!(l.state, LinkState::Shut { .. }), l.last_at))
                 .map(|(i, _)| i)
         };
         if incoming.kind == FailedKind::Walk
@@ -427,7 +414,7 @@ impl DeadLinks {
             #[cfg(test)]
             tally::count(tally::CAP_DROPS);
             if self.cap_drops == 1 {
-                let shut = self.links.iter().filter(|l| l.state.shut_since().is_some()).count();
+                let shut = self.links.iter().filter(|l| matches!(l.state, LinkState::Shut { .. })).count();
                 let failing = self.links.len() - shut;
                 log::warn!(
                     "dead links cap ({DEAD_LINKS_MAX}) saturated at {time} ms (shut {shut}, failing {failing}, made {}): dropped {why} {}",
@@ -529,13 +516,10 @@ impl DeadLinks {
             tally::count(tally::TOLD);
             // [NV3] A link dead in earlier matches on the map counts its carried failure, never enough to shut it unfailed here.
             let carried = known.known_from.map_or(0, |_| CARRIED_FAILURES.min(tuning.after.saturating_sub(1)));
-            let dead_already = matches!(known.state, LinkState::Shut { .. });
-            if !dead_already && known.by.len() + usize::from(carried) >= usize::from(tuning.after) {
+            if known.state == LinkState::Failing && known.by.len() + usize::from(carried) >= usize::from(tuning.after) {
+                known.state = LinkState::Shut { at: time };
                 #[cfg(test)]
-                if known.state == LinkState::Failing {
-                    tally::count(tally::SHUT);
-                }
-                known.state = LinkState::Shut { at: known.state.shut_since().unwrap_or(time) };
+                tally::count(tally::SHUT);
                 dead.push(NewlyDead { link: known.link, by: known.by.clone() });
             }
         }
@@ -546,26 +530,6 @@ impl DeadLinks {
             let mut map = carry.map.lock().unwrap_or_else(PoisonError::into_inner);
             for newly in &dead {
                 map.died(newly.link);
-            }
-        }
-        dead
-    }
-
-    /// [keep off] The `links` a bot calls at fault at `time`, each heard failed before ([`Self::learn`]): one not shut yet is shut for the
-    /// match at that one word, and returned. It alone: the ledge's other links ([`Self::shut_siblings`]) and the map's list wait for
-    /// `after` failures as ever. The next bot at the very link gave it up 55 times and got up 7 (354 team matches); at a parallel link of
-    /// the ledge 9 gave up and 6 got up.
-    pub(super) fn at_word(&mut self, time: u32, links: &[FailedLink]) -> Vec<NewlyDead> {
-        let mut dead = Vec::new();
-        for link in links {
-            // None known: made before (`unstick.link_made`), or no room for it.
-            if let Some(known) = self.links.iter_mut().find(|known| known.link.same(link))
-                && known.state == LinkState::Failing
-            {
-                known.state = LinkState::AtWord { at: time };
-                #[cfg(test)]
-                tally::count(tally::SHUT);
-                dead.push(NewlyDead { link: known.link, by: known.by.clone() });
             }
         }
         dead
@@ -594,7 +558,10 @@ impl DeadLinks {
             return None;
         };
         let known = self.links.remove(pos);
-        let was_shut = known.state.shut_since();
+        let was_shut = match known.state {
+            LinkState::Shut { at } => Some(at),
+            LinkState::Failing => None,
+        };
         let (made, failed_by, root) = (known.link, known.by, known.sibling_of.unwrap_or(known.link));
         self.record_made(time, place, made, false);
         #[cfg(test)]
@@ -606,7 +573,7 @@ impl DeadLinks {
         while i < self.links.len() {
             let other = &self.links[i];
             let of_ledge = other.link.same(&root) || other.sibling_of.is_some_and(|of| of.same(&root));
-            if of_ledge && !other.link.same(&made) && other.state.shut_since().is_some() {
+            if of_ledge && !other.link.same(&made) && matches!(other.state, LinkState::Shut { .. }) {
                 ledge_opened.push(self.links.remove(i).link);
             } else {
                 i += 1;
@@ -692,7 +659,7 @@ impl DeadLinks {
         let mut shut = Vec::new();
         for sibling in ledge_siblings(grid, of) {
             match self.links.iter().position(|known| known.link.same(&sibling)) {
-                Some(i) if !matches!(self.links[i].state, LinkState::Shut { .. }) => {
+                Some(i) if self.links[i].state == LinkState::Failing => {
                     self.links[i].state = LinkState::Shut { at: time };
                     self.links[i].last_at = time;
                     self.links[i].sibling_of = Some(*of);
@@ -722,7 +689,7 @@ impl DeadLinks {
     pub(super) fn shut(&self) -> Vec<Shut> {
         self.links
             .iter()
-            .filter(|link| link.state.shut_since().is_some())
+            .filter(|link| matches!(link.state, LinkState::Shut { .. }))
             .filter_map(|link| Some(Shut::for_match(link.link.kind.landing_shut()?, link.link.landing)))
             .collect()
     }
@@ -790,7 +757,9 @@ impl DeadLinks {
             .links
             .iter()
             .filter_map(|link| {
-                let at = link.state.shut_since()?;
+                let LinkState::Shut { at } = link.state else {
+                    return None;
+                };
                 let (from, to) = (link.link.take_off, link.link.landing);
                 let sibling = link.sibling_of.map_or(String::new(), |of| format!(" (ledge of {})", ends(&of)));
                 let known = link.known_from.map_or(String::new(), |n| format!(" (known from {n} earlier matches on this map)"));
@@ -824,7 +793,7 @@ impl DeadLinks {
     /// How many links are shut for the match.
     #[cfg(test)]
     fn count(&self) -> usize {
-        self.links.iter().filter(|link| link.state.shut_since().is_some()).count()
+        self.links.iter().filter(|link| matches!(link.state, LinkState::Shut { .. })).count()
     }
 
     /// How many stale 1-failure entries were evicted at the cap, and how many new entries were dropped at saturation.
@@ -1268,33 +1237,6 @@ mod tests {
         assert!(longer, "the gap's edge has jumps of other lengths");
         let siblings = ledge_siblings(&grid, &link);
         assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
-    }
-
-    /// [keep off] One bot's word shuts its link for every bot, and no other: the ledge's parallel links and the map's list wait for the
-    /// second bot's failure. A link made before is not shut at a word.
-    #[test]
-    fn a_word_shuts_one_link_and_the_second_failure_its_ledge() {
-        let grid = two_decks();
-        let tuning = DeadLinksTuning::default();
-        let (mut links, map) = (DeadLinks::default(), MapList::default());
-        links.attach_map(map.clone(), "map a".into());
-        let link = jump_near(&grid, Vec3::new(9.9, 0.0, 5.0));
-        assert!(links.at_word(500, &[link]).is_empty(), "a word on a link nobody failed");
-        assert!(links.learn(1_000, 3, &[link], &tuning).is_empty());
-        assert_eq!(links.at_word(1_000, &[link]), [NewlyDead { link, by: vec![3] }]);
-        assert_eq!(links.shut().len(), 1, "the link alone");
-        assert!(links.at_word(1_500, &[link]).is_empty(), "shut once");
-        assert!(map.lock().unwrap().known().is_empty(), "not for later matches");
-        assert_eq!(links.learn(2_000, 4, &[link], &tuning).len(), 1, "the second failure is told");
-        let siblings = links.shut_siblings(2_000, &link, &grid);
-        assert!(!siblings.is_empty());
-        assert_eq!(links.shut().len(), 1 + siblings.len());
-        assert!(links.list().contains("shut at 1000 ms, failed 2 times"), "{}", links.list());
-        assert_eq!(map.lock().unwrap().known().len(), 1);
-        // Made: open, for good.
-        links.made(3_000, 5, &link);
-        links.learn(4_000, 3, &[link], &tuning);
-        assert!(links.at_word(4_000, &[link]).is_empty() && links.shut().is_empty(), "{}", links.list());
     }
 
     /// [ledge siblings] A link shut for the match shuts its siblings, each marked with it in the list; a world showing a body
