@@ -252,6 +252,11 @@ TYPE_ALLOWLIST = {
        '0x29137b, otherwise converts int, and stores float at object+0x178. '
        'Keep the authored fractional density; see docs/notes/v011-weather.md.'
        for mode in (2, 4, 5, 8, 'ah')},
+    # The workshop rounds' drag (pack metro-weapons-hard@1): fractions where every other round has a whole 1.
+    **{(f'gameplay/items/weapons/ammo/ammo_metro_{name}.options', '/data/air_resistance'):
+       'weapon_ammunition_params 0x332440 takes a float (type 2) as it is and an int through cvtsi2ss '
+       "(0x3325AD..0x3325BD, stored at +28h); srp's damage.rs reads it as a number too"
+       for name in ('15mm_ball', '15mm_ferro', '545_box75', 'bolt', 'napalm')},
     # The M4A1's hip-fire spread 0.75 (#3434, weapon-stats.tsv hip_spread): the only config that adds
     # the key, a fraction where 0.26g's configs have whole numbers.
     ('gameplay/items/weapons/wpn_m4a1.options', '/dispersion/from_the_hip_multiplier'):

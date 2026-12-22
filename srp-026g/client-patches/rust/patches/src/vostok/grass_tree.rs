@@ -41,6 +41,13 @@ pub trait Prune {
     /// True when nothing in `tested` (a node's box or an object's tested
     /// box) is wanted.
     fn beyond(&self, tested: &Box6) -> bool;
+
+    /// Leaf-only exclusion (never called on octree nodes): returns true when
+    /// an individual grass patch's box should be skipped (e.g. burned away by
+    /// Patch 421's Flamethrower `CharredGround` circles).
+    fn charred(&self, _tested: &Box6) -> bool {
+        false
+    }
 }
 
 /// `grass_world.tree_made`: the grass world's new tree, empty, gets our
@@ -290,7 +297,8 @@ impl<P: Prune> Walk<'_, P> {
             let (kinds, aabb) = unsafe { (*object.kinds(), object.aabb().cast::<Box6>().read_unaligned()) };
             if kinds & self.mask != 0 {
                 let tested = object_box(aabb);
-                if !self.prune.beyond(&tested) && !matches!(self.test(&tested), NONE | OUTSIDE)
+                if !self.prune.beyond(&tested) && !self.prune.charred(&tested)
+                    && !matches!(self.test(&tested), NONE | OUTSIDE)
                     // SAFETY: the object's own cuboid_test (its vtable +10h),
                     // as the game's walk calls it (0x3CA1E), with the
                     // query's cuboid.
@@ -320,8 +328,11 @@ impl<P: Prune> Walk<'_, P> {
         let mut next = unsafe { node.objects() };
         while let Some(object) = next {
             let (kinds, aabb) = unsafe { (*object.kinds(), object.aabb().cast::<Box6>().read_unaligned()) };
-            if kinds & self.mask != 0 && !self.prune.beyond(&object_box(aabb)) {
-                self.push(object);
+            if kinds & self.mask != 0 {
+                let tested = object_box(aabb);
+                if !self.prune.beyond(&tested) && !self.prune.charred(&tested) {
+                    self.push(object);
+                }
             }
             next = unsafe { object.next() };
         }

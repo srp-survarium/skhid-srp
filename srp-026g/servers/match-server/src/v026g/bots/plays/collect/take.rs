@@ -93,6 +93,9 @@ pub(crate) enum TakeEnd {
     NoWay,
     /// [A394] Any other failure of the play (its `Step::Failed` reason).
     Failed,
+    /// [zone errand] No way, or another failure, while the battery's zones shut it for the moment only
+    /// ([`Tactics::shut_for_now`](crate::v026g::bots::tactics::Tactics::shut_for_now)): another moment is another take.
+    ShutForNow,
 }
 
 /// The failure a take ends with when no stand round the battery is left untried, team memory on ([`TeamTakes`]):
@@ -155,8 +158,12 @@ impl TeamTakes {
     /// A take of `battery` lying at `at` failed (`end`): [A394] after `rule.aside_after` failed plays at that place, by any of the
     /// team's bots and whatever the failure, the battery is set aside for the team for `rule.aside_s`. Before, only plays that
     /// left no stand counted (one that found no way set it aside at once, and plays with stands left never did), so a battery
-    /// no bot could reach by its stands was tried all match. Gives whether it was set aside now.
+    /// no bot could reach by its stands was tried all match. A take shut for now ([`TakeEnd::ShutForNow`]) counts nothing. Gives
+    /// whether it was set aside now.
     pub(crate) fn play_ended(&mut self, battery: usize, at: Vec3, end: TakeEnd, now: u32, rule: &crate::v026g::bots::tuning::TeamMemory) -> bool {
+        if end == TakeEnd::ShutForNow {
+            return false;
+        }
         let aside_ms = (rule.aside_s.get() * 1000.0) as u32;
         let index = match self.batteries.iter().position(|b| b.battery == battery && (b.at - at).length() < 0.5) {
             Some(i) => i,

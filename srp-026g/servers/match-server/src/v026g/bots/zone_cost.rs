@@ -381,6 +381,19 @@ impl ZoneHit {
         }
     }
 
+    /// The hit of an active `FLM1` napalm ground pool: `total_per_s` raw pre-isolation `"fire"` DPS
+    /// distributed across torso and feet (`front`, `left_foot`, `right_foot`), evaluated against the
+    /// kit's thermal isolation and Resistance skill.
+    pub(super) fn fire_pool(total_per_s: f32) -> Self {
+        const PARTS: [&str; 3] = ["front", "left_foot", "right_foot"];
+        Self::Parts {
+            hit_type: "fire".to_owned(),
+            parts: PARTS.into_iter().map(str::to_owned).collect(),
+            per_part_s: total_per_s / PARTS.len() as f32,
+            piercing: 0.0,
+        }
+    }
+
     /// What it hands the parts a second at full intensity, summed ([`mapdata::Damage::rate_per_s`]).
     pub(super) fn handed_per_s(&self) -> f32 {
         match self {

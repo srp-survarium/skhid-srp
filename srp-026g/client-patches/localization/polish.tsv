@@ -265,6 +265,16 @@ st_ammo_bags_description	Otrzymujesz dodatkowe miejsce na naboje.
 st_ammo_bags_name	Zestaw bojowy
 st_ammo_equipped_label	Plecak
 st_ammo_label	Amunicja
+st_ammo_metro_15mm_ball_descr	Ciężkie stalowe kulki 15 mm do wiatrówki Tichar. Niezawodne i ciche, z dużym opadem przy niskim ciśnieniu.
+st_ammo_metro_15mm_ball_name	Kulka stalowa 15 mm
+st_ammo_metro_15mm_ferro_descr	Ferromagnetyczne pociski 15 mm do karabinu elektromagnetycznego Piekielny Dech. Zadają silne obrażenia elektryczne przy trafieniu.
+st_ammo_metro_15mm_ferro_name	Pocisk ferromagnetyczny 15 mm
+st_ammo_metro_545_box75_descr	Ciężka metalowa skrzynka nabojów 5,45x39 do Nakręcanego Gatlinga. Przystosowana do gęstego ognia dwulufowego.
+st_ammo_metro_545_box75_name	Skrzynka 5,45x39
+st_ammo_metro_bolt_descr	Dociążone stalowe bełty ze statecznikami do Helsinga. Bezgłośne w locie, skutecznie przebijają pancerz na krótkim i średnim dystansie.
+st_ammo_metro_bolt_name	Bełt stalowy
+st_ammo_metro_napalm_descr	Ciśnieniowy zbiornik z zagęszczoną mieszanką zapalającą do Warsztatowego miotacza ognia. Tworzy lepki strumień ognia, który podpala cele i płonie na ziemi.
+st_ammo_metro_napalm_name	Mieszanka zapalająca
 st_ammo_pab9_description	OPIS NIE JEST GOTOWY!!!
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	OPIS NIE JEST GOTOWY!!!
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27 "Błyskawica"
 st_jackhammer_description	Amerykańska strzelba automatyczna, amunicja: 12/70. Bullpup z bębnem, strzela tylko seriami.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Skok
+st_kb_pump_weapon	Napompuj / nakręć broń
 st_kedr_description	Radziecki pistolet maszynowy, amunicja: 9x18 PM. Zaprojektowany przez Jewgienija Dragunowa na początku lat 70., produkowany seryjnie dopiero od lat 90. dla rosyjskiego MSW i policji. Posiada tryb ognia pojedynczego i ciągłego.
 st_kedr_name	PP-91 Kedr
 st_kg_postfix	kg
@@ -5375,6 +5386,16 @@ st_winchester1894_description	Zaprojektowany przez amerykańskiego konstruktora 
 st_winchester1894_name	Winchester 1894
 st_winchester_1894_shell_holder_name	Pas na amunicję Winchester 1894
 st_winchester_1894_speedcharger_name	Napinacz Winchester 1894
+st_wpn_metro_flamethrower_descr	Chałupniczy miotacz ognia z pompką, paliwo: mieszanka zapalająca. Zbudowany do oczyszczania zarośniętych tuneli i umocnień, wyrzuca płonący strumień podpalający cele i wypalający ziemię. Ogień tylko z biodra przy utrzymanym ciśnieniu.
+st_wpn_metro_flamethrower_name	Warsztatowy miotacz ognia
+st_wpn_metro_gatling_descr	Chałupniczy dwulufowy karabin maszynowy z napędem sprężynowym, amunicja: skrzynka 5,45x39. Nakręcana sprężyna skrętna i przekładnia planetarna napędzają dwa zamki na przemian. Rozkręć mechanizm przed ciągłym ogniem z biodra.
+st_wpn_metro_gatling_name	Nakręcany Gatling
+st_wpn_metro_helsing_descr	Chałupnicza kusza powtarzalna, amunicja: bełt stalowy. Wyposażona w podwójne bloczkowe ramiona i bęben obrotowy napinany tylną dźwignią. Bezgłośnie posyła ciężkie bełty po stromej trajektorii. Tylko ogień pojedynczy.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Eksperymentalny karabin elektromagnetyczny, amunicja: pocisk ferromagnetyczny 15 mm. Przebudowany na ramie pneumatycznej z dwiema miedzianymi szynami przyspieszającymi i akumulatorem. Wystrzeliwuje bardzo szybkie pociski porażające po naładowaniu kondensatora. Tylko ogień pojedynczy.
+st_wpn_metro_railgun_name	Piekielny Dech
+st_wpn_metro_tikhar_descr	Chałupniczy karabin pneumatyczny, amunicja: kulka stalowa 15 mm. Zbudowany w podziemnych warsztatach z butli ciśnieniowej i ręcznej pompki. Niemal bezgłośny, najmocniej bije przy pełnym ciśnieniu. Tylko ogień pojedynczy.
+st_wpn_metro_tikhar_name	Tichar
 st_wrong_skill_points_count	Nieprawidłowa ilość punktów umiejętności
 st_wrong_symbol_clan_string	Linia zawiera niedrukowany znak
 st_you_have_no_voucher_for_premium	Nie posiadasz kuponu aktywacji premium

@@ -9,7 +9,7 @@
 //! `required_bags`), and `item_level` came here from the dictionary.
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
-use srp_validate::world::{Artefact, Chamber, GunState};
+use srp_validate::world::{Artefact, Chamber, GunState, Mechanism};
 
 use super::dictionary::Dictionary;
 use super::equipment_level::EquipmentLevel;
@@ -104,6 +104,9 @@ pub struct GunStates {
     pub states: &'static [GunState],
     /// [`Chamber::Saved`] when it has a `chamber_a_round` state.
     pub chamber: Chamber,
+    /// [`Mechanism::Saved`] when `parameters/mechanism_kind` is `1..=3`
+    /// (client patch 420).
+    pub mechanism: Mechanism,
 }
 
 impl GunStates {
@@ -143,9 +146,25 @@ impl GunStates {
                 .ok_or_else(|| ConfigError(format!("`states.{name}.state_type` {kind} is no class")))?;
             states.push(class);
         }
+        let mechanism = match config
+            .get("parameters")
+            .and_then(|params| params.get("mechanism_kind"))
+        {
+            Some(value) => match value.as_i32() {
+                Some(1 | 2) => Mechanism::Saved { allow_spin: false },
+                Some(3) => Mechanism::Saved { allow_spin: true },
+                _ => {
+                    return Err(ConfigError(
+                        "`parameters.mechanism_kind` must be 1, 2 or 3".to_string(),
+                    ));
+                }
+            },
+            None => Mechanism::NotSaved,
+        };
         Ok(Some(Self {
             states: Box::leak(states.into_boxed_slice()),
             chamber,
+            mechanism,
         }))
     }
 }

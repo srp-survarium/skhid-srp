@@ -26,6 +26,11 @@
 //!   the alternation. [`Anomalies::sync_from_world`] takes each core's
 //!   exact state (its random value, zone mask, next switch) from every
 //!   checked world, so the drift lasts until the next world.
+//! - **Cores on a cycle** (Vostok's transformer Electra: 20 s of waiting,
+//!   1 s of hurting; Chemical Plant v0.11's rising liquid): a state with an
+//!   active time ends on the first tick past it, its `energy_on_exit`
+//!   chooses the next one the tick after. No draw in it: exact from the
+//!   match's start. PROVEN (code: 0x31BA90, 0x31BCB0).
 //! - **Energy cores** (level_02's fruit cloud): the state follows the
 //!   energy, which players inside raise; the server sees only the worlds.
 //!   Between worlds the energy falls at its speed (25 a second). Bots keep
@@ -195,10 +200,6 @@ struct Sim {
     tick: u32,
     /// Counts zone switches and state changes.
     changes: u64,
-    /// A timed core (`field_source::timed`): its chain of states runs on its timers as the client does (a state's
-    /// end is taken on the first tick past it, and the tick after an `energy_on_exit` chooses the next state, even
-    /// where nothing else would change). Stock cores keep the rules they were checked against real worlds with.
-    timed: bool,
 }
 
 impl Sim {
@@ -206,8 +207,9 @@ impl Sim {
     fn idle(&self) -> bool {
         self.current.is_some()
             && !(self.energy_enabled && self.decrease > 0.0 && self.energy > 0.0)
-            // A timed core: not when a state's end has set an energy another state is chosen by.
-            && (!self.timed || self.finish != 0 || self.current == self.pick())
+            // Nor when the next tick chooses another state. The client chooses on every tick (0x31B61A) and keeps a state only while
+            // its end time stands (0x31BAAB), so a state that just ended (`energy_on_exit`) is left with nothing else due.
+            && (self.finish != 0 || self.current == self.pick())
     }
 
     /// The state `select_state` (0x31BA90) takes when none holds it.
@@ -334,9 +336,8 @@ impl Sim {
                     self.recharge(current, g, t);
                 }
             }
-            // The first tick past the end for a timed core (`now > end`, 0x31BD16).
-            let ended = if self.timed { t > self.finish } else { t >= self.finish };
-            if self.finish != 0 && ended {
+            // The first tick past the end (`now > end`, 0x31BD16).
+            if self.finish != 0 && t > self.finish {
                 self.energy = self.states[current].energy_on_exit;
                 self.finish = 0;
             }
@@ -696,7 +697,6 @@ impl Anomalies {
             }
             let a = &anomaly.artefacts;
             let mut sim = Sim {
-                timed: super::field_source::timed(anomaly),
                 rng: core_seed(static_seed, &anomaly.name),
                 energy_enabled: anomaly.energy.enabled,
                 decrease: anomaly.energy.decrease_speed,
@@ -928,6 +928,13 @@ impl Anomalies {
         matches!(self.control(zone), Control::Energy { .. })
             .then(|| self.slots.get(zone)?.first().map(|slot| EnergyCore { anomalies: self, core: slot.core }))
             .flatten()
+    }
+
+    /// Whether [`Self::schedule`] is `zone`'s clock whatever the players do: no core that switches it takes energy from bodies moving
+    /// in its zones or from its artefacts' taking. (Its own draws are known from its state in the last world.)
+    pub(super) fn clock_known(&self, zone: usize) -> bool {
+        let by_time = |core: &Core| core.per_second <= 0.0 && core.container_use == 0.0;
+        self.slots.get(zone).is_some_and(|slots| !slots.is_empty() && slots.iter().all(|slot| by_time(&self.cores[slot.core])))
     }
 
     /// How `zone`'s activity is decided.
@@ -1324,6 +1331,53 @@ pub(super) mod tests {
         }
     }
 
+    /// Vostok's transformer Electra as the content has it: 20 s of waiting (a harmless zone), then 1 s with `hurts` on, over
+    /// again; the energy set only by a state's end. Its artefact draws, but no zone depends on a draw.
+    pub(crate) fn electra(name: &str, waits: &str, hurts: &str) -> Anomaly {
+        let state = |threshold: f32, active_time_s: u32, energy_on_exit: f32, zones: &[&str]| AnomalyState {
+            enabled: true,
+            threshold,
+            active_time_s,
+            energy_on_exit,
+            groups: vec![ZoneGroup {
+                enabled: true,
+                keep_all: true,
+                zones: zones.iter().map(|z| (*z).into()).collect(),
+                ..ZoneGroup::default()
+            }],
+            ..AnomalyState::default()
+        };
+        Anomaly {
+            name: name.into(),
+            position: Vec3::ZERO,
+            zones: vec![waits.into(), hurts.into()],
+            energy: AnomalyEnergy { enabled: true, ..AnomalyEnergy::default() },
+            artefacts: AnomalyArtefacts {
+                enabled: true,
+                first_spawn_s: 60.0,
+                respawn_s: 70.0,
+                variation_s: 30.0,
+                chance: 1.0,
+                max_count: 1,
+                containers: 5,
+            },
+            states: vec![state(0.0, 20, 100.0, &[waits]), state(100.0, 1, 0.0, &[waits, hurts])],
+        }
+    }
+
+    /// A map with one [`electra`]: its hurting zone (index 1, 0.9 to each of six parts, one hit in 2 s) a cylinder of 3 m at
+    /// (20, 20).
+    pub(crate) fn electra_map() -> MapData {
+        let shape = cylinder(20.0, 20.0, 3.0);
+        let mut hurts = zone("hurts", shape, 0.9);
+        hurts.damage = Some(Damage { max_hit: 0.9, interval_ms: 2000, parts: 6, ..Damage::default() });
+        MapData {
+            zones: vec![zone("waits", shape, 0.0), hurts],
+            anomalies: vec![electra("electra", "waits", "hurts")],
+            ..MapData::default()
+        }
+    }
+
     pub(crate) fn electric_map() -> MapData {
         MapData {
             zones: vec![
@@ -1695,6 +1749,108 @@ pub(super) mod tests {
         // From the world's own tick to 11 s: 21 ticks of 1.25.
         let energy = anomalies.cores[0].energy();
         assert!((energy - (1100.0 - 1.25 * 21.0)).abs() < 0.01, "{energy}");
+    }
+
+    /// When a zone of `anomalies` switches, looked at every `step` ms up to `until`: (the time, on).
+    fn switches(anomalies: &mut Anomalies, zone: usize, step: usize, until: u32) -> Vec<(u32, bool)> {
+        let mut seen = Vec::new();
+        for t in (0..=until).step_by(step) {
+            anomalies.advance(t);
+            let on = anomalies.zone_on_now(zone);
+            if seen.last().map_or(on, |&(_, last)| last != on) {
+                seen.push((t, on));
+            }
+        }
+        seen
+    }
+
+    /// The client's rule for a state's end (0x31BCB0, 0x31BA90) on [`electra`]: chosen at 50 ms, its 20 s over at 20 050, ended on
+    /// the first tick past that (20 100), the hurting state chosen the tick after, and so on: a cycle of 21.2 s. The artefact's draws
+    /// in between change nothing of it.
+    #[test]
+    fn a_core_on_a_cycle_goes_on_when_a_state_ends_with_no_world_to_say_so() {
+        let map = electra_map();
+        let mut anomalies = Anomalies::new(&map, 0x8000_0042);
+        assert_eq!(anomalies.control(1), Control::Energy { threshold: 100.0, per_second: 0.0 });
+        let expected: Vec<(u32, bool)> = (0..14).flat_map(|k| [(20_150 + k * 21_200, true), (21_250 + k * 21_200, false)]).collect();
+        // Foreseen from the start, five minutes on.
+        let foreseen: Vec<(u32, bool)> =
+            anomalies.schedule(1).unwrap().spans.iter().flat_map(|&(from, to)| [(from, true), (to, false)]).collect();
+        assert_eq!(foreseen, expected);
+        assert_eq!(switches(&mut anomalies, 1, 50, 297_000), expected);
+        // The same in one step as in many: the ticks between two events may be passed over, never an event.
+        let mut jumpy = Anomalies::new(&map, 0x8000_0042);
+        for (t, on) in expected {
+            jumpy.advance(t - 50);
+            assert_ne!(jumpy.zone_on_now(1), on, "just before {t}");
+            jumpy.advance(t);
+            assert_eq!(jumpy.zone_on_now(1), on, "at {t}");
+        }
+    }
+
+    /// A world taken in while the core waits, or while it hurts: the rest of the cycle is foreseen from it at once.
+    #[test]
+    fn a_world_of_a_core_on_a_cycle_foretells_its_next_pulse() {
+        let map = electra_map();
+        let mut anomalies = Anomalies::new(&map, 0x8000_0042);
+        // The client's clock 350 ms behind the simulation's, as after a late start.
+        let waiting = core_world(&anomalies, 0, Some(1), 0.0, 41_650);
+        anomalies.advance(31_000);
+        assert_eq!(anomalies.sync_from_world(&waiting, 30_000).synced.len(), 1);
+        assert_eq!(anomalies.next_switch(1), Some(41_750));
+        assert!(!anomalies.zone_active(1, 41_700) && anomalies.zone_active(1, 41_750));
+        assert!(anomalies.zone_active(1, 42_800) && !anomalies.zone_active(1, 42_850));
+        assert!(anomalies.zone_active(1, 41_750 + 21_200), "and the one after it");
+        let hurting = core_world(&anomalies, 0, Some(0), 100.0, 42_750);
+        anomalies.advance(42_100);
+        assert_eq!(anomalies.sync_from_world(&hurting, 42_000).synced.len(), 1);
+        assert!(anomalies.zone_on_now(1));
+        assert_eq!(anomalies.next_switch(1), Some(42_850), "not on until the next world");
+    }
+
+    /// Its artefact taken by a player, which the server sees in the next world's draws only: the cycle has no draw in it, so the
+    /// pulses stay where they were.
+    #[test]
+    fn a_taken_artefact_moves_no_pulse_of_a_core_on_a_cycle() {
+        let map = electra_map();
+        let mut anomalies = Anomalies::new(&map, 0x8000_0042);
+        let mut world = anomalies.cores[0].base.clone();
+        world.advance(109_999);
+        assert!(!world.art.pending, "its artefact lies there");
+        world.rng = lcg(world.rng);
+        (world.art.pending, world.art.next) = (true, 110_000 + delay_ms(world.rng, world.art.respawn_s, world.art.variation_s));
+        let (objects, _) = world_bytes(&[1, 2, 3], &world, 0);
+        anomalies.advance(112_000);
+        let report = anomalies.sync_from_world(&objects, 110_000);
+        assert_eq!((report.synced.len(), anomalies.cores[0].sim.rng), (1, world.rng), "the taker's draw found");
+        let pulses: Vec<(u32, u32)> = anomalies.schedule(1).unwrap().spans.clone();
+        let expected: Vec<(u32, u32)> =
+            (5..19).map(|k| (20_150 + k * 21_200, 21_250 + k * 21_200)).filter(|&(from, _)| from < 412_000).collect();
+        assert_eq!(pulses, expected);
+    }
+
+    /// What the pulse does to the floors under it (`hazards`): refused from the pass time and the margin before it to the margin
+    /// after it, to a route and to a stand alike, and open the other two thirds of the time.
+    #[test]
+    fn a_short_pulse_shuts_its_floors_round_the_pulse_only() {
+        use crate::v026g::bots::hazards::{CapsuleUse, Hazards, Marking, PASS_MS, SWITCH_MARGIN_MS};
+        let ground = crate::v026g::bots::body::tests::floor(0.0, 0.0, 40.0, 40.0, 0.0);
+        let grid = mapdata::WalkGrid::build(&ground, [0.0, 0.0, 40.0, 40.0], 0.25, mapdata::Body::default());
+        let world = mapdata::World::assemble(electra_map(), grid.into(), mapdata::RayTree::build(&[]).into());
+        let mut hazards = Hazards::build(&world, Marking::Capsule { band: 0.5, uses: CapsuleUse::Both });
+        hazards.attach(Anomalies::new(&world.map, 0x8000_0042));
+        let inside = world.grid.locate(Vec3::new(20.0, 0.0, 20.0), 0.3).unwrap();
+        assert_eq!(hazards.zones.len(), 1, "the waiting state's zone hurts nobody");
+        assert!(hazards.zones[0].switches() && !hazards.fixed_at(inside));
+        hazards.advance(25_000);
+        // The second pulse; the third begins at 62 550.
+        let (on, off) = (41_350, 42_450);
+        let refused: Vec<u32> = (25_000..55_000).step_by(50).filter(|&t| !hazards.allowed(inside, t)).collect();
+        let (first, last) = (on - SWITCH_MARGIN_MS - PASS_MS + 50, off + SWITCH_MARGIN_MS - 50);
+        assert_eq!(refused, (first..=last).step_by(50).collect::<Vec<_>>());
+        assert!((25_000..60_000).step_by(50).all(|t| hazards.stand_allowed(inside, t) == hazards.allowed(inside, t)));
+        assert_eq!(hazards.gate_end(inside, on), Some(off + SWITCH_MARGIN_MS), "a gate that opens");
+        assert!((last - first) as f32 / 21_200.0 < 0.34);
     }
 
     /// The saved worlds of real matches on level_02 and level_03, only with

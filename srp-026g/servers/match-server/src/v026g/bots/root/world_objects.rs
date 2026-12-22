@@ -42,19 +42,42 @@ impl Bots {
         read
     }
 
-    /// The anomaly fields the cores show after a trusted world (`field_source::v1`) at match time `time`: the live
-    /// zones of this match (`Tuning::live_zones`; off: nothing is read and nothing changes). Returns the fields the
-    /// board holds.
+    /// The anomaly fields the cores show after a trusted world (`field_source::v1`) merged with
+    /// active `FLM1` fire pools (`field_source::fire_pools`) at match time `time`: the live zones
+    /// of this match (`Tuning::live_zones`; off: nothing is read and nothing changes). Returns the
+    /// fields the board holds.
     fn fields_from_world(&mut self, time: u32) -> usize {
+        self.features.fire_pools.retain(|pool| pool.end_ms() > time);
+        let fire_fields = field_source::fire_pools(self.features.fire_pools.iter().copied(), time);
         self.clocked_tactics().map_or(0, |tactics| {
-            let fields = tactics
+            let mut fields = tactics
                 .hazards
                 .anomalies()
                 .map(|anomalies| field_source::v1(anomalies, &tactics.world.map))
                 .unwrap_or_default();
+            fields.extend(fire_fields);
             tactics.hazards.set_fields(&fields, &tactics.world.grid, time);
             tactics.hazards.live.fields().len()
         })
+    }
+
+    /// Active `FLM1` napalm pools from a trusted world's bullets section: updates the live hazard
+    /// board whenever the active fire-pool set changes.
+    pub(crate) fn fire_pools_from_world(
+        &mut self,
+        pools: &[srp_validate::world::FirePoolWire],
+        time: u32,
+    ) -> usize {
+        let next: Vec<_> = pools
+            .iter()
+            .copied()
+            .filter(|pool| pool.end_ms() > time)
+            .collect();
+        if next == self.features.fire_pools {
+            return self.tactics.as_ref().map_or(0, |t| t.hazards.live.fields().len());
+        }
+        self.features.fire_pools = next;
+        self.fields_from_world(time)
     }
 
     /// The bench's source (`standin_fields`): the fields of a world as the generator lists them, with no world bytes.

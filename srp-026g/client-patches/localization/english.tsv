@@ -265,6 +265,16 @@ st_ammo_bags_description	You get an extra cartridge pouch for ammo.
 st_ammo_bags_name	Ammunition
 st_ammo_equipped_label	Backpack
 st_ammo_label	Ammo
+st_ammo_metro_15mm_ball_descr	Heavy 15 mm steel bearings machined for the Tikhar pneumatic rifle. Reliable and silent, with a steep drop at low pressure.
+st_ammo_metro_15mm_ball_name	15 mm steel ball
+st_ammo_metro_15mm_ferro_descr	Magnetically responsive 15 mm iron alloy slugs for the Hellbreath electromagnetic rifle. Delivers an intense electrical shock on impact.
+st_ammo_metro_15mm_ferro_name	15 mm ferro-slug
+st_ammo_metro_545_box75_descr	Heavy metal box of 5.45x39 cartridges for the Clockwork Gatling. Built to feed high-volume twin-barrel fire.
+st_ammo_metro_545_box75_name	5.45x39 box
+st_ammo_metro_bolt_descr	Weighted steel crossbow bolts with stabilized vanes for the Helsing. Silent in flight with strong armor penetration at close to medium range.
+st_ammo_metro_bolt_name	Steel bolt
+st_ammo_metro_napalm_descr	Pressurized thickened fuel canister for the Workshop Flamethrower. Produces a sticky burning jet that lingers on floors and ignites targets.
+st_ammo_metro_napalm_name	Fuel mixture
 st_ammo_pab9_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ammo_pab9_name	9x39 PAB-9
 st_ammo_sp5_description	ОПИСАНИЕ НЕ ГОТОВО!!!
@@ -2923,6 +2933,7 @@ st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	American automatic shotgun, ammo: 12/70. A bullpup with a rotary cylinder; fully automatic only.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Jump
+st_kb_pump_weapon	Pump / Wind Weapon
 st_kedr_description	Soviet submachine gun, ammo: 9x18 PM. Designed by Yevgeny Dragunov in the early 1970s; series production started only in the 1990s, for the Russian Interior Ministry and the police. Supports single and automatic fire.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
@@ -5375,6 +5386,16 @@ st_winchester1894_description	Developed by an American engineer in 1894, this ri
 st_winchester1894_name	Winchester Model 1894
 st_winchester_1894_shell_holder_name	Winchester 1894 bullet loops
 st_winchester_1894_speedcharger_name	Winchester 1894 charging handle pad
+st_wpn_metro_flamethrower_descr	Handmade pressurized flamethrower, ammo: fuel mixture. Built for clearing overgrown tunnels and fortified rooms, projecting a burning stream that ignites targets and scorches the ground. Fired from the hip; keep pressure pumped.
+st_wpn_metro_flamethrower_name	Workshop Flamethrower
+st_wpn_metro_gatling_descr	Handmade spring-driven twin-barrel machine gun, ammo: 5.45x39 box. Powered by a wound torsion spring and planetary gear train driving two alternating bolts. Spin up the mechanism before unleashing sustained fire from the hip.
+st_wpn_metro_gatling_name	Clockwork Gatling
+st_wpn_metro_helsing_descr	Handmade repeating crossbow, ammo: steel bolt. Fitted with twin compound limbs and a revolving drum indexed by a rear cocking lever. Fires heavy arcing bolts in near-complete silence. Single shots only.
+st_wpn_metro_helsing_name	Helsing
+st_wpn_metro_railgun_descr	Experimental electromagnetic rifle, ammo: 15 mm ferro-slug. Rebuilt on a pneumatic frame with twin copper accelerator rails and a rechargeable battery pack. Discharges high-velocity shock slugs once its capacitor charges. Single shots only.
+st_wpn_metro_railgun_name	Hellbreath
+st_wpn_metro_tikhar_descr	Handmade pneumatic rifle, ammo: 15 mm steel ball. Built in underground workshops from a salvaged air cylinder and hand pump. Nearly silent, hitting hardest when pumped to full pressure. Single shots only.
+st_wpn_metro_tikhar_name	Tikhar
 st_wrong_skill_points_count	Wrong number of skill points
 st_wrong_symbol_clan_string	The string contains non-printable character
 st_you_have_no_voucher_for_premium	You don't have a Premium activation voucher

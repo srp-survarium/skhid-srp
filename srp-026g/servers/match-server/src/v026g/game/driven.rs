@@ -1324,6 +1324,9 @@ impl Game {
         let (read, missed) = walkers
             .bots
             .anomalies_from_world(decoded.sections.objects, snapshot.time);
+        walkers
+            .bots
+            .fire_pools_from_world(&checked.fire_pools, snapshot.time);
         if read + missed > 0 {
             log::debug!(
                 "Match {id:#x}: anomalies in the world at {} ms: {read} read, {missed} missed",

@@ -6,7 +6,10 @@ mod effects;
 mod frame;
 pub mod freeze;
 mod objects;
-pub use bullets::{Bullet, BulletFault, Bullets, Lamps, WeaponSlot, bullets};
+pub use bullets::{
+    Bullet, BulletFault, Bullets, BurningPlayerWire, CharredGroundWire, FirePoolWire, FlameHistory,
+    Lamps, WeaponSlot, bullets,
+};
 pub use effects::{
     ActivationStatus, Effect, EffectFault, Effects, PlaybackType, SerializationMode, effects,
 };
@@ -25,7 +28,7 @@ mod inventory;
 pub use inventory::{
     Affect, AffectKind, AfterItems, SharedSpringMovement, Ammo, Body, BodyPart, Chamber, Controller, DamageModel, Gun,
     GunState, Inventory, Item, ItemBody, ItemOwner, ItemState, ItemsAndRest, Left, List,
-    Measure, Medkit, MedkitUse, OxygenTank, PartHit, RecentHit, SlotId, Usable,
+    Measure, Mechanism, Medkit, MedkitUse, OxygenTank, PartHit, RecentHit, SlotId, Usable,
 };
 pub mod turn;
 mod player_tail;
@@ -38,7 +41,7 @@ pub use player_tail::{
 mod weapon;
 pub use weapon::{
     AmmoSwitch, AnimationWait, Breath, BreathState, Fire, HIT_BODY_PARTS, HitBodyPart, InHand, Jump,
-    JumpStep, JumpType, JumpWait, Portable, Recoil, ReloadStep, SelectorState, Shot,
+    JumpStep, JumpType, JumpWait, MechanismState, Portable, Recoil, ReloadStep, SelectorState, Shot,
     SprintAnimation, StateData, ThrowStep,
     Transition, WeaponState,
 };

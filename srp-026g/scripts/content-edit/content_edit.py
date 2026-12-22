@@ -2679,8 +2679,17 @@ def reload_clip_ratio(config, read_clip):
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError(f'{name}: invalid reload duration {duration}')
         durations.append(duration)
-    if any(not math.isclose(d, durations[i % 2], rel_tol=1e-6)
-           for i, d in enumerate(durations)):
+    # Mechanism weapons (patch 420) reuse State 314's second posture bank (`[2..4]`, `[6..8]`)
+    # for shorter pump/crank strokes while keeping 1P/3P identical (`[:4] == [4:]`).
+    try:
+        find(config, 'parameters/mechanism_kind')
+        has_mech = True
+    except KeyError:
+        has_mech = False
+    if has_mech:
+        if any(not math.isclose(durations[i], durations[i + 4], rel_tol=1e-6) for i in range(4)):
+            raise ValueError(f'mechanism reload/pump durations vary by view: {durations}')
+    elif any(not math.isclose(d, durations[i % 2], rel_tol=1e-6) for i, d in enumerate(durations)):
         raise ValueError(f'reload durations vary by stance/view: {durations}')
     return durations[1] / durations[0]
 
@@ -2821,7 +2830,7 @@ def reload_seat(channels, sounds):
     return seat
 
 
-def reload_commit_seats(config, read_clip, aliases=None):
+def reload_commit_seats(config, read_clip, aliases=None, authored=None):
     """{item reload clip: its seat frame} of a magazine reload's config; {} for another reload."""
     try:
         state = value_of(config, find(config, 'states/reload/state_type'))
@@ -2833,6 +2842,9 @@ def reload_commit_seats(config, read_clip, aliases=None):
     seats = {}
     for off in children(config, find(config, 'states/reload/animations')):
         clip = value_of(config, off).removeprefix('resources/') + '.b-spline'
+        if authored and clip in authored:
+            seats[clip] = authored[clip]
+            continue
         _, _, tracks, channels, _ = clip_parse(read_clip(clip))
         seat = reload_seat(channels, sounds)
         if seat is None or not 0 <= seat < clip_end(tracks):
@@ -3954,15 +3966,15 @@ def main():
             raise ValueError('reload_commit: no matching weapons')
         live_clip = lambda path: bytes(clips[path]) if path in clips else open(files[path], 'rb').read()
         seats = {}  # clip: (its seat, the first config that reads it)
+        authored = e.get('authored', {})
         for p in paths:
             config = bufs[p] if p in bufs else bytearray(open(files[p], 'rb').read())
-            for clip, seat in reload_commit_seats(config, live_clip, e.get('seat_aliases')).items():
+            for clip, seat in reload_commit_seats(config, live_clip, e.get('seat_aliases'), authored).items():
                 first = seats.setdefault(clip, (seat, p))
                 if first[0] != seat:
                     raise ValueError('reload_commit: %s seats at %g for %s, %g for %s' % (clip, first[0], first[1], seat, p))
         if not seats:
             raise ValueError('reload_commit: no magazine reload')
-        authored = e.get('authored', {})
         if missing := authored.keys() - seats.keys():
             raise ValueError('unused authored reloads: ' + ', '.join(sorted(missing)))
         for clip, (seat, _) in sorted(seats.items()):

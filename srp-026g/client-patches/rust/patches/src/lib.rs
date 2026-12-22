@@ -387,3 +387,11 @@ pub mod helmet_decal;
 // patch 418: the shooting range's sandbox weapon, owned or not, with any attachments, on the lobby's
 // workbench (the stash's scratch, the game's own upgrade window)
 pub mod range_bench;
+// patch 420: true pneumatic pressure, capacitor charge, and clockwork spring/spin mechanisms
+pub mod metro_mechanism;
+// patch 421: flamethrower thermal cone, FLM1 fire pools, burning DoT & UX, charred grass, unshadowed lights
+pub mod metro_flamethrower;
+// patch 422: 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun slugs), pass-by whistle & stuck bolts
+pub mod metro_projectiles;
+// patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup
+pub mod metro_loop_audio;

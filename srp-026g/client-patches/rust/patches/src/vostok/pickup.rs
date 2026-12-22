@@ -845,6 +845,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 // 0x1c0ebd31 had seed 1 against a kept copy's): as a spawn's.
                 let (place, kit, time) = (read(p.place()), read(p.kit()), read(p.time()));
                 new_life(w);
+                super::mechanism::reset_weapon(player.thread, w.address(), None);
                 // Unworn: its wear is the donor's profile's in a game that
                 // saw the death, the static info's in one that joined after
                 // (a pickup waiting for its switch is not in the world).
