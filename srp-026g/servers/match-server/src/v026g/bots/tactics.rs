@@ -40,6 +40,7 @@ use carrier::CarrierPitsKept;
 pub(super) use carrier::HomeCarry;
 pub(super) use lines::WalkRoute;
 pub(super) use lines::ZoneExit;
+pub(super) use lines::ZoneRule;
 #[cfg(test)]
 pub(super) use lines::shut_flights;
 use no_way::DryParts;

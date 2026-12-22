@@ -29,7 +29,7 @@ use crate::v026g::bots::nav_log;
 use crate::v026g::bots::protection::ShotsKnown;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::side::Side;
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::{Tactics, ZoneRule};
 use crate::v026g::bots::view::{MatchView, Place, PlaceView};
 
 super::num::numbers! { Prowl {
@@ -501,7 +501,7 @@ fn step_back(state: &State, times: u32, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 /// A step or two by the keys alone from a place no way leads off: down off its edge where a body lands unhurt on ground the ways go on
-/// from, else to any side, never into a zone that is on.
+/// from, else to any side; never into a zone that is on but the one it stands in ([`ZoneRule`]).
 fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
     const SIDES: u8 = 8;
     let (feet, first) = (cx.me.feet, rng.range(0.0, std::f32::consts::TAU));
@@ -509,15 +509,16 @@ fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
         let [x, z] = kin::forward(first + f32::from(k) * std::f32::consts::TAU / f32::from(SIDES));
         feet + Vec3::new(x, 0.0, z) * STEP_OFF_M
     };
-    let sides: Vec<Vec3> = (0..SIDES).map(to_side).filter(|&to| cx.tactics.zone_free_step(feet, to, cx.now)).collect();
-    let lands_well = |to: Vec3| {
-        cx.tactics.drop_free_step(feet, to).is_some_and(|fall| {
-            let on = to - Vec3::new(0.0, fall, 0.0);
-            cx.tactics.zone_free_step(on, on, cx.now)
-        })
+    let step_off = |zone: &ZoneRule| {
+        let sides: Vec<Vec3> = (0..SIDES).map(to_side).filter(|&to| zone.lets_step(cx.tactics, feet, to, cx.now)).collect();
+        let lands_well = |to: Vec3| {
+            let fall = cx.tactics.drop_free_step(feet, to);
+            fall.is_some_and(|fall| zone.lets_land(cx.tactics, feet, to - Vec3::new(0.0, fall, 0.0), cx.now))
+        };
+        let down = sides.iter().find(|&&to| lands_well(to));
+        down.or_else(|| sides.first()).map(|&to| Walk::Keys { to, off_edge: down.is_some() })
     };
-    let down = sides.iter().find(|&&to| lands_well(to));
-    down.or_else(|| sides.first()).map_or(Walk::Stand, |&to| Walk::Keys { to, off_edge: down.is_some() })
+    ZoneRule::stuck_rules(cx.me.side).iter().find_map(step_off).unwrap_or(Walk::Stand)
 }
 
 impl Walk {
@@ -1016,6 +1017,22 @@ mod tests {
         assert!(matches!(down, Walk::Keys { to, off_edge: true } if to.x < 30.0), "{down:?}");
         let [_, kept] = walks(true);
         assert!(!matches!(kept, Walk::Keys { off_edge: true, .. }), "into the zone: {kept:?}");
+    }
+
+    /// Held in a slow zone it goes by the keys as anywhere, on the zone's own floors, never on into a deadly one beside it.
+    #[test]
+    fn in_a_zone_it_goes_by_the_keys_too() {
+        use crate::v026g::bots::tactics::tests::{box_zone, field_with, solo_points};
+        let mut s = alone(Vec3::new(24.0, 0.0, 20.0));
+        s.play_on(field_with(|map| {
+            solo_points(map);
+            map.zones.push(box_zone("slow", Vec3::new(20.0, 0.0, 20.0), Vec3::new(5.0, 1.0, 10.0), 0.02));
+            map.zones.push(box_zone("deadly", Vec3::new(30.0, 0.0, 20.0), Vec3::new(4.0, 1.0, 10.0), 1.0));
+        }));
+        for seed in 0..32 {
+            let walk = by_keys(&s.cx(0), &mut Rng::new(seed));
+            assert!(matches!(walk, Walk::Keys { to, off_edge: false } if to.x < 25.6), "{walk:?}");
+        }
     }
 
     /// A bot that stood in another play (it healed, or lay at a trap) does not go back the way it came at Prowl's first step.
