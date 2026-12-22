@@ -1,4 +1,4 @@
-//! Patch 419 native engine boundary: true pressure (Tikhar, Flamethrower),
+//! Patch 420 native engine boundary: true pressure (Tikhar, Flamethrower),
 //! electromagnetic capacitor (Railgun / Hellbreath), and clockwork spring +
 //! twin-barrel spin/heat (Gatling) mechanisms.
 //!

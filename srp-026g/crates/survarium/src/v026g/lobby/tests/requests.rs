@@ -334,10 +334,11 @@ fn skills() {
     assert_eq!(
         read("48 00 02 6500 02 D100 01"),
         M::SetSkills {
-            skills: vec![(101, 2), (209, 1)]
+            skills: vec![(101, 2), (209, 1)],
+            set: Vec::new()
         }
     );
-    assert_eq!(read("48 00 00"), M::SetSkills { skills: Vec::new() });
+    assert_eq!(read("48 00 00"), M::SetSkills { skills: Vec::new(), set: Vec::new() });
     assert_eq!(read("48 01 01 00"), M::ResetSkills { branch: 1 });
     assert_eq!(read("48 01 01 01"), M::ResetSkills { branch: 1 });
 }

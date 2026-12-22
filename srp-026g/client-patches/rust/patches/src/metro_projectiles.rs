@@ -1,4 +1,4 @@
-//! Patch 421: physical 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun
+//! Patch 422: physical 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun
 //! slugs) from 0.0 m muzzle exit, Helsing `< 3.5 m` pass-by whistle, and visual-only
 //! 32-slot wall-stuck bolts.
 

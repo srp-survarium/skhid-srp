@@ -393,7 +393,7 @@ impl<'a> Lamps<'a> {
     }
 }
 
-/// One active burning napalm ground pool from patch 420's `FLM1` suffix (20 bytes).
+/// One active burning napalm ground pool from patch 421's `FLM1` suffix (20 bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FirePoolWire {
     pos: [Finite; 3],
@@ -481,7 +481,7 @@ impl FirePoolWire {
     }
 }
 
-/// One burning player record from patch 420's `FLM1` suffix (8 bytes).
+/// One burning player record from patch 421's `FLM1` suffix (8 bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BurningPlayerWire {
     rem_burn_ms: u16,
@@ -530,7 +530,7 @@ impl BurningPlayerWire {
     }
 }
 
-/// One persistent charred-ground spot from patch 420's `FLM1` suffix (12 bytes).
+/// One persistent charred-ground spot from patch 421's `FLM1` suffix (12 bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CharredGroundWire {
     x: Finite,
@@ -584,7 +584,7 @@ impl CharredGroundWire {
     }
 }
 
-/// Patch 420's synced flamethrower burning & map-mutation suffix (`FLM1`).
+/// Patch 421's synced flamethrower burning & map-mutation suffix (`FLM1`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlameHistory<'a> {
     burning_mask: u32,
@@ -702,7 +702,7 @@ impl<'a> FlameHistory<'a> {
 }
 
 /// The bullets section, borrowed from the world: the header's fields, the
-/// bullets (each read into a [`Bullet`]), the lamp history, and patch 420's
+/// bullets (each read into a [`Bullet`]), the lamp history, and patch 421's
 /// flame history.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bullets<'a> {
@@ -846,7 +846,7 @@ impl<'a> Bullets<'a> {
         self.lamps
     }
 
-    /// Patch 420's synced flame history (`FLM1`), when active.
+    /// Patch 421's synced flame history (`FLM1`), when active.
     pub fn flame(&self) -> Option<FlameHistory<'a>> {
         self.flame
     }
@@ -973,6 +973,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
             clips: None,
         }
     }
@@ -1051,6 +1052,7 @@ mod tests {
         let inventory = Inventory {
             kits: &kits,
             ladder: &[],
+            desk: &[],
             body_parts: 1,
         };
         let usable = |kits| Profile {

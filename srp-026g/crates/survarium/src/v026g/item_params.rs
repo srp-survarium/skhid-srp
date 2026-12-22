@@ -105,7 +105,7 @@ pub struct GunStates {
     /// [`Chamber::Saved`] when it has a `chamber_a_round` state.
     pub chamber: Chamber,
     /// [`Mechanism::Saved`] when `parameters/mechanism_kind` is `1..=3`
-    /// (client patch 419).
+    /// (client patch 420).
     pub mechanism: Mechanism,
 }
 

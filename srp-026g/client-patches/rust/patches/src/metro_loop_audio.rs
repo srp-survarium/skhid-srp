@@ -1,4 +1,4 @@
-//! Patch 422: pitch-modulated mono loop audio (Flamethrower pilot/jet, Tikhar hiss,
+//! Patch 423: pitch-modulated mono loop audio (Flamethrower pilot/jet, Tikhar hiss,
 //! Railgun hum, Gatling mechanical spin, and napalm pool crackle) with 5-point teardown.
 
 #![forbid(unsafe_code)]

@@ -3,6 +3,54 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-20 — Inspect and take a weapon at the shooting range
+
+Implemented after revision 110. The range uses the lobby's weapon list and attachment
+window. The native lobby mouse handler supplies spin, tilt and wheel input to both
+views. Both use the same rotation and balance estimate from measured surfaces, part
+placements and item weights. The desk prepares one inventory at a time, reuses models
+when fittings change and returns input at frame end on Take. Only a host-approved
+inventory transfers to the pickup code. Taking a dropped primary clears the desk choice.
+The simulation change is marked for release. No world fields changed.
+
+The Windows offline host can prepare range data ahead of time. A clean run on 20 test
+archives and a one-archive update made identical 53,611,560-byte data. Preparation took
+67.29 s and 26.17 s respectively. Repeating it took 0.52 s. The updater and offline
+tests passed (`updater-replays` 6eceb265a758). The range works offline.
+
+The native desk test (`range-desk` d6b6a000f21d) drove the game's input dispatch,
+the lobby and chat hit tests, dragging, wheel, cursor release, preview replacement,
+host approval, timeout, teardown and pickup of a bot's gun. All 30 lobby camera
+checks passed. The host tests compare the
+classic bench view with the original camera at 2560×1440, including viewport bounds
+through a full turn at both tilt limits. The range sandbox, attachments and native
+pickup checks passed, as did the range-desk and weapon-pickup crates. Client production Clippy passed. The
+patches crate passed 1,077 tests with five ignored and one existing failure in
+`vostok::metro_ammo::tests::sin_cos_matches_std_across_full_turns`.
+
+Played locally. Match `0x01e63ba3` had a prepared host in 4.86 s, then loaded the map.
+It switched two weapons and logged target drops. Actual pickup was tested in the
+native fixture. Match `0x12c91a4d` made four switches. The later client loaded 759 mesh
+measurements, reused three models for a one-model edit and requested gun 89 after
+183 ms of play. The final shared mouse path followed that session and has native test
+coverage only. No player release at this point. See [the desk](notes/shooting-range-desk.md)
+and [range startup](notes/shooting-range.md#8a-the-local-host-srp_offline-range).
+
+## 2026-12-19 — Rattle II while crouched
+
+Implemented after revision 108. A passive Rattle now bypasses a bear trap for
+its crouched holder with skill 543. The contact filter uses the existing
+controller stance and the same eligible copies as quiet steps. Active Rattles
+still protect Cascade recipients. No change to world fields. The simulation
+change is recorded for the next release.
+
+`tools/check rattle` (`81f9c31d9e9b`) exercised the native trap tick, a held
+key before crouch takes effect, a missing skill or item, standing up over an
+armed trap, a pursuer, cooldown, sprint and Cascade. `patches-crate`
+(`344c173df4b6`) passed 1,047 tests with five ignored and passed Clippy.
+`localization` (`d7d192e0a622`) and `localization-harness` (`9db59bf1381b`)
+passed. No playtest or release yet.
+
 ## 2026-12-19 — Sponge exit and physics references
 
 The revision 106 Research exit fault at `0x30949F` came from the last

@@ -21,6 +21,10 @@ pub const RESTORE_MS: u32 = 200;
 pub const CHORD: u32 = 1 << 29;
 pub const USE: u32 = 1 << 21;
 pub const QUICK: u32 = 63 << 14;
+/// H's press with no quick-use key down: the marker with quick bits 4 and 5,
+/// past patch 85's patterns (3..=46) and not the throw-back's (63); one quick
+/// bit OR-merged into it makes no other command.
+pub const DROP_COMMAND: u32 = CHORD | 0b11_0000 << 14;
 pub const MELEE: u32 = 1 << 27;
 /// Fire, reload, aim, sprint, weapon selection, quick use, breath, drop,
 /// grenade and melee. Looking, movement, crouch, jump and suicide survive.
@@ -42,6 +46,11 @@ impl QuickSlot {
     pub const fn from_actions(actions: u32) -> Option<Self> {
         let quick = (actions & QUICK) >> 14;
         if actions & CHORD != 0 && quick.count_ones() == 1 { Some(Self(quick.trailing_zeros() as u8)) } else { None }
+    }
+    /// One quick-use key alone, without the marker.
+    const fn alone(actions: u32) -> Option<Self> {
+        let quick = (actions & QUICK) >> 14;
+        if actions & CHORD == 0 && quick.count_ones() == 1 { Some(Self(quick.trailing_zeros() as u8)) } else { None }
     }
 }
 
@@ -71,17 +80,19 @@ pub enum KeyPress {
 pub enum CarryKey {
     #[default]
     Up,
+    /// Down, its press in no input yet: the next one built carries it.
+    Pressed,
     Down,
 }
 impl CarryKey {
     pub const fn step(self, press: Option<KeyPress>) -> Self {
-        match press {
-            Some(KeyPress::Pressed) => Self::Down,
-            Some(KeyPress::Released) => Self::Up,
-            None => self,
+        match (self, press) {
+            (Self::Up, Some(KeyPress::Pressed)) => Self::Pressed,
+            (_, Some(KeyPress::Released)) => Self::Up,
+            (key, _) => key,
         }
     }
-    pub const fn is_down(self) -> bool { matches!(self, Self::Down) }
+    pub const fn is_down(self) -> bool { !matches!(self, Self::Up) }
 }
 
 /// Client input latch: releasing the modifier before the quick key must
@@ -92,7 +103,12 @@ pub enum Chord {
     Held { keys: u8, command: Option<QuickSlot> },
 }
 impl Chord {
-    pub fn step(&mut self, actions: u32, modifier_down: bool) -> u32 {
+    /// One input built: H's press goes into it, the drop command unless a
+    /// quick-use key makes it the chord's, and H is only held after it.
+    pub fn step(&mut self, actions: u32, key: &mut CarryKey) -> u32 {
+        let pressed = *key == CarryKey::Pressed;
+        if pressed { *key = CarryKey::Down; }
+        let modifier_down = key.is_down();
         let keys = ((actions & QUICK) >> 14) as u8;
         if let Self::Held { keys: held, command } = *self {
             if keys & held != 0 {
@@ -105,7 +121,7 @@ impl Chord {
         if modifier_down && keys != 0 {
             *self = Self::Held { keys, command: QuickSlot::from_actions(encoded) };
         }
-        encoded
+        if pressed && keys == 0 { encoded | DROP_COMMAND } else { encoded }
     }
 }
 
@@ -138,7 +154,9 @@ pub struct Carry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Tick { now: Time, owned: bool },
+    /// `artefact`: the one in the quick slot `Carry::slot` names, if any.
     Input { now: Time, actions: u32, artefact: Option<Artefact> },
+    /// The offer left the hand: a teammate took it, or H dropped it.
     Taken { now: Time, token: Token },
     Gone,
     PendingLost,
@@ -182,6 +200,20 @@ impl Carry {
     }
     pub const fn offer(self) -> Option<Token> {
         if let Phase::Offering(token) = self.phase { Some(token) } else { None }
+    }
+    /// The quick slot an input's artefact key names: the chord's; with an
+    /// artefact in the hand or coming, also a quick-use key alone (the owner,
+    /// 2026-12-19: "arti in hand -> second arti -> second arti in hand").
+    pub const fn slot(self, raw: u32) -> Option<QuickSlot> {
+        match QuickSlot::from_actions(raw) {
+            None if self.artefact().is_some() || self.pending().is_some() => QuickSlot::alone(raw),
+            chord => chord,
+        }
+    }
+    /// The offer a press of H drops: its command's edge while the artefact is up.
+    pub const fn drop_pressed(self, raw: u32) -> Option<Token> {
+        let mask = CHORD | QUICK;
+        if raw & mask == DROP_COMMAND && self.last_raw & mask != DROP_COMMAND { self.offer() } else { None }
     }
     pub const fn use_pressed(self, raw: u32) -> bool { raw & USE != 0 && self.last_raw & USE == 0 }
     /// Whether `bit` of the raw mask went down at this input (patch 171's Drop key).
@@ -242,9 +274,10 @@ impl Carry {
                 }
             }
             Event::Input { now, actions: raw, artefact } => {
-                let command = QuickSlot::from_actions(raw);
-                if command.is_some() && command != QuickSlot::from_actions(self.last_raw) {
-                    if let Some(artefact) = artefact {
+                let slot = self.slot(raw);
+                let named = slot.and(artefact);
+                if slot.is_some() && slot != self.slot(self.last_raw) {
+                    if let Some(artefact) = named {
                         if let Phase::LoweringHand { token, .. } = self.phase && token.artefact == artefact {
                             // Pressed again while it goes down: back up from here.
                             self.phase = Phase::Raising { token, start: now, from: self.height(now) };
@@ -266,11 +299,11 @@ impl Carry {
                             };
                         }
                     }
-                } else if self.active() && (raw & CANCEL != 0 || (raw & CHORD == 0 && raw & QUICK != 0)) {
+                } else if self.active() && (raw & CANCEL != 0 || (raw & CHORD == 0 && raw & QUICK != 0 && named.is_none())) {
                     self.cancel(now);
                 }
                 let consumed_use = self.last_raw & USE != 0 && self.last_passed & USE == 0;
-                // Patch 419 weapon pump / crank chord (`CHORD | 0b11_1110 << 14`): strip `QUICK`
+                // Patch 420 weapon pump / crank chord (`CHORD | 0b11_1110 << 14`): strip `QUICK`
                 // so native quick-slots never fire, and preserve `CHORD` (bit 29) for `wants_pump`
                 // while not carrying an artefact. Does not collide with oxygen tank (`QUICK == 0`),
                 // artefact carry (`count_ones == 1`), pickup/corpse-shot (`PATTERNS[0..40]`), or
@@ -564,10 +597,10 @@ mod tests {
         assert_eq!(encode_chord(QUICK, false), QUICK);
         assert_eq!(encode_chord(QUICK | (1 << 9), false), QUICK | (1 << 9));
         let mut chord = Chord::Idle;
-        let encoded = chord.step(1 << 14, true);
-        assert_eq!(chord.step(1 << 14, false), encoded);
-        assert_eq!(chord.step(0, false), 0);
-        assert_eq!(chord.step(1 << 14, false), 1 << 14);
+        let encoded = chord.step(1 << 14, &mut CarryKey::Down);
+        assert_eq!(chord.step(1 << 14, &mut CarryKey::Up), encoded);
+        assert_eq!(chord.step(0, &mut CarryKey::Up), 0);
+        assert_eq!(chord.step(1 << 14, &mut CarryKey::Up), 1 << 14);
         let mut c = equip(0);
         input(&mut c, 1, BLOCKED | 0x11 | (1 << 24));
         assert_eq!(c.filtered() & BLOCKED, 0);
@@ -601,7 +634,8 @@ mod tests {
         for press in [1 << 16, MELEE] {
             let mut c = equip(0);
             tick(&mut c, 800); input(&mut c, 800, 0);
-            input(&mut c, 810, press);
+            // A medkit's key: no artefact in its slot.
+            c.step(Event::Input { now: Time(810), actions: press, artefact: None });
             assert!(matches!(c.phase(), Phase::LoweringHand { .. }), "{press:#x}");
             assert_eq!(c.filtered() & press, 0);
             tick(&mut c, 1600);
@@ -689,7 +723,7 @@ mod tests {
     /// actions, through the key state and the chord as the input builder runs them.
     fn key_tick(key: &mut CarryKey, chord: &mut Chord, press: Option<KeyPress>, actions: u32) -> u32 {
         *key = key.step(press);
-        chord.step(actions, key.is_down())
+        chord.step(actions, key)
     }
 
     #[test]
@@ -698,7 +732,8 @@ mod tests {
         let offer = QuickSlot::parse(3).unwrap().command();
         // H down, held with no event of its own, then 4: the chord, never 4's quick use.
         let (mut key, mut chord) = (CarryKey::Up, Chord::Idle);
-        assert_eq!(key_tick(&mut key, &mut chord, Some(KeyPress::Pressed), 0), 0);
+        assert_eq!(key_tick(&mut key, &mut chord, Some(KeyPress::Pressed), 0), DROP_COMMAND);
+        assert_eq!(key_tick(&mut key, &mut chord, Some(KeyPress::Pressed), 0), 0, "a repeat is no press");
         assert_eq!(key_tick(&mut key, &mut chord, None, 0), 0);
         assert_eq!(key_tick(&mut key, &mut chord, None, four), offer);
         assert_eq!(key_tick(&mut key, &mut chord, None, four), offer);
@@ -714,5 +749,40 @@ mod tests {
         // A repeat of H keeps it down.
         assert_eq!(CarryKey::Down.step(None), CarryKey::Down);
         assert_eq!(CarryKey::Up.step(None), CarryKey::Up);
+    }
+
+    /// The owner, 2026-12-19: "H again is drop"; "arti in hand -> second
+    /// arti -> second arti in hand".
+    #[test]
+    fn h_drops_the_artefact_up_but_not_in_a_chord_and_a_key_alone_switches() {
+        let up = || { let mut c = equip(0); tick(&mut c, 800); input(&mut c, 800, 0); c };
+        // H's press alone, the artefact up: dropped, once; the empty hand goes down.
+        let (mut key, mut chord) = (CarryKey::Up, Chord::Idle);
+        let h = key_tick(&mut key, &mut chord, Some(KeyPress::Pressed), 0);
+        let mut c = up();
+        let token = c.drop_pressed(h).unwrap();
+        assert_eq!(Some(token), c.offer());
+        input(&mut c, 810, h);
+        assert_eq!(c.drop_pressed(h), None);
+        c.step(Event::Taken { now: Time(810), token });
+        assert!(matches!(c.phase(), Phase::LoweringEmptyHand { .. }));
+        assert_eq!(c.filtered() & QUICK, 0);
+        // Still rising: nothing.
+        let mut rising = equip(0); tick(&mut rising, 400);
+        assert_eq!(rising.drop_pressed(h), None);
+        // H's press with a quick-use key down is the chord: no drop.
+        let (mut key, mut chord) = (CarryKey::Up, Chord::Idle);
+        let chorded = key_tick(&mut key, &mut chord, Some(KeyPress::Pressed), 1 << 16);
+        assert_eq!(chorded, QuickSlot(2).command());
+        assert_eq!(up().drop_pressed(chorded), None);
+        // Another artefact's key alone switches to it, held it stays the switch.
+        let second = Artefact { id: ArtefactId::parse(8).unwrap(), slot: ContainerIndex::parse(2).unwrap() };
+        let mut c = up();
+        for now in [900, 950] {
+            c.step(Event::Input { now: Time(now), actions: 1 << 16, artefact: Some(second) });
+            assert_eq!(c.pending(), Some(second));
+        }
+        tick(&mut c, 2000);
+        assert_eq!(c.offer().unwrap().artefact, second);
     }
 }

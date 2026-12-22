@@ -25,14 +25,14 @@ fn release_data_has_four_complete_ballots() {
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     let projects = session::v026g::pvb::bot_projects();
-    assert_eq!(projects.len(), 24);
+    assert_eq!(projects.len(), 50);
     let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for project in projects {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(pvb::offered_maps(), &dir);
-    assert_eq!(all.len(), 144);
+    assert_eq!(all.len(), 213);
     assert_eq!(all, pvb::MAPS.as_slice());
     // Vostok has independent weather files. Chemical Plant shares day across
     // the three weathers. Both variants use the Batteries file in each.
@@ -40,8 +40,13 @@ fn release_data_has_four_complete_ballots() {
         (33, maps::weather::RAIN, maps::GameMode::Batteries, 3),
         (12, maps::weather::DAY, maps::GameMode::Batteries, 9),
         (12, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 3),
+        // London 0.32 has a separate rain layout. Its day also serves Blackout and Faction Wars.
+        (9, maps::weather::DAY, maps::GameMode::Batteries, 4),
+        (9, maps::weather::RAIN, maps::GameMode::Batteries, 1),
+        (9, maps::weather::DAY, maps::GameMode::Research, 1),
+        (32, maps::weather::DAY, maps::GameMode::TimedBatteries, 3),
         // The originals and their v0.21 ports both lose the same source.
-        (2, maps::weather::DAY, maps::GameMode::Batteries, 12),
+        (2, maps::weather::DAY, maps::GameMode::Batteries, 18),
         (4, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 6),
     ] {
         let source = maps::find(level, weather, mode).unwrap().project;
@@ -57,11 +62,14 @@ fn release_data_has_four_complete_ballots() {
     std::fs::remove_dir_all(&dir).unwrap();
     world.core.settings.pvb.bot_maps = all;
     let entries = world.core.room_entries();
-    for (level, original) in [(12, 12), (33, 33), (25, 2), (31, 4)] {
+    for (level, original) in [(12, 12), (33, 33), (25, 2), (31, 4), (9, 9), (32, 32)] {
         let choices: Vec<_> = pvb::offered_maps().filter(|map| map.level == level).collect();
-        assert_eq!(choices.len(), 12);
+        assert_eq!(choices.len(), if level == 32 { 9 } else { 12 });
         for map in choices {
-            let weather = if level == 33 { map.weather } else { maps::weather::DAY };
+            let weather = match (level, map.weather) {
+                (33, _) | (9, maps::weather::RAIN) => map.weather,
+                _ => maps::weather::DAY,
+            };
             let source = maps::find(original, weather, map.mode).unwrap();
             assert_eq!(pvb::bot_project(map), source.project);
             assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));

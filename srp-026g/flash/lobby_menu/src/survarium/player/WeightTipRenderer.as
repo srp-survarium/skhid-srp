@@ -15,6 +15,7 @@ package survarium.player
    import survarium.controls.ItemInfoRenderer;
    import survarium.buttons.ModificatorListRenderer;
    import survarium.data.IconContainer;
+   import survarium.char.TreeEmblem;
 
    // Reuse the weapon card's actual frame, critical-damage divider and rows.
    // No duplicate drawing, replacement icons or separate font definitions.
@@ -116,6 +117,20 @@ package survarium.player
          var holder:Sprite = new Sprite();
          holder.name = "kill" + icon;
          holder.addChild(image);
+         return holder;
+      }
+
+      // A tree emblem's box in the cell: its bitmap (TreeEmblem, 31 to 33 px) holds its glyph nearly
+      // whole, on a faint shade; so fitted, the glyph is as large as an atlas glyph (GLYPH).
+      private static const EMBLEM:Rectangle = new Rectangle(4,4,30,30);
+
+      // A set's skill points' tree, its tab's emblem (TreeEmblem: white, as the hud's kill icons) in the
+      // modifier icons' colour.
+      private function treeIcon(tree:int) : Sprite
+      {
+         var holder:Sprite = new Sprite();
+         holder.name = "tree" + tree;
+         holder.addChild(TreeEmblem.fitted(tree,EMBLEM,iconTint()));
          return holder;
       }
 
@@ -324,7 +339,7 @@ package survarium.player
             }
             var row:ModificatorListRenderer = _rows[i];
             row.validateNow();
-            row.data = {icon:entry.kill != undefined ? killIcon(entry.kill) : entry.group != undefined ? groupIcon(i,entry.group) : icons.getIcon(entry.icon),label:entry.label};
+            row.data = {icon:entry.kill != undefined ? killIcon(entry.kill) : entry.group != undefined ? groupIcon(i,entry.group) : entry.tree != undefined ? treeIcon(entry.tree) : icons.getIcon(entry.icon),label:entry.label};
             row.validateNow();
             oneLine(row);
             // One icon column for the card: as wide as a weapon's box when one shows.

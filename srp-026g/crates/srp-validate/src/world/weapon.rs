@@ -149,7 +149,7 @@ impl Transition {
 /// by 48271 modulo 2^31 - 1).
 const MINSTD_MAX: u32 = 0x7FFF_FFFE;
 
-/// Patch 419's inline 3-byte mechanism state, saved right after
+/// Patch 420's inline 3-byte mechanism state, saved right after
 /// `m_is_round_chambered` and before the `m_user` branch for weapons with
 /// `parameters/mechanism_kind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,7 +210,7 @@ impl WeaponState {
         self.round_chambered
     }
 
-    /// Patch 419's 3-byte mechanism state (`pressure`, `spin`, `heat`), saved
+    /// Patch 420's 3-byte mechanism state (`pressure`, `spin`, `heat`), saved
     /// by a gun with `parameters/mechanism_kind` only.
     pub fn mechanism(&self) -> Option<MechanismState> {
         self.mechanism

@@ -1,0 +1,83 @@
+# The shooting range's weapon desk, the world's side (docs/notes/shooting-range-desk.md): its
+# state after the respawn rule's bytes in a range match (srp's options tag 13), the server's commits
+# played at each place's tick, slot 7 made the place's chosen build. The logic is range_desk.rs over
+# patch 85's switch (weapon_pickup.rs). Every site is another patch's too; this patch's hooks run
+# after theirs.
+name = "range_desk"
+patch = 85
+
+# the options read: whether the match is a shooting range's (tag 13)
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 12
+
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 12
+
+# the desk's state, the world's: after the respawn rule's own bytes (a range match is never a
+# free-for-all nor Freeze Tag, whose blocks go there)
+[[hook]]
+site = "respawn.save"
+handler = "on_save"
+order = 2
+
+[[hook]]
+site = "respawn.load"
+handler = "on_load"
+order = 2
+
+# every game's place tick: the server's desk value of this tick played
+[[hook]]
+site = "technical.place_tick"
+handler = "on_place_tick"
+order = 1
+
+# base_player::tick's entry: slot 7 made the place's chosen build
+[[hook]]
+site = "freeze.player_tick"
+handler = "on_player_tick"
+order = 3
+
+# base_player::initialize at a spawn: the chosen build installed before the spawn takes slot 7's gun
+[[hook]]
+site = "arms_race.spawn_gun"
+handler = "on_spawn_gun"
+order = 1
+
+# the match's end: the registry goes with the game world
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 12
+
+# The local display copies are cooked between simulation steps. Only a ready build
+# is submitted. The preview follows the scene camera without changing the view.
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 14
+
+[[hook]]
+site = "camera.apply"
+handler = "on_camera"
+order = 1
+
+# each frame: a request due to the match server (client report kind 9)
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 20
+
+# the map's project: its desk (`srp_range_desk`, the edit list range-desk-1.json), read at its insert
+[[hook]]
+site = "project.insert"
+handler = "on_project_insert"
+order = 6
+
+[[hook]]
+site = "project.removed"
+handler = "on_project_removed"
+order = 6

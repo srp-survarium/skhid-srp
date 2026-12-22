@@ -25,6 +25,8 @@ REGISTER = {**REGISTER, 'ebp': UC_X86_REG_EBP}
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
 # The carry chord's marker (bit 29) with quick slot 0's bit; slot n's is n bits on.
 COMMAND, USE = (1 << 29) | (1 << 14), 1 << 21
+# H's press with no quick-use key down (carry::DROP_COMMAND): the marker with quick bits 4 and 5.
+DROP = (1 << 29) | (0b110000 << 14)
 def slot(n): return (1 << 29) | (1 << (14 + n))
 
 
@@ -335,7 +337,8 @@ def main():
     print('ok: the artefact action (H) held triggers carry, Shift does not, and its release cannot activate the item')
     # A tick may bring no event of H at all: H down, a tick with none, then
     # 4 is the chord (never 4's quick use), as 4 then H.
-    assert builder.input(0, held=DOWN) == (0, True)
+    # H's press alone is the drop command, in that one input only.
+    assert builder.input(0, held=DOWN) == (DROP, True)
     assert builder.input(0) == (0, True)
     assert builder.input(quick) == (COMMAND, True), 'H held, then a quick key, activated the item'
     assert builder.input(quick) == (COMMAND, True)
@@ -348,7 +351,7 @@ def main():
     builder.input(0)
     # Held: the engine sends H's hold events; they keep it down (the owner's
     # rev 38 test: H+4 activated and 4 alone raised when hold read as up).
-    assert builder.input(0, held=DOWN) == (0, True)
+    assert builder.input(0, held=DOWN) == (DROP, True)
     assert builder.input(0, held=HOLD) == (0, True)
     assert builder.input(quick, held=HOLD) == (COMMAND, True), 'H held (hold events), then 4, activated the item'
     assert builder.input(0, held=UP) == (0, True)

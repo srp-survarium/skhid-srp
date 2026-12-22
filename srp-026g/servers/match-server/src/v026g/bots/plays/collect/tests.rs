@@ -12,6 +12,7 @@ use super::stand::{
 use super::take::FAILED_KEEP_MS;
 use super::take_block::NO_WAY_HOME_KEPT;
 use super::ways::{APPROACH_DETOUR, APPROACH_GOAL_M, APPROACH_MAX_WP, is_forward_approach};
+use super::zone_wait::{Gate, ZONE_WAIT_OVER};
 use crate::v026g::bots::crossing::START_HEALTH;
 use crate::v026g::bots::tactics::Access;
 use crate::v026g::bots::tactics::CROSS_MPS;
@@ -1973,6 +1974,108 @@ fn a_fetch_gives_up_when_no_way_leads_to_the_battery() {
         step(&mut state, target, &s.cx(0), &mut rng),
         Step::Failed("no way to it")
     );
+}
+
+/// [zone errand] The field with a zone of 3 m round (20, 0, 20) that `core` switches, a battery in its middle, bot 0 at `feet` and the
+/// carrier's way home from it worked out; the clock at `now`.
+fn with_core(zones: Vec<Zone>, core: mapdata::Anomaly, feet: Vec3, now: u32) -> Scenario {
+    let mut s = Scenario::field(Mode::Batteries);
+    let world = crate::v026g::bots::tactics::tests::field_with(|map| {
+        map.zones = zones;
+        map.anomalies = vec![core];
+    });
+    s.tactics = Tactics::new(world.clone(), 0.5);
+    s.tactics.hazards.attach(crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0x8000_0042));
+    s.bot(0, 0, feet);
+    s.battery(BatteryState::Free(IN_THE_CORE));
+    assert!(s.tactics.carrier_static_way(IN_THE_CORE, s.view.containers[0].at, Some(0), true).unwrap().is_some());
+    clock(&mut s, now);
+    s
+}
+
+const IN_THE_CORE: Vec3 = Vec3::new(20.0, 0.0, 20.0);
+
+/// The match at `now`, for the scenario and its zones.
+fn clock(s: &mut Scenario, now: u32) {
+    s.view.clock = now;
+    s.tactics.hazards.advance(now);
+}
+
+/// [zone errand] Vostok's transformer Electra round a battery: its floors are shut from 15.15 to 22.25 s, and again from 36.35 s. The
+/// battery stays a candidate all the while; the fetch goes to the last dry floor on its carrier's way out and waits there, goes in once
+/// the way in, the take and the way out fit, turns back out of the zone when they no longer do, and ends after the longest wait.
+#[test]
+fn a_battery_in_zones_shut_for_now_is_waited_for_at_their_edge() {
+    use crate::v026g::bots::anomalies::tests::electra_map;
+    let map = electra_map();
+    let mut s = with_core(map.zones.clone(), map.anomalies[0].clone(), Vec3::new(10.0, 0.0, 10.0), 17_000);
+    let target = TargetRef::Battery(0);
+    s.current = Some((PlayKind::Collect, target, 16_000));
+    let mut rng = Rng::new(1);
+    let mut state = State::fetch();
+    let goal = |step: Step| match step {
+        Step::Continue(Intent { go: Go::To { at, .. }, .. }) => at,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(collects(&s), vec![target], "shut for now, and still offered");
+    let edge = goal(step(&mut state, target, &s.cx(0), &mut rng));
+    let node = s.tactics.world.grid.locate(edge, 1.0).unwrap();
+    assert!(s.tactics.hazards.hazard_free(node) && (3.0..6.0).contains(&edge.distance_xz(IN_THE_CORE)), "{edge:?}");
+    assert!(matches!(state, State::Fetch { gate: Gate::Unasked, .. }), "not there yet: {state:?}");
+    // On it: it stands there till the way is open, then goes in.
+    s.bot(0, 0, edge);
+    for now in [19_000, 20_150, 21_500] {
+        clock(&mut s, now);
+        assert_eq!(goal(step(&mut state, target, &s.cx(0), &mut rng)), edge, "{now}");
+        assert!(matches!(state, State::Fetch { gate: Gate::Waits(19_000), .. }), "{state:?}");
+    }
+    clock(&mut s, 22_300);
+    assert_eq!(goal(step(&mut state, target, &s.cx(0), &mut rng)), IN_THE_CORE);
+    assert!(matches!(state, State::Fetch { gate: Gate::Begun, .. }), "{state:?}");
+    // Being late is counted when it goes in, and turns no fetch back that is in: 1.5 s longer in the zone.
+    s.bot(0, 0, Vec3::new(20.0, 0.0, 18.0));
+    let mut turned = 0;
+    for now in (22_300..36_300).step_by(50) {
+        clock(&mut s, now);
+        let mut begun = State::Fetch { walk_in: None, gate: Gate::Begun };
+        let fresh = goal(step(&mut State::fetch(), target, &s.cx(0), &mut rng));
+        turned += u32::from(fresh != goal(step(&mut begun, target, &s.cx(0), &mut rng)));
+    }
+    assert_eq!(turned, 30);
+    s.bot(0, 0, edge);
+    // Late in the open time the way in is open and the way out is not: not begun; and one already in turns back to the edge.
+    clock(&mut s, 35_500);
+    assert!(s.cx(0).reachable(IN_THE_CORE, false), "the way in alone is open");
+    let mut late = State::fetch();
+    assert_eq!(goal(step(&mut late, target, &s.cx(0), &mut rng)), edge);
+    s.bot(0, 0, Vec3::new(20.0, 0.0, 18.0));
+    assert_eq!(goal(step(&mut State::fetch(), target, &s.cx(0), &mut rng)), edge);
+    // The longest wait over: left, for this bot alone.
+    s.bot(0, 0, edge);
+    let max = (s.cx(0).num(n::ZONE_WAIT_S) * 1000.0) as u32;
+    let since = |ms: u32| State::Fetch { walk_in: None, gate: Gate::Waits(37_000 - ms) };
+    clock(&mut s, 37_000);
+    assert_eq!(goal(step(&mut since(max), target, &s.cx(0), &mut rng)), edge);
+    let over = step(&mut since(max + 1), target, &s.cx(0), &mut rng);
+    assert_eq!(over, Step::Failed(ZONE_WAIT_OVER));
+    assert!(fails_aside(ZONE_WAIT_OVER));
+}
+
+/// [zone errand] The same battery in a cloud whose energy the players raise: shut, it is no candidate and its fetch ends at once, as
+/// before (its carrier's forecast finds the way home shut), though the energy with nobody in it opens the floors in 5 s.
+#[test]
+fn a_battery_in_a_cloud_players_feed_is_left_as_before() {
+    use crate::v026g::bots::anomalies::tests::{cloud, core_world, cylinder, zone};
+    let zones = vec![zone("low", cylinder(70.0, 5.0, 0.5), 0.07), zone("lvl1", cylinder(70.0, 5.0, 0.5), 0.07), zone("lvl3", cylinder(20.0, 20.0, 3.0), 0.9)];
+    let mut s = with_core(zones, cloud(), Vec3::new(10.0, 0.0, 10.0), 10_000);
+    let target = TargetRef::Battery(0);
+    s.current = Some((PlayKind::Collect, target, 9_000));
+    let world = core_world(s.tactics.hazards.anomalies().unwrap(), 0, Some(0), 1_100.0, 0);
+    assert_eq!(s.tactics.hazards.sync_from_world(&world, 10_000).synced.len(), 1);
+    clock(&mut s, 10_050);
+    assert_eq!(s.cx(0).zone_wait(IN_THE_CORE, false), None);
+    assert_eq!(s.cx(0).take_block(IN_THE_CORE), Some("no way to its stand"));
+    assert_eq!(step(&mut State::fetch(), target, &s.cx(0), &mut Rng::new(1)), Step::Failed(NO_WAY_HOME_FROM_IT));
 }
 
 /// The field with, when `shut_home`, a zone on all match round team 0's container at (12, 0, 30): its floors are shut to

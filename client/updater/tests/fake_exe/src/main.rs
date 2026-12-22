@@ -395,15 +395,15 @@ fn game(updater: &str, out: &str, stop: &str, say: &str) -> u32 {
     code
 }
 
+fn beside(suffix: &str) -> std::path::PathBuf {
+    let mut path = std::env::current_exe().expect("its own path").into_os_string();
+    path.push(suffix);
+    std::path::PathBuf::from(path)
+}
+
 /// `srp_offline.exe serve`'s stand-in.
 fn serve(line: &str) -> u32 {
     use std::io::{Read, Write};
-    let own = std::env::current_exe().expect("its own path");
-    let beside = |suffix: &str| {
-        let mut path = own.clone().into_os_string();
-        path.push(suffix);
-        std::path::PathBuf::from(path)
-    };
     let mut said = std::fs::OpenOptions::new().create(true).append(true).open(beside(".serve.txt")).expect("serve.txt");
     writeln!(said, "{line}").expect("serve.txt written");
     if beside(".fail").exists() {
@@ -432,6 +432,10 @@ fn main() {
         let arguments = updater_logic::args::split(&line);
         let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
         match argument(1) {
+            "prepare-range" => {
+                std::fs::write(beside(".prepare.txt"), line.as_bytes()).expect("prepare.txt");
+                ExitProcess(0);
+            }
             "open-replay-file" => {
                 // Exercise Explorer's association without cmd/start quoting.
                 let result = windows_sys::Win32::UI::Shell::ShellExecuteW(

@@ -6,9 +6,15 @@
 //! pitch's step * invert * 3/pi units ([`View`] says what a unit turns). The
 //! stock pitch's step is the render window's h / w x s (0x2402E9..0x2402FA,
 //! `mouse.pitch_step`); patch 46's death camera turns by its own steps, in
-//! radians (`mouse.death_pitch`).
+//! radians (`mouse.death_pitch`). The local player's held gun and a poll's
+//! moment are read here for the aim and scope sensitivities and the acceleration
+//! (docs/notes/mouse-options.md).
+
+use second_sight::View as Sights;
 
 use super::context::{Context, Reg};
+use super::hook::Thread;
+use super::world::read;
 use crate::raw;
 
 /// What a unit of the turn's pitch turns: the first-person view by the look
@@ -38,32 +44,66 @@ impl View {
     }
 }
 
+/// What a gun's main sight is to the look's multipliers (Call of Duty's
+/// split): a scope, whose aimed view replaces the gun's (`hide_weapon_on_aim`,
+/// +1808h, +11Ch: add_aimed_rifle_scope_to_scene 0x244BCF hides the gun by
+/// it), is high zoom; iron sights and any optic over the gun (every red dot,
+/// a x2 one too) are low zoom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zoom {
+    Low,
+    High,
+}
+
+/// The client weapon the local player holds, alive, as the look reads it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AimedGun {
+    /// The aim's progress (+5FCh), the game's float: 0 at the hip, 1 aimed
+    /// (update_camera's zoom eases by it, 0x1F350F).
+    pub progress: f32,
+    /// Its main sight's kind.
+    pub zoom: Zoom,
+    /// Patch 206's two sights at the user's last tick; none for a gun of
+    /// one sight.
+    pub sights: Option<Sights>,
+}
+
 /// on_mouse_move at its pitch step (`mouse.pitch_step`): the yaw's step the
-/// game made, the handler's fov factor and what the pitch turns, read once;
-/// `set` writes the pitch's step where the replaced lines leave it.
+/// game made, the handler's fov factor, what the pitch turns and the local
+/// player's gun, read once; `set` writes the two steps where the replaced
+/// lines leave them.
 pub struct PitchStep<'a, 'c> {
     ctx: &'a mut Context<'c>,
     horizontal: f32,
     fov_factor: f32,
     view: View,
+    gun: Option<AimedGun>,
 }
 
 impl<'a, 'c> PitchStep<'a, 'c> {
     pub fn at(ctx: &'a mut Context<'c>) -> Option<PitchStep<'a, 'c>> {
         use raw::site::mouse_pitch_step as site;
+        let thread = ctx.thread();
         // SAFETY: the site's ESP is on_mouse_move's frame on the game's
         // thread; its [esp+18h] the handler (the function's ECX, alive for
         // the call), its [esp+28h] the float the game stored at 0x240289;
         // the handler's game world, its game, network client and local
         // player are the game's for the call (patch 46 reads the same chain).
-        let (horizontal, fov_factor, view) = unsafe {
+        let (horizontal, fov_factor, view, gun) = unsafe {
             let frame = site::frame(ctx)?;
             let handler = frame.handler()?;
-            let look_pitch = handler.game_world().and_then(|world| world.game()).and_then(|game| game.network_client())
-                .and_then(|client| client.local_player()).map(|player| *player.look_pitch());
-            (*frame.horizontal(), *handler.fov_factor(), View::of(*handler.mode(), look_pitch))
+            let player = handler.game_world().and_then(|world| world.game()).and_then(|game| game.network_client())
+                .and_then(|client| client.local_player());
+            let look_pitch = player.map(|player| *player.look_pitch());
+            let gun = player.and_then(|player| aimed_gun(thread, player));
+            (*frame.horizontal(), *handler.fov_factor(), View::of(*handler.mode(), look_pitch), gun)
         };
-        Some(PitchStep { ctx, horizontal, fov_factor, view })
+        Some(PitchStep { ctx, horizontal, fov_factor, view, gun })
+    }
+
+    /// The gun the local player holds when it is alive and holds one.
+    pub fn gun(&self) -> Option<AimedGun> {
+        self.gun
     }
 
     pub fn view(&self) -> View {
@@ -81,10 +121,61 @@ impl<'a, 'c> PitchStep<'a, 'c> {
     }
 
     /// The pitch's step before the invert and 3/pi (XMM1), and the yaw's step
-    /// in XMM2, as the replaced lines leave them; the caller skips them.
-    pub fn set(self, pitch: f32) {
+    /// (XMM2, the one 0x240349 turns the yaw by), as the replaced lines leave
+    /// them; the caller skips them.
+    pub fn set(self, pitch: f32, yaw: f32) {
         self.ctx.set_xmm_f32(1, pitch);
-        self.ctx.set_xmm_f32(2, self.horizontal);
+        self.ctx.set_xmm_f32(2, yaw);
+    }
+}
+
+/// `player`'s held client weapon when it is alive and holds one.
+///
+/// # Safety
+/// `player` is the network client's local player, alive for the caller's
+/// hook on the game's thread.
+unsafe fn aimed_gun(thread: &Thread, player: raw::Player) -> Option<AimedGun> {
+    // SAFETY: the caller's live player: its byte and its held item (0 or
+    // its active object); the item is read as a client weapon only after
+    // its vtable says it is one (update_camera's cast, 0x1F34C5, takes the
+    // same class), then its optic (its own, alive with it) and its floats.
+    unsafe {
+        if read(player.alive()) == 0 {
+            return None;
+        }
+        let held = player.held_item()?;
+        if read(held.vtable()) != raw::image::WEAPON_VTABLE {
+            return None;
+        }
+        let weapon = held.weapon();
+        let scope = weapon.optics().is_some_and(|optic| read(optic.hide_weapon_on_aim()) != 0);
+        Some(AimedGun {
+            progress: read(weapon.aim_progress()),
+            zoom: if scope { Zoom::High } else { Zoom::Low },
+            sights: super::second_sight::sight(thread, weapon),
+        })
+    }
+}
+
+/// A moment of a mouse poll: the performance counter, in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PollMoment(f64);
+
+impl PollMoment {
+    pub fn now(thread: &Thread) -> PollMoment {
+        let frequency = super::clock::frequency(thread).max(1);
+        PollMoment(super::clock::counter(thread) as f64 * 1000.0 / frequency as f64)
+    }
+
+    /// The milliseconds from `earlier` to this moment.
+    pub fn since(self, earlier: PollMoment) -> f64 {
+        self.0 - earlier.0
+    }
+
+    /// A made-up moment for the patches' unit tests.
+    #[cfg(test)]
+    pub const fn at(ms: f64) -> PollMoment {
+        PollMoment(ms)
     }
 }
 

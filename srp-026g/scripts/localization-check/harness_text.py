@@ -17,9 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'client-patches'))
 from localization_026g import CATALOG, LANGUAGES, expand_keys, flash_rows, read_translations  # noqa: E402
 
 # The stock texts a harness lays out: beside the weight and speed in the inventory's profile (the
-# weight-ui harness); the shop's foot: Buy, the compare box (the shop-owned-mark harness).
+# weight-ui harness); the shop's foot: Buy, the compare box (the shop-owned-mark harness); the skills
+# window's points to spend (the set-skill-points harness).
 STOCK_KEYS = {'equipment_weight': 'st_equipment_weight',
-              'buy': 'st_buy', 'checkbox_compare_items': 'st_checkbox_compare_items'}
+              'buy': 'st_buy', 'checkbox_compare_items': 'st_checkbox_compare_items',
+              'points_aviable': 'st_points_aviable'}
 
 
 def main():

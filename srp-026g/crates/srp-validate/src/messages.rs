@@ -123,13 +123,13 @@ pub const CARRIED_REPLAY: u8 = 0x08;
 /// Bit 30 of an input's actions: the second sight's switch key
 /// (`scope_next`, client patch 206), on its press only. With bit 28 (stock
 /// `Action::SPOT`), bit 29 (shared between client patches 78/85's chord
-/// marker when `QUICK_USE != 0` and client patch 419's weapon pump / wind
+/// marker when `QUICK_USE != 0` and client patch 420's weapon pump / wind
 /// action when `QUICK_USE == 0`), and bit 31 (the native per-input flag),
 /// every bit of the mask is an action a client sends.
 pub const SCOPE_NEXT: u32 = 1 << 30;
 
 /// Bit 29 of an input's actions: post-filter manual pneumatic pump / capacitor
-/// dynamo / clockwork spring crank flag (`pump_weapon`, client patch 419).
+/// dynamo / clockwork spring crank flag (`pump_weapon`, client patch 420).
 /// On the wire, the client sends [`PUMP_CHORD`] (bit 29 + free 6-bit chord
 /// pattern `0b11_1110` in `QUICK_USE`) so it never collides with oxygen tank
 /// (`CHORD` with `QUICK == 0`), artefact carry (1-bit `QUICK`), weapon pickup /
@@ -533,7 +533,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // the quick keys' `{9, 9 x roster, three kits' orders a place}`
         // (`quick_order::Order::of_nibbles` each, not every one the default),
         // and `{12, 1, 1}` of a match that plays from its first entry (patch
-        // 310: the time rule's countdown 0 s; any mode, any roster).
+        // 310: the time rule's countdown 0 s; any mode, any roster), and a
+        // shooting range's `{13, 1, 1}` (its weapon desk; two teams).
         let (mut mode, mut faces, mut notices, mut private) = (false, false, false, false);
         let (mut quick, mut at_once) = (false, false);
         // The mode's entry is one of a mode with a notice.
@@ -586,6 +587,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                         .is_some_and(|entry| entry.iter().any(|&face| face != 0))
                         && !core::mem::replace(&mut faces, true)
                 }
+                // A shooting range's (`shooting-range-desk.md`): two teams, its weapon desk.
+                [13, 1, 1, ..] => !own_sides && !core::mem::replace(&mut mode, true),
                 [8, 1, 1, ..] => !core::mem::replace(&mut private, true),
                 [12, 1, 1, ..] => !core::mem::replace(&mut at_once, true),
                 [9, len, entry @ ..] if usize::from(*len) == QUICK_KEYS_PLACE * usize::from(roster) => {

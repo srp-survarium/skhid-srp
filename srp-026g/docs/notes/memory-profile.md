@@ -48,6 +48,9 @@ Each snapshot has:
   and patch 164's sharing (`pool shared`): the ranges it keeps, the buffers that hold a range
   another holds too, the bytes those did not copy now and at most, the ranges not kept (its
   table full);
+- patch 419's shared shaders (`shaders`; `renderer-026g.md` section 12): the vertex shaders it
+  keeps and the requests since the start that one of them answered (each a shader the game did
+  not make), the same of the pixel shaders, and the shaders not kept (its table full);
 - each arena of the engine's list (0xA808FC): its name, place and size, and its use
   as patch 126's reader finds it (a doug_lea heap walked chunk by chunk: used and
   largest free; the managed and the multithreaded arenas' counts), and a heap's free

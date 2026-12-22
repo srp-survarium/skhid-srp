@@ -1,4 +1,4 @@
-//! Patch 422 native boundary: pitch-modulated mono loop audio (Flamethrower pilot
+//! Patch 423 native boundary: pitch-modulated mono loop audio (Flamethrower pilot
 //! & jet stream, Tikhar overpressure hiss, Railgun capacitor hum, Clockwork Gatling
 //! spin loop, and active fire-pool crackle) with 5-point teardown cleanup.
 //!

@@ -63,6 +63,11 @@ pub struct Inventory<'a> {
     /// ladder pick (`weapon_pickup::Recipe::Ladder`) puts in slot 7; empty in
     /// any other match, where such a pick is refused.
     pub ladder: &'a [Item<'a>],
+    /// A shooting range's desk builds (`shooting-range-desk.md`): each listed
+    /// build's gun by its index as a slot-7 gun, what a desk pick
+    /// (`weapon_pickup::Recipe::Desk`) puts in slot 7; empty in any other
+    /// match, where such a pick is refused.
+    pub desk: &'a [Item<'a>],
     /// The damage model's body parts: the entries of the character's
     /// `hit_params` (`gameplay/hit_params/human_hit_params.options`).
     pub body_parts: usize,
@@ -119,7 +124,7 @@ pub enum Chamber {
     NotSaved,
 }
 
-/// Whether a weapon saves patch 419's 3-byte mechanism state (`pressure`,
+/// Whether a weapon saves patch 420's 3-byte mechanism state (`pressure`,
 /// `spin`, `heat`) right after `m_is_round_chambered` and before the `m_user`
 /// branch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

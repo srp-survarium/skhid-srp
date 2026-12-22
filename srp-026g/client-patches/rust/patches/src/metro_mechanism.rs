@@ -1,4 +1,4 @@
-//! Patch 419: true pneumatic pressure (Tikhar, Flamethrower), electromagnetic
+//! Patch 420: true pneumatic pressure (Tikhar, Flamethrower), electromagnetic
 //! capacitor charge (Railgun / Hellbreath), and clockwork spring + twin-barrel
 //! spin/heat (Gatling) mechanisms.
 //!

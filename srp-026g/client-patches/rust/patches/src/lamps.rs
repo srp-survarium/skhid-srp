@@ -570,7 +570,7 @@ pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Patch 420: forwards a Flamethrower thermal cone ray to breakable map lamps/bottles/bells.
+/// Patch 421: forwards a Flamethrower thermal cone ray to breakable map lamps/bottles/bells.
 pub fn hit_flame_ray(
     thread: &Thread,
     physics: crate::vostok::project::PhysicsId,

@@ -6,10 +6,8 @@ use crate::part_sets::{MAX_CHOICES, MAX_SLOTS, Parts, Sets};
 use crate::raw;
 
 use super::config::{ConfigTable, ConfigValue};
-use super::context::Context;
 use super::gun_cook::allocator;
 use super::log::{Piece, line};
-use super::world::read;
 use super::Lock;
 
 /// The sets, in memory of the game's allocator (the arena keeps a pointer:
@@ -20,9 +18,9 @@ const LABEL: &core::ffi::CStr = c"srp part sets";
 
 /// Replace the entire table for each dictionary. No partial table survives a
 /// rejected row or a dictionary without weapon parts.
-pub fn load(ctx: &Context<'_>) {
-    let sets = sets(ctx).unwrap_or(Sets::NONE);
-    SETS.with(ctx.thread(), |kept| match kept {
+pub fn load(thread: &super::Thread, root: Option<ConfigTable<'_>>) {
+    let sets = root.and_then(sets).unwrap_or(Sets::NONE);
+    SETS.with(thread, |kept| match kept {
         Some(kept) => **kept = sets,
         None => *kept = room().map(|room| {
             *room = sets;
@@ -59,20 +57,7 @@ pub fn kept_for_tests(sets: Sets) {
     SETS.with_current(|kept| *kept = Some(std::boxed::Box::leak(std::boxed::Box::new(sets))));
 }
 
-fn sets(ctx: &Context<'_>) -> Option<Sets> {
-    // SAFETY: the site's ESP, on_configs_loaded's entry: [esp+4] its
-    // queries_result, alive while the callback runs on this thread; the
-    // results' count, which the callback reads too (0x2C8AF5); the first,
-    // the static dictionary, a binary config (class 1Fh) whose root its
-    // loader relocated; the views of it do not outlive this call.
-    let root = unsafe {
-        let results = raw::site::attachments_dictionary_configs::frame(ctx)?.results()?;
-        if read(results.count()) == 0 {
-            return None;
-        }
-        let root = results.results().binary_config()?.root()?;
-        ConfigValue::read(root).and_then(ConfigValue::table).ok()?
-    };
+fn sets(root: ConfigTable<'_>) -> Option<Sets> {
     let Ok(Some(sets)) = root.get(c"srp_module_sets") else { return None };
     let Ok(entries) = sets.entries() else {
         line(&[Piece::Text("part sets: srp_module_sets is not a table of sets")]);

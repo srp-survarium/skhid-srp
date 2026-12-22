@@ -30,6 +30,9 @@ pub struct Roster<'a> {
     pub initial_players: usize,
     /// Arms Race's ladder (mode 20): what a ladder pick puts in slot 7.
     pub ladder: Option<survarium::v026g::arms_race::Ladder>,
+    /// A shooting range's listed desk builds (the match's mirror, `range_desk::State`): what a desk
+    /// pick puts in slot 7. Empty in any other match.
+    pub desk: &'a [range_desk::Build],
 }
 
 impl<'a> Roster<'a> {
@@ -39,7 +42,13 @@ impl<'a> Roster<'a> {
             profiles: &formed.profiles,
             initial_players: formed.initial_players,
             ladder: formed.equipment.ladder(),
+            desk: &[],
         }
+    }
+
+    /// The same match with its listed desk builds.
+    pub(super) fn with_desk(self, desk: &'a [range_desk::Build]) -> Self {
+        Self { desk, ..self }
     }
 }
 
@@ -129,7 +138,7 @@ fn place_kits(
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Checked {
     pub places: Vec<Option<PlaceWorld>>,
-    /// Active `FLM1` napalm fire pools read from the validated bullets section (patch 420).
+    /// Active `FLM1` napalm fire pools read from the validated bullets section (patch 421).
     pub fire_pools: Vec<FirePoolWire>,
 }
 
@@ -311,6 +320,13 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
     })
 }
 
+/// The guns `roster`'s match registers past its kits, in their order: Arms Race's ladder's
+/// (exe patch 279), a shooting range's listed desk builds' (`shooting-range-desk.md`, 2.8).
+pub(super) fn past_kits(roster: &Roster) -> Vec<u16> {
+    let ladder = roster.ladder.iter().flat_map(|ladder| ladder.guns().map(|(_, rung)| rung.gun));
+    ladder.chain(roster.desk.iter().map(|build| build.gun.get())).collect()
+}
+
 /// The contexts a world of `roster`'s match at `time` is read with, given
 /// to `read`: one for each count of late joiners its game may have
 /// installed, the most first. They differ in the game objects and in the
@@ -354,9 +370,12 @@ pub fn with_contexts<R>(
         .as_ref()
         .and_then(|ladder| survarium::v026g::arms_race::ladder_items(ladder).ok())
         .unwrap_or_default();
+    // A desk build whose gun the check cannot walk leaves its picks refused (the server lists none).
+    let desk = survarium::v026g::shooting_range::desk_items(roster.desk).unwrap_or_default();
     let inventory = kits.as_ref().map(|kits| Inventory {
         kits,
         ladder: &ladder,
+        desk: &desk,
         body_parts: item_params::body_parts(),
     });
     let bounds: Vec<usize> = (roster.initial_players.min(known)..=known).rev().collect();
@@ -374,7 +393,7 @@ pub fn with_contexts<R>(
     let by_places = survarium::v026g::animation_registry::shared().clips_by_places(
         map,
         &roster.profiles[..known],
-        roster.ladder.as_ref(),
+        &past_kits(&roster),
     );
     let clips: Vec<Clips> = bounds.iter().map(|&bound| by_places[bound]).collect();
     let objects: Vec<Objects> = held
@@ -405,6 +424,8 @@ pub fn with_contexts<R>(
             artefact_hunt: map.artefact_hunt,
             // The mode config's goal and batteries, as the game's rule reads them.
             catch_the_battery: map.catch_battery.map(|params| params.limits()),
+            // A range map's match carries the desk (its options' tag 13, the same test).
+            desk: if map.is_range() { world::Desk::Range } else { world::Desk::Off },
             clips: Some(clips),
         })
         .collect();

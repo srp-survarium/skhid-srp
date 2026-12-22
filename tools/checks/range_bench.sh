@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 418: the shooting range's sandbox weapon on the lobby's workbench (Unicorn).
+# Shooting range workbench (418) and in-match weapon desk (85) in Unicorn.
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}
@@ -10,5 +10,5 @@ nix develop -c bash -c '
     py=$(python3 -c "import sys; print(\"python%d.%d\" % sys.version_info[:2])")
     export PYTHONPATH="$1/lib/$py/site-packages"
     cd client-patches
-    python3 -u check_range_bench_026g.py "$2"
-' range-bench "$unicorn" "$exe"
+    python3 -u "$3" "$2"
+' range-bench "$unicorn" "$exe" "${1:-check_range_bench_026g.py}"

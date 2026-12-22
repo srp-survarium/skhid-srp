@@ -33,6 +33,12 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   shows it (`Loader.loadBytes`, then `unloadAndStop`): the main menu's Weapon view, the lobby's
   loading screen (`survarium.Picture`). A picture of the name of one of the original's bitmaps
   takes its place: the build leaves that bitmap and its binding out (the lobby's map pictures).
+- A bitmap of the original that no class binds is bound to a class of the tree by a row of
+  `bindings.tsv` beside `src/` (`class character`, tab-separated, `#` comments): the build adds the
+  binding to the SymbolClass of `bitmaps/`; `<class>` is a `BitmapData` of the tree, made with
+  `new <class>()`: the original's own pixels, not a copy. A character that is no bitmap or is bound
+  already, or a class the original binds, fails the build. The lobby's skills tabs' emblems
+  (`SkillTreeEmblem3` to `5`), which a set's skill points show.
 - A character the original places wrongly is a row of `placements.tsv` beside `src/`
   (`sprite frame depth from to`, tab-separated, `#` comments): in that DefineSprite's frame (from 1)
   the PlaceObject2 at that depth places `to` where the original places `from`; `to` `-` places

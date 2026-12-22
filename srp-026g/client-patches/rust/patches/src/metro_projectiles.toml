@@ -1,6 +1,6 @@
-# Patch 421: 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun slugs), pass-by whistle & wall-stuck bolts.
+# Patch 422: 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun slugs), pass-by whistle & wall-stuck bolts.
 name = "metro_projectiles"
-patch = 421
+patch = 422
 
 [[hook]]
 site = "resources.query_done"
@@ -41,7 +41,7 @@ order = 1
 [[hook]]
 site = "game_world.after_move"
 handler = "on_after_move"
-order = 15
+order = 16
 
 [[hook]]
 site = "match_core.unload"

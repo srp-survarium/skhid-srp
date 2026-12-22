@@ -1,6 +1,7 @@
 # Patch 112: the mouse look's pitch (docs/notes/mouse-pitch.md): 16:9's h / w
 # at every window, and "Lock vertical sensitivity" (1:1 unticked) kept in
-# user.cfg. Only the decisions: which sites, and the handlers; the logic is
+# user.cfg; the scope sensitivity and the mouse's acceleration
+# (docs/notes/mouse-options.md). Only the decisions: which sites, and the handlers; the logic is
 # mouse_pitch.rs. configs.start after patches 79, 83, 81 and 88 (orders 1 to
 # 4), options.callback after patches 79 and 83 (1, 2).
 name = "mouse_pitch"
@@ -23,3 +24,10 @@ handler = "on_pitch_step"
 [[hook]]
 site = "mouse.death_pitch"
 handler = "on_death_pitch"
+
+# every poll that read the mouse (patch 271's too), after patch 202's line and
+# patch 316's timeline (orders 0, 1): the acceleration's speed, timed by the poll
+[[hook]]
+site = "mouse.read"
+handler = "on_mouse_read"
+order = 2

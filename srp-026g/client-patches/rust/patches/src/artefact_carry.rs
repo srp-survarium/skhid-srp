@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use artefact_carry::{ArtefactId, Place, Refused};
-use artefact_carry::carry::{self, Carry, CarryKey, Event, KeyPress, QuickSlot, Token};
+use artefact_carry::carry::{self, Carry, CarryKey, Event, KeyPress, Token};
 use ragdoll::math::Vec3;
 use crate::vostok::{Action, ArtefactCarryOnInputExit, KeyboardAction, Context, Flow, InputHandler, Lock, GameCell, NoExit, ActionMask, Thread};
 
@@ -51,6 +51,8 @@ enum Offer {
     Grenade(crate::technical_return_to_sender::Prompt),
     Teammate,
     Gun(crate::weapon_pickup::Prompt),
+    /// The shooting range's weapon desk (`range_desk::aims`).
+    Desk,
 }
 
 fn machine(player: &Player<'_>, ctx: &Context<'_>) -> Carry {
@@ -87,7 +89,11 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     if !allowed {
         event(&player, ctx, Event::Gone);
     }
-    let artefact = QuickSlot::from_actions(actions).filter(|_| allowed)
+    // H's press with the artefact up: the death's drop, by the living.
+    if allowed && let Some(token) = before.drop_pressed(actions) && player.drop_carried(token.artefact) {
+        event(&player, ctx, Event::Taken { now, token });
+    }
+    let artefact = machine(&player, ctx).slot(actions).filter(|_| allowed)
         .and_then(|slot| player.inventory()?.quick_artefact(slot));
     event(&player, ctx, Event::Input { now, actions, artefact });
     if hunt == crate::artefact_hunt::Input::Used || catch == crate::catch_battery::Input::Used {
@@ -245,15 +251,18 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(mut handler) = InputHandler::at_builder_end(ctx) {
         let actions = handler.actions().bits();
         let mut chord = CHORD.get(ctx.thread());
-        let key = CARRY_KEY.get(ctx.thread());
-        let encoded = chord.step(actions, key.is_down());
+        let mut key = CARRY_KEY.get(ctx.thread());
+        let encoded = chord.step(actions, &mut key);
         CHORD.set(ctx.thread(), chord);
+        CARRY_KEY.set(ctx.thread(), key);
         handler.set_actions(ActionMask::from_bits(encoded));
         // Patch 180: Use's press on an offered live enemy grenade is its throw-back (patch 85 then
         // sees Use consumed).
         crate::technical_return_to_sender::on_input_end(&mut handler, ctx.thread());
         // Patch 85: Use's press on a dropped gun is sent as its pickup.
         crate::weapon_pickup::on_input_end(&mut handler, ctx.thread());
+        // The range desk: Use's press at the desk opens its menus (the gun's pickup first).
+        crate::range_desk::on_input_end(&mut handler, ctx.thread());
         // Patch 196: a shot into a corpse told in an input free of keys and commands.
         crate::corpse_shot_dark::on_input_end(&mut handler, ctx.thread());
     }
@@ -271,19 +280,25 @@ pub fn on_hud(ctx: &Context<'_>) {
     let local = native::local_player(ctx);
     if local.as_ref().is_some_and(|player| crate::artefact_hunt::offers(player) || crate::catch_battery::offers(player)) {
         crate::weapon_pickup::aim(ctx, None);
+        crate::range_desk::aimed(ctx.thread(), None);
         HINT.set(ctx.thread(), None);
         return;
     }
     let grenade = crate::technical_return_to_sender::aim(ctx, local.as_ref());
     let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
     let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry && grenade.is_none()));
+    // Then the range desk (`shooting-range-desk.md`, 2.10).
+    let desk = (gun.is_none() && !carry && grenade.is_none()).then(|| crate::range_desk::aims(ctx.thread(), local.as_ref())).flatten();
+    crate::range_desk::aimed(ctx.thread(), desk);
+    let desk = desk.is_some();
     let offer = match grenade {
         Some(grenade) => Some(Offer::Grenade(grenade)),
         None if carry => Some(Offer::Teammate),
-        None => gun.map(Offer::Gun),
+        None => gun.map(Offer::Gun).or(desk.then_some(Offer::Desk)),
     };
     let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return };
     if let Some(movie) = ui.hud_movie() {
+        crate::range_desk::notify(ctx.thread(), &movie);
         // Told when it changes: the movie keeps it, and shows or hides it
         // itself as the chat and the kits come and go. A movie never told
         // shows none.
@@ -304,6 +319,7 @@ pub fn on_hud(ctx: &Context<'_>) {
             }
             // Why it cannot be taken (none is silent).
             Some(Offer::Gun(crate::weapon_pickup::Prompt::Cannot(key))) => movie.invoke_text(c"root.show_artefact_offer", key),
+            Some(Offer::Desk) => movie.invoke_text(c"root.show_artefact_offer", c"st_srp_desk_change"),
             None => movie.invoke_text(c"root.show_artefact_offer", c""),
         };
         if shown { HINT.set(ctx.thread(), Some((movie.id(), offer))); }

@@ -28,6 +28,7 @@ dependencies = [
  "catch-battery-rule",
  "quick-order",
  "ragdoll",
+ "range-desk",
  "recoil",
  "second-sight",
  "sign-in-cipher",
@@ -49,6 +50,13 @@ version = "0.1.0"
 [[package]]
 name = "ragdoll"
 version = "0.1.0"
+
+[[package]]
+name = "range-desk"
+version = "0.1.0"
+dependencies = [
+ "weapon-pickup",
+]
 
 [[package]]
 name = "recoil"
@@ -84,6 +92,7 @@ dependencies = [
  "artefact-hunt-rule",
  "catch-battery-rule",
  "quick-order",
+ "range-desk",
  "recoil",
  "second-sight",
  "sponge",

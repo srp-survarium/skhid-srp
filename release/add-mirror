@@ -145,8 +145,10 @@ write_mirrors() {
 # Whether the site lists <url> for the file now (srp reads mirrors.tsv at
 # a request when it changed).
 served() {
-    local json key
-    json=$(curl -sS --max-time 20 "$TARGET_SITE$page" 2>/dev/null) || return 1
+    local json key asked=$TARGET_SITE$page
+    # over a base srp lists the patches at /patches?base=<its revision> alone (a 404 to any other ask)
+    if [[ $page == /patches ]]; then read_base_list; asked+=${BASE_ROW:+?base=$BASE_REV}; fi
+    json=$(curl -sS --max-time 20 "$asked" 2>/dev/null) || return 1
     if [[ $page == /game ]]; then key='.'; else key=".\"${name#resources.db.}\""; fi
     jq -e --arg url "$url" "$key.urls | index(\$url) != null" <<<"$json" >/dev/null 2>&1
 }

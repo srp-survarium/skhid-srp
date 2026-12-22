@@ -337,8 +337,8 @@ impl Core<'_> {
 
             // ---- skills (0x48): the client has no `83 48`; 0x8C is the
             // answer, and the kits carry the skills' modifiers ----
-            M::SetSkills { skills } => {
-                let set = rules::set_skills(&mut who.account.locked(), &skills);
+            M::SetSkills { skills, set } => {
+                let set = rules::set_skills(&mut who.account.locked(), &skills, &set);
                 self.skills_answer(who, set.map(drop));
             }
             M::ResetSkills { branch } => {

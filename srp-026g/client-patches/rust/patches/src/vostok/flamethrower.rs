@@ -1,4 +1,4 @@
-//! Patch 420 native boundary: Flamethrower thermal cone, synchronized `FLM1` fire pools,
+//! Patch 421 native boundary: Flamethrower thermal cone, synchronized `FLM1` fire pools,
 //! burning DoT with dual-ray water extinguish, persistent `CharredGround` grass burn-away,
 //! `effect_burning.options` 1P/3P presentation, pooled fire particles, and `<= 12` clustered
 //! unshadowed dynamic orange point lights.
@@ -372,7 +372,7 @@ pub fn charred_snapshot(thread: &Thread) -> CharredSnapshot {
     })
 }
 
-/// Returns up to 4 nearest active fire pool positions for Patch 422 crackle loop audio.
+/// Returns up to 4 nearest active fire pool positions for Patch 423 crackle loop audio.
 pub(super) fn nearest_pool_positions(thread: &Thread, raw_world: raw::GameWorld) -> [Option<[f32; 3]>; 4] {
     let ref_pos = GameWorld::of(raw_world, thread)
         .network_client()

@@ -1,6 +1,6 @@
-# Patch 422: pitch-modulated mono loop audio & 5-point teardown cleanup.
+# Patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup.
 name = "metro_loop_audio"
-patch = 422
+patch = 423
 
 [[hook]]
 site = "sound.tick_pitch"
@@ -17,7 +17,7 @@ handler = "on_loaded"
 [[hook]]
 site = "game_world.after_move"
 handler = "on_after_move"
-order = 16
+order = 17
 
 [[hook]]
 site = "sights.deactivate"

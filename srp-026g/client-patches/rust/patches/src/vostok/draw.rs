@@ -248,6 +248,8 @@ impl BoneMask {
 /// The held weapon patch 45 draws at the bench, at `carry.weapon` (mt_draw
 /// about to draw a player's held item, the item's bones made).
 pub struct BenchWeapon<'t> {
+    weapon: raw::Weapon,
+    transform: raw::Float4x4,
     gun: Option<DictId>,
     bones: raw::Float4x4,
     count: u32,
@@ -276,22 +278,71 @@ impl<'t> BenchWeapon<'t> {
         // its exact vtable; its inventory item (+10h, its own) and that
         // item's dictionary entry, made before any weapon (update_weight
         // 0x2FC71C reads it of every item).
-        let gun = unsafe {
+        let (weapon, gun) = unsafe {
             let held = player.held_item()?;
             if read(held.vtable()) != raw::image::WEAPON_VTABLE {
                 return None;
             }
-            held.weapon().item().entry().and_then(|entry| DictId::new(read(entry.dict_id())))
+            (held.weapon(), held.weapon().item().entry().and_then(|entry| DictId::new(read(entry.dict_id()))))
         };
         // SAFETY: the frame's array of the held item's bones and its count
         // (0x2476AB made them; weapon::draw reads them right after the site).
         let (bones, count) = unsafe { (frame.item_bones()?, read(frame.item_bone_count())) };
-        Some(BenchWeapon { gun, bones, count, _thread: ctx.thread() })
+        Some(BenchWeapon { weapon, transform, gun, bones, count, _thread: ctx.thread() })
     }
 
     /// Its dictionary id.
     pub fn gun(&self) -> Option<DictId> {
         self.gun
+    }
+
+    pub fn identity(&self) -> super::attachments::WeaponId {
+        super::attachments::WeaponId::of(self.weapon)
+    }
+
+    pub fn measure(&self, id: DictId) -> Option<crate::weapon_balance::Shape> {
+        // SAFETY: this hook draws the held item, checked as a client weapon in at().
+        unsafe { super::attachments::preview::measured(self._thread, self.weapon, id) }
+    }
+
+    /// The animated body's bind-to-idle transform, bench rotation and destination. The
+    /// building player's hidden decal transform must remain under the floor until READY.
+    pub fn pose(&self) -> Option<(weapon_modules::Affine, weapon_modules::Affine, [f32; 3])> {
+        use weapon_modules::Affine;
+        if self.count < 2 { return None; }
+        let table = raw::image::weapon_table();
+        // SAFETY: patch 45 owns this state. Its matrix entry has just selected the
+        // transform for mt_draw. Only a drawn weapon (table 1) has published a matrix.
+        if unsafe { read(table.table()) != 1 || read(table.ready()) != 1 } { return None; }
+        // SAFETY: this held weapon's model is skinned, retained by the current draw.
+        let bind = unsafe {
+            let resource = self.weapon.model()?.render_instance().instance()?.skeleton().original()?;
+            let first = resource.inverse_binds()?;
+            if resource.inverse_binds_end()?.index_from(first)? < 2 { return None; }
+            Affine::from_matrix(&floats(first.at(1).value()))
+        };
+        // SAFETY: bone 1 of this frame and the 4x4 at mt_draw's decal-transform local,
+        // along with patch 45's SPOT.xyz (the destination of the old middle).
+        let (pose, axes, spot) = unsafe {
+            (Affine::from_matrix(&floats(self.bones.at(1).value())),
+             Affine::from_matrix(&floats(self.transform.value())), floats(table.spot()))
+        };
+        Some((bind.then(&pose), axes, spot))
+    }
+
+    /// Commit the new translation to the draw and to the table's camera interface.
+    pub fn place(&mut self, moved: weapon_modules::Affine, span: f32) {
+        let table = raw::image::weapon_table();
+        // SAFETY: the two matrix copies made by patch 45, on the same thread before
+        // drawing the item. The negative length is the request for initial framing.
+        // Leave the player's wheel zoom alone once that request has been consumed.
+        unsafe {
+            write_floats(self.transform.value(), moved.matrix());
+            write_floats(table.bench_xx(), moved.matrix());
+            if read(table.length()) < 0. && span > 0. && span.is_finite() {
+                *table.length() = -span;
+            }
+        }
     }
 
     /// The bones of `mask` collapsed to a point for this draw (rows 0..2 of

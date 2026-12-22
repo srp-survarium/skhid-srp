@@ -375,6 +375,12 @@ package
                inventory.setupShopItems(entries);
                inventory.setupBundleData([]);
                inventory.setupInventoryData(account());
+               // Answer the profile's initial loadout query as the lobby does. Its two-second
+               // retry otherwise fires during the sandbox on slower runs.
+               D("survarium.player.LocalPlayerProfile").presetsTake([
+                  {place:2090000000,nickname:"P2;L;0;0;1;0;-1"},
+                  {place:2090000001,nickname:"1;1;1;1"}
+               ]);
                wearKit();
                require(inventory.roundsFor(AK74).join(",") == ROUND_A + "," + ROUND_B,"the AK-74's rounds are [" + inventory.roundsFor(AK74).join(",") + "]");
                return true;
@@ -544,6 +550,7 @@ package
             case 7:
                var locked:* = shopRowOf(PISTOL);
                require(locked.data.canBuy == false,"the pistol's entry is locked");
+               require(locked.lockedText.visible && locked.itemRenderer.labelCost.visible,"the real shop needs the lock and price");
                rightClick(locked);
                return true;
             case 8:
@@ -676,8 +683,120 @@ package
                window.closePopup();
                D("survarium.controls.Modals").escape();
                return true;
+            case 12:
+               checkDesk();
+               return true;
          }
          return false;
+      }
+
+      private function deskTiles() : Object
+      {
+         var items:* = inventory.itemsTileList.dataProvider;
+         var found:Object = {};
+         for each(var item:* in items)
+         {
+            require(!found[item.name],"duplicate tile " + item.name);
+            found[item.name] = item;
+         }
+         return found;
+      }
+
+      // A locked shop offer uses the same recycled renderer at the desk and in the lobby.
+      // Test its actual child clips. Keeping canBuy intact is essential when the desk closes.
+      private function checkTrialCard(dictId:int) : void
+      {
+         var tile:* = shopRowOf(dictId);
+         tile.validateNow();
+         var card:* = tile.itemRenderer;
+         require(!tile.data.canBuy && tile.data.cost > 0,"changed the shop offer " + dictId);
+         require(!tile.lockedText.visible && !card.labelCost.visible,"price or unlock condition on " + dictId);
+         require(!card.textLevel.visible && !card.sellerIcon.visible,"seller or rank on " + dictId);
+         require(card.iconRenderer.alpha == 1 && card.alpha == 1,"dimmed a trial item " + dictId);
+         require(!card.bottomBackground || card.bottomBackground.y == 95,"reserved a price row on " + dictId);
+      }
+
+      private function pressDesk(item:*) : void
+      {
+         var EventType:Class = C("scaleform.clik.events.ListEvent");
+         var list:* = inventory.itemsTileList;
+         var index:int = list.dataProvider.indexOf(item);
+         require(index >= 0,"clicked an unlisted item " + item);
+         list.dispatchEvent(new EventType(EventType.ITEM_CLICK,false,true,index,-1,-1,list.getRendererAt(index,0),item));
+      }
+
+      private function checkDesk() : void
+      {
+         var desk:Object = D("survarium.range.DeskMode");
+         var start:int = calls().length;
+         var held:Object = {};
+         held[7] = inventory.listedByDictId(MAGAZINE);
+         inventory.visible = false;
+         var oldX:Number = inventory.x;
+         var oldY:Number = inventory.y;
+         var oldItems:* = inventory.itemsTileList.dataProvider;
+         var oldRows:* = inventory.itemsTileList.getBounds(lobby);
+         desk.begin(lobby,inventory,window,AK74,{held:held,side:0,round:ROUND_B});
+         var list:* = inventory.itemsTileList;
+         require(inventory.visible && list.visible && !window.visible && !desk.fitting,"the desk opens the lobby's weapons list");
+         require(!inventory.inventoryTabPage.visible && !inventory.sellersTabPage.visible && !inventory.checkboxCompareItems.visible && !inventory.itemControlPanel.visible && !lobby.player_profile.visible,"general inventory controls at the desk");
+         require(inventory.optionControl.visible && rows().length > 0,"no gun filters or rendered lobby items");
+         var tiles:Object = deskTiles();
+         require(tiles["AK-74"] && tiles["HK416"] && tiles["Locked pistol"] && !tiles["Helmet"] && !tiles["Grip"],"weapons only, including the locked pistol");
+         checkTrialCard(PISTOL);
+         require(!shopRowOf(HK416).itemRenderer.labelCost.visible,"price on a buyable gun");
+         require(list.selectedIndex >= 0 && list.dataProvider[list.selectedIndex] == tiles["AK-74"],"selected lobby tile " + list.selectedIndex);
+         require(since(start).indexOf("srp_desk_preview " + AK74 + " 0 0 0 0 0 1 " + ROUND_B) >= 0,"the previous build preview on opening: " + since(start));
+         pressDesk(tiles["AK-74"]);
+         require(inventory.visible && desk.fitting && window.sandbox.round == ROUND_B,"choosing the in-hand gun lost its round");
+         var column:* = window.container.getBounds(lobby);
+         var bounds:* = inventory.background.getBounds(lobby);
+         require(bounds.left >= column.right && bounds.right <= 1280 && bounds.top >= 0 && bounds.bottom <= 720,"desk list " + bounds + " covers the fitting slots " + column);
+         require(column.top >= 0 && column.bottom <= 720,"fitting slots leave the screen " + column);
+         // TileListSmoothR keeps extra rows outside the viewport for smooth scrolling.
+         var viewport:* = list.mask.getBounds(lobby);
+         require(viewport.top > inventory.label.getBounds(lobby).bottom && viewport.bottom < bounds.bottom,"list viewport " + viewport + " outside " + bounds);
+         expectHeld("the desk build in hand",[0,0,0,0,MAGAZINE,0,0,0]);
+         tiles = deskTiles();
+         require(tiles["Locked grip"] && !tiles["AK-74"] && !tiles["RSA-S"],"only fitting parts for this weapon");
+         choose(window.gripSlot);
+         tiles = deskTiles();
+         require(tiles["Grip"] && !tiles["Scope"],"choosing a slot filters the list");
+         checkTrialCard(GRIP_LOCKED);
+         pressDesk(tiles["Locked grip"]);
+         expectHeld("the desk fitted a locked grip",[0,0,GRIP_LOCKED,0,MAGAZINE,0,0,0]);
+         start = calls().length;
+         click(window.sandboxPanel.goButton);
+         require(since(start) == "srp_desk_pick " + AK74 + " 0 0 " + GRIP_LOCKED + " 0 0 1 " + ROUND_B,"the desk took [" + since(start) + "]");
+         desk.end(false);
+         require(!desk.on && !window.visible && !window.sandbox && !inventory.visible,"the desk left a window behind");
+         require(inventory.x == oldX && inventory.y == oldY && list.dataProvider == oldItems && list.getBounds(lobby).equals(oldRows),"the desk changed the lobby list");
+         start = calls().length;
+         // Close over a shop row with the very same dictionary entry. Its lobby redraw
+         // takes place before the desk releases the account guard.
+         var Provider:Class = C("scaleform.clik.data.DataProvider");
+         var savedOffer:* = shopEntry(PISTOL);
+         list.dataProvider = new Provider([savedOffer]);
+         list.validateNow();
+         desk.begin(lobby,inventory,window,0,null);
+         inventory.deskSearch = "pistoL";
+         tiles = deskTiles();
+         require(tiles["Locked pistol"] && !tiles["HK416"],"desk search");
+         checkTrialCard(PISTOL);
+         pressDesk(tiles["Locked pistol"]);
+         require(window.sandbox.round == ROUND_PISTOL && window.sandboxPanel.goButton.enabled,"the pistol can be taken without parts");
+         desk.back();
+         require(!desk.fitting && !window.visible && inventory.visible && inventory.deskSearch == "pistoL","Back restores the weapon search");
+         checkTrialCard(PISTOL);
+         click(inventory.btnClose);
+         require(!desk.on && since(start).indexOf("srp_desk_close") >= 0,"Close tells the running match");
+         require(since(start).indexOf("srp_range_preview") < 0,"the desk reached the lobby bench");
+         var returned:* = shopRowOf(PISTOL);
+         require(returned.data == savedOffer && returned.lockedText.visible && returned.itemRenderer.labelCost.visible,"lost price or lock after returning to the lobby");
+         list.dataProvider = oldItems;
+         list.validateNow();
+         checkDoors("the desk");
+         trace("SANDBOX desk preview, selection, attachments, take, search, back and close");
       }
 
       // The owned AK-74's workshop, as LobbyMenu.openModifierWindow opens it, on a page (-1 its own).
@@ -773,14 +892,16 @@ package
          }).length;
       }
 
-      // Since the sandbox opened: only the bench's calls, the sounds and the list's look-ahead.
+      // The profile can still have a delayed read queued after its first presets answer.
+      // Permit only that list read. Choices, edits, range launches and other polling must fail.
       private function checkSandboxCalls(what:String) : void
       {
          var made:Array = calls().slice(openedAt);
          var other:Array = made.filter(function(c:String, i:int, a:Array):Boolean
          {
             var name:String = c.split(" ")[0];
-            return name != "srp_range_preview" && name != "sound_play" && name != "srp_near_items";
+            return name != "srp_range_preview" && name != "sound_play" && name != "srp_near_items"
+               && c != "request_players_range 2090000000 1";
          });
          trace("SANDBOX " + what + ": " + made.length + " calls, " + previews() + " to the bench in all");
          require(other.length == 0,what + ": calls left the movie [" + other.join("; ") + "]");

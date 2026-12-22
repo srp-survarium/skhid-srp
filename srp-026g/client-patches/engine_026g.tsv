@@ -546,6 +546,9 @@ engine_sort_models	0x13c160	ESP+4:vector ESP+8:pass ESP+12:flag	void engine_sort
 engine_surface_material_effects	0x158870	EAX:surface	struct material_effects *engine_surface_material_effects(struct render_surface *surface)	thunk	
 engine_shader_lod_index	0x158d20	ESP+4:receiver	unsigned char engine_shader_lod_index(struct render_surface_instance *instance)	stdcall	
 engine_use_ssdo	0x3cd440	EAX:options	unsigned int engine_use_ssdo(const struct render_options *options)	thunk	
+engine_vs_uses_texture	0x3e31e0	EAX:shader ESP+4:name	unsigned int engine_vs_uses_texture(const struct vs_hardware *shader, const char *name)	thunk	
+engine_gs_uses_texture	0x3e31e0	EAX:shader ESP+4:name	unsigned int engine_gs_uses_texture(const struct gs_hardware *shader, const char *name)	thunk	
+engine_ps_uses_texture	0x3e31e0	EAX:shader ESP+4:name	unsigned int engine_ps_uses_texture(const struct ps_hardware *shader, const char *name)	thunk	
 engine_image_source_size	Scaleform::Render::ImageSource+0x14	ECX:source ESP+4:size	void engine_image_source_size(struct image_source *source, struct image_size *size)	virtual	
 engine_texture_made_on_this_thread	Scaleform::Render::TextureManager+0x1c	ECX:manager	unsigned char engine_texture_made_on_this_thread(struct texture_manager *manager)	virtual	
 engine_malloc_geometry	0x0e4f90	ESI:allocator EAX:size ESP+4:description	struct collision_geometry *engine_malloc_geometry(void *allocator, unsigned int size, const void *where)	thunk	
@@ -622,6 +625,13 @@ engine_movie_create_object	0x511700	ECX:movie ESP+4:value ESP+8:class ESP+12:arg
 engine_movie_create_array	0x511710	ECX:movie ESP+4:value	void engine_movie_create_array(struct gfx_movie *movie, struct gfx_value *value)	thiscall
 engine_gfx_set_element	0x798340	ECX:interface ESP+4:target ESP+8:index ESP+12:value	unsigned char engine_gfx_set_element(struct gfx_object_interface *interface, struct gfx_object *target, unsigned int index, const struct gfx_value *value)	thiscall
 engine_wakeup_thread_by_id	0x0f84d0	EAX:manager ECX:thread	void engine_wakeup_thread_by_id(void *manager, unsigned int thread)	thunk	
+engine_input_add_handler	0x3b7d60	ECX:world ESP+4:handler	void engine_input_add_handler(struct input_world *world, struct desk_handler *handler)	thiscall	
+engine_input_remove_handler	0x3b7e70	ECX:world ESP+4:handler	void engine_input_remove_handler(struct input_world *world, struct desk_handler *handler)	thiscall	
+engine_options_advance	0x201080	EAX:dt ESI:options	void engine_options_advance(unsigned int dt, struct desk_handler *options)	thunk	
+engine_options_on_keyboard	0x2015e0	ECX:menu ESP+4:world ESP+8:key ESP+12:action	unsigned char engine_options_on_keyboard(struct desk_handler *handler, unsigned int world, unsigned int key, unsigned int kind)	thiscall	handler: DeskHandler, world: u32, key: u32, kind: u32 -> bool
+engine_options_on_mouse_move	0x2017a0	ECX:menu ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_options_on_mouse_move(struct desk_handler *handler, unsigned int world, unsigned int x, unsigned int y, unsigned int wheel)	thiscall	handler: DeskHandler, world: u32, x: u32, y: u32, wheel: u32 -> bool
+engine_bench_mouse_move	0x283d30	ECX:camera ESP+4:world ESP+8:dx ESP+12:dy ESP+16:wheel	unsigned char engine_bench_mouse_move(struct bench_mouse *camera, struct input_world *world, unsigned int dx, unsigned int dy, unsigned int wheel)	thiscall
+engine_input_priority_5	0x2080c0	ECX:handler	unsigned int engine_input_priority_5(struct desk_handler *handler)	thiscall	handler: DeskHandler -> u32
 engine_emit_point_sound	0x065670	ECX:emitter EAX:scene ESP+4:out ESP+8:user	struct sound_instance_proxy **engine_emit_point_sound(struct sound_emitter *emitter, struct sound_scene **scene, struct sound_instance_proxy **out, struct world_user *user)	thunk
 engine_proxy_set_position	0x05b200	ECX:proxy ESP+4:position	void engine_proxy_set_position(struct sound_instance_proxy *proxy, const float *position)	thiscall
 engine_source_voice_set_frequency_ratio	IXAudio2SourceVoice+0x68	-	unsigned int engine_source_voice_set_frequency_ratio(struct source_voice *voice, float ratio, unsigned int operation_set)	com

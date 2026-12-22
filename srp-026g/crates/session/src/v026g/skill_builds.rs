@@ -16,6 +16,11 @@ pub type Ranks = Vec<(u16, u8)>;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillBuilds {
     builds: [Ranks; SKILL_BUILDS],
+    /// By build: the ranks it bought with armour sets' skill points (`set-skill-points.md`), in the
+    /// trees of sets that give them; in effect in every kit of a loadout one of whose kits wears such a set whole
+    /// (`Account::loadout_ranks`). Kept valid beside the build's own ranks by the account
+    /// (`Account::change_build`, `survarium::v026g::set_skill_points`).
+    set_ranks: [Ranks; SKILL_BUILDS],
     /// By loadout, loadout 1 first.
     picks: [BuildId; PRESETS],
     /// By build: the skill whose icon names it in the skills window (the player's pick, a skill
@@ -48,6 +53,17 @@ impl SkillBuilds {
     /// (`Account::change_build`, which holds the kits to them).
     pub(crate) fn build_mut(&mut self, build: BuildId) -> &mut Ranks {
         &mut self.builds[build.index()]
+    }
+
+    /// The ranks `build` bought with sets' skill points.
+    pub fn set_ranks(&self, build: BuildId) -> &[(u16, u8)] {
+        &self.set_ranks[build.index()]
+    }
+
+    /// The set ranks of `build` to replace as they are: loading, and the account's own changes
+    /// (`Account::change_build`, which settles them on the build's own ranks).
+    pub(crate) fn set_ranks_mut(&mut self, build: BuildId) -> &mut Ranks {
+        &mut self.set_ranks[build.index()]
     }
 
     /// The build loadout `number` carries.

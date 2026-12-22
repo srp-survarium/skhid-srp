@@ -5,6 +5,7 @@
 //! srp_offline serve [--real <host:port>] [--real-key <64 hex>] [--game <folder>]
 //! srp_offline sync  [--real <host:port>] [--real-key <64 hex>] [--game <folder>]
 //! srp_offline range --setup <file> [--game <folder>]
+//! srp_offline prepare-range [--game <folder>]
 //! ```
 //!
 //! `--real`: the real login server; without it `serve` signs in locally
@@ -30,11 +31,13 @@ use srp::offline::{self, Folders};
 
 const USAGE: &str =
     "usage: srp_offline serve|sync [--real <host:port>] [--real-key <64 hex>] [--game <folder>]";
+const PREPARE_USAGE: &str = "usage: srp_offline prepare-range [--game <folder>]";
 const RANGE_USAGE: &str = "usage: srp_offline range --setup <file> [--game <folder>]";
 
 enum Command {
     Serve,
     Sync,
+    PrepareRange,
     /// The setup's file.
     Range(PathBuf),
 }
@@ -51,7 +54,18 @@ fn arguments() -> Result<Arguments, String> {
         Some("serve") => Command::Serve,
         Some("sync") => Command::Sync,
         Some("range") => return range_arguments(words),
-        _ => return Err(format!("{USAGE}\n{RANGE_USAGE}")),
+        Some("prepare-range") => {
+            let game = match words.next().as_deref() {
+                None => None,
+                Some("--game") => Some(PathBuf::from(words.next().ok_or("--game needs a folder")?)),
+                _ => return Err(PREPARE_USAGE.to_owned()),
+            };
+            if words.next().is_some() {
+                return Err(PREPARE_USAGE.to_owned());
+            }
+            return Ok(Arguments { command: Command::PrepareRange, real: None, game });
+        }
+        _ => return Err(format!("{USAGE}\n{RANGE_USAGE}\n{PREPARE_USAGE}")),
     };
     let (mut address, mut key, mut game) = (None, sealed::SKHID, None);
     while let Some(word) = words.next() {
@@ -128,6 +142,14 @@ fn main() -> ExitCode {
     }
     match arguments.command {
         Command::Range(setup) => range(&folders, &setup),
+        Command::PrepareRange => match offline::prepare_range(&folders) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                log::error!("srp_offline prepare-range: {error}");
+                eprintln!("srp_offline prepare-range: {error}");
+                ExitCode::from(2)
+            }
+        },
         Command::Sync => ExitCode::from(offline::sync(&folders, arguments.real.as_ref()) as u8),
         Command::Serve => match offline::serve(&folders, arguments.real) {
             Ok(()) => ExitCode::SUCCESS,

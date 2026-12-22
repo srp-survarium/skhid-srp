@@ -1123,7 +1123,8 @@ impl<'a> PlayerState<'a> {
             let Some(held) = record.held(weapon) else {
                 continue;
             };
-            // A drop's gun is its kit's; Arms Race's ladder gun the match's ladder's.
+            // A drop's gun is its kit's; Arms Race's ladder gun the match's ladder's; a desk
+            // build's gun the range's builds'.
             let gun = match held.pick.recipe {
                 Recipe::Kit(recipe) => inventory
                     .kits
@@ -1131,6 +1132,7 @@ impl<'a> PlayerState<'a> {
                     .and_then(|kits| kits.get(usize::from(recipe.kit.get())))
                     .and_then(|items| items.iter().find(|item| item.slot == recipe.slot.slot())),
                 Recipe::Ladder(gun) => inventory.ladder.get(usize::from(gun.get())),
+                Recipe::Desk(build) => inventory.desk.get(usize::from(build.get())),
             };
             let Some(Item {
                 measure,
@@ -1480,8 +1482,13 @@ pub fn player_head(block: &Block, context: &Context) -> Result<(), Refusal> {
             reason,
         )
     };
+    let Front(_, _, record) = Head::front(block.state).map_err(refuse)?;
+    // A desk build only in a shooting range's world.
+    if context.desk == super::Desk::Off && names_a_desk_build(&record) {
+        return Err(refuse((2, Reason::PickupRecord)));
+    }
     let Some(profiles) = context.profiles else {
-        return Head::front(block.state).map(drop).map_err(refuse);
+        return Ok(());
     };
     let Some(profile) = profiles.get(usize::from(block.place)) else {
         return Err(refuse((0, Reason::NoProfile)));
@@ -1497,6 +1504,29 @@ pub fn player_head(block: &Block, context: &Context) -> Result<(), Refusal> {
         return Err(refuse((1, Reason::NextKit(head.target_kit.get()))));
     }
     Ok(())
+}
+
+/// The shooting range's desk builds `record` names: slot 7's pick's and the pending pickup's.
+fn desk_builds_of(record: &weapon_pickup::Record) -> [Option<weapon_pickup::DeskBuild>; 2] {
+    let desk = |recipe: Recipe| match recipe {
+        Recipe::Desk(build) => Some(build),
+        Recipe::Kit(_) | Recipe::Ladder(_) => None,
+    };
+    [
+        record.pick(WeaponSlot::First).and_then(|pick| desk(pick.recipe)),
+        record.pending.and_then(|pending| desk(pending.pick.recipe)),
+    ]
+}
+
+/// Whether `record` names a shooting range's desk build.
+fn names_a_desk_build(record: &weapon_pickup::Record) -> bool {
+    desk_builds_of(record).iter().any(Option::is_some)
+}
+
+/// The desk builds the record of `block`'s state names (none when its front does not read: the
+/// head refuses that).
+pub(super) fn desk_builds(block: &Block) -> [Option<weapon_pickup::DeskBuild>; 2] {
+    Head::front(block.state).map_or([None; 2], |Front(_, _, record)| desk_builds_of(&record))
 }
 
 /// The tail reads up to the inventory header and every index it reaches is
@@ -1669,6 +1699,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
             clips: None,
         }
     }
@@ -2127,12 +2158,14 @@ mod tests {
         let inventory = Inventory {
             kits: &kits,
             ladder: &[],
+            desk: &[],
             body_parts: BODY_PARTS,
         };
         let context = Context {
             inventory: Some(&inventory),
             dict_ids: None,
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -2175,11 +2208,12 @@ mod tests {
         let profiles = [profile()];
         let kits: [[&[Item]; crate::KITS]; 1] = [[&own, &[], &[]]];
         let check = |ladder: &[Item]| {
-            let inventory = Inventory { kits: &kits, ladder, body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder, desk: &[], body_parts: BODY_PARTS };
             let context = Context {
                 inventory: Some(&inventory),
                 dict_ids: None,
                 catch_the_battery: None,
+                desk: crate::world::Desk::Off,
                 artefact_hunt: None,
                 ..context(Some(&profiles))
             };
@@ -2253,11 +2287,13 @@ mod tests {
         let inventory = Inventory {
             kits: &kits,
             ladder: &[],
+            desk: &[],
             body_parts: BODY_PARTS,
         };
         let context = Context {
             inventory: Some(&inventory),
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -2404,7 +2440,7 @@ mod tests {
             let items = [item(7, gun(2))];
             let profiles = [profile()];
             let kits: [[&[Item]; crate::KITS]; 1] = [[&items, &[], &[]]];
-            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder: &[], desk: &[], body_parts: BODY_PARTS };
             let context = Context {
                 inventory: Some(&inventory),
                 batteries: 1,
@@ -2461,7 +2497,7 @@ mod tests {
         let profiles = [profile()];
         let kit = [item(7, gun(2))];
         let kits: [[&[Item]; crate::KITS]; 1] = [[&kit, &[], &[]]];
-        let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
+        let inventory = Inventory { kits: &kits, ladder: &[], desk: &[], body_parts: BODY_PARTS };
         let context = Context {
             inventory: Some(&inventory),
             objects: Some(&objects),
@@ -2610,9 +2646,10 @@ mod tests {
         let read = |state: &[u8]| {
             let profiles = [profile()];
             let kits: [[&[Item]; crate::KITS]; 1] = [[&[], &[], &[]]];
-            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder: &[], desk: &[], body_parts: BODY_PARTS };
             let context = Context {
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
                 inventory: Some(&inventory),
                 dict_ids: None,
                 artefact_hunt: None,

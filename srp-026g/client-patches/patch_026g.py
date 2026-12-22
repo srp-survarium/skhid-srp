@@ -101,9 +101,9 @@ USAGE (this script never touches the source exe):
     paints (the camouflage, the decals) and the decal editor on a weapon from
     weapon_decals_026g.asm, at 0x1200 of `.srpw` (after patch 45's code):
         nasm -f bin -DCAVE=0xA42A000 -DDECALS=0xA42B200 weapon_camo_026g.asm -o weapon_camo_026g.section.bin
-        nasm -f bin -DCAVE=0xA42B200 -DPREVIEW=0xA428E00 -DTABLE=0xA428F00 -DPRESS=0xA428FC0 weapon_decals_026g.asm -o weapon_decals_026g.section.bin
+        nasm -f bin -DCAVE=0xA42B200 -DPREVIEW=0xA428E00 -DTABLE=0xA428F00 -DPRESS=0xA428FF4 weapon_decals_026g.asm -o weapon_decals_026g.section.bin
     (checked in; PREVIEW and TABLE are patch 32's and patch 45's states, PRESS
-    its own, 0xFC0 of the late join's state page, checked).
+    its own, 0xFF4 of the late join's state page, checked).
     The arena, `.srpx` (its code, read and execute) and `.srpxd` (its data
     and state, read and write: no section is both), with Research, the
     artefacts' code, the engine-function library, the kit keys and the match
@@ -937,7 +937,7 @@ WORLD_UNPACK = (
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 110
+REVISION = 111
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -2451,7 +2451,7 @@ WEAPON_PREVIEW_FIND_CALLS = (0x2B, 0xCC)       # weapon_preview_026g.section.bin
 # the game's functions' and finds its state with call/pop.
 WEAPON_TABLE_OFFSET = 0x6B0                    # round 5d: 0x800 until it outgrew the page (the stash ends at +6A5h)
 WEAPON_TABLE_STATE_OFFSET = 0xF00
-WEAPON_TABLE_STATE_SIZE = 0xBC                 # SPOT through TURN_SIN inclusive
+WEAPON_TABLE_STATE_SIZE = 0xF4                 # the view's two mouse deltas and three AXES rows after TURN_SIN
 # The interface other patches read (weapon decals): while the state's TABLE
 # (+0) and READY (+28h) are 1, the transform the held weapon was last drawn
 # with at the bench, a float4x4 in rows (v * M, as the game's: row 3 the
@@ -2552,7 +2552,7 @@ WEAPON_DECALS_OFFSET = 0x1200                  # 0x1000 until patch 45 read the 
 WEAPON_DECALS_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E, 0x23)  # lookup, fill, pick, decode, bake, start,
 #                                                                       click, textures
 WEAPON_DECALS_AFTER_HOST_BAKE = 0x264F68       # textures' way back when it ends the edit: 0x264EA0's epilogue
-WEAPON_DECALS_STATE_OFFSET = 0xFC0            # 0xFA0 until patch 45's state grew (2026-10-29)
+WEAPON_DECALS_STATE_OFFSET = 0xFF4            # after patch 45's three AXES rows
 WEAPON_DECALS_STATE_SIZE = 12
 WEAPON_DECALS_HOOKS = (
     (0x265999, bytes.fromhex("e8c2efffff"), 0xA, 0xE8),         # the preview's pick
@@ -3980,8 +3980,10 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the performance patches of December 17 (the geometry share's index, the
 # bake starts' queue) to 0x3e0000, the parts guns wear (patch 161's look, the
 # lobby's part sets) to 0x3f0000, the shooting range's bench (patch 418) to 0x400000,
-# and the mechanism, flamethrower, 3D projectile and loop audio patches (419..422) to 0x420000.
-ARENA_LIMIT = 0x420000
+# the shared shaders' table (patch 419: 64 KiB of state) to 0x410000,
+# the range desk's display and asynchronous weapon preparation to 0x420000,
+# and the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000.
+ARENA_LIMIT = 0x440000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

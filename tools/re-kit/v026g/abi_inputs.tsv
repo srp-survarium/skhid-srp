@@ -1768,6 +1768,7 @@ va	name	location	role	basis
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	ESI	AO stage receiver	inferred
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	ECX	renderer	inferred
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	EAX	renderer context	inferred
+0x0017d230	vostok::render::stage_ambient_occlusion::is_effects_ready	ECX	the stage: slot +1Ch of its vtable (0x9F363C); execute calls it first (0x17D8A4..0x17D8AC) and leaves without a pass when it is 0 (0x17D8B0)	observed
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	ECX	AO stage receiver	inferred
 0x0017d880	vostok::render::stage_ambient_occlusion::execute	ECX	AO stage receiver: +4 the renderer context; its effects +14h effect_ssao_accumulation (0x1CE5D0), +18h effect_decode_position (0x17CDA0: the pass into render target 1, 0x17D92B..0x17D987), +1Ch effect_ssdo (0x1CE930), +20h and +24h the two filter effects (0x17E080, 0x17EBF0: without and with SSDO); its constant hosts +3Ch ao_parameters, +40h s_eye_ray_corner (set for the decode, SSAO and filter passes: 0x17D94C, 0x17DA9A, 0x17DB60), +44h prev_view, +48h prev_ssao_valid (the constructor 0x17CEC0: 0x17CF25..0x17D081)	observed
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	entry ESP+4	effect compiler object forwarded to state/pass methods	observed
@@ -2417,6 +2418,11 @@ va	name	location	role	basis
 0x00207ad0	survarium::key_binder::action_name_to_ptr	stack+4	action_name	inferred
 0x00207bf0	survarium::key_binder::keycode_to_ptr	EDX	key code; returns EAX the key table entry (0xA74FA0, 88h each: +0 name, +4 code) or NULL; expand_text {USE}; native Unicorn check_match_stat_map_026g	observed
 0x00207c30	survarium::key_binder::keyname_to_ptr	EDI	keyboard_key_name	inferred
+0x002080d0	survarium::chat_handler::chat_handler	ESI	the 48h-byte handler at 0x1EAB5F, vtable 0x9FE5BC, movie reference +14h initially empty	observed
+0x002080d0	survarium::chat_handler::chat_handler	stack+4	the game stored at +10h (0x20811E), receives this object at +5398h	observed
+0x00208170	survarium::chat_handler::initialize_movie	stack+4	chat handler from game+5398h (0x23445D), ECX to initialize_tabs at 0x208326	observed
+0x00208170	survarium::chat_handler::initialize_movie	stack+8	movie reference pointer in EBX (0x208174) and first argument of initialize_tabs	observed
+0x00208170	survarium::chat_handler::initialize_movie	stack+12	suppress general tab flag (1 in the match at 0x234463), second argument of initialize_tabs	observed
 0x002093a0	survarium::chat_handler::initialize_tabs	ECX	whole chat handler	inferred
 0x002093a0	survarium::chat_handler::initialize_tabs	stack+4	movie reference pointer	inferred
 0x002093a0	survarium::chat_handler::initialize_tabs	stack+8	suppress general tab flag	inferred
@@ -4519,6 +4525,7 @@ va	name	location	role	basis
 0x003e31e0	vostok::render::xs_descriptor<vostok::render::gs_data>::use_texture	stack+4	texture binding name copied into EBP	inferred
 0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	EAX	shader descriptor receiver copied into ESI	inferred
 0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	stack+4	texture binding name copied into EBP	inferred
+0x003e31e0	vostok::render::xs_descriptor<vostok::render::ps_data>::use_texture	EAX	the shader whose texture records are searched: a compiler's descriptor (effect_compiler +504E4h, +561F8h, +5BF08h: set_texture 0x3D99BB..0x3D9A0C) or a hardware shader itself (res_xs_hw), whose fields from +4 the descriptor holds at the same offsets after the hardware shader's pointer (0x3E3190 and 0x3E3140 copy +4 on with 0x3E3350, the vertex one 0x3E3010 with 0x3E3290: the records' vector +8F4h of the copy, +8F8h of either object)	observed
 0x003e33e0	vostok::render::shader_constant_table::operator=	EDI	source constant-table pointer	observed
 0x003e33e0	vostok::render::shader_constant_table::operator=	entry ESP+4	destination constant-table pointer	observed
 0x003f2590	vostok::network_core::udp_match_client::start_receiving	ECX	UDP-client receiver	observed
@@ -8808,3 +8815,35 @@ va	name	location	role	basis
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	ESI at 0x297D31	the effect after choosing variant +39h and before binding it into the queued sound	observed
 0x00297c50	survarium::weapon_sound_effect::on_sound_event	EDI at 0x297D31	animation_callback_params still live, +10h event time and +8 event id	observed
 0x0023b820	survarium::game_world_ui::update_current_object	entry ESP+4	game_world_ui in EBX, +2E4h the ammunition info, +330h the ammo type, +324h the queue size copied at 0x23BB04..0x23BB4A to the third argument of the HUD call	observed
+0x0031ba00	survarium::generic_anomaly_core::artefact_respawn_delay	ECX	the anomaly: EAX = (artefacts_respawn_time_sec +12Ch + r x 2v - v) x 1000 + 0.5 to an int, v artefacts_respawn_variation_sec +130h, r one draw in [0, 1) of +1B8h	observed
+0x0033bd50	survarium::generic_anomaly_core::load	ECX	+128h min(max_artefacts_count, the containers; the containers without the key), +13Ch the first spawn (artefacts_first_spawn_time_sec + a draw in [-min(v, first), v]) x 1000 ms, v +130h (0 without the key); the constructor sets +138h 1 (0x31AE85)	observed
+0x0031b6c0	survarium::generic_anomaly_core::spawn_artefact	at 0x31B7B5..0x31B7C1	a container holding an artefact (+4Ch) is counted, one whose +60h is after the clock is not free (the earliest such is the next try); when the counted ones are +128h - 1 the spawn clears +138h: no spawn again until a take (on_artefact_container_use 0x33BCD0 sets it, +13Ch = now + 0x31BA00)	observed
+0x0031c780	survarium::artefact_container_core::use_execute	at 0x31C81C..0x31C836	the take done (the search +58h x modifier 7 elapsed): transfer_artefact, then +60h = now + the cooldown +5Ch (artefacts_cooldown_time_sec x 1000, 0 without the key: load 0x31C523), then the owner anomaly (+50h) vfn +28h (on_artefact_container_use) with (container, now)	observed
+0x003b7d60	vostok::input::input_world::add_handler	ECX	the input world (the game's +5358h, game::tick's dispatch 0x1ECB56)	observed
+0x003b7d60	vostok::input::input_world::add_handler	entry ESP+4	the handler to add: put in the list by its input_priority (its vtable+10h, 0x3B7E04); one already in the set is an assert (0x3B7D8D)	observed
+0x003b7e70	vostok::input::input_world::remove_handler	ECX	the input world (the game's +5358h)	observed
+0x003b7e70	vostok::input::input_world::remove_handler	entry ESP+4	the handler to take out; one not in the set is an assert (0x3B7E97)	observed
+0x00201080	survarium::game_options::tick	EAX	the frame's dt in ms (game::tick's EDI, 0x1ECBF8): the menu's (+0Ch) and cursor's (+10h) movies advanced by dt x 0.001 s (Advance, the movie's vtable+5Ch)	observed
+0x00201080	survarium::game_options::tick	ESI	the options: [[+0Ch]+108h]+4 and [[+10h]+108h]+4 the two movies	observed
+0x002015e0	survarium::game_options::on_keyboard_action	entry ESP+4	the input world (process_keyboard 0x1FDD70's ECX, 0x2016AF)	observed
+0x002080c0	survarium::game_options::input_priority	ECX	the handler, unread (game_options', the console's and the chat's input_priority)	observed
+0x003c3840	vostok::render::resource_manager::release_impl<vostok::render::vs_data>	EAX	the resource manager	observed
+0x003c3840	vostok::render::resource_manager::release_impl<vostok::render::vs_data>	entry ESP+4	the vertex shader whose references reached 0	observed
+0x003c38f0	vostok::render::resource_manager::release_impl<vostok::render::gs_data>	EAX	the resource manager	observed
+0x003c38f0	vostok::render::resource_manager::release_impl<vostok::render::gs_data>	entry ESP+4	the geometry shader whose references reached 0	observed
+0x003c39a0	vostok::render::resource_manager::release_impl<vostok::render::ps_data>	EAX	the resource manager	observed
+0x003c39a0	vostok::render::resource_manager::release_impl<vostok::render::ps_data>	entry ESP+4	the pixel shader whose references reached 0 (effect_compiler::begin_pass 0x3DA1CF, and seven more callers)	observed
+0x003c7700	vostok::render::resource_manager::find_xs_hw [descriptive]	EAX	the key: the name's address at +0, the 16-byte configuration at +8	observed
+0x003c7700	vostok::render::resource_manager::find_xs_hw [descriptive]	entry ESP+4	the registry's header (the manager's +8803Ch, +88054h or +8806Ch)	observed
+0x003c7d50	vostok::render::res_xs_hw<vostok::render::vs_data>::~res_xs_hw	EAX	the vertex shader	observed
+0x003c7da0	vostok::render::res_xs_hw<vostok::render::gs_data>::~res_xs_hw	EAX	the geometry or pixel shader	observed
+0x003def50	vostok::render::gs_data::gs_data	EAX	the shader's data (the res_xs_hw's +4)	observed
+0x00261510	survarium::options_item_float::fill_data	ECX	the float options item (vtable 0xA06728): +8h its console command, +18h the slider's snap	observed
+0x00261510	survarium::options_item_float::fill_data	entry ESP+4	the Scaleform value the members are set on (vtable+14h of its object, "snapInterval" 0xA06458, "minimum" 0xA06468, "maximum" 0xA06470)	observed
+0x00261760	survarium::options_item_float::scaleform_call	ECX	the float options item: +1Ch its pending value	observed
+0x003b9d90	vostok::input::platform::mouse::process	ECX	the platform mouse (vtable 0xA25518 slot +24h): +4h..+0Ch the poll's x, y and wheel, +10h the buttons held, +20h the last poll's, +2Ch the input world each handler is given	observed
+0x003b9d90	vostok::input::platform::mouse::process	entry ESP+4	the input world's handlers (input_world +0Ch: a begin and an end pointer)	observed
+0x002017a0	survarium::game_options::on_mouse_move	entry ESP+4	input world passed through to the scene (0x20183A)	observed
+0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
+0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
+0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed

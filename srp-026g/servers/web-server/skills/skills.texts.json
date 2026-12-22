@@ -3546,18 +3546,18 @@
 },
 {
 "html": {
-"en": "While Rattle is active, you can cross bear traps without triggering them, even at a sprint. They stay armed for other players.",
-"uk": "Поки Брязкальце активне, ведмежі капкани під вами не спрацьовують навіть під час спринту. Для інших гравців вони залишаються зведеними.",
-"ru": "Пока Погремушка активна, медвежьи капканы под вами не срабатывают даже на бегу. Для других игроков они остаются взведёнными.",
-"de": "Solange die Klapper aktiv ist, löst du auch beim Sprinten keine Bärenfallen aus. Für andere Spieler bleiben sie scharf.",
-"pl": "Gdy Grzechotka jest aktywna, nie uruchamiasz pułapek na niedźwiedzie nawet podczas sprintu. Inni gracze wciąż mogą je uruchomić.",
-"sr": "Dok je Zvečka aktivna, ne aktivirate medveđe zamke čak ni u sprintu. Ostali igrači i dalje mogu da ih aktiviraju.",
-"cs": "Dokud je Chrastítko aktivní, nespustíte medvědí pasti ani při sprintu. Ostatní hráči je stále mohou spustit.",
-"hu": "Amíg a Csörgő aktív, még sprintelve sem hozod működésbe a medvecsapdákat. Más játékosokra továbbra is lecsapnak.",
-"fi": "Kun Helistin on aktiivinen, voit juosta karhunrautojen yli laukaisematta niitä. Ne voivat yhä laueta muiden pelaajien kohdalla.",
-"be": "Пакуль Бразготка актыўная, мядзведжыя капканы пад вамі не спрацоўваюць нават падчас спрынту. Для іншых яны застаюцца ўзведзенымі.",
-"hr": "Dok je Zvečka aktivna, ne aktivirate medvjeđe zamke čak ni u sprintu. Zamke ostaju spremne za druge igrače.",
-"pt": "Enquanto o Chocalho estiver ativo, você pode passar por armadilhas de urso sem acioná-las, mesmo correndo. Elas continuam armadas para os outros jogadores."
+"en": "With a passive Rattle, crouch to cross bear traps safely. While Rattle is active, you can even sprint through them. Traps stay armed for other players.",
+"uk": "З пасивним Брязкальцем можна пройти через капкани навприсядки, а з активним — навіть пробігти. Для інших гравців капкани залишаються зведеними.",
+"ru": "С пассивной Погремушкой можно пройти через капканы пригнувшись, а с активной — даже пробежать. Для других игроков капканы остаются взведёнными.",
+"de": "Mit passiver Klapper kannst du in der Hocke über Bärenfallen schleichen. Mit aktiver Klapper kannst du sogar darüber sprinten. Für andere bleiben die Fallen scharf.",
+"pl": "Z pasywną Grzechotką możesz przechodzić przez pułapki na niedźwiedzie w przykucu. Z aktywną możesz nawet przebiec. Pułapki pozostają uzbrojone dla innych graczy.",
+"sr": "Dok je Zvečka pasivna, možete čučeći preći preko zamki za medvede. Dok je aktivna, možete i protrčati. Zamke ostaju aktivne za druge igrače.",
+"cs": "S pasivním Chrastítkem můžete přes medvědí pasti přejít v podřepu. S aktivním přes ně můžete i sprintovat. Pro ostatní hráče zůstávají nastražené.",
+"hu": "Passzív Csörgővel guggolva kelhetsz át a medvecsapdákon. Aktív Csörgővel akár át is sprintelhetsz rajtuk. A csapdák másokra továbbra is lecsaphatnak.",
+"fi": "Kun Helistin on passiivinen, voit ylittää karhunraudat kyykyssä. Kun se on aktiivinen, voit myös juosta niiden yli. Raudat jäävät vireeseen muita pelaajia varten.",
+"be": "З пасіўнай Бразготкай можна прайсці праз капканы прыгнуўшыся, а з актыўнай — нават прабегчы. Для іншых гульцоў капканы застаюцца ўзведзенымі.",
+"hr": "Dok je Zvečka pasivna, čučeći možete prijeći preko zamki za medvjede. Dok je aktivna, možete i protrčati. Zamke ostaju spremne za druge igrače.",
+"pt": "Com o Chocalho passivo, você pode passar agachado por armadilhas de urso. Com ele ativo, pode até correr. As armadilhas continuam armadas para os outros jogadores."
 }
 },
 {

@@ -65,6 +65,7 @@ pub mod language;
 pub mod lobby_scene;
 pub mod weapon_flight;
 pub mod weapon_bench;
+mod weapon_balance;
 pub mod camera_sweep;
 pub mod lamps;
 pub mod artefact_score;
@@ -135,6 +136,10 @@ pub mod forced_rollback;
 pub mod side_state;
 
 pub mod weapon_pickup;
+// the shooting range's weapon desk: its state in the world and the place's build in slot 7 (patch 85's switch)
+pub mod range_desk;
+// the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
+pub mod range_desk_menu;
 
 pub mod medical_skills;
 pub mod artefact_skills;
@@ -294,6 +299,8 @@ pub mod skin_models;
 // patch 219: the player's weapon view (the held gun's own angles, the world's projection, the sight distance)
 pub mod weapon_view_options;
 pub mod geometry_share;
+// patch 419: a shader whose DXBC a live one was made from is that one, whatever name asks
+pub mod shader_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
 pub mod model_culling;
@@ -379,11 +386,11 @@ pub mod helmet_decal;
 // patch 418: the shooting range's sandbox weapon, owned or not, with any attachments, on the lobby's
 // workbench (the stash's scratch, the game's own upgrade window)
 pub mod range_bench;
-// patch 419: true pneumatic pressure, capacitor charge, and clockwork spring/spin mechanisms
+// patch 420: true pneumatic pressure, capacitor charge, and clockwork spring/spin mechanisms
 pub mod metro_mechanism;
-// patch 420: flamethrower thermal cone, FLM1 fire pools, burning DoT & UX, charred grass, unshadowed lights
+// patch 421: flamethrower thermal cone, FLM1 fire pools, burning DoT & UX, charred grass, unshadowed lights
 pub mod metro_flamethrower;
-// patch 421: 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun slugs), pass-by whistle & stuck bolts
+// patch 422: 3D flying projectiles (Helsing bolts, Tikhar bearings, Railgun slugs), pass-by whistle & stuck bolts
 pub mod metro_projectiles;
-// patch 422: pitch-modulated mono loop audio & 5-point teardown cleanup
+// patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup
 pub mod metro_loop_audio;

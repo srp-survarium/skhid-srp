@@ -1,6 +1,6 @@
-# Patch 420: Flamethrower thermal cone, FLM1 fire pools, burning DoT & UX, charred grass, unshadowed fire lights.
+# Patch 421: Flamethrower thermal cone, FLM1 fire pools, burning DoT & UX, charred grass, unshadowed fire lights.
 name = "metro_flamethrower"
-patch = 420
+patch = 421
 
 [[hook]]
 site = "flame.instant_fire"
@@ -42,7 +42,7 @@ handler = "on_loaded"
 [[hook]]
 site = "game_world.after_move"
 handler = "on_after_move"
-order = 14
+order = 15
 
 [[hook]]
 site = "match_core.unload"

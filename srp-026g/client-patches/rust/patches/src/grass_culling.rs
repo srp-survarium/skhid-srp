@@ -129,7 +129,7 @@ impl Prune for Reach {
     }
 }
 
-/// Composes optional distance pruning with leaf-only `CharredGround` grass burn-away (Patch 420).
+/// Composes optional distance pruning with leaf-only `CharredGround` grass burn-away (Patch 421).
 struct CharredReach {
     reach: Option<Reach>,
     charred: CharredSnapshot,

@@ -54,7 +54,7 @@ impl Action {
     pub const RETICLE_BRIGHTER: Action = Action(0x5F);
     pub const RETICLE_DIMMER: Action = Action(0x60);
     pub const RETICLE_PREVIOUS: Action = Action(0x61);
-    /// pump_weapon (patch 419's row of the moved action table,
+    /// pump_weapon (patch 420's row of the moved action table,
     /// item_hotkeys_026g.asm, default unbound 0): manual pump / dynamo crank.
     pub const PUMP_WEAPON: Action = Action(0x62);
     /// The binder's answer for a key without an action (kNOTBINDED; the
@@ -146,7 +146,7 @@ impl ActionMask {
     /// their own head.
     pub const SUICIDE: ActionMask = ActionMask(1 << 24);
     pub const MELEE: ActionMask = ActionMask(1 << 27);
-    /// Patch 419: manual pressure pump / dynamo crank / ratchet wind-up.
+    /// Patch 420: manual pressure pump / dynamo crank / ratchet wind-up.
     /// Wire input emits `PUMP_CHORD` (`CHORD | 0b11_1110 << 14`); `artefact-carry` strips
     /// `QUICK_USE` and preserves `PUMP` (bit 29) into `user.actions()`.
     pub const PUMP: ActionMask = ActionMask(srp_validate::messages::PUMP);

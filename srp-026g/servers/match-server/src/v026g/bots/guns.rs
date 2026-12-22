@@ -107,7 +107,7 @@ pub(super) enum Reload {
     },
 }
 
-/// Dictionary IDs for weapons with custom lockstep mechanisms (patch 419/420).
+/// Dictionary IDs for weapons with custom lockstep mechanisms (patch 420/421).
 pub(super) const DICT_METRO_TIKHAR: u16 = 4510;
 pub(super) const DICT_METRO_FLAMETHROWER: u16 = 4513;
 pub(super) const DICT_METRO_GATLING: u16 = 4514;

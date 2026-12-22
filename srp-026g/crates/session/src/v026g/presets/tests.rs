@@ -855,7 +855,7 @@ fn each_loadout_carries_its_own_skill_build() {
     let carry = modifier_index("max_carried_weight").unwrap();
     let mut account = alice();
     account.exp_total = 1_000_000;
-    rules::set_skills(&mut account, &[(101, 5)]).unwrap();
+    rules::set_skills(&mut account, &[(101, 5)], &[]).unwrap();
     let aiming = account.kit_modifiers(0);
     assert!((aiming[aim] + 0.10).abs() < 1e-6);
     // Loadout 2 carries build 1 too, until it picks another.
@@ -871,7 +871,7 @@ fn each_loadout_carries_its_own_skill_build() {
     assert_eq!(account.kit_modifiers(0), [0.0; survarium::v026g::skills::MODIFIERS]);
     // Spent on its own: build 2 may spend every point build 1 spends.
     let level = account.level();
-    rules::set_skills(&mut account, &[(201, 5), (209, 5)]).unwrap();
+    rules::set_skills(&mut account, &[(201, 5), (209, 5)], &[]).unwrap();
     assert_eq!(account.skill_builds.build(BuildId::FIRST), [(101, 5)]);
     assert_eq!(account.free_skill_points(), u32::from(level) - 10);
     let packing = account.kit_modifiers(1);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patches 419-422 (Metro hard weapons: mechanism pressure/capacitor/clockwork,
+"""Patches 420-423 (Metro hard weapons: mechanism pressure/capacitor/clockwork,
 flamethrower cone & FLM1 history, 3D projectile tracers, and mono pitch audio)
 exercised directly in the patched 0.26g executable under Unicorn.
 
@@ -32,7 +32,7 @@ import check_hide_ui_026g as hide
 import check_second_sights_026g as sights
 import patch_026g as base
 
-# Patch 419 sites
+# Patch 420 sites
 MECH_TICK, MECH_TICK_AFTER = 0x2E09F5, 0x2E09FB
 MECH_SER, MECH_SER_AFTER = 0x2E3209, 0x2E3210
 MECH_DESER, MECH_DESER_AFTER = 0x2E3594, 0x2E359B
@@ -43,14 +43,14 @@ MECH_SPEED, MECH_SPEED_AFTER = 0x2E248E, 0x2E2493
 MECH_COST, MECH_COST_AFTER = 0x2E2533, 0x2E253A
 MECH_CLAMP, MECH_CLAMP_AFTER = 0x32DA68, 0x32DA6E
 
-# Patch 420 sites
+# Patch 421 sites
 FLAME_FIRE, FLAME_FIRE_AFTER, FLAME_FIRE_SKIP = 0x2E2480, 0x2E2486, 0x2E2533
 
-# Patch 421 sites
+# Patch 422 sites
 BULLET_EMITTED, BULLET_EMITTED_AFTER = 0x3228A8, 0x3228AF
 TRACER_REMOVE, TRACER_REMOVE_AFTER, TRACER_REMOVE_HANDLED = 0x25B79C, 0x25B7A3, 0x25B7D8
 
-# Patch 422 sites
+# Patch 423 sites
 SOUND_PITCH, SOUND_PITCH_AFTER = 0x05C34A, 0x05C350
 SOUND_DETACH, SOUND_DETACH_AFTER = 0x05CB92, 0x05CB97
 
@@ -153,14 +153,14 @@ def run_checks(original):
     assert r.serialize_mech(W_TIKHAR) == bytes([230, 0, 0]), "non-Clockwork must enforce spin=0, heat=0"
     assert r.deserialize_mech(W_GATLING, bytes([180, 150, 90])) == 3
     assert r.serialize_mech(W_GATLING) == bytes([180, 150, 90])
-    out.append((True, "patch 419: 3-byte inline serialize/deserialize and invariants"))
+    out.append((True, "patch 420: 3-byte inline serialize/deserialize and invariants"))
 
     # 3. Hip-only aim denial (Flamethrower & Gatling deny; Tikhar & stock continue)
     for w, expect_stop in ((W_FLAME, MECH_AIM_DENY), (W_GATLING, MECH_AIM_DENY),
                            (W_TIKHAR, MECH_AIM_AFTER), (W_STOCK, MECH_AIM_AFTER)):
         stopped, _, _, _ = r.site(MECH_AIM, (MECH_AIM_AFTER, MECH_AIM_DENY), {UC_X86_REG_ECX: w})
         assert stopped == expect_stop, (hex(w), hex(stopped), hex(expect_stop))
-    out.append((True, "patch 419: hip-only can_aim denial for Flamethrower and Gatling"))
+    out.append((True, "patch 420: hip-only can_aim denial for Flamethrower and Gatling"))
 
     # 4. Stateless tick: Railgun auto-recharge (+1/18ms up to 204), Tikhar red-zone bleed (>204 -> 204)
     r.deserialize_mech(W_RAILGUN, bytes([100, 0, 0]))
@@ -171,7 +171,7 @@ def run_checks(original):
     r.word(W_TIKHAR + 0x5A4, 1000)
     r.site(MECH_TICK, (MECH_TICK_AFTER,), {UC_X86_REG_EBP: W_TIKHAR, UC_X86_REG_EBX: 5000, UC_X86_REG_EDI: 4000})
     assert r.serialize_mech(W_TIKHAR)[0] == 220, r.serialize_mech(W_TIKHAR)
-    out.append((True, "patch 419: stateless clock-grid Railgun recharge and Tikhar overpressure bleed"))
+    out.append((True, "patch 420: stateless clock-grid Railgun recharge and Tikhar overpressure bleed"))
 
     # 5. Muzzle speed scaling, shot cost, heat, pierce clamp <= 1.0, sprint lock, want_fire gate
     r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(100.0))
@@ -188,9 +188,9 @@ def run_checks(original):
     assert stopped == MECH_SPRINT_DENY
     stopped, _, _, _ = r.site(MECH_FIRE, (MECH_FIRE_AFTER, MECH_FIRE_REJECT), {UC_X86_REG_ESI: W_GATLING})
     assert stopped == MECH_FIRE_REJECT
-    out.append((True, "patch 419: muzzle scaling, shot cost, pierce clamp <= 1.0, Gatling gates"))
+    out.append((True, "patch 420: muzzle scaling, shot cost, pierce clamp <= 1.0, Gatling gates"))
 
-    # 6. Patch 420: Flamethrower instant_fire bypasses emit_bullet (exits to 0x2E2533)
+    # 6. Patch 421: Flamethrower instant_fire bypasses emit_bullet (exits to 0x2E2533)
     r.word(W_FLAME + 8, 0)  # no user -> returns SkipEmit safely without touching physics world
     r.word(FIRE_FRAME + 0x0C, FIRE_PARAMS)
     r.word(FIRE_PARAMS + 0x10, 5000)
@@ -200,9 +200,9 @@ def run_checks(original):
     stopped, _, _, _ = r.site(FLAME_FIRE, (FLAME_FIRE_AFTER, FLAME_FIRE_SKIP),
                               {UC_X86_REG_EBX: W_STOCK, UC_X86_REG_EBP: FIRE_FRAME})
     assert stopped == FLAME_FIRE_AFTER
-    out.append((True, "patch 420: Flamethrower instant_fire skips emit_bullet cleanly"))
+    out.append((True, "patch 421: Flamethrower instant_fire skips emit_bullet cleanly"))
 
-    # 7. Patch 421: Helsing bullet gets 0.0m custom 3D tracer_id (0x8000 | slot) and tracer.remove clears it
+    # 7. Patch 422: Helsing bullet gets 0.0m custom 3D tracer_id (0x8000 | slot) and tracer.remove clears it
     ITEM_HELSING = W_TIKHAR + 0x10
     ENTRY_HELSING = W_TIKHAR + 0x1000
     r.word(BULLET + 0x04, 777)
@@ -219,9 +219,9 @@ def run_checks(original):
                               {UC_X86_REG_ECX: ENGINE_IFACE, UC_X86_REG_EDI: BULLET})
     assert stopped == TRACER_REMOVE_HANDLED
     assert struct.unpack("<H", r.read(BULLET + 0x8A, 2))[0] == 0xFFFF
-    out.append((True, "patch 421: 0.0m 3D projectile tracer_id allocation and remove_tracer handoff"))
+    out.append((True, "patch 422: 0.0m 3D projectile tracer_id allocation and remove_tracer handoff"))
 
-    # 8. Patch 422: sound-thread mono pitch modulation & unconditional 1.0f detach reset
+    # 8. Patch 423: sound-thread mono pitch modulation & unconditional 1.0f detach reset
     r.word(PROPAGATOR + 0x04, VOICE)
     r.word(PROPAGATOR + 0x08, PROXY)
     r.word(VOICE + 0x14, BRIDGE)
@@ -233,13 +233,13 @@ def run_checks(original):
     r.freq_calls.clear()
     r.site(SOUND_DETACH, (SOUND_DETACH_AFTER,), {UC_X86_REG_EDI: BRIDGE})
     assert len(r.freq_calls) == 1 and abs(r.freq_calls[0][1] - 1.0) < 1e-5, r.freq_calls
-    out.append((True, "patch 422: sound-thread mono pitch ratio and 1.0f detach reset"))
+    out.append((True, "patch 423: sound-thread mono pitch ratio and 1.0f detach reset"))
 
     # Clean eviction
     for w in (W_TIKHAR, W_RAILGUN, W_FLAME, W_GATLING, W_STOCK):
         r.destroyed(w)
     assert r.serialize_mech(W_TIKHAR) == b""
-    out.append((True, "patch 419: weapon destructor evicts mechanism entry cleanly"))
+    out.append((True, "patch 420: weapon destructor evicts mechanism entry cleanly"))
     return out
 
 

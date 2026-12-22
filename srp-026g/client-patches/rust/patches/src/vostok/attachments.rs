@@ -59,6 +59,8 @@ use super::world::{floats, read, write_floats};
 use super::{Lock, Thread};
 use crate::raw;
 
+pub mod preview;
+
 /// The modules table's file as the game asks for it: the archive's
 /// `gameplay/weapon_modules.srpm` under the requests' `resources/`, as the
 /// dictionary's own configs (0xA0E8CC).

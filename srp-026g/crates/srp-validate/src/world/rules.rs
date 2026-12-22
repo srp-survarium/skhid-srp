@@ -21,7 +21,9 @@
 //!   `gather_victory_items_rule_core` 0x313CA0, `match_time_vi_spawn_rule_
 //!   core` 0x3149B0), [`Tdm`] (`tdm_rule_core` 0x316340), [`Research`]
 //!   (exe patch 53); a free-for-all has none, but exe patch 142's
-//!   [`SpawnHistory`] (40 bytes) in its place.
+//!   [`SpawnHistory`] (40 bytes) in its place; a shooting range's tdm rule
+//!   has the weapon desk's state before it ([`Range`]: `range_desk::State`,
+//!   926 bytes, `shooting-range-desk.md`).
 //! - [`KillsDeaths`] for each place (`kd_stats_rule` 0x323870): u16
 //!   kills, u16 deaths, bool online.
 //! - The blackboard's `team_1_respawn`, `team_2_respawn` (0x323D60).
@@ -955,6 +957,41 @@ pub enum ModeRule {
     /// Mode 20: Arms Race's rule after exe patch 142's spawn history, read by its own file
     /// (`arms_race_rule::Rule::read_back`, the one definition of its bytes).
     ArmsRace(ArmsRace),
+    /// A shooting range (mode 4 with the desk, `shooting-range-desk.md`): the desk's state after
+    /// the respawn rule, then the tdm rule.
+    Range(Range),
+}
+
+/// A shooting range's rules after the respawn rule: the weapon desk's state
+/// (`range_desk::State`, the one definition of its bytes) and the tdm rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Range {
+    desk: range_desk::State,
+    tdm: Tdm,
+}
+
+impl Range {
+    /// The match's desk builds, each place's choice and the build each place is being sent.
+    pub fn desk(&self) -> &range_desk::State {
+        &self.desk
+    }
+
+    pub fn tdm(&self) -> &Tdm {
+        &self.tdm
+    }
+
+    /// The desk and the tdm rule from the end of `middle`: where the desk starts, or why not.
+    fn read_back(middle: &[u8]) -> Result<(usize, Self), Reason> {
+        let tdm_at = middle.len().checked_sub(TDM).ok_or(Reason::NoTdmRule)?;
+        let tdm = middle.get(tdm_at..).and_then(Tdm::read).ok_or(Reason::NoTdmRule)?;
+        let at = tdm_at.checked_sub(range_desk::State::BYTES).ok_or(Reason::NoRangeDesk)?;
+        let desk = middle
+            .get(at..tdm_at)
+            .and_then(|bytes| bytes.try_into().ok())
+            .and_then(range_desk::State::decode)
+            .ok_or(Reason::NoRangeDesk)?;
+        Ok((at, Self { desk, tdm }))
+    }
 }
 
 /// Arms Race's rule as a world has it: each place's rung and the outcome.
@@ -1104,6 +1141,10 @@ impl<'a> Rules<'a> {
                     middle.len().checked_sub(super::freeze::FreezeTag::LEN).and_then(respawn_to),
                     None,
                 ),
+            },
+            mode::TEAM_DEATHMATCH if context.desk == super::Desk::Range => match Range::read_back(middle) {
+                Ok((at, range)) => (respawn_to(at), Some(ModeRule::Range(range))),
+                Err(reason) => return Err(refuse(reason)),
             },
             mode::TEAM_DEATHMATCH => match middle.len().checked_sub(TDM) {
                 Some(at) => (
@@ -1294,14 +1335,15 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
             Some(reason) => refuse(reason),
             None => Ok(()),
         },
-        ModeRule::Tdm(tdm) => {
-            if tdm.alive_players().past(places).is_some()
-                || tdm.active_players().past(places).is_some()
-            {
-                return refuse(Reason::TdmMaskPast { places });
+        ModeRule::Tdm(tdm) => tdm_fault(tdm, places).map_or(Ok(()), refuse),
+        // No place past the match's has a desk build chosen or one coming.
+        ModeRule::Range(range) => match tdm_fault(range.tdm(), places) {
+            Some(reason) => refuse(reason),
+            None if !range.desk().untouched_from(u8::try_from(places).unwrap_or(u8::MAX)) => {
+                refuse(Reason::NoRangeDesk)
             }
-            Ok(())
-        }
+            None => Ok(()),
+        },
         ModeRule::Research(research) => match research.places().past(places) {
             Some(_) => refuse(Reason::ResearchMaskPast { places }),
             None => Ok(()),
@@ -1324,6 +1366,12 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
         },
         ModeRule::FreeForAll(history) => spawn_history_fault(history, context, section.at),
     }
+}
+
+/// A tdm rule's masks naming a place past the match's.
+fn tdm_fault(tdm: &Tdm, places: usize) -> Option<Reason> {
+    (tdm.alive_players().past(places).is_some() || tdm.active_players().past(places).is_some())
+        .then_some(Reason::TdmMaskPast { places })
 }
 
 /// What in Arms Race's rule its own bytes cannot say against the rest of the rules
@@ -1548,6 +1596,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
             clips: None,
         }
     }
@@ -1746,6 +1795,49 @@ mod tests {
         assert_eq!(SpawnHistory::read(&[0xFF; 41]), None);
         assert_eq!(SpawnPoint::new(254).map(SpawnPoint::index), Some(254));
         assert_eq!(SpawnPoint::new(255), None);
+    }
+
+    /// The proof of the range desk's bytes (`shooting-range-desk.md`): a desk with a build listed
+    /// and chosen, as the exe's `respawn.save` writes it (`State::encode`), reads back whole
+    /// before the tdm rule in a range match; a range world without it, and the same bytes in
+    /// another match (they are no respawn points of its map), are refused.
+    #[test]
+    fn a_range_world_has_its_desk_before_the_tdm_rule() {
+        let build = range_desk::Build {
+            gun: range_desk::Item::new(2296).unwrap(),
+            scope: range_desk::Item::new(640),
+            muzzle: None,
+            grip: None,
+            second_sight: None,
+            parts: range_desk::Parts(0b1),
+            round: range_desk::Item::new(7).unwrap(),
+        };
+        let mut desk = range_desk::State::EMPTY;
+        for value in range_desk::Commit::New(build).values() {
+            desk.step(range_desk::Place::new(1).unwrap(), value);
+        }
+        let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
+        let initial = bytes(&[&desk.encode()[..], &tdm].concat());
+        let section = Section { at: 0, bytes: &initial };
+        let range = Context { desk: crate::world::Desk::Range, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
+        let read = Rules::read(&section, &range).unwrap();
+        let ModeRule::Range(read_range) = read.mode_rule() else { panic!("no range rule") };
+        assert_eq!(read_range.desk(), &desk);
+        assert_eq!(read_range.tdm().team_tickets(), [97, 100]);
+        assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
+        assert_eq!(rules(&section, &range), Ok(()));
+        // A target's gun taken into the primary slot leaves the build listed but unchosen.
+        desk.picked_primary(range_desk::Place::new(1).unwrap());
+        let picked = bytes(&[&desk.encode()[..], &tdm].concat());
+        let after = Rules::read(&Section { at: 0, bytes: &picked }, &range).unwrap();
+        let ModeRule::Range(after) = after.mode_rule() else { panic!("no range rule after pickup") };
+        assert_eq!(after.desk(), &desk);
+        assert_eq!(after.desk().count(), 1);
+        assert!(after.desk().untouched_from(0));
+
+        let plain = bytes(&tdm);
+        assert_eq!(reason(rules(&Section { at: 0, bytes: &plain }, &range)), Some(Reason::NoRangeDesk));
+        assert!(rules(&section, &context(mode::TEAM_DEATHMATCH, Some(3))).is_err(), "the desk in another match");
     }
 
     #[test]
@@ -1957,6 +2049,7 @@ mod tests {
         fn checked(section: &[u8], params: Option<&Params>) -> Result<(), Refusal> {
             let context = Context {
             catch_the_battery: None,
+            desk: crate::world::Desk::Off,
                 artefact_hunt: params,
                 ..context(mode::ARTEFACT_HUNT, Some(3))
             };

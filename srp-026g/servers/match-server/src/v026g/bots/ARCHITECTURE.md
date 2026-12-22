@@ -83,6 +83,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `zone_search.rs`: the cheapest way over the floors of zones that never switch off.
 - `escape.rs`: getting out of pockets (floors no walk gets back from).
 - `switch_take.rs`: the forecast of a battery take inside an energy core's switching zones.
+- `zone_errand.rs`: whether the floors of zones with a known clock are open when a body gets there and for as long as its errand takes, and if not, from when.
 - `carrier_home.rs`: a battery carrier's way home, forecast from the take on.
 - `carrier_ahead.rs`: the carriers' static ways home, made ahead of the ask in slices of the polls.
 - `lane_draw.rs`: a second lane for a long walk, and the draw between the two.
@@ -136,7 +137,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### Plays and team jobs
 
-- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/num.rs` (`Num` and `numbers!`: a play's numbers as constants), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules), `plays/objective_way.rs` (a way to an objective by a route humans took, drawn against the direct one: Capture's) and its unit tests (`plays/objective_way/tests.rs`), `plays/tests.rs` (the scenario builder) and `plays/collect/`, the parts of `plays/collect.rs`: `plays/collect/stand.rs` (where it stands and looks), `plays/collect/take.rs` (the presses, and what a failed take leaves), `plays/collect/crossing.rs` (through zones on all match), `plays/collect/take_block.rs` (why a battery is no candidate), `plays/collect/carry.rs` (the carry home), `plays/collect/ways.rs` (the humans' routes out and home) and its unit tests.
+- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/num.rs` (`Num` and `numbers!`: a play's numbers as constants), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules), `plays/objective_way.rs` (a way to an objective by a route humans took, drawn against the direct one: Capture's) and its unit tests (`plays/objective_way/tests.rs`), `plays/tests.rs` (the scenario builder) and `plays/collect/`, the parts of `plays/collect.rs`: `plays/collect/stand.rs` (where it stands and looks), `plays/collect/take.rs` (the presses, and what a failed take leaves), `plays/collect/crossing.rs` (through zones on all match), `plays/collect/take_block.rs` (why a battery is no candidate), `plays/collect/carry.rs` (the carry home), `plays/collect/zone_wait.rs` (the wait for a battery's zones to open), `plays/collect/ways.rs` (the humans' routes out and home) and its unit tests.
 - `push.rs`: a team behind on points pushes as one, with one target and one group.
 - `breach.rs`: the Breach job on a held spot: two crossers and a pinner.
 - `group.rs`: grouping up and trading in Team Deathmatch.

@@ -33,6 +33,9 @@ release makes them again from its own patches. Writes <out>/ anew:
   `faction_id` of SrvQuestFactionTab's `icon` (ButtonQuestFaction sets its
   data's icon to faction_id; ButtonIconCenter: icon.gotoAndStop(icon)), in
   its colours;
+- trees/<tree>.webp: each skills tree's emblem of the skills window's tab, the bitmap the lobby
+  binds to SkillTreeEmblem<tree> (its bindings.tsv: the tab icon's frame `tree`), a glyph in a
+  modifier icon's cell: a set's skill points show it (docs/notes/set-skill-points.md);
 - maps/<level>_<weather>.webp: the picture the rooms draw a map with, small (128x72): its
   configs' loading screen (`ui.loading_screen_id`), the picture (the lobby's pictures/<name>.jpg
   or .png) the lobby's table tables/survarium/rooms/LoadingPictures.tsv names for it, as the
@@ -424,6 +427,13 @@ def main():
             cut.add(index)
     if shown - cut:
         raise SystemExit(f"modification icons {sorted(shown - cut)} are no cell of {MOD_ATLAS}")
+    emblems = [(int(found.group(1)), path) for path in sorted(args.images.iterdir())
+               if (found := re.fullmatch(r"\d+_SkillTreeEmblem(\d+)\.png", path.name))]
+    if not emblems:
+        raise SystemExit(f"{args.images}: no exported bitmap of SkillTreeEmblem<tree>")
+    for tree, path in emblems:
+        picture = Image.open(path).convert("RGBA")
+        write(f"trees/{tree}.webp", webp(glyph(fitted(picture, (0, 0, picture.width, picture.height), MOD_CELL))))
 
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["java", "-jar", str(args.ffdec), "-format", "sprite:svg", "-selectid", str(FILTER_SPRITE),
@@ -472,9 +482,9 @@ def main():
         "files! {\n" + "".join(f'    "{path}" => "{kind}",\n' for path, kind in sorted(files.items())) + "}\n")
     total = sum((out / path).stat().st_size for path in files)
     counts = {kind: sum(path.startswith(kind + "/") for path in files)
-              for kind in ("items", "mods", "groups", "quests", "factions", "maps", "modes", "camos", "decals")}
+              for kind in ("items", "mods", "groups", "quests", "factions", "trees", "maps", "modes", "camos", "decals")}
     print(f"{out}: {counts['items']} items, {counts['mods']} modification, {counts['groups']} group, "
-          f"{counts['quests']} quest and {counts['factions']} faction icons, {counts['maps']} map pictures, {counts['modes']} mode icons, {counts['camos']} camouflage and {counts['decals']} decal icons, "
+          f"{counts['quests']} quest, {counts['factions']} faction and {counts['trees']} tree icons, {counts['maps']} map pictures, {counts['modes']} mode icons, {counts['camos']} camouflage and {counts['decals']} decal icons, "
           f"{total / 1024:.0f} KB")
 
 

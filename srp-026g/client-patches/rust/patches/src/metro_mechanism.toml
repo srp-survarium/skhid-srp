@@ -1,6 +1,6 @@
-# Patch 419: true pneumatic pressure, capacitor charge, and clockwork spring/spin mechanisms.
+# Patch 420: true pneumatic pressure, capacitor charge, and clockwork spring/spin mechanisms.
 name = "metro_mechanism"
-patch = 419
+patch = 420
 
 [[hook]]
 site = "sights.made"

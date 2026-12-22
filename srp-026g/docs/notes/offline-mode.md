@@ -111,6 +111,9 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   server, then exits. Exit code 0: nothing waits, or what waited was answered for (or another
   `srp_offline` has the data: it syncs itself); 1: the real server could not be reached, or none was
   given; 2: other failure (logged).
+- `srp_offline.exe prepare-range [--game <folder>]` prepares just the local server data. PLAY
+  starts it in the background on installations with a previous data receipt. This command
+  leaves the accounts, rewards and bot maps alone. See `shooting-range.md` section 8a.
 - `srp_offline.exe range --setup <file> --game <folder>`: the shooting range's local host, while the game stays
   online (`shooting-range.md`, "The local host"): one range match from the setup the real server made, the match
   server alone on a port of 127.0.0.1 the system gives, `ready <port>` on its standard output, exit once the match is
@@ -128,8 +131,9 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
 - Its data are in `game\offline\`: `srp.db` (accounts, the reward journal, the stored digests),
   `server-game-data.db` and `mapdata\` (the 16 bots' maps' files) it builds from the game folder's
   own `resources.db` and its patches (in-process, as `srp-game-data build` and `mapdata-dump`; built
-  again when a file's name, size or time changed: `made-of.txt`; the archives' sha256 from the updater's
-  records when they vouch for the files, `shooting-range.md` 8a), and the bots' built grids,
+  again when a file's name, size or time changes). The server data uses the shared record
+  `made-of-game-data.txt`. Only the offline server updates `made-of.txt` for the map files.
+  The folder also holds the bots' built grids,
   sight trees and tactics in `mapdata\built\`, which it does not build (hours a map): the updater
   downloads them from the real server (below), and the lobby offers only the maps whose built files
   are there (each map left out is an ERROR line of the log, with the file it lacks). It makes only

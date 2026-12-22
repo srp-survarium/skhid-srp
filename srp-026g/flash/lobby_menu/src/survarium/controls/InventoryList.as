@@ -60,6 +60,7 @@ package survarium.controls
    import survarium.range.RangeEntry;
    import survarium.range.RangeLaunch;
    import survarium.range.RangeSandbox;
+   import survarium.range.DeskMode;
    import survarium.upgrade.UpgradeWindow;
    import survarium.constants.BuyOrigin;
    import survarium.constants.Faction;
@@ -440,6 +441,11 @@ package survarium.controls
       
       override public function set visible(value:Boolean) : void
       {
+         if(DeskMode.on)
+         {
+            super.visible = value;
+            return;
+         }
          if(visible && value == false)
          {
             // a closed list (switching Shop and Inventory too) opens again without the search
@@ -449,11 +455,12 @@ package survarium.controls
          var pp:MovieClip = parent["player_profile"];
          trace("II:visible",pp);
          super.visible = value;
-         // the character menu (kits, paper doll) on the left in the shop too (owner 2026-10-22)
-         pp.visible = value;
+         // the character menu (kits, paper doll) on the left in the shop too (owner 2026-10-22);
+         // neither it nor the item card at the shooting range's desk (DeskMode: no account's door)
+         pp.visible = value && !DeskMode.on;
          if(!this.isShop)
          {
-            this._item_control.visible = value;
+            this._item_control.visible = value && !DeskMode.on;
             if(!this._activated)
             {
                _activated = true;
@@ -662,6 +669,7 @@ package survarium.controls
       // and drawn once; the list is made again on Yes, from the inventory then.
       public function sellDuplicates() : void
       {
+         if(DeskMode.on) return;
          var sold:Array = this.duplicates();
          if(sold.length == 0)
          {
@@ -1688,6 +1696,141 @@ package survarium.controls
          return descrData;
       }
       
+      // An item of this dictionary id the lists show: the account's own (the first), else the
+      // shop's entry; null for none (the shooting range's desk: a build's weapon and modules).
+      public function listedByDictId(dictId:uint) : ItemData
+      {
+         var owned:ItemData = this.getItemDataByDictId(dictId);
+         if(owned != null)
+         {
+            return owned;
+         }
+         for each(var item:ItemData in this._shopItems != null ? this._shopItems : [])
+         {
+            if(item != null && uint(item.dictId) == dictId)
+            {
+               return item;
+            }
+         }
+         return null;
+      }
+
+      // Borrow this very window for the range. Keep its three-column list, scroll bar, weapon
+      // filters, search field and title frame. Return everything to the lobby on every exit.
+      public function showDesk() : Function
+      {
+         var oldX:Number = x, oldY:Number = y, sx:Number = scaleX, sy:Number = scaleY;
+         var title:String = label.text;
+         var provider:DataProvider = itemsTileList.dataProvider as DataProvider;
+         var selection:int = itemsTileList.selectedIndex;
+         var scroll:Number = scrollBar.position;
+         var search:String = this._searchBox.text;
+         var previous:int = inventoryTabPage.selectedIndex;
+         var priorFilters:uint = previous > 0 ? previous - 1 : NO_FILTERS;
+         var fields:Array = [background,label,btnClose,optionControl,itemsTileList,scrollBar,this._searchBox,this._searchIcon,this._searchTip];
+         var before:Array = [];
+         for(var i:int = 0; i < numChildren; i++)
+         {
+            var c:DisplayObject = getChildAt(i);
+            before.push({child:c,oldY:c.y,shown:c.visible});
+            c.visible = fields.indexOf(c) >= 0;
+         }
+         var oldHeight:Number = background.height;
+         // Move the gun-type strip directly under the title. Keep the native row heights.
+         var up:Number = optionControl.y - sellersTabPage.y;
+         for each(var row:DisplayObject in [optionControl,itemsTileList,scrollBar,this._searchBox,this._searchIcon,this._searchTip])
+         {
+            row.y -= up;
+         }
+         background.height = this._searchBox.y + this._searchBox.height + 12;
+         scaleX = scaleY = Math.min(1,(MainScene.stageHeight - 36) / background.height,MainScene.stageWidth / 1490);
+         x = Math.round(MainScene.stageWidth - background.width * scaleX - 40);
+         y = Math.round((MainScene.stageHeight - background.height * scaleY) / 2);
+         visible = true;
+         optionControl.filterList.setDataProvider(WEAPON_FILTERS);
+         var kinds:Array = optionControl.filterList.getSelectedPositions();
+         optionControl.filterList.selectPart([],WEAPON_FILTERS);
+         this.deskSearch = "";
+         var list:InventoryList = this;
+         return function():void
+         {
+            list.visible = false;
+            list.optionControl.filterList.selectPart(kinds,WEAPON_FILTERS);
+            list.optionControl.filterList.setDataProvider(priorFilters);
+            list._searchBox.text = search;
+            list._search = list.searchQuery(search);
+            list.showSearchTip();
+            list.itemsTileList.dataProvider = provider;
+            list.itemsTileList.selectedIndex = selection;
+            list.itemsTileList.validateNow();
+            list.scrollBar.position = scroll;
+            for each(var saved:Object in before)
+            {
+               saved.child.y = saved.oldY;
+               saved.child.visible = saved.shown;
+            }
+            list.background.height = oldHeight;
+            list.label.text = title;
+            list.scaleX = sx;
+            list.scaleY = sy;
+            list.x = oldX;
+            list.y = oldY;
+         };
+      }
+
+      public function get deskSearch() : String
+      {
+         return this._searchBox.text;
+      }
+
+      public function set deskSearch(text:String) : void
+      {
+         this._searchBox.text = text;
+         this._search = this.searchQuery(text);
+         this.showSearchTip();
+         this.deskRows();
+         scrollBar.position = 0;
+      }
+
+      // The lobby's order and search, one entry per kind, preferring an owned copy's fittings.
+      // No seller, ownership or account level limits what can be tried.
+      public function deskRows() : void
+      {
+         var fitting:Boolean = DeskMode.fitting;
+         label.text = LocalizationData.getName(fitting ? "scope_window_title" : "st_srp_desk_choose");
+         optionControl.visible = !fitting;
+         var kinds:Array = optionControl.getSelectedIndexes();
+         var seen:Object = {};
+         var out:Array = [];
+         for each(var list:Array in [this._inventoryItems,this._shopItems])
+         {
+            for each(var item:ItemData in list)
+            {
+               if(item == null || seen[item.dictId]) continue;
+               if(fitting)
+               {
+                  if(!UpgradeWindow.sandboxLists(item) || UpgradeWindow.greyed(item)) continue;
+               }
+               else if(!RangeEntry.offered(item) || kinds.length && kinds.indexOf(int(item.category)) < 0)
+               {
+                  continue;
+               }
+               seen[item.dictId] = true;
+               out.push(item);
+            }
+         }
+         DeskMode.point(null);
+         itemsTileList.selectedIndex = -1;
+         itemsTileList.dataProvider = new DataProvider(this.searchItems(out.sortOn(LIST_ORDER,Array.NUMERIC)));
+         itemsTileList.validateNow();
+      }
+
+      override public function closeWindow(event:Event = null) : void
+      {
+         if(DeskMode.on) DeskMode.end(true);
+         else super.closeWindow(event);
+      }
+
       public function getItemDataByDictId(dictId:uint) : ItemData
       {
          for(var i:uint = 0; i < this._inventoryItems.length; i++)
@@ -1752,6 +1895,7 @@ package survarium.controls
       // shown at Accept (ItemNames.rename). Empty is the stock name again, once it has one of its own.
       private function onItemRename(e:Event) : void
       {
+         if(DeskMode.on) return;
          var item:ItemData = e.target is InventoryItem ? (e.target as InventoryItem).data as ItemData : null;
          if(!ItemNames.renamable(item) || item.itemId == 0)
          {
@@ -2027,6 +2171,7 @@ package survarium.controls
       // The list's chosen item on the card and its buttons, the paper doll's own choice dropped.
       private function showChosen(item:ItemData) : void
       {
+         if(DeskMode.on) return;
          this._chosenShown = true;
          if(this.updateItemCard)
          {
@@ -2039,10 +2184,16 @@ package survarium.controls
       
       protected function newItemOut(e:ListEvent) : void
       {
+         if(DeskMode.on) DeskMode.point(null);
       }
       
       protected function newItemOver(e:ListEvent) : void
       {
+         if(DeskMode.on)
+         {
+            DeskMode.point(e.itemData as ItemData);
+            return;
+         }
          this.tellNear(e.itemData as ItemData);
       }
 
@@ -2061,6 +2212,7 @@ package survarium.controls
       // slot a double click puts it in, in the same order (UpgradeWindow.nearSlot).
       private function tellNear(pointed:ItemData = null) : void
       {
+         if(DeskMode.on) return;
          var list:DataProvider = itemsTileList.dataProvider as DataProvider;
          if(list == null)
          {
@@ -2116,6 +2268,11 @@ package survarium.controls
       
       protected function onItemPress(e:ListEvent) : void
       {
+         if(DeskMode.on)
+         {
+            DeskMode.choose(e.itemData as ItemData);
+            return;
+         }
          var value:ItemData = e.itemData as ItemData;
          if(value.descriptor == ItemPlace.BUNDLE)
          {
@@ -2146,6 +2303,7 @@ package survarium.controls
       
       override protected function onNewIndex(e:ListEvent) : void
       {
+         if(DeskMode.on) return;
          if(this.editingReticle) return;
          if(e.index != -1)
          {
@@ -3225,6 +3383,12 @@ package survarium.controls
       // while it is still listed, from the top.
       private function applySearch() : void
       {
+         if(DeskMode.on)
+         {
+            this.deskRows();
+            scrollBar.position = 0;
+            return;
+         }
          var dataProvider:DataProvider = itemsTileList.dataProvider as DataProvider;
          var chosen:Object = dataProvider != null && itemsTileList.selectedIndex >= 0 && itemsTileList.selectedIndex < dataProvider.length ? dataProvider[itemsTileList.selectedIndex] : null;
          var supper:Array = optionControl.getSelectedIndexes();
@@ -3968,6 +4132,7 @@ package survarium.controls
       
       private function onItemDoubleClick(e:ListEvent) : void
       {
+         if(DeskMode.on) return;
          trace("onItemDoubleClick::DOUBLE_CLICK");
          if(this.editingReticle || itemsTileList.enabled == false)
          {
@@ -4052,6 +4217,7 @@ package survarium.controls
       
       protected function onFilterShowed(e:Event = null) : void
       {
+         if(DeskMode.on) return;
          var pos:int = Math.max(optionControl.y,217 - 116);
          var newHeight:int = 600 - SEARCH_ROW;
          itemsTileList.height = newHeight;
@@ -4077,6 +4243,7 @@ package survarium.controls
       
       protected function onMouseItemClick(e:MouseEventEx) : void
       {
+         if(DeskMode.on) return;
          var activeItem:DragSlot = e.target as DragSlot;
          trace("onMouseItemClick:::",itemsTileList.selectedIndex,e.target,e.currentTarget,(activeItem) ? activeItem.enabled : "null");
          if(!enabled || e.buttonIdx == MouseEventEx.LEFT_BUTTON || itemsTileList.enabled == false)
@@ -4120,6 +4287,11 @@ package survarium.controls
          var upgrade:UpgradeWindow = this.findUpgradeWindow();
          // the shooting range's sandbox: no Buy, Sell or anything else for what it lists
          if(RangeSandbox.isOpen)
+         {
+            return;
+         }
+         // Choosing a weapon at the desk goes straight to its attachments.
+         if(DeskMode.on)
          {
             return;
          }
@@ -4297,7 +4469,7 @@ package survarium.controls
       protected function goToRange(event:Event = null) : void
       {
          var item:ItemData = this._menuItem;
-         if(item == null || !RangeLaunch.canGo())
+         if(item == null || !(DeskMode.on || RangeLaunch.canGo()))
          {
             return;
          }
@@ -4337,6 +4509,12 @@ package survarium.controls
       
       override protected function changeInventoryFilterFromFilters(e:Event) : void
       {
+         if(DeskMode.on)
+         {
+            this.deskRows();
+            scrollBar.position = 0;
+            return;
+         }
          var supper:Array = optionControl.getSelectedIndexes();
          var filterOptions:Object = optionControl.getFilterOptions();
          var allFaction:Boolean = (filterOptions.allTraders);
@@ -4357,6 +4535,7 @@ package survarium.controls
       
       override protected function changeInventoryFilter(e:Event) : void
       {
+         if(DeskMode.on) return;
          super.changeInventoryFilter(e);
          var supper:Array = optionControl.getSelectedIndexes();
          optionControl.reset(false);
@@ -4449,6 +4628,12 @@ package survarium.controls
       
       protected function ApplyInventoryFilter(categoryes:Array = null, category:uint = SuperCategory.ALL, seller:int = Faction.NONE, options:Object = null) : void
       {
+         if(DeskMode.on)
+         {
+            this.deskRows();
+            scrollBar.position = 0;
+            return;
+         }
          function sortItems(inventory:Array, shop:Array):void
          {
             // the shop's entries; while the upgrade window is open for a weapon, in the inventory

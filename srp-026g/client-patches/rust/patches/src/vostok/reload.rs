@@ -212,7 +212,7 @@ impl<'t> ReloadEventState<'t> {
     /// ending the reload: its done byte is ours.
     pub fn commit(&self) {
         let Some(state) = self.state else { return };
-        // Patch 419: State 314 Bank 1 (handle index 4 or 6) on a mechanism weapon
+        // Patch 420: State 314 Bank 1 (handle index 4 or 6) on a mechanism weapon
         // is a manual pump / dynamo crank / ratchet wind-up stroke, not a magazine swap.
         // SAFETY: live magazine reload state on the game thread.
         unsafe {
@@ -293,7 +293,7 @@ impl<'c, 't> ReloadLoad<'c, 't> {
             return false;
         }
         let thread = self.ctx.thread();
-        // Patch 419: State 314 Bank 1 on a mechanism weapon is a pump/crank stroke:
+        // Patch 420: State 314 Bank 1 on a mechanism weapon is a pump/crank stroke:
         // skip native `load_magazine` completely (pressure already committed at the
         // `reload_commit` apex) and replay `mov esi, [ecx+120h]`.
         if super::mechanism::snapshot(thread, self.weapon.address()).is_some() {

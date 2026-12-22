@@ -52,7 +52,7 @@ const BUS_WORD: u32 = 0;
 const EFFECT_WORD: u32 = 1;
 const PARTICLES_WORD: u32 = 2;
 const ASSETS_WORD: u32 = 3;
-/// High-bit tag prefix for single-model pool queries (Patch 421) and tagged particle queries (Patch 420).
+/// High-bit tag prefix for single-model pool queries (Patch 422) and tagged particle queries (Patch 421).
 const MODEL_BIT: u32 = 1u32 << 30;
 const PARTICLE_TAG_BIT: u32 = 1u32 << 31;
 
@@ -83,9 +83,9 @@ pub enum QueryTag {
     Particles,
     /// A model and its particles (patch 171's artefact).
     Assets,
-    /// A single static model instance (patch 421 projectile pools).
+    /// A single static model instance (patch 422 projectile pools).
     Model(Serial),
-    /// A single particle system instance with serial (patch 420 fire pools).
+    /// A single particle system instance with serial (patch 421 fire pools).
     Particle(Serial),
     Track(Serial),
 }

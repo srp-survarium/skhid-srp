@@ -275,6 +275,12 @@ class Table:
             self.emu.mem_write(self.state + SPOT, struct.pack("<4f", *spot, 1.0))
             self.emu.mem_write(self.state + VIEW, struct.pack("<3f", view, math.cos(turn), math.sin(turn)))
 
+    def turn(self, spin, tilt):
+        """A camera tick takes the turns and makes the three rows for the following draw."""
+        self.lobby.word(self.state + SPIN, f32(spin))
+        self.lobby.word(self.state + TILT, f32(tilt))
+        self.frame()
+
     def f(self, at):
         return from_f32(self.lobby.read(at))
 
@@ -707,8 +713,7 @@ def main():
                     lowest, highest = 1.0, 0.0
                     for tilt in (0.0, 1.2, -1.2):
                         for step in range(36):
-                            t.lobby.word(t.state + SPIN, f32(step * math.pi / 18))
-                            t.lobby.word(t.state + TILT, f32(tilt))
+                            t.turn(step * math.pi / 18, tilt)
                             t.site(MATRIX, (DECAL_PATH, HAND, DRAW_ITEM), regs)
                             m = struct.unpack("<16f", t.emu.mem_read(FRAME - 0xE8, 0x40))
                             for v in ends:
@@ -720,8 +725,7 @@ def main():
                     # clear of the screen's left edge and of the upgrade window's left edge by the margin
                     assert lowest >= MARGIN - 0.002 and highest <= window - MARGIN + 0.002, \
                         (name, uro, aspect, lowest, highest, window)
-                    t.lobby.word(t.state + SPIN, 0)
-                    t.lobby.word(t.state + TILT, 0)
+                    t.turn(0, 0)
                     t.site(MATRIX, (DECAL_PATH, HAND, DRAW_ITEM), regs)
                     m = struct.unpack("<16f", t.emu.mem_read(FRAME - 0xE8, 0x40))
                     across = [on_screen(t, uro, aspect, [sum(v[i] * m[4 * i + k] for i in range(3)) + m[12 + k]
@@ -998,8 +1002,7 @@ def main():
             assert all(abs(a - b) < 1e-4 for a, b in zip(eye, expected)), (view, eye, expected)
             assert abs(math.remainder(yaw - v, 2 * math.pi)) < 1e-5
             # the weapon drawn there, at a spin and a tilt
-            t.lobby.word(t.state + SPIN, f32(0.6))
-            t.lobby.word(t.state + TILT, f32(-0.25))
+            t.turn(0.6, -0.25)
             t.lobby.word(FRAME + 4, LOBBY_DRAW + delta)
             t.lobby.word(FRAME - 0xF0, CHARACTER)
             t.lobby.word(CHARACTER + 0xD2B8, PLAYER)
@@ -1022,8 +1025,7 @@ def main():
                            rot_y(v + math.pi / 2))
             assert all(abs(rows[i][j] - want[i][j]) < 1e-5 for i in range(3) for j in range(3)), (view, rows)
             # unspun, the length (the model's z) lies across the view, level
-            t.lobby.word(t.state + SPIN, 0)
-            t.lobby.word(t.state + TILT, 0)
+            t.turn(0, 0)
             t.site(MATRIX, (DECAL_PATH, HAND, DRAW_ITEM), regs)
             m = struct.unpack("<16f", t.emu.mem_read(FRAME - 0xE8, 0x40))
             length = m[8:11]
@@ -1093,8 +1095,7 @@ def main():
                 lobby = table.lobby
                 if table.has_table:
                     table.on(on)
-                    lobby.word(table.state + SPIN, f32(0.7))
-                    lobby.word(table.state + TILT, f32(-0.3))
+                    table.turn(0.7, -0.3)
                 table.emu.mem_write(FRAME - 1, bytes([local]))
                 lobby.word(FRAME + 4, caller + delta)
                 lobby.word(FRAME - 0xF0, CHARACTER)
@@ -1147,8 +1148,7 @@ def main():
             table = Table(patched, delta)
             lobby = table.lobby
             table.on()
-            lobby.word(table.state + SPIN, f32(0.9))
-            lobby.word(table.state + TILT, f32(0.4))
+            table.turn(0.9, 0.4)
             lobby.word(FRAME + 4, LOBBY_DRAW + delta)
             lobby.word(FRAME - 0xF0, CHARACTER)
             lobby.word(CHARACTER + 0xD2B8, PLAYER)

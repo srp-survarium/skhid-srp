@@ -44,7 +44,7 @@ pub trait Prune {
 
     /// Leaf-only exclusion (never called on octree nodes): returns true when
     /// an individual grass patch's box should be skipped (e.g. burned away by
-    /// Patch 420's Flamethrower `CharredGround` circles).
+    /// Patch 421's Flamethrower `CharredGround` circles).
     fn charred(&self, _tested: &Box6) -> bool {
         false
     }

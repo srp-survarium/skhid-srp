@@ -1,4 +1,4 @@
-//! Patch 421 native boundary: physical 3D flying projectiles (Helsing crossbow bolts,
+//! Patch 422 native boundary: physical 3D flying projectiles (Helsing crossbow bolts,
 //! Tikhar 15 mm steel bearings, Railgun glowing ferromagnetic slugs) from 0.0 m out of
 //! the muzzle, Helsing `< 3.5 m` camera pass-by whistle, and a 32-slot visual-only
 //! wall-stuck crossbow bolt ring (`StuckBoltRing`).

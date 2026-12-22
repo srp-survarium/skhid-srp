@@ -1035,6 +1035,78 @@ def pack_runs(specs, links=()):
     return [sorted(packs.items()) for _, packs in sorted(runs.items())]
 
 
+def published_packs(rows, receipts, packs_dir):
+    """Only for pinned, already published whole-file overlays. A receipt names
+    all the pins together and records both sides of each replacement. Prefer
+    the actual packs. A partial set cannot be composed over itself."""
+    pins = {name: source for kind, name, source, *_ in rows if kind == 'pack' and SHA.fullmatch(source)}
+    if not packs_dir or not pins:
+        return rows, {}
+    skip, keep = set(), {}
+    for receipt in sorted(receipts.glob('*.tsv')):
+        # A missing replacement would silently restore its predecessor. Pin the
+        # complete set, including the pack rows, before trusting individual files.
+        entries = [(n, line) for n, line in enumerate(receipt.read_text(encoding='utf-8').splitlines(), 1)
+                   if line and not line.startswith('#')]
+        if not entries:
+            raise Problem(f'{receipt}: empty pack receipt')
+        _, footer = entries.pop()
+        digest = sha256(''.join(f'{line}\n' for _, line in entries).encode('utf-8'))
+        group, files = {}, {}
+        for n, line in entries:
+            fields = line.split('\t')
+            if len(fields) == 3:
+                old, new, path = fields
+                if old == 'pack' and not files and new not in group and SHA.fullmatch(path):
+                    group[new] = path
+                    continue
+                if (old == '-' or SHA.fullmatch(old)) and SHA.fullmatch(new) and old != new and path not in files \
+                        and path and '\\' not in path and ':' not in path and not {'', '.', '..'} & set(path.split('/')):
+                    files[path] = (old, new)
+                    continue
+            raise Problem(f'{receipt}:{n}: invalid or duplicate pack receipt row')
+        if not group or not files:
+            raise Problem(f'{receipt}: expected pack pins followed by file hashes')
+        if footer != f'files\t{len(files)}\t{digest}':
+            raise Problem(f'{receipt}: incomplete or altered pack receipt')
+        if not group.items() <= pins.items():
+            continue
+        manifests = [Path(packs_dir) / name.replace('@', '-') / 'pack.json' for name in group]
+        if all(path.is_file() for path in manifests):
+            continue
+        for manifest, digest in zip(manifests, group.values()):
+            if manifest.exists() and (not manifest.is_file() or sha256(manifest.read_bytes()) != digest):
+                raise Problem(f'{manifest}: the local pack differs from its manifest pin')
+        if skip.intersection(group) or keep.keys() & files.keys():
+            raise Problem(f'{receipt}: overlapping published pack receipts')
+        skip.update(group)
+        keep.update(files)
+        print(f'  {receipt.name}: verifying {len(files)} published files of {", ".join(group)} '
+              'against the complete player mount, none eligible for the patch')
+    return [row for row in rows if row[0] != 'pack' or row[1] not in skip], keep
+
+
+def verify_published(keep, live, base, world):
+    """Make the unchanged assets available for read-only dependencies, such as
+    the Bastard shot copies. These files can never be included in the output."""
+    if not keep:
+        return
+    for path, (before, _) in keep.items():
+        if world.digests.get(path, '-') != before or (before == '-' and path in base.of):
+            raise Problem(f'{path}: a source under a published pack changed, need the original pack folders')
+    published = base.game.get(live, list(keep))
+    for path, (_, expected) in keep.items():
+        if sha256(published[path]) != expected:
+            raise Problem(f'{path}: players do not have the recorded bytes, need the original pack folders')
+        world.put(path, published[path], 'verified published pack file', expected)
+
+
+def unchanged_published(keep, world, compared):
+    for path, (_, digest) in keep.items():
+        if world.digests.get(path) != digest or compared.get(path, (None,))[0] != 'same':
+            raise Problem(f'{path}: a published file changed or was dropped, need the original pack folders')
+
+
 def compose_packs(rows, base, base_shas, vostok, packs_dir, work, world, cache, drawn):
     applied = [(name, source, at) for kind, name, source, _, at in rows if kind == 'pack' and SHA.match(source)]
     if not applied:
@@ -2388,12 +2460,14 @@ def main():
         with timed('the movies'):
             drawn = build_movies(rows, args.tree, archive_of, sha_of, game, args.tools, work, world, cache)
         with timed('the packs'):
-            compose_packs(rows, base, [(n, sha_of[n]) for n in base_names], args.vostok_port, args.packs, work,
+            composing, retained = published_packs(rows, args.tree / 'release/pack-receipts', args.packs)
+            compose_packs(composing, base, [(n, sha_of[n]) for n in base_names], args.vostok_port, args.packs, work,
                           world, cache, drawn)
         with timed('the base files'):
             base_layers = Layers(game, cache, reader, base, sha_of)
         print('the edit lists, in order:')
         try:
+            verify_published(retained, live, base_layers, world)
             with timed('the edit lists'):
                 apply_edits(rows, args.tree, base_layers, work, world, cache)
             with timed('the compacted configs'):
@@ -2467,6 +2541,7 @@ def main():
                 del compared[path]
         finally:
             base_layers.save()
+        unchanged_published(retained, world, compared)
         problems = []
         with timed('the live files'):
             live_files = players.of
@@ -2528,6 +2603,8 @@ def main():
             if not packed:
                 print('nothing to ship: players have every file as the manifest makes it')
                 return
+        for path in sorted(packed.keys() & retained.keys()):
+            raise Problem(f'{path}: a delta would repackage a published file, need the original pack folders')
         patch = work / 'patch'
         size, digests = 0, []
         for path, (data_of, _) in sorted(packed.items()):

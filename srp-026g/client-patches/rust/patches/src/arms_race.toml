@@ -78,6 +78,7 @@ order = 1
 [[hook]]
 site = "arms_race.spawn_gun"
 handler = "on_spawn_gun"
+order = 0
 
 # the ladder's copies cooked ahead, once a frame outside any tick (after the
 # other modes' frame hooks)

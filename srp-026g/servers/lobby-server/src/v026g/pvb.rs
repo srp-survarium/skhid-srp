@@ -751,7 +751,8 @@ mod tests {
         for (n, map) in offered_maps().enumerate() {
             assert!(map.is_playable(), "{} is not playable", map.id);
             let (level, weather) = match map.level {
-                1..=8 | 12 => (map.level, maps::weather::DAY),
+                9 if map.weather == maps::weather::RAIN => (9, map.weather),
+                1..=9 | 12 | 32 => (map.level, maps::weather::DAY),
                 25 => (2, maps::weather::DAY),
                 31 => (4, maps::weather::DAY),
                 33 => (33, map.weather),
@@ -792,7 +793,10 @@ mod tests {
                 }
             }
         }
-        for map in maps::playable().filter(|map| matches!(map.level, 12 | 25 | 31) && bots_play(map.mode)) {
+        let london = |map: &MapMode| {
+            map.project.starts_with("v032a_level_09/") || map.project.starts_with("v044a_level_09/")
+        };
+        for map in maps::playable().filter(|map| (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode)) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
         }
@@ -805,15 +809,11 @@ mod tests {
                 }
             }
         }
-        for london in [181, 182, 183] {
-            assert!(!MAPS.contains(&MapId::new(london)));
-        }
         for map in maps::all() {
-            // Timed batteries and Research only on the eight levels (their day, evening and rain projects).
-            let eight_levels = matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research);
-            if matches!(map.level, 9 | 13 | 88)
-                || map.mode == maps::GameMode::ArtefactHunt
-                || (eight_levels && !(1..=8).contains(&map.level))
+            let extended = matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research);
+            if matches!(map.level, 13 | 88)
+                || !bots_play(map.mode)
+                || ((extended || matches!(map.level, 9 | 32)) && map.level > 8 && !london(map))
             {
                 assert!(!MAPS.contains(&map.id), "{} is offered", map.id);
             }
@@ -830,13 +830,17 @@ mod tests {
         let path = std::env::var_os(survarium::v026g::game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
         survarium::v026g::game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
         assert_eq!(offered_maps().count(), MAPS.len(), "an offered map the data does not have");
-        // Timed batteries and Research on the eight levels in their three weathers, nothing else of theirs; the days are
-        // the maps the bots were benched on.
+        the_bot_choices_use_verified_layouts_in_every_bot_mode();
+        let mut london: Vec<_> = offered_maps().filter(|map| matches!(map.level, 9 | 32)).map(|map| map.id.get()).collect();
+        london.sort_unstable();
+        assert_eq!(london, [181, 182, 183, 203, 245, 276, 277, 278, 279, 280, 281,
+            290, 291, 292, 293, 294, 295, 296, 297, 298, 748]);
+        // Timed batteries and Research on the eight original levels in all three weathers.
         for (mode, days) in [
             (maps::GameMode::TimedBatteries, [62, 68, 74, 80, 86, 92, 98, 104]),
             (maps::GameMode::Research, [145, 184, 185, 146, 186, 147, 148, 149]),
         ] {
-            let offered: Vec<&MapMode> = offered_maps().filter(|map| map.mode == mode).collect();
+            let offered: Vec<&MapMode> = offered_maps().filter(|map| map.mode == mode && map.level <= 8).collect();
             assert_eq!(offered.len(), 24, "{mode:?}");
             for (level, day) in (1..=8).zip(days) {
                 let rain = if level == 8 { maps::weather::PRERAIN } else { maps::weather::RAIN };
@@ -892,8 +896,8 @@ mod tests {
                 }
             }
         }
-        // 48 of batteries/TDM/Blackout/Faction Wars and the 0.21 ports, 32 of timed batteries' and Research's weathers.
-        assert_eq!(checked.len(), 80);
+        // The original 80 aliases plus three evening projects on London 0.32 and six weather variants on 0.42.
+        assert_eq!(checked.len(), 89);
         differences.sort_unstable();
         let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
             .lines()
@@ -940,23 +944,27 @@ mod tests {
         assert!(free_for_all.iter().all(|id| !found.contains(id)));
         for mode in [maps::GameMode::Blackout, maps::GameMode::FactionWars] {
             let variants = of(mode);
-            let batteries = of(maps::GameMode::Batteries).into_iter().filter(|id| found.contains(id)).count();
-            assert_eq!(variants.iter().filter(|id| found.contains(id)).count(), batteries);
+            // Some London layouts have Batteries without a Blackout or Faction Wars twin.
+            for variant in maps::playable_in(mode).filter(|map| found.contains(&map.id)) {
+                let twin = maps::find(variant.level, variant.weather, maps::GameMode::Batteries).unwrap();
+                assert!(found.contains(&twin.id));
+                assert_eq!(bot_project(variant), bot_project(twin));
+            }
             assert!(variants.iter().all(|id| found.contains(id) == MAPS.contains(id)));
         }
     }
 
-    /// Timed batteries are one of the bots' modes: its offered maps (the eight
-    /// levels in their three weathers, sharing the day's bots' map file) with
-    /// a bots' map file are theirs, for a room with bots too; its other maps
-    /// (other levels) are not, file or no file.
+    /// Only listed timed batteries layouts can be played with bots, even with files for all of them.
     #[test]
     fn the_bots_play_the_offered_timed_batteries_maps() {
         assert!(bots_play(maps::GameMode::TimedBatteries));
         let timed: Vec<&MapMode> = maps::playable_in(maps::GameMode::TimedBatteries).collect();
         let offered: Vec<MapId> = timed.iter().map(|map| map.id).filter(|id| MAPS.contains(id)).collect();
-        let eight: Vec<MapId> = timed.iter().filter(|map| (1..=8).contains(&map.level)).map(|map| map.id).collect();
-        assert_eq!(offered, eight, "every timed batteries map of the eight levels, and only those");
+        let expected: Vec<_> = timed.iter().filter(|map| {
+            (1..=8).contains(&map.level) || matches!(map.project.split_once('/'),
+                Some(("v032a_level_09" | "v044a_level_09", _)))
+        }).map(|map| map.id).collect();
+        assert_eq!(offered, expected);
         assert!(offered.len() > 8, "the evening and rain maps too");
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-timed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

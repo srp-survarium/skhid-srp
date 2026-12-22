@@ -1,4 +1,4 @@
-//! Patch 420: Flamethrower thermal cone, synchronized `FLM1` fire pools & burning DoT,
+//! Patch 421: Flamethrower thermal cone, synchronized `FLM1` fire pools & burning DoT,
 //! water extinguish, `effect_burning.options` UX, pooled fire VFX, and clustered unshadowed lights.
 
 #![forbid(unsafe_code)]

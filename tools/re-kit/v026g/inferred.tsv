@@ -1078,6 +1078,7 @@ va	status	ref_021d	name
 0x001f8120	inferred-medium		survarium::game_world::local_player_profiles
 0x001f8360	inferred-medium		survarium::game_world::switch_to_spectator_camera
 0x001f96e0	inferred-medium	0x0015bd37	survarium::game_world::get_current_time_in_ms
+0x001f9a60	inferred-high		survarium::animations_registry::init_entry_pool [descriptive]
 0x001fa2d0	inferred-medium	0x0015c5a9	vostok::buffer_vector<vostok::variant<32> >::push_back
 0x001fa420	inferred-medium	0x002282ea	survarium::hud_game_effect_emitter_cook::`scalar deleting destructor'
 0x001fa420	inferred-medium	0x002282ea	survarium::weapon_cook::`scalar deleting destructor'
@@ -1649,7 +1650,6 @@ va	status	ref_021d	name
 0x0027f780	inferred-medium	0x001a3c98	survarium::network_client::draw_match_stats
 0x00280f70	inferred-medium		survarium::lobby_menu_logic::state_by_name
 0x00283bc0	inferred-medium	0x001a421e	survarium::lobby_camera::lobby_camera
-0x00283d30	inferred-high		survarium::lobby_camera::on_mouse_move
 0x00283eb0	inferred-high		survarium::lobby_camera::on_input_frame_end
 0x00283ef0	inferred-medium	0x001a4482	survarium::lobby_camera::tick
 0x002844d0	inferred-medium		survarium::lobby_camera::process_collision
@@ -1939,6 +1939,7 @@ va	status	ref_021d	name
 0x002f6c10	inferred-medium		survarium::log_cast_loss_of_data_warning
 0x002f73f0	inferred-high		survarium::player_profile::player_profile
 0x002f7c10	inferred-high		survarium::inventory_item_descr::inventory_item_descr
+0x002f7da0	inferred-high		survarium::player_profile::check_kit_ammo_minimum [descriptive]
 0x002f81d0	inferred-medium	0x001e8994	survarium::collision_geometry_subscriber::`scalar deleting destructor'
 0x002f8570	inferred-high		survarium::usable_object::use_initialize
 0x002f85b0	inferred-high		survarium::usable_object::finish_use
@@ -2016,6 +2017,8 @@ va	status	ref_021d	name
 0x0030a650	inferred-medium		survarium::reinforcement_storm_game_effect_presenter::serialize
 0x0030a880	inferred-high	0x001ef0d5	survarium::weapon_core_cook::translate_query
 0x0030aa40	inferred-high	0x001ef214	survarium::weapon_core_cook::on_weapon_config_loaded
+0x0030ad20	inferred-high		survarium::weapon_core_cook::query_weapon_animations [descriptive]
+0x0030af20	inferred-high		survarium::weapon_core_cook::on_weapon_animations_loaded [descriptive]
 0x0030b260	inferred-high	0x001ef9ac	survarium::weapon_core_cook::delete_resource
 0x0030be70	inferred-medium	0x001f0222	survarium::weapon_core_cook::cooked_object_size
 0x0030ce30	inferred-high	0x001f062b	survarium::weapon_core_throw_grenade_state_cook::weapon_core_throw_grenade_state_cook
@@ -2220,6 +2223,7 @@ va	status	ref_021d	name
 0x00328380	inferred-medium		survarium::create_folders_to_file
 0x003285d0	inferred-medium		survarium::game_world_core::dump_game_state
 0x00328860	inferred-medium		survarium::game_world_core::compare_game_state_dumps
+0x003290d0	inferred-high		survarium::input_event::clear [descriptive]
 0x0032a420	inferred-medium		survarium::body_part::increase_health
 0x0032b4c0	inferred-medium	0x00200c52	vostok::buffer_vector<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> >::push_back
 0x0032b890	inferred-medium	0x00200de2	vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_damage_received_functor> >

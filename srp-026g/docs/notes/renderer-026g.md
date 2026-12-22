@@ -526,6 +526,20 @@ surface is one shadow-map texel there. Softness exists only as `shadow_map_size_
 texel) and as `shadow_transparency`. The normal offset is 24 / `shadow_map_size` metres
 (9 cm for a 256 map, 2.3 cm for 1024): it detaches contact shadows a little. PROVEN.
 
+**Where a light adds nothing** (pack `light-skip`, `SRP_SKIP_UNLIT` in the sources): both terms are
+exactly 0 before the SSDO factor and the shadow wherever NdotL is 0 (the diffuse term is
+`saturate(NdotL ...)` and the specular one ends `* NdotL`) or a spot's cone factor is 0, and stay 0
+through both: the SSDO factor is the sixth power of a value in 0.5..1.5, the shadow is a saturated
+value or 1. The programs of the pack take the SSDO read and the shadow lookup (the normal offset, the
+two matrices, the 4 or 16 taps) only where `diffuse != 0 || specular != 0`: the same instructions on
+the same values where either is not 0 (a NaN compares not equal and takes them), and where both are 0
+the 0 the lookup would have been multiplied into. The attenuation's floor of 0.001 keeps the terms
+from being 0 beyond the range, so those pixels still take the reads. All of it is level-zero reads
+(`sample_l`, `sample_c_lz`): no gradients inside the branch. The obb and plane spot programs
+(`saturate(mean + shadow_transparency)` with no bias and no normal offset) get the same test, and so
+does the shadow lookup of each shadowed 0.21 body of the lighting pack's programs. Not measured in
+the game.
+
 #### Point light face overlap
 
 OBSERVED on revision 98, classic lobby, 2560×1440, shadow quality 3, Wine and DXVK on a
@@ -906,7 +920,8 @@ the SSAO multiplies are neutral), ssao_accumulator (rt 20) and ssdo_result (rt 2
 ssdo_result clear colour (two clears at 0x17D78C and 0x17D846) was not resolved. Passes:
 
 ```
-downsample depth+normals    effect +18h -> rt 1 frame_position_downsampled (RGBA16F, half)
+downsample depth+normals    effect +18h -> rt 1 frame_position_downsampled (RGBA16F, half);
+                            patch 240: only for a frame with a pass that declares it (below)
                             renderer::downsample position -> rt 0 frame_depth_downsampled (R16F)
 SSDO (use_ssdo 0x3CD440:    ssdo.ps (25c645d7...e0db4b) -> rt 28 ssdo_accumulator (RGBA8, half)
  quality == 3 && r_ssdo)
@@ -932,9 +947,15 @@ Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral re
 changes. The 0.11e profiles use their authored AO radius and saturation.
 
 0.26g offers rt 1 as `t_frame_position_downsampled` to both SSAO techniques and the SSDO pass
-(0x1CE6F3, 0x1CE88C, 0x1CEA3A). Only the stock ssdo.ps declares it. Patch 240's contact programs and
-ssao-filter@2's ssdo.ps both reconstruct positions from full-resolution depth.
-Patch 240 still draws that first pass when SSDO is on (`ssao.decode_position` 0x17D92B).
+(0x1CE6F3, 0x1CE88C, 0x1CEA3A), and to nothing else: no other code takes entry 1 of the target
+table or names the target. `effect_compiler::set_texture` (0x3D98B0) binds it to a pass only when
+the pass's vertex, geometry or pixel shader declares that name (`use_texture` 0x3E31E0). Of the
+players' programs only the stock ssdo.ps declares it; patch 240's contact programs, 0.11e's and
+ssao-filter's ssdo.ps (@2, @3) reconstruct positions from full-resolution depth. Patch 240 asks
+the same `use_texture` of the compiled passes each frame (`ssao.decode_position` 0x17D92B): the
+first pass is drawn only when a shader of an SSAO technique declares the texture, or one of the
+SSDO pass in a frame with SSDO. With the players' files that is no frame (#4277; the client
+patches' README, patch 240, has the list). PROVEN (code, the blobs' reflection), not played.
 
 PROVEN (targets 0x17DB99..0x17DD88, formats 0x163460..0x16373D). SSAO multiplies: the ambient
 diffuse (5.5) and the probe specular (5.3); nothing else. `t_ssdo_result` (rt 29, full resolution
@@ -1000,6 +1021,49 @@ half-resolution specks in every gap of the grass (the owner, 2026-12-14, Chemica
 postprocessing quality breaks grass", Low and Medium, not High). PROVEN (bytecode). The pack
 `ssao-filter` (`../../shaders/sm_4_0/ssao_filter_upsample.ps`) gives the SSDO the centre tap
 there too, and sum(ssdo w) / sum(w) wherever a tap counts.
+
+**The sky in the pass (#4278).** The position target holds the far plane's distance on the sky:
+`copy_depth_rt.ps` turns the depth buffer into view depth, n f / (f - n) / (f / (f - n) - d), which
+at the cleared depth 1 is f (`near_far_invn_invf.y`) to the rounding of f / (f - n) beside 1 (1498.0
+for 0.05 and 1500 m, within 0.15 % for the planes tried). The stages after this one take the same
+constant for the far plane (`light.vs`, `accum_mask.vs`, `shadow_mask.vs`). No program reads the
+pass's result on the sky: the composition reads every target at its own pixel (`composition.ps`,
+`ssdo_common.h`) and draws under stencil != 0 (6.1). PROVEN (bytecode, sources).
+
+```
+what a sky pixel costs
+ssao_contact, ssao_contact_hq    one read, then 1: the fade's branch, from 48.5 m on
+ssdo.ps (ssao-filter@3)          one read, then (0.5, 0.5, 0.5, 0), what the taps give when none counts:
+                                 from 0.9 f on, 24 of 984 instructions, 1 of 39 reads
+ssao_filter_upsample.ps (@3)     the centre tap, from 0.9 f on: 2 or 3 reads for 19 or 28, with and
+                                 without SSDO
+ssao_hemisphere_*.ps, ssao_accumulation_hq_v011w.ps, ssao_filter_upsample_temporal.ps
+                                 every tap (the stock programs and 0.11e's, unchanged)
+```
+
+@2's and @3's blobs and the stock filter, drawn on a software D3D11 device (Wine, llvmpipe) over a
+depth buffer with a roof, bars 1 to 6 pixels wide, hills at 400, 1340 and 1360 m and the sky, at
+fields of view of 60 and 10.833 degrees, moved in eighths of a pixel (20 frames of 160 x 120): the
+same bytes on every pixel that is not sky (228,392 in each of the filter's three outputs) and in the
+whole half-resolution SSDO, whose old program already wrote (0.5, 0.5, 0.5, 0) on the sky; the
+filtered SSDO differs on 3,267 of 155,608 sky pixels, all within 4 pixels of a surface. With the
+sky's depth and the surfaces' 0.4 % apart either way no pixel changes sides of the test. OBSERVED.
+
+At a silhouette against the sky the two filters differ, and neither changed. The temporal one
+weighs a tap 1 / (|z - z_s| + 0.1): a sky tap counts under a thousandth of a tap on the pixel's
+own surface. `ssao_filter_upsample.ps` weighs every farther tap 1, so the sky's value (no
+occlusion, from the contact programs and the SSDO) is averaged into the last two or three pixels
+of a surface, as a far wall's is. The tap's depth cannot take it out: the half-resolution depth
+is the mean of nine reads over four pixels (`ssao_downsample_depth.ps`), the occlusion beside it
+is one pixel's, and a tap is four such texels mixed, so its depth does not say which of them hold
+the sky's value. In a model of the pass (occlusion 0.5 on the surface, 1 on the sky, the surface
+moved in sixteenths of a pixel) weights lowered by how far a tap's depth lies toward the far
+plane took over 90 % of the sky's share off a straight edge, none off a bar 1 or 2 pixels wide
+(every tap there is part sky), and on bars 3 and 4 pixels wide the value's step from one
+sixteenth to the next grew from 14 to 73 and from 11 to 51 of 255 (99th percentile): a branch
+against the sky would flicker where it is steady now. Taking it out needs the filter to know which texels hold the sky's value: the
+occlusion programs deciding sky on the half-resolution depth, and the filter reading its sixteen
+texels' own depths (16 more reads in the pass drawn at the lowest post-process settings).
 
 What follows from it, for every map: the kernel's reach is a share of the screen, 0.108 x
 `ao_radius` x the depth in metres at its longest (90 degree field of view), so a far object casts a
@@ -2534,6 +2598,75 @@ compare with the shipped DXBC; anyone can rerun it), `lights.sh build` (db-ready
 vkd3d-shader 2.0 (`vkd3d-compiler`) reads DXBC and was used for nothing here: fxc's own
 `/dumpbin` gives the reflection (cbuffer layouts, `[unused]` members, bindings) the
 reconstruction needs, and only fxc reproduces the shipped bytes.
+
+**What a session creates** (2026-12-19, #4274; read in the exe beside 0.10b's `resource_manager.cpp`,
+`effect_cook.cpp` and `shader_binary_source_cook.cpp`, which 0.26g follows but for the points below).
+
+- *When.* Nothing is created for the whole of `shaders/sm_4_0` at the start. An effect is compiled
+  when its resource is asked for: `effect_cook::translate_query` (0x3E0330) runs the effect's
+  `compile` once caching (`begin_pass` 0x3D9F60 only records each pass's three names and
+  configurations, compiler +61F4Ch), asks for one binary per name (three requests a pass; no test
+  of the registry was seen there, so a registered shader's file is read again), and
+  `on_binary_shaders` (0x3DF800) compiles again: `begin_pass` calls
+  `resource_manager::create_xs_hw_impl` (0x3C24F0 vertex, 0x3C2B60 geometry, 0x3C31D0 pixel; its
+  three calls 0x3DA0F4, 0x3DA149, 0x3DA1A5 are their only callers). PROVEN.
+- *One shader a name.* `modify_shader_configuration` (0x3D9DC0) writes the option globals into the
+  configuration and, when `shaders/masks` lists the family for the stage, keeps only the listed
+  macros. The manager's registry (an STLport map at +8803Ch, +88054h, +8806Ch) is keyed by the
+  family's name and those 16 bytes: found, the shader is returned (0x3C3246; 0.10b had this lookup
+  commented out and made a shader a pass). So there is one hardware shader for each family and
+  masked configuration, which is one for each file. Nothing is keyed by the bytes: two names with
+  the same DXBC are two shaders. The reload flag (+94920h) is written by the constructor alone.
+  Two counters nothing reads: shaders made (+96BB8h) and requests the registry answered (+96BBCh).
+  PROVEN.
+- *What a shader keeps.* A `res_xs_hw` of 5D20h (vertex) or 5D1Ch bytes (geometry, pixel) from the
+  render's allocator ([1F1D960h], the arena "render", a fixed 320 MiB): its references, the
+  device's shader (+8), the family's name, the DXBC's size, and five vectors with their room
+  inline (0x3DEF50: 768, 128, 1,344, 10,752 and 10,752 bytes) that `D3DReflect`'s constants,
+  samplers, textures and buffers are parsed into (0x3DF22C..0x3DF277). The reflection is released
+  (0x3DF28E). The DXBC is copied into a `D3DCreateBlob` for the call and released after it
+  (0x3C35BB..0x3C381E). `begin_pass` copies the shader's data into the compiler's own
+  (0x3DA1EE..0x3DA2B0); nothing writes it afterwards. It dies in `release_impl` (0x3C3840,
+  0x3C38F0, 0x3C39A0), the destructors' only caller, when its references reach 0. PROVEN.
+- *The file.* The whole file is read as a raw managed resource, the include records with it.
+  `converted_shader_loaded` (0x3DC950) reads their count alone, to point past them (4 + 108h x
+  count, 0x3DCA6D..0x3DCA83): nothing reads a record. The `binary_shader_source` holds the file
+  (+118h) until it is destroyed (0x3DC790); the effect's sources are a map local to
+  `on_binary_shaders` (destroyed at 0x3E0041), so the file is held for the effect's compile.
+  PROVEN for the reads; LIKELY for the release (the resource system's own keeping was not read).
+- *How many.* The players' base archive (2026-12-13) holds 36,956 shader files (879 MB: 573 MB of include
+  records, 306 MB of DXBC), 6,540 distinct programs (90 MB); the stock db's 14,745 files are 4,356
+  programs. DXVK 3.1.1 names a cached shader by its stage and the DXBC's own checksum (bytes
+  4..20: of the 159 `vertex_base.vs` files, 32 programs, 153 have theirs in one install's cache),
+  so its cache counts the programs a game created: 1,344 after nine days of play (195 vertex, 1
+  geometry, 1,148 pixel; 232 of `gbuffer_pass.ps`'s 1,704, 29 of `vertex_base.vs`'s 32), 960 in a
+  player's report. PROVEN (counted). Identical programs exist across families too (counted family
+  by family the archive's are 6,753), so a family's name is part of what a shader is.
+  A match held about 1,330 live hardware shaders, 30 MiB of the render arena (a probe of the arena
+  on 2026-12-01, not repeated).
+- *What a duplicate costs.* One more `res_xs_hw` (23.8 KB of the render arena, which has been full
+  in live games: `memory-profile.md`), one more `CreateVertexShader` or `CreatePixelShader` with
+  its `D3DReflect` and parse, and one more device object. DXVK up to 2.x finds an existing shader
+  module by the bytecode's hash (`D3D11ShaderModuleSet`), so there the object is a small wrapper;
+  3.1.1's lookup was not read. What a Windows driver keeps per shader is NOT KNOWN. The arena is
+  reserved whole, so its shaders take nothing from the address space outside it. How many of a
+  match's shaders are duplicates is NOT MEASURED: `vertex_base.vs` cannot have more than 32
+  different ones, and one match's shaders of every name are as many as the programs nine days
+  created, so LIKELY hundreds.
+- *Patch 419* (`shader_share`, `client_patch.md` section 3.157): a vertex or pixel shader about to
+  be made from the DXBC a live shader of the same family was made from is that shader. Its table
+  is 64 KiB of the patches' arena.
+- *The measurement* (not run): one replay of a full match in the exe without patch 419 and with
+  it, `SKHID_MEMORY_PROFILE=on`, the snapshot at the match's close. Compare the live blocks of the
+  three sites in `create_xs_hw_impl` (0x3C27B9, 0x3C2E29, 0x3C3499; a block is a shader) and the
+  render arena's used bytes and largest free block; the patched exe's `shaders` line says how many
+  requests a kept shader answered. On Windows with DirectX 11, also the snapshot's free address
+  space and largest free region: the driver's share, which no reading tells.
+- *Not done.* Files without their include records, and masks without the macros that change
+  nothing (#4274 lists them): both rewrite tens of thousands of files of players'
+  `resources.db`. What they would give: the download and the disk (573 MB of records), the file
+  tables (about 123 bytes a file kept for the run, `client-patches/README.md` "The archives' file
+  tables": 4.5 MiB for 36,956 files) and the records' share of each read.
 
 ## 13. Soft shadows (PCSS) for the local lights
 

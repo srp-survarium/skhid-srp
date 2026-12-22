@@ -452,7 +452,7 @@ impl Player<'_> {
 ///
 /// # Safety
 /// `inventory` is a live cooked inventory (its ticket made).
-unsafe fn cooked_gun(inventory: raw::Inventory, slot: WeaponSlot) -> Option<(raw::Item, raw::Item)> {
+pub(super) unsafe fn cooked_gun(inventory: raw::Inventory, slot: WeaponSlot) -> Option<(raw::Item, raw::Item)> {
     unsafe {
         let item = inventory.slots().at(usize::from(slot.slot())).item()?;
         let gun = item.active_object();
@@ -1715,6 +1715,25 @@ fn affine_inverse(m: &[f32; 16]) -> Option<[f32; 16]> {
     out.iter().all(|v| v.is_finite()).then_some(out)
 }
 
+/// The bind pose, one inverse of an inverse bind per bone, for an unanimated gun.
+///
+/// # Safety
+/// The caller retains the live skeleton model through this read.
+pub(super) unsafe fn bind_pose(model: raw::SceneModel, room: &mut [[f32; 16]]) -> Option<&mut [[f32; 16]]> {
+    // SAFETY: the caller's skeleton resource, its contiguous array bounded by both ends.
+    let (begin, count) = unsafe {
+        let resource = model.render_instance().instance()?.skeleton().original()?;
+        let begin = resource.inverse_binds()?;
+        (begin, resource.inverse_binds_end()?.index_from(begin)?)
+    };
+    let bones = room.get_mut(..count).filter(|b| !b.is_empty())?;
+    for (n, bone) in bones.iter_mut().enumerate() {
+        // SAFETY: one matrix in the checked range above.
+        *bone = affine_inverse(&unsafe { floats::<16>(begin.at(n).value()) })?;
+    }
+    Some(bones)
+}
+
 /// The gun of `inventory`'s `slot` drawn alone at `transform`, as
 /// weapon::on_show and weapon::draw place a held one (0x243EC7..0x243F37,
 /// 0x244F27..0x245012): its model at the transform (added, or moved there
@@ -1754,19 +1773,8 @@ pub(in crate::vostok) unsafe fn place_lying(thread: Option<&Thread>, inventory: 
             }
             return ours;
         }
-        // The bind pose: each bone the inverse of its inverse bind (the
-        // renderer skins with inverse bind x bone: the mesh as authored).
-        let mut bones = [IDENTITY; super::draw::MAX_BONES];
-        let binds = model.render_instance().instance().and_then(|i| i.skeleton().original())
-            .and_then(|m| Some((m.inverse_binds()?, m.inverse_binds_end()?)));
-        let Some(count) = binds.and_then(|(begin, end)| end.index_from(begin)).filter(|&n| n > 0 && n <= bones.len())
-        else { return ours };
-        let Some((begin, _)) = binds else { return ours };
-        for (n, bone) in bones[..count].iter_mut().enumerate() {
-            let Some(inverse) = affine_inverse(&floats::<16>(begin.at(n).value())) else { return ours };
-            *bone = inverse;
-        }
-        let bones = &mut bones[..count];
+        let mut room = [IDENTITY; super::draw::MAX_BONES];
+        let Some(bones) = bind_pose(model, &mut room) else { return ours };
         if thread.is_some_and(|t|
             crate::second_sights::paired(t, super::second_sight::WeaponId(weapon.address())))
         {

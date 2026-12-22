@@ -2679,7 +2679,7 @@ def reload_clip_ratio(config, read_clip):
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError(f'{name}: invalid reload duration {duration}')
         durations.append(duration)
-    # Mechanism weapons (patch 419) reuse State 314's second posture bank (`[2..4]`, `[6..8]`)
+    # Mechanism weapons (patch 420) reuse State 314's second posture bank (`[2..4]`, `[6..8]`)
     # for shorter pump/crank strokes while keeping 1P/3P identical (`[:4] == [4:]`).
     try:
         find(config, 'parameters/mechanism_kind')
