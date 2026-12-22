@@ -516,8 +516,7 @@ const KEPT_RIGHT: &[&str] = &[
 /// Switches whose old value is a cheat, information no player has (A234, the owner: "Yes, drop cheats"; the rule
 /// "smarter, never cheaters"): the patch never names them either, so the all-off arm keeps the default.
 const NO_CHEATS: &[&str] = &[
-    "/sense/bush_notice",
-    "/sense/grass_notice",
+    "/sense/leaves_s",
 ];
 
 #[cfg(test)]

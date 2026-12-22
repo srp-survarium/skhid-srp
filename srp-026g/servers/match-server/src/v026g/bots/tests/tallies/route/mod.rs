@@ -17,6 +17,7 @@ mod exact;
 mod falls;
 mod fields;
 mod flights;
+mod opened_fire;
 mod overlaps;
 mod passes;
 mod pockets;
@@ -147,6 +148,7 @@ fn topics(bodies: usize) -> Vec<Box<dyn RouteTopic>> {
         no_route(),
         off_floor_goals(),
         open_walks(),
+        Box::new(opened_fire::OpenedFire::new(bodies)),
         Box::new(overlaps::Overlaps::default()),
         Box::new(passes::Passes::new(bodies)),
         past_drop(),

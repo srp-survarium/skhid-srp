@@ -15,6 +15,7 @@
 mod lanes;
 mod memory;
 mod minimap;
+pub(super) mod noticing;
 mod region_field;
 mod units;
 

@@ -11,6 +11,7 @@ use super::{Assignment, Pace};
 use super::commander::Wake;
 use super::side::Side;
 use super::side_states::SideState;
+use know::noticing::{self, GivenAway, Look};
 use know::{LookOutcome, Miss};
 use smoke_uses::smoke_uses;
 use tick::TickCtx;
@@ -91,7 +92,7 @@ impl Bots {
         ));
         // [dead tracks] No percept of a dead man is shared or remembered (`know::living`): its own senses', and the
         // callouts and sounds made before he died.
-        let mut sensed = sense(&due, bot, rays);
+        let mut sensed = sense(&due, bot, &self.sides.side(slot).features.threat.deaths, rays);
         sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
         let others_standing = self.sides.others_standing_traps(slot);
         let (state, crew) = self.sides.parts_mut(slot);
@@ -271,8 +272,47 @@ fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
     taken
 }
 
-/// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing.
-fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
+/// One look at `enemy`, some part of whom shows to the bot, for the leaves between them ([`Memory::notices`]): how much of him they
+/// hide, how long he takes to be noticed in the open, and what gives him away. `deaths`: the bot's team's of the last seconds.
+fn look_through_leaves(
+    due: &Due,
+    (reflex, skill): (&reflex::Reflex, f32),
+    deaths: &[threat::Death],
+    enemy: &PlaceView,
+    percept: &Percept,
+) -> Look {
+    let Due { now, view, me, tactics, .. } = *due;
+    let fired = view.sounds.iter().filter(|sound| sound.from == enemy.place && sound.kind == view::SoundKind::Shot).map(|sound| sound.time).max();
+    let lately = |time: u32| view.clock.saturating_sub(time) <= noticing::SHOT_MS;
+    let shot = fired.is_some_and(lately);
+    let plainly = (enemy.feet - me.feet).length() <= noticing::NEAR_M
+        || reflex.hit_by(enemy.place, now, noticing::SHOT_MS)
+        || shot && sense::aims_at(enemy, me.chest(), noticing::AIMED_DEG);
+    // The kill feed tells a death with the next world, up to about a second after it.
+    let killed = || deaths.iter().any(|death| death.killer == Some(enemy.place) && lately(death.time));
+    Look {
+        who: enemy.place,
+        time: percept.time,
+        hidden: tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched()),
+        open_ms: open_notice_ms(due, skill, percept),
+        given_away: match (plainly, shot || killed()) {
+            (true, _) => GivenAway::Plainly,
+            (false, true) => GivenAway::ByAShot,
+            (false, false) => GivenAway::Not,
+        },
+        fired,
+    }
+}
+
+/// How long the man of `percept` takes to be noticed in the open, ms.
+fn open_notice_ms(due: &Due, skill: f32, percept: &Percept) -> u32 {
+    let factor = signals::mix(due.tuning.aim.notice, skill);
+    sense::notice_ms(&due.tuning.sense, percept.at.distance_xz(due.me.feet), percept.busy, factor)
+}
+
+/// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing. `deaths`: the bot's team's of the last
+/// seconds ([`look_through_leaves`]).
+fn sense(due: &Due, bot: &mut Bot, deaths: &[threat::Death], rays: &mut RayBudget) -> Sensed {
     let Due {
         now,
         view,
@@ -291,11 +331,16 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     );
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
-    let (percepts, looks) = sense::sense_looks_through(
+    // What hides a man is asked once a think for each in a clear line, and never with the leaves off.
+    let leaves_s = tuning.sense.leaves_s;
+    let (percepts, looks) = sense::sense_looks(
         &sense::LookFrom { me, view, sight: &tactics.world.sight, veil, tuning: &tuning.sense },
         &tuning.cheats,
         bot.sensing.heard_until,
         &order,
+        |enemy, percept| {
+            leaves_s <= 0.0 || bot.memory.notices(&look_through_leaves(due, (&bot.reflex, bot.skill), deaths, enemy, percept), leaves_s)
+        },
         rays,
         &mut bot.rng,
     );
@@ -377,8 +422,14 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
             ));
         }
     }
+    // And one lost behind leaves.
     for &(who, outcome) in &looks {
-        if matches!(outcome, LookOutcome::Seen | LookOutcome::Failed(Miss::Blocked | Miss::Smoke)) {
+        if outcome == LookOutcome::Failed(Miss::Leaves) && live.iter().any(|&(live, _)| live == who) {
+            bot.reflex.lost_to_leaves(who);
+        }
+    }
+    for &(who, outcome) in &looks {
+        if matches!(outcome, LookOutcome::Seen | LookOutcome::Failed(Miss::Blocked | Miss::Smoke | Miss::Leaves)) {
             if bot.sensing.tested.len() <= who {
                 bot.sensing.tested.resize(who + 1, 0);
             }
@@ -433,7 +484,8 @@ fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
 }
 
 /// Whether the bot has a man who stands at `at` in its sight now, were he there: in its view, near enough, no wall and no smoke before
-/// his chest. A ray of the poll's budget; refused it, the bot has not looked.
+/// his chest, and no leaves that would keep it from noticing him at once. A ray of the poll's budget; refused it, the bot has not
+/// looked.
 fn man_in_sight(due: &Due, at: Vec3, rays: &mut RayBudget) -> bool {
     let Due { view, me, tactics, tuning, .. } = *due;
     let (eye, chest) = (me.eye(), at + Vec3::new(0.0, super::leaves::CHEST_M, 0.0));
@@ -442,6 +494,9 @@ fn man_in_sight(due: &Due, at: Vec3, rays: &mut RayBudget) -> bool {
         && !view.smoke.veil(view.clock, &tuning.smoke).hides(eye, chest)
         && rays.take(me.place)
         && tactics.sees(eye, chest)
+        && (tuning.sense.leaves_s <= 0.0
+            || (at - me.feet).length() <= noticing::NEAR_M
+            || !noticing::hides(tactics.leaves.hidden(eye, at, false)))
 }
 
 /// What the bot's team learns from what it sensed and what the team tells the bot: the callouts, an enemy carrying a battery, the
@@ -602,14 +657,12 @@ fn sense_batteries(
 
 /// The memory takes the percepts, each after its notice time.
 fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
-    let Due { now, me, tuning, .. } = *due;
+    let Due { now, tuning, .. } = *due;
     let skill = bot.skill;
-    let notice_factor = signals::mix(tuning.aim.notice, skill);
-    let feet = me.feet;
     bot.memory.update(
         percepts,
         now,
-        |p: &Percept| sense::notice_ms(&tuning.sense, p.at.distance_xz(feet), p.busy, notice_factor),
+        |p: &Percept| open_notice_ms(due, skill, p),
         tuning.cheats.forget_ms.max(tuning.sense.forget_ms),
         tuning.sense.drop_ms,
     );
@@ -2217,7 +2270,7 @@ mod phase_tests {
         let tracker = view::Tracker::new(Mode::Teams(TeamMode::TeamDeathmatch), &[Side::FIRST, Side::SECOND, Side::SECOND], &[true, false, false], vec![]);
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         let mut rays = sense::RayBudget::new(50);
-        let sensed = sense(&due, &mut bot, &mut rays);
+        let sensed = sense(&due, &mut bot, &[], &mut rays);
         assert_eq!(sensed.vulnerable.len(), 1, "only <= 9 m PinPull triggers fair cue: {:?}", sensed.vulnerable);
         assert_eq!(sensed.vulnerable[0].who, 1);
         assert_eq!(sensed.vulnerable[0].ready_at, 5_000 + tuning.sense.callout_ms);

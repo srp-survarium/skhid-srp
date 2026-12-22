@@ -59,16 +59,18 @@ enum Group {
     Brackets,
     Hits,
     Balance,
+    Sight,
 }
 
 impl Group {
-    const ALL: [Group; 3] = [Group::Brackets, Group::Hits, Group::Balance];
+    const ALL: [Group; 4] = [Group::Brackets, Group::Hits, Group::Balance, Group::Sight];
 
     fn key(self) -> &'static str {
         match self {
             Group::Brackets => "brackets",
             Group::Hits => "hits",
             Group::Balance => "balance",
+            Group::Sight => "sight",
         }
     }
 
@@ -86,6 +88,10 @@ impl Group {
                 en: "Self-balancing (the bots' K/D against humans)",
                 uk: "Самобалансування (K/D ботів проти людей)",
             },
+            Group::Sight => Text {
+                en: "What the bots see",
+                uk: "Що бачать боти",
+            },
         }
     }
 
@@ -93,6 +99,10 @@ impl Group {
     fn note(self) -> Option<Text> {
         match self {
             Group::Balance => None,
+            Group::Sight => Some(Text {
+                en: "Leaves and grass hide a man from the bots as from people: the more of him they hide, the longer a bot takes to notice him. 0: they hide nobody from the bots; 2: as people see; over 3 the bots are blinder than people.",
+                uk: "Листя і трава ховають гравця від ботів так само, як від людей: що більше його сховано, то довше бот його помічає. 0: від ботів не ховають нікого; 2: як бачать люди; понад 3 боти бачать гірше за людей.",
+            }),
             Group::Brackets => Some(Text {
                 en: "Each band's floor <= start <= ceiling, within the scale's top (shown only); a team starts at its band's start and the self-balancing keeps it between the floor and the ceiling.",
                 uk: "Для кожного рівня мінімум <= старт <= стеля, у межах верху шкали (лише показано); команда починає зі старту свого рівня, а самобалансування тримає її між мінімумом і стелею.",
@@ -605,6 +615,17 @@ const KNOBS: &[Knob] = &[
         },
         unit: Unit::Whole { min: 1, max: 50 },
         read: |t| f64::from(t.skill.min_events),
+    },
+    Knob {
+        key: "sense.leaves_s",
+        group: Group::Sight,
+        set: Set::Page,
+        label: Text {
+            en: "How much longer a bot takes to notice a man behind leaves (scale, seconds)",
+            uk: "Наскільки довше бот помічає гравця за листям (шкала, секунд)",
+        },
+        unit: Unit::Number { min: 0.0, max: super::sense::LEAVES_S_MOST as f64 },
+        read: |t| f64::from(t.sense.leaves_s),
     },
     Knob {
         key: "aim.class_aim.smg",
@@ -1206,6 +1227,23 @@ mod tests {
         assert_eq!(bands(), [(0.67, 1.5), (0.4, 0.6)]);
         set(&live, &[("skill.kd_low", "0.8")]).unwrap();
         assert_eq!(bands(), [(0.8, 1.5), (0.4, 0.6)]);
+    }
+
+    /// How much longer a man behind leaves takes to be noticed is set from the next match on, 0 (leaves hide nobody) to 4 s.
+    #[test]
+    fn the_page_sets_how_leaves_hide_a_man() {
+        let live = LiveTuning::default();
+        let view = live.view();
+        let sight = view.groups.iter().find(|group| group.key == "sight").unwrap();
+        assert_eq!(sight.knobs.iter().map(|knob| (knob.key.as_str(), knob.value.as_str())).collect::<Vec<_>>(), [("sense.leaves_s", "2")]);
+        for (to, leaves_s) in [("0", 0.0), ("1.25", 1.25), ("4", 4.0)] {
+            set(&live, &[("sense.leaves_s", to)]).unwrap();
+            assert_eq!(live.for_match().tuning().sense.leaves_s, leaves_s);
+        }
+        for bad in ["-0.5", "4.5", "a lot"] {
+            assert!(set(&live, &[("sense.leaves_s", bad)]).is_err(), "{bad}");
+        }
+        assert_eq!(live.for_match().tuning().sense.leaves_s, 4.0);
     }
 
     /// The three brackets cover equipment 0-6 0.0-0.6 from 0.3, 7-10 0.2-0.8 from 0.5, 11-15

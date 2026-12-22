@@ -12,7 +12,8 @@ Portable local A/B bench kit for Player vs Bots (`v026g::bots::tests::real_bot_c
   lockout/loop checks, tactical/camper/raid summary, and clean CPU summary.
 - `lone_read.py`: the part of `ab-read.py` for lone play (Free for All, its twists, Catch the Battery, Arms Race): every
   limit with the number measured beside it. See "Lone play" below.
-- `test_ab_read.py`, `test_lone_read.py`, `test_run_ab.py` (Linux: run-ab.sh with a stand-in for the test binary): unit
+- `open_fire_read.py`: how the bots of each arm open fire at men that leaves hide, by the share hidden, beside live people.
+- `test_ab_read.py`, `test_lone_read.py`, `test_open_fire_read.py`, `test_run_ab.py` (Linux: run-ab.sh with a stand-in for the test binary): unit
   tests (`python3 -m unittest discover -s srp-026g/scripts/bot-bench -p 'test_*.py'`, registered as `tools/check bot-bench`).
 - `cells-ffa.env` (`CELLS=...`): lone play's cells.
 - `cells-digest-smoke.env`, `cells-digest-checkpoint.env` (`CELLS=...`): the refactor gate's digest runs, with Timed

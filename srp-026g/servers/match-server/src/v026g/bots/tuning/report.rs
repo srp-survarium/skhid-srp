@@ -320,13 +320,13 @@ mod tests {
     #[test]
     fn a_kept_right_option_shows_when_set() {
         let on = Tuning::default().switch_report().lines();
-        assert!(on.iter().any(|l| l.starts_with("switches ON sense:") && l.contains("bush_notice=0.5")), "{on:?}");
+        assert!(on.iter().any(|l| l.starts_with("switches ON sense:") && l.contains("leaves_s=2")), "{on:?}");
         let mut tuning = Tuning::default();
-        tuning.sense.bush_notice = 0.25;
+        tuning.sense.leaves_s = 1.5;
         let changed = tuning.switch_report().lines();
-        assert!(changed.iter().any(|l| l.starts_with("changed numbers sense:") && l.contains("bush_notice=0.25")), "{changed:?}");
+        assert!(changed.iter().any(|l| l.starts_with("changed numbers sense:") && l.contains("leaves_s=1.5")), "{changed:?}");
         assert!(
-            changed.iter().filter(|l| l.starts_with("switches ON sense:")).all(|l| !l.contains("bush_notice=")),
+            changed.iter().filter(|l| l.starts_with("switches ON sense:")).all(|l| !l.contains("leaves_s=")),
             "{changed:?}"
         );
         assert_eq!(on.iter().filter(|l| l.starts_with("switches ON sense:")).count(), 1, "one line a section");

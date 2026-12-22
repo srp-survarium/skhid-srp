@@ -108,6 +108,13 @@ impl Reflex {
         self.smoke.smoke_notes.push(text);
     }
 
+    /// The senses lost `who` behind leaves (`know::noticing`): a note, and if he is the target the aim fires no longer at the place
+    /// where he was, as at one lost to smoke.
+    pub(crate) fn lost_to_leaves(&mut self, who: Place) {
+        self.smoke.smoke_lost |= self.engage.target == Some(who);
+        self.note_smoke(format!("lost player {who} to leaves"));
+    }
+
     /// [smoke] The quick-use key that throws a smoke from the kit now ([`super::super::view::Tracker::smoke_key`]).
     pub(crate) fn set_smoke_key(&mut self, key: Option<u32>) {
         self.smoke.smoke_key = key;

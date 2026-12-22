@@ -160,6 +160,12 @@ impl Reflex {
             .map(|(_, at)| (at, self.held_gun().bullet_damage.clamp(0.0, 1.0)))
     }
 
+    /// TEST ONLY: whom it last fired at, and when.
+    #[cfg(test)]
+    pub(crate) fn last_fired(&self) -> Option<(Place, u32)> {
+        self.shots.last_fired
+    }
+
     /// TEST ONLY: this bot fired at `victim` at `at`.
     #[cfg(test)]
     pub(crate) fn fired_on(&mut self, victim: Place, at: u32) {

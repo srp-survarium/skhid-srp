@@ -387,6 +387,11 @@ impl Reflex {
         self.hits.last_hit
     }
 
+    /// Whether the bot's last hit came from `who` (the shooter it sensed at it, [`LatestHit`]) no longer than `within_ms` ago.
+    pub(crate) fn hit_by(&self, who: Place, now: u32, within_ms: u32) -> bool {
+        self.hits.latest_hit.is_some_and(|hit| hit.who == who && now.saturating_sub(hit.at) <= within_ms)
+    }
+
     /// [smoke] The sniper that outranges it, retained for [`OUTRANGED_MEMORY_MS`] with sensed posture.
     pub(crate) fn outranged_by(&self) -> Option<OutrangedBy> {
         self.outrange.outranged_by

@@ -12,7 +12,9 @@
 //!   with an error that grows with the distance.
 //!
 //! The noticing delay is not here: it is the memory's (`know::Memory`), so
-//! that no layer can skip it.
+//! that no layer can skip it. Nor is what leaves hide: whoever asks for the
+//! percepts says of each man in a clear line whether the bot notices him
+//! ([`sense_looks`]), and one not noticed is heard as a man out of sight.
 
 use mapdata::{RayTree, Vec3};
 
@@ -102,7 +104,7 @@ impl HeardCounts {
 /// - from the eye and the route's next corners to an enemy's last place (`reflex::SightsUp`), after the think's share
 ///   ([`Self::allow`]) is lifted.
 ///
-/// The looks at the enemies in view ([`sense_looks_through`]) and at what lies near are cast outside it and only counted
+/// The looks at the enemies in view ([`sense_looks`]) and at what lies near are cast outside it and only counted
 /// ([`Self::exempt`]): no bot goes blind because the others took the rays.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RayBudget {
@@ -228,7 +230,7 @@ fn reach(me: &PlaceView, enemy: &PlaceView, tuning: &SenseTuning) -> Result<(), 
 /// memory. The ray budget running out before any part showed is
 /// [`LookOutcome::Untested`], not a negative. A think's tests of the
 /// enemies in view give it their own [`RayBudget::new`]`(`[`LOOK_RAYS`]`)`
-/// ([`sense_looks_through`]), so they are never starved.
+/// ([`sense_looks`]), so they are never starved.
 #[cfg(test)]
 fn look(
     me: &PlaceView,
@@ -304,6 +306,14 @@ pub(super) fn in_view(from: Vec3, yaw: f32, to: Vec3, view_deg: f32) -> bool {
     angle <= view_deg.to_radians() * 0.5
 }
 
+/// Whether the view of `him` lies within `within_deg` of the line from his eye to `at`.
+pub(super) fn aims_at(him: &PlaceView, at: Vec3, within_deg: f32) -> bool {
+    let to = at - him.eye();
+    let ([x, z], (up, level)) = (forward(him.yaw), him.pitch.sin_cos());
+    let along = to.x * x * level + to.y * up + to.z * z * level;
+    along >= to.length() * within_deg.to_radians().cos()
+}
+
 /// The enemies to look at in turn: those whose sight is live first (a
 /// re-test of what is seen comes before a search for a new enemy), and each
 /// group the longest unchecked first (`tested`: when a ray test of him last
@@ -328,7 +338,7 @@ pub(super) struct LookFrom<'a> {
     pub(super) tuning: &'a SenseTuning,
 }
 
-/// The percepts of the bot alone ([`sense_looks_through`]).
+/// The percepts of the bot alone ([`sense_looks`]).
 #[cfg(test)]
 pub(super) fn sense(
     from: &LookFrom<'_>,
@@ -341,15 +351,30 @@ pub(super) fn sense(
     sense_looks_through(from, cheats, since, order, rays, rng).0
 }
 
-/// The percepts of the bot `from.me` now, the sounds since `since` (`order` gives the enemies to look at first, [`look_order`]), and
-/// with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead, or no part
-/// showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen (`smoke.rs`), and a
-/// look that found him so is [`Miss::Smoke`]. The rays are counted in `rays.exempt`, not taken from it.
+/// [`sense_looks`] of a bot that notices every man at once.
+#[cfg(test)]
 pub(super) fn sense_looks_through(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
     since: u32,
     order: &[Place],
+    rays: &mut RayBudget,
+    rng: &mut Rng,
+) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
+    sense_looks(from, cheats, since, order, |_, _| true, rays, rng)
+}
+
+/// The percepts of the bot `from.me` now, the sounds since `since` (`order` gives the enemies to look at first, [`look_order`]), and
+/// with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead, or no part
+/// showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen (`smoke.rs`), and a
+/// look that found him so is [`Miss::Smoke`]. `notices` is asked of each man some part of whom shows, with the percept he would be:
+/// one it refuses is not seen, his look [`Miss::Leaves`]. The rays are counted in `rays.exempt`, not taken from it.
+pub(super) fn sense_looks(
+    from: &LookFrom<'_>,
+    cheats: &CheatTuning,
+    since: u32,
+    order: &[Place],
+    mut notices: impl FnMut(&PlaceView, &Percept) -> bool,
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
@@ -390,8 +415,16 @@ pub(super) fn sense_looks_through(
         let mut own = RayBudget::new(LOOK_RAYS);
         let (outcome, fix_at) = ray_test(me, enemy, view.clock, sight, veil, &mut own);
         rays.exempt += LOOK_RAYS - own.left;
-        looks.push((who, outcome));
         if outcome == LookOutcome::Seen {
+            let mut percept = seen_percept(enemy, view);
+            if let Some((_, at)) = fix_at {
+                percept.at = at;
+            }
+            if !notices(enemy, &percept) {
+                looks.push((who, LookOutcome::Failed(Miss::Leaves)));
+                continue;
+            }
+            out.push(percept);
             #[cfg(test)]
             if let Some((fix_eye, their_fix)) = fix_at {
                 super::smoke::tally::looked_seen(
@@ -408,12 +441,8 @@ pub(super) fn sense_looks_through(
             } else {
                 super::smoke::tally::record_seen(me, enemy, view.clock);
             }
-            let mut percept = seen_percept(enemy, view);
-            if let Some((_, at)) = fix_at {
-                percept.at = at;
-            }
-            out.push(percept);
         }
+        looks.push((who, outcome));
     }
     let hearing = cheats.hearing.max(1.0);
     for sound in view.sounds.iter().filter(|sound| sound.time > since) {
@@ -813,6 +842,24 @@ mod tests {
         );
         assert!(percepts.iter().any(|p| p.who == 1 && p.source == Source::Seen));
         assert_eq!((none.left, none.starved(), none.exempt), (0, 0, 1));
+    }
+
+    /// A man aims at a point when his view, up and down too, lies within the angle of the line from his eye to it.
+    #[test]
+    fn a_man_aims_at_what_his_view_lies_on() {
+        // On a roof 6 m up, the bot 10 m before him on the ground.
+        let mut him = place(1, 1, Vec3::new(0.0, 6.0, 0.0), 0.0);
+        let bot = Vec3::new(0.0, 1.2, 10.0);
+        assert!(!aims_at(&him, bot, 6.0), "level, over the bot's head");
+        him.pitch = -(him.eye().y - bot.y).atan2(10.0);
+        assert!(aims_at(&him, bot, 1.0));
+        for (off_deg, at) in [(5.0f32, true), (7.0, false)] {
+            assert_eq!(aims_at(&PlaceView { pitch: him.pitch + off_deg.to_radians(), ..him.clone() }, bot, 6.0), at, "{off_deg} degrees up");
+        }
+        him.yaw = 0.5;
+        assert!(!aims_at(&him, bot, 6.0), "beside it");
+        him.yaw = std::f32::consts::PI;
+        assert!(!aims_at(&him, bot, 6.0), "away from it");
     }
 
     /// A trap that went off under an enemy is heard like his steps

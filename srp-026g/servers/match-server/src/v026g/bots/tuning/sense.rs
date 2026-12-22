@@ -28,6 +28,9 @@ impl Default for ShotRanges {
     }
 }
 
+/// The most [`SenseTuning::leaves_s`] may be, seconds: from 3 on bots notice a half hidden man later than people do.
+pub(super) const LEAVES_S_MOST: f32 = 4.0;
+
 /// What a bot sees and hears (`player_bots_behaviour.md` §2).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -50,23 +53,12 @@ pub(crate) struct SenseTuning {
     pub(crate) notice_far_ms: u32,
     pub(crate) notice_far_m: f32,
     pub(crate) notice_moving: f32,
-    /// A sight that begins through bushes the map draws and gives no collision
-    /// object (`foliage.rs`) is noticed this much later for each metre of bush on
-    /// the line to the chest: the delay times `1 + bush_notice * metres`, at most
-    /// `foliage_cap` times (0: bushes hide nobody, as it was; the default is 0.5, the benched strength). A sight that goes on
-    /// is not delayed again. GUESS: a player cannot see through the leaves, the
-    /// game has no rule for it, and nothing in the recordings measures the delay
-    /// (worlds 5 s apart); strong for a bush, the owner tunes it.
-    pub(crate) bush_notice: f32,
-    pub(crate) foliage_cap: f32,
-    /// The same for the grass the map draws (`grass.rs`): the metres of the line to the
-    /// chest (of the body as he stands, or crouches) hidden in blades within 100 m, each
-    /// counted by the share of its square metre the clumps cover; the delay times
-    /// `1 + bush_notice * bush metres + grass_notice * grass metres`, at most `foliage_cap`
-    /// times (0: grass hides nobody, as it was; the default is 0.1).
-    /// GUESS: a player cannot switch grass off and cannot see a crouched body in 1.0-1.8 m
-    /// grass, and nothing in the recordings measures the delay.
-    pub(crate) grass_notice: f32,
+    /// How much longer a man takes to be noticed whom the map's leaves and grass hide (`know::noticing`), as the seconds that
+    /// are added times `1 / seen - 1`, where `seen` falls from 1 at 30 % of him hidden to 0.15 for all of him: with 2, half
+    /// hidden 0.6 s more, 70 % 1.9 s, 85 % 4 s. On top of the delay above, whatever the skill. 0: leaves hide nobody. From 480
+    /// live matches: people open fire at a man so hidden as bots do with it (0.41, 0.23 and 0.11 of the rate at one in the
+    /// open for 50 to 70, 70 to 85 and over 85 % hidden; the bots 0.51, 0.26 and 0.14).
+    pub(crate) leaves_s: f32,
     /// Hearing ranges, metres.
     pub(crate) shot_m: f32,
     pub(crate) sprint_m: f32,
@@ -145,9 +137,7 @@ impl Default for SenseTuning {
             notice_far_ms: 500,
             notice_far_m: 60.0,
             notice_moving: 0.7,
-            bush_notice: 0.5,
-            foliage_cap: 3.0,
-            grass_notice: 0.1,
+            leaves_s: 2.0,
             shot_m: 60.0,
             sprint_m: 15.0,
             reload_m: 10.0,
@@ -237,8 +227,8 @@ impl Check for SenseTuning {
             "sense.notice_*_ms",
         )?;
         check(
-            self.bush_notice >= 0.0 && self.grass_notice >= 0.0 && self.foliage_cap >= 1.0,
-            "sense.bush_notice, grass_notice, foliage_cap",
+            (0.0..=LEAVES_S_MOST).contains(&self.leaves_s),
+            "sense.leaves_s (0 to 4)",
         )?;
         check(self.sprint_body_mps > 0.0, "sense.sprint_body_mps")?;
         check(self.use_ray_m >= 0.1 && self.use_ray_m <= 5.0, "sense.use_ray_m")?;
