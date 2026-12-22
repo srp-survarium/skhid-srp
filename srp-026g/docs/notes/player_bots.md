@@ -604,8 +604,8 @@ of the eight levels share the day's files. Twelve of the sixteen match it
 after normalizing the project name. Evening and rain on Vostok and Fort
 differ by just the pieces reviewed for Team Deathmatch: Vostok's bulbs and
 shade, Fort's three groups of barrels. The bushes are the day's in every
-weather. The rows offer nothing by themselves: a version is offered once
-`pvb::BOT_PLAYS` has its row.
+weather. `pvb::BOT_PLAYS` offers every version of the free-for-all on them
+(`ffa.md`, "With the server's bots").
 
 The pinned digests were renewed on 2026-12-22 for revision 112's content.
 33 of the 41 older pairs had moved. In 21 of them the two sides still

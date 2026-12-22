@@ -8,7 +8,7 @@ pub(super) fn with_maps() -> World {
         .core
         .room_entries()
         .iter()
-        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id) && of_two_teams(entry.map_id))
         .map(|entry| entry.map_id)
         .take(4)
         .collect();
@@ -18,21 +18,23 @@ pub(super) fn with_maps() -> World {
 
 /// Run alone because game data is initialized once per process.
 #[test]
-#[ignore = "requires SRP_GAME_DATA with all eight FFA variants and the v0.11 and v0.21 bot maps in all three weathers"]
+#[ignore = "requires SRP_GAME_DATA with Free for All's sizes, all eight FFA variants and the v0.11 and v0.21 bot maps in all three weathers"]
 fn release_data_has_four_complete_ballots() {
     use crate::v026g::pvb;
 
     survarium::v026g::game_data::init().unwrap();
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     let projects = session::v026g::pvb::bot_projects();
-    assert_eq!(projects.len(), 50);
+    // Free for All's ten among them, which its versions share.
+    assert_eq!(projects.len(), 60);
     let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for project in projects {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(pvb::offered_maps(), &dir);
-    assert_eq!(all.len(), 213);
+    // 213 of two teams; 26 free-for-alls, and as many maps of Catch the Battery and of Arms Race.
+    assert_eq!(all.len(), 213 + 3 * 26);
     assert_eq!(all, pvb::MAPS.as_slice());
     // Vostok has independent weather files. Chemical Plant shares day across
     // the three weathers. Both variants use the Batteries file in each.
@@ -75,7 +77,9 @@ fn release_data_has_four_complete_ballots() {
             assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
         }
     }
-    assert_eq!(entries.iter().filter(|entry| entry.bots).count(), pvb::MAPS.len());
+    // A room's pool has no map of Catch the Battery's or Arms Race's own: a free-for-all's card draws them.
+    let drawn = |map: &&maps::MapMode| matches!(map.mode, maps::GameMode::CatchTheBattery | maps::GameMode::ArmsRace);
+    assert_eq!(entries.iter().filter(|entry| entry.bots).count(), pvb::offered_maps().filter(|map| !drawn(map)).count());
     world.advance(Duration::from_secs(2));
     let rooms = &world.core.rooms;
     assert_eq!(rooms.len(), 4);
@@ -139,13 +143,8 @@ fn three_permanent_levels_and_ffa_but_play_only_fills_level_rooms() {
 #[test]
 fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
     let mut world = with_maps();
-    // Even a configuration that lists every room map cannot add non-bot maps.
-    world.core.settings.pvb.bot_maps = world
-        .core
-        .room_entries()
-        .iter()
-        .map(|entry| entry.map_id)
-        .collect();
+    // Even a configuration that lists every map there is cannot add non-bot maps.
+    world.core.settings.pvb.bot_maps = maps::all().iter().map(|map| map.id).collect();
     let ready = world.core.settings.pvb.bot_maps_ready(&[BotsFrom::Standing]);
     assert!(ready.len() > PUBLIC_CARDS);
     assert!(ready.len() < world.core.settings.pvb.bot_maps.len());
@@ -170,7 +169,7 @@ fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
     }
     let room = world.core.rooms.get(key).unwrap();
     assert!(!room.pool.contains(&hidden) && !room.bot_pool.contains(&hidden));
-    assert!(room.cards[..4].iter().all(|card| card.played.armed().is_none()));
+    assert!(room.cards[..4].iter().all(|card| session::v026g::pvb::plays(&card.played, BotsFrom::Standing)));
     let voted = rows(&mut world, alice, ROOM_VOTE_BASE + 7, 1);
     let winner = offered[7];
     assert!(
@@ -257,6 +256,7 @@ fn bot_vote_starts_solo(mode: maps::GameMode) {
     world.core.settings.pvb.bot_maps = crate::v026g::pvb::offered_maps()
         .filter(|map| map.weather == maps::weather::EVENING)
         .filter(|map| !matches!(map.mode, maps::GameMode::TimedBatteries | maps::GameMode::Research))
+        .filter(|map| of_two_teams(map.id))
         .map(|map| map.id)
         .collect();
     let alice = world.connect("Alice");

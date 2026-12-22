@@ -329,14 +329,9 @@ fn standing_room_grows_then_retires_each_bot_once_after_catchup() {
 /// A free-for-all of one player and the server's bots, its places after the first, made at `from`.
 fn alone_with_bots(places: usize, from: BotsFrom) -> Bench {
     let map = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
-    let bench = Bench::growing(places, map.id, Settings::default());
-    bench.registry.remake(bench.match_id, |formed| {
-        formed.kind = MatchKind::WithBots(from);
-        for place in &mut formed.places[1..] {
-            (place.driven, place.session_id, place.account_id) = (true, 0, 0);
-        }
-    });
-    bench
+    let mut setup = setup(places, map.id);
+    setup.kind = MatchKind::WithBots(from);
+    Bench::with_setup(setup, Settings::default(), &[], &(1..places).collect::<Vec<_>>(), true)
 }
 
 /// Where every player is alone, a bot leaves for each human who comes, in a public round and in the match of a room made

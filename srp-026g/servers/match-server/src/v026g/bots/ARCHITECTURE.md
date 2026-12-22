@@ -454,7 +454,8 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
    and `may_respawn(view, side)` each answer one thing, from the mode's `TeamShape`. A mode with items but no tickets, or
    with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)
    for what the new mode means by it.
-4. Offer it only once it is benched: the mode joins `session::v026g::pvb::bots_play` (the lobby's) and its projects
+4. Offer it only once it is benched: the mode gets its row in `session::v026g::pvb::BOT_PLAYS` (`What::team`, or
+   `What::Lone` for a version of the free-for-all, and the places it is offered from) and its projects
    (their own lines, or a variant of a benched project) join `crates/session/src/v026g/bot-projects.tsv`; together they
    give `pvb::MAPS`. `registry.rs` refuses a match with server bots on a map outside that list, and in a mode
    `ModeRules::of` refuses. `tests/pvb_modes.rs` then fails by name for each place the mode is

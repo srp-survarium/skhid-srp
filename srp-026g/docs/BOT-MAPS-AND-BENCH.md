@@ -60,8 +60,11 @@ directly from `release/patches.tsv`).
 `mapdata-dump` extracts collision meshes, bullet materials, spawns, battery containers, and
 anomalies from `resources.db` (and any map-modifying patches in mount order).
 
-PvB offers the day variant of all 8 levels in Batteries (`day_2`, mode 2) and Team Deathmatch
-(`day_4`, mode 4) — 16 projects total:
+These 16 projects are the team bench's: the day of all 8 levels in Batteries (`day_2`, mode 2) and Team
+Deathmatch (`day_4`, mode 4). Every project the offered maps need is a first name of a line of
+`crates/session/src/v026g/bot-projects.tsv`; what is offered is `session::v026g::pvb::BOT_PLAYS`. Lone play
+(Free for All and its versions) is on projects of its own, `day_8` of the levels, `v010b_cs_mp_bath/day_8` and
+`v010b_cs_training_camp/day_8`, dumped the same way.
 
 | Level | Real map name | Projects |
 |---|---|---|
@@ -74,7 +77,7 @@ PvB offers the day variant of all 8 levels in Batteries (`day_2`, mode 2) and Te
 | `level_07` | Vector Laboratory | `level_07/day_2`, `level_07/day_4` |
 | `level_08` | Cologne | `level_08/day_2`, `level_08/day_4` |
 
-Build and dump all 16 offered projects:
+Build and dump all 16:
 
 ```bash
 cd srp-026g

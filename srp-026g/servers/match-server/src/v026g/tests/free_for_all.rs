@@ -87,36 +87,58 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
 }
 
 /// Every place of a free-for-all is on a side of its own (4 + its place)
-/// and in no squad, whatever the lobby seated it as; its static info
-/// builds, and says the kills that win. The server's bots are offered in
-/// none: a free-for-all with a place of theirs is refused
-/// (`registry::bots_may_play`, `session::v026g::pvb::plays`).
+/// and in no squad, whatever the lobby seated it as, a server's bot's too;
+/// its static info builds, and says the kills that win.
 #[test]
 fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    assert!(matches!(
-        registry.create(seated(5, map_id(), &[3, 4])),
-        Err(crate::v026g::registry::CreateError::Map(_))
-    ));
-    let ticket = registry.create(seated(5, map_id(), &[])).unwrap();
-    let (teams, options) = sides(&registry, ticket.match_id);
-    assert_eq!(teams, [4, 5, 6, 7, 8]);
-    assert_eq!(options, [(4, 0), (5, 0), (6, 0), (7, 0), (8, 0)]);
-    for (place, &team) in teams.iter().enumerate() {
-        assert_eq!(team, maps::free_for_all_team(place));
+    for driven in [&[][..], &[3, 4]] {
+        let ticket = registry.create(seated(5, map_id(), driven)).unwrap();
+        let (teams, options) = sides(&registry, ticket.match_id);
+        assert_eq!(teams, [4, 5, 6, 7, 8]);
+        assert_eq!(options, [(4, 0), (5, 0), (6, 0), (7, 0), (8, 0)]);
+        for (place, &team) in teams.iter().enumerate() {
+            assert_eq!(team, maps::free_for_all_team(place));
+        }
+        let formed = registry.formed(ticket.match_id).unwrap();
+        assert_eq!(formed.played.mode(), GameMode::FreeForAll);
+        for (place, made) in formed.places.iter().enumerate() {
+            let bot = driven.contains(&place);
+            assert_eq!(made.driven, bot);
+            // Its players have their seats; a bot has none.
+            let seat = registry.seat(session_of(place)).map(|seat| seat.place);
+            assert_eq!(seat, (!bot).then_some(place as u8));
+        }
+        // srp's entry after the options: tag 3, the kill target.
+        assert_eq!(free_for_all().kills_to_win, 30);
+        assert!(formed.info.options().ends_with(&srp_entry()));
+        registry.end(ticket.match_id);
     }
-    let formed = registry.formed(ticket.match_id).unwrap();
-    assert_eq!(formed.played.mode(), GameMode::FreeForAll);
-    assert_eq!(
-        formed.places.iter().map(|place| place.driven).collect::<Vec<_>>(),
-        [false; 5]
-    );
-    // srp's entry after the options: tag 3, the kill target.
-    assert_eq!(free_for_all().kills_to_win, 30);
-    assert!(formed.info.options().ends_with(&srp_entry()));
-    // Its players have their seats.
-    for place in 0..5 {
-        assert_eq!(registry.seat(session_of(place)).map(|seat| seat.place), Some(place as u8));
+}
+
+/// Every version of the free-for-all a card draws is made with the server's bots, wherever they are from, on every map
+/// (all the tests' data has are offered).
+#[test]
+fn server_bots_play_every_version_of_the_free_for_all() {
+    use session::v026g::match_kind::MatchKind;
+    use session::v026g::pvb::EVERYWHERE;
+    use survarium::v026g::twist::{self, Played};
+
+    let registry = MatchRegistry::new("127.0.0.1", 1236);
+    for map in maps::playable_in(GameMode::FreeForAll).filter_map(|map| maps::MatchMap::of(map.id)) {
+        let versions: Vec<Played> = twist::choices(map, 15)
+            .map(|(pick, _)| twist::play(map, 15, pick, &mut |_| 0).expect("a version drawn"))
+            .collect();
+        assert!(!versions.is_empty(), "{}", map.map().id);
+        for played in versions {
+            for &from in EVERYWHERE {
+                let mut setup = seated(5, map.map().id, &[1, 2, 3, 4]);
+                (setup.played, setup.kind) = (played, MatchKind::WithBots(from));
+                let ticket = registry.create(setup).unwrap_or_else(|error| panic!("{played:?} {from:?}: {error}"));
+                assert_eq!(sides(&registry, ticket.match_id).0, [4, 5, 6, 7, 8]);
+                registry.end(ticket.match_id);
+            }
+        }
     }
 }
 
@@ -151,21 +173,24 @@ fn a_timed_batteries_match_takes_server_bots_on_its_offered_maps() {
     }
 }
 
-/// The server's bots play only the offered Player vs Bots maps (`session::v026g::pvb::MAPS`: Batteries, Team
-/// Deathmatch and their Blackout and Faction Wars variants, Timed Batteries and Research on their days) in both PvB and
-/// private bot rooms: an unoffered map (a mode the bots do not play, another level) is refused with server bots and
-/// allowed for players alone.
+/// The server's bots play only the offered Player vs Bots maps (`session::v026g::pvb::MAPS`) in both PvB and
+/// private bot rooms: an unoffered map (here one whose project they do not have) is refused with server bots and allowed
+/// for players alone.
 #[test]
 fn server_bots_only_play_the_supported_pvb_maps() {
     use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
     use session::v026g::pvb::MAPS;
+    use survarium::v026g::twist::Played;
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    // A map outside the offered ones: in the tests' data every map of the bots' modes is offered, so a free-for-all.
-    let unoffered = maps::playable_in(GameMode::FreeForAll)
-        .find(|map| !MAPS.contains(&map.id))
-        .expect("an unoffered map")
-        .id;
+    // Every map of the tests' data is offered.
+    let offered = maps::map_mode(MAPS[0]).unwrap();
+    let unoffered = maps::MapMode { project: "level_01/day_99", ..*offered };
+    let on_unoffered = |driven: &[usize]| {
+        let mut setup = seated(5, offered.id, driven);
+        setup.played = Played::plain(maps::fixtures::match_map(unoffered));
+        setup
+    };
 
     for kind in [
         MatchKind::WithBots(BotsFrom::Play),
@@ -179,25 +204,24 @@ fn server_bots_only_play_the_supported_pvb_maps() {
             assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().id, map_id);
             registry.end(ticket.match_id);
         }
-        let mut bad = seated(5, unoffered, &[3, 4]);
+        let mut bad = on_unoffered(&[3, 4]);
         bad.kind = kind;
         assert!(
-            matches!(registry.create(bad), Err(CreateError::Map(id)) if id == unoffered),
-            "unoffered map {unoffered} must be refused for {kind:?}"
+            matches!(registry.create(bad), Err(CreateError::Map(id)) if id == offered.id),
+            "the unoffered map must be refused for {kind:?}"
         );
     }
 
-    let ticket = registry.create(seated(5, unoffered, &[])).unwrap();
-    assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().id, unoffered);
+    let ticket = registry.create(on_unoffered(&[])).unwrap();
+    assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().project, unoffered.project);
 }
 
-/// A free-for-all takes as many players as any match, the server's bots
-/// counted: the game's 20 places, sides 4 to 23; more is no roster.
+/// A free-for-all takes as many players as any match: the game's 20 places,
+/// sides 4 to 23; more is no roster.
 #[test]
 fn a_free_for_all_takes_as_many_players_as_any_match() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
     assert_eq!(MAX_PLAYERS, 20);
-    // Twenty-one players (no server bots: they play no free-for-all).
     assert_eq!(
         registry.create(seated(MAX_PLAYERS + 1, map_id(), &[])),
         Err(CreateError::Roster(MAX_PLAYERS + 1))

@@ -275,16 +275,16 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     draws its twist (below). From 2026-11-12 to then the third card was always a free-for-all
     ("ffa should be a third pane always"), and Blackout had that card from 2026-11-02
     (`ffa.md`, "Where it is played").
-  - **A free-for-all card's twist** (`ffa.md`, "Twists"): an open room's (the server's) card
-    draws "FFA: Racket", "FFA: Roulette" (one of its bands, not shown: `ffa-roulette.md`), "FFA:
-    Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
+  - **A free-for-all card's twist** (`ffa.md`, "Twists"): an open room's (the server's) card, and since
+    2026-12-22 a private room's with bots, draws "FFA: Racket", "FFA: Roulette" (one of its bands,
+    not shown: `ffa-roulette.md`), "FFA: Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
     Catch the Battery" (`catch-the-battery.md`: the card then plays that mode's map of its level and
     weather) or none by the shares (Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
     Saloons 5 and 5, plain 20 since 2026-12-02, the owner: "it has more or less the same % other
     common ffa modes have", the numbers mine; Racket 30, Roulette 25, Pistols 10, the Saloons 5 and
     5, plain 25 from 2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own
     names since 2026-11-15, "so people know what they get and can vote based on this"); a private
-    room's is always plain Free for all, and the create window has no twist tick (the owner's of
+    room's of players alone is always plain Free for all, and the create window has no twist tick (the owner's of
     2026-11-15: "we can also remove from private lobbies FFA: Saloon and FFA: Racket"; ticks from
     2026-11-14 to then). A window saved with them loads, the twists' modes left out.
     **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
@@ -300,7 +300,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
     `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in open rooms alone. An
     open room's card on it draws a twist alone, by the twists' shares (the map drawn first, as
-    any). A private room may hold it as any map and plays it plain, as its every free-for-all
+    any). A private room of players alone may hold it as any map and plays it plain, as its every free-for-all
     (the owner, 2026-11-27: "when creating private room… this is because we removed FFA from
     them, which is fine for pub lobbies, not for private ones"): the create window lists it and
     a private room's pool keeps it. From 2026-11-22 to 2026-11-27 no private room had it.
@@ -397,7 +397,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       off, they can be chosen again and stay unticked until ticked.
     - With Player vs Bots enabled (`SRP_PVB`), bots play Batteries, Team Deathmatch and Blackout
       on the eight original levels in each [supported weather](player_bots.md#shared-bot-maps)
-      with ready bot files. Blackout uses the same files as Batteries.
+      with ready bot files. Blackout uses the same files as Batteries. Free for All, since
+      2026-12-22, on maps of its own (`ffa.md`, "With the server's bots").
       The server filters the selected pool to eligible maps and refuses an empty result (code 8).
     - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
       facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire

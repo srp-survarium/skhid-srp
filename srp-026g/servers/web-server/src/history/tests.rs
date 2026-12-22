@@ -1624,6 +1624,7 @@ fn preview_bot_runs(
     let mut maps: Vec<(MapId, GameMode)> = session::v026g::pvb::MAPS
         .iter()
         .filter_map(|&id| survarium::v026g::maps::map_mode(id).map(|map| (id, map.mode)))
+        .filter(|(_, mode)| mode.sides() == survarium::v026g::maps::Sides::Teams)
         .collect();
     if maps.is_empty() {
         maps = survarium::v026g::maps::playable()

@@ -27,7 +27,7 @@
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
 //! boundary: a mode the bots do not play (Freeze Tag, Artifact Hunt) is an error there, not
 //! batteries. What a mode has is fixed per mode; its numbers are the map's (`MapMode`), never a literal
-//! here. Which modes the server's bots are offered in is another thing: `session::v026g::pvb::bots_play` and the maps
+//! here. Which modes the server's bots are offered in is another thing: `session::v026g::pvb::BOT_PLAYS` and the maps
 //! `pvb::MAPS` (`bots::tests::pvb_modes` checks that every mode offered there is played here).
 
 use std::fmt;
@@ -912,7 +912,7 @@ mod tests {
     }
 
     /// Every playable map of a mode the bots play gives its rules with its own numbers; every other mode is refused
-    /// by name. Every offered Player vs Bots map gives its rules, in the three modes the test data has them of (it has no
+    /// by name. Every offered Player vs Bots map gives its rules, in the four modes the test data has them of (it has no
     /// Research pack, so it offers no Research map: a Research map's rules:
     /// [`a_research_map_gives_its_rules_numbers`]; every offered map on a release's data: the lobby's
     /// `every_offered_map_is_on_the_game_data`).
@@ -973,7 +973,7 @@ mod tests {
             let rules = ModeRules::of(map).unwrap_or_else(|error| panic!("{id:?}: {error}"));
             offered.insert(rules.mode.id());
         }
-        assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
+        assert_eq!(offered.into_iter().collect::<Vec<_>>(), [2, 3, 4, 8]);
     }
 
     /// The `has_homes` split changes no answer: at every one of its 24 old sites, for every mode the bots played then
