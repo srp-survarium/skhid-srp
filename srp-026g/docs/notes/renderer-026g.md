@@ -1694,8 +1694,46 @@ and one after. A displacement at its screen position can separate them.
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
 joining the pass mismatch at 0x1AB570 with ESI still the current list slot.
 The two slot 22 groups (returns 0x1AB88F and 0x1AB89D) also skip it and
-request one foreground draw of the marks. Glass, paint, lighting and the
-emission draw (6.2) retain their original paths.
+request one foreground draw of the marks. Paint, lighting and the emission
+draw (6.2) retain their original paths.
+
+**Walther Competition II (#4344).** The static model's point
+(`walther_comp2_point_s`, 60 indices) and glass (`walther_comp2_glass_s`, 18)
+use `weapons/attach/walther_comp2/walther_comp2_emissive` and
+`weapons/attach/walther_comp2/walther_comp2_glass`. These are ordinary
+forward surfaces outside the marks-only list. Skip them only on the two
+early foreground callers. Slot 22 retains both, with its normal temporal
+sample offsets and bloom. The name comparison is exact. The same models
+in the world and the PSO-1's separate lit lens keep their passes.
+
+A 6v6 bot replay, followed in first person (replay client +7Ch,
+0x26DF70), showed two DrawIndexed calls per surface from 0x1AB305,
+with equal index and vertex buffers, offset, base, count, shaders,
+first texture, R11G11B10_FLOAT colour target and depth view. Both use
+SRC_ALPHA, INV_SRC_ALPHA, ADD, RGBA enabled, LESS_EQUAL without depth
+writes, viewport MaxDepth 0.12. For example, at 1920 × 1080 Ultra one
+frame drew point/glass at draw numbers 3637833/4 and again at 3637852/3.
+The point starts at index 215359 with base 77716. Both glass draws
+start at 215420 with base 77738.
+
+In a second run, compare the scene colour on the GPU before and after each
+draw, and when the scene next becomes a pixel-shader input. Sample every
+eighth frame. For the point, all 3,150 changed pixels in 91 matched pairs
+changed twice in the same direction (positive dot product). The difference
+between passes and from the last draw to the next read was at most a
+quarter of the corresponding draw's largest channel change. Peak accumulated
+change at that read reached 5.055 linear units. Away from the point, both
+glass draws together changed a channel by at most 0.001954. The point
+accounts for most of the picture change. In a separate pass over all
+twelve views, 46 paired 48-index draws on a PSO-1 changed no colour. No
+general exemption for all transparent materials follows from this sample.
+
+With the change, 1,351 submissions each for the point and glass matched
+1,351 ordinary first-person weapon draws in a seat held on the Walther.
+All 5,880 point pixels that changed across the sampled frames still
+contributed at the next read, with a peak of 2.836. These are scene-linear
+values, before display mapping. Check the dimmer point on bright backdrops,
+motion and distortion by eye.
 
 **Reticle stability.** A turn on 14a99bea99 showed broken radial lines and a
 second edge. The experiment in 2c1449a1a5 drew at 0x1B3344 on the resolved

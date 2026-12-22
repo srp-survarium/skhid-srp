@@ -68,7 +68,9 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
   housings) have no fade; loc2's material, which the 0.26 and 0.30-era sights use, is unchanged.
 - **The reticle and distortion** (patch 386). The first-person reticle is drawn once
   after distortion. The stock forward stages also draw it earlier, so distortion can
-  displace one copy while firing. The lens keeps its original passes
+  displace one copy while firing. Most lenses keep their original passes.
+  The Walther Competition II's static model keeps one ordinary late draw
+  per surface for its green point and glass
   ([draw order](renderer-026g.md#92-other-passes-one-line-each)).
 - **The reticle and the hi-Z occlusion**: the dot is a surface of its own, a disk 0.66 mm across, and
   until patch 213 it took the world's hi-Z test like any surface in view, the housing around it a
