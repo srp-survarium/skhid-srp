@@ -3258,3 +3258,5 @@ vostok::render::accumulate_motion_entry	stage	0x4	ptr<vostok::render::stage_post
 vostok::render::accumulate_motion_frame	stage	0x8	ptr<vostok::render::stage_postprocess>	accumulate_motion_vectors' one argument, by EBP (0x1B1B59, 0x1B1DE4)
 vostok::render::motion_filter_frame	list	0xC	ptr<u8>	is_not_motion_vector_surface's argument after its two pushes: the pointer to the list's byte (0x1B1899)
 vostok::render::render_options	motion_blur_quality	0xE4	u32	r_motion_blur_quality: not 0 draws the motion blur while the game is not paused (stage_postprocess::execute 0x1B2334)
+vostok::render::effect_compiler	depth_function	0x5036C	u32	the pass's depth comparison in the state descriptor (+5033Ch): D3D11's values, 3 EQUAL, 4 LESS_EQUAL (effect_motion_vectors_accumulation::compile writes 4 at 0x1D55D7, with the test on at +50364h and the write off at +50368h)
+vostok::render::shader_configuration	switches_07	0x7	u8	the configuration's byte 7: bits 2..4 CONFIG_WIND_MOTION, a material's wind_motion (effect_gstage_default_materials::compile 0x1DE604..0x1DE638: the value shifted left by 2 under the mask 1Ch)

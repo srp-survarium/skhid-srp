@@ -12,9 +12,11 @@
 //! Here the pass is drawn right after the G-buffer, whenever something
 //! reads it (a temporal resolve, the motion blur), with:
 //! - grass, by the scene's own grass draw with the motion technique, and
-//!   statics the wind moves: their vertex programs (the pack
-//!   `motion-vectors`) evaluate the same sway at the frame before's time
-//!   and wind;
+//!   statics the wind moves: the pack `motion-vectors` gives their vertex
+//!   programs one more output, the same sway at the frame before's time and
+//!   wind. The motion pass draws them with the G-buffer's own program and
+//!   tests the frame's depth for equality, so it writes exactly the pixels
+//!   where the surface is the frame's;
 //! - a rigid surface's transform from this frame's view space to the frame
 //!   before's, made here in f64 from the two world-view matrices as they
 //!   were drawn;
@@ -29,7 +31,7 @@
 use core::ffi::CStr;
 
 use crate::vostok::effect_compile::MaterialPass;
-use crate::vostok::motion_vectors::{self, Hosts, List, Listed, Matrix, MotionDraw, PassFrame};
+use crate::vostok::motion_vectors::{self, DepthTest, Hosts, List, Listed, Matrix, MotionCompile, MotionDraw, PassFrame};
 use crate::vostok::occlusion::Drawn;
 use crate::vostok::render_stage::ViewFrame;
 use crate::vostok::{self, Context, Flow, Lock, NoExit};
@@ -228,10 +230,19 @@ fn drawing(ctx: &Context<'_>) -> Option<Drawing> {
     PASS.with(ctx.thread(), |pass| pass.drawing())
 }
 
-fn set_constants(ctx: &Context<'_>, drawing: &Drawing) {
+/// Whose draw the constants are set for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Draws {
+    /// A grass patch's own draw, which sets this frame's wind itself.
+    Grass,
+    /// The motion pass's draw of a surface, which sets no wind.
+    Surface,
+}
+
+fn set_constants(ctx: &Context<'_>, drawing: &Drawing, draws: Draws) {
     HOSTS.with(ctx.thread(), |hosts| {
         if let Some(hosts) = hosts {
-            hosts.set(ctx, &drawing.view, drawing.wind_before, drawing.wind_now);
+            hosts.set(ctx, &drawing.view, drawing.wind_before, (draws == Draws::Surface).then_some(drawing.wind_now));
         }
     });
 }
@@ -293,11 +304,13 @@ pub fn on_world_models(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `grass.patch_constants`: a grass patch's draw takes the pass's
-/// constants (its G-buffer and shadow programs have none of them).
+/// `grass.patch_constants`: a grass patch's draw takes the frame before's
+/// view and wind. Its vertex program reads them in every pass it draws (the
+/// G-buffer's, where the last frame's are still set and nothing reads the
+/// output made of them); only the motion pass's pixel program does.
 pub fn on_grass_patch(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(drawing) = drawing(ctx) {
-        set_constants(ctx, &drawing);
+        set_constants(ctx, &drawing, Draws::Grass);
     }
     Flow::Continue
 }
@@ -307,7 +320,7 @@ pub fn on_grass_patch(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the wind moves.
 pub fn on_previous(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(drawing) = drawing(ctx) else { return Flow::Continue };
-    set_constants(ctx, &drawing);
+    set_constants(ctx, &drawing, Draws::Surface);
     if let (Some(key), Some(now), Some(draw)) = (MotionDraw::key(ctx), MotionDraw::world_view(ctx), MotionDraw::at(ctx)) {
         let mesh = Mesh::of(key);
         let class = match (draw.drawn, mesh) {
@@ -321,53 +334,84 @@ pub fn on_previous(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-const GRASS: &CStr = c"vertex_base_motion_grass";
-const GRASS_V021D: &CStr = c"vertex_base_motion_grass_v021d";
+/// Whether the motion pass compiling now draws with the G-buffer pass's own
+/// vertex program (set at its begin_pass, read where the compile sets the
+/// pass's depth comparison: one compile, one thread).
+static OWN_VERTEX: Lock<bool> = Lock::new(false);
 
-/// The vertex and pixel families of a static's motion pass whose vertex
-/// program moves it: its vertex type (1 plain, 2 coloured), wind_motion,
-/// use_displacement, and whether it tests the alpha.
-fn static_families(kind: u8, wind: u32, displaced: bool, alpha: bool) -> Option<(&'static CStr, &'static CStr)> {
-    let vertex = match (kind, wind, displaced) {
-        (1, 1 | 2, _) => c"vertex_base_motion_wind_1",
-        (2, 1, _) => c"vertex_base_motion_bend_2",
-        (2, 2, _) => c"vertex_base_motion_wind_2",
-        (1, _, true) => c"vertex_base_motion_displaced_1",
-        _ => return None,
-    };
-    let pixel = match (kind, alpha) {
-        (1, false) => c"motion_vectors_wind_1",
-        (1, true) => c"motion_vectors_wind_1_alpha",
-        (_, false) => c"motion_vectors_wind_2",
-        (_, true) => c"motion_vectors_wind_2_alpha",
-    };
-    Some((vertex, pixel))
+/// London's grass and trees (the pack london-v042) sway by 0.42's vertex
+/// programs, wind_motion 3, which have no source here and no output for the
+/// frame before: their motion pass keeps the game's programs and writes
+/// nothing, since its depth is not the frame's.
+const WIND_OF_042: u32 = 3;
+
+/// What a material's motion pass compiles with, by its vertex type, its
+/// wind_motion and its use_displacement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MotionPass {
+    /// The game's own: a rigid or skinned mesh, by its transforms.
+    Transforms,
+    /// Grass: its one vertex program sways in every pass.
+    Grass,
+    /// A static whose G-buffer vertex program moves it: the same program,
+    /// by the same two switches of the configuration.
+    Swaying { wind: u8, displaced: bool },
 }
 
-/// `material.begin_pass` (before the 0.21 maps' and the others'): a
-/// material's motion technique compiles with the programs that know its
-/// vertex program's own motion.
+fn motion_pass(kind: u8, wind: u32, displaced: bool) -> MotionPass {
+    match (kind, wind) {
+        (11, _) => MotionPass::Grass,
+        (1 | 2, 1 | 2) => MotionPass::Swaying { wind: wind as u8, displaced },
+        (1 | 2, w) if displaced && w != WIND_OF_042 => MotionPass::Swaying { wind: 0, displaced },
+        _ => MotionPass::Transforms,
+    }
+}
+
+/// `material.begin_pass` (before the 0.21 maps' grass, which then names its
+/// own vertex family for this pass as for the others): a material's motion
+/// technique compiles with the vertex program its G-buffer pass draws with,
+/// where that program moves the mesh by the time. The pack's copies of
+/// those programs give the position at the frame before's time too.
 pub fn on_material_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut pass) = MaterialPass::at(ctx) else { return Flow::Continue };
     if !motion_vectors::is_motion_pass(pass.pixel_shader()) {
         return Flow::Continue;
     }
     let value = |key: &CStr| motion_vectors::config_value(pass.config(), key);
-    match pass.vertex_input().number() {
-        11 => {
-            let marked = matches!(pass.config().map(|table| table.get(crate::v021d_render::GRASS_KEY)), Some(Ok(Some(_))));
-            pass.set_vertex_shader(if marked { GRASS_V021D } else { GRASS });
-        }
-        kind @ (1 | 2) => {
-            let alpha = value(c"use_alpha_test") != 0 && value(c"use_tdiffuse") != 0;
-            if let Some((vertex, pixel)) = static_families(kind, value(c"wind_motion"), value(c"use_displacement") != 0, alpha) {
-                pass.set_vertex_shader(vertex);
-                pass.set_pixel_shader(pixel);
-            }
-        }
-        _ => {}
+    let kind = motion_pass(pass.vertex_input().number(), value(c"wind_motion"), value(c"use_displacement") != 0);
+    if let MotionPass::Swaying { wind, displaced } = kind {
+        pass.set_vertex_motion(wind, displaced);
     }
+    OWN_VERTEX.with(ctx.thread(), |slot| *slot = kind != MotionPass::Transforms);
     Flow::Continue
+}
+
+/// A pass drawn with the G-buffer's own vertex program is the frame's
+/// surface exactly where its depth is the frame's: it tests for equality and
+/// needs no alpha test of its own (the game's copy at 0x1C02A2 binds no
+/// texture for one). Every other pass keeps the game's LESS_EQUAL.
+fn depth_function(ctx: &mut Context<'_>, site: MotionCompile) -> Flow<NoExit> {
+    let own = OWN_VERTEX.with(ctx.thread(), |slot| core::mem::take(slot));
+    motion_vectors::set_depth_test(ctx, site, if own { DepthTest::Equal } else { DepthTest::LessEqual });
+    Flow::Skip
+}
+
+/// `motion_effect.depth_function_a` to `_d`: the four copies of the motion
+/// technique's compile.
+pub fn on_depth_function_a(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    depth_function(ctx, MotionCompile::A)
+}
+
+pub fn on_depth_function_b(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    depth_function(ctx, MotionCompile::B)
+}
+
+pub fn on_depth_function_c(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    depth_function(ctx, MotionCompile::C)
+}
+
+pub fn on_depth_function_d(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    depth_function(ctx, MotionCompile::D)
 }
 
 #[cfg(test)]
@@ -434,11 +478,14 @@ mod tests {
     }
 
     #[test]
-    fn only_a_vertex_program_that_moves_a_static_gets_its_own_families() {
-        assert_eq!(static_families(1, 0, false, false), None);
-        assert_eq!(static_families(1, 3, false, true), None);
-        assert_eq!(static_families(1, 2, false, true), Some((c"vertex_base_motion_wind_1", c"motion_vectors_wind_1_alpha")));
-        assert_eq!(static_families(2, 1, false, false), Some((c"vertex_base_motion_bend_2", c"motion_vectors_wind_2")));
-        assert_eq!(static_families(1, 0, true, false), Some((c"vertex_base_motion_displaced_1", c"motion_vectors_wind_1")));
+    fn a_motion_pass_takes_the_vertex_program_that_moves_its_mesh() {
+        assert_eq!(motion_pass(11, 1, false), MotionPass::Grass);
+        assert_eq!(motion_pass(1, 0, false), MotionPass::Transforms);
+        assert_eq!(motion_pass(3, 1, false), MotionPass::Transforms);
+        assert_eq!(motion_pass(2, 1, false), MotionPass::Swaying { wind: 1, displaced: false });
+        assert_eq!(motion_pass(1, 2, true), MotionPass::Swaying { wind: 2, displaced: true });
+        assert_eq!(motion_pass(1, 0, true), MotionPass::Swaying { wind: 0, displaced: true });
+        // London's 0.42 sway has no program here
+        assert_eq!(motion_pass(2, 3, false), MotionPass::Transforms);
     }
 }

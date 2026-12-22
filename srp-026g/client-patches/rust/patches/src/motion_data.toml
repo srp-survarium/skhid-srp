@@ -4,7 +4,6 @@
 # The sites are sites_026g.tsv's; the logic is motion_data.rs.
 name = "motion_data"
 patch = 450
-uses = ["v021d_render"]
 
 # the pass's constants, registered with the G-buffer stage's own
 [[hook]]
@@ -49,3 +48,18 @@ order = 2
 site = "material.begin_pass"
 handler = "on_material_pass"
 order = 0
+
+# such a pass tests the frame's depth for equality: the four copies of the
+# motion technique's compile
+[[hook]]
+site = "motion_effect.depth_function_a"
+handler = "on_depth_function_a"
+[[hook]]
+site = "motion_effect.depth_function_b"
+handler = "on_depth_function_b"
+[[hook]]
+site = "motion_effect.depth_function_c"
+handler = "on_depth_function_c"
+[[hook]]
+site = "motion_effect.depth_function_d"
+handler = "on_depth_function_d"

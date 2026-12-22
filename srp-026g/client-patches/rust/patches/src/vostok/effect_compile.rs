@@ -738,6 +738,7 @@ impl VertexInput {
 /// (`material.begin_pass`).
 pub struct MaterialPass<'c> {
     frame: raw::CompileBeginFrame,
+    configuration: raw::ShaderConfiguration,
     vertex_input: VertexInput,
     config: Option<ConfigTable<'c>>,
 }
@@ -751,9 +752,10 @@ impl<'c> MaterialPass<'c> {
         // effect compiles.
         unsafe {
             let frame = site::frame(ctx)?;
-            let vertex_input = VertexInput::parse(site::config(ctx)?.vertex_input().read());
+            let configuration = site::config(ctx)?;
+            let vertex_input = VertexInput::parse(configuration.vertex_input().read());
             let config = frame.config().and_then(|tree| ConfigValue::read(tree).ok()?.table().ok());
-            Some(MaterialPass { frame, vertex_input, config })
+            Some(MaterialPass { frame, configuration, vertex_input, config })
         }
     }
 
@@ -764,6 +766,24 @@ impl<'c> MaterialPass<'c> {
     /// The material effect's merged config (its <stage>.effect table), if a table.
     pub fn config(&self) -> Option<&ConfigTable<'c>> {
         self.config.as_ref()
+    }
+
+    /// Makes the pass's programs those of a vertex program that moves the
+    /// mesh by the time: CONFIG_WIND_MOTION (the configuration's byte 7, bits
+    /// 2..4) and CONFIG_USE_DISPLACEMENT (byte 0Dh, bit 7), as the G-buffer
+    /// pass's own compile sets them from the material (0x1DE52C..0x1DE638).
+    /// begin_pass, which the site is about to call, names the programs by
+    /// the configuration.
+    pub fn set_vertex_motion(&mut self, wind_motion: u8, displacement: bool) {
+        // SAFETY: the 16-byte configuration of the compile in progress, on
+        // its thread: a local of the compile that called compile_begin, read
+        // next by begin_pass (0x1CD1BC).
+        unsafe {
+            let wind = self.configuration.switches_07();
+            wind.write(wind.read() & !0x1C | (wind_motion << 2) & 0x1C);
+            let switches = self.configuration.switches_0d();
+            switches.write(Switches0d(switches.read()).with(Switches0d::DISPLACEMENT, displacement).bits());
+        }
     }
 
     /// The VS family name the pass is about to begin with.

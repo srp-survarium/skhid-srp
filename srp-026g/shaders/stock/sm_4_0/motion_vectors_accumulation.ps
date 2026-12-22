@@ -14,7 +14,9 @@ float4 	main			(in vertex_output_struct input): SV_Target0
 {
 	material_parameters parameters = get_material_parameters(input);
 
-#if CONFIG_ALPHA_TEST && CONFIG_TDIFFUSE
+// A pass drawn with the G-buffer's own vertex program (SRP_MOTION_VERTEX) tests the frame's depth
+// for equality (patch 450): it is drawn exactly where the G-buffer's alpha test kept it.
+#if CONFIG_ALPHA_TEST && CONFIG_TDIFFUSE && !SRP_MOTION_VERTEX
 	const float alpha	= t_base.Sample(s_base, parameters.tc).a;
 	clip				(alpha - alpha_ref_parameter);
 #endif

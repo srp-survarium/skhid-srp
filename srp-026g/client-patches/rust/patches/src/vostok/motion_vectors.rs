@@ -125,8 +125,9 @@ impl PassFrame {
     }
 }
 
-/// The four float4 the motion pass's vertex programs take (the pack
-/// `motion-vectors`: grass, and statics the wind moves), and the wind's
+/// The four float4 the vertex programs of grass and of statics the wind
+/// moves take for their position a frame ago (the pack `motion-vectors`:
+/// the G-buffer's own programs with that one more output), and the wind's
 /// own constant, which the motion pass's statics need set as the G-buffer's
 /// draw sets it (0x1774F0..0x177569).
 pub struct Hosts {
@@ -154,9 +155,11 @@ impl Hosts {
         })
     }
 
-    /// Sets them in the vertex program bound now (nothing where it has none
-    /// of them: set_constant 0x14AE60 tests the program).
-    pub fn set(&self, _: &Context<'_>, view: &[[f32; 4]; 3], wind: [f32; 4], wind_now: [f32; 4]) {
+    /// Sets the frame before's view and wind in the vertex program bound now
+    /// (nothing where it has none of them: set_constant 0x14AE60 tests the
+    /// program), and with `wind_now` this frame's wind, which the motion
+    /// pass's draw of a static does not set (the grass's own draw does).
+    pub fn set(&self, _: &Context<'_>, view: &[[f32; 4]; 3], wind: [f32; 4], wind_now: Option<[f32; 4]>) {
         // SAFETY: on the render thread between a pass's apply and its draw;
         // each value is the 16 bytes a float4's binding reads.
         unsafe {
@@ -165,7 +168,9 @@ impl Hosts {
                 raw::engine_set_vs_constant(Some(backend), Some(*host), row.as_ptr());
             }
             raw::engine_set_vs_constant(Some(backend), Some(self.wind), wind.as_ptr());
-            raw::engine_set_vs_constant(Some(backend), Some(self.wind_now), wind_now.as_ptr());
+            if let Some(wind_now) = wind_now {
+                raw::engine_set_vs_constant(Some(backend), Some(self.wind_now), wind_now.as_ptr());
+            }
         }
     }
 }
@@ -338,4 +343,42 @@ pub fn draw_pass(ctx: &Context<'_>) {
 pub fn post_frame(ctx: &Context<'_>) -> ViewFrame {
     // SAFETY: EBP is stage_postprocess::execute's stage, on the render thread.
     unsafe { render_stage::view_frame(raw::site::motion_vectors_post_gate::stage(ctx).expect("the post-process stage")).2 }
+}
+
+/// The motion technique's compile, at one of its four copies' write of the
+/// pass's depth comparison (`motion_effect.depth_function_*`).
+#[derive(Clone, Copy)]
+pub enum MotionCompile {
+    A,
+    B,
+    C,
+    D,
+}
+
+/// How a motion pass tests the frame's depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum DepthTest {
+    /// D3D11_COMPARISON_EQUAL.
+    Equal = 3,
+    /// D3D11_COMPARISON_LESS_EQUAL, the game's.
+    LessEqual = 4,
+}
+
+/// Writes the comparison in place of the site's own write (the handler
+/// skips it).
+pub fn set_depth_test(ctx: &Context<'_>, site: MotionCompile, test: DepthTest) {
+    // SAFETY: the site's register is the effect compiler of the compile in
+    // progress, on its thread; the skipped instruction writes this field.
+    unsafe {
+        let compiler = match site {
+            MotionCompile::A => raw::site::motion_effect_depth_function_a::compiler(ctx),
+            MotionCompile::B => raw::site::motion_effect_depth_function_b::compiler(ctx),
+            MotionCompile::C => raw::site::motion_effect_depth_function_c::compiler(ctx),
+            MotionCompile::D => raw::site::motion_effect_depth_function_d::compiler(ctx),
+        };
+        if let Some(compiler) = compiler {
+            compiler.depth_function().write(test as u32);
+        }
+    }
 }
