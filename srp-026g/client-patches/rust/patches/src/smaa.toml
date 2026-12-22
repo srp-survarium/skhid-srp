@@ -22,3 +22,16 @@ handler = "on_method"
 [[hook]]
 site = "postprocess.aa_draw"
 handler = "on_draw"
+
+# SMAA's two samples: the stock pair of jitter places, and the object motion
+# vectors cleared as with temporal anti-aliasing (the resolve is the
+# engine's two-sample one, v011w_render::uses_two_samples).
+[[hook]]
+site = "render.jitter_gate"
+handler = "on_jitter_gate"
+[[hook]]
+site = "motion_vectors.clear_gate"
+handler = "on_clear_gate"
+[[hook]]
+site = "postprocess.copy_source"
+handler = "on_copy_source"

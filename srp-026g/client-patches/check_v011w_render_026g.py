@@ -442,8 +442,9 @@ def check_temporal(stock, patched):
         native, = run_compile(stock, 0x1D6960, caching)
         # Patch 347 writes the alpha channel too (TAA_HISTORY_RGBA).
         native = [("write", 0x503BC, 1, 15) if e == ("write", 0x503BC, 1, 7) else e for e in native]
-        twin = [(*e[:4], "temporal_antialiasing_v011w", e[5]) if e[0] == "begin_pass" else e for e in native]
-        assert run_compile(patched, 0x1D6960, caching) == [native, twin]
+        twins = [[(*e[:4], ps, e[5]) if e[0] == "begin_pass" else e for e in native]
+                 for ps in ("temporal_antialiasing_v011w", "smaa_resolve")]
+        assert run_compile(patched, 0x1D6960, caching) == [native, *twins]
     for m in (stock, patched):
         m.stubs = {}
 

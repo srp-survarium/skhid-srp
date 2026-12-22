@@ -1,6 +1,13 @@
-//! Patch 422. SMAA 1x is the fourth choice in the existing AA list.
+//! Patch 422. SMAA is the fourth choice in the existing AA list.
 //! The stage already owns a spatial AA effect. Keep its FXAA technique
 //! at index zero and append three compiled with the same vertex shader.
+//!
+//! One sample a pixel cannot hold a line thinner than the pixel: its
+//! samples miss it where it passes between two rows, and no blend of the
+//! samples puts it back. So SMAA takes two (SMAA T2x): the frame is jittered
+//! by the stock pair of places, half a pixel apart on each axis, and the
+//! engine's two-sample resolve averages it with the frame before, moved
+//! with the camera (renderer-026g.md 10.1, "SMAA's two samples").
 
 #![forbid(unsafe_code)]
 
@@ -89,6 +96,36 @@ pub fn on_method(ctx: &mut Context<'_>) -> Flow<vostok::SmaaOnMethodExit> {
     if ctx.reg(Reg::Eax) == 3 {
         render_stage::select_smaa(ctx);
         Flow::Exit(vostok::SmaaOnMethodExit::Selected)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `render.jitter_gate`: SMAA's frames are jittered as temporal AA's.
+pub fn on_jitter_gate(_: &mut Context<'_>) -> Flow<vostok::SmaaOnJitterGateExit> {
+    if render_stage::smaa_chosen() {
+        Flow::Exit(vostok::SmaaOnJitterGateExit::Temporal)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `motion_vectors.clear_gate`: the stage draws SMAA's object motion
+/// as temporal AA's (BL, `select_smaa`), so it clears it as temporal AA's.
+pub fn on_clear_gate(ctx: &mut Context<'_>) -> Flow<vostok::SmaaOnClearGateExit> {
+    if render_stage::smaa_chosen() {
+        ctx.set_reg8(Reg::Edx, 1);
+        Flow::Exit(vostok::SmaaOnClearGateExit::Temporal)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `postprocess.copy_source`: the gamma copy takes SMAA's picture, which
+/// the temporal resolve then takes as this frame's sample.
+pub fn on_copy_source(ctx: &mut Context<'_>) -> Flow<vostok::SmaaOnCopySourceExit> {
+    if render_stage::smaa_drew(ctx) {
+        Flow::Exit(vostok::SmaaOnCopySourceExit::Generic0)
     } else {
         Flow::Continue
     }

@@ -30,7 +30,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   rows at the Medium preset, `r_antialiasing_method` 2 (TAA; the stock label "2xTAA" until 2026-12-11), `r_max_anisotropic` 4 (16x),
   `r_graphics_quality` 2.
 - Patch 422 extends the **Antialiasing** list to Off (0), FXAA (1),
-  TAA (2) and SMAA 1x (3). The labels and count reach options_item_int
+  TAA (2) and SMAA (3; SMAA T2x from smaa@4: two jittered samples). The labels and count reach options_item_int
   on the stack at 0x26286D. Existing values keep their indices and the
   default stays TAA. Apply selects the new path when the renderer next
   reads the command. No extra checkbox or restart is required. The

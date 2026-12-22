@@ -508,6 +508,10 @@ pub fn set_sky_technique(ctx: &Context<'_>, technique: Technique) {
 /// `complex_post_process_blend_v011w_026g` (0.11e's equations on 0.26g's inputs).
 pub const POST_V011W: Technique = Technique::new(1);
 
+/// SMAA's two-sample resolve (`smaa_resolve`): the temporal effect's
+/// technique 2, the twin compiled after 0.11e's (v011w_render).
+pub const SMAA_RESOLVE: Technique = Technique::new(2);
+
 /// The effect vector at +E8h starts with pass 000. The renderer selected
 /// 100 when EDX is (E8h/4) + 4. Keep every other combination native.
 pub fn aberration_only(ctx: &Context<'_>) -> bool {
@@ -589,15 +593,24 @@ pub(crate) fn aa_choices(ctx: &Context<'_>) {
 
 const SMAA: u8 = 3;
 
-/// Replace the writes between 0x1B22F7 and 0x1B2314 only for SMAA.
-pub(crate) fn select_smaa(ctx: &Context<'_>) {
+/// Whether the player's antialiasing is SMAA: its frames take temporal
+/// AA's jitter, motion and resolve too (`smaa.rs`).
+pub(crate) fn smaa_chosen() -> bool {
+    graphics_options().is_some_and(|options| options.antialiasing == u32::from(SMAA))
+}
+
+/// Replace the writes between 0x1B22F7 and 0x1B2314 only for SMAA: its
+/// spatial passes, then temporal AA's path (BL, read at 0x1B2361 for the
+/// object motion, and the stage's flag) with the two-sample resolve.
+pub(crate) fn select_smaa(ctx: &mut Context<'_>) {
     // SAFETY: the stage owns these three byte locals until its return.
     unsafe {
         let frame = raw::site::postprocess_aa_method::frame(ctx).expect("postprocess frame");
         frame.spatial_aa().write(SMAA);
         frame.sharpen().write(0);
-        frame.taa().write(0);
+        frame.taa().write(1);
     }
+    ctx.set_reg8(Reg::Ebx, 1);
 }
 
 /// Return true with BL selecting the new generic0 for copy_rewrite.
@@ -626,6 +639,14 @@ pub(crate) fn draw_smaa(ctx: &mut Context<'_>) -> bool {
     }
     ctx.set_reg8(Reg::Ebx, 1);
     true
+}
+
+/// `postprocess.copy_source`: whether SMAA drew this invocation's generic0,
+/// the gamma copy's source with temporal AA on too.
+pub(crate) fn smaa_drew(ctx: &Context<'_>) -> bool {
+    // SAFETY: ESP is the stage's frame (the copy's apply_pass pushed
+    // nothing); the byte was written at the method and is read here only.
+    unsafe { raw::site::postprocess_copy_source::frame(ctx).expect("postprocess frame").spatial_aa().read() == SMAA }
 }
 
 /// Gather directly from generic0. The converter stores 0.11e's bloom_scale

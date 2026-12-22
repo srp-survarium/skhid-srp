@@ -53,18 +53,29 @@ def compiles(stock, patched):
                 assert [(e[2], e[3], e[4][-1]) for e in part if e[0] == 'set_texture'] == bindings
 
 
+# The render options' global (`mov eax,[2260498h]`), which patch 422's gates read.
+OPTIONS = 0x2260498
+
+
 def draw(m, method, selected):
     options = HEAP + 0x392000
     reg = m.emu.reg_read
     m.w(options + 0xF0, method)
+    m.w(OPTIONS, options)
+    # SMAA's two samples: its frames take temporal AA's jitter, motion and resolve.
+    temporal = method == 2 or selected
+    end, _ = m.run(0x13D388, {0x13D391, 0x13D3B1}, regs={EAX: options})
+    assert end == (0x13D391 if temporal else 0x13D3B1)
+    m.run(0x1B1E75, {0x1B1E7F}, regs={EAX: options})
+    assert reg(EDX) & 255 == int(temporal)
     m.w(POST_STAGE + 4, CONTEXT)
     m.w(POST_STAGE + 0xBC, EFFECT)
     m.w(POST_STAGE + 0xB4, EFFECT + 0x8000)
     _, sp = m.run(0x1B22EB, {0x1B2314}, regs={EDX: options}, frame=bytes([0xCC]) * 64)
     frame = bytes(m.emu.mem_read(sp, 64))
-    assert frame[0x13] == int(method == 2) and frame[0x15] == int(method == 1)
+    assert frame[0x13] == int(temporal) and frame[0x15] == int(method == 1)
     assert frame[0x16] == (3 if selected else int(method == 1))
-    assert reg(EBX) & 255 == int(method == 2)
+    assert reg(EBX) & 255 == int(temporal)
     stubs(m)
 
     def target(sp):
@@ -84,7 +95,8 @@ def draw(m, method, selected):
     assert m.events == expected, m.events
     m.events = None
     if end == 0x1B2D96:
-        # Pick up after applying copy_rewrite and verify its actual source.
+        # Pick up after applying copy_rewrite and verify its actual source: SMAA's
+        # generic0, with the temporal flag set too.
         end, _ = m.run(0x1B2DBA, {0x1B2DD2, 0x1B2DFC}, regs={EBP: POST_STAGE, EBX: reg(EBX)}, frame=frame)
         assert reg(ECX) == (55 if selected else 56)
 
@@ -103,7 +115,7 @@ def main():
     for method in (0, 1, 2, 3, 100, 3, 1, 2, 0):
         draw(stock, method, False)
         draw(patched, method, method == 3)
-    print("ok SMAA menu, compiler, sources, target order and AA switches")
+    print("ok SMAA menu, compiler, sources, target order, AA switches and the temporal gates")
 
 
 if __name__ == '__main__':
