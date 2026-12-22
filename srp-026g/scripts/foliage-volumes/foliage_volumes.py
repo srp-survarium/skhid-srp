@@ -317,7 +317,7 @@ class Placed:
 
     def __init__(self, raw):
         self.rows = {}  # project -> [(model, place, angles, scale)], as the project lists them
-        self.bushes, self.walls = set(), set()  # (project, model) of the bushes no bullet meets; the models of those one does
+        self.bushes = set()  # (project, model) of the bushes no bullet meets
         self.ported = set()  # models that are chunks of a ported level
         for project, data in raw.items():
             proj = bincfg.parse(data)
@@ -327,7 +327,6 @@ class Placed:
                                   for v in visuals]
             drawn = {row[0] for row in self.rows[project]}
             bushes = {model for model in drawn if BUSH.search(model)}
-            self.walls |= bushes & solid
             self.bushes |= {(project, model) for model in bushes - solid}
             # A bush object with no model drawn of its own: a ported level's, whose chunks stand at the origin.
             if any(BUSH.search(model) for model in passed - drawn):
@@ -338,8 +337,7 @@ class Placed:
 
 
 def leaf_models(tool, db, placed):
-    """{model: (the surfaces that are leaves, those and its wood)} of the models with leaves, of `leaf_cells.Surface`; without the
-    hedges that are a wall to a bullet."""
+    """{model: (the surfaces that are leaves, those and its wood)} of the models with leaves, of `leaf_cells.Surface`."""
     import leaf_cells
     settings = {path[len('models/'):-len('.model/settings')]: bincfg.parse(data)
                 for path, data in get(tool, db, [f'models/{m}.model/settings' for m in placed.models()]).items()}
@@ -364,7 +362,6 @@ def leaf_models(tool, db, placed):
     meshes = get(tool, db, [f'models/{m}.model/render/{s}/converted_model' for m, rows in wanted.items() for s, _ in rows])
     pictures = get(tool, db, sorted({f'textures/{leaf[name][0]}.dds' for rows in wanted.values() for _, name in rows if name in leaf}))
     pictures = {path[len('textures/'):-len('.dds')]: leaf_cells.Picture(data) for path, data in pictures.items()}
-    walls = get(tool, db, [f'models/{m}.model/collision/vertices' for m in sorted(placed.walls & wanted.keys())])
     models = {}
     for model, rows in wanted.items():
         leaves, whole = [], []
@@ -378,8 +375,7 @@ def leaf_models(tool, db, placed):
                 whole.append(leaves[-1])
             else:
                 whole.append(leaf_cells.Surface(mesh))
-        wall = walls.get(f'models/{model}.model/collision/vertices')
-        if leaves and not (wall and leaf_cells.walled(leaves, wall)):
+        if leaves:
             models[model] = leaves, whole
     return models
 

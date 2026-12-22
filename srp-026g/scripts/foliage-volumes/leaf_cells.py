@@ -9,8 +9,7 @@ leaves.rs`, which asks three lines to a body).
 
 What counts as leaves: the LOD0 surfaces with an alpha test whose material is `flora` or `grass`, or whose picture is a flora
 one; of a bush no bullet meets, its wood too, which is in no other mesh. Left out are the trunks of the ported levels, which
-stand in the level's own collision (`WOOD`), and hedges whose collision mesh a bullet meets and that holds all their leaves
-(`flora/vine/bush_*`): the bots' sight stops at them already."""
+stand in the level's own collision (`WOOD`)."""
 import struct
 
 import numpy as np
@@ -24,8 +23,6 @@ PIXEL_M = 0.03
 DENSEST = 8.0
 # A brick is this many cells a side: the file and the server keep the cells by bricks, each with a bit a cell.
 BRICK = 8
-# A bush whose collision a bullet meets is a wall where that mesh holds at least this share of its leaves.
-WALLED = 0.9
 
 
 class Picture:
@@ -184,16 +181,3 @@ def packed(plants):
     byte = np.clip(np.ceil(np.sqrt(np.minimum(dens, DENSEST) / DENSEST) * 255), 1, 255).astype(np.uint8)
     return b''.join([struct.pack('<II', len(bits), len(byte)), brick[first].T.astype('<i2').tobytes(),
                      np.packbits(bits, axis=1, bitorder='little').tobytes(), byte.tobytes()])
-
-
-def walled(surfaces, vertices):
-    """Whether the collision mesh with these `vertices` (its file) holds a bush's leaves: a wall of leaves, not a stem."""
-    n = struct.unpack_from('<I', vertices, 4)[0] // 4
-    mesh = np.frombuffer(vertices, '<f4', n, 8).reshape(-1, 3)
-    inside = whole = 0.0
-    for s in surfaces:
-        t = s.points[s.triangles]
-        size, middle = area(t), t.mean(1)
-        whole += size.sum()
-        inside += size[((middle >= mesh.min(0) - 0.05) & (middle <= mesh.max(0) + 0.05)).all(1)].sum()
-    return whole > 0 and inside / whole >= WALLED

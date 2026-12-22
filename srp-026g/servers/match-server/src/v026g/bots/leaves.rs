@@ -1,15 +1,15 @@
 //! How much of a man the map's leaves and grass hide from an eye.
 //!
 //! A plant the map draws is in the bullet mesh (`mapdata::sight`), which is all the bots' sight and the bullets know, with its
-//! trunk at most: a bot sees and shoots through its leaves, a player's eye is stopped by them. The game has no rule for it
-//! (`default.player`'s `stealth_params` hold stance and sound factors only). [`Leaves::hidden`] tells the share of a body that
-//! leaves and grass (`grass.rs`) stand before; what a bot makes of it is `think.rs`'s.
+//! trunk at most, but for a few hedges: a bot sees and shoots through its leaves, a player's eye is stopped by them. The game
+//! has no rule for it (`default.player`'s `stealth_params` hold stance and sound factors only). [`Leaves::hidden`] tells the
+//! share of a body that leaves and grass (`grass.rs`) stand before; what a bot makes of it is `think.rs`'s.
 //!
 //! `bot-leaves.bin`, made from the game's data by `scripts/foliage-volumes/foliage_volumes.py`, holds per project the leaves of
 //! every plant the map draws, trees too, as cells of [`CELL_M`]: how much of a line a metre of the cell stops ([`Plants`]).
 //! Hidden is what leaves and grass stop of three lines from the eye, to the thighs, the chest and the head ([`LINES`]). Measured
-//! against the leaves as the client draws them on 29,667 looks of live matches: 1.0 % of them are called at least half hidden
-//! where under 30 % is, 1.6 % the other way round.
+//! against the leaves as the client draws them on 29,667 looks of live matches: 1.1 % of them are called at least half hidden
+//! where under 30 % is, 1.4 % the other way round.
 //!
 //! Like the route table the file is private data read from the mapdata folder (`SRP_BOT_LEAVES` names another file; empty or
 //! `off`: none, and no leaf hides anyone). A project it does not list, or a folder without it, is an error, never a map
@@ -109,16 +109,34 @@ pub(crate) fn file(var: Option<&OsStr>, mapdata: &Path) -> Option<PathBuf> {
 pub(crate) struct Leaves {
     plants: Arc<Plants>,
     grass: Arc<Grass>,
+    /// What [`Leaves::hiding`] says of every man.
+    #[cfg(test)]
+    told: Option<f32>,
 }
 
 impl Leaves {
     pub(crate) fn new(plants: Arc<Plants>, grass: Arc<Grass>) -> Self {
-        Self { plants, grass }
+        Self {
+            plants,
+            grass,
+            #[cfg(test)]
+            told: None,
+        }
+    }
+
+    /// TEST ONLY: leaves that hide `share` of everybody.
+    #[cfg(test)]
+    pub(crate) fn hiding(share: f32) -> Self {
+        Self { told: Some(share), ..Self::default() }
     }
 
     /// The share of the body standing (or crouched) at `feet` that leaves and grass hide from `eye`: 0 nothing, 1 all of him.
     /// Walls and smoke are not asked.
     pub(super) fn hidden(&self, eye: Vec3, feet: Vec3, crouched: bool) -> f32 {
+        #[cfg(test)]
+        if let Some(share) = self.told {
+            return share;
+        }
         let tall = if crouched { CROUCHED_M } else { STANDING_M };
         LINES
             .iter()
@@ -530,6 +548,7 @@ mod tests {
     fn each_line_hides_its_share_of_him() {
         let (eye, feet) = (Vec3::new(0.0, 1.6, 0.1), Vec3::new(20.0, 0.0, 0.1));
         assert_eq!(leaves(&[]).hidden(eye, feet, false), 0.0);
+        assert_eq!(Leaves::hiding(0.6).hidden(eye, feet, false), 0.6);
         assert!(leaves(&wall(30, 4, 0..8, 255)).hidden(eye, feet, false) > 0.99);
         // Under 1 m, 5 m before him: the line to his thighs (0.43 m) and no other.
         let low = leaves(&wall(30, 4, 0..2, 255));
