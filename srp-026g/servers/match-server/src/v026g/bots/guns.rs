@@ -519,6 +519,35 @@ impl Factors {
             swap_speed: modifiers[index("change_weapon_speed")] + worn("change_weapon_speed_modifier"),
         }
     }
+
+    /// The factors of the issued kit `kit` for a weapon that fires `round`: what `modifiers` give (the kit's own: its skills
+    /// and its set's bonus) plus what the kit's items add.
+    fn issued(items: &[MatchItem], kit: &MatchKit, modifiers: &[f32; MODIFIERS], round: &MatchItem) -> Self {
+        let sum = |name| {
+            let index = modifier_index(name).expect("a modifier of the 68");
+            survarium::v026g::bot_skills::kit_modifier(items, &kit.slots, modifiers, index)
+        };
+        Self {
+            reload_speed: sum("reload_speed"),
+            aim_time: sum("aim_time"),
+            recoil: sum("recoil"),
+            chamber_speed: sum("chamber_a_round"),
+            chamber_round: survarium::v026g::damage::ammo()
+                .iter()
+                .find(|ammo| ammo.dict_id == round.dict_id)
+                .map_or(1.0, |ammo| ammo.chamber_time_k),
+            swap_speed: sum("change_weapon_speed"),
+        }
+    }
+
+    /// [A307] What is left of the factors `self` of a kit's worn items alone with the bots' upgrades off ([`upgrades_on`]). The
+    /// kick's (and the chamber's) factor of the worn items is no upgrade: their own default modifications (`ren_gloves_1`
+    /// -8 %), which the client applies whatever the bots' upgrades are (0x331C50 through 0x2D5AE0), so the mirror takes it
+    /// with them off too; the skills' share and every other factor stay the upgrades'.
+    fn without_upgrades(self) -> Self {
+        let Self { recoil, chamber_speed, chamber_round, .. } = self;
+        Self { recoil, chamber_speed, chamber_round, ..Self::default() }
+    }
 }
 
 impl Gun {
@@ -1064,17 +1093,7 @@ pub(super) fn arms_in(
     let primary = if on {
         gun_with_in(table, &weapon.name, slot.mods, Factors::of_kit(kit, modifiers))?
     } else {
-        // [A307] The kick's (and the chamber's) factor of the kit's worn items is no upgrade: their own default modifications (`ren_gloves_1`
-        // -8 %), which the client applies whatever the bots' upgrades are (0x331C50 through 0x2D5AE0), so the mirror takes it
-        // with them off too; the skills' share and every other factor stay the upgrades'.
-        let items = Factors::of_kit(kit, &[0.0; MODIFIERS]);
-        let worn = Factors {
-            recoil: items.recoil,
-            chamber_speed: items.chamber_speed,
-            chamber_round: items.chamber_round,
-            ..Factors::default()
-        };
-        gun_with_in(table, &weapon.name, &[], worn)?
+        gun_with_in(table, &weapon.name, &[], Factors::of_kit(kit, &[0.0; MODIFIERS]).without_upgrades())?
     };
     let ammo = kit
         .items
@@ -1160,20 +1179,7 @@ impl Arms {
             }
             None => rounds,
         };
-        let modifier = |name| {
-            let index = modifier_index(name).expect("a modifier of the 68");
-            survarium::v026g::bot_skills::kit_modifier(items, &kit.slots, &kit.modifiers, index)
-        };
-        let factors = Factors {
-            reload_speed: modifier("reload_speed"),
-            aim_time: modifier("aim_time"),
-            recoil: modifier("recoil"),
-            chamber_speed: modifier("chamber_a_round"),
-            chamber_round: survarium::v026g::damage::ammo().iter()
-                .find(|ammo| ammo.dict_id == first.dict_id)
-                .map_or(1.0, |ammo| ammo.chamber_time_k),
-            swap_speed: modifier("change_weapon_speed"),
-        };
+        let factors = Factors::issued(items, kit, &kit.modifiers, first);
         let name = &Dictionary::shared().item(weapon.dict_id)?.name;
         let mods: Vec<_> = weapon.modifications.iter().map(|&(id, _)| id).collect();
         let primary = gun_with_in(Table::process(), name, &mods, factors)?;
