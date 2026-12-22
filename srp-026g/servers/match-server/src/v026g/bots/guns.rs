@@ -73,6 +73,7 @@
 //! the weapon's [`Gun::cycle_ms`], so each press is one shot whatever that
 //! answer is.
 
+use survarium::v026g::arms_race::LadderGun;
 use survarium::v026g::bot_skills::{bot_kit_modifiers, item_added, wire_mods};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{
@@ -86,6 +87,7 @@ use survarium::v026g::modifications::{MODIFIER_ADD, MODIFIER_MULTIPLY, Modificat
 use survarium::v026g::skills::SkillsTree;
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 use survarium::v026g::weapons::{Dispersion, Optic, ReloadBank};
+use weapon_pickup::Recipe;
 
 /// How a weapon reloads, ms (see the module's notes for where each comes
 /// from).
@@ -1221,6 +1223,11 @@ pub(super) fn loaded_kits(profile: &MatchProfile) -> impl Iterator<Item = usize>
     profile.kits.iter().take(MAX_KITS).enumerate().filter(|(_, kit)| kit.state == KIT_USABLE).map(|(number, _)| number)
 }
 
+/// The kit of a place's first life ([`loaded_kits`]). `None`: the match loads none of its kits.
+pub(crate) fn first_kit(profile: &MatchProfile) -> Option<usize> {
+    loaded_kits(profile).next()
+}
+
 /// A weapon's slot in a kit and the two of its ammunition.
 struct WeaponSlots {
     weapon: usize,
@@ -1229,6 +1236,35 @@ struct WeaponSlots {
 
 const WEAPON_1: WeaponSlots = WeaponSlots { weapon: 7, ammo: [8, 9] };
 const WEAPON_2: WeaponSlots = WeaponSlots { weapon: 10, ammo: [11, 12] };
+
+impl WeaponSlots {
+    /// Those of the weapon in kit slot `slot`.
+    fn of(slot: u8) -> Option<&'static Self> {
+        [&WEAPON_1, &WEAPON_2].into_iter().find(|slots| slots.weapon == usize::from(slot))
+    }
+}
+
+/// `profile` with the gun of Arms Race's rung `rung` in its kit `kit`: the kit the rung's holder plays, by the client's own rules
+/// (`docs/notes/arms-race.md`, "A gun in the hands"). The gun and its ammunition are the profile's items the ladder names, in
+/// weapon 1's slot and its first ammunition slot (`gun_cook::start_ladder`). A life's rounds are the whole clips of that
+/// ammunition the bags of the kit's own rounds carry (`weapon_pickup::crate_refill`): what a spawn on the rung has, and the
+/// resupply's count.
+pub(crate) fn on_rung(profile: &MatchProfile, kit: usize, rung: &LadderGun) -> MatchProfile {
+    let mut profile = profile.clone();
+    let MatchProfile { items, kits, .. } = &mut profile;
+    let Some(kit) = kits.get_mut(kit) else { return profile };
+    let bags_of = |item: u16| {
+        let ammo = survarium::v026g::item_params::item_params(items.get(usize::from(item))?.dict_id)?;
+        weapon_pickup::AmmoBags::parse(ammo.clip_size, ammo.required_bags)
+    };
+    let [ammo_slot, _] = WEAPON_1.ammo;
+    let bags = kit.slots[ammo_slot].and_then(|(own, rounds)| Some(bags_of(own)?.bags(rounds))).unwrap_or(0);
+    let ammo = u16::from(rung.ammo_item);
+    let rounds = bags_of(ammo).map_or(0, |ammo| ammo.rounds(bags));
+    kit.slots[WEAPON_1.weapon] = Some((u16::from(rung.gun_item), 1));
+    kit.slots[ammo_slot] = Some((ammo, u16::try_from(rounds).unwrap_or(u16::MAX)));
+    profile
+}
 
 /// A weapon of an issued kit, with the rounds of its ammunition slots and of their storage.
 struct IssuedGun {
@@ -1482,8 +1518,8 @@ impl GunAt {
 /// - The ammo: a reload loads from the stack the weapon is bound to and takes the rounds off it in the same call
 ///   (`load_magazine` 0x2E17D0: weapon +538h, the item's `m_amount`); a bot's weapon draws from the lowest non-empty kit
 ///   slot holding its ammo (exactness on 60 live recordings: 9,107 exact bot reloads from slot 8, then 9, then 11). So
-///   the ammo is every stack of the kit in use holding the item the kit's first ammo slot holds
-///   (`loadouts::BOT_AMMO_SLOTS`).
+///   the ammo is every stack of the kit in use holding the item the weapon's first ammo slot holds ([`WeaponSlots`]). A gun
+///   of Arms Race's ladder draws from the stacks in its weapon's ammo slots (`weapon_pickup::Recipe::Ladder`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GunWorld {
     /// The world's time.
@@ -1501,39 +1537,46 @@ pub(crate) struct GunWorld {
 }
 
 impl GunWorld {
-    /// The weapon in hands of a living place whose kit items the world names as its own (the header's owner: this place,
-    /// the kit in use, the slot), with `guns` the world's weapon states by slot (`PlaceWorld::guns`). `None`: a dead body,
-    /// an inventory not read, no weapon of its own kit in hands, or a gun never put in a hand since its cook (no state
-    /// machine saved).
-    /// `profile` names the kit's items: the ammo is the item in the kit's first ammo slot.
+    /// The weapon in hands of a living place, with `guns` the world's weapon states by slot (`PlaceWorld::guns`): one whose
+    /// kit items the world names as its own (the header's owner: this place, the kit in use, the slot), or the ladder's gun
+    /// that `pick`, the pickup record's of the hands slot, names. `None`: a dead body, an inventory not read, another gun
+    /// picked up, or a gun never put in a hand since its cook (no state machine saved).
+    /// `profile` names the kit's items; `stacks` are the world's stacks by slot (`PlaceWorld::stacks`).
     pub(crate) fn of(
         at: u32,
         supplies: &survarium::v026g::match_msgs::players::Supplies,
         guns: &[(u8, srp_validate::world::WeaponState)],
+        (pick, stacks): (Option<Recipe>, &[(u8, u16)]),
         profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     ) -> Option<Self> {
         if !supplies.alive || !supplies.inventory_read {
             return None;
         }
         let slot = supplies.hands_slot?;
-        // The kit's own weapon in that slot: the one `Supplies` found under this place's header (a picked gun is not).
-        supplies.items.iter().find(|item| item.slot == Some(slot))?.magazine?;
         let (_, gun) = guns.iter().find(|(at, _)| *at == slot)?;
         let in_hand = gun.in_hand()?;
         let rounds = u32::from(gun.ammo_in_magazine()) + u32::from(gun.round_chambered() == Some(true));
-        let [ammo_slot] = BOT_AMMO_SLOTS;
-        let ammo = profile
-            .kits
-            .get(usize::from(supplies.kit))
-            .and_then(|kit| kit.slots.get(usize::from(ammo_slot)).copied().flatten())
-            .and_then(|(index, _)| profile.items.get(usize::from(index)))
-            .map(|item| item.dict_id);
-        let stacks: Vec<u32> = supplies
-            .items
-            .iter()
-            .filter(|item| item.stack && Some(item.dict_id) == ammo && item.slot.is_some())
-            .filter_map(|item| item.in_hand.map(u32::from))
-            .collect();
+        let stacks: Vec<u32> = match pick {
+            // The copy and its ammunition name the place they were cooked for, not always their holder.
+            Some(Recipe::Ladder(_)) => ladder_stacks(slot, stacks),
+            None | Some(Recipe::Kit(_) | Recipe::Desk(_)) => {
+                // The kit's own weapon in that slot: the one `Supplies` found under this place's header (a picked gun is not).
+                supplies.items.iter().find(|item| item.slot == Some(slot))?.magazine?;
+                let [ammo_slot, _] = WeaponSlots::of(slot)?.ammo;
+                let ammo = profile
+                    .kits
+                    .get(usize::from(supplies.kit))
+                    .and_then(|kit| kit.slots.get(ammo_slot).copied().flatten())
+                    .and_then(|(index, _)| profile.items.get(usize::from(index)))
+                    .map(|item| item.dict_id);
+                supplies
+                    .items
+                    .iter()
+                    .filter(|item| item.stack && Some(item.dict_id) == ammo && item.slot.is_some())
+                    .filter_map(|item| item.in_hand.map(u32::from))
+                    .collect()
+            }
+        };
         Some(Self {
             at,
             kit: supplies.kit,
@@ -1544,10 +1587,21 @@ impl GunWorld {
         })
     }
 
+    /// All its rounds: those it holds and its ammo's, where the world shows them.
+    pub(crate) fn carried(&self) -> Option<u32> {
+        Some(self.rounds + self.spare?)
+    }
+
     /// The weapon in hands is weapon 2, a bot's pistol.
     pub(super) fn pistol_out(&self) -> bool {
         usize::from(self.slot) == WEAPON_2.weapon
     }
+}
+
+/// The rounds of the stacks a ladder gun in weapon slot `slot` fires from, of the world's `stacks` by slot.
+fn ladder_stacks(slot: u8, stacks: &[(u8, u16)]) -> Vec<u32> {
+    let Some(slots) = WeaponSlots::of(slot) else { return Vec::new() };
+    stacks.iter().filter(|(at, _)| slots.ammo.contains(&usize::from(*at))).map(|&(_, rounds)| u32::from(rounds)).collect()
 }
 
 /// [Gap 3] What the ledger held at a tick's keys ([`super::reflex::Reflex::keys_sent`]): the weapon in hand's rounds, its
@@ -1784,18 +1838,37 @@ pub(super) mod reload_picks {
     }
 }
 
-/// [3B (a)] [`reload_clip_s`] of the weapon in hands of a world: the kit's own one (the item `supplies` found in the hands
-/// slot under this place's header, as [`GunWorld::of`] takes it) with its magazine in `guns` (`PlaceWorld::guns`).
+/// The item of the weapon in hands of a world, of its place's `items`, as [`GunWorld::of`] takes it: the ladder's gun `pick`
+/// names (gun n is every profile's item n), else the kit's own one, the item `supplies` found in the hands slot under this
+/// place's header.
+fn hands_item<'a>(
+    supplies: &survarium::v026g::match_msgs::players::Supplies,
+    pick: Option<Recipe>,
+    items: &'a [MatchItem],
+) -> Option<&'a MatchItem> {
+    let slot = supplies.hands_slot?;
+    match pick {
+        Some(Recipe::Ladder(gun)) => items.get(usize::from(gun.get())),
+        // Supplies retains the profile's item order. Two copies of the same
+        // weapon can have different magazines, so use the instance in this slot.
+        None | Some(Recipe::Kit(_) | Recipe::Desk(_)) => {
+            let (_, item) = supplies.items.iter().zip(items)
+                .find(|(left, _)| left.slot == Some(slot) && left.magazine.is_some())?;
+            Some(item)
+        }
+    }
+}
+
+/// [3B (a)] [`reload_clip_s`] of the weapon in hands of a world ([`hands_item`]) with its magazine in `guns`
+/// (`PlaceWorld::guns`); `pick` is the pickup record's of the hands slot.
 pub(crate) fn world_reload_clip_s(
     supplies: &survarium::v026g::match_msgs::players::Supplies,
     guns: &[(u8, srp_validate::world::WeaponState)],
+    pick: Option<Recipe>,
     items: &[MatchItem],
 ) -> Option<f32> {
     let slot = supplies.hands_slot?;
-    // Supplies retains the profile's item order. Two copies of the same
-    // weapon can have different magazines, so use the instance in this slot.
-    let (_, item) = supplies.items.iter().zip(items)
-        .find(|(left, _)| left.slot == Some(slot) && left.magazine.is_some())?;
+    let item = hands_item(supplies, pick, items)?;
     let (_, gun) = guns.iter().find(|(at, _)| *at == slot)?;
     let picked = match gun.in_hand().map(|in_hand| in_hand.state()) {
         Some(srp_validate::world::StateData::AnimationEnd(wait)) => reload_pick(wait.index_of_animation_to_wait()),
@@ -1864,6 +1937,40 @@ mod tests {
             Some(ReloadPick { bank: ReloadBank::Second, empty: true }),
         ]);
         assert_eq!([1, 3, 8, 0xFE].map(|i| reload_pick(Some(i))), [None; 4], "no pick of the table");
+    }
+
+    /// A ladder gun's item is the profile's of its number, and its ammunition the stacks in its weapon's slots, whoever's
+    /// header they have; the kit's own gun is the one found under the place's header, and no other picked gun is read.
+    #[test]
+    fn a_ladder_guns_item_and_stacks_are_read_from_its_slot() {
+        use survarium::v026g::match_msgs::players::{ItemLeft, Supplies};
+        let left = |slot: Option<u8>, magazine: Option<u8>| ItemLeft {
+            dict_id: 1, stack: false, stored: 0, in_hand: None, condition: None, magazine, slot,
+        };
+        let supplies = |own: Option<u8>| Supplies {
+            alive: true,
+            kit: 0,
+            inventory_read: true,
+            items: vec![left(own.map(|_| 7), own), left(None, None), left(None, None)],
+            hands_slot: Some(7),
+            carried_weight: None,
+            carrying: None,
+        };
+        let items: Vec<MatchItem> = (0..3).map(|n| MatchItem { instance_id: n + 1, ..MatchItem::default() }).collect();
+        let item = |own: Option<u8>, pick| hands_item(&supplies(own), pick, &items).map(|item| item.instance_id);
+        let ladder = Some(Recipe::Ladder(weapon_pickup::LadderGun::new(2).unwrap()));
+        assert_eq!((item(Some(5), None), item(None, None)), (Some(1), None));
+        assert_eq!((item(Some(5), ladder), item(None, ladder)), (Some(3), Some(3)));
+        let of_place_2 = Recipe::Kit(weapon_pickup::KitGun {
+            place: weapon_pickup::Place::new(2).unwrap(),
+            kit: weapon_pickup::Kit::new(0).unwrap(),
+            slot: weapon_pickup::WeaponSlot::First,
+        });
+        assert_eq!(item(None, Some(of_place_2)), None);
+
+        let stacks = [(8, 60), (9, 30), (11, 7), (13, 2)];
+        assert_eq!((ladder_stacks(7, &stacks), ladder_stacks(10, &stacks)), (vec![60, 30], vec![7]));
+        assert!(ladder_stacks(14, &stacks).is_empty(), "no weapon's slot");
     }
 
     #[test]

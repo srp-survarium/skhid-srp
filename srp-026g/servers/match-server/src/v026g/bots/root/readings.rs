@@ -1,6 +1,8 @@
 //! A trusted world's word on one place: its hurts, hands, legs and protection, its kit, gun and pockets, its pools and drugs,
 //! and the hits its statistics show. The word on where the body is goes through [`Bots::fixed`] (`fixed/`).
 
+use survarium::v026g::arms_race::Gun as RungGun;
+
 use super::super::motor::Hurt;
 use super::super::pools::{LimbMax, Pools};
 use super::super::side::{Side, Team};
@@ -124,6 +126,22 @@ impl Bots {
         bot.effort.stamina.set_rates(bot.gear.rates());
         log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.gear.kit + 1, was + 1);
         bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.gear.kit + 1, was + 1));
+        notes
+    }
+
+    /// [Arms Race] A trusted world shows a living place with the gun of rung `gun` of the ladder in weapon 1's slot, and
+    /// `carried` rounds of it where it says: a bot with another rung's gun has that one from here on ([`Bot::hold_rung`]). The
+    /// client changes the gun by itself, at the kill that ends a rung. A note when it moves.
+    pub(crate) fn hold_rung(&mut self, place: Place, gun: RungGun, carried: Option<u32>, time: u32) -> Vec<Note> {
+        let mut notes = Vec::new();
+        if let Some(Some(bot)) = self.bots.get_mut(place)
+            && bot.hold_rung(gun, carried)
+        {
+            // Another gun, another weight.
+            bot.effort.stamina.set_rates(bot.gear.rates());
+            let held = bot.reflex.held_gun().item;
+            bot.note(&mut notes, time, format!("has gun {} of the ladder: {held}", gun.get() + 1));
+        }
         notes
     }
 
