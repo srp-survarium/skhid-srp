@@ -7,6 +7,7 @@ pub(crate) fn fixture(health: f32) -> CrossBody {
         left: 0.4,
         give_up_left: 0.25,
         battery_hurt: None,
+        deadly: super::super::tactics::Deadly::AsAny,
     }
 }
 

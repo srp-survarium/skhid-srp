@@ -504,8 +504,8 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
 }
 
 /// It got nowhere for a while: what it went for is set aside, and it goes back the way it came, so that the next goal is not tried
-/// through the same place at once (a route's first metres are not looked over for the spots that failed). The second of the `times` at one
-/// place and each after it goes by the keys.
+/// through the same place at once: a body still at a spot that failed has no way round it, and the search then drops the rule
+/// (`UnstickTuning::keep_off`). The second of the `times` at one place and each after it goes by the keys.
 fn step_back(state: &State, times: u32, cx: &Ctx, rng: &mut Rng) -> State {
     let mut past = state.past().clone();
     let man = cx.memory.tracks().iter().find(|t| Some(t.who) == state.after());

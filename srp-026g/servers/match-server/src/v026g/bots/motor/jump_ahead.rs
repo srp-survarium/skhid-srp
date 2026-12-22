@@ -539,6 +539,7 @@ impl Motor {
                 walk_up: WalkUp::ToRest,
                 wait: None,
                 hold: None,
+                none_lands: false,
             },
         };
         let in_the_air = jump.pressed.is_some_and(|at| self.since(at) < CARRY_S);

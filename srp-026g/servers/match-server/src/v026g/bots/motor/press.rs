@@ -135,6 +135,8 @@ pub(super) struct JumpTry {
     pub(super) wait: Option<PressWait>,
     /// [T1] The try's line-up hold under way, if any ([`LineHold`]).
     pub(super) hold: Option<LineHold>,
+    /// [keep off] The forecast flew every press from a rest at the take-off and found none that lands.
+    pub(super) none_lands: bool,
 }
 
 /// [T1] A try's hold at its route jump: from the first line-up tick of try `tries` that pressed nothing (motor tick `since`), its
@@ -1144,6 +1146,15 @@ impl Motor {
         {
             t.tries = 0;
         }
+    }
+
+    /// [keep off] Whether the jump from `take_off`, given up, was never pressed for want of a press that lands: the forecast flew them all
+    /// from a rest there. That is a word on the link (its landing is narrower than the motor's rule asks, `press_plan::MIN_RUN`), not
+    /// on this body.
+    pub(crate) fn no_press_lands(&self, take_off: Vec3) -> bool {
+        self.route_jump
+            .jump_try
+            .is_some_and(|jump| (jump.take_off - take_off).length() < 0.3 && jump.none_lands && jump.pressed.is_none())
     }
 
     pub(super) fn follow_band_press(&mut self, feet: Vec3) {

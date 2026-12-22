@@ -1183,6 +1183,7 @@ impl Motor {
     fn cast_spend(&mut self, cast: &mut PressCast, jump: &mut JumpTry, link: &CastLink, body: &Estimate, why: CastWhy) {
         jump.tries += 1;
         jump.back = true;
+        jump.none_lands |= matches!(why, CastWhy::NoPressFromRest { .. });
         bench!(self.timing.links.backed_off());
         bench!(press_casts::count(match why {
             CastWhy::Deadline => press_casts::Slot::SpentDeadline,
