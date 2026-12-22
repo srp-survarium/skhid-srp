@@ -7,7 +7,8 @@ use super::Check;
 use super::check;
 
 /// On top of the difficulty dial ([`super::SkillTuning`]): the bots of the side behind get better, those of the side clearly ahead
-/// aim and react worse, the more decided the match is. With both numbers 0 the score moves nobody's skill.
+/// aim and react worse, the more decided the match is. With the gain and the loss 0 the score moves nobody's
+/// skill.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ScoreTuning {
@@ -15,13 +16,15 @@ pub(crate) struct ScoreTuning {
     pub(crate) behind_gain: f32,
     /// The most the aim and the reactions of the side ahead lose, its tactics nothing; 0: they lose nothing.
     pub(crate) ahead_loss: f32,
+    /// The most either changes at one look (`skill.every_s`), both ways.
+    pub(crate) step: f32,
     /// The leads that call for it, by mode.
     pub(crate) leads: ScoreLeads,
 }
 
 impl Default for ScoreTuning {
     fn default() -> Self {
-        Self { behind_gain: 0.3, ahead_loss: 0.2, leads: ScoreLeads::default() }
+        Self { behind_gain: 0.3, ahead_loss: 0.2, step: 0.1, leads: ScoreLeads::default() }
     }
 }
 
@@ -94,10 +97,11 @@ impl LeadTable {
 }
 
 impl Check for ScoreTuning {
-    /// Both numbers within a skill's 0 to 1, every table in order.
+    /// The numbers within a skill's 0 to 1, a step that moves, every table in order.
     fn check(&self) -> Result<(), String> {
         check((0.0..=1.0).contains(&self.behind_gain), "skill.score.behind_gain")?;
         check((0.0..=1.0).contains(&self.ahead_loss), "skill.score.ahead_loss")?;
+        check(self.step > 0.0 && self.step <= 1.0, "skill.score.step")?;
         let ScoreLeads { batteries, timed, tdm, research } = &self.leads;
         for (mode, table) in [("batteries", batteries), ("timed", timed), ("tdm", tdm), ("research", research)] {
             check(table.is_ordered(), &format!("skill.score.leads.{mode} (left_min falling, 1 <= start <= whole)"))?;
@@ -156,6 +160,7 @@ mod tests {
         assert_eq!(ScoreTuning::default().check(), Ok(()));
         assert_eq!(wrong(|t| t.behind_gain = 1.1), "skill.score.behind_gain");
         assert_eq!(wrong(|t| t.ahead_loss = -0.1), "skill.score.ahead_loss");
+        assert_eq!(wrong(|t| t.step = 0.0), "skill.score.step");
         assert!(wrong(|t| t.leads.tdm.0.swap(0, 1)).starts_with("skill.score.leads.tdm"));
         assert!(wrong(|t| t.leads.timed.0[2].start = 0.0).starts_with("skill.score.leads.timed"), "a level score calls for nothing");
         assert!(wrong(|t| t.leads.research.0[1].whole = 1.0).starts_with("skill.score.leads.research"));

@@ -4,8 +4,8 @@
 //!
 //! - **How much**: by the lead in the mode's own points and the minutes left ([`ScoreNow`]), from the table of the tuning
 //!   (`tuning/score.rs`). A level match, or a small lead, calls for nothing, and what was given goes back.
-//! - **How fast**: a look every `skill.every_s`, as the dial's, and at most [`STEP`] a look ([`ScoreSkill::look`]): all of it after
-//!   three looks.
+//! - **How fast**: a look every `skill.every_s`, as the dial's, and at most `skill.score.step` a look ([`ScoreSkill::look`]): all of
+//!   it after three looks.
 //! - **For whom**: both teams alike, whoever plays in them; a team with no bot has nobody to give it to. Blackout and Faction Wars
 //!   reach the bots as Batteries and go by its table. Every player alone: nothing, as a lone side has no one enemy to be behind
 //!   (`Runs::TeamsOnly`).
@@ -13,9 +13,6 @@
 use super::objective::{ByMode, Score, TeamMode};
 use super::tuning::SkillTuning;
 use super::view::TeamPoints;
-
-/// The most the score's part changes at one look.
-const STEP: f32 = 0.1;
 
 /// The least points a side is reckoned to make a minute (tickets it loses, Research's points it earns): a match's first quiet
 /// minutes say little of its pace.
@@ -86,7 +83,8 @@ impl ScoreSkill {
         self.part
     }
 
-    /// Every `every_s`: the part goes to what `score` calls for, by at most [`STEP`]. None before the next look is due.
+    /// Every `every_s`: the part goes to what `score` calls for, by at most `skill.score.step`. None before the next
+    /// look is due.
     pub(super) fn look(&mut self, now: u32, score: &ScoreNow, tuning: &SkillTuning) -> Option<Look> {
         if now < self.last_look + tuning.every_s * 1000 {
             return None;
@@ -99,7 +97,8 @@ impl ScoreSkill {
         let before = self.part;
         let way = wanted - before;
         // A whisker over the step is the steps' own rounding: the last look gets there.
-        self.part = if way.abs() <= STEP * 1.001 { wanted } else { before + STEP.copysign(way) };
+        let step = tuning.score.step;
+        self.part = if way.abs() <= step * 1.001 { wanted } else { before + step.copysign(way) };
         Some(Look { before, after: self.part, share, left_min })
     }
 }
@@ -208,6 +207,9 @@ mod tests {
         assert!(close(back[0], 0.2) && close(back[1], 0.1) && back[2..] == [0.0, 0.0], "{back:?}");
         let turned = |look| if look <= 2 { far_behind } else { score(TeamMode::Batteries, 8, 0, 7.5) };
         assert!(close(after(3, &tuning, turned), 0.1) && close(after(5, &tuning, turned), -0.1));
+        let mut slower = SkillTuning::default();
+        slower.score.step = 0.05;
+        assert!(close(after(2, &slower, |_| far_behind), 0.1) && close(after(9, &slower, |_| far_behind), 0.3));
     }
 
     /// Each of the two numbers at 0 switches its part off, and leaves the other.
