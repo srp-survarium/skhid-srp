@@ -943,9 +943,10 @@ fn body_seen(tracker: &Tracker, place: Place) -> Option<stuck::BodySeen> {
     Some(stuck::BodySeen { feet, world_ms: fix.time, beside })
 }
 
-/// Whether the bot has been in a run of Prowl since its last think.
+/// Whether the bot has been in a run of Prowl since its last think, its keys going to the game: a blind stop (`UnstickTuning::blind_stop_ms`)
+/// takes the walk keys its drive holds.
 fn prowls(bot: &Bot) -> bool {
-    bot.intent_is_current() && bot.playing.running.as_ref().is_some_and(|running| running.kind() == PlayKind::Prowl)
+    bot.clocks.blind_since.is_none() && bot.intent_is_current() && bot.playing.running.as_ref().is_some_and(|running| running.kind() == PlayKind::Prowl)
 }
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
