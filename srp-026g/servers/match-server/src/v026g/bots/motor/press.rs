@@ -135,7 +135,7 @@ pub(super) struct JumpTry {
     pub(super) wait: Option<PressWait>,
     /// [T1] The try's line-up hold under way, if any ([`LineHold`]).
     pub(super) hold: Option<LineHold>,
-    /// [keep off] The forecast flew every press from a rest at the take-off and found none that lands.
+    /// [keep off] In a try at least the forecast flew every press from the body's rest and found none that lands.
     pub(super) none_lands: bool,
 }
 
@@ -1148,9 +1148,10 @@ impl Motor {
         }
     }
 
-    /// [keep off] Whether the jump from `take_off`, given up, was never pressed for want of a press that lands: the forecast flew them all
-    /// from a rest there. That is a word on the link (its landing is narrower than the motor's rule asks, `press_plan::MIN_RUN`), not
-    /// on this body.
+    /// [keep off] Whether the jump from `take_off`, given up, was not pressed once in this approach, and in a try at least for want of a
+    /// press that lands: the forecast flew them all from the body's rest. For a body that jumps as the others do that is a word on the
+    /// link: its landing is narrower than the motor's rule asks (`press_plan::MIN_RUN`). Of 484 such links in 150 matches somebody got
+    /// up 10 later in the match.
     pub(crate) fn no_press_lands(&self, take_off: Vec3) -> bool {
         self.route_jump
             .jump_try

@@ -261,13 +261,13 @@ pub(super) fn wanted_past_shuts(
     let grid = &tactics.world.grid;
     let asked = plain.is_none()
         && !held_off
-        && !hard.landings().is_empty()
+        && hard.gave_up_any()
         && tactics.hazards.zones.iter().any(|zone| !zone.switches())
         && grid.may_reach(from, to);
     if !asked {
         return false;
     }
-    let ringed = tactics.ringed_for(from, access, ring_floors(), |n| hard.hard_open(grid, n));
+    let ringed = tactics.ringed_for(from, access, ring_floors(), |a, b| hard.step_open(grid, a, b));
     #[cfg(test)]
     if !ringed {
         past_shuts::count(past_shuts::NOT_RINGED);
@@ -676,11 +676,11 @@ fn out_of_ring(
     hard: &RouteFilter,
 ) -> Option<(Route, bool)> {
     let grid = &tactics.world.grid;
-    let shuts = RouteFilter::shutting_landings(hard.landings().to_vec());
-    if !tactics.ringed_for(from, access, ring_floors(), |n| shuts.hard_open(grid, n)) {
+    let shuts = hard.gave_up_alone();
+    if !tactics.ringed_for(from, access, ring_floors(), |a, b| shuts.step_open(grid, a, b)) {
         return None;
     }
-    let by_shuts = !hard.landings().is_empty() && !tactics.ringed(from, access, ring_floors());
+    let by_shuts = hard.gave_up_any() && !tactics.ringed(from, access, ring_floors());
     let Access { time, side, objective } = access;
     let ok = |n: NodeId| tactics.allowed(n, time, side, objective);
     let mut in_zone = false;
@@ -708,7 +708,7 @@ fn out_of_ring(
     start(tactics, from, exit, access, body, &shuts, &mut iters)
         .ok()
         .flatten()
-        .or_else(|| tactics.plan_escape_bounded(from, exit, |n| shuts.hard_open(grid, n), RING_ESCAPE_ITERS))
+        .or_else(|| tactics.plan_escape_bounded(from, exit, |n| shuts.hard_open(grid, n), shuts.jumps(), RING_ESCAPE_ITERS))
         .map(|route| (route, by_shuts))
 }
 

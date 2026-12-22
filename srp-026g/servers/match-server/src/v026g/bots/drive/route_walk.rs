@@ -1,12 +1,21 @@
 use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
+use super::super::legs::LegGate;
+use super::super::view::PlaceView;
 use super::{
     Decision, HoldWhy, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
     escape, exact_end_radius, goal_is_on_landing, goals_floor_is_landing, motor, path,
 };
 #[cfg(test)]
 use super::failed_landing_counts;
+
+/// [keep off] Whether the body `me` with `legs` jumps as its mates do, so that a jump it finds no press for is the link's fault. The
+/// forecast flies this very body: a carrier walks slower and so does one with a hurt leg, and where the landing is one press wide that
+/// alone may leave it none where the others have one.
+pub(super) fn jumps_as_the_others(me: &PlaceView, legs: LegGate) -> bool {
+    me.carrying.is_none() && legs == LegGate::Free
+}
 
 /// The route walked by the motor, and how that walk ended; with no route, the body stands.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -221,7 +230,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     bot.stuck.failed_jump(time, take_off, landing);
                     if let Some(landing) = landing {
                         if tuning.unstick.keep_off {
-                            bot.stuck.keep_failed_jump(time, take_off, landing, bot.motor.no_press_lands(take_off));
+                            bot.stuck.keep_failed_jump(&tactics.world.grid, take_off, landing);
+                            if bot.motor.no_press_lands(take_off) && jumps_as_the_others(me, bot.hits.hurt.leg_damage.at(time)) {
+                                bot.stuck.tell_link_at_fault(take_off, landing);
+                            }
                         }
                         let failed = super::super::dead_links::FailedLink {
                             kind: super::super::dead_links::FailedKind::Jump,
@@ -256,8 +268,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     }) {
                         failed_landing_counts::end_on_landing(goal_on_landing);
                     }
-                    let shut_ms = (!tuning.unstick.keep_off).then_some(super::super::stuck::JUMP_SHUT_MS);
-                    let line = super::super::nav_log::failed_jump_line(take_off, landing, me.feet, shut_ms, goal_on_landing);
+                    let kept = tuning.unstick.keep_off;
+                    let line = super::super::nav_log::failed_jump_line(take_off, landing, me.feet, super::super::stuck::JUMP_SHUT_MS, kept, goal_on_landing);
                     let link = landing.unwrap_or(take_off);
                     let key = super::super::nav_log::key(("failed jump", take_off.x.to_bits(), take_off.z.to_bits(), link.x.to_bits(), link.z.to_bits(), time / super::super::stuck::JUMP_SHUT_MS));
                     bot.logs.nav_log.push_once(super::super::nav_log::Kind::Jump, key, time, line);

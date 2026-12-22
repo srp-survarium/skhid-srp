@@ -67,7 +67,9 @@ impl grenade_threat::Surroundings for BlastAround<'_> {
         routed: bool,
     ) -> Option<(Vec3, StepOutPick)> {
         let from = self.tactics.world.grid.locate(me.feet, 1.5)?;
-        let hard = traps::filter_state(self.traps, self.stuck.shut_landings(self.time).collect(), Some(from)).with_trap_ends(me.feet, None);
+        let hard = traps::filter_state(self.traps, self.stuck.shut_landings(self.time).collect(), Some(from))
+            .shutting_jumps(self.stuck.given_up_jumps())
+            .with_trap_ends(me.feet, None);
         let access = Access { time: self.time, side: self.side, objective: self.objective };
         let ask = StepOut { from, rest: blast.rest, radius: blast.radius, reach_m, access, filter: &hard };
         if routed {
