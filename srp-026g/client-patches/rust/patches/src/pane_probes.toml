@@ -8,6 +8,11 @@ handler = "on_constructed"
 order = 3
 
 [[hook]]
+site = "specular.bound"
+handler = "on_bound"
+order = 1
+
+[[hook]]
 site = "pane_probes.select"
 handler = "on_select"
 

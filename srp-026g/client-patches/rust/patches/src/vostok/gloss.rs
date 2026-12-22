@@ -22,12 +22,20 @@ struct Scalar {
 /// Once per renderer context, immediately following the native bindings.
 pub fn register(enabled: bool) {
     select(enabled);
+    bind(c"srp_gloss_filter", &FILTER);
+}
+
+/// Binds a program's float `name` to `data` as scene_time is bound: every
+/// program made after it that reads the name takes the float from there
+/// whenever it is applied. Once per renderer context, immediately following
+/// the native bindings.
+pub(super) fn bind(name: &core::ffi::CStr, data: &'static AtomicU32) {
     // SAFETY: the context constructor supplies the resource manager before
     // registering scene_time. No binding ever owns the manager or the float.
     let Some(manager) = (unsafe { raw::image::render_resources().manager() }) else { return };
     // SAFETY: the game interns the static, nul-terminated ASCII name.
-    let Some(name) = (unsafe { raw::engine_shared_string_create(c"srp_gloss_filter".as_ptr().cast()) }) else { return };
-    let mut binding = Scalar { data: FILTER.as_ptr(), bytes: 4, name: None, auxiliary: 0, kind: 4 };
+    let Some(name) = (unsafe { raw::engine_shared_string_create(name.as_ptr().cast()) }) else { return };
+    let mut binding = Scalar { data: data.as_ptr(), bytes: 4, name: None, auxiliary: 0, kind: 4 };
     // SAFETY: an empty, aligned holder and the newly interned name. Assignment
     // takes one reference, which stays live through the synchronous call.
     unsafe { raw::engine_shared_string_assign(&mut binding.name, Some(name)) };

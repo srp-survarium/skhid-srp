@@ -9,6 +9,11 @@
 //! once for each visible probe that reaches the surface, with that probe's
 //! volume and those of the probes after it in the stage's order; the pane's
 //! program weighs them (shaders/sm_4_0/vostok_glass.h).
+//!
+//! A program's constant table holds 32 used constants (0x3BB800), so a
+//! volume is one matrix; and a constant is written only while its program is
+//! bound, so what the pane's programs need of other stages (the G-buffer's
+//! gloss multiplier, the 0.11 fog's distance) reaches them as bindings.
 #![forbid(unsafe_code)]
 
 use core::f32::math::sqrt;
@@ -58,7 +63,7 @@ impl Volume {
         Self::Sphere { centre, drawn: inner_radius, inner: inner_radius - 0.05, range: 0.98 * radius }
     }
 
-    /// The four constants of the pane's program (vostok_glass.h).
+    /// The matrix the pane's program reads (vostok_glass.h), by rows.
     pub(crate) fn constants(self) -> [[f32; 4]; 4] {
         match self {
             Self::None => [[0.0; 4]; 4],
@@ -119,6 +124,11 @@ static PASS: Lock<Pass> = Lock::new(Pass::Stock);
 
 pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     stage::register(ctx);
+    Flow::Continue
+}
+
+pub fn on_bound(_: &mut Context<'_>) -> Flow<NoExit> {
+    stage::bind();
     Flow::Continue
 }
 

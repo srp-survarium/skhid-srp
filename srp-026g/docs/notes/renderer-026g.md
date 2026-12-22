@@ -2203,8 +2203,8 @@ weathers' deferred light on the forward pass's inputs (`shaders/sm_4_0/vostok_gl
   (`render_model_probe_lighting` 0x191370) once for every probe of the frame's sorted list
   (scene_view+16CF4h, the ambient stage's own list and order) that the forward pass can draw (its
   flag +339h, both cubes loaded) and whose volume reaches the surface's bound sphere, and before each
-  draw (0x19189B) sends 32 constants `srp_pane_probe_<n>_<row>`: the volume of the pass's probe and
-  of up to seven probes after it in the list (a box: three rows taking a world point to its cube, and
+  draw (0x19189B) sends eight matrices `srp_pane_probe_<n>`: the volume of the pass's probe and of
+  up to seven probes after it in the list (a box: three rows taking a world point to its cube, and
   the inner box's share of each side; a sphere: centre, drawn radius +324h, +324h - 0.05 and 0.98 x
   +320h). The program adds its probe's light (0.11e's decode and cone, `v011w/environment_probe.h`)
   times its weight there times (1 - weight) of each later probe: the stage's successive lerps, as a
@@ -2213,8 +2213,37 @@ weathers' deferred light on the forward pass's inputs (`shaders/sm_4_0/vostok_gl
   modelled (no probe of these scenes has it);
 - the sun as `v011w/composition_v011w.ps` (Beckmann, Schlick at V.H), shadowed by the cascades as
   the forward pass reads them; the point and spot lights as the forward pass computes them;
-- 0.11e's geometry fog at the brick (`atmospheric_scattering_on_geometry_mul/_add`), from the
-  stage's own constants (`inscatter_parameters`, `to_sun_direction_parameter`) and tables.
+- 0.11e's geometry fog at the brick in the probe pass (`atmospheric_scattering_on_geometry_mul/_add`
+  with the geometry stage's zenith, which leaves the Rayleigh table's ambient term), by the
+  weather's inscatter distance, and the G-buffer's gloss multiplier (the wetness, 3.2): two float
+  bindings of patch 445, `srp_pane_inscatter` (patch 350 stores it where it draws the weather's
+  fog) and `srp_pane_gloss` (scene_view+2DCh, or 1 with option +E8h, as `stage_gbuffer::render_models`
+  0x177575).
+
+**What a forward program may read** (found by a crash, 2026-12-22: the first version sent the volumes
+as 32 float4 and read three constants of other stages). PROVEN (code):
+
+- A program's constant table holds 32 records (`shader_constant_table` 0x3BB800: an inline
+  buffer_vector of 300h bytes, 18h a record). `parse_constant_buffer` (0x3D79D0) pushes one for
+  every variable of every cbuffer with D3D_SVF_USED (0x3D7A68), an array or a matrix being one, and
+  the 33rd asserts "buffer overflow" (`push_back` 0x3D7FD0, the int3 at 0x3D802D). 0.26g's fullest
+  program has 30 (forward_lighting.ps); the bricks' probe program 16, their light program 19. The
+  table's cbuffer list (+310h) holds 32 (80h bytes of pointers): the bricks' programs have 4.
+- A record's type: scalars and vectors of 2 to 4, and row_major matrices of four columns and 2 to
+  4 rows (0x120, 0x130, 0x140: the low byte is the bytes a setter copies, 0x132AC9); a column_major
+  matrix or a struct is fatal (the jump table 0x3D7C3C).
+- A constant has a value only from its material (`apply_bindings` 0x3D7F40), from a registered
+  binding (host +0 its address; `register_constant_binding` 0x3BCCC0), or from `set_ps_constant`
+  (0x132A90) while its program is bound: the setter writes the bound program's buffer and nothing
+  else, so a constant a stage sets for its own programs (`smoothness_multiplier`,
+  `inscatter_parameters`) is never written in another's. A map likewise: `0x3D6960` sets a name in
+  the bound program's list only. So the bricks' programs read only the constants, maps and samplers
+  0.26g's programs of the same pass read (`forward_probe_lighting`, `forward_lighting`), and patch
+  445's.
+- The bindings' list holds 32 (resource manager +94680h, 280h bytes of 14h; 0x3BC033): the game
+  registers 20 (19 in renderer_context's constructor, one at 0x11C64F), patch `forward_scroll` one,
+  `srp_gloss_filter` one, patch 445 two. The hosts' list holds 512 (backend +2174h, 800h bytes;
+  0x3C82AC): 0.26g's 14745 programs use 237 names, patch 445 adds ten.
 
 What the forward bricks give up against the G-buffer's: the ambient occlusion on their ambient light
 and the reflection's occlusion test (both read at the corner of the two layers before); the square-
@@ -2222,9 +2251,11 @@ root sum of the sun with the ambient light (composition_v011w adds their encodin
 brick was brighter by 2 sqrt(sun x ambient), which a forward pass adding to the frame cannot
 form); shadows of the local lights; depth: particles and smoke behind a brick draw over it
 unweakened, as over any forward pane, and the temporal AA moves a brick's pixels by the room's
-depth. The base pass keeps 0.26g's forward fog (`calculate_fog`: on these scenes Rayleigh density 1
+depth; the Mie table's part of the in-scatter at the brick (no forward program reads that table,
+so nothing binds it there) and the fog's factor on the sun's and the local lights' part (1 - depth
+over ten inscatter distances). The base pass keeps 0.26g's forward fog (`calculate_fog`: on these scenes Rayleigh density 1
 over 200 m, under 1 % of the brick within 10 m). Cost: with the bricks in view, one base draw and one sun draw as any forward pane, and one
-probe draw for each probe reaching the building (five to seven on Vostok) with 32 constants each;
+probe draw for each probe reaching the building (five to seven on Vostok) with eight matrices each;
 a pixel no probe lights leaves the probe program before its cube reads. The live day (v0.11-skhid,
 `ported/v011e`, 0.26g's own lighting) and the other ports keep their one-layer tile. Not run in a
 game.

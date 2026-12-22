@@ -13,31 +13,37 @@
 // base pass having left (1 - a) of what is behind: a probe pass one probe's part of the ambient
 // light, the sun pass the sun, a light pass its light. The ambient stage draws the visible probes
 // largest first, each over the others by its weight; exe patch 445 draws the brick's probe pass once
-// for each of them and sends its volume and those of the probes drawn after it (srp_pane_probe_*),
+// for each of them and sends its volume and those of the probes drawn after it (srp_pane_probe_<n>),
 // so the pass adds its probe times its weight times what the later ones leave of it.
 
 #ifndef VOSTOK_GLASS_H_INCLUDED
 #define VOSTOK_GLASS_H_INCLUDED
 
-// Hosts other stages set before the forward pass; no material value is compiled for them, so the
-// pass reads their current values: the G-buffer's gloss multiplier (smoothness_multiplier, the
-// scene's wetness or 1), 0.11e's inscatter distance and sun direction for its fog, the probe's
-// multipliers.
-float4		inscatter_parameters;
-float4		to_sun_direction_parameter;
-float4		probe_parameters1;				// the probe's diffuse and specular multipliers (stage_lights)
+// A program's constant table holds 32 used constants (shader_constant_table 0x3BB800: 300h bytes of
+// 18h-byte records; parse_constant_buffer 0x3D79D0 makes one for every used variable), and a
+// constant is written only by its material, by a registered binding, or by a stage's setter while
+// this program is bound (set_ps_constant 0x132A90). So these programs read the constants and maps
+// the game's own programs of the same pass read, and patch 445's: nothing a stage sets for its own
+// programs (the G-buffer's smoothness_multiplier, the atmosphere's inscatter_parameters).
+float4		probe_parameters1;				// the probe's diffuse and specular multipliers (stage_lights, in the probe pass)
 
-// Patch 445's probe volumes, four rows each: 0 the pass's own probe, 1 to 7 the probes the ambient
-// stage draws after it (rows of zeros where there is none).
+// Patch 445's bindings, sent to every program that reads them: what stage_gbuffer sends a G-buffer
+// program as smoothness_multiplier this frame (the scene's wetness, or 1), and the 0.11 weather's
+// inscatter distance (0 before a 0.11 weather's fog was drawn: no fog).
+float		srp_pane_gloss;
+float		srp_pane_inscatter;
+
+// Patch 445's probe volumes, sent in the probe pass, a matrix each (a matrix is one constant; the
+// table takes row_major ones with four columns only): 0 the pass's own probe, 1 to 7 the probes the
+// ambient stage draws after it (zeros where there is none).
 // A box (row 3 w = 1): rows 0 to 2 take a world point to the probe's cube (|p| <= 1 inside), row 3
 // xyz the inner box's share of each side. A sphere (w = 2): row 0 the centre and the drawn radius,
 // row 1 x the inner radius, y the range.
-#define VOSTOK_GLASS_PROBE( i ) float4 srp_pane_probe_##i##_0, srp_pane_probe_##i##_1, srp_pane_probe_##i##_2, srp_pane_probe_##i##_3
-VOSTOK_GLASS_PROBE( 0 ); VOSTOK_GLASS_PROBE( 1 ); VOSTOK_GLASS_PROBE( 2 ); VOSTOK_GLASS_PROBE( 3 );
-VOSTOK_GLASS_PROBE( 4 ); VOSTOK_GLASS_PROBE( 5 ); VOSTOK_GLASS_PROBE( 6 ); VOSTOK_GLASS_PROBE( 7 );
+row_major float4x4	srp_pane_probe_0, srp_pane_probe_1, srp_pane_probe_2, srp_pane_probe_3;
+row_major float4x4	srp_pane_probe_4, srp_pane_probe_5, srp_pane_probe_6, srp_pane_probe_7;
 
 TextureCube	t_probe_cubemap;
-Texture2D	t_mie_scattering;
+Texture2D	t_rayleigh_scattering;
 
 static const float vostok_glass_pi = 3.141593f;
 
@@ -60,7 +66,7 @@ vostok_glass_surface vostok_glass_surface_of( material_parameters parameters )
 {
 	vostok_glass_surface s;
 	float2 tc			= parameters.tc;
-	s.albedo			= solid_color_specular.rgb*t_base.Sample( s_anisotropic, tc ).rgb;
+	s.albedo			= t_base.Sample( s_anisotropic, tc ).rgb;		// the tile's constant_diffuse is 1
 	s.opacity			= t_base.Sample( s_linear, tc ).a;
 	s.normal			= normalize( mul( parameters.tangent_to_viewspace, psf_tnormal( t_normal, tc ) ) );
 	float roughness		= specular_fresnel_roughness_parameters.z
@@ -70,7 +76,7 @@ vostok_glass_surface vostok_glass_surface_of( material_parameters parameters )
 	fresnel				+= specular_fresnel_roughness_parameters.y*t_fresnel.Sample( s_anisotropic, tc ).g;
 #endif
 	s.fresnel			= vostok_glass_unorm( fresnel );
-	s.gloss				= vostok_glass_unorm( ( 1.f - roughness )*smoothness_multiplier );
+	s.gloss				= vostok_glass_unorm( ( 1.f - roughness )*srp_pane_gloss );
 	s.specular			= vostok_glass_unorm( specular_color_parameter.x );
 	return s;
 }
@@ -87,19 +93,19 @@ struct vostok_glass_light
 
 // A probe's weight at a world point, as its program writes it to the accumulators' alpha
 // (v011w/environment_probe.h) inside the volume the ambient stage draws for it.
-float vostok_glass_volume( float4 row0, float4 row1, float4 row2, float4 row3, float3 position )
+float vostok_glass_volume( float4x4 volume, float3 position )
 {
-	[branch] if ( row3.w == 1.f )
+	[branch] if ( volume[3].w == 1.f )
 	{
 		float4 world	= float4( position, 1.f );
-		float3 p		= abs( float3( dot( row0, world ), dot( row1, world ), dot( row2, world ) ) );
-		float3 s		= 1.f - smoothstep( row3.xyz, 1.f, p );
+		float3 p		= abs( float3( dot( volume[0], world ), dot( volume[1], world ), dot( volume[2], world ) ) );
+		float3 s		= 1.f - smoothstep( volume[3].xyz, 1.f, p );
 		return s.x*s.y*s.z;
 	}
-	[branch] if ( row3.w == 2.f )
+	[branch] if ( volume[3].w == 2.f )
 	{
-		float distance	= length( row0.xyz - position );
-		return distance < row0.w ? 1.f - smoothstep( row1.x, row1.y, distance ) : 0.f;
+		float distance	= length( volume[0].xyz - position );
+		return distance < volume[0].w ? 1.f - smoothstep( volume[1].x, volume[1].y, distance ) : 0.f;
 	}
 	return 0.f;
 }
@@ -108,12 +114,14 @@ float vostok_glass_volume( float4 row0, float4 row1, float4 row2, float4 row3, f
 // drawn after it leave.
 float vostok_glass_probe_share( float3 position )
 {
-#define VOSTOK_GLASS_VOLUME( i ) vostok_glass_volume( srp_pane_probe_##i##_0, srp_pane_probe_##i##_1, srp_pane_probe_##i##_2, srp_pane_probe_##i##_3, position )
-	float share		= VOSTOK_GLASS_VOLUME( 0 );
-	share			*= ( 1.f - VOSTOK_GLASS_VOLUME( 1 ) )*( 1.f - VOSTOK_GLASS_VOLUME( 2 ) )*( 1.f - VOSTOK_GLASS_VOLUME( 3 ) );
-	share			*= ( 1.f - VOSTOK_GLASS_VOLUME( 4 ) )*( 1.f - VOSTOK_GLASS_VOLUME( 5 ) )*( 1.f - VOSTOK_GLASS_VOLUME( 6 ) );
-	share			*= 1.f - VOSTOK_GLASS_VOLUME( 7 );
-#undef VOSTOK_GLASS_VOLUME
+	float share		= vostok_glass_volume( srp_pane_probe_0, position );
+	share			*= 1.f - vostok_glass_volume( srp_pane_probe_1, position );
+	share			*= 1.f - vostok_glass_volume( srp_pane_probe_2, position );
+	share			*= 1.f - vostok_glass_volume( srp_pane_probe_3, position );
+	share			*= 1.f - vostok_glass_volume( srp_pane_probe_4, position );
+	share			*= 1.f - vostok_glass_volume( srp_pane_probe_5, position );
+	share			*= 1.f - vostok_glass_volume( srp_pane_probe_6, position );
+	share			*= 1.f - vostok_glass_volume( srp_pane_probe_7, position );
 	return share;
 }
 
@@ -209,32 +217,25 @@ float3 vostok_glass_colour( vostok_glass_surface s, vostok_glass_light l )
 	return s.albedo*l.diffuse + s.specular*l.specular;
 }
 
-// 0.11e's fog of the geometry at this point (atmospheric_scattering_on_geometry_mul/_add.ps):
-// the frame times .w, plus .rgb.
+// 0.11e's fog of the geometry at this point (atmospheric_scattering_on_geometry_mul/_add.ps with
+// the geometry stage's zenith for the sun direction, which leaves the Rayleigh table's ambient
+// term): the frame times .w, plus .rgb. Without the Mie table's part: no program of this pass
+// reads that table, so nothing binds it here.
 float4 vostok_glass_fog( float3 world_position, float depth )
 {
-	float distance_limit	= inscatter_parameters.x;
+	float distance_limit	= srp_pane_inscatter;
+	[flatten] if ( distance_limit <= 0.f )
+		return float4( 0.f, 0.f, 0.f, 1.f );
 	float near_depth		= min( depth, distance_limit );
 	float multiply			= 1.f - saturate( near_depth*0.1f/distance_limit );
 
 	float3 direction		= world_position - eye_position;
-	float square			= dot( direction, direction );
-	direction				*= rsqrt( square );
-	float cos_angle			= dot( direction, normalize( to_sun_direction_parameter.xyz ) );
-	float elevation			= 0.5f - direction.y*0.5f;
-	float denominator		= 1.5625f - cos_angle*1.5f;
-	float common_term		= cos_angle*cos_angle + 1.0f;
-	float phase_mie			= 0.21875f/( sqrt( denominator*denominator*denominator )*12.56f ) + 0.0397885f;
-	float view_distance		= sqrt( square );
-	float4 rayleigh			= t_rayleigh_scattering.SampleLevel( s_material1, float2( atan( min( view_distance, 350.0f )*0.002f ), elevation ), 0 );
-	rayleigh.w				= 1.0f;
-	float4 scattering		= saturate( near_depth/distance_limit )*rayleigh;
-	float phase				= ( common_term*0.05159683f + scattering.w*phase_mie )/( scattering.w + 1.0f );
-	float3 rayleigh_term	= lerp( scattering.xyz*0.75f, phase*scattering.xyz*3.0f, 1.0f - to_sun_direction_parameter.y );
-	float3 mie				= t_mie_scattering.SampleLevel( s_material1, float2( saturate( atan( view_distance*0.00001f ) ), elevation ), 0 ).xyz;
-	float mie_amount		= saturate( near_depth/( distance_limit*0.5f ) );
+	float view_distance		= length( direction );
+	float elevation			= 0.5f - direction.y/max( view_distance, 0.00001f )*0.5f;
+	float3 rayleigh			= t_rayleigh_scattering.SampleLevel( s_material1, float2( atan( min( view_distance, 350.0f )*0.002f ), elevation ), 0 ).xyz;
+	float3 ambient			= saturate( near_depth/distance_limit )*rayleigh*0.75f;
 	float near_amount		= saturate( near_depth/( distance_limit*0.25f ) );
-	return float4( ( rayleigh_term + saturate( mie_amount*mie ) )*near_amount, multiply );
+	return float4( ambient*near_amount, multiply );
 }
 
 #endif // #ifndef VOSTOK_GLASS_H_INCLUDED

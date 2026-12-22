@@ -3253,3 +3253,5 @@ vostok::render::environment_probe	diffuse_cube	0x370	ptr<vostok::render::res_tex
 vostok::render::res_texture	loaded	0x8	u8	set once the texture is made: render_forward_lighting takes a probe only with it set on both cubes (0x192E79, 0x192E9E)
 vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView, 0 none (render_forward_lighting 0x192E83, 0x192EA8)
 vostok::render::scene_view	sorted_probes_end	0x16CF8	ptr<vostok::render::probe_slot>	the end of the frame's sorted probes (+16CF4h)
+vostok::render::scene_view	gloss_multiplier	0x2DC	f32	what stage_gbuffer::render_models sends its programs as smoothness_multiplier (0x17758C), LIKELY the weather's wetness (renderer-026g.md 3.2)
+vostok::render::render_options	plain_gloss	0xE8	u32	not 0: stage_gbuffer::render_models sends smoothness_multiplier 1.0 instead of scene_view+2DCh (0x17757A); which console option it is was not read
