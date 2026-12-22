@@ -980,12 +980,12 @@ fn self_kill(due: &Due, bot: &mut Bot, memo: &plays::memo::Memo, ground: &mut st
         team_last_minute: ground.self_kills.len() as u32,
     };
     // A zone that opens a way by itself is waited for: asked last, it takes a few searches.
-    if let Some(gives_up) = &gives_up
+    if let Some(stuck::GivesUp { proof: stuck::Proof::WaysFailed { links, .. }, .. }) = &gives_up
         && bot.freeing.self_kill == stuck::SelfKill::Ready
         && facts.refusal(&tuning.unstick, false).is_none()
     {
         let ends = bot.features.memory.prowling.ways_off(memo, due.tactics, me.feet, stuck::ROUND_M);
-        if stuck::way_opens(due.tactics, me.feet, &ends, gives_up.ways(), now, bot.map_side) {
+        if stuck::way_opens(due.tactics, me.feet, &ends, links, now, bot.map_side) {
             bot.freeing.nowhere.waits();
             facts.hopeless = bot.stuck.hopeless(now, me.spawned);
         }
