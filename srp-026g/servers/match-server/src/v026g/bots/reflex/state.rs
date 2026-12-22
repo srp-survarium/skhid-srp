@@ -420,8 +420,8 @@ pub(super) struct ReflexGun {
     /// The pressure of its gun's mechanism as the last world showed it, until it pumps ([`Reflex::pump`]). `None`: no
     /// mechanism, or none shown since its last stroke.
     pub(super) pressure: Option<u8>,
-    /// Its last pump stroke is done, ms.
-    pub(super) pumped: u32,
+    /// Its last pump stroke ([`Reflex::pump`]).
+    pub(super) stroke: Option<super::gun::Stroke>,
 }
 
 /// [reload in cover] Where it reloads. Part of [`Reflex`].

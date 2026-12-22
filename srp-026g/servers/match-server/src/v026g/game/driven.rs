@@ -1325,11 +1325,13 @@ impl Game {
                 let pick = (pick, world.stacks.as_slice());
                 Some((profile, crate::v026g::bots::guns::GunWorld::of(snapshot.time, &world.supplies, &world.guns, pick, profile)?))
             });
-            // [Gap 15] A bot's life in the world's kit in use, before its weapon is read; and in Arms Race the gun of its rung,
-            // the slot's own on the first (nothing is picked up in that mode).
+            // [Gap 15] A bot's life in the world's kit in use, before its weapon is read.
             if world.supplies.alive {
                 let notes = walkers.bots.worn_kit(place, world.supplies.kit, snapshot.time);
                 log_notes(id, notes);
+            }
+            // [Arms Race] And the gun of its rung, the slot's own on the first (nothing is picked up in that mode).
+            if world.supplies.alive && matches!(self.formed.equipment, Equipment::ArmsRace(_)) {
                 let rung = rung_of(world.pickup.pick(WeaponSlot::First).map(|pick| pick.recipe)).unwrap_or(RungGun::FIRST);
                 let carried = own_gun.as_ref().and_then(|(_, gun)| gun.carried());
                 let notes = walkers.bots.hold_rung(place, rung, carried, snapshot.time);

@@ -204,7 +204,8 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
         .map(|bot| {
             let bot = bot.as_ref()?;
             let gun = bot.gear.worn()?.arms.primary.0;
-            super::super::shot_reach::reach_of(&format!("wpn_{}", gun.item))
+            let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+            super::super::shot_reach::reach_of_item(dictionary, dictionary.item_named(gun.item)?.dict_id)
         })
         .collect();
     bots.set_shot_reach(reach);

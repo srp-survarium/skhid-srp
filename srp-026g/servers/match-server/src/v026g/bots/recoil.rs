@@ -40,7 +40,7 @@
 //!   scaled by are the tick's keys ([`hold_of`]).
 //! - An automatic weapon fires at the tick its trigger goes down and every
 //!   shot interval after while it is held, each shot in the tick its time
-//!   falls in; a one-round weapon at the tick of the press ([`Cadence`];
+//!   falls in; any other its shots of a press from the tick of the press on ([`Cadence`];
 //!   PROVEN: a fire pass is floor(1000 x L / S) ms in f32, the factor read
 //!   at 0x30B336 and truncated at 0x3B6C5F, and the shot is the fire clip's
 //!   own event; `docs/notes/weapon_fire.md`).
@@ -370,15 +370,32 @@ impl Recoil {
     }
 }
 
+/// The shots a trigger gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Repeat {
+    /// One after another while it is held.
+    Held,
+    /// So many a press, whatever the trigger does after it (`Gun::a_press`).
+    Press(u32),
+}
+
+impl Repeat {
+    pub(super) fn of(gun: &crate::v026g::bots::guns::Gun) -> Self {
+        if gun.auto { Self::Held } else { Self::Press(gun.a_press) }
+    }
+}
+
 /// When a trigger fires, tick by tick: an automatic weapon at the tick it
 /// goes down and every shot interval after while it is held (never sooner
-/// than an interval after the last shot); any other once a press, at the
-/// press.
+/// than an interval after the last shot); any other at the press, and the
+/// rest of a press's shots an interval apart.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Cadence {
     next: Option<f32>,
     last: Option<f32>,
     down: bool,
+    /// The shots of the last press still to come.
+    left: u32,
 }
 
 impl Cadence {
@@ -388,25 +405,33 @@ impl Cadence {
         &mut self,
         now: u32,
         held: bool,
-        auto: bool,
+        repeat: Repeat,
         interval_ms: f32,
         mut shot: impl FnMut(f32),
     ) {
         let now_ms = now as f32;
-        if auto && held {
-            let earliest = self.last.map_or(now_ms, |last| last + interval_ms);
-            let mut next = self.next.unwrap_or(now_ms.max(earliest));
-            while next <= now_ms + 1e-3 {
-                shot(next);
-                self.last = Some(next);
-                next += interval_ms;
+        match repeat {
+            Repeat::Held if held => {
+                let earliest = self.last.map_or(now_ms, |last| last + interval_ms);
+                let mut next = self.next.unwrap_or(now_ms.max(earliest));
+                while next <= now_ms + 1e-3 {
+                    shot(next);
+                    self.last = Some(next);
+                    next += interval_ms;
+                }
+                self.next = Some(next);
             }
-            self.next = Some(next);
-        } else {
-            self.next = None;
-            if held && !self.down {
-                shot(now_ms);
-                self.last = Some(now_ms);
+            Repeat::Held => self.next = None,
+            Repeat::Press(shots) => {
+                if held && !self.down {
+                    (self.left, self.next) = (shots, Some(now_ms));
+                }
+                while let Some(next) = self.next.filter(|&next| self.left > 0 && next <= now_ms + 1e-3) {
+                    shot(next);
+                    self.last = Some(next);
+                    self.left -= 1;
+                    self.next = Some(next + interval_ms);
+                }
             }
         }
         self.down = held;
@@ -522,7 +547,7 @@ mod tests {
         for now in (0..=3_000).step_by(50) {
             recoil.update(now);
             rise.push(recoil.y());
-            cadence.tick(now, now <= 1_100, true, interval_ms, |t| recoil.mean_shot(t, hold_of(0)));
+            cadence.tick(now, now <= 1_100, Repeat::Held, interval_ms, |t| recoil.mean_shot(t, hold_of(0)));
         }
         // 12 shots of 1.9 config degrees, each a little less than the last,
         // the last (at 1015 ms) in by 1150 ms
@@ -583,7 +608,7 @@ mod tests {
         let mut shots = Vec::new();
         // 600 a minute held for 0..=300 ms: 0, 100, 200, 300.
         for now in (0..=400).step_by(50) {
-            cadence.tick(now, now <= 300, true, 100.0, |t| shots.push(t));
+            cadence.tick(now, now <= 300, Repeat::Held, 100.0, |t| shots.push(t));
         }
         assert_eq!(shots, vec![0.0, 100.0, 200.0, 300.0]);
         // Let go and pressed again at once: not before an interval after
@@ -591,15 +616,22 @@ mod tests {
         let mut cadence = Cadence::default();
         shots.clear();
         for (now, held) in [(0, true), (50, false), (100, true), (150, true)] {
-            cadence.tick(now, held, true, 150.0, |t| shots.push(t));
+            cadence.tick(now, held, Repeat::Held, 150.0, |t| shots.push(t));
         }
         assert_eq!(shots, vec![0.0, 150.0]);
         // One round a press, held two ticks: one shot.
         let mut cadence = Cadence::default();
         shots.clear();
         for (now, held) in [(0, true), (50, true), (100, false), (150, true)] {
-            cadence.tick(now, held, false, 200.0, |t| shots.push(t));
+            cadence.tick(now, held, Repeat::Press(1), 200.0, |t| shots.push(t));
         }
         assert_eq!(shots, vec![0.0, 150.0]);
+        // Three a press at 1100 a minute: the burst goes on with the trigger up, and a press is needed for the next.
+        let mut cadence = Cadence::default();
+        shots.clear();
+        for now in (0..=600).step_by(50) {
+            cadence.tick(now, [0, 400, 450].contains(&now), Repeat::Press(3), 55.0, |t| shots.push(t));
+        }
+        assert_eq!(shots, vec![0.0, 55.0, 110.0, 400.0, 455.0, 510.0]);
     }
 }

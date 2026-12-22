@@ -7,7 +7,8 @@
 //!   view's ray, with a clear line on the bullet mesh; what it takes off is
 //!   the weapon's damage against the target's kit ([`standin_damage`]);
 //! - the weapon each bot holds fires as the client fires it: an automatic
-//!   one at its rate while the trigger is held, any other once a press;
+//!   one at its rate while the trigger is held, any other once a press (a
+//!   gun of fixed bursts its whole burst);
 //!   and kicks as the client kicks ([`super::recoil`]): the shots lift the
 //!   view itself (the base pitch and the kick), a downward turn is taken
 //!   off the kick first, the kick comes back by the weapon's controller;
@@ -51,7 +52,7 @@ use super::body::{self, Fix, jumped_to, slide, slide_capped};
 use super::guns::{Arms, Gun};
 use super::hazards::{Hazard, Hazards};
 use super::kin::{Blend, Kinematics, TICK_S, forward, to_world};
-use super::recoil::{Cadence, Recoil, kick_of};
+use super::recoil::{Cadence, Recoil, Repeat, kick_of};
 use super::rng::Rng;
 use super::side::Crew;
 use super::trace::Trace;

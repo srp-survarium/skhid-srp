@@ -1263,8 +1263,8 @@ fn weapon_ready(bot: &Bot, now: u32) -> bool {
     !bot.reflex.dry()
         && !bot
             .reflex
-            .reload_note()
-            .is_some_and(|reload| now < reload.until)
+            .reload_state()
+            .is_some_and(|(_, until)| now < until)
 }
 
 /// What the reaction asks of a drive tick.
