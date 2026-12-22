@@ -3420,27 +3420,19 @@ fn a_create_in_one_request_without_a_pin_or_malformed_is_refused() {
 #[test]
 fn the_room_list_puts_the_londons_between_the_021_and_069_maps() {
     use maps::{Build, weather};
-    let entry = |id, level, weather| survarium::v026g::lobby::rooms::PoolEntry {
-        map_id: MapId::new(id),
-        level,
-        weather,
-        mode: 2,
-        extra: false,
-        bots: false,
-    };
     let pool = vec![
-        (Build::V069, entry(270, 14, weather::DAY)),
-        (Build::V042, entry(290, 32, weather::DAY)),
-        (Build::V032, entry(276, 9, weather::RAIN)),
-        (Build::V021, entry(166, 10, weather::DAY)),
-        (Build::V032, entry(181, 9, weather::DAY)),
-        (Build::V026, entry(61, 1, weather::DAY)),
-        (Build::V032, entry(279, 9, weather::EVENING)),
-        (Build::Stalker, entry(200, 15, weather::DAY)),
+        (270, Build::V069, 14, weather::DAY),
+        (290, Build::V042, 32, weather::DAY),
+        (276, Build::V032, 9, weather::RAIN),
+        (166, Build::V021, 10, weather::DAY),
+        (181, Build::V032, 9, weather::DAY),
+        (61, Build::V026, 1, weather::DAY),
+        (279, Build::V032, 9, weather::EVENING),
+        (200, Build::Stalker, 15, weather::DAY),
     ];
-    let order: Vec<u16> = crate::v026g::rooms::by_build(pool)
+    let order: Vec<u16> = maps::in_room_order(pool, |&(_, build, level, weather)| (build, level, weather))
         .iter()
-        .map(|entry| entry.map_id.get())
+        .map(|&(id, ..)| id)
         .collect();
     assert_eq!(order, [61, 166, 181, 279, 276, 290, 270, 200]);
 }

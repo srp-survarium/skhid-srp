@@ -24,7 +24,7 @@ fn versions(cap: u8) -> Vec<Version> {
 }
 
 /// The version of `setup`, a match of one player and bots from `from`, `size` in all. Its map has the bots' files of the
-/// free-for-all it was drawn on: the offer looks at that one's alone, the match's start at its own.
+/// free-for-all it was drawn on: a release's data has each version's map on its project.
 fn version_of(setup: &MatchSetup, from: BotsFrom, size: usize) -> Version {
     assert_eq!(setup.kind, MatchKind::WithBots(from));
     let bots = setup.players.iter().filter(|player| player.driven).count();

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
-use session::v026g::match_kind::{BotsFrom, MatchKind};
+use session::v026g::match_kind::MatchKind;
 use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
@@ -166,7 +166,8 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, nothing they play where it was made (`session::v026g::pvb::plays`).
+    /// the match, nothing they play where it was made (`session::v026g::pvb::plays`),
+    /// or no match against them.
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -387,17 +388,14 @@ pub fn start_of(kind: MatchKind, places: usize) -> Start {
     }
 }
 
-/// Whether the server's bots may be in a match of `kind` that plays `played`: whether they are offered in it where the
-/// match says it was made ([`pvb::plays`]).
+/// Whether the server's bots may be in a match of `kind` that plays `played`: only in a match against them, and only in
+/// what they are offered in where it was made ([`pvb::plays`]).
 fn bots_may_play(kind: MatchKind, played: &Played) -> bool {
-    let made_at: &[BotsFrom] = match &kind {
-        MatchKind::WithBots(from) => std::slice::from_ref(from),
-        // The lobby makes no such match with bots. The tests do: it may play what is offered anywhere.
-        MatchKind::Normal | MatchKind::PrivateRoom => pvb::EVERYWHERE,
-        // Its targets do not fight.
-        MatchKind::ShootingRange => &[],
-    };
-    made_at.iter().any(|&from| pvb::plays(played, from))
+    match kind {
+        MatchKind::WithBots(from) => pvb::plays(played, from),
+        // Players alone; and a shooting range's targets do not fight.
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange => false,
+    }
 }
 
 /// Why a shooting range match cannot be made ([`CreateError::Range`]).

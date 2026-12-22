@@ -1915,7 +1915,7 @@ mod tests {
     fn a_team_byte_that_is_no_side_leaves_the_match_without_bots() {
         use crate::v026g::tests as harness;
         let registry = crate::v026g::registry::MatchRegistry::new("127.0.0.1", 1236);
-        let mut setup = harness::setup(4, harness::MAP_TDM);
+        let mut setup = harness::setup_vs_bots(4, harness::MAP_TDM);
         for player in setup.players.iter_mut().skip(1) {
             (player.driven, player.session_id, player.account_id) = (true, 0, 0);
         }

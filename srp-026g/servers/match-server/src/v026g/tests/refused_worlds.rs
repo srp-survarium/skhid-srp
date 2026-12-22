@@ -54,7 +54,7 @@ fn stock(place: usize, players: usize, map_id: survarium::v026g::maps::MapId) ->
 /// its own place), and nothing of the match counts.
 #[test]
 fn a_match_whose_only_initial_world_is_refused_is_not_made() {
-    let mut bench = Bench::growing_with_driven(2, MAP_TDM, Settings::default(), &[1]);
+    let mut bench = Bench::vs_bots(2, MAP_TDM, Settings::default(), &[1]);
     bench.clients[0].sim.stray_objects_from = Some((0, 7));
     load(&mut bench, 0);
     assert!(bench.until(2_000, |bench| bench.clients[0].told_to_leave));

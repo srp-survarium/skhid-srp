@@ -153,11 +153,16 @@ impl Offer<'_> {
         self.offers(What::of(played), from) && self.has_project(played.map())
     }
 
+    fn card_plays(&self, map: MatchMap, version: Version, from: BotsFrom) -> bool {
+        self.offers(What::Lone(version), from)
+            && self.has_project(map.map())
+            && twist::version_map(map, version).is_some_and(|played_on| self.has_project(played_on.map()))
+    }
+
     fn versions(&self, map: MatchMap, max_level: u8, from: BotsFrom) -> impl Iterator<Item = Pick> {
-        let has_project = self.has_project(map.map());
         twist::choices(map, max_level)
             .map(|(pick, _)| pick)
-            .filter(move |pick| has_project && self.offers(What::Lone(pick.version()), from))
+            .filter(move |pick| self.card_plays(map, pick.version(), from))
     }
 
     /// Whether [`maps`] has `map`: a free-for-all's by what its card may draw on it, any other by its own mode.
@@ -193,14 +198,21 @@ pub fn plays(played: &Played, from: BotsFrom) -> bool {
     OFFER.plays(played, from)
 }
 
-/// Whether the table has `what` at `from`, whatever the map: for a card not dealt yet, which draws its version on a
-/// map of [`maps`]. A match made is asked by [`plays`].
+/// Whether the table has `what` at `from`, whatever the map: for a text about the mode. A card is asked by
+/// [`card_plays`], a match made by [`plays`].
 pub fn offers(what: What, from: BotsFrom) -> bool {
     OFFER.offers(what, from)
 }
 
+/// Whether a card on free-for-all `map` may play `version` with bots from `from`: the table has it there, and the bots
+/// have the project of `map`, whose id the lists carry ([`maps`]), and of the map the version is played on
+/// ([`twist::version_map`]), so that the match it makes is one of [`plays`].
+pub fn card_plays(map: MatchMap, version: Version, from: BotsFrom) -> bool {
+    OFFER.card_plays(map, version, from)
+}
+
 /// The free-for-all's versions offered with bots at `from` on `map`, in a room of `max_level` (0: any): what a card of
-/// players could draw there ([`twist::choices`]), cut to the table's rows. None on another mode's map.
+/// players could draw there ([`twist::choices`]), cut to what bots play ([`card_plays`]). None on another mode's map.
 pub fn versions(map: MatchMap, max_level: u8, from: BotsFrom) -> impl Iterator<Item = Pick> {
     OFFER.versions(map, max_level, from)
 }
