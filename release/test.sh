@@ -1951,12 +1951,23 @@ for name, key, of, wanted, less in (('bot-foliage', 'projects', 'bushes', projec
 PY
     names_list
 }
+# The list of the four, its two rows written by hand: `add` refuses files that leave a map out.
 names_list() {
+    local file
     cp "$T/bot-data.tsv" "$T/names-list.tsv"
-    names_out=$(SKHID_RELEASE_ENV=$names_env SKHID_BOT_DATA_LIST=$T/names-list.tsv "$here/bot-data" add "$T/names-data" mapdata/bot-foliage.json mapdata/bot-grass.json 2>&1) ||
-        fail "bot-data add: $names_out"
+    for file in mapdata/bot-foliage.json mapdata/bot-grass.json; do
+        printf '%s\t%s\t%s\n' "$file" "$(sha256sum <"$T/names-data/$file" | cut -d' ' -f1)" "$(wc -c <"$T/names-data/$file")" >>"$T/names-list.tsv"
+    done
+}
+# `add` of the two files to the list without them: names-added.tsv, in a release.env of its own.
+sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/names-added.tsv|" "$names_env" >"$T/names-add.env"
+names_add() {
+    cp "$T/bot-data.tsv" "$T/names-added.tsv"
+    SKHID_RELEASE_ENV=$T/names-add.env "$here/bot-data" add "$T/names-data" mapdata/bot-foliage.json mapdata/bot-grass.json
 }
 names_files '[]' '[]'
+out=$(names_add 2>&1) || fail "bot-data add: $out"
+check "bot-data add: bushes and grass that name every map are listed" cmp -s "$T/names-list.tsv" "$T/names-added.tsv"
 out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, the bushes and the grass whole: $out"
 check "bot-data check: the bushes and the grass name every map" has "$out" "$T/names-data: 4 file(s), each as listed"
 out=$(SKHID_RELEASE_ENV=$names_env setsid -w "$here/release.sh" </dev/null 2>&1) && fail "release: ran without a git user"
@@ -1966,6 +1977,9 @@ missing="mapdata/bot-foliage.json lacks 2 of the [0-9]* projects of bot-projects
 expect_refused "bot-data check: bushes without two maps: their names, what it means, the command" "$missing" \
     env SKHID_RELEASE_ENV="$names_env" "$here/bot-data" check
 expect_refused "release: ... a problem of the preflight" "the bots' data: .*$missing" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"
+out=$(names_add 2>&1) && fail "bot-data add: listed bushes without two maps"
+check "bot-data add: ... refused, in the same words" has "$out" "$missing"
+check "bot-data add: ... the list as it was" cmp -s "$T/bot-data.tsv" "$T/names-added.tsv"
 names_files '[]' '["level_05"]'
 expect_refused "bot-data check: grass without a level: the command names a project of it" \
     "mapdata/bot-grass.json lacks 1 of the .* (level_05): the bots there see through the grass. Add them: .* --grass --into .* level_05/day_[0-9]; then its row" \
@@ -1979,7 +1993,8 @@ check "bot-data check: ... not said to lack maps" test -z "$(grep lacks <<<"$out
 expect_refused "release: ... a problem of the preflight" "the bots' data: mapdata/bot-foliage.json: could not be checked" env SKHID_RELEASE_ENV="$names_env" "$here/release.sh"
 cp "$T/bot-data.tsv" "$T/names-list.tsv"
 out=$(SKHID_RELEASE_ENV=$names_env "$here/bot-data" check 2>&1) || fail "bot-data check, no row of the bushes: $out"
-check "bot-data check: a list without the bushes' row says nothing of them, a broken file there or not" has "$out" "$T/names-data: 2 file(s), each as listed"
+check "bot-data check: a list without the bushes' row does not look at them, a broken file there or not" has "$out" "$T/names-data: 2 file(s), each as listed"
+check "bot-data check: ... and says that there is no row" has "$out" "note: $T/names-list.tsv has no row of mapdata/bot-foliage.json: it is not checked"
 out=$(bash -c ". '$here/lib.sh'; ROOT=$T/nowhere; bot_data_names_every_map mapdata/bot-foliage.json '$T/names-data' mapdata/bot-foliage.json" 2>&1) && fail "bot_data_names_every_map: passed without its script"
 check "lib.sh: no script to check with: could not be checked, and why" has "$out" "could not be checked for the maps it names (.*status 2): .*No such file or directory"
 git -C "$T/repo" config user.email owner@example.org

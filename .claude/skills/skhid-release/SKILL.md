@@ -423,6 +423,10 @@ release/bot-data add --replace <folder> <path>...  # a newly benched file with o
 release/bot-data list
 ```
 
+`check` and `add` also refuse a `bot-foliage.json` or `bot-grass.json` that
+leaves out a map the bots play on, and name the command that adds it. The
+preflight's check is the same one.
+
 **The built maps: when a rebuild is needed, what is kept.** A built file is
 named by its key, and the server reads no other name:
 

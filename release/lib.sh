@@ -1569,6 +1569,18 @@ bot_data_names_every_map() {
     return 1
 }
 
+# Those of the two files above that the list has no row of, a line each: nothing
+# checks or ships such a file, and the volume keeps the one it has, if any.
+bot_data_unlisted() {
+    local file path
+    for file in mapdata/bot-foliage.json mapdata/bot-grass.json; do
+        for path in "${BD_PATH[@]}"; do
+            if [[ $path == "$file" ]]; then continue 2; fi
+        done
+        say "$file"
+    done
+}
+
 # Every file of the list in <folder> (by its name there), its size and
 # sha256 as listed, and the maps it must name (bot_data_names_every_map).
 # Prints one line a problem; fails when there is one.
