@@ -55,8 +55,9 @@ pub(crate) struct SenseTuning {
     pub(crate) notice_moving: f32,
     /// How much longer a man takes to be noticed whom the map's leaves and grass hide half (`know::noticing`), seconds; nothing
     /// up to 30 % hidden, twice this at 70 %, four times at 85 % and six times for all of him. On top of the delay above, whatever
-    /// the skill. 0: leaves hide nobody. Chosen, and longer than people take: at 0.6, 1.9 and 4 s for 50, 70 and 85 % hidden bots
-    /// open fire at a man as often as people do (480 live matches).
+    /// the skill. 0: leaves hide nobody. In 480 live matches replayed, of the men who had just come into line and had not fired bots
+    /// open fire within a second at 0.32, 0.17 and 0.15 of the rate at one in the open (50 to 70, 70 to 85, over 85 % hidden), people
+    /// at 0.37, 0.20 and 0.09.
     pub(crate) leaves_s: f32,
     /// Hearing ranges, metres.
     pub(crate) shot_m: f32,

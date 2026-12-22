@@ -3,8 +3,8 @@
 //! A bot's rays and its bullets go through leaves, a player's eye does not (`leaves.rs`). How people do was read from 480 live
 //! matches of December 2026 (13,485 fights): up to about a third of a man hidden they open fire at him as at one in the open, then
 //! less and less, and at one hidden whole hardly ever. So does the gauge here: a man in a clear line is noticed when it is full, and
-//! it fills the slower the less of him is to be seen. It takes longer than people do, by choice, so that cover is worth using: about
-//! three times what they take for a man half hidden, twice for one hidden 70 % and more.
+//! it fills the slower the less of him is to be seen. With these times bots open fire at a man who has just come into line, and has not
+//! fired, about as often as people do, however much of him is hidden.
 //!
 //! - The whole takes the delay every sight has (`sense::notice_ms`, the skill's factor in it) and on top what the leaves add: nothing
 //!   up to [`FREE_HIDDEN`], `sense.leaves_s` seconds for a man half hidden, more for one hidden better ([`LEAVES_TIMES`]). The skill
