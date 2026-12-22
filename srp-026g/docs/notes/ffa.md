@@ -774,6 +774,9 @@ and spatial review; they still need multiplayer playtesting for balance.
     default one whatever its own size (`rooms.md`, "With bots"); in Player vs Bots the player picks it. Game data without
     these two keys offers no free-for-all with bots.
   - Every other living place, bot or human, is a bot's target. A bot has no mates and hears no callouts; what it knows is its own.
+  - Every version from every one of these places, for each equipment bracket, is made by two tests run by hand on a release's game
+    data (the tests' own has no map of Catch the Battery or Arms Race): the lobby's `rooms_tests::every_version` and the
+    match server's `on_a_releases_data_server_bots_play_every_version`. Each names its command.
 - A live server with `SRP_MATCH_MODES` set must name 8 for it to be played.
 - **The site's live table** shows a free-for-all's players in all, not "N v N".
 

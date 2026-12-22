@@ -4,6 +4,8 @@
 //! the kills that win, or at its time limit, and its result has no team
 //! that won.
 
+use std::collections::HashSet;
+
 use super::*;
 use crate::v026g::registry::LivePhase;
 use crate::v026g::{CreateError, JoinError, MatchEnd, PlayerResult};
@@ -12,6 +14,7 @@ use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::event;
 use survarium::v026g::match_msgs::static_info::parse_options;
+use survarium::v026g::twist::{self, Pick, Twist, Version};
 
 /// The free-for-all on level_01 by day.
 fn free_for_all() -> &'static maps::MapMode {
@@ -116,29 +119,65 @@ fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     }
 }
 
-/// Every version of the free-for-all a card draws is made with the server's bots, wherever they are from, on every map
-/// (all the tests' data has are offered).
-#[test]
-fn server_bots_play_every_version_of_the_free_for_all() {
+/// Every version of the free-for-all offered with the server's bots, wherever they are from, to players of equipment up to
+/// `cap` (0: any) is made on every map it is offered on, on the bots' files of that map. Returns which versions were.
+fn versions_made_with_bots(cap: u8) -> HashSet<Version> {
     use session::v026g::match_kind::MatchKind;
-    use session::v026g::pvb::EVERYWHERE;
-    use survarium::v026g::twist::{self, Played};
+    use session::v026g::pvb::{self, EVERYWHERE, bot_project};
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    for map in maps::playable_in(GameMode::FreeForAll).filter_map(|map| maps::MatchMap::of(map.id)) {
-        let versions: Vec<Played> = twist::choices(map, 15)
-            .map(|(pick, _)| twist::play(map, 15, pick, &mut |_| 0).expect("a version drawn"))
-            .collect();
-        assert!(!versions.is_empty(), "{}", map.map().id);
-        for played in versions {
-            for &from in EVERYWHERE {
-                let mut setup = seated(5, map.map().id, &[1, 2, 3, 4]);
+    let mut made = HashSet::new();
+    for &from in EVERYWHERE {
+        let offered = pvb::maps(from).iter().filter_map(|&id| maps::MatchMap::of(id));
+        for map in offered.filter(|map| map.mode() == GameMode::FreeForAll) {
+            let id = map.map().id;
+            let versions: Vec<Pick> = pvb::versions(map, cap, from).collect();
+            assert!(!versions.is_empty(), "{id} {from:?}");
+            for pick in versions {
+                let played = twist::play(map, cap, pick, &mut |_| 0).expect("an offered version");
+                assert_eq!(bot_project(played.map()), bot_project(map.map()), "{pick:?} of {id}");
+                let mut setup = seated(5, id, &[1, 2, 3, 4]);
                 (setup.played, setup.kind) = (played, MatchKind::WithBots(from));
                 let ticket = registry.create(setup).unwrap_or_else(|error| panic!("{played:?} {from:?}: {error}"));
                 assert_eq!(sides(&registry, ticket.match_id).0, [4, 5, 6, 7, 8]);
+                let formed = registry.formed(ticket.match_id).unwrap();
+                assert_eq!(formed.played, played);
+                let race = formed.equipment.ladder().is_some();
+                assert_eq!(race, pick == Pick::ArmsRace, "{pick:?} of {id}");
+                made.insert(pick.version());
                 registry.end(ticket.match_id);
             }
         }
+    }
+    made
+}
+
+/// The versions played on the free-for-all's own maps.
+fn versions_on_its_own_maps() -> HashSet<Version> {
+    let twists = [Twist::Racket, Twist::Cowboy, Twist::Roulette, Twist::Pistols].map(Version::Twist);
+    [Version::Plain].into_iter().chain(twists).collect()
+}
+
+/// Not Catch the Battery and Arms Race, which the tests' data has no map of:
+/// [`on_a_releases_data_server_bots_play_every_version`].
+#[test]
+fn server_bots_play_every_version_on_the_free_for_alls_own_maps() {
+    assert_eq!(versions_made_with_bots(15), versions_on_its_own_maps());
+}
+
+/// `SRP_GAME_DATA=<server-game-data.db> cargo test -p match-server --lib -- --ignored --exact
+/// v026g::tests::free_for_all::on_a_releases_data_server_bots_play_every_version`. The lobby's half:
+/// `lobby_server::v026g::tests::core_tests::rooms_tests::every_version`.
+#[test]
+#[ignore = "needs SRP_GAME_DATA: a release's server game data with Free for All's sizes; run alone"]
+fn on_a_releases_data_server_bots_play_every_version() {
+    survarium::v026g::game_data::init().expect("SRP_GAME_DATA");
+    for cap in [6, 10, 15, 0] {
+        let mut every = versions_on_its_own_maps();
+        every.insert(Version::CatchTheBattery);
+        // Its ladder starts at level 10.
+        every.extend((cap != 6).then_some(Version::ArmsRace));
+        assert_eq!(versions_made_with_bots(cap), every, "equipment up to {cap}");
     }
 }
 
@@ -509,7 +548,7 @@ fn the_first_terminal_world_owns_the_result_during_the_closing_delay() {
 /// as the lobby gave them.
 #[test]
 fn a_racket_match_arms_every_profile_it_gives_late_joiners_too() {
-    use survarium::v026g::twist::{Armed, Played, Twist};
+    use survarium::v026g::twist::{Armed, Played};
     let gun = |name: &str| {
         Dictionary::shared()
             .item_named(name)
@@ -588,7 +627,7 @@ fn a_pistols_match_gives_everyone_the_same_two_pistol_kits() {
     use survarium::v026g::loadouts::category;
     use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
     use survarium::v026g::pistols::{Band, Pair};
-    use survarium::v026g::twist::{Armed, Played, Twist};
+    use survarium::v026g::twist::{Armed, Played};
     use survarium::v026g::match_msgs::static_info::MatchKit;
     // Every place with three kits, as an account has.
     let three = |mut player: MatchPlayer| {
