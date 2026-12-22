@@ -301,6 +301,16 @@ bool matches_surface(int stamp, float expected, bool marked)
            z > 0 && z < 63 && abs(z - prior) <= 0.8;
 }
 
+// Whether a world surface of the stamp's depth is in one of the eight
+// neighbours now (the camera at rest: their depth is their old one).
+bool beside(int stamp, int2 pixel, int2 last)
+{
+    bool found = false;
+    [unroll] for (int i = 0; i < 8; ++i)
+        found = found || matches_surface(stamp, depth_code(t_position.Load(at_of(pixel, i, last)).x), false);
+    return found;
+}
+
 // At a silhouette a single bilinear read can already contain another
 // surface. Gate each of its four contributors before normalizing the
 // positive central weights of the cubic filter. Omit negative lobes here.
@@ -641,8 +651,12 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     }
     // At rest, a jitter sample switching sides at the same world edge
     // can lie outside this frame's colour bounds. Keep its coverage and
-    // give each jitter phase the same weight there.
-    if (speed < 0.001 && allowEdge && oldEdge && !same) kept = 1;
+    // give each jitter phase the same weight there, while the surface the
+    // history saw is still beside the pixel. Grass moved by the wind writes
+    // no motion vector: a blade that left is not the jitter's, and its
+    // colour gets the bound like any other history.
+    [branch] if (speed < 0.001 && allowEdge && oldEdge && !same)
+        kept = beside(stamp, pixel, last) ? 1 : kept;
     if (speed < 0.001 && settledWorld && depthEdge) nearest = MEAN_NEAREST;
     float3 previous = lerp(clipped, history, kept);
     float share = max(lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST,
