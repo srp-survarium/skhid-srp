@@ -714,8 +714,8 @@ fn offered(item: &Item) -> bool {
 
 /// Whether players can come by the gun `item`, whose config is `params`: the shop offers it, or a
 /// match drops it (as the SOCOM 16, which no shop sells). A gun that neither does is kept from
-/// them on purpose, because it is not finished: a kit must not hand it out either.
-fn obtainable(item: &Item, params: &ItemParams) -> bool {
+/// them on purpose, because it is not finished: a kit must not hand it out, nor the site show it.
+pub fn obtainable(item: &Item, params: &ItemParams) -> bool {
     offered(item) || drops::can_drop(params)
 }
 

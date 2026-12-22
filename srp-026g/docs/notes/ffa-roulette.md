@@ -161,7 +161,9 @@ One **hand**: three kits, drawn once per card. Each kit's slots (`data.md`, "slo
   flamethrower and Gatling (4511, 4513, 4514) are hidden until they are finished, and the pool had
   let them in. The ammunition and the pocket
   items stay the shop's (sold, or premium). Cosmetics have no profile slot. Nothing is listed in
-  code: a gun to keep out is `not_sold` in `shop.tsv` with a `drop_weight` of 0.
+  code: a gun to keep out is `not_sold` in `shop.tsv` with a `drop_weight` of 0. The site shows
+  no such gun either: the pages `srp` makes ask the same rule (`web-server`'s `modifiers::in_game`),
+  the built ones a copy of it (`scripts/released-game/hidden_items.py`).
 - **Attachments** (the owner, 2026-11-22: "there should be random applicable attachments on
   weapons"; `attachments.md`): every gun of the hand, for each kind
   of module it takes by the game data's modules table (the scope, the muzzle device, the grip:
