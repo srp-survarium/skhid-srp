@@ -97,17 +97,33 @@ fn a_file_of_another_place_of_its_own_project_is_refused() {
     assert_eq!(own.agree(&own, &file).unwrap_err(), "container 0 stands 1.80 m from its use box in the file");
 }
 
+/// The bots' files (`SRP_MAPDATA_DIR`), with a release's game data (`SRP_GAME_DATA`) read first: a map asked for earlier would be
+/// the test archive's.
+struct RealFiles(std::path::PathBuf);
+
+impl RealFiles {
+    fn of_the_settings() -> Self {
+        static READ: std::sync::Once = std::sync::Once::new();
+        READ.call_once(|| {
+            game_data::init().expect("SRP_GAME_DATA");
+        });
+        Self(std::env::var_os("SRP_MAPDATA_DIR").expect("SRP_MAPDATA_DIR").into())
+    }
+
+    fn of(&self, project: &str) -> MapData {
+        MapData::read(&self.0.join(mapdata::format::file_name(project))).unwrap()
+    }
+}
+
 /// Every offered project with batteries, by the game data of a release (`SRP_GAME_DATA`) and the bots' files of its list
 /// (`SRP_MAPDATA_DIR`): the check `srp-build-maps --files` runs.
 #[test]
 #[ignore = "needs SRP_GAME_DATA and SRP_MAPDATA_DIR (every file of release/bot-data.tsv); run alone"]
 fn every_offered_map_with_batteries_has_the_objectives_of_its_file() {
-    game_data::init().expect("SRP_GAME_DATA");
-    let dir = std::path::PathBuf::from(std::env::var_os("SRP_MAPDATA_DIR").expect("SRP_MAPDATA_DIR"));
+    let files = RealFiles::of_the_settings();
     let (mut checked, mut wrong) = (Vec::new(), Vec::new());
     for source in session::v026g::pvb::bot_projects() {
-        let file = MapData::read(&dir.join(mapdata::format::file_name(source))).unwrap();
-        match check(source, &file) {
+        match check(source, &files.of(source)) {
             Ok(projects) => checked.extend(projects),
             Err(why) => wrong.push(why),
         }
@@ -115,4 +131,18 @@ fn every_offered_map_with_batteries_has_the_objectives_of_its_file() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     // 42 of Batteries, with Blackout and Faction Wars on them, and 30 of Timed Batteries.
     assert_eq!(checked.len(), 72);
+}
+
+/// School and Chemical Plant v0.21 on the files of 0.26's maps, as they were played until 2026-12-22: refused in all three weathers.
+#[test]
+#[ignore = "needs SRP_GAME_DATA and SRP_MAPDATA_DIR (every file of release/bot-data.tsv); run alone"]
+fn the_v021_maps_do_not_have_the_objectives_of_the_026_files() {
+    let files = RealFiles::of_the_settings();
+    for (own, file, why) in [
+        ("v021d_level_02/day_2", "level_02/day_2", "container 0 stands"),
+        ("v021d_level_04/day_2", "level_04/day_2", "container 0 is team 0's, and team 1's in the file"),
+    ] {
+        let refused = check(own, &files.of(file)).unwrap_err();
+        assert_eq!(refused.matches(why).count(), 3, "{own} on {file}: {refused}");
+    }
 }
