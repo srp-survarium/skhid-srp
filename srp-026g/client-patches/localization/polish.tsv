@@ -3988,7 +3988,7 @@ st_srp_aa_fxaa_hint	+ FXAA: gładkie krawędzie; mały koszt FPS\n- FXAA: mniej 
 st_srp_aa_off_hint	+ Wyłączone: najostrzejszy obraz; bez kosztu FPS\n- Wyłączone: postrzępione krawędzie; cienkie linie i trawa migoczą
 st_srp_aa_smaa_hint	+ SMAA 1x: ostre, gładkie krawędzie; mały koszt FPS\n- SMAA 1x: cienkie dalekie linie rwą się i migoczą
 st_srp_aa_smaa_t2x_hint	+ SMAA T2x: cienkie linie zostają całe; trawa stabilniejsza\n- SMAA T2x: nieco mniej ostro; ruch może się dwoić przez klatkę; trochę większy koszt FPS
-st_srp_aa_taa_hint	+ TAA: najstabilniejsze linie i trawa; mały koszt FPS\n- TAA: najmniej ostro, zwłaszcza w ruchu; za ruchomym może ciągnąć się smuga
+st_srp_aa_taa_hint	+ TAA: najstabilniejsze linie i trawa; mały koszt FPS; pozwala na 67% i 85%\n- TAA: najmniej ostro, zwłaszcza w ruchu; za ruchomym może ciągnąć się smuga
 st_srp_aim_movement	Ruch podczas celowania
 st_srp_ak74_legs	Dwójnóg
 st_srp_ak74_legs_desc	AK-74 · Dwójnóg

@@ -20,6 +20,10 @@ package
     public class SrpNeeds
     {
         public static const TEXT:int = 58;
+        // The Antialiasing row's places of SMAA T2x and TAA: patch 422 lists Off, SMAA 1x, FXAA, SMAA T2x,
+        // TAA, the sharpest picture first (smaa.rs LIST; the menu's index is the place, not the method).
+        public static const SMAA_T2X:int = 3;
+        public static const TAA:int = 4;
         // A choice not in effect: its row (Vulkan options' arrow while greyed is 0.45).
         public static const DIMMED:Number = 0.5;
 
@@ -36,13 +40,14 @@ package
             {dependent: "srp_horizon_ao", needs: [row("_ao_q", 2, 3)]},
             // options::use_ssr (0x3CD460): lighting 2 and above (patch 423 draws in its pass).
             {dependent: "srp_smooth_reflections", needs: [row("_lighting_q", 2)]},
-            // stage_postprocess::execute: without TAA, post process 0 skips the blur (0x1B2E52, 0x1B2FA1).
-            {dependent: "_motion_blur", needs: [row("_post_process", 1, 2, 3), row("_antialias", 2)]}];
+            // stage_postprocess::execute: without the TAA flag (TAA, SMAA T2x), post process 0 skips the blur
+            // (0x1B2E52, 0x1B2FA1).
+            {dependent: "_motion_blur", needs: [row("_post_process", 1, 2, 3), row("_antialias", SMAA_T2X, TAA)]}];
 
         // render_size.rs: 85% and 67% (its fourth and fifth choices) draw below the window size only
         // while r_antialiasing_method is 2 (TAA); otherwise the window size.
         private static const CHOICES:Array = [
-            {list: SrpRendererChoice.RENDER_SCALE, choices: [3, 4], needs: [row("_antialias", 2)]}];
+            {list: SrpRendererChoice.RENDER_SCALE, choices: [3, 4], needs: [row("_antialias", TAA)]}];
 
         private var content:MovieClip;
         private var effects:SrpExtraEffects;

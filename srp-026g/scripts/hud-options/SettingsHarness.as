@@ -1059,7 +1059,7 @@ package
             var root:* = loader.content;
             var quality:Array = [t[NEEDS + 6], t[NEEDS + 7], t[NEEDS + 8], t[NEEDS + 9]];
             var rows:Object = {};
-            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[96], t[NEEDS + 10], t[NEEDS + 11], "SMAA 1x"], value: aa};
+            rows[4] = {label: t[NEEDS + 1], dataProvider: [t[96], "SMAA 1x", t[NEEDS + 10], "SMAA T2x", t[NEEDS + 11]], value: aa};
             rows[12] = {label: t[NEEDS + 4], dataProvider: quality.slice(1), value: lighting};
             rows[15] = {label: t[NEEDS + 2], dataProvider: quality, value: post};
             rows[16] = {label: t[NEEDS + 3], dataProvider: [t[96], t[NEEDS + 12], t[NEEDS + 13], t[NEEDS + 14]], value: ao};
@@ -1117,10 +1117,14 @@ package
             blurOn("at Low post process");
             step(c._post_process, 0);
             blurOff("at Minimal again");
+            // patch 422's list: Off, SMAA 1x, FXAA, SMAA T2x, TAA
+            step(c._antialias, 1);
+            blurOff("with SMAA 1x");
+            scaleOff("with SMAA 1x");
             step(c._antialias, 3);
-            blurOff("with SMAA");
-            scaleOff("with SMAA");
-            step(c._antialias, 2);
+            blurOn("with SMAA T2x at Minimal");
+            scaleOff("with SMAA T2x");
+            step(c._antialias, 4);
             blurOn("with TAA at Minimal");
             require(scale.alpha == 1 && scale.tipData.name == scaleHint, "67% TAA in effect with TAA");
             step(c._antialias, 0);
@@ -1182,7 +1186,7 @@ package
             step(c._ao_q, 1);
             step(c._lighting_q, 1);
             pick(scale, 3);
-            require(c._antialias.selectedIndex == 2 && scale.alpha == 1 && scale.tipData.name == scaleHint
+            require(c._antialias.selectedIndex == 4 && scale.alpha == 1 && scale.tipData.name == scaleHint
                 && settings.btn_accept.enabled, "85% TAA sets Antialiasing to TAA, a change for Apply");
             blurOn("once 85% set TAA");
             click(settings.btn_cancel);
