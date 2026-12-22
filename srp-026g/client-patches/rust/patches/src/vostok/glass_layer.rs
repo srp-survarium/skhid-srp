@@ -686,8 +686,7 @@ impl Pass {
         // Patch 427's order: albedo first.
         frame.bind([frame.target(ALBEDO), frame.target(NORMAL), frame.target(PARAMETERS), None]);
         self.confine();
-        // SAFETY: the nearest target's own shader view, alive with the target.
-        let nearest = unsafe { read(self.kept.nearest.target().texture().expect("glass_layer: the nearest's texture").shader_view()) };
+        let nearest = self.kept.nearest.shader_view();
         frame.slots([self.kept.depth.view.ptr(), nearest as usize as *mut c_void, null_mut(), self.kept.step.view.ptr()]);
         self.draw(ctx);
         frame.slots([null_mut(), null_mut(), null_mut(), self.kept.step.view.ptr()]);
@@ -737,12 +736,9 @@ impl Pass {
             }
         };
         frame.bind([Some(glass), None, None, None]);
-        // SAFETY: the backend's clear of the bound target; the glass target's
-        // own shader view, alive with the target.
-        let lit = unsafe {
-            raw::engine_clear_render_targets(Some(frame.backend), 0);
-            read(glass.texture().expect("glass_layer: the glass target's texture").shader_view())
-        };
+        // SAFETY: the backend's clear of the bound target.
+        unsafe { raw::engine_clear_render_targets(Some(frame.backend), 0) };
+        let lit = kept.glass.shader_view();
         composite();
         frame.fill(glass);
         frame.slots([null_mut(), kept.frame.view.ptr(), lit as usize as *mut c_void, kept.last.view.ptr()]);
@@ -764,9 +760,7 @@ impl Pass {
         frame.scissor(Rect::of_viewport(&frame.viewport()));
 
         // What the frame draws from here on reads the pane at its pixel.
-        // SAFETY: the nearest target's own shader view, alive with the target.
-        let nearest = unsafe { read(kept.nearest.target().texture().expect("glass_layer: the nearest's texture").shader_view()) };
-        let laid = Laid { nearest, glass: lit, classes: [0, 1, 2].map(|class| kept.classes[class].view.ptr() as usize as u32), told: None };
+        let laid = Laid { nearest: kept.nearest.shader_view(), glass: lit, classes: [0, 1, 2].map(|class| kept.classes[class].view.ptr() as usize as u32), told: None };
         laid.show(frame.d3d, true);
         let thread = ctx.thread();
         LAID.with(thread, |slot| *slot = Some(laid));

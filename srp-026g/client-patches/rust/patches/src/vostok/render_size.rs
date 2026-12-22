@@ -95,14 +95,21 @@ impl LayerTarget {
         Self::made(OwnedTarget::make(thread, size, Use::Measured)?)
     }
 
+    /// Only a target that can be drawn into and read: both views made.
     fn made(target: OwnedTarget) -> Option<Self> {
         let made = Self(target);
         // SAFETY: a colour target we hold a reference of.
-        (unsafe { read(made.0.target.view()) } != 0).then_some(made)
+        (unsafe { read(made.0.target.view()) } != 0 && made.shader_view() != 0).then_some(made)
     }
 
     pub(super) fn target(&self) -> raw::RenderTarget {
         self.0.target
+    }
+
+    /// Its ID3D11ShaderResourceView, alive with the target.
+    pub(super) fn shader_view(&self) -> u32 {
+        // SAFETY: a colour target we hold a reference of, and its texture.
+        unsafe { self.0.target.texture().map_or(0, |texture| read(texture.shader_view())) }
     }
 }
 
