@@ -612,6 +612,12 @@ impl ObjectiveMap {
         self.carrier(body)
     }
 
+    /// Whether the body wins the match with one strike of the battery in its hands, and does nothing else: Arms Race's last rung.
+    pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
+        // joins M1b and M4: the mode's own arm, and what the rule shows of the place.
+        matches!(body.side, Side::Lone(_)) && body.carrying.is_some()
+    }
+
     /// Whether the body keeps its way whatever happens to it: hit from a known bearing it seeks no cover and reloads where
     /// it stands, it does not rush or push, does not break sight of a weapon that outranges it, and is never calm to stop
     /// for a trap.

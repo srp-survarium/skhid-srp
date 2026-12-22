@@ -57,6 +57,10 @@ pub mod key {
     /// Throw a grenade (bit 23): held until the throw starts. PROVEN
     /// (0x2D8E05).
     pub const GRENADE: u32 = 0x80_0000;
+    /// Melee (bit 27): a gun-stock hit, or the strike of a battery in the hands (exe patch 143). Read as a level when the hands' item
+    /// is ticked, which a change of the keys does (0x2D899D): down for one input starts one strike. PROVEN (0x2E4100;
+    /// `docs/notes/battery-hit.md`).
+    pub const MELEE: u32 = 0x800_0000;
     /// Spot (bit 28): on the key going down. PROVEN. The stock game then
     /// waited 3 s; client patch 38 has no cooldown.
     /// (0x2D877C).

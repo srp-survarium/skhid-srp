@@ -914,7 +914,7 @@ fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &m
         hit_quiet_ms: bot.hits.fight_hit_ms.filter(|&at| at >= me.spawned).map_or(u32::MAX, |at| now.saturating_sub(at)),
         life_ms: now.saturating_sub(me.spawned),
         match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
-        carrying: me.carrying.is_some(),
+        carrying: view.objective().carries(me),
         tickets: view.objective().tickets(view, bot.side),
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: ground.self_kills.len() as u32,

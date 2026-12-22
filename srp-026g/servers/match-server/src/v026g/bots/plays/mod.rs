@@ -59,6 +59,7 @@ pub(super) mod retreat;
 pub(super) mod roam;
 mod sneak;
 mod station;
+pub(super) mod strike;
 mod trade;
 mod trap_spot;
 pub(super) mod zone_take;
@@ -235,6 +236,8 @@ plays! {
     Grab(grab),
     /// Catch the Artifact: carry the artefact and stay alive.
     Evade(evade),
+    /// Arms Race's last rung: close on an enemy unseen and strike him with the battery.
+    Strike(strike),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -2006,7 +2009,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike, _) => None,
     }
 }
 

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use survarium::v026g::loadouts::{BotEquipment, BotMask, BotRole, BotTier, KitSwitches, RusherKits, bot_profile};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::super::super::objective::Mode;
+use super::super::super::objective::{Mode, TeamMode};
 use super::super::super::tuning::CrewTunings;
 use super::*;
 
@@ -20,7 +20,7 @@ fn tuning(issued: bool) -> CrewTunings {
 
 /// A match of the one bot `who` on `side`, not armed yet.
 fn alone(who: BotIdentity, side: Side, issued: bool) -> Bots {
-    Bots::new_with(0x424, Mode::Batteries, 1, &[side], &[true], &[Some(who)], tuning(issued), Trace::none(0))
+    Bots::new_with(0x424, Mode::Teams(TeamMode::Batteries), 1, &[side], &[true], &[Some(who)], tuning(issued), Trace::none(0))
 }
 
 /// What a bot has in the kit it wears, each fact by its name. A kit's weight is one of its own: every other number of the

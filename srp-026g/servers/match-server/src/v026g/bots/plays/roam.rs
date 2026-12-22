@@ -239,7 +239,7 @@ pub(crate) struct Headway {
 }
 
 impl Headway {
-    fn new(cx: &Ctx) -> Self {
+    pub(super) fn new(cx: &Ctx) -> Self {
         Self {
             at: cx.me.feet,
             time: cx.now,
@@ -248,7 +248,7 @@ impl Headway {
 
     /// Whether the bot has got nowhere for `headway_s` (it stood or went
     /// round within `headway_m`).
-    fn none(&mut self, cx: &Ctx) -> bool {
+    pub(super) fn none(&mut self, cx: &Ctx) -> bool {
         let num = |number| cx.num(number);
         if cx.me.feet.distance_xz(self.at) > num(n::HEADWAY_M) {
             *self = Self::new(cx);

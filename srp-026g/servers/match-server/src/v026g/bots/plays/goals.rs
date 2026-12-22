@@ -69,7 +69,7 @@ fn keeps_apart(kind: PlayKind) -> bool {
         | PlayKind::Sneak | PlayKind::Flank | PlayKind::Retreat | PlayKind::CoverHuman | PlayKind::LateDenial
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Resupply
         | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade => false,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike => false,
     }
 }
 

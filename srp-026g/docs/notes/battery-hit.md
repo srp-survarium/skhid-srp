@@ -68,9 +68,16 @@
   column to the right: -0.15, 0, 0.15, 0.3, 0.45 m. (The level shove of 879f0c856 landed
   0.25..0.75 m below the look and had rows at the look, 0.25 and 0.5 m down; the raised one of
   5f97ec913, its right arm shorter, 0.46..0.52 m right.)
-- **Damage (assumed):** the gun's melee data is blunt with an attacker, so patch 108 kills at
-  once wherever it lands. A battery's own damage would need its own bullet data: the owner's
-  call.
+- **Damage:** the gun's melee data is blunt with an attacker, so patch 108 kills at once wherever it
+  lands. A battery's own damage would need its own bullet data: the owner's call.
+  - Run in an emulator (2026-12-22, revision 112's exe and the original one), from the bullet's call
+    of the struck player's hit (0x2D9A60) through hit_impl, hit_body_part, the pools and check_affects
+    to the call of generate_killed_event (0x2DA170): with patch 108 one strike of 1.7 m melee data
+    kills a body of full health on each of its 12 hit boxes, through blunt armour of 0.5 and 0.95 too;
+    not while its spawn protection runs (not 1 ms before the end, 1 ms after it yes). Without the
+    patch the head, the torso and the feet die of one, hips, arms and forearms do not.
+  - Not run there: what the kill event does after its call, and the strike's own line (it is run in
+    `check_battery_hit_026g.py`). No recorded match has a strike that landed yet.
 - **Kill feed** (the owner, 2026-11-15: "whether we can add killfeed battery icon"): a battery
   icon (200) in the weapon's place, no headshot mark (patch 67's melee rule); statistics count a
   melee kill (13) of the kit, as before.

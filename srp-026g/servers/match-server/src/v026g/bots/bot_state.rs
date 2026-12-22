@@ -176,6 +176,8 @@ pub(super) struct BotWalking {
     /// ([`drive::creep_watch`]).
     pub(super) creep: Option<(Vec3, u32)>,
     pub(super) carrier_keeping: bool,
+    /// Since when it has had the battery to win by in this life, by its own ticks (`drive/strike.rs`).
+    pub(super) strikes_since: Option<u32>,
 }
 
 impl BotWalking {
@@ -189,6 +191,7 @@ impl BotWalking {
             held: drive::Held::Free,
             creep: None,
             carrier_keeping: false,
+            strikes_since: None,
         }
     }
 
@@ -205,6 +208,7 @@ impl BotWalking {
             creep,
             // Whether the last drive tick kept off a carrier: the next one sets it.
             carrier_keeping: _,
+            strikes_since,
         } = self;
         *rest = rest::RestWatch::default();
         *lane = apart::Lane::Centre;
@@ -212,6 +216,7 @@ impl BotWalking {
         *view = view_schedule::View::default();
         *held = drive::Held::Free;
         *creep = None;
+        *strikes_since = None;
     }
 }
 
@@ -782,6 +787,8 @@ pub(super) struct BotMeasured {
     pub(super) drift: nav_drift::Tally,
     /// [patch 143] [measure] Its keep-off from enemy carriers' strikes this match, and whether the last tick kept off.
     pub(super) carrier_keep: carrier_strike::KeepCounts,
+    /// [measure] The strikes it pressed the key for (`drive/strike.rs`).
+    pub(super) swings: carrier_strike::Swings,
     /// Rolls for a grenade refused because its kit held no frag (`CombatTuning::grenade_kit_cap`), the lives before this one's
     /// reflex (which counts its own).
     pub(super) frag_rolls_refused: u32,
@@ -808,6 +815,7 @@ impl BotMeasured {
             heard: sense::HeardCounts::default(),
             drift: nav_drift::Tally::default(),
             carrier_keep: carrier_strike::KeepCounts::default(),
+            swings: carrier_strike::Swings::default(),
             frag_rolls_refused: 0,
             empty_reloads: reflex::EmptyReloads::default(),
             gun_reads: guns::GunReads::default(),
@@ -827,6 +835,7 @@ impl BotMeasured {
             // `Bots::fix_drift_seen` tells it of the new life.
             drift: _,
             carrier_keep: _,
+            swings: _,
             frag_rolls_refused,
             empty_reloads,
             gun_reads,

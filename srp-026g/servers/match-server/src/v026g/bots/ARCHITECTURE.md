@@ -145,7 +145,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `group.rs`: grouping up and trading in Team Deathmatch.
 - `pincer.rs`: two teammates heading for one objective come in on two lanes.
 - `tdm_strike.rs`: a split-angle strike for a trailing team in Team Deathmatch.
-- `carrier_strike.rs`: keeping out of an enemy battery carrier's melee strike.
+- `carrier_strike.rs`: the strike with a carried battery: when one lands (Arms Race's last rung), and keeping out of an enemy carrier's reach.
 
 ### Team, root and the per-poll pipeline
 
@@ -279,6 +279,7 @@ the log) has names of its own for where a tick's keys came from; a stage's line 
 - `unstick`: the jump watched; an unstick replay's keys end the tick (`drive_tick` notes `Unstick`).
 - `reflex_tick`: the reflex's wish.
 - `look`: where the view goes.
+- `strike`: a body that wins by its strike (Arms Race's last rung), whatever its play: at an enemy near it, and the strike's key.
 - `trap_habit`: the bear-trap habit and the reaction to a trap.
 - `fight_legs`: the reflex's legs.
 - `carrier_keep`: out of an enemy carrier's strike.
@@ -439,7 +440,8 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
    `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and `TeamMode::by_mode()` with its field in `ByMode`
    (the plays that have a number per team mode then need theirs); its stock numbers in the tests' `From<Mode> for ModeRules`.
 2. Answer every `ObjectiveMap` question for it: `has_items`, `score`, `may_respawn`, `home_spots`, the body questions
-   (`carries`, `keeps_way`, `shaky_slot`, `busy_with_objective`, `escorted`: each the battery carrier today; a mode whose
+   (`carries`, `keeps_way`, `shaky_slot`, `busy_with_objective`, `escorted`: each the battery carrier today; `wins_by_strike`:
+   Arms Race's last rung; a mode whose
    scoring act is a play's state answers `busy_with_objective` from that play too, through `objective::AtObjective` on
    `plays::Running` (Research's capturer on its stand), a body running it at the objective being busy for the
    commander's jobs and pre-emption, and the others for no body), `refills_on_a_clock`, `clock`,
