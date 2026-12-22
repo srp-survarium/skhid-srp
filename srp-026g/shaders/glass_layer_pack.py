@@ -23,11 +23,11 @@ alpha. The texture is declared in the code alone: the engine builds a program's
 texture table from the reflection, which stays as it was, as do the signatures.
 Every other instruction stays where it was: the alpha test's discard is before the test.
 
-Both programs of the one-layer resolve (olta_blend.ps, vostok-glass's) become
+Both programs of the one-layer resolve (olta_blend.ps, the game's) become
 sm_4_0/glass_composite.ps: the lit layer over the kept frame, which the exe binds at
 slot 125 too, by the albedo's alpha where that is a see-through texel's. Its reflection
-is the same source's with the engine's two textures alone, the replaced program's byte
-for byte.
+is the same source's with the engine's two textures alone, at the game's slots. It loads
+texels and reads no constant, so the game's sampler and constant buffer are not in it.
 
 The reflection's stencil mark (effect_ssr's technique 1, ssr_stencil_mask.ps, the
 game's own program on both the game's and patch 440's path) is the game's source with
@@ -44,19 +44,20 @@ import sys
 
 from gbuffer_inputs import MATERIAL_PACKS, installed, sha
 from post_blend_pack import HERE, STOCK_DB, dxbc_at
-from recover import Db, Dxbc, Fxc
+from recover import Db, Fxc
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
-from shaders import INPUT, OUTPUT, Program, dest, float_bits, ins, scalar, store, string, uint, value  # noqa: E402
+from shaders import (INPUT, OUTPUT, Program, dest, float_bits, ins, resources, scalar, store, string, uint,  # noqa: E402
+                     value)
 
 RESOLVE, MASK = 'olta_blend.ps', 'ssr_stencil_mask.ps'
 FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058, RESOLVE: 2, MASK: 1}
 CHANGED = {'gbuffer_pass.ps': 498, 'gbuffer_spec_aa.ps': 498, RESOLVE: 2, MASK: 1}
 # Every pack of release/content.tsv that makes or replaces a program of the four families.
 LAYERS = MATERIAL_PACKS + ('parallax-near', 'static-detail', 'olta-coverage', 'srgb-albedo', 'specular-aa',
-                           'grass-edges', 'vostok-glass')
+                           'grass-edges')
 COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
-INPUTS = '2e354b77b7f0fffabe206b1f05aeb6961feea89e05e7ecc682696e4aed234b18'
+INPUTS = 'dab90da25f4fab4ba4321156e1236aab0b9e0c0dc9d9d3a4c34d39c9403d7cce'
 MODE_SLOT, ALBEDO_SLOT = 125, 124
 AND, DISCARD, ENDIF, FTOU, IEQ, IF, INE, LD, LT, MOVC, NE = 1, 13, 21, 28, 32, 31, 39, 45, 49, 55, 57
 NONZERO = 1 << 18
@@ -236,9 +237,19 @@ def composite():
     return p.finish()[4:]
 
 
+def interface(dx):
+    """What the resolve's effect and its vertex program meet a pixel program by: its textures' names and
+    slots, and each varying's name, index, register and components."""
+    p = Program(bytes(4) + dx)
+    textures = sorted((name, slot) for name, _, kind, slot, count in resources(p.chunks[b'RDEF']) if kind == 2)
+    varyings = [[(string(rows, uint(rows, at)).upper(), uint(rows, at + 4), uint(rows, at + 16), rows[at + 20])
+                 for at in range(8, 8 + 24 * uint(rows, 0), 24)] for rows in (p.chunks[b'ISGN'], p.chunks[b'OSGN'])]
+    return textures, varyings
+
+
 def resolve(dx, over):
-    """The composite for a resolve program: the engine's effect binds what that one's reflection names."""
-    if any(Dxbc(dx).chunks[tag] != Dxbc(over).chunks[tag] for tag in ('RDEF', 'ISGN', 'OSGN')):
+    """The composite for a resolve program."""
+    if interface(dx) != interface(over):
         raise ValueError('changed shader interface')
     return over
 
