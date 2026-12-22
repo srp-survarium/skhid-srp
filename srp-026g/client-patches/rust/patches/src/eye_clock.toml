@@ -1,0 +1,11 @@
+# Patch 420. The eye pass receives how much of the frame its two caps lost.
+name = "eye_clock"
+patch = 420
+
+[[hook]]
+site = "renderer.clock_scale"
+handler = "on_frame"
+
+[[hook]]
+site = "postprocess.eye_time"
+handler = "on_elapsed"

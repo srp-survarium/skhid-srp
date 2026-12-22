@@ -157,6 +157,18 @@ with the test true the same expressions, with it false the old outputs with each
 taken as the 0, the factor finite and not negative whatever its inputs. See
 [renderer-026g.md 4.4](../docs/notes/renderer-026g.md#44-the-light-shaders-point_light_accumulatorps-spot_light_accumulatorps).
 
+## Eye adaptation
+
+```
+tools/dev python3 srp-026g/shaders/eye_adaptation_pack.py <three-maps-021-lighting folder> <new pack folder>
+```
+
+This one-pixel shader replaces the installed eye program on every map. Preserve
+the six scene profiles in `three-maps-021-lighting@29` when updating the source.
+The builder pins the input program. Run `tools/check eye-adaptation` and
+`tools/check eye-clock` for the shader and its time input. See
+[the frame clock](../docs/notes/renderer-026g.md#eye-adaptation-and-frame-time-4281).
+
 ## The post blend (`stock/sm_4_0/`, `post_blend_pack.py`)
 
 Compile a stock source as it is to compare it to the shipped program. A Skhid change goes

@@ -3176,3 +3176,4 @@ survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool 
 survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
 survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
+vostok::render::renderer_context	frame_seconds	0x413C	f32	renderer::render stores its capped clock delta times the scene scale (0x13D219) at 0x13D26B and 0x13DBBA. The eye pass reads it at 0x1B142D.

@@ -1733,7 +1733,7 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      (gather_luminance / gather_exp_luminance: sum, min, max; final * 1/65536)
    compute_per_pixel_eye_adaptated_luminance (0x1B1400): eye_adaptation.ps (137f8461...837fa3)
      L = max(lerp(L_prev, L_cur, adaptation_factor), 0); dt = context+413Ch clamped to
-     [0, 1/30]; second constant dt / scene_view+1F0h (LIKELY adaptation_factor = dt / T)
+     [0, 1/30]; second constant adaptation_factor = dt / T (environment+1F0h, scene_view+308h)
 3 bloom ("L:bloom"): copy to bright_pixels_2x (rt 38), gather_bloom.ps (ff13d55d...1597e7)
    = 4-tap average * (bloom_parameters.x * bloom_parameters1.rgb, bloom_parameters.x)
    into rt 40 at 4x. Optional flare before blur (0x1B2666..0x1B273D), then the blur
@@ -1778,6 +1778,36 @@ followed exp(-1.8 r^2), r the distance from the screen's centre in texture units
 between the looks; with the power at 0, 0.99 throughout (the owner, 2026-12-10: "those are shadows
 on top disappearing", "as I start looking down"). The edit list `no-vignette-1.json` sets it to 0 on
 every match map. OBSERVED (headless captures, `private/renders/image-stability/shade/`).
+
+### Eye adaptation and frame time (#4281)
+
+`renderer::render` subtracts its clocks (+2E8h minus +2E4h), clamps the result to
+[0, 1/15] at 0x13D1CD..0x13D1F7 and multiplies it by the scene scale at 0x13D219.
+Both paths store this in context+413Ch (0x13D26B and 0x13DBBA). The eye pass caps that
+again at 1/30 s. The constructor registers `elapsed_time` at +128h and
+`adaptation_factor` at +12Ch (0x1B02A4..0x1B0325). The two writes at 0x1B146A and
+0x1B1496 supply the capped time and that time divided by the environment's time
+constant T. The caller at 0x1B16B8..0x1B16E3 skips this pass when |T| < 0.05 s.
+
+Patch 420 saves the ratio of the first pair of times before the scene multiplier
+load at 0x13D204. It computes the second ratio at 0x1B1464, just after the game
+saved the delta for `adaptation_factor`. The two ratios multiply to the fraction of
+elapsed time needed to undo both caps. The formerly unused `elapsed_time` carries
+this multiplier. No other consumer of context+413Ch changes. A stopped clock keeps
+a zero step. With a long stall the eye can go straight to the target.
+
+`eye-adaptation@1` restores the scaled time step on the one-pixel draw. An older
+client supplies at most 1/30 in the multiplier slot, which the shader treats as 1.
+An older shader ignores that slot, and sees its usual capped factor. The default
+curve moves luminance by `1 - exp(-dt / T)`. Six exposure profiles in the installed
+lighting pack already move reciprocal luminance exponentially and use the recovered
+time directly. Their environment time constant is one second. The lobby profile has
+equal endpoints. A change to the installed program requires rechecking these profiles.
+
+`tools/check eye-clock` exercises both detours and both real constant-buffer writes
+in Unicorn. `tools/check eye-adaptation` checks the compiler output and manifest.
+Check a bright-to-dark transition and the reverse at 10, 20, 30 and 60 fps in a
+stock scene and a port, including the first frame after a pause.
 
 ### 10.1 Motion vectors and TAA
 

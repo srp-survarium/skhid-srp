@@ -1359,3 +1359,12 @@ pub fn set_taa_frame_index(ctx: &mut Context<'_>, index: u32) {
 pub fn history_from_resolve(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Ecx, 0x34);
 }
+
+/// The scaled frame time before the eye pass's own 1/30 s cap.
+pub fn eye_frame_seconds(ctx: &Context<'_>) -> f32 {
+    // SAFETY: ECX still holds the render thread's context at 0x1B1464.
+    // The pass just read this same field at 0x1B142D.
+    let renderer = unsafe { raw::site::postprocess_eye_time::context(ctx) }.expect("eye pass context");
+    // SAFETY: the context is live through the draw. Only this thread writes its time.
+    unsafe { renderer.frame_seconds().read() }
+}

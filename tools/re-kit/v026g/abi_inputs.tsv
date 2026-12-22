@@ -1086,7 +1086,7 @@ va	name	location	role	basis
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+24	the cook parameters copy (on_textures_loaded &[esp+80h]): +13Ch its name text (0x12F052)	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+28	a pair forwarded as create_texture_from_memory entry ESP+16 and ESP+20 (0x12F086)	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+32	a value forwarded as create_texture_from_memory entry ESP+24 (0x12F09A)	observed
-0x00132a90	vostok::render::backend::set_ps_constant	EAX	the constant host written (mov eax,[ebx+0F0h] / call, 0x182586), offset at +10h (low byte), PS slot at +14h (FFFFh unbound), size at +16h, stamp at +28h compared with the global backend +2A3Ch (0x132A9E)	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EAX	the constant host written (mov eax,[ebx+0F0h] / call, 0x182586), byte count at +10h (low byte), PS slot at +14h (FFFFh unbound), byte offset at +16h, stamp at +28h compared with the global backend +2A3Ch (0x132A9E)	observed
 0x00132a90	vostok::render::backend::set_ps_constant	EDI	the backend, [2260490h] (0x18258D), +29C0h counts even unbound calls (0x132AD5)	observed
 0x00132a90	vostok::render::backend::set_ps_constant	entry ESP+4	the value: a float4 buffer (lea eax,[esp+10h] / push eax, 0x1825B0)	observed
 0x00135440	vostok::render::material_cook::translate_query	ECX	material cook owner (0x13545A, 0x1354F1)	observed
@@ -1174,7 +1174,7 @@ va	name	location	role	basis
 0x0013ce00	vostok::render::renderer::render_stages	EAX	renderer receiver	inferred
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+4	renderer receiver	inferred
 0x0013ced0	vostok::render::renderer::render_flash_ui	stack+8	output-window pointer	inferred
-0x0013d010	vostok::render::renderer::render	stack+4	renderer receiver (EBX at 0x13D023); its float clock +2E4h is copied to context+4140h, the scene_time constant, at 0x13D249..0x13D257	observed
+0x0013d010	vostok::render::renderer::render	stack+4	renderer receiver (EBX at 0x13D023); its float clock +2E4h is copied to context+4140h, the scene_time constant, at 0x13D249..0x13D257. The difference +2E8h minus +2E4h, capped to 1/15 s and scaled by the scene, goes to +413Ch at 0x13D26B and 0x13DBBA	observed
 0x0013d010	vostok::render::renderer::render	stack+8	scene resource reference, dereferenced at 0x13D0A9..0x13D0AC and stored to context+416Ch at 0x13D210	observed
 0x0013d010	vostok::render::renderer::render	stack+12	scene-view resource reference, dereferenced at 0x13D0AE..0x13D0B1, set by set_scene_view at 0x13D244	observed
 0x0013d010	vostok::render::renderer::render	stack+16	output-window resource reference	inferred
@@ -1916,7 +1916,7 @@ va	name	location	role	basis
 0x001b1160	vostok::render::stage_postprocess::clear_surface	stack+4	render-target handle	inferred
 0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	stack+4	postprocess receiver	inferred
 0x001b1210	vostok::render::stage_postprocess::measure_per_pixel_luminance	stack+8	input frame texture	inferred
-0x001b1400	vostok::render::stage_postprocess::compute_per_pixel_eye_adaptated_luminance	ESI	postprocess receiver	inferred
+0x001b1400	vostok::render::stage_postprocess::compute_per_pixel_eye_adaptated_luminance	ESI	postprocess receiver, its context at +4 and the elapsed_time and adaptation_factor hosts at +128h and +12Ch (0x1B142A..0x1B1496)	observed
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EAX	postprocess receiver	inferred
 0x001b1650	vostok::render::stage_postprocess::compute_luminance_parameters	EDI	four-float output buffer	inferred
 0x001b1700	vostok::render::stage_postprocess::execute_disabled	ECX	postprocess receiver at 0x1B3516, saved in EBP at 0x1B170E	observed
