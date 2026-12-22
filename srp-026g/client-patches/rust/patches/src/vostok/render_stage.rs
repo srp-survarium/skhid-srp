@@ -510,12 +510,13 @@ pub fn set_sky_technique(ctx: &Context<'_>, technique: Technique) {
 /// `complex_post_process_blend_v011w_026g` (0.11e's equations on 0.26g's inputs).
 pub const POST_V011W: Technique = Technique::new(1);
 
-/// Appended for an 85% or 67% launch after the native and 0.11e techniques.
-pub const TEMPORAL_UPSCALE: Technique = Technique::new(2);
-
 /// SMAA T2x's two-sample resolve (`smaa_resolve`): the temporal effect's
 /// technique 2, the twin compiled after 0.11e's (v011w_render).
 pub const SMAA_RESOLVE: Technique = Technique::new(2);
+
+/// The temporal upscale of the 85% and 67% scales, after the native, 0.11e
+/// and SMAA T2x techniques.
+pub const TEMPORAL_UPSCALE: Technique = Technique::new(3);
 
 /// The effect vector at +E8h starts with pass 000. The renderer selected
 /// 100 when EDX is (E8h/4) + 4. Keep every other combination native.
@@ -635,8 +636,8 @@ pub(crate) fn resolve_wide(ctx: &Context<'_>) -> crate::wide_bloom::Levels {
 }
 
 /// At options.aa_choices the menu has pushed the three stock keys and
-/// their count: the row takes `labels`' keys and count instead, a static
-/// table of thin pointers as the native one at 0xA742E8.
+/// their count: the row takes `count` keys at `labels`, a static table of
+/// thin pointers as the native one at 0xA742E8.
 pub(crate) fn aa_choices(ctx: &Context<'_>, labels: &'static [&'static [u8; 20]]) {
     // SAFETY: only at the push of the receiver. Both outgoing dwords
     // belong to this call. The menu only reads the static table.

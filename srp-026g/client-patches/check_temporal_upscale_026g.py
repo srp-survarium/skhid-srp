@@ -93,14 +93,14 @@ def draw(m, final):
     assert reg(ECX) == 32
     m.run(0x1B2E6C, {0x1B2EC2}, regs)
     m.run(0x1B2EC2, {0x1B2ECA}, regs)
-    assert reg(EAX) == EFFECT and reg(ECX) == 2
+    assert reg(EAX) == EFFECT and reg(ECX) == 3
 
     # A filmic map reads the full-size resolve from history for its blur.
     m.w(GAME_SCENE + 4, RENDER_SCENE)
     set_project(m, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(200)})
     insert(m, PROJECT)
     m.run(0x1B2EC2, {0x1B2ECA}, regs)
-    assert reg(EAX) == EFFECT and reg(ECX) == 2
+    assert reg(EAX) == EFFECT and reg(ECX) == 3
     # The eight-place sequence and the saved history must switch with it.
     view, history = HEAP + 0x600000, HEAP + 0x630000
     m.w(CONTEXT + 0x119C, TABLE)

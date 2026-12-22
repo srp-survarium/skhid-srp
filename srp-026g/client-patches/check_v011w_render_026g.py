@@ -453,8 +453,10 @@ def check_temporal(stock, patched):
         assert any(e[0] == "set_texture" and e[2:4] == ("t_current_frame_color", "$user$albedo") for e in native)
         native = [(*e[:3], "$user$accum_ambient_lights", e[4]) if e[0] == "set_texture"
                   and e[2] == "t_current_frame_color" else e for e in native]
-        twin = [(*e[:4], "temporal_antialiasing_v011w", e[5]) if e[0] == "begin_pass" else e for e in native]
-        assert run_compile(patched, 0x1D6960, caching) == [native, twin]
+        # 0.11e's resolve, SMAA T2x's and the upscale, at every start.
+        twins = [[(*e[:4], ps, e[5]) if e[0] == "begin_pass" else e for e in native]
+                 for ps in ("temporal_antialiasing_v011w", "smaa_resolve", "temporal_upscale")]
+        assert run_compile(patched, 0x1D6960, caching) == [native, *twins]
     for m in (stock, patched):
         m.stubs = {}
 

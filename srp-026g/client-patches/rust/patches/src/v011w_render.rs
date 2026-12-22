@@ -712,13 +712,14 @@ pub fn on_post_blend_11_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRen
     }
 }
 
-/// The two-sample resolve (0.11e's, the stock 2xTAA's) needs exactly two
-/// opposite offsets and the previous input, as supplied by the stock engine:
-/// the alpha profiles' frames, and SMAA T2x's (its second sample, `smaa.rs`).
+/// The alpha resolve needs exactly two opposite offsets and the
+/// previous input, as supplied by the stock engine.
 pub(crate) fn uses_two_samples(ctx: &Context<'_>, site: StageSite) -> bool {
     // All upscaled maps use patch 347's eight phases. A raw scene
     // sample cannot be copied into an output-size history texture.
-    !crate::hud_options::upscaling(ctx.thread()) && matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. }))
+    // SMAA T2x's frames take this path with `smaa_resolve`, at every look.
+    !crate::hud_options::upscaling(ctx.thread())
+        && (crate::smaa::two_samples() || matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. })))
 }
 
 /// Keep the profile-specific techniques at their existing indices and
@@ -729,12 +730,11 @@ fn end_scaled(ctx: &Context<'_>, site: CompileSite, profile: Twins, scaled: Twin
     ROUNDS_NOW.with(ctx.thread(), |r| r.end_rounds(compiler, profile, |pass| (pass == profile).then_some(scaled)))
 }
 
-/// The temporal effect's twins, techniques 1 and 2: 0.11e's two-sample
-/// resolve, then SMAA T2x's (`smaa.rs`), which averages in linear light.
 pub fn on_temporal_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::TemporalPass);
     let ps = match ROUNDS_NOW.with(ctx.thread(), |r| r.twins(compiler)) {
         Some(Twins::Temporal) => c"temporal_antialiasing_v011w",
+        Some(Twins::SmaaResolve) => c"smaa_resolve",
         Some(Twins::Upscale) => c"temporal_upscale",
         _ => return Flow::Continue,
     };
@@ -742,8 +742,17 @@ pub fn on_temporal_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The temporal effect's twins: 0.11e's resolve, SMAA T2x's, then the
+/// upscale (render_stage's POST_V011W, SMAA_RESOLVE, TEMPORAL_UPSCALE), at
+/// every start: Apply can pick any of them.
 pub fn on_temporal_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnTemporalCompiledExit> {
-    match end_scaled(ctx, CompileSite::TemporalEnd, Twins::Temporal, Twins::Upscale) {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::TemporalEnd);
+    let next = |round| match round {
+        Twins::Temporal => Some(Twins::SmaaResolve),
+        Twins::SmaaResolve => Some(Twins::Upscale),
+        _ => None,
+    };
+    match ROUNDS_NOW.with(ctx.thread(), |r| r.end_rounds(compiler, Twins::Temporal, next)) {
         End::Twins => Flow::Exit(vostok::V011WRenderOnTemporalCompiledExit::Begin),
         End::Return => Flow::Continue,
     }
