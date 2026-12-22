@@ -941,6 +941,19 @@ impl IdTarget {
     }
 }
 
+/// After the last models that record (`gbuffer.models_drawn` of the world's): the backend's fourth slot is empty
+/// again, as `stage_gbuffer::execute` set it. What the stage draws next has programs with three outputs or
+/// fewer, which would leave a bound fourth target undefined.
+pub fn recorded(_: &Context<'_>) {
+    // SAFETY: the render thread; the backend's fourth slot and its changed byte, as set_render_targets
+    // (0x11B6B2..0x11B6C0) writes them for no target.
+    unsafe {
+        let Some(backend) = raw::image::backend_global().backend() else { return };
+        core::ptr::write(backend.render_target3(), 0);
+        core::ptr::write(backend.render_target3_changed(), 1);
+    }
+}
+
 /// The size of the G-buffer's targets this frame: that of the texture behind the backend's first target, which
 /// `stage_gbuffer::execute` has just set (`gbuffer.targets_set`).
 pub fn frame_size(_: &Context<'_>) -> Option<[u32; 2]> {

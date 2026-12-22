@@ -151,6 +151,8 @@ struct State {
     id: Option<IdTarget>,
     /// Whether this frame's G-buffer wrote the triangles' records: the map's surface is drawn.
     recorded: bool,
+    /// How many `render_models` are still to draw with the fourth target bound in this frame's G-buffer stage.
+    recording: Recording,
     /// Frames the surface was drawn, for the draws' table's upkeep.
     frames: u32,
 }
@@ -165,8 +167,21 @@ static STATE: Lock<State> = Lock::new(State {
     leaving: None,
     id: None,
     recorded: false,
+    recording: Recording::Done,
     frames: 0,
 });
+
+/// `stage_gbuffer::execute` draws the first person's models, the grass and the particles, then the world's models
+/// (0x177CAE..0x177CD2): the fourth target is bound from before the first to after the second `render_models`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Recording {
+    /// The first person's models are next.
+    FirstPerson,
+    /// The world's models are next.
+    World,
+    /// Nothing more records this frame.
+    Done,
+}
 
 /// on_configs_loaded's start: the command registered (once).
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -438,6 +453,7 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
             _ => false,
         };
+        state.recording = if state.recorded { Recording::FirstPerson } else { Recording::Done };
         if !state.recorded {
             surface::not_drawing(ctx);
         }
@@ -462,6 +478,16 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `gbuffer.models_drawn`: what the stage draws after a `render_models` reads no window.
 pub fn on_models_drawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
     surface::models_drawn(ctx);
+    STATE.with(ctx.thread(), |state| {
+        state.recording = match state.recording {
+            Recording::FirstPerson => Recording::World,
+            Recording::World => {
+                surface::recorded(ctx);
+                Recording::Done
+            }
+            Recording::Done => Recording::Done,
+        };
+    });
     Flow::Continue
 }
 
