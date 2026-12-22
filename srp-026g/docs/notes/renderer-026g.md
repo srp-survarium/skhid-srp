@@ -3008,6 +3008,24 @@ reconstruction needs, and only fxc reproduces the shipped bytes.
 - *Patch 419* (`shader_share`, `client_patch.md` section 3.157): a vertex or pixel shader about to
   be made from the DXBC a live shader of the same family was made from is that shader. Its table
   is 64 KiB of the patches' arena.
+- *Patch 424* (#4287, `shader_model`), optional program per permutation. A second query for
+  an absent family would hit the missing-file path in `converted_shader_loaded` (0x3DC9F7).
+  Keep one lookup. A paired file has the original include records and a normal SM4.0 DXBC,
+  with the original chunks unchanged and a final `PRIV` chunk containing `SRP5` and one
+  full SM5.0 DXBC. The pair costs 16 extra bytes beyond the two programs and
+  the one prefix. No file in this change uses the format yet.
+  At 0x3DCA83 the file view is still at ESP+20h, with the size at ESP+24h. The engine
+  has computed EAX and ECX, the program after the include records and its byte count.
+  When the device (+124h) is at least feature level 11_0, the hook can select the inner
+  program of the same stage. The engine then stores both values (+120h and +12Ch).
+  The file's owner stays in +118h. Sharing, creation and reflection all see the same
+  selected bytes. Ordinary files, lower levels and an absent device keep the whole
+  original DXBC. The choice holds for that resource's lifetime. This assumes validated
+  pack inputs and a fixed device. It does not retry a driver rejection after creation.
+  The cook test uses real fxc vertex and pixel pairs. Separately, forced feature levels
+  10_0 and 11_0 on WineD3D and on software and RTX 3060 Ti DXVK accepted the outer
+  programs. All three accepted the inner ones at 11_0. D3DCompiler_43's D3DReflect
+  with the game's IID (0x8B9F2C) returned the expected stages, model versions and counts.
 - *The measurement* (not run): one replay of a full match in the exe without patch 419 and with
   it, `SKHID_MEMORY_PROFILE=on`, the snapshot at the match's close. Compare the live blocks of the
   three sites in `create_xs_hw_impl` (0x3C27B9, 0x3C2E29, 0x3C3499; a block is a shader) and the

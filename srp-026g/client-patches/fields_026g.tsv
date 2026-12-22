@@ -3192,3 +3192,5 @@ survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[eb
 survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
 vostok::render::renderer_context	frame_seconds	0x413C	f32	renderer::render stores its capped clock delta times the scene scale (0x13D219) at 0x13D26B and 0x13DBBA. The eye pass reads it at 0x1B142D.
+vostok::render::shader_file_frame	file	0x20	ptr<u8>	converted_shader_loaded at 0x3DCA83, ESP+20h the managed file start read at 0x3DCA69
+vostok::render::shader_file_frame	size	0x24	u32	the managed file size read at 0x3DCA6F, before taking off the include records

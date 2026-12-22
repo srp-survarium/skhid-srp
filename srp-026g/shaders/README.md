@@ -833,3 +833,17 @@ The original is an OLTA tile without holes cut by an alpha test. Start with the 
 material, take out its distortion, and keep the tile's culling, Fresnel, gloss range and maps.
 See the renderer notes, section 9.3, for the limitation when two panes overlap. Only use this pack
 for the trial. It needs no new shader or executable and changes no model or collision data.
+### Shader Model 5 on feature level 11 (#4287)
+
+`shader_models.pair(four, five)` takes the raw compiled DXBC for a pixel or vertex
+program (4.0, 5.0). Put its return value after the usual game include records.
+The result is a working SM4 binary with a private chunk containing the optional
+SM5 version. Leave unpaired programs and include records alone. Patch 424 selects
+the alternative, when eligible, before shader sharing. See renderer-026g.md §12.
+
+The builder checks the two container checksums, stages, signatures, named resources,
+slots, constant buffers and flat variable layouts. Constant structs and initializers
+are outside its supported subset. Run `tools/check shader-model` for the installed
+selector. Each pack using this format also needs a check that rebuilds both programs
+and verifies the pinned files. Compare actual renders for that particular change.
+A matching interface can produce different pixels.

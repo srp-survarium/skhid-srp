@@ -8926,3 +8926,5 @@ va	name	location	role	basis
 0x00243570	survarium::camera_director::set_input_active [descriptive]	entry ESP+4	input active flag forwarded to camera slot +0Ch by tail jump 0x243584	observed
 0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	EAX	the render options ([2260498h] at fill_shader_macro_list 0x3C9B46): its +0 the first option command, a list by +4	observed
 0x003cf410	vostok::render::shader_macros::fill_global_macros [descriptive]	ECX	the macro vector (fill_shader_macro_list's ESI)	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	ESP+20h at 0x3DCA83	managed file view {data, bytes} from 0x3DD990, held at binary_shader_source+118h	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	EAX, ECX at 0x3DCA83	DXBC pointer and byte count after the 4 + 264*n byte include prefix, stored at EDX +120h and +12Ch	observed
