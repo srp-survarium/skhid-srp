@@ -741,7 +741,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     // the last of them (one of them may be the press that started the use, and a use runs a holster from its press).
     if take.pressed.is_none()
         && let Some(presses) = cx.bot.use_pressed
-        && presses.at_battery(at)
+        && presses.were_at(at)
         && presses.last >= take.begun
     {
         take.pressed = Some(presses.last);

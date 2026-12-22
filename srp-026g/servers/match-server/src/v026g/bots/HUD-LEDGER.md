@@ -12,7 +12,7 @@ decisions, and its main readers. Functions, not line numbers.
 
 The score bar: batteries home, or tickets, by team. Blackout hides it.
 
-- `MatchView::standing` (`Standing`, made by the tracker from the worlds' points by team; `Standing::points` gives a team its
+- `MatchView::standing` (`Standing`, made by the tracker from the worlds' points by team, or from what a lone rule shows; `Standing::points` gives a team its
   points and the other team's, none for a lone side) → `ObjectiveMap::score_gap_full_at`, `MatchSignals` (`signals.rs`: `score_gap`) → the push's
   opening, the breach's points (`commander.rs`), the plays' behind-late and behind-holds inputs (`plays/mod.rs`),
   `zone_take.rs`, Collect, GuardLead, Retreat, Raid.
@@ -130,6 +130,37 @@ Never how many enemies are inside, nor who.
   it (one draw an attack), each answerer's notice delay, and who can be there before the timer runs out
   (`TeamOrders::answers`) → `plays::contest` (`plays/contest.rs`): the timer under the unit, to step inside at its end;
   the attack's end, to end.
+
+## `ArtefactOnMap`
+
+Catch the Artifact: the artefact on every player's corner minimap and Tab map all match long (`docs/notes/catch-the-battery.md`,
+"Always on the map"): where it lies, with the countdown to its next place under the match clock, or the dot of the player who
+carries it, seen or not. The maps show no height; the bots take the artefact's and the carrier's own (a player who knows the map
+reads the floor).
+
+- `view::LoneShown::of` (`view/lone.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`, the map's
+  `MapMode::catch_battery`) → `WorldFacts::lone` → `MatchView::standing` (`Standing::Lone`, `LoneShown::Catch`: `ArtefactShown`). A
+  world tells it, so a take or a drop is known to the bots up to a world's gap (about 2 s) after the players' own HUDs show it.
+- `Standing::artefact_carrier` → `know::carrier_dot` (`know/minimap.rs`): at each think the carrier's place as a percept of
+  `Source::Hud`, for every other side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
+- `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
+- `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
+  `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).
+
+## `HeldTimes`
+
+Catch the Artifact: each player's held time, m:ss, on the Tab list, and the goal of 3:00 in the message at the start.
+
+- `LoneShown::Catch` (`held_ms`, to the whole second as shown; `to_win_ms`) → `ObjectiveMap::progress` → `ObjectiveMap::quarry`
+  (how near the carrier is to winning), and → `plays::grab` (how much the bot needs the artefact).
+
+## `LadderKills`
+
+Arms Race: each player's kills that counted for the ladder, on the Tab list: every gun climbed, he has the battery in his hands.
+
+- `LoneShown::Race` (`ladder_kills`) → `ObjectiveMap::progress` → `ObjectiveMap::quarry` (a body with the battery), and
+  `PlaceView::carrying` of such a body (`view.rs`: the battery is seen in his hands, as a carrier's is) → every reader of a
+  battery in the hands (the keep-off of its strike, `carrier_strike.rs`; the bot's own fire, sprint and items).
 
 ## Open: reads of enemy truth no HUD gives
 

@@ -307,7 +307,7 @@ pub(super) fn urgent(play: PlayKind) -> bool {
     match play {
         PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Raid | PlayKind::Station
         | PlayKind::Retreat | PlayKind::Heal | PlayKind::Hunt | PlayKind::Trade | PlayKind::LateDenial | PlayKind::Capture
-        | PlayKind::Contest => true,
+        | PlayKind::Contest | PlayKind::Grab | PlayKind::Evade => true,
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Sneak | PlayKind::Flank | PlayKind::Crossfire
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Buddy
         | PlayKind::Cut | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot => false,

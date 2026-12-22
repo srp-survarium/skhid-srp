@@ -1102,6 +1102,52 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     assert_eq!(stripped.playing.use_pressed, None);
 }
 
+/// Catch the Artifact's take by the same press: once as the view enters the artefact within the rule's reach, and not again while the
+/// play keeps that press; on the key's down edge alone; none from too far, off it, or with the view held for a throw.
+#[test]
+fn an_artefact_is_pressed_at_once_as_the_view_meets_it() {
+    use crate::v026g::bots::kin::yaw_of;
+    use crate::v026g::bots::objective::LoneMode;
+    use crate::v026g::bots::view::{LoneShown, Mode};
+    let tuning = crate::v026g::bots::tuning::Tuning::default();
+    let mut s = crate::v026g::bots::plays::tests::Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
+    let at = Vec3::new(25.0, 0.13, 12.0);
+    s.bot(0, 0, Vec3::new(26.0, 0.0, 12.0));
+    let looking_from = |x: f32| {
+        let mut me = PlaceView { feet: Vec3::new(x, 0.0, 12.0), ..s.view.places[0].clone() };
+        for _ in 0..4 {
+            let eye = me.eye();
+            me.yaw = yaw_of([at.x - eye.x, at.z - eye.z]);
+            me.pitch = (at.y - eye.y).atan2(eye.distance_xz(at));
+        }
+        me
+    };
+    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Artefact { at, rule: LoneShown::rule_for_test() });
+    let presses = |bot: &mut Bot, me: &PlaceView, using: bool| -> Vec<bool> {
+        (0..4)
+            .map(|tick| {
+                let time = 1_000 + tick * 50;
+                let pressed = press_on_meet(bot, me, me.eye(), &asks, using, &s.tactics, time);
+                let keys = std::mem::take(&mut bot.keying.press);
+                keep_use_press(bot, me, me.eye(), pressed, keys, time);
+                bot.keying.sent_keys = keys;
+                keys & key::USE != 0
+            })
+            .collect()
+    };
+    let near = looking_from(26.0);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+    assert_eq!(presses(&mut bot, &near, true), [true, false, false, false]);
+    assert_eq!(bot.playing.use_pressed.map(|p| (p.first, p.count)), Some((1_000, 1)));
+    let mut held = Bot::new(1, 0, Side::FIRST, None, &tuning);
+    held.keying.sent_keys = key::USE;
+    assert_eq!(presses(&mut held, &near, true), [false, true, false, false], "a down edge");
+    let away = PlaceView { yaw: near.yaw + std::f32::consts::PI, ..near.clone() };
+    for (me, using) in [(&looking_from(28.0), true), (&away, true), (&near, false)] {
+        assert_eq!(presses(&mut Bot::new(1, 0, Side::FIRST, None, &tuning), me, using), [false; 4], "{:?}", me.feet);
+    }
+}
+
 #[test]
 fn a_use_takes_the_view_when_in_reach_and_the_reflex_holds_none_for_a_grenade() {
     let eye = super::view::still_eye(Vec3::ZERO, false);

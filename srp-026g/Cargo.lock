@@ -526,6 +526,7 @@ name = "match-server"
 version = "0.1.0"
 dependencies = [
  "artefact-hunt-rule",
+ "catch-battery-rule",
  "client-body",
  "crc32fast",
  "ffa-spawn",

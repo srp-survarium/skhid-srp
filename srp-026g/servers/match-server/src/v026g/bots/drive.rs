@@ -295,40 +295,59 @@ fn drive_tick_inner(
 /// ([`keep_use_press`]). Each press is logged with its tick and the ray's distance; the ticks the ray met, the let-go ticks, a
 /// tick whose eye had the box within the use ray and whose view passed it by, and a meeting ray while the view is held for a
 /// throw ([`Gates::using`]: no press) are counted (`take_counts`).
+///
+/// Catch the Artifact's artefact ([`plays::UseOn::Artefact`]) is taken by the same press from the same eye, with the mode's own
+/// test (`plays::grab::view_takes`, exe patch `catch_battery`); one press at a time (`Bot::use_pressed`). The ray's counts
+/// are the batteries' alone.
 fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) -> Option<Vec3> {
     use plays::collect::{RayMeets, take_counts};
-    let at = intent.use_on_meet?;
     // A carrier takes no battery (`can_use` 0x300710 refuses it): no test.
     if me.carrying.is_some() {
         return None;
     }
-    // Down on the tick before: let go now, so the next press is a down edge; no ray test on such a tick.
-    if bot.keying.sent_keys & key::USE != 0 {
-        take_counts::count(take_counts::Count::MeetLetGo);
-        return None;
-    }
-    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at, tactics.use_ray_m) {
-        // The view held for a grenade between its press and its launch: no use then (`Gates::using`).
-        RayMeets::Meets if !using => {
-            take_counts::count(take_counts::Count::MeetTick);
-            take_counts::count(take_counts::Count::OnTheMoveRefused);
-            log::debug!("player {} (the server's bot) at {} ms: take's press refused: the view is held for a throw", me.place, time);
+    let key_down = bot.keying.sent_keys & key::USE != 0;
+    match intent.use_on_meet? {
+        // Down on the tick before: let go now, so the next press is a down edge; no ray test on such a tick.
+        plays::UseOn::Battery(_) if key_down => {
+            take_counts::count(take_counts::Count::MeetLetGo);
             None
         }
-        RayMeets::Meets => {
-            take_counts::count(take_counts::Count::MeetTick);
-            bot.keying.press |= key::USE;
-            Some(at)
+        plays::UseOn::Battery(at) => {
+            match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at, tactics.use_ray_m) {
+                // The view held for a grenade between its press and its launch: no use then (`Gates::using`).
+                RayMeets::Meets if !using => {
+                    take_counts::count(take_counts::Count::MeetTick);
+                    take_counts::count(take_counts::Count::OnTheMoveRefused);
+                    log::debug!("player {} (the server's bot) at {} ms: take's press refused: the view is held for a throw", me.place, time);
+                    None
+                }
+                RayMeets::Meets => {
+                    take_counts::count(take_counts::Count::MeetTick);
+                    bot.keying.press |= key::USE;
+                    Some(at)
+                }
+                RayMeets::Missed => {
+                    take_counts::count(take_counts::Count::OnTheMoveRayMissed);
+                    None
+                }
+                RayMeets::Out => None,
+            }
         }
-        RayMeets::Missed => {
-            take_counts::count(take_counts::Count::OnTheMoveRayMissed);
-            None
+        plays::UseOn::Artefact { at, rule } => {
+            let pressed = bot.playing.use_pressed.is_some_and(|presses| presses.were_at(at));
+            let takes = !key_down
+                && !pressed
+                && using
+                && plays::grab::view_takes(rule, &tactics.world.sight, eye, super::geom::view_dir(me.yaw, me.pitch), at);
+            takes.then(|| {
+                bot.keying.press |= key::USE;
+                at
+            })
         }
-        RayMeets::Out => None,
     }
 }
 
-/// [take.press_on_meet] [`press_on_meet`]'s press at the battery lying at `at`, kept for the play (`Bot::use_pressed`) only
+/// [take.press_on_meet] [`press_on_meet`]'s press at what lies at `at`, kept for the play (`Bot::use_pressed`) only
 /// once it is in the tick's keys (`keys`): one the escape's strip took back (`resolve_escape_and_traps`) was never sent.
 fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, at: Option<Vec3>, keys: u32, time: u32) {
     use plays::collect::{UsePresses, take_counts};
