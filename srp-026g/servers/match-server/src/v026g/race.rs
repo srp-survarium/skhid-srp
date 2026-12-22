@@ -130,7 +130,7 @@ impl Race {
                 let ahead = field().filter(|(other, _)| other.count > runner.count).count();
                 let minutes = player.time_in_match_ms as f32 / 60_000.0;
                 format!(
-                    "the human at place {}{} came {} of {} with {}: {} kills and {} deaths, {:.2} kills a minute over {minutes:.1} min",
+                    "the human at roster place {}{} came {} of {} with {}: {} kills and {} deaths, {:.2} kills a minute over {minutes:.1} min",
                     player.place,
                     if in_at_the_end(player) { "" } else { ", gone before the end," },
                     ahead + 1,
@@ -321,7 +321,7 @@ mod tests {
             (catch_the_battery(&[95_900, 20_000, 100_000, 180_000], None), "3 of 4 with 95 of 180 s held"),
             (arms_race(&[31, 8, 6, 2]), "1 of 4 with 31 ladder kills (30 give the battery)"),
         ] {
-            assert_eq!(race.human_lines(&players), [format!("the human at place 0 came {came}: {kills}")]);
+            assert_eq!(race.human_lines(&players), [format!("the human at roster place 0 came {came}: {kills}")]);
         }
     }
 
@@ -343,10 +343,10 @@ mod tests {
         assert_eq!(
             race.human_lines(&players),
             [
-                "the human at place 0 came 1 of 3 with 9 of 30 kills: 9 kills and 4 deaths, 0.90 kills a minute over 10.0 min",
-                "the human at place 4, gone before the end, came 3 of 4 with 5 of 30 kills: 5 kills and 6 deaths, 2.50 kills a minute \
+                "the human at roster place 0 came 1 of 3 with 9 of 30 kills: 9 kills and 4 deaths, 0.90 kills a minute over 10.0 min",
+                "the human at roster place 4, gone before the end, came 3 of 4 with 5 of 30 kills: 5 kills and 6 deaths, 2.50 kills a minute \
                  over 2.0 min",
-                "the human at place 5 came 2 of 3 with 7 of 30 kills: 7 kills and 1 deaths, 1.40 kills a minute over 5.0 min",
+                "the human at roster place 5 came 2 of 3 with 7 of 30 kills: 7 kills and 1 deaths, 1.40 kills a minute over 5.0 min",
             ]
         );
     }
