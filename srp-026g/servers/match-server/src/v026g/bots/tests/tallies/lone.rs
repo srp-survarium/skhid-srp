@@ -384,6 +384,7 @@ fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -
             Some(BatteryLifeEnd::Died(KillWith::Gun)) => "shot",
             Some(BatteryLifeEnd::Died(KillWith::Blast)) => "blast",
             Some(BatteryLifeEnd::Died(KillWith::Strike)) => "strike",
+            Some(BatteryLifeEnd::Alone) => "alone",
         };
         serde_json::json!([life.place, seconds(life.from), life.ended.map(|(at, _)| seconds(at)), how])
     });

@@ -84,8 +84,10 @@ pub(crate) struct BatteryLife {
 pub(crate) enum BatteryLifeEnd {
     /// Its strike killed: the match.
     Won,
-    /// It died of a gun, a blast or a strike, or by itself.
+    /// Another killed it with a gun, a blast or a strike.
     Died(KillWith),
+    /// It died by nobody else's hand: its own grenade, a zone, a life given up. No kill of the rule's.
+    Alone,
 }
 
 /// What a place's client has done of the rule.
@@ -207,12 +209,17 @@ impl RaceRule {
         }
     }
 
+    /// `place` died at `tick`, `end` says by what: a death on the battery's rung is counted.
+    fn died(&mut self, place: Place, tick: u32, end: BatteryLifeEnd) {
+        if self.has_battery(place) {
+            self.climbed[place].battery_rung_deaths += 1;
+            self.end_battery_life(place, tick, end);
+        }
+    }
+
     /// `killer` killed `victim` at `tick` `with` what. The winner, once there is one.
     pub(crate) fn kill(&mut self, killer: Place, victim: Place, with: KillWith, tick: u32) -> Option<Place> {
-        if self.has_battery(victim) {
-            self.climbed[victim].battery_rung_deaths += 1;
-            self.end_battery_life(victim, tick, BatteryLifeEnd::Died(with));
-        }
+        self.died(victim, tick, BatteryLifeEnd::Died(with));
         let weapon = match with {
             KillWith::Gun => Weapon::Ladder(self.climbers[killer].held),
             KillWith::Strike => Weapon::BatteryStrike,
@@ -340,6 +347,14 @@ impl Game {
     /// Whether `place` is on the battery's rung, held up or not yet: no gun fires.
     pub(super) fn battery_in_hands(&self, place: Place) -> bool {
         matches!(&self.lone, Some(LoneRule { goal: Goal::Race(rule), .. }) if rule.has_battery(place))
+    }
+
+    /// `place` died at this tick by nobody else's hand: the rule hears of no kill.
+    pub(super) fn race_died_alone(&mut self, place: Place) {
+        let tick = self.tick;
+        if let Some(rule) = self.race() {
+            rule.died(place, tick, BatteryLifeEnd::Alone);
+        }
     }
 
     /// `place` lives again at this tick.

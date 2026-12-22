@@ -2948,6 +2948,9 @@ impl Game {
     fn book_death(&mut self, victim: Place, by: Option<Place>) {
         self.stats[victim].1 += 1;
         self.stats[victim].2 = 0;
+        if by.is_none_or(|by| by == victim) {
+            self.race_died_alone(victim);
+        }
         if let Some(tickets) = self.tickets.as_mut() {
             let left = &mut tickets[team_of(self.bodies[victim].side)];
             *left = left.saturating_sub(1);
