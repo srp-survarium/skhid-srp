@@ -107,9 +107,9 @@ impl Bots {
                 });
                 let fresh_ms = tuning.cheats.forget_ms.max(tuning.sense.forget_ms);
                 let veil = view.smoke.veil(view.clock, &tuning.smoke);
-                let (place, bot_side) = (bot.place, bot.side);
+                let place = bot.place;
                 reflex::SightsUp::pick(&bot.memory, me.eye(), me.feet, &corners, (window, reach_m, fresh_ms), now, |from, to| {
-                    !veil.hides(from, to) && rays.take(place, bot_side) && aimpoint::sight_line(&tactics.world.sight, from, to)
+                    !veil.hides(from, to) && rays.take(place) && aimpoint::sight_line(&tactics.world.sight, from, to)
                 })
             }
             _ => None,
@@ -286,6 +286,7 @@ fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
         rays,
         &mut bot.rng,
     );
+    bot.measured.heard.add(&std::mem::take(&mut rays.heard));
     // Fair audio/visual enemy vulnerability cues (`SoundKind::{Reload, Switch, PinPull, Use}`), 0 raycasts.
     let mut vulnerable: Vec<know::VulnerableCue> = Vec::new();
     let hearing = tuning.cheats.hearing.max(1.0);

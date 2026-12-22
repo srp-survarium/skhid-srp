@@ -313,10 +313,10 @@ impl Bots {
     /// A trusted world's bullets fired and hits by place (statistics events 22 and 23, over the kits), for the match's hit share
     /// by shooter ([`hit_share`]): a bot at its life's skill, any other place a human's.
     pub(crate) fn shot_counts(&mut self, counts: &[(u32, u32)]) {
-        let bots = &self.bots;
+        let (bots, sides) = (&self.bots, &self.sides);
         self.hit_share.world(counts, |place| {
             Some(match bots.get(place).and_then(Option::as_ref) {
-                Some(bot) => hit_share::Shooter::Bot { side: bot.side, skill: bot.skill },
+                Some(bot) => hit_share::Shooter::Bot { crew: sides.of(bot.side).crew, skill: bot.skill },
                 None => hit_share::Shooter::Human,
             })
         });

@@ -382,7 +382,7 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let at = feet + Vec3::new(0.3, 0.0, 0.0);
     bots.count_own_traps(5_000, &[(side, at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (2, 1));
-    bots.count_own_traps(5_000, &[(two_teams::other(side), at)]);
+    bots.count_own_traps(5_000, &[(Side::Team(side.team().unwrap().other()), at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (3, 1));
     // Far from it: not caught.
     bots.count_own_traps(5_000, &[(side, at + Vec3::new(30.0, 0.0, 0.0))]);

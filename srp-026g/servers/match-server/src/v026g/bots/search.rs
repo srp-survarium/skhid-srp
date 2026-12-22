@@ -107,7 +107,7 @@ enum Going {
 pub(super) mod queue {
     use std::cell::Cell;
 
-    use super::super::side::{Crew, Side, two_teams};
+    use super::super::side::Crew;
 
     pub(crate) const GRANTED: usize = 0;
     pub(crate) const STARVED: usize = 1;
@@ -148,10 +148,9 @@ pub(super) mod queue {
         static COUNTS: Cell<[[u64; 15]; Crew::MOST]> = const { Cell::new([[0; 15]; Crew::MOST]) };
     }
 
-    /// `n` of count `what` for a bot of `side` (the bench's probe), in its team's column: a team is a crew in every match
-    /// the bench plays.
-    pub(crate) fn add(side: Side, what: usize, n: u64) {
-        add_at(two_teams::index(side), what, n);
+    /// `n` of count `what` for a bot of `crew` (the bench's probe).
+    pub(crate) fn add(crew: Crew, what: usize, n: u64) {
+        add_at(crew.index(), what, n);
     }
 
     /// `n` of count `what` for the lane at `lane` (its place in `Searching::lanes`, its crew's index).

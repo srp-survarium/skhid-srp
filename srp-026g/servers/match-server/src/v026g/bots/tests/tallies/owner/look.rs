@@ -17,7 +17,7 @@
 
 use super::*;
 use crate::v026g::bots::kin;
-use crate::v026g::bots::side::two_teams;
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::threat::HeldLine;
 
 /// The view bands, degrees: up to each, then past the last.
@@ -195,7 +195,7 @@ impl Topic for LookCounts {
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
         for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.sides.of(two_teams::SIDES[team]).knowledge.orders.threat.held.clone();
+            *held = bots.sides.of(Side::of_byte(team as u8)).knowledge.orders.threat.held.clone();
         }
     }
 

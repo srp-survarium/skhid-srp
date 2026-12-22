@@ -13,7 +13,7 @@
 
 use super::Bots;
 use super::reflex::Lapse;
-use super::sense::{HeardCounts, RayBudget, STARVED_PLACES};
+use super::sense::{RayBudget, STARVED_PLACES};
 use super::view::PlaceView;
 
 /// The ping bands of a target, ms: unknown or under 20, 20 to 60, 60 to 150,
@@ -58,10 +58,7 @@ pub(super) struct PollStats {
     binding: u64,
     /// Rays cast at enemies in view, outside the budget.
     exempt_rays: u64,
-    starved_by_team: [u64; 2],
     starved_by_place: [u64; STARVED_PLACES],
-    /// What the bots' hearing did, by the hearer's team ([`HeardCounts`]).
-    pub(super) heard_by_team: [HeardCounts; 2],
 }
 
 impl Default for PollStats {
@@ -73,9 +70,7 @@ impl Default for PollStats {
             max_gap_ms: 0,
             binding: 0,
             exempt_rays: 0,
-            starved_by_team: [0; 2],
             starved_by_place: [0; STARVED_PLACES],
-            heard_by_team: [HeardCounts::default(); 2],
         }
     }
 }
@@ -94,14 +89,8 @@ impl PollStats {
             self.binding += 1;
         }
         self.exempt_rays += u64::from(rays.exempt);
-        for (total, polled) in self.starved_by_team.iter_mut().zip(rays.starved_by_team) {
-            *total += u64::from(polled);
-        }
         for (total, polled) in self.starved_by_place.iter_mut().zip(rays.starved_by_place) {
             *total += u64::from(polled);
-        }
-        for (total, polled) in self.heard_by_team.iter_mut().zip(&rays.heard_by_team) {
-            total.add(polled);
         }
     }
 
@@ -140,12 +129,6 @@ impl SightCounts {
 }
 
 impl Bots {
-    /// The match's polls, for the bench and the log.
-    #[cfg(test)]
-    pub(super) fn polls(&self) -> &PollStats {
-        &self.polls
-    }
-
     /// The sight's counts of every bot, summed.
     fn sight_counts(&self) -> SightCounts {
         let mut sum = SightCounts::default();
@@ -184,6 +167,7 @@ impl Bots {
     pub(crate) fn poll_report(&self) -> String {
         let polls = &self.polls;
         let counts = self.sight_counts();
+        let starved = self.sides.by_crew(self.tracker.sides().zip(polls.starved_by_place), |sum: &mut u64, n| *sum += n);
         let by_band = |counts: &[u32; PING_BANDS]| {
             PING_BAND_NAMES
                 .iter()
@@ -194,13 +178,14 @@ impl Bots {
         };
         format!(
             "{} polls, gap longest {} ms, 99% within {} ms (the top of its 5 ms bucket); the ray \
-             budget bound in {} polls, starved rays by team {:?}, {} rays at enemies in view \
+             budget bound in {} polls, starved rays by {} {:?}, {} rays at enemies in view \
              outside it; target sights lost by the target's ping: {}; of them bursts cut: {}",
             polls.polls,
             polls.max_gap_ms,
             polls.p99_gap_ms(),
             polls.binding,
-            polls.starved_by_team,
+            self.sides.crew_kind(),
+            &starved[..self.sides.crews().count()],
             polls.exempt_rays,
             by_band(&counts.lapses),
             by_band(&counts.cuts),
@@ -233,16 +218,15 @@ mod tests {
     }
 
     #[test]
-    fn a_poll_that_was_refused_a_ray_is_binding_and_counted_by_team() {
+    fn a_poll_that_was_refused_a_ray_is_binding_and_counted_by_place() {
         let mut stats = PollStats::default();
         let mut rays = RayBudget::new(1);
-        assert!(rays.take(3, Side::SECOND));
-        assert!(!rays.take(3, Side::SECOND));
-        assert!(!rays.take(12, Side::FIRST));
+        assert!(rays.take(3));
+        assert!(!rays.take(3));
+        assert!(!rays.take(12));
         stats.record(100, &rays);
         stats.record(200, &RayBudget::new(400));
         assert_eq!(stats.binding, 1);
-        assert_eq!(stats.starved_by_team, [1, 1]);
         assert_eq!(
             (stats.starved_by_place[3], stats.starved_by_place[12]),
             (1, 1)

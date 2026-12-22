@@ -7,7 +7,7 @@ use mapdata::Search;
 use mapdata::regions::Stage;
 use super::super::side::Side;
 #[cfg(test)]
-use super::super::side::two_teams;
+use super::super::side::column;
 
 /// The searches of this thread so far, for the tests' counts.
 #[cfg(test)]
@@ -120,7 +120,7 @@ pub(crate) fn no_route(side: Side, why: NoRoute) {
     });
     NO_ROUTE_BY_TEAM.with(|c| {
         let mut n = c.get();
-        n[two_teams::index(side)][why as usize] += 1;
+        n[column(side)][why as usize] += 1;
         c.set(n);
     });
 }

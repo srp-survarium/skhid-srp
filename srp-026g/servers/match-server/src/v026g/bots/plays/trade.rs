@@ -497,7 +497,7 @@ impl NoCover {
     }
 }
 
-/// [PL1] A team's cover Trades over the match (decision-neutral; the match-end line `the bots' cover Trades: ...`,
+/// [PL1] A side's cover Trades over the match (decision-neutral; the match-end line `the bots' cover Trades: ...`,
 /// [`Bots::cover_trade_report`](crate::v026g::bots::Bots::cover_trade_report)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct CoverCounts {
@@ -531,7 +531,21 @@ impl CoverCounts {
         }
     }
 
-    /// The team's part of the match-end line.
+    fn add(&mut self, other: Self) {
+        let Self { found, no_sight_spot, only_in_file, only_dead_lanes, taken, none_at_take, enemy_down, fight_over, mate_down, long_enough } = other;
+        self.found += found;
+        self.no_sight_spot += no_sight_spot;
+        self.only_in_file += only_in_file;
+        self.only_dead_lanes += only_dead_lanes;
+        self.taken += taken;
+        self.none_at_take += none_at_take;
+        self.enemy_down += enemy_down;
+        self.fight_over += fight_over;
+        self.mate_down += mate_down;
+        self.long_enough += long_enough;
+    }
+
+    /// The crew's part of the match-end line.
     fn line(&self) -> String {
         format!(
             "spot searches {}: found {}, none {} (no sight spot {}, only in file {}, only on dead lanes {}); taken {}, no spot at the \
@@ -553,11 +567,11 @@ impl CoverCounts {
 }
 
 impl crate::v026g::bots::Bots {
-    /// [PL1] The bots' cover Trades over the match as the match-end log line (`the bots' cover Trades: ...`), by team
+    /// [PL1] The bots' cover Trades over the match as the match-end log line (`the bots' cover Trades: ...`), by crew
     /// ([`CoverCounts::line`]).
     pub(crate) fn cover_trade_report(&self) -> String {
-        let [team0, team1] = self.memo.cover_counts();
-        format!("team 0: {}; team 1: {}", team0.line(), team1.line())
+        let counts = self.sides.by_crew(self.memo.cover_counts(), |sum: &mut CoverCounts, one| sum.add(one));
+        self.sides.crew_lines(&counts, CoverCounts::line)
     }
 }
 
@@ -1065,8 +1079,8 @@ mod tests {
         assert_eq!(taken, State::NoCover);
         assert_eq!(step(&mut taken, TargetRef::Place(2), &s.cx(0), &mut Rng::new(1)), Step::Failed("no spot covers the mate's fight"));
         assert_eq!(no_sight(group::counted()) - no_sight(before), 1, "one search");
-        let counts = s.memo.cover_counts();
-        assert_eq!((counts[0].no_sight_spot, counts[0].none_at_take, counts[0].found), (1, 1, 0));
+        let counts = s.memo.cover_counts()[0].1;
+        assert_eq!((counts.no_sight_spot, counts.none_at_take, counts.found), (1, 1, 0));
         // A wall's end moves into the ring: a spot round him now sees the enemy (bot 0's search 2 s on), and the cover is offered.
         s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), Some(Source::Heard));
         s.view.clock += crate::v026g::bots::plays::memo::COVER_KEEP_MS;
@@ -1108,7 +1122,7 @@ mod tests {
         let mut s = covering();
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         let searches = |s: &Scenario| {
-            let c = s.memo.cover_counts()[0];
+            let c = s.memo.cover_counts()[0].1;
             c.found + c.no_sight_spot + c.only_in_file + c.only_dead_lanes
         };
         for _ in 0..3 {
@@ -1121,7 +1135,7 @@ mod tests {
             panic!("a cover");
         };
         assert_eq!(spot, offered.1, "the take gets the offer's spot");
-        assert_eq!((searches(&s), s.memo.cover_counts()[0].taken), (1, 1));
+        assert_eq!((searches(&s), s.memo.cover_counts()[0].1.taken), (1, 1));
         // A teammate killed on the kept spot since: the take tests it again and searches anew, off the death.
         let rules = GroupUp::default();
         s.team.combat.losses.push(crate::v026g::bots::know::Loss { at: spot, time: s.view.clock, spawner: None });

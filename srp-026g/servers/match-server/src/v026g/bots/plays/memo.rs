@@ -21,7 +21,7 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
 use super::trade::{CoverCounts, NoCover};
-use super::super::side::{Side, two_teams};
+use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::view::Place;
@@ -222,8 +222,8 @@ pub(crate) struct Memo {
     bot_take_blocks: Mutex<Option<BotTakeBlocks>>,
     /// [PL1] The cover Trades' spot searches of the last [`COVER_KEEP_MS`] ([`Memo::cover`]).
     covers: Mutex<Vec<KeptCover>>,
-    /// [PL1] The cover Trades' counts by team, for the match-end line (`trade::CoverCounts`, [`Memo::count_cover`]).
-    cover_counts: Mutex<[CoverCounts; 2]>,
+    /// [PL1] The cover Trades' counts by the side that asked, for the match-end line (`trade::CoverCounts`, [`Memo::count_cover`]).
+    cover_counts: Mutex<Vec<(Side, CoverCounts)>>,
     /// [carrier ahead] The carriers' ways home the thinks left to the queue since its last poll ([`Memo::carrier_way_due`]); none
     /// while no queue takes them ([`Memo::take_carrier_wanted`]).
     carrier_wanted: Mutex<Option<Vec<CarrierKey>>>,
@@ -1275,12 +1275,16 @@ impl Memo {
     /// [PL1] The cover Trades' counts of `side` changed by `count`.
     pub(super) fn count_cover(&self, side: Side, count: impl FnOnce(&mut CoverCounts)) {
         let mut counts = self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner);
-        count(&mut counts[two_teams::index(side)]);
+        let at = counts.iter().position(|(of, _)| *of == side).unwrap_or_else(|| {
+            counts.push((side, CoverCounts::default()));
+            counts.len() - 1
+        });
+        count(&mut counts[at].1);
     }
 
-    /// [PL1] The cover Trades' counts so far, by team.
-    pub(super) fn cover_counts(&self) -> [CoverCounts; 2] {
-        *self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner)
+    /// [PL1] The cover Trades' counts so far, of each side that has one.
+    pub(super) fn cover_counts(&self) -> Vec<(Side, CoverCounts)> {
+        self.cover_counts.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// [take.zone_look] Where to look at the spot `item` from when the battery there cannot be taken (a zone): the nearest floor

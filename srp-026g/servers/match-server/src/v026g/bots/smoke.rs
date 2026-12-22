@@ -734,37 +734,60 @@ impl SmokeThrow {
     }
 }
 
-/// What the tracker made of smoke throws (a counter, for the logs and the benches), by the thrower's team.
+/// What the tracker made of a place's smoke throws (a counter, for the logs and the benches).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct SmokeCounts {
     /// Smoke throw keys seen.
-    pub(super) thrown: [u32; 2],
+    pub(super) thrown: u32,
     /// Clouds placed (the arc found a rest).
-    pub(super) clouds: [u32; 2],
+    pub(super) clouds: u32,
     /// Dropped: the arc found no ground, or the thrower died before the launch with his body never placed (a dead
     /// thrower's smoke is otherwise a cloud in his hand, [`Placed::DeadHand`]).
-    pub(super) dropped: [u32; 2],
+    pub(super) dropped: u32,
     /// Client patch 180: clouds held longer by their thrower's Dense Smoke, clouds of a thrower with Toxic Smoke, and
     /// clouds a dead thrower's Dead Man's Switch dropped at his body.
-    pub(super) held: [u32; 2],
-    pub(super) toxic: [u32; 2],
-    pub(super) switch: [u32; 2],
+    pub(super) held: u32,
+    pub(super) toxic: u32,
+    pub(super) switch: u32,
     /// Clouds whose grenade a world showed, and how far the first sighting moved them from the arc's rest, decimetres
     /// summed (the arc's error, measured live).
-    pub(super) bodies_seen: [u32; 2],
-    pub(super) moved_dm: [u32; 2],
+    pub(super) bodies_seen: u32,
+    pub(super) moved_dm: u32,
     /// [smoke.bodies] Clouds whose grenade a world first showed moving ([`Placed::LastSeen`]), and how far that moved them
     /// from the arc's rest, decimetres summed; of those, the ones a later world showed at rest.
-    pub(super) last_seen: [u32; 2],
-    pub(super) last_seen_dm: [u32; 2],
-    pub(super) last_rested: [u32; 2],
+    pub(super) last_seen: u32,
+    pub(super) last_seen_dm: u32,
+    pub(super) last_rested: u32,
     /// Clouds paired with a grenade whose blast came after the predicted pour time by more than [`BLAST_MATCH_MS`]
     /// ([`LATE_BLAST_MS`]).
-    pub(super) late_paired: [u32; 2],
+    pub(super) late_paired: u32,
     /// Thrown clouds dropped at their pour time: no world of the flight showed their grenade ([`Flown::unseen`]).
-    pub(super) no_grenade: [u32; 2],
+    pub(super) no_grenade: u32,
     /// Clouds poured in a dead thrower's hand ([`Placed::DeadHand`]).
-    pub(super) dead_hand: [u32; 2],
+    pub(super) dead_hand: u32,
+}
+
+impl std::ops::AddAssign for SmokeCounts {
+    fn add_assign(&mut self, other: Self) {
+        let Self {
+            thrown, clouds, dropped, held, toxic, switch, bodies_seen, moved_dm,
+            last_seen, last_seen_dm, last_rested, late_paired, no_grenade, dead_hand,
+        } = other;
+        self.thrown += thrown;
+        self.clouds += clouds;
+        self.dropped += dropped;
+        self.held += held;
+        self.toxic += toxic;
+        self.switch += switch;
+        self.bodies_seen += bodies_seen;
+        self.moved_dm += moved_dm;
+        self.last_seen += last_seen;
+        self.last_seen_dm += last_seen_dm;
+        self.last_rested += last_rested;
+        self.late_paired += late_paired;
+        self.no_grenade += no_grenade;
+        self.dead_hand += dead_hand;
+    }
 }
 
 /// A cloud's name: who threw it and when.

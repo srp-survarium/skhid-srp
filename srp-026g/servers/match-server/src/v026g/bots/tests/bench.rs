@@ -790,7 +790,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     super::route_twins::phase(clock.playing, now);
     bots.commanders(&clock, &view, |bots, slot| {
         let side = bots.sides.side(slot).side;
-        commander_teams |= 1 << two_teams::index(side);
+        commander_teams |= 1 << column(side);
         let (a, before) = (Instant::now(), super::bench_work::totals());
         super::bench_work::set(super::bench_work::Who::Side(side));
         bots.commander(slot, &view, &mut notes);

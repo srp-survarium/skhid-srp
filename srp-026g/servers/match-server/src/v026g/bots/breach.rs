@@ -942,7 +942,7 @@ pub(super) fn tick(
 pub(super) mod tally {
     use super::{Event, NoPlan, NotOpened, Step};
     use crate::v026g::bots::concede::{Abort, Failed};
-    use crate::v026g::bots::side::{Side, two_teams};
+    use crate::v026g::bots::side::{Side, column};
 
     pub(crate) const NAMES: [&str; 28] = [
         "due",
@@ -999,7 +999,7 @@ pub(super) mod tally {
     pub(crate) fn add(side: Side, i: usize, n: u64) {
         COUNTS.with(|cell| {
             let mut all = cell.get();
-            all[two_teams::index(side)][i] += n;
+            all[column(side)][i] += n;
             cell.set(all);
         });
     }
@@ -1016,7 +1016,7 @@ pub(super) mod tally {
     /// The team's Breach bots and their frags at held spots this life (`GrenadeStats::thrown_at_spots`) at a tick: the rise since
     /// the last tick of each bot that was in a job then too is counted; a new life (fewer than before) counts from 0.
     pub(crate) fn frags(side: Side, now: &[(usize, u32)]) {
-        let t = two_teams::index(side);
+        let t = column(side);
         let rise: u64 = FRAGS.with(|f| {
             let before = &f.borrow()[t];
             now.iter()

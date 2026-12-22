@@ -621,7 +621,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
 pub(crate) mod bench {
     use std::cell::RefCell;
 
-    use crate::v026g::bots::side::{Side, two_teams};
+    use crate::v026g::bots::side::{Side, column};
 
     thread_local! {
         static ARRIVED: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
@@ -632,7 +632,7 @@ pub(crate) mod bench {
     pub(super) fn refused(side: Side) {
         REFUSED.with(|r| {
             let mut n = r.get();
-            n[two_teams::index(side)] += 1;
+            n[column(side)] += 1;
             r.set(n);
         });
     }

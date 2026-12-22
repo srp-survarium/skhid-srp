@@ -828,7 +828,7 @@ fn hand_cooked_smoke_creates_cloud_at_fuse_expiry_and_ignores_late_release() {
     assert_eq!(tracker.clouds().len(), 1);
     assert_eq!(tracker.clouds()[0].pours, MatchMs(1_000 + fuse_ms));
     assert!(tracker.clouds()[0].centre.distance_xz(Vec3::new(8.0, 0.0, 4.0)) < 0.1);
-    assert_eq!(tracker.smoke_counts().clouds, [0, 1]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.clouds), [0, 1]);
     // Late release after fuse expiry does not spawn a second cloud.
     tracker.input(1, 1_000 + fuse_ms + 200, 0, (0.0, 0.0), 0.0, &kin, None);
     tracker.launch_grenades(1_000 + fuse_ms + 800, None);
@@ -841,8 +841,8 @@ fn hand_cooked_smoke_creates_cloud_at_fuse_expiry_and_ignores_late_release() {
     tracker.launch_grenades(t2 + fuse_ms, None);
     assert_eq!(tracker.clouds().len(), 2);
     assert_eq!(tracker.clouds()[1].pours, MatchMs(t2 + fuse_ms));
-    assert_eq!(tracker.smoke_counts().clouds, [0, 2]);
-    assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.clouds), [0, 2]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.dropped), [0, 0]);
 }
 
 #[test]
@@ -891,8 +891,8 @@ fn cooked_airburst_frag_and_smoke_resolve_midair_position() {
     tracker.launch_grenades(13_700, Some(&*world));
     assert_eq!(tracker.clouds().len(), 1);
     assert!(tracker.clouds()[0].centre.z > 3.0 && tracker.clouds()[0].centre.y.abs() < 0.1, "{:?}", tracker.clouds()[0]);
-    assert_eq!(tracker.smoke_counts().clouds, [0, 1]);
-    assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.clouds), [0, 1]);
+    assert_eq!(tracker.smoke_columns().map(|c| c.dropped), [0, 0]);
 }
 
 #[test]

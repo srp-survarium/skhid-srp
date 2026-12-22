@@ -13,7 +13,7 @@
 
 use super::*;
 use crate::v026g::bots::group;
-use crate::v026g::bots::side::two_teams;
+use crate::v026g::bots::side::column;
 
 /// A teammate's death this near and this recent makes a death group-fed, m and ms.
 const FED_M: f32 = 8.0;
@@ -142,7 +142,7 @@ impl Topic for GroupCounts {
                 Some(a) => format!("{:?}", a.kind),
                 None => "none".to_string(),
             };
-            (two_teams::index(b.side), play)
+            (column(b.side), play)
         });
         if let Some(Some((team, play))) = self.doing.get(place) {
             let t = *team;

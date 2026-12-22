@@ -19,7 +19,6 @@ use mapdata::{RayTree, Vec3};
 use super::kin::{forward, wrap};
 use super::aimpoint::{Part, PartsLook};
 use super::know::{KnownBattery, LookOutcome, Miss, Percept, Source, TeamKnowledge};
-use super::side::{Side, two_teams};
 use super::smoke::Veil;
 use super::rng::Rng;
 use super::tuning::{CheatTuning, SenseTuning};
@@ -75,7 +74,7 @@ fn sound_range(kind: SoundKind, base: f32, hearing: f32) -> f32 {
 /// Places whose starved rays are counted one by one; later ones in the last.
 pub(super) const STARVED_PLACES: usize = 32;
 
-/// What a bot's hearing did, by the hearer's team (A122: the game's ranges, `sense.ranges`, change who hears what but leave
+/// What a bot's hearing did (A122: the game's ranges, `sense.ranges`, change who hears what but leave
 /// no mark in a score, so these say whether they ran).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct HeardCounts {
@@ -113,12 +112,11 @@ pub(super) struct RayBudget {
     /// left.
     allowance: Option<u32>,
     /// Rays asked after the budget ran out or the allowance was spent, by
-    /// team and by place (`player_bots_research.md` B5: a starved look is
-    /// counted, not recorded as "unseen").
-    pub(super) starved_by_team: [u32; 2],
+    /// place (`player_bots_research.md` B5: a starved look is counted, not
+    /// recorded as "unseen").
     pub(super) starved_by_place: [u32; STARVED_PLACES],
-    /// What the poll's hearing did, by the hearer's team.
-    pub(super) heard_by_team: [HeardCounts; 2],
+    /// What the hearing of the think in turn did, until its bot takes it (`BotMeasured::heard`).
+    pub(super) heard: HeardCounts,
 }
 
 impl RayBudget {
@@ -128,16 +126,14 @@ impl RayBudget {
             exempt: 0,
             thinks_left: 0,
             allowance: None,
-            starved_by_team: [0; 2],
             starved_by_place: [0; STARVED_PLACES],
-            heard_by_team: [HeardCounts::default(); 2],
+            heard: HeardCounts::default(),
         }
     }
 
-    /// One ray for the bot `place` of `side`; refused, it is counted.
-    pub(super) fn take(&mut self, place: Place, side: Side) -> bool {
+    /// One ray for the bot `place`; refused, it is counted.
+    pub(super) fn take(&mut self, place: Place) -> bool {
         if self.left == 0 || self.allowance == Some(0) {
-            self.starved_by_team[two_teams::index(side)] += 1;
             self.starved_by_place[place.min(STARVED_PLACES - 1)] += 1;
             return false;
         }
@@ -150,7 +146,7 @@ impl RayBudget {
 
     /// The rays refused so far.
     pub(super) fn starved(&self) -> u32 {
-        self.starved_by_team.iter().sum()
+        self.starved_by_place.iter().sum()
     }
 
     /// The think in turn may take at most `rays` more ([`fair_share`]);
@@ -256,7 +252,7 @@ fn ray_test(
 ) -> (LookOutcome, Option<(Vec3, Vec3)>) {
     let mut starved = false;
     let looked = super::aimpoint::look_parts(me.eye(), enemy, sight, veil, || {
-        let given = rays.take(me.place, me.side);
+        let given = rays.take(me.place);
         starved |= !given;
         given
     });
@@ -274,7 +270,7 @@ fn ray_test(
         let fix_enemy = PlaceView { feet: their_fix, ..enemy.clone() };
         let mut fix_starved = false;
         let fix_looked = super::aimpoint::look_parts(fix_eye, &fix_enemy, sight, veil, || {
-            let given = rays.take(me.place, me.side);
+            let given = rays.take(me.place);
             fix_starved |= !given;
             given
         });
@@ -443,7 +439,7 @@ pub(super) fn sense_looks_through(
             && !by_reach
             && me.feet.distance_xz(sound.at) <= hearing * base
         {
-            rays.heard_by_team[two_teams::index(me.side)].sounds_refused += 1;
+            rays.heard.sounds_refused += 1;
             if sound.kind == SoundKind::Switch {
                 log::debug!(
                     "switch sound from place {} refused for player {} at {:.1} m (cull {:.1} m)",
@@ -496,7 +492,7 @@ pub(super) fn sense_looks_through(
             {
                 continue;
             }
-            let heard = &mut rays.heard_by_team[two_teams::index(me.side)];
+            let heard = &mut rays.heard;
             let step_range = sound_range(SoundKind::Sprint, step_m, hearing) * (1.0 - enemy.quiet_steps);
             if distance > step_range {
                 let flat_m = me.feet.distance_xz(enemy.feet);
@@ -672,7 +668,7 @@ pub(super) fn sense_batteries(
             cast += 1;
             let mut seen = None;
             for (k, &up) in heights.iter().enumerate() {
-                if !rays.take(me.place, me.side) {
+                if !rays.take(me.place) {
                     break 'looks;
                 }
                 let point = at + Vec3::new(0.0, up, 0.0);
@@ -727,6 +723,7 @@ pub(super) fn notice_ms(tuning: &SenseTuning, distance: f32, busy: bool, skill_f
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tuning::Tuning;
     use crate::v026g::bots::view::{Mode, Sound};
 
@@ -1030,13 +1027,11 @@ mod tests {
             &mut rays,
             &mut Rng::new(1),
         );
-        let game = rays.heard_by_team;
         assert_eq!(
-            game[0],
+            rays.heard,
             HeardCounts { steps: 1, steps_crouched: 1, sounds_refused: 1, steps_refused: 1 },
             "the upright mover at 7 m, the crouched at 4 m; the sprint at 17.5 m past its 17 m cull, the crouched below the floor"
         );
-        assert_eq!(game[1], HeardCounts::default(), "counted for the hearer's team");
     }
 
     /// H1b: the cheat's 1.25 never takes a sound past its cull (a sprint 17 m, a reload 9 m).
@@ -1608,7 +1603,7 @@ mod tests {
         let (outcome, cast, rays) = rays_for(&wall(), 3);
         assert_eq!((outcome, cast), (LookOutcome::Untested, 3));
         assert_eq!(rays.starved(), 4);
-        assert_eq!((rays.starved_by_team, rays.starved_by_place[0]), ([4, 0], 4));
+        assert_eq!(rays.starved_by_place[0], 4);
         // No ray at all: untested too, with a clear line as well.
         assert_eq!(rays_for(&RayTree::build(&[]), 0).0, LookOutcome::Untested);
     }
@@ -1681,13 +1676,15 @@ mod tests {
         let due = [2, 4, 7, 11, 13, 16, 18];
         let (used, rays) = stalled_poll(&due, 30, false);
         assert_eq!(used, [9, 9, 9, 3, 0, 0, 0]);
-        assert_eq!(rays.starved_by_team, [0, 4], "one team starves, always");
+        // The fixture's places 0-9 are team 0's, 10-19 team 1's.
+        let by_team = |rays: &RayBudget| [0..10, 10..20].map(|of_team| rays.starved_by_place[of_team].iter().sum::<u32>());
+        assert_eq!(by_team(&rays), [0, 4], "one team starves, always");
 
         let (used, rays) = stalled_poll(&due, 30, true);
         assert!(used.iter().all(|&n| (BATTERY_FLOOR_RAYS..=5).contains(&n)), "{used:?}");
         assert_eq!(used.iter().sum::<u32>(), 30);
         // Every think was refused something it wanted, the teams alike.
-        assert_eq!(rays.starved_by_team, [3, 4]);
+        assert_eq!(by_team(&rays), [3, 4]);
         let places: Vec<usize> = (0..STARVED_PLACES)
             .filter(|&p| rays.starved_by_place[p] > 0)
             .collect();

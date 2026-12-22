@@ -80,7 +80,7 @@ pub(crate) fn a_dropped_battery_put_back_after_a_fall_stays_on_its_teams_hud() {
         marks: vec![mask],
         ..WorldFacts::default()
     };
-    let known = |bots: &Bots, team: usize| bots.sides.of(two_teams::SIDES[team]).knowledge.battery(0).copied();
+    let known = |bots: &Bots, team: usize| bots.sides.of(Side::of_byte(team as u8)).knowledge.battery(0).copied();
     let dropped = Vec3::new(-43.58, 19.55, 3.80);
     let reset = Vec3::new(-41.6, 21.6, 3.5);
     bots.facts(lying(1_000, Vec3::new(-14.0, 21.7, -61.4), 0));
