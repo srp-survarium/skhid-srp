@@ -1,0 +1,11 @@
+//! Bakes a map's ambient occlusion grid (`ao-grid`) from the static geometry of its project in the game's
+//! `resources.db` (docs/notes/baked-ao.md).
+#![forbid(unsafe_code)]
+
+pub mod bake;
+pub mod bvh;
+pub mod dds;
+pub mod math;
+pub mod picture;
+pub mod scene;
+pub mod volume;

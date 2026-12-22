@@ -39,6 +39,8 @@ pub const SOUND_COLLECTION_CLASS: u32 = 258;
 /// that plays all its items at once (class 101h, as gameplay/bodyparts'
 /// torso sounds name theirs: {257, "animations/death_animation"}).
 const COMPOSITE_SOUND_CLASS: u32 = 257;
+/// A file's bytes as they are (the class the game reads startup.cfg by, 0x1EC182; patch 161's modules table).
+const RAW_DATA_CLASS: u32 = 3;
 /// query_resources' last argument: a normal asynchronous query.
 const ASYNCHRONOUS: u32 = 1;
 /// A sound scene's creation params: the music bus holds one voice at a time,
@@ -55,6 +57,8 @@ const ASSETS_WORD: u32 = 3;
 /// High-bit tag prefix for single-model pool queries (Patch 422) and tagged particle queries (Patch 421).
 const MODEL_BIT: u32 = 1u32 << 30;
 const PARTICLE_TAG_BIT: u32 = 1u32 << 31;
+/// Both high bits: a file's bytes (patch 446's grid).
+const DATA_BITS: u32 = MODEL_BIT | PARTICLE_TAG_BIT;
 
 /// A track query's number, never a word of another tag (0 and 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,12 +91,17 @@ pub enum QueryTag {
     Model(Serial),
     /// A single particle system instance with serial (patch 421 fire pools).
     Particle(Serial),
+    /// A file's bytes (patch 446's grid).
+    Data(Serial),
     Track(Serial),
 }
 
 impl QueryTag {
     /// The callback's bound word, as the game hands it back.
     pub(super) fn from_raw(word: u32) -> QueryTag {
+        if word & DATA_BITS == DATA_BITS {
+            return NonZeroU32::new(word & !DATA_BITS).map_or(QueryTag::Bus, |n| QueryTag::Data(Serial(n)));
+        }
         if word & PARTICLE_TAG_BIT != 0 {
             return NonZeroU32::new(word & !PARTICLE_TAG_BIT)
                 .map_or(QueryTag::Bus, |n| QueryTag::Particle(Serial(n)));
@@ -117,6 +126,7 @@ impl QueryTag {
             QueryTag::Particles => PARTICLES_WORD,
             QueryTag::Assets => ASSETS_WORD,
             QueryTag::Model(serial) => MODEL_BIT | serial.0.get(),
+            QueryTag::Data(serial) => DATA_BITS | serial.0.get(),
             QueryTag::Particle(serial) => PARTICLE_TAG_BIT | serial.0.get(),
             QueryTag::Track(serial) => serial.0.get(),
         }
@@ -131,6 +141,8 @@ pub enum Arrived {
     Track(Serial, Option<Emitter>),
     Model(Serial, Option<KeptModel>),
     Particle(Serial, Option<KeptParticle>),
+    /// A file's bytes are back: read with [`QueryResults::data`] before the callback returns.
+    Data(Serial),
     /// Kept for the process (a game effect is played until the game exits).
     Effects(ArrivedEffects),
     /// Particle systems, each kept for the process.
@@ -224,6 +236,32 @@ impl<'t> QueryResults<'t> {
         self.thread
     }
 
+    /// Hands `with` the bytes of a file a [`QueryTag::Data`] query asked for, for the call: `None` for a file the
+    /// game data does not have, an empty one, or any other tag's query.
+    pub fn data<R>(&self, tag: QueryTag, with: impl FnOnce(Option<&[u8]>) -> R) -> R {
+        let QueryTag::Data(_) = tag else { return with(None) };
+        // SAFETY: the results are alive for the callback (from_raw); a data query of ours has one request of the
+        // raw data class, whose result is a managed resource or 0. The resource is pinned while `with` reads its
+        // bytes (the game's own way to read one, 0x1EC3D0; patch 161's table): the pinned pointer takes one
+        // reference, taken here first, and gives it back; the bytes stay where they are while pinned.
+        unsafe {
+            let resource = self.results.filter(|results| *results.count() >= 1).and_then(|results| results.loaded().at(0).managed());
+            let Some(resource) = resource else { return with(None) };
+            AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel);
+            let mut pinned = raw::PinnedResourceStorage::zeroed();
+            let pinned = pinned.handle();
+            raw::engine_pin_resource(Some(pinned), Some(resource));
+            let (from, count) = (pinned.bytes(), *pinned.count() as usize);
+            let out = if from.is_null() || count == 0 {
+                with(None)
+            } else {
+                with(Some(core::slice::from_raw_parts(from.cast_const(), count)))
+            };
+            raw::engine_unpin_resource(Some(pinned));
+            out
+        }
+    }
+
     /// Takes what the query `tag` names asked for: a reference of ours to
     /// its first result (a bus's or a track's query asks one resource), or
     /// to each of its results (a game effects' query).
@@ -254,6 +292,7 @@ impl<'t> QueryResults<'t> {
                     AtomicU32::from_ptr(particle.references()).fetch_add(1, Ordering::AcqRel);
                     KeptParticle(particle)
                 })),
+                QueryTag::Data(serial) => Arrived::Data(serial),
                 // SAFETY: a model for the first request, a particle system
                 // for each after it (the classes asked), alive for the
                 // callback; one reference of ours each, kept for the process.
@@ -345,6 +384,12 @@ pub fn query_model(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallb
 /// Asks for a single particle system instance (class 61) tagged with `serial`.
 pub fn query_particle(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
     query(path, PARTICLE_CLASS, None, QueryTag::Particle(serial), callback);
+}
+
+/// Asks for a file's bytes as they are (`path` with its `resources/` folder, as the game's own raw data requests
+/// name theirs), tagged with `serial`; they are read at the callback with [`QueryResults::data`].
+pub fn query_data(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
+    query(path, RAW_DATA_CLASS, None, QueryTag::Data(serial), callback);
 }
 
 /// Asks for a sound collection (class 258) at `path`

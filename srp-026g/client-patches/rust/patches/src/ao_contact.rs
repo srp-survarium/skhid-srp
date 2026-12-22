@@ -352,8 +352,10 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// keeps 0.26g's programs with its own radius).
 pub fn on_parameters(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let radius = ssao::sent_radius(ctx);
-    if radius < 0.0 {
-        ssao::set_sent_radius(ctx, -radius);
+    // While a baked grid shades the scene (patch 446), the screen-space search keeps contact scale.
+    let contact = if crate::baked_ao::shaded(ctx) { crate::baked_ao::CONTACT } else { 1.0 };
+    if radius < 0.0 || contact != 1.0 {
+        ssao::set_sent_radius(ctx, radius.abs() * contact);
     }
     Flow::Continue
 }

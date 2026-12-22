@@ -220,6 +220,7 @@ pub mod texture_pool;
 pub mod light_occlusion;
 // patch 434: send local light color times intensity and the effective inverse square range once per draw
 pub mod light_products;
+pub mod baked_ao;
 // patch 435: supply offsets for the local shadow filters once per draw
 pub mod shadow_steps;
 // patch 392: the hi-Z occlusion leaves a world surface out only on its own answer, tested in view

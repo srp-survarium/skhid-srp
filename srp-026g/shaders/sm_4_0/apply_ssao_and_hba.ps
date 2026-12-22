@@ -1,0 +1,81 @@
+// apply_ssao_and_hba.ps: the occlusion multiplied into the ambient diffuse, with the map's baked grid
+// (patch 446, docs/notes/baked-ao.md; renderer-026g.md 5.5).
+//
+// The game's program returns the screen-space occlusion target at the pixel (times the height-based ambient
+// colour with HBA=1). That occlusion is worked out from the depth image, one surface a pixel: what is off the
+// screen or behind something nearer is not in it, so the shade of a corner changes with the view.
+//
+// This one also reads the map's grid, baked from all its static geometry: how much of the ambient light reaches
+// a surface at each quarter-metre cell (0 none, 1 all of it). The pixel's place in the world comes from its
+// linear depth and m_V2W; the grid's texture coordinate is `world * baked_ao_scale.xyz + baked_ao_offset.xyz`.
+// The result is the darker of the two, never their product: a corner both see is shaded once, and the
+// screen-space programs keep contact scale while a grid is read (patch 446 halves their radius).
+//
+// `baked_ao_scale.w` is the grid's strength; 0 (no grid for the map, the option off, an exe without the patch)
+// returns the game's value. Within EDGE metres of the grid's faces the shade fades to none, so its box leaves no
+// line. `baked_ao_offset.w` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
+//
+// /D HBA=0 (technique 0) or 1 (technique 1, the height-based ambient). Compile: fxc /Zpr /O3 /T ps_4_0 /E main.
+// The effect binds by name; patch 446 binds t_position for technique 0 and the grid's view at t125.
+
+#ifndef HBA
+#define HBA 0
+#endif
+
+#define EDGE 2.0
+
+float4 baked_ao_scale;      // xyz 1 / the grid's size in metres, w its strength
+float4 baked_ao_offset;     // xyz -corner / size, w the occlusion target's "open"
+#if HBA
+float4 hba_parameters;      // x the low height, y the high one, z the exponent
+float4 hba_low_color;
+float4 hba_high_color;
+float3 s_eye_ray_corner;
+#endif
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 screen_res;
+};
+
+SamplerState s_linear;
+SamplerState s_position;
+SamplerState s_rtlinear;    // clamped, linear
+Texture2D t_position;
+Texture2D t_ssao_accumulator;
+Texture3D<float> t_baked_ao : register(t125);
+
+float4 main(float4 hpos : SV_Position, float2 tc : TEXCOORD0) : SV_Target
+{
+    float occlusion = t_ssao_accumulator.SampleLevel(s_linear, tc, 0).x;
+    float z = t_position.SampleLevel(s_position, tc, 0).x;
+#if HBA
+    float3 eye_ray = float3(s_eye_ray_corner.xy * (1.0 - tc * 2.0) / s_eye_ray_corner.z, 1.0);
+#else
+    // The view ray through the pixel (x right, y up, z ahead), as ssao_contact.ps's view_point.
+    float3 eye_ray = float3((tc.x * 2.0 - 1.0) / m_P[0][0], (1.0 - tc.y * 2.0) / m_P[1][1], 1.0);
+#endif
+    float3 world = mul(m_V2W, float4(eye_ray * z, 1.0));
+
+    if (baked_ao_scale.w > 0.0)
+    {
+        float3 uvw = world * baked_ao_scale.xyz + baked_ao_offset.xyz;
+        // Metres to the grid's nearest face, negative outside it.
+        float3 inside = min(uvw, 1.0 - uvw) / baked_ao_scale.xyz;
+        float strength = saturate(min(inside.x, min(inside.y, inside.z)) / EDGE) * baked_ao_scale.w;
+        float open = lerp(1.0, t_baked_ao.SampleLevel(s_rtlinear, uvw, 0).x, strength);
+        occlusion = min(occlusion, open * baked_ao_offset.w);
+    }
+
+#if HBA
+    float height = saturate((world.y - hba_parameters.x) / (hba_parameters.y - hba_parameters.x));
+    float3 ambient = lerp(hba_low_color.xyz, hba_high_color.xyz, pow(height, hba_parameters.z));
+    return float4(ambient * occlusion, 1.0);
+#else
+    return float4(occlusion.xxx, 1.0);
+#endif
+}

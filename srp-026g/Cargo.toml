@@ -1,5 +1,7 @@
 [workspace]
 members = [
+  "crates/ao-bake",
+  "crates/ao-grid",
   "crates/ban-reason",
   "crates/sign-in-cipher",
   "crates/binary-config-parser",

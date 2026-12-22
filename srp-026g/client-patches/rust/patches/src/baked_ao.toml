@@ -1,0 +1,54 @@
+# Patch 446: a map's large-scale ambient occlusion from its baked grid
+# (baked_ao.rs; docs/notes/baked-ao.md). The grid's file is asked when a
+# match's project is inserted, made a 3D texture on the render thread, and
+# read by the pass that multiplies the ambient diffuse by the occlusion.
+name = "baked_ao"
+patch = 446
+
+[[hook]]
+site = "configs.start"
+handler = "on_configs"
+order = 20
+
+[[hook]]
+site = "stage_lights.constructed"
+handler = "on_constructed"
+order = 9
+
+[[hook]]
+site = "apply_ssao.textures"
+handler = "on_textures"
+
+[[hook]]
+site = "project.insert"
+handler = "on_project_insert"
+order = 9
+
+[[hook]]
+site = "project.removed"
+handler = "on_project_removed"
+order = 9
+
+[[hook]]
+site = "project.destroy"
+handler = "on_project_destroy"
+order = 9
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+[[hook]]
+site = "ambient.occlusion_applied"
+handler = "on_applied"
+
+# the command's object: a copy of cc_delegate's vtable, execute ours
+[[vtable]]
+name = "methods"
+source = "cc_delegate_methods"
+check = "check_baked_ao_026g.py"
+
+[[hook]]
+site = "cc_delegate.execute"
+handler = "on_execute"
+proof = "srp_baked_ao through console_commands::execute"
