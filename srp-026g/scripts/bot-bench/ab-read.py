@@ -937,14 +937,7 @@ def _fmt_num(v: Any) -> str:
     return str(v)
 
 
-def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
-    arm = result["arm"]
-    core = result["core"]
-    cpu = result["cpu"]
-    stuck = result["stuck"]
-    tac_a = result["tactical"]["A"]
-    tac_b = result["tactical"][arm]
-
+def _print_pairs(core: dict[str, Any], arm: str, out: Any) -> None:
     print(
         f"pairs {core['pairs']} (A only {core['a_only']}, {arm} only {core['b_only']})",
         file=out,
@@ -953,11 +946,9 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
     for label, bad in (("A", core["bad_a"]), (arm, core["bad_b"])):
         if bad:
             print(f"FAIL: {label} logs not ok (rerun them): {', '.join(bad)}", file=out)
-    if core["pairs"] == 0:
-        print("FAIL: nothing to compare", file=out)
-        print("verdict: FAIL", file=out)
-        return
 
+
+def _print_paired_table(core: dict[str, Any], arm: str, out: Any) -> None:
     print(f"{'metric':34} {'A':>10} {arm:>10} {'change':>8} {'z':>6}  flag", file=out)
     for row in core["metrics"]:
         if row["a"] is None:
@@ -977,8 +968,9 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
                 f"{row['rel']:>+8.1%} {row['z']:>+6.1f}  {row['flag']}",
                 file=out,
             )
-    print(f"verdict: {core['verdict']}", file=out)
 
+
+def _print_cpu(cpu: dict[str, Any], arm: str, out: Any) -> None:
     ca, cb = cpu["a"], cpu["b"]
     print(
         f"-- dead links ({arm}): failures {cb['dead_failures']} (A {ca['dead_failures']}), "
@@ -1012,6 +1004,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
         file=out,
     )
 
+
+def _print_stuck(stuck: dict[str, Any], arm: str, out: Any) -> None:
     print("== no way & stuck spots", file=out)
     print(
         f"no_way A {stuck['no_way_a']} {arm} {stuck['no_way_b']} "
@@ -1040,6 +1034,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
         )
     print(f"verdict stuck: {stuck['stuck_verdict']} ({stuck['stuck_detail']})", file=out)
 
+
+def _print_tactical(tac_a: dict[str, Any], tac_b: dict[str, Any], arm: str, out: Any) -> None:
     if tac_a["n"] or tac_b["n"]:
         print(f"== tactical summary (A={tac_a['n']}, {arm}={tac_b['n']})", file=out)
 
@@ -1079,7 +1075,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
                 "standin_reentries_fatal",
             )
 
-    clean = result["clean_cpu"]
+
+def _print_clean_cpu(clean: dict[str, Any] | None, out: Any) -> None:
     if clean:
         print(f"== clean uncontended CPU ({clean['count']} maps)", file=out)
         for r in clean["rows"]:
@@ -1096,7 +1093,8 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
             file=out,
         )
 
-    gate = result["gate"]
+
+def _print_gate(gate: dict[str, Any], out: Any) -> None:
     dry_ok = gate["deaths_dry_b"] in (None, 0)
     zone_ok = gate["zone_deaths_b"] in (None, 0)
     print("== release gate summary", file=out)
@@ -1106,6 +1104,22 @@ def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
         f"cpu={gate['cpu_verdict']}  stuck={gate['stuck_verdict']}",
         file=out,
     )
+
+
+def print_report(result: dict[str, Any], out: Any = sys.stdout) -> None:
+    arm, core = result["arm"], result["core"]
+    _print_pairs(core, arm, out)
+    if core["pairs"] == 0:
+        print("FAIL: nothing to compare", file=out)
+        print("verdict: FAIL", file=out)
+        return
+    _print_paired_table(core, arm, out)
+    print(f"verdict: {core['verdict']}", file=out)
+    _print_cpu(result["cpu"], arm, out)
+    _print_stuck(result["stuck"], arm, out)
+    _print_tactical(result["tactical"]["A"], result["tactical"][arm], arm, out)
+    _print_clean_cpu(result["clean_cpu"], out)
+    _print_gate(result["gate"], out)
 
 
 def main(argv: list[str] | None = None) -> int:
