@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Split the one-layer glass's G-buffer programs by a mode in place of the screen row (#4569).
+
+    glass_layer_pack.py <stock resources.db> <content packs folder> <new pack folder>
+
+Every installed program of gbuffer_pass.ps and of its specular-aa twin that
+reads t_transparency, as the packs of LAYERS leave it, ends its test
+
+    see_through = 0.025 < alpha && alpha < 0.975      (kept as it is)
+    albedo.a    = see_through ? alpha : 1
+    if (see_through && the row is even) discard
+
+This pack's program ends it
+
+    layer       = mode.Load(int3(0, 0, 0)).x != 0     (Texture2D, slot 125)
+    albedo.a    = layer ? alpha : 1
+    if (layer != see_through) discard
+
+The opaque pass (nothing at slot 125, which reads 0) keeps what is not see-through
+with alpha 1, the layer pass (the exe binds a nonzero texel) keeps what is, with its
+alpha. The texture is declared in the code alone: the engine builds a program's
+texture table from the reflection, which stays as it was, as do the signatures.
+Every other instruction stays where it was: the alpha test's discard is before the test.
+"""
+import argparse
+import functools
+import json
+from pathlib import Path
+import sys
+
+from gbuffer_inputs import MATERIAL_PACKS, installed, sha
+from post_blend_pack import HERE, STOCK_DB, dxbc_at
+from recover import Db
+
+sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
+from shaders import INPUT, OUTPUT, Program, dest, float_bits, ins, scalar, store, string, uint, value  # noqa: E402
+
+FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058}
+GLASS = {'gbuffer_pass.ps': 498, 'gbuffer_spec_aa.ps': 498}
+# Every pack of release/content.tsv that makes or replaces a program of the two families.
+LAYERS = MATERIAL_PACKS + ('parallax-near', 'static-detail', 'olta-coverage', 'srgb-albedo', 'specular-aa',
+                           'grass-edges')
+INPUTS = 'd50168193e29db607f3add817a01b53eaab2fe8d861ccaf0a2136c70c8f79908'
+MODE_SLOT = 125
+AND, DISCARD, ENDIF, FTOU, IEQ, IF, INE, LD, LT, MOVC, NE = 1, 13, 21, 28, 32, 31, 39, 45, 49, 55, 57
+NONZERO = 1 << 18
+RESOURCE = 88
+# Instructions whose operands are all read, and those that write their first two.
+NO_RESULT = {3, 5, 6, 8, DISCARD, IF, 63, 76}
+TWO_RESULTS = {38, 77, 78, 81}
+BLOCK, BLOCK_END = {IF, 48, 76}, {ENDIF, 22, 23}
+# add, and, div, the comparisons, exp, frc, the conversions, log, mad, min, max, mov, movc, mul, not,
+# or, the roundings, rsq, sqrt, xor and their integer forms.
+COMPONENTWISE = {0, 1, 14, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 39, 40, 43, 47, 49, 50, 51, 52, 54,
+                 55, 56, 57, 59, 60, 64, 65, 66, 67, 68, 75, 79, 80, 82, 83, 84, 86, 87}
+# STAT, as fxc counts the two forms of the test: lt and ne are float instructions, ieq and ine int
+# ones, `and` a uint one, ftou a conversion, if dynamic flow, endif one of the moves; ld is in none.
+FLOAT, UINT, DYNAMIC_FLOW, MOVES, CONVERSIONS = 4, 6, 8, 19, 21
+
+
+def component(dst):
+    """The (register, component) a one-component temporary destination writes."""
+    for lane in range(4):
+        if dst == dest(dst[1], 1 << lane):
+            return dst[1], lane
+    raise ValueError('expected one temporary component')
+
+
+def position(signature):
+    """The register of SV_Position."""
+    register, = [uint(signature, at + 16) for at in range(8, 8 + 24 * uint(signature, 0), 24)
+                 if string(signature, uint(signature, at)) == 'SV_Position']
+    return register
+
+
+def operands(op):
+    """Each operand of an instruction: (the temporary it names or None, how its components are
+    selected (0 a mask, 1 a swizzle, 2 one of them), the selection, the temporary components its
+    indices read)."""
+    at = 1
+    token = op[0]
+    while token >> 31:
+        token = op[at]
+        at += 1
+    out = []
+    while at < len(op):
+        at, named = operand(op, at)
+        out.append(named)
+    return out
+
+
+def operand(op, at):
+    token = op[at]
+    at += 1
+    extended = token
+    while extended >> 31:
+        extended = op[at]
+        at += 1
+    count, mode, kind = token & 3, token >> 2 & 3, token >> 12 & 255
+    if kind == 4:  # an immediate
+        return at + (4 if count == 2 else 1), (None, 0, 0, set())
+    indices, indexed = [], set()
+    for dimension in range(token >> 20 & 3):
+        form = token >> 22 + 3 * dimension & 7
+        if form not in (0, 2, 3):
+            raise ValueError('unexpected operand index')
+        if form != 2:
+            indices.append(op[at])
+            at += 1
+        if form != 0:
+            at, relative = operand(op, at)
+            indexed |= lanes(relative, 15)
+    if count != 2:
+        if not kind:
+            raise ValueError('unexpected temporary operand')
+        return at, (None, 0, count, indexed)  # one component, or none
+    return at, (None if kind else indices[0], mode, token >> 4 & 255, indexed)
+
+
+def lanes(named, written):
+    """The temporary components an operand names, a swizzle's at the positions `written` only."""
+    register, mode, selection, indexed = named
+    if register is None:
+        return indexed
+    chosen = ([lane for lane in range(4) if selection >> lane & 1] if mode == 0
+              else [selection >> 2 * lane & 3 for lane in range(4) if written >> lane & 1] if mode == 1
+              else [selection & 3])
+    return indexed | {(register, lane) for lane in chosen}
+
+
+def unread(ops, start, lane):
+    """Whether nothing from ops[start] on, at the program's top level there, reads the temporary's
+    component before an instruction of the top level writes it."""
+    depth = 0
+    for op in ops[start:]:
+        kind = op[0] & 2047
+        if kind >= RESOURCE:
+            raise ValueError('unexpected declaration')
+        named = operands(op)
+        results = 0 if kind in NO_RESULT else 2 if kind in TWO_RESULTS else 1
+        # A swizzle of a component-wise instruction is read where the result is written.
+        mask = named[0][2] & 15 if kind in COMPONENTWISE and named[0][1] == 0 else 15
+        if any(lane in lanes(source, mask) for source in named[results:]) or any(
+                lane in result[3] for result in named[:results]):
+            return False
+        if not depth and any(lane in lanes(result, 15) for result in named[:results]):
+            return True
+        depth += (kind in BLOCK) - (kind in BLOCK_END)
+        if depth < 0:
+            raise ValueError('expected the test at the top level')
+    return True
+
+
+@functools.cache
+def split(dx):
+    p = Program(bytes(4) + dx)
+    ops = p.ops
+    upper, = [i for i, op in enumerate(ops) if float_bits(0.975) in op]
+    lo, hi, both, write, row, odd, even, paired, branch, kill, end = ops[upper-1:upper+10]
+    alpha = hi[3:5]
+    low, high, pair, scratch = (scalar(*component(op[1:3])) for op in (lo, hi, both, row))
+    target = dest(0, 8, OUTPUT)
+    held = row[1:3]
+    if (alpha[0] & ~0xf0 != 0x10000a or
+            lo != ins(LT, lo[1:3], value(float_bits(0.025)), alpha) or
+            hi != ins(LT, hi[1:3], alpha, value(float_bits(0.975))) or
+            both not in (ins(AND, both[1:3], low, high), ins(AND, both[1:3], high, low)) or
+            # olta-coverage's write, at the albedo target srgb-albedo put first.
+            write != ins(MOVC, target, pair, alpha, value(float_bits(1))) or
+            row != ins(FTOU, held, scalar(position(p.chunks[b'ISGN']), 1, INPUT)) or
+            odd != ins(AND, held, scratch, value(1)) or
+            even != ins(IEQ, held, scratch, value(0)) or
+            paired[1:3] not in (held, both[1:3]) or
+            paired not in (ins(AND, paired[1:3], scratch, pair), ins(AND, paired[1:3], pair, scratch)) or
+            branch != ins(IF | NONZERO, scalar(*component(paired[1:3]))) or
+            kill != ins(DISCARD | NONZERO, value(0xffffffff)) or end != ins(ENDIF)):
+        raise ValueError('unexpected one-layer test')
+    if scratch in (pair, alpha) or sum(len(op) > 2 and op[1:3] == target for op in ops) != 1:
+        raise ValueError('unexpected one-layer registers')
+    if sum(op[0] & 2047 in BLOCK for op in ops[:upper]) != sum(op[0] & 2047 in BLOCK_END for op in ops[:upper]):
+        raise ValueError('expected the test at the top level')
+    # The row's component is free from here on: the program wrote it for the test alone. So is the
+    # pair's where the program kept the test's last AND there.
+    if not all(unread(ops, upper + 10, component(op[1:3])) for op in (row, paired)):
+        raise ValueError('the test\'s result is read after it')
+    ops[upper+2:upper+10] = [
+        ins(LD, held, [0x4002, 0, 0, 0, 0], [0x107006, MODE_SLOT]),  # t125.xxxx
+        ins(NE, held, scratch, value(0)),
+        ins(MOVC, target, scratch, alpha, value(float_bits(1))),
+        ins(INE, held, scratch, pair),
+        ins(DISCARD | NONZERO, scratch),
+    ]
+    # The renderer binds the texture itself. Keep the engine's reflection table unchanged.
+    textures = [i for i, op in enumerate(ops) if op[0] & 2047 == RESOURCE]
+    if not textures or any(ops[i][2] >= MODE_SLOT for i in textures):
+        raise ValueError('occupied texture slots')
+    ops.insert(textures[-1] + 1, [0x04001858, 0x107000, MODE_SLOT, 0x5555])
+    p.original_ops += 1  # STAT's instruction count excludes declarations
+    stats = p.chunks[b'STAT']
+    for field, change in ((FLOAT, 1), (UINT, -2), (DYNAMIC_FLOW, -1), (MOVES, -1), (CONVERSIONS, -1)):
+        store(stats, 4 * field, uint(stats, 4 * field) + change)
+    return p.finish()[4:]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stock', type=Path)
+    parser.add_argument('packs', type=Path)
+    parser.add_argument('out', type=Path)
+    args = parser.parse_args()
+    if args.out.exists():
+        parser.error(f'{args.out} already exists')
+    files = installed(Db(args.stock), args.packs, FAMILIES, LAYERS, INPUTS)
+    outputs, operations = {}, []
+    for path, base in files.items():
+        at = dxbc_at(base)
+        dx = base[at:]
+        if b't_transparency\0' not in dx:
+            if float_bits(0.975).to_bytes(4, 'little') in dx:
+                parser.error(f'{path}: a one-layer test without its texture')
+            continue
+        try:
+            outputs[path] = base[:at] + split(dx)
+        except ValueError as exc:
+            parser.error(f'{path}: {exc}')
+        operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
+    counts = {family: sum(path.split('/')[2] == family for path in outputs) for family in GLASS}
+    if counts != GLASS:
+        parser.error(f'unexpected number of one-layer programs, {counts}')
+    pack = {
+        'format_version': 1, 'id': 'glass-layer', 'version': '1', 'target_build': '0.26g',
+        'description': 'One-layer glass split by the mode texture at slot 125, not by row. '
+                       'Built by srp-026g/shaders/glass_layer_pack.py. '
+                       f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
+        'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
+    }
+    for path, data in outputs.items():
+        target = args.out / 'files' / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    manifest = args.out / 'pack.json'
+    manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    print(f'{manifest}: {sha(manifest.read_bytes())}')
+
+
+if __name__ == '__main__':
+    main()
