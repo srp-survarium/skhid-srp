@@ -2533,19 +2533,12 @@ every frame: OBSERVED (the capture rig's bursts log each frame's projection at t
 end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
 by eight places (below, "Accumulating resolve").
 
-**First person** (patch 215, `first_person_motion`). The gun and the hands keep their
-own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
-their written motion was a share of the view's: in turns, steps and the gun's sway TAA took half
-of their pixels from the world beside them (the optic half see-through, the motion blur smearing it
-the same way). OBSERVED (headless captures of an AK-12 with an ACOG TA01 and a DeltaPoint second
-sight, revision 74 content: see-through with TAA and no motion blur, whole with motion blur and no
-TAA; an SVD's own PSO-1, also static, drawn at the world's projection, whole). Why the static path's
-motion is wrong for them was not found: the previous transform's formula holds for a model fixed
-to the view. The patch gives a first-person surface's previous transform its world and view
-matrices of this frame (site `motion_vectors.previous`, 0x1B1A1D): a motion of 0 with the object
-flag, the gun's. A first-person thing that moves on the screen (the gun's bob in a strafe) then
-keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
-parts of the first person without the flag; 10.2 has that and its fix.
+**First person.** Its true motion since patch 450 ("The motion data" below): the rigid and the
+skinned vectors through the weapon's own projection. Patch 215 (`first_person_motion`, revision 75
+until 450) gave every first-person surface a motion of 0, because the stock vector of the held optics
+and parts, which are static models, came out wrong in turns, steps and sway. Its cause is the table
+row "a rigid model the game moved" below: a world position taken back to a part 7 cm from the eye in
+float32.
 
 **Default resolve replacement** (`temporal-aa@4`, `@3`'s picture at less cost; built by
 `shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
@@ -3248,7 +3241,7 @@ far a frame and the specks are fewer. The dots are faint at 1 : 1; what is left 
 slow tip, where the blade is still beside the pixel it left (`private/renders/shader-review/grass-taa/`).
 OBSERVED.
 
-#### The motion data (patch 450, pack `motion-vectors@1`; #4532)
+#### The motion data (patch 450, pack `motion-vectors@2`; #4532)
 
 The rule the temporal passes are being rebuilt on (the owner, 2026-12-22): a pass uses only what
 really exists, for every pixel it touches, and has no second behaviour for where something is
@@ -3262,7 +3255,7 @@ unchanged by it.
 |---|---|---|
 | grass | nothing | not in either list of the pass; its wind is in the vertex program |
 | trees and bushes (statics with `wind_motion` 1 or 2, displacement sequences) | nothing | the same |
-| a rigid model the game moved | up to pixels wrong close to the eye, far from the map's origin | the pixel program took the pixel's WORLD position back to the model through the inverse world matrix: float32 cancellation, 0.5 px rms at 300 m from the origin and up to 8 px at 1000 m for a part 7 cm from the eye (a model of both paths; this is why patch 215 found the stock vector of the held optics wrong) |
+| a rigid model the game moved, the held optics and parts | up to pixels wrong close to the eye, far from the map's origin | the pixel program took the pixel's WORLD position back to the model through the inverse world matrix: float32 cancellation, 0.5 px rms at 300 m from the origin and up to 8 px at 1000 m for a part 7 cm from the eye (a model of both paths; this is why patch 215 found the stock vector of the held optics wrong) |
 | any surface while the zoom changes | wrong by the change of the focal length | the previous position was projected with this frame's projection |
 | everything, at Postprocessing Minimal | nothing (#4581) | the pass was drawn inside the post-process, behind its `r_post_process_quality` test (0x1B2365) |
 | an alpha-tested surface of the no-material effect | cut by another texture's alpha | the motion technique's compile is inlined four times (0x1C02A2 `effect_gbuffer_nomaterial_materials`, 0x1D55AB, 0x1E12E4 `effect_gstage_default_materials`, 0x1E5737 `effect_gstage_terrain_materials`); the first binds no `t_base` and sets no `alpha_ref_parameter` for a pixel program that tests the alpha |
@@ -3275,7 +3268,7 @@ is the camera's, from its depth.
 | z | class | drawn into the pass |
 |---:|---|---|
 | 0 | static visual of the map | no |
-| 1 | rigid model the scene moved since the frame before | the frames it moved |
+| 1 | rigid model the game has moved from where it was added (a door, at rest too) | every frame |
 | 2 | skinned model | every frame |
 | 3 | first person (static parts and skinned) | every frame |
 | 4 | grass | every frame |
@@ -3289,9 +3282,10 @@ skipped for a frame the pass was drawn in (`motion_vectors.post_gate`), and the 
 (`motion_vectors.clear_gate`'s `clear` exit). Every stage from slot 2 on can read it.
 
 **Which surfaces** (`motion_vectors.filter`, the predicate 0x1B1840 of the pass's two lists). From
-the G-buffer's list: what has motion of its own whether or not the scene moved it, skinned surfaces,
-the first person, statics whose material's `wind_motion` is 1 or 2. From the moved models' list: the
-rest. Nothing is drawn twice. Grass is in neither list: `motion_vectors.world_models` draws it with
+the G-buffer's list alone: skinned surfaces, the first person, statics whose vertex program sways
+(`wind_motion` 1 or 2; 3 for London 0.42's coloured statics) and models the game has moved. The moved
+models' list is left out: every surface of it that the frame shows is in the first, and what enters
+the scene is on it too, the map's visuals included. Grass is in neither list: `motion_vectors.world_models` draws it with
 `grass_world::render` (0x1606F0) as `stage_gbuffer::render_grass` does, stage 1, technique 7.
 
 **A surface the game's transforms move.** `motion_vectors.previous` replaces what `render_models`
@@ -3302,6 +3296,22 @@ uploads as `prev_world_view_matrix_parameter`:
   for the vertex types that have none). No position goes through world space and back;
 - skinned: the frame before's world-view, as the game made it; the pixel program applies it to the
   vertex program's `prev_position` (the previous bone palette), as before;
+- **the matrix of the frame before** is kept by the patch, not the game's map in the stage (+25374h, by
+  surface: the last frame the pass drew it, so 0 motion on the first frame of a move and a stale one
+  after moving out of view). `engine::world::update_model` (0x1184C0, `model.moved`) is the one place
+  the game moves a model of the scene, on the render thread; the matrix a model has at its first move
+  after a pass is the one that pass drew. `engine::world::add_model` (0x118430, `model.added`) starts a
+  model with no motion. A byte in the model's padding (+25Dh) keeps whether it was ever moved: the
+  class of a door at rest;
+- **the pose of the frame before**: `update_render_matrices` (0x15A590) copies a bone's current matrix
+  over its previous at each update, not each frame. A second update between two passes skips the copy
+  (`render.skeleton_bone`'s `kept` exit), and a skeleton not posed since the pass before uploads its
+  current palette as its previous (`skeleton.previous_palette`, 0x15A56B);
+- **the first person** takes the same two, in the projection the pass draws it with
+  (`foreground_begin`): its focal lengths of the frame before over this frame's, which the weapon's
+  angle changes every frame while aiming (0x13E0C2). It is drawn twice: whole, at the front of the
+  depth range, so each of its pixels is written, then by the game's own call at the frame's depth, so
+  that of two surfaces over one another the seen one's vector stays;
 - both: the x and y columns times the frame before's focal lengths over this frame's, so the
   projection that follows (this frame's, jitter included, which cancels) gives the previous uv; and
   the fourth column, which no position reads, is (0, 0, 0, class).
@@ -3313,7 +3323,11 @@ scaled as above). The four constants are hosts the patch registers with the G-bu
 sets between a pass's apply and its draw (`grass.patch_constants` 0x1CCCA4 for a grass patch,
 `motion_vectors.previous` for a surface; the statics' `wind_info_parameters` too, which the motion
 pass's draw does not set). A frame whose view's last frame is not the one before takes its own time
-and wind: no wind motion.
+and wind: no wind motion. London 0.42's programs have no source here; `motion_vectors_042.py`
+appends their own position instructions a second time, reading the frame before's wind, time and view
+from four constants of the material no vertex program reads, and proves by running both on random
+inputs that with this frame's values the new position is the program's own, bit for bit. A pixel
+program does read those constants, so the grass's G-buffer draw never sets them.
 
 The motion pass must draw such a surface where the G-buffer did, to the bit. Two things make it so:
 - it compiles with the G-buffer pass's own vertex program. The game's motion technique compiles
@@ -3332,42 +3346,26 @@ The motion pass must draw such a surface where the G-buffer did, to the bit. Two
 **What the pack holds** (`shaders/motion_vectors_pack.py`; sources `shaders/stock/sm_4_0` with
 `/D SRP_MOTION_DATA=1`): 22 `vertex_base.vs` programs in place (grass; statics with `wind_motion` 1
 or 2 or `use_displacement`), `vertex_base_v021d.vs` (the 0.21 maps' grass, over `v021d-renderer`),
-34 `motion_vectors_accumulation.ps` programs in place (every mesh vertex type) and 40 added (the
+London 0.42's 4 (over `london-v042`; its instanced one is left), 34
+`motion_vectors_accumulation.ps` programs in place (every mesh vertex type) and 48 added (the
 statics' wind and displacement switches, which the game never compiled for this family).
 
-**Not covered, and what each needs:**
-- **the first person**: still patch 215's vector of 0 (class 3), drawn whole at the front of the
-  depth range. Its true vector is the rigid and skinned ones above through the weapon's projection:
-  the frame before's foreground focal lengths (the weapon FOV changes every frame while aiming,
-  0x13E0C2) and its previous transform as drawn. Not built: no headless rig has a first person to
-  check it with, and why the pass's first-person depth came out behind the frame's (10.2) is still
-  not found, which the true vectors need (two first-person surfaces over one another must be told
-  apart);
-- **a skinned model's previous palette** is the pose before its last bone update, not the pose it
-  was drawn with a frame ago: `update_render_matrices` (0x15A590) copies current to previous per
-  update, so a model whose update was skipped (the first frame it is seen again, 0x24757C) replays
-  its last delta, and two updates in one frame leave the first as "previous". The fix is read, not
-  built: a stamp per instance; a second update in a frame swaps the two palette pointers before the
-  copy; a draw of an instance not updated this frame uploads its current palette as the previous
-  (`set_constants` 0x15A56B);
-- **a rigid model's previous world matrix** is the game's map in the stage (+25374h, by surface),
-  which is its matrix of the last frame the pass drew it: 0 motion on the first frame of a move, and
-  stale after moving out of view. The fix: the matrix saved at `set_transform` (0x158CB0, the one
-  runtime writer of a model's +14Ch), with the frame's stamp;
-- **London's grass and trees** (`wind_motion` 3, the pack `london-v042`'s 0.42 vertex programs): no
-  source here, so no previous position. Their motion pass keeps the game's programs, its depth is
-  not the frame's, and it writes nothing: class 0, the camera's motion;
-- **a wind static the game also moves**: its vector has the sway and the camera, not the move (its
-  previous position is made with this frame's transform);
-- **a displacement sequence at rest**: its programs are in the pack, but the pass's filter knows
-  only the material record's `wind_motion` byte, so such a surface is drawn only when the scene
-  moved it;
+**Not covered:**
+- **a wind static the game also moves**: its vector has the sway and the camera, not the move. None
+  is known;
+- **a displacement sequence**: its programs are in the pack, but the filter knows only the material
+  record's `wind_motion`, so such a static at rest is class 0. Of the 2,341 stock materials and every
+  pack's, one has it (`material_instances/fx/level_5_anomaly/mud_shurface`), and no model of that name
+  was found;
 - **statics drawn instanced** (`r_instancing`, off in the presets): the pass draws surfaces one by
-  one;
-- **a resting model's class** (#4579 wants "not in the bake" for a door at rest): the pass draws a
-  rigid model only on the frames it moved;
-- **the previous frame's depth as a target** (#4578): comes with the resolve's move, as the depth of
-  the frame before's unjittered depth pass.
+  one.
+
+**Not known: 10.2's depth mismatch.** The pass's first-person depth came out behind the frame's on
+some triangles. Read again for this patch: the two draws have the same `foreground_begin` (0x13E010),
+world-view (0x149D10) and vertex program switches, so the code names no cause; the stock pass ran at
+the post-process, this one runs right after the G-buffer. Where it still happens, a first-person pixel
+keeps the vector of the last of its surfaces drawn there, not the seen one's. One capture of the pass's
+depth against the frame's with a weapon in hand settles it.
 
 **Costs.** Every visible grass patch is drawn once more a frame (vertex work and a depth-equal
 test, no texture), every visible wind static once more. The grass and wind vertex programs do the
@@ -3382,7 +3380,8 @@ at its foot to its tip and changed sign with the sway (up to 6 px a frame at 3 t
 with the previous time set to this frame's every vector was 0; and the blades were cut into pieces
 wherever they swayed, which is what the same-program, depth-equal pass above is for. **This build
 (the programs in place, the equal test) has not been run**: the machine was the owner's when it was
-ready. Not seen in any build: players, the first person, a moved model (no capture has them), play.
+ready. Nor have the first person's vectors, the kept matrices and poses, or London 0.42's programs. Not
+seen in any build: players, the first person, a moved model (no capture has them), play.
 
 #### Where the temporal resolves go from here (#4532; designed, not built)
 
@@ -3439,8 +3438,8 @@ Quality 3's program does not take a tap whose depth is under 1 m and nearer than
 where the pixel is no object: the world beside the gun keeps the gun's colour out. PROVEN
 (bytecode).
 
-**First person.** A flagged pixel with no motion is left as it is: the gun, the hands, and since
-patch 215 the static parts and optics. One without the flag is moved with the camera at its own
+**First person.** A flagged pixel with no motion is left as it is: the gun, the hands, the static
+parts and optics. One without the flag is moved with the camera at its own
 depth, which for something 10 cm from the eye is most of the screen in a strafe. The pass that
 writes the flags (10.1) tests the frame's depth, less-or-equal, and writes none (the effect's
 states, 0x1D55C3..0x1D55E1), and its first-person draw did not pass everywhere: in a strafe whole
@@ -3453,12 +3452,12 @@ and an SVD with its PSO-1, the owner's settings: no anti-aliasing, motion blur 3
 own in the frame was not found (its place on the screen agrees: without the test the flags end
 at the scope's own edges).
 
-Patch 215 now draws the pass's first-person surfaces at the front of the depth range
+Patch 450 (patch 215 before it) draws the pass's first-person surfaces at the front of the depth range
 (`motion_vectors.first_person`, 0x1B1DFB, after `foreground_begin`: the viewport's greatest depth
 set to its least through `backend::set_viewports` 0x11C080; `foreground_end`'s code puts the
-viewport back, 0x1B1E3A). Nothing of the world is in front of the first person, and every
-first-person surface writes the same vector (none, with the flag), so each is written whole and
-their order does not matter. What is seen through a lens is not flagged (the forward stages draw
+viewport back, 0x1B1E3A), then once more at the frame's depth for their order (10.1). Nothing of the
+world is in front of the first person, so each is written whole. The blur follows its true vector: a
+gun carried with the view has none. What is seen through a lens is not flagged (the forward stages draw
 the glass): the picture in a scope is blurred as the world is; the housing is not, and the
 reticle stayed sharp in every capture.
 

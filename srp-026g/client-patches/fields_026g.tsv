@@ -3309,3 +3309,8 @@ vostok::render::res_state	rasterizer	0x4	u32	a pass's states (0x3D77A0 reads the
 vostok::render::res_state	depth_stencil	0x8	u32	its ID3D11DepthStencilState
 vostok::render::res_state	blend	0xC	u32	its ID3D11BlendState
 vostok::render::res_state	stencil_ref	0x10	u32	its stencil reference
+vostok::render::model_instance	world	0x14C	f32	its world matrix, 16 f32, row vectors (set_transform 0x158CBE writes it; a surface instance's +50h points at it)
+vostok::render::motion_vector_draw_frame	previous_world	0xB0	f32	render_models' (0x1B18B0) copy of the surface's world matrix of the frame before, 16 f32: the stage's map's entry (0x1B19C1) or this frame's (0x1B1984), which 0xEE700 multiplies by the stage's previous view (0x1B1A15)
+vostok::render::accumulate_motion_frame	surfaces	-0x18	u32	accumulate_motion_vectors' list of the pass's surfaces by EBP (begin; end at -14h): render_models takes its address in ECX (0x1B1DEA, 0x1B1DFE)
+vostok::render::model_instance	moved	0x25D	u8	patch 450's: 1 once the game gave the model another place than the one it was added at (engine::world::update_model), 0 at each add (add_model). A byte of the padding between the engine's byte +25Ch and its next field +260h (the constructor 0x159287, 0x15928F)
+vostok::render::update_model_frame	transform	0x1C	ptr<f32>	update_model's new world matrix (16 f32, row vectors) by ESP at 0x1184E6, with its three saved registers and its local on the stack

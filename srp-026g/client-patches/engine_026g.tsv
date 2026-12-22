@@ -699,3 +699,4 @@ engine_device_create_depth_stencil_state	ID3D11Device+0x54	-	unsigned int engine
 engine_device_create_blend_state	ID3D11Device+0x50	-	unsigned int engine_device_create_blend_state(void *device, const void *desc, void **state)	com	
 engine_context_om_set_render_targets	ID3D11DeviceContext+0x84	-	void engine_context_om_set_render_targets(struct immediate_context *context, unsigned int count, void *const *targets, void *depth)	com	
 engine_blend_state_get_desc	ID3D11BlendState+0x1c	-	void engine_blend_state_get_desc(void *state, void *desc)	com	
+engine_render_motion_models	0x1b18b0	ECX:range ESP+4:receiver ESP+8:foreground	void engine_render_motion_models(const void *list, struct stage_postprocess *stage, unsigned int first_person)	thunk	

@@ -1,8 +1,6 @@
-//! One surface's motion vectors as `stage_postprocess::render_models`
-//! (0x1B18B0, accumulate_motion_vectors' draw; renderer-026g.md 10.1) is
-//! about to upload its previous transform (site `motion_vectors.previous`),
-//! and the pass's first-person draw (site `motion_vectors.first_person`),
-//! for patch 215 (first_person_motion). The render thread's.
+//! The object motion pass (accumulate_motion_vectors 0x1B1B50 and its draw,
+//! `stage_postprocess::render_models` 0x1B18B0; renderer-026g.md 10.1, "The
+//! motion data"), for patch 450 (motion_data). The render thread's.
 //!
 //! The previous transform is the surface's world matrix of the frame before
 //! times the view matrix of the frame before (row vectors); a static
@@ -57,26 +55,6 @@ impl MotionDraw {
     }
 }
 
-/// At `motion_vectors.first_person`: the pass draws its first-person
-/// surfaces at the front of the depth range, so each is written whole,
-/// whatever depth the frame has there (the viewport's greatest depth
-/// becomes its least; the pass tests the frame's depth with less-or-equal
-/// and writes none, 0x1D55C3).
-pub fn draw_first_person_whole(_: &Context<'_>) {
-    const LEAST: usize = 4;
-    const GREATEST: usize = 5;
-    // SAFETY: the render backend's global, on the render thread inside
-    // accumulate_motion_vectors; its viewport is six floats, which
-    // set_viewports reads from ours for the call; foreground_end's code
-    // sets the game's own back after the draw (0x1B1E3A).
-    unsafe {
-        let Some(backend) = raw::image::backend_global().backend() else { return };
-        let mut viewport: [f32; 6] = floats(backend.viewport());
-        viewport[GREATEST] = viewport[LEAST];
-        raw::engine_set_viewports(viewport.as_ptr(), Some(backend));
-    }
-}
-
 // ---- patch 450: the motion data (renderer-026g.md 10.1, "The motion data") ----
 
 use core::ffi::CStr;
@@ -127,12 +105,26 @@ impl PassFrame {
 
 /// The four float4 the vertex programs of grass and of statics the wind
 /// moves take for their position a frame ago (the pack `motion-vectors`:
-/// the G-buffer's own programs with that one more output), and the wind's
-/// own constant, which the motion pass's statics need set as the G-buffer's
-/// draw sets it (0x1774F0..0x177569).
-pub struct Hosts {
+/// the G-buffer's own programs with that one more output).
+struct Before {
     view: [raw::ConstantHost; 3],
     wind: raw::ConstantHost,
+}
+
+impl Before {
+    fn register(view: [&CStr; 3], wind: &CStr) -> Option<Before> {
+        let [x, y, z] = view.map(render_stage::register_host);
+        Some(Before { view: [x?, y?, z?], wind: render_stage::register_host(wind)? })
+    }
+}
+
+/// Those constants by their names in the programs built from source and by
+/// the names London's 0.42 programs carry them in (motion_vectors_042.py's
+/// CARRIERS: no program has both), and the wind's own constant, which the
+/// motion pass's statics need set as the G-buffer's draw sets it
+/// (0x1774F0..0x177569).
+pub struct Hosts {
+    before: [Before; 2],
     wind_now: raw::ConstantHost,
 }
 
@@ -145,29 +137,33 @@ impl Hosts {
     /// (`gbuffer.bake_host`).
     pub fn register(_: &Context<'_>) -> Option<Hosts> {
         Some(Hosts {
-            view: [
-                render_stage::register_host(c"srp_motion_view_x")?,
-                render_stage::register_host(c"srp_motion_view_y")?,
-                render_stage::register_host(c"srp_motion_view_z")?,
+            before: [
+                Before::register([c"srp_motion_view_x", c"srp_motion_view_y", c"srp_motion_view_z"], c"srp_motion_wind")?,
+                Before::register(
+                    [c"detail_normal_parameters", c"sequence_parameters", c"uv_scrolling_parameters0"],
+                    c"specular_fresnel_roughness_parameters",
+                )?,
             ],
-            wind: render_stage::register_host(c"srp_motion_wind")?,
             wind_now: render_stage::register_host(c"wind_info_parameters")?,
         })
     }
 
     /// Sets the frame before's view and wind in the vertex program bound now
     /// (nothing where it has none of them: set_constant 0x14AE60 tests the
-    /// program), and with `wind_now` this frame's wind, which the motion
-    /// pass's draw of a static does not set (the grass's own draw does).
+    /// program), for a draw of the motion pass alone; with `wind_now` this
+    /// frame's wind, which the motion pass's draw of a static does not set (the
+    /// grass's own draw does).
     pub fn set(&self, _: &Context<'_>, view: &[[f32; 4]; 3], wind: [f32; 4], wind_now: Option<[f32; 4]>) {
         // SAFETY: on the render thread between a pass's apply and its draw;
         // each value is the 16 bytes a float4's binding reads.
         unsafe {
             let Some(backend) = raw::image::backend_global().backend() else { return };
-            for (host, row) in self.view.iter().zip(view) {
-                raw::engine_set_vs_constant(Some(backend), Some(*host), row.as_ptr());
+            for before in &self.before {
+                for (host, row) in before.view.iter().zip(view) {
+                    raw::engine_set_vs_constant(Some(backend), Some(*host), row.as_ptr());
+                }
+                raw::engine_set_vs_constant(Some(backend), Some(before.wind), wind.as_ptr());
             }
-            raw::engine_set_vs_constant(Some(backend), Some(self.wind), wind.as_ptr());
             if let Some(wind_now) = wind_now {
                 raw::engine_set_vs_constant(Some(backend), Some(self.wind_now), wind_now.as_ptr());
             }
@@ -217,6 +213,8 @@ pub struct Listed {
     /// Whether its material has a G-buffer effect: the motion technique is
     /// that effect's.
     pub has_effect: bool,
+    /// Whether the game ever moved its model from where it was added.
+    pub moved: bool,
     pub list: List,
 }
 
@@ -241,7 +239,9 @@ impl Listed {
             let list = raw::site::motion_vectors_filter::frame(ctx)?.list();
             let surface = instance.surface()?;
             let record = raw::engine_surface_material_effects(Some(surface))?;
+            let moved = instance.model()?.moved().read() != 0;
             Some(Listed {
+                moved,
                 key: surface.vertex_type().read(),
                 wind: record.wind_motion().read(),
                 drawn: Drawn::of_surface(instance),
@@ -380,5 +380,177 @@ pub fn set_depth_test(ctx: &Context<'_>, site: MotionCompile, test: DepthTest) {
         if let Some(compiler) = compiler {
             compiler.depth_function().write(test as u32);
         }
+    }
+}
+
+/// The identity of a model's world matrix: its address, which a surface
+/// instance's +50h holds. Never read through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatrixId(core::num::NonZeroU32);
+
+impl MatrixId {
+    pub fn number(self) -> u32 {
+        self.0.get()
+    }
+
+    #[cfg(test)]
+    pub fn test(id: u32) -> MatrixId {
+        MatrixId(core::num::NonZeroU32::new(id).unwrap())
+    }
+}
+
+/// A model entering the scene (`model.added`): it stands where it is put,
+/// moved by nothing yet. Its world matrix's identity.
+pub fn model_added(ctx: &Context<'_>) -> Option<MatrixId> {
+    // SAFETY: the site's ESI is add_model's model, which it holds a
+    // reference of, on the render thread; `moved` is a byte of its own
+    // padding that only these two functions write.
+    unsafe {
+        let model = raw::site::model_added::model(ctx)?;
+        model.moved().write(0);
+        core::num::NonZeroU32::new(model.world() as usize as u32).map(MatrixId)
+    }
+}
+
+/// A model of the scene the game gives a world matrix (`model.moved`): the
+/// one it has, which it was drawn with.
+pub struct Moving {
+    pub matrix: MatrixId,
+    pub was: Matrix,
+}
+
+impl Moving {
+    /// None where the new matrix is the old one. The model is noted as moved.
+    pub fn at(ctx: &Context<'_>) -> Option<Moving> {
+        // SAFETY: the site's ESI is update_model's model, which it holds a
+        // reference of, on the render thread, and its frame's transform the
+        // 16 f32 set_transform copies over the model's next (0x158CBE).
+        unsafe {
+            let model = raw::site::model_moved::model(ctx)?;
+            let (world, new) = (model.world(), raw::site::model_moved::frame(ctx)?.transform());
+            let (was, new): (Matrix, Matrix) = (floats(world), floats(new));
+            if was == new {
+                return None;
+            }
+            model.moved().write(1);
+            Some(Moving { matrix: MatrixId(core::num::NonZeroU32::new(world as usize as u32)?), was })
+        }
+    }
+}
+
+/// A surface of the pass before its previous world matrix meets the
+/// previous view (`motion_vectors.previous_world`).
+pub struct WorldBefore {
+    frame: raw::MotionVectorDrawFrame,
+    pub matrix: MatrixId,
+    /// Its world matrix this frame.
+    pub now: Matrix,
+}
+
+impl WorldBefore {
+    pub fn at(ctx: &Context<'_>) -> Option<WorldBefore> {
+        // SAFETY: the site's EBP is the surface render_models draws and its
+        // ESP render_models' frame, as at `motion_vectors.previous`; the
+        // surface's +50h is its model's world matrix, which render_models
+        // copied into the frame (0x1B1940).
+        unsafe {
+            let surface = raw::site::motion_vectors_previous_world::surface(ctx)?;
+            let frame = raw::site::motion_vectors_previous_world::frame(ctx)?;
+            let matrix = MatrixId(core::num::NonZeroU32::new(surface.transform() as usize as u32)?);
+            Some(WorldBefore { frame, matrix, now: floats(frame.current()) })
+        }
+    }
+
+    /// The world matrix of the frame before the game multiplies next.
+    pub fn set(self, before: Matrix) {
+        // SAFETY: 16 f32 of render_models' own frame, read next (0x1B1A0E).
+        unsafe { write_floats(self.frame.previous_world(), before) }
+    }
+}
+
+/// The identity of a skeleton instance: its address. Never read through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SkeletonId(core::num::NonZeroU32);
+
+impl SkeletonId {
+    pub fn number(self) -> u32 {
+        self.0.get()
+    }
+
+    /// The instance update_render_matrices is about to pose
+    /// (`render.skeleton_update`).
+    pub fn updating(ctx: &Context<'_>) -> Option<SkeletonId> {
+        // SAFETY: the site's EDI is the function's instance argument.
+        let instance = unsafe { raw::site::render_skeleton_update::instance(ctx)? };
+        core::num::NonZeroU32::new(instance.address()).map(SkeletonId)
+    }
+
+    /// The instance whose palettes set_constants uploads
+    /// (`skeleton.previous_palette`).
+    pub fn uploading(ctx: &Context<'_>) -> Option<SkeletonId> {
+        // SAFETY: the site's EDI is the instance set_constants draws.
+        let instance = unsafe { raw::site::skeleton_previous_palette::instance(ctx)? };
+        core::num::NonZeroU32::new(instance.address()).map(SkeletonId)
+    }
+}
+
+/// At `skeleton.previous_palette`: the previous palette the draw uploads is
+/// the instance's current one (EDX, which set_constants pushes at 0x15A577).
+pub fn upload_current_palette_as_previous(ctx: &mut Context<'_>) {
+    // SAFETY: the site's EDI is the instance being drawn; its current
+    // palette (+229Ch) is the buffer set_constants uploaded as the current
+    // one just before (0x15A53A), as long as the previous.
+    let current = unsafe {
+        raw::site::skeleton_previous_palette::instance(ctx).and_then(|instance| instance.matrices())
+    };
+    if let Some(current) = current {
+        ctx.set_reg(Reg::Edx, current.address());
+    }
+}
+
+/// At `render.skeleton_bone`'s `kept` exit: the loop goes on past the copy
+/// of the bone's current matrix over its previous one, with the bone's
+/// offset where the copy's own code leaves it (lea ebx,[ecx+eax], 0x15A7C5).
+pub fn keep_previous_bone(ctx: &mut Context<'_>) {
+    let offset = ctx.reg(Reg::Ecx).wrapping_add(ctx.reg(Reg::Eax));
+    ctx.set_reg(Reg::Ebx, offset);
+}
+
+/// The focal lengths of the projection the pass draws with now (the
+/// context's: the first person's own after foreground_begin).
+pub fn focal_now(ctx: &Context<'_>) -> Option<[f32; 2]> {
+    // SAFETY: as `MotionDraw::at`: the stage's context, whose projection is
+    // 16 f32 the render thread set for this draw.
+    unsafe {
+        let context = raw::site::motion_vectors_previous::frame(ctx)?.stage()?.context()?;
+        let projection: Matrix = floats(context.projection());
+        Some([projection[0], projection[5]])
+    }
+}
+
+/// At `motion_vectors.first_person`: the pass's first-person surfaces drawn
+/// once at the front of the depth range, so that every pixel of the first
+/// person is written whatever depth the frame has there (the pass's own
+/// first-person depth came out behind the frame's on some triangles,
+/// renderer-026g.md 10.2). The game's own draw follows, at the frame's
+/// depth: where it passes, which is where the pass's depth and the frame's
+/// agree, the nearest surface's vector replaces whichever was drawn last.
+pub fn draw_first_person_whole(ctx: &Context<'_>) {
+    const LEAST: usize = 4;
+    const GREATEST: usize = 5;
+    // SAFETY: the render backend's global, on the render thread inside
+    // accumulate_motion_vectors after foreground_begin; its viewport is six
+    // floats, which set_viewports reads from ours for each call. The site's
+    // EBP is the function's frame: its stage and its list of surfaces, which
+    // render_models takes as the game's own call right after the site does.
+    unsafe {
+        let Some(backend) = raw::image::backend_global().backend() else { return };
+        let Some(frame) = raw::site::motion_vectors_first_person::frame(ctx) else { return };
+        let foreground: [f32; 6] = floats(backend.viewport());
+        let mut whole = foreground;
+        whole[GREATEST] = whole[LEAST];
+        raw::engine_set_viewports(whole.as_ptr(), Some(backend));
+        raw::engine_render_motion_models(frame.surfaces().cast_const().cast(), frame.stage(), 1);
+        raw::engine_set_viewports(foreground.as_ptr(), Some(backend));
     }
 }

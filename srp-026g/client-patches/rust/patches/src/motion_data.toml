@@ -41,7 +41,34 @@ handler = "on_grass_patch"
 [[hook]]
 site = "motion_vectors.previous"
 handler = "on_previous"
-order = 2
+
+# a rigid model's world matrix of the frame before, and whether the game ever moved it
+[[hook]]
+site = "model.added"
+handler = "on_model_added"
+[[hook]]
+site = "model.moved"
+handler = "on_model_moved"
+[[hook]]
+site = "motion_vectors.previous_world"
+handler = "on_previous_world"
+
+# a skinned model's previous palette: the pose of the frame before
+[[hook]]
+site = "render.skeleton_update"
+handler = "on_skeleton_update"
+[[hook]]
+site = "render.skeleton_bone"
+handler = "on_skeleton_bone"
+gate = "Repeat"
+[[hook]]
+site = "skeleton.previous_palette"
+handler = "on_previous_palette"
+
+# the first person: every pixel, then by the frame's depth
+[[hook]]
+site = "motion_vectors.first_person"
+handler = "on_first_person"
 
 # the programs of a material's motion technique (before the 0.21 maps' grass, order 1)
 [[hook]]
