@@ -998,6 +998,25 @@ mod tests {
         assert!(matches!(second, Walk::Keys { off_edge: false, .. }), "{second:?}");
     }
 
+    /// Where it knows of no floor to go to at all it stands, and that counts as getting nowhere too: it goes by the keys.
+    #[test]
+    fn with_no_way_anywhere_it_stands_and_then_goes_by_the_keys() {
+        let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
+        man(&mut s, 1, Vec3::new(75.0, 0.0, 5.0));
+        let floors: Vec<Vec3> = (0..=80).flat_map(|x| (0..=40).map(move |z| Vec3::new(x as f32, 0.0, z as f32))).collect();
+        let (mut state, mut rng, shots) = (start(TargetRef::None, &s.cx(0), &mut Rng::new(1)), Rng::new(7), ShotsKnown::default());
+        let (held, from) = (s.view.places[0].feet, s.view.clock);
+        let mut stood = false;
+        while !matches!(state, State::About { walk: Walk::Keys { .. }, .. }) {
+            assert!(s.view.clock < from + 8_000, "it stands: {state:?}");
+            s.no_way_to = floors.iter().map(|&at| (at, s.view.clock + 1_000)).collect();
+            think(&mut s, &shots, &mut state, &mut rng, 250);
+            s.view.places[0].feet = held;
+            stood |= matches!(state, State::About { walk: Walk::Stand, .. });
+        }
+        assert!(stood, "{state:?}");
+    }
+
     /// The same on a top 3 m up: down off its edge, not along it; and not into a zone that is on under it.
     #[test]
     fn on_a_ledge_with_no_way_it_steps_down_off_the_edge() {
