@@ -35,6 +35,27 @@ order = 9
 site = "resources.query_done"
 handler = "on_loaded"
 
+# the bundle a loading surface wants is asked for (the game's thread)
+[[hook]]
+site = "game.tick"
+handler = "on_tick"
+order = 21
+
+[[hook]]
+site = "gbuffer.targets_set"
+handler = "on_targets_set"
+
+# a surface instance the draws' table does not hold (the filter binds the ones it holds)
+[[hook]]
+site = "gbuffer.draw"
+handler = "on_draw"
+source = "baked_draw_026g.asm"
+filter = "baked_draw_bound"
+
+[[hook]]
+site = "gbuffer.models_drawn"
+handler = "on_models_drawn"
+
 # the command's object: a copy of cc_delegate's vtable, execute ours
 [[vtable]]
 name = "methods"

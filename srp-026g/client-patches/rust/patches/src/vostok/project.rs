@@ -160,6 +160,8 @@ impl<'t> ProjectView<'t> {
     /// config and its scene (patch 130); the lamps' registry makes its own.
     pub fn at_insert(ctx: &'t Context<'_>) -> Result<Self, BindingError> { Self::inserting(ctx) }
     pub fn id(&self) -> ProjectId { ProjectId::of(self.native) }
+    /// Its render visuals, for the baked surface's draws (patch 446) to find a drawn model's among them.
+    pub fn baked_visuals(&self) -> super::baked_surface::ProjectVisuals { super::baked_surface::ProjectVisuals::of(self.native) }
     /// The render scene its game scene holds (game_scene+4), the one the
     /// renderer's context names while that scene is drawn; None without one.
     pub fn render_scene(&self) -> Option<super::render_stage::RenderSceneId> {

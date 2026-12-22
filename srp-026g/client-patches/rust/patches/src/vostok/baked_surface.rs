@@ -367,6 +367,8 @@ pub struct Surface {
     by_record: Array<u32>,
     by_record_used: u32,
     spacing: f32,
+    /// The pages' and the tables' bytes of video memory.
+    video: u64,
     /// The ID3D11Device that made it all, compared with the render device's before each use.
     device: NonNull<u8>,
 }
@@ -401,8 +403,8 @@ pub struct Loading {
 
 /// What [`Loading::feed`] came to.
 pub enum Fed {
-    /// The bundle has more blocks: feed it again.
-    More,
+    /// A block of this many bytes went; the bundle may have more: feed it again.
+    More(usize),
     /// The bundle is done; the next one is wanted.
     Bundle,
     /// The render device is no longer the one that made the pages.
@@ -450,6 +452,14 @@ impl Loading {
             by_record: Array::zeroed(blocks * 255).ok_or(Refused::Memory)?,
             by_record_used: 0,
             spacing: view.spacing,
+            video: {
+                let page = u64::from(PAGE) * u64::from(PAGE);
+                // BC4 is half a byte a texel, BC5 one.
+                u64::from(view.fine_pages.max(1)) * page / 2
+                    + u64::from(view.coarse_pages.max(1)) * (page + page / 2)
+                    + u64::from(totals.triangles) * 4
+                    + (u64::from(totals.charts) + u64::from(totals.tiles)) * 16
+            },
             device,
         };
         let scratch = Bytes::allocate(largest.max(16)).ok_or(Refused::Memory)?;
@@ -496,14 +506,15 @@ impl Loading {
         };
         self.cursor = at as u32 + 1;
         match self.block(device, context, file, at, &entry, index.fine_pages, index.coarse_pages) {
-            Ok(()) => Fed::More,
+            Ok(bytes) => Fed::More(bytes),
             Err(refused) => Fed::Refused(refused),
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn block(&mut self, device: NonNull<u8>, context: raw::ImmediateContext, file: &BundleFile, at: usize, entry: &BlockEntry, fine_pages: u32, coarse_pages: u32) -> Result<(), Refused> {
+    fn block(&mut self, device: NonNull<u8>, context: raw::ImmediateContext, file: &BundleFile, at: usize, entry: &BlockEntry, fine_pages: u32, coarse_pages: u32) -> Result<usize, Refused> {
         let block = block_at(file.0.get(), entry.offset).map_err(Refused::File)?;
+        let bytes = block.sizes.len().unwrap_or(0);
         if block.sizes.counts() != entry.counts {
             return Err(Refused::Block);
         }
@@ -579,7 +590,7 @@ impl Loading {
             }
             first += surface.triangles;
         }
-        Ok(())
+        Ok(bytes)
     }
 }
 
@@ -625,14 +636,9 @@ pub enum Drawn {
 }
 
 impl Surface {
-    /// Their bytes of video memory: the pages and the tables.
-    pub fn bytes(&self, index: &Index<'_>) -> u64 {
-        let totals = index.totals();
-        let page = u64::from(PAGE) * u64::from(PAGE);
-        u64::from(index.fine_pages.max(1)) * page / 2
-            + u64::from(index.coarse_pages.max(1)) * (page + page / 2)
-            + u64::from(totals.triangles) * 4
-            + (u64::from(totals.charts) + u64::from(totals.tiles)) * 16
+    /// Its bytes of video memory: the pages and the tables.
+    pub fn bytes(&self) -> u64 {
+        self.video
     }
 
     pub fn usable(&self, _: &Context<'_>) -> bool {

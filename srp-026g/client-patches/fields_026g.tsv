@@ -3256,3 +3256,4 @@ vostok::render::model_lods	list0	0x4	ptr<u8>	level 0's surface record indices, a
 vostok::render::model_lods	list1	0x8	ptr<u8>	level 1's (as list0)
 vostok::render::model_lods	list2	0xC	ptr<u8>	level 2's (as list0)
 vostok::render::image	static_instance_vtable	0x9F2B24	u32	static_render_model_instance's vtable (renderer-026g.md 2.1)
+vostok::render::stage_gbuffer	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage_gbuffer::execute reads its target table through [ebx+4], 0x177BEE)
