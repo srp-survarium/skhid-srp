@@ -728,7 +728,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@9` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@17` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -1255,7 +1255,12 @@ target. The resolve works out, from the depth and the place, the share of
 the receiver's search that falls inside the view (eight directions, both
 ways, the taps at (k + jitter) / 8 squared of the reach, by the search's
 falloff); in the middle it is whole and the frame's own value goes out,
-so nothing there comes from history. Where it is lower than the share
+so nothing there comes from history. The reach is a constant in the
+program, 0.625 m (half the ao_radius of most native maps): the stage sends
+the filter pass no ao_parameters, and until `horizon-ao@17` the program
+read the eye ray's far corner in its place, so the search was whole nowhere
+and the whole view took the history (renderer-026g.md 5.6, "A pass's
+constants"). Where it is lower than the share
 stored with last frame's reprojected value (bilinear, by view depth within
 2 cm + 1 %), the earlier shade is kept as far as the missing share could
 hold it; kept whole, its share goes on, so a still view holds it; kept in

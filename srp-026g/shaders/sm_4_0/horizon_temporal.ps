@@ -8,8 +8,23 @@
 // visibility, RT1 rt 24 the share of the search the output saw, RT2 rt 26
 // the view depth, RT3 rt 29 the directional target; the stage copies them
 // to rt 23, 25, 27 and 30 for the next frame.
-float4 ao_parameters; // saturation, radius (the search reaches half, in metres)
+//
+// The stage sends this pass prev_view and nothing else of its own. A
+// constant reaches only the program bound when it is set
+// (backend::set_ps_constant 0x132A90), and ao_parameters is set while the
+// search is bound (0x17DA91). Declared here, it read what lay at its place
+// in the buffer every pixel shader's 80-byte $Globals shares
+// (resource_manager::create_constant_buffer 0x3BFEC0 keys a buffer by name,
+// type, stage and size, not by its members): the eye ray's far corner,
+// which the temporal mask pass writes there just before this one. The
+// radius came out a third of the far plane's distance, the search whole
+// nowhere, and every pixel of the view took the history below.
 float4x4 prev_view;
+
+// Half the ao_radius the search reaches (horizon_ao.ps), in metres: the
+// middle of the maps' 0.5 to 0.75. Nothing sent to this pass says the
+// map's own.
+static const float SEARCH_RADIUS = 0.625;
 
 cbuffer static_globals : register(b1)
 {
@@ -61,7 +76,7 @@ float extent(float2 c, float2 offset, float2 size)
 // What the first person hides is not counted.
 float searchSeen(float2 c, float z, float2 size, float2 invProjection)
 {
-    float radius = lerp(0.3, 0.5 * ao_parameters.y, saturate((z - 0.25) * 2));
+    float radius = lerp(0.3, SEARCH_RADIUS, saturate((z - 0.25) * 2));
     float2 reach = size * (0.5 * radius / z) / invProjection;
     float seen = 0;
     [unroll] for (int i = 0; i < 8; ++i)
@@ -136,7 +151,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     result.directional = directional;
 #endif
     // Where the search is whole, nothing earlier can add to it.
-    [branch] if (seen >= 0.999 || ao_parameters.y <= 0)
+    [branch] if (seen >= 0.999)
         return result;
 
     // The same world point last frame: its view depth there and its place
