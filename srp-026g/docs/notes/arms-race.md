@@ -283,9 +283,7 @@ info, decoded with the server's own parser):
   (kills, score, fewer deaths, place) **(pick)**.
 - **Score and pay:** Free for all's (a kill 10, an assist 5), no score of its own; Free for all's
   pay, with the winners above **(pick)**.
-- **Bots:** none. The server's bots play the battery modes and Team Deathmatch only
-  (`pvb::bots_play`), and the match server refuses them in any other mode
-  (`bots::objective::ModeRules::of`): mode 20 is refused the same way **(pick)**.
+- **Bots:** the server's bots play it since 2026-12-22 (`ffa.md`, "With the server's bots").
 - **Dropped guns:** no pickup in this mode (a picked gun would be a second firearm) **(pick)**.
 
 ## Where it is played
@@ -297,7 +295,8 @@ info, decoded with the server's own parser):
   15, Pistols 5, Saloon (Winchester) 5, Saloon 5.
   - Never twice in one vote (`twist::Version`). Military Warehouses (a twist only) may draw it,
     Station (Racket only) not, as Catch the Artifact. A room capped under level 10 does not.
-  - No private room plays it (their free-for-all is plain), no plain Play, no clan match, no bots.
+  - No private room of players alone plays it (their free-for-all is plain), no plain Play, no clan match.
+    With bots it is drawn in every room, and picked in Player vs Bots.
   - `SRP_MATCH_MODES` may name 20 for a local test: its maps become a pool's, as mode 19's.
 - **Mode** **(owner: "let's then have it as its own mode sure")**: mode 20, rule class 482 (shared
   with mode 19, below), lobby number 20, its own configs `game_modes/arms_race/<map>_20.options`,
