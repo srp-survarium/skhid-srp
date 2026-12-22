@@ -14,16 +14,11 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 18 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Sun contact shadows.
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Specular AA.
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Horizon AO.
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Wide bloom.
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Reflections.
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Tone mapping.
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and HDR output.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling;
+  the Extra effects page's entries follow them (the table under Extra effects below).
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh

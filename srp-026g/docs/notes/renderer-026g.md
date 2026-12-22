@@ -3150,8 +3150,7 @@ jitter phases with camera and mesh motion, a second sight, a mark at the
 viewport edge and an unlit control.
 #### Below native resolution (#4293)
 
-`srp_render_scale 85` or `67` selects `temporal-upscale@1`, at Apply or at the start.
-`srp_render_scale 85` or `67` selects `temporal-upscale@4` at restart.
+`srp_render_scale 85` or `67` selects `temporal-upscale@4`, at Apply or at the start.
 Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
 or 1286×724. Round to the nearest even dimension for the half-size targets.
 Use native resolution for dimensions outside 16–8192 or if either the scene
