@@ -114,11 +114,14 @@ impl Check for ScoreTuning {
 mod tests {
     use super::*;
 
+    /// Leads, each with how much of it it calls for, %.
+    type Shares = &'static [(f32, u32)];
+
     /// How much of it a lead calls for, %, at a time left in minutes: the rule's own table and what lies between its times.
     #[test]
     fn a_lead_calls_for_as_much_as_the_table_says() {
         let ScoreLeads { batteries, timed, tdm, research } = ScoreLeads::default();
-        let cases: [(&str, LeadTable, f32, &[(f32, u32)]); 16] = [
+        let cases: [(&str, LeadTable, f32, Shares); 16] = [
             ("batteries", batteries, 12.5, &[(1.0, 0), (2.0, 20), (3.0, 40), (4.0, 60), (5.0, 80), (6.0, 100), (9.0, 100)]),
             ("batteries", batteries, 7.5, &[(1.0, 0), (2.0, 33), (3.0, 67), (4.0, 100)]),
             ("batteries", batteries, 5.0, &[(1.0, 0), (2.0, 68), (3.0, 100)]),

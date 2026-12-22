@@ -350,6 +350,9 @@ mod tests {
         with_failed_jumps(&[HERE + Vec3::new(1.0, 0.9, 2.2), HERE + Vec3::new(1.2, 1.1, 0.8)])
     }
 
+    /// What makes the body shown at a think another one.
+    type Edit = fn(&mut Shown);
+
     /// When it gives its life up in 60 s of thinks each 250 ms, each as `edit` leaves it.
     fn gives_up_at(stuck: &Stuck, no_way_at: Option<u32>, edit: impl Fn(&mut Shown)) -> Option<u32> {
         let mut nowhere = Nowhere::default();
@@ -395,7 +398,7 @@ mod tests {
     #[test]
     fn a_bot_that_stays_for_a_reason_does_not() {
         let stuck = two_jumps();
-        let never: [(&str, fn(&mut Shown)); 10] = [
+        let never: [(&str, Edit); 10] = [
             ("heals", |s| s.heals = true),
             ("aims at one", |s| s.aims_at_one = true),
             ("a man in sight", |s| s.man_in_sight = true),
