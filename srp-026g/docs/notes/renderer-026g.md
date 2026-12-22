@@ -3220,6 +3220,26 @@ are made again. Each making of them empties the TAA history. The SSAO targets
 and histories (rt 20–30) are the window's own, made again at the new size by
 the same set_size, as at a stock Graphics Apply.
 
+**2D at the window's size.** The owner, 2026-12-22: "changing 3d render scale
+changes the size of console". The 2D programs (`stub_notransform_t.vs`: the
+vostok ui, so the console; the renderer's statistics text) put a pixel at
+`x * screen_res.z * 2 - 1`, and `renderer_context::set_target_context`
+(0x149BD0, at every `setup_render_output_window`) makes `screen_res` the
+target table's size (+2F80h), which a scale makes the scene's: the console,
+laid out in the window's pixels, came out 1/0.67 as large at 67% and 0.67
+as large at 150%. Since #3584 (125% and 150%) at a launch scale too; #4540
+only made it change in play. Two sites of `renderer::render` set it to the
+window's (the render output's back buffer) while the frame is scaled:
+`render.ui_scene` (0x13D926, after the stages: the statistics text and
+`on_draw_scene(true)`'s ui commands, into the frame's whole targets) and
+`render.ui_window` (0x13DBE8, after the movies and the second
+`setup_render_output_window`: `on_draw_scene(false)`, where the window's ui
+commands are, the console's, on the back buffer). Each clears the size
+`set_target_context` took last (+4120h), so the next call makes `screen_res`
+the targets' again for the stages. Scaleform (the HUD, menus, the
+performance readout, the cursor, the loading screen) has its own viewport
+of the window and screenshots read the back buffer: none of them reads it.
+
 `temporal_upscale.ps` reconstructs a scene colour from a 3×3 depth-gated
 footprint around the jittered sample. Each of four history taps has to pass
 the depth and object test before normalization. Bound history by the local
