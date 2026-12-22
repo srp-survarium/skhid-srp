@@ -23,7 +23,7 @@ Station at the owner's picks too (2026-11-27: 60 `where` places on its day_8, "u
 `private/spawn-examples/station-2026-11-27.tsv`): `ffa-station-picks-1.json`, from
 `scripts/ffa-mode/station-picks.tsv` (`picks --add --cap 128 --shift 1`) and `make_picks_edits.py
 station`, after `ffa-stalker-3`. The 96 and his 60 would be 156; the respawn chooses among 128 at the
-most (exe patch 142, `free_for_all.rs` `MAX_POINTS`), so 28 of the 96 give their ids (names, radii,
+most (exe patch 142, crate `ffa-spawn` `MAX_POINTS`), so 28 of the 96 give their ids (names, radii,
 protection) to his places: point 80, which the spawn check drops (no floor reached from the spawns, as
 the live data has it), then the 27 nearest a pick (0.6 to 6.8 m: 92 at 0.6 and 86 at 1.9 m are
 near-duplicates, the others go for the cap). His other 32 are new points 96-127; the 68 others stay.

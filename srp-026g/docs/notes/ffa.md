@@ -232,7 +232,7 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
   chooses among candidates (to_center, central, ported, the STALKER maps' ffa-points, a roof spawn's
   place) it still takes the farthest from those it has first, with no minimum. What keeps players
   apart is the respawn's own choice ("Choice", above: a point with a living enemy, or a point given
-  at the same tick, within its enemy radius, 20 m, is not chosen; patch 142's `free_for_all.rs`
+  at the same tick, within its enemy radius, 20 m, is not chosen; patch 142's crate `ffa-spawn`
   measures the same-tick one in 3D), which stays as it is. The lists made before (the 0.31 points'
   move to the centre, London's, the ports', the STALKER maps') were made 12 m apart (Training Camp
   8 m in 3D) and stay as they are.
