@@ -18,11 +18,15 @@ const GBUFFER: usize = 1;
 const AO: usize = 5;
 const AMBIENT: usize = 6;
 const SUN_MASK: usize = 9;
+const COMPOSITION: usize = 11;
 const DISTORTION: usize = 19;
 
-/// The G-buffer programs' mode texture (pack glass-layer): unbound, the
-/// opaque pass; bound, the layer's.
+/// The mode texture of the pack glass-layer's programs: unbound, the opaque
+/// frame; bound, the layer run. The G-buffer programs then keep the
+/// see-through texels, and the reflection mask marks glass pixels alone,
+/// which it tells by the albedo's alpha at the slot before it.
 const MODE_SLOT: u32 = 125;
+const GLASS_SLOT: u32 = 124;
 
 // Render targets by their index in the context's table (renderer-026g.md 1.1).
 const HALF_DEPTH: usize = 0;
@@ -239,6 +243,12 @@ impl Frame {
         // SAFETY: one view (or none) into a slot the engine never binds.
         unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), MODE_SLOT, 1, &view) };
     }
+
+    /// The albedo and the mode for the composition's reflection mask.
+    fn glass(&self, views: [*mut c_void; 2]) {
+        // SAFETY: two views (or none) into slots the engine never binds.
+        unsafe { raw::engine_context_ps_set_shader_resources(Some(self.d3d), GLASS_SLOT, 2, views.as_ptr()) };
+    }
 }
 
 /// A target's texture with a shader view, for the two textures a program
@@ -434,10 +444,18 @@ fn layer(ctx: &Context<'_>, frame: &Frame, depth_view: *mut c_void, depth: &Reso
         raw::engine_reset_render_targets(Some(frame.backend));
     }
 
+    // SAFETY: the albedo target's own shader view, alive with the target.
+    let albedo = unsafe { read(frame.target(ALBEDO).and_then(|target| target.texture()).expect("glass_layer: the albedo").shader_view()) };
     // A place without a stage is passed over, as execute_stages passes it.
-    for stage in AGAIN.into_iter().filter_map(|slot| frame.stage(slot)) {
+    for (slot, stage) in AGAIN.into_iter().filter_map(|slot| Some((slot, frame.stage(slot)?))) {
+        if slot == COMPOSITION {
+            frame.glass([albedo as usize as *mut c_void, kept.mode.view.ptr()]);
+        }
         // SAFETY: the stage's own execute, as execute_stages calls it.
         unsafe { raw::engine_stage_execute(Some(stage)) };
+        if slot == COMPOSITION {
+            frame.glass([null_mut(); 2]);
+        }
     }
 
     // The layer over the kept frame by its opacity (albedo alpha), through

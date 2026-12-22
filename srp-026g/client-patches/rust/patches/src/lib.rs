@@ -240,9 +240,6 @@ pub mod god_rays_once;
 pub mod forward_copy;
 // patch 386: first-person reticles drawn only after distortion
 pub mod scope_reticle;
-pub mod forward_layers;
-// patch 445: a blended pane lit by every probe the ambient stage blends at it
-pub mod pane_probes;
 // patch 447: see-through glass as a second deferred layer
 pub mod glass_layer;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
