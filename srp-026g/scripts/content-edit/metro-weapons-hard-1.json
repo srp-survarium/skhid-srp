@@ -1,5 +1,5 @@
 {
- "_about": "Mechanism parameters and Tinplate wall-penetration tuning for the five workshop/experimental weapons (4510-4514, pack metro-weapons-hard@1): sets hip_only, flamethrower, shot_pressure_cost, pump_pressure_gain, and Tinplate srp_wall_pierce (-0.58 Tikhar, -0.65 Helsing) before weapon-stats.tsv. The five rounds leave out the bullet speed card line (163) their configs were copied with: ammo-cards-1.json adds it to every round.",
+ "_about": "Mechanism parameters and Tinplate wall-penetration tuning for the five workshop/experimental weapons (4510-4514, pack metro-weapons-hard@1): sets hip_only, flamethrower, shot_pressure_cost, pump_pressure_gain, and Tinplate srp_wall_pierce (-0.58 Tikhar, -0.65 Helsing) before weapon-stats.tsv. The three guns no shop sells (shop.tsv) are no match drop either (drop_weight 0). The five rounds leave out the bullet speed card line (163) their configs were copied with: ammo-cards-1.json adds it to every round.",
  "add_value": [
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 9},
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44},
@@ -15,7 +15,10 @@
  ],
  "set": [
   {"file": "gameplay/items/weapons/wpn_metro_tikhar.options", "path": "parameters/srp_wall_pierce", "from": -0.71, "to": -0.58},
-  {"file": "gameplay/items/weapons/wpn_metro_helsing.options", "path": "parameters/srp_wall_pierce", "from": -0.77, "to": -0.65}
+  {"file": "gameplay/items/weapons/wpn_metro_helsing.options", "path": "parameters/srp_wall_pierce", "from": -0.77, "to": -0.65},
+  {"file": "gameplay/items/weapons/wpn_metro_railgun.options", "path": "parameters/drop_weight", "from": 80, "to": 0},
+  {"file": "gameplay/items/weapons/wpn_metro_flamethrower.options", "path": "parameters/drop_weight", "from": 80, "to": 0},
+  {"file": "gameplay/items/weapons/wpn_metro_gatling.options", "path": "parameters/drop_weight", "from": 80, "to": 0}
  ],
  "remove_key": [
   {"files": "gameplay/items/weapons/wpn_metro_tikhar.options", "keys": ["parameters/reload_empty_time"]},
