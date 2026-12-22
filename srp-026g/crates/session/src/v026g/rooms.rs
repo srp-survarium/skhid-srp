@@ -1703,14 +1703,14 @@ impl Rooms {
             .into_iter()
             .filter_map(|(row, id)| Some((row, maps::MatchMap::of(id)?)))
             .unzip();
-        let played = match door {
-            Door::Open { max_level } => twist::deal(&maps, max_level, below),
-            Door::Private { .. } => maps.into_iter().map(Played::plain).collect(),
+        let played: Vec<Option<Played>> = match door {
+            Door::Open { max_level } => twist::deal(&maps, max_level, &|_, _| true, below),
+            Door::Private { .. } => maps.into_iter().map(Played::plain).map(Some).collect(),
         };
         // Deal maps and twists as before, then fix their positions before anyone votes.
         // Both the wire's card indices and the winning vote refer to this same order.
         let mut cards: Vec<_> = rows.into_iter().zip(played)
-            .filter_map(|(row, played)| Some(Card { row, played: played.on_ballot(below)? }))
+            .filter_map(|(row, played)| Some(Card { row, played: played?.on_ballot(below)? }))
             .collect();
         cards.sort_by_key(|card| (!card.bots(), card.mode_order()));
         cards
