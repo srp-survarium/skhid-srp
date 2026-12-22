@@ -242,6 +242,14 @@ side-stepped, and only a bolt action crouched.
     shotgun 0-12 → 5-25; pistol 0-20 unchanged.
   - A bot keeps 15 m off an enemy shotgun unless it carries one itself, and
     closes on an enemy sniper to 30 m.
+  - A gun of the snipers' classes with iron sights (the Winchester 1894, the
+    Mosin, the TOZ-122, the Helsing, the Valve, the Tikhar, the SVU-A) takes
+    the rifles' 15-50 m (`WeaponKind::IronSniper`): the snipers' band is
+    where players fight with a scope, and in Free for All's Saloon and
+    Roulette the whole room can hold such a gun. GUESS: no players' distance
+    is measured for them. A bot of a team has the snipers' band with them
+    until `band_by_sights` has its bench (only Faction Wars deals them to
+    teams).
 - **Reloads** (section 3): a partly spent magazine is reloaded once no enemy
   has been seen for 400 ms (was 1 s) and at least 40 % of it is fired (was
   30 %), nearer the top players' half a magazine.

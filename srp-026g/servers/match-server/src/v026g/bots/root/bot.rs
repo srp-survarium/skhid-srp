@@ -344,7 +344,8 @@ impl Bot {
     /// (`weapons`, the kit it wears: an SMG rusher is an SMG), else its
     /// personality's name as a role (the tests' bots, whose place has none).
     /// With `weapon_class_by_data` on, the kind of the weapon it holds, by
-    /// the game data's class (it follows a change of kit).
+    /// the game data's class (it follows a change of kit), and by its sights
+    /// for a bot that plays alone (`combat.band_by_sights` for a team's).
     pub(crate) fn weapon(
         &self,
         weapons: &[Option<reflex::WeaponKind>],
@@ -361,9 +362,9 @@ impl Bot {
         by_data: bool,
     ) -> Option<reflex::WeaponKind> {
         let held = if by_data {
-            self.reflex
-                .arms()
-                .map(|_| reflex::WeaponKind::of_class(self.reflex.held_gun().class))
+            let by_sights = self.side.team().is_none() || tuning.aim.combat.band_by_sights;
+            let kind = |gun: &guns::Gun| if by_sights { reflex::WeaponKind::of_gun(gun) } else { reflex::WeaponKind::of_class(gun.class) };
+            self.reflex.arms().map(|_| kind(self.reflex.held_gun()))
         } else {
             None
         };

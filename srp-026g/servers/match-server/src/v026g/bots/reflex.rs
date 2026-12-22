@@ -104,11 +104,12 @@ mod tables;
 mod target;
 
 use mapdata::Vec3;
+use survarium::v026g::weapons::Optic;
 
 use crate::v026g::drive::key;
 use super::aim_settle;
 use super::guns::{
-    Arms, Handling, MG_CATEGORY, PISTOL_CATEGORY, RIFLE_CATEGORY, SHOTGUN_CATEGORY, SMG_CATEGORY, SNIPER_CATEGORY,
+    Arms, Gun, Handling, MG_CATEGORY, PISTOL_CATEGORY, RIFLE_CATEGORY, SHOTGUN_CATEGORY, SMG_CATEGORY, SNIPER_CATEGORY,
     WeaponClass,
 };
 use super::know::{Memory, TeamKnowledge};
@@ -162,6 +163,9 @@ pub(crate) enum WeaponKind {
     Shotgun,
     Rifle,
     Sniper,
+    /// A gun of the snipers' classes with iron sights, in its own bot's hands ([`Self::of_gun`]): a sniper's in all but the band,
+    /// which is the rifles'. The others take it for a [`Self::Sniper`].
+    IronSniper,
 }
 
 impl WeaponKind {
@@ -214,6 +218,19 @@ impl WeaponKind {
             WeaponClass::Rifle | WeaponClass::MachineGun => Self::Rifle,
             WeaponClass::Marksman | WeaponClass::Bolt => Self::Sniper,
         }
+    }
+
+    /// The kind of `gun` in its own bot's hands, by its class and its sights.
+    pub(crate) fn of_gun(gun: &Gun) -> Self {
+        match (Self::of_class(gun.class), gun.optic) {
+            (Self::Sniper, Optic::Iron { .. }) => Self::IronSniper,
+            (kind, _) => kind,
+        }
+    }
+
+    /// Whether it is a gun of the snipers' classes, whatever its sights.
+    fn is_snipers(self) -> bool {
+        matches!(self, Self::Sniper | Self::IronSniper)
     }
 
     /// The kind of this weapon came from its category, because its type is

@@ -11,6 +11,7 @@ switches ON unstick: home_no_way_ms=20000
 switches ON unstick: progress_ms=6000
 switches ON unstick: shut_pocket_kill_ms=10000
 switches ON unstick: suicide_after_ms=60000
+switches OFF aim: combat.band_by_sights
 switches OFF cheats: batteries
 switches OFF grid: capsule_steps
 switches OFF grid: give_back_in_cell
