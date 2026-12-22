@@ -261,6 +261,22 @@ python3 srp-026g/scripts/bot-bench/ab-read.py "$BOT_DATA/ab-my-change"
 See `srp-026g/scripts/bot-bench/README.md` for tuning-only A/B runs (`SRP_BENCH_TUNING_B`),
 event-trace capture (`EVENTS=1`), and all environment overrides.
 
+### Lone play (Free for All, its twists, Catch the Battery, Arms Race)
+
+These have cells and limits of their own: `CELLS=cells-ffa.env`, read against `baseline.md`, "Lone play". The settings of the
+bench they go by (all in `bots/tests/settings.rs`):
+
+| setting | what |
+|---|---|
+| `SRP_BENCH_MAPS=<level>/8`, `/19`, `/20` | Free for All, Catch the Battery, Arms Race; all three on the level's `_8` project (`level_<nn>_day_8.mapdata`, `v010b_cs_mp_bath_day_8`, `v010b_cs_training_camp_day_8`) |
+| `SRP_BENCH_PLACES` | the players in all; a lone match does not read `SRP_BENCH_SIDES` |
+| `SRP_BENCH_ARMS` | unset: a room of one arm. `by-place`, `by-place-swapped`: both arms in one room, crew 0 by `SRP_BENCH_TUNING`, crew 1 by `SRP_BENCH_SIDE1_TUNING` |
+| `SRP_BENCH_SECONDS=match` | the mode's own time limit; a lone match also ends at its goal |
+| `SRP_BENCH_TWIST` | the kits of a twist, dealt by the server's own arming |
+
+`run-ab.sh` sets them from its own words (`MODES`, `PLACES`, `ARMS`, `LENGTHS`). The bench's grid cache needs the `_8` projects'
+grids: a cold one is built in the first cell that needs it, which takes up to an hour.
+
 ## 8. Pre-release bot-gate checklist
 
 As required by `AGENTS.md` ("Bot safety and release gate"), any release touching bot-impacting
@@ -280,6 +296,8 @@ code or data is **BLOCKED** until every item below passes:
    - `CPU-OK`: clean `JOBS=4` 16-map mean `<= 50 ms/s`, no new thread-CPU poll spike regression
      above `30,000 us`
    - `verdict stuck: SPREAD` (no `LOCKOUT` or `LOOP` regression)
+   - For a change that lone play sees (its plays, `bots/objective.rs`, spawns, kits, the dial): also the lone cells
+     (`CELLS=cells-ffa.env`), `verdict lone <version>: PASS` for each version the change reaches
 3. **Prebuilt bot maps and manifest**:
    - Whenever `server-game-data.db`, `crates/mapdata/`, or any `grid_key` input changed, run
      `release/build-bot-maps` and commit `release/bot-data.tsv`.
