@@ -4,8 +4,9 @@
 //!
 //! The files are `ao_grid::surface`'s. An index comes through the resources on the game's thread and is copied
 //! ([`IndexFile`]); the render thread makes the pages (three texture arrays: the received share as BC4, the
-//! blocked directions as BC5, the sky's share as BC4) and the three tables (buffers of the triangles', the
-//! charts' and the tiles' records) empty ([`Loading::begin`]). The bundles come one at a time ([`BundleFile`]);
+//! blocked directions as BC5, the sky's share as BC4) and the three tables (a buffer of the triangles' records;
+//! the charts' and the tiles' as textures of [`ROW`] records a row, since the game's reflection of a program
+//! takes a buffer it declares for a constant buffer at its slot, 0x3DC4F1) empty ([`Loading::begin`]). The bundles come one at a time ([`BundleFile`]);
 //! the render thread sends each of its blocks' images into the pages at the block's place and its records into
 //! the tables, counted from the block's bases ([`Loading::feed`]), and makes a view of the triangle table for
 //! each of the block's surfaces. The process holds one bundle at a time, never a page.
@@ -93,9 +94,12 @@ const BC4_UNORM: u32 = 80;
 const BC5_UNORM: u32 = 83;
 /// D3D11_BIND_SHADER_RESOURCE.
 const SHADER_RESOURCE: u32 = 8;
-/// D3D11_SRV_DIMENSION_BUFFER and _TEXTURE2DARRAY.
+/// D3D11_SRV_DIMENSION_BUFFER, _TEXTURE2D and _TEXTURE2DARRAY.
 const VIEW_BUFFER: u32 = 1;
+const VIEW_TEXTURE2D: u32 = 4;
 const VIEW_TEXTURE2D_ARRAY: u32 = 5;
+/// The records a row of a table's texture holds (`baked_ao_resolve.ps` reads record `i` at `(i % ROW, i / ROW)`).
+const ROW: u32 = 4096;
 
 /// A D3D11_TEXTURE2D_DESC.
 #[repr(C)]
@@ -182,6 +186,16 @@ fn pages(device: NonNull<u8>, pages: u32, format: u32) -> Result<Viewed, Refused
     // initial data, one output slot.
     let made = unsafe { raw::engine_device_create_texture2d(device.as_ptr().cast(), (&raw const desc).cast(), null(), &mut resource) };
     viewed(device, resource, made, &ViewDesc { format, dimension: VIEW_TEXTURE2D_ARRAY, words: [0, 1, 0, slices] })
+}
+
+/// An empty texture of `records` records of four words (one row at least), [`ROW`] a row.
+fn rows(device: NonNull<u8>, records: u32) -> Result<Viewed, Refused> {
+    let format = R32G32B32A32_UINT;
+    let desc = TextureDesc { width: ROW, height: records.div_ceil(ROW).max(1), mip_levels: 1, array_size: 1, format, sample_count: 1, sample_quality: 0, usage: 0, bind: SHADER_RESOURCE, cpu_access: 0, misc: 0 };
+    let mut resource = None;
+    // SAFETY: as `pages`.
+    let made = unsafe { raw::engine_device_create_texture2d(device.as_ptr().cast(), (&raw const desc).cast(), null(), &mut resource) };
+    viewed(device, resource, made, &ViewDesc { format, dimension: VIEW_TEXTURE2D, words: [0, 1, 0, 0] })
 }
 
 /// An empty buffer of `records` records (one at least) of `format` (`size` bytes each).
@@ -444,8 +458,8 @@ impl Loading {
             blocked: pages(device, view.coarse_pages, BC5_UNORM)?,
             sky: pages(device, view.coarse_pages, BC4_UNORM)?,
             triangles: table(device, totals.triangles, R32_UINT, 4)?,
-            charts: table(device, totals.charts, R32G32B32A32_UINT, 16)?,
-            tiles: table(device, totals.tiles, R32G32B32A32_UINT, 16)?,
+            charts: rows(device, totals.charts)?,
+            tiles: rows(device, totals.tiles)?,
             windows: Array::zeroed(totals.surfaces as usize).ok_or(Refused::Memory)?,
             surfaces: Array::zeroed(totals.surfaces as usize).ok_or(Refused::Memory)?,
             blocks: infos,
@@ -495,6 +509,19 @@ impl Loading {
         // (the callers checked), the data whole rows of it, read before the call returns.
         unsafe {
             raw::engine_context_update_subresource(Some(context), Some(resource), slice, (&raw const region).cast(), data.as_ptr().cast(), row, data.len() as u32);
+        }
+    }
+
+    /// Writes `data`, records of four words, into a table's texture from record `first` on, a row's part at a time.
+    fn records(context: raw::ImmediateContext, resource: raw::HwResource, first: u32, data: &[u8]) {
+        let (mut at, mut left) = (first, data);
+        while !left.is_empty() {
+            let (row, column) = (at / ROW, at % ROW);
+            let count = ((ROW - column) as usize).min(left.len() / 16);
+            let (now, later) = left.split_at(count * 16);
+            Self::update(context, resource, 0, Region { left: column, top: row, front: 0, right: column + count as u32, bottom: row + 1, back: 1 }, now, now.len() as u32);
+            at += count as u32;
+            left = later;
         }
     }
 
@@ -563,7 +590,7 @@ impl Loading {
             if !sound {
                 return Err(Refused::Block);
             }
-            Self::update(context, self.surface.charts.resource, 0, span(base.charts, entry.counts.charts, 16), &scratch[..len], len as u32);
+            Self::records(context, self.surface.charts.resource, base.charts, &scratch[..len]);
         }
         if entry.counts.tiles > 0 {
             let mut sound = true;
@@ -575,7 +602,7 @@ impl Loading {
             if !sound {
                 return Err(Refused::Block);
             }
-            Self::update(context, self.surface.tiles.resource, 0, span(base.tiles, entry.counts.tiles, 16), &scratch[..len], len as u32);
+            Self::records(context, self.surface.tiles.resource, base.tiles, &scratch[..len]);
         }
         // The surfaces: what the game checks a drawn model against, and each one's window of the triangle table.
         let mut first = base.triangles;

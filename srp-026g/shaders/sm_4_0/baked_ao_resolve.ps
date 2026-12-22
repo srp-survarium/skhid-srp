@@ -69,13 +69,15 @@ Texture3D<float4> t_baked_near_dir : register(t41);
 Texture3D<float> t_baked_far : register(t42);
 Texture3D<float4> t_baked_far_dir : register(t43);
 Texture2D<uint> t_surface_id : register(t44);
-Buffer<uint4> t_surface_charts : register(t45);
-Buffer<uint4> t_surface_tiles : register(t46);
+// Tables of records, ROW a row.
+Texture2D<uint4> t_surface_charts : register(t45);
+Texture2D<uint4> t_surface_tiles : register(t46);
 Texture2DArray<float> t_surface_fine : register(t47);
 Texture2DArray<float2> t_surface_blocked : register(t48);
 Texture2DArray<float> t_surface_sky : register(t49);
 
 #define PAGE 4096.0
+#define ROW 4096
 #define TILE 128
 #define COARSE 2
 
@@ -156,7 +158,7 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
     uint record = t_surface_id.Load(pixel).x;
     [branch] if (record != 0 && baked_ao_lattice.z > 0.0)
     {
-        uint4 chart = t_surface_charts.Load(int2(record - 1, 0));
+        uint4 chart = t_surface_charts.Load(int3((record - 1) % ROW, (record - 1) / ROW, 0));
         uint axis = chart.x & 3;
         float2 uv = axis == 0 ? world.yz : axis == 1 ? world.zx : world.xy;
         float2 tile = floor(uv / baked_ao_lattice.y);
@@ -168,7 +170,8 @@ Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
             int down = chart.x >> 17;
             int2 at = clamp(int2(tile) - int2(chart.yz), 0, int2(across, down) - 1);
             tile = float2(int2(chart.yz) + at);
-            places = t_surface_tiles.Load(int2(chart.w + at.y * across + at.x, 0));
+            uint entry = chart.w + at.y * across + at.x;
+            places = t_surface_tiles.Load(int3(entry % ROW, entry / ROW, 0));
         }
         // A tile the chart does not reach has no points: the pixel's place fell a hair outside its triangle's
         // tiles (the depth's precision at a tile's line), and it keeps the grids' value.
