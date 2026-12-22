@@ -580,9 +580,9 @@ and rain. The match retains its selected weather and map id.
   navigation with the other.
 
 The weather variants agree on spawns, objectives, anomaly zones and
-bounds within each mode and version. The foliage table includes all
-19 projects. Where evening or rain shares day, bots use the day bushes
-including six that are absent in the other weather.
+bounds within each mode and version. The leaves file includes all
+19 projects. Where evening or rain shares day, bots use the day plants
+including six bushes that are absent in the other weather.
 
 London status 2026-12-19: implemented and listed in
 `release/bot-data.tsv` (ten `.mapdata` files and their grids, sight
@@ -627,7 +627,7 @@ It compares the serialized maps after normalizing only the project name.
 For an exception the test checks a digest of both complete dumps. Adding,
 changing or removing a difference requires reviewing that pair. The check
 runs on demand and the server loads only the source files. Also compare
-the projects' foliage records in `bot-foliage.json` before sharing a layout.
+the projects' leaves in `bot-leaves.bin` before sharing a layout.
 
 ## 7. Behaviour
 

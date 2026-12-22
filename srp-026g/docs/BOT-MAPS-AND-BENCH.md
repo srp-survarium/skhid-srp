@@ -1,11 +1,11 @@
 # Bot maps, local server setup, and A/B benching
 
 This guide covers the complete local pipeline for Player vs Bots (PvB) in `srp-026g`: building
-`server-game-data.db`, dumping `.mapdata` geometry, generating foliage/grass occlusion and optional
+`server-game-data.db`, dumping `.mapdata` geometry, generating the leaves and grass files and optional
 human-routes tables, prebuilding bot grids/sight trees/tactics, running paired local A/B benches,
 and verifying the pre-release bot gate.
 
-All game assets (`resources.db`, patches, `.mapdata`, `bot-foliage.json`, `bot-grass.json`,
+All game assets (`resources.db`, patches, `.mapdata`, `bot-leaves.bin`, `bot-grass.json`,
 `bot-routes.json`, and `built/` caches) are proprietary game data or player recordings and **must
 stay outside git**. Keep them in a local data directory (referred to below as `$BOT_DATA`).
 
@@ -97,17 +97,17 @@ done
 If any release patch modifies level geometry or server objects (for example, `v011e-vostok-anomalies`
 or map-layout patches), pass those patches in mount order with repeatable `--patch <file>` flags.
 
-## 4. Generate `bot-foliage.json` and `bot-grass.json`
+## 4. Generate `bot-leaves.bin` and `bot-grass.json`
 
-Bushes without collision hulls and tall grass are not in the bullet mesh, so bots would see through
-them without occlusion tables. Generate both files with `scripts/foliage-volumes/foliage_volumes.py`:
+Leaves and tall grass are not in the bullet mesh, so bots would see through them. Generate both files
+with `scripts/foliage-volumes/foliage_volumes.py` (the leaves need numpy, and about 2 minutes for all maps):
 
 ```bash
 cd srp-026g
 python3 -I scripts/foliage-volumes/foliage_volumes.py \
   ./target/release/srp-game-data \
   /path/to/resources.db \
-  "$BOT_DATA/mapdata/bot-foliage.json"
+  "$BOT_DATA/mapdata/bot-leaves.bin"
 
 python3 -I scripts/foliage-volumes/foliage_volumes.py --grass \
   ./target/release/srp-game-data \
@@ -116,7 +116,8 @@ python3 -I scripts/foliage-volumes/foliage_volumes.py --grass \
 ```
 
 When placed inside `SRP_MAPDATA_DIR` with those filenames, `srp` loads them automatically (override
-with `SRP_BOT_FOLIAGE` / `SRP_BOT_GRASS`, or set to `off` to disable). See
+with `SRP_BOT_LEAVES` / `SRP_BOT_GRASS`, or set to `off` to disable). Without `bot-leaves.bin` no map is
+offered against bots. See
 `scripts/foliage-volumes/README.md` for details.
 
 ## 5. Generate optional `bot-routes.json`
