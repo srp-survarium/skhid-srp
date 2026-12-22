@@ -509,8 +509,6 @@ pub fn on_geometry_fog(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnGeome
 pub fn on_geometry_fog_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Fog::Multiplied(Distance(metres)) = FOG.with(ctx.thread(), |fog| *fog) {
         render_stage::set_multiply_constants(ctx, metres);
-        // The weather's forward panes fog themselves by the same distance (patch 445).
-        vostok::pane_probes::inscatter(metres);
     }
     Flow::Continue
 }
