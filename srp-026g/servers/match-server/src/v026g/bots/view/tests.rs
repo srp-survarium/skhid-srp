@@ -186,25 +186,30 @@ fn the_respawn_times_are_the_last_worlds_and_a_place_due_counts_as_back() {
     assert_eq!(fed_back, [false, true, false]);
 }
 
-/// [Gap 9] One killer and one victim between two worlds: the death is dated at the killer's last kill time; with two
-/// killers, or a kill time outside the interval, at the world's time.
+/// [Gap 9] A victim's one death at an enemy's hand, that enemy's one kill since the last world: the death is dated at his last kill
+/// time; two deaths, a kill time outside the interval or a world without the table, at the world's time.
 #[test]
 fn a_death_is_dated_at_its_one_killers_kill_time() {
+    use super::super::tests::kill_feed::table_of;
     let kin = Kinematics::default();
-    let run = |stats: Vec<(u32, u32, u32)>, kill_times: Vec<u32>| {
+    let run = |by: Option<&[Place]>, kill_times: Vec<u32>| {
         let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND, Side::FIRST], &[false; 3], vec![(Team::First, Vec3::ZERO); 3]);
         for place in 0..3 {
             tracker.entered(place, true);
             tracker.fixed(place, fix(1_000, Vec3::new(10.0 * place as f32, 0.0, 10.0)), None, &kin, None);
         }
         tracker.facts(WorldFacts { time: 1_000, stats: vec![(0, 0, 0); 3], ..WorldFacts::default() });
-        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kill_times, ..WorldFacts::default() }).deaths;
+        let deaths = by.map_or(1, |by| by.len() as u32);
+        let kills = by.map(|by| table_of(3, &by.iter().map(|&by| (1, Some(by))).collect::<Vec<_>>()));
+        let stats = vec![(0, 0, 0), (0, deaths, 0), (0, 0, 0)];
+        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kills, kill_times, ..WorldFacts::default() }).deaths;
         deaths.iter().map(|death| (death.place, death.time)).collect::<Vec<_>>()
     };
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![1_350, 0, 0]), [(1, 1_350)]);
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![900, 0, 0]), [(1, 2_000)], "an older kill");
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![]), [(1, 2_000)], "no kill times");
-    assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (1, 0, 1)], vec![1_350, 0, 1_400]), [(1, 2_000)], "two killers");
+    assert_eq!(run(Some(&[0]), vec![1_350, 0, 0]), [(1, 1_350)]);
+    assert_eq!(run(Some(&[0]), vec![900, 0, 0]), [(1, 2_000)], "an older kill");
+    assert_eq!(run(Some(&[0]), vec![]), [(1, 2_000)], "no kill times");
+    assert_eq!(run(Some(&[0, 2]), vec![1_350, 0, 1_400]), [(1, 2_000)], "two deaths");
+    assert_eq!(run(None, vec![1_350, 0, 0]), [(1, 2_000)], "no table");
 }
 
 #[test]

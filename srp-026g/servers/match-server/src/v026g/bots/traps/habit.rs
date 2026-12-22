@@ -353,9 +353,8 @@ pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Habit {
     kit: Option<TrapKit>,
-    /// The traps of each issued kit, by its number. `None` for a bot armed by its role's table: it goes by its first kit's in
-    /// every kit.
-    issued: Option<[Option<TrapKit>; MAX_KITS]>,
+    /// The traps of each of its kits, by the kit's number.
+    kits: [Option<TrapKit>; MAX_KITS],
     /// Traps left in the pocket this life.
     pub(super) left: u8,
     /// [Gap 11] When it last let go of one this life (the tick's time); `None`: not yet. A world made before
@@ -464,7 +463,7 @@ impl Habit {
     pub(super) fn none() -> Self {
         Self {
             kit: None,
-            issued: None,
+            kits: [None; MAX_KITS],
             left: 0,
             counted: None,
             placed_life: 0,
@@ -477,10 +476,11 @@ impl Habit {
         }
     }
 
-    /// A bot told it carries `kit`.
+    /// A bot told it carries `kit`, whichever of its kits it wears.
     pub(crate) fn carry(kit: TrapKit) -> Self {
         Self {
             kit: Some(kit),
+            kits: [Some(kit); MAX_KITS],
             left: kit.count,
             ..Self::none()
         }
@@ -506,31 +506,19 @@ impl Habit {
             kits[number] = trap_of(number);
         }
         let first = loaded_kits(profile).next().and_then(|first| kits[first]);
-        Self { issued: Some(kits), ..first.map_or_else(Self::none, Self::carry) }
+        Self { kits, ..first.map_or_else(Self::none, Self::carry) }
     }
 
     /// A spawn or the world's correction of the kit in use: its traps, whole, where they are not the last kit's. Keep the match
     /// totals.
     pub(crate) fn wear(&mut self, kit: usize) {
-        let Some(issued) = self.issued else { return };
-        let trap = issued.get(kit).copied().flatten();
+        let trap = self.kits.get(kit).copied().flatten();
         if trap != self.kit {
             self.kit = trap;
             self.left = self.kit.map_or(0, |trap| trap.count);
             self.counted = None;
             self.state = State::Idle;
         }
-    }
-
-    /// A bot's habit from the traps its kit carries: `(count, quick-use bit)` of
-    /// [`survarium::v026g::loadouts::bot_trap`]; none carried is [`Habit::none`].
-    pub(crate) fn of_kit(trap: Option<(u32, u8)>) -> Self {
-        trap.map_or_else(Self::none, |(count, bit)| {
-            Self::carry(TrapKit {
-                count: count.min(u32::from(u8::MAX)) as u8,
-                key: 1 << bit,
-            })
-        })
     }
 
     /// How its looks ended so far.
@@ -561,7 +549,7 @@ impl Habit {
         let Self {
             // The match's: read here.
             kit,
-            issued: _,
+            kits: _,
             left,
             counted,
             placed_life,

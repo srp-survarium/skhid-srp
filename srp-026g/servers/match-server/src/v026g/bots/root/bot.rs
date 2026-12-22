@@ -75,7 +75,7 @@ impl Bot {
                     .unwrap_or(0)
             });
         // What it carries: its role's gear (the lowest tier's until
-        // `Bots::with_tiers` says another), else its personality's name as
+        // the match arms it, `Self::arm_issued`), else its personality's name as
         // a role (the tests' bots), else the fallback.
         let kits = Self::kits_of(role, BotEquipment::of(BotTier::Low, RusherKits::default()));
         let arms = role.map(BotRole::name).and_then(guns::Arms::of_role).or_else(|| {
@@ -127,8 +127,8 @@ impl Bot {
         }
     }
 
-    /// The role table's kits for a bot of `role` with `equipment`, each with its whole storage and the light kit's stamina
-    /// rates; none for no role. (Every role has the arms of all its kits, so the list's order is their numbers.)
+    /// What a bot of `role` holds until a match arms it: its role's kits with `equipment`, each with its whole storage and the light
+    /// kit's stamina rates; none for no role. (Every role has the arms of all its kits, so the list's order is their numbers.)
     fn kits_of(role: Option<BotRole>, equipment: BotEquipment) -> [Option<KitArms>; MAX_KITS] {
         let mut kits = [None; MAX_KITS];
         let arms = role.map(|role| guns::Arms::kits_of(equipment, role)).unwrap_or_default();
@@ -138,34 +138,11 @@ impl Bot {
         kits
     }
 
-    /// Its kits are those of `equipment` (its role's): each full, the first
-    /// in hand. For a bot made before its life begins.
-    pub(super) fn arm(&mut self, equipment: BotEquipment) {
-        // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
-        #[cfg(test)]
-        let _kit = tests::team_kit_scope(self.side);
-        let Some(role) = self.role else { return };
-        let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
-        let mut kits = Self::kits_of(self.role, equipment);
-        for (k, kit) in kits.iter_mut().enumerate() {
-            let Some(kit) = kit else { continue };
-            let modifiers = survarium::v026g::bot_skills::bot_kit_modifiers(&loadouts, k);
-            kit.rates = stamina::Rates::of_kit(loadouts[k], &modifiers);
-        }
-        let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
-        self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
-        self.hits.fall_scale = Some(fall_scale(&modifiers));
-        // The traps its kit carries (none in the old pockets): the habit is told at the spawn.
-        let trap = survarium::v026g::loadouts::bot_trap(survarium::v026g::loadouts::bot_kit(equipment, role));
-        self.features.traps.habit = traps::Habit::of_kit(trap);
-        self.start_in(0, kits);
-    }
-
     /// Its kits are those the match issued its place (`registry::Equipment::arm`), by their numbers there, each full; its first
     /// life is in the lowest the match loads, on each rung of Arms Race's `ladder` too, if the match has one. Its role still makes
     /// its personality. For a bot made before its life begins.
     pub(super) fn arm_issued(&mut self, profile: &MatchProfile, ladder: Option<&Ladder>) -> Result<(), guns::ArmError> {
-        // As in `arm`: the bench's upgrades for one team only.
+        // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
         #[cfg(test)]
         let _kit = tests::team_kit_scope(self.side);
         let mut kits = [None; MAX_KITS];

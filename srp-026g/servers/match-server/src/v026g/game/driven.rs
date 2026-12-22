@@ -51,7 +51,7 @@ use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
 use crate::v026g::bots::body::Fix;
-use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
+use crate::v026g::bots::guns::{first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -365,7 +365,8 @@ impl Walkers {
         .with_container_teams(formed.played.map().container_teams)
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
-        let bots = match arm(bots, &formed.equipment, map_sides, &identities, &formed.profiles) {
+        // The kits the match issued, the ones the games were given; with a ladder its guns too, each for the rung a world shows them on.
+        let bots = match bots.with_issued_kits(&identities, &formed.profiles, formed.equipment.ladder().as_ref()) {
             Ok(bots) => bots.with_twist(formed.played.armed()),
             Err((place, why)) => {
                 log::error!("Match {id:#x}: no bots: place {place} cannot be armed: {why}");
@@ -574,25 +575,6 @@ impl Walkers {
             }
         }
         self.world.clone()
-    }
-}
-
-/// The bots with the kits they play. A match that replaces the lobby's kits, or is one of own sides (its twists and its ladder
-/// do), arms them by what it issued: `profiles`, the ones the games were given. Any other by their roles' kits, which are the
-/// lobby's own, or by those it issued too (`kit.issued`). With a ladder they have its guns too, each for the rung a world shows
-/// them on.
-fn arm(
-    bots: Bots,
-    equipment: &Equipment,
-    sides: Sides,
-    identities: &[Option<BotIdentity>],
-    profiles: &[MatchProfile],
-) -> Result<Bots, (usize, ArmError)> {
-    match (equipment, sides) {
-        (Equipment::AsPlayed, Sides::Teams) if !bots.match_wide_tuning().kit.issued => Ok(bots.with_tiers(identities)),
-        (Equipment::ArmsRace(_) | Equipment::FactionWars { .. } | Equipment::AsPlayed, _) => {
-            bots.with_issued_kits(identities, profiles, equipment.ladder().as_ref())
-        }
     }
 }
 
@@ -1960,40 +1942,31 @@ mod tests {
         }
     }
 
-    /// Whether the bot at `place` has its third kit: a role's bot has three, one armed by the profiles below two.
+    /// Whether the bot at `place` has its third kit.
     fn has_a_third_kit(bots: &mut Bots, place: usize) -> bool {
         !bots.worn_kit(place, 2, 1_000).is_empty()
     }
 
-    /// Which matches arm their bots by the kits they issued: Faction Wars, and every match of own sides, whatever its mode. The
-    /// others give them their roles' kits. The profile here is a Pistols free-for-all's.
+    /// A match of the lobby's own kits arms its bots by the profiles it issued, not by their roles: a kit it does not load is no bot's.
     #[test]
-    fn a_match_of_own_sides_arms_its_bots_by_the_kits_it_issued() {
-        use crate::v026g::bots::objective::{Mode, TeamMode};
-        use crate::v026g::bots::tuning::{CrewTunings, Tuning};
-        use survarium::v026g::faction_wars::Teams;
+    fn a_match_of_the_lobbys_kits_arms_its_bots_by_the_kits_it_issued() {
+        use session::v026g::match_kind::{BotsFrom, MatchKind};
         use survarium::v026g::loadouts::RusherKits;
-        use survarium::v026g::maps::GameMode;
-        use survarium::v026g::pistols::{self, Band, Pair};
-        let bot = BotIdentity { equipment: BotEquipment::of(BotTier::Mid, RusherKits::default()), role: BotRole::Support };
-        let mut profile = bot_profile(1, 0, bot.role, bot.equipment);
-        pistols::arm(&mut profile, &Pair::deal(Band::Low, &mut |n| n / 2));
-        let third_kit = |equipment: &Equipment, sides: Sides| {
-            let side = match sides {
-                Sides::Own => Side::Lone(0),
-                Sides::Teams => Side::FIRST,
-            };
-            let tunings = CrewTunings::new(Arc::new(Tuning::default()));
-            let bots = Bots::new_with(1, Mode::Teams(TeamMode::Batteries), 1, &[side], &[true], &[Some(bot)], tunings, Trace::none(0));
-            let mut bots = arm(bots, equipment, sides, &[Some(bot)], std::slice::from_ref(&profile)).expect("two pistol kits");
-            has_a_third_kit(&mut bots, 0)
-        };
-        for mode in GameMode::ALL {
-            assert_eq!(third_kit(&Equipment::AsPlayed, mode.sides()), mode.sides() == Sides::Teams, "{mode:?}");
+        use survarium::v026g::match_msgs::static_info::KIT_NOT_LOADED;
+        let mut setup = crate::v026g::tests::setup(4, crate::v026g::tests::MAP_TDM);
+        setup.kind = MatchKind::WithBots(BotsFrom::Play);
+        for (n, player) in setup.players.iter_mut().enumerate().skip(2) {
+            (player.driven, player.session_id, player.account_id) = (true, 0, 0);
+            player.profile = bot_profile(n, (n % 2) as u8, BotRole::Flanker, BotEquipment::of(BotTier::Mid, RusherKits::default()));
         }
-        assert!(GameMode::ALL.iter().any(|mode| mode.sides() == Sides::Own));
-        let factions = Equipment::FactionWars { teams: Teams::draw(10, 1).expect("two factions") };
-        assert!(!third_kit(&factions, Sides::Teams), "Faction Wars");
+        let registry = crate::v026g::registry::MatchRegistry::new("127.0.0.1", 1236);
+        let ticket = registry.create(setup).expect("a match");
+        let three = registry.formed(ticket.match_id).expect("its roster");
+        let mut two = (*three).clone();
+        two.profiles[3].kits[2].state = KIT_NOT_LOADED;
+        let settings = Settings { maps: Some(Maps::new(None)), ..Settings::default() };
+        let third_kit = |formed| has_a_third_kit(&mut Walkers::new(formed, &settings).expect("the match has bots").bots, 3);
+        assert_eq!((third_kit(&*three), third_kit(&two)), (true, false));
     }
 
     /// What every other place takes a picked gun for, by its recipe: a drop's by its donor's kit, a gun of Arms Race's ladder by

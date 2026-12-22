@@ -177,7 +177,7 @@ tier 6, faction 1 against 2, flanker, support, rusher, camper
 made up, tier 13-15, every modifier set
   reserves: each kit's own
   fall scale: Some(1.04)
-  hands: HandTimes { holster_ms: 775, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  hands: HandTimes { holster_ms: 775, technical: Skills { dexterous_hands: Rank(1), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
   first kit: 0, next kit: 0
   stamina rates: 2
   kit 0: gun sr3m#1, pistol None
@@ -198,7 +198,7 @@ made up, tier 13-15, every modifier set
 made up, tier 13-15, one ammunition for both kits
   reserves: shared by the kits
   fall scale: Some(1.04)
-  hands: HandTimes { holster_ms: 775, technical: Skills { dexterous_hands: Rank(0), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
+  hands: HandTimes { holster_ms: 775, technical: Skills { dexterous_hands: Rank(1), dense_smoke: Rank(0), steady_breath: Rank(0), blast_drill: Rank(0), sapper: Rank(0), sharp_ears: false, tank_harness: None, return_to_sender: false, trophy_trap: false, deep_breaths: Rank(0), dead_mans_switch: false, rearm: Rank(0), toxic_smoke: Rank(0), oxygen_rush: false, scavenger: false, bear_trap: false } }
   first kit: 0, next kit: 0
   stamina rates: 2
   kit 0: gun sr3m#1, pistol None

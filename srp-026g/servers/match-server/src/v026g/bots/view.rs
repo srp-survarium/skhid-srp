@@ -424,7 +424,7 @@ impl Tracker {
             spawn_protection: SpawnProtection::none(mode.sides()),
             plain_respawn_ms: None,
             deaths: VecDeque::new(),
-            kill_feed: KillFeed::of(mode.sides(), false),
+            kill_feed: KillFeed::default(),
             world_time: 0,
             #[cfg(test)]
             seen_late: None,
@@ -446,12 +446,6 @@ impl Tracker {
     /// The tracker with the use ray `m` metres long for its carrier guess (the match-wide `SenseTuning::use_ray_m`).
     pub(super) fn with_use_ray_m(mut self, m: f32) -> Self {
         self.use_ray_m = m;
-        self
-    }
-
-    /// The tracker with the match's own kill feed, before its first world.
-    pub(super) fn with_kill_feed(mut self, feed: KillFeed) -> Self {
-        self.kill_feed = feed;
         self
     }
 

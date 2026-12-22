@@ -15,15 +15,13 @@ pub(crate) fn table_of(places: usize, deaths: &[(Place, Option<Place>)]) -> Vec<
 
 /// A match of five a side on the soak's field, place 0 a human to the dial, a world every 2 s (about the live period): the duels
 /// his enemies' dial booked, and the kills between him and them up to the last world they took.
-fn duels_and_kills(kills_from_table: bool, seed: u64) -> (usize, usize) {
+fn duels_and_kills(seed: u64) -> (usize, usize) {
     const PLACES: usize = 10;
     let world = soak_world();
     let teams: Vec<u8> = (0..PLACES).map(|place| u8::from(place >= PLACES / 2)).collect();
-    let mut tuning = Tuning::default();
-    tuning.skill.kills_from_table = kills_from_table;
     let mode = survarium::v026g::maps::RuleMode::TeamDeathmatch;
     let id = 0x50AC + seed as u32;
-    let mut bots = Bots::new(id, mode, 0, &Side::of_bytes(&teams), &[true; PLACES], &[None; PLACES], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(id, mode, 0, &Side::of_bytes(&teams), &[true; PLACES], &[None; PLACES], Arc::new(Tuning::default()), Trace::none(0));
     bots.map_ready(world.clone());
     (bots.bench_human, bots.bench_human_dial) = (Some(0), true);
     let mut game = Game::new(world, &teams, seed, Some(1_000), None);
@@ -64,16 +62,13 @@ fn duels_and_kills(kills_from_table: bool, seed: u64) -> (usize, usize) {
     (bots.sides.crew_of(enemies).dial.duels_kept(), game.kills_all.iter().filter(his).count())
 }
 
-/// Read from the table, every kill between a human and his enemies' bots is a duel, those of a world with other kills too. From
-/// whose kills rose, a part of them is lost: the reason the table is read.
+/// Every kill between a human and his enemies' bots is a duel, those of a world with other kills too.
 #[test]
-fn every_kill_between_a_human_and_the_bots_is_a_duel_by_the_table() {
-    let matches: Vec<[(usize, usize); 2]> = (1..=2).map(|seed| [false, true].map(|on| duels_and_kills(on, seed))).collect();
-    eprintln!("(duels, kills) by match, off and on: {matches:?}");
-    for [_, (duels, kills)] in &matches {
-        assert_eq!(duels, kills);
-        assert!(*kills >= 5, "a match with too few kills says nothing: {matches:?}");
+fn every_kill_between_a_human_and_the_bots_is_a_duel() {
+    for seed in 1..=2 {
+        let (duels, kills) = duels_and_kills(seed);
+        eprintln!("match {seed}: {duels} duels, {kills} kills");
+        assert_eq!(duels, kills, "match {seed}");
+        assert!(kills >= 5, "a match with too few kills says nothing: {kills} in match {seed}");
     }
-    let lost: usize = matches.iter().map(|[(duels, kills), _]| kills.saturating_sub(*duels)).sum();
-    assert!(lost > 0, "the old reading lost none: {matches:?}");
 }

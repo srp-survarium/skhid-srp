@@ -1164,7 +1164,7 @@ pub(crate) fn bench_equipment() -> survarium::v026g::loadouts::BotEquipment {
 /// (`loadouts::bot_profile`, the role's three kits of `equipment`), and the
 /// role and equipment read back from the profile with
 /// `loadouts::bot_equipment_of`, as `game/driven.rs` does for a match's
-/// `Bots::new_with` and `with_tiers`. One home each, so the bench and a live
+/// `Bots::new_with` and `with_issued_kits`. One home each, so the bench and a live
 /// match cannot drift: a bot carries what the lobby gives it, not a
 /// lowest-tier kit in every tier.
 pub(crate) struct BenchRoster {
@@ -1283,8 +1283,7 @@ pub(crate) fn bench_roster(
 /// The bench's bots are the lobby's: for each team size and tier, each team's
 /// k-th bot has the role `BotRole::nth(k)` and the tier, and carries the tier's
 /// kits of its role (not the lowest tier's in every tier, as when the bench
-/// gave no roles), the very `Arms` the match server's bots of that role and
-/// tier carry.
+/// gave no roles).
 #[test]
 pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
     use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
@@ -1303,12 +1302,13 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
                 super::tuning::CrewTunings::new(Arc::new(Tuning::default())),
                 Trace::none(0),
             )
-            .with_tiers(&roster.identities);
+            .with_issued_kits(&roster.identities, &roster.profiles, None)
+            .expect("a bot can use every issued kit");
             let mut on_team = [0usize; 2];
             for (place, &team) in teams.iter().enumerate() {
                 let role = BotRole::nth(on_team[usize::from(team)]);
                 on_team[usize::from(team)] += 1;
-                // The bot carries the tier's kits of its role: the very Arms
+                // The bot carries the tier's kits of its role
                 // (the rusher's kit is read back as the lobby gave it; the
                 // flanker's, where another kit makes the same bot, may not
                 // be).
@@ -1322,7 +1322,7 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
                 let bot = bots.bots[place].as_mut().expect("a bot");
                 assert_eq!(bot.gear.kits.len(), want.len(), "{tier} {role}");
                 for (kit, want) in bot.gear.kits.iter().zip(&want) {
-                    assert!(std::ptr::eq(kit.expect("a kit of the role").arms, *want), "{tier} {role}");
+                    assert_eq!(kit.expect("a kit of the role").arms, *want, "{tier} {role}");
                 }
                 // Its first kit's weapon is the lobby profile's weapon in slot 7.
                 let profile = bot_profile(place + 1, team, role, equipment);

@@ -91,7 +91,7 @@ pub(super) struct CrewState {
 
 impl CrewState {
     /// A crew of a match of `shape`, playing by `tuning`, its dial at the lowest tier's until the match's tier is known
-    /// (`Bots::with_tiers`).
+    /// (`Bots::with_issued_kits`).
     fn new(tuning: Arc<Tuning>, shape: Sides) -> Self {
         let dial = Skill::new(&tuning.skill, BotTier::default(), shape);
         Self { dial, by_score: ScoreSkill::default(), tuning, ground: CrewGround::default() }

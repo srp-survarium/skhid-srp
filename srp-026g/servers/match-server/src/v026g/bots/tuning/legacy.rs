@@ -9,7 +9,7 @@ const MOVED: &[(&str, &str)] = &[
     ("/hazard_margin", "/hazard/margin_m"),
 ];
 
-/// The switches that left the tuning as always on (S10c steps 1, 3 and 4), RFC 6901. A file or a patch may still name one
+/// The switches that left the tuning as always on (S10c steps 1, 3 and 4, and those of the free-for-alls), RFC 6901. A file or a patch may still name one
 /// with the only value it has now, `true`, which is dropped: the full dumps of older tunings name them all. Any other
 /// value is refused, naming the key. `/gap_links` is `/grid/gap_links`'s older place.
 const REMOVED_ON: &[&str] = &[
@@ -67,6 +67,9 @@ const REMOVED_ON: &[&str] = &[
     // S10c step 4c: the two grid switches.
     "/grid/jump_window_taught",
     "/grid/press_rest_centre",
+    // The free-for-alls' rules that hold for two teams too.
+    "/skill/kills_from_table",
+    "/kit/issued",
 ];
 
 /// `value` with every removed switch of [`REMOVED_ON`] given as `true` dropped (another value is refused), and every

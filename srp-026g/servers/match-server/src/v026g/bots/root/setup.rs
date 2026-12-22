@@ -99,8 +99,7 @@ impl Bots {
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
             tracker: Tracker::new(rules, sides, driven, Vec::new())
-                .with_use_ray_m(states.match_wide().sense.use_ray_m)
-                .with_kill_feed(view::KillFeed::of(states.shape(), states.match_wide().skill.kills_from_table)),
+                .with_use_ray_m(states.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
@@ -179,24 +178,10 @@ impl Bots {
         self
     }
 
-    /// The bots armed by who they are (`identities[place]`): their kits
-    /// are their role's, of the tier and of the kit that tier's rusher wears
-    /// (`Bots::new_with` gives the lowest tier's), and the skill starts at the
-    /// match's tier ([`Bots::with_tier`]). Before play.
-    pub(crate) fn with_tiers(mut self, identities: &[Option<BotIdentity>]) -> Self {
-        for (bot, identity) in self.bots.iter_mut().zip(identities) {
-            if let (Some(bot), Some(identity)) = (bot.as_mut(), identity) {
-                bot.arm(identity.equipment);
-            }
-        }
-        self.with_tier(tier_of(identities))
-    }
-
-    /// The bots armed by the kits the match issued them (`profiles[place]`, the ones the games were given), for a match that
-    /// replaces the lobby's: 1 to 3 kits, whatever they hold. The skill starts at the tier of who they are
-    /// (`identities[place]`), as in [`Self::with_tiers`]. With Arms Race's `ladder`, the one the profiles were armed with, they have
-    /// each gun of it they can come to hold too ([`Bots::hold_rung`]). Before play. An error is the first place that cannot be armed
-    /// and why.
+    /// The bots armed by the kits the match issued them (`profiles[place]`, the ones the games were given): 1 to 3 kits, whatever they
+    /// hold. The skill starts at the tier of who they are (`identities[place]`, [`Bots::with_tier`]). With Arms Race's `ladder`, the one
+    /// the profiles were armed with, they have each gun of it they can come to hold too ([`Bots::hold_rung`]). Before play. An error is
+    /// the first place that cannot be armed and why.
     pub(crate) fn with_issued_kits(
         mut self,
         identities: &[Option<BotIdentity>],
@@ -206,10 +191,6 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten() {
             let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile, ladder));
             armed.map_err(|why| (bot.place, why))?;
-            // Faction Wars as before the switch.
-            if self.sides.shape() == Sides::Teams && !self.sides.match_wide().kit.issued {
-                bot.gear.technical = technical_skills::Skills::default();
-            }
         }
         Ok(self.with_tier(tier_of(identities)))
     }

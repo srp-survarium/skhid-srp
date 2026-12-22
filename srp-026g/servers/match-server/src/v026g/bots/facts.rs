@@ -632,7 +632,8 @@ mod tests {
         bots.facts(stats(1_000, vec![(0, 0, 0), (0, 0, 0)]));
         bots.fixed(0, body(1_500, 5.0, 0.0, false), Some(0.0));
         bots.fixed(1, body(1_500, 25.0, 0.5, true), Some(1.0));
-        let line = death_line(&bots.facts(stats(1_500, vec![(0, 1, 0), (1, 0, 1)])), 0);
+        let kills = Some(table_of(2, &[(0, Some(1))]));
+        let line = death_line(&bots.facts(WorldFacts { kills, ..stats(1_500, vec![(0, 1, 0), (1, 0, 1)]) }), 0);
         assert!(line.starts_with("death: bot 0 killed by bot 1 at 20.0 m, "), "{line}");
         assert!(line.contains("victim standing, 4.2 m/s, "), "{line}");
         assert!(line.contains("killer standing, 0.5 m/s, "), "{line}");
@@ -648,21 +649,22 @@ mod tests {
         bots.facts(stats(1_000, vec![(0, 0, 0), (0, 0, 0)]));
         bots.fixed(0, body(1_500, 5.0, 0.0, false), Some(0.0));
         bots.fixed(1, body(1_500, 25.0, 0.0, false), Some(0.0));
-        let line = death_line(&bots.facts(stats(1_500, vec![(0, 1, 0), (1, 1, 0)])), 0);
+        let kills = Some(table_of(2, &[(0, Some(1)), (1, None)]));
+        let line = death_line(&bots.facts(WorldFacts { kills, ..stats(1_500, vec![(0, 1, 0), (1, 1, 0)]) }), 0);
         assert!(line.starts_with("death: bot 0 killed by bot 1 at 20.0 m, "), "{line}");
         assert!(line.contains("killer standing, 1.5 m/s, "), "{line}");
     }
 
     /// A match of `sides`, place 0 a human's, all alive at 1 s; then the world at 1.5 s with `deaths`, each `(victim, killer)`: its
     /// notes. `table`: the worlds say who killed whom.
-    fn after_deaths(sides: &[Side], tuning: Tuning, deaths: &[(Place, Option<Place>)], table: bool) -> (Bots, Vec<Note>) {
+    fn after_deaths(sides: &[Side], deaths: &[(Place, Option<Place>)], table: bool) -> (Bots, Vec<Note>) {
         let n = sides.len();
         let driven: Vec<bool> = (0..n).map(|place| place != 0).collect();
         let mode = match sides[0] {
             Side::Team(_) => survarium::v026g::maps::RuleMode::Batteries,
             Side::Lone(_) => survarium::v026g::maps::RuleMode::FreeForAll,
         };
-        let mut bots = Bots::new(0x7A1, mode, 0, sides, &driven, &vec![None; n], Arc::new(tuning), Trace::none(0));
+        let mut bots = Bots::new(0x7A1, mode, 0, sides, &driven, &vec![None; n], Arc::new(Tuning::default()), Trace::none(0));
         for place in 0..n {
             bots.entered(place, true, 100);
             bots.fixed(place, body(1_000, 10.0 * place as f32, 1.0, true), Some(1.0));
@@ -687,12 +689,6 @@ mod tests {
         (bots, notes)
     }
 
-    fn from_table() -> Tuning {
-        let mut tuning = Tuning::default();
-        tuning.skill.kills_from_table = true;
-        tuning
-    }
-
     fn duels(bots: &Bots, side: Side) -> usize {
         bots.sides.crew_of(bots.sides.slot_of(side)).dial.duels_kept()
     }
@@ -704,40 +700,36 @@ mod tests {
     /// enemy sides. His own side keeps nothing.
     #[test]
     fn a_lone_human_killed_by_a_bot_books_one_duel() {
-        let (bots, _) = after_deaths(&LONE, Tuning::default(), &[(0, Some(1))], true);
+        let (bots, _) = after_deaths(&LONE, &[(0, Some(1))], true);
         assert_eq!(bots.sides.crews().count(), 1);
         assert_eq!(duels(&bots, Side::Lone(1)), 1);
         assert_eq!(bots.sides.slot(Side::Lone(0)), None, "a human's side has no state");
     }
 
-    /// Every player alone, the switch off: the human kills a bot while a bot kills another, in one world. The table gives each
-    /// death its own killer, so the human's kill is booked and each dead bot's side has his killer.
+    /// Every player alone: the human kills a bot while a bot kills another, in one world. The table gives each death its own killer, so
+    /// the human's kill is booked and each dead bot's side has his killer.
     #[test]
     fn two_kills_in_one_world_of_single_players_are_told_apart() {
-        let (bots, _) = after_deaths(&LONE, Tuning::default(), &[(1, Some(0)), (2, Some(3))], true);
+        let (bots, _) = after_deaths(&LONE, &[(1, Some(0)), (2, Some(3))], true);
         assert_eq!(duels(&bots, Side::Lone(1)), 1, "the human's kill; the bot's of a bot is none");
         let killer = |side: Side| bots.sides.of(side).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>();
         assert_eq!((killer(Side::Lone(1)), killer(Side::Lone(2)), killer(Side::Lone(3))), (vec![Some(0)], vec![Some(3)], vec![]));
     }
 
-    /// Two teams, two kills by one team in one world: with the switch off the kill feed is guessed from whose kills rose, two
-    /// enemies for either death, so nothing is named and the human's kill is no duel; from the table each has its own.
+    /// Two teams, two kills by one team in one world: the table gives each death its own killer too, and the human's kill is a duel.
     #[test]
-    fn two_teams_tell_two_kills_of_one_world_apart_by_the_switch() {
-        let deaths = [(2, Some(0)), (3, Some(1))];
-        for (tuning, named, booked) in [(Tuning::default(), [None, None], 0), (from_table(), [Some(0), Some(1)], 1)] {
-            let (bots, _) = after_deaths(&TEAMS, tuning, &deaths, true);
-            let threat = |side: Side| &bots.sides.of(side).features.threat;
-            assert_eq!(threat(Side::SECOND).deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), named);
-            assert_eq!(threat(Side::FIRST).kills.iter().map(|k| k.killer).collect::<Vec<_>>(), named);
-            assert_eq!(duels(&bots, Side::SECOND), booked);
-        }
+    fn two_kills_in_one_world_of_two_teams_are_told_apart() {
+        let (bots, _) = after_deaths(&TEAMS, &[(2, Some(0)), (3, Some(1))], true);
+        let threat = |side: Side| &bots.sides.of(side).features.threat;
+        assert_eq!(threat(Side::SECOND).deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
+        assert_eq!(threat(Side::FIRST).kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
+        assert_eq!(duels(&bots, Side::SECOND), 1);
     }
 
     /// A teammate's kill is no enemy's: no duel, no killer for the threat spots or the breach; the death's record names him.
     #[test]
     fn a_teammates_kill_is_no_enemys() {
-        let (bots, notes) = after_deaths(&TEAMS, from_table(), &[(1, Some(0))], true);
+        let (bots, notes) = after_deaths(&TEAMS, &[(1, Some(0))], true);
         assert_eq!((duels(&bots, Side::FIRST), duels(&bots, Side::SECOND)), (0, 0));
         assert_eq!(bots.sides.of(Side::FIRST).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
         assert_eq!(bots.sides.of(Side::SECOND).features.threat.kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [None]);
@@ -748,8 +740,8 @@ mod tests {
     /// A death the table gives to no other player is told from one no table tells of: in the record alone, neither has a killer.
     #[test]
     fn a_death_by_the_world_says_so() {
-        for (sides, tuning) in [(&LONE, Tuning::default()), (&TEAMS, from_table())] {
-            let (bots, notes) = after_deaths(sides, tuning, &[(2, None)], true);
+        for sides in [&LONE, &TEAMS] {
+            let (bots, notes) = after_deaths(sides, &[(2, None)], true);
             assert_eq!(bots.sides.of(sides[2]).features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);
             assert_eq!(duels(&bots, sides[2]), 0);
             let line = death_line(&notes, 2);
@@ -760,8 +752,8 @@ mod tests {
     /// A world without the table: its deaths are counted (each side's danger spot), with no killer.
     #[test]
     fn a_world_without_the_table_names_no_killer() {
-        for (sides, tuning) in [(&LONE, Tuning::default()), (&TEAMS, from_table())] {
-            let (bots, notes) = after_deaths(sides, tuning, &[(2, Some(0))], false);
+        for sides in [&LONE, &TEAMS] {
+            let (bots, notes) = after_deaths(sides, &[(2, Some(0))], false);
             let state = bots.sides.of(sides[2]);
             assert_eq!(state.knowledge.combat.danger.len(), 1);
             assert_eq!(state.features.threat.deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [None]);

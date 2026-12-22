@@ -619,10 +619,6 @@ pub(crate) struct SkillTuning {
     /// What the score adds to a team's skill, or takes from it (`score_skill.rs`): a team behind plays better, one clearly ahead aims
     /// and reacts worse. A bench run has both parts at 0 (`Tuning::bench`) but for the patch that is its subject.
     pub(crate) score: ScoreTuning,
-    /// Two teams take a death's killer from the world's who-killed-whom table (`view::KillFeed`), as every match of single
-    /// players does; off: from whose kills rose since the last world. Match-wide. The bench's switch: it goes, on, once the team
-    /// bench has passed.
-    pub(crate) kills_from_table: bool,
 }
 
 /// [fix-team 5] One advanced tactic's share by skill ([`crate::v026g::bots::signals::tactic_share`]): `floor` at skill 0,
@@ -737,7 +733,6 @@ impl Default for SkillTuning {
             min_events: 4,
             tactics: Some(SkillTactics::default()),
             score: ScoreTuning::default(),
-            kills_from_table: false,
         }
     }
 }
