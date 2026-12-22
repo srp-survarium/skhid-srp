@@ -172,7 +172,9 @@ Arms Race: each player's kills that counted for the ladder, on the Tab list: eve
 
 - `LoneShown::Race` (`ladder_kills`) → `ObjectiveMap::progress` → `ObjectiveMap::quarry` (a body with the battery), and
   `PlaceView::carrying` of such a body (`view.rs`: the battery is seen in his hands, as a carrier's is) → every reader of a
-  battery in the hands (the keep-off of its strike, `carrier_strike.rs`; the bot's own fire, sprint and items).
+  battery in the hands (the keep-off of its strike, `carrier_strike.rs`; the bot's own fire, sprint and items), and
+  → `ObjectiveMap::wins_by_strike` → `plays::strike` and `drive::strike` (it goes for a strike), `drive::carrier_keep` (the
+  others keep farther from it).
 
 ## Open: reads of enemy truth no HUD gives
 

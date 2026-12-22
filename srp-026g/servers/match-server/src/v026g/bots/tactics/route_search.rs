@@ -231,7 +231,7 @@ pub(crate) struct WalkStats {
 /// The grid's own A* over the regions' costs, in metres: the mean of its
 /// length over the regions' sum, measured on School's walks to a battery a
 /// storey up (1.10, 1.14, 1.00, 1.04, 1.18).
-pub(super) const REGION_WALK_FACTOR: f32 = 1.1;
+pub(crate) const REGION_WALK_FACTOR: f32 = 1.1;
 
 /// The cost of a walk from each region to `goal` along the directed links:
 /// a Dijkstra on the reversed graph, infinite where no way leads.

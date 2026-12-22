@@ -326,8 +326,12 @@ fn crowd(cx: &Ctx, track: &Track) -> f32 {
 }
 
 /// The chance to win against `track`'s man, `[0, 1]`: the bot's health, rounds and gun against his known wounds and gun, at the distance
-/// they would fight at. Even: 0.5. A gun it does not know counts as one that suits the distance.
+/// they would fight at. Even: 0.5, as for a bot whose strike wins: it has no gun to weigh. A gun it does not know counts as one that
+/// suits the distance.
 fn win(cx: &Ctx, track: &Track) -> f32 {
+    if cx.view.objective().wins_by_strike(cx.me) {
+        return 0.5;
+    }
     let at_m = if track.sight_since.is_some() { track.at.distance_xz(cx.me.feet) } else { cx.num(n::FIGHT_M) };
     let suits = |kind: Option<WeaponKind>| {
         let (low, high) = kind.map_or((0.0, f32::MAX), |kind| cx.tuning.aim.combat.band(kind));

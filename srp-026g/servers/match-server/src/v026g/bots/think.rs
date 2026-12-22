@@ -1152,6 +1152,11 @@ fn decide(
     };
     // [owner-5] The log's lines the play's step wrote.
     super::nav_log::Lines::write(cx.lines.take(), &mut bot.logs.nav_log, now);
+    let set_aside = running.take_set_aside();
+    if !set_aside.is_empty() {
+        bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
+        bot.features.memory.set_aside.extend(set_aside);
+    }
     let step_name = running.step_name();
     #[cfg(test)]
     if crossfire_going && step_name == "Hold" {

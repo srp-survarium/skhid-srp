@@ -14,16 +14,18 @@
 //! few seconds and no rung, so it does not wait for the sure chance. Should a strike not kill, it strikes on: nothing here takes a
 //! strike for a kill.
 
-use super::roam::Headway;
+use super::goals::Headway;
+use super::ground::walks_from;
 use super::{
     Candidate, Ctx, DETOUR, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, goals,
 };
+use crate::v026g::bots::foliage::CHEST_M;
 use crate::v026g::bots::geom::yaw_to;
 use crate::v026g::bots::kin::wrap;
 use crate::v026g::bots::know::Track;
 use crate::v026g::bots::nav_log;
 use crate::v026g::bots::switch_take::{CARRIER_SHARE, RUN_MPS};
-use crate::v026g::bots::tactics::SpotQuery;
+use crate::v026g::bots::tactics::{REGION_WALK_FACTOR, SpotQuery};
 use crate::v026g::bots::view::still_eye;
 
 super::num::numbers! { Strike {
@@ -52,8 +54,9 @@ const CORNER_M: (f32, f32) = (2.5, 9.0);
 /// The floors sampled for one, and how many of those he does not see are weighed.
 const CORNER_SAMPLES: usize = 24;
 const CORNERS_ASKED: usize = 5;
-/// Out of a shooter's fire: a floor this far off, metres.
+/// Out of a shooter's fire: a floor this far off, metres, the first of so many that it can go to.
 const COVER_M: (f32, f32) = (1.5, 14.0);
+const COVERS_ASKED: usize = 4;
 /// Of the men it knows of, the nearest so many are weighed: each asks for sight lines and a walk over the map.
 const MEN_WEIGHED: usize = 4;
 /// The way to a man is looked over for his sight every so far, at so many points at most.
@@ -61,13 +64,13 @@ const LOOK_STEP_M: f32 = 1.5;
 const LOOKS_MOST: usize = 10;
 /// A man's eyes take in this far to each side of where he faces, radians (the client's view is 90 degrees wide).
 const HALF_VIEW: f32 = std::f32::consts::FRAC_PI_4;
-/// The height over its feet a body is made out by, metres: its chest.
-const CHEST_M: f32 = 1.2;
 /// The way is chosen anew when the man moved this far from where it was made for, metres, and not more often than this, ms.
 const MOVED_M: f32 = 3.0;
 const CHOOSE_MS: u32 = 1_000;
 /// At a corner, and at a man's last known place, within this, metres.
 const THERE_M: f32 = 1.5;
+/// A man it got nowhere on the way to is not gone for again so long, ms, whatever it senses of him meanwhile.
+const ASIDE_MS: u32 = 10_000;
 /// A man is missed where he was sensed this long after it at the soonest, ms: a sight takes that to be noticed.
 const LOOKED_MS: u32 = 1_000;
 /// A hit is answered this long after it, ms (two thinks).
@@ -97,7 +100,8 @@ pub(super) const PLAY: Play = Play {
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // With a way to nobody it knows of the play under this one runs, not one that ends at its first step.
-    if cx.view.objective().wins_by_strike(cx.me) && fresh(cx, &[]).into_iter().any(|track| way_to(cx, track).is_some()) {
+    let way = |track: &Track| floor_of(cx, track).is_some_and(|at| walk_m(cx, cx.me.feet, at).is_some());
+    if cx.view.objective().wins_by_strike(cx.me) && fresh(cx, &Past::default()).into_iter().any(way) {
         out.extend(cx.candidate(PlayKind::Strike, TargetRef::None, None));
     }
 }
@@ -105,26 +109,51 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 /// A sensing of an enemy: who, and when he was last sensed (`Track::time`).
 type Sensed = (Place, u32);
 
-/// What the bot does now. `done`: the sensings it is through with (it got nowhere on the way to him), one a man.
+/// The men the bot is through with.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Past {
+    /// Not where they were sensed: each till he is sensed anew.
+    missed: Vec<Sensed>,
+    /// Not to be got at, each until when ([`ASIDE_MS`]): handed to the bot after the step ([`State::take_set_aside`]), which keeps it over
+    /// the play's runs.
+    aside: Vec<(Place, u32)>,
+}
+
+/// Why a step after a man ends in another choice.
+enum Again {
+    /// He is not where he was sensed.
+    Missed(Place),
+    /// It got nowhere for a while on the way to him.
+    Stuck(Place),
+    /// Its search found no way to the floor it went to: `Ctx::can_go` leaves that floor out of the next choice.
+    Shut,
+}
+
+/// What the bot does now.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
     /// Whom to go for is chosen at the next step.
-    Choose { done: Vec<Sensed> },
+    Choose { past: Past },
     /// After `who`, last known `at`, by the floor `corner` while it is not there yet; the way chosen at `chosen`.
-    Close { who: Place, at: Vec3, corner: Option<Vec3>, chosen: u32, headway: Headway, done: Vec<Sensed> },
+    Close { who: Place, at: Vec3, corner: Option<Vec3>, chosen: u32, headway: Headway, past: Past },
     /// Out of the fire from `from`, at `at`; once there, until `until`.
-    LieLow { at: Vec3, from: Vec3, until: Option<u32>, headway: Headway, done: Vec<Sensed> },
+    LieLow { at: Vec3, from: Vec3, until: Option<u32>, headway: Headway, past: Past },
 }
 
 pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
-    State::Choose { done: Vec::new() }
+    State::Choose { past: Past::default() }
 }
 
 /// The enemies it knows of well enough to go for, the [`MEN_WEIGHED`] nearest, nearest first, less those it is through with.
-fn fresh<'a>(cx: &'a Ctx, done: &[Sensed]) -> Vec<&'a Track> {
+fn fresh<'a>(cx: &'a Ctx, past: &Past) -> Vec<&'a Track> {
     let within_ms = (cx.num(n::FRESH_S) * 1000.0) as u32;
+    let aside = |who: Place| {
+        past.aside.iter().any(|&(other, until)| other == who && cx.now < until) || cx.set_aside(PlayKind::Strike, TargetRef::Place(who))
+    };
     let mut tracks = cx.threats();
-    tracks.retain(|t| cx.now < t.time.saturating_add(within_ms) && !done.contains(&(t.who, t.time)) && !gone(cx, t));
+    tracks.retain(|t| {
+        cx.now < t.time.saturating_add(within_ms) && !past.missed.contains(&(t.who, t.time)) && !aside(t.who) && !gone(cx, t)
+    });
     tracks.truncate(MEN_WEIGHED);
     tracks
 }
@@ -137,10 +166,9 @@ fn gone(cx: &Ctx, track: &Track) -> bool {
         && cx.tactics.sees(cx.me.eye(), track.at + Vec3::new(0.0, CHEST_M, 0.0))
 }
 
-/// Where the drive goes for `track`'s man, and the seconds of the walk there; none: no way leads to him.
-fn way_to(cx: &Ctx, track: &Track) -> Option<(Vec3, f32)> {
-    let at = goals::drive_goal(&cx.tactics.world.grid, track.at).filter(|&at| cx.can_go(at))?;
-    Some((at, walk_s(cx, cx.me.feet, at)?))
+/// Where the drive goes for `track`'s man; none: it cannot go there.
+fn floor_of(cx: &Ctx, track: &Track) -> Option<Vec3> {
+    goals::drive_goal(&cx.tactics.world.grid, track.at).filter(|&at| cx.can_go(at))
 }
 
 /// One way to a man, and what it is worth.
@@ -183,12 +211,32 @@ fn seen_share(cx: &Ctx, man: Vec3, faces: Option<f32>, to: Vec3) -> f32 {
     seen / looks as f32
 }
 
-/// The seconds a carrier walks from `from` to `to`: the way over the map's regions, or the straight line's guess if that is longer.
+/// The walk from `from` to `to` over the map's regions, metres (one search for each goal, kept: many starts to one goal are one).
 /// None: no way.
-fn walk_s(cx: &Ctx, from: Vec3, to: Vec3) -> Option<f32> {
+fn walk_m(cx: &Ctx, from: Vec3, to: Vec3) -> Option<f32> {
     let grid = &cx.tactics.world.grid;
-    let regions_m = cx.tactics.walk_estimate(grid.locate(from, 1.5)?, grid.locate(to, 1.5)?)?;
-    Some(regions_m.max(from.distance_xz(to) * DETOUR) / (RUN_MPS * CARRIER_SHARE))
+    cx.tactics.walk_estimate(grid.locate(from, 1.5)?, grid.locate(to, 1.5)?)
+}
+
+/// The walks from the bot to every region: one search for all the men and corners of a choice.
+struct FromHere(Vec<f32>);
+
+impl FromHere {
+    fn new(cx: &Ctx) -> Option<Self> {
+        let regions = cx.tactics.regions();
+        cx.tactics.world.grid.locate(cx.me.feet, 1.5).map(|node| Self(walks_from(regions, regions.of(node))))
+    }
+
+    /// The walk to `to`, as [`walk_m`]. None: no way.
+    fn walk_m(&self, cx: &Ctx, to: Vec3) -> Option<f32> {
+        let walk = self.0[cx.tactics.regions().of(cx.tactics.world.grid.locate(to, 1.5)?) as usize];
+        walk.is_finite().then_some(walk * REGION_WALK_FACTOR)
+    }
+}
+
+/// The seconds a carrier takes from `from` to `to`, `walk_m` by the regions: at the least the straight line's guess.
+fn walk_s(from: Vec3, to: Vec3, walk_m: f32) -> f32 {
+    walk_m.max(from.distance_xz(to) * DETOUR) / (RUN_MPS * CARRIER_SHARE)
 }
 
 /// Floors near the man at `man` that he does not see, nearest him first.
@@ -198,15 +246,17 @@ fn corners(cx: &Ctx, man: Vec3, rng: &mut Rng) -> Vec<Vec3> {
 }
 
 /// The best way to `track`'s man, if one leads to him.
-fn approach(cx: &Ctx, track: &Track, rng: &mut Rng) -> Option<Approach> {
-    let (at, straight_s) = way_to(cx, track)?;
+fn approach(cx: &Ctx, here: &FromHere, track: &Track, rng: &mut Rng) -> Option<Approach> {
+    let at = floor_of(cx, track)?;
     let (me, faces) = (cx.me.feet, facing(cx, track.who));
+    let straight_s = walk_s(me, at, here.walk_m(cx, at)?);
     let there = cx.num(n::FRESH_S) / (cx.num(n::FRESH_S) + cx.now.saturating_sub(track.time) as f32 / 1000.0);
     let worth = |seen_s: f32, walk_s: f32| there * (-seen_s / cx.num(n::LIVES_S)).exp() / (1.0 + walk_s / cx.num(n::AGAIN_S));
     let straight = Approach { who: track.who, at, corner: None, worth: worth(seen_share(cx, at, faces, at) * straight_s, straight_s) };
     let round = corners(cx, at, rng).into_iter().filter_map(|corner| {
         // Out of the corner it is under his eyes all the way.
-        let (there_s, out_s) = (walk_s(cx, me, corner)?, walk_s(cx, corner, at)?);
+        let there_s = walk_s(me, corner, here.walk_m(cx, corner)?);
+        let out_s = walk_s(corner, at, walk_m(cx, corner, at)?);
         let seen_s = seen_share(cx, at, faces, corner) * there_s + eyes(cx, at, faces, corner) * out_s;
         Some(Approach { corner: Some(corner), worth: worth(seen_s, there_s + out_s), ..straight })
     });
@@ -216,8 +266,9 @@ fn approach(cx: &Ctx, track: &Track, rng: &mut Rng) -> Option<Approach> {
 }
 
 /// Whom it goes for and how: the man it is `after`, unless another is worth more by [`n::SWITCH_SHARE`].
-fn choose(cx: &Ctx, after: Option<Place>, done: &[Sensed], rng: &mut Rng) -> Option<Approach> {
-    let mut ways: Vec<Approach> = fresh(cx, done).into_iter().filter_map(|track| approach(cx, track, rng)).collect();
+fn choose(cx: &Ctx, after: Option<Place>, past: &Past, rng: &mut Rng) -> Option<Approach> {
+    let here = FromHere::new(cx)?;
+    let mut ways: Vec<Approach> = fresh(cx, past).into_iter().filter_map(|track| approach(cx, &here, track, rng)).collect();
     ways.sort_by(|a, b| b.worth.total_cmp(&a.worth));
     let (best, held) = (ways.first().copied()?, ways.iter().find(|way| Some(way.who) == after).copied());
     Some(held.filter(|held| best.worth <= held.worth * cx.num(n::SWITCH_SHARE)).unwrap_or(best))
@@ -231,7 +282,7 @@ fn shot_from_afar(cx: &Ctx) -> Option<Vec3> {
         .map(|hit| hit.shooter_at)
 }
 
-/// The nearest floor out of the fire from `from`.
+/// The nearest floor out of the fire from `from` that it can go to: one the drive's search refuses would end the play.
 fn cover(cx: &Ctx, from: Vec3, rng: &mut Rng) -> Option<Vec3> {
     let query = SpotQuery {
         out_of_fire_of: Some(from),
@@ -239,7 +290,7 @@ fn cover(cx: &Ctx, from: Vec3, rng: &mut Rng) -> Option<Vec3> {
         side: cx.bot.map_side,
         ..SpotQuery::ring(cx.me.feet, COVER_M.0, COVER_M.1)
     };
-    cx.tactics.spots(&query, cx.now, 1, rng).first().map(|spot| spot.at)
+    cx.tactics.spots(&query, cx.now, COVERS_ASKED, rng).into_iter().map(|spot| spot.at).find(|&at| cx.can_go(at))
 }
 
 /// The walk to `at`, as fast as the battery lets it.
@@ -248,27 +299,37 @@ fn go(at: Vec3) -> Step {
 }
 
 impl State {
-    fn done(&mut self) -> &mut Vec<Sensed> {
+    fn past(&mut self) -> &mut Past {
         match self {
-            Self::Choose { done } | Self::Close { done, .. } | Self::LieLow { done, .. } => done,
+            Self::Choose { past } | Self::Close { past, .. } | Self::LieLow { past, .. } => past,
         }
     }
 
-    /// On to the next choice, through with the sensing of `who` if one is given.
-    fn choose_again(&mut self, cx: &Ctx, who: Option<Place>) {
-        let mut done = std::mem::take(self.done());
-        done.extend(cx.memory.tracks().iter().filter(|t| Some(t.who) == who).map(|t| (t.who, t.time)));
-        *self = Self::Choose { done };
+    /// The men it set aside since the last time asked, for the bot to keep (`BotFacts::set_aside`).
+    pub(super) fn take_set_aside(&mut self) -> Vec<(PlayKind, TargetRef, u32)> {
+        let aside = std::mem::take(&mut self.past().aside);
+        aside.into_iter().map(|(who, until)| (PlayKind::Strike, TargetRef::Place(who), until)).collect()
+    }
+
+    /// On to the next choice; what it learned of a man is in its past.
+    fn choose_again(&mut self, cx: &Ctx, again: Again) {
+        let mut past = std::mem::take(self.past());
+        match again {
+            Again::Missed(who) => past.missed.extend(cx.memory.tracks().iter().filter(|t| t.who == who).map(|t| (t.who, t.time))),
+            Again::Stuck(who) => past.aside.push((who, cx.now.saturating_add(ASIDE_MS))),
+            Again::Shut => {}
+        }
+        *self = Self::Choose { past };
     }
 }
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    state.done().retain(|&(who, time)| cx.memory.tracks().iter().any(|t| (t.who, t.time) == (who, time)));
+    state.past().missed.retain(|&(who, time)| cx.memory.tracks().iter().any(|t| (t.who, t.time) == (who, time)));
     if !matches!(state, State::LieLow { .. })
         && let Some(from) = shot_from_afar(cx)
         && let Some(at) = cover(cx, from, rng)
     {
-        *state = State::LieLow { at, from, until: None, headway: Headway::new(cx), done: std::mem::take(state.done()) };
+        *state = State::LieLow { at, from, until: None, headway: Headway::new(cx), past: std::mem::take(state.past()) };
     }
     if let State::LieLow { at, from, until, headway, .. } = state {
         let there = cx.me.feet.distance_xz(*at) <= THERE_M;
@@ -280,37 +341,40 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
         if !over {
             return if there { Step::Continue(Intent::stay().looking(Look::At(*from)).hold_fire()) } else { go(*at) };
         }
-        state.choose_again(cx, None);
+        *state = State::Choose { past: std::mem::take(state.past()) };
     }
-    // One man it is through with ends a choice and asks for the next: few of them, each once.
+    // What ends one choice asks for the next: few of them, each once.
     for _ in 0..3 {
         match close(state, cx, rng) {
             Ok(step) => return step,
-            Err(who) => state.choose_again(cx, Some(who)),
+            Err(again) => state.choose_again(cx, again),
         }
     }
     Step::Done("nobody to strike at")
 }
 
-/// A step after a man. `Err`: through with this sensing of him.
-fn close(state: &mut State, cx: &Ctx, rng: &mut Rng) -> Result<Step, Place> {
-    let after = match state {
-        State::Close { who, .. } => Some(*who),
-        State::Choose { .. } | State::LieLow { .. } => None,
+/// A step after a man. `Err`: another has to be chosen, or another way.
+fn close(state: &mut State, cx: &Ctx, rng: &mut Rng) -> Result<Step, Again> {
+    // Its headway is the bot's own, whichever man it is after: he moves, and the way to him is made anew every second.
+    let (after, headway) = match state {
+        State::Close { who, headway, .. } => (Some(*who), *headway),
+        State::Choose { .. } | State::LieLow { .. } => (None, Headway::new(cx)),
     };
     let known = after.and_then(|who| cx.memory.tracks().iter().find(|t| t.who == who));
     if let Some(track) = known.filter(|track| gone(cx, track)) {
-        return Err(track.who);
+        return Err(Again::Missed(track.who));
     }
+    // In the air no walk is reckoned from it: it goes on as it was.
+    let in_air = cx.tactics.world.grid.locate(cx.me.feet, 1.5).is_none();
     let keeps = matches!((&*state, known), (State::Close { at, chosen, .. }, Some(track))
-        if track.at.distance_xz(*at) <= MOVED_M || cx.now < chosen.saturating_add(CHOOSE_MS));
+        if in_air || track.at.distance_xz(*at) <= MOVED_M || cx.now < chosen.saturating_add(CHOOSE_MS));
     if !keeps {
-        let Some(way) = choose(cx, after, state.done(), rng) else {
+        let Some(way) = choose(cx, after, state.past(), rng) else {
             return Ok(Step::Done("nobody to strike at"));
         };
         set_out_line(cx, &way);
-        let done = std::mem::take(state.done());
-        *state = State::Close { who: way.who, at: way.at, corner: way.corner, chosen: cx.now, headway: Headway::new(cx), done };
+        let past = std::mem::take(state.past());
+        *state = State::Close { who: way.who, at: way.at, corner: way.corner, chosen: cx.now, headway, past };
     }
     let State::Close { who, at, corner, headway, .. } = state else {
         return Ok(Step::Done("nobody to strike at"));
@@ -320,8 +384,14 @@ fn close(state: &mut State, cx: &Ctx, rng: &mut Rng) -> Result<Step, Place> {
     }
     let goal = corner.unwrap_or(*at);
     let there = corner.is_none() && cx.me.feet.distance_xz(*at) <= THERE_M;
-    if (there && facing(cx, *who).is_none()) || headway.none(cx) || cx.no_way_lately(goal) {
-        return Err(*who);
+    if there && facing(cx, *who).is_none() {
+        return Err(Again::Missed(*who));
+    }
+    if cx.no_way_lately(goal) {
+        return Err(Again::Shut);
+    }
+    if headway.none(cx) {
+        return Err(Again::Stuck(*who));
     }
     Ok(go(goal))
 }
@@ -361,7 +431,7 @@ mod tests {
     }
 
     fn chosen(s: &Scenario, after: Option<Place>) -> Option<Approach> {
-        choose(&s.cx(0), after, &[], &mut Rng::new(3))
+        choose(&s.cx(0), after, &Past::default(), &mut Rng::new(3))
     }
 
     #[test]
@@ -408,6 +478,42 @@ mod tests {
         assert_eq!(strike.len(), 1);
         assert!(others.iter().any(|c| c.kind == PlayKind::Prowl), "{others:?}");
         assert!(others.iter().all(|c| c.rank < strike[0].rank), "{others:?}");
+        // Its last gun is empty: it needs no round to look for someone.
+        s.dry = true;
+        out.clear();
+        super::super::candidates(&s.cx(0), &mut out);
+        assert!(out.iter().any(|c| c.kind == PlayKind::Prowl), "{out:?}");
+    }
+
+    /// It gets nowhere on the way to a man: he is not gone for again for a while, though it senses him anew, and the bot keeps that over
+    /// the play's runs.
+    #[test]
+    fn a_man_it_gets_nowhere_on_the_way_to_is_set_aside_for_a_while() {
+        let (mut s, him) = (last_rung(Vec3::new(20.0, 0.0, 30.0)), Vec3::new(30.0, 0.0, 30.0));
+        man(&mut s, 1, him, Vec3::new(60.0, 0.0, 30.0));
+        let mut rng = Rng::new(3);
+        let mut state = start(TargetRef::None, &s.cx(0), &mut rng);
+        // He moves about: the way to him is made anew, and the bot stands.
+        for (later_ms, x) in [(0, 30.0), (5_000, 34.0), (5_000, 30.0)] {
+            s.view.clock += later_ms;
+            man(&mut s, 1, Vec3::new(x, 0.0, 30.0), Vec3::new(60.0, 0.0, 30.0));
+            assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)), "his place {x}");
+        }
+        s.view.clock += 500;
+        man(&mut s, 1, him, Vec3::new(60.0, 0.0, 30.0));
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Done(_)));
+        let aside = state.take_set_aside();
+        assert_eq!(aside, [(PlayKind::Strike, TargetRef::Place(1), s.view.clock + ASIDE_MS)]);
+        assert!(state.take_set_aside().is_empty(), "handed over once");
+        let offered = |aside: &[(PlayKind, TargetRef, u32)]| {
+            let (mut cx, mut out) = (s.cx(0), Vec::new());
+            cx.bot.set_aside = aside;
+            candidates(&cx, &mut out);
+            !out.is_empty()
+        };
+        assert!(!offered(&aside));
+        assert!(offered(&[(PlayKind::Strike, TargetRef::Place(1), s.view.clock)]), "over");
+        assert!(offered(&[(PlayKind::Strike, TargetRef::Place(2), s.view.clock + ASIDE_MS)]), "another man");
     }
 
     /// Two men, the nearer facing it over open ground: the farther one, who looks away, is the likelier.
@@ -482,6 +588,17 @@ mod tests {
         let stood = steps.iter().filter(|step| matches!(step, Step::Continue(i) if i.go == super::super::Go::Stay)).count();
         assert!((4..=11).contains(&stood), "1 to 2.5 s there: {stood} steps");
         assert!(s.view.places[0].feet.distance_xz(him) <= 6.0, "and on: {:?}", s.view.places[0].feet);
+        // A floor its search found no way to is not the one it hides at.
+        let mut s = last_rung(me);
+        man(&mut s, 1, him, Vec3::new(79.0, 0.0, 30.0));
+        s.hit = Some(Hit { shooter_at: shooter, from: shooter, at: s.view.clock });
+        s.no_way_to = vec![(hide, s.view.clock + 60_000)];
+        let steps = s.run(0, PlayKind::Strike, TargetRef::None, 1, 250, 3.5);
+        assert!(
+            matches!(steps[0], Step::Continue(Intent { go: super::super::Go::To { at, .. }, .. }) if at.distance_xz(hide) > 1.0),
+            "{:?}",
+            steps[0]
+        );
         // One it can run at is not hidden from.
         let mut s = last_rung(me);
         man(&mut s, 1, him, me);
