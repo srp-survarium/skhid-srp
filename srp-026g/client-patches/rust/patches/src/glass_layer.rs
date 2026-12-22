@@ -211,12 +211,14 @@ impl Volume {
             1 => {
                 let half = self.penumbra * 0.5;
                 // tan x < pi^2 x / (pi^2 - 4 x^2) on (0, pi/2) (Becker and
-                // Stark), and sqrt(1 + 2 t^2) <= 1 + sqrt 2 t.
-                let tan = PI * PI * half / (PI * PI - 4.0 * half * half);
+                // Stark), and sqrt(1 + 2 t^2) <= 1 + sqrt 2 t. The side is
+                // taken as at least the range: the function the exe scales
+                // it by (0x8357C1) was taken for the tangent, not read.
+                let side = (PI * PI * half / (PI * PI - 4.0 * half * half)).max(1.0);
                 if !(half > 0.0 && half < 1.5) {
                     return None;
                 }
-                self.range * (1.0 + core::f32::consts::SQRT_2 * tan)
+                self.range * (1.0 + core::f32::consts::SQRT_2 * side)
             }
             _ => return None,
         };

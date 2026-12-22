@@ -3,18 +3,21 @@
 See-through glass as a second deferred layer: the frame is drawn and lit without it, then its texels
 are drawn into the G-buffer on every row, the lighting stages run a second time over those pixels, and
 the result is laid over the first frame by the glass's opacity. It replaces the one-layer stipple
-(`use_olta`, renderer-026g.md 9.3) and the forward glass of #4409, #4437 and #4558.
+(`use_olta`, renderer-026g.md 9.3) and the forward glass of #4409, #4437 and #4558, which are removed.
 
 The rule it is built to (the owner, 2026-12-22): a pass has everything it needs to draw properly, or it
 is not there. A glass texel gets what an opaque surface at its place gets, from the same stage code:
 decals, the rain's wetness, AO, every probe, ambient light and lamp with its shadow, the sun with its
 mask, the composition with its reflections, the fog. No pass guesses which rows are glass.
 
-Status, 2026-12-22: the opaque frame's split (pack `glass-layer@1`), the layer run (exe patch 447,
-`rust/patches/src/glass_layer.rs` and `vostok/glass_layer.rs`) and the composite are built; one headless
-load of Vector Laboratory drew its floor glass without a crash. Not built: the two parts under "What the
-run alone does not cover", and the removal of the forward glass and of the stipple's rules in other
-passes. Not played, not measured.
+One sheet a pixel, the nearest (the owner, 2026-12-22: "make sure the picture is stable, then choose
+yourself"). That is what `use_olta` ("one-layer transparency") always showed and what the art's
+opacity is set for; see "Why one sheet".
+
+Status, 2026-12-22: built on `feat/glass-layer` (exe patch 447, pack `glass-layer@1`). An earlier state
+(the layer's run without the confinement and the nearest-sheet draws) loaded Vector Laboratory headless
+and drew its floor glass. The state described here is linted and not yet run in a game. Not played,
+not timed.
 
 ## Why not the two earlier ways
 
@@ -23,8 +26,24 @@ passes. Not played, not measured.
   two (9.3, "The rows in every other pass").
 - **Forward glass** has real depth for the other passes but lacks inputs of its own: no AO, no
   reflections, no decals, no shadows of the lamps, no box, capsule, sphere or plane-spot lights, one
-  probe a surface unless patch 445 feeds the list, another sun filter, no contact shadows, and no
-  shadow cast (a forward material has no shadow effect: the caster test at 0x1751CF).
+  probe a surface, another sun filter, no contact shadows, and no shadow cast (a forward material has
+  no shadow effect: the caster test at 0x1751CF).
+
+## Why one sheet
+
+Counted by ray casting over the maps' placed models (sampled maxima, 2026-12-22):
+
+- An ordinary window is two sheets: its pane is twin faces 2.4 cm apart and most window materials are
+  two-sided. Vostok Radar Station has 6 on its worst ray (three panes), the lobby camp 12, the 0.10
+  underground station 9; Vector Laboratory 41 along two racks of jars (four walls a jar).
+- Every sheet lit means one more run of the lighting stages a sheet, with costs that do not shrink
+  with its pixels (lamps near the glass draw their shadow maps again, full depth copies, the stages'
+  walks): 41 runs cannot be played, and any cap is a limit real views exceed.
+- Every release showed the nearest sheet only. Lighting both faces of a pane would make every window
+  about twice as dense (opacity 0.5 becomes 0.75).
+
+So the layer is the nearest see-through sheet at each pixel. A pane behind a pane is not drawn where the
+nearer one covers it, as in every release.
 
 ## What a stage does when it is executed twice in a frame
 
@@ -35,68 +54,211 @@ clear happens once a frame before slot 0 (`perform_surfaces_clearing` 0x13C660: 
 
 | Stage | A second execute meets | The layer run |
 | --- | --- | --- |
-| 1 G-buffer | `render_models` 0x1773C0 draws any list and binds no target; target 9 is a copy of the hardware depth made after the geometry (0x177CD7); geometry writes stencil 0x81 (grass 0x82) | draws the glass list through it and repeats the copy |
-| 2 decals | material decals test stencil = 0x81, texture decals stencil != 0 (0x179888..0x1798D3); neither marks a pixel as done | with the stencil 0 off the glass they touch the glass alone |
+| 1 G-buffer | `render_models` 0x1773C0 draws any list and binds no target; target 9 is a copy of the hardware depth made after the geometry (0x177CD7); depth LESS_EQUAL, stencil REPLACE 81h, no bias in any rasterizer state (0x3E2DC0) | draws the glass list through it twice (see "The nearest sheet") and repeats the copy |
+| 2 decals | material decals test stencil = 0x81, texture decals stencil != 0 (0x179888..0x1798D3); a whole copy of target 10 into 11 | with the stencil 0 off the glass they touch the glass alone |
 | 4 pre-rain | advances the rain's phase (stage+34h, +38h) and redraws its shadow map every execute | phase kept, map not redrawn |
-| 5 AO | `prev_view` (static 0xA2B38F0) is rewritten at the end of every execute; history by copy (23, 25, 27, 30); the half-size passes bind no depth-stencil; target 0 is read later by the particle resolve | its own `prev_view` and history; target 0 restored |
-| 6 ambient, 7 lights | targets 31, 34, 7, 32, 33 are cleared only at frame start; every shadow map that is not a kept face is rendered again; light+2A8h (first draw) is cleared after the first walk (0x19351F) | the five cleared; the maps redrawn (the cost); the byte cleared in the last run |
+| 5 AO | `prev_view` (static 0xA2B38F0) is rewritten at the end of every execute; history by copy (23, 25, 27, 30) on the temporal path; the half-size passes bind no depth-stencil; target 0 is read later by the particle resolve | its own `prev_view` and history; target 0 restored |
+| 6 ambient, 7 lights | targets 31, 34, 7, 32, 33 are cleared only at frame start; every shadow map that is not a kept face is rendered again (one shared map a size: nothing of the first walk is left); light+2A8h (first draw) is cleared after the first walk (0x19351F); `apply_ssao` multiplies target 31 over the whole view | the five cleared; the maps redrawn for the lamps that reach glass; the byte cleared in the last walk |
 | 9 sun mask | no state; its cuboids replaced the stencil by the cascade's 1, 2, 4, 8 wherever a surface is in front of their far faces, whatever it held (func ALWAYS, 0x1D1BE1) | func LESS, one byte (`SUN_MASK_DRAWN_ONLY`): a cuboid marks only where the stencil is above its number, so geometry (81h, 82h) and a farther cascade's mark as before, and nothing where it is 0 |
-| 11 composition | no clear, no state; writes where stencil != 0; its reflection arm overwrites the low stencil nibble; smooth reflections' latch wants slot 6's mask first | slot 6 precedes it in the run, the latch repeats |
-| 12 fog, god rays | the fog blends; the rays add over the whole screen | both on the layer's own frame, read at glass pixels only |
+| 11 composition | no clear, no state; writes where stencil != 0; its reflection arm clears targets 35 and 37 whole and marks its pixels with func ALWAYS (`ssr_stencil_mask`) | the mark's program keeps to glass in the run (the albedo's alpha at slot 124), so the trace runs on glass alone |
+| 12 fog, god rays | the fog blends where stencil != 0; the god rays' mask, rays and additive apply have no stencil | the fog on the glass; the frame's own rays applied (their mask and rays are not made again: a pane does not stop the sun) |
 | 10 sky, 13 forward sky, 14 water | would put the sun and moon over geometry and the water twice | not run again: the first layer's |
-
-The composition's reflection arm marks its pixels with func ALWAYS too (`ssr_stencil_mask`, 0x1D2FD9):
-in the layer run it traces again for every reflective pixel of the view and adds into `generic0` there.
-That costs time and changes no pixel of the result (the composite takes the kept frame off the glass, and
-the trace itself read `generic0` before the add); confining it is left for when it is measured.
-
-A scissor cannot keep a stage to a region: every fill and every shadow map sets the rectangle with its
-viewport (`backend::set_viewports` 0x11C080). The stencil can: with the stencil cleared to 0 and the
-glass texels writing 0x81, the stages' own tests (decals = 0x81, pre-rain and the AO's filter != 0, the
-light and probe masks above 0x80) draw at glass pixels alone.
 
 ## The frame with glass in view
 
-1. **The opaque frame.** Every one-layer G-buffer program has two modes, chosen by a texture the patch
-   binds at slot 125 (`glass-layer@1`; an unbound slot reads 0). Mode 0, the opaque pass: its
-   see-through texels (opacity 0.025 to 0.975) are dropped on every row, its opaque texels are ordinary
-   surfaces with albedo alpha 1. The materials are untouched: shadow casting is as it was.
-2. **The layer run**, after the water (`glass_layer.stage_done`, slot 14), only when the G-buffer pass
-   drew a one-layer surface (`glass_layer.surface` in `render_models`, reached for a material record
-   with `use_olta`, +0Bh, alone): keep `generic0`; save what later stages of the first layer still
-   read (the depth-stencil, target 9, targets 0 and 8, and the AO's history where its path is
-   temporal); clear the stencil, the accumulators (31, 34, 7 and the AO's, the ambient's and the sun
-   mask's own clears); draw the noted surfaces through `render_models` with the mode texture at slot
-   125 into the G-buffer, which still holds the first layer everywhere else, so the AO has real
-   surroundings, and copy the depth into target 9 as the stage does; execute slots 2, 4, 5, 6, 7, 9,
-   11, 12; lay `generic0` over the kept frame by the opacity in albedo alpha, through the resolve's
-   effect, whose program is now the composite (`shaders/sm_4_0/glass_composite.ps`; the kept frame at
-   slot 125) into `generic1` and back; restore. Slot 19's own resolve is a plain copy of the frame
-   into `generic1` for the distortion (`glass_layer.resolve`).
-3. **Everything after** (forward, particles, post) sees the first layer in the depth image and target 9:
-   a real surface a pixel on every row. The glass's own depth and opacity stay in the layer's targets
-   for the per-pixel class (#4579). The next frame's hi-Z reads the first layer: glass hides nothing.
+1. **The opaque frame.** Every one-layer G-buffer program has modes, chosen by a texel the patch binds
+   at slot 125 (`glass-layer@1`; an unbound slot reads 0). Mode 0, the opaque pass: its see-through
+   texels (opacity 0.025 to 0.975) are dropped on every row, its opaque texels are ordinary surfaces
+   with albedo alpha 1. The materials are untouched: shadow casting is as it was. The patch notes each
+   one-layer surface drawn (`glass_layer.surface` in `render_models`, reached for a material record
+   with `use_olta`, +0Bh, alone), its bounding ball and where its box shows on the screen.
+2. **The layer run**, after the water (`glass_layer.stage_done`, slot 14), only when a noted surface's
+   box shows on the screen (`Pass` in `vostok/glass_layer.rs`; the steps are states of `Run`, which the
+   hooks the draws and stages re-enter ask):
+   - keep `generic0` (the region), the depth-stencil, targets 0 and 8, and the AO's history where its
+     path is temporal; clear the stencil and the accumulators (31, 34, 7 and the AO's, the ambient's and
+     the sun mask's own clears);
+   - the nearest sheet's see-through texels into the G-buffer, which still holds the first layer
+     everywhere else, so the AO has real surroundings ("The nearest sheet"), and the depth into target
+     9 as the stage copies it;
+   - execute slots 2, 4, 5, 6, 7, 9, 11, 12;
+   - through the resolve's effect, whose program is now the composite (`glass_composite.ps`): the
+     glass's light times its opacity, and its opacity, into a target of the layer's own (RGBA16F),
+     then that over the kept frame into `generic0`;
+   - the depth-stencil back, target 9 made again from it, targets 0 and 8 and the history back.
+3. **The frame's later draws** (slots 15 to 22: emission, forward surfaces, forward lighting, lit and
+   unlit particles, rain, fog volumes) are drawn once, over the finished frame, with the pane's light
+   and opacity and the nearest sheet's view depth bound: each fragment behind the pane is drawn as
+   under it ("The draws after the layer"). Slot 19's own resolve is a plain copy of the frame into
+   `generic1` for the distortion.
+4. **Everything after** sees the first layer in the depth image and target 9: a real surface a pixel on
+   every row. The next frame's hi-Z reads the first layer: glass hides nothing.
 
-With no one-layer surface in the list nothing runs and nothing is allocated.
+With no one-layer surface on the screen nothing runs, and nothing is allocated before the first run.
 
-## What the run alone does not cover
+## The nearest sheet, the same at every distance
 
-- **Other see-through things against the glass.** A particle behind a pane belongs under it, one in
-  front over it. Exact: slots 13 to 21 drawn in two parts at a glass pixel, split by a per-fragment test
-  against the pane's view depth. Until that exists they are drawn once, after the pane, against the
-  room's depth: right in front of a pane, undimmed behind one.
-- **More than one sheet a pixel.** The run shades the nearest see-through sheet; one behind it gets
-  nothing where it is covered (as the stipple: one layer). Exact: K runs, front to back, accumulated.
-  K is each map's proven worst case.
+The depth buffer cannot be what chooses it. It is 24 bits with a 5 cm near plane: one step is
+z² x 1.19e-6 m of view depth, whatever the field of view. Two sheets 1.8 mm apart (Vector Laboratory's
+floor shards; three sheets within 8.5 mm) are one step apart at 39 m, and with the rounding of the
+interpolated depth, itself a 32-bit float near 1, they are ordered reliably only to about 27 m. For the
+2.4 cm of a pane's twin faces the figures are 142 m and about 100 m. (Seen at an angle the gap along the
+ray is longer and the distances grow.) Past that, and at any distance for shards lying in one plane
+(London's, #4547), the hardware's "nearest" is the rounding's choice, which changes with the temporal
+AA's jitter from frame to frame and with every step of the eye.
 
-The layer is not finished, and does not ship, before both.
+So the run chooses by view depth in a 32-bit float, and by a fixed order where that cannot tell:
+
+1. **The depth draw** (`Run::Nearest`). Every noted surface drawn with no depth buffer into an
+   R32_FLOAT target of the layer's own under a MIN blend, each see-through fragment writing its view
+   depth (`SV_Position.w`; mode texel 128). The target then holds the least view depth of the glass at
+   each pixel. A float's step is 6e-8 of the value: 2.4 micrometres at 40 m, against the depth buffer's
+   1.9 mm there.
+2. **The layer's draw** (`Run::Sheets`; mode texel 255). The same surfaces into the G-buffer with depth
+   function ALWAYS, depth and stencil written. The program keeps a see-through fragment only when its
+   view depth is within `2.5e-4 m + 2^-20 of the distance` of the least (the nearest sheet's own plane)
+   and its depth is not behind the opaque depth (read from the kept depth-stencil: the hardware's
+   LESS_EQUAL, done in the program because the hardware test is off). Of the fragments kept at a pixel
+   the last drawn stays, with its own depth.
+3. **One order.** The surfaces are drawn sorted by their addresses, and a surface's triangles in its
+   index order: the same in every frame while the models live.
+
+Why it cannot flip:
+
+- Two sheets farther apart than the margin: the nearer one is the least by thousands of float steps, at
+  every distance a map has. No modelled gap is near the float's step except sheets in one plane.
+- Two sheets within the margin (coplanar shards, the same quad modelled twice): both are kept, and the
+  later in the fixed order stays, whatever their rounding. The order changes only when a model is made
+  again (a fixture breaks), not from frame to frame.
+- Sheets that cross: the changeover is the line where their gap equals the margin, a fixed place on the
+  sheets (0.25 mm off the true crossing line over the tangent of their angle), not a band of noise.
+- The pair that the margin itself would decide is one parallel 0.25 mm apart over an area. No such
+  pair is known (the smallest modelled gap read is 1.8 mm); the sheet count's tracer was asked for the
+  gaps of every overlapping pair and was stopped before it answered (see "Open").
+
+The two draws go through the G-buffer pass's own `render_models` and material passes. The one state
+each needs replaced (the blend for the first, the depth-stencil for the second) is put in at the one
+place a pass's states reach the backend (`glass_layer.states`, 0x3D77A0: the backend is shown a copy of
+the pass's states with that one swapped). Glass against the opaque surface behind it is still the depth
+buffer's precision, as for every surface of the game.
+
+## The second run is the same whatever is around the glass
+
+The run is kept to the glass in three ways. Each leaves every value a glass pixel gets unchanged.
+
+- **The stencil.** Cleared to 0, written 81h by the glass. The stages' own tests (decals = 81h,
+  pre-rain, the AO's filter, the composition and the fog != 0, the light and probe masks above 80h)
+  then draw at glass pixels alone.
+- **The scissor.** Every rasterizer state the engine compiles has the scissor on
+  (`state_descriptor::reset` 0x3E2E1D; no code writes that field after) and one place sets the
+  rectangle (`backend::set_viewports` 0x11C185, with each viewport). In the run that rectangle is the
+  part of the scene that can show a one-layer surface: the screen box of each noted surface's world
+  box, 32 pixels around, on a grid of 4 (`Region`; scaled for the half- and quarter-size targets; a
+  shadow map's viewport is left alone; the AO's own fill, which sets no viewport, gets it by two hooks).
+  What has no stencil test is thereby kept to it: the AO's half-size passes, the pyramid of the
+  smooth reflections, the god rays' apply, the copies of `generic0`.
+  - Why no value depends on the rectangle. A glass pixel reads three kinds of things. Raw buffers
+    (G-buffer, depth, shadow maps): not the run's to confine. Targets made from raw buffers alone
+    (the half-size depth and position, the AO before its filter, the reflection's depth pyramid): a
+    texel outside the rectangle still holds the opaque frame's value, and that is the value the run
+    would make there, unless the texel's own kernel reaches glass. Such a texel matters only if a glass
+    pixel reads it, and a glass pixel reads these targets within 5 pixels of itself (the Horizon AO's
+    filter: 4x4 half-size texels; the stock upsample: 3x3; the temporal mask: 2 pixels): inside the
+    32 pixels. Far reads (the reflection's march, the god rays) read the frame's own targets, which
+    hold the first frame outside the rectangle in any case.
+  - What the run clears whole (target 8, the AO's targets) it copies whole; the depth-stencil is copied
+    whole (a depth-stencil cannot be copied in part).
+- **The lamps.** In the run's walk of the lights a lamp is left out when a ball around everything the
+  lights' stage draws of it touches no noted surface's bounding ball (`Volume::reach`,
+  `glass_layer.light` at 0x193504). A light draws inside its volume only (its mask and its volume
+  geometry), so a pixel outside gets nothing from it, and a glass pixel is inside its surface's ball.
+  The balls are generous where the exe was not read to the end: a point's or sphere's is the corner of
+  the cube its six shadow faces make (range x sqrt 3), a spot's assumes its side is at most
+  max(1, tan) x range (an upper bound of the tangent), and the capsule and the plane spot are never
+  left out. Skipping passes the first-draw byte's logic (continue at 0x193514), and all a light's
+  per-frame state is touched inside `render_light`.
+
+## Against the temporal resolve
+
+Today the resolve (TAA, T2x) is in the post-process, after the layer. The layer is drawn with the
+frame's jitter, like every surface, so its edges resolve as geometry's do. The resolve reprojects a
+glass pixel by the depth and motion of what is behind the pane (the first layer is back in the depth
+image by then), on every row alike: at rest and when the eye only turns, pane and room move together
+and the pixel is stable; when the eye moves sideways, the pane's own detail (its dirt, a highlight) is
+looked up where the room behind it was, and the history clamp softens it for those frames. No row
+pattern can come of it. With the motion-data lane's order (#4532: the resolve before the layer) the
+layer is one unjittered sample a pixel laid over the resolved frame: nothing of the jitter or the
+history reaches it. The run then takes that lane's unjittered depth and projection (agreed on #4569).
+
+## The draws after the layer
+
+Slots 15 to 22 draw over the finished frame, once. A draw turns the frame D into A x D + B (A the
+destination factor, B the source term). Had it been drawn under a pane of light C (times its opacity)
+and transmittance T, the frame would be T x (A x D + B) + C; the pane is already in the frame, so over
+it the draw must add B' = T x B + (1 - A) x C in place of B. In the colour o a program writes (alpha a):
+
+| Blend | In the frame's later draws | Behind the pane |
+| --- | --- | --- |
+| off, or SRC_ALPHA / INV_SRC_ALPHA | forward surfaces and particles by alpha, rain, fog volumes, the lit particles' accumulator | o' = T x o + C |
+| any / ONE (and ONE / ONE REV_SUBTRACT) | additive surfaces and particles, forward lighting, emission | o' = T x o |
+| ONE / INV_SRC_ALPHA | none read (the particle resolve, whose programs are not changed) | o' = T x o + a x C |
+| ZERO / SRC_COLOR (multiply) | one mesh surface (`decal_spot_multiply_s` of the Fort's `base_a` and its 0.21 port) | cannot be written as a source term: drawn as it is |
+
+- The pack's forward and particle programs do this per fragment (`glass-layer@1`, being built): a
+  fragment is behind the pane when its view depth is past the nearest sheet's by more than the same
+  margin as above (so the glass's own emission and a sticker in its plane are in front), and the
+  pane's light and opacity are read at its pixel (slots 123, 124; the half-size lit particles read the
+  full-size texel of theirs).
+- The exe tells each program its draw's blend: the class of the blend state of every pass that reaches
+  the backend while the layer is laid, as a texel at slot 122 (`glass_layer.states`; `Class::of`).
+  A blend not in the table gets none, and its fragments are drawn as they are.
+- The first person's draws find no pane: their viewport's depth range ends before the world's begins
+  (`foreground_begin` 0x13E083), and the textures are unbound while such a viewport is set.
+- A particle that straddles the pane is cut where its own depth passes the pane's: the part behind is
+  drawn as under the pane, the part in front as it is, pixel by pixel. As it moves through the pane the
+  cut sweeps across it: nothing pops.
+- With no glass in the frame nothing is bound and every program writes what it wrote before, bit for
+  bit (a select, not arithmetic).
+
+## What it gives up
+
+- **A pane behind a pane** is not drawn where the nearer one covers it (see "Why one sheet").
+- **The multiply blend behind a pane** (one surface, above) also darkens the pane's own light.
+- **The distortion** (slot 3 accumulates offsets with no depth; slot 19 applies them to the finished
+  frame): a heat haze behind a pane bends the pane's light along with the room. In front of the pane
+  it is right.
+- **Scope lenses** (the seven `forward_default_view_angle_dependent` materials, the only surfaces
+  slot 13 draws before the water): a lens on another player's weapon in front of a pane is in the kept
+  frame, so the pane is laid over it. The first person's lens is drawn twice by the game (slots 13 and
+  22); over a pane its first draw is dimmed by the pane.
+- **Glass under water** seen through the water's surface: the water is in the kept frame, the pane is
+  laid over it.
+- **The god rays on glass** are the frame's, once, as on any surface; a pixel of sky has them twice
+  (the sky stage's and the fog stage's), so a pane before the sky has between one and two by its
+  opacity.
+- **The half-size lit particles** read the pane at one full-size texel a half-size one, and their
+  upsample weighs by the room's depth: a pane's edge bleeds by a half-size texel in them.
 
 ## Video memory
 
-Kept only while a map with one-layer glass is loaded, made at the first frame with glass in view:
-the kept frame (4 bytes a scene pixel), the saved depth-stencil (4), target 9 (4), targets 0 and 8 (3):
-15 bytes a pixel, 55 MiB at 2560x1440, 86 MiB at 125 %. The G-buffer is not copied: no stage after
-the water reads normal, albedo or parameters of the first layer. The AO's history has a second set
-(about 7 bytes) only where the AO's path is temporal. With the temporal resolve moved before the layers
-(#4532) the unjittered depth and position are that lane's targets and are read, not copied: 7 bytes.
-Patch 433's two layer targets (16 bytes a pixel) go with the forward glass.
+Kept only after the first frame with one-layer glass on the screen, at the scene's size: the kept frame
+(4 bytes a pixel), the kept depth-stencil (4), the nearest's view depth (4), the glass's light and
+opacity (8), targets 0 and 8 (2.5): 22.5 bytes a pixel, 79 MiB at 2560x1440. Where the AO's path is
+temporal, two sets of its four history targets (8 bytes each). The G-buffer is not copied: no stage
+after the water reads the first layer's normal, albedo or parameters. Patch 433's two layer targets
+(16 bytes a pixel) went with the forward glass. With the motion-data lane's order the unjittered depth
+is that lane's and is read, not copied.
+
+## Open
+
+- Not run in a game since the nearest-sheet draws, the confinement and the later draws' binding were
+  written; not timed. The repeatable check (the floor shards from 2 to 20 m in small steps: no pixel of
+  the glass may change between frames of one pose beyond the picture's noise, against the same poses on
+  the release's exe) waits for the machine. It measures change, not which sheet a pixel shows; that
+  needs an id in the G-buffer (the baked-occlusion lane's, #4567).
+- The gaps between overlapping sheets on every map (to confirm that no pair sits at the margin) were
+  asked of the tracer, which was stopped when the owner needed the machine.
+- The AO's history: with the installed programs the temporal filter never takes it (its mask's second
+  channel is read from a one-channel target, 0x163734), so the two sets are copied for nothing; they
+  stay because `ssao-filter@7`, not installed, would read it.
+- `volume_fog.ps` needs its integral cut at the pane; being read.
