@@ -284,8 +284,9 @@ def check_horizon(original, built):
                         assert len(techniques) == (8 if enabled else 6)
                         additions = zip(native, techniques[6:], (name, name + "_bent"))
                     else:
-                        assert len(techniques) == (5 if enabled else 4)
-                        additions = zip(native[2:3], techniques[4:], (name,))
+                        # The spatial technique 2 and the temporal 3, again.
+                        assert len(techniques) == (6 if enabled else 4)
+                        additions = zip(native[2:4], techniques[4:], (name, name.replace("filter", "temporal")))
                     for ref, extra, ps in additions:
                         want = [(*e[:4], ps, *e[5:]) if e[0] == "begin_pass" else e for e in ref]
                         assert extra == want, (caching, hex(entry), extra, want)
@@ -332,7 +333,8 @@ def check_horizon(original, built):
             use_ssdo = ssdo and quality == 3
             bent = use_ssdo and active
             assert out["end"] == (DECODE_PASS if use_ssdo and not bent else DOWNSAMPLE)
-            assert read(SP + 0x14) == (0 if active else 0x17161514)
+            # The game's temporal flag is left as the game set it.
+            assert read(SP + 0x14) == 0x17161514
             if use_ssdo:
                 out = run.run(0x17D9D5, 0x17D9DA, {UC_X86_REG_EBP: STAGE, UC_X86_REG_EBX: 1}, other_end=0x17DA15)
                 assert out["end"] == (0x17DA15 if bent else 0x17D9DA)
@@ -353,7 +355,9 @@ def check_horizon(original, built):
             assert (read(rt0), read(rt1)) == (3, 3)
             out = run.run(0x17DBBD, 0x17DBC2, {UC_X86_REG_EAX: EFFECT})
             assert out["registers"][UC_X86_REG_ECX] == (4 if active else 2)
-    print("  ok horizon AO startup, scalar and bent compiles, scene and filter switches, both target lifetimes")
+            out = run.run(0x17DBB6, 0x17DBC2, {UC_X86_REG_EAX: EFFECT})
+            assert out["registers"][UC_X86_REG_ECX] == (5 if active else 3)
+    print("  ok horizon AO startup, scalar and bent compiles with both filters, scene and filter switches, both target lifetimes")
 
 
 def main():
