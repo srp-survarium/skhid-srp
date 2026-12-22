@@ -432,6 +432,7 @@ mod tests {
         for (n, play) in BOT_PLAYS.iter().enumerate() {
             assert!(BOT_PLAYS[..n].iter().all(|other| other.what != play.what), "{:?} twice", play.what);
             assert!(!play.from.is_empty(), "{:?} is offered nowhere", play.what);
+            assert_eq!(matches!(play.what, What::Team(_)), play.what.mode().sides() == Sides::Teams, "{:?}", play.what);
         }
         let modes: Vec<GameMode> = GameMode::ALL.into_iter().filter(|&mode| bots_play(mode)).collect();
         use GameMode::{Batteries, Blackout, FactionWars, FreeForAll, Research, TeamDeathmatch, TimedBatteries};
