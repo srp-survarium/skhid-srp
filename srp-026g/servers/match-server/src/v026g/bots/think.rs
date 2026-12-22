@@ -282,9 +282,10 @@ fn look_through_leaves(
     percept: &Percept,
 ) -> Look {
     let Due { now, view, me, tactics, .. } = *due;
-    let fired = view.sounds.iter().filter(|sound| sound.from == enemy.place && sound.kind == view::SoundKind::Shot).map(|sound| sound.time).max();
+    let shots = view.sounds.iter().filter(|sound| sound.from == enemy.place && sound.kind == view::SoundKind::Shot);
+    let fired = shots.max_by_key(|sound| sound.time).map(|sound| (sound.time, sound.at));
     let lately = |time: u32| view.clock.saturating_sub(time) <= noticing::SHOT_MS;
-    let shot = fired.is_some_and(lately);
+    let shot = fired.is_some_and(|(time, _)| lately(time));
     let plainly = (enemy.feet - me.feet).length() <= noticing::NEAR_M
         || reflex.hit_by(enemy.place, now, noticing::SHOT_MS)
         || shot && sense::aims_at(enemy, me.chest(), noticing::AIMED_DEG);
@@ -292,6 +293,7 @@ fn look_through_leaves(
     let killed = || deaths.iter().any(|death| death.killer == Some(enemy.place) && lately(death.time));
     Look {
         who: enemy.place,
+        at: percept.at,
         time: percept.time,
         hidden: noticing::asked(|| tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched())),
         open_ms: open_notice_ms(due, skill, percept),
