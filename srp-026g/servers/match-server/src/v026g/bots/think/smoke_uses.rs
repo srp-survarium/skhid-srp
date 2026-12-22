@@ -601,16 +601,14 @@ pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKno
         if !(6.0..=26.0).contains(&box_dist) {
             return None;
         }
-        let enemy_spawns = tactics
-            .spawns
-            .points()
-            .iter()
-            .filter(|s| match bot.map_side {
-                Some(own) => s.team != own,
-                None => s.team == enemy_box.team.index() as i32,
-            })
-            .map(|s| s.position);
-        let target = smoke::enemy_container_smoke_target(enemy_box.at, enemy_spawns);
+        let target = match bot.map_side {
+            Some(own) => smoke::enemy_container_smoke_target(enemy_box.at, tactics.spawns.of_others(Some(own)).map(|s| s.position)),
+            // Not placed yet: the map side of the container's team has its number.
+            None => {
+                let theirs = enemy_box.team.index() as i32;
+                smoke::enemy_container_smoke_target(enemy_box.at, tactics.spawns.of_side(Some(theirs)).map(|s| s.position))
+            }
+        };
         if !(4.0..=28.0).contains(&me.feet.distance_xz(target)) {
             return None;
         }
