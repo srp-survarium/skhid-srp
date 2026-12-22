@@ -252,7 +252,7 @@ pub(crate) struct Past {
     aside: Vec<Aside>,
     /// The look spots it could not get to since it last got to one: not taken again next.
     left: Vec<usize>,
-    /// When it last stepped back.
+    /// From when on its clock of getting nowhere counts: the run's start, or when it last stepped back.
     backed: u32,
 }
 
@@ -274,8 +274,9 @@ pub(crate) enum State {
     About { to: Option<Vec3>, until: u32, past: Past },
 }
 
-pub(super) fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
-    State::Choose { past: Past::default() }
+/// Its clock of getting nowhere starts with the run: the bot may have stood in another play.
+pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
+    State::Choose { past: Past { backed: cx.now, ..Past::default() } }
 }
 
 /// What a known enemy is worth going for: `there` (the chance that he is still about his place when the bot comes, `[0, 1]`) times
@@ -805,6 +806,23 @@ mod tests {
             }
         };
         assert_ne!(Some(next), wanted, "to the same look spot at once");
+    }
+
+    /// A bot that stood in another play (it healed, or lay at a trap) does not go back the way it came at Prowl's first step.
+    #[test]
+    fn its_clock_of_getting_nowhere_starts_with_the_run() {
+        let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
+        man(&mut s, 1, Vec3::new(75.0, 0.0, 5.0));
+        let (mut rng, shots) = (Rng::new(7), ShotsKnown::default());
+        let mut other = State::Choose { past: Past::default() };
+        let held = s.view.places[0].feet;
+        for _ in 0..60 {
+            think(&mut s, &shots, &mut other, &mut rng, 250);
+            s.view.places[0].feet = held;
+        }
+        let mut state = start(TargetRef::None, &s.cx(0), &mut rng);
+        think(&mut s, &shots, &mut state, &mut rng, 250);
+        assert!(matches!(state, State::Sweep { .. }), "{state:?}");
     }
 
     /// The enemy worth most: the nearer of two equal ones; the one it goes for stays its choice until another is worth more by the margin.
