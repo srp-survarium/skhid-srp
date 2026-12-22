@@ -14,10 +14,41 @@ use super::{Place, PlaceState, WorldFacts};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Kill {
     pub(crate) victim: Place,
-    /// Whose kill it is, a teammate's too; none: the world's, or its own hand.
-    pub(crate) by: Option<Place>,
+    pub(crate) by: Hand,
     /// When, if the statistics tell: they have the time of each place's last kill of an enemy.
     pub(super) time: Option<u32>,
+}
+
+/// The hand that dealt a death.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hand {
+    /// Another player's, a teammate's too.
+    Of(Place),
+    /// No other player's: the world's, or the victim's own.
+    NoOthers,
+    /// Nobody's kills rose with it ([`KillFeed::RisenKills`]): the statistics do not say.
+    Untold,
+}
+
+/// Whose hands a player died at since the last world ([`killers_of`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::v026g::bots) enum Killers {
+    /// These places', each once: one, or several (he died more than once, or the feed could not tell them apart).
+    Places(Vec<Place>),
+    /// No other player's.
+    NoOthers,
+    /// The feed does not say ([`Hand::Untold`], or a world without the table).
+    Untold,
+}
+
+impl Killers {
+    /// The players among them.
+    pub(in crate::v026g::bots) fn places(&self) -> &[Place] {
+        match self {
+            Self::Places(places) => places,
+            Self::NoOthers | Self::Untold => &[],
+        }
+    }
 }
 
 /// Where a match takes its kills from.
@@ -63,11 +94,20 @@ impl KillFeed {
     }
 }
 
-/// The hands `victim` died at in `kills`, each once.
-pub(in crate::v026g::bots) fn killers_of(kills: &[Kill], victim: Place) -> Vec<Place> {
-    let mut hands: Vec<Place> = kills.iter().filter(|kill| kill.victim == victim).filter_map(|kill| kill.by).collect();
-    hands.dedup();
-    hands
+/// Whose hands `victim` died at in `kills`. Each once: a feed gives a victim's kills hand by hand, so those of one hand are
+/// neighbours.
+pub(in crate::v026g::bots) fn killers_of(kills: &[Kill], victim: Place) -> Killers {
+    let hands = || kills.iter().filter(|kill| kill.victim == victim).map(|kill| kill.by);
+    let of = |hand| if let Hand::Of(place) = hand { Some(place) } else { None };
+    let mut places: Vec<Place> = hands().filter_map(of).collect();
+    places.dedup();
+    if !places.is_empty() {
+        Killers::Places(places)
+    } else if hands().any(|hand| hand == Hand::NoOthers) {
+        Killers::NoOthers
+    } else {
+        Killers::Untold
+    }
 }
 
 /// What the table rose by from `was` to `now`: a kill a death, by victim, then by hand (the places rising, then nobody). A victim
@@ -78,7 +118,8 @@ fn rise(was: &[PlaceDeaths], now: &[PlaceDeaths]) -> Vec<Kill> {
         let was = was.get(victim).copied().unwrap_or_default();
         for (by, counts) in now.hands() {
             let rose = counts.deaths().saturating_sub(was.by(by).deaths());
-            let kill = Kill { victim, by: by.map(srp_validate::Place::index), time: None };
+            let by = by.map_or(Hand::NoOthers, |by| Hand::Of(by.index()));
+            let kill = Kill { victim, by, time: None };
             kills.extend(std::iter::repeat_n(kill, usize::from(rose)));
         }
     }
@@ -89,18 +130,22 @@ fn rise(was: &[PlaceDeaths], now: &[PlaceDeaths]) -> Vec<Kill> {
 /// enemy, was at his `last_kill` (of several kills it is the last one's, and nothing tells which that was).
 fn date(kills: &mut [Kill], places: &[PlaceState], last_kill: impl Fn(Place) -> Option<u32>) {
     let side = |place: Place| places.get(place).map(|state| state.side);
-    let an_enemys: Vec<bool> = kills.iter().map(|kill| kill.by.is_some_and(|by| side(by) != side(kill.victim))).collect();
+    let enemy = |kill: &Kill| match kill.by {
+        Hand::Of(by) => Some(by).filter(|&by| side(by) != side(kill.victim)),
+        Hand::NoOthers | Hand::Untold => None,
+    };
+    let enemies: Vec<Option<Place>> = kills.iter().map(enemy).collect();
     for i in 0..kills.len() {
-        let Kill { victim, by, .. } = kills[i];
-        let deaths = kills.iter().filter(|kill| kill.victim == victim).count();
-        let his = kills.iter().zip(&an_enemys).filter(|&(kill, &enemy)| enemy && kill.by == by).count();
-        if an_enemys[i] && deaths == 1 && his == 1 {
-            kills[i].time = by.and_then(&last_kill);
+        let Some(by) = enemies[i] else { continue };
+        let deaths = kills.iter().filter(|kill| kill.victim == kills[i].victim).count();
+        let his = enemies.iter().filter(|&&enemy| enemy == Some(by)).count();
+        if deaths == 1 && his == 1 {
+            kills[i].time = last_kill(by);
         }
     }
 }
 
-/// [`KillFeed::RisenKills`]: each death by every enemy whose kills rose, by nobody where none did; at the killer's `last_kill`
+/// [`KillFeed::RisenKills`]: each death by every enemy whose kills rose, untold where none did; at the killer's `last_kill`
 /// where one killer and one victim are all.
 fn risen_kills(facts: &WorldFacts, places: &[PlaceState], last_kill: impl Fn(Place) -> Option<u32>) -> Vec<Kill> {
     let risen = |by: fn(&(u32, u32, u32)) -> u32| -> Vec<Place> {
@@ -116,9 +161,9 @@ fn risen_kills(facts: &WorldFacts, places: &[PlaceState], last_kill: impl Fn(Pla
     for victim in victims {
         let before = kills.len();
         let enemies = killers.iter().filter(|&&by| places[by].side != places[victim].side);
-        kills.extend(enemies.map(|&by| Kill { victim, by: Some(by), time }));
+        kills.extend(enemies.map(|&by| Kill { victim, by: Hand::Of(by), time }));
         if kills.len() == before {
-            kills.push(Kill { victim, by: None, time });
+            kills.push(Kill { victim, by: Hand::Untold, time });
         }
     }
     kills
@@ -141,8 +186,14 @@ mod tests {
         WorldFacts { time, stats: vec![(0, 0, 0); places], kills, kill_times: kill_times.to_vec(), ..WorldFacts::default() }
     }
 
+    /// The table's kills as the deaths it was made of: it leaves none untold.
     fn named(kills: &[Kill]) -> Vec<(Place, Option<Place>)> {
-        kills.iter().map(|kill| (kill.victim, kill.by)).collect()
+        let by = |kill: &Kill| match kill.by {
+            Hand::Of(by) => Some(by),
+            Hand::NoOthers => None,
+            Hand::Untold => panic!("the table tells every hand: {kill:?}"),
+        };
+        kills.iter().map(|kill| (kill.victim, by(kill))).collect()
     }
 
     /// Every match of single players reads the table, whatever the switch says; two teams by the switch.
@@ -221,11 +272,23 @@ mod tests {
             KillFeed::of(Sides::Teams, false).read(&facts, &states, 1_000)
         };
         let kill = |victim, by, time| Kill { victim, by, time };
-        assert_eq!(read([(1, 0, 1), (0, 0, 0), (0, 1, 0), (0, 0, 0)]), [kill(2, Some(0), Some(1_500))]);
-        assert_eq!(read([(0, 0, 0), (0, 0, 0), (0, 1, 0), (0, 0, 0)]), [kill(2, None, None)]);
+        assert_eq!(read([(1, 0, 1), (0, 0, 0), (0, 1, 0), (0, 0, 0)]), [kill(2, Hand::Of(0), Some(1_500))]);
+        assert_eq!(read([(0, 0, 0), (0, 0, 0), (0, 1, 0), (0, 0, 0)]), [kill(2, Hand::Untold, None)]);
         assert_eq!(
             read([(1, 0, 1), (1, 1, 0), (0, 1, 0), (1, 0, 1)]),
-            [kill(1, Some(3), None), kill(2, Some(0), None), kill(2, Some(1), None)]
+            [kill(1, Hand::Of(3), None), kill(2, Hand::Of(0), None), kill(2, Hand::Of(1), None)]
         );
+    }
+
+    /// A player's killers, each once: two deaths by one hand, a death by the world beside a player's, the world alone, a feed that
+    /// does not say.
+    #[test]
+    fn the_killers_of_a_player_are_named_once_and_nobodys_hand_is_told_from_an_unknown_one() {
+        let states = places(&(0..4).map(Side::Lone).collect::<Vec<_>>());
+        let deaths = [(0, Some(2)), (0, Some(1)), (0, Some(2)), (1, None), (1, Some(3)), (2, None)];
+        let kills = KillFeed::of(Sides::Own, false).read(&world(1_000, 4, &deaths, &[]), &states, 0);
+        let killers = [0, 1, 2, 3].map(|victim| killers_of(&kills, victim));
+        assert_eq!(killers, [Killers::Places(vec![1, 2]), Killers::Places(vec![3]), Killers::NoOthers, Killers::Untold]);
+        assert_eq!(killers_of(&[Kill { victim: 0, by: Hand::Untold, time: None }], 0), Killers::Untold);
     }
 }

@@ -128,6 +128,7 @@ use super::afk::{self, Watch};
 use super::battery_cap;
 use super::bots::MatchCounts;
 use super::against_humans;
+use super::race::Race;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
@@ -5903,6 +5904,11 @@ impl Game {
             .collect()
     }
 
+    /// How far each place is toward the goal in the last trusted snapshot; `None`: a match of two teams, or not known.
+    fn race(&self) -> Option<Race> {
+        Race::of(self.formed.played.map(), self.state.as_ref()?.rules.as_ref()?)
+    }
+
     /// The results from the last trusted snapshot.
     fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
         let state = self.state.as_ref();
@@ -6202,9 +6208,8 @@ impl Game {
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
-            let in_match_ms: Vec<u32> = result.players.iter().map(|player| player.time_in_match_ms).collect();
-            for line in walkers.bots.human_lines(clock, &in_match_ms) {
-                log::info!("Match {:#x}: {line}", self.id);
+            for line in self.race().iter().flat_map(|race| race.human_lines(&result.players)) {
+                log::info!("Match {:#x}: {line}; the bots' dial: {}", self.id, walkers.bots.dial_report());
             }
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {

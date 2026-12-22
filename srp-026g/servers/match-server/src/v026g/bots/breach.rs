@@ -582,7 +582,7 @@ impl Due {
 
 /// An enemy the team killed lately, as the kill feed showed: the victim and the team's killer if one was told.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Kill {
+pub(super) struct OurKill {
     pub(super) victim: Place,
     pub(super) killer: Option<Place>,
     pub(super) time: u32,
@@ -598,7 +598,7 @@ pub(super) struct Team<'a> {
     /// The Flank jobs (K2): their spots, shooters and bots are not the Breach's.
     pub(super) flank_jobs: &'a [Job],
     /// The enemies it killed lately (the kill feed).
-    pub(super) kills: &'a [Kill],
+    pub(super) kills: &'a [OurKill],
     /// Its points and the enemy's in the battery modes ([`Breach::points_at_open`]).
     pub(super) points: Option<[u32; 2]>,
     /// Its bots in a fight now ([`IN_FIGHT_MS`]): none is made a crosser.
@@ -1250,7 +1250,7 @@ mod tests {
         assert_eq!(b.from(), Vec3::new(4.0, 0.0, 10.0));
     }
 
-    fn team<'a>(mates: &'a [Mate], kills: &'a [Kill]) -> Team<'a> {
+    fn team<'a>(mates: &'a [Mate], kills: &'a [OurKill]) -> Team<'a> {
         Team { mates, size: 12, objective_areas: &[], flank_jobs: &[], kills, points: None, in_fight: &[], flushed_zones: Default::default() }
     }
 
@@ -1283,7 +1283,7 @@ mod tests {
         let events = tick(&mut breaches, &mut due, &held, &held, &team(&playing, &[]), &ok, &mut plan, 2_000, &RULES);
         assert!(matches!(events[..], [Event::Stepped { step: Step::Went { .. }, .. }]), "{events:?}");
         // His death by crosser 2.
-        let kills = [Kill { victim: 9, killer: Some(2), time: 3_000 }];
+        let kills = [OurKill { victim: 9, killer: Some(2), time: 3_000 }];
         let events = tick(&mut breaches, &mut due, &held, &held, &team(&playing, &kills), &ok, &mut plan, 3_000, &RULES);
         assert!(
             matches!(events[..], [Event::Stepped { step: Step::Ended(Phase::Done { done: Done::ShooterDied { by_job: true }, .. }), .. }]),

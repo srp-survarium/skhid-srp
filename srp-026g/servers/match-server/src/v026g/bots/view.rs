@@ -55,7 +55,7 @@ use super::smoke::{Cloud, Clouds, Flown, MatchMs, SmokeCounts, SmokeGrenade, Smo
 use crate::v026g::drive::key;
 
 use carriers::{Carry, UsePress};
-pub(super) use kill_feed::{Kill, KillFeed, killers_of};
+pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::{ArtefactShown, LoneShown};
 pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
