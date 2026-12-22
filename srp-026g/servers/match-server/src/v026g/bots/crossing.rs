@@ -94,6 +94,8 @@ pub(super) struct CrossBody {
     /// `None` on all general non-battery crossings, preserving exact `|_| 1.0` `hurt`
     /// and unweighted crossing searches.
     battery_hurt: Option<super::hazards::HurtTest>,
+    /// How its way out of a zone counts the zones that kill (`unstick.keep_off`).
+    deadly: super::tactics::Deadly,
 }
 
 impl CrossBody {
@@ -109,6 +111,7 @@ impl CrossBody {
             left: spend.left,
             give_up_left: rows.give_up_left,
             battery_hurt: None,
+            deadly: super::tactics::Deadly::AsAny,
         }
     }
 
@@ -131,6 +134,7 @@ impl CrossBody {
             left: spend.left,
             give_up_left: rows.give_up_left,
             battery_hurt: None,
+            deadly: if tuning.unstick.keep_off { super::tactics::Deadly::Last } else { super::tactics::Deadly::AsAny },
         }
     }
 
@@ -527,7 +531,7 @@ pub(super) fn escape_borne(
         (Some(field), None) => Some((field.to_string(), NoteKind::Decision)),
         (None, line) => line.map(|line| (line, NoteKind::Log)),
     };
-    let kept = tactics.escape_way(from, goal, access, hard);
+    let kept = tactics.escape_way(from, goal, access, hard, body.deadly);
     let cost = |route: &Route| hurt(tactics, route, 0.0, route.length(), body.armour());
     if let Some((route, end)) = kept.as_ref().filter(|(route, _)| body.leaves(cost(route))) {
         return (Some(route.clone()), field(*end, None));
@@ -545,7 +549,7 @@ pub(super) fn escape_borne(
             None => (None, None),
         };
     };
-    let any = tactics.escape_way(from, goal, access, &opened);
+    let any = tactics.escape_way(from, goal, access, &opened, body.deadly);
     match any {
         Some((any, end))
             if body.leaves(cost(&any))

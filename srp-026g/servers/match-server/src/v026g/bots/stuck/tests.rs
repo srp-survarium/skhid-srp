@@ -269,6 +269,30 @@ fn a_failed_jumps_landing_is_shut_for_the_motors_lockout() {
     assert_eq!(other.tell(), [(take_off, true)]);
 }
 
+/// [keep off] A jump given up stays shut to the body as long as its motor refuses the link, for the last resort too, and its no-way is
+/// proof as before; a world that shows the body up there opens it. One no press lands on is told to the match twice, whose rule of two
+/// failures shuts it for every bot at once.
+#[test]
+fn a_given_up_jump_stays_shut_until_the_body_is_seen_up_there() {
+    use super::super::dead_links::DeadLinks;
+    use super::super::tuning::DeadLinksTuning;
+    let (take_off, landing) = (Vec3::new(1.0, 0.0, 1.0), Vec3::new(1.0, 1.0, 1.5));
+    let late = 1_000 + 100 * JUMP_SHUT_MS;
+    for (none_lands, dead_links) in [(false, 0), (true, 1)] {
+        let mut stuck = Stuck::default();
+        stuck.failed_jump(1_000, take_off, Some(landing));
+        stuck.keep_failed_jump(1_000, take_off, landing, none_lands);
+        let shut: Vec<Shut> = stuck.shut_landings(late).collect();
+        assert_eq!(shut, [Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Match }]);
+        assert!(stuck.no_way_is_proof(late), "as a jump's shut is");
+        assert_eq!(stuck.last_resort(&shut), None, "the motor would refuse it");
+        let mut dead = DeadLinks::default();
+        assert_eq!(dead.learn(1_000, 3, &stuck.tell_failed_links(), &DeadLinksTuning::default()).len(), dead_links);
+        assert!(stuck.link_made(take_off, landing));
+        assert_eq!(stuck.shut_landings(late).count(), 0, "seen up there");
+    }
+}
+
 /// `unstick.drop_shut_from_top` (A251): a drop's landing is kept off a search from the top it was shut at, and not from
 /// its own height or under it (the body got down anyway and walks there); a jump's landing stays shut wherever the body is.
 #[test]

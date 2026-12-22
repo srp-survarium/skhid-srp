@@ -3471,6 +3471,12 @@ fn a_forecast_that_never_lands_spends_its_tries_and_the_link_fails() {
     assert!(matches!(ends.first(), Some(Walked::JumpFailed(_))), "{ends:?}");
     let now = press_casts::get(press_casts::Slot::SpentNoPress) + press_casts::get(press_casts::Slot::SpentRestAgain) + press_casts::get(press_casts::Slot::SpentDeadline);
     assert!(now - spent >= u64::from(JUMP_TRIES), "{}", now - spent);
+    // [keep off] The link's fault, as the forecast flew every press from a rest: another jump's take-off is not asked for.
+    let take_off = Vec3::new(0.0, 0.0, 0.0);
+    assert!(motor.no_press_lands(take_off), "{:?}", motor.route_jump.jump_try);
+    assert!(!motor.no_press_lands(take_off + Vec3::new(1.0, 0.0, 0.0)));
+    motor.route_jump.jump_try = motor.route_jump.jump_try.map(|jump| super::press::JumpTry { pressed: Some(1), ..jump });
+    assert!(!motor.no_press_lands(take_off), "pressed once: the body's");
 }
 
 /// [press forecast] A body pushed off the chain's place (2 cm sideways after the lock, inside [`LOCK_SIDE_M`]) is planned again from where it is, and

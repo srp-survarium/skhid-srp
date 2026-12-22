@@ -82,7 +82,7 @@ pub(super) use counts::{blind, drop_shuts, escape_floors, fall_locks, fix_gaps, 
 #[cfg(test)]
 pub(super) use landings::Lasts;
 pub(super) use landings::{
-    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
+    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, jumps_off, spent_covers, take_off_unreached,
 };
 pub(super) use nowhere::{GivesUp, Nowhere, ROUND_M, Shown, way_opens};
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};

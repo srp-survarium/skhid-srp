@@ -93,6 +93,27 @@ const MILD_HIT_PS: f32 = 0.05;
 pub(super) fn mild(hit_per_s: f32) -> bool {
     hit_per_s <= MILD_HIT_PS
 }
+
+/// How a way out counts the floors a zone that kills hurts on (a hit a second of [`ESCAPE_HIT_CAP`] or more).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Deadly {
+    /// As every other zone's: open where no way stays under the hit of the start's floor, and from the band of such a zone, where the
+    /// body is not hurt, from the first.
+    AsAny,
+    /// [keep off] After all others: a way over them only where there is none beside them, or from one of them.
+    Last,
+}
+
+/// The floors a way out may go over, the narrower first ([`Tactics::escape_way`]).
+#[derive(Clone, Copy, Debug)]
+enum Over {
+    /// Those with no zone, those a body may walk on, those of the start's own zones, and those whose hit is not above the start's.
+    NoWorse,
+    /// All but those a zone that kills hurts on.
+    NotDeadly,
+    Any,
+}
+
 impl Tactics {
     /// The way out for a body on `from`, a floor it may not walk on now
     /// (inside a zone it was pushed or stepped into, or one about to come
@@ -110,6 +131,10 @@ impl Tactics {
     /// more. When that finds no way (nested zones, deep in a big zone) the
     /// ceiling is lifted and the nearest way over any floors is taken, as
     /// it was; so is the route to the way out when none stays under it.
+    /// With [`Deadly::Last`] the nearest way beside the zones that kill
+    /// comes before that: level_06's drop off the rock at (59.2, 17.2,
+    /// 78.6), out of a zone of 0.14 a second, lands two thirds of a metre
+    /// from one of 120, in its band, and the body ran on into that one.
     ///
     /// Which way out: the ways out within [`ESCAPE_BAND_M`] of the nearest,
     /// one a metre round the zone ([`ESCAPE_SPACING_M`]).
@@ -135,7 +160,7 @@ impl Tactics {
         access: Access,
         filter: &RouteFilter,
     ) -> Option<Route> {
-        self.escape_way(from, goal, access, filter).map(|(route, _)| route)
+        self.escape_way(from, goal, access, filter, Deadly::AsAny).map(|(route, _)| route)
     }
 
     /// [`Self::escape`] and how its way out was found ([`EscapeEnd`]). [zone exit clear] A search that stops at
@@ -147,6 +172,7 @@ impl Tactics {
         goal: Option<Vec3>,
         access: Access,
         filter: &RouteFilter,
+        deadly: Deadly,
     ) -> Option<(Route, EscapeEnd)> {
         let Access { time, side, objective } = access;
         let grid = &self.world.grid;
@@ -156,13 +182,18 @@ impl Tactics {
             self.hazards.hit_per_s(from).min(ESCAPE_HIT_CAP),
             self.hazards.set_of(from),
         );
-        // Floors open to the search under a ceiling on a zone's hit.
-        let open_under = |ceiling: f32| {
-            move |n: NodeId| {
-                self.hazards.set_of(n).is_none()
-                    || self.hazards.set_of(n) == start_set
-                    || ok(n)
-                    || self.hazards.hit_per_s(n).min(ESCAPE_HIT_CAP) <= ceiling
+        let kills = |n: NodeId| self.hazards.hit_from(n, ESCAPE_HIT_CAP);
+        // From a floor that kills there is only the nearest way.
+        let spares = deadly == Deadly::Last && !kills(from);
+        // Floors open to the search.
+        let open_over = |over: Over| {
+            move |n: NodeId| match over {
+                Over::NoWorse => {
+                    let no_worse = || self.hazards.set_of(n) == start_set || self.hazards.hit_per_s(n).min(ESCAPE_HIT_CAP) <= start_hit;
+                    self.hazards.set_of(n).is_none() || (no_worse() && !(spares && kills(n))) || ok(n)
+                }
+                Over::NotDeadly => ok(n) || !kills(n),
+                Over::Any => true,
             }
         };
         let start = grid.position(from);
@@ -206,11 +237,15 @@ impl Tactics {
             }
             (outs, capped)
         });
-        let mut ceiling = start_hit;
-        let (mut outs, mut capped) = search(&open_under(ceiling));
-        if outs.is_empty() && !capped && ceiling.is_finite() {
-            ceiling = f32::INFINITY;
-            (outs, capped) = search(&open_under(ceiling));
+        let wider: &[Over] = if spares { &[Over::NotDeadly, Over::Any] } else { &[Over::Any] };
+        let mut over = Over::NoWorse;
+        let (mut outs, mut capped) = search(&open_over(over));
+        for &next in wider {
+            if !outs.is_empty() || capped {
+                break;
+            }
+            over = next;
+            (outs, capped) = search(&open_over(over));
         }
         let nearest = outs.iter().copied().min_by(|a, b| a.1.total_cmp(&b.1));
         // Out of a spawn area (no zone there): the nearest way, as ever.
@@ -248,7 +283,7 @@ impl Tactics {
         };
         #[cfg(test)]
         escapes::count_field(end);
-        let open = open_under(ceiling);
+        let open = open_over(over);
         let route = self
             .plan_escape_bounded(from, out, |n| !shut(n) && open(n), ESCAPE_PLAN_ITERS)
             .or_else(|| self.plan_escape_bounded(from, out, |n| !shut(n), ESCAPE_PLAN_ITERS));

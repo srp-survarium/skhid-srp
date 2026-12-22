@@ -80,6 +80,9 @@ pub struct RouteFilter {
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
     spots: Vec<Vec3>,
+    /// [keep off] The landings of the jumps off the spots the body still stands at, sorted (soft, as `soft` says;
+    /// [`Self::avoiding_from`]).
+    leaps: Vec<NodeId>,
     /// Regions a corridor search is kept to (hard, [`Self::keeping_to`]).
     room: Option<Room>,
     /// A rule over floors, true for open (hard).
@@ -95,7 +98,7 @@ pub struct RouteFilter {
     /// The regions a held threat spot sees (soft, K1): kept out but near
     /// the route's ends.
     threat: Option<Arc<Threat>>,
-    /// What the soft part (`spots`, `soft_floors`) does to a floor: shuts it,
+    /// What the soft part (`spots`, `leaps`, `soft_floors`) does to a floor: shuts it,
     /// or costs it in a weighed search ([`Self::weighing_threat`]).
     soft: Soft,
     /// The weight on a floor near an open side ([`Self::weighing_open_sides`], A269c), more than 1.
@@ -165,6 +168,7 @@ impl std::fmt::Debug for RouteFilter {
             .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("trap_links", &self.trap_links.as_ref().and_then(|l| l.all()).map_or(0, |w| w.shut_walk_pairs().len()))
             .field("spots", &self.spots.len())
+            .field("leaps", &self.leaps.len())
             .field("room", &self.room.is_some())
             .field("floors", &self.floors.is_some())
             .field("soft_floors", &self.soft_floors.is_some())
@@ -263,6 +267,17 @@ impl RouteFilter {
         self
     }
 
+    /// [keep off] [`Self::avoiding`] for a body at `feet`. Of a spot it still stands at, only the landings of the jumps off it are kept
+    /// out ([`stuck::jumps_off`]): with every floor round the body kept out the search ended where it began, and the next one, which
+    /// drops the whole soft part, went over the next jump of the same rock.
+    pub(super) fn avoiding_from(self, feet: Vec3, spots: Vec<Vec3>, grid: &WalkGrid) -> Self {
+        let (under, away): (Vec<Vec3>, Vec<Vec3>) = spots.into_iter().partition(|&spot| stuck::near(spot, feet));
+        let mut leaps: Vec<NodeId> = under.into_iter().flat_map(|spot| stuck::jumps_off(grid, spot)).collect();
+        leaps.sort_unstable();
+        leaps.dedup();
+        RouteFilter { leaps, ..self.avoiding(away) }
+    }
+
     /// With the floors `open` gives false kept out as a preference (soft).
     pub(super) fn avoiding_floors(mut self, open: impl Fn(NodeId) -> bool + Send + Sync + 'static) -> Self {
         self.soft_floors = Some(Arc::new(open));
@@ -327,6 +342,7 @@ impl RouteFilter {
         };
         let at = || grid.position(node);
         let soft = !self.spots.is_empty() && self.spots.iter().any(|&spot| stuck::near(spot, at()))
+            || self.leaps.binary_search(&node).is_ok()
             || self.soft_floors.as_ref().is_some_and(|f| !f(node));
         if soft {
             return SOFT_COST * open;
@@ -395,13 +411,14 @@ impl RouteFilter {
     /// Whether any of the filter is soft (a second search without it is
     /// worth making).
     pub(super) fn has_soft(&self) -> bool {
-        !self.spots.is_empty() || self.threat.is_some() || self.soft_floors.is_some()
+        !self.spots.is_empty() || !self.leaps.is_empty() || self.threat.is_some() || self.soft_floors.is_some()
     }
 
     /// This filter without its soft part.
     pub(super) fn without_soft(&self) -> Self {
         RouteFilter {
             spots: Vec::new(),
+            leaps: Vec::new(),
             threat: None,
             soft: Soft::Shut,
             soft_floors: None,
@@ -420,6 +437,7 @@ impl RouteFilter {
                 let at = grid.position(node);
                 !self.spots.iter().any(|&spot| stuck::near(spot, at))
             })
+            && self.leaps.binary_search(&node).is_err()
             && self.threat.as_ref().is_none_or(|t| t.floor_open(grid, node))
             && self.soft_floors.as_ref().is_none_or(|f| f(node))
     }
@@ -477,6 +495,8 @@ impl RouteFilter {
         self.trap_ends = (self.trap_ends.0.or(other.trap_ends.0), self.trap_ends.1.or(other.trap_ends.1));
         self.walks_made = Default::default();
         self.spots.extend(other.spots.iter().copied());
+        self.leaps.extend(other.leaps.iter().copied());
+        self.leaps.sort_unstable();
         self.room = Room::intersect(self.room.take(), other.room.clone());
         self.reach = self.reach.and(other.reach);
         if self.threat.is_none() {
@@ -633,6 +653,33 @@ mod tests {
         let both = filter.clone().and(&spots);
         assert!(!both.without_soft().floor_open(grid, node));
         assert_eq!(both.landings().len(), 1);
+    }
+
+    /// [keep off] A body that still stands at a spot it failed at: only the landings of the jumps off that spot are kept out (soft), so
+    /// a search gets off it on foot; the plain rule keeps out every floor round the body. A spot it has left is kept out as before.
+    #[test]
+    fn a_spot_under_the_feet_keeps_out_the_jumps_off_it_alone() {
+        use crate::v026g::bots::body::tests::floor;
+        // A ground at 0 (x 0-10) and a deck 1.0 m up beside it (x 10-20): jumps all along the edge.
+        let mut tris = floor(0.0, 0.0, 10.0, 20.0, 0.0).to_vec();
+        tris.extend(floor(10.0, 0.0, 20.0, 20.0, 1.0));
+        let grid = &WalkGrid::build(&tris, [0.0, 0.0, 20.0, 20.0], 0.25, mapdata::Body::client());
+        let (spot, far) = (Vec3::new(9.6, 0.0, 5.0), Vec3::new(3.0, 0.0, 15.0));
+        let ground = grid.locate(Vec3::new(9.0, 0.0, 5.0), 0.3).unwrap();
+        let landings = stuck::jumps_off(grid, spot);
+        assert!(!landings.is_empty() && landings.iter().all(|&n| grid.position(n).y > 0.9), "the deck's edge");
+        let here = RouteFilter::open().avoiding_from(spot, vec![spot, far], grid);
+        assert!(here.has_soft());
+        for &landing in &landings {
+            assert!(!here.floor_open(grid, landing) && here.hard_open(grid, landing) && here.without_soft().floor_open(grid, landing));
+        }
+        assert!(here.floor_open(grid, ground), "the ground round it is open");
+        assert!(!RouteFilter::open().avoiding(vec![spot]).floor_open(grid, ground), "where the plain rule shuts it");
+        let other = grid.locate(far, 0.3).unwrap();
+        assert!(!here.floor_open(grid, other), "a spot it has left");
+        // From elsewhere the spot is one it has left.
+        let away = RouteFilter::open().avoiding_from(far, vec![spot], grid);
+        assert!(!away.floor_open(grid, ground));
     }
 
     /// A region the filter shuts has every floor of it shut; the floors it

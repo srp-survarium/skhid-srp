@@ -1,13 +1,13 @@
 //! The jumps and drops a body gave up: their landings shut to its searches ([`Shut`], [`Stuck::failed_jump`],
 //! [`Stuck::failed_drop`]), the match's dead ones with them, and what its last resort may still take ([`Stuck::last_resort`]).
 
-use mapdata::Vec3;
+use mapdata::grid::LinkKind;
+use mapdata::{NodeId, Vec3, WalkGrid};
 
 use super::super::dead_links::FailedKind;
 use super::Stuck;
 #[cfg(test)]
 use super::counts::drop_shuts;
-#[cfg(test)]
 use super::{SPOT_M, near};
 
 /// The landing of a jump the motor gave up shuts to the body's searches for
@@ -182,6 +182,25 @@ pub(crate) fn drops_off(grid: &mapdata::grid::WalkGrid, feet: Vec3, near_m: f32)
     landings
 }
 
+/// [keep off] The landings of the jumps off the ground at a stuck `spot`: of every link its body presses ([`LinkKind::Jump`], and over
+/// a gap) from the floors near the spot ([`near`]) and within a step of its height. The ways down off it are none of them.
+pub(crate) fn jumps_off(grid: &WalkGrid, spot: Vec3) -> Vec<NodeId> {
+    let step = grid.body().step;
+    let ground = |&node: &NodeId| {
+        let at = grid.position(node);
+        near(spot, at) && (at.y - spot.y).abs() <= step
+    };
+    grid.floors_in([spot.x - SPOT_M, spot.z - SPOT_M, spot.x + SPOT_M, spot.z + SPOT_M])
+        .filter(ground)
+        .flat_map(|node| grid.links(node))
+        .filter(|&(_, kind)| match kind {
+            LinkKind::Jump | LinkKind::GapJump | LinkKind::GapDrop => true,
+            LinkKind::Walk | LinkKind::Drop => false,
+        })
+        .map(|(landing, _)| landing)
+        .collect()
+}
+
 /// A floor this far up or down of the feet is the one they stand on, for [`drops_off`], metres: a step.
 const DROP_TOP_M: f32 = 0.8;
 
@@ -211,6 +230,17 @@ impl Stuck {
             if !self.spent.iter().any(|&old| on_landing(old, landing)) {
                 self.spent.push(landing);
             }
+        }
+    }
+
+    /// [keep off] What a jump just given up ([`Self::failed_jump`]) says for longer than [`JUMP_SHUT_MS`]. The motor refuses the link until
+    /// a world shows the body up there ([`Self::link_made`]), so its landing stays shut as long: opened again after 10 s, the way over it
+    /// was handed out, walked to and refused at the take-off. With `none_lands` (`motor::Motor::no_press_lands`) the match hears the link
+    /// failed twice ([`super::super::tuning::DeadLinksTuning::after`]): no other body finds a press there either.
+    pub(crate) fn keep_failed_jump(&mut self, time: u32, take_off: Vec3, landing: Vec3, none_lands: bool) {
+        self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Match }, time);
+        if none_lands {
+            self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing });
         }
     }
 
