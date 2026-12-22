@@ -635,8 +635,8 @@ mod tests {
         assert_eq!(shots, vec![0.0, 55.0, 110.0, 400.0, 455.0, 510.0]);
     }
 
-    /// An automatic weapon is shot dry and the pistol goes on with its clock, in the tick where the hold's next shot was due: a hold
-    /// leaves no shots of a press to come, so none is counted before the pistol's own press.
+    /// The clock's own rule: a hold leaves no shots of a press to come, so a gun of presses on the same clock has none before its own
+    /// press. The bots never ask it of the clock: another gun in hand begins a new one (`Reflex::in_hand`).
     #[test]
     fn a_hold_leaves_no_shot_to_a_gun_of_presses() {
         let mut cadence = Cadence::default();
