@@ -10,11 +10,14 @@
 //!    whether the player may play against bots now and why not
 //!    ([`lobby::PvbCode`]), its equipment level and the most allowed, the
 //!    bot matches running and the most at once, the sizes and the maps
-//!    offered with their free slots ([`lobby::pvb_status`]).
-//! 2. **Choose** (`3B 00 <PVB_CHOOSE_BASE + size × 1000 + map> 1`): checked
-//!    by the same rule ([`Core::pvb_fit`]); `B2;ok` holds the choice for the
-//!    player for [`HOLD`] (one hold an account, a new choice replaces it),
-//!    `B2;no;<code>;…` says why not.
+//!    offered with their free slots ([`lobby::pvb_status`]), a free-for-all's
+//!    with the versions a match of the player's level may play there
+//!    ([`menu_versions`]).
+//! 2. **Choose** (`3B 00 <PVB_CHOOSE_BASE + mode × 100000 + size × 1000 +
+//!    map> 1`, [`lobby::PvbChoice`]): checked by the same rule
+//!    ([`Core::pvb_fit`]); `B2;ok` holds the choice for the player for
+//!    [`HOLD`] (one hold an account, a new choice replaces it), its version
+//!    armed ([`chosen`]), `B2;no;<code>;…` says why not.
 //! 3. **Play** (`2F <kit>`, the movie presses it on `ok`): with a live hold
 //!    the rule is checked again and the match made at once with this player
 //!    alone, on team 0 against the server's bots, the teams fixed
@@ -70,11 +73,13 @@ use std::time::{Duration, Instant};
 use session::v026g::match_kind::BotsFrom;
 use session::v026g::{matchmaking, quests};
 use session::{LockExt, QueuePool};
+use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::loadouts::{Masks, RusherKits};
 use survarium::v026g::lobby::requests::id;
 use survarium::v026g::lobby::rooms::{RoomSize, SizeOffer, rules};
-use survarium::v026g::lobby::{self, PvbCode, PvbMap, PvbNumbers, PvbStatus};
-use survarium::v026g::maps::{self, MapId, MapMode};
+use survarium::v026g::lobby::{self, PvbChoice, PvbCode, PvbMap, PvbNumbers, PvbPlays, PvbStatus};
+use survarium::v026g::maps::{self, MapId, MapMode, MatchMap, Sides};
+use survarium::v026g::twist::{self, LobbyMode, Pick, Played, Version};
 
 use super::core::{Core, Who};
 
@@ -397,8 +402,55 @@ fn is_offered(map: &MapMode) -> bool {
 }
 
 /// The maps Player vs Bots offers, whether their bots' built files are there or not.
-fn menu_maps() -> impl Iterator<Item = &'static MapMode> {
-    session::v026g::pvb::maps(BotsFrom::Play).iter().filter_map(|&id| maps::map_mode(id))
+fn menu_maps() -> impl Iterator<Item = MatchMap> {
+    session::v026g::pvb::maps(BotsFrom::Play).iter().filter_map(|&id| MatchMap::of(id))
+}
+
+/// The room level of a match against bots, which its player makes alone: the cap of an open room of its equipment
+/// level, so the menu offers a player what the rooms of its level deal ([`twist::choices`]). Never 0, any level.
+fn room_level(gear: u8) -> u8 {
+    EquipmentLevel::from_grade(gear).cap()
+}
+
+/// The versions the menu lists for a free-for-all `map`, of those `offered` there, in the wiki's order.
+fn menu_versions(offered: &[Pick], max_level: u8) -> Vec<LobbyMode> {
+    let listed = twist::versions_in_order().into_iter().filter(|pick| offered.contains(pick));
+    listed.filter_map(|pick| pick.lobby_mode(max_level)).collect()
+}
+
+/// What `map` is offered for in the menu of a player whose matches are of `max_level`. `None`: nothing, or it is a
+/// version's own map (Catch the Battery's, Arms Race's), which the row of the free-for-all's map offers.
+fn menu_plays(map: MatchMap, max_level: u8) -> Option<PvbPlays> {
+    match Played::plain(map).version() {
+        None => Some(PvbPlays::Teams(map.mode())),
+        Some(Version::Plain) => {
+            let offered: Vec<Pick> = session::v026g::pvb::versions(map, max_level, BotsFrom::Play).collect();
+            let modes = menu_versions(&offered, max_level);
+            (!modes.is_empty()).then_some(PvbPlays::Versions(modes))
+        }
+        Some(Version::Twist(_) | Version::CatchTheBattery | Version::ArmsRace) => None,
+    }
+}
+
+/// What a choice of `mode` on `map` plays: a map of two teams as it is, a free-for-all's version of `offered` there,
+/// armed for the match as a room's card is (`below(n)`: a roll below `n`). No mode named, as an older menu asks, is the
+/// map's plain one. `None`: not offered.
+fn chosen(
+    map: MatchMap,
+    mode: Option<LobbyMode>,
+    offered: &[Pick],
+    max_level: u8,
+    below: &mut impl FnMut(usize) -> usize,
+) -> Option<Played> {
+    let plain = Played::plain(map);
+    match plain.version() {
+        None => mode.is_none_or(|mode| mode == LobbyMode::Plain(map.mode())).then_some(plain),
+        Some(Version::Plain) => {
+            let pick = mode.map_or(Some(Pick::Plain), LobbyMode::pick)?;
+            offered.contains(&pick).then(|| twist::play(map, max_level, pick, below)).flatten()
+        }
+        Some(Version::Twist(_) | Version::CatchTheBattery | Version::ArmsRace) => None,
+    }
 }
 
 /// Offered maps whose shared bot project has a file in `dir` (`SRP_MAPDATA_DIR`).
@@ -408,20 +460,26 @@ pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Pa
         .collect()
 }
 
-/// A choice held for a player's Play.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Hold {
-    pub size: RoomSize,
-    pub map_id: MapId,
-    pub until: Instant,
-}
-
-/// What a match against bots being made was chosen with: its size and
-/// map (`play::launch` takes them).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What a match against bots is made of (`play::launch` takes it): its
+/// size, of `played`'s sides, and what it plays, armed.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Choice {
     pub size: RoomSize,
-    pub map_id: MapId,
+    pub played: Played,
+}
+
+/// "8 v 8 on map 61 (mode 2)", for the log.
+impl std::fmt::Display for Choice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} on map {} (mode {})", self.size, self.played.map().id, self.played.lobby_number())
+    }
+}
+
+/// A choice held for a player's Play.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Hold {
+    pub choice: Choice,
+    pub until: Instant,
 }
 
 /// Why not, in words for the log.
@@ -549,22 +607,23 @@ impl Core<'_> {
         } else {
             0
         };
-        let maps: Vec<PvbMap> = menu_maps()
-            .filter(|map| map.is_playable() && self.settings.pvb.map_files.ready(map).is_ok())
-            .map(|map| PvbMap {
-                map_id: map.id,
-                level: map.level,
-                mode: map.mode.lobby_number(),
-                weather: map.weather,
-                free,
-            })
-            .collect();
-        let status = PvbStatus {
-            code,
-            numbers,
-            sizes: self.settings.pvb.offer(),
-            default_map: DEFAULT_MAP,
+        let sizes = self.settings.pvb.offer();
+        let max_level = room_level(numbers.gear);
+        let row = |map: MatchMap| {
+            let MapMode { id, level, weather, .. } = *map.map();
+            let plays = menu_plays(map, max_level)?;
+            Some(PvbMap { map_id: id, level, weather, free, plays })
         };
+        // The modes of two teams first, in the menu's order of before the free-for-all, whose maps are offered only with
+        // a size to choose (none in game data made before Free for All's sizes).
+        let (mut maps, lone): (Vec<PvbMap>, Vec<PvbMap>) = menu_maps()
+            .filter(|map| self.settings.pvb.map_files.ready(map.map()).is_ok())
+            .filter_map(row)
+            .partition(|map| matches!(map.plays, PvbPlays::Teams(_)));
+        if sizes.ffa.is_some() {
+            maps.extend(lone);
+        }
+        let status = PvbStatus { code, numbers, sizes, default_map: DEFAULT_MAP };
         log::debug!(
             "{}: vs bots status: code {} ({}), gear {} of {}, {} of {} bot matches",
             who.name,
@@ -578,27 +637,14 @@ impl Core<'_> {
         self.send_made(who.addr, lobby::pvb_status(&status, &maps, count));
     }
 
-    /// `3B 00 <PVB_CHOOSE_BASE + size × 1000 + map> <count>`: a choice. It
-    /// replaces the asker's choice held before, granted or not. Its size is read by the
-    /// sides of the map chosen: a side's players for two teams, players in all for a
-    /// free-for-all ([`RoomSize::parse`] against [`Config::offer`]).
+    /// `3B 00 <PVB_CHOOSE_BASE + mode × 100000 + size × 1000 + map> <count>`: a
+    /// choice. It replaces the asker's choice held before, granted or not. Its size is
+    /// read by the sides of the map chosen: a side's players for two teams, players in
+    /// all for a free-for-all ([`RoomSize::parse`] against [`Config::offer`]).
     pub(super) fn pvb_choose(&mut self, who: &Who, start: u32, now: Instant) {
         self.pvb_forget_old(now);
         self.pvb_holds.remove(&who.account_id);
-        let offer = self.settings.pvb.offer();
-        let choice = lobby::pvb_choice(start).and_then(|(n, map_id)| {
-            let map = menu_maps().find(|map| map.id == map_id)?;
-            Some((RoomSize::parse(map.mode.sides(), n, &offer)?, map_id))
-        });
-        // [A197] A map whose bots' built files are not there is not played against bots (not offered: a choice of it is a
-        // race with the files' removal).
-        let choice = choice.filter(|&(_, map_id)| match maps::map_mode(map_id).map(|map| self.settings.pvb.map_files.ready(map)) {
-            Some(Err(why)) => {
-                log::error!("{}: vs bots on map {map_id}: refused, its bots' built files are not there: {why}", who.name);
-                false
-            }
-            _ => true,
-        });
+        let choice = PvbChoice::of_start(start).and_then(|asked| Some((asked, self.pvb_chosen(who, asked)?)));
         // Its place in a match against bots held for it since it timed out
         // (the match server's `SRP_PVB_REJOIN_S`): the movie's Play with
         // bots chosen asks for a choice first, so the choice is granted, and
@@ -619,21 +665,10 @@ impl Core<'_> {
             Some(choice) => self.pvb_fit(who, now).map(|()| choice),
         };
         match fit {
-            Ok((size, map_id)) => {
-                self.pvb_holds.insert(
-                    who.account_id,
-                    Hold {
-                        size,
-                        map_id,
-                        until: now + HOLD,
-                    },
-                );
-                log::info!(
-                    "{}: vs bots, {size} on map {map_id}: ok, held for {} s",
-                    who.name,
-                    HOLD.as_secs()
-                );
-                self.send_made(who.addr, lobby::pvb_choose_ok(size, map_id));
+            Ok((asked, choice)) => {
+                self.pvb_holds.insert(who.account_id, Hold { choice, until: now + HOLD });
+                log::info!("{}: vs bots, {choice}: ok, held for {} s", who.name, HOLD.as_secs());
+                self.send_made(who.addr, lobby::pvb_choose_ok(asked));
             }
             Err(code) => {
                 let numbers = self.pvb_numbers(who, now);
@@ -658,16 +693,44 @@ impl Core<'_> {
         }
     }
 
-    /// [A197] `map_id` if its bots' built files are there, else the first offered map whose files are (the default map
-    /// first); else why `map_id` has none.
-    fn pvb_map_with_files(&self, map_id: MapId) -> Result<MapId, String> {
-        let files = &self.settings.pvb.map_files;
-        let ready = |id: MapId| maps::map_mode(id).is_some_and(|map| map.is_playable() && files.ready(map).is_ok());
-        if ready(map_id) {
-            return Ok(map_id);
+    /// What `asked` is a choice of now; `None`: a map, a version or a size not offered to `who`.
+    fn pvb_chosen(&mut self, who: &Who, asked: PvbChoice) -> Option<Choice> {
+        let map = menu_maps().find(|map| map.map().id == asked.map_id)?;
+        let max_level = room_level(matchmaking::gear_level(&who.account.locked(), quests::now()));
+        let offered: Vec<Pick> = session::v026g::pvb::versions(map, max_level, BotsFrom::Play).collect();
+        let rng = &mut self.rng;
+        let played = chosen(map, asked.mode, &offered, max_level, &mut |bound| rng.below(bound as u32) as usize)?;
+        let size = RoomSize::parse(played.mode().sides(), asked.size, &self.settings.pvb.offer())?;
+        // [A197] A map whose bots' built files are not there is not played against bots (not offered: a choice of it is a
+        // race with the files' removal).
+        if let Err(why) = self.settings.pvb.map_files.ready(played.map()) {
+            log::error!(
+                "{}: vs bots on map {}: refused, its bots' built files are not there: {why}",
+                who.name,
+                played.map().id
+            );
+            return None;
         }
-        let why = maps::map_mode(map_id).map_or_else(|| "no such map".to_owned(), |map| files.ready(map).err().unwrap_or_default());
-        std::iter::once(DEFAULT_MAP).chain(menu_maps().map(|map| map.id)).find(|&id| ready(id)).ok_or(why)
+        Some(Choice { size, played })
+    }
+
+    /// [A197] `choice` if its map's bots' built files are there; else its size on the first offered map of two teams whose
+    /// files are (the default map first); else why its map has none. A free-for-all's has no other map: its size is no
+    /// team's, and another map may not play its version.
+    fn pvb_choice_with_files(&self, choice: Choice) -> Result<Choice, String> {
+        let files = &self.settings.pvb.map_files;
+        let Err(why) = files.ready(choice.played.map()) else {
+            return Ok(choice);
+        };
+        match choice.played.mode().sides() {
+            Sides::Teams => MatchMap::of(DEFAULT_MAP)
+                .into_iter()
+                .chain(menu_maps().filter(|map| map.mode().sides() == Sides::Teams))
+                .find(|map| files.ready(map.map()).is_ok())
+                .map(|map| Choice { played: Played::plain(map), ..choice })
+                .ok_or(why),
+            Sides::Own => Err(why),
+        }
     }
 
     /// Play with a choice held (`hold`, live): the rule is checked again,
@@ -677,12 +740,7 @@ impl Core<'_> {
     /// no room.
     pub(super) fn play_vs_bots(&mut self, who: &Who, kit_id: u32, hold: Hold, now: Instant) {
         let refuse = |core: &mut Self, why: String| {
-            log::info!(
-                "{}: Play vs bots ({} on map {}): refused ({why}); not queued",
-                who.name,
-                hold.size,
-                hold.map_id
-            );
+            log::info!("{}: Play vs bots ({}): refused ({why}); not queued", who.name, hold.choice);
             core.deny(who.addr, id::PLAY, PLAY_REFUSED);
         };
         if let Err(code) = self.pvb_fit(who, now) {
@@ -693,22 +751,21 @@ impl Core<'_> {
             return;
         }
         // [A197] Its map's bots' built files gone since the choice: another offered map that has them, else no match.
-        let hold = match self.pvb_map_with_files(hold.map_id) {
-            Ok(map_id) if map_id == hold.map_id => hold,
-            Ok(map_id) => {
-                log::error!(
-                    "{}: Play vs bots on map {}: its bots' built files are not there; played on map {map_id} instead",
-                    who.name,
-                    hold.map_id
-                );
-                Hold { map_id, ..hold }
-            }
+        let choice = match self.pvb_choice_with_files(hold.choice) {
+            Ok(choice) => choice,
             Err(why) => {
-                log::error!("{}: Play vs bots on map {}: no offered map has its bots' built files ({why})", who.name, hold.map_id);
+                log::error!("{}: Play vs bots, {}: no offered map has its bots' built files ({why})", who.name, hold.choice);
                 refuse(self, "no map has its bots' built files".to_owned());
                 return;
             }
         };
+        if choice != hold.choice {
+            log::error!(
+                "{}: Play vs bots, {}: its map's bots' built files are not there; played as {choice} instead",
+                who.name,
+                hold.choice
+            );
+        }
         let Some(pool) = self.pool_for_sessions([who.session_id]) else {
             refuse(self, "its game's revision is not known".to_owned());
             return;
@@ -732,19 +789,8 @@ impl Core<'_> {
             state.queued_since = Some(now);
             state.order_id = order_id;
         }
-        log::info!(
-            "{} pressed Play vs bots with kit {kit_id}: {} on map {}",
-            who.name,
-            hold.size,
-            hold.map_id
-        );
-        self.pvb_launching.insert(
-            match_id,
-            Choice {
-                size: hold.size,
-                map_id: hold.map_id,
-            },
-        );
+        log::info!("{} pressed Play vs bots with kit {kit_id}: {choice}", who.name);
+        self.pvb_launching.insert(match_id, choice);
         self.squads_dirty = true;
         // "Match found" and where the match server is (0x82): the match is
         // made on the way (`launch`).
@@ -900,6 +946,85 @@ mod tests {
             let ffa = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all map");
             assert_eq!(RoomSize::parse(ffa.mode.sides(), 10, &offer), Some(RoomSize::InAll(10)));
             assert_eq!(RoomSize::parse(ffa.mode.sides(), 6, &offer), None, "a team size is no size in all");
+        }
+    }
+
+    fn free_for_all(open: twist::OpenPlay) -> MatchMap {
+        let map = maps::playable_in(maps::GameMode::FreeForAll).find(|map| map.open_play == open).expect("such a map");
+        MatchMap::of(map.id).expect("it is playable")
+    }
+
+    /// What a room of the level may deal on the map: what the table offers once every version is in it.
+    fn every_version(map: MatchMap, max_level: u8) -> Vec<Pick> {
+        twist::choices(map, max_level).map(|(pick, _)| pick).collect()
+    }
+
+    /// The menu lists what an open room of the player's equipment level deals on the map, in the wiki's order, Roulette
+    /// once (its bands share one name). The test data has no map of Catch the Battery's or Arms Race's own.
+    #[test]
+    fn the_menu_lists_a_free_for_alls_versions_as_the_rooms_of_the_players_level_deal_them() {
+        use twist::{OpenPlay, Twist};
+        assert_eq!([0, 6, 7, 10, 11, 15].map(room_level), [6, 6, 10, 10, 15, 15]);
+        let numbers = |open, gear| {
+            let map = free_for_all(open);
+            let listed = menu_versions(&every_version(map, room_level(gear)), room_level(gear));
+            listed.into_iter().map(LobbyMode::number).collect::<Vec<_>>()
+        };
+        assert_eq!(numbers(OpenPlay::Any, 0), [8, 9, 14, 18, 10, 11]);
+        assert_eq!(numbers(OpenPlay::Any, 7), [8, 9, 15, 18, 10, 11]);
+        assert_eq!(numbers(OpenPlay::Any, 15), [8, 9, 16, 18, 10, 11]);
+        assert_eq!(numbers(OpenPlay::Twisted, 15), [9, 16, 18, 10, 11]);
+        assert_eq!(numbers(OpenPlay::Only(Twist::Racket), 15), [9]);
+        assert!(menu_versions(&[], 15).is_empty());
+    }
+
+    /// Today's rows: every map offered is its own mode's of two teams, and no free-for-all map has one.
+    #[test]
+    fn every_offered_map_is_a_row_of_its_own_mode() {
+        for map in menu_maps() {
+            assert_eq!(menu_plays(map, 15), Some(PvbPlays::Teams(map.mode())), "{}", map.map().id);
+        }
+        for map in maps::playable_in(maps::GameMode::FreeForAll).filter_map(|map| MatchMap::of(map.id)) {
+            assert_eq!(menu_plays(map, 15), None, "{}", map.map().id);
+        }
+    }
+
+    /// A choice plays the version it names, armed for the player's level; one that names none, an older menu's, the
+    /// map's plain mode; and never what the map's row does not have.
+    #[test]
+    fn a_choice_plays_the_version_it_names() {
+        use twist::{OpenPlay, Twist};
+        let mut roll = 0;
+        let mut below = |bound: usize| {
+            roll += 7;
+            roll % bound
+        };
+        for gear in [0, 7, 15] {
+            let level = room_level(gear);
+            for open in [OpenPlay::Any, OpenPlay::Twisted, OpenPlay::Only(Twist::Racket)] {
+                let map = free_for_all(open);
+                let offered = every_version(map, level);
+                let listed = menu_versions(&offered, level);
+                for mode in LobbyMode::ALL {
+                    let played = chosen(map, Some(mode), &offered, level, &mut below);
+                    let named = listed.iter().any(|each| each.pick() == mode.pick());
+                    assert_eq!(played.is_some(), named, "{mode:?} on {open:?}, level {level}");
+                    if let Some(played) = played {
+                        let made = LobbyMode::of_number(played.lobby_number()).unwrap();
+                        assert_eq!((made.pick(), played.match_map()), (mode.pick(), map), "{mode:?}");
+                    }
+                }
+                let as_it_is = chosen(map, None, &offered, level, &mut below);
+                assert_eq!(as_it_is, (open == OpenPlay::Any).then(|| Played::plain(map)), "{open:?}");
+                assert_eq!(chosen(map, Some(LobbyMode::Racket), &[], level, &mut below), None, "not offered");
+            }
+        }
+        // A map of two teams: its own mode, named or not, and no other.
+        let teams = MatchMap::of(DEFAULT_MAP).unwrap();
+        for mode in std::iter::once(None).chain(LobbyMode::ALL.map(Some)) {
+            let own = mode.is_none_or(|mode| mode == LobbyMode::Plain(maps::GameMode::Batteries));
+            let played = chosen(teams, mode, &[], 15, &mut |_| panic!("a roll"));
+            assert_eq!(played, own.then(|| Played::plain(teams)), "{mode:?}");
         }
     }
 

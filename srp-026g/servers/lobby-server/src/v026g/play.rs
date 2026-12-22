@@ -45,6 +45,7 @@ use survarium::v026g::match_msgs::static_info::{
 };
 
 use super::core::{Core, Who};
+use super::pvb::Choice;
 use super::rooms::{RoomKind, RoomLaunch};
 
 /// A match seated (a room's, a clan match, one against bots) is made at the
@@ -804,12 +805,9 @@ impl Core<'_> {
             } else {
                 // The player meant bots: never a room.
                 log::info!(
-                    "{}: Play vs bots ({} v {} on map {}): refused (its choice ran out {} ms \
-                     ago)",
+                    "{}: Play vs bots ({}): refused (its choice ran out {} ms ago)",
                     who.name,
-                    held.size,
-                    held.size,
-                    held.map_id,
+                    held.choice,
                     now.saturating_duration_since(held.until).as_millis()
                 );
                 self.deny(who.addr, id::PLAY, super::pvb::PLAY_REFUSED);
@@ -1167,7 +1165,7 @@ impl Core<'_> {
         #[cfg(feature = "client-test")]
         let bot_roles = super::client_test::roles(
             pvb.and_then(|choice| match choice.size {
-                survarium::v026g::lobby::rooms::RoomSize::ASide(per_team) => Some((per_team, choice.map_id)),
+                survarium::v026g::lobby::rooms::RoomSize::ASide(per_team) => Some((per_team, choice.played.map().id)),
                 // The hook chooses roles for two teams.
                 survarium::v026g::lobby::rooms::RoomSize::InAll(_) => None,
             }),
@@ -1201,8 +1199,7 @@ impl Core<'_> {
         });
         let plain = |map_id: maps::MapId| (map_id, maps::MatchMap::of(map_id).map(Played::plain));
         let (chosen, played) = match (pvb, room_played) {
-            (Some(choice), _) => plain(choice.map_id),
-            (None, Some(played)) => (played.map().id, Some(played)),
+            (Some(Choice { played, .. }), _) | (None, Some(played)) => (played.map().id, Some(played)),
             // Neither a room's nor against bots: a map of the pool drawn at
             // random, never Blackout (chosen explicitly in a room or PvB) nor a
             // mode of each for himself (this match is of two teams, up to 20 players).
@@ -1285,7 +1282,7 @@ impl Core<'_> {
                     sides[1].1.join(", ")
                 );
                 if let Some(choice) = pvb {
-                    let mode = played.mode().lobby_number();
+                    let mode = played.lobby_number();
                     log::info!(
                         "Match {:#x} vs bots: {} with {} of the server's bots against {}, {} \
                          on map {map_id} (level_{map:02}, mode {mode}); {} bot matches of {} at \

@@ -7,9 +7,11 @@ use session::v026g::account::KitSlot;
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKit, RusherKits, bot_of};
-use survarium::v026g::lobby::{PVB_CHOOSE_BASE, PVB_STATUS_START, pvb_choice_start};
+use survarium::v026g::lobby::rooms::{ROOMS_FIRST, RoomSize};
+use survarium::v026g::lobby::{PVB_CHOOSE_LAST, PVB_STATUS_START, PvbChoice};
 use survarium::v026g::maps::MapId;
 use survarium::v026g::match_msgs::late_join::FIRST_REVISION;
+use survarium::v026g::twist::{Armed, Played};
 
 use super::*;
 use crate::v026g::pvb::{self, Config, MAPS, PLAY_REFUSED};
@@ -76,10 +78,15 @@ fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
     (header, names.collect())
 }
 
+/// The start of a choice of `size` on `map_id` as it is.
+fn choice_start(size: u8, map_id: MapId) -> u32 {
+    PvbChoice { size, map_id, mode: None }.start().expect("a bot map's choice")
+}
+
 /// The player chooses `size` on `map_id`: the row's name, at the start
 /// asked.
 fn choose(world: &mut World, index: usize, size: u8, map_id: MapId) -> String {
-    let start = pvb_choice_start(size, map_id).expect("a bot map's choice");
+    let start = choice_start(size, map_id);
     let (name, place) = one_row(world, index, start);
     assert_eq!(place, start);
     name
@@ -480,8 +487,8 @@ fn every_refusal_says_its_code() {
     assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5;8.10;10");
     assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("0")));
     assert_eq!(choose(&mut world, dave, 8, MapId::new(61)), "B2;no;6;0;15;0;5");
-    // A start past the choices is no choice of these.
-    assert_eq!(pvb_choice_start(255, MapId::new(255)), Some(PVB_CHOOSE_BASE + 255_255));
+    // The start past the choices is the rooms'.
+    assert_eq!(PVB_CHOOSE_LAST + 1, ROOMS_FIRST);
 }
 
 /// Five matches against bots run: the sixth is refused with code 7, the
@@ -682,6 +689,24 @@ fn a_free_for_all_is_not_offered_against_bots() {
     world.assert_clean();
 }
 
+/// The Play of a choice held makes the match of what the choice was armed with: its map, its version and its guns.
+#[test]
+fn a_held_choices_version_reaches_the_match() {
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let map = maps::playable_in(maps::GameMode::FreeForAll).next().and_then(|map| maps::MatchMap::of(map.id)).unwrap();
+    let played = Played::twisted(map, Armed::Racket(survarium::v026g::racket::Gun::Ak74n)).unwrap();
+    // Held as `pvb_choose` holds it: no version is offered against bots yet, so no choice of one is granted.
+    let choice = pvb::Choice { size: RoomSize::InAll(10), played };
+    let until = Instant::now() + pvb::HOLD;
+    world.core.pvb_holds.insert(world.ids[alice].0, pvb::Hold { choice, until });
+    world.ask(alice, request::play(1));
+    let made = world.host.made.locked();
+    let (_, setup) = made.last().expect("a match");
+    assert_eq!(setup.played, played);
+    assert_eq!(setup.players.len(), 10);
+}
+
 /// The faces of a match against bots (`face-choice.md`): the player's is
 /// the account's, each bot's the draw of the second the match is made and
 /// the bot's number in it (`Faces::bot_face`).
@@ -805,7 +830,7 @@ fn pvb_afk_cooldown_blocks_solo_play_and_bot_room_creation_until_expiry() {
     // personal System chat notice); Bob is unaffected.
     let (header, _) = status(&mut world, alice);
     assert_eq!(header, "B1;7;0;15;6.8;8;61;0;5;8.10;10");
-    let start = pvb_choice_start(8, MapId::new(61)).unwrap();
+    let start = choice_start(8, MapId::new(61));
     world.take(alice);
     world.ask(alice, request::ranking(start, 1));
     world.settle();
