@@ -649,7 +649,7 @@ mod tests {
 
     #[test]
     fn a_less_detailed_level_reads_the_detailed_ones_texels_where_it_lies_on_it() {
-        let placed = |lod: u8, first: usize, count: usize| Placed { visual: 0, model: String::new(), surface: String::new(), lod, first, count };
+        let placed = |lod: u8, first: usize, count: usize| Placed { visual: 0, model: String::new(), surface: String::new(), lod, place: 0, first, count };
         let faces = floor_and_wall();
         // The floor as one triangle fewer (it lies on the detailed floor), and a floor 1 m lower (it does not).
         let lesser = vec![face([0.0, 1.0, 0.0], [0.0, 1.0, 0.5], [1.0, 1.0, 0.5]), face([0.0, 0.0, 0.0], [0.0, 0.0, 0.5], [1.0, 0.0, 0.5])];

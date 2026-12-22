@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bake;
+pub mod blocks;
 pub mod bvh;
 pub mod charts;
 pub mod dds;

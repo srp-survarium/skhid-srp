@@ -70,6 +70,10 @@ struct Arguments {
     /// And of the sections (x across, y up) at these z.
     #[arg(long, allow_negative_numbers = true)]
     picture_z: Vec<f32>,
+    /// Bake the solid surfaces' texels at this finest spacing, metres, into the store and the project's index under
+    /// `--out` (`baked_ao/store/`, `baked_ao/<project>.aosurf`), and no grids.
+    #[arg(long)]
+    texels: Option<f32>,
     /// Only chart the project's solid surfaces at this texel spacing, metres, and say what the charts come to.
     #[arg(long)]
     charts: Option<f32>,
@@ -181,6 +185,91 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let Some(out) = &arguments.out else { continue };
+        if let Some(spacing) = arguments.texels {
+            let started = Instant::now();
+            let lattice = ao_bake::charts::Lattice { spacing, near: volume, step: arguments.margin };
+            let charts = ao_bake::charts::of_scene(&scene.placed, &scene.faces, &scene.lesser, &lattice);
+            let counts = ao_bake::charts::count(&scene.placed, &charts);
+            println!("  {} charts, {} tiles, {} fine texels, {} coarse, charted in {:.1} s", counts.charts, counts.tiles, counts.fine, counts.coarse, started.elapsed().as_secs_f32());
+            let started = Instant::now();
+            // No face is farther from a face than the scene is long.
+            let (mut low, mut high) = (Vec3::new(f32::INFINITY, f32::INFINITY, f32::INFINITY), Vec3::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY));
+            for corner in scene.faces.iter().flat_map(|face| face.corners) {
+                low = low.min(corner);
+                high = high.max(corner);
+            }
+            let across = high - low;
+            let settings = ao_bake::texels::Settings { full: arguments.full, reach: arguments.reach, rays: arguments.rays, sky_reach: across.dot(across).sqrt(), threads: arguments.threads };
+            let bvh = ao_bake::bvh::Bvh::build(&scene.faces, scene.maps);
+            let values = ao_bake::texels::bake(&charts, &scene.placed, &lattice, &scene.faces, &scene.normals, &scene.lesser, &scene.lesser_normals, &bvh, &settings);
+            println!("  texels baked in {:.1} s", started.elapsed().as_secs_f32());
+            let started = Instant::now();
+            let mut store = ao_bake::blocks::Store::open(&out.join("baked_ao/store"))?;
+            // A render visual's surfaces are a run of the placed ones, its charts a run of the charts.
+            let (mut blocks, mut surface, mut chart) = (Vec::new(), 0, 0);
+            while surface < scene.placed.len() {
+                let visual = scene.placed[surface].visual;
+                let surfaces = surface..surface + scene.placed[surface..].iter().take_while(|placed| placed.visual == visual).count();
+                let run = charts[chart..].iter().take_while(|one| surfaces.contains(&(one.surface as usize))).count();
+                if let Some(block) = ao_bake::blocks::of_visual(visual, &scene.placed, surfaces.clone(), &charts[chart..chart + run], chart, &values)? {
+                    store.put(&block)?;
+                    blocks.push((block.visual, block.id, block.fine, block.coarse));
+                }
+                (surface, chart) = (surfaces.end, chart + run);
+            }
+            store.finish()?;
+            let (fine_places, fine_pages) = ao_bake::charts::pack(&blocks.iter().map(|block| block.2).collect::<Vec<_>>());
+            let (coarse_places, coarse_pages) = ao_bake::charts::pack(&blocks.iter().map(|block| block.3).collect::<Vec<_>>());
+            let mut bundles: Vec<ao_grid::surface::BundleEntry> = Vec::new();
+            let mut entries = Vec::new();
+            for (at, (visual, id, _, _)) in blocks.iter().enumerate() {
+                let ((bundle, len), offset) = store.find(id).ok_or("a block that was put is not in the store")?;
+                let index = bundles.iter().position(|entry| entry.id == bundle).unwrap_or_else(|| {
+                    bundles.push(ao_grid::surface::BundleEntry { id: bundle, len });
+                    bundles.len() - 1
+                });
+                let place = |place: ao_bake::charts::Place| ao_grid::surface::Place { page: place.page, at: place.at };
+                entries.push(ao_grid::surface::BlockEntry {
+                    visual: *visual,
+                    position: scene.visuals[*visual as usize].array(),
+                    bundle: index as u32,
+                    offset,
+                    fine: place(fine_places[at]),
+                    coarse: place(coarse_places[at]),
+                });
+            }
+            let header = ao_grid::surface::IndexHeader {
+                geometry: scene.digest,
+                spacing,
+                step: lattice.step,
+                near: [volume.min.array(), volume.max.array()],
+                fine_pages,
+                coarse_pages,
+                visuals: scene.visuals.len() as u32,
+                bundles: bundles.len() as u32,
+                blocks: entries.len() as u32,
+            };
+            let mut file = header.bytes().to_vec();
+            for bundle in &bundles {
+                file.extend_from_slice(&bundle.bytes());
+            }
+            for entry in &entries {
+                file.extend_from_slice(&entry.bytes());
+            }
+            ao_grid::surface::Index::parse(&file).map_err(|error| format!("the written index does not read back: {error}"))?;
+            let path = out.join(format!("baked_ao/{project}.aosurf"));
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder)?;
+            }
+            std::fs::write(&path, &file)?;
+            println!(
+                "  {} blocks in {} bundles ({} bytes), {} new ({} bytes), {} already in the store ({} bytes); {fine_pages} fine pages, {coarse_pages} coarse; written in {:.1} s",
+                entries.len(), bundles.len(), bundles.iter().map(|bundle| u64::from(bundle.len)).sum::<u64>(), store.added.0, store.added.1, store.reused.0, store.reused.1,
+                started.elapsed().as_secs_f32()
+            );
+            println!("  {} ({} bytes)", path.display(), file.len());
+            continue;
+        }
         let out = out.join(format!("baked_ao/{project}.aogrid"));
         let settings = Settings {
             full: arguments.full,

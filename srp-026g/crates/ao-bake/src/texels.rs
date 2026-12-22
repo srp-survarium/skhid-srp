@@ -361,7 +361,7 @@ mod tests {
         faces.extend(quad(v(0.0, 0.0, -4.0), v(0.0, 0.0, 4.0), v(8.0, 0.0, 4.0), v(8.0, 0.0, -4.0)));
         faces.extend(quad(v(0.0, 0.0, -4.0), v(0.0, 8.0, -4.0), v(0.0, 8.0, 4.0), v(0.0, 0.0, 4.0)));
         let normals: Vec<[Vec3; 3]> = faces.iter().map(|face| [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]).collect();
-        let placed = vec![Placed { visual: 0, model: String::new(), surface: String::new(), lod: 0, first: 0, count: 4 }];
+        let placed = vec![Placed { visual: 0, model: String::new(), surface: String::new(), lod: 0, place: 0, first: 0, count: 4 }];
         let lattice = Lattice { spacing: 0.25, near: Box3 { min: v(-10.0, -10.0, -10.0), max: v(10.0, 10.0, 10.0) }, step: 8.0 };
         let charts = charts::of_scene(&placed, &faces, &[], &lattice);
         let bvh = Bvh::build(&faces, Vec::new());

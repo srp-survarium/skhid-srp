@@ -286,6 +286,8 @@ struct Surface {
     material: Material,
     /// 0 the most detailed: the one that occludes.
     lod: u8,
+    /// Its place in the level's list of surfaces.
+    place: u16,
     name: String,
 }
 
@@ -314,15 +316,15 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
             .map(|surfaces| surfaces.children().into_iter().filter_map(ConfigValue::as_str).collect())
             .unwrap_or_default()
     };
-    let surfaces: Vec<(u8, &str)> = ["LOD0", "LOD1", "LOD2"]
+    let surfaces: Vec<(u8, u16, &str)> = ["LOD0", "LOD1", "LOD2"]
         .into_iter()
         .zip(0u8..)
-        .flat_map(|(name, lod)| of_lod(name).into_iter().map(move |surface| (lod, surface)))
+        .flat_map(|(name, lod)| of_lod(name).into_iter().zip(0u16..).map(move |(surface, place)| (lod, place, surface)))
         .collect();
-    if !surfaces.iter().any(|&(lod, _)| lod == 0) {
+    if !surfaces.iter().any(|&(lod, _, _)| lod == 0) {
         model.once.insert("models with no LOD0 surface", 1);
     }
-    for (lod, surface) in surfaces {
+    for (lod, place, surface) in surfaces {
         let material_name = settings
             .get("material_settings")
             .and_then(|materials| materials.get(surface))
@@ -338,7 +340,7 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
             Ok(mesh) if lod > 0 => {
                 if material != Material::Clear {
                     *model.each.entry("triangles of less detailed levels").or_default() += mesh.triangles.len();
-                    model.meshes.push(Surface { mesh, material, lod, name: surface.to_owned() });
+                    model.meshes.push(Surface { mesh, material, lod, place, name: surface.to_owned() });
                 }
             }
             Ok(mesh) => {
@@ -350,7 +352,7 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
                 *model.each.entry(name).or_default() += mesh.triangles.len();
                 if material != Material::Clear {
                     *model.once.entry(if mesh.volume() >= 0.0 { "meshes whose stored normals face out" } else { "meshes whose stored normals face in" }).or_default() += 1;
-                    model.meshes.push(Surface { mesh, material, lod, name: surface.to_owned() });
+                    model.meshes.push(Surface { mesh, material, lod, place, name: surface.to_owned() });
                 }
             }
             Err(MeshError::Skinned) if lod > 0 => {}
@@ -374,6 +376,8 @@ pub struct Placed {
     pub model: String,
     pub surface: String,
     pub lod: u8,
+    /// Its place in the model's list of that level's surfaces (the game's own order).
+    pub place: u16,
     /// Its triangles in the mesh's order (the order the game draws them in): a run of [`Scene::faces`] for level
     /// 0, of [`Scene::lesser`] for the others.
     pub first: usize,
@@ -389,8 +393,10 @@ pub struct Scene {
     /// The triangles of the solid surfaces' less detailed levels, which occlude nothing, and their normals.
     pub lesser: Vec<Face>,
     pub lesser_normals: Vec<[Vec3; 3]>,
-    /// The solid surfaces, every level.
+    /// The solid surfaces, every level, a render visual's after another's.
     pub placed: Vec<Placed>,
+    /// Every render visual's position, in the project's order.
+    pub visuals: Vec<Vec3>,
     /// The alpha maps the faces' [`Skin::Cutout`] name.
     pub maps: Vec<AlphaMap>,
     /// Where each placed model with a face stands: what the grid's box is taken from.
@@ -414,10 +420,22 @@ impl Scene {
         let mut textures = Textures::default();
         let mut models: HashMap<String, Model> = HashMap::new();
         let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+        // The render visuals the breakable fixtures' patch shows, hides or moves (`srp_lamps`, lamps.rs: a fixture's
+        // intact and broken models, its loose pieces): they are not static, and no part of the bake.
+        let mut changing = std::collections::HashSet::new();
+        for row in config.get("srp_lamps").and_then(|lamps| lamps.get("lamps")).map(ConfigValue::children).unwrap_or_default() {
+            for list in ["visuals", "loose"] {
+                for visual in row.get(list).map(ConfigValue::children).unwrap_or_default() {
+                    let index = visual.get("index").and_then(ConfigValue::as_i32).ok_or_else(|| Error(format!("{path}: a fixture's visual with no index")))?;
+                    changing.insert(index as usize);
+                }
+            }
+        }
         let (mut faces, mut normals) = (Vec::new(), Vec::new());
         let (mut lesser, mut lesser_normals) = (Vec::new(), Vec::new());
         let mut all_placed = Vec::new();
         let mut positions = Vec::new();
+        let mut visual_positions = Vec::new();
         for (visual_index, visual) in visuals.iter().enumerate() {
             let lib = visual.get("lib_name").and_then(ConfigValue::as_str).ok_or_else(|| Error(format!("{path}: a render visual with no lib_name")))?;
             let position = float3(visual, "position").ok_or_else(|| Error(format!("{path}: {lib} has no position")))?;
@@ -434,8 +452,12 @@ impl Scene {
             for (name, count) in &model.each {
                 *counts.entry(name).or_default() += count;
             }
+            visual_positions.push(position);
+            if changing.contains(&visual_index) {
+                continue;
+            }
             let placement = Placement::new(position, angles, scale);
-            for Surface { mesh, material, lod, name } in &model.meshes {
+            for Surface { mesh, material, lod, place, name } in &model.meshes {
                 let placed: Vec<Vec3> = mesh.vertices.iter().map(|&vertex| placement.apply(vertex)).collect();
                 let turned: Vec<Vec3> = mesh.normals.iter().map(|&normal| placement.apply_normal(normal)).collect();
                 let (into, into_normals) = if *lod == 0 { (&mut faces, &mut normals) } else { (&mut lesser, &mut lesser_normals) };
@@ -448,6 +470,7 @@ impl Scene {
                         model: lib.to_owned(),
                         surface: name.clone(),
                         lod: *lod,
+                        place: *place,
                         first: into.len(),
                         count: mesh.triangles.len(),
                     });
@@ -468,6 +491,7 @@ impl Scene {
             }
         }
         counts.insert("placed models", visuals.len());
+        counts.insert("placed models a fixture shows, hides or moves (left out)", changing.len());
         counts.insert("distinct models", models.len());
         counts.insert("alpha maps", textures.maps.len());
         if let Some(broken) = faces.iter().flat_map(|face| face.corners).find(|corner| !corner.is_finite()) {
@@ -513,7 +537,7 @@ impl Scene {
             .into_iter()
             .filter_map(|point| float3(point, "position"))
             .collect();
-        Ok(Self { faces, normals, lesser, lesser_normals, placed: all_placed, maps: textures.maps, positions, spawns, digest, counts, unread: textures.unread })
+        Ok(Self { faces, normals, lesser, lesser_normals, placed: all_placed, visuals: visual_positions, maps: textures.maps, positions, spawns, digest, counts, unread: textures.unread })
     }
 }
 
