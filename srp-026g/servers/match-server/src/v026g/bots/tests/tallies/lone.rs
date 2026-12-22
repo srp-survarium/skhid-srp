@@ -14,8 +14,8 @@ use super::*;
 
 /// A life that ends so soon after its spawn is a short one, ms.
 const SHORT_LIFE_MS: u32 = 10_000;
-/// A life that never went so far from where it began, in [`SHORT_LIFE_MS`] or more, was stranded there, m.
-const STRANDED_M: f32 = 3.0;
+/// A life has left the place where it began once it went so far from it, m.
+const LEFT_M: f32 = 3.0;
 /// The bots that fired on a body so long before its death, ms, and how many of them make it a death to a pile.
 const PILE_MS: u32 = 2_000;
 const PILE: usize = 3;
@@ -29,8 +29,11 @@ struct Life {
     alive: bool,
     spawned: u32,
     from: Vec3,
-    /// It went [`STRANDED_M`] from where it began.
+    /// It went [`LEFT_M`] from where it began.
     left: bool,
+    /// It stood on a floor of the grid, and on one with a walk back to the map's main area (`WalkGrid::returns`).
+    stood: bool,
+    led_back: bool,
     /// Its bot was out of rounds at the last tick.
     dry: bool,
     /// What its bot named the life before by (`BotLife::life_key`): it knows of this one once it has named it anew, at the first world
@@ -41,9 +44,18 @@ struct Life {
 }
 
 impl Life {
-    /// Whether it was stranded, `at` its end or the match's.
+    /// It stands on the floor `node`. Whether it began on one that leads nowhere: true at the first floor of such a life.
+    fn stand(&mut self, grid: &mapdata::WalkGrid, node: mapdata::NodeId) -> bool {
+        let (first, back) = (!self.stood, grid.returns(node));
+        self.stood = true;
+        self.led_back |= back;
+        first && !back
+    }
+
+    /// Whether it was stranded, `at` its end or the match's: it lived for [`SHORT_LIFE_MS`] and no floor it stood on leads back to the
+    /// map, however far it walked there. A fight on the spot, or a zone that shuts the way for a while, strands nobody.
     fn stranded(&self, at: u32) -> bool {
-        !self.left && at.saturating_sub(self.spawned) >= SHORT_LIFE_MS
+        !self.led_back && at.saturating_sub(self.spawned) >= SHORT_LIFE_MS
     }
 }
 
@@ -55,7 +67,9 @@ struct Counts {
     lives_ended: u32,
     short_lives: u32,
     stranded: u32,
-    /// The lives still where they began after [`SHORT_LIFE_MS`], the stranded and those that left later.
+    /// The lives that began on a floor that leads nowhere: a map with such a point shows them here, or [`Life::stranded`] is blind.
+    closed_spawns: u32,
+    /// The lives still within [`LEFT_M`] of where they began after [`SHORT_LIFE_MS`].
     slow_to_leave: u32,
     dry_deaths: u32,
     piled_deaths: u32,
@@ -74,7 +88,7 @@ struct Counts {
 impl Counts {
     fn add(&mut self, other: &Self) {
         let Self {
-            living_ticks, lives, lives_ended, short_lives, stranded, slow_to_leave, dry_deaths, piled_deaths, no_enemy_ticks, no_play_runs, no_play_ms_max,
+            living_ticks, lives, lives_ended, short_lives, stranded, closed_spawns, slow_to_leave, dry_deaths, piled_deaths, no_enemy_ticks, no_play_runs, no_play_ms_max,
             shots, traps_laid, traps_near_spawn,
         } = *other;
         self.living_ticks += living_ticks;
@@ -82,6 +96,7 @@ impl Counts {
         self.lives_ended += lives_ended;
         self.short_lives += short_lives;
         self.stranded += stranded;
+        self.closed_spawns += closed_spawns;
         self.slow_to_leave += slow_to_leave;
         self.dry_deaths += dry_deaths;
         self.piled_deaths += piled_deaths;
@@ -191,7 +206,10 @@ impl LoneTally {
                 continue;
             }
             counts.living_ticks += 1;
-            life.left |= (body.feet - life.from).length() >= STRANDED_M;
+            life.left |= (body.feet - life.from).length() >= LEFT_M;
+            if let (Some(node), false) = (body.node, body.in_air(now)) {
+                counts.closed_spawns += u32::from(life.stand(&game.world.grid, node));
+            }
             counts.slow_to_leave += u32::from(!life.left && now == life.spawned + SHORT_LIFE_MS);
             let Some(bot) = bots.bots[place].as_ref() else {
                 continue;
@@ -256,7 +274,7 @@ impl LoneTally {
                 serde_json::json!({
                     "places": places, "kills": kills, "deaths": deaths,
                     "living_s": seconds(sum.living_ticks), "lives": sum.lives, "lives_ended": sum.lives_ended,
-                    "short_lives": sum.short_lives, "stranded": sum.stranded, "slow_to_leave": sum.slow_to_leave, "dry_deaths": sum.dry_deaths,
+                    "short_lives": sum.short_lives, "stranded": sum.stranded, "closed_spawns": sum.closed_spawns, "slow_to_leave": sum.slow_to_leave, "dry_deaths": sum.dry_deaths,
                     "piled_deaths": sum.piled_deaths, "no_enemy_s": seconds(sum.no_enemy_ticks),
                     "no_play_runs": sum.no_play_runs, "no_play_ms_max": sum.no_play_ms_max, "spawn_fallbacks": crowded,
                     "shots": sum.shots, "traps_laid": sum.traps_laid, "traps_near_spawn": sum.traps_near_spawn,
@@ -346,4 +364,35 @@ fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -
         "strikes_pressed": pressed, "strikes_landed": landed, "battery_rung_deaths": deaths, "stale_gun_ticks": stale,
         "rungs": (0..places).map(|place| rule.ladder_kills(place)).collect::<Vec<_>>(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v026g::bots::body::tests::floor;
+
+    /// Ground, and a roof 8 m over it that no walk and no jump leads off: a life on the roof is stranded wherever it goes there, one on the
+    /// ground never, though it stands still, and one that came down to the ground no more.
+    #[test]
+    fn a_life_is_stranded_where_no_floor_leads_back() {
+        let mut triangles = floor(0.0, 0.0, 60.0, 40.0, 0.0).to_vec();
+        triangles.extend(floor(20.0, 10.0, 40.0, 30.0, 8.0));
+        let (roof, ground) = (Vec3::new(30.0, 8.0, 20.0), Vec3::new(5.0, 0.0, 5.0));
+        let spawns = [ground, roof];
+        let grid = mapdata::WalkGrid::build_kept(&triangles, [0.0, 0.0, 60.0, 40.0], 0.25, mapdata::Body::default(), &spawns, &spawns);
+        let node = |at: Vec3| grid.locate_within(at, 0.5, 0.5).expect("a floor");
+        let spawned = 1_000;
+        let life = Life { alive: true, spawned, ..Life::default() };
+        let (mut on_roof, mut on_ground) = (life, life);
+        assert!(on_roof.stand(&grid, node(roof)), "it began on a floor that leads nowhere");
+        for x in 22..38 {
+            assert!(!on_roof.stand(&grid, node(Vec3::new(x as f32, 8.0, 12.0))), "told once");
+        }
+        assert!(!on_ground.stand(&grid, node(ground)));
+        let ten_s = spawned + SHORT_LIFE_MS;
+        assert!(on_roof.stranded(ten_s) && !on_roof.stranded(ten_s - 1) && !on_ground.stranded(ten_s));
+        on_roof.stand(&grid, node(Vec3::new(45.0, 0.0, 20.0)));
+        assert!(!on_roof.stranded(ten_s), "it found a way down");
+        assert!(life.stranded(ten_s), "a body that stands on no floor of the grid has no way either");
+    }
 }
