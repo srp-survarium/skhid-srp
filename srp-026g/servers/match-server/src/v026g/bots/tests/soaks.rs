@@ -1,4 +1,8 @@
+use super::objective::LoneMode;
+use super::standin_ffa::Goal;
+use super::standin_race::RaceRule;
 use super::*;
+use survarium::v026g::lobby::rooms::RoomSize;
 
 /// A short run every build: two minutes of 4 against 4, fights and no
 /// input out of the rules.
@@ -287,8 +291,8 @@ pub(crate) fn raids_in_whole_battery_matches() {
             let out = soak_tuned(4, 3, 0, None, 900, seed, tuning.clone());
             stolen += out.stolen;
             delivered += out.delivered[0] + out.delivered[1];
-            if let Some(team) = out.winner {
-                wins[usize::from(team)] += 1;
+            if let Some(winner) = out.winner {
+                wins[team_of(winner)] += 1;
                 decided += u32::from(out.end_s < 899.0);
             }
             eprintln!(
@@ -415,4 +419,96 @@ pub(crate) fn friends_near_margin_off_and_on() {
             }
         }
     }
+}
+
+/// The bots' tunings of a soak of lone players: the bench's, one crew.
+fn lone_tunings() -> super::tuning::CrewTunings {
+    super::tuning::CrewTunings::new(Arc::new(bench_tuning()))
+}
+
+/// Rooms of 8 and of 10 lone players play to the kills that win. One of them wins with exactly those kills, every death is one other
+/// player's kill, no bot stays without a play past its commander's period, and no side is told anything: no callout but its own, no
+/// cheat, nothing of what only a team has.
+#[test]
+pub(crate) fn lone_players_race_to_the_kills_that_win() {
+    for (places, seed) in [(8, 1), (10, 2)] {
+        let (out, mut bots, game) = lone_soak(LoneMode::FreeForAll, RoomSize::InAll(places), 900, seed, lone_tunings());
+        let Some(Side::Lone(winner)) = out.winner else {
+            panic!("{places} places: no winner in {} s, kills {:?}", out.end_s, game.stats);
+        };
+        assert_eq!(game.stats[winner].0, standin_ffa::KILLS_TO_WIN);
+        assert!(game.stats.iter().enumerate().all(|(place, stats)| place == winner || stats.0 < standin_ffa::KILLS_TO_WIN));
+        assert_eq!(out.kills, [game.stats.iter().map(|stats| stats.0).sum(), 0], "one crew has them all");
+        assert_eq!((game.team_hits, game.team_kills), (0, 0), "a lone player has no mate to hit");
+        let cell = LoneCell { map: "field".into(), seed: seed as u32, arms: "one", twist: None, played_s: out.end_s as u32, seats: &seats_of(&game), roles: Vec::new(), side_state_bytes: None };
+        let line = out.lone.as_ref().expect("a lone match's counts").json(&game, &cell);
+        let crew = &line["by_crew"][0];
+        assert_eq!((crew["no_play_runs"].as_u64(), crew["stranded"].as_u64()), (Some(0), Some(0)), "{line}");
+        // At most two commander passes a poll, and never more searches under way than a poll goes on with.
+        assert!(line["commander_passes_max"].as_u64() <= Some(2) && line["searches_under_way_max"].as_u64() <= Some(2), "{line}");
+        for state in bots.sides.iter_mut() {
+            let Side::Lone(place) = state.side else { panic!("{} in a match of lone players", state.side) };
+            assert!(state.cheats.is_none(), "{}", state.side);
+            assert_eq!(state.knowledge.heard_by(place, game.tick), [], "{}: another player's callout", state.side);
+            assert_eq!(state.knowledge.stolen.thefts_match, 0, "{}", state.side);
+        }
+    }
+}
+
+/// The seats of a game's bodies.
+fn seats_of(game: &Game) -> Vec<Seat> {
+    game.bodies.iter().map(Body::seat).collect()
+}
+
+/// The two arms of one room are two crews by place: each place's kills are in its arm's column.
+#[test]
+pub(crate) fn two_arms_of_a_room_are_counted_apart() {
+    let mut tunings = lone_tunings();
+    tunings.split_by_place(super::tuning::FirstHas::Odd);
+    let (out, bots, game) = lone_soak(LoneMode::FreeForAll, RoomSize::InAll(8), 90, 3, tunings);
+    let kills = |first: usize| -> u32 { game.stats.iter().skip(first).step_by(2).map(|stats| stats.0).sum() };
+    assert_eq!(out.kills, [kills(1), kills(0)], "the odd places are the first arm");
+    assert!(out.kills.iter().all(|&kills| kills > 0), "{:?}", out.kills);
+    assert_eq!(bots.sides.crews().count(), 2);
+}
+
+/// Arms Race on the field: the ladder is climbed by kills with the rung's own gun alone, the bots learn their new gun from the next
+/// world, and the first to strike with the battery wins.
+#[test]
+pub(crate) fn lone_players_climb_the_ladder_and_one_wins_by_the_strike() {
+    let (out, bots, game) = lone_soak(LoneMode::ArmsRace, RoomSize::InAll(8), 1_800, 4, lone_tunings());
+    let lone = game.lone.as_ref().expect("a lone match");
+    let Goal::Race(race) = &lone.goal else { panic!("{:?}", lone.goal) };
+    let ladder_kills: Vec<u32> = (0..8).map(|place| u32::from(race.ladder_kills(place))).collect();
+    let Some(Side::Lone(winner)) = out.winner else {
+        panic!("no winner in {} s, on the ladder {ladder_kills:?}, {:?}", out.end_s, race.climbed);
+    };
+    assert_eq!(ladder_kills[winner], RaceRule::GOAL);
+    for (place, &kills) in ladder_kills.iter().enumerate() {
+        assert!(kills <= game.stats[place].0, "place {place}: {kills} on the ladder, {:?}", game.stats[place]);
+        assert!(place == winner || kills < RaceRule::GOAL);
+        // A gun it has had for two seconds or more its bot knows of.
+        let has = race.arms_of(place).primary.0;
+        if race.gun_at(place, game.tick) == race.gun_at(place, game.tick - 2_000) {
+            let held = bots.bots[place].as_ref().expect("a bot").reflex.held_gun();
+            assert_eq!(held.item, has.item, "place {place}, {kills} on the ladder");
+        }
+    }
+    assert!(race.climbed[winner].strikes_landed == 1 && race.battery_rung_at.is_some());
+}
+
+/// Catch the Artifact on the field: the artefact is taken, lost with a life and taken again, and whoever has had it for the goal wins
+/// by the rule's own count.
+#[test]
+pub(crate) fn lone_players_take_the_artefact_and_one_wins_by_holding_it() {
+    let (out, _, game) = lone_soak(LoneMode::CatchTheBattery, RoomSize::InAll(8), 1_800, 5, lone_tunings());
+    let lone = game.lone.as_ref().expect("a lone match");
+    let Goal::Catch(rule) = &lone.goal else { panic!("{:?}", lone.goal) };
+    let held_s: Vec<u32> = (0..8).map(|place| rule.held_ms(place) / 1000).collect();
+    let Some(Side::Lone(winner)) = out.winner else {
+        panic!("no winner in {} s, held {held_s:?} s, {} takes, kills {:?}", out.end_s, rule.holds.len(), game.stats);
+    };
+    assert_eq!(held_s[winner], rule.goal_s(), "{held_s:?}");
+    assert!(held_s.iter().enumerate().all(|(place, &held)| place == winner || held < rule.goal_s()), "{held_s:?}");
+    assert!(rule.holds.iter().any(|hold| hold.died), "a carrier's death drops it: {:?}", rule.holds);
 }

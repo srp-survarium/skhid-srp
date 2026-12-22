@@ -22,6 +22,8 @@
 //!   within 0.2 m of a battery's middle, 0.6 m of a use box's; the drop
 //!   key held, or a new fire press, drops it, and the weapon is up again
 //!   its `show_time` later (`Gun::show_ms`); a carrier cannot sprint;
+//! - a match of lone players ([`standin_ffa`]): each spawns where the free-for-all patch's own rule puts him, and the first to the
+//!   map's kills wins; nobody has a mate;
 //! - Team Deathmatch: each death costs the team a ticket; a team out of
 //!   tickets no longer respawns, and loses when its last body dies;
 //! - a world of every body, the statistics and the batteries comes every
@@ -51,6 +53,7 @@ use super::hazards::{Hazard, Hazards};
 use super::kin::{Blend, Kinematics, TICK_S, forward, to_world};
 use super::recoil::{Cadence, Recoil, kick_of};
 use super::rng::Rng;
+use super::side::Crew;
 use super::trace::Trace;
 use super::tuning::Tuning;
 use super::view::{BatteryState, Clock, WorldFacts};
@@ -67,6 +70,7 @@ mod blind_walk;
 mod blocked_census;
 mod camper;
 mod dead_links_carry;
+mod dealt_guns;
 mod deep_landing_spots;
 mod door_walk;
 mod drift_replay;
@@ -89,6 +93,7 @@ mod hump_deck;
 mod job_spot_stages;
 #[cfg(feature = "jump-test")]
 mod jump_pool;
+pub(super) mod kill_feed;
 mod kits;
 mod late_map;
 mod layer_table;
@@ -112,6 +117,7 @@ mod reference_replay;
 mod refused_sprint;
 mod rest_spots;
 mod roof_spot;
+mod seats;
 mod settings;
 mod sight;
 mod sneak_to_sprint_link;
@@ -119,15 +125,18 @@ mod soak;
 mod soaks;
 mod sorted;
 mod sorted_use;
+mod spawn_readers;
 mod spot_suite;
 mod stale_intent;
 mod standin;
 mod standin_aim;
 mod standin_body;
 mod standin_capsule;
+mod standin_catch;
 mod standin_client_body;
 mod standin_climb;
 mod standin_damage;
+mod standin_ffa;
 pub(crate) mod standin_fields;
 mod standin_grenade;
 mod standin_heal;
@@ -136,6 +145,7 @@ mod standin_hunter;
 mod standin_jump;
 mod standin_level;
 mod standin_protection;
+mod standin_race;
 mod standin_research;
 mod standin_slide;
 mod standin_smoke;
@@ -154,6 +164,7 @@ mod team_tuning;
 mod trap_react;
 mod trap_release;
 mod traps;
+mod two_team_lines;
 mod unclear_aim;
 pub(crate) mod upper;
 mod view_helper;
@@ -179,6 +190,7 @@ pub(crate) use team_kit::scope as team_kit_scope;
 pub(crate) use standin_watch::{AT_REST_MPS, Watch, lane_look};
 mod view_error;
 pub(crate) use view_error::{FixOf, ViewError};
+use seats::*;
 use settings::*;
 pub(crate) use settings::EnemyLanes;
 /// [lip fixpoint] The bench's settings, for the test-only parts outside `tests` (`body::stays_up`'s dual run).

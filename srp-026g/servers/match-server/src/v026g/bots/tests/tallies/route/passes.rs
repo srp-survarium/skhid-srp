@@ -285,7 +285,7 @@ impl RouteTopic for Passes {
                     (None, true) => Death::NearDoor,
                     (None, false) => Death::Elsewhere,
                 };
-                let team = usize::from(run.teams[place].unwrap_or(0).min(1));
+                let team = run.crews[place].unwrap_or(0);
                 self.deaths[team][usize::from(carrying)][death as usize] += 1;
             }
             return;
@@ -341,7 +341,7 @@ impl RouteTopic for Passes {
                 if let Some(spot) = spot {
                     let speed = (dx * dx + dz * dz).sqrt() / (TICK_MS as f32 / 1000.0);
                     self.watching[place] = Some(Watch {
-                        team: usize::from(run.teams[place].unwrap_or(0).min(1)),
+                        team: run.crews[place].unwrap_or(0),
                         spot,
                         from_ms: at.time,
                         last_ms: at.time,

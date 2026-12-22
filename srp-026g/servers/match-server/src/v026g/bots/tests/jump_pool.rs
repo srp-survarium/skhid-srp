@@ -228,7 +228,7 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
                     continue;
                 }
                 for (other, body) in game.bodies.iter().enumerate() {
-                    if body.alive && Side::of_byte(body.team) != side && body.feet.distance_xz(me.feet) < 1.5 && (body.feet.y - me.feet.y).abs() < 1.5 {
+                    if body.alive && body.side != side && body.feet.distance_xz(me.feet) < 1.5 && (body.feet.y - me.feet.y).abs() < 1.5 {
                         report.crowded_ticks += 1;
                         *report.crowded_by.entry(format!("try {} / enemy {}", test.phase_name(place), test.phase_name(other))).or_default() += 1;
                         if report.crowded_first.len() < 5 {

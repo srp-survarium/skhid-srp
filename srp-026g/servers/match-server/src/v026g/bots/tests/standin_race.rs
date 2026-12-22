@@ -1,0 +1,328 @@
+//! Arms Race (mode 20) as the stand-in plays it: the rule's own state machine (`survarium::v026g::arms_race::Rule`) stepped at each kill,
+//! as the exe patch steps it (`docs/notes/arms-race.md`). A body's client puts the gun of its rung in its hands at the kill that ends the
+//! one before, so from there it fires that gun, whatever its bot takes it to hold; the bot learns it from the next world, as every
+//! other bot does ([`tell`]). After the last gun it has the battery in its hands: no shot, and one strike that lands wins the match.
+//!
+//! The strike is a **model** of the battery's (exe patch 143, `docs/notes/battery-hit.md`): the melee key, [`STRIKE_MS`] to the hit, one
+//! victim, dead at once. Whom it meets is a cone about the look in place of the patch's fifteen rays, against a body's middle in place
+//! of its boxes, and the battery is out [`TAKEN_OUT_MS`] after the rung or the respawn that puts it in the hands.
+
+use mapdata::{RayTree, Vec3};
+use srp_validate::arms_race_rule::{
+    Action, Event, Gun as RungGun, LADDER_KILLS, Ladder, Outcome, PLACES, Place as RulePlace, Rule, Rung, Weapon,
+};
+use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::match_msgs::static_info::MatchProfile;
+
+use super::super::guns::{self, Arms, Gun};
+use super::super::reflex::{EnemyShot, WeaponKind};
+use super::super::shot_reach;
+use super::super::view::{LoneShown, Place};
+use super::standin::{Game, Kill, KillWith};
+use super::standin_ffa::{Goal, LoneRule};
+use super::{Bots, Note, key};
+
+/// From the melee key to the hit, ms, and from one swing's start to the next's (`battery-hit.md`, "How the game times the states").
+const STRIKE_MS: u32 = 200;
+const SWING_MS: u32 = 550;
+/// From the last gun's second kill, or a respawn on the battery's rung, to the battery held up: the gun put away (about a second), and
+/// the battery's own 0.5 s, ms.
+const TAKEN_OUT_MS: u32 = 1_500;
+/// How far from the striker's eye a body's middle can be, m: the rays' 1.7 m to its surface, and half a body.
+const REACH_M: f32 = 1.7 + 0.3;
+/// How far aside of the look it can be: half the fan of the patch's rays (0.6 m wide 0.7 m ahead), and half a body, m.
+const FAN: f32 = 0.3 / 0.7;
+const HALF_BODY_M: f32 = 0.25;
+
+/// The last swing of a body: when it began, and whether it has met its moment to hit.
+#[derive(Clone, Copy, Debug)]
+struct Swing {
+    began: u32,
+    over: bool,
+}
+
+/// What a place's client has done of the rule.
+#[derive(Clone, Debug)]
+struct Climber {
+    /// What it is armed with on each rung, by [`RungGun::index`].
+    arms: Vec<&'static Arms>,
+    /// The gun in its kit now.
+    held: RungGun,
+    /// Since when it has the battery (the rung's kill, or the respawn on it).
+    battery_since: Option<u32>,
+    swing: Option<Swing>,
+    /// The gun the bots were last told it has.
+    told: RungGun,
+}
+
+/// What the bench counts of the rule, by place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Climbed {
+    pub(crate) strikes_pressed: u32,
+    pub(crate) strikes_landed: u32,
+    pub(crate) battery_rung_deaths: u32,
+    /// Ticks with the fire key down while its bot took it to hold another gun than it did.
+    pub(crate) stale_gun_ticks: u32,
+}
+
+/// The rule of a match.
+#[derive(Clone, Debug)]
+pub(crate) struct RaceRule {
+    ladder: Ladder,
+    rule: Rule,
+    climbers: Vec<Climber>,
+    /// Every change of a gun: when, whose, to which.
+    changes: Vec<(u32, Place, RungGun)>,
+    pub(crate) climbed: Vec<Climbed>,
+    /// When the first body had the battery.
+    pub(crate) battery_rung_at: Option<u32>,
+}
+
+fn rule_place(place: Place) -> RulePlace {
+    u8::try_from(place).ok().and_then(RulePlace::new).expect("a place of the match")
+}
+
+impl RaceRule {
+    /// The rule of a match whose `profiles` were armed with `ladder` (`arms_race::arm`).
+    pub(crate) fn new(ladder: Ladder, profiles: &[MatchProfile]) -> Self {
+        assert!(profiles.len() <= PLACES, "{} places", profiles.len());
+        let climber = |profile: &MatchProfile| {
+            let kit = guns::first_kit(profile).expect("the kit of the match");
+            let on = |rung| Arms::issued(&guns::on_rung(profile, kit, &rung), kit).expect("a gun of the ladder");
+            let arms = ladder.guns().map(|(_, rung)| on(rung)).collect();
+            Climber { arms, held: RungGun::FIRST, battery_since: None, swing: None, told: RungGun::FIRST }
+        };
+        Self {
+            ladder,
+            rule: Rule::NEW,
+            climbers: profiles.iter().map(climber).collect(),
+            changes: Vec::new(),
+            climbed: vec![Climbed::default(); profiles.len()],
+            battery_rung_at: None,
+        }
+    }
+
+    /// What `place`'s client has armed it with.
+    pub(crate) fn arms_of(&self, place: Place) -> &'static Arms {
+        let climber = &self.climbers[place];
+        climber.arms[climber.held.index()]
+    }
+
+    /// Whether `place` is on the battery's rung: it fires no gun.
+    pub(crate) fn has_battery(&self, place: Place) -> bool {
+        self.rule.rung(rule_place(place)) == Rung::Battery
+    }
+
+    /// `place` spawns at `tick`: with the gun of its rung, or on the battery's with the kit's own gun, put away for the battery.
+    pub(crate) fn spawned(&mut self, place: Place, tick: u32) {
+        if self.has_battery(place) {
+            self.climbers[place].battery_since = Some(tick);
+            self.hold(place, RungGun::FIRST, tick);
+        }
+        self.climbers[place].swing = None;
+    }
+
+    fn hold(&mut self, place: Place, gun: RungGun, tick: u32) {
+        if self.climbers[place].held != gun {
+            self.climbers[place].held = gun;
+            self.changes.push((tick, place, gun));
+        }
+    }
+
+    /// `killer` killed `victim` at `tick` `with` what. The winner, once there is one.
+    pub(crate) fn kill(&mut self, killer: Place, victim: Place, with: KillWith, tick: u32) -> Option<Place> {
+        self.climbed[victim].battery_rung_deaths += u32::from(self.has_battery(victim));
+        let weapon = match with {
+            KillWith::Gun => Weapon::Ladder(self.climbers[killer].held),
+            KillWith::Strike => Weapon::BatteryStrike,
+            KillWith::Blast => Weapon::Other,
+        };
+        let (rule, action) = self.rule.step(Event::Kill { killer: rule_place(killer), victim: rule_place(victim), weapon });
+        self.rule = rule;
+        match action {
+            Some(Action::Arm { rung: Rung::Gun { gun, .. }, .. }) => self.hold(killer, gun, tick),
+            Some(Action::Arm { rung: Rung::Battery, .. }) => {
+                self.climbers[killer].battery_since = Some(tick);
+                self.battery_rung_at.get_or_insert(tick);
+            }
+            Some(Action::Won { .. }) | None => {}
+        }
+        match self.rule.outcome() {
+            Outcome::Playing => None,
+            Outcome::Won(place) => Some(place.index()),
+        }
+    }
+
+    /// `place` has the melee key down at `tick`, on the ground: a swing of the battery begins when it is held up and none is under way.
+    fn melee_key(&mut self, place: Place, tick: u32) {
+        let climber = &mut self.climbers[place];
+        let held_up = climber.battery_since.is_some_and(|since| tick >= since + TAKEN_OUT_MS);
+        if held_up && climber.swing.is_none_or(|swing| tick >= swing.began + SWING_MS) {
+            climber.swing = Some(Swing { began: tick, over: false });
+            self.climbed[place].strikes_pressed += 1;
+        }
+    }
+
+    /// Whether `place`'s swing comes to its hit at `tick`: once a swing.
+    fn hits_now(&mut self, place: Place, tick: u32) -> bool {
+        match self.climbers[place].swing.as_mut() {
+            Some(swing) if !swing.over && tick >= swing.began + STRIKE_MS => {
+                swing.over = true;
+                true
+            }
+            Some(_) | None => false,
+        }
+    }
+
+    /// The gun in `place`'s kit in a world of `tick`.
+    pub(crate) fn gun_at(&self, place: Place, tick: u32) -> RungGun {
+        let last = self.changes.iter().rev().find(|&&(at, whose, _)| whose == place && at <= tick);
+        last.map_or(RungGun::FIRST, |&(.., gun)| gun)
+    }
+
+    /// What every player's HUD shows of it, as a world tells the bots.
+    pub(crate) fn shown(&self) -> LoneShown {
+        LoneShown::of_race(&self.rule)
+    }
+
+    /// The kills that counted for `place`'s ladder.
+    pub(crate) fn ladder_kills(&self, place: Place) -> u8 {
+        self.rule.ladder_kills(rule_place(place))
+    }
+
+    /// `place` has `keys` down with `gun`, as its bot takes it to hold: a tick of fire with another in its client's hands is counted.
+    pub(crate) fn count_stale_gun(&mut self, place: Place, keys: u32, gun: &Gun) {
+        let stale = !self.has_battery(place) && gun.item != self.arms_of(place).primary.0.item;
+        self.climbed[place].stale_gun_ticks += u32::from(stale && keys & key::FIRE != 0);
+    }
+
+    /// The ladder kills that win: every gun's, and the strike's.
+    pub(crate) const GOAL: u32 = LADDER_KILLS as u32;
+}
+
+/// Whom a strike from `eye` along the look `dir` meets of `others`, each a place and its body's middle: the one nearest the look,
+/// within reach and with nothing of `sight` between.
+fn struck(eye: Vec3, dir: Vec3, others: impl Iterator<Item = (Place, Vec3)>, sight: &RayTree) -> Option<Place> {
+    let aside_of = |middle: Vec3| {
+        let to = middle - eye;
+        let (far, along) = (to.length(), to.dot(dir));
+        let aside = (to - dir * along).length();
+        let met = along > 0.0 && far <= REACH_M && aside <= along * FAN + HALF_BODY_M;
+        (met && sight.ray_cast(eye, to * (1.0 / far), far).is_none()).then_some(aside)
+    };
+    let met = others.filter_map(|(place, middle)| Some((place, aside_of(middle)?)));
+    met.min_by(|a, b| a.1.total_cmp(&b.1)).map(|(place, _)| place)
+}
+
+/// The rule in the stand-in's tick; nothing in a match of another.
+impl Game {
+    fn race(&mut self) -> Option<&mut RaceRule> {
+        match self.lone.as_mut() {
+            Some(LoneRule { goal: Goal::Race(rule), .. }) => Some(rule),
+            Some(_) | None => None,
+        }
+    }
+
+    /// Before the inputs: each body's kit is the one with the gun its client has put in it.
+    pub(super) fn race_kits(&mut self) {
+        let Self { ref lone, ref mut kits, .. } = *self;
+        if let Some(LoneRule { goal: Goal::Race(rule), .. }) = lone {
+            for (place, kit) in kits.iter_mut().enumerate() {
+                *kit = Some(rule.arms_of(place));
+            }
+        }
+    }
+
+    /// Whether `place` has the battery of the last rung in its hands: no gun fires.
+    pub(super) fn battery_in_hands(&self, place: Place) -> bool {
+        matches!(&self.lone, Some(LoneRule { goal: Goal::Race(rule), .. }) if rule.has_battery(place))
+    }
+
+    /// `place` lives again at this tick.
+    pub(super) fn race_spawned(&mut self, place: Place) {
+        let tick = self.tick;
+        if let Some(rule) = self.race() {
+            rule.spawned(place, tick);
+        }
+    }
+
+    /// The strikes of this tick: the keys that begin one, and those that come to their hit. A blow meets where the bodies are at
+    /// its end, one victim, dead at once unless his spawn protects him.
+    pub(super) fn strikes(&mut self, tick: u32) {
+        if self.race().is_none() {
+            return;
+        }
+        for place in 0..self.bodies.len() {
+            let body = &self.bodies[place];
+            let (alive, on_ground) = (body.alive, !body.in_air(tick));
+            let melee = body.keys & key::MELEE != 0;
+            let (eye, dir) = (Self::eye(body), Self::use_dir(body));
+            let rule = self.race().expect("asked above");
+            if alive && on_ground && melee {
+                rule.melee_key(place, tick);
+            }
+            if !rule.hits_now(place, tick) || !alive {
+                continue;
+            }
+            let others = self.bodies.iter().enumerate().filter(|&(other, body)| other != place && body.alive);
+            let met = struck(eye, dir, others.map(|(other, body)| (other, Self::chest(body))), &self.world.sight);
+            if let Some(victim) = met
+                && self.protected_scale(victim, tick).is_some()
+            {
+                self.race().expect("asked above").climbed[place].strikes_landed += 1;
+                self.kill_with = KillWith::Strike;
+                self.kill(victim, place, Kill::Enemy, tick);
+                self.kill_with = KillWith::Gun;
+            }
+        }
+    }
+
+}
+
+/// The world of `world_tick` tells the bots each living place's gun of the ladder, as the server reads it from a world's pickup record
+/// (`game/driven.rs`): its own bot has it from here on, and the others take it for that weapon.
+pub(crate) fn tell(game: &mut Game, bots: &mut Bots, world_tick: u32) -> Vec<Note> {
+    let carried: Vec<(bool, u32)> = game.bodies.iter().map(|body| (body.alive, body.stock.load.rounds + body.stock.load.spare)).collect();
+    let Some(rule) = game.race() else {
+        return Vec::new();
+    };
+    let mut notes = Vec::new();
+    for (place, (alive, carried)) in carried.into_iter().enumerate() {
+        let gun = rule.gun_at(place, world_tick);
+        if !alive || gun == rule.climbers[place].told {
+            continue;
+        }
+        rule.climbers[place].told = gun;
+        notes.extend(bots.hold_rung(place, gun, Some(carried), world_tick));
+        let (rung, arms) = (rule.ladder.gun(gun), rule.climbers[place].arms[gun.index()]);
+        let dictionary = Dictionary::shared();
+        let ammo = dictionary.item(rung.ammo).map(|ammo| ammo.name.as_str());
+        bots.set_weapon(place, Some(WeaponKind::of_class(arms.primary.0.class)));
+        bots.set_shot_reach_of(place, shot_reach::reach_of_item(dictionary, rung.gun));
+        bots.set_enemy_shot_of(place, ammo.and_then(|ammo| EnemyShot::named(dictionary.item(rung.gun)?.name.as_str(), ammo)));
+    }
+    notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A strike meets the body nearest the look, within reach and in the cone, and nobody behind the wall or past the reach.
+    #[test]
+    fn a_strike_meets_one_body_in_front_within_reach() {
+        let open = RayTree::from_corners([]);
+        let eye = Vec3::new(0.0, 1.6, 0.0);
+        let look = Vec3::new(1.0, 0.0, 0.0);
+        let at = |x: f32, z: f32| Vec3::new(x, 1.3, z);
+        let meets = |others: &[(Place, Vec3)]| struck(eye, look, others.iter().copied(), &open);
+        assert_eq!(meets(&[(3, at(1.6, 0.1))]), Some(3));
+        assert_eq!(meets(&[(3, at(1.6, 0.6)), (4, at(1.5, 0.1))]), Some(4), "the one nearest the look");
+        assert_eq!(meets(&[(3, at(2.2, 0.0))]), None, "past the reach");
+        assert_eq!(meets(&[(3, at(1.0, 0.9))]), None, "beside it");
+        assert_eq!(meets(&[(3, at(-1.0, 0.0))]), None, "behind it");
+        let [low, high, far_low, far_high] = [(0.0, -3.0), (4.0, -3.0), (0.0, 3.0), (4.0, 3.0)].map(|(y, z)| Vec3::new(0.8, y, z));
+        let wall = RayTree::from_corners([[low, high, far_low], [high, far_high, far_low]]);
+        assert_eq!(struck(eye, look, [(3, at(1.6, 0.1))].into_iter(), &wall), None, "a wall between");
+    }
+}

@@ -99,6 +99,7 @@ pub(super) mod live_grenades;
 mod live_zones;
 pub mod maps;
 pub mod maps_cache;
+mod match_spawns;
 pub(super) mod motor;
 mod nav_drift;
 mod nav_log;
@@ -257,8 +258,8 @@ use search::long_kept;
 use sense::RayBudget;
 use side::Crew;
 use side::Side;
-#[cfg(any(test, feature = "client-test"))]
-use side::two_teams;
+#[cfg(test)]
+use side::column;
 use side_states::SideSlot;
 use side_states::SideState;
 use side_states::SideStates;

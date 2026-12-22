@@ -43,6 +43,8 @@ struct CommanderPass<'a> {
     level: u8,
     mode: Mode,
     opening_pass: bool,
+    /// The side's first pass of the match.
+    first_pass: bool,
     /// Whether the other team's bodies all count as humans for the team's lanes ([`Bots::bench_enemy_human_lanes`]).
     enemy_human_lanes: bool,
     /// Research's units (`MapMode::research`); none in another mode.
@@ -165,6 +167,7 @@ impl Bots {
             level: self.level,
             mode: self.mode,
             opening_pass: self.opening_pass,
+            first_pass: self.sides.side(slot).clock.last.is_none(),
             enemy_human_lanes,
             research_units: self.research_units.as_ref(),
             #[cfg(test)]
@@ -477,13 +480,7 @@ fn strike_gather_spot(
     let from_node = centroid
         .and_then(|c| tactics.world.grid.locate(c, 2.0))
         .or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == side)
-                .find_map(|s| tactics.world.grid.locate(s.position, 2.0))
+            tactics.spawns.of_side(side).find_map(|s| tactics.world.grid.locate(s.position, 2.0))
         });
     for (lo, hi) in [(16.0_f32, 32.0_f32), (20.0, 42.0)] {
         let query = tactics::SpotQuery {
@@ -1180,7 +1177,7 @@ mod tests {
     fn match_view(clock: u32, places: Vec<super::super::view::PlaceView>) -> MatchView {
         MatchView {
             world_time: clock,
-            mode: super::super::view::Mode::Batteries,
+            mode: super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
             time_left_s: 300.0,
             total_s: 600.0,
             standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },

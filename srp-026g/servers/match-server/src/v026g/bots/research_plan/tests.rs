@@ -46,7 +46,7 @@ fn plan_with_humans(
     let input = PlanInput {
         params: &p,
         shown,
-        team: 0,
+        team: crate::v026g::bots::side::Team::First,
         stations,
         bots,
         enemies,

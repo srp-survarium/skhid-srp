@@ -72,6 +72,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -334,7 +335,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         let stale_strike_point = cx.tuning.tdm.strike.is_some()
             && matches!(target, TargetRef::Point(pt) if !has_partner_death_near(cx, pt))
-            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets);
+            && (cx.team.orders.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == Some(crate::v026g::bots::objective::ScoreKind::Tickets));
         if !stale_strike_point {
             out.extend(cx.candidate(PlayKind::Trade, target, None));
         }
@@ -497,7 +498,7 @@ impl NoCover {
     }
 }
 
-/// [PL1] A team's cover Trades over the match (decision-neutral; the match-end line `the bots' cover Trades: ...`,
+/// [PL1] A side's cover Trades over the match (decision-neutral; the match-end line `the bots' cover Trades: ...`,
 /// [`Bots::cover_trade_report`](crate::v026g::bots::Bots::cover_trade_report)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct CoverCounts {
@@ -531,7 +532,21 @@ impl CoverCounts {
         }
     }
 
-    /// The team's part of the match-end line.
+    fn add(&mut self, other: Self) {
+        let Self { found, no_sight_spot, only_in_file, only_dead_lanes, taken, none_at_take, enemy_down, fight_over, mate_down, long_enough } = other;
+        self.found += found;
+        self.no_sight_spot += no_sight_spot;
+        self.only_in_file += only_in_file;
+        self.only_dead_lanes += only_dead_lanes;
+        self.taken += taken;
+        self.none_at_take += none_at_take;
+        self.enemy_down += enemy_down;
+        self.fight_over += fight_over;
+        self.mate_down += mate_down;
+        self.long_enough += long_enough;
+    }
+
+    /// The crew's part of the match-end line.
     fn line(&self) -> String {
         format!(
             "spot searches {}: found {}, none {} (no sight spot {}, only in file {}, only on dead lanes {}); taken {}, no spot at the \
@@ -553,11 +568,11 @@ impl CoverCounts {
 }
 
 impl crate::v026g::bots::Bots {
-    /// [PL1] The bots' cover Trades over the match as the match-end log line (`the bots' cover Trades: ...`), by team
+    /// [PL1] The bots' cover Trades over the match as the match-end log line (`the bots' cover Trades: ...`), by crew
     /// ([`CoverCounts::line`]).
     pub(crate) fn cover_trade_report(&self) -> String {
-        let [team0, team1] = self.memo.cover_counts();
-        format!("team 0: {}; team 1: {}", team0.line(), team1.line())
+        let counts = self.sides.by_crew(self.memo.cover_counts(), |sum: &mut CoverCounts, one| sum.add(one));
+        self.sides.crew_lines(&counts, CoverCounts::line)
     }
 }
 
@@ -808,14 +823,15 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{DangerSpot, Memory, ShotFrom, Source};
-    use crate::v026g::bots::view::{Death, Mode};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::Death;
 
     const SPOT: Vec3 = Vec3::new(38.0, 0.0, 33.0);
 
     /// Bot 0 at (28, 0, 35), its partner 2 died at `SPOT` `ago` ms back;
     /// the killer, enemy 1, heard at (48, 0, 34).
     fn widowed(ago: u32) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(28.0, 0.0, 35.0));
         s.bot(2, 0, SPOT).alive = false;
         s.enemy(1, 1, Vec3::new(48.0, 0.0, 34.0), Some(Source::Heard));
@@ -923,9 +939,9 @@ mod tests {
             s.view.mode = mode;
             trades(&s)[0].score.get()
         };
-        let batteries = score(Mode::Batteries);
-        assert_eq!(batteries, score(Mode::TeamDeathmatch));
-        assert_eq!(batteries, score(Mode::TimedBatteries));
+        let batteries = score(Mode::Teams(TeamMode::Batteries));
+        assert_eq!(batteries, score(Mode::Teams(TeamMode::TeamDeathmatch)));
+        assert_eq!(batteries, score(Mode::Teams(TeamMode::TimedBatteries)));
     }
 
     #[test]
@@ -966,7 +982,7 @@ mod tests {
     /// Bot 0 at (28, 0, 35), its partner 2 at (38, 0, 33) fighting enemy 1, whom bot 0 heard at (58, 0, 34).
     fn covering() -> Scenario {
         use crate::v026g::bots::know::Fighting;
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(28.0, 0.0, 35.0));
         s.bot(2, 0, SPOT);
         s.enemy(1, 1, Vec3::new(58.0, 0.0, 34.0), Some(Source::Heard));
@@ -982,7 +998,7 @@ mod tests {
     #[test]
     fn the_support_answers_a_mates_fight_in_every_mode_in_the_fight_band() {
         assert!(trades(&covering()).is_empty(), "off: no trade before a death");
-        for mode in [Mode::Batteries, Mode::TeamDeathmatch] {
+        for mode in [Mode::Teams(TeamMode::Batteries), Mode::Teams(TeamMode::TeamDeathmatch)] {
             let mut s = covering();
             s.view.mode = mode;
             s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
@@ -1014,7 +1030,7 @@ mod tests {
     fn pl1_no_cover_trade_is_offered_where_no_spot_covers_the_mates_fight() {
         use crate::v026g::bots::group;
         use crate::v026g::bots::know::{Answer, Fighting};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         s.bot(0, 0, Vec3::new(20.0, 0.0, 22.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 10.0));
@@ -1065,8 +1081,8 @@ mod tests {
         assert_eq!(taken, State::NoCover);
         assert_eq!(step(&mut taken, TargetRef::Place(2), &s.cx(0), &mut Rng::new(1)), Step::Failed("no spot covers the mate's fight"));
         assert_eq!(no_sight(group::counted()) - no_sight(before), 1, "one search");
-        let counts = s.memo.cover_counts();
-        assert_eq!((counts[0].no_sight_spot, counts[0].none_at_take, counts[0].found), (1, 1, 0));
+        let counts = s.memo.cover_counts()[0].1;
+        assert_eq!((counts.no_sight_spot, counts.none_at_take, counts.found), (1, 1, 0));
         // A wall's end moves into the ring: a spot round him now sees the enemy (bot 0's search 2 s on), and the cover is offered.
         s.enemy(1, 1, Vec3::new(55.0, 0.0, 30.0), Some(Source::Heard));
         s.view.clock += crate::v026g::bots::plays::memo::COVER_KEEP_MS;
@@ -1079,7 +1095,7 @@ mod tests {
     #[test]
     fn pl1_an_answerer_with_no_cover_still_trades_a_partners_death() {
         use crate::v026g::bots::know::{Answer, Fighting};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         s.bot(0, 0, Vec3::new(20.0, 0.0, 22.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 10.0));
@@ -1108,7 +1124,7 @@ mod tests {
         let mut s = covering();
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         let searches = |s: &Scenario| {
-            let c = s.memo.cover_counts()[0];
+            let c = s.memo.cover_counts()[0].1;
             c.found + c.no_sight_spot + c.only_in_file + c.only_dead_lanes
         };
         for _ in 0..3 {
@@ -1121,7 +1137,7 @@ mod tests {
             panic!("a cover");
         };
         assert_eq!(spot, offered.1, "the take gets the offer's spot");
-        assert_eq!((searches(&s), s.memo.cover_counts()[0].taken), (1, 1));
+        assert_eq!((searches(&s), s.memo.cover_counts()[0].1.taken), (1, 1));
         // A teammate killed on the kept spot since: the take tests it again and searches anew, off the death.
         let rules = GroupUp::default();
         s.team.combat.losses.push(crate::v026g::bots::know::Loss { at: spot, time: s.view.clock, spawner: None });
@@ -1143,7 +1159,7 @@ mod tests {
     fn tdm_strike_trade_skips_unreachable_gather_and_does_not_churn_with_answering() {
         use crate::v026g::bots::know::{Answer, Fighting};
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
@@ -1209,7 +1225,7 @@ mod tests {
     #[test]
     fn strike_commit_ignores_unroutable_anchor_and_repicks_after_target_drift() {
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         let enemy_at = Vec3::new(50.0, 0.0, 32.0);
@@ -1278,7 +1294,7 @@ mod tests {
         assert_eq!(run_i.pace, Pace::Run);
 
         // StrikeCommit runs inside walk_m on flushed_zones post-blast too.
-        let mut s2 = Scenario::field(Mode::TeamDeathmatch);
+        let mut s2 = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s2.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s2.bot(0, 0, me_at);
         let him = me_at + Vec3::new(10.0, 0.0, 0.0);

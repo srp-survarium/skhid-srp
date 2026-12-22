@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::traps::{Habit, TrapKit};
 
 /// One bot of team 0 on the stand-in field, with a human of team 1 far off,
@@ -180,7 +180,7 @@ pub(crate) fn the_landing_rule_is_read_from_the_bots_own_teams_tuning() {
     tunings.give_second(Arc::new(other));
     let bots = Bots::new_with(
         0x7A96,
-        Mode::TeamDeathmatch,
+        Mode::Teams(TeamMode::TeamDeathmatch),
         0,
         &[Side::FIRST, Side::SECOND],
         &[true, true],
@@ -382,7 +382,7 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let at = feet + Vec3::new(0.3, 0.0, 0.0);
     bots.count_own_traps(5_000, &[(side, at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (2, 1));
-    bots.count_own_traps(5_000, &[(two_teams::other(side), at)]);
+    bots.count_own_traps(5_000, &[(Side::Team(side.team().unwrap().other()), at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (3, 1));
     // Far from it: not caught.
     bots.count_own_traps(5_000, &[(side, at + Vec3::new(30.0, 0.0, 0.0))]);

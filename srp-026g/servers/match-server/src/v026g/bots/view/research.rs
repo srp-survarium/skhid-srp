@@ -6,21 +6,16 @@
 
 use std::num::NonZeroU16;
 
-use research_rule::{self as rr, MAX_CAPTURE, MAX_ZONES, Params, Team};
+use research_rule::{self as rr, MAX_CAPTURE, MAX_ZONES, Params};
 use survarium::v026g::match_msgs::snapshot::Research;
 
-use super::super::side::{Side, two_teams};
-
-/// The number a unit's owner, its ring and the plans know `side`'s team by: Research is a game of two teams.
-pub(crate) fn team_of(side: Side) -> u8 {
-    two_teams::index(side) as u8
-}
+use super::super::side::Team;
 
 /// A unit's ring: the capture of `team`, in thousandths (the HUD's progress, a tenth of a percent), drawn while the
 /// team taking it is below full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ring {
-    pub(crate) team: u8,
+    pub(crate) team: Team,
     pub(crate) permille: u16,
 }
 
@@ -31,7 +26,7 @@ pub(crate) enum Shown {
     Nothing,
     /// One team alone inside, its capture or neutralisation running: its time left, whole seconds rounded up (the
     /// timer under the unit); the HUD draws the "!" over it for the other team.
-    Advancing { by: u8, left_s: NonZeroU16 },
+    Advancing { by: Team, left_s: NonZeroU16 },
     /// Both teams inside: the swords, and nothing moves.
     Contested,
 }
@@ -42,18 +37,18 @@ pub(crate) struct UnitShown {
     /// The unit's letter (`capture_zones[].cp_id`: 0 A, 1 B, 2 C).
     pub(crate) cp_id: u32,
     /// Its fill: the owner's colour, grey for nobody.
-    pub(crate) owner: Option<u8>,
+    pub(crate) owner: Option<Team>,
     pub(crate) ring: Option<Ring>,
     pub(crate) shown: Shown,
-    /// By team, its own players inside, as a mask by place: the HUD's larger circle for the player inside and the
+    /// By [`Team::index`], its own players inside, as a mask by place: the HUD's larger circle for the player inside and the
     /// teammates' markers. A team reads its own ([`Self::own_inside`]).
     inside: [u32; 2],
 }
 
 impl UnitShown {
     /// The places of `team` inside the unit (its HUD and its teammates' markers show them).
-    pub(crate) fn own_inside(&self, team: u8) -> u32 {
-        self.inside[usize::from(team & 1)]
+    pub(crate) fn own_inside(&self, team: Team) -> u32 {
+        self.inside[team.index()]
     }
 }
 
@@ -81,7 +76,7 @@ impl CaptureTimes {
 /// What the HUD shows of Research: the teams' scores and the units, in the config's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct UnitsShown {
-    /// The scores under the bars, whole points.
+    /// The scores under the bars, whole points, by [`Team::index`].
     pub(crate) scores: [u16; 2],
     pub(crate) units: Vec<UnitShown>,
     pub(crate) captures: CaptureTimes,
@@ -114,12 +109,12 @@ impl UnitsShown {
                 let ring = zone
                     .capturing
                     .filter(|&team| permille > 0 && !(zone.owner == Some(team) && permille >= 1000))
-                    .map(|team| Ring { team: team_u8(team), permille });
-                let [ours, theirs] = zone.count;
-                let shown = if ours > 0 && theirs > 0 {
+                    .map(|team| Ring { team: team_of(team), permille });
+                let [first, second] = zone.count;
+                let shown = if first > 0 && second > 0 {
                     Shown::Contested
                 } else {
-                    let by = if ours > 0 { Some(0) } else if theirs > 0 { Some(1) } else { None };
+                    let by = if first > 0 { Some(Team::First) } else if second > 0 { Some(Team::Second) } else { None };
                     let left = rr::ms_left(state, params, z).div_ceil(1000);
                     match (by, NonZeroU16::new(left.min(u32::from(u16::MAX)) as u16)) {
                         (Some(by), Some(left_s)) => Shown::Advancing { by, left_s },
@@ -128,7 +123,7 @@ impl UnitsShown {
                 };
                 UnitShown {
                     cp_id: def.cp_id,
-                    owner: zone.owner.map(team_u8),
+                    owner: zone.owner.map(team_of),
                     ring,
                     shown,
                     inside: [zone.present[0].0, zone.present[1].0],
@@ -139,8 +134,12 @@ impl UnitsShown {
     }
 }
 
-fn team_u8(team: Team) -> u8 {
-    team.index() as u8
+/// The rule's team as the bots' sides say it.
+fn team_of(team: rr::Team) -> Team {
+    match team {
+        rr::Team::Zero => Team::First,
+        rr::Team::One => Team::Second,
+    }
 }
 
 #[cfg(test)]
@@ -198,7 +197,7 @@ pub(crate) mod tests {
         let shown = UnitsShown::of(&r, &params()).unwrap();
         assert_eq!(shown.units.len(), 3);
         let b = shown.units[1];
-        assert_eq!((b.cp_id, b.owner, b.ring, b.shown), (1, Some(1), None, Shown::Nothing));
+        assert_eq!((b.cp_id, b.owner, b.ring, b.shown), (1, Some(Team::Second), None, Shown::Nothing));
         assert_eq!(shown.units[0].owner, None);
     }
 
@@ -211,13 +210,13 @@ pub(crate) mod tests {
         r.units[0].taking = 0;
         let start = UnitsShown::of(&r, &params()).unwrap().units[0];
         assert_eq!(start.ring, None);
-        assert_eq!(start.shown, Shown::Advancing { by: 0, left_s: NonZeroU16::new(20).unwrap() });
+        assert_eq!(start.shown, Shown::Advancing { by: Team::First, left_s: NonZeroU16::new(20).unwrap() });
         r.units[0].progress = rr::FULL / 2;
         let half = UnitsShown::of(&r, &params()).unwrap().units[0];
-        assert_eq!(half.ring, Some(Ring { team: 0, permille: 500 }));
-        assert_eq!(half.shown, Shown::Advancing { by: 0, left_s: NonZeroU16::new(10).unwrap() });
-        assert_eq!(half.own_inside(0), 1);
-        assert_eq!(half.own_inside(1), 0);
+        assert_eq!(half.ring, Some(Ring { team: Team::First, permille: 500 }));
+        assert_eq!(half.shown, Shown::Advancing { by: Team::First, left_s: NonZeroU16::new(10).unwrap() });
+        assert_eq!(half.own_inside(Team::First), 1);
+        assert_eq!(half.own_inside(Team::Second), 0);
     }
 
     /// An enemy neutralising our unit: the ring is ours, draining; the timer the time to neutral.
@@ -229,9 +228,9 @@ pub(crate) mod tests {
         r.units[2].progress = rr::FULL * 3 / 10;
         inside(&mut r, 2, 1, 4, 2);
         let c = UnitsShown::of(&r, &params()).unwrap().units[2];
-        assert_eq!(c.ring, Some(Ring { team: 0, permille: 300 }));
+        assert_eq!(c.ring, Some(Ring { team: Team::First, permille: 300 }));
         // 30 % of an 18 s capture: 5.4 s, shown 6.
-        assert_eq!(c.shown, Shown::Advancing { by: 1, left_s: NonZeroU16::new(6).unwrap() });
+        assert_eq!(c.shown, Shown::Advancing { by: Team::Second, left_s: NonZeroU16::new(6).unwrap() });
     }
 
     /// Both teams inside: the swords and no timer; a team inside its own full unit: nothing.
@@ -270,10 +269,10 @@ pub(crate) mod tests {
         five.units[0].progress = rr::FULL;
         six.units[0].progress = rr::FULL;
         let (a, b) = (UnitsShown::of(&five, &params()).unwrap(), UnitsShown::of(&six, &params()).unwrap());
-        assert_eq!(a.units[0].shown, Shown::Advancing { by: 0, left_s: NonZeroU16::new(15).unwrap() });
+        assert_eq!(a.units[0].shown, Shown::Advancing { by: Team::First, left_s: NonZeroU16::new(15).unwrap() });
         assert_eq!((a.units[0].owner, a.units[0].ring, a.units[0].shown), (b.units[0].owner, b.units[0].ring, b.units[0].shown));
-        assert_eq!(a.units[0].own_inside(1), b.units[0].own_inside(1));
-        assert_ne!(a.units[0].own_inside(0), b.units[0].own_inside(0));
+        assert_eq!(a.units[0].own_inside(Team::Second), b.units[0].own_inside(Team::Second));
+        assert_ne!(a.units[0].own_inside(Team::First), b.units[0].own_inside(Team::First));
     }
 
     /// The scores are the rule's shown ones, and a rule of other parameters (two units) is none of the map's.

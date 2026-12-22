@@ -6,10 +6,9 @@ use survarium::v026g::loadouts::BotRole;
 
 use super::step::{Camp, Group, Size};
 use super::time::At;
-use crate::v026g::bots;
 use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::reflex::{Gates, LegsWhy};
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side::{Side, Team};
 use crate::v026g::bots::view::{BatteryState, Place};
 
 /// A body in the match, as the world last showed it.
@@ -145,7 +144,7 @@ impl Frame {
 
 /// The group a match belongs to: its map, mode and the places of its larger team.
 pub(crate) fn group_of(level: u8, mode: u8, sides: &[Side]) -> Group {
-    let [first, second] = bots::two_teams::SIDES.map(|side| sides.iter().filter(|&&each| each == side).count());
+    let [first, second] = [Team::First, Team::Second].map(|team| sides.iter().filter(|&&side| side == Side::Team(team)).count());
     let per_team = first.max(second).min(usize::from(u8::MAX)) as u8;
     Group {
         level,

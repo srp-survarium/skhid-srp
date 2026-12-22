@@ -404,7 +404,7 @@ impl GrenadeStats {
 pub(crate) mod hit_marks {
     use super::super::super::side::Side;
     #[cfg(test)]
-    use super::super::super::side::two_teams;
+    use super::super::super::side::column;
 
     /// One count of a team.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -488,7 +488,7 @@ pub(crate) mod hit_marks {
     pub(crate) fn add(side: Side, mark: Mark) {
         MARKED.with(|cell| {
             let mut all = cell.get();
-            all[two_teams::index(side)][mark as usize] += 1;
+            all[column(side)][mark as usize] += 1;
             cell.set(all);
         });
     }

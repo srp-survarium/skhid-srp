@@ -13,7 +13,7 @@
 
 use super::*;
 use crate::v026g::bots::group;
-use crate::v026g::bots::side::two_teams;
+use crate::v026g::bots::side::column;
 
 /// A teammate's death this near and this recent makes a death group-fed, m and ms.
 const FED_M: f32 = 8.0;
@@ -142,7 +142,7 @@ impl Topic for GroupCounts {
                 Some(a) => format!("{:?}", a.kind),
                 None => "none".to_string(),
             };
-            (two_teams::index(b.side), play)
+            (column(b.side), play)
         });
         if let Some(Some((team, play))) = self.doing.get(place) {
             let t = *team;
@@ -183,16 +183,16 @@ impl Topic for GroupCounts {
         self.kills_seen = game.kill_log.len();
         self.last_kill = game.kill_log.last().copied();
         for (t, killer, victim) in new {
-            let team_of = |p: Place| game.bodies.get(p).map(|b| b.team);
-            let targeting = |team: Option<u8>, skip: Place, at: Place| {
+            let side_of = |p: Place| game.bodies.get(p).map(|b| b.side);
+            let targeting = |of: Place, at: Place| {
                 (0..game.bodies.len())
-                    .filter(|&p| p != skip && team_of(p) == team && game.bodies[p].alive)
+                    .filter(|&p| p != of && side_of(p) == side_of(of) && game.bodies[p].alive)
                     .filter(|&p| self.targets.get(p).copied().flatten() == Some(at))
                     .count() as u32
             };
-            let on_killer = targeting(team_of(victim), victim, killer);
+            let on_killer = targeting(victim, killer);
             // The killer counts himself: he had the victim for target, or he would not have killed him.
-            let on_victim = targeting(team_of(killer), killer, victim) + 1;
+            let on_victim = targeting(killer, victim) + 1;
             if self.human == Some(victim)
                 && let Some(Some((team, play))) = self.doing.get(killer)
             {
@@ -297,7 +297,7 @@ impl GroupCounts {
     }
 
     fn part(&self, run: &Run, game: &Game) -> Part {
-        let team = |place: Place| game.bodies.get(place).map_or(0, |b| b.team & 1);
+        let team = |place: Place| game.bodies.get(place).map(|b| b.side);
         let mut by_team = [Side::default(), Side::default()];
         let (mut human_kills, mut human_deaths) = (Side::default(), Side::default());
         for &(t, killer, victim, on, attackers) in &self.on_killer {
@@ -376,7 +376,7 @@ impl GroupCounts {
                 into.fed_same += s.fed_same;
                 into.file += s.file;
             };
-            add(&mut by_team[usize::from(vt)]);
+            add(&mut by_team[game.column(victim)]);
             if self.human == Some(killer) {
                 add(&mut human_kills);
             }

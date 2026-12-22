@@ -428,7 +428,8 @@ fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
         PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Sneak | PlayKind::Flank
         | PlayKind::Crossfire | PlayKind::Retreat | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Cut
-        | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest => false,
+        | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike => false,
     })
 }
 
@@ -1554,7 +1555,8 @@ mod tests {
     fn swing_zero_astar_fast_path_pairs_disjoint_approaches_and_enforces_4s_cap() {
         use super::super::pincer::{Objective, SWING_HOLD_CAP_MS};
         use super::super::plays::PlayKind;
-        use super::super::view::{MatchView, Mode, PlaceView};
+        use super::super::objective::{Mode, TeamMode};
+        use super::super::view::{MatchView, PlaceView};
         use crate::v026g::bots::{Bot, tuning::Tuning};
 
         let pv = |place: Place, team: u8, feet: Vec3| PlaceView {
@@ -1597,7 +1599,7 @@ mod tests {
 
         let view = MatchView {
             world_time: 10_000,
-            mode: Mode::Batteries,
+            mode: Mode::Teams(TeamMode::Batteries),
             time_left_s: 300.0,
             total_s: 600.0,
             standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },

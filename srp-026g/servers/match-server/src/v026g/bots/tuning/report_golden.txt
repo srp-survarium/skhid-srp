@@ -17,8 +17,10 @@ switches OFF grid: give_back_in_cell
 switches OFF grid: jump_window_cut
 switches OFF grid: keep_last_resorts
 switches OFF grid: landing_walk_on
+switches OFF kit: issued
 switches OFF mods: raid_replan
 switches OFF mods: risk_alive.invert
+switches OFF skill: kills_from_table
 switches OFF threat: cue_merge_m
 switches OFF threat: lane_goal_weight
 switches OFF threat: no_lone_m
@@ -63,6 +65,7 @@ changed numbers aim: combat.grenade_track_chance=0.45 (default 0.08)
 changed numbers aim: combat.grenade_wall_m=10 (default 18)
 changed numbers aim: combat.recoil_pull_low=0.78 (default 0.5)
 changed numbers aim: combat.settle_k_low=2 (default 1)
+changed numbers aim: combat.worth.quarry_m=20 (default 0)
 changed numbers cheats: sight_hold_ms=450 (default 0)
 changed numbers feel: landing_cancel_deg=60 (default 0)
 changed numbers feel: lip_guard_ticks=2 (default 0)

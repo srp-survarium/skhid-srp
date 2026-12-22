@@ -11,6 +11,7 @@
 use mapdata::Vec3;
 use research_rule::{self as rr, AwardKind, Awards, Params, State, Team};
 
+use crate::v026g::bots::side::Side;
 use crate::v026g::bots::view::UnitsShown;
 
 /// Half a crouched capsule's height, m (a standing one's is the rule's `half_height`).
@@ -30,7 +31,7 @@ pub(crate) struct PlaceAwards {
 /// One body as the rule's tick reads it: alive, in the world, of a team.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Living {
-    pub(crate) team: u8,
+    pub(crate) side: Side,
     pub(crate) feet: Vec3,
     pub(crate) crouched: bool,
 }
@@ -62,7 +63,7 @@ impl ResearchRule {
         for (slot, body) in players.iter_mut().zip(bodies) {
             *slot = body.and_then(|body| {
                 Some(rr::Body {
-                    team: Team::from_raw(u32::from(body.team))?,
+                    team: Team::from_raw(u32::from(body.side.byte()))?,
                     feet: body.feet.to_array(),
                     half_height: if body.crouched { HALF_CROUCHED_M } else { self.params.half_height },
                 })
@@ -78,11 +79,11 @@ impl ResearchRule {
         }
     }
 
-    /// `killer` of `killer_team` killed `victim` of `victim_team`: the invader's kill when the victim was inside a unit
+    /// `killer` of `killer_side` killed `victim` of `victim_side`: the invader's kill when the victim was inside a unit
     /// his team did not own.
-    pub(crate) fn kill(&mut self, killer: usize, victim: usize, killer_team: u8, victim_team: u8) {
+    pub(crate) fn kill(&mut self, killer: usize, victim: usize, killer_side: Side, victim_side: Side) {
         let places = rr::Place::new(killer as u8).zip(rr::Place::new(victim as u8));
-        let teams = Team::from_raw(u32::from(killer_team)).zip(Team::from_raw(u32::from(victim_team)));
+        let teams = Team::from_raw(u32::from(killer_side.byte())).zip(Team::from_raw(u32::from(victim_side.byte())));
         if let (Some((killer, victim)), Some((killer_team, victim_team))) = (places, teams)
             && let Some(award) = rr::kill(&self.state, killer, victim, killer_team, victim_team)
         {
@@ -139,7 +140,7 @@ mod tests {
     use crate::v026g::bots::view::research::tests::params;
 
     fn standing(team: u8, x: f32) -> Option<Living> {
-        Some(Living { team, feet: Vec3::new(x, 0.0, 0.0), crouched: false })
+        Some(Living { side: Side::of_byte(team), feet: Vec3::new(x, 0.0, 0.0), crouched: false })
     }
 
     /// The units of [`params`] are 5 m round at the origin (all three on one place): one body of team 0 inside them alone
@@ -154,7 +155,7 @@ mod tests {
             rule.tick([standing(0, 0.0), None, standing(1, 40.0), None].into_iter(), time, 50);
         }
         let shown = rule.shown();
-        assert!(shown.units.iter().all(|unit| unit.owner == Some(0)), "{shown:?}");
+        assert!(shown.units.iter().all(|unit| unit.owner == Some(crate::v026g::bots::side::Team::First)), "{shown:?}");
         assert_eq!(rule.awards(0).capture, 3 * 100);
         assert_eq!(rule.awards(2), PlaceAwards::default());
         for _ in 0..(10_000 / 50) {
@@ -196,7 +197,7 @@ mod tests {
             };
             *slot = match motion.body {
                 _ if !motion.alive => Read::Dead,
-                Some(body) => Read::Living(Living { team, feet: Vec3::from_array(body.feet()), crouched: body.capsule_crouch }),
+                Some(body) => Read::Living(Living { side: Side::of_byte(team), feet: Vec3::from_array(body.feet()), crouched: body.capsule_crouch }),
                 None => Read::Unread,
             };
         }
@@ -386,12 +387,12 @@ mod tests {
     #[test]
     fn crouched_bodies_count_and_an_invaders_death_is_awarded() {
         let mut rule = ResearchRule::new(&params(), 2);
-        let crouched = Some(Living { team: 1, feet: Vec3::new(1.0, 0.0, 0.0), crouched: true });
+        let crouched = Some(Living { side: Side::SECOND, feet: Vec3::new(1.0, 0.0, 0.0), crouched: true });
         rule.tick([standing(0, 0.0), crouched].into_iter(), 50, 50);
         assert!(rule.shown().units.iter().all(|unit| unit.shown == Shown::Contested));
-        rule.kill(0, 1, 0, 1);
+        rule.kill(0, 1, Side::FIRST, Side::SECOND);
         assert_eq!(rule.awards(0).kill_invader, 1);
-        rule.kill(1, 1, 1, 1);
+        rule.kill(1, 1, Side::SECOND, Side::SECOND);
         assert_eq!(rule.awards(1).kill_invader, 0, "no award for oneself");
     }
 }

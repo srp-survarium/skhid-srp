@@ -106,7 +106,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         bench!(in_flight_counts::held_tick());
         no_route = path::NoRoute::Searching;
     } else if waiting || (replan && !searching.may_start(crew)) {
-        bench!(bot.bench.starved(waiting, bot.side));
+        bench!(bot.bench.starved(waiting, crew));
         bench!(searching.starved(waiting, crew));
         // Its search goes on, or none left to this poll: the old
         // route meanwhile.
@@ -116,6 +116,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             path::NoRoute::Starved
         };
     } else if let Some(grant) = replan.then(|| searching.grant(crew, bot.place)).flatten() {
+        // A search granted (`Searching`, the one owner of the drive's
+        // budget): the floors it may spend, booked when it drops.
+        bench!(bot.bench.granted(crew));
         let tick = DriveTick { me, tactics, tuning, time };
         let mut search = ctx::SearchCtx::open(bot, tick, view, lanes, here, intent, zone_out, *plan, route_from, grant);
         for stage in SEARCH_STAGES {

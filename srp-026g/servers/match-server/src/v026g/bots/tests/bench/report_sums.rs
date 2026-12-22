@@ -8,7 +8,7 @@ pub(super) fn sums(m: &mut MatchBench, r: &mut Report) {
     let MatchBench {
         run: &Run { seed, .. },
         map: MapBench { project, .. },
-        per_team, ref teams, ref game, ref roster,
+        ref room, ref seats, ref game, ref roster,
         before: Before { crossings_before, .. },
         takes: Takes { take_ends, stands_given_up, stands_stale, .. },
         by: ByPlay { ref by_play, ref play_ticks, ref deaths_by, carriers_killed, .. },
@@ -23,11 +23,11 @@ pub(super) fn sums(m: &mut MatchBench, r: &mut Report) {
     let Report { raid_sums, ref owner_sums, .. } = *r;
     let mut kd = [[0u32; 2]; 2];
     for (place, stat) in game.stats.iter().enumerate() {
-        let side = &mut kd[usize::from(teams[place])];
+        let side = &mut kd[seats[place].crew.index()];
         side[0] += stat.0;
         side[1] += stat.1;
     }
-    // The same by role (kills, deaths of both teams' bots of each):
+    // The same by role (kills, deaths of both crews' bots of each):
     // the rusher's kit (`SRP_BENCH_RUSHER`) against the other three's.
     let mut kd_by_role: std::collections::BTreeMap<&str, [u32; 2]> = Default::default();
     for (place, stat) in game.stats.iter().enumerate() {
@@ -54,7 +54,7 @@ pub(super) fn sums(m: &mut MatchBench, r: &mut Report) {
         serde_json::json!({"zone_pool_lost": game.zone_pool_lost, "zone_pool_deaths": game.zone_pool_deaths})
     );
     let sums = serde_json::json!({
-        "map": format!("{project}-{per_team}v{per_team}"),
+        "map": format!("{project}-{room}"),
         "seed": seed,
         "kills": [kd[0][0], kd[1][0]],
         "deaths": [kd[0][1], kd[1][1]],
@@ -111,9 +111,61 @@ pub(super) fn sums(m: &mut MatchBench, r: &mut Report) {
     // "has been running for over 60 seconds" when a cell is slow).
     if let Some(dir) = bench_settings().var_os("SRP_BENCH_SUMS_DIR") {
         // `project` is `level_01/day_2`: the slash is a path separator.
-        let file = std::path::Path::new(&dir).join(format!("{project}-{per_team}v{per_team}-s{seed}.json").replace('/', "-"));
+        let file = std::path::Path::new(&dir).join(format!("{project}-{room}-s{seed}.json").replace('/', "-"));
         std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, sums.to_string()))
             .unwrap_or_else(|e| panic!("SRP_BENCH_SUMS_DIR: {}: {e}", file.display()));
+    }
+}
+
+/// A match of lone players' own line, for the lone cells' readers. The report's last: it drops the sides' states to weigh them.
+pub(super) fn lone_sums(m: &mut MatchBench, _: &mut Report) {
+    let played_s = m.played_s();
+    let MatchBench {
+        run: &Run { seed, .. },
+        map: MapBench { project, .. },
+        ref room, ref seats, ref game, ref roster, ref lone, ref mut bots, ..
+    } = *m;
+    let Some(lone) = lone else {
+        return;
+    };
+    let cell = LoneCell {
+        map: format!("{project}-{room}"),
+        seed,
+        arms: match bench_arms(bench_settings()) {
+            None => "one",
+            Some(super::super::tuning::FirstHas::Even) => "by-place",
+            Some(super::super::tuning::FirstHas::Odd) => "by-place-swapped",
+        },
+        twist: super::arming::twist_of(bench_settings()).map(|(word, _)| word),
+        played_s,
+        seats,
+        roles: roster.identities.iter().map(|bot| bot.map_or("none", |bot| bot.role.name())).collect(),
+        side_state_bytes: side_state_bytes(bots),
+    };
+    say_whole(&format!("  lone sums: {}", lone.json(game, &cell)));
+}
+
+/// What the states of every side and crew hold, bytes: what the heap has less of once they are dropped. The bots play no further.
+fn side_state_bytes(bots: &mut Bots) -> Option<usize> {
+    use super::super::side_states::SideStates;
+    use super::super::tuning::CrewTunings;
+    let none = SideStates::new(&[], CrewTunings::new(Arc::new(bots.sides.match_wide().clone())));
+    let before = heap_in_use()?;
+    drop(std::mem::replace(&mut bots.sides, none));
+    Some(before.saturating_sub(heap_in_use()?))
+}
+
+/// The bytes the program holds of the heap, every thread's, where glibc says it.
+fn heap_in_use() -> Option<usize> {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        // SAFETY: `mallinfo2` takes nothing and gives its counts by value.
+        let heap = unsafe { libc::mallinfo2() };
+        Some(heap.uordblks + heap.hblkhd)
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    {
+        None
     }
 }
 
@@ -164,7 +216,7 @@ fn zone_spells(game: &Game) -> serde_json::Value {
 pub(super) fn decisions(m: &mut MatchBench, _: &mut Report) {
     let MatchBench {
         map: MapBench { project, .. },
-        per_team, ref bots, ref decisions, ref mut fingerprint,
+        ref room, ref bots, ref decisions, ref mut fingerprint,
         by: ByPlay { search_ticks, search_deaths, .. },
         ..
     } = *m;
@@ -179,10 +231,10 @@ pub(super) fn decisions(m: &mut MatchBench, _: &mut Report) {
             c.bots, c.differ, c.burst, c.floor, c.band
         );
     }
-    let line = format!("{project} {per_team}v{per_team}: {}", decisions.line());
+    let line = format!("{project} {room}: {}", decisions.line());
     say_whole(&format!("  {line}"));
     if let Some(line) = fingerprint.line() {
-        say_whole(&format!("  {project} {per_team}v{per_team}: {line}"));
+        say_whole(&format!("  {project} {room}: {line}"));
     }
     if let Some(out) = bench_settings().var_os("SRP_DECISIONS_OUT") {
         use std::io::Write;

@@ -152,8 +152,9 @@ mod placed_by_tests {
 #[derive(Debug, Default)]
 pub(crate) struct Outcome {
     pub(crate) decisions: Decisions,
-    pub(crate) winner: Option<u8>,
+    pub(crate) winner: Option<Side>,
     pub(crate) end_s: f32,
+    /// By crew.
     pub(crate) kills: [u32; 2],
     pub(crate) delivered: [u32; 2],
     pub(crate) stolen: u32,
@@ -175,4 +176,6 @@ pub(crate) struct Outcome {
     /// Every raid taken (play 24), as it went.
     pub(crate) raids: Vec<RaidRun>,
     pub(crate) carry: CarryTally,
+    /// A match of lone players' own counts.
+    pub(crate) lone: Option<LoneTally>,
 }

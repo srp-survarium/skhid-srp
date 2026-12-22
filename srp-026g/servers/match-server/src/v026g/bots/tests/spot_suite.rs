@@ -451,7 +451,7 @@ enum Planned {
 /// ... the goal's floor refused now" (`drive::no_way_line`, `Tactics::allowed` with the bot's side, the side of the spawn
 /// nearest where its first life began, and no objective: the pinned goal's intent has none).
 fn planner_takes(tactics: &Tactics, goal: NodeId, from: Vec3) -> bool {
-    tactics.allowed(goal, PLAN_MS, tactics.side_at(from), false)
+    tactics.allowed(goal, PLAN_MS, tactics.spawns.side_at(from), false)
 }
 
 /// The goal and starts of one spot.
@@ -1125,7 +1125,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
     let teams = [0u8, 1];
     let driven = [true, false];
     let tunings = super::tuning::CrewTunings::new(Arc::new(bench_tuning()));
-    let roster = bench_roster(&teams, bench_equipment(), &tunings);
+    let roster = bench_roster(&Seat::of_teams(&teams), bench_equipment(), &tunings);
     let throws = bench_throws(&roster, &tunings);
     let mut bots = Bots::new_with(
         0x5907 + seed,

@@ -30,7 +30,7 @@ pub(crate) struct CarryTally {
     /// Every put-in (the carrier's team, the carrier, the time, ms) and the
     /// run's last world time: how often two carriers of a team put in
     /// together ([`put_in_pairs`]).
-    pub(crate) put_in_times: Vec<(u8, usize, u32)>,
+    pub(crate) put_in_times: Vec<(Side, usize, u32)>,
     pub(crate) span_ms: u32,
     /// The put-ins that began (a press whose ray met the box) by the length
     /// of use they needed: to 1.5 m, to 1.8 m (the client's reach with
@@ -90,10 +90,10 @@ pub(crate) const PAIR_WINDOW_MS: u32 = 6_000;
 /// within the window with probability `2 w / T - (w / T)^2`. Humans: 2 of 51
 /// put-ins in a pair at about 0.15 put-ins a container-minute
 /// (`human_putin_pairs.py`).
-pub(crate) fn put_in_pairs(put_ins: &[(u8, usize, u32)], span_ms: u32) -> (u32, f64) {
+pub(crate) fn put_in_pairs(put_ins: &[(Side, usize, u32)], span_ms: u32) -> (u32, f64) {
     let mut observed = 0;
     let mut expected = 0.0;
-    for team in 0..2u8 {
+    for team in [Side::FIRST, Side::SECOND] {
         let mut times: Vec<(usize, u32)> = put_ins
             .iter()
             .filter(|p| p.0 == team)
@@ -175,14 +175,14 @@ impl CarryTally {
         self.takes_seen = game.take_alongs.len();
         self.span_ms = self.span_ms.max(game.tick);
         for &(place, tick) in &log[self.put_ins_seen.min(log.len())..] {
-            self.put_in_times.push((game.bodies[place].team, place, tick));
+            self.put_in_times.push((game.bodies[place].side, place, tick));
             if let Some(at) = self.arrived[place].take() {
                 self.put_in_waits.push(tick.saturating_sub(at));
             }
         }
         self.put_ins_seen = log.len();
         for (place, body) in game.bodies.iter().enumerate() {
-            let home = game.containers.iter().find(|(t, _)| *t == body.team);
+            let home = game.containers.iter().find(|(t, _)| *t == body.side);
             if !body.alive || body.carrying.is_none() {
                 self.arrived[place] = None;
                 self.pressed[place] = false;
@@ -361,14 +361,15 @@ mod put_in_pairs_tests {
     #[test]
     fn two_carriers_of_a_team_within_the_window_are_a_pair_and_the_chance_follows_the_count() {
         // Team 0: places 1 and 2 at 100 s and 104 s (a pair), place 1 again at 150 s; team 1: one put-in.
-        let put_ins = [(0, 1, 100_000), (0, 2, 104_000), (0, 1, 150_000), (1, 7, 101_000)];
+        let (one, two) = (Side::FIRST, Side::SECOND);
+        let put_ins = [(one, 1, 100_000), (one, 2, 104_000), (one, 1, 150_000), (two, 7, 101_000)];
         let (observed, expected) = put_in_pairs(&put_ins, 180_000);
         assert_eq!(observed, 1);
         // Team 0: 3 put-ins make 3 pairs, each within 6 s with 2 x 6/180 - (6/180)^2.
         let p = 2.0 * (6.0 / 180.0) - (6.0 / 180.0) * (6.0 / 180.0);
         assert!((expected - 3.0 * p).abs() < 1e-9, "{expected}");
         // The same carrier twice in the window is no pair.
-        assert_eq!(put_in_pairs(&[(0, 1, 100_000), (0, 1, 103_000)], 180_000).0, 0);
+        assert_eq!(put_in_pairs(&[(one, 1, 100_000), (one, 1, 103_000)], 180_000).0, 0);
         assert_eq!(put_in_pairs(&[], 0), (0, 0.0));
     }
 }

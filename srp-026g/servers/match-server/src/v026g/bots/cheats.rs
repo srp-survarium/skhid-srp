@@ -112,7 +112,8 @@ pub(super) fn cheat_percepts(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::bots::view::{Mode, PlaceView};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::PlaceView;
 
     #[test]
     fn the_thief_and_the_radar_speak_with_their_errors_and_never_as_sight() {
@@ -143,7 +144,7 @@ mod tests {
         };
         let thief_at = Vec3::new(50.0, 0.0, 50.0);
         let view = MatchView {
-            mode: Mode::Batteries,
+            mode: Mode::Teams(TeamMode::Batteries),
             time_left_s: 300.0,
             batteries: vec![BatteryState::Carried(Some(1))],
             world_time: 9_000,

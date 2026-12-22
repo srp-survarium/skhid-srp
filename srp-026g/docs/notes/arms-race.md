@@ -414,8 +414,9 @@ section) and the place's pickup record (the player state's head, read before the
   (`weapon_pickup::Recipe::Ladder`). Same 29 bytes, same version 8: every older world reads as
   before, and a ladder recipe out of range (gun 0, 15, slot 10's bit) is refused. srp-validate's
   pick takes a ladder gun's shape from the match's ladder (`Inventory::ladder`, the server's
-  `arms_race::ladder_items`); the match server's bots read a ladder pick as the slot's own gun
-  (no bots play mode 20).
+  `arms_race::ladder_items`); the match server's bots take a ladder pick for the rung's gun in
+  its holder's own kit (`bots/guns.rs`, `on_rung`), their own (`Bots::hold_rung`) and every
+  other place's.
 - **The cook** (`gun_cook::start_ladder`): a copy of the holder's own profile whose current kit
   holds only the ladder gun's item in slot 7 and its ammunition's in slot 8 (every profile holds
   the ladder's items alike, gun `n` item `n`): the copies of one gun are interchangeable, so a gun

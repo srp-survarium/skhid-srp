@@ -120,7 +120,7 @@ use super::tactics::Tactics;
 use super::tuning::AimTuning;
 use super::view::{MatchView, Place, PlaceView};
 use super::worth::Known;
-use aim::{SightsFrom, bearing_rate, hip_cone_fits, lead, off_by, zoom_error_factor};
+use aim::{SightsFrom, hip_cone_fits, off_by, zoom_error_factor};
 use cover::{Cover, ReloadCover};
 use fire::{FRIEND_NOTE_MS, SPRAY_FIRING_MS, blocked_gate, presses_more, ray_stops};
 use matchup::PoolsHit;
@@ -131,7 +131,7 @@ use state::{
     ReflexThrough, ReflexWait, ReflexWorth,
 };
 
-pub(super) use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield};
+pub(super) use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield, bearing_rate, lead};
 #[cfg(test)]
 pub(super) use cover::{HealNote, HealWhy};
 #[cfg(any(test, feature = "client-test"))]
@@ -141,7 +141,7 @@ pub(super) use gates::{LOST_MS, gate};
 pub(super) use gun::{ReloadNote, ReloadWhy};
 pub(super) use leash::Leashed;
 pub(super) use legs::{Legs, LegsWhy};
-pub(crate) use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
+pub(crate) use matchup::{EnemyShot, OutrangedBy, players_hit_reach_m};
 pub(super) use smoke::PincerEnd;
 #[cfg(test)]
 pub(super) use stats::{StrafeStats, ThroughStats, hit_marks};

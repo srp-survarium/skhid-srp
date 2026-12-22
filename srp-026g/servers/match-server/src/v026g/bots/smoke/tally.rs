@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use super::super::side::{Side, two_teams};
+use super::super::side::{Side, column};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Event {
@@ -73,7 +73,7 @@ fn step(side: Side, for_use: super::SmokeUse, step: usize) {
     let role = ROLE.with(Cell::get);
     THROWS.with(|t| {
         let mut throws = t.get();
-        throws[two_teams::index(side)][role][for_use.index()][step] += 1;
+        throws[column(side)][role][for_use.index()][step] += 1;
         t.set(throws);
     });
 }
@@ -142,7 +142,7 @@ thread_local! {
 pub(crate) fn wait(side: Side, waits_for: super::WaitsFor, what: Wait, n: u64) {
     WAIT_COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[two_teams::index(side)][waits_for.index()][what as usize] += n;
+        counts[column(side)][waits_for.index()][what as usize] += n;
         c.set(counts);
     });
 }
@@ -173,7 +173,7 @@ thread_local! {
 fn landing_add(side: Side, for_use: super::SmokeUse, slot: usize, n: u64) {
     LANDINGS.with(|c| {
         let mut counts = c.get();
-        counts[two_teams::index(side)][for_use.index()][slot] += n;
+        counts[column(side)][for_use.index()][slot] += n;
         c.set(counts);
     });
 }
@@ -255,7 +255,7 @@ thread_local! {
 fn height_add(side: Side, height: super::Height, slot: usize, n: u64) {
     HEIGHTS.with(|c| {
         let mut counts = c.get();
-        counts[two_teams::index(side)][height.index()][slot] += n;
+        counts[column(side)][height.index()][slot] += n;
         c.set(counts);
     });
 }
@@ -319,7 +319,7 @@ pub(crate) fn shooter_close(tick: u32, kills: &[(u32, usize, usize)]) {
             let his = kills.iter().filter(|&&(t, k, _)| k == shooter && t > begun && t <= begun + 15_000).count() as u64;
             SHOOTERS.with(|c| {
                 let mut counts = c.get();
-                let row = &mut counts[two_teams::index(side)][usize::from(on_him)];
+                let row = &mut counts[column(side)][usize::from(on_him)];
                 row[0] += 1;
                 row[1] += u64::from(moved);
                 row[2] += his;
@@ -344,7 +344,7 @@ thread_local! {
 pub(crate) fn no_plan_reason(side: Side, height: super::Height, why: super::NoPlan) {
     NO_PLANS.with(|c| {
         let mut counts = c.get();
-        counts[two_teams::index(side)][height.index()][why.index()] += 1;
+        counts[column(side)][height.index()][why.index()] += 1;
         c.set(counts);
     });
 }
@@ -364,7 +364,7 @@ thread_local! {
 pub(crate) fn add(side: Side, event: Event) {
     COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[two_teams::index(side)][event as usize] += 1;
+        counts[column(side)][event as usize] += 1;
         c.set(counts);
     });
 }

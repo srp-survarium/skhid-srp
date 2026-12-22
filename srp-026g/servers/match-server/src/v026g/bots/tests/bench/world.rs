@@ -14,6 +14,7 @@ pub(super) fn give_world(m: &mut MatchBench) {
         standin_traps::tell(&mut m.game, &mut m.bots, world_tick);
         if let Some((_, fixes, health, facts)) = m.game.world_at(world_tick) {
             bodies(m, &mut parts, fixes, health, period_ms);
+            rungs(m, world_tick);
             said(m, &mut parts, facts);
             stolen_batteries_known(m);
         }
@@ -96,6 +97,15 @@ fn bodies(m: &mut MatchBench, parts: &mut [Duration; 3], fixes: Vec<Fix>, health
     push.world(game, bots);
 }
 
+/// Arms Race: the gun of his rung that the world shows each player with ([`standin_race::tell`]).
+fn rungs(m: &mut MatchBench, world_tick: u32) {
+    let MatchBench { ref mut bots, ref mut game, ref mut decisions, ref mut events, .. } = *m;
+    for note in standin_race::tell(game, bots, world_tick) {
+        decisions.note(&note);
+        events.note(&note);
+    }
+}
+
 /// What the world says beyond the bodies (`Bots::facts`).
 fn said(m: &mut MatchBench, parts: &mut [Duration; 3], facts: WorldFacts) {
     let MatchBench { ref mut bots, ref mut game, ref mut decisions, ref mut carry, takes: Takes { ref mut theft_looks, .. }, .. } = *m;
@@ -120,7 +130,7 @@ fn stolen_batteries_known(m: &mut MatchBench) {
     for (battery, mark) in game.stolen_marks.iter().enumerate() {
         if let Some((owner, Some((_, alive)))) = *mark
             && matches!(game.batteries.get(battery), Some(Lying::Free(..)))
-            && bots.sides.of(Side::of_byte(owner))
+            && bots.sides.of(owner)
                 .knowledge
                 .battery(battery)
                 .is_none()
@@ -129,13 +139,13 @@ fn stolen_batteries_known(m: &mut MatchBench) {
         }
         if let Some((owner, Some((fell, _)))) = *mark
             && !stolen_known.contains(&(battery, fell))
-            && (bots.sides.of(Side::of_byte(owner))
+            && (bots.sides.of(owner)
                 .knowledge
                 .battery(battery)
                 .is_some()
                 || game.batteries.get(battery).is_some_and(|b| {
                     matches!(b, Lying::Carried(p)
-                        if game.bodies[*p].team == owner)
+                        if game.bodies[*p].side == owner)
                 }))
         {
             stolen_known.push((battery, fell));

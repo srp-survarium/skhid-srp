@@ -105,7 +105,8 @@ fn a_sight_is_a_seen_track_only_after_the_noticing_delay() {
 }
 
 fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
-    use crate::v026g::bots::view::{Mode, PlaceView};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::PlaceView;
     let place = |place: Place, team: u8| PlaceView {
         place,
         side: Side::of_byte(team),
@@ -132,7 +133,7 @@ fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
         colliding_with_player: false,
     };
     MatchView {
-        mode: Mode::Batteries,
+        mode: Mode::Teams(TeamMode::Batteries),
         batteries,
         world_time: 10_000,
         ..MatchView::for_test(10_000, vec![place(0, 0), place(1, 1)])
@@ -964,4 +965,34 @@ fn vulnerable_cues_respect_callout_delay_expiry_and_forget() {
     );
     team.forget_callouts(8);
     assert!(team.vulnerable_for(8, 3_100).is_none());
+}
+
+/// Catch the Artifact's carrier: his dot is everyone's but his own, from the HUD, on his place; nobody's while the artefact lies, he is
+/// dead, or in a match of two teams. It makes a track that is no sense's and no sight, whatever its age.
+#[test]
+fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
+    use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing};
+    let at = Vec3::new(40.0, 0.0, 12.0);
+    let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
+    let held = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
+    let mut view = MatchView { standing: held(ArtefactShown::Carried { by: 2 }), ..MatchView::for_test(9_000, vec![body(0, Vec3::ZERO), body(1, Vec3::ZERO), body(2, at)]) };
+    let dot = carrier_dot(&view, Side::Lone(0)).expect("a dot");
+    assert_eq!((dot.who, dot.at, dot.time, dot.source, dot.busy), (2, at, 9_000, Source::Hud, false));
+    assert_eq!(carrier_dot(&view, Side::Lone(2)), None, "his own arrow");
+    let mut memory = Memory::default();
+    for now in (9_000..12_000).step_by(300) {
+        memory.update(&[Percept { time: now, ..dot }], now, |_| 0, 3_000, 20_000);
+        assert_eq!(memory.seen(2, now, now), None);
+    }
+    let track = memory.tracks()[0];
+    assert_eq!((track.at, track.source, track.own, track.last_seen), (at, Source::Hud, None, None));
+    view.places[2].alive = false;
+    assert_eq!(carrier_dot(&view, Side::Lone(0)), None, "he drops it");
+    view.places[2].alive = true;
+    for standing in [held(ArtefactShown::NotYet), held(ArtefactShown::Lying { at, returns_at: 60_000, rule: LoneShown::rule_for_test() }), Standing::Lone(LoneShown::Kills { to_win: 30 })] {
+        view.standing = standing;
+        assert_eq!(carrier_dot(&view, Side::Lone(0)), None, "{:?}", view.standing);
+    }
+    let teams = MatchView::for_test(9_000, vec![PlaceView::for_test(0, Side::FIRST, at), PlaceView::for_test(1, Side::SECOND, at)]);
+    assert_eq!(carrier_dot(&teams, Side::FIRST), None);
 }

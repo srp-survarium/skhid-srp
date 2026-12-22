@@ -58,7 +58,7 @@ struct HurtOne {
 struct Dropped {
     battery: usize,
     at: u32,
-    team: u8,
+    side: Side,
 }
 
 #[derive(Default)]
@@ -174,7 +174,7 @@ impl Topic for WorthCounts {
                         .iter()
                         .filter(|&&(who, _)| {
                             who != new
-                                && super::fight::enemy_of(game, p, body.team, who)
+                                && super::fight::enemy_of(game, p, body.side, who)
                                     .is_some_and(|him| super::fight::in_sight(sight, him, body, f32::INFINITY, rays))
                         })
                         .map(|&(who, at)| (who, tick.saturating_sub(at)))
@@ -186,7 +186,7 @@ impl Topic for WorthCounts {
             let hurter_seen = seen_age.is_some();
             self.chances += u32::from(hurter_in_line);
             self.chances_seen += u32::from(hurter_seen);
-            let team = usize::from(body.team).min(1);
+            let team = body.crew.index();
             self.by_team[team][0] += u32::from(hurter_in_line);
             self.by_team[team][1] += u32::from(hurter_seen);
             if let (Some(was), Some(new)) = (self.last_target[p], target)
@@ -215,7 +215,7 @@ impl Topic for WorthCounts {
             for (e, enemy) in game.bodies.iter().enumerate() {
                 if !bot(e)
                     || !enemy.alive
-                    || enemy.team == carrier.team
+                    || enemy.side == carrier.side
                     || enemy.feet.distance_xz(carrier.feet) > SEE_M
                 {
                     continue;
@@ -237,7 +237,7 @@ impl Topic for WorthCounts {
                 let near = game.bodies.iter().enumerate().any(|(e, enemy)| {
                     bot(e)
                         && enemy.alive
-                        && enemy.team != body.team
+                        && enemy.side != body.side
                         && enemy.feet.distance_xz(body.feet) <= HURT_NEAR_M
                 });
                 if near {
@@ -268,7 +268,7 @@ impl Topic for WorthCounts {
                 && matches!(game.batteries.get(battery), Some(crate::v026g::bots::tests::Lying::Free(..)))
             {
                 self.drops_n += 1;
-                self.dropped.push(Dropped { battery, at: tick, team: body.team });
+                self.dropped.push(Dropped { battery, at: tick, side: body.side });
             }
             self.carried[p] = body.carrying;
         }
@@ -279,7 +279,7 @@ impl Topic for WorthCounts {
                 .iter()
                 .find(|b| b.alive && b.carrying == Some(d.battery));
             match holder {
-                Some(h) if h.team == d.team => thief.push(tick - d.at),
+                Some(h) if h.side == d.side => thief.push(tick - d.at),
                 Some(_) => retaken.push(tick - d.at),
                 None if tick >= d.at + RETAKE_MS => left += 1,
                 None => return true,

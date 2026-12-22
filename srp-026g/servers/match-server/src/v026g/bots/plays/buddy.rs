@@ -102,6 +102,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -335,12 +336,12 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
     use crate::v026g::drive::key;
 
     /// Bot 2 follows its partner bot 0, `d` metres ahead on the x axis.
     fn pair(d: f32) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0 + d, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 30.0));
         s.partner = Some(0);
@@ -468,7 +469,7 @@ mod tests {
     fn a_follower_far_forward_does_not_follow_a_leader_who_just_respawned() {
         // The field's spawns are at x = 5 and 75 (areas of 20 m): the
         // leader stands mid-field, 63 m from the follower.
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(50.0, 0.0, 38.0));
         s.bot(2, 0, Vec3::new(6.0, 0.0, 4.0));
         s.partner = Some(0);

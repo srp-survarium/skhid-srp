@@ -30,10 +30,10 @@ mod zones;
 use counters::*;
 pub(crate) use flights::StairFloors;
 
-/// What the topics share of the run: each body's feet at the last tick and its team.
+/// What the topics share of the run: each body's feet at the last tick and its crew.
 pub(super) struct RouteRun {
     pub(super) feet: Vec<Option<Vec3>>,
-    pub(super) teams: Vec<Option<u8>>,
+    pub(super) crews: Vec<Option<usize>>,
     /// Each body's walk at the last tick to an exact spot (`Motor::exact_end`).
     exact_was: Vec<bool>,
     /// Each body's pickup (the tick, the battery) while it carries.
@@ -203,7 +203,7 @@ impl RouteTally {
         Self {
             run: RouteRun {
                 feet: vec![None; bodies],
-                teams: vec![None; bodies],
+                crews: vec![None; bodies],
                 exact_was: vec![false; bodies],
                 carry_from: vec![None; bodies],
                 walk_off_from: vec![None; bodies],
@@ -217,8 +217,8 @@ impl RouteTally {
         for (place, body) in game.bodies.iter().enumerate() {
             let run = &mut self.run;
             let bot = bots.bots[place].as_ref();
-            if let Some(bot) = bot {
-                run.teams[place] = Some(bot.side.byte());
+            if bot.is_some() {
+                run.crews[place] = Some(body.crew.index());
             }
             let before = std::mem::replace(&mut run.feet[place], body.alive.then_some(body.feet));
             let exact_now = bot.is_some_and(|bot| bot.motor.steering.exact_end.is_some());

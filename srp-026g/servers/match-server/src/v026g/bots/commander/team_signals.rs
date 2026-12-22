@@ -1,5 +1,7 @@
 //! A stage of the commander pass (`commander.rs`): the match's signals, the modifiers and the skill balance they move.
 
+use survarium::v026g::maps::Sides;
+
 use super::super::{MatchSignals, Note, PlaceView};
 use super::CommanderPass;
 
@@ -8,6 +10,11 @@ impl CommanderPass<'_> {
     pub(super) fn stage_team_signals(&mut self) {
         let Self { side, slot, now, view, tuning, .. } = *self;
         let notes = &mut *self.notes;
+        // Whose dial it is: a team's, or the whole room's.
+        let whose = match self.sides.shape() {
+            Sides::Teams => format!("{side}'s"),
+            Sides::Own => "the room's".to_string(),
+        };
         let (state, crew) = self.sides.parts_mut(slot);
         let since_theft = state
             .knowledge
@@ -31,19 +38,19 @@ impl CommanderPass<'_> {
                     usize::MAX,
                     now,
                     format!(
-                        "{side}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2}) (new duels since the last step: {new_duels})"
+                        "{whose} skill {before:.2} -> {after:.2} (K/D against humans {kd:.2}) (new duels since the last step: {new_duels})"
                     ),
                 ));
                 // [A392 `skill.step_reset`] The other way's step count set back by this step.
                 if let Some((way, count)) = crew.dial.take_reset() {
-                    log::debug!("{side} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
+                    log::debug!("{whose} dial at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
                 }
             }
             // [RL1] Outside the band on old duels only: no step.
             Some(super::super::signals::Balance::Held { skill, kd }) => notes.push(Note::decision(
                 usize::MAX,
                 now,
-                format!("{side}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
+                format!("{whose} skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
             )),
             None => {}
         }

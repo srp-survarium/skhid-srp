@@ -20,6 +20,7 @@
 
 use mapdata::{NodeId, Vec3};
 use research_rule::Params;
+use survarium::v026g::maps::Sides;
 
 use super::anomalies::Anomalies;
 use super::maps::{MapState, Maps};
@@ -160,17 +161,14 @@ impl UnitSpots {
     /// reaches (the grid's pieces: a way may exist). The units' line, or why the map is no map for the bots.
     pub(crate) fn check(&self, tactics: &Tactics, params: &Params) -> Result<String, String> {
         let grid = &tactics.world.grid;
-        let mut sides: Vec<i32> = tactics.world.map.spawns.iter().map(|spawn| spawn.team).collect();
+        let mut sides = tactics.spawns.sides();
         sides.sort_unstable();
-        sides.dedup();
         if sides.len() < 2 {
             return Err(format!("the map has spawns of {} side(s), not two", sides.len()));
         }
         let floors: Vec<Vec<NodeId>> = sides
             .iter()
-            .map(|&side| {
-                tactics.world.map.spawns.iter().filter(|spawn| spawn.team == side).filter_map(|spawn| grid.locate(spawn.position, 2.0)).collect()
-            })
+            .map(|&side| tactics.spawns.of_side(Some(side)).filter_map(|spawn| grid.locate(spawn.position, 2.0)).collect())
             .collect();
         let mut line = Vec::new();
         for (index, unit) in self.units.iter().enumerate() {
@@ -412,7 +410,7 @@ pub(crate) fn built_tactics(maps: &Maps, project: &str) -> Result<Tactics, Strin
             MapState::NotPrebuilt(unbuilt) => return Err(format!("{NOT_PREBUILT}{}", super::maps::not_prebuilt_line(project, &unbuilt))),
         }
     };
-    let mut tactics = Tactics::of(base);
+    let mut tactics = Tactics::of(base, Sides::Teams);
     tactics.hazards.attach(Anomalies::new(&tactics.world.map, 0));
     Ok(tactics)
 }

@@ -22,7 +22,6 @@
 
 use super::*;
 use crate::v026g::bots::kin;
-use crate::v026g::bots::side::two_teams;
 
 /// The window before a contact's first hit in which the aimed shots are looked for, ms.
 const WINDOW_MS: u32 = 3_000;
@@ -101,7 +100,7 @@ pub(super) struct FirstShotCounts {
     human_first_and_bot_died: u64,
     bot_first_and_human_died: u64,
     /// Each team's held lines at the last commander picture read (as `look.rs`).
-    held: [Vec<crate::v026g::bots::threat::HeldLine>; 2],
+    held: HeldAgainst,
     /// The enemies each bot's own or its team's senses placed within [`KNOWN_MS`], at its last read.
     placed: Vec<Vec<Place>>,
     /// Each place's last grenade and smoke throw, ms.
@@ -162,8 +161,8 @@ impl FirstShotCounts {
         let Some(at_death) = recs.get(end) else {
             return;
         };
-        let team = usize::from(game.bodies[victim].team).min(1);
-        let lane = |feet: Vec3| self.held[team].iter().any(|l| l.shooter == human && l.covers(feet));
+        let held = self.held.of(game.bodies[victim].side);
+        let lane = |feet: Vec3| held.iter().any(|l| l.shooter == human && l.covers(feet));
         let team_knew = lane(at_death.feet);
         let victim_knew = self.placed.get(victim).is_some_and(|p| p.contains(&human));
         // Crossing: walking in his lane at his first hit on it (or at the death if he hit it first only then).
@@ -284,9 +283,7 @@ impl Topic for FirstShotCounts {
     }
 
     fn bots(&mut self, bots: &Bots, _game: &Game) {
-        for (team, held) in self.held.iter_mut().enumerate() {
-            *held = bots.sides.of(two_teams::SIDES[team]).knowledge.orders.threat.held.clone();
-        }
+        self.held.read(bots);
     }
 
     fn note(&mut self, _run: &Run, note: &Note, kind: &NoteKind<'_>, _game: &Game) {
@@ -313,7 +310,7 @@ impl Topic for FirstShotCounts {
             let (Some(b), Some(h)) = (game.bodies.get(bot), game.bodies.get(human)) else {
                 continue;
             };
-            if b.team == h.team || !run.is_bot.get(bot).copied().unwrap_or(false) || self.had.get(bot).copied().unwrap_or(true) {
+            if b.side == h.side || !run.is_bot.get(bot).copied().unwrap_or(false) || self.had.get(bot).copied().unwrap_or(true) {
                 continue;
             }
             self.had[bot] = true;

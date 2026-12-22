@@ -497,12 +497,9 @@ pub(super) struct TeamTraps {
     pub(super) world_traps: std::sync::Arc<Vec<survarium::v026g::match_msgs::traps::PlacedTrap>>,
     /// Bots that began shooting a trap lately: which, who, when (`trap_react.rs`, the count of double shooters).
     pub(super) shooters: Vec<(super::trap_react::TrapKey, Place, u32)>,
-    /// [A292 S1] The lanes of every enemy the team sensed, for the trap habit's score when `TrapTuning::lanes` is `enemies`
-    /// (`traps::learn_enemy_lanes`); empty otherwise.
+    /// [A292 S1] The lanes of every enemy the side sensed, for the trap habit's score while it reads them
+    /// (`SideState::trap_lanes`, `traps::learn_enemy_lanes`); empty otherwise.
     pub(super) lanes: super::know::HumanLanes,
-    /// [fix-team PvB traps] Whether an enemy human is in the match, as the commander's last tick saw it (`TrapLanes::source`);
-    /// none before its first tick.
-    pub(super) faces_humans: Option<bool>,
 }
 
 #[cfg(test)]
@@ -511,7 +508,7 @@ pub(super) mod tests {
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::route_filter::RouteFilter;
     use crate::v026g::bots::tactics::Access;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
     use std::sync::Arc;
 
     fn world_trap(at: Vec3, state: TrapState, placed_ms: u32) -> PlacedTrap {
@@ -607,7 +604,7 @@ pub(super) mod tests {
 
     #[test]
     fn the_field_shuts_the_floors_round_a_trap_and_a_search_goes_round_them() {
-        let s = Scenario::field(Mode::TeamDeathmatch);
+        let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let grid = &s.tactics.world.grid;
         // The field is open ground between x = 10 and x = 38, z 0 to 40.
         let trap = Vec3::new(25.0, 0.0, 10.0);
@@ -648,7 +645,7 @@ pub(super) mod tests {
 
     #[test]
     fn the_ring_is_the_floors_between_the_field_and_its_metres_and_is_a_preference_only() {
-        let s = Scenario::field(Mode::TeamDeathmatch);
+        let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let grid = &s.tactics.world.grid;
         let trap = Vec3::new(25.0, 0.0, 10.0);
         let mut list = TrapList::default();
@@ -705,7 +702,7 @@ pub(super) mod tests {
     fn the_field_is_the_triggers_reach_and_the_routes_tolerance_not_a_metre_and_more() {
         // 0.6 m (PROVEN) and 0.15 m: a corridor of 1.6 m keeps a lane.
         assert!((FIELD_M - 0.75).abs() < 1e-6);
-        let s = Scenario::field(Mode::TeamDeathmatch);
+        let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let grid = &s.tactics.world.grid;
         let trap = Vec3::new(25.0, 0.0, 10.0);
         let mut list = TrapList::default();
@@ -840,7 +837,7 @@ pub(super) mod tests {
 
     #[test]
     fn keep_off_shuts_the_floors_to_its_hard_metres_and_the_ring_outside_them() {
-        let s = Scenario::field(Mode::TeamDeathmatch);
+        let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let grid = &s.tactics.world.grid;
         let trap = Vec3::new(25.0, 0.0, 10.0);
         let mut list = TrapList::default();

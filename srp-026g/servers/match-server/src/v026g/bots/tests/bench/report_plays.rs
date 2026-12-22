@@ -175,13 +175,13 @@ pub(super) fn by_team_and_play(m: &mut MatchBench, _: &mut Report) {
 }
 
 pub(super) fn raids(m: &mut MatchBench, r: &mut Report) {
-    let MatchBench { ref teams, ref mut raids, .. } = *m;
+    let MatchBench { ref seats, ref mut raids, .. } = *m;
     let raid_runs = std::mem::take(raids).finish();
     eprintln!("  raids: {}", raid_line(&raid_runs));
     // A side's raids: [runs, bot-s, came within 5 m, stole, died].
     let mut raid_sums = [[0f32; 5]; 2];
     for run in &raid_runs {
-        let side = &mut raid_sums[usize::from(teams[run.place] & 1)];
+        let side = &mut raid_sums[seats[run.place].crew.index()];
         side[0] += 1.0;
         side[1] += run.ran_s;
         side[2] += f32::from(u8::from(run.nearest_m <= 5.0));
@@ -190,7 +190,7 @@ pub(super) fn raids(m: &mut MatchBench, r: &mut Report) {
         if bench_settings().var("SRP_BENCH_SHOW_RAIDS").is_ok() {
             eprintln!(
                 "  raid {} {:.3} {:.1} {:.1} {} {} {}",
-                teams[run.place] & 1,
+                seats[run.place].crew.index(),
                 run.score,
                 run.ran_s,
                 run.nearest_m,

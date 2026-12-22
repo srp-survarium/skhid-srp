@@ -741,7 +741,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
     // the last of them (one of them may be the press that started the use, and a use runs a holster from its press).
     if take.pressed.is_none()
         && let Some(presses) = cx.bot.use_pressed
-        && presses.at_battery(at)
+        && presses.were_at(at)
         && presses.last >= take.begun
     {
         take.pressed = Some(presses.last);
@@ -902,7 +902,7 @@ mod tests {
     }
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// Chemical Plant's batteries under the fruit cloud (level_02, batteries): each one's verdict from both spawns, at the
     /// cloud's energy 0, 500 and 1200, the team even or behind, with its event line.
@@ -918,7 +918,7 @@ mod tests {
             let spawn = world.map.spawns.iter().find(|p| p.team == i32::from(team)).unwrap().position;
             for energy in [0.0, 500.0, 1200.0] {
                 for behind in [false, true] {
-                    let mut s = Scenario::field(Mode::Batteries);
+                    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
                     s.tuning = defaults.clone();
                     s.tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&defaults.hazard));
                     let mut anomalies = crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0);
@@ -1080,7 +1080,7 @@ mod tests {
         };
         let (mut asked, mut checked) = (0, 0);
         for team in [0u8, 1] {
-            let mut s = Scenario::field(Mode::Batteries);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
             s.tuning = crate::v026g::bots::tuning::Tuning::default();
             // The view's battery is where the bot knows it to be (no team knowledge kept here).
             s.tuning.cheats.batteries = true;

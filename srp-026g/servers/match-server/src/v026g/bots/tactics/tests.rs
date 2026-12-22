@@ -483,7 +483,7 @@ fn a_side_has_exits_when_their_spawns_centre_is_out_of_reach() {
     let exits = base.exits(0);
     assert!(!exits.is_empty(), "side 0 has no exits");
     for exit in exits {
-        assert!(!base.in_spawn_area(*exit, None));
+        assert!(!base.in_spawn_area(*exit));
         assert!(exit.distance_xz(Vec3::new(5.0, 0.0, 15.0)) < 62.0, "{exit:?}");
     }
     // Side 1's own way out (off the block, to side 0's open spawns) is the plain search's, as before.
@@ -525,7 +525,7 @@ fn matches_share_one_base_and_keep_their_own_clocks() {
         base.digest(),
         TacticsBase::build(base.world.clone(), 2.0).digest()
     );
-    let (mut one, two) = (Tactics::of(base.clone()), Tactics::of(base.clone()));
+    let (mut one, two) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base.clone(), Sides::Teams));
     assert!(Arc::ptr_eq(one.base(), two.base()));
     assert_eq!(Arc::strong_count(&base), 3);
     // One match's clock is its own.
@@ -1342,7 +1342,7 @@ fn a_body_in_a_fire_walks_out_to_the_nearest_floor_it_may() {
 fn the_region_tables_are_the_maps_and_serve_its_next_match() {
     let world = field();
     let base = Arc::new(TacticsBase::build(world.clone(), 1.0));
-    let (first, second) = (Tactics::of(base.clone()), Tactics::of(base));
+    let (first, second) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base, Sides::Teams));
     let alone = Tactics::new(world.clone(), 1.0);
     let grid = &world.grid;
     let floor = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap();

@@ -38,8 +38,10 @@ mod cover_spot;
 pub(super) mod crossfire;
 pub(super) mod cut;
 mod escort;
+mod evade;
 pub(super) mod flank;
 pub(super) mod goals;
+pub(super) mod grab;
 pub(super) mod guard_lead;
 pub(super) mod heal;
 pub(super) mod hold_exit;
@@ -57,6 +59,7 @@ pub(super) mod retreat;
 pub(super) mod roam;
 mod sneak;
 mod station;
+pub(super) mod strike;
 mod trade;
 mod trap_spot;
 pub(super) mod zone_take;
@@ -130,9 +133,13 @@ macro_rules! plays {
             }
         }
 
-        /// Each play's own candidates, in the list's order.
+        /// Each play's own candidates, in the list's order. A bot that is alone is asked only the plays a side of one may run
+        /// ([`Play::lone`]).
         fn own_candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-            $($module::candidates(cx, out);)+
+            let alone = cx.me.side.team().is_none();
+            $(if !alone || $module::PLAY.lone {
+                $module::candidates(cx, out);
+            })+
         }
 
         /// A play's start. `slot` is the assignment's: a play whose rules depend on
@@ -225,6 +232,12 @@ plays! {
     Capture(capture, slot),
     /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
     Contest(contest),
+    /// Catch the Artifact: take the artefact where it lies.
+    Grab(grab),
+    /// Catch the Artifact: carry the artefact and stay alive.
+    Evade(evade),
+    /// Arms Race's last rung: close on an enemy unseen and strike him with the battery.
+    Strike(strike),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -254,6 +267,9 @@ struct Play {
     /// An attack on the enemy's container: what a team behind on points
     /// needs to win points back (the batteries home are taken only so).
     attacks_container: bool,
+    /// Whether a side of one may run it, in a match where every player is alone: it needs no mate, no map side, no base and no
+    /// team job. A play that is not is never offered there ([`own_candidates`]).
+    lone: bool,
     /// Its default tuning: the rank band and the considerations.
     tuning: fn() -> PlayTuning,
     /// Its numbers and their defaults.
@@ -415,6 +431,16 @@ pub(super) struct Leash {
     pub(super) unit: u8,
 }
 
+/// What lies there to be used by a view that meets it ([`Intent::use_on_meet`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum UseOn {
+    /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
+    Battery(Vec3),
+    /// Catch the Artifact's artefact lying `at`: its sphere, by the mode's own rule (`grab::view_takes`). One press is asked at a
+    /// time: the press is the take, and one more could pick up a gun that lies there.
+    Artefact { at: Vec3, rule: &'static catch_battery_rule::Params },
+}
+
 /// What a play wants of the body until its next step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Intent {
@@ -456,11 +482,11 @@ pub(super) struct Intent {
     /// How near an exact spot (a goal within 0) the walk goes on to, metres: `None` ends it where every walk ends
     /// ([`Feel::arrive_m`]). The jump test's walk to a start asks for a body within 0.3 m of it.
     pub(super) exact_arrive_m: Option<f32>,
-    /// [take.on_the_move, take.press_on_meet] The position of a lying battery to press USE at on every tick the view ray meets
-    /// its box, the key let go on the tick after each press (`drive::press_on_meet`, tested each tick only while this is set):
-    /// the client starts a use on the key's down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0,
-    /// `detect_usable_object` 0x2D84C0, PROVEN), so the press is the tick's, not the play step's.
-    pub(super) use_on_meet: Option<Vec3>,
+    /// [take.on_the_move, take.press_on_meet] What to press USE at on every tick the view ray meets it, the key let go on the tick
+    /// after each press (`drive::press_on_meet`, tested each tick only while this is set): the client starts a use on the key's
+    /// down edge when its one view ray meets the object (`apply_new_input` 0x2D86E0, `detect_usable_object` 0x2D84C0, PROVEN), so
+    /// the press is the tick's, not the play step's.
+    pub(super) use_on_meet: Option<UseOn>,
     /// [Research] The unit the reflex keeps the bot inside ([`Leash`]); none for every play but a Capture with its ring
     /// running.
     pub(super) leash: Option<Leash>,
@@ -533,10 +559,12 @@ impl Intent {
     /// [take.on_the_move, take.press_on_meet] USE pressed on every tick the view ray meets the battery lying at `at`, let go on
     /// the tick after each press ([`Self::use_on_meet`], `drive::press_on_meet`).
     pub(super) fn pressing_use_on_meet(self, at: Vec3) -> Self {
-        Self {
-            use_on_meet: Some(at),
-            ..self
-        }
+        self.using_on_meet(UseOn::Battery(at))
+    }
+
+    /// USE pressed at `on` as the view meets it ([`Self::use_on_meet`]).
+    pub(super) fn using_on_meet(self, on: UseOn) -> Self {
+        Self { use_on_meet: Some(on), ..self }
     }
 
     pub(super) fn within(self, within_m: f32) -> Self {
@@ -856,13 +884,7 @@ impl Ctx<'_> {
 
     /// The other map side.
     fn enemy_side(&self, side: i32) -> Option<i32> {
-        self.tactics
-            .world
-            .map
-            .spawns
-            .iter()
-            .map(|spawn| spawn.team)
-            .find(|team| *team != side)
+        self.tactics.spawns.other_side(side)
     }
 
     /// Where a place is as far as this bot may know: a teammate's place is
@@ -1064,13 +1086,7 @@ impl Ctx<'_> {
             return false;
         };
         let from = grid.locate(self.me.feet, 1.5).or_else(|| {
-            tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| Some(s.team) == self.bot.map_side)
-                .find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return true;
@@ -1085,7 +1101,7 @@ impl Ctx<'_> {
         let tactics = self.tactics;
         let grid = &tactics.world.grid;
         let from = start.or_else(|| {
-            tactics.world.map.spawns.iter().filter(|s| Some(s.team) == self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
+            tactics.spawns.of_side(self.bot.map_side).find_map(|s| grid.locate(s.position, 1.5))
         });
         let Some(from) = from else {
             return false;
@@ -1470,7 +1486,7 @@ impl Ctx<'_> {
         // (designed for Batteries) must not zero out hold plays before `tdm.behind_holds`
         // runs, and with `tdm.behind_holds` active it owns behind-on-tickets hold scaling
         // without `holding()`'s aggression penalty.
-        if self.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets {
+        if self.view.objective().score() == Some(crate::v026g::bots::objective::ScoreKind::Tickets) {
             if input == Input::BehindLate {
                 return 0.0;
             }
@@ -1992,7 +2008,8 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         (PlayKind::Roam | PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Retreat
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
-        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest, _) => None,
+        | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike, _) => None,
     }
 }
 
@@ -2023,7 +2040,7 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     let Some(rule) = cx.tuning.tdm.behind_holds else {
         return;
     };
-    if cx.view.objective().score() != crate::v026g::bots::objective::ScoreKind::Tickets {
+    if cx.view.objective().score() != Some(crate::v026g::bots::objective::ScoreKind::Tickets) {
         return;
     }
     let Some(points) = cx.view.standing.points(cx.me.side) else {

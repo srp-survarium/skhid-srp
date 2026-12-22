@@ -669,7 +669,7 @@ impl Topic for UnderFireCounts {
             let (Some(v), Some(s)) = (game.bodies.get(victim), game.bodies.get(shooter)) else {
                 continue;
             };
-            if v.team == s.team
+            if v.side == s.side
                 || !run.is_bot.get(victim).copied().unwrap_or(false)
                 || self.human == Some(victim)
                 || self.hit_this_life[victim]

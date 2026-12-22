@@ -65,7 +65,8 @@ use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, f
 use carry::tally;
 use crossing::crossing_leaves_give_up;
 use stand::{AT_STAND_UP_M, SETTLE_MS, coast_m, upright_nearest_m, use_ray_miss};
-use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line, use_seen};
+pub(super) use take::use_seen;
+use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line};
 use ways::{APPROACH_CLOSE_M, way_home, way_out_approach};
 
 /// No fire this long after a use pressed at a battery: the take may have
@@ -475,6 +476,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };

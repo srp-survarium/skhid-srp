@@ -2,12 +2,11 @@
 //! body's eye is ([`eye_height`]).
 
 use mapdata::Vec3;
-use survarium::v026g::maps::Sides;
 
 use crate::v026g::drive::key;
-use super::Place;
+use super::{ArtefactShown, LoneShown, Place};
 use super::super::live_grenades::LiveGrenade;
-use super::super::objective::{Mode, ObjectiveMap};
+use super::super::objective::{Mode, ModeRules, ObjectiveMap, WonBy};
 use super::super::side::{Side, Team};
 use super::super::smoke::Clouds;
 
@@ -310,13 +309,13 @@ impl ContainerView {
 
 /// What the score display shows (`HUD-LEDGER.md`, `ScoreBar`), kept up by the tracker from the worlds' word. Each place's own
 /// kills are its [`PlaceView::kills`] (the Tab list), in every match.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Standing {
     /// Two teams, by [`Team::index`]: each one's points (the batteries home, the tickets left in Team Deathmatch, Research's
     /// whole points), and whether its dead may still respawn (Team Deathmatch clears a team's when its tickets are out).
     Teams { points: [u32; 2], can_respawn: [bool; 2] },
-    /// Every player alone: the score bar shows no team. What a lone rule shows besides the kills comes with its mode.
-    Lone,
+    /// Every player alone: the score bar shows no team, the Tab list and the minimap show the lone rule's own.
+    Lone(LoneShown),
 }
 
 /// A team's points and its enemy's, as the score bar shows them to it ([`Standing::points`]).
@@ -334,17 +333,18 @@ impl TeamPoints {
 }
 
 impl Standing {
-    /// The standing of a match of `sides` before any world: two teams level, both may respawn.
-    pub(crate) fn start(sides: Sides) -> Self {
-        match sides {
-            Sides::Teams => Self::Teams { points: [0, 0], can_respawn: [true, true] },
-            Sides::Own => Self::Lone,
+    /// The standing of a match by `rules` with `places` places before any world: two teams level, both may respawn; every
+    /// player alone, nobody ahead.
+    pub(crate) fn start(rules: &ModeRules, places: usize) -> Self {
+        match rules.won_by {
+            WonBy::Team(_) => Self::Teams { points: [0, 0], can_respawn: [true, true] },
+            WonBy::Lone(goal) => Self::Lone(LoneShown::start(goal, places)),
         }
     }
 
-    /// A world's word on the score, by team as the world keeps it (`WorldFacts::points`, `WorldFacts::can_respawn`); where it
-    /// says nothing, its last word stands. Where every player is alone the world's team arrays mean nothing.
-    pub(crate) fn read(&mut self, points: Option<[u32; 2]>, can_respawn: Option<[bool; 2]>) {
+    /// A world's word on the score: by team as the world keeps it (`WorldFacts::points`, `WorldFacts::can_respawn`), or what a lone
+    /// rule shows (`WorldFacts::lone`). Where it says nothing, its last word stands; the other shape's word means nothing.
+    pub(crate) fn read(&mut self, points: Option<[u32; 2]>, can_respawn: Option<[bool; 2]>, lone: Option<LoneShown>) {
         match self {
             Self::Teams { points: kept, can_respawn: kept_respawn } => {
                 if let Some(points) = points {
@@ -354,34 +354,58 @@ impl Standing {
                     *kept_respawn = can_respawn;
                 }
             }
-            Self::Lone => {}
+            Self::Lone(kept) => {
+                if let Some(shown) = lone {
+                    *kept = shown;
+                }
+            }
         }
     }
 
     /// `side`'s points and its one enemy's; none for a lone side, which has no one enemy to be ahead of or behind.
-    pub(crate) fn points(self, side: Side) -> Option<TeamPoints> {
+    pub(crate) fn points(&self, side: Side) -> Option<TeamPoints> {
         match (self, side) {
             (Self::Teams { points, .. }, Side::Team(team)) => {
                 Some(TeamPoints { ours: points[team.index()], theirs: points[team.other().index()] })
             }
-            (Self::Lone, Side::Lone(_)) => None,
-            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone, Side::Team(_)) => self.other_shape(side),
+            (Self::Lone(_), Side::Lone(_)) => None,
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
         }
     }
 
     /// Whether `side`'s dead may still respawn, as the score shows it: a team's until Team Deathmatch's tickets are out; a lone
     /// side's always (no lone rule ends a life for good).
-    pub(crate) fn may_respawn(self, side: Side) -> bool {
+    pub(crate) fn may_respawn(&self, side: Side) -> bool {
         match (self, side) {
             (Self::Teams { can_respawn, .. }, Side::Team(team)) => can_respawn[team.index()],
-            (Self::Lone, Side::Lone(_)) => true,
-            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone, Side::Team(_)) => self.other_shape(side),
+            (Self::Lone(_), Side::Lone(_)) => true,
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
+        }
+    }
+
+    /// Who carries Catch the Battery's artefact, if anyone does: his dot is on everyone's maps.
+    pub(crate) fn artefact_carrier(&self) -> Option<Place> {
+        match self {
+            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Carried { by }, .. }) => Some(*by),
+            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::NotYet | ArtefactShown::Lying { .. }, .. }) => None,
+            Self::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Self::Teams { .. } => None,
+        }
+    }
+
+    /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Battery's artefact
+    /// ([`Self::artefact_carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
+    /// a team mode, whose carriers are [`PlaceView::carrying`].
+    pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
+        match self {
+            Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,
+            Self::Lone(LoneShown::Catch { .. }) => self.artefact_carrier() == Some(place),
+            Self::Lone(shown @ LoneShown::Race { .. }) => shown.battery_in_hands(place),
         }
     }
 
     /// A side of the other shape than the match's: the mode and every side are made from the same map's `Sides`, so this is
     /// an error of the match's setup, and it stops the match.
-    fn other_shape(self, side: Side) -> ! {
+    fn other_shape(&self, side: Side) -> ! {
         panic!("{side} came to the standing of a match of the other shape: {self:?}")
     }
 }
@@ -392,14 +416,14 @@ impl Standing {
     pub(crate) fn set_points(&mut self, by_team: [u32; 2]) {
         match self {
             Self::Teams { points, .. } => *points = by_team,
-            Self::Lone => panic!("a lone match has no team points"),
+            Self::Lone(_) => panic!("a lone match has no team points"),
         }
     }
 
     pub(crate) fn set_can_respawn(&mut self, by_team: [bool; 2]) {
         match self {
             Self::Teams { can_respawn, .. } => *can_respawn = by_team,
-            Self::Lone => panic!("a lone match has no team respawns"),
+            Self::Lone(_) => panic!("a lone match has no team respawns"),
         }
     }
 }

@@ -2,10 +2,12 @@
 # over the live archives (resources.db and patches 12-80, live revision 80, gun-sounds-069d@3). Columns: name,
 # the reach without a map's environment layer (information), and where it differs the reach with the environment
 # tail layer, which the bots use (see shot_reach.rs). Regenerate, or check a release's archives with
-# `srp-shot-reach --dir <game folder> --check shot_reach.tsv`; sorted by name, tabs.
+# `srp-shot-reach --dir <game folder> --check shot_reach.tsv`; sorted by name, tabs. The ten guns of revision 112 heard to 240 m are
+# from its archives (patches 97-112 on the base 96).
 wpn_a545	21	240
 wpn_a9_91	80
 wpn_aek_919k	60	240
+wpn_ak74_tactical	21	240
 wpn_ak_12	21	240
 wpn_ak_12_premium	21	240
 wpn_ak_74m	21	240
@@ -45,11 +47,20 @@ wpn_l85a2	25	80
 wpn_m4a1	21	240
 wpn_magnum	25	240
 wpn_mauser_m712	85	240
+wpn_metro_ashot	25	240
+wpn_metro_bastard	21	240
+wpn_metro_bulldog	21	240
 wpn_metro_flamethrower	35
 wpn_metro_gatling	85	240
 wpn_metro_helsing	12
+wpn_metro_kalash	21	240
 wpn_metro_railgun	60	240
+wpn_metro_revolver	21	240
+wpn_metro_sammy	21	240
+wpn_metro_shambler	25	240
+wpn_metro_stallion	21	240
 wpn_metro_tikhar	18
+wpn_metro_valve	25	240
 wpn_mosin_nagant	35	240
 wpn_mp443	25	240
 wpn_mp5a1	25	240

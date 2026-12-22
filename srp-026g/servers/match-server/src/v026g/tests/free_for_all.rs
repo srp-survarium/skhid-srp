@@ -87,9 +87,9 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
 
 /// Every place of a free-for-all is on a side of its own (4 + its place)
 /// and in no squad, whatever the lobby seated it as; its static info
-/// builds, and says the kills that win. The server's bots play none: a
-/// free-for-all with a place of theirs is refused (`bots::objective::
-/// ModeRules::of`: they know two teams only).
+/// builds, and says the kills that win. The server's bots are offered in
+/// none: a free-for-all with a place of theirs is refused
+/// (`registry::bots_may_play`, `session::v026g::pvb::plays`).
 #[test]
 fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);

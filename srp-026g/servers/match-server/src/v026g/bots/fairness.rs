@@ -13,7 +13,7 @@
 use super::know::{Source, Track};
 use super::side::Side;
 #[cfg(test)]
-use super::side::two_teams;
+use super::side::column;
 
 /// A track not sensed by the team's own senses within this long is not a basis for a decision, ms.
 pub(super) const UNSEEN_MS: u32 = 15_000;
@@ -106,7 +106,7 @@ pub(super) fn read(side: Side, site: Site, track: &Track, now: u32) {
     let basis = Basis::of(track, now);
     COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[two_teams::index(side)][site as usize][basis as usize] += 1;
+        counts[column(side)][site as usize][basis as usize] += 1;
         c.set(counts);
     });
     let s = match site {
@@ -117,7 +117,7 @@ pub(super) fn read(side: Side, site: Site, track: &Track, now: u32) {
     let play = SCORING.with(std::cell::Cell::get);
     BY_PLAY_COUNTS.with(|c| {
         let mut counts = c.get();
-        counts[two_teams::index(side)][s][play][basis as usize] += 1;
+        counts[column(side)][s][play][basis as usize] += 1;
         c.set(counts);
     });
 }

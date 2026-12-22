@@ -4,7 +4,9 @@
 #[cfg(test)]
 use std::sync::Arc;
 
+use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::maps::{Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use crate::v026g::registry::BotIdentity;
@@ -13,7 +15,9 @@ use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
 use super::super::guns::ArmError;
 use super::super::layers::MapLayers;
+#[cfg(test)]
 use super::super::objective::Mode;
+use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
 use super::super::side::Side;
 use super::super::side_states::SideStates;
@@ -60,12 +64,13 @@ impl Bots {
         Self::new_with(match_id, mode, level, sides, driven, &identities, tuning::CrewTunings::new(tuning), trace)
     }
 
-    /// The bots of a match: `sides[place]`, `driven[place]` (a bot's place), `identities[place]` (who the bot there is); `mode`
-    /// and `level` the map's; `tunings` what each crew plays by (the bench's one-sided runs give team 1 another).
+    /// The bots of a match: `sides[place]`, `driven[place]` (a bot's place), `identities[place]` (who the bot there is); `rules`
+    /// and `level` the map's (a test may give a mode alone); `tunings` what each crew plays by (the bench's one-sided runs give
+    /// team 1 another).
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
     pub(crate) fn new_with(
         match_id: u32,
-        mode: Mode,
+        rules: impl Into<ModeRules>,
         level: u8,
         sides: &[Side],
         driven: &[bool],
@@ -73,6 +78,7 @@ impl Bots {
         tunings: tuning::CrewTunings,
         trace: Trace,
     ) -> Self {
+        let rules = rules.into();
         let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
         let states = SideStates::new(&places, tunings);
         let bots = sides
@@ -86,15 +92,17 @@ impl Bots {
             .collect();
         Self {
             level,
-            mode,
+            mode: rules.mode,
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(mode, sides, driven, Vec::new()).with_use_ray_m(states.match_wide().sense.use_ray_m),
+            tracker: Tracker::new(rules, sides, driven, Vec::new())
+                .with_use_ray_m(states.match_wide().sense.use_ray_m)
+                .with_kill_feed(view::KillFeed::of(states.shape(), states.match_wide().skill.kills_from_table)),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
-            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, mode.id(), sides)),
+            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, rules.mode.id(), sides)),
             #[cfg(all(test, not(feature = "client-test")))]
             client_tests: None,
             polls: Default::default(),
@@ -159,8 +167,9 @@ impl Bots {
     /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
+        let shape = self.sides.shape();
         for crew in self.sides.crews_mut() {
-            crew.dial = Skill::new(&crew.tuning.skill, tier);
+            crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
         }
         for bot in self.bots.iter_mut().flatten() {
             bot.skill = self.sides.tuning_of(bot.side).skill.of_tier(tier).start;
@@ -192,8 +201,22 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten() {
             let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
             armed.map_err(|why| (bot.place, why))?;
+            // Faction Wars as before the switch.
+            if self.sides.shape() == Sides::Teams && !self.sides.tuning_of(bot.side).kit.issued {
+                bot.gear.technical = technical_skills::Skills::default();
+            }
         }
         Ok(self.with_tier(tier_of(identities)))
+    }
+
+    /// [Arms Race] The bots with every gun of the match's `ladder` they can come to hold ([`Bots::hold_rung`]), as `profiles`,
+    /// armed with that ladder, name them. After [`Self::with_issued_kits`]; an error as there.
+    pub(crate) fn with_ladder(mut self, ladder: &Ladder, profiles: &[MatchProfile]) -> Result<Self, (Place, ArmError)> {
+        for bot in self.bots.iter_mut().flatten() {
+            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_ladder(profile, ladder));
+            armed.map_err(|why| (bot.place, why))?;
+        }
+        Ok(self)
     }
 
     /// The speed level each place's profile gives, by place
@@ -310,7 +333,7 @@ impl Bots {
     pub(crate) fn set_routes(&mut self, table: &routes::RouteTable) {
         self.layers.routes = table.for_map(self.level, self.mode.rules());
         self.layers.perches = table.perches_for(self.level);
-        self.layers.perch_share = table.perch_share(self.level, self.mode.objective().score());
+        self.layers.perch_share = self.mode.objective().score().and_then(|score| table.perch_share(self.level, score));
     }
 
     /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].
@@ -329,9 +352,9 @@ impl Bots {
         self.tracker.push_place(side);
     }
 
-    /// [Gap 8] The map's spawn protection by team (its respawn points' time, ms).
-    pub(crate) fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
-        self.tracker.set_spawn_protection_ms(by_team);
+    /// [Gap 8] The map's spawn protection (its respawn points' time).
+    pub(crate) fn set_spawn_protection(&mut self, protection: SpawnProtection) {
+        self.tracker.set_spawn_protection(protection);
     }
 
     /// Timed batteries: the stations in play, as the minimap shows them from the match's start (the game's own draw from
