@@ -124,6 +124,9 @@ struct Connect {
 /// replays of `/replays/` have as many slots again, of their own: they never
 /// take the archive's.
 const MAX_DOWNLOADS: u32 = 5;
+/// Downloads at one time of the bots' files that every map needs (their leaves and grass), in places of their own beside the
+/// [`MAX_DOWNLOADS`] of the other bots' files: hundreds of megabytes of maps never keep these 14 out.
+const MAX_EVERY_MAP_DOWNLOADS: u32 = 4;
 /// A download slower than this for a minute is cut, so slow readers cannot
 /// hold the slots.
 const MIN_DOWNLOAD_RATE: u64 = 32 * 1024;
@@ -940,15 +943,9 @@ impl Web {
             return;
         }
         if matches!(request.method.as_str(), "GET" | "HEAD")
-            && let Some(file) = self.game.bot_data.file(&request.path)
+            && let Some((file, places)) = self.game.bot_data.file(&request.path)
         {
-            self.send_file(
-                &mut stream,
-                &request,
-                file,
-                &self.game.bot_data.slots,
-                "application/octet-stream",
-            );
+            self.send_file(&mut stream, &request, file, places, "application/octet-stream");
             return;
         }
         if request.path == torrent::PATH
@@ -1064,7 +1061,7 @@ impl Web {
     /// Hands out the download file: whole, or from a `Range` (so a broken
     /// download resumes). At most [`MAX_DOWNLOADS`] at once.
     fn download(&self, stream: &mut TcpStream, request: &Request, file: &Path) {
-        self.send_file(stream, request, file, &self.downloads, "application/zip");
+        self.send_file(stream, request, file, (&self.downloads, MAX_DOWNLOADS), "application/zip");
     }
 
     /// `/replays/<token>`: the replay file of the token's match, as the
@@ -1119,7 +1116,7 @@ impl Web {
             stream,
             request,
             &file,
-            &self.replay_downloads,
+            (&self.replay_downloads, MAX_DOWNLOADS),
             "application/octet-stream",
         );
         // The token's one download is over.
@@ -1190,14 +1187,14 @@ impl Web {
         }
     }
 
-    /// A file, whole or from a `Range`, while fewer than [`MAX_DOWNLOADS`]
-    /// of `slots` are taken.
+    /// A file, whole or from a `Range`, while fewer than `most` of `slots`
+    /// are taken.
     fn send_file(
         &self,
         stream: &mut TcpStream,
         request: &Request,
         file: &Path,
-        slots: &AtomicU32,
+        (slots, most): (&AtomicU32, u32),
         content_type: &str,
     ) {
         let reply = |stream: &mut TcpStream, status: &str, extra: &str| {
@@ -1208,7 +1205,7 @@ impl Web {
                 .as_bytes(),
             );
         };
-        if slots.fetch_add(1, Ordering::AcqRel) >= MAX_DOWNLOADS {
+        if slots.fetch_add(1, Ordering::AcqRel) >= most {
             slots.fetch_sub(1, Ordering::AcqRel);
             reply(stream, "503 Service Unavailable", "Retry-After: 60\r\n");
             return;

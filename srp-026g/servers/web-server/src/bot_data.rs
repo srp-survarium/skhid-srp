@@ -21,7 +21,7 @@ use std::sync::{Arc, OnceLock};
 
 use sha2::{Digest, Sha256};
 
-use crate::{ContentType, Response};
+use crate::{ContentType, MAX_DOWNLOADS, MAX_EVERY_MAP_DOWNLOADS, Response};
 
 pub(crate) const LIST: &str = "/bot-data";
 const PREFIX: &str = "/bot-data/";
@@ -31,9 +31,12 @@ const PREFIX: &str = "/bot-data/";
 pub struct BotData {
     /// Each file's path in the list and where it is here.
     files: Vec<(String, PathBuf)>,
+    /// The paths of those that every map needs.
+    every_map: Vec<String>,
     listed: OnceLock<Listed>,
-    /// Downloads of the files now: slots of their own.
-    pub(crate) slots: AtomicU32,
+    /// Downloads now of the files every map needs, and of the others.
+    every_map_slots: AtomicU32,
+    slots: AtomicU32,
 }
 
 /// The files as they were hashed.
@@ -46,7 +49,9 @@ impl BotData {
     /// `files`: each file's path in the list (relative, `/` between its
     /// parts, each part of letters, digits, `.`, `_` and `-`, never `.` or
     /// `..`) and where it is here. One of another path is left out, logged.
-    pub fn new(files: Vec<(String, PathBuf)>) -> Self {
+    /// `every_map`: the paths of those every map needs, handed out in places
+    /// of their own ([`MAX_EVERY_MAP_DOWNLOADS`]).
+    pub fn new(files: Vec<(String, PathBuf)>, every_map: &[&str]) -> Self {
         let files = files
             .into_iter()
             .filter(|(path, _)| {
@@ -59,6 +64,7 @@ impl BotData {
             .collect();
         Self {
             files,
+            every_map: every_map.iter().map(|&path| path.to_owned()).collect(),
             ..Self::default()
         }
     }
@@ -119,10 +125,17 @@ impl BotData {
         }
     }
 
-    /// The file of `/bot-data/<path>`, if the list holds that path.
-    pub(crate) fn file(&self, request_path: &str) -> Option<&Path> {
+    /// The file of `/bot-data/<path>`, if the list holds that path, with the
+    /// downloads it is one of and the most of them at once.
+    pub(crate) fn file(&self, request_path: &str) -> Option<(&Path, (&AtomicU32, u32))> {
         let path = request_path.strip_prefix(PREFIX)?;
-        self.listed().paths.get(path).map(PathBuf::as_path)
+        let file = self.listed().paths.get(path)?;
+        let places = if self.every_map.iter().any(|every| every == path) {
+            (&self.every_map_slots, MAX_EVERY_MAP_DOWNLOADS)
+        } else {
+            (&self.slots, MAX_DOWNLOADS)
+        };
+        Some((file, places))
     }
 }
 

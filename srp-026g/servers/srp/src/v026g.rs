@@ -645,12 +645,14 @@ impl Stack {
             log::info!("srp: the bots' maps' built files of {} maps named in {:.1} s", projects.len(), started.elapsed().as_secs_f32());
             options.lobby.pvb = options.lobby.pvb.clone().with_built(lobby::pvb::BuiltMaps { dir, files });
         }
-        let bot_data = Arc::new(web_server::BotData::new(match &options.lobby.pvb.map_files {
+        let bot_files = match &options.lobby.pvb.map_files {
             lobby::pvb::MapFiles::Checked(built) if options.lobby.pvb.enabled => {
                 bot_data_files(built, options.match_folders.mapdata.as_ref())
             }
             _ => Vec::new(),
-        }));
+        };
+        let every_map = [matches::bots::leaves::DEFAULT_FILE, matches::bots::grass::DEFAULT_FILE];
+        let bot_data = Arc::new(web_server::BotData::new(bot_files, &every_map));
         // Kept in the accounts' repository: a restart forgets neither a
         // results screen not shown yet nor an account's play period.
         let results = Results::attached(&accounts);
