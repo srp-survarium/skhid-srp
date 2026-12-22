@@ -455,3 +455,69 @@ mod tests {
         assert_eq!(half(0x0001), 2f32.powi(-24));
     }
 }
+
+/// What a per-texel carrier would have to unwrap: a project's distinct models by level of detail and vertex layout.
+#[derive(Default, Debug)]
+pub struct Census {
+    pub placed: usize,
+    pub models: usize,
+    /// Distinct models with any surface at LOD1, LOD2.
+    pub with_lod: [usize; 2],
+    /// Surfaces, vertices and triangles of the distinct models at LOD0, LOD1, LOD2.
+    pub surfaces: [usize; 3],
+    pub vertices: [usize; 3],
+    pub triangles: [usize; 3],
+    /// Surfaces by vertex stride: 28, 32 (a colour), 48 (skinned), other.
+    pub strides: [usize; 4],
+    /// Surfaces with over 65,535 / 3 triangles' worth of indices cannot grow: the most vertices a surface has.
+    pub most_vertices: usize,
+}
+
+pub fn census(resources: &mut Resources, project: &str) -> Result<Census, Error> {
+    let path = format!("projects/{project}/client_project");
+    let config = resources.config(&path)?.ok_or_else(|| Error(format!("no {path}")))?;
+    let visuals = config.get("render_visuals").map(ConfigValue::children).unwrap_or_default();
+    let mut census = Census { placed: visuals.len(), ..Census::default() };
+    let mut seen = std::collections::HashSet::new();
+    for visual in &visuals {
+        let Some(lib) = visual.get("lib_name").and_then(ConfigValue::as_str) else { continue };
+        if !seen.insert(lib.to_owned()) {
+            continue;
+        }
+        census.models += 1;
+        let folder = format!("models/{lib}.model");
+        let Some(settings) = resources.config(&format!("{folder}/settings"))? else { continue };
+        for (level, name) in ["LOD0", "LOD1", "LOD2"].into_iter().enumerate() {
+            let surfaces: Vec<&str> = settings
+                .get("lod_hierrarchy")
+                .and_then(|lods| lods.get(name))
+                .and_then(|lod| lod.get("surfaces"))
+                .map(|surfaces| surfaces.children().into_iter().filter_map(ConfigValue::as_str).collect())
+                .unwrap_or_default();
+            if level > 0 && !surfaces.is_empty() {
+                census.with_lod[level - 1] += 1;
+            }
+            for surface in surfaces {
+                let Some(data) = resources.read(&format!("{folder}/render/{surface}/converted_model"))? else { continue };
+                census.surfaces[level] += 1;
+                let mut at = 0;
+                while at + 12 <= data.len() {
+                    let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize;
+                    let (kind, size, count) = (word(at), word(at + 4), word(at + 8));
+                    match kind {
+                        3 => {
+                            census.vertices[level] += count;
+                            census.most_vertices = census.most_vertices.max(count);
+                            let stride = (size.saturating_sub(4)).checked_div(count).unwrap_or(0);
+                            census.strides[match stride { 28 => 0, 32 => 1, 48 => 2, _ => 3 }] += 1;
+                        }
+                        4 => census.triangles[level] += count / 3,
+                        _ => {}
+                    }
+                    at += 8 + size;
+                }
+            }
+        }
+    }
+    Ok(census)
+}

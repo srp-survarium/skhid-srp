@@ -70,6 +70,9 @@ struct Arguments {
     /// And of the sections (x across, y up) at these z.
     #[arg(long, allow_negative_numbers = true)]
     picture_z: Vec<f32>,
+    /// Only count the project's distinct models by level of detail and vertex layout.
+    #[arg(long)]
+    census: bool,
     /// Also say how much surface the box holds, sampled at each of these spacings in metres.
     #[arg(long)]
     surface: Vec<f32>,
@@ -97,6 +100,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Projects of one geometry and box (a map's weathers) are baked once.
     let mut baked: std::collections::HashMap<Vec<u8>, Vec<u8>> = std::collections::HashMap::new();
     for project in &arguments.project {
+        if arguments.census {
+            println!("{project}: {:?}", ao_bake::scene::census(&mut resources, project)?);
+            continue;
+        }
         let started = Instant::now();
         let scene = Scene::load(&mut resources, project)?;
         println!("{project}: geometry {}", hex(&scene.digest));
