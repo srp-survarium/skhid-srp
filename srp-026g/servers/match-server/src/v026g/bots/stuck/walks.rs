@@ -4,6 +4,7 @@
 use mapdata::Vec3;
 
 use super::super::geom::flat_to_segment_sqrt;
+use super::super::tuning::UnstickTuning;
 use super::{Stuck, AGAIN_MS, BESIDE_M, near};
 use super::landings::JUMP_SHUT_MS;
 
@@ -198,7 +199,17 @@ impl Stuck {
             || self.dead_walks.iter().any(|&(a, b, _)| !is_give_up(a, b))
     }
 
-    /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
+    /// Whether a give-up at `time` at `feet` says that what is before the body holds it ([`Self::shut_walk_on_give_up`]): its keys held and
+    /// the body still (`by_keys`), or [slid step] with `UnstickTuning::shut_slid_walks`, by whichever watch, at a spot hopeless already.
+    ///
+    /// A body before a step its walk does not make does not stand still where the ground slopes: it slides to and fro, the reckoned watch
+    /// catches it, and the step stayed open. Level 6's hollow: the grid walks up the rock at (62.6, 23.2, 74.9) to (62.9, 23.4, 75.1), the
+    /// client's body does not (0 of 50 in the exe rig), and bots got that step again after up to 12 give-ups in 90 s.
+    pub(crate) fn held_at_step(&self, time: u32, feet: Vec3, by_keys: bool, rule: &UnstickTuning) -> bool {
+        by_keys || (rule.shut_slid_walks && self.hopeless_here(time, feet))
+    }
+
+    /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`held`: [`Self::held_at_step`], no close enemy
     /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor), on `self.walk_shuts` for
     /// [`WALK_SHUT_MS`]. Returns true when the step was shut.
     ///
@@ -212,7 +223,7 @@ impl Stuck {
     ///   give it up for the match to shut it (`DeadLinks::learn`); a world showing a body across it makes it again;
     /// - each counts one of this body's own give-ups there, two ([`OWN_FAILS`]) shutting it to this body's searches for the match
     ///   ([`WalkShutKind::Failed`], [`Self::take_own_failed`]). A give-up at a spot the ladder holds hopeless (its fifth catch
-    ///   there or later, the note's "hopeless (Ladder)") counts both: the body was held there by its keys, alone and unhit, five
+    ///   there or later, the note's "hopeless (Ladder)") counts both: the body was held there, alone and unhit, five
     ///   times. The held link's small world: at 5 s a give-up and one count each, a doorway five rows wide took 160 s to go round.
     ///
     /// A body facing away from its next point pushes its keys into whatever is in front of it, not across the steps toward the
@@ -229,7 +240,7 @@ impl Stuck {
         feet: Vec3,
         from: super::super::path::Waypoint,
         next: super::super::path::Waypoint,
-        by_keys: bool,
+        held: bool,
         beside: Option<super::super::view::Beside>,
         last_hit_ms: Option<u32>,
         yaw: Option<f32>,
@@ -237,7 +248,7 @@ impl Stuck {
         const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
         const LEG_NEAR_FLAT_M: f32 = 1.0;
         const LEG_NEAR_UP_M: f32 = 0.8;
-        if !by_keys
+        if !held
             || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
             || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
             || next.jump.is_some()

@@ -91,6 +91,10 @@ pub(crate) struct UnstickTuning {
     /// minutes against 12.8, more falls off the route and no fewer jumps given up; the same bot gave up the same jump twice once in 105
     /// give-ups without it. The teams have their own bench.
     pub(crate) keep_off: bool,
+    /// [slid step] A give-up at a spot hopeless already shuts the walk step before the body, though the body does not stand still there
+    /// (`stuck::Stuck::held_at_step`): on a slope it slides to and fro before a step its walk does not make, and its searches gave it the
+    /// same step again. Off until its benches: 252 starts in level 6's hollow, then the teams.
+    pub(crate) shut_slid_walks: bool,
 }
 
 /// [`UnstickTuning::suicide_loud`]: a hopeless bot may kill itself with enemies sensed around it, once it has been hopeless
@@ -162,6 +166,7 @@ impl Default for UnstickTuning {
             drop_shut: Some(DropShut::default()),
             dead_links: Some(DeadLinksTuning::default()),
             keep_off: false,
+            shut_slid_walks: false,
         }
     }
 }

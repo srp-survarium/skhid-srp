@@ -115,6 +115,7 @@ impl Bots {
                 bot.end_route(RouteEnd::NoProgress, time);
             }
             Recovery::GiveUp => {
+                let held = bot.stuck.held_at_step(time, feet, by_keys, &self.sides.tuning_of(bot.side).unstick);
                 if let Some(tactics) = self.tactics.as_ref()
                     && let Some((from, next)) = bot.routing.route.as_ref().and_then(|(route, _)| {
                         let points = route.points();
@@ -127,7 +128,7 @@ impl Bots {
                         feet,
                         from,
                         next,
-                        by_keys,
+                        held,
                         beside,
                         bot.hits.hurt.last_hit_ms,
                         self.tracker.body(place).and_then(|body| body.estimate()).map(|at| at.yaw),
