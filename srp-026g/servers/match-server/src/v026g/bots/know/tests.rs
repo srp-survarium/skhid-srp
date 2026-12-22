@@ -1046,4 +1046,21 @@ fn the_floor_of_a_dot_is_the_bots_own_guess() {
     }
     // Over no floor at all: where it last had him.
     assert_eq!(guess(&memory, 200.0, &|_| false), Vec3::new(200.0, heights[7], 19.0));
+    // The ground there found without him, he is taken to be on the deck; his step heard from the ground brings him back there.
+    let read = |memory: &mut Memory, time: u32, in_sight: &dyn Fn(Vec3) -> bool, heard: Option<Percept>| {
+        let view = view_at(time, 15.0);
+        let dot = carrier_dot(&view, &view.places[0], memory, &tactics, in_sight).expect("a dot");
+        let percepts: Vec<Percept> = heard.into_iter().chain([dot]).collect();
+        memory.update(&percepts, time, |_| 0, 3_000, 20_000);
+        memory.tracks()[0].at.y
+    };
+    let ground_in_sight = |at: Vec3| at.y < 1.0;
+    let step = Percept { who: 1, at: under, error_m: 1.0, time: 20_700, source: Source::Heard, busy: false };
+    let went = [
+        read(&mut memory, 20_000, &ground_in_sight, None),
+        read(&mut memory, 20_400, &|_| false, None),
+        read(&mut memory, 20_800, &|_| false, Some(step)),
+        read(&mut memory, 23_000, &|_| false, None),
+    ];
+    assert!(went.iter().zip([3.0, 3.0, 0.0, 0.0]).all(|(y, want)| (y - want).abs() < 0.15), "{went:?}");
 }

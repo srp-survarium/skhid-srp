@@ -14,13 +14,13 @@ const DOT_ERROR_M: f32 = 2.0;
 const FLOOR_WITHIN_M: f32 = 3.0;
 
 /// The marked dot, as `me` reads it with what it knows of him in `memory`; none while nobody but `me` carries the artefact.
-/// `in_sight`: whether `me` has a man standing at a place in its sight now, were he there.
+/// `in_sight`: whether `me` looks at a place now and would see a man who stood there.
 pub(in super::super) fn carrier_dot(
     view: &MatchView,
     me: &PlaceView,
     memory: &Memory,
     tactics: &Tactics,
-    in_sight: impl Fn(Vec3) -> bool,
+    in_sight: impl FnMut(Vec3) -> bool,
 ) -> Option<Percept> {
     let carrier = view.place(view.standing.artefact_carrier()?)?;
     if !carrier.present || !carrier.alive || carrier.side == me.side {
@@ -35,8 +35,9 @@ pub(in super::super) fn carrier_dot(
 
 /// The floor a bot takes a dot at `x`, `z` to be on, by its height, among those it can walk to there: the nearest to `last`, the height
 /// it last had him at (its own sight or hearing, a dot since: so the guess goes up a stair with him); with none, the lowest, where
-/// one looks first. A floor it has `in_sight`, and so without him, gives way to the next. None: no floor there.
-fn height_at(tactics: &Tactics, x: f32, z: f32, last: Option<f32>, in_sight: impl Fn(Vec3) -> bool) -> Option<f32> {
+/// one looks first. A floor it has `in_sight`, and so without him, gives way to the next; no such floor is kept in mind, so his own
+/// sound from it brings the guess back there. None: no floor there.
+fn height_at(tactics: &Tactics, x: f32, z: f32, last: Option<f32>, mut in_sight: impl FnMut(Vec3) -> bool) -> Option<f32> {
     let (grid, r, dot) = (&tactics.world.grid, FLOOR_WITHIN_M, Vec3::new(x, 0.0, z));
     let across = |floor: &Vec3| floor.distance_xz(dot);
     let floors = grid.floors_in([x - r, z - r, x + r, z + r]).filter(|&node| tactics.walkable(node)).map(|node| grid.position(node));
@@ -46,6 +47,9 @@ fn height_at(tactics: &Tactics, x: f32, z: f32, last: Option<f32>, in_sight: imp
     let mut heights: Vec<f32> = floors.iter().filter(|floor| across(floor) == nearest).map(|floor| floor.y).collect();
     let order = |height: f32| last.map_or(height, |last| (height - last).abs());
     heights.sort_by(|&a, &b| order(a).total_cmp(&order(b)));
-    let without_him = |&height: &f32| in_sight(Vec3::new(x, height, z));
-    heights.iter().copied().find(|height| !without_him(height)).or_else(|| heights.first().copied())
+    // One floor there is his, whatever is in sight.
+    if heights.len() == 1 {
+        return Some(heights[0]);
+    }
+    heights.iter().copied().find(|&height| !in_sight(Vec3::new(x, height, z))).or_else(|| heights.first().copied())
 }
