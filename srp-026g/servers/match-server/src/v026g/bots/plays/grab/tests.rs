@@ -17,11 +17,13 @@ fn lies(at: Vec3, returns_at: u32) -> ArtefactShown {
     ArtefactShown::Lying { at, returns_at, rule: LoneShown::rule_for_test() }
 }
 
-/// Catch the Artifact on the field: `artefact`, and by place the seconds `held`; one bot, 16 m from [`AT`].
+/// Catch the Artifact on the field: `artefact`, and by place the seconds `held`; the bot, 16 m from [`AT`], and a player it knows
+/// nothing of.
 fn catch(artefact: ArtefactShown, held: &[(usize, u32)]) -> Scenario {
     let mut s = Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
     s.view.standing = Standing::Lone(LoneShown::catch_for_test(artefact, held));
     s.bot(0, 0, Vec3::new(14.0, 0.0, 30.0));
+    s.enemy(1, 1, Vec3::new(75.0, 0.0, 10.0), None);
     s.number(n::ON, 1.0);
     s
 }
