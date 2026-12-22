@@ -330,6 +330,8 @@ pub(super) struct Stuck {
     /// it ([`Self::link_made`]), so a route over one ends at once. The last resort keeps their dead links shut
     /// ([`Self::last_resort`]).
     spent: Vec<Vec3>,
+    /// [keep off] The jumps its motor gave up, each with its links ([`Self::keep_failed_jump`]).
+    given_up: Vec<landings::GivenUp>,
     /// The drops it shut last, watched for what followed (the bench's counts, [`drop_shuts`]): when, and where it was held.
     #[cfg(test)]
     drop_watch: Option<(u32, Vec3)>,

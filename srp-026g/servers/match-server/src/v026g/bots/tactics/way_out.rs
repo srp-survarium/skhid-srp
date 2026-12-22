@@ -230,7 +230,7 @@ impl Tactics {
                     break;
                 }
                 for (b, _) in grid.links(a) {
-                    if grid.plans(a, b) && !shut(b) && open(b) && seen.insert(b) {
+                    if grid.plans(a, b) && filter.step_open(grid, a, b) && open(b) && seen.insert(b) {
                         queue.push_back((b, d + grid.position(b).distance_xz(at)));
                     }
                 }
@@ -285,8 +285,8 @@ impl Tactics {
         escapes::count_field(end);
         let open = open_over(over);
         let route = self
-            .plan_escape_bounded(from, out, |n| !shut(n) && open(n), ESCAPE_PLAN_ITERS)
-            .or_else(|| self.plan_escape_bounded(from, out, |n| !shut(n), ESCAPE_PLAN_ITERS));
+            .plan_escape_bounded(from, out, |n| !shut(n) && open(n), filter.jumps(), ESCAPE_PLAN_ITERS)
+            .or_else(|| self.plan_escape_bounded(from, out, |n| !shut(n), filter.jumps(), ESCAPE_PLAN_ITERS));
         #[cfg(test)]
         if let Some(route) = &route {
             self.count_escape_route(route, from, access);
@@ -295,12 +295,13 @@ impl Tactics {
     }
 
     /// Region-corridored, iteration-bounded route plan used for escaping a zone or ring (`escape_way`, `out_of_ring`),
-    /// preventing uncapped whole-grid A* floods on large maps.
+    /// preventing uncapped whole-grid A* floods on large maps. `shut`: the links it keeps off, one way (`RouteFilter::jumps`).
     pub(crate) fn plan_escape_bounded(
         &self,
         from: NodeId,
         to: NodeId,
         allowed: impl Fn(NodeId) -> bool,
+        shut: Option<Arc<mapdata::regions::ShutWalks>>,
         max_iters: usize,
     ) -> Option<Route> {
         let mut iters = max_iters;
@@ -310,7 +311,7 @@ impl Tactics {
             to,
             allowed,
             |_| true,
-            path::Limits::FULL,
+            path::Limits { shut, ..path::Limits::FULL },
             &mut iters,
         ) {
             Ok(route) => route,
@@ -406,7 +407,7 @@ impl Tactics {
                 // Once on an open floor (`ok`), never expand through active zones/closed floors;
                 // a body already starting inside a zone (`!ok`) may traverse zone floors until leaving.
                 if !grid.plans(a, b)
-                    || !filter.hard_open(grid, b)
+                    || !filter.step_open(grid, a, b)
                     || (ok && !open(b))
                     || seen.contains(&b)
                     || far(b) < nearest_allowed

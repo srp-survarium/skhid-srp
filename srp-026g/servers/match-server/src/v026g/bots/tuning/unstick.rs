@@ -76,8 +76,9 @@ pub(crate) struct UnstickTuning {
     /// (`dead_links.rs`). None: each bot remembers only its own failures, for their own time.
     pub(crate) dead_links: Option<DeadLinksTuning>,
     /// [keep off] What a body has learned the hard way is kept by its searches, four rules:
-    /// - a jump its motor gave up stays shut to it until a world shows it up there, as the motor's own refusal does, and not for
-    ///   10 s ([`Stuck::keep_failed_jump`](super::super::stuck::Stuck::keep_failed_jump));
+    /// - a jump its motor gave up stays shut to it (the link: any other way to the floor it lands on is open) until a world shows it
+    ///   up there, as the motor's own refusal does, and not for 10 s
+    ///   ([`Stuck::keep_failed_jump`](super::super::stuck::Stuck::keep_failed_jump));
     /// - one given up with no press, the forecast having found none that lands, is told to the match as failed twice: it is the
     ///   link's fault, and [`Self::dead_links`] shuts it for every bot at once;
     /// - at a spot it failed at, a body first looks for a way without the jumps off that spot, where the search found no way at all

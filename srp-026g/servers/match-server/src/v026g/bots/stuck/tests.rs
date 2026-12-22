@@ -269,36 +269,73 @@ fn a_failed_jumps_landing_is_shut_for_the_motors_lockout() {
     assert_eq!(other.tell(), [(take_off, true)]);
 }
 
-/// [keep off] A jump given up stays shut to the body as long as its motor refuses the link, for the last resort too, and its no-way is
-/// proof as before; a world that shows the body up there opens it. One no press lands on is told to the match twice, whose rule of two
-/// failures shuts it for every bot at once: a mate with no other way (a carrier on its way home) may still try it itself.
+/// [keep off] A jump given up stays shut to the body as long as its motor refuses the link: the link alone, so that its landing is open
+/// to any other way, on foot too, after [`JUMP_SHUT_MS`] as before. Its no-way is proof as before. Shut for the match by two failures,
+/// its landing is the last resort of a mate with no other way (a carrier on its way home) and of the body itself, whose link stays shut
+/// all the same. A world that shows the body up there opens it.
 #[test]
-fn a_given_up_jump_stays_shut_until_the_body_is_seen_up_there() {
+fn a_given_up_jump_stays_shut_by_its_link_until_the_body_is_seen_up_there() {
+    use super::super::body::tests::floor;
+    use super::super::dead_links::DeadLinks;
+    use super::super::route_filter::RouteFilter;
+    use super::super::tuning::DeadLinksTuning;
+    use mapdata::grid::LinkKind;
+    // A ground at 0 (x 0-10) and a deck 1.0 m up beside it (x 10-20).
+    let mut tris = floor(0.0, 0.0, 10.0, 20.0, 0.0).to_vec();
+    tris.extend(floor(10.0, 0.0, 20.0, 20.0, 1.0));
+    let grid = &mapdata::WalkGrid::build(&tris, [0.0, 0.0, 20.0, 20.0], 0.25, mapdata::Body::client());
+    let (a, b) = grid
+        .floors_in([8.9, 4.5, 10.0, 5.5])
+        .flat_map(|a| grid.links(a).map(move |(b, kind)| (a, b, kind)))
+        .find(|&(_, b, kind)| matches!(kind, LinkKind::Jump | LinkKind::GapJump) && grid.position(b).y > 0.9)
+        .map(|(a, b, _)| (a, b))
+        .expect("a jump up to the deck");
+    let on_foot = grid.links(b).find(|&(n, kind)| kind == LinkKind::Walk && grid.links(n).any(|(to, _)| to == b)).expect("the deck's next floor").0;
+    let (take_off, landing) = (grid.position(a), grid.position(b));
+    let late = 1_000 + 100 * JUMP_SHUT_MS;
+    let mut stuck = Stuck::default();
+    stuck.failed_jump(1_000, take_off, Some(landing));
+    stuck.keep_failed_jump(grid, take_off, landing);
+    let filter = |landings: Vec<Shut>, body: &Stuck| RouteFilter::shutting_landings(landings).shutting_jumps(body.given_up_jumps());
+    let kept = filter(stuck.shut_landings(late).collect(), &stuck);
+    assert!(kept.gave_up_any() && !kept.step_open(grid, a, b) && kept.walks().is_some_and(|w| w.shut_walk_is(a, b)), "the jump");
+    assert!(kept.step_open(grid, on_foot, b), "not the way on foot to where it lands");
+    assert!(stuck.no_way_is_proof(late), "as a jump's shut is");
+    // Shut for the match.
+    let (failed, mut dead) = (stuck.tell_failed_links(), DeadLinks::default());
+    assert!(dead.learn(1_000, 3, &failed, &DeadLinksTuning::default()).is_empty(), "one failure");
+    assert_eq!(dead.learn(2_000, 4, &failed, &DeadLinksTuning::default()).len(), 1);
+    let mut mate = Stuck::default();
+    for body in [&mut stuck, &mut mate] {
+        body.share_dead(dead.shut());
+        let shut: Vec<Shut> = body.shut_landings(late).collect();
+        assert!(!filter(shut.clone(), body).step_open(grid, on_foot, b), "the match shuts the landing");
+        assert_eq!(body.last_resort(&shut), Some(Vec::new()), "but where there is no other way");
+        assert!(!body.no_way_is_proof(late), "which the last resort's search proves");
+        assert!(filter(Vec::new(), body).step_open(grid, on_foot, b));
+        assert!(body.spent_landings().is_empty(), "a zone's way out goes by the link too");
+    }
+    assert!(!filter(Vec::new(), &stuck).step_open(grid, a, b), "the motor would refuse it");
+    assert!(filter(Vec::new(), &mate).step_open(grid, a, b), "the mate may try it");
+    stuck.link_made(take_off, landing);
+    assert!(stuck.given_up_jumps().is_none(), "seen up there");
+}
+
+/// [keep off] A jump the forecast finds no press for is told to the match twice, whose rule of two failures shuts it for every bot at
+/// once.
+#[test]
+fn a_link_at_fault_is_dead_at_its_first_failure() {
     use super::super::dead_links::DeadLinks;
     use super::super::tuning::DeadLinksTuning;
     let (take_off, landing) = (Vec3::new(1.0, 0.0, 1.0), Vec3::new(1.0, 1.0, 1.5));
-    let late = 1_000 + 100 * JUMP_SHUT_MS;
-    for (none_lands, dead_links) in [(false, 0), (true, 1)] {
+    for at_fault in [false, true] {
         let mut stuck = Stuck::default();
         stuck.failed_jump(1_000, take_off, Some(landing));
-        stuck.keep_failed_jump(1_000, take_off, landing, none_lands);
-        let shut: Vec<Shut> = stuck.shut_landings(late).collect();
-        assert_eq!(shut, [Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Match }]);
-        assert!(stuck.no_way_is_proof(late), "as a jump's shut is");
-        assert_eq!(stuck.last_resort(&shut), None, "the motor would refuse it");
+        if at_fault {
+            stuck.tell_link_at_fault(take_off, landing);
+        }
         let mut dead = DeadLinks::default();
-        assert_eq!(dead.learn(1_000, 3, &stuck.tell_failed_links(), &DeadLinksTuning::default()).len(), dead_links);
-        let mut mate = Stuck::default();
-        mate.share_dead(dead.shut());
-        let shut_to_it: Vec<Shut> = mate.shut_landings(late).collect();
-        assert_eq!(shut_to_it.len(), dead_links);
-        assert_eq!(mate.last_resort(&shut_to_it), (dead_links == 1).then(Vec::new), "its only way: open to one that has not failed it");
-        stuck.share_dead(dead.shut());
-        let shut: Vec<Shut> = stuck.shut_landings(late).collect();
-        assert_eq!(stuck.last_resort(&shut), None, "shut to the one that has");
-        stuck.share_dead(Vec::new());
-        assert!(stuck.link_made(take_off, landing));
-        assert_eq!(stuck.shut_landings(late).count(), 0, "seen up there");
+        assert_eq!(dead.learn(1_000, 3, &stuck.tell_failed_links(), &DeadLinksTuning::default()).len(), usize::from(at_fault));
     }
 }
 

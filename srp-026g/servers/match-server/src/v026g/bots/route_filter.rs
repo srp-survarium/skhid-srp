@@ -73,9 +73,12 @@ pub struct RouteFilter {
     /// [shut links] The off-mesh links the team's own traps shut (hard, one way), kept apart from `walks`: the search keeps off those
     /// the route check would refuse for its ends ([`Self::walks`]). None: none shut.
     trap_links: Option<Arc<super::trap_clear::TrapLinks>>,
+    /// [keep off] The links of the jumps the body's motor gave up for the match (hard, one way; `Stuck::given_up_jumps`), kept apart from
+    /// `walks`, which a caller sets anew. The floors they land on are open to every other way. None: none shut.
+    jumps: Option<Arc<mapdata::regions::ShutWalks>>,
     /// [shut links] The body's feet and the goal's floor for `trap_links` (none: not known, as outside every disc).
     trap_ends: (Option<Vec3>, Option<Vec3>),
-    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links` or `trap_ends`.
+    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links`, `jumps` or `trap_ends`.
     walks_made: std::sync::OnceLock<Option<Arc<mapdata::regions::ShutWalks>>>,
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
@@ -167,6 +170,7 @@ impl std::fmt::Debug for RouteFilter {
             .field("landings", &self.landings.len())
             .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("trap_links", &self.trap_links.as_ref().and_then(|l| l.all()).map_or(0, |w| w.shut_walk_pairs().len()))
+            .field("jumps", &self.jumps.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("spots", &self.spots.len())
             .field("leaps", &self.leaps.len())
             .field("room", &self.room.is_some())
@@ -212,20 +216,38 @@ impl RouteFilter {
         self
     }
 
-    /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]) and [shut links] the trap links the route check would refuse
-    /// for the filter's ends ([`super::trap_clear::TrapLinks::for_ends`]), one way, for the search and its pull. None: none.
+    /// [keep off] Keeps the search off the links `jumps`, one way (`Stuck::given_up_jumps`; none: as before).
+    pub(super) fn shutting_jumps(mut self, jumps: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
+        self.jumps = jumps;
+        self.walks_made = Default::default();
+        self
+    }
+
+    /// The links [`Self::shutting_jumps`] shuts, for a search that tests floors and takes no other shut step.
+    pub(super) fn jumps(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
+        self.jumps.clone()
+    }
+
+    /// Whether the body gave up any jump or drop this filter keeps it off, by its landing or by its link.
+    pub(super) fn gave_up_any(&self) -> bool {
+        !self.landings.is_empty() || self.jumps.is_some()
+    }
+
+    /// What the body gave up alone ([`Self::gave_up_any`]), with none of the filter's other rules.
+    pub(super) fn gave_up_alone(&self) -> Self {
+        RouteFilter { landings: self.landings.clone(), jumps: self.jumps.clone(), ..Self::default() }
+    }
+
+    /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]), [shut links] the trap links the route check would refuse
+    /// for the filter's ends ([`super::trap_clear::TrapLinks::for_ends`]) and the jumps given up ([`Self::shutting_jumps`]), one way,
+    /// for the search and its pull. None: none.
     pub(super) fn walks(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
         self.walks_made
             .get_or_init(|| {
-                let Some(links) = self.trap_links.as_ref() else {
-                    return self.walks.clone();
-                };
-                match (self.walks.as_ref(), links.for_ends(self.trap_ends.0, self.trap_ends.1)) {
-                    (Some(walks), Some(links)) => Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(
-                        walks.shut_walk_pairs().iter().chain(links.shut_walk_pairs()).copied().collect(),
-                    ))),
-                    (walks, links) => walks.cloned().or(links),
-                }
+                let traps = self.trap_links.as_ref().and_then(|links| links.for_ends(self.trap_ends.0, self.trap_ends.1));
+                [self.walks.clone(), traps, self.jumps.clone()].into_iter().flatten().reduce(|a, b| {
+                    Arc::new(mapdata::regions::ShutWalks::shut_walks_of(a.shut_walk_pairs().iter().chain(b.shut_walk_pairs()).copied().collect()))
+                })
             })
             .clone()
     }
@@ -465,6 +487,12 @@ impl RouteFilter {
             && self.floors.as_ref().is_none_or(|f| f(node))
     }
 
+    /// Whether the link from floor `a` to floor `b` is open to a search that tests floors alone: `b` is ([`Self::hard_open`]), and the
+    /// link is none of a jump the body gave up ([`Self::shutting_jumps`]).
+    pub(super) fn step_open(&self, grid: &WalkGrid, a: NodeId, b: NodeId) -> bool {
+        self.hard_open(grid, b) && self.jumps.as_ref().is_none_or(|jumps| !jumps.shut_walk_is(a, b))
+    }
+
     /// Whether region `region` is open to the region stage of a search.
     pub(super) fn region_open(&self, region: u32) -> bool {
         self.room.as_ref().is_none_or(|room| room.region_open(region))
@@ -488,6 +516,9 @@ impl RouteFilter {
             ))),
             (a, b) => a.or(b),
         };
+        self.jumps = [self.jumps.take(), other.jumps.clone()].into_iter().flatten().reduce(|a, b| {
+            Arc::new(mapdata::regions::ShutWalks::shut_walks_of(a.shut_walk_pairs().iter().chain(b.shut_walk_pairs()).copied().collect()))
+        });
         self.trap_links = match (self.trap_links.take(), other.trap_links.clone()) {
             (Some(a), Some(b)) => Some(Arc::new(a.and(&b))),
             (a, b) => a.or(b),

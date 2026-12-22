@@ -221,7 +221,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     bot.stuck.failed_jump(time, take_off, landing);
                     if let Some(landing) = landing {
                         if tuning.unstick.keep_off {
-                            bot.stuck.keep_failed_jump(time, take_off, landing, bot.motor.no_press_lands(take_off));
+                            bot.stuck.keep_failed_jump(&tactics.world.grid, take_off, landing);
+                            if bot.motor.no_press_lands(take_off) {
+                                bot.stuck.tell_link_at_fault(take_off, landing);
+                            }
                         }
                         let failed = super::super::dead_links::FailedLink {
                             kind: super::super::dead_links::FailedKind::Jump,
@@ -256,8 +259,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     }) {
                         failed_landing_counts::end_on_landing(goal_on_landing);
                     }
-                    let shut_ms = (!tuning.unstick.keep_off).then_some(super::super::stuck::JUMP_SHUT_MS);
-                    let line = super::super::nav_log::failed_jump_line(take_off, landing, me.feet, shut_ms, goal_on_landing);
+                    let kept = tuning.unstick.keep_off;
+                    let line = super::super::nav_log::failed_jump_line(take_off, landing, me.feet, super::super::stuck::JUMP_SHUT_MS, kept, goal_on_landing);
                     let link = landing.unwrap_or(take_off);
                     let key = super::super::nav_log::key(("failed jump", take_off.x.to_bits(), take_off.z.to_bits(), link.x.to_bits(), link.z.to_bits(), time / super::super::stuck::JUMP_SHUT_MS));
                     bot.logs.nav_log.push_once(super::super::nav_log::Kind::Jump, key, time, line);

@@ -2370,8 +2370,8 @@ fn bounded_escape_and_route_helpers_respect_iter_cap() {
     let grid = &tactics.world.grid;
     let from = grid.locate(Vec3::new(20.0, 0.0, 10.0), 1.5).unwrap();
     let to = grid.locate(Vec3::new(55.0, 0.0, 30.0), 1.5).unwrap();
-    assert!(tactics.plan_escape_bounded(from, to, |_| true, ESCAPE_PLAN_ITERS).is_some());
-    assert!(tactics.plan_escape_bounded(from, to, |_| true, 1).is_none(), "tiny iter cap stops early");
+    assert!(tactics.plan_escape_bounded(from, to, |_| true, None, ESCAPE_PLAN_ITERS).is_some());
+    assert!(tactics.plan_escape_bounded(from, to, |_| true, None, 1).is_none(), "tiny iter cap stops early");
     assert!(tactics.route_nodes_bounded(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), 16_000).is_some());
     assert!(tactics.route_nodes_bounded(from, to, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), 1).is_none());
 }
