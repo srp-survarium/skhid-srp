@@ -1857,11 +1857,12 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     let before = held(&stack, "E2ePvb");
     solo.assert_clean();
 
-    // Team 1, the bots', has no tickets left in the player's world.
+    // Team 1, the bots', has no tickets left in the player's world, whose play
+    // begins there: the player was in the match before it, as after a countdown.
     let at = solo.of_match().clock() / 50 * 50 + 150;
     let mut rule = solo.of_match().sim.rule_at(at);
     rule.state = 3;
-    rule.start = Some(INITIAL_MS);
+    rule.start = Some(at);
     let sim = &mut solo.of_match_mut().sim;
     sim.force_rule(rule);
     sim.tdm_from = Some((
@@ -1881,8 +1882,8 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     let report = stack.results.find(match_id).expect("the match's report");
     assert_eq!(report.players.len(), 12);
     let player = &report.players[0];
-    assert!(player.reward.won && !player.reward.daily_bonus);
-    assert_eq!(player.reward.quest_money, 0);
+    // In the match from its start, however short it was: the day's first victory.
+    assert!(player.reward.won && player.reward.daily_bonus);
     let paid = held(&stack, "E2ePvb");
     assert!(paid.0 > before.0 && paid.2 > before.2);
     assert_eq!(told(&solo), paid);

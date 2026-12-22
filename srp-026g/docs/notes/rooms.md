@@ -441,7 +441,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots with the [common rates](equipment-levels.md).
       Quests and the daily bonus count in it for each player who played it to its end, as in
-      Player vs Bots; it moves no balance rating. Its
+      Player vs Bots, one who came into a running match after 3 minutes in it
+      (`player_bots.md` section 8); it moves no balance rating. Its
       results screen takes a drop card (`drop_cards.md`). The kind decides, not its bots: a
       room its members fill has none and still moves no balance rating (the owner's of 2026-11-29:
       "play vs bots is always its enum"). With more than one player in it, the match server

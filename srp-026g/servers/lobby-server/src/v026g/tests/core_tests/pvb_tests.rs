@@ -3,7 +3,7 @@
 //! once with one player against the server's bots, and what the rule
 //! refuses, each with its code.
 
-use session::v026g::account::KitSlot;
+use session::v026g::account::{KitSlot, QuestInstance};
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKit, RusherKits, bot_of};
@@ -11,6 +11,7 @@ use survarium::v026g::lobby::rooms::{ROOMS_FIRST, RoomSize};
 use survarium::v026g::lobby::{PVB_CHOOSE_LAST, PVB_STATUS_START, PvbChoice};
 use survarium::v026g::maps::MapId;
 use survarium::v026g::match_msgs::late_join::FIRST_REVISION;
+use survarium::v026g::quests::Quests;
 use survarium::v026g::twist::{Armed, Played};
 
 use super::*;
@@ -628,19 +629,38 @@ fn a_running_bot_match_takes_no_late_joiner() {
     assert_eq!(made[0].1.players.len(), 12);
 }
 
-/// The match's end pays the player at half (`rewards`, the
-/// match server's flag carried over) and its bots nothing.
+/// The match's end is settled for the player as any match's (`rewards`): the quest it meets and the day's first victory
+/// count. Its bots get nothing.
 #[test]
 fn a_bot_match_is_settled_as_one() {
     let mut world = world_with(5);
     let alice = world.connect("Alice");
+    let account = world.ids[alice].0;
+    // The Scavengers' first quest: win with the base not robbed.
+    let quest = Quests::shared().quest(10101).unwrap();
+    {
+        let held = world.accounts.get(account).unwrap();
+        let mut held = held.locked();
+        quests::choose_faction(&mut held, quest.faction).unwrap();
+        held.quests = vec![QuestInstance {
+            instance_id: 50,
+            quest_id: quest.id,
+            games: 0,
+            expires_at: quests::now() + 10_000,
+        }];
+        held.next_quest_instance = 51;
+    }
     let (ticket, _) = play_vs_bots(&mut world, alice, 6, MapId::new(61));
     world.end_match(ticket, 0);
     let report = world.results.find(ticket).expect("settled");
     assert_eq!(report.players.len(), 12);
-    let player = report.player(world.ids[alice].0).unwrap();
-    assert!(player.reward.won && !player.reward.daily_bonus);
-    assert_eq!(player.reward.quest_money, 0);
+    let player = report.player(account).unwrap();
+    assert!(player.reward.won && player.reward.daily_bonus);
+    assert!(player.reward.quest_money >= quest.money);
+    let held = world.accounts.get(account).unwrap();
+    assert!(held.locked().quests.iter().all(|held| held.instance_id != 50));
+    // The server's bots are in the report by place alone.
+    assert!(report.players.iter().filter(|player| player.account_id != account).all(|bot| bot.account_id == 0 && bot.reward.money == 0));
 }
 
 /// [A197] Only maps whose bots' built files are there are offered against bots: a map without them is not listed, a choice

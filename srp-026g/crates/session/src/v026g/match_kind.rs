@@ -64,7 +64,8 @@ pub enum PaidAs {
     PrivateRoom,
     /// Same base payout and item levels, quests and daily bonus, all of it
     /// only for a player who played the match to its own end
-    /// (`rewards::Reward::forfeited`). No balance rating (a bot in it or
+    /// (`rewards::Reward::forfeited`; for quests and the daily bonus a late
+    /// joiner must have been in it for `rewards::COUNTED_STAY_MS` too). No balance rating (a bot in it or
     /// none); its screen takes a drop card.
     WithBots,
 }

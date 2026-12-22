@@ -83,7 +83,8 @@
 //!   the flat silver for staying and the floor too. Quests and the daily
 //!   bonus count in it as in any match, whatever the player did there, but
 //!   only for one who played it to its end (below: a forfeited match counts
-//!   for neither), and not offline ([`Counts`]). As every match with a bot
+//!   for neither) and was in it from play's start or for [`COUNTED_STAY_MS`],
+//!   and not offline ([`Counts`]). As every match with a bot
 //!   of the server's, it moves no balance rating; of a public one the K/D
 //!   counts what its humans did to each other alone
 //!   ([`PlayerResult::against_humans`]). **It pays only when it came to its own end** (the
@@ -126,6 +127,7 @@
 //! |---|---|
 //! | stayed to the end | everything above |
 //! | stayed to the end of a match against bots with a score of 0, or below its actions floor | everything above but the drop (and, below the floor, the floor and the flat silver for staying) |
+//! | came late into a match against bots and was in it for less than [`COUNTED_STAY_MS`] | everything above but the quests and the daily bonus |
 //! | of a match against bots that did not come to its own end, or that it was not in at the end | nothing paid, no quest and no daily bonus counted; what it used is taken ([`Reward::forfeited`]) |
 //! | left early | what its counters earned (kills, help, other score), quests; nothing of the activity row's fixed part, no floor, no 30,000 for staying, no daily bonus and no drop |
 //! | never got into the match | nothing |
@@ -463,6 +465,18 @@ impl MatchResult {
             || self.twist.is_some_and(|twist| !twist.keeps_own_items())
     }
 
+    /// How long each account was in the match, over all the places it had
+    /// ([`Self::latest_places`] keeps the latest one's own time alone), on
+    /// the match's clock, which runs before play begins too.
+    fn stays(&self) -> HashMap<u32, u32> {
+        let mut stays: HashMap<u32, u32> = HashMap::new();
+        for player in &self.players {
+            let stay = stays.entry(player.account_id).or_default();
+            *stay = stay.saturating_add(player.time_in_match_ms);
+        }
+        stays
+    }
+
     /// The result with each account's latest place only: a player that
     /// left the match by its own word and came into it again is a new
     /// place, and the place it left counts for nothing, as if it was not
@@ -521,6 +535,13 @@ pub struct Terms {
     pub pvb_min_actions: u32,
     pub counts: Counts,
 }
+
+/// How long a player who came late into a match against bots must have been
+/// in it for its quests and the daily bonus to count, 3 minutes, over all its
+/// stays ([`MatchResult::stays`]). The BOT room takes players into a running
+/// round until its last half minute: without this a side about to win is a
+/// victory for the taking.
+pub const COUNTED_STAY_MS: u32 = 3 * 60_000;
 
 /// What this server's matches count for besides their pay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1426,7 +1447,9 @@ impl Results {
     /// report. Every account changed is marked for saving
     /// ([`GameAccounts::mark_dirty`]); call [`GameAccounts::flush`] after,
     /// with no account locked. `None` for a match nobody reached. Call it
-    /// once for a match: a second call pays again.
+    /// once for a match: a second call pays again. `result` with every place
+    /// (not [`MatchResult::latest_places`]): how long an account was in the
+    /// match is the time of all it had.
     ///
     /// It locks one account at a time; call it with none locked.
     pub fn settle(
@@ -1444,6 +1467,7 @@ impl Results {
         }
         // An account's place it left and came back from counts for
         // nothing: its latest one is its result.
+        let stays = result.stays();
         let latest = result.latest_places();
         let result = &latest;
         if result.paid_as == PaidAs::PrivateRoom {
@@ -1457,6 +1481,7 @@ impl Results {
             );
         }
         let mut shared = Shared::of(result, terms);
+        shared.stays = stays;
         // Test bots (`super::bots`; none unless `SRP_BOT_ACCOUNTS` names
         // them) and the match server's own (in every match against bots):
         // a bot is paid no daily bonus. Only a normal match moves
@@ -2320,6 +2345,8 @@ struct Shared<'a> {
     /// The silver of the rows a player who takes the floor is paid at
     /// least ([`Shared::money_floor`]); 0 for none.
     money_floor: u32,
+    /// How long each account was in the match ([`MatchResult::stays`]).
+    stays: HashMap<u32, u32>,
 }
 
 impl<'a> Shared<'a> {
@@ -2353,6 +2380,7 @@ impl<'a> Shared<'a> {
             multipliers,
             unrated: false,
             money_floor: 0,
+            stays: result.stays(),
         }
     }
 
@@ -2409,6 +2437,22 @@ impl<'a> Shared<'a> {
     fn forfeits(&self, player: &PlayerResult) -> bool {
         self.result.paid_as == PaidAs::WithBots
             && !(self.result.end.is_own_end() && self.standing(player) == Standing::Finished)
+    }
+
+    /// Whether the match counts for the player's quests and its daily bonus.
+    /// A match against bots only for a player it pays ([`Self::forfeits`]) that
+    /// was in it for [`COUNTED_STAY_MS`], or for all of a shorter one's play.
+    fn counts(&self, player: &PlayerResult) -> bool {
+        self.terms.counts == Counts::QuestsAndDailyBonus
+            && match self.result.paid_as {
+                PaidAs::Normal => true,
+                PaidAs::PrivateRoom => false,
+                PaidAs::WithBots => {
+                    let asked = self.result.played_ms.map_or(0, |played| played.min(COUNTED_STAY_MS));
+                    let stay = self.stays.get(&player.account_id).copied().unwrap_or(0);
+                    !self.forfeits(player) && stay >= asked
+                }
+            }
     }
 
     /// Whether a player who stayed to the end of the match with `score`
@@ -2800,7 +2844,7 @@ impl<'a> Shared<'a> {
         // Both modes use the same rates. A forfeited match pays nothing.
         let vs_bots = self.result.paid_as == PaidAs::WithBots;
         let forfeited = reward.forfeited;
-        let counts = !forfeited && self.terms.counts == Counts::QuestsAndDailyBonus;
+        let counts = self.counts(player);
         let pvb_qualified = !vs_bots
             || (reward.score > 0 && pvb_actions(&self.events(player)) >= self.min_actions(player));
         let rate = if forfeited { 0.0 } else { f64::from(self.terms.experience_rate) };

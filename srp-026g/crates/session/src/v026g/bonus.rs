@@ -38,7 +38,8 @@
 //!   an account before its first day).
 //! - A **victory** counts when the player's team won and the player stayed
 //!   to the end, against the server's bots too (there the match must also
-//!   have come to its own end); the first three of a day pay the match's experience and
+//!   have come to its own end, and a late joiner have been in it for
+//!   [`super::rewards::COUNTED_STAY_MS`]); the first three of a day pay the match's experience and
 //!   reputation once more ([`super::rewards`], the results screen's
 //!   "daily" block).
 //! - A run of before this rule (a day then counted when the account was

@@ -2572,6 +2572,52 @@ fn the_least_number_of_actions_against_bots_is_not_asked_for_quests_and_the_dail
     assert_eq!((alice.quest_money, alice.daily_bonus), (quest.money, true));
 }
 
+/// Who came late into a match against bots has its quest and the day's victory only after [`COUNTED_STAY_MS`] in it, over
+/// all its stays, a place it left and came back from too; one in it from play's start always. The pay asks for none of
+/// it, and a match of players neither.
+#[test]
+fn a_late_joiner_against_bots_counts_after_three_minutes_in_the_match() {
+    let quest = Quests::shared().quest(10101).unwrap();
+    // A match `played` seconds long, of which Alice was in for `stays`: each a place of its own, all but the last left.
+    let counted = |paid_as: PaidAs, played: u32, stays: &[u32]| {
+        let store = accounts(&alice_and_bob()[..1]);
+        hold_a_quest(&store, 10, quest);
+        let mut outcome = MatchResult {
+            paid_as,
+            played_ms: Some(played * 1000),
+            ..against_bots(MatchEnd::ModeRule, true)
+        };
+        let alice = outcome.players.remove(0);
+        for (index, stay) in stays.iter().enumerate() {
+            let last = index + 1 == stays.len();
+            outcome.players.push(PlayerResult {
+                place: index as u8 + 2,
+                time_in_match_ms: stay * 1000,
+                present_at_end: last,
+                left: !last,
+                ..alice.clone()
+            });
+        }
+        let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(1)).unwrap();
+        let reward = &report.player(10).unwrap().reward;
+        assert!(reward.won && !reward.forfeited && reward.money > 0 && reward.experience > 0);
+        assert_eq!(reward.quest_money > 0, reward.daily_bonus, "both or neither: {reward:?}");
+        assert_eq!(account(&store, 10).extras.bonus.day, u8::from(reward.daily_bonus));
+        reward.daily_bonus
+    };
+    let bots = |played, stays: &[u32]| counted(PaidAs::WithBots, played, stays);
+    assert_eq!(COUNTED_STAY_MS, 180_000);
+    assert!(!bots(600, &[30]), "joined half a minute before the end");
+    assert!(bots(600, &[240]), "four minutes before");
+    assert!(!bots(600, &[179]) && bots(600, &[180]));
+    // In it from the start (the countdown is in its time) of a match of two minutes; not who came ten seconds into it.
+    assert!(bots(120, &[135]) && !bots(120, &[110]));
+    // Left and came back: the time of every stay, none anew.
+    assert!(bots(600, &[400, 30]), "a stay made before it left is not lost");
+    assert!(bots(600, &[60, 70, 50]) && !bots(600, &[60, 60, 30]));
+    assert!(counted(PaidAs::Normal, 600, &[30]), "a match of players asks for no stay");
+}
+
 /// On a player's own server ([`Terms::offline`]) the same match counts for neither, and pays what it pays past the day's
 /// third victory.
 #[test]
