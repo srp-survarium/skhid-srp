@@ -17,12 +17,20 @@ float kernel(float r2)
 }
 
 // Disocclusion is a property of each tap. An ordinary bilinear read
-// can already contain the other side of a moving silhouette.
-float4 surface_tap(int2 p, int2 last, float expected, bool marked)
+// can already contain the other side of a moving silhouette. At a
+// still world edge each jitter place samples one side or the other,
+// so a tap of either is this pixel's history: it is kept while the
+// surface it saw is still in the 3x3. A blade the wind took away is
+// not there.
+float4 surface_tap(int2 p, int2 last, float expected, bool marked, bool still, float4 sides[3])
 {
     float4 h = t_previous_frame_color.Load(int3(clamp(p, 0, last), 0));
     int code = int(round(255 * h.a));
-    return matches_surface(code, expected, marked) ? float4(h.rgb, 1) : 0;
+    // A world stamp here is its depth code alone (no edge or object bit).
+    float4 d = code - expected;
+    bool beside = code > 0 && code < 63 && (any(abs(d - sides[0]) <= 0.8) ||
+                  any(abs(d - sides[1]) <= 0.8) || any(abs(d - sides[2]) <= 0.8));
+    return matches_surface(code, expected, marked) || (still && beside) ? float4(h.rgb, 1) : 0;
 }
 
 float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
@@ -56,24 +64,68 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
     bool marked = object.z > 0;
     float alpha = coverage(z, marked, false);
 
+    float3 direction = float3((1 - 2 * uv) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1);
+    Ray ray;
+    ray.uv = uv;
+    ray.slope = mul(m_P, float4(direction, 0));
+    ray.origin = mul(m_P, float4(0, 0, 0, 1));
+    ray.oldSlope = mul(m_P, float4(mul(prev_view_matrix_parameter,
+        float4(mul(m_V2W, float4(direction, 0)), 0)).xyz, 0));
+    ray.oldOrigin = mul(m_P, float4(mul(prev_view_matrix_parameter,
+        float4(mul(m_V2W, float4(0, 0, 0, 1)), 1)).xyz, 1));
+
+    // Grass, a fence or a sloped floor puts depth steps under most
+    // samples. Where the world's sides of them move together (the
+    // camera at rest or turning; the wind moves no depth it saw), the
+    // jitter only picks a side: such an edge is settled, reconstructed,
+    // bounded and kept like the world's flat surfaces. Where they part
+    // (walking past a near edge) or an object is there, only this
+    // sample's surface is.
+    float depths[9];
+    bool edge = false;
+    float nearest = z, farthest = z;
+    [unroll] for (int k = 0; k < 9; ++k)
+    {
+        depths[k] = t_position.Load(int3(clamp(anchor + int2(k % 3, k / 3) - 1, 0, last), 0)).x;
+        edge = edge || !(abs(z - depths[k]) <= 0.015 * z + 0.002);
+        // The sky has no depth: it parts from a near edge as the farthest would.
+        float reached = depths[k] > 0 ? depths[k] : 10000;
+        nearest = min(nearest, reached);
+        farthest = max(farthest, reached);
+    }
+    float settled = !edge && !marked && z > 0 ? 1 : 0;
+    // The 3x3's depth codes less the sample's, the ninth in all of the last
+    // four; none matches a code outside 0..63.
+    float4 sides[3] = { (float4)100, (float4)100, (float4)100 };
+    [branch] if (edge && !marked && z > 0)
+    {
+        bool world = true;
+        [unroll] for (int j = 0; j < 9; ++j)
+        {
+            world = world && !(motion_at(int3(clamp(anchor + int2(j % 3, j / 3) - 1, 0, last), 0)).z > 0);
+            float side = depth_code(depths[j]) - depth_code(z);
+            if (j < 8) sides[j / 4][j % 4] = side;
+            else sides[2] = side;
+        }
+        Past front = past(ray, nearest, 0, output), back = past(ray, farthest, 0, output);
+        settled = world ? 1 - moved(front.uv, back.uv, front.known && back.known, output) : 0;
+    }
+
     float3 sum = 0, sum2 = 0, low = c, high = c;
     float3 filtered = 0;
     float mass = 0;
     float3 gradientX = 0, gradientY = 0;
-    bool edge = false;
     [unroll] for (int i = 0; i < 9; ++i)
     {
         int2 d = int2(i % 3, i / 3) - 1;
         int3 q = int3(clamp(anchor + d, 0, last), 0);
         float3 rgbTap = t_current_frame_color.Load(q).rgb;
-        float depth = t_position.Load(q).x;
-        bool same = abs(z - depth) <= 0.015 * z + 0.002;
-        edge = edge || !same;
+        float share = abs(z - depths[i]) <= 0.015 * z + 0.002 ? 1 : settled;
         float2 r = d - fraction;
-        float w = same ? kernel(dot(r, r)) : 0;
+        float w = share * kernel(dot(r, r));
         filtered += rgbTap * w;
         mass += w;
-        float3 accepted = same ? rgbTap : c;
+        float3 accepted = lerp(c, rgbTap, share);
         if (d.x != 0 && d.y != 0)
         {
             gradientX += d.x * accepted;
@@ -88,15 +140,6 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
     [branch] if ((frame_index & RESET) != 0 || !(z > 0))
         return float4(current, alpha);
 
-    float3 direction = float3((1 - 2 * uv) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1);
-    Ray ray;
-    ray.uv = uv;
-    ray.slope = mul(m_P, float4(direction, 0));
-    ray.origin = mul(m_P, float4(0, 0, 0, 1));
-    ray.oldSlope = mul(m_P, float4(mul(prev_view_matrix_parameter,
-        float4(mul(m_V2W, float4(direction, 0)), 0)).xyz, 0));
-    ray.oldOrigin = mul(m_P, float4(mul(prev_view_matrix_parameter,
-        float4(mul(m_V2W, float4(0, 0, 0, 1)), 1)).xyz, 1));
     Past here = past(ray, z, object, output);
     float2 where = here.uv * output;
     [branch] if (!here.known || !all(where >= 0.49 && where <= float2(output) - 0.49))
@@ -106,12 +149,18 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
     int2 start = int2(floor(where - 0.5));
     float2 f = saturate(where - (start + 0.5));
     int2 end = int2(output) - 1;
-    float4 old = lerp(lerp(surface_tap(start, end, expected, marked),
-                           surface_tap(start + int2(1, 0), end, expected, marked), f.x),
-                      lerp(surface_tap(start + int2(0, 1), end, expected, marked),
-                           surface_tap(start + 1, end, expected, marked), f.x), f.y);
+    bool still = settled >= 0.5;
+    float4 old = lerp(lerp(surface_tap(start, end, expected, marked, still, sides),
+                           surface_tap(start + int2(1, 0), end, expected, marked, still, sides), f.x),
+                      lerp(surface_tap(start + int2(0, 1), end, expected, marked, still, sides),
+                           surface_tap(start + 1, end, expected, marked, still, sides), f.x), f.y);
     [branch] if (old.a < 0.5) return float4(current, alpha);
     float3 prior = old.rgb / old.a;
+    // Where all four taps are this pixel's, a settled one is read through
+    // native TAA's cubic: a turn resamples it every frame, which a bilinear
+    // read softens at the share of the frame below.
+    [branch] if (still && old.a > 0.999)
+        prior = history_at(here.uv, output, 1.0 / output);
     float3 mean = sum / 9.0;
     float3 deviation = sqrt(max(sum2 / 9.0 - mean * mean, 0));
     float motion = length(where - at.xy);
@@ -124,8 +173,12 @@ float4 main(float4 at : SV_POSITION, float2 inputUV : TEXCOORD0) : SV_Target
     // moving contour in one frame, including a held zero-vector mesh.
     float confidence = exp(-5 * dot(fraction, fraction));
     float change = max(abs(prior.r - history.r), max(abs(prior.g - history.g), abs(prior.b - history.b)));
-    float refresh = lerp(0.025 + 0.19 * confidence, 0.70, speed);
-    if (edge || marked) refresh = max(refresh, marked ? 0.8 : 0.55);
+    float base = 0.025 + 0.19 * confidence;
+    // A settled pixel in motion takes what native TAA takes of the frame.
+    float resampled = max(lerp(base, MOVING_CURRENT, saturate(motion / FAST_PIXELS)),
+                          RESAMPLED * saturate(motion / RESAMPLED_PIXELS));
+    float refresh = lerp(lerp(base, 0.70, speed), resampled, settled);
+    if (edge || marked) refresh = max(refresh, marked ? 0.8 : 0.55 * (1 - settled));
     refresh = max(refresh, saturate(change * 5 + here.unsure));
     // Compare the footprint of this neighbourhood to its reprojected
     // colour. An arriving particle or flash has no velocity or depth.

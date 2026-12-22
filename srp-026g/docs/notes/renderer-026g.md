@@ -3150,8 +3150,8 @@ jitter phases with camera and mesh motion, a second sight, a mark at the
 viewport edge and an unlit control.
 #### Below native resolution (#4293)
 
-`srp_render_scale 85` or `67` selects `temporal-upscale@3` at restart.
 `srp_render_scale 85` or `67` selects `temporal-upscale@1`, at Apply or at the start.
+`srp_render_scale 85` or `67` selects `temporal-upscale@4` at restart.
 Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
 or 1286×724. Round to the nearest even dimension for the half-size targets.
 Use native resolution for dimensions outside 16–8192 or if either the scene
@@ -3202,6 +3202,14 @@ range and deviation. Refresh rapidly on moving surfaces. For changes with
 no vector compare a wider, reprojected patch of history to the current
 neighbourhood. Prefer the current frame for a new area of colour while
 keeping history on isolated thin features. Scope marks bypass history.
+Since @4 (#4512) a world pixel whose 3×3 does not part (its nearest and
+farthest depth reproject within half a pixel of each other, no object
+vector in it: grass, fences and slanted floors with the camera still or
+turning) is a settled one. It is reconstructed and bounded from all nine
+taps, keeps a history tap while the depth that tap saw is still in the 3×3,
+reads its history through native TAA's cubic, and takes what native TAA
+takes of a frame. Before, every depth step took at least 0.55 of the frame
+and only the sample's own side, so still grass changed on every frame.
 
 An isolated 97×65 sequence with 16 frames per case tested moving silhouettes,
 a held mesh, stale object motion, a camera cut and a moving bright layer with

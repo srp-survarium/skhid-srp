@@ -844,7 +844,7 @@ reflection pass, stays available with the option off.
 ## Temporal reconstruction below native resolution (#4293)
 
 `tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
-builds `temporal-upscale@3`. Its one shader uses the projection, object flags,
+builds `temporal-upscale@4`. Its one shader uses the projection, object flags,
 depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
 Review those two shaders together when the temporal AA contract changes.
 
@@ -1259,3 +1259,37 @@ hold it; kept whole, its share goes on, so a still view holds it; kept in
 part, the share falls and the rest goes in a few frames. A darker frame
 there is followed half way a frame. Without temporal filtering the
 spatial technique 4 stays.
+
+### Still depth edges (#4512)
+
+Grass, a fence or a floor seen at a slant puts a depth step under nearly
+every sample. Version 3 took each for a silhouette: it reconstructed and
+bounded the sample from its own surface's taps alone, dropped history
+stamped with the other side's depth and took at least 0.55 of the frame.
+The jitter picks a side each frame, so a still blade's outline was the
+side of the frame, stair-stepped, and changed on every frame.
+
+Version 4 reprojects the 3×3's nearest and farthest depth with the camera
+alone. While they land within half a pixel of each other and no object
+vector is in the 3×3 (a still or turning camera; the wind writes no
+motion), the edge is settled: it is reconstructed and bounded from all
+nine taps, keeps a history tap while the depth that tap saw is still in
+the 3×3 (a blade the wind took away is not), and has no floor. A settled
+pixel, and any flat one of the world, reads its history through native
+TAA's cubic where all four taps are its own and in motion takes what
+native TAA takes of a frame (at least 0.35 once it moved half a pixel,
+where version 3 took up to 0.70). Where the sides part, walking past a
+near edge, or an object is there, nothing changed. The compiler reports
+941 instruction slots (from 616), 32 temporaries, 34 loads and 10
+samples (from 25 and 5); the new loads and samples run only at depth
+edges and settled pixels. Not timed.
+
+Headless bursts at the owner's three grass views on `level_04/evening_2`,
+2560×1440, the scene clock stepped a frame time (#4503): the share of
+grass pixels changing by more than 24/255 from one frame to the next fell
+from 8–15 % to 0.06–0.13 % with the camera still (native TAA 0.03–0.12 %)
+and in a 4°/s turn from 6.6–12.7 % to 0.4–1.6 % at 60 frames a second
+and from 7.4–15.6 % to 1.2–5.1 % at 30 (native TAA 0.1–0.8 % and
+0.6–3.2 %). Pixels more than 24/255 off the frame with anti-aliasing off,
+2 px or more from its outlines (what a history left behind), fell from
+0.02–0.05 % of the grass to 0.004–0.010 %.
