@@ -40,6 +40,10 @@ struct OwnedTarget {
 enum Use {
     SceneDepth,
     FinalColour,
+    /// R16G16B16A16_FLOAT, as the particles' own accumulator (target 57, 0x1637D6).
+    Accumulated,
+    /// R32_FLOAT, one float a pixel kept whole.
+    Measured,
 }
 
 impl OwnedTarget {
@@ -51,6 +55,8 @@ impl OwnedTarget {
             // Same R8G8B8A8_UNORM colour usage as present (0x16322F,
             // 0x162A17). No name, initial texture, pool or multisampling.
             Use::FinalColour => (28, 1),
+            Use::Accumulated => (10, 1),
+            Use::Measured => (41, 1),
         };
         // SAFETY: create_render_target as new_rt at 0x162A0E..0x162A34.
         // On the thread creating the other targets with a live manager.
@@ -72,6 +78,38 @@ impl OwnedTarget {
             let count = self.target.references();
             write(count, read(count).wrapping_add(1));
         }
+    }
+}
+
+/// A scene-size colour target of the glass layer's own.
+pub(super) struct LayerTarget(OwnedTarget);
+
+impl LayerTarget {
+    /// Four half floats: a colour with an alpha.
+    pub(super) fn accumulated(thread: &Thread, size: Size) -> Option<Self> {
+        Self::made(OwnedTarget::make(thread, size, Use::Accumulated)?)
+    }
+
+    /// One float.
+    pub(super) fn measured(thread: &Thread, size: Size) -> Option<Self> {
+        Self::made(OwnedTarget::make(thread, size, Use::Measured)?)
+    }
+
+    /// Only a target that can be drawn into and read: both views made.
+    fn made(target: OwnedTarget) -> Option<Self> {
+        let made = Self(target);
+        // SAFETY: a colour target we hold a reference of.
+        (unsafe { read(made.0.target.view()) } != 0 && made.shader_view() != 0).then_some(made)
+    }
+
+    pub(super) fn target(&self) -> raw::RenderTarget {
+        self.0.target
+    }
+
+    /// Its ID3D11ShaderResourceView, alive with the target.
+    pub(super) fn shader_view(&self) -> u32 {
+        // SAFETY: a colour target we hold a reference of, and its texture.
+        unsafe { self.0.target.texture().map_or(0, |texture| read(texture.shader_view())) }
     }
 }
 
@@ -273,6 +311,13 @@ pub fn leave(_: &Thread) {
 /// it (the target is its owner's for at least that long).
 #[derive(Clone, Copy)]
 pub struct DepthTexture(raw::ResTexture);
+
+impl DepthTexture {
+    /// For another pass that copies the linear depth (the glass layer's).
+    pub(super) fn texture(self) -> raw::ResTexture {
+        self.0
+    }
+}
 
 /// At `gbuffer.depth_texture`: the linear depth (rt 9) is copied from
 /// `texture` (as `t_depth_render_target`), not from the render output's.

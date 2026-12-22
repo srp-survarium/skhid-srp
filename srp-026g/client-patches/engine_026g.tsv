@@ -672,8 +672,6 @@ engine_hdr_execute	ID3D11DeviceContext+0xe8	-	void engine_hdr_execute(struct imm
 engine_hdr_flush	ID3D11DeviceContext+0x1bc	-	void engine_hdr_flush(struct immediate_context *context)	com
 engine_hdr_finish	ID3D11DeviceContext+0x1c8	-	unsigned int engine_hdr_finish(struct immediate_context *context, unsigned int restore, void **out)	com
 engine_pane_srv	ID3D11Device+0x1c	-	unsigned int engine_pane_srv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
-engine_pane_rtv	ID3D11Device+0x24	-	unsigned int engine_pane_rtv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
-engine_pane_blend	ID3D11Device+0x50	-	unsigned int engine_pane_blend(void *device, const void *desc, void **state)	com
 engine_view_get_resource	ID3D11View+0x1c	-	void engine_view_get_resource(void *view, struct hw_resource **resource)	com
 engine_context_draw_indexed	ID3D11DeviceContext+0x30	-	void engine_context_draw_indexed(struct immediate_context *context, unsigned int count, unsigned int first_index, unsigned int base_vertex)	com
 engine_context_ps_get_shader_resources	ID3D11DeviceContext+0x124	-	void engine_context_ps_get_shader_resources(struct immediate_context *context, unsigned int start, unsigned int count, void **views)	com
@@ -686,3 +684,18 @@ engine_pane_context	ID3D11Device+0xa0	-	void engine_pane_context(void *device, s
 engine_pane_release	ID3D11DeviceContext+0x8	-	unsigned int engine_pane_release(struct immediate_context *context)	com
 engine_grass_world_render	0x1606f0	ESP+4:world ESP+8:context ESP+12:frustum ESP+16:eye ESP+20:stage ESP+24:technique ESP+28:distance ESP+32:effect ESP+36:shadow	void engine_grass_world_render(struct grass_world *world, struct renderer_context *context, const float *view_projection, const float *viewer, unsigned int stage, unsigned int technique, float distance, struct res_effect *effect, unsigned int shadow)	stdcall	
 engine_accumulate_motion_vectors	0x1b1b50	ESP+4:stage	void engine_accumulate_motion_vectors(struct stage_postprocess *stage)	stdcall	
+engine_stage_execute	vostok::render::stage+0x4	ECX:receiver	void engine_stage_execute(struct stage *stage)	virtual	
+engine_set_render_targets	0x11b650	ECX:slot0 EDX:slot1 ESI:slot2 EDI:slot3 ESP+4:backend	void engine_set_render_targets(struct render_target *slot0, struct render_target *slot1, struct render_target *slot2, struct render_target *slot3, struct backend *backend)	thunk	
+engine_reset_render_targets	0x139310	EAX:backend	void engine_reset_render_targets(struct backend *backend)	thunk	
+engine_clear_render_targets	0x3c8880	ESP+4:backend ESP+8:color	void engine_clear_render_targets(struct backend *backend, unsigned int color)	stdcall	
+engine_gbuffer_render_models	0x1773c0	EAX:vector ESP+4:receiver ESP+8:counter ESP+12:flag ESP+16:filter	void engine_gbuffer_render_models(const void *vector, struct stage *receiver, unsigned int *counter, unsigned int flag, unsigned int filter)	thunk	
+engine_gbuffer_fill_surface	0x176940	ESP+4:target ESP+8:context	void engine_gbuffer_fill_surface(struct render_target *target, struct renderer_context *context)	cdecl	
+engine_system_fill_surface	0x11d950	ESP+4:owner ESP+8:target0 ESP+12:target1 ESP+16:target2 ESP+20:target3 ESP+24:depth ESP+28:flag	void engine_system_fill_surface(struct system_renderer *owner, struct render_target *target0, struct render_target *target1, struct render_target *target2, struct render_target *target3, struct render_target *depth, unsigned int flag)	stdcall	
+engine_stage_clear_surfaces	vostok::render::stage+0x10	ECX:receiver	void engine_stage_clear_surfaces(struct stage *stage)	virtual	
+engine_context_clear_depth_stencil	ID3D11DeviceContext+0xd4	-	void engine_context_clear_depth_stencil(struct immediate_context *context, void *view, unsigned int flags, float depth, unsigned int stencil)	com	
+engine_context_rs_set_scissor_rects	ID3D11DeviceContext+0xb4	-	void engine_context_rs_set_scissor_rects(struct immediate_context *context, unsigned int count, const void *rects)	com	
+engine_context_copy_subresource_region	ID3D11DeviceContext+0xb8	-	void engine_context_copy_subresource_region(struct immediate_context *context, struct hw_resource *destination, unsigned int destination_subresource, unsigned int x, unsigned int y, unsigned int z, struct hw_resource *source, unsigned int source_subresource, const void *box)	com	
+engine_device_create_depth_stencil_state	ID3D11Device+0x54	-	unsigned int engine_device_create_depth_stencil_state(void *device, const void *desc, void **state)	com	
+engine_device_create_blend_state	ID3D11Device+0x50	-	unsigned int engine_device_create_blend_state(void *device, const void *desc, void **state)	com	
+engine_context_om_set_render_targets	ID3D11DeviceContext+0x84	-	void engine_context_om_set_render_targets(struct immediate_context *context, unsigned int count, void *const *targets, void *depth)	com	
+engine_blend_state_get_desc	ID3D11BlendState+0x1c	-	void engine_blend_state_get_desc(void *state, void *desc)	com	

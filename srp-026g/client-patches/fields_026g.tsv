@@ -3225,12 +3225,6 @@ vostok::particle::base_particle	initial_size	0x80	f32	Initial dimensions copied 
 vostok::particle::base_particle	rotation	0x12C	f32	Rotation in radians, float3 (0x369F6C)
 vostok::particle::base_particle	turn_rate	0x138	f32	Turns per second, float3 (0x35F2FD)
 vostok::particle::base_particle	initial_turn_rate	0x144	f32	Initial turns per second, float3 (0x36A650, 0x35F169)
-vostok::render::image	forward_world_return	0x1ABD8D	u8	stage_forward::execute after the pass for world surfaces in the opaque stage (0x1ABD88)
-vostok::render::forward_models_frame	caller	0x0	ptr<vostok::render::pane_models_frame>	saved caller EBP, a stage_forward::execute frame only at the return to 0x1ABD8D
-vostok::render::pane_models_frame	world	-0x2318	obj<vostok::render::surface_list>	the forward list passed to the world and foreground draws (0x1ABD82 and 0x1ABD9A)
-vostok::render::material_effects	before_opaque	0xC	u8	nonzero means skip this material in the mode 0 loop at 0x1AB485
-vostok::render::pane_lights_frame	stage	0x4	ptr<vostok::render::stage_lights>	first argument of render_forward_lighting (0x192D10)
-vostok::render::pane_lights_frame	foreground	0x8	u8	second argument of render_forward_lighting, compared at 0x192DDC
 vostok::render::light	color	0x204	f32	three floats copied for light_color (render_light 0x194A21..0x194A68, render_shadowed_light 0x19367D..0x1936BE)
 vostok::render::light	intensity	0x210	f32	light_intensity (0x194EEE, 0x1948D3)
 vostok::render::light	range	0x260	f32	the raw range bound by render_shadowed_light's inlined point draw (0x194669..0x194680)
@@ -3273,3 +3267,45 @@ vostok::render::motion_filter_frame	list	0xC	ptr<u8>	is_not_motion_vector_surfac
 vostok::render::render_options	motion_blur_quality	0xE4	u32	r_motion_blur_quality: not 0 draws the motion blur while the game is not paused (stage_postprocess::execute 0x1B2334)
 vostok::render::effect_compiler	depth_function	0x5036C	u32	the pass's depth comparison in the state descriptor (+5033Ch): D3D11's values, 3 EQUAL, 4 LESS_EQUAL (effect_motion_vectors_accumulation::compile writes 4 at 0x1D55D7, with the test on at +50364h and the write off at +50368h)
 vostok::render::shader_configuration	switches_07	0x7	u8	the configuration's byte 7: bits 2..4 CONFIG_WIND_MOTION, a material's wind_motion (effect_gstage_default_materials::compile 0x1DE604..0x1DE638: the value shifted left by 2 under the mask 1Ch)
+vostok::render::res_texture	shader_view	0x1B4	u32	its ID3D11ShaderResourceView, 0 none (render_forward_lighting 0x192E83, 0x192EA8)
+vostok::render::material_effects	use_olta	0xB	u8	the material's g_stage/effect/use_olta (on_effect_ready 0x1368C8: cmp dword [eax],0 / setne al / mov [ebx+0Bh],al); the constructor zeroes it (0x16ADC5) and no exe code reads it
+vostok::render::stage_slot	stage	0x0	ptr<vostok::render::stage>	one place of the renderer's stage vector (+150h, 27 places): the stage, 0 none (execute_stages 0x13BE15)
+vostok::render::stage_slot	size	0x4	size	a place is a pointer (add ebx,4 at 0x13BEB0)
+vostok::render::stage_owner	places	0x150	ptr<vostok::render::stage_slot>	the stage vector's first place (execute_stages reads it into EBX, 0x13BDC0)
+vostok::render::stage	vtable	0x0	u32	a render stage: +4 of its vtable execute, +10h clear_surfaces
+vostok::render::stage	context	0x4	ptr<vostok::render::renderer_context>	the renderer context every stage's constructor stores
+vostok::render::stage	copy_depth	0x5C	ptr<vostok::render::res_effect>	stage_gbuffer only: its effect_copy_depth_rt, which copies the hardware depth into target 9 (0x177CD7)
+vostok::render::stage	resolve	0x14	ptr<vostok::render::res_effect>	stage_apply_distortion only: effect_olta, one technique (olta_blend: t_frame_color generic0, t_diffuse albedo)
+vostok::render::stage_apply_distortion	context	0x4	ptr<vostok::render::renderer_context>	its renderer context
+vostok::render::gbuffer_models_frame	surface	0xC	ptr<vostok::render::render_surface_instance>	stage_gbuffer::render_models' ESP frame in its loop: [esp+0Ch] the surface being drawn (0x1773ED)
+vostok::render::gbuffer_models_args	stage	0x8	ptr<vostok::render::stage>	render_models' EBP frame: its first stack argument, the G-buffer stage (push ebx at 0x177CCE)
+vostok::render::gbuffer_models_args	pre_pass	0x10	u8	render_models' EBP frame: its third argument, nonzero the depth pre-pass (technique 9, 0x17749E)
+vostok::render::gbuffer_models_args	first_person	0x14	u8	its fourth argument: 1 the first-person surfaces, 0 the world's (0x177402)
+vostok::render::pre_rain_frame	matrix	0x8	f32	stage_pre_rain::execute's ESP frame at 0x17CB0B: the rain shadow map's 4x4 render_rain_shadow_map fills, 16 f32, copied to renderer+60h at 0x17CC39
+vostok::render::stage_pre_rain	renderer	0x8	ptr<vostok::render::stage_owner>	the renderer (0x17CC39 copies the rain map's matrix to its +60h)
+vostok::render::stage_owner	rain_matrix	0x60	f32	the rain shadow map's 4x4 of the frame, 16 f32 (stage_pre_rain::execute 0x17CC39)
+vostok::render::render_target_table	places	0x0	obj<vostok::render::render_target_place>	the targets by index: place n is A0h x n (renderer_context::get_rt 0x11C1D0)
+vostok::render::render_target_place	target	0x98	ptr<vostok::render::render_target>	the place's render target, 0 while not made
+vostok::render::render_target_place	size	0xA0	size	one place
+vostok::render::res_render_output	depth_texture	0xD8	ptr<vostok::render::res_texture>	its depth-stencil as a texture (R24G8_TYPELESS; stage_gbuffer::execute binds it as t_depth_render_target, 0x177CEE)
+vostok::render::render_options	ssao_temporal	0x12F	u8	r_ssao_use_temporal_filtering: with post-process quality 3 the AO filters over its history (0x17D908)
+survarium::image	ao_statics	0xA2B38F0	obj<vostok::render::ao_statics>	stage_ambient_occlusion::execute's static prev_view, 16 f32: read by its temporal mask and filter (0x17DB65, 0x17DBF5), written from the context's view at the end of every execute (0x17E029)
+survarium::image	depth_texture_name	0x9F3120	obj<vostok::render::shader_name>	the text "t_depth_render_target" (stage_gbuffer::execute pushes it at 0x177CFD)
+vostok::render::ao_statics	prev_view	0x0	f32	the previous frame's view, 16 f32 (image ao_statics)
+vostok::render::shader_name	text	0x0	u8	a shader name's text in the image, nul-terminated
+vostok::render::scissor_rect	left	0x0	i32	a D3D11_RECT as backend::set_viewports builds it on its stack (0x11C13B..0x11C185): left, top, right, bottom
+vostok::render::scissor_rect	top	0x4	i32	see left
+vostok::render::scissor_rect	right	0x8	i32	see left
+vostok::render::scissor_rect	bottom	0xC	i32	see left
+vostok::render::viewport	floats	0x0	f32	a D3D11_VIEWPORT, 6 f32: x, y, width, height, min depth, max depth (set_viewports' ESI)
+vostok::render::set_viewports_frame	return_address	0x4	u32	backend::set_viewports' EBP frame: its caller's return address
+vostok::render::image	shadow_map_viewport_return	0x190B09	u8	render_to_hw_shadowmap (0x190980) after it set a shadow map's viewport (the call at 0x190B04); its two other set_viewports calls (0x190CBF, 0x190F87) put the saved one back
+vostok::render::light	position	0x214	f32	the light's place, 3 f32, world (light::xform_calc 0x1CAFB0; render_light 0x194A21..0x194BB3)
+vostok::render::light	penumbra	0x23C	f32	a spot's full outer angle, radians: its volume is tan(penumbra/2) x range wide at range (xform_calc 0x1CB546)
+vostok::render::light	extents	0x250	f32	3 f32 added to the range in the volumes of kinds 2 (box: each axis) and 5 (sphere: the first), xform_calc 0x1CB5FE, 0x1CB779
+vostok::render::light	kind	0x35C	u32	the low four bits: 0 point, 1 spot, 2 box, 3 capsule, 4 sun, 5 sphere, 6 plane spot (render_light's two jump tables 0x195904, 0x195920)
+vostok::render::render_surface_instance	bounds	0x20	f32	its world box, 6 f32: min x, y, z, max x, y, z (update_bounds 0x157EF0 moves the surface's local box by the model's matrix; rewritten only by set_transform 0x158CB0)
+vostok::render::res_state	rasterizer	0x4	u32	a pass's states (0x3D77A0 reads them): its ID3D11RasterizerState
+vostok::render::res_state	depth_stencil	0x8	u32	its ID3D11DepthStencilState
+vostok::render::res_state	blend	0xC	u32	its ID3D11BlendState
+vostok::render::res_state	stencil_ref	0x10	u32	its stencil reference

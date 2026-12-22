@@ -8,3 +8,4 @@ patch = 223
 [[hook]]
 site = "atmosphere.god_rays_mask"
 handler = "on_mask"
+order = 1

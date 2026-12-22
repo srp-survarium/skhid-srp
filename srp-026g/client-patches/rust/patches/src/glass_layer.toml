@@ -1,0 +1,69 @@
+# The glass layer: see-through texels of one-layer glass lit by the stages a second time.
+name = "glass_layer"
+patch = 447
+
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+
+[[hook]]
+site = "glass_layer.surface"
+handler = "on_surface"
+source = "glass_surface_026g.asm"
+filter = "glass_surface_one_layer"
+
+[[hook]]
+site = "glass_layer.ao_begin"
+handler = "on_ao_begin"
+
+[[hook]]
+site = "glass_layer.ao_fill"
+handler = "on_ao_fill"
+gate = "Run"
+
+[[hook]]
+site = "glass_layer.ao_filled"
+handler = "on_ao_filled"
+gate = "Run"
+
+[[hook]]
+site = "glass_layer.scissor"
+handler = "on_scissor"
+gate = "Run"
+
+[[hook]]
+site = "glass_layer.light"
+handler = "on_light"
+gate = "Run"
+
+[[hook]]
+site = "glass_layer.states"
+handler = "on_states"
+gate = "Run"
+
+[[hook]]
+site = "glass_layer.first_draw"
+handler = "on_first_draw"
+
+[[hook]]
+site = "glass_layer.rain_advance"
+handler = "on_rain_advance"
+
+[[hook]]
+site = "glass_layer.rain_map"
+handler = "on_rain_map"
+
+# Before patch 223's: in the layer's run the frame's rays are kept whatever that one would decide.
+[[hook]]
+site = "atmosphere.god_rays_mask"
+handler = "on_god_rays"
+order = 0
+
+[[hook]]
+site = "glass_layer.resolve"
+handler = "on_resolve"
+
+[[hook]]
+site = "render_output.closing"
+handler = "on_close"
+order = 2
