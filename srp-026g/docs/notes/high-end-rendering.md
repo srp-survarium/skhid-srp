@@ -74,7 +74,7 @@ On those pixels, changing quality 1 to 2 shifted mean luma by −0.03
 (ground), −0.98 (horizon), +0.18 (near wall), and +1.10 (far wall).
 These captures support retaining the current AO defaults.
 
-The experimental Graphics row reads `srp_render_scale` at startup.
+The experimental Graphics row sets `srp_render_scale`, at the start and at Apply.
 100%, 125% and 150% keep their original indices. The 85% and 67% TAA
 trials below native are described in renderer-026g.md §10.1. The larger sizes enter
 the scene pass, including its depth buffer and temporal projection.

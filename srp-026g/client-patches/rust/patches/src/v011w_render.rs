@@ -705,15 +705,12 @@ pub(crate) fn uses_two_samples(ctx: &Context<'_>, site: StageSite) -> bool {
     !crate::hud_options::upscaling(ctx.thread()) && matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. }))
 }
 
-/// Keep the profile-specific techniques at their existing indices.
-/// Only the launch request adds the scale-specific ones. During a
-/// resize or fallback the whole set remains available.
+/// Keep the profile-specific techniques at their existing indices and
+/// append the scale-specific ones, whatever the launch choice: the 3D
+/// render scale changes at Apply, and the effects are compiled once.
 fn end_scaled(ctx: &Context<'_>, site: CompileSite, profile: Twins, scaled: Twins) -> End {
     let compiler = effect_compile::compiler_id(ctx, site);
-    let extra = crate::hud_options::temporal_requested(ctx.thread());
-    ROUNDS_NOW.with(ctx.thread(), |r| r.end_rounds(compiler, profile, |pass| {
-        (extra && pass == profile).then_some(scaled)
-    }))
+    ROUNDS_NOW.with(ctx.thread(), |r| r.end_rounds(compiler, profile, |pass| (pass == profile).then_some(scaled)))
 }
 
 pub fn on_temporal_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {

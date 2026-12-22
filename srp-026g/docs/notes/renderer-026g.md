@@ -2384,17 +2384,17 @@ Foliage and the skyline softened, and wind varies between captures.
 
 #### Below native resolution (#4293)
 
-`srp_render_scale 85` or `67` selects `temporal-upscale@1` at restart.
+`srp_render_scale 85` or `67` selects `temporal-upscale@1`, at Apply or at the start.
 Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
 or 1286×724. Round to the nearest even dimension for the half-size targets.
 Use native resolution for dimensions outside 16–8192 or if either the scene
 depth buffer or the window-size last-pass colour scratch cannot be made.
 
-- The startup setting installs the render-scale sites before device creation.
-  Both effect compiler paths keep their existing techniques, appending resolve
-  2 and the filmic maps' motion technique 5 for either below-native request.
-  They are available even if TAA is off at that point. A frame actually
-  selects them only while its pair of private targets is live.
+- The process's start installs the render-scale sites before device
+  creation, whatever the choice. Both effect compiler paths keep their
+  existing techniques and always append resolve 2 and the filmic maps'
+  motion technique 5. A frame actually selects them only while its pair of
+  private targets is live.
 - The window still owns the HUD depth. At 0x119B2B the scene gets its smaller
   depth and targets. In the same window's `create_targets`, only 52 and 54
   (present and previous_present, RGBA8) get their window dimensions back,
@@ -2412,6 +2412,21 @@ depth buffer or the window-size last-pass colour scratch cannot be made.
   and copy that to 52 at 0x1B346F..0x1B34E3. Albedo is too small there.
   Presentation and Scaleform run at the window size. `present.ps` still
   supplies opaque alpha and the history predates the final effect.
+
+**Changed at Apply.** `hud_options/render_size.rs` keeps the player's choice
+and the frame made for it, and one `step` takes each event. Apply records the
+choice on the menu's thread, which frees nothing, and the answer gives it as
+running. At the next `render.output_setup` the render thread keeps a frame
+made for the choice (a temporal scale's follows TAA on and off); a new choice
+between two frames at the window's size (100%, a temporal scale with TAA off,
+a failed one) only replaces the frame; any other makes the window's targets
+again, as TAA on and off does. At 0x119B2B the choice's targets are made, both
+before either size changes, and the old frame's are released after the lock,
+on the render thread: the old and the new targets coexist for that one
+set_size only. A failure keeps the window's size until the window's targets
+are made again. Each making of them empties the TAA history. The SSAO targets
+and histories (rt 20–30) are the window's own, made again at the new size by
+the same set_size, as at a stock Graphics Apply.
 
 `temporal_upscale.ps` reconstructs a scene colour from a 3×3 depth-gated
 footprint around the jittered sample. Each of four history taps has to pass

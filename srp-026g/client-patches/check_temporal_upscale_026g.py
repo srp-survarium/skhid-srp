@@ -32,7 +32,8 @@ class Startup(options.Run):
 
 
 def launch(built, percent):
-    # The render-scale hooks are installed only at process start.
+    # The process's start takes the scale from user.cfg and installs the
+    # hooks whatever it is: Apply changes it live.
     startup = Startup(built)
     kept, _ = startup.process_start(user_cfg=f"srp_render_scale {percent}\r\n".encode())
     assert kept
@@ -42,11 +43,12 @@ def launch(built, percent):
             at = base.IMAGE_BASE + rva
             m.emu.mem_write(at, bytes(startup.emu.mem_read(at, vsize)))
     for site in [0x119B2B, 0x16322F, 0x163255, 0x1B346F]:
-        assert (m.emu.mem_read(site, 1) == b"\xe9") == (percent != 100), hex(site)
+        assert m.emu.mem_read(site, 1) == b"\xe9", hex(site)
     return m
 
 
 def compiles(stock, trial):
+    # Every launch choice appends the scaled techniques: Apply can pick them.
     for m in (stock, trial):
         compile_stubs(m)
     for cache in [0, 1]:
@@ -54,14 +56,14 @@ def compiles(stock, trial):
             original = run_compile(stock, start, cache)
             for _ in range(2):
                 result = run_compile(trial, start, cache)
-                assert result[:-1] == original, (hex(start), len(result))
+                assert result == original, (hex(start), len(result))
                 assert [e[4] for e in result[-1] if e[0] == "begin_pass"] == [pixel]
                 if start == 0x1D6960:
                     expect = [(*e[:4], pixel, e[5]) if e[0] == "begin_pass" else e for e in original[0]]
                 else:
                     expect = [(*e[:3], "$user$previous_present", e[4]) if e[:4] ==
-                              ("set_texture", 0, "t_frame_color", "$user$albedo") else e for e in original[-1]]
-                    assert expect != original[-1]
+                              ("set_texture", 0, "t_frame_color", "$user$albedo") else e for e in original[-2]]
+                    assert expect != original[-2]
                 assert result[-1] == expect
     for m in (stock, trial):
         m.stubs = {}
@@ -213,7 +215,7 @@ def sizes(m, percent):
                 assert (m.r(sp), m.r(sp + 4)) == ((width, h) if owner == TABLE else scene)
         assert all(m.r(t) == 1 for t in live)
 
-    setup(1, True)
+    setup(1, False)       # TAA off: the window's size, no targets to make
     create(w, False)
     setup(0, False)
     setup(2, True)

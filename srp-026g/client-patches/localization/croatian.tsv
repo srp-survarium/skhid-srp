@@ -4761,7 +4761,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
 st_srp_regeneration_to	Regeneracija do %1$s traje
 st_srp_render_scale	Skala 3D iscrtavanja
-st_srp_render_scale_hint	Ponovno pokreni igru za promjenu 3D prikaza. Sučelje ostaje isto.\n+ 67% i 85% uz TAA iscrtavaju manje piksela.\n- Tanki rubovi mogu treperiti. Iznad 100% prikaz je glađi i sporiji.
+st_srp_render_scale_hint	Veličina 3D prikaza. Sučelje ostaje isto.\n+ 67% i 85% uz TAA iscrtavaju manje piksela.\n- Tanki rubovi mogu treperiti. Iznad 100% prikaz je glađi i sporiji.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Kako igra upravlja grafičkom karticom. Vrijedi nakon ponovnog pokretanja.\n+ Vulkan: glađe na nekim računalima\n- Vulkan troši više memorije i može se srušiti na nekim AMD karticama
