@@ -8,9 +8,11 @@ use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::maps::{Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
+use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
+use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
 use super::super::guns::ArmError;
@@ -202,7 +204,7 @@ impl Bots {
             let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
             armed.map_err(|why| (bot.place, why))?;
             // Faction Wars as before the switch.
-            if self.sides.shape() == Sides::Teams && !self.sides.tuning_of(bot.side).kit.issued {
+            if self.sides.shape() == Sides::Teams && !self.sides.match_wide().kit.issued {
                 bot.gear.technical = technical_skills::Skills::default();
             }
         }
@@ -217,6 +219,28 @@ impl Bots {
             armed.map_err(|why| (bot.place, why))?;
         }
         Ok(self)
+    }
+
+    /// How the bots change kits in a match of `twist` (`None`: of no twist). One that deals everyone the same kits has a bot draw
+    /// one of them for every life, as the players there do; a bot that kept the first until it was spent would hold one gun from
+    /// the match's start to its end, and so would every other.
+    pub(crate) fn with_twist(mut self, twist: Option<Armed>) -> Self {
+        for bot in self.bots.iter_mut().flatten() {
+            let kit = &self.sides.tuning_of(bot.side).kit;
+            bot.gear.next_kit = match twist {
+                Some(Armed::Roulette(_)) => NextKit::Drawn { shares: kit.roulette_shares, drawn: false },
+                Some(Armed::Pistols(_)) => NextKit::Drawn { shares: kit.pistols_shares, drawn: false },
+                Some(Armed::Racket(_) | Armed::Cowboy(_)) | None => NextKit::WhenSpent,
+            };
+        }
+        self
+    }
+
+    /// Whether the bot at `place` draws a kit for every life ([`Self::with_twist`]).
+    #[cfg(test)]
+    pub(crate) fn draws_its_kits(&self, place: Place) -> bool {
+        let bot = self.bots[place].as_ref().expect("a bot's place");
+        matches!(bot.gear.next_kit, NextKit::Drawn { .. })
     }
 
     /// The speed level each place's profile gives, by place
@@ -277,17 +301,23 @@ impl Bots {
         }
     }
 
-    /// Every place's weapon 1 kind (the matchup, play 11).
+    /// Every place's weapon 1 kind (the matchup, play 11), to the others as [`Self::set_weapon`] has it.
     pub(crate) fn set_weapons(&mut self, weapons: Vec<Option<reflex::WeaponKind>>) {
-        self.features.weapons = weapons;
+        self.features.weapons = weapons.into_iter().map(|weapon| self.to_the_others(weapon)).collect();
     }
 
-    /// [Gap 6] The kind of the weapon a world shows in one place's hands.
+    /// `weapon` as the others read it: by its sights where every player is alone, as a bot there reads its own
+    /// ([`Bot::weapon`]); by its class alone in a match of two teams.
+    fn to_the_others(&self, weapon: Option<reflex::WeaponKind>) -> Option<reflex::WeaponKind> {
+        weapon.map(|kind| kind.read(self.sides.shape() == Sides::Own))
+    }
+
+    /// [Gap 6] The kind of the weapon a world shows in one place's hands, to the others.
     pub(crate) fn set_weapon(&mut self, place: Place, weapon: Option<reflex::WeaponKind>) {
         if self.features.weapons.len() <= place {
             self.features.weapons.resize(place + 1, None);
         }
-        self.features.weapons[place] = weapon;
+        self.features.weapons[place] = self.to_the_others(weapon);
     }
 
     /// Research's units of the match's map (`MapMode::research`): the map's load makes their stands and watch spots

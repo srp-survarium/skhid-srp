@@ -923,7 +923,7 @@ pub(crate) mod gates {
                 Refusal::Enemy => 3,
                 Refusal::Hit => 4,
                 Refusal::Reloading => 5,
-                Refusal::TeamCap => 6,
+                Refusal::CrewCap => 6,
                 _ => 7,
             }
     }

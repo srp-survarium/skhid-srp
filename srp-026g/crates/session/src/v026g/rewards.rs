@@ -1823,11 +1823,12 @@ impl std::fmt::Display for DropCardRefusal {
 }
 
 /// The log's one line of what `result` paid `player`. The mode ([`LobbyMode::number`]) and the
-/// player's time are in it so that what a mode pays an hour can be counted from the log alone.
+/// player's time are in it so that what a mode pays an hour can be counted from the log alone; the
+/// roster place, as the match server's own lines of the match's end name a player by it.
 fn reward_line(result: &MatchResult, player: &PlayerResult, reward: &Reward) -> String {
     format!(
         "Match {:#x}: {} ({:?}) gets {} experience, {} money, {} reputation with faction {}, quests \
-         {} money, drop {:?} (score {}, {} kills, {} s in the match; mode {}, paid as {:?})",
+         {} money, drop {:?} (score {}, {} kills, {} s in the match; roster place {}, mode {}, paid as {:?})",
         result.match_id,
         player.name,
         reward.standing,
@@ -1840,6 +1841,7 @@ fn reward_line(result: &MatchResult, player: &PlayerResult, reward: &Reward) -> 
         reward.score,
         player.kills,
         player.time_in_match_ms / 1000,
+        player.place,
         LobbyMode::of(result.mode, result.twist).number(),
         result.paid_as,
     )

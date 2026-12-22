@@ -128,6 +128,7 @@ use super::afk::{self, Watch};
 use super::battery_cap;
 use super::bots::MatchCounts;
 use super::against_humans;
+use super::race::Race;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
@@ -1527,11 +1528,6 @@ impl Game {
     /// the world (the top of this file).
     fn is_bot(&self, index: usize) -> bool {
         self.formed.places.get(index).is_some_and(super::registry::Place::is_bot)
-    }
-
-    /// The team byte of each roster place.
-    fn teams(&self) -> Vec<u8> {
-        self.formed.places.iter().map(|place| place.team).collect()
     }
 
     /// The batteries of modes 2 and 3; none in Team Deathmatch and
@@ -4764,7 +4760,7 @@ impl Game {
             return;
         }
         self.observe_driven(snapshot, checked, &decoded);
-        let teams = self.teams();
+        let teams: Vec<u8> = self.formed.places.iter().map(|place| place.team).collect();
         let standing = decoded.standing(self.game_mode(), &teams);
         if let Err(why) = self.plausible(&decoded, standing, snapshot.time) {
             log::warn!(
@@ -5903,6 +5899,11 @@ impl Game {
             .collect()
     }
 
+    /// How far each place is toward the goal in the last trusted snapshot; `None`: a match of two teams, or not known.
+    fn race(&self) -> Option<Race> {
+        Race::of(self.formed.played.map(), self.state.as_ref()?.rules.as_ref()?)
+    }
+
     /// The results from the last trusted snapshot.
     fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
         let state = self.state.as_ref();
@@ -5930,7 +5931,8 @@ impl Game {
         let payment = statistics.map(|played| {
             let payment = super::reward_caps::Payment::of(
                 played,
-                &self.teams(),
+                self.game_mode().sides(),
+                &self.formed.places,
                 super::reward_caps::Objectives::of(self.formed.played.map()),
                 super::reward_caps::Farming::of(
                     self.formed.kind,
@@ -5969,7 +5971,7 @@ impl Game {
         let against_humans = statistics
             .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
-            .map(|deaths| against_humans::of(deaths, &self.formed.places));
+            .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
         let players = self
             .formed
             .places
@@ -6150,11 +6152,9 @@ impl Game {
                 self.id,
                 walkers.bots.pocket_report()
             );
-            log::info!(
-                "Match {:#x}: the bots' Breaches: {}",
-                self.id,
-                walkers.bots.breach_report()
-            );
+            if let Some(breaches) = walkers.bots.breach_report() {
+                log::info!("Match {:#x}: the bots' Breaches: {breaches}", self.id);
+            }
             log::info!(
                 "Match {:#x}: the bots' cover Trades: {}",
                 self.id,
@@ -6202,9 +6202,8 @@ impl Game {
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
             log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
-            let in_match_ms: Vec<u32> = result.players.iter().map(|player| player.time_in_match_ms).collect();
-            for line in walkers.bots.human_lines(clock, &in_match_ms) {
-                log::info!("Match {:#x}: {line}", self.id);
+            for line in self.race().iter().flat_map(|race| race.human_lines(&result.players)) {
+                log::info!("Match {:#x}: {line}; the bots' dial: {}", self.id, walkers.bots.dial_report());
             }
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {

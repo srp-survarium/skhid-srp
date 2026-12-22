@@ -447,8 +447,8 @@ impl KitPockets {
         self.throw_power.get(self.in_use.0).copied().unwrap_or(0.0)
     }
 
-    /// The technical skills of the kit in use (none for a kit the list does not reach, a bot's: the bots take no
-    /// technical skill).
+    /// The technical skills of the kit in use (none for a kit the list does not reach, a bot's: no skill build of the bots has one
+    /// of a grenade, `survarium::v026g::bot_skills`).
     pub(super) fn technical(&self) -> technical_skills::Skills {
         self.skills.get(self.in_use.0).copied().unwrap_or_default()
     }

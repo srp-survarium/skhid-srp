@@ -84,7 +84,7 @@ use super::signals::{MatchSignals, Mods};
 use super::stock::Pantry;
 use super::tactics::Tactics;
 use super::tuning::{Personality, PlayTuning, Tuning};
-use super::view::{MatchView, Place, PlaceView, SoundKind};
+use super::view::{ContainerView, MatchView, Place, PlaceView, SoundKind};
 
 /// The rank bands, highest first: a candidate of a higher band beats any
 /// of a lower one (research B1 point 3); the commander counts an
@@ -891,6 +891,11 @@ impl Ctx<'_> {
                 .get(index)
                 .map(|s| s.item),
         }
+    }
+
+    /// The container of the bot's team; a player alone has none.
+    fn own_container(&self) -> Option<&ContainerView> {
+        self.view.container_of(self.me.side.team()?)
     }
 
     /// The other map side.

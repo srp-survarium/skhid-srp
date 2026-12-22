@@ -3,6 +3,7 @@
 use mapdata::Vec3;
 
 use super::super::{Bot, SideState};
+use super::super::side::Side;
 use super::super::know::Track;
 use super::super::plays::PlayKind;
 use super::super::think::Due;
@@ -13,7 +14,7 @@ use super::aim::{press_look, wanted_m};
 use super::camper_job::camper_point;
 use super::habit::{Facts, Refusal, gate, urgent};
 use super::keep_off::{fresh_shut, keep_off, keep_off_open, knows_a_new_trap, take_fields};
-use super::spot::{CarrierWays, Search, Wish, carrier_ways_of, choose_counted, lanes_of, nearest_lane, presence};
+use super::spot::{CarrierWays, Search, Wish, carrier_ways_of, choose_counted, lanes_of, may_lie_at_a_solo_point, nearest_lane, presence};
 #[cfg(test)]
 use super::counts::{camper, defeated, gates, onpass, passes, placing, probe};
 #[cfg(test)]
@@ -24,8 +25,9 @@ use super::spot::{choose, forward_share, homes_of};
 /// A bot slower than this is standing, metres a second.
 const STANDING_MS: f32 = 0.5;
 
-/// A think: whether this bot starts to put a trap down.
-pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut Vec<super::super::Note>) {
+/// A think: whether this bot starts to put a trap down. `others_standing`: the traps the other sides of its crew have standing
+/// (`SideStates::others_standing_traps`); with its own side's, what the crew's limit counts.
+pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_standing: usize, notes: &mut Vec<super::super::Note>) {
     let t = &due.tuning.traps;
     let me = due.me;
     // [A292] The notes of its ticks since the last think (presses, looks ended), at their own times.
@@ -95,10 +97,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
         camper::count(me.side, camper::THINK_WALKING);
         return;
     }
-    // A job's play whose job is over (placed, let go, its time out): no trap on the rest of its way.
-    if job.is_none() && bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
-        #[cfg(test)]
-        camper::count(me.side, camper::THINK_JOB_OVER);
+    if job.is_none() && lays_none_here(bot, me) {
         return;
     }
     #[cfg(test)]
@@ -119,7 +118,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
         last_hit: bot.hits.fight_hit_ms,
         reloading: reloads(bot, due.now),
         jump_ahead: false,
-        team_standing: state.knowledge.trapping.traps.standing_count(),
+        crew_standing: others_standing + state.knowledge.trapping.traps.standing_count(),
     };
     // The cheap gate first; the route is read only once it passes.
     #[cfg(test)]
@@ -185,7 +184,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, notes: &mut
         .map(|p| (p.feet, p.velocity))
         .collect();
     let staying = is_staying(bot, me);
-    let in_spawn = |at: Vec3| due.tactics.in_spawn_area(at, None);
+    let in_spawn = |at: Vec3| due.tactics.in_spawn_area(at, None) || may_lie_at_a_solo_point(&due.tactics.spawns, at);
     // Where the head ray will meet the floor at the look it presses with, from the eye of the pose it has now
     // (a crouched holder lands 0.3 m nearer than a walker): none, and no trap, where no look reaches that far.
     let crouched = bot.playing.intent.crouch;
@@ -576,7 +575,23 @@ pub(super) fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec
 
 /// Whether the bot's reload still runs at `now`.
 fn reloads(bot: &Bot, now: u32) -> bool {
-    bot.reflex.reload_note().is_some_and(|reload| now < reload.until)
+    bot.reflex.reload_state().is_some_and(|(_, until)| now < until)
+}
+
+/// Whether a bot on no job lays no trap where it is, however good the spot: a job's play whose job is over (placed, let go, its time
+/// out) lays none on the rest of its way; and a player alone lays its traps on the ways others use, never beside a place it stays at,
+/// for that would guard its stay (the camper job's trap is on another's way too).
+fn lays_none_here(bot: &mut Bot, me: &PlaceView) -> bool {
+    if bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
+        #[cfg(test)]
+        camper::count(me.side, camper::THINK_JOB_OVER);
+        return true;
+    }
+    let guards = matches!(bot.side, Side::Lone(_)) && is_staying(bot, me);
+    if guards {
+        bot.features.traps.tally.stays();
+    }
+    guards
 }
 
 /// Whether the bot waits at its play's post (`plays::Running::at_post`).

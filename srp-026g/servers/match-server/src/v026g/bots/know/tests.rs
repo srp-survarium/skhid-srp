@@ -972,13 +972,15 @@ fn vulnerable_cues_respect_callout_delay_expiry_and_forget() {
 #[test]
 fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
     use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing};
-    let at = Vec3::new(40.0, 0.0, 12.0);
+    let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+    let at = Vec3::new(30.0, 0.0, 12.0);
     let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
     let held = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
+    let dot_of = |view: &MatchView, reader: Place| carrier_dot(view, &view.places[reader], &Memory::default(), &tactics, |_| false);
     let mut view = MatchView { standing: held(ArtefactShown::Carried { by: 2 }), ..MatchView::for_test(9_000, vec![body(0, Vec3::ZERO), body(1, Vec3::ZERO), body(2, at)]) };
-    let dot = carrier_dot(&view, Side::Lone(0)).expect("a dot");
+    let dot = dot_of(&view, 0).expect("a dot");
     assert_eq!((dot.who, dot.at, dot.time, dot.source, dot.busy), (2, at, 9_000, Source::Hud, false));
-    assert_eq!(carrier_dot(&view, Side::Lone(2)), None, "his own arrow");
+    assert_eq!(dot_of(&view, 2), None, "his own arrow");
     let mut memory = Memory::default();
     for now in (9_000..12_000).step_by(300) {
         memory.update(&[Percept { time: now, ..dot }], now, |_| 0, 3_000, 20_000);
@@ -987,12 +989,78 @@ fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
     let track = memory.tracks()[0];
     assert_eq!((track.at, track.source, track.own, track.last_seen), (at, Source::Hud, None, None));
     view.places[2].alive = false;
-    assert_eq!(carrier_dot(&view, Side::Lone(0)), None, "he drops it");
+    assert_eq!(dot_of(&view, 0), None, "he drops it");
     view.places[2].alive = true;
     for standing in [held(ArtefactShown::NotYet), held(ArtefactShown::Lying { at, returns_at: 60_000, rule: LoneShown::rule_for_test() }), Standing::Lone(LoneShown::Kills { to_win: 30 })] {
         view.standing = standing;
-        assert_eq!(carrier_dot(&view, Side::Lone(0)), None, "{:?}", view.standing);
+        assert_eq!(dot_of(&view, 0), None, "{:?}", view.standing);
     }
     let teams = MatchView::for_test(9_000, vec![PlaceView::for_test(0, Side::FIRST, at), PlaceView::for_test(1, Side::SECOND, at)]);
-    assert_eq!(carrier_dot(&teams, Side::FIRST), None);
+    assert_eq!(dot_of(&teams, 0), None);
+}
+
+/// The map is flat, so the floor of a dot is the bot's guess, on a field with a deck 3 m up and a ramp to it: the lowest with nothing
+/// known; the one he was sensed on, and up and down the ramp with his dot from there; the next where the bot has a floor in sight
+/// without him. His own height is never read.
+#[test]
+fn the_floor_of_a_dot_is_the_bots_own_guess() {
+    use super::super::body::tests::floor;
+    use super::super::tactics::Tactics;
+    use super::super::tactics::tests::field_with_solids;
+    use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing};
+    let ramp = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+    let (up, down) = (|z| Vec3::new(20.0, 3.0, z), |z| Vec3::new(30.0, 0.0, z));
+    let mut solids = floor(10.0, 14.0, 20.0, 24.0, 3.0).to_vec();
+    solids.extend([ramp(up(16.0), up(22.0), down(22.0)), ramp(up(16.0), down(22.0), down(16.0))]);
+    let tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
+    let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
+    let standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: 1 }, &[]));
+    // A height of his no floor is near: the guess would show it if it were read.
+    let view_at = |time: u32, x: f32| {
+        let places = vec![body(0, Vec3::new(5.0, 0.0, 35.0)), body(1, Vec3::new(x, 7.0, 19.0))];
+        MatchView { standing: standing.clone(), ..MatchView::for_test(time, places) }
+    };
+    let (under, on_deck) = (Vec3::new(15.0, 0.0, 19.0), Vec3::new(15.0, 3.0, 19.0));
+    let guess = |memory: &Memory, x: f32, in_sight: &dyn Fn(Vec3) -> bool| {
+        let view = view_at(10_000, x);
+        carrier_dot(&view, &view.places[0], memory, &tactics, in_sight).expect("a dot").at
+    };
+    let near = |at: Vec3, want: Vec3| (at - want).length() < 0.15;
+    let nothing = Memory::default();
+    assert!(near(guess(&nothing, 15.0, &|_| false), under), "the lowest first");
+    assert!(near(guess(&nothing, 15.0, &|at| at.y < 1.0), on_deck), "nobody on the ground there");
+    assert!(near(guess(&nothing, 15.0, &|_| true), under), "nobody on either: the first again");
+    // Seen on the deck a while ago, then followed by his dot alone: down the ramp, over the ground, and under the deck.
+    let mut memory = Memory::default();
+    memory.update(&[Percept { who: 1, at: on_deck, error_m: 0.0, time: 10_000, source: Source::Seen, busy: false }], 10_000, |_| 0, 3_000, 20_000);
+    let mut heights = Vec::new();
+    for (k, x) in [15.0, 19.0, 21.5, 24.0, 26.5, 29.0, 33.0, 15.0].into_iter().enumerate() {
+        let view = view_at(12_000 + 400 * k as u32, x);
+        let dot = carrier_dot(&view, &view.places[0], &memory, &tactics, |_| false).expect("a dot");
+        memory.update(&[dot], view.clock, |_| 0, 3_000, 20_000);
+        heights.push(dot.at.y);
+    }
+    let on_the_way = |x: f32| (3.0 - 0.3 * (x - 20.0)).clamp(0.0, 3.0);
+    for (height, want) in heights.iter().zip([3.0, 3.0, on_the_way(21.5), on_the_way(24.0), on_the_way(26.5), on_the_way(29.0), 0.0, 0.0]) {
+        assert!((height - want).abs() < 0.3, "{heights:?}");
+    }
+    // Over no floor at all: where it last had him.
+    assert_eq!(guess(&memory, 200.0, &|_| false), Vec3::new(200.0, heights[7], 19.0));
+    // The ground there found without him, he is taken to be on the deck; his step heard from the ground brings him back there.
+    let read = |memory: &mut Memory, time: u32, in_sight: &dyn Fn(Vec3) -> bool, heard: Option<Percept>| {
+        let view = view_at(time, 15.0);
+        let dot = carrier_dot(&view, &view.places[0], memory, &tactics, in_sight).expect("a dot");
+        let percepts: Vec<Percept> = heard.into_iter().chain([dot]).collect();
+        memory.update(&percepts, time, |_| 0, 3_000, 20_000);
+        memory.tracks()[0].at.y
+    };
+    let ground_in_sight = |at: Vec3| at.y < 1.0;
+    let step = Percept { who: 1, at: under, error_m: 1.0, time: 20_700, source: Source::Heard, busy: false };
+    let went = [
+        read(&mut memory, 20_000, &ground_in_sight, None),
+        read(&mut memory, 20_400, &|_| false, None),
+        read(&mut memory, 20_800, &|_| false, Some(step)),
+        read(&mut memory, 23_000, &|_| false, None),
+    ];
+    assert!(went.iter().zip([3.0, 3.0, 0.0, 0.0]).all(|(y, want)| (y - want).abs() < 0.15), "{went:?}");
 }

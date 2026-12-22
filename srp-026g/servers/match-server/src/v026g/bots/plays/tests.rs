@@ -21,10 +21,18 @@ use super::*;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
 use crate::v026g::bots::side::Team;
 use crate::v026g::bots::signals::{MatchSignals, Mods};
-use crate::v026g::bots::tactics::Tactics;
+use crate::v026g::bots::tactics::tests::{field_with, solo_points};
+use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView, Standing};
+
+/// The tactics of a match of `mode` on `world`, as `root/map_load.rs` makes a match's.
+fn tactics_of(world: Arc<mapdata::World>, mode: Mode) -> Tactics {
+    let tactics = Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), mode.sides());
+    assert!(!tactics.spawns.points().is_empty(), "nobody can spawn in {mode:?} on this map");
+    tactics
+}
 
 /// A match in miniature for one play's test.
 pub(crate) struct Scenario {
@@ -80,28 +88,27 @@ impl Scenario {
     /// a container of team 0 at (12, 0, 30) and of team 1 at (68, 0, 30),
     /// at 600 s left of 900. The batteries a test places are known to the
     /// bot (the battery cheat on); the fair battery knowledge has its own
-    /// tests (`collect`, `know`, `sense`). In a lone mode every place is a side of its own, whatever team a test names, and
-    /// there is no container and no map side.
+    /// tests (`collect`, `know`, `sense`). In a lone mode every place is a side of its own, whatever team a test names, the four
+    /// spawn points are solo points, and there is no container and no map side.
     pub(crate) fn field(mode: Mode) -> Self {
         // The two containers have their use boxes (a metre over each), as
         // the maps' do.
-        let world = crate::v026g::bots::tactics::tests::field_with(|map| {
-            for (id, team, x) in [(0, 0, 12.0), (1, 1, 68.0)] {
-                let position = Vec3::new(x, 0.0, 30.0);
-                map.containers.push(mapdata::Container {
-                    position,
-                    team,
-                    id,
-                    use_shapes: vec![mapdata::Shape {
-                        kind: mapdata::ShapeKind::Box,
-                        center: position + Vec3::new(0.0, 1.0, 0.0),
-                        rotation: mapdata::Rotation::IDENTITY,
-                        half: Vec3::new(1.0, 0.85, 0.65),
-                    }],
-                });
+        let use_box = |position: Vec3| mapdata::Shape {
+            kind: mapdata::ShapeKind::Box,
+            center: position + Vec3::new(0.0, 1.0, 0.0),
+            rotation: mapdata::Rotation::IDENTITY,
+            half: Vec3::new(1.0, 0.85, 0.65),
+        };
+        let world = field_with(|map| match mode {
+            Mode::Teams(_) => {
+                for (id, team, x) in [(0, 0, 12.0), (1, 1, 68.0)] {
+                    let position = Vec3::new(x, 0.0, 30.0);
+                    map.containers.push(mapdata::Container { position, team, id, use_shapes: vec![use_box(position)] });
+                }
             }
+            Mode::Lone(_) => solo_points(map),
         });
-        let tactics = Tactics::new(world, 1.0);
+        let tactics = tactics_of(world, mode);
         let container = |id, team, x| ContainerView { id, team, at: Vec3::new(x, 0.0, 30.0), batteries: 0 };
         let (containers, map_side) = match mode {
             Mode::Teams(_) => (vec![container(0, Team::First, 12.0), container(1, Team::Second, 68.0)], Some(0)),
@@ -153,6 +160,13 @@ impl Scenario {
         };
         s.signals();
         s
+    }
+
+    /// The scenario on the map of `world` (`tactics::tests::field_with`) instead; a lone mode's needs its solo points
+    /// (`tactics::tests::solo_points`).
+    pub(crate) fn play_on(&mut self, world: Arc<mapdata::World>) {
+        self.tactics = tactics_of(world, self.view.mode);
+        self.memo = Default::default();
     }
 
     fn place(&mut self, place: Place, team: u8, feet: Vec3, bot: bool) -> &mut PlaceView {

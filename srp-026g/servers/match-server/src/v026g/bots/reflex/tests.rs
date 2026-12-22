@@ -76,7 +76,7 @@ use super::super::guns::{AutoClass, Gun, GunAt, GunWorld};
 use super::super::kin::{wrap, yaw_of};
 use super::super::know::Source;
 use super::super::plays::heal::Wish as HealWish;
-use super::super::recoil::hold_of;
+use super::super::recoil::{Repeat, hold_of};
 use super::super::tuning::{CombatTuning, SenseTuning};
 use super::super::view::{SoundKind, still_eye};
 use super::aim::SIGHTS_CHEST_M;
@@ -934,7 +934,7 @@ fn kicked_height_deg(skill: f32, distance: f32, random: bool) -> (f32, f32, u32)
     let mut reflex = Reflex::default();
     let mut truth = Recoil::in_hand(reflex.hands().held().gun.item);
     let mut cadence = Cadence::default();
-    let (interval_ms, auto) = (truth.kick().interval_s() * 1000.0, reflex.hands().held().gun.auto);
+    let (interval_ms, repeat) = (truth.kick().interval_s() * 1000.0, Repeat::of(reflex.hands().held().gun));
     let mut draw = Rng::new(11);
     let mut base = 0.0f32;
     let (mut chest_sum, mut aim_sum, mut n) = (0.0f32, 0.0f32, 0u32);
@@ -971,7 +971,7 @@ fn kicked_height_deg(skill: f32, distance: f32, random: bool) -> (f32, f32, u32)
             n += 1;
         }
         reflex.sent(now, keys, units);
-        cadence.tick(now, o.fire, auto, interval_ms, |at| {
+        cadence.tick(now, o.fire, repeat, interval_ms, |at| {
             if random {
                 let top = truth.kick().top(draw.unit());
                 let side = truth.kick().side(draw.unit(), draw.unit());
@@ -1707,9 +1707,9 @@ fn kicked_fight_gaps(
         // The bot's books are the client's when both kick at one scale.
         assert!((taken - client_taken).abs() < 1e-6);
         base += turn + client_taken;
-        let auto = reflex.hands().held().gun.auto;
+        let repeat = Repeat::of(reflex.hands().held().gun);
         let interval_ms = client.kick().interval_s() * 1000.0;
-        cadence.tick(now, o.fire, auto, interval_ms, |t| {
+        cadence.tick(now, o.fire, repeat, interval_ms, |t| {
             client.mean_shot(t, hold_of(keys));
             shots += 1;
         });
@@ -4401,6 +4401,24 @@ fn a_press_of_a_burst_gun_fires_its_burst() {
     assert_eq!(r.hands().held().rounds, 2);
 }
 
+/// The mirror of the client's kick has each shot of a burst, the ones after the trigger is up too: three presses, nine kicks.
+#[test]
+fn a_burst_guns_kicks_are_all_in_the_mirror() {
+    let params = survarium::v026g::weapons::weapon_named("tt_33").unwrap();
+    let burst: &'static Gun = Box::leak(Box::new(Gun::of(&survarium::v026g::weapons::WeaponParams { first_fire_mode: 3, ..*params })));
+    for gated in [false, true] {
+        let mut r = Reflex::armed(Some(Box::leak(Box::new(Arms { primary: (burst, 50), pistol: None, reserve: 50 }))));
+        r.gate_mirror(gated);
+        let mut shots = Vec::new();
+        for now in (1_000..=4_000).step_by(50) {
+            let fire = [1_000, 2_000, 3_000].contains(&now);
+            r.sent(now, if fire { key::FIRE } else { 0 }, 0.0);
+            shots.extend(std::iter::repeat_n(now, usize::from(r.mirror.seen.1)));
+        }
+        assert_eq!(shots, [1_000, 1_200, 1_400, 2_000, 2_200, 2_400, 3_000, 3_200, 3_400], "gated {gated}");
+    }
+}
+
 #[test]
 fn a_bolt_fires_once_a_press_and_reloads_round_by_round() {
     let enemy_at = Vec3::new(0.0, 0.0, 40.0);
@@ -4787,6 +4805,8 @@ fn the_matchup_keeps_each_weapon_at_its_range() {
         preferred_band(Some(WeaponKind::Rifle), Some(WeaponKind::Sniper), &c),
         Some((c.band_rifle.0, c.close_on_sniper_m))
     );
+    // A sniper's gun with iron sights has the rifles' band.
+    assert_eq!(preferred_band(Some(WeaponKind::IronSniper), Some(WeaponKind::Smg), &c), Some(c.band_rifle));
     // A shotgun does not keep off another shotgun.
     assert_eq!(
         preferred_band(Some(WeaponKind::Shotgun), Some(WeaponKind::Shotgun), &c),
@@ -5550,6 +5570,8 @@ fn outranged_by_a_seen_sniper_a_short_weapon_hides_instead_of_stepping_in() {
         (WeaponKind::Smg, WeaponKind::Rifle, false, Some(LegsWhy::Range)),
         (WeaponKind::Rifle, WeaponKind::Rifle, false, None),
         (WeaponKind::Sniper, WeaponKind::Sniper, false, None),
+        // Its rounds reach him, whatever its sights: it steps into its band.
+        (WeaponKind::IronSniper, WeaponKind::Sniper, false, Some(LegsWhy::Range)),
         (WeaponKind::Smg, WeaponKind::Sniper, true, None),
     ] {
         let mut me = body(0, 0, start, 0.0);
@@ -8492,18 +8514,47 @@ fn a_low_mechanism_is_pumped_with_the_reload_key() {
     assert_ne!(r.reload(false, 2_050, &c), 0, "a magazine to load comes first");
     assert_eq!(r.reload_note().map(|note| note.left), Some(5));
 
+    // Just out of sight: the fight may go on.
     let mut r = gun_ledger(30, 60);
     keep_ticks(&mut r, 1_000, 2_000);
     r.gun_world(shown(1_950, GunAt::Idle, 30, Some(PUMP_UNDER - 1)));
-    assert_eq!(r.reload(false, 2_050, &c), key::RELOAD);
-    assert_eq!(r.reload_note(), None, "no reload to the count");
-    let done = 2_050 + PUMP_STROKE_MS;
-    assert_eq!(r.gun.busy_until, done);
-    keep_ticks(&mut r, 2_050, done + 200);
-    // A world made in the stroke: the reload state, the pressure as before it.
-    r.gun_world(shown(2_500, GunAt::Reloading, 30, Some(PUMP_UNDER - 1)));
-    assert_eq!((r.gun_reads().reload_found, r.gun.busy_until), (0, done));
-    assert_eq!(r.reload(false, done + 50, &c), 0, "one stroke, until a world of after it");
-    r.gun_world(shown(done + 100, GunAt::Idle, 30, Some(40)));
-    assert_eq!(r.reload(false, done + 250, &c), key::RELOAD, "still low: another");
+    r.engage.last_seen = 2_000;
+    assert_eq!(r.reload(false, 2_050, &c), 0, "an enemy seen a moment ago");
+    assert_eq!(r.reload(false, 2_000 + c.reload_idle_ms, &c), key::RELOAD);
+
+    // In a life with no reload before the stroke, and in one with.
+    for reloaded in [false, true] {
+        let mut r = gun_ledger(30, 60);
+        if reloaded {
+            r.hands().held_mut().rounds = 5;
+            let ended = count_reload(&mut r, 1_000);
+            keep_ticks(&mut r, 1_000, ended + 50);
+        }
+        let before = r.reload_note();
+        assert_eq!(before.is_some(), reloaded);
+        let now = 9_000;
+        keep_ticks(&mut r, 8_000, now - 50);
+        r.gun_world(shown(now - 100, GunAt::Idle, 30, Some(PUMP_UNDER - 1)));
+        assert_eq!((r.hands().held().rounds, r.reload(false, now, &c)), (30, key::RELOAD), "reloaded before: {reloaded}");
+        let done = now + PUMP_STROKE_MS;
+        assert_eq!(r.gun.busy_until, done);
+        assert_eq!(r.reload_state(), Some((now, done)), "the body is held as in a reload");
+        keep_ticks(&mut r, now, done + 200);
+        assert!(r.gun.journal.iter().all(|kept| kept.now < now || kept.reload.is_none()), "no reload to the count");
+        let reads = r.gun_reads();
+        // A world made in the stroke: the reload state, the pressure as before it, and the stroke's own clip.
+        r.gun_world(shown(now + 450, GunAt::Reloading, 30, Some(PUMP_UNDER - 1)));
+        assert_eq!(r.reload_clip(now + 450, guns::ReloadClip::Ends(now + 1_400)), None);
+        assert_eq!((r.reload_note(), r.gun.busy_until), (before, done));
+        assert_eq!(r.reload(false, done + 50, &c), 0, "one stroke, until a world of after it");
+        r.gun_world(shown(done + 100, GunAt::Idle, 30, Some(40)));
+        assert_eq!((r.reload_note(), r.gun_reads().reload_found, r.gun_reads().reload_ended), (before, reads.reload_found, reads.reload_ended));
+        assert_eq!(r.reload(false, done + 250, &c), key::RELOAD, "still low: another");
+        // A world shows the magazine was not full: the key began a reload, and the ledger has it.
+        keep_ticks(&mut r, done + 250, done + 600);
+        r.gun_world(shown(done + 500, GunAt::Reloading, 6, Some(40)));
+        assert_eq!(r.gun_reads().reload_found, reads.reload_found + 1);
+        assert_eq!(r.reload_note().map(|note| (note.at, note.left)), Some((done + 500, 6)));
+        assert!(r.reload_under_way(done + 600).is_some());
+    }
 }

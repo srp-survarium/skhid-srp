@@ -395,7 +395,7 @@ impl Ctx<'_> {
     /// few drawn, each on its floor with a way that may ever lead there (as [`Self::sneak_via`]'s).
     fn sneak_out(&self, from: Vec3, came: Vec3, rng: &mut Rng) -> Option<Vec3> {
         let num = |number| self.num(number);
-        let home = self.view.container_of(self.me.side)?.at;
+        let home = self.own_container()?.at;
         let toward = (home.z - from.z).atan2(home.x - from.x);
         let spread = num(n::LEAVE_SPREAD_DEG).to_radians();
         let mut best: Option<(f32, Vec3)> = None;

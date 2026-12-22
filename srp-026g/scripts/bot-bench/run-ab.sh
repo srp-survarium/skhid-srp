@@ -497,6 +497,7 @@ mode=$1 map=$2
 }
 '
     cells "$MAPS" 7 "" | xargs -P 4 -L 1 bash -c "$cell_functions$run_cpu_worker" _
+    if [[ -e "$BENCH_CPU_OUT/FAILED" ]]; then cat "$BENCH_CPU_OUT/FAILED" >&2; fi
 fi
 
 echo "== Scoring results with ab-read.py =="
@@ -516,5 +517,5 @@ if [[ $REQUIRE_IDENTICAL == 1 ]]; then
 fi
 echo "done $(date -u +%FT%TZ)" >>"$OUT_DIR/RUN-INFO"
 
-[[ ! -e "$OUT_DIR/FAILED" ]] || exit 1
+[[ ! -e "$OUT_DIR/FAILED" && ! -e "$OUT_DIR/clean-cpu-j4/FAILED" ]] || exit 1
 exit "$identical"

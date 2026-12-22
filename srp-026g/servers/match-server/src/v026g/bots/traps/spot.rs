@@ -6,7 +6,6 @@ use mapdata::{Vec3, WalkGrid};
 
 use super::super::SideState;
 use super::super::know::{HumanLanes, Track, LANE_CELL_M};
-#[cfg(test)]
 use super::super::match_spawns::MatchSpawns;
 use super::super::side::Side;
 use super::super::trap_clear::{OTHER_FLOOR_M, off_route_m};
@@ -30,6 +29,13 @@ const YAWS: usize = 8;
 
 /// A lane cell counts toward a spot this near, metres (the cell is 6 m).
 const PRESENCE_M: f32 = 6.0;
+
+/// Whether a trap let go of for `at` may come to lie where players spawn, every player being alone: the points are many and the
+/// ground kept clear round each is small, so the landing's own error counts ([`PROMISE_MARGIN_M`]), and a placer that walked on
+/// since it chose the spot asks again before it presses. Two teams: never; their spawn areas are kept clear where a spot is chosen.
+pub(super) fn may_lie_at_a_solo_point(spawns: &MatchSpawns, at: Vec3) -> bool {
+    spawns.solo_point_within(at, PROMISE_MARGIN_M)
+}
 
 /// What the habit needs of the world to pick a spot.
 pub(super) struct Search<'a> {
@@ -333,7 +339,7 @@ pub(super) fn carrier_ways_of(
     map_side: Option<i32>,
     spawners: &[Vec3],
 ) -> Vec<Arc<Vec<Vec3>>> {
-    let Some(home) = view.container_of(side).map(|c| c.at) else {
+    let Some(home) = side.team().and_then(|team| view.container_of(team)).map(|c| c.at) else {
         return Vec::new();
     };
     let lying = view.batteries.iter().filter_map(|b| match b {

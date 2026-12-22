@@ -232,6 +232,30 @@ class AbReadTests(unittest.TestCase):
             self.assertAlmostEqual(result["clean_cpu"]["mean_ms"], 42.0, places=2)
             self.assertTrue(result["clean_cpu"]["target_met"])
 
+    def test_a_clean_cpu_match_that_stopped_or_was_not_played_is_told(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            clean = root / "clean-cpu-j4"
+            clean.mkdir()
+            for cell in ("batt-m1", "tdm-m1", "tdm-m3"):
+                for arm in "AB":
+                    (root / f"{arm}-{cell}-s7.log").write_text(make_log(), encoding="utf-8")
+                (clean / f"{cell}-s7.log").write_text(make_log(cpu_ms=40.0, p99_us=3500, max_us=19000), encoding="utf-8")
+
+            def strict() -> tuple[int, str]:
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    return ab_read.main([str(root), "--strict"]), out.getvalue()
+
+            rc, text = strict()
+            self.assertEqual(rc, 0, text)
+            self.assertNotIn("does not tell", text)
+            (clean / "tdm-m3-s7.log").write_text("the match stopped\n", encoding="utf-8")
+            (clean / "batt-m1-s7.log").unlink()
+            rc, text = strict()
+            self.assertEqual(rc, 1)
+            self.assertIn("FAIL: the clean CPU run does not tell tdm-m3-s7, batt-m1 (rerun it)", text)
+            self.assertIn("target <= 50 ms/s: not met", text)
+
 
 class LoneFolderTests(unittest.TestCase):
     """A run folder of lone cells: the limits of lone play decide, by the evidence this reader finds in the logs."""
@@ -275,11 +299,20 @@ class LoneFolderTests(unittest.TestCase):
             spot = "STUCKEP place=2 team=0 t0=10.0 t1=90.0 at=12.0,1.0,16.0\n"
             path.write_text(spot + path.read_text(encoding="utf-8"), encoding="utf-8")
             (root / "clean-cpu-j4").mkdir()
-            cost = "  thread CPU: bots 61.0 ms a second\n  thread CPU poll us p50 490, p99 4000, p99.9 9000, max 20000\n"
-            (root / "clean-cpu-j4" / "ffa8-m3-s7.log").write_text(cost, encoding="utf-8")
+            cost = "  thread CPU: bots 61.0 ms a second\n"
+            poll = "  thread CPU poll us p50 490, p99 4000, p99.9 9000, max 20000\ntest result: ok. 1 passed\n"
+            log = root / "clean-cpu-j4" / "ffa8-m3-s7.log"
+            log.write_text(cost + poll, encoding="utf-8")
             rc, text = self.report(root)
             self.assertEqual(rc, 1)
             self.assertIn("verdict lone ffa: FAIL (lockouts and loops;CPU, clean mean of a size)", text)
+            self.assertRegex(text, r"own stuck spots.*: 80 s, 2\.5 % of the living time\n    m3 \(14, 1, 18\) 80 s \(matches 1, bots 1\)")
+            # A match that stopped, or told no worst poll, is no cheap one.
+            for part in (cost, cost + "test result: ok. 1 passed\n", cost + poll.replace("ok", "FAILED")):
+                log.write_text(part, encoding="utf-8")
+                self.assertIn("the clean CPU run does not tell m3 of 8", self.report(root)[1])
+            log.unlink()
+            self.assertIn("the clean CPU run does not tell m3 of 8", self.report(root)[1])
 
     def test_the_teams_sums_line_is_not_taken_from_the_lone_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

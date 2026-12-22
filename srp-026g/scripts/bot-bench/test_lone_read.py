@@ -11,7 +11,7 @@ import unittest
 from typing import Any
 
 import lone_read
-from lone_read import Cell, Evidence, Gate, Verdict
+from lone_read import Cell, CleanMatch, Evidence, Gate, Verdict
 
 HERE = pathlib.Path(__file__).resolve().parent
 GATE = {gate.name: gate for gate in lone_read.GATES}
@@ -176,7 +176,7 @@ class Rooms(LoneReadTest):
 
     def test_a_run_that_meets_every_limit_passes(self) -> None:
         self.rooms()
-        clean = tuple({"cell": Cell("ffa", places, False, 3, 7), "ms_per_s": 40.0, "max_us": 20_000} for places in (8, 10))
+        clean = {Cell("ffa", places, False, level, 7): CleanMatch(40.0, 20_000) for places in (8, 10) for level in (3, 6)}
         verdict = self.folder.read(evidence=Evidence(no_way_verdict="SPREAD", clean_cpu=clean, offline_peak_mb=900))
         self.assertEqual(verdict.word, "PASS")
         absent = {result.gate.name for result in verdict.results if result.status == "not here"}
@@ -201,6 +201,8 @@ class Rooms(LoneReadTest):
         self.folder.rooms("ffa8-m3-s1")
         over = {result.gate.name: result.reading.over for result in self.folder.read().results if result.reading}
         self.assertEqual(over["room against room, pace"], "80 kills, one pair, so no spread")
+        for gate in ("A/A, off level", "A/A, worst map's spread"):
+            self.assertEqual(self.status(self.folder.read("aa"), gate), "NOT-MEASURED")
 
     def test_each_limit_on_a_crews_numbers_fails_alone(self) -> None:
         for gate, fields in {
@@ -259,13 +261,36 @@ class Rooms(LoneReadTest):
 
     def test_the_clean_cpu_run_is_read_by_size(self) -> None:
         self.rooms(end=False)
-        def cpu(places: int, ms: float, poll: int) -> dict[str, Any]:
-            return {"cell": Cell("ffa", places, False, 3, 7), "ms_per_s": ms, "max_us": poll}
-        clean = (cpu(8, 30.0, 10_000), cpu(8, 34.0, 10_000), cpu(10, 48.0, 31_000), cpu(10, 54.0, 20_000))
+        costs = {(8, 3): (30.0, 10_000), (8, 6): (34.0, 10_000), (10, 3): (48.0, 31_000), (10, 6): (54.0, 20_000)}
+        clean = {Cell("ffa", places, False, level, 7): CleanMatch(*cost) for (places, level), cost in costs.items()}
         verdict = self.folder.read(evidence=Evidence(no_way_verdict="SPREAD", clean_cpu=clean))
         self.assertEqual(self.value(verdict, "CPU, clean mean of a size"), 51.0)
         self.assertEqual(self.status(verdict, "CPU, clean mean of a size"), "FAIL")
         self.assertEqual(self.status(verdict, "CPU, worst clean poll"), "FAIL")
+
+    def test_a_clean_cpu_run_that_lacks_a_map_is_not_measured(self) -> None:
+        self.rooms(end=False)
+        whole = {Cell("ffa", places, False, level, 7): CleanMatch(40.0, 20_000) for places in (8, 10) for level in (3, 6)}
+        worst = Cell("ffa", 10, False, 6, 7)
+        extra = Cell("ffa", 10, False, 8, 7)
+        for clean in ({}, {c: m for c, m in whole.items() if c != worst}, whole | {worst: None}, whole | {extra: None}):
+            with self.subTest(clean):
+                verdict = self.folder.read(evidence=Evidence(no_way_verdict="SPREAD", clean_cpu=clean))
+                for gate in ("CPU, clean mean of a size", "CPU, worst clean poll"):
+                    self.assertEqual(self.status(verdict, gate), "NOT-MEASURED")
+        self.assertEqual(self.status(self.folder.read(), "CPU, worst clean poll"), "not here")
+
+    def test_no_trap_laid_is_no_pass(self) -> None:
+        self.rooms(b={"fields": {"traps_laid": 0}}, end=False)
+        self.assertEqual(self.status(self.folder.read(), "traps near a spawn"), "TOO-FEW")
+
+    def test_an_aa_run_reads_both_arms(self) -> None:
+        self.rooms(a={"fields": {"stranded": 1, "closed_spawns": 1}}, end=False)
+        self.assertEqual(self.status(self.folder.read(), "stranded lives"), "PASS")
+        verdict = self.folder.read("aa")
+        self.assertEqual(self.value(verdict, "stranded lives"), 12)
+        # Equal matches are no A/A: the seeds were the same.
+        self.assertEqual(self.status(verdict, "A/A, off level"), "NOT-MEASURED")
 
     def test_lockouts_and_loops_come_from_the_team_readers_verdicts(self) -> None:
         self.rooms(end=False)
@@ -310,7 +335,7 @@ class Rooms(LoneReadTest):
 
     def test_the_dial_is_read_from_its_own_looks(self) -> None:
         for seed in range(1, 11):
-            dial = {"band": [1.3, 2.0], "kd_in_band_at_s": {1: 400.0, 2: None}.get(seed, 200.0), "outside_bracket_polls": 0}
+            dial = {"band": [0.5, 0.77], "kd_in_band_at_s": {1: 400.0, 2: None}.get(seed, 200.0), "outside_bracket_polls": 0}
             self.folder.rooms(f"ffa10end-m3-s{seed}", b={"dial": dial})
         verdict = self.folder.read()
         self.assertEqual(self.value(verdict, "the dial in its band"), 0.8)
@@ -332,6 +357,20 @@ class Versions(LoneReadTest):
         verdict = self.folder.read()
         self.assertEqual(self.status(verdict, "stranded lives"), "FAIL")
         self.assertNotIn("the artefact lies", [result.gate.name for result in verdict.results])
+
+    def test_a_twists_pace_decides_nothing(self) -> None:
+        for version, pace, word in (("cowboy", "SIGN", "PASS"), ("catch", "FAIL", "FAIL")):
+            with self.subTest(version):
+                self.folder.files[0].clear(), self.folder.files[1].clear()
+                for seed in range(1, 5):
+                    self.folder.rooms(f"{version}10-m3-s{seed}", b={"kills": 60})
+                verdict = self.folder.read()
+                self.assertEqual(self.status(verdict, "room against room, pace"), pace)
+                self.assertAlmostEqual(self.value(verdict, "room against room, pace"), 1.5)
+                self.assertEqual(verdict.word, word)
+                out = io.StringIO()
+                lone_read.print_verdict(verdict, out)
+                self.assertRegex(out.getvalue(), rf"room against room, pace +1\.50  0\.90 to 1\.10 +{pace} ")
 
     def test_a_build_that_plays_another_version_is_no_match_of_the_cell(self) -> None:
         for cell, more in (("racket8-m3-s1", {"twist": "cowboy"}), ("catch8-m3-s1", {"catch": None}), ("race8-m3-s1", {"race": None})):
@@ -361,19 +400,23 @@ class Versions(LoneReadTest):
     def test_arms_race(self) -> None:
         def race(at: float | None, pressed: int, landed: int, by: str) -> dict[str, Any]:
             return {"ended_by": by, "race": {"battery_rung_at_s": at, "strikes_pressed": [pressed], "strikes_landed": [landed]}}
-        for seed, b in enumerate((race(600.0, 5, 1, "goal"), race(700.0, 5, 1, "clock"), race(None, 0, 0, "clock")), start=1):
-            self.folder.rooms(f"race10end-m3-s{seed}", b=b)
+        for seed in range(1, 6):
+            for level, b in ((3, race(600.0, 5, 1, "goal")), (6, race(700.0, 5, 1, "clock")), (17, race(None, 0, 0, "clock"))):
+                self.folder.rooms(f"race10end-m{level}-s{seed}", b=b)
         verdict = self.folder.read()
+        self.assertNotIn("traps near a spawn", [result.gate.name for result in verdict.results])
         self.assertAlmostEqual(self.value(verdict, "matches at the battery rung"), 2 / 3)
         self.assertEqual(self.value(verdict, "of those, ended by a strike"), 0.5)
         self.assertEqual(self.value(verdict, "strikes landed"), 0.2)
         for gate in ("matches at the battery rung", "of those, ended by a strike", "strikes landed"):
             self.assertEqual(self.status(verdict, gate), "PASS")
 
-    def test_arms_race_with_nobody_at_the_rung(self) -> None:
+    def test_a_strike_or_two_say_nothing(self) -> None:
         self.folder.rooms("race10end-m3-s1")
+        self.folder.rooms("race10end-m3-s2", b=dict(race=dict(battery_rung_at_s=600.0, strikes_pressed=[1], strikes_landed=[1])))
         verdict = self.folder.read()
-        self.assertEqual(self.status(verdict, "matches at the battery rung"), "FAIL")
+        self.assertEqual(self.status(verdict, "matches at the battery rung"), "PASS")
+        self.assertEqual(self.status(verdict, "strikes landed"), "TOO-FEW")
         self.assertEqual(self.status(verdict, "of those, ended by a strike"), "TOO-FEW")
 
 

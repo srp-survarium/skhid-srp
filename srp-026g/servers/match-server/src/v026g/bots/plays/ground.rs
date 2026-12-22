@@ -17,11 +17,11 @@ use mapdata::regions::Regions;
 use super::goals;
 use super::memo::STOREY_GAP_M;
 use crate::v026g::bots::sense::in_view;
+use crate::v026g::bots::smoke::Veil;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::view::PlaceView;
 
-/// Two look spots of one storey are at least this far apart, metres: a room or a stretch of street each, so that a map has one or two
-/// hundred of them.
+/// Two look spots of one storey are at least this far apart, metres: a room or a stretch of street each.
 const APART_M: f32 = 12.0;
 /// A look spot's floor has at least this many walk links out (8: open floor all round): not a crate's top or a ledge.
 const OPEN_LINKS: usize = 6;
@@ -80,11 +80,11 @@ impl LookSpots {
 pub(crate) struct Seen(Vec<Option<u32>>);
 
 impl Seen {
-    /// What `me` sees of the ground at `now`, looking `view_deg` wide.
-    pub(super) fn look(&mut self, spots: &LookSpots, tactics: &Tactics, me: &PlaceView, view_deg: f32, now: u32) {
+    /// What `eyes` see of the ground at `now`.
+    pub(super) fn look(&mut self, spots: &LookSpots, eyes: &Eyes<'_>, now: u32) {
         self.0.resize(spots.0.len(), None);
         for (spot, seen) in spots.0.iter().zip(&mut self.0) {
-            if seen.is_none_or(|at| at.saturating_add(LOOK_AGAIN_MS) <= now) && sees_ground(tactics, me, view_deg, spot.at) {
+            if seen.is_none_or(|at| at.saturating_add(LOOK_AGAIN_MS) <= now) && eyes.see_ground(spot.at) {
                 *seen = Some(now);
             }
         }
@@ -96,13 +96,25 @@ impl Seen {
     }
 }
 
-/// Whether `me`, looking `view_deg` wide, sees the ground at `at`: a man standing there would show.
-pub(super) fn sees_ground(tactics: &Tactics, me: &PlaceView, view_deg: f32, at: Vec3) -> bool {
-    let far = me.feet.distance_xz(at);
-    if far <= AT_M && (at.y - me.feet.y).abs() < STOREY_GAP_M {
-        return true;
+/// The bot's eyes: where it stands and looks, and what may be in between.
+pub(super) struct Eyes<'a> {
+    pub(super) me: &'a PlaceView,
+    pub(super) view_deg: f32,
+    pub(super) tactics: &'a Tactics,
+    pub(super) smoke: Veil<'a>,
+}
+
+impl Eyes<'_> {
+    /// Whether they see the ground at `at`: a man standing there would show.
+    pub(super) fn see_ground(&self, at: Vec3) -> bool {
+        let Self { me, view_deg, tactics, smoke } = *self;
+        let far = me.feet.distance_xz(at);
+        if far <= AT_M && (at.y - me.feet.y).abs() < STOREY_GAP_M {
+            return true;
+        }
+        let (eye, chest) = (me.eye(), at + Vec3::new(0.0, CHEST_M, 0.0));
+        far <= SEE_M && in_view(me.feet, me.yaw, at, view_deg) && !smoke.hides(eye, chest) && tactics.sees(eye, chest)
     }
-    far <= SEE_M && in_view(me.feet, me.yaw, at, view_deg) && tactics.sees(me.eye(), at + Vec3::new(0.0, CHEST_M, 0.0))
 }
 
 /// The walk from region `from` to every region along the directed links, in the regions' own metres (coarse: for choosing between
@@ -249,15 +261,19 @@ mod tests {
     use crate::v026g::bots::objective::LoneMode;
     use crate::v026g::bots::view::Mode;
 
-    /// The look spots are spread over the open floor, none by a spawn point; the ground behind a wall or behind the bot's back is not
-    /// seen, the ground in front of it is.
+    /// The look spots are spread over the open floor, none at a solo point but some as near one as a team's spawn area is wide; the
+    /// ground behind a wall or behind the bot's back is not seen, the ground in front of it is.
     #[test]
     fn the_look_spots_are_spread_and_a_wall_hides_the_ground_behind_it() {
+        use crate::v026g::bots::{match_spawns::LONE_CLEAR_M, tactics::SPAWN_AREA_M};
         let mut s = Scenario::field(Mode::Lone(LoneMode::FreeForAll));
         let spots = LookSpots::of(&s.tactics);
         assert!(spots.all().len() >= 4, "{spots:?}");
+        // By the points themselves: the spots were made with the match's own test (`Tactics::in_spawn_area`).
+        let to_a_point = |spot: &LookSpot| s.tactics.spawns.points().iter().map(|point| point.position.distance_xz(spot.at)).fold(f32::MAX, f32::min);
+        assert!(spots.all().iter().all(|spot| to_a_point(spot) >= LONE_CLEAR_M), "{spots:?}");
+        assert!(spots.all().iter().any(|spot| to_a_point(spot) < SPAWN_AREA_M), "{spots:?}");
         for (k, a) in spots.all().iter().enumerate() {
-            assert!(!s.tactics.in_spawn_area(a.at, None));
             assert!(spots.all()[..k].iter().all(|b| b.at.distance_xz(a.at) >= APART_M));
         }
         // The wall stands across x = 40 up to z = 25.
@@ -265,7 +281,7 @@ mod tests {
         let mut sees = |to: Vec3, look_at: Vec3| {
             let me = &mut s.view.places[0];
             me.yaw = yaw_to(me.feet, look_at);
-            sees_ground(&s.tactics, me, 90.0, to)
+            Eyes { me, view_deg: 90.0, tactics: &s.tactics, smoke: Veil::Clear }.see_ground(to)
         };
         let (behind_wall, open) = (Vec3::new(50.0, 0.0, 10.0), Vec3::new(20.0, 0.0, 10.0));
         assert!(!sees(behind_wall, behind_wall));

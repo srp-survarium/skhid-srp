@@ -366,7 +366,7 @@ impl Walkers {
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
         let bots = match arm(bots, &formed.equipment, map_sides, &identities, &formed.profiles) {
-            Ok(bots) => bots,
+            Ok(bots) => bots.with_twist(formed.played.armed()),
             Err((place, why)) => {
                 log::error!("Match {id:#x}: no bots: place {place} cannot be armed: {why}");
                 return None;
@@ -646,7 +646,7 @@ impl<'a> ProfileGun<'a> {
 /// (`loadouts::RusherKit`: an SMG or the SPAS-12), and a player's, by the
 /// item in slot 7 (its dictionary category and kind). With `by_data`
 /// (`FireTuning::weapon_class_by_data`) every place's is the kind of the item
-/// in slot 7 of the kit it starts in by the game data's class, a bot's too: it is
+/// in slot 7 of the kit it starts in by the game data's class and sights, a bot's too: it is
 /// the kind the other bots take it for (its own follows the weapon it holds).
 fn weapon_of(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
@@ -684,9 +684,7 @@ fn weapon_in(
     let item = profile.items.get(usize::from(index))?;
     if by_data {
         let weapon = survarium::v026g::weapons::weapon(item.dict_id)?;
-        return Some(WeaponKind::of_class(
-            crate::v026g::bots::guns::WeaponClass::of(weapon),
-        ));
+        return Some(WeaponKind::of_weapon(weapon));
     }
     let kind = survarium::v026g::item_params::item_params(item.dict_id)?.kind;
     let category = survarium::v026g::dictionary::Dictionary::shared()
@@ -1325,11 +1323,13 @@ impl Game {
                 let pick = (pick, world.stacks.as_slice());
                 Some((profile, crate::v026g::bots::guns::GunWorld::of(snapshot.time, &world.supplies, &world.guns, pick, profile)?))
             });
-            // [Gap 15] A bot's life in the world's kit in use, before its weapon is read; and in Arms Race the gun of its rung,
-            // the slot's own on the first (nothing is picked up in that mode).
+            // [Gap 15] A bot's life in the world's kit in use, before its weapon is read.
             if world.supplies.alive {
                 let notes = walkers.bots.worn_kit(place, world.supplies.kit, snapshot.time);
                 log_notes(id, notes);
+            }
+            // [Arms Race] And the gun of its rung, the slot's own on the first (nothing is picked up in that mode).
+            if world.supplies.alive && matches!(self.formed.equipment, Equipment::ArmsRace(_)) {
                 let rung = rung_of(world.pickup.pick(WeaponSlot::First).map(|pick| pick.recipe)).unwrap_or(RungGun::FIRST);
                 let carried = own_gun.as_ref().and_then(|(_, gun)| gun.carried());
                 let notes = walkers.bots.hold_rung(place, rung, carried, snapshot.time);
@@ -2030,7 +2030,7 @@ mod tests {
             assert_eq!(rung_of(Some(recipe)), Some(gun));
             let held = ProfileGun::picked(recipe, &racer, 0, ladder, &profiles).expect("a gun of the ladder");
             let weapon = survarium::v026g::weapons::weapon(rung.gun).unwrap();
-            let kind = WeaponKind::of_class(crate::v026g::bots::guns::WeaponClass::of(weapon));
+            let kind = WeaponKind::of_weapon(weapon);
             assert_eq!(held_kind(&held.profile, held.kit, held.slot, true), Some(kind), "{}", weapon.name);
             let dictionary = survarium::v026g::dictionary::Dictionary::shared();
             let reach = crate::v026g::bots::shot_reach::reach_of_item(dictionary, rung.gun);
@@ -2085,6 +2085,43 @@ mod tests {
         let mut bad = (*formed).clone();
         bad.profiles[3].kits[1].slots[7] = None;
         assert!(Walkers::new(&bad, &settings).is_none(), "a kit with no weapon");
+    }
+
+    /// The bots of a match whose twist deals everyone the same kits are told of it: they draw one for every life
+    /// ([`Bots::with_twist`]). Those of any other free-for-all are not.
+    #[test]
+    fn the_bots_of_a_dealt_hand_draw_their_kits() {
+        use session::v026g::match_kind::{BotsFrom, MatchKind};
+        use survarium::v026g::cowboy::Variation;
+        use survarium::v026g::loadouts::RusherKits;
+        use survarium::v026g::maps::{self, GameMode, MatchMap};
+        use survarium::v026g::twist::{self, OpenPlay, Pick};
+        let map = maps::playable_in(GameMode::FreeForAll).find(|map| map.open_play == OpenPlay::Any).expect("a free-for-all's map");
+        let map = MatchMap::of(map.id).expect("a playable map");
+        let settings = Settings { maps: Some(Maps::new(None)), ..Settings::default() };
+        let registry = crate::v026g::registry::MatchRegistry::new("127.0.0.1", 1236);
+        for (pick, draws) in [
+            (Pick::Roulette, true),
+            (Pick::Pistols, true),
+            (Pick::Plain, false),
+            (Pick::Racket, false),
+            (Pick::Cowboy(Variation::Colt), false),
+        ] {
+            let mut setup = crate::v026g::tests::setup(4, map.map().id);
+            setup.played = twist::play(map, 15, pick, &mut |_| 0).expect("a version drawn");
+            setup.kind = MatchKind::WithBots(BotsFrom::Play);
+            for (n, player) in setup.players.iter_mut().enumerate().skip(1) {
+                (player.driven, player.session_id, player.account_id) = (true, 0, 0);
+                player.profile = bot_profile(n, 0, BotRole::Support, BotEquipment::of(BotTier::Mid, RusherKits::default()));
+            }
+            let ticket = registry.create(setup).expect("a match");
+            let formed = registry.formed(ticket.match_id).expect("its roster");
+            let walkers = Walkers::new(&formed, &settings).expect("the match has bots");
+            for place in 1..4 {
+                assert_eq!(walkers.bots.draws_its_kits(place), draws, "{pick:?}, place {place}");
+            }
+            registry.end(ticket.match_id);
+        }
     }
 
     /// [owner-14 row 1] The bots' entry waits while their map is built, and only then: a map ready at the first poll holds

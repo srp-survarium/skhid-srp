@@ -177,7 +177,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
-    let Some(home) = cx.view.container_of(cx.me.side).map(|c| c.at) else {
+    let Some(home) = cx.own_container().map(|c| c.at) else {
         return;
     };
     let home_m = cx.num(n::NEAR_HOME_M);
@@ -248,7 +248,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 #[cfg(test)]
 fn count_post(cx: &Ctx, target: TargetRef) {
     use crate::v026g::bots::hazards::damage_zone_fixes::{Ev, count};
-    let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.view.container_of(cx.me.side).map(|c| c.at)) else {
+    let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.own_container().map(|c| c.at)) else {
         return;
     };
     let him = carrier.feet;
@@ -271,7 +271,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(carrier) = cx.escort_carrier(target) else {
         return Step::Done("he is home or down");
     };
-    let Some(home) = cx.view.container_of(cx.me.side).map(|c| c.at) else {
+    let Some(home) = cx.own_container().map(|c| c.at) else {
         return Step::Failed("no container of ours");
     };
     let him = carrier.feet;

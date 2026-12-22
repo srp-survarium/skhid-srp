@@ -242,6 +242,16 @@ side-stepped, and only a bolt action crouched.
     shotgun 0-12 → 5-25; pistol 0-20 unchanged.
   - A bot keeps 15 m off an enemy shotgun unless it carries one itself, and
     closes on an enemy sniper to 30 m.
+  - A gun of the snipers' classes with iron sights (the Winchester 1894, the
+    Mosin, the TOZ-122, the Helsing, the Valve, the Tikhar, the SVU-A) takes
+    the rifles' 15-50 m (`WeaponKind::IronSniper`): the snipers' band is
+    where players fight with a scope, and in Free for All's Saloon and
+    Roulette the whole room can hold such a gun. GUESS: no players' distance
+    is measured for them. A bot reads the others' guns the same way as its
+    own, so two with the same gun make the same of a fight; they still close
+    on such a gun as on a sniper's. A bot of a team has the snipers' band
+    with them until `band_by_sights` has its bench (only Faction Wars deals
+    them to teams).
 - **Reloads** (section 3): a partly spent magazine is reloaded once no enemy
   has been seen for 400 ms (was 1 s) and at least 40 % of it is fired (was
   30 %), nearer the top players' half a magazine.
@@ -743,8 +753,8 @@ p95, m. Hit runs in brackets: runs that hit one enemy, at his distance.
   - a machine gun's is the rifles' 65 m, as its bursts and its band are;
   - a pistol's is 35 m: 1.6 times the 22 m under which three quarters of its
     hits land (§4), as the measured classes' ranges are of theirs (1.4 for the
-    rifles, 1.8 for the shotguns). A pistol's damage is at its floor from
-    28-36 m on.
+    rifles, 1.8 for the shotguns). Most pistols' damage is at its floor from
+    28-36 m on (the Metro revolver's from 42 m, the Magnum's from 50).
 - **Return fire:** a bot whose health dropped (`hit_drop`, seen at a think)
   in the last `hit_shot_ms` (3 s) shoots at the ceiling, not at its class's
   range, so a bot hit from beyond its range may answer. Target choice

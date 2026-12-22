@@ -32,7 +32,7 @@ pub(super) fn preferred_band(
         Some(WeaponKind::Shotgun) if own != Some(WeaponKind::Shotgun) => {
             (band.0.max(tuning.keep_from_shotgun_m), band.1)
         }
-        Some(WeaponKind::Sniper) => (band.0, band.1.min(tuning.close_on_sniper_m)),
+        Some(kind) if kind.is_snipers() => (band.0, band.1.min(tuning.close_on_sniper_m)),
         _ => band,
     };
     Some(if adjusted.1 - adjusted.0 >= 5.0 {
@@ -512,7 +512,7 @@ impl Reflex {
         } else {
             sit.weapon
         };
-        if own == Some(WeaponKind::Sniper) {
+        if own.is_some_and(WeaponKind::is_snipers) {
             self.outrange.outranged_by = None;
         } else if let Some(prev) = self.outrange.outranged_by {
             let expired = sit.view.clock.saturating_sub(prev.seen_at) > OUTRANGED_MEMORY_MS;
@@ -542,9 +542,9 @@ impl Reflex {
             return;
         }
         let d = track.at().distance_xz(me.feet);
-        let short = own.filter(|&own| own != WeaponKind::Sniper);
+        let short = own.filter(|own| !own.is_snipers());
         // Outranged by a sniper: no step in at him.
-        let by_kind = short.is_some_and(|own| enemy == Some(WeaponKind::Sniper) && d > c.band(own).1 + c.band_slack_m);
+        let by_kind = short.is_some_and(|own| enemy.is_some_and(WeaponKind::is_snipers) && d > c.band(own).1 + c.band_slack_m);
         // [FT1] Outranged by what he did: beyond the trigger's range with the weapon in hand, he hit it lately or kills from
         // the spot he stands on from beyond that range. A bot with a sniper's weapon is never outranged (as by the kind).
         let fact = short

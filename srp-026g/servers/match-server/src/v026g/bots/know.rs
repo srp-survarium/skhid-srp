@@ -6,8 +6,9 @@
 //!   and only from a sight older than the noticing delay: "never aim at
 //!   what no sense gave" and "never react faster than noticing" cannot be
 //!   broken by a play;
-//! - a teammate's word ([`Source::Told`]) and the cheats
-//!   ([`Source::Cheat`]) steer routes and where to look, never a shot;
+//! - a teammate's word ([`Source::Told`]), what everyone's minimap shows
+//!   of an enemy ([`Source::Hud`]) and the cheats ([`Source::Cheat`]) steer
+//!   routes and where to look, never a shot;
 //! - an enemy not sensed for a while becomes a last known position that
 //!   fades, then is dropped.
 
@@ -191,8 +192,9 @@ pub(super) enum CamperTrapKind {
 pub(super) enum CamperTrapState {
     /// No bot sent (none free with a trap within reach).
     Open,
-    /// `placer` was sent at `since`; it had put `placed_before` traps down this life then (one more: trapped).
-    Sent { placer: Place, since: u32, placed_before: u8 },
+    /// `placer` was sent at `since`; it had put `placed_before` traps down this life then (one more: trapped). It has been at the
+    /// point since `there`; none on its way.
+    Sent { placer: Place, since: u32, placed_before: u8, there: Option<u32> },
     /// A trap of the team stands on the point (its bot's, or one there already): nothing is sent and the place is not searched
     /// again while the trap stands and the place lasts; when the trap is gone the point is open again.
     Trapped,
@@ -535,7 +537,7 @@ pub(super) struct TrapSites {
     /// [A324] The camper trap points the team wants a trap on, and their jobs (`traps::camper_tick`).
     pub(super) camper_traps: Vec<CamperTrap>,
     /// [A324] Held places (their line's id) not searched again while held: no way in out of his sight was found, or [bot traps
-    /// T1] the way in found is another place's kept point (within `near_own_m`).
+    /// T1] the way in found is another place's kept point (within `near_own_m`), or a bot that plays alone could lay no trap there.
     pub(super) camper_no_way: Vec<u32>,
 }
 
@@ -583,7 +585,7 @@ pub(super) struct EnemyCarriers {
 }
 
 /// The team's bots by the play they run now (the commander's, from the plays it handed out).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlaysRunning {
     /// The team's bots checking spawners now and the spawner each looks
     /// at (the commander's, from the plays it handed out).

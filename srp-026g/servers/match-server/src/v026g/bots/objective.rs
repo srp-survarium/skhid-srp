@@ -75,7 +75,8 @@ pub(crate) enum TeamMode {
 pub(crate) enum LoneMode {
     /// The first to the map's kills wins (`docs/notes/ffa.md`); its kit twists too.
     FreeForAll,
-    /// Whoever holds the artefact longest: the first to hold it so long in all wins (`docs/notes/catch-the-battery.md`).
+    /// Catch the Artifact, as the players know it (the types, the crate and the maps' configs keep its first name): the first to hold
+    /// the artefact so long in all wins (`docs/notes/catch-the-battery.md`).
     CatchTheBattery,
     /// Up a ladder of guns by kills, then one kill with the battery's strike (`docs/notes/arms-race.md`).
     ArmsRace,
@@ -111,6 +112,15 @@ impl Mode {
         Self::Lone(LoneMode::CatchTheBattery),
         Self::Lone(LoneMode::ArmsRace),
     ];
+
+    /// A mode in which a player of `side`'s kind has a battery in his hands.
+    #[cfg(test)]
+    pub(super) fn with_batteries(side: Side) -> Self {
+        match side {
+            Side::Team(_) => Self::Teams(TeamMode::Batteries),
+            Side::Lone(_) => Self::Lone(LoneMode::ArmsRace),
+        }
+    }
 
     /// The mode of a map's `mode.mode` id.
     #[cfg(test)]
@@ -254,7 +264,7 @@ struct TeamShape {
 pub(crate) enum LoneGoal {
     /// So many kills (`MapMode::kills_to_win`).
     Kills { to_win: u32 },
-    /// The artefact held so long in all, ms (Catch the Battery's `seconds_to_win`).
+    /// The artefact held so long in all, ms (Catch the Artifact's `seconds_to_win`).
     Held { to_win_ms: u32 },
     /// `kills_a_gun` kills with each of the ladder's `guns`, then one kill with the battery's strike (Arms Race).
     Ladder { guns: u8, kills_a_gun: u8 },
@@ -363,7 +373,7 @@ impl HudLine {
     ];
 }
 
-/// HUD inputs available to bots. Both variants keep full Batteries awareness
+/// HUD inputs available to bots, by the mode. Both battery variants keep full Batteries awareness
 /// even where the player's HUD hides an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Hud {
@@ -371,8 +381,23 @@ struct Hud {
 }
 
 impl Hud {
-    /// Every line shown.
-    const FULL: Self = Self { hidden: &[] };
+    /// What the bots of `mode` get. Two teams: every line. Every player alone: no line of a team's (its score, its mates, its
+    /// batteries, containers and units); the lone rule's own picture is `view::LoneShown`.
+    const fn of(mode: Mode) -> Self {
+        match mode {
+            Mode::Teams(_) => Self { hidden: &[] },
+            Mode::Lone(_) => Self {
+                hidden: &[
+                    HudLine::ScoreBar,
+                    HudLine::NextBattery,
+                    HudLine::TeammateMarkers,
+                    HudLine::BatteryMarks,
+                    HudLine::TheftNotice,
+                    HudLine::ResearchUnits,
+                ],
+            },
+        }
+    }
 
     /// Whether the HUD shows `line`.
     #[cfg(test)]
@@ -417,8 +442,8 @@ impl fmt::Display for ModeError {
 impl std::error::Error for ModeError {}
 
 impl ModeRules {
-    /// The rules of a match on `map`, of every mode the bots play. Which maps the server's bots are put on is
-    /// `session::v026g::pvb::MAPS` (`registry.rs` refuses them on any other map, and on a map this refuses).
+    /// The rules of a match on `map`, of every mode the bots play. Whether they may be in a match is also
+    /// `session::v026g::pvb::plays`' to say, by what it plays and where it was made: `registry.rs` asks both.
     pub(crate) fn of(map: &MapMode) -> Result<Self, ModeError> {
         let game = map.mode;
         let mode = Mode::of_game(game)?;
@@ -449,13 +474,13 @@ impl ModeRules {
                 };
                 (WonBy::Team(score), respawn, items)
             }
-            // Every lone rule respawns its dead for good, and none has an item carried home.
+            // No lone rule ends a life for good, and none has an item carried home.
             Mode::Lone(lone) => {
                 let goal = LoneGoal::of(lone, map).ok_or(ModeError::NoRule(game))?;
                 (WonBy::Lone(goal), Respawn::Always { ms }, None)
             }
         };
-        Ok(Self { mode, game, won_by, respawn, items, hud: Hud::FULL })
+        Ok(Self { mode, game, won_by, respawn, items, hud: Hud::of(mode) })
     }
 
     /// A team mode's static part.
@@ -513,7 +538,7 @@ impl From<Mode> for ModeRules {
                 (game, WonBy::Lone(goal), Respawn::Always { ms }, None)
             }
         };
-        Self { mode, game, won_by, respawn, items, hud: Hud::FULL }
+        Self { mode, game, won_by, respawn, items, hud: Hud::of(mode) }
     }
 }
 
@@ -548,7 +573,7 @@ impl ObjectiveMap {
 
     /// Whether the mode has items the bodies carry to a home (a team's container): the battery modes. Not whether
     /// it scores by tickets ([`Self::score`]) nor whether the dead come back ([`Self::may_respawn`]). No lone mode has any:
-    /// Catch the Battery's artefact is held, never brought to a home.
+    /// Catch the Artifact's artefact is held, never brought to a home.
     pub(super) fn has_items(self) -> bool {
         match self.mode {
             Mode::Teams(mode) => mode.shape().items.is_some(),
@@ -614,8 +639,10 @@ impl ObjectiveMap {
 
     /// Whether the body wins the match with one strike of the battery in its hands, and does nothing else: Arms Race's last rung.
     pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
-        // joins M1b and M4: the mode's own arm, and what the rule shows of the place.
-        matches!(body.side, Side::Lone(_)) && body.carrying.is_some()
+        match self.mode {
+            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery) => false,
+            Mode::Lone(LoneMode::ArmsRace) => body.carrying.is_some(),
+        }
     }
 
     /// Whether the body keeps its way whatever happens to it: hit from a known bearing it seeks no cover and reloads where
@@ -632,7 +659,7 @@ impl ObjectiveMap {
 
     /// What keeps the body busy with the objective, if anything: busy for the threat jobs, and not pre-empted by a push or a
     /// strike. Its item (the battery carrier), or its running play holding it at the objective (`play`, the play's own
-    /// answer: a Research capturer on its unit's stand). In a lone mode the holder of Catch the Battery's artefact, and an Arms
+    /// answer: a Research capturer on its unit's stand). In a lone mode the holder of Catch the Artifact's artefact, and an Arms
     /// Race body with the battery in its hands. The one question the jobs and both pre-emptions ask.
     pub(super) fn busy_with_objective(
         self,
@@ -642,7 +669,7 @@ impl ObjectiveMap {
     ) -> Option<ObjectiveBusy> {
         let carrying = match self.mode {
             Mode::Teams(_) => self.carrier(body),
-            // Not `body.carrying`: Catch the Battery's carrier has his gun in the hands.
+            // Not `body.carrying`: Catch the Artifact's carrier has his gun in the hands.
             Mode::Lone(_) => view.standing.holds_the_prize(body.place),
         };
         if carrying {
@@ -721,7 +748,8 @@ impl ObjectiveMap {
                 mode.shape().respawn == RespawnKind::WhileTickets && !view.standing.may_respawn(Side::Team(team.other()))
             }
             // Its enemies are many, and each respawns by the lone rule.
-            (Mode::Lone(_), _) | (_, Side::Lone(_)) => false,
+            (Mode::Lone(_), Side::Lone(_)) => false,
+            (Mode::Teams(_), Side::Lone(_)) | (Mode::Lone(_), Side::Team(_)) => view.standing.other_shape(side),
         }
     }
 
@@ -742,7 +770,7 @@ impl ObjectiveMap {
     }
 
     /// How near `place` is to winning, where the mode's rule makes him worth more than a kill to everyone else: Catch the
-    /// Battery's carrier, and an Arms Race body with the battery in his hands (one strike from the win; several may be). None for
+    /// Artifact's carrier, and an Arms Race body with the battery in his hands (one strike from the win; several may be). None for
     /// anyone else, in the plain free-for-all, and in a team mode, whose thief and carrier are their plays' own.
     pub(crate) fn quarry(self, view: &MatchView, place: Place) -> Option<Progress> {
         view.standing.holds_the_prize(place).then(|| self.progress(view, place)).flatten()
@@ -768,6 +796,12 @@ impl Progress {
     /// Its share of the goal: 0 at the start, 1 at the win.
     pub(crate) fn share(self) -> f32 {
         self.done as f32 / self.goal as f32
+    }
+
+    /// How much of what a quarry is worth beyond a kill ([`ObjectiveMap::quarry`]) one this far is worth: half of it from the start (he
+    /// must be stopped, and every player goes for him), all of it as he is about to win. The aim's and Prowl's one rule.
+    pub(crate) fn quarry_share(self) -> f32 {
+        (1.0 + self.share()) / 2.0
     }
 }
 
@@ -963,7 +997,8 @@ mod tests {
                 Err(error @ ModeError::NoRule(_)) => panic!("{id:?}: {error}"),
             }
         }
-        // The data has maps of the three offered modes, free-for-alls, and Blackout maps (as batteries).
+        // What the tests' data has maps of: Batteries (Blackout and Faction Wars too), Timed Batteries, Team Deathmatch
+        // and the free-for-all. The bots' other modes have maps on a release's data alone.
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4, 8]);
         assert!(blackout > 0);
         assert_eq!(wars, blackout);
@@ -1037,7 +1072,8 @@ mod tests {
         }
     }
 
-    /// `bots/HUD-LEDGER.md` has one section per [`HudLine`], in its order, and no other; no mode hides a line yet.
+    /// `bots/HUD-LEDGER.md` has one section per [`HudLine`], in its order, and no other. No team mode hides a line; a lone mode
+    /// hides a team's, and each hidden line's section says so.
     #[test]
     fn the_hud_ledger_names_every_line() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/v026g/bots");
@@ -1048,10 +1084,26 @@ mod tests {
             .collect();
         let lines: Vec<String> = HudLine::ALL.iter().map(|line| format!("{line:?}")).collect();
         assert_eq!(sections, lines);
+        let hidden = |rules: &ModeRules| HudLine::ALL.into_iter().filter(|&line| !rules.hud.shows(line)).collect::<Vec<_>>();
+        let teams_own = [
+            HudLine::ScoreBar,
+            HudLine::NextBattery,
+            HudLine::TeammateMarkers,
+            HudLine::BatteryMarks,
+            HudLine::TheftNotice,
+            HudLine::ResearchUnits,
+        ];
         for map in survarium::v026g::maps::playable() {
             if let Ok(rules) = ModeRules::of(map) {
-                assert!(HudLine::ALL.into_iter().all(|line| rules.hud.shows(line)), "{:?}", map.id);
+                match rules.mode {
+                    Mode::Teams(_) => assert_eq!(hidden(&rules), [], "{:?}", map.id),
+                    Mode::Lone(_) => assert_eq!(hidden(&rules), teams_own, "{:?}", map.id),
+                }
             }
+        }
+        for line in teams_own {
+            let section = doc.split("\n## ").find(|section| section.starts_with(&format!("`{line:?}`"))).expect("its section");
+            assert!(section.contains("A lone mode hides it"), "{line:?}");
         }
     }
 
@@ -1307,10 +1359,13 @@ mod tests {
             assert!(objective.may_respawn(&s.view, side), "{lone:?}");
             assert!(!objective.enemy_spent(&s.view, side), "{lone:?}");
             assert_eq!(objective.quarry(&s.view, 0), None, "{lone:?}");
+            let with_battery = PlaceView { carrying: Some(0), ..body.clone() };
+            assert!(!objective.wins_by_strike(body), "{lone:?}");
+            assert_eq!(objective.wins_by_strike(&with_battery), lone == LoneMode::ArmsRace, "{lone:?}");
         }
     }
 
-    /// Busy with a lone objective: Catch the Battery's holder by the artefact's dot, an Arms Race body by its ladder kills (every
+    /// Busy with a lone objective: Catch the Artifact's holder by the artefact's dot, an Arms Race body by its ladder kills (every
     /// gun's made: the battery is in its hands), nobody in the plain free-for-all.
     #[test]
     fn a_lone_modes_holder_is_busy_with_the_objective() {

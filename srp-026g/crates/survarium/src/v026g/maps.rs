@@ -229,9 +229,13 @@ impl SpawnProtection {
 
 /// One respawn point's protection ([`SpawnProtection`]); `None` for a negative time.
 fn point_protection_ms(point: &ConfigValue) -> Option<u32> {
-    let whole = |key: &str| point.get(key).and_then(ConfigValue::as_i32);
-    let of_ms = whole("invulnerability_time_ms").and_then(|ms| u32::try_from(ms).ok());
-    of_ms.or_else(|| u32::try_from(whole("invulnerability_time").unwrap_or(0)).ok().map(|seconds| seconds.saturating_mul(1000)))
+    // As the client's hook reads it (`ProtectionMillis::parse`): an integer and nothing else, and not a negative one.
+    let of_ms = match point.get("invulnerability_time_ms") {
+        Some(ConfigValue::Integer(ms)) => u32::try_from(*ms).ok(),
+        _ => None,
+    };
+    let seconds = point.get("invulnerability_time").and_then(ConfigValue::as_i32).unwrap_or(0);
+    of_ms.or_else(|| u32::try_from(seconds).ok().map(|seconds| seconds.saturating_mul(1000)))
 }
 
 /// The mode a match is played in, as its map's config says: its rules
@@ -2259,6 +2263,11 @@ mod tests {
         assert_eq!(point_protection_ms(&point(0, Some(6), Some(-1))), Some(6_000), "the client's hook takes no negative one");
         assert_eq!(point_protection_ms(&point(0, None, None)), Some(0), "a missing key is 0");
         assert_eq!(point_protection_ms(&point(0, Some(-1), None)), None);
+        for no_integer in [ConfigValue::Float(500.0), ConfigValue::Boolean(true)] {
+            let ConfigValue::Named(mut keys) = point(2, Some(6), None) else { unreachable!("a point's keys") };
+            keys.push(("invulnerability_time_ms".into(), no_integer));
+            assert_eq!(point_protection_ms(&ConfigValue::Named(keys)), Some(6_000), "the client's hook takes an integer alone");
+        }
     }
 
     /// Each side's own points alone: a free-for-all's project still lists the team points it was copied with.

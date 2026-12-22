@@ -1,5 +1,8 @@
 //! A world given to the bots, as `game/driven.rs` hands them over, and the CPU time of its handling.
 
+use super::super::bot_state::NextKit;
+use super::super::reflex::{EnemyShot, WeaponKind};
+use super::super::shot_reach;
 use super::*;
 use std::time::Duration;
 
@@ -15,6 +18,7 @@ pub(super) fn give_world(m: &mut MatchBench) {
         if let Some((_, fixes, health, facts)) = m.game.world_at(world_tick) {
             bodies(m, &mut parts, fixes, health, period_ms);
             rungs(m, world_tick);
+            kits_in_use(m);
             said(m, &mut parts, facts);
             stolen_batteries_known(m);
         }
@@ -103,6 +107,23 @@ fn rungs(m: &mut MatchBench, world_tick: u32) {
     for note in standin_race::tell(game, bots, world_tick) {
         decisions.note(&note);
         events.note(&note);
+    }
+}
+
+/// A twist whose kits are drawn for every life: the gun of the kit in use that the world shows each player with, as the server reads it
+/// (`game/driven.rs`). The team cells' bots stay what they were at the start to each other, whatever kit they change to.
+fn kits_in_use(m: &mut MatchBench) {
+    let MatchBench { ref mut bots, ref roster, worlds: Worlds { ref mut kits_shown, .. }, .. } = *m;
+    for (place, shown) in kits_shown.iter_mut().enumerate() {
+        let Some(gear) = bots.bots[place].as_ref().map(|bot| &bot.gear) else { continue };
+        if gear.next_kit == NextKit::WhenSpent || gear.kit == *shown {
+            continue;
+        }
+        *shown = gear.kit;
+        let gun = gear.worn().expect("a bot is in a kit it has").arms.primary.0;
+        bots.set_weapon(place, Some(WeaponKind::of_gun(gun)));
+        bots.set_shot_reach_of(place, shot_reach::reach_of(&format!("wpn_{}", gun.item)));
+        bots.set_enemy_shot_of(place, EnemyShot::of_profile(&roster.profiles[place], *shown, 7));
     }
 }
 

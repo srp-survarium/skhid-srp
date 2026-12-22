@@ -138,7 +138,7 @@ const USE_LOOK_M: f32 = 2.5;
 pub(super) fn drive_tick(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, shared: &mut DriveShared<'_>, threat: &threat::Picture) -> Decision {
     let DriveTick { me, tactics, tuning, time } = tick;
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
-    let reloading = bot.reflex.reload_note().is_some_and(|reload| reload.at <= time && time < reload.until);
+    let reloading = bot.reflex.reload_state().is_some_and(|(at, until)| at <= time && time < until);
     bot.effort.stamina.tick(time, bot.keying.sent_keys, me.carrying.is_some(), reloading);
     bot.motor.bar.gauge = Some(bot.effort.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).

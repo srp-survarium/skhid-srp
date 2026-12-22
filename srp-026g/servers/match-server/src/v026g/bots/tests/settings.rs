@@ -71,12 +71,13 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_MAPS", "6/2, 1/4, 3/3 (level/mode)", "the maps: `level/mode,...`"),
     s("SRP_BENCH_MASKS", "off", "**model** `top`: every bot wears the respirator the top players of its tier wear (`loadouts::Masks`, `BotTier::top_mask`: `ren_mask_3` at 9-10, `edge_resp_3` at 13-15, none at 4-5), as the lobby's `SRP_PVB_MASKS`; changes the kits the bench's bots carry and so their armour against a damage zone"),
     s("SRP_BENCH_PLACES", "8,10", "the sizes of the matches of lone players (modes 8, 19 and 20), players in all: `n,...`. They spawn by the free-for-all patch's own choice (`crates/ffa-spawn`); its test whether a point is clear is a **model**, no living player within 20 m, and so is when a match's play begins, drawn by the seed (`standin_ffa.rs`)"),
+    s("SRP_BENCH_RACE_KILLS", "0", "an Arms Race begins with so many ladder kills made by everyone (30 is the battery's rung: 29 at most): a short cell of the race's end"),
     s("SRP_BENCH_RUSHER", "control", "the kit the rusher bots of tiers 9-10 and 13-15 wear (`loadouts::RusherKits`, the lobby's `SRP_PVB_RUSHER_KIT`): `control` (the old kit: the SPAS-12 with buckshot; the default), `smg` (`sr2m` / `fn_p90`), `alt` (`ump45` / `kriss_vector`), `slug` or `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet), `mg` or `pistol` (A267, bench only: `rpd` / `rpk`, `fort_17` / `aps`, for the aim's calibration of those types); one word for both tiers or `9-10=alt,13-15=smg`. A kit whose items the game data lacks is the old kit, said in a line (the built-in test archive has no `fn_p90` or `kriss_vector`: set SRP_GAME_DATA); the rusher's armour and ammo in the stand-in's hits follow it"),
     s("SRP_BENCH_SECONDS", "240", "the most a match lasts, s (its goal may end it first), or `match`: the mode's own match time (`MapMode::match_time`), for a cell played to its end"),
     s("SRP_BENCH_SEED", "0", "another match of the same map and size (0: the digests' runs)"),
     s("SRP_BENCH_SIDES", "4,8,10", "the sizes of the matches of two teams, bots a side: `n,...`"),
     s("SRP_BENCH_TIER", "unset: the lowest tier", "every bot's tier, `4-5`, `6`, `9-10` or `13-15`: each bot is the lobby's (its role from `bot_roles`, the tier's kits of `bot_profile`), read back as the match server does (`bench_roster`)"),
-    s("SRP_BENCH_TWIST", "none: plain Free for All", "a kit twist on the maps of mode 8: `cowboy` (Saloon, one of its two variations by the seed), `pistols`, `racket` or `roulette`, drawn and dealt over the lobby's kits by the server's own arming (`twist::draw`, `registry::Equipment`) in a room of the bots' highest level (`SRP_BENCH_TIER`). The stand-in's bullets, armour and stamina go by the tier's role kit of the gun, or a plain one where no role has the gun, as in Faction Wars"),
+    s("SRP_BENCH_TWIST", "none: plain Free for All", "a kit twist on the maps of mode 8: `cowboy` (Saloon, one of its two variations by the seed), `pistols`, `racket` or `roulette`, drawn and dealt over the lobby's kits by the server's own arming (`twist::draw`, `registry::Equipment`) in a room of the bots' equipment level (`SRP_BENCH_TIER`; the caps 6, 10 and 15). The stand-in's bullets, armour and stamina go by the tier's role kit of the gun, or a plain one where no role has the gun, as in Faction Wars"),
     s("SRP_BOT_FLANK_ROUTES", "unset: the mapdata folder's bot-flank-routes.json, else none", "[A320] the flank-route table round the known camp spots (`camp_flank.rs`; `off`: none)"),
     s("SRP_BOT_FOLIAGE", "unset: bot-foliage.json of the mapdata folder, if any", "the bushes a sight line crosses (JSON, scripts/foliage-volumes); empty or `off`: none"),
     s("SRP_BOT_GRASS", "unset: bot-grass.json of the mapdata folder, if any", "the grass a sight line crosses (JSON, scripts/foliage-volumes --grass); empty or `off`: none"),
@@ -239,8 +240,9 @@ pub(crate) const SETTINGS: &[Setting] = &[
 
 /// Settings that shape the stand-in's world or the bots' roster though they are not tagged `**model**`: the line of the
 /// bench's models names them too.
-const WORLD_SETTINGS: [&str; 8] = [
+const WORLD_SETTINGS: [&str; 9] = [
     "SRP_BENCH_ARMS",
+    "SRP_BENCH_RACE_KILLS",
     "SRP_BENCH_FACTION_WARS",
     "SRP_BENCH_PING",
     "SRP_BENCH_WEAPONS",

@@ -20,6 +20,8 @@ from test_lone_read import crew, lone_log
 for name in sorted(n for n in os.environ if n.startswith("SRP_")):
     print("ENV", name + "=" + os.environ[name])
 places = os.environ.get("SRP_BENCH_PLACES")
+if os.path.exists(__file__ + ".stops-at-7") and os.environ["SRP_BENCH_SEED"] == "7":
+    sys.exit("test result: FAILED. 0 passed; 1 failed")
 if places is None:
     print("test result: ok. 1 passed; 0 failed")
 else:
@@ -113,6 +115,15 @@ class RunAb(unittest.TestCase):
         cells = self.cells(out)
         self.assertEqual((cells["A-ffa8-m3-s1"]["SEED"], cells["B-ffa8-m3-s1"]["SEED"]), ("1", "101"))
         self.assertIn("CHANGE=aa", text)
+
+    def test_a_cpu_match_that_stops_fails_the_run(self) -> None:
+        cells = {"BIN_B": str(self.binary), "MODES": "tdm", "MAPS": "3", "SEEDS": "1", "CPU_CHECK": "1"}
+        rc, text, _ = self.run_ab(**cells)
+        self.assertEqual(rc, 0, text)
+        pathlib.Path(f"{self.binary}.stops-at-7").touch()
+        rc, text, _ = self.run_ab(**cells)
+        self.assertEqual(rc, 1, text)
+        self.assertIn("FAILED cpu tdm m3", text)
 
     def test_a_versions_mode_number_twist_and_tier(self) -> None:
         both = {"BIN_B": str(self.binary), "CELLS": "cells-ffa.env", "LENGTHS": "short", "MAPS": "3", "PLACES": "8", "SEEDS": "1", "EVENTS": "0"}

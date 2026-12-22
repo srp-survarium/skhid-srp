@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use mapdata::Vec3;
-use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
+use survarium::v026g::arms_race::{GUNS, Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
@@ -669,15 +669,19 @@ impl KitArms {
 /// Arms Race: its kit with the gun of each rung of the match's ladder, and the rung whose gun it has.
 pub(super) struct LadderArms {
     /// By [`RungGun::index`]; the first is its kit as issued.
-    guns: Vec<KitArms>,
+    guns: [KitArms; GUNS],
     held: RungGun,
 }
 
 impl LadderArms {
     /// Kit `kit` of `profile`, armed by a match of `ladder`, on each rung. The first gun is the one a life begins with.
     pub(super) fn issued(profile: &MatchProfile, kit: usize, ladder: &Ladder) -> Result<Self, guns::ArmError> {
-        let on = |(_, rung)| KitArms::issued(&guns::on_rung(profile, kit, &rung), kit);
-        Ok(Self { guns: ladder.guns().map(on).collect::<Result<_, _>>()?, held: RungGun::FIRST })
+        let on = |gun| KitArms::issued(&guns::on_rung(profile, kit, &ladder.gun(gun)), kit);
+        let mut guns = [on(RungGun::FIRST)?; GUNS];
+        for (gun, _) in ladder.guns().skip(1) {
+            guns[gun.index()] = on(gun)?;
+        }
+        Ok(Self { guns, held: RungGun::FIRST })
     }
 
     /// The rung whose gun it has.
@@ -690,6 +694,16 @@ impl LadderArms {
         self.held = gun;
         self.guns[gun.index()]
     }
+}
+
+/// How a bot comes to another kit for its next life ([`Bot::pick_kit`](super::Bot::pick_kit)).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum NextKit {
+    /// When the one it has is spent: the fullest of the others.
+    WhenSpent,
+    /// By a draw in every life, kit `n` with `shares[n]`: the match deals everyone the same kits ([`Bots::with_twist`](super::Bots::with_twist)).
+    /// `drawn`: this life's draw is made.
+    Drawn { shares: [f32; MAX_KITS], drawn: bool },
 }
 
 /// Its kits, the one in hand and the next.
@@ -712,6 +726,7 @@ pub(super) struct BotGear {
     /// choice, 0xF3, takes effect at the spawn).
     pub(super) kit: usize,
     pub(super) kit_chosen: usize,
+    pub(super) next_kit: NextKit,
     /// The resupply holds it finished this match (`Intent::resupplied`).
     pub(super) resupplies: u32,
 }
@@ -727,6 +742,7 @@ impl BotGear {
             client_sway: recoil::ClientSway::Absent,
             kit: 0,
             kit_chosen: 0,
+            next_kit: NextKit::WhenSpent,
             resupplies: 0,
         }
     }
@@ -759,8 +775,12 @@ impl BotGear {
             kit,
             // The kit it picked stays picked until it picks another.
             kit_chosen,
+            next_kit,
             resupplies: _,
         } = self;
+        if let NextKit::Drawn { drawn, .. } = next_kit {
+            *drawn = false;
+        }
         // A bot of no role keeps the rounds it was made with.
         let Some(over) = kits[*kit] else { return };
         for (number, each) in kits.iter_mut().enumerate() {

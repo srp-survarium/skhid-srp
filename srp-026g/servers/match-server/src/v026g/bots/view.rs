@@ -55,7 +55,7 @@ use super::smoke::{Cloud, Clouds, Flown, MatchMs, SmokeCounts, SmokeGrenade, Smo
 use crate::v026g::drive::key;
 
 use carriers::{Carry, UsePress};
-pub(super) use kill_feed::{Kill, KillFeed, killers_of};
+pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::{ArtefactShown, LoneShown};
 pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
@@ -874,7 +874,7 @@ impl Tracker {
             let power = state.throws.throw_power();
             let bots_frag = Grenade::bots().thrown_with(power);
             let mut kit = 0;
-            // The thrower's technical skills (client patch 180): a human's kit in use; a bot takes none.
+            // The thrower's technical skills (client patch 180): a human's kit in use; no bot has one of a grenade.
             let mut technical = technical_skills::Skills::default();
             let thrown = match &mut state.throws {
                 Throws::Human(pockets) => {

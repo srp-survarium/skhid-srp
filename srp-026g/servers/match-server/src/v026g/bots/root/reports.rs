@@ -1,12 +1,13 @@
 //! What the bots did over the match, for its log: the report lines and the counts behind them. The counters' lines are
 //! [`Bots::drift_report`]'s (`counters.rs`).
 
+use survarium::v026g::maps::Sides;
+
 #[cfg(test)]
 use super::super::{trap_react, traps};
 use super::super::side::Crew;
 #[cfg(any(test, feature = "client-test"))]
 use super::super::trap_know;
-use super::super::view::{Clock, PlaceView};
 use super::super::{Bot, Bots, guns, reflex, smoke, stock, threat};
 
 impl Bots {
@@ -43,14 +44,19 @@ impl Bots {
         self.by_crew(|sum: &mut stock::PantryCounts, bot| *sum += bot.features.stock.pantry.counts())
     }
 
-    pub(crate) fn breach_report(&self) -> String {
+    /// [A391] The match-end line `the bots' Breaches: ...`, a part a team; none where every player is alone, since a Breach takes
+    /// mates.
+    pub(crate) fn breach_report(&self) -> Option<String> {
+        if self.sides.shape() == Sides::Own {
+            return None;
+        }
         let line = |c: &threat::BreachCounts| {
             format!(
                 "spawn-exit spots due {}, opened {}, went {}, throws asked {}; battery lines due {}, refused {}, took over a Flank {}, seen empty {}",
                 c.spawn_exit_due, c.opened, c.went, c.throws_asked, c.battery_due, c.battery_refused, c.battery_takeovers, c.battery_cleared
             )
         };
-        self.sides.iter().map(|state| format!("{}: {}", state.side, line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; ")
+        Some(self.sides.iter().map(|state| format!("{}: {}", state.side, line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; "))
     }
 
     /// [own base] The match-end smoke line: by crew, the smoke keys seen, the clouds placed and those dropped (the
@@ -108,34 +114,10 @@ impl Bots {
         })
     }
 
-    /// A match of single players: a line a human, for how hard the bots are to him (the first live week sets the dial's band by
-    /// it): his place on the table by the mode's own count, his kills a minute of his time in the match (`in_match_ms`, by place),
-    /// and where the dial has been. None in a match of two teams.
-    pub(crate) fn human_lines(&self, now: u32, in_match_ms: &[u32]) -> Vec<String> {
-        let clock = Clock { clock: now, time_left_s: 0.0, total_s: 0.0, playing: false };
-        let view = self.tracker.view(&clock, &self.sides.match_wide().kin, None);
-        let progress = |p: &PlaceView| view.objective().progress(&view, p.place);
-        let dials: Vec<String> = self.sides.crews().map(|crew| crew.dial.line()).collect();
-        let humans = view.places.iter().filter(|p| !p.bot);
-        humans
-            .filter_map(|p| {
-                let his = progress(p)?;
-                let ahead = view.places.iter().filter_map(progress).filter(|other| other.done > his.done).count();
-                let minutes = in_match_ms.get(p.place).copied().unwrap_or_default() as f32 / 60_000.0;
-                Some(format!(
-                    "the human at place {} came {} of {} with {} of {}: {} kills and {} deaths, {:.2} kills a minute over {minutes:.1} min; the bots' dial {}",
-                    p.place,
-                    ahead + 1,
-                    view.places.len(),
-                    his.done,
-                    his.goal,
-                    p.kills,
-                    p.deaths,
-                    if minutes > 0.0 { p.kills as f32 / minutes } else { 0.0 },
-                    dials.join(" and ")
-                ))
-            })
-            .collect()
+    /// Where the difficulty dial has been: a match of single players says it at its end with each human's line
+    /// (`race::Race::human_lines`).
+    pub(crate) fn dial_report(&self) -> String {
+        self.sides.dial_line()
     }
 
     /// [accuracy] The match's end: the accuracy record into the trace (`{"t", "accuracy"}`), and its log line.
@@ -222,25 +204,19 @@ mod tests {
     use super::super::super::side::Side;
     use super::super::super::trace::Trace;
     use super::super::super::tuning::Tuning;
-    use super::super::super::view::WorldFacts;
     use super::*;
 
-    /// A line a human of a match of single players, his place by the mode's own count (a tie shares it); none of two teams.
+    /// The commanders' line has a part a team, or one of all the bots where every player is alone; a Breach's line is a team's alone.
     #[test]
-    fn each_human_of_a_lone_match_gets_his_line() {
-        let lines = |mode, sides: &[Side]| {
-            let driven = [false, true, true, true];
-            let mut bots = Bots::new(1, mode, 0, sides, &driven, &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
-            let stats = vec![(6, 3, 0), (8, 5, 0), (6, 2, 0), (2, 9, 0)];
-            bots.facts(WorldFacts { time: 240_000, stats, ..WorldFacts::default() });
-            bots.human_lines(250_000, &[240_000, 250_000, 250_000, 250_000])
-        };
-        let alone: Vec<Side> = (0..4).map(Side::Lone).collect();
-        assert_eq!(
-            lines(RuleMode::FreeForAll, &alone),
-            ["the human at place 0 came 2 of 4 with 6 of 30: 6 kills and 3 deaths, 1.50 kills a minute over 4.0 min; the bots' dial \
-              from 0.30 to 0.30 in 0 steps (lowest 0.30, highest 0.30)"]
-        );
-        assert!(lines(RuleMode::TeamDeathmatch, &[Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND]).is_empty());
+    fn a_lone_match_has_one_part_of_plays_and_no_breaches() {
+        let bots = |mode, sides: &[Side]| Bots::new(1, mode, 0, sides, &[true; 4], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+        let teams = bots(RuleMode::TeamDeathmatch, &[Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND]);
+        let plays = teams.play_report();
+        assert!(plays.starts_with("team 0: taken 0, ") && plays.contains("; team 1: taken 0, "), "{plays}");
+        assert!(teams.breach_report().is_some_and(|line| line.starts_with("team 0: ") && line.contains("; team 1: ")));
+        let alone = bots(RuleMode::FreeForAll, &(0..4).map(Side::Lone).collect::<Vec<_>>());
+        let plays = alone.play_report();
+        assert!(plays.starts_with("crew 0: taken 0, ") && plays.matches("taken ").count() == 1, "{plays}");
+        assert_eq!(alone.breach_report(), None);
     }
 }

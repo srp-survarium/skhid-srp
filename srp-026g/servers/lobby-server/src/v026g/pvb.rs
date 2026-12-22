@@ -22,7 +22,8 @@
 //!    the rule is checked again and the match made at once with this player
 //!    alone, on team 0 against the server's bots, the teams fixed
 //!    (`Matchmaking::seat_solo`): N − 1 bots on its side and N on the
-//!    other (`play::server_bot_teams`), on the map chosen. The bots wear
+//!    other (`play::server_bot_teams`), in a free-for-all every player
+//!    alone, the size less one of them bots; on the map chosen. The bots wear
 //!    the equipment of the player's tier (`loadouts::BotTier::of_gear` of
 //!    its equipment level, `matchmaking::gear_level`: 0-5 → bots of level
 //!    4-5, 6 → 6, 7-10 → 9-10, 11-15 → 13-15; `docs/notes/pvb-tiers.md`). No rule
@@ -90,7 +91,7 @@ pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
 /// What the server's bots play, by where the match is made ([`BotsFrom`]): the menu here asks with
 /// [`BotsFrom::Play`], the rooms with their own.
-pub use session::v026g::pvb::{MAPS, bot_project, bots_play, offered_maps};
+pub use session::v026g::pvb::{MAPS, bot_project, offered_maps};
 /// Default `SRP_PVB_MAX_TEAM_SIZE`: at most 8 players per side (8 v 8) unless overridden.
 pub const DEFAULT_MAX_TEAM_SIZE: u8 = 8;
 /// Default `SRP_PVB_AFK_COOLDOWN_S`: 5 minutes before a player kicked for
@@ -641,15 +642,12 @@ impl Core<'_> {
             let plays = menu_plays(map, max_level)?;
             Some(PvbMap { map_id: id, level, weather, free, plays })
         };
-        // The modes of two teams first, in the menu's order of before the free-for-all, whose maps are offered only with
-        // a size to choose (none in game data made before Free for All's sizes).
+        // The modes of two teams first, in the menu's order of before the free-for-all.
         let (mut maps, lone): (Vec<PvbMap>, Vec<PvbMap>) = menu_maps()
             .filter(|map| self.settings.pvb.map_files.ready(map.map()).is_ok())
             .filter_map(row)
             .partition(|map| matches!(map.plays, PvbPlays::Teams(_)));
-        if sizes.ffa.is_some() {
-            maps.extend(lone);
-        }
+        maps.extend(lone);
         let status = PvbStatus { code, numbers, sizes, default_map: DEFAULT_MAP };
         log::debug!(
             "{}: vs bots status: code {} ({}), gear {} of {}, {} of {} bot matches",
@@ -830,9 +828,14 @@ impl Core<'_> {
 
 #[cfg(test)]
 mod tests {
-    use session::v026g::pvb::EVERYWHERE;
+    use session::v026g::pvb::{BOT_PLAYS, EVERYWHERE};
 
     use super::*;
+
+    /// Whether the bots' table has a row of `mode`.
+    fn bots_play(mode: maps::GameMode) -> bool {
+        BOT_PLAYS.iter().any(|play| play.what.mode() == mode)
+    }
 
     #[test]
     fn the_bot_choices_use_verified_layouts_in_every_bot_mode() {

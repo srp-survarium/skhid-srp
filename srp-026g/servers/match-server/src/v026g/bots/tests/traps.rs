@@ -51,7 +51,7 @@ pub(super) fn run_on(
         game.bodies[place].feet = at;
     }
     bots.entered(0, true, 0);
-    // The enemy human (place 1) is in the match: the team's trap lanes are the humans' (`traps.lanes = facing`).
+    // The enemy human (place 1) is in the match: the team's trap lanes are the humans' (`SideState::trap_lanes`).
     bots.entered(1, true, 0);
     if let Some(kit) = kit {
         bots.bots[0].as_mut().unwrap().features.traps.habit = Habit::carry(kit);
@@ -348,7 +348,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
         let me = view.place(place).unwrap().clone();
         let due = crate::v026g::bots::think::Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         let state = bots.sides.of_mut(Side::of_byte(team));
-        crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, state, notes);
+        crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, state, 0, notes);
     };
     assert!(!bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at));
     bots.bots[0].as_mut().unwrap().features.traps.placed = Some((at, 4_900));

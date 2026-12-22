@@ -284,12 +284,6 @@ impl Skill {
         (self.last_look, (duels >= tuning.min_events).then_some(kd))
     }
 
-    /// Whether the skill is inside the bracket of its bots' tier.
-    #[cfg(test)]
-    pub(super) fn in_bracket(&self) -> bool {
-        (self.floor..=self.ceiling).contains(&self.skill)
-    }
-
     /// The bots' K/D against humans over the window, and how many duels.
     fn kd(&self, now: u32, window_ms: u32) -> (f32, u32) {
         let recent = self.duels.iter().filter(|d| d.time + window_ms >= now);

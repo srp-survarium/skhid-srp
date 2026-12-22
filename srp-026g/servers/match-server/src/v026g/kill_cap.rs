@@ -4,10 +4,12 @@
 //! enemy, in a match of two teams and in one each plays alone. An opponent's combat
 //! activity raises the allowance, so small, contested matches are not treated as feeding.
 
-use srp_validate::{Place, Team, own_side};
+use srp_validate::Place;
+use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::snapshot::{Statistics, event};
 
 use super::battery_cap::cut;
+use super::registry;
 
 /// Base allowance against an opponent with no enemy kills.
 pub(crate) const MOST_PAID: u32 = 10;
@@ -23,26 +25,15 @@ const KILL_KINDS: [usize; 5] = [
     event::GRENADE_KILL,
 ];
 
-/// Whether the roster's `teams` say that places `a` and `b` are enemies: the two teams'
-/// of a match of teams, or two sides of one each plays alone. A byte that is neither
-/// says nothing.
-fn enemies(teams: &[u8], a: usize, b: usize) -> bool {
-    let side = |place: usize| {
-        let &team = teams.get(place)?;
-        (Team::of(team).is_some() || team == own_side(place)).then_some(team)
-    };
-    matches!((side(a), side(b)), (Some(a), Some(b)) if a != b)
-}
-
 /// By killer's place, its kills above the allowance of an opponent who is not fighting
 /// back. A world without the table of deaths names no killer: nothing is above it.
-fn unpaid(statistics: &Statistics, teams: &[u8]) -> Vec<u32> {
+fn unpaid(statistics: &Statistics, sides: Sides, places: &[registry::Place]) -> Vec<u32> {
     let mut unpaid = vec![0_u32; statistics.players.len()];
     let deaths = statistics.deaths.iter().flatten();
     for (victim, (died, player)) in deaths.zip(&statistics.players).enumerate() {
         let allowed = MOST_PAID + PER_VICTIM_KILL * player.total(event::KILL);
         for (by, counts) in died.hands() {
-            let killer = by.map(Place::index).filter(|&killer| enemies(teams, killer, victim));
+            let killer = by.map(Place::index).filter(|&killer| registry::enemies(sides, places, killer, victim));
             if let Some(unpaid) = killer.and_then(|killer| unpaid.get_mut(killer)) {
                 *unpaid += u32::from(counts.deaths()).saturating_sub(allowed);
             }
@@ -59,12 +50,12 @@ pub(crate) struct Cut {
     pub paid: u32,
 }
 
-/// Pay ten kills of each opponent, plus two per enemy kill that opponent made. `teams`
-/// has the team byte of each roster place.
-pub(crate) fn cap(statistics: &mut Statistics, teams: &[u8]) -> Vec<Cut> {
+/// Pay ten kills of each opponent, plus two per enemy kill that opponent made, in a match of
+/// `sides` with the roster `places`.
+pub(crate) fn cap(statistics: &mut Statistics, sides: Sides, places: &[registry::Place]) -> Vec<Cut> {
     // Of the original totals of every victim, before any is cut: roster order must not
     // change what a player is paid.
-    let unpaid = unpaid(statistics, teams);
+    let unpaid = unpaid(statistics, sides, places);
     let mut cuts = Vec::new();
     for (place, (player, unpaid)) in statistics.players.iter_mut().zip(unpaid).enumerate() {
         let counted = player.total(event::KILL);

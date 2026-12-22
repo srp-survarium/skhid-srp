@@ -9,6 +9,7 @@
 //! (`Game::observe`): in Arms Race the goal is the battery in the hands, and
 //! one more kill, its strike, ends the match.
 
+use super::registry::PlayerResult;
 use session::v026g::rewards::ffa_top_kills;
 use survarium::v026g::arms_race::{self, Rung};
 use survarium::v026g::catch_battery;
@@ -21,12 +22,21 @@ use survarium::v026g::match_msgs::snapshot::{KillsDeaths, Rules};
 /// count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Race {
-    /// In the mode's own unit: kills, ms held, ladder kills.
+    /// What the goal, the top and the counts are of.
+    counted: Counted,
     pub(super) goal: u32,
     /// The leader's count, 0 while nobody has anything.
     pub(super) top: u32,
     /// By place.
     pub(super) runners: Vec<Runner>,
+}
+
+/// A mode's own count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Counted {
+    Kills,
+    MsHeld,
+    LadderKills,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +77,7 @@ impl Race {
             holds: false,
         };
         Self {
+            counted: Counted::Kills,
             goal: kills_to_win,
             top: top.map_or(0, u32::from),
             runners: records.iter().map(runner).collect(),
@@ -81,6 +92,7 @@ impl Race {
             holds: rule.carriers().any(|by| usize::from(by.get()) == place),
         };
         Self {
+            counted: Counted::MsHeld,
             goal: limits.target().ms(),
             top: rule.top().ms(),
             runners: (0..places.min(MAX_PLAYERS)).map(runner).collect(),
@@ -95,9 +107,51 @@ impl Race {
             holds: rule.rung(place) == Rung::Battery,
         };
         Self {
+            counted: Counted::LadderKills,
             goal: u32::from(Rung::Battery.progress()),
             top: rule.leaders(places).next().map_or(0, |leader| u32::from(rule.ladder_kills(leader))),
             runners: (0..places).filter_map(arms_race::Place::new).map(runner).collect(),
+        }
+    }
+
+    /// A match's end, for its log: a line for each human who was in it, for how hard the bots are to them (the first live week
+    /// sets the difficulty dial's band by it). `players` are the result's, by place.
+    ///
+    /// The place they came in is among those in the match at its end and themselves: a roster place whose player left, for a
+    /// late joiner or for good, is nobody's any more. Their kills a minute are of the time they were in the match.
+    pub(super) fn human_lines(&self, players: &[PlayerResult]) -> Vec<String> {
+        // One of the server's bots has no game to be linked at the end, and once out it never comes back.
+        let in_at_the_end = |player: &PlayerResult| if player.driven { player.entered && !player.left } else { player.present_at_end };
+        let places = || self.runners.iter().zip(players);
+        places()
+            .filter(|(_, player)| !player.driven && player.time_in_match_ms > 0)
+            .map(|(runner, player)| {
+                let field = || places().filter(|(_, other)| other.place == player.place || in_at_the_end(other));
+                let ahead = field().filter(|(other, _)| other.count > runner.count).count();
+                let minutes = player.time_in_match_ms as f32 / 60_000.0;
+                format!(
+                    "the human at roster place {}{} came {} of {} with {}: {} kills and {} deaths, {:.2} kills a minute over {minutes:.1} min",
+                    player.place,
+                    if in_at_the_end(player) { "" } else { ", gone before the end," },
+                    ahead + 1,
+                    field().count(),
+                    self.said(runner.count),
+                    player.kills,
+                    player.deaths,
+                    f32::from(player.kills) / minutes,
+                )
+            })
+            .collect()
+    }
+
+    /// A count on the way to the goal, in the mode's unit.
+    fn said(&self, count: u32) -> String {
+        let goal = self.goal;
+        match self.counted {
+            Counted::Kills => format!("{count} of {goal} kills"),
+            Counted::MsHeld => format!("{} of {} s held", count / 1000, goal / 1000),
+            // The battery's strike, which wins, is one more.
+            Counted::LadderKills => format!("{count} ladder kills ({goal} give the battery)"),
         }
     }
 }
@@ -222,6 +276,79 @@ mod tests {
         // The strike ends the match one past the goal.
         let won = arms_race(&[29, 31]);
         assert_eq!((won.goal, won.top, leaders(&won)), (30, 31, vec![1]));
+    }
+
+    /// A place of a result, in the match to its end: one of the server's bots, or a player with a game of its own.
+    fn player(place: u8, driven: bool, (kills, deaths): (u16, u16), time_in_match_ms: u32) -> PlayerResult {
+        PlayerResult {
+            place,
+            session_id: 0,
+            account_id: 0,
+            name: String::new(),
+            team: place,
+            driven,
+            entered: true,
+            present_at_end: !driven,
+            left: false,
+            time_in_match_ms,
+            statistics: None,
+            pay_statistics: None,
+            score: 0,
+            kills,
+            deaths,
+            longest_killstreak: 0,
+            kit_changes: 0,
+            supplies: None,
+            weapons: Vec::new(),
+            held: None,
+            climb: None,
+            against_humans: None,
+        }
+    }
+
+    /// The human's place goes by the mode's own count, in its own unit, and not by the kills; a tie shares it.
+    #[test]
+    fn a_humans_line_goes_by_the_modes_own_count() {
+        let players = [
+            player(0, false, (6, 3), 240_000),
+            player(1, true, (8, 5), 250_000),
+            player(2, true, (6, 2), 250_000),
+            player(3, true, (2, 9), 250_000),
+        ];
+        let kills = "6 kills and 3 deaths, 1.50 kills a minute over 4.0 min";
+        for (race, came) in [
+            (free_for_all(&[6, 8, 6, 2]), "2 of 4 with 6 of 30 kills"),
+            (catch_the_battery(&[95_900, 20_000, 100_000, 180_000], None), "3 of 4 with 95 of 180 s held"),
+            (arms_race(&[31, 8, 6, 2]), "1 of 4 with 31 ladder kills (30 give the battery)"),
+        ] {
+            assert_eq!(race.human_lines(&players), [format!("the human at roster place 0 came {came}: {kills}")]);
+        }
+    }
+
+    /// The roster of a room of four at its end: a late joiner took the place of the bot that left, one human was never in it, and
+    /// one left for good. The places nobody is at any more are not counted, and a player who was never in has no line.
+    #[test]
+    fn a_human_is_placed_among_those_in_the_match_at_its_end() {
+        let race = free_for_all(&[9, 12, 3, 0, 5, 7]);
+        let never_in = PlayerResult { entered: false, present_at_end: false, ..player(3, false, (0, 0), 0) };
+        let players = [
+            player(0, false, (9, 4), 600_000),
+            PlayerResult { left: true, ..player(1, true, (12, 2), 300_000) },
+            player(2, true, (3, 8), 600_000),
+            never_in,
+            PlayerResult { left: true, present_at_end: false, ..player(4, false, (5, 6), 120_000) },
+            // It went and came back.
+            PlayerResult { left: true, ..player(5, false, (7, 1), 300_000) },
+        ];
+        assert_eq!(
+            race.human_lines(&players),
+            [
+                "the human at roster place 0 came 1 of 3 with 9 of 30 kills: 9 kills and 4 deaths, 0.90 kills a minute over 10.0 min",
+                "the human at roster place 4, gone before the end, came 3 of 4 with 5 of 30 kills: 5 kills and 6 deaths, 2.50 kills a minute \
+                 over 2.0 min",
+                "the human at roster place 5 came 2 of 3 with 7 of 30 kills: 7 kills and 1 deaths, 1.40 kills a minute over 5.0 min",
+            ]
+        );
     }
 
     /// The mode picks the count: a world has kills in every mode.

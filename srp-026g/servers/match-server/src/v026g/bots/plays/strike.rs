@@ -330,7 +330,7 @@ fn close(state: &mut State, cx: &Ctx, rng: &mut Rng) -> Result<Step, Place> {
 fn set_out_line(cx: &Ctx, way: &Approach) {
     let by = way.corner.map_or("straight".to_owned(), |corner| format!("by {}", nav_log::at(corner)));
     cx.lines.push(
-        nav_log::Kind::Play,
+        nav_log::Kind::Strike,
         None,
         format!("{}strike: goes for player {} at {}, {by}, worth {:.2}", nav_log::PREFIX, way.who, nav_log::at(way.at), way.worth),
     );
@@ -344,24 +344,20 @@ mod tests {
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::side::Side;
-    use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::tactics::tests::field_with_solids;
-    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
+    use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
     /// Every place alone, and the bot (place 0) at `feet` with the battery in its hands.
     fn last_rung(feet: Vec3) -> Scenario {
-        // joins M1b: Arms Race's own mode.
-        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
-        let me = s.bot(0, 0, feet);
-        (me.side, me.carrying) = (Side::Lone(0), Some(0));
+        let mut s = Scenario::field(Mode::Lone(LoneMode::ArmsRace));
+        s.bot(0, 0, feet).carrying = Some(0);
         s
     }
 
     /// An enemy it sees at `feet`, who looks at `at`.
     fn man(s: &mut Scenario, place: Place, feet: Vec3, at: Vec3) {
         s.enemy(place, 1, feet, Some(Source::Seen));
-        let him = &mut s.view.places[place];
-        (him.side, him.yaw) = (Side::Lone(place), yaw_to(feet, at));
+        s.view.places[place].yaw = yaw_to(feet, at);
     }
 
     fn chosen(s: &Scenario, after: Option<Place>) -> Option<Approach> {
@@ -383,9 +379,9 @@ mod tests {
         s.view.places[0].carrying = None;
         assert!(!offered(&s), "a gun's rung");
         s.view.places[0].carrying = Some(0);
-        s.view.places[0].side = Side::FIRST;
+        (s.view.mode, s.view.places[0].side) = (Mode::Teams(TeamMode::Batteries), Side::FIRST);
         assert!(!offered(&s), "a team's carrier brings its battery home");
-        s.view.places[0].side = Side::Lone(0);
+        (s.view.mode, s.view.places[0].side) = (Mode::Lone(LoneMode::ArmsRace), Side::Lone(0));
         s.number(n::FRESH_S, 0.0);
         assert!(!offered(&s), "off");
         s.number(n::FRESH_S, 10.0);
@@ -399,6 +395,19 @@ mod tests {
         s.view.places[0].feet = me;
         s.no_way_to = vec![(him, s.view.clock + 60_000)];
         assert!(!offered(&s), "no way to him");
+    }
+
+    /// The plays a player alone is always offered (Prowl, Roam) rank under it: which of them the table names first decides nothing.
+    #[test]
+    fn it_ranks_over_every_other_play_of_a_player_alone() {
+        let mut s = last_rung(Vec3::new(20.0, 0.0, 30.0));
+        man(&mut s, 1, Vec3::new(30.0, 0.0, 30.0), Vec3::ZERO);
+        let mut out = Vec::new();
+        super::super::candidates(&s.cx(0), &mut out);
+        let (strike, others): (Vec<_>, Vec<_>) = out.iter().partition(|c| c.kind == PlayKind::Strike);
+        assert_eq!(strike.len(), 1);
+        assert!(others.iter().any(|c| c.kind == PlayKind::Prowl), "{others:?}");
+        assert!(others.iter().all(|c| c.rank < strike[0].rank), "{others:?}");
     }
 
     /// Two men, the nearer facing it over open ground: the farther one, who looks away, is the likelier.
@@ -421,7 +430,7 @@ mod tests {
     #[test]
     fn it_comes_at_a_man_who_faces_it_by_ground_he_does_not_see() {
         let mut s = last_rung(Vec3::new(30.0, 0.0, 12.0));
-        s.tactics = Tactics::new(field_with_solids(&wall_x(18.0, 10.0, 17.5), |_| {}), 1.0);
+        s.play_on(field_with_solids(&wall_x(18.0, 10.0, 17.5), solo_points));
         let him = Vec3::new(15.0, 0.0, 20.0);
         man(&mut s, 1, him, Vec3::new(30.0, 0.0, 12.0));
         let corner = chosen(&s, None).and_then(|way| way.corner).expect("round by the wall");

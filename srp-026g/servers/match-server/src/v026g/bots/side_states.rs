@@ -237,9 +237,30 @@ impl SideStates {
         (0..self.crews.len()).map(move |crew| format!("{kind} {crew}"))
     }
 
+    /// What the log calls the bots a dial is of: a team, the room, or the crew where the room has two (the bench's arms).
+    pub(super) fn dial_name(&self, crew: Crew) -> String {
+        match (self.shape, &self.crews[..]) {
+            (Sides::Own, [_]) => "the room".to_string(),
+            (Sides::Own | Sides::Teams, _) => format!("{} {}", self.crew_kind(), crew.index()),
+        }
+    }
+
+    /// Where each crew's dial has been, for the match's end: "the room's from ..", or "crew 0's from ..; crew 1's from ..".
+    pub(super) fn dial_line(&self) -> String {
+        Crew::ALL.iter().zip(&self.crews).map(|(&crew, state)| format!("{}'s {}", self.dial_name(crew), state.dial.line())).collect::<Vec<_>>().join("; ")
+    }
+
     /// A log line of the match's crews: "team 0: ..; team 1: ..", each by `line`.
     pub(super) fn crew_lines<S>(&self, sums: &[S; Crew::MOST], line: impl Fn(&S) -> String) -> String {
         self.crew_names().zip(sums).map(|(name, sum)| format!("{name}: {}", line(sum))).collect::<Vec<_>>().join("; ")
+    }
+
+    /// The traps the other sides of `slot`'s crew have standing: with its own side's, what the crew's limit counts
+    /// (`TrapTuning::cap_crew`). None for a team, a crew of its own.
+    pub(super) fn others_standing_traps(&self, slot: SideSlot) -> usize {
+        let crew = self.side(slot).crew;
+        let others = self.slots().filter(|&other| other != slot).map(|other| self.side(other)).filter(|state| state.crew == crew);
+        others.map(|state| state.knowledge.trapping.traps.standing_count()).sum()
     }
 
     /// The tuning `slot`'s side plays by: every decision of one of its bots or of its commander reads this.
@@ -349,11 +370,41 @@ mod tests {
         assert_eq!(lone.crew_lines(&sums, u32::to_string), "crew 0: 320");
     }
 
+    /// The log names whose dial it is: a team's, the room's, or a crew's where the room has two.
+    #[test]
+    fn a_dial_is_named_by_its_crew_where_the_match_has_two() {
+        let path = "from 0.30 to 0.30 in 0 steps (lowest 0.30, highest 0.30)";
+        let lone = [(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true)];
+        assert_eq!(SideStates::new(&lone, tunings()).dial_line(), format!("the room's {path}"));
+        let mut arms = tunings();
+        arms.split_by_place(FirstHas::Even);
+        assert_eq!(SideStates::new(&lone, arms).dial_line(), format!("crew 0's {path}; crew 1's {path}"));
+        let teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, false)], tunings());
+        assert_eq!(teams.dial_line(), format!("team 0's {path}; team 1's {path}"));
+    }
+
     #[test]
     #[should_panic(expected = "place 3 came to code that knows the sides of the server's bots only")]
     fn a_side_with_no_state_stops_the_match_where_one_is_needed() {
         let states = SideStates::new(&[(Side::Lone(1), true), (Side::Lone(3), false)], tunings());
         states.slot_of(Side::Lone(3));
+    }
+
+    /// The crew's limit counts the traps of every side of it: a team's own alone, every bot's where all are alone.
+    #[test]
+    fn a_crews_other_sides_traps_are_counted_with_a_lone_sides_own() {
+        let promise = |states: &mut SideStates, side, n: usize| {
+            for k in 0..n {
+                states.of_mut(side).knowledge.trapping.traps.promise(1, mapdata::Vec3::new(10.0 * k as f32, 0.0, 0.0), 1_000);
+            }
+        };
+        let mut teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], tunings());
+        promise(&mut teams, Side::SECOND, 3);
+        assert_eq!([Side::FIRST, Side::SECOND].map(|side| teams.others_standing_traps(teams.slot_of(side))), [0, 0]);
+        let mut lone = SideStates::new(&[(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), true)], tunings());
+        promise(&mut lone, Side::Lone(1), 1);
+        promise(&mut lone, Side::Lone(3), 2);
+        assert_eq!([1, 2, 3].map(|place| lone.others_standing_traps(lone.slot_of(Side::Lone(place)))), [2, 3, 1]);
     }
 
     /// A side's crew is reached from its slot, also to change both at once.

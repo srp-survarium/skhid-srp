@@ -2,15 +2,17 @@
 //! by crew and by place, in whole counts and seconds, so that a reader pools cells before it divides. The limits it is held to are
 //! `scripts/bot-bench/baseline.md`'s.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
+use super::super::standin::KillWith;
 use super::super::standin_catch::CatchRule;
 use super::super::standin_ffa::{Goal, LoneRule};
-use super::super::standin_race::RaceRule;
+use super::super::standin_race::{BatteryLifeEnd, Miss, RaceRule};
 use super::super::standin_traps::Event as TrapEvent;
 use super::fight_tally::ShotFact;
 use super::lone_dial::DialTally;
 use super::*;
+use survarium::v026g::loadouts::BotTier;
 
 /// A life that ends so soon after its spawn is a short one, ms.
 const SHORT_LIFE_MS: u32 = 10_000;
@@ -19,9 +21,6 @@ const LEFT_M: f32 = 3.0;
 /// The bots that fired on a body so long before its death, ms, and how many of them make it a death to a pile.
 const PILE_MS: u32 = 2_000;
 const PILE: usize = 3;
-/// A trap laid within this of a solo point lies where players spawn, m, along the ground (GUESS, until the trap plays of lone bots
-/// have a radius of their own: the ground a sprint covers in the spawn protection and the trap's notice time).
-const NEAR_SPAWN_M: f32 = 5.0;
 
 /// The life a place is in, or the last one it was in.
 #[derive(Clone, Copy, Debug, Default)]
@@ -80,7 +79,8 @@ struct Counts {
     no_play_ms_max: u32,
     /// Shots, with a target or without.
     shots: u32,
-    /// The traps laid, and those of them near a solo point ([`NEAR_SPAWN_M`]).
+    /// The traps the bots laid, and those of them that lie at a solo point: within the radius they keep clear
+    /// (`TrapTuning::lone_clear_m`). The stand-in human's are not counted: he lays his where live players do.
     traps_laid: u32,
     traps_near_spawn: u32,
 }
@@ -116,6 +116,8 @@ pub(crate) struct LoneTally {
     counts: Vec<Counts>,
     /// The shots at a body in the last [`PILE_MS`]: the tick, the shooter, his target.
     fired: VecDeque<(u32, Place, Place)>,
+    /// The tier of the match's bots.
+    tier: BotTier,
     /// The stand-in human, and the bots' shots with a target: all of them, and those at him.
     human: Option<Place>,
     bot_shots: [u32; 2],
@@ -145,9 +147,10 @@ pub(crate) struct LoneCell<'a> {
 }
 
 impl LoneTally {
-    /// The tally of a match of `places`, the stand-in `human` among them.
-    pub(crate) fn start(places: usize, human: Option<Place>) -> Self {
+    /// The tally of a match of `places`, bots of `tier`, the stand-in `human` among them.
+    pub(crate) fn start(places: usize, tier: BotTier, human: Option<Place>) -> Self {
         Self {
+            tier,
             lives: vec![Life::default(); places],
             counts: vec![Counts::default(); places],
             fired: VecDeque::new(),
@@ -179,12 +182,7 @@ impl LoneTally {
         while self.fired.front().is_some_and(|&(at, ..)| at + PILE_MS < now) {
             self.fired.pop_front();
         }
-        self.passes_and_searches(bots);
-        self.traps(game);
-        let mut crews = bots.sides.crews();
-        if let (true, Some(crew), None) = (bots.bench_human_dial, crews.next(), crews.next()) {
-            self.dial.get_or_insert_default().tick(crew);
-        }
+        self.traps(game, bots.match_wide_tuning().traps.lone_clear_m);
         for (place, body) in game.bodies.iter().enumerate() {
             let (life, counts) = (&mut self.lives[place], &mut self.counts[place]);
             if life.alive && !body.alive {
@@ -228,25 +226,32 @@ impl LoneTally {
         }
     }
 
-    /// The passes the last poll ran, and the searches it left under way.
-    fn passes_and_searches(&mut self, bots: &Bots) {
-        let last = bots.sides.iter().filter_map(|state| state.clock.last).max();
-        let passes = bots.sides.iter().filter(|state| last.is_some() && state.clock.last == last).count();
+    /// The bots after their poll at `now`, every one of them: the passes it ran, the searches it left under way, and the dial, which
+    /// looks in a pass.
+    pub(crate) fn polled(&mut self, bots: &Bots, now: u32) {
+        let passes = bots.sides.iter().filter(|state| state.clock.last == Some(now)).count();
+        let mut crews = bots.sides.crews();
+        if let (true, Some(crew), None) = (bots.bench_human_dial, crews.next(), crews.next()) {
+            self.dial.get_or_insert_default().polled(crew, self.tier);
+        }
         self.commander_passes_max = self.commander_passes_max.max(passes);
         let own = |bot: &&Bot| bots.features.searching.own_under_way(bots.sides.of(bot.side).crew, bot.place).is_some();
         self.searches_under_way_max = self.searches_under_way_max.max(bots.bots.iter().flatten().filter(own).count());
     }
 
-    /// The traps laid since the last step.
-    fn traps(&mut self, game: &Game) {
+    /// The traps the bots laid since the last step, those within `clear_m` of a solo point apart.
+    fn traps(&mut self, game: &Game, clear_m: f32) {
         for event in &game.traps.events[self.trap_events..] {
             let TrapEvent::Placed { tick, place, .. } = *event else {
                 continue;
             };
+            if self.human == Some(place) {
+                continue;
+            }
             let counts = &mut self.counts[place];
             counts.traps_laid += 1;
             let at = game.traps.list.iter().find(|trap| trap.placer == place && trap.placed == tick).map(|trap| trap.at);
-            let near = |lone: &LoneRule| at.is_some_and(|at| lone.nearest_start(at) <= NEAR_SPAWN_M);
+            let near = |lone: &LoneRule| at.is_some_and(|at| lone.nearest_start(at) <= clear_m);
             counts.traps_near_spawn += u32::from(game.lone.as_ref().is_some_and(near));
         }
         self.trap_events = game.traps.events.len();
@@ -348,8 +353,9 @@ fn catch_json(rule: &CatchRule, now: u32, human: Option<Place>, places: usize, c
     })
 }
 
-/// Arms Race's own counts: when the first body had the battery (s; null: none), the strikes, the deaths on that rung and the ticks fired
-/// with a stale gun, by crew, and each place's kills on the ladder at the end.
+/// Arms Race's own counts: when the first body had the battery (s; null: none), the strikes and why they missed ([`Miss`]), the deaths on
+/// that rung and the ticks fired with a stale gun, by crew; each life with the battery (whose, from when to when, s, and what ended it);
+/// and each place's kills on the ladder at the end.
 fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -> serde_json::Value {
     let mut sums = [[0u32; 2]; 4];
     for (place, climbed) in rule.climbed.iter().enumerate() {
@@ -359,9 +365,28 @@ fn race_json(rule: &RaceRule, places: usize, crew_of: impl Fn(Place) -> usize) -
         }
     }
     let [pressed, landed, deaths, stale] = sums;
+    let missed = Miss::ALL.map(|why| {
+        let mut by_crew = [0u32; 2];
+        for (place, climbed) in rule.climbed.iter().enumerate() {
+            by_crew[crew_of(place)] += climbed.strikes_missed[why as usize];
+        }
+        (why.name(), by_crew)
+    });
+    let seconds = |ms: u32| f64::from(ms) / 1000.0;
+    let lives = rule.battery_lives.iter().map(|life| {
+        let how = match life.ended.map(|(_, end)| end) {
+            None => "alive",
+            Some(BatteryLifeEnd::Won) => "won",
+            Some(BatteryLifeEnd::Died(KillWith::Gun)) => "shot",
+            Some(BatteryLifeEnd::Died(KillWith::Blast)) => "blast",
+            Some(BatteryLifeEnd::Died(KillWith::Strike)) => "strike",
+        };
+        serde_json::json!([life.place, seconds(life.from), life.ended.map(|(at, _)| seconds(at)), how])
+    });
     serde_json::json!({
-        "battery_rung_at_s": rule.battery_rung_at.map(|at| f64::from(at) / 1000.0),
-        "strikes_pressed": pressed, "strikes_landed": landed, "battery_rung_deaths": deaths, "stale_gun_ticks": stale,
+        "battery_rung_at_s": rule.battery_rung_at.map(seconds),
+        "strikes_pressed": pressed, "strikes_landed": landed, "strikes_missed": BTreeMap::from(missed), "battery_rung_deaths": deaths,
+        "battery_lives": lives.collect::<Vec<_>>(), "stale_gun_ticks": stale,
         "rungs": (0..places).map(|place| rule.ladder_kills(place)).collect::<Vec<_>>(),
     })
 }

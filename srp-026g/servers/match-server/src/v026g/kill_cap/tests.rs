@@ -1,3 +1,4 @@
+use srp_validate::own_side;
 use srp_validate::world::death_block::Table;
 use srp_validate::world::{Death, PlaceDeaths};
 use survarium::v026g::match_msgs::snapshot::PlayerStatistics;
@@ -42,10 +43,17 @@ fn statistics(teams: &[u8], kills: &[Killed]) -> Statistics {
     Statistics { players, deaths: Some(deaths), ..Statistics::default() }
 }
 
+/// `cap` by a roster of these team bytes: each plays alone in [`ALONE`]'s, any other is of two teams.
+fn capped(played: &mut Statistics, teams: &[u8]) -> Vec<Cut> {
+    let sides = if *teams == ALONE { Sides::Own } else { Sides::Teams };
+    let places: Vec<_> = teams.iter().map(|&team| registry::Place::on_team(team)).collect();
+    cap(played, sides, &places)
+}
+
 /// What `cap` cuts of a match of `teams` with these kills: (place, counted, paid).
 fn cuts(teams: &[u8], kills: &[Killed]) -> Vec<(usize, u32, u32)> {
     let mut played = statistics(teams, kills);
-    let cuts = cap(&mut played, teams);
+    let cuts = capped(&mut played, teams);
     for cut in &cuts {
         assert_eq!(played.players[cut.place].total(event::KILL), cut.paid);
     }
@@ -57,7 +65,7 @@ fn killing_the_same_enemy_pays_ten_kills() {
     // Place 0 kills place 2 fifteen times and place 3 twice.
     let mut played = statistics(&TEAMS, &[killed(0, 2, 15), killed(0, 3, 2)]);
     played.players[0].events[event::HEADSHOT_KILL][0] = 4;
-    let cuts = cap(&mut played, &TEAMS);
+    let cuts = capped(&mut played, &TEAMS);
     assert_eq!(
         cuts,
         [Cut {
@@ -96,9 +104,9 @@ fn a_death_at_a_teammates_hand_or_at_nobodys_is_no_enemys_kill() {
 
 #[test]
 fn ten_kills_of_each_enemy_are_paid_whole() {
-    let kills = [killed(0, 2, 10), killed(0, 3, 10)];
-    assert_eq!(cuts(&TEAMS, &kills), []);
-    assert_eq!(statistics(&TEAMS, &kills).players[0].total(event::KILL), 20);
+    let mut played = statistics(&TEAMS, &[killed(0, 2, 10), killed(0, 3, 10)]);
+    assert_eq!(capped(&mut played, &TEAMS), []);
+    assert_eq!(played.players[0].total(event::KILL), 20);
 }
 
 #[test]
@@ -125,18 +133,19 @@ fn allowances_use_original_activity_independently_of_roster_order() {
 fn unknown_teams_are_not_evidence_of_enemy_kills() {
     let mut played = statistics(&TEAMS, &[killed(0, 2, 20)]);
     for teams in [&[0, 0, 255, 1][..], &[255, 0, 1, 1], &[0, 0], &[0, 0, own_side(3), 1]] {
-        assert!(cap(&mut played, teams).is_empty(), "{teams:?}");
+        assert!(capped(&mut played, teams).is_empty(), "{teams:?}");
     }
 }
 
 /// Everyone is everyone's enemy in a match each plays alone: the same ten and two.
 #[test]
 fn the_cap_holds_where_each_plays_alone() {
-    // Place 1 is fed on fifteen times and kills nobody; place 2 dies as often but fights back; place 3
-    // has ten deaths at each of two hands.
+    // Place 0 kills places 1 and 2 fifteen times each, and place 2 fights back; place 3 has ten deaths
+    // at each of two hands, the second place 1's.
     let kills = [killed(0, 1, 15), killed(0, 2, 15), killed(2, 0, 5), killed(0, 3, 10), killed(1, 3, 10)];
     // Place 1's ten kills raise what is paid for killing it: nothing is cut.
     assert_eq!(cuts(&ALONE, &kills), []);
+    // Without them place 1 kills nobody, and ten of its fifteen deaths are paid.
     assert_eq!(cuts(&ALONE, &kills[..4]), [(0, 40, 35)]);
     // The two who would be a team in another match are none here.
     assert_eq!(cuts(&ALONE, &[killed(2, 3, 30)]), [(2, 30, 10)]);
@@ -147,5 +156,5 @@ fn the_cap_holds_where_each_plays_alone() {
 fn a_world_without_the_table_cuts_nothing() {
     let mut played = statistics(&TEAMS, &[killed(0, 2, 40)]);
     played.deaths = None;
-    assert!(cap(&mut played, &TEAMS).is_empty());
+    assert!(capped(&mut played, &TEAMS).is_empty());
 }

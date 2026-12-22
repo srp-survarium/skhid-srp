@@ -21,7 +21,7 @@ pub(super) fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: boo
         Some(motor::SprintBlock::Aiming)
     } else if sent & (key::FIRE | key::GRENADE) != 0 {
         Some(motor::SprintBlock::Busy)
-    } else if bot.reflex.reload_note().is_some_and(|reload| time < reload.until) {
+    } else if bot.reflex.reload_state().is_some_and(|(_, until)| time < until) {
         Some(motor::SprintBlock::Reloading)
     } else if bot.hits.hurt.last_hit_ms.is_some_and(|at| time < at.saturating_add(motor::STAGGER_SPRINT_MS)) {
         Some(motor::SprintBlock::Staggered)

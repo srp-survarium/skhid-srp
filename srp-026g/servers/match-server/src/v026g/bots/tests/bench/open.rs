@@ -35,6 +35,7 @@ impl<'a> MatchBench<'a> {
         let world_ms = super::super::settings::bench_world_ms(bench_settings());
         let refresh = crate::v026g::Timing::default().refresh;
         let (clock, next_world) = (0, world_ms);
+        let worlds = Worlds::start(world_ms, refresh, next_world, seats.len());
         let by = ByPlay::start(&game);
         threat::new_match();
         let threat_searches_before = threat::searches();
@@ -74,7 +75,7 @@ impl<'a> MatchBench<'a> {
         set_speed_levels(&roster, &mut bots, &mut game);
         let camper_start_spot = set_camper(run, map, size, &mut bots, &mut game, &mut owner);
         let stood = Stood::start(seats.len());
-        let lone = game.lone.is_some().then(|| LoneTally::start(seats.len(), bots.bench_human));
+        let lone = game.lone.is_some().then(|| LoneTally::start(seats.len(), bench_tier(), bots.bench_human));
         let zones = start_zones(world, &mut game);
         Self {
             run,
@@ -121,7 +122,7 @@ impl<'a> MatchBench<'a> {
                 threat_spent_before,
                 perch_before,
             },
-            worlds: Worlds::start(world_ms, refresh, next_world),
+            worlds,
             takes: Takes::default(),
             stood,
             by,

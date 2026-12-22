@@ -103,7 +103,7 @@ impl CommanderPass<'_> {
             let enemy_carrier = self.sides.side(slot)
                 .knowledge
                 .has_stolen_carrier(view, side);
-            let home = view.container_of(side).map(|c| c.at);
+            let home = side.team().and_then(|team| view.container_of(team)).map(|c| c.at);
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
             let wanted = self.sides.side(slot).knowledge.orders.push.second_wanted(&targets, &rule);
             let escape = wanted.zip(home).map(|(target, home)| {

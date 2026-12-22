@@ -131,7 +131,9 @@ pub(crate) struct PlaceView {
     pub(crate) kills: u32,
     pub(crate) deaths: u32,
     pub(crate) streak: u32,
-    /// The number of a battery it carries.
+    /// The battery in its hands, by its number: in a team mode its place in [`MatchView::batteries`]; in Arms Race the place's own
+    /// number, for every place has a battery there and no list holds them. None for Catch the Artifact's carrier, who has his gun in
+    /// them ([`Standing::artefact_carrier`]).
     pub(crate) carrying: Option<usize>,
     /// The time of the world (or input) the body was last put right by.
     pub(crate) seen_at: u32,
@@ -383,7 +385,7 @@ impl Standing {
         }
     }
 
-    /// Who carries Catch the Battery's artefact, if anyone does: his dot is on everyone's maps.
+    /// Who carries Catch the Artifact's artefact, if anyone does: his dot is on everyone's maps.
     pub(crate) fn artefact_carrier(&self) -> Option<Place> {
         match self {
             Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Carried { by }, .. }) => Some(*by),
@@ -392,7 +394,7 @@ impl Standing {
         }
     }
 
-    /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Battery's artefact
+    /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Artifact's artefact
     /// ([`Self::artefact_carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
     /// a team mode, whose carriers are [`PlaceView::carrying`].
     pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
@@ -405,7 +407,7 @@ impl Standing {
 
     /// A side of the other shape than the match's: the mode and every side are made from the same map's `Sides`, so this is
     /// an error of the match's setup, and it stops the match.
-    fn other_shape(&self, side: Side) -> ! {
+    pub(crate) fn other_shape(&self, side: Side) -> ! {
         panic!("{side} came to the standing of a match of the other shape: {self:?}")
     }
 }
@@ -489,7 +491,7 @@ impl MatchView {
             .filter(move |p| p.present && p.alive && p.side != side)
     }
 
-    pub(crate) fn container_of(&self, side: Side) -> Option<&ContainerView> {
-        self.containers.iter().find(|c| c.is_of(side))
+    pub(crate) fn container_of(&self, team: Team) -> Option<&ContainerView> {
+        self.containers.iter().find(|c| c.team == team)
     }
 }

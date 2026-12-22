@@ -70,6 +70,9 @@ impl Seats {
         if let Kits::Race(ladder) = &kits {
             bots = bots.with_ladder(ladder, &roster.profiles).expect("a bot can hold every gun of the ladder");
         }
+        if let Kits::Twist(twist) = kits {
+            bots = bots.with_twist(Some(twist));
+        }
         bots = bots.with_client_sway(bench_client_sway());
         bots.set_pantries(roster.profiles.iter().map(super::super::stock::Pantry::of_profile).collect());
         // The tracker reads every body's pockets from its profile, as the live server does for its bots
@@ -186,7 +189,7 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
                 let bot = bot.as_ref()?;
                 if own_kits {
                     let kit = bot.gear.kits[0]?;
-                    return Some(super::super::reflex::WeaponKind::of_class(kit.arms.primary.0.class));
+                    return Some(super::super::reflex::WeaponKind::of_gun(kit.arms.primary.0));
                 }
                 super::super::reflex::WeaponKind::of_role(&bot.personality(bots.sides.tuning_of(bot.side)).name)
             })
@@ -201,7 +204,8 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
         .map(|bot| {
             let bot = bot.as_ref()?;
             let gun = bot.gear.worn()?.arms.primary.0;
-            super::super::shot_reach::reach_of(&format!("wpn_{}", gun.item))
+            let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+            super::super::shot_reach::reach_of_item(dictionary, dictionary.item_named(gun.item)?.dict_id)
         })
         .collect();
     bots.set_shot_reach(reach);

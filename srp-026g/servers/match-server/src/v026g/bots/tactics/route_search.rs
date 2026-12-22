@@ -34,14 +34,16 @@ pub(crate) struct CrossFloors<'a, C: Fn(NodeId) -> bool> {
 /// pass runs every 500 ms (`think.commander_ms`): a search of twice as many floors ends in the second pass. Before, the search
 /// was cut there for good and the place kept as one with no way in.
 pub(crate) const ROUTE_ALL_MATCH_SLICE: usize = 24_000;
-/// [sliced way-in] Floors one team's commander pass pops at most over all its places' way-in searches, shared fairly
-/// ([`way_in_share`]): a pass never costs more than two slices whatever the places held.
+/// [sliced way-in] Floors one side's commander pass pops at most over all its places' way-in searches, shared fairly
+/// ([`way_in_share`]): a pass never costs more than two slices whatever the places held. Where every player is alone each bot's side
+/// has as many: at most two passes run in a poll (`Bots::commanders`), so a poll costs no more than two teams' passes in one, but
+/// up to ten sides ask in a second.
 pub(super) const ROUTE_ALL_MATCH_PASS: usize = 2 * ROUTE_ALL_MATCH_SLICE;
 /// [sliced way-in] The smallest share of a pass a place asks with ([`way_in_share`]): with more places than the pass gives this
 /// many floors each, they take turns.
 pub(super) const ROUTE_ALL_MATCH_MIN_SHARE: usize = 4_000;
-/// [sliced way-in] Of the [`ROUTE_ALL_MATCH_KEPT`] slots, the most one team's searches hold: one team's backlog never starves
-/// the other's.
+/// [sliced way-in] Of the [`ROUTE_ALL_MATCH_KEPT`] slots, the most one side's searches hold: one team's backlog never starves
+/// the other's, and no two lone sides' that of all the others for longer than their searches run.
 pub(super) const ROUTE_ALL_MATCH_KEPT_TEAM: usize = 2;
 
 /// [sliced way-in] A pass's share for each of `asking` places: `(floors each, how many places ask this pass)`. Every asking place
@@ -52,7 +54,7 @@ pub(crate) fn way_in_share(asking: usize) -> (usize, usize) {
     let share = (ROUTE_ALL_MATCH_PASS / asking.max(1)).clamp(ROUTE_ALL_MATCH_MIN_SHARE, ROUTE_ALL_MATCH_SLICE);
     (share, ROUTE_ALL_MATCH_PASS / share)
 }
-/// [sliced way-in] Searches [`Tactics::route_all_match_ask`] keeps under way at most (both teams): each holds the grid's search
+/// [sliced way-in] Searches [`Tactics::route_all_match_ask`] keeps under way at most (every side's): each holds the grid's search
 /// arrays (8 bytes a floor, 5.6 MB on the largest grid, `mapdata::grid::SlicedSearch`). A search under way is never dropped for
 /// a new one: a new one that does not end in its ask is not kept and starts again later ([`AllMatchAsk::Waiting`]); a team's
 /// searches for places it no longer asks are freed ([`Tactics::route_all_match_keep`]).

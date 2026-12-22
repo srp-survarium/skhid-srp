@@ -35,17 +35,9 @@ fn offered() -> impl Iterator<Item = What> {
     BOT_PLAYS.iter().map(|play| play.what)
 }
 
-/// The mode of the maps `what` is played on.
-fn mode_of(what: What) -> GameMode {
-    match what {
-        What::Team(mode) => mode,
-        What::Lone(version) => version.mode(),
-    }
-}
-
 #[test]
 fn every_offered_mode_is_one_the_bots_play_and_every_offered_map_is_of_one() {
-    let modes: Vec<GameMode> = offered().map(mode_of).collect();
+    let modes: Vec<GameMode> = offered().map(What::mode).collect();
     for game in &modes {
         let mode = Mode::of_rules(game.rules())
             .unwrap_or_else(|_| panic!("{game:?} is offered and the bots do not play it (`Mode::of_rules`)"));
@@ -105,7 +97,7 @@ fn the_bench_has_a_cell_of_everything_offered() {
     let cells = BenchCells::read(&script);
     for what in offered() {
         // Blackout's and Faction Wars' cells are the batteries': a match's rules name its map's file.
-        let index = mode_of(what).rules().number();
+        let index = what.mode().rules().number();
         assert!(cells.indexes.contains(&index), "{what:?} is offered and run-ab.sh has no cell of map index {index}");
         if let What::Lone(version) = what {
             let word = bench_word(version);

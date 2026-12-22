@@ -4,12 +4,12 @@
 //! here are what the crate asks of the world (who lives where, the level the view meets) and what the bench counts.
 
 use catch_battery_rule::{Action, Artefact, Event, Params, Place as RulePlace, Play, Position, REACH, Rule, Tick, Time, View};
-use mapdata::Vec3;
+use mapdata::{Vec3, World};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::{LoneShown, Place};
 use super::key;
-use super::standin::Game;
+use super::standin::{Body, Game};
 use super::standin_ffa::{Goal, LoneRule};
 
 /// A time somebody held the artefact.
@@ -52,6 +52,18 @@ fn position(at: Vec3) -> Position {
     Position::from_metres([at.x, at.y, at.z]).expect("a body stands on the map")
 }
 
+/// The ground under `feet`, where an artefact let go of there comes to lie: his own floor, or, for one in the air, the first thing
+/// straight down.
+fn ground_under(world: &World, feet: Vec3) -> Vec3 {
+    const ON_IT_M: f32 = 0.5;
+    if world.grid.locate_within(feet, ON_IT_M, ON_IT_M).is_some_and(|floor| feet.y - world.grid.position(floor).y <= ON_IT_M) {
+        return feet;
+    }
+    let from = feet + Vec3::new(0.0, ON_IT_M, 0.0);
+    let down = world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 100.0);
+    down.map_or(feet, |down| from - Vec3::new(0.0, down, 0.0))
+}
+
 fn rule_place(place: Place) -> RulePlace {
     u8::try_from(place).ok().and_then(RulePlace::new).expect("a place of the match")
 }
@@ -80,7 +92,8 @@ impl CatchRule {
         }
     }
 
-    /// The rule's own step at `now`, before the players': `bodies` by place, each its feet and whether it lives.
+    /// The rule's own step at `now`, before the players': `bodies` by place, each its feet, a dead one's the ground under them, and
+    /// whether it lives.
     pub(crate) fn tick(&mut self, bodies: &[(Vec3, bool)], now: u32) {
         let mut living = [None; catch_battery_rule::PLACES];
         let mut fallen = [None; catch_battery_rule::PLACES];
@@ -168,9 +181,14 @@ impl CatchRule {
 impl Game {
     /// Its own step, before the players'. Whoever has held the artefact for the goal then has won.
     pub(super) fn catch_tick(&mut self) {
-        let bodies: Vec<(Vec3, bool)> = self.bodies.iter().map(|body| (body.feet, body.alive)).collect();
-        let tick = self.tick;
-        if let Some(LoneRule { goal: Goal::Catch(rule), won, .. }) = self.lone.as_mut() {
+        let Self { ref bodies, ref world, ref mut lone, tick, .. } = *self;
+        if let Some(LoneRule { goal: Goal::Catch(rule), won, .. }) = lone {
+            let carrier = rule.carrier();
+            let at = |(place, body): (Place, &Body)| {
+                let fell = !body.alive && carrier == Some(place);
+                (if fell { ground_under(world, body.feet) } else { body.feet }, body.alive)
+            };
+            let bodies: Vec<(Vec3, bool)> = bodies.iter().enumerate().map(at).collect();
             rule.tick(&bodies, tick);
             if won.is_none() {
                 *won = rule.winner().map(|place| (place, tick));
@@ -186,7 +204,7 @@ impl Game {
         };
         for (place, body) in self.bodies.iter().enumerate().filter(|(_, body)| body.alive) {
             if pressed[place] & key::DROP != 0 {
-                rule.drop_key(place, body.feet, tick);
+                rule.drop_key(place, ground_under(&self.world, body.feet), tick);
             }
             if pressed[place] & key::USE != 0 {
                 let (eye, dir) = Self::use_ray(body);
@@ -269,6 +287,18 @@ mod tests {
         rule.drop_key(0, Vec3::new(20.0, 0.0, 0.0), 62_000);
         assert_eq!(rule.holds, [Hold { by: 0, from: 61_000, until: Some(62_000), died: false }]);
     }
+
+    /// Let go of in the air it comes to lie on the ground straight down, on the ground at his feet.
+    #[test]
+    fn it_falls_to_the_ground_under_its_carrier() {
+        let world = super::super::lone_field();
+        let on = |y: f32| ground_under(&world, Vec3::new(20.0, y, 12.0));
+        assert_eq!(on(0.2), Vec3::new(20.0, 0.2, 12.0), "he stands there");
+        for y in [0.8, 2.0, 9.0] {
+            assert!((on(y) - Vec3::new(20.0, 0.0, 12.0)).length() < 0.01, "{y} m up: {:?}", on(y));
+        }
+    }
+
     /// In the stand-in's own tick: a body that looks at the artefact takes it with the use key and keeps his gun, the world shows
     /// everyone who has it, his death lets it fall where he stands, and the held time of the goal ends the match.
     #[test]

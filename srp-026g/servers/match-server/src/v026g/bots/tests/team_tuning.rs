@@ -651,7 +651,7 @@ fn the_frags_a_life_begins_with_are_counted_and_an_unread_kit_is_not() {
     assert_eq!((lives.lives, lives.carrying, lives.carried), (3, 2, 3));
 }
 
-/// The team jobs on held spots (K2, `commander.rs` `threat_tick`) open by their own team's `threat.job_kills`: one enemy's two
+/// The team jobs on held spots (K2, `commander/threat_jobs.rs`) open by their own team's `threat.job_kills`: one enemy's two
 /// kills from one spot are a hold to team 1 (2, the default) and not to team 0 (3).
 #[test]
 fn the_team_jobs_open_by_their_teams_job_kills() {

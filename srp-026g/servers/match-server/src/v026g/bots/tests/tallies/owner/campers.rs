@@ -490,10 +490,10 @@ impl CamperCounts {
 
     /// One `ROWRUN` line a team's run of [`CAMP_RUN`] or more deaths to one shooter's spot: who, where, when, and each victim's
     /// last route jump press (how long before the death, its rise) and the nearest jump link of 0.8 m or more to it.
-    fn row_lines(&self, run: &Run, game: &Game, by_team: &BTreeMap<Place, Vec<Kill>>) -> Vec<String> {
+    fn row_lines(&self, run: &Run, game: &Game, by_crew: &BTreeMap<usize, Vec<Kill>>) -> Vec<String> {
         let grid = &game.world.grid;
         let mut lines = Vec::new();
-        for (team, list) in by_team {
+        for (team, list) in by_crew {
             for kills in Self::runs_of(list).into_iter().filter(|r| r.len() as u32 >= CAMP_RUN) {
                 let victims: Vec<String> = kills
                     .iter()
@@ -547,13 +547,13 @@ impl CamperCounts {
             (runs, kills, longest)
         };
         let mut by_shooter: BTreeMap<Place, Vec<Kill>> = BTreeMap::new();
-        let mut by_team: BTreeMap<Place, Vec<Kill>> = BTreeMap::new();
+        let mut by_crew: BTreeMap<usize, Vec<Kill>> = BTreeMap::new();
         for k in &self.kills {
             by_shooter.entry(k.shooter).or_default().push(*k);
-            by_team.entry(usize::from(k.side.byte())).or_default().push(*k);
+            by_crew.entry(game.column(k.shooter)).or_default().push(*k);
         }
         let (camp_runs, camp_run_kills, camp_longest) = in_runs(&by_shooter, None);
-        let (in_row, _, in_row_longest) = in_runs(&by_team, None);
+        let (in_row, _, in_row_longest) = in_runs(&by_crew, None);
         let fatal = |e: &Entry| {
             self.kills
                 .iter()
@@ -608,7 +608,7 @@ impl CamperCounts {
         }
         let camper = run.camper.map(|c| {
             let (runs, run_kills, longest) = in_runs(&by_shooter, Some(c));
-            let (row, _, row_longest) = in_runs(&by_team, Some(c));
+            let (row, _, row_longest) = in_runs(&by_crew, Some(c));
             let into: Vec<&Entry> = self.entries.iter().filter(|e| e.shooter == c).collect();
             let killed = held_killed(Some(c));
             serde_json::json!({
@@ -673,7 +673,7 @@ impl CamperCounts {
             held_all[1],
             json["stand_in_camper"],
         );
-        for line in self.row_lines(run, game, &by_team) {
+        for line in self.row_lines(run, game, &by_crew) {
             text.push('\n');
             text.push_str(&line);
         }

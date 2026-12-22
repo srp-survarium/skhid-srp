@@ -3,7 +3,7 @@
 //! code; count it wherever a new decision reads an enemy position").
 //!
 //! [`read`] is the helper: a play, a threat job, a grenade or a trap that takes an enemy's position from a [`Track`] calls it with
-//! the bot's team where it reads one. It counts only (in test builds; a live build has an empty function), by the bot's team and by
+//! the bot's side where it reads one. It counts only (in test builds; a live build has an empty function), by the bot's crew and by
 //! the basis of the position. The owner tally prints the counts (`tests/tallies/owner/metrics.rs`).
 //!
 //! A read is **fresh** when the track's source is the team's own senses (sight, hearing, a teammate's word) and was sensed within
@@ -64,7 +64,7 @@ pub(super) enum Site {
 #[cfg(test)]
 pub(super) const SITES: usize = 5;
 
-/// The counts, by team, site and basis.
+/// The counts, by crew, site and basis.
 #[cfg(test)]
 pub(super) type Counts = [[[u64; BASES]; SITES]; 2];
 
@@ -163,9 +163,9 @@ mod tests {
         assert_eq!(Basis::of(&track(Source::Cheat(super::super::know::CheatKind::Radar), 99_000), 100_000), Basis::Cheat);
     }
 
-    /// A read is counted for the bot's team, at the site, on its basis.
+    /// A read is counted for the bot's crew, at the site, on its basis.
     #[test]
-    fn a_read_is_counted_by_team_site_and_basis() {
+    fn a_read_is_counted_by_crew_site_and_basis() {
         let before = counts();
         read(Side::SECOND, Site::Near, &track(Source::Hud, 0), 1_000);
         let after = counts();

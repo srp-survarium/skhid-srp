@@ -12,7 +12,7 @@ impl TickCtx<'_> {
         // [2e] The bot's own sprint gates for its reckoned body: its reload and its gun's aim time (`kin.sprint_gates`).
         self.tracker.set_own_gates(
             bot.place,
-            bot.reflex.reload_note().map(|reload| (reload.at, reload.until)),
+            bot.reflex.reload_state(),
             bot.reflex.held_gun().aim_ms,
             bot.effort.stamina.low(),
         );
