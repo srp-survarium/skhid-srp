@@ -552,14 +552,14 @@ mod tests {
     use super::super::{Go, SlotKey};
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     const SUPPORT: usize = 1;
     const CAMPER: usize = 3;
 
     /// Bot 0 at (25, 0, 35); human teammate 2 at (40, 0, 33) facing +x.
     fn with_human() -> Scenario {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
         s.human(2, 0, Vec3::new(40.0, 0.0, 33.0)).yaw = kin::yaw_of([1.0, 0.0]);
         s
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn no_cover_for_a_bot_a_human_in_spawn_or_an_enemy() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.personality = SUPPORT;
         s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(40.0, 0.0, 33.0));
@@ -639,7 +639,7 @@ mod tests {
     fn push_escorts_get_distinct_slot_keys_and_all_are_assigned() {
         use crate::v026g::bots::push::{Push, Target};
         use crate::v026g::bots::team::{Asking, Commit, assign};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(25.0, 0.0, 26.0));
         s.bot(4, 0, Vec3::new(25.0, 0.0, 30.0));
@@ -675,7 +675,7 @@ mod tests {
     #[test]
     fn push_escorts_screen_forward_flanks_and_enter_enemy_base() {
         use crate::v026g::bots::push::{Push, Target};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 30.0));
         s.bot(4, 0, Vec3::new(20.0, 0.0, 30.0));
@@ -716,7 +716,7 @@ mod tests {
     #[test]
     fn push_escort_follow_and_clear_run_when_vulnerable_or_flushed_near() {
         use crate::v026g::bots::push::{Push, Target};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let battery_at = Vec3::new(80.0, 0.0, 30.0); // > PUSH_CLEAR_RANGE_M (35 m) so st remains Follow
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0)); // near taker (Walk baseline in Follow)
@@ -745,7 +745,7 @@ mod tests {
     #[test]
     fn push_clear_splits_live_defenders_walks_slow_inside_14m_excludes_enemy_base_for_batteries_and_repicks() {
         use crate::v026g::bots::push::{Push, Target};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let battery_at = Vec3::new(45.0, 0.0, 30.0);
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(30.0, 0.0, 26.0));

@@ -444,11 +444,11 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{CheatKind, Percept, Source};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     #[test]
     fn the_hunt_is_on_only_in_a_deathmatch_whose_enemies_cannot_respawn() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
         s.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Hunt));
@@ -462,7 +462,7 @@ mod tests {
             "{steps:?}"
         );
         // Not in the battery modes.
-        let mut b = Scenario::field(Mode::Batteries);
+        let mut b = Scenario::field(Mode::Teams(TeamMode::Batteries));
         b.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
         b.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
         b.view.standing.set_can_respawn([true, false]);
@@ -507,7 +507,7 @@ mod tests {
     #[test]
     fn a_search_walks_look_spots_round_the_radars_place_out_to_its_blur_and_passes_the_hidden_enemy()
      {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let (radar, hidden) = (Vec3::new(55.0, 0.0, 18.0), Vec3::new(62.0, 0.0, 8.0));
         s.bot(0, 0, radar);
         s.enemy(1, 1, hidden, None);
@@ -580,7 +580,7 @@ mod tests {
     /// With nothing known it walks the enemy side's spawns, nearest first, and the hunt's end has a line with its length.
     #[test]
     fn with_nothing_known_it_walks_the_enemy_spawns_and_its_end_says_how_long_it_took() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(50.0, 0.0, 30.0));
         s.enemy(1, 1, Vec3::new(30.0, 0.0, 5.0), None);
         s.view.standing.set_can_respawn([true, false]);
@@ -626,7 +626,7 @@ mod tests {
     /// going.
     #[test]
     fn a_newer_place_outside_the_area_searched_sends_the_hunt_there() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let radar = Vec3::new(55.0, 0.0, 18.0);
         s.bot(0, 0, radar);
         s.enemy(1, 1, Vec3::new(62.0, 0.0, 8.0), None);
@@ -701,7 +701,7 @@ mod tests {
     /// [`SWITCH_MARGIN_M`]).
     #[test]
     fn a_search_is_walked_through_before_another_enemy_nearer_than_its_place_takes_it_over() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let (a, b) = (Vec3::new(60.0, 0.0, 10.0), Vec3::new(60.0, 0.0, 35.0));
         s.bot(0, 0, a);
         s.enemy(1, 1, a, None);

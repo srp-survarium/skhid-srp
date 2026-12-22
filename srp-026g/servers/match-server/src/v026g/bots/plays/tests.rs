@@ -4,7 +4,7 @@
 //! and build on this.
 //!
 //! ```ignore
-//! let mut s = Scenario::field(Mode::Batteries);
+//! let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
 //! s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
 //! s.enemy(1, 1, Vec3::new(60.0, 0.0, 10.0));
 //! s.time_left(90.0).points(2, 3);
@@ -23,7 +23,8 @@ use crate::v026g::bots::side::Team;
 use crate::v026g::bots::signals::{MatchSignals, Mods};
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tuning::Tuning;
-use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, Mode, PlaceView};
+use crate::v026g::bots::objective::{Mode, TeamMode};
+use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView};
 
 /// A match in miniature for one play's test.
 pub(crate) struct Scenario {
@@ -396,7 +397,7 @@ impl Scenario {
 
 #[test]
 fn late_denial_is_taken_behind_late_and_never_two_ahead() {
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
     s.container_count(1, 3).time_left(90.0).points(2, 3);
     let best = s.candidates(0);
@@ -420,7 +421,7 @@ fn late_denial_is_taken_behind_late_and_never_two_ahead() {
 
 #[test]
 fn late_denial_goes_there_steals_and_drops() {
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.bot(0, 0, Vec3::new(60.0, 0.0, 30.0));
     s.container_count(1, 2).time_left(90.0).points(2, 3);
     let steps = s.run(
@@ -456,7 +457,7 @@ fn late_denial_goes_there_steals_and_drops() {
 /// of the last enemy; it still collects a battery and roams.
 #[test]
 fn a_dry_bot_takes_no_fight_play_and_still_collects() {
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     s.enemy(1, 1, Vec3::new(60.0, 0.0, 30.0), Some(Source::Heard));
     s.view.standing.set_can_respawn([true, false]);
@@ -464,7 +465,7 @@ fn a_dry_bot_takes_no_fight_play_and_still_collects() {
     s.dry = true;
     let best = s.candidates(0);
     assert!(best.iter().all(|c| !c.kind.seeks_fight()), "{best:#?}");
-    let mut b = Scenario::field(Mode::Batteries);
+    let mut b = Scenario::field(Mode::Teams(TeamMode::Batteries));
     b.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     b.battery(BatteryState::Free(Vec3::new(30.0, 0.0, 35.0)));
     b.dry = true;
@@ -475,7 +476,7 @@ fn a_dry_bot_takes_no_fight_play_and_still_collects() {
 
 #[test]
 fn collect_fetches_a_known_battery_and_roam_heads_for_an_exit() {
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
     s.battery(BatteryState::Free(Vec3::new(30.0, 0.0, 35.0)));
     let best = s.candidates(0);
@@ -536,7 +537,7 @@ fn friends_near_a_held_target_count_the_other_contender() {
         s.cx(place)
             .input(Input::FriendsNearTarget, PlayKind::Cut, target)
     };
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     // A third teammate near the target; a dead one and an absent one at it;
     // an enemy at it.
     s.bot(2, 0, Vec3::new(25.0, 0.0, 10.0));
@@ -567,7 +568,7 @@ fn a_conceded_area_weighs_the_objective() {
     use crate::v026g::bots::threat::{HeldLine, Picture};
     use crate::v026g::bots::tuning::Concede;
     let battery = Vec3::new(30.0, 0.0, 35.0);
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     // Late enough for a try 40 s before.
     s.view.clock = s.view.clock.max(60_000);
     s.tuning.threat.concede = Some(Concede::default());
@@ -622,7 +623,7 @@ fn a_remembered_snipers_lanes_on_the_way_score_an_objective_down_not_out() {
     use crate::v026g::bots::threat::Picture;
     use crate::v026g::bots::tuning::SniperMemory;
     let battery = Vec3::new(30.0, 0.0, 35.0);
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     // The scenarios start from every switch off (`Tuning::all_off`): the memory on, as by default.
     s.tuning.threat.sniper_memory = Some(SniperMemory::default());
     s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
@@ -655,7 +656,7 @@ fn a_remembered_snipers_lanes_on_the_way_score_an_objective_down_not_out() {
 
 #[test]
 fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_on() {
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.tuning.tdm = Tuning::default().tdm;
     assert!(s.tuning.tdm.behind_holds.is_some());
     s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
@@ -692,7 +693,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
         "expected TDM hold candidates when behind late: {cands:#?}"
     );
     // In Batteries mode, `BehindLate` still zeroes `not_behind_late()` as designed.
-    let mut b = Scenario::field(Mode::Batteries);
+    let mut b = Scenario::field(Mode::Teams(TeamMode::Batteries));
     b.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
     b.time_left(100.0).points(0, 3);
     let b_in = b.cx(0).input(Input::BehindLate, PlayKind::Crossfire, TargetRef::Point(Vec3::new(40.0, 0.0, 30.0)));
@@ -703,7 +704,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
 #[test]
 fn lone_into_cued_exempts_threat_spot_jobs() {
     use crate::v026g::bots::threat::{HeldLine, Picture};
-    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
     s.tuning.threat.no_lone_m = Some(10.0);
     s.bot(0, 0, Vec3::new(10.0, 0.0, 20.0));
     s.enemy(15, 1, Vec3::new(40.0, 0.0, 20.0), Some(Source::Seen));
@@ -724,7 +725,7 @@ fn lane_goal_weight_skips_set_aside_alternative_battery() {
     use crate::v026g::bots::know::KnownBattery;
     use crate::v026g::bots::threat::{HeldLine, Picture};
     use crate::v026g::bots::view::BatteryState;
-    let mut s = Scenario::field(Mode::Batteries);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.tuning.threat.lane_goal_weight = Some(0.4);
     s.bot(0, 0, Vec3::new(15.0, 0.0, 20.0));
     let bat0 = Vec3::new(30.0, 0.0, 20.0); // in held line lanes

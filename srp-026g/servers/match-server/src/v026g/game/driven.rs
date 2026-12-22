@@ -1869,7 +1869,7 @@ mod tests {
     /// others give them their roles' kits. The profile here is a Pistols free-for-all's.
     #[test]
     fn a_match_of_own_sides_arms_its_bots_by_the_kits_it_issued() {
-        use crate::v026g::bots::objective::Mode;
+        use crate::v026g::bots::objective::{Mode, TeamMode};
         use crate::v026g::bots::tuning::{CrewTunings, Tuning};
         use survarium::v026g::faction_wars::Teams;
         use survarium::v026g::loadouts::RusherKits;
@@ -1884,7 +1884,7 @@ mod tests {
                 Sides::Teams => Side::FIRST,
             };
             let tunings = CrewTunings::new(Arc::new(Tuning::default()));
-            let bots = Bots::new_with(1, Mode::Batteries, 1, &[side], &[true], &[Some(bot)], tunings, Trace::none(0));
+            let bots = Bots::new_with(1, Mode::Teams(TeamMode::Batteries), 1, &[side], &[true], &[Some(bot)], tunings, Trace::none(0));
             let mut bots = arm(bots, equipment, sides, &[Some(bot)], std::slice::from_ref(&profile)).expect("two pistol kits");
             has_a_third_kit(&mut bots, 0)
         };

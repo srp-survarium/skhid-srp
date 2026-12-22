@@ -1938,7 +1938,7 @@ mod tests {
         use crate::v026g::bots::kin::Kinematics;
         use crate::v026g::bots::view::{Clock, Tracker};
         let kin = Kinematics::default();
-        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+        let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         tracker.entered(1, true);
         let start = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             time: 1_000,
@@ -2035,7 +2035,7 @@ mod tests {
     fn point_blank_colliding_drift_in_smoke_aims_along_fix_vector_and_clears_shot() {
         use crate::v026g::bots::smoke::{Clouds, Forming, MatchMs, SmokeGrenade, SmokeThrow};
         use crate::v026g::bots::tuning::SmokeTuning;
-        use crate::v026g::bots::view::Mode;
+        use crate::v026g::bots::objective::{Mode, TeamMode};
 
         let smoke_tuning = SmokeTuning::default();
         let c = SmokeThrow {
@@ -2068,7 +2068,7 @@ mod tests {
             ..body(1, 1, Vec3::new(0.0, 0.0, -1.6), false)
         };
         let view = MatchView {
-            mode: Mode::Batteries,
+            mode: Mode::Teams(TeamMode::Batteries),
             total_s: 600.0,
             world_time: full,
             smoke: clouds,

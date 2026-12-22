@@ -808,14 +808,15 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{DangerSpot, Memory, ShotFrom, Source};
-    use crate::v026g::bots::view::{Death, Mode};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::Death;
 
     const SPOT: Vec3 = Vec3::new(38.0, 0.0, 33.0);
 
     /// Bot 0 at (28, 0, 35), its partner 2 died at `SPOT` `ago` ms back;
     /// the killer, enemy 1, heard at (48, 0, 34).
     fn widowed(ago: u32) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(28.0, 0.0, 35.0));
         s.bot(2, 0, SPOT).alive = false;
         s.enemy(1, 1, Vec3::new(48.0, 0.0, 34.0), Some(Source::Heard));
@@ -923,9 +924,9 @@ mod tests {
             s.view.mode = mode;
             trades(&s)[0].score.get()
         };
-        let batteries = score(Mode::Batteries);
-        assert_eq!(batteries, score(Mode::TeamDeathmatch));
-        assert_eq!(batteries, score(Mode::TimedBatteries));
+        let batteries = score(Mode::Teams(TeamMode::Batteries));
+        assert_eq!(batteries, score(Mode::Teams(TeamMode::TeamDeathmatch)));
+        assert_eq!(batteries, score(Mode::Teams(TeamMode::TimedBatteries)));
     }
 
     #[test]
@@ -966,7 +967,7 @@ mod tests {
     /// Bot 0 at (28, 0, 35), its partner 2 at (38, 0, 33) fighting enemy 1, whom bot 0 heard at (58, 0, 34).
     fn covering() -> Scenario {
         use crate::v026g::bots::know::Fighting;
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(28.0, 0.0, 35.0));
         s.bot(2, 0, SPOT);
         s.enemy(1, 1, Vec3::new(58.0, 0.0, 34.0), Some(Source::Heard));
@@ -982,7 +983,7 @@ mod tests {
     #[test]
     fn the_support_answers_a_mates_fight_in_every_mode_in_the_fight_band() {
         assert!(trades(&covering()).is_empty(), "off: no trade before a death");
-        for mode in [Mode::Batteries, Mode::TeamDeathmatch] {
+        for mode in [Mode::Teams(TeamMode::Batteries), Mode::Teams(TeamMode::TeamDeathmatch)] {
             let mut s = covering();
             s.view.mode = mode;
             s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
@@ -1014,7 +1015,7 @@ mod tests {
     fn pl1_no_cover_trade_is_offered_where_no_spot_covers_the_mates_fight() {
         use crate::v026g::bots::group;
         use crate::v026g::bots::know::{Answer, Fighting};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         s.bot(0, 0, Vec3::new(20.0, 0.0, 22.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 10.0));
@@ -1079,7 +1080,7 @@ mod tests {
     #[test]
     fn pl1_an_answerer_with_no_cover_still_trades_a_partners_death() {
         use crate::v026g::bots::know::{Answer, Fighting};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         s.bot(0, 0, Vec3::new(20.0, 0.0, 22.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 10.0));
@@ -1143,7 +1144,7 @@ mod tests {
     fn tdm_strike_trade_skips_unreachable_gather_and_does_not_churn_with_answering() {
         use crate::v026g::bots::know::{Answer, Fighting};
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
@@ -1209,7 +1210,7 @@ mod tests {
     #[test]
     fn strike_commit_ignores_unroutable_anchor_and_repicks_after_target_drift() {
         use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
         let enemy_at = Vec3::new(50.0, 0.0, 32.0);
@@ -1278,7 +1279,7 @@ mod tests {
         assert_eq!(run_i.pace, Pace::Run);
 
         // StrikeCommit runs inside walk_m on flushed_zones post-blast too.
-        let mut s2 = Scenario::field(Mode::TeamDeathmatch);
+        let mut s2 = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s2.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
         s2.bot(0, 0, me_at);
         let him = me_at + Vec3::new(10.0, 0.0, 0.0);

@@ -338,14 +338,15 @@ mod tests {
     use super::*;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::team::{Asking, Commit, assign};
-    use crate::v026g::bots::view::{BatteryState, Mode};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::BatteryState;
 
     const CARRIER: Vec3 = Vec3::new(45.0, 0.0, 33.0);
 
     /// Our human (place 1) carries battery 0 at (50, 32), home is (12, 30);
     /// bots 0 and 2 stand near him.
     fn scene() -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(50.0, 0.0, 35.0));
         s.human(1, 0, CARRIER).carrying = Some(0);
         s.bot(2, 0, Vec3::new(47.0, 0.0, 38.0));

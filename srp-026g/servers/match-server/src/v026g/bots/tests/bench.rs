@@ -1248,7 +1248,7 @@ pub(crate) fn the_bench_bots_are_the_lobbys_by_role_and_tier() {
             let roster = bench_roster(&teams, equipment, &super::tuning::CrewTunings::new(Arc::new(Tuning::default())));
             let mut bots = Bots::new_with(
                 0xBE7C,
-                crate::v026g::bots::objective::Mode::Batteries,
+                crate::v026g::bots::objective::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
                 6,
                 &Side::of_bytes(&teams),
                 &vec![true; teams.len()],

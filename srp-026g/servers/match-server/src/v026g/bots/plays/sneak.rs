@@ -629,14 +629,14 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::team::{Asking, Commit, assign};
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     const THEIRS: Vec3 = Vec3::new(68.0, 0.0, 30.0);
 
     /// Two of their three dead, their container (68, 30) holding two
     /// batteries, the bot at (20, 35).
     fn scene() -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         for place in [1, 2] {
             s.enemy(place, 1, Vec3::new(75.0, 0.0, 15.0), None);
@@ -675,7 +675,7 @@ mod tests {
         assert!(sneaks(&s, 0).is_empty());
         // Team Deathmatch: never.
         let mut s = scene();
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         assert!(sneaks(&s, 0).is_empty());
         // Running and carrying: an alarm, the getaway.
         let mut s = scene();

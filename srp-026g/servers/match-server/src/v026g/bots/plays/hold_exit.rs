@@ -362,7 +362,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn holds(s: &Scenario) -> Vec<Candidate> {
         let mut out = Vec::new();
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn one_slot_per_exit_and_none_on_cooldown_or_carrying() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let out = holds(&s);
         assert_eq!(out.len(), s.tactics.exits(1).len());
@@ -383,7 +383,7 @@ mod tests {
         }
         s.last_ran.push((PlayKind::HoldExit, s.view.clock - 10_000));
         assert!(holds(&s).is_empty(), "cooling down");
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0)).carrying = Some(0);
         assert!(holds(&s).is_empty(), "carrying");
     }
@@ -392,7 +392,7 @@ mod tests {
     /// ended within the second); the one it already holds stays offered.
     #[test]
     fn an_exit_with_no_spot_is_not_offered_unless_held() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         // Every spot too near the enemy's spawns.
         s.tuning
@@ -436,7 +436,7 @@ mod tests {
 
     #[test]
     fn it_holds_crouched_by_the_exit_out_of_spawn_and_moves_on_after_a_kill() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let exit = s.tactics.exits(1)[0];
         let (steps, state) = walk(&mut s, 10, 500);
@@ -476,14 +476,14 @@ mod tests {
             s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
             holds(&s)[0].score.get()
         };
-        let (tdm, batteries) = (score(Mode::TeamDeathmatch), score(Mode::Batteries));
+        let (tdm, batteries) = (score(Mode::Teams(TeamMode::TeamDeathmatch)), score(Mode::Teams(TeamMode::Batteries)));
         assert!(batteries < tdm * 0.75, "{tdm} {batteries}");
-        assert!(score(Mode::TimedBatteries) < tdm);
+        assert!(score(Mode::Teams(TeamMode::TimedBatteries)) < tdm);
     }
 
     #[test]
     fn a_battery_mode_hold_is_brief() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let (steps, state) = walk(&mut s, 10, 500);
         let State::Hold { until, .. } = state else {
@@ -505,7 +505,7 @@ mod tests {
     /// A spot its bot proved no way to is left for another fine one.
     #[test]
     fn a_spot_proved_no_way_to_is_left_for_another() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let mut rng = Rng::new(3);
         let exit = TargetRef::Exit(0);
@@ -524,7 +524,7 @@ mod tests {
     #[test]
     fn hold_exit_offers_own_side_camp_high_route_anchors_apart_from_exits() {
         use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let base_count = holds(&s).len();
         // Pick a vantage point >= 15 m from every enemy exit and outside spawn areas.
@@ -551,7 +551,7 @@ mod tests {
     #[test]
     fn hold_exit_camp_high_anchors_respect_multiplier_personality_and_defender_cap() {
         use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
         let vantage = Vec3::new(30.0, 0.0, 10.0);
         s.tactics.set_routes(vec![HumanRoute {

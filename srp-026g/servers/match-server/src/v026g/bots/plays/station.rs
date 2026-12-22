@@ -382,7 +382,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The next battery's mark `ms` from now (a rule started now with a period of `ms`, 1 s give).
     fn due_in(s: &mut Scenario, ms: u32) {
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_station_is_contested_in_timed_batteries_only_when_a_battery_is_due() {
-        let mut s = Scenario::field(Mode::TimedBatteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TimedBatteries));
         with_station(&mut s);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         // Not due yet: no.
@@ -436,13 +436,13 @@ mod tests {
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         due_in(&mut s, 15_000);
         // The plain battery mode has no stations to wait at.
-        s.view.mode = Mode::Batteries;
+        s.view.mode = Mode::Teams(TeamMode::Batteries);
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
     }
 
     #[test]
     fn it_waits_by_the_station_and_is_done_once_the_battery_came() {
-        let mut s = Scenario::field(Mode::TimedBatteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TimedBatteries));
         with_station(&mut s);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         due_in(&mut s, 12_000);
@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn the_message_of_its_battery_ends_the_wait_once_it_sees_the_station() {
         let fresh = || {
-            let mut s = Scenario::field(Mode::TimedBatteries);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TimedBatteries));
             with_station(&mut s);
             s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
             due_in(&mut s, 12_000);
@@ -535,7 +535,7 @@ mod tests {
     /// station. The play ends there ("the battery is late"), so an offer would be taken and ended tick after tick.
     #[test]
     fn a_late_battery_offers_no_wait_even_by_the_station() {
-        let mut s = Scenario::field(Mode::TimedBatteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TimedBatteries));
         with_station(&mut s);
         s.bot(0, 0, Vec3::new(36.0, 0.0, 33.0));
         overdue(&mut s, 20_000);
@@ -545,7 +545,7 @@ mod tests {
     /// The cut-off is the step's own: 13.9 s past the mark (within 10 + 4 s) a wait 5 m off is offered; 14.1 s past it, none.
     #[test]
     fn the_late_cut_off_is_the_give_and_after_s() {
-        let mut s = Scenario::field(Mode::TimedBatteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TimedBatteries));
         with_station(&mut s);
         s.bot(0, 0, Vec3::new(36.0, 0.0, 33.0));
         overdue(&mut s, 13_900);
@@ -556,7 +556,7 @@ mod tests {
 
     /// A waiter at its spot 13 m from the station (bot 0) and a mate (bot 1) west of it; the battery due in 12 s.
     fn waiter_and_mate() -> (Scenario, State, TargetRef) {
-        let mut s = Scenario::field(Mode::TimedBatteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TimedBatteries));
         with_station(&mut s);
         let spot = Vec3::new(28.0, 0.0, 30.0);
         s.bot(0, 0, spot);
@@ -753,7 +753,7 @@ mod tests {
     #[test]
     fn a_wait_whose_battery_came_is_offered_at_its_own_station_only() {
         let (a, b) = (Vec3::new(40.0, 0.0, 35.0), Vec3::new(25.0, 0.0, 15.0));
-        let mut s = Scenario::field(Mode::TimedBatteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TimedBatteries));
         let world = crate::v026g::bots::tactics::tests::field_with(|map| {
             map.stations = vec![mapdata::project::Station::at(a), mapdata::project::Station::at(b)];
         });

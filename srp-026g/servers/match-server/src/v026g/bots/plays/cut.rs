@@ -527,7 +527,7 @@ mod tests {
     use super::super::super::routes::HumanRoute;
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The enemy side (1, spawns at x 75) has a busy, well paid way along
     /// z 30 and a poor one along z 5; bot 0 of side 0 at (20, 0, 20).
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn the_best_enemy_way_is_cut_first_and_past_the_middle() {
-        let s = field(Mode::TeamDeathmatch);
+        let s = field(Mode::Teams(TeamMode::TeamDeathmatch));
         let cx = s.cx(0);
         let cuts = cuts(&cx);
         assert_eq!(cuts.len(), 2, "{cuts:?}");
@@ -578,12 +578,12 @@ mod tests {
             .unwrap();
         assert!(busy.score.get() > 3.0 * poor.score.get());
         // Less in the battery modes; none for a carrier or with no routes.
-        let b = cut_candidates(&field(Mode::Batteries));
+        let b = cut_candidates(&field(Mode::Teams(TeamMode::Batteries)));
         assert!(b.iter().map(|c| c.score.get()).fold(0.0, f32::max) < busy.score.get());
-        let mut s = field(Mode::TeamDeathmatch);
+        let mut s = field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.view.places[0].carrying = Some(0);
         assert!(cut_candidates(&s).is_empty());
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
         assert!(cut_candidates(&s).is_empty());
     }
@@ -593,7 +593,7 @@ mod tests {
     #[test]
     fn a_point_moved_a_little_moves_the_cut_a_little() {
         let cut_at = |x: f32| {
-            let mut s = Scenario::field(Mode::TeamDeathmatch);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
             s.tactics.set_routes(vec![HumanRoute {
                 team: 1,
@@ -624,7 +624,7 @@ mod tests {
     /// the ground is there.
     #[test]
     fn a_cut_is_not_put_on_a_floor_a_storey_off_the_leg() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tactics = Tactics::new(crate::v026g::bots::tactics::tests::platform_world(), 1.0);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
         s.tactics.set_routes(vec![HumanRoute {
@@ -647,7 +647,7 @@ mod tests {
     /// best `most_cuts` ways are cut.
     #[test]
     fn ways_through_one_place_are_one_cut_and_only_the_best_are_cut() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
         let route = |lives: u32, z: f32| HumanRoute {
             team: 1,
@@ -683,7 +683,7 @@ mod tests {
 
     #[test]
     fn a_crowd_at_the_cut_drops_a_running_cut_unless_the_switch_is_on() {
-        let mut s = field(Mode::TeamDeathmatch);
+        let mut s = field(Mode::Teams(TeamMode::TeamDeathmatch));
         let (_, at, _, _) = cuts(&s.cx(0))[0];
         // Three friends at the cut: no Cut is offered there to start.
         for place in 1..=3 {
@@ -705,7 +705,7 @@ mod tests {
 
     #[test]
     fn it_holds_a_side_spot_looking_where_they_come_from() {
-        let mut s = field(Mode::TeamDeathmatch);
+        let mut s = field(Mode::Teams(TeamMode::TeamDeathmatch));
         let (_, at, from, _) = cuts(&s.cx(0))[0];
         let steps = s.run(0, PlayKind::Cut, TargetRef::Point(at), 60, 250, 5.0);
         let held = steps.iter().find_map(|st| match st {
@@ -745,9 +745,9 @@ mod tests {
         let (mut sides, mut with_cuts, mut cuts_n, mut spots) = (0, 0, 0, 0);
         for level in 1..=8u8 {
             for (mode, view_mode) in [
-                (RuleMode::Batteries, Mode::Batteries),
-                (RuleMode::TimedBatteries, Mode::TimedBatteries),
-                (RuleMode::TeamDeathmatch, Mode::TeamDeathmatch),
+                (RuleMode::Batteries, Mode::Teams(TeamMode::Batteries)),
+                (RuleMode::TimedBatteries, Mode::Teams(TeamMode::TimedBatteries)),
+                (RuleMode::TeamDeathmatch, Mode::Teams(TeamMode::TeamDeathmatch)),
             ] {
                 let path =
                     std::path::Path::new(&dir).join(format!("level_{level:02}_day_{mode}.mapdata"));
@@ -801,7 +801,7 @@ mod tests {
     /// A spot its bot proved no way to is left for another fine one.
     #[test]
     fn a_spot_proved_no_way_to_is_left_for_another() {
-        let mut s = field(Mode::TeamDeathmatch);
+        let mut s = field(Mode::Teams(TeamMode::TeamDeathmatch));
         let (_, at, _, _) = cuts(&s.cx(0))[0];
         let target = TargetRef::Point(at);
         let mut rng = Rng::new(4);
@@ -819,7 +819,7 @@ mod tests {
 
     #[test]
     fn cut_broadens_beyond_top_four_central_routes_to_include_distinct_flank_corridors() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
         // Use 5 m merge radius so 7 parallel corridors fit cleanly on the 40 m test field.
         s.tuning
@@ -861,7 +861,7 @@ mod tests {
 
     #[test]
     fn bot_level_gates_skip_cut_candidates_when_dry_hurt_or_on_cooldown() {
-        let mut s = field(Mode::TeamDeathmatch);
+        let mut s = field(Mode::Teams(TeamMode::TeamDeathmatch));
         let mut normal = Vec::new();
         candidates(&s.cx(0), &mut normal);
         assert!(!normal.is_empty(), "healthy armed bot should offer Cut candidates");

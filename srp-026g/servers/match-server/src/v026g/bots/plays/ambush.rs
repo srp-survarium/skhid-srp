@@ -306,14 +306,15 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::team::{Asking, Commit, assign};
-    use crate::v026g::bots::view::{Mode, still_eye};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::still_eye;
 
     const BATTERY: Vec3 = Vec3::new(30.0, 0.0, 10.0);
 
     /// A battery at (30, 10) west of the wall, an enemy coming from the
     /// east at (60, 10), the bot at (8, 10).
     fn scene(known: bool) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(8.0, 0.0, 10.0));
         s.battery(BatteryState::Free(BATTERY));
         s.enemy(
@@ -353,7 +354,7 @@ mod tests {
         s.view.places[0].carrying = Some(0);
         assert!(ambushes(&s, 0).is_empty());
         let mut s = scene(true);
-        s.view.mode = Mode::TeamDeathmatch;
+        s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);
         assert!(ambushes(&s, 0).is_empty());
     }
 

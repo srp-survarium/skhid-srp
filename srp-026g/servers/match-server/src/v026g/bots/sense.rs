@@ -728,7 +728,8 @@ pub(super) fn notice_ms(tuning: &SenseTuning, distance: f32, busy: bool, skill_f
 mod tests {
     use super::*;
     use crate::v026g::bots::tuning::Tuning;
-    use crate::v026g::bots::view::{Mode, Sound};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::Sound;
 
     /// The tuning with the owner's options off (the bots as they were): what a test of an option's effect starts from.
     fn off() -> Tuning {
@@ -1131,7 +1132,7 @@ mod tests {
         use crate::v026g::bots::view::BatteryState;
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut view = view(vec![me.clone()], vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         view.batteries = vec![
             BatteryState::Free(Vec3::new(3.0, 0.3, 10.0)),
             BatteryState::Free(Vec3::new(0.0, 0.3, 25.0)),
@@ -1220,7 +1221,7 @@ mod tests {
         use crate::v026g::bots::view::BatteryState;
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut view = view(vec![me.clone()], vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         // On the floor: its position, the box's centre, 0.12 m up.
         let at = Vec3::new(0.0, 0.12, 10.0);
         view.batteries = vec![BatteryState::Free(at)];
@@ -1273,7 +1274,7 @@ mod tests {
         use crate::v026g::bots::view::BatteryState;
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut view = view(vec![me.clone()], vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         let known = Vec3::new(0.0, 0.3, 10.0);
         let mut team = TeamKnowledge::default();
         team.set_battery(
@@ -1339,7 +1340,7 @@ mod tests {
 
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut v = view(vec![me.clone()], vec![]);
-        v.mode = Mode::Batteries;
+        v.mode = Mode::Teams(TeamMode::Batteries);
         v.clock = 5_000;
         // 2 m ahead: within `battery_near_m` (3 m).
         v.batteries = vec![BatteryState::Free(Vec3::new(0.0, 0.3, 2.0))];
@@ -1408,7 +1409,7 @@ mod tests {
 
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let mut v = view(vec![me.clone()], vec![]);
-        v.mode = Mode::Batteries;
+        v.mode = Mode::Teams(TeamMode::Batteries);
         v.clock = 5_000;
         let tuning = SenseTuning::default();
         let spot = LookSpot {
@@ -1643,7 +1644,7 @@ mod tests {
             .map(|p| place(p, u8::from(p >= 10), Vec3::new(p as f32 * 0.2, 0.0, 0.0), 0.0))
             .collect();
         let mut view = view(places.clone(), vec![]);
-        view.mode = Mode::Batteries;
+        view.mode = Mode::Teams(TeamMode::Batteries);
         view.batteries = [-3.0, 0.0, 3.0]
             .iter()
             .map(|&x| BatteryState::Free(Vec3::new(x, 0.3, 20.0)))
