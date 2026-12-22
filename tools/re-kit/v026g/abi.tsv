@@ -481,6 +481,7 @@ va	name	source	ret_cleanup	result
 0x0014bfd0	vostok::render::stage_particles::render_particle_entries	manual	8	
 0x0014c1b0	vostok::render::stage_particles::debug_render	manual	0	
 0x0014c220	vostok::render::stage_particles::execute	manual	0	
+0x0014c9c0	vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back	manual	0	none, advances the end by 0Ch
 0x0014d470	vostok::render::decal_instance::decal_instance	manual	12	EAX: destination owner
 0x0014d5d0	vostok::render::decal_instance::remove_collision	manual	0	
 0x0014d640	vostok::render::decal_instance::set_materail_effects	manual	0	

@@ -860,7 +860,6 @@ va	status	ref_021d	name
 0x00149a50	inferred-medium	0x000ef5c9	vostok::render::render_target_instance::render_target_instance
 0x0014ad80	inferred-medium	0x000f0386	vostok::buffer_vector<vostok::render::sun_cascade>::push_back
 0x0014aeb0	inferred-medium	0x000f0444	vostok::render::sun_cascade::sun_cascade
-0x0014c9c0	inferred-medium	0x000f178d	vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back
 0x0014d080	inferred-medium	0x000f18a1	vostok::render::decal_properties::decal_properties
 0x0014d170	inferred-medium	0x000f1943	vostok::render::decal_shader_constants_and_geometry::decal_shader_constants_and_geometry
 0x0014d2d0	inferred-medium	0x000f1a42	vostok::render::decal_shader_constants_and_geometry::set

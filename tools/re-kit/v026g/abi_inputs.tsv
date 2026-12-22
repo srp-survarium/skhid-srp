@@ -1251,7 +1251,9 @@ va	name	location	role	basis
 0x0014bfd0	vostok::render::stage_particles::render_particle_entries	entry ESP+4	stage_particles owner	observed
 0x0014bfd0	vostok::render::stage_particles::render_particle_entries	entry ESP+8 low byte	alternate-effect/pass selector	observed
 0x0014c1b0	vostok::render::stage_particles::debug_render	ECX	stage_particles owner when global debug flag enabled	observed
-0x0014c220	vostok::render::stage_particles::execute	ECX	particle stage receiver	inferred
+0x0014c220	vostok::render::stage_particles::execute	ECX	particle stage receiver	observed
+0x0014c9c0	vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back	ESI	three-word vector header, end +4 and limit +8	observed
+0x0014c9c0	vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back	EDI	entry to append, 12 bytes	observed
 0x0014d470	vostok::render::decal_instance::decal_instance	ESI	destination decal instance	observed
 0x0014d470	vostok::render::decal_instance::decal_instance	entry ESP+4	collision-tree pointer	observed
 0x0014d470	vostok::render::decal_instance::decal_instance	entry ESP+8	decal properties pointer	observed

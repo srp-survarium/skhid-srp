@@ -438,6 +438,7 @@ va	status	ref_021d	name
 0x0014bfd0	reviewed	0x000f100d	vostok::render::stage_particles::render_particle_entries
 0x0014c1b0	reviewed	0x000f1143	vostok::render::stage_particles::debug_render
 0x0014c220	reviewed	0x000f11ae	vostok::render::stage_particles::execute
+0x0014c9c0	observed		vostok::buffer_vector<vostok::render::stage_particles::particle_emitter_instance_entry>::push_back
 0x0014d470	reviewed	0x000f1b72	vostok::render::decal_instance::decal_instance
 0x0014d5d0	reviewed	0x000f1bf9	vostok::render::decal_instance::remove_collision
 0x0014d640	reviewed	0x000f1c67	vostok::render::decal_instance::set_materail_effects
