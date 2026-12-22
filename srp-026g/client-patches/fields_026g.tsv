@@ -2419,7 +2419,7 @@ vostok::render::forward_models_frame	stage	0x8	ptr<vostok::render::stage_forward
 vostok::render::image	forward_late_first_return	0x1AB88F	u8	stage_forward::execute_foreground after its first call to render_forward_models
 vostok::render::image	forward_late_second_return	0x1AB89D	u8	stage_forward::execute_foreground after its second call to render_forward_models
 vostok::render::forward_models_frame	return_address	0x4	u32	render_forward_models (0x1AB340) keeps EBP before aligning ESP. Its caller identifies the pass even when slots 15 and 22 use the same stage.
-vostok::render::image	forward_sky_foreground_return	0x1ABB2C	u8	stage_forward::execute, slot 13, after the first-person call at 0x1ABB27
+vostok::render::image	forward_sky_foreground_return	0x1ABB2C	u8	stage_forward::execute, slot 13 (slot 15 with patch 447), after the first-person call at 0x1ABB27
 vostok::render::image	forward_opaque_foreground_return	0x1ABDA5	u8	stage_forward::execute, slot 15, after the first-person call at 0x1ABDA0
 vostok::render::forward_execute_frame	models_begin	-0x2318	u32	stage_forward::execute's forward models of the frame, the first (a local array at ebp-230Ch, filled from scene view +C4B8h..+C4BCh at 0x1AB9F3 and sorted by distance at 0x1ABAF6); begin and end are equal for none (0x1ABB48)
 vostok::render::forward_execute_frame	models_end	-0x2314	u32	their end (0x1ABA15)

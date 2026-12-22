@@ -241,6 +241,31 @@ impl Blend {
     pub const NONE: Blend = Blend { enabled: false, source: 0, destination: 0, operation: 0 };
 }
 
+/// What a decal does to the opacity of the glass it is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decal {
+    /// Covers the glass by its alpha: a + (1 - a) x opacity (the game adds the two).
+    Covers,
+    /// Darkens or brightens it: the glass stays as see-through as it was.
+    Tints,
+}
+
+impl Decal {
+    /// None for a pass that does not blend.
+    ///
+    /// The blends of the decals' stage and of the materials drawn into the
+    /// albedo (`draw_to_gbuffer`, their blend_mode 2 and 3) are all there
+    /// are; another would leave the glass with a wrong opacity.
+    pub fn of(blend: &Blend) -> Option<Decal> {
+        match (blend.enabled, blend.source, blend.destination, blend.operation) {
+            (false, ..) => None,
+            (true, 5, 6, 1) => Some(Decal::Covers),
+            (true, 1, 3, 1) | (true, 5, 2, 1) => Some(Decal::Tints),
+            _ => panic!("glass_layer: a decal with a blend not known: {blend:?}"),
+        }
+    }
+}
+
 /// How a draw's blend takes a pane in front of its fragment.
 ///
 /// A draw changes the frame D into A x D + B. Drawn under a pane of light C
@@ -284,10 +309,14 @@ impl Class {
 pub(crate) enum Run {
     /// The frame without see-through glass.
     Opaque,
+    /// The albedo's alpha made 1, what is not glass has.
+    Slate(Region),
     /// The glass's sheets drawn for the view depth of the nearest.
     Nearest(Region),
     /// The nearest sheet's see-through texels drawn into the G-buffer.
     Sheets(Region),
+    /// The decals again, over the glass.
+    Decals(Region),
     /// The lighting stages again, over the glass.
     Light(Region),
     /// The frame's later draws, over the laid glass: each fragment behind
@@ -300,7 +329,9 @@ impl Run {
     fn region(self) -> Option<Region> {
         match self {
             Run::Opaque | Run::After => None,
-            Run::Nearest(region) | Run::Sheets(region) | Run::Light(region) => Some(region),
+            Run::Slate(region) | Run::Nearest(region) | Run::Sheets(region) | Run::Decals(region) | Run::Light(region) => {
+                Some(region)
+            }
         }
     }
 }
@@ -351,12 +382,16 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             // The draws and stages re-enter this patch's hooks, which ask
             // what is running: the state is set before each step, never held.
             let pass = stage::Pass::begin(ctx, region);
+            RUN.transition(thread, |_| (Run::Slate(region), ()));
+            pass.slate();
             RUN.transition(thread, |_| (Run::Nearest(region), ()));
             pass.nearest(ctx);
             RUN.transition(thread, |_| (Run::Sheets(region), ()));
             pass.sheets(ctx);
+            RUN.transition(thread, |_| (Run::Decals(region), ()));
+            pass.decals(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
-            pass.light(ctx);
+            pass.light();
             RUN.transition(thread, |_| (Run::After, ()));
             pass.finish(ctx);
             stage::forget(thread);
@@ -376,9 +411,9 @@ pub fn on_surface(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// overwrites it, and the layer's needs the same one.
 pub fn on_ao_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    match RUN.read(thread) {
-        Run::Opaque | Run::After => stage::keep_prev_view(thread),
-        Run::Nearest(_) | Run::Sheets(_) | Run::Light(_) => stage::restore_prev_view(thread),
+    match RUN.read(thread).region() {
+        None => stage::keep_prev_view(thread),
+        Some(_) => stage::restore_prev_view(thread),
     }
     Flow::Continue
 }
@@ -404,21 +439,29 @@ pub fn on_ao_filled(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// viewport sets. After the run a viewport tells the first person's draws
 /// from the world's.
 pub fn on_scissor(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    match RUN.read(ctx.thread()) {
-        Run::Opaque => {}
-        Run::Nearest(region) | Run::Sheets(region) | Run::Light(region) => stage::confine(ctx, &region),
-        Run::After => stage::foreground(ctx),
+    let run = RUN.read(ctx.thread());
+    match (run, run.region()) {
+        (_, Some(region)) => stage::confine(ctx, &region),
+        (Run::After, None) => stage::foreground(ctx),
+        _ => {}
     }
     Flow::Continue
 }
 
-/// The glass's own two draws go through the G-buffer pass's draw with one
-/// state of each pass replaced: the least view depth kept, then the last
-/// fragment kept. After the run each pass's blend is told to its program.
+/// The run's own draws go through the engine's passes with one state of each
+/// replaced: the albedo's alpha written alone, the least view depth kept,
+/// the last fragment kept, a decal's opacity over the glass's. After the run
+/// each pass's blend is told to its program.
 pub fn on_states(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match RUN.read(ctx.thread()) {
-        Run::Nearest(_) => stage::show(ctx, Replaced::Blend),
+        Run::Slate(_) => stage::show(ctx, Replaced::Alpha),
+        Run::Nearest(_) => stage::show(ctx, Replaced::Least),
         Run::Sheets(_) => stage::show(ctx, Replaced::Depth),
+        Run::Decals(_) => {
+            if let Some(decal) = Decal::of(&stage::blend(ctx)) {
+                stage::show(ctx, Replaced::Decal(decal));
+            }
+        }
         Run::After => stage::tell(ctx.thread(), Class::of(&stage::blend(ctx))),
         Run::Opaque | Run::Light(_) => {}
     }
@@ -514,6 +557,15 @@ mod tests {
         assert_eq!(Class::of(&blend(true, 2, 6, 1)), Some(Class::Premultiplied));
         // the multiply
         assert_eq!(Class::of(&blend(true, 1, 3, 1)), None);
+    }
+
+    #[test]
+    fn a_decal_is_told_by_its_blend() {
+        let blend = |enabled, source, destination, operation| Blend { enabled, source, destination, operation };
+        assert_eq!(Decal::of(&blend(false, 2, 1, 1)), None);
+        assert_eq!(Decal::of(&blend(true, 5, 6, 1)), Some(Decal::Covers));
+        assert_eq!(Decal::of(&blend(true, 1, 3, 1)), Some(Decal::Tints));
+        assert_eq!(Decal::of(&blend(true, 5, 2, 1)), Some(Decal::Tints));
     }
 
     #[test]

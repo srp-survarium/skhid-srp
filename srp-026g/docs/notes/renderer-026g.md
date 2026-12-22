@@ -1928,6 +1928,9 @@ first-person group. Slot 22 calls `stage_forward::execute_foreground` (0x1AB750)
 over the same list (0x1AB82C), this time drawing both first-person groups at
 0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
 and one after. A displacement at its screen position can separate them.
+With patch 447 both calls of the second group (the lenses: 0x1ABB0E the world's,
+0x1ABB27 the first person's) are made in slot 15, before its own draws
+(`LENSES_AFTER_WATER`); their return addresses are the same.
 
 `forward.reticle` at 0x1AB433 runs on the foreground branch only. The two
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
