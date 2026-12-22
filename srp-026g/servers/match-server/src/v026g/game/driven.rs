@@ -593,10 +593,10 @@ fn arm(
     profiles: &[MatchProfile],
 ) -> Result<Bots, (usize, ArmError)> {
     match (equipment, sides) {
-        (Equipment::ArmsRace(race), _) => bots.with_issued_kits(identities, profiles)?.with_ladder(race.ladder(), profiles),
-        (Equipment::FactionWars { .. }, _) | (Equipment::AsPlayed, Sides::Own) => bots.with_issued_kits(identities, profiles),
-        (Equipment::AsPlayed, Sides::Teams) if bots.match_wide_tuning().kit.issued => bots.with_issued_kits(identities, profiles),
-        (Equipment::AsPlayed, Sides::Teams) => Ok(bots.with_tiers(identities)),
+        (Equipment::AsPlayed, Sides::Teams) if !bots.match_wide_tuning().kit.issued => Ok(bots.with_tiers(identities)),
+        (Equipment::ArmsRace(_) | Equipment::FactionWars { .. } | Equipment::AsPlayed, _) => {
+            bots.with_issued_kits(identities, profiles, equipment.ladder().as_ref())
+        }
     }
 }
 

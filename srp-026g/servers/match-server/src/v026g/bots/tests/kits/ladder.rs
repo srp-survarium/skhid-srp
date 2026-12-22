@@ -25,13 +25,11 @@ fn race(tier: Tier, seed: u64) -> (Race, MatchProfile) {
 
 /// A match of one bot in it.
 fn racing(race: &Race, profile: &MatchProfile) -> Bots {
-    let profiles = std::slice::from_ref(profile);
     Bots::new(
         0x420, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST], &[true], &[Some(support().role.name())], Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_issued_kits(&[Some(support())], profiles)
-    .and_then(|bots| bots.with_ladder(race.ladder(), profiles))
+    .with_issued_kits(&[Some(support())], std::slice::from_ref(profile), Some(race.ladder()))
     .expect("a bot can hold every gun of the ladder")
 }
 
@@ -155,7 +153,7 @@ fn the_same_rung_again_and_no_ladder_move_nothing() {
         0x421, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST], &[true], &[Some(support().role.name())], Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_issued_kits(&[Some(support())], std::slice::from_ref(&profile))
+    .with_issued_kits(&[Some(support())], std::slice::from_ref(&profile), None)
     .unwrap();
     let held = bot(&mut plain).reflex.held_gun().item;
     assert!(plain.hold_rung(0, third, None, 1_000).is_empty());
@@ -182,13 +180,11 @@ fn a_ladder_a_bot_cannot_hold_says_why() {
     let (race, mut profile) = race(Tier::Full, 4);
     let ammo = race.ladder().gun(RungGun::LAST).ammo;
     profile.items[usize::from(race.ladder().gun(RungGun::LAST).gun_item)].dict_id = ammo;
-    let profiles = std::slice::from_ref(&profile);
     let bots = Bots::new(
         0x422, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST], &[true], &[Some(support().role.name())], Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_issued_kits(&[Some(support())], profiles)
-    .and_then(|bots| bots.with_ladder(race.ladder(), profiles));
+    .with_issued_kits(&[Some(support())], std::slice::from_ref(&profile), Some(race.ladder()));
     assert_eq!(bots.err(), Some((0, super::super::super::guns::ArmError::UnknownWeapon { kit: 0, dict_id: ammo })));
 }
 

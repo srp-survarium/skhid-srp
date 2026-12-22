@@ -80,7 +80,7 @@ fn faction_wars_bots_spawn_and_respawn_in_the_two_issued_kits() {
     let mut bots = Bots::new(
         formed.match_id, map.mode.rules(), map.level,
         &[Side::FIRST, Side::SECOND, Side::FIRST, Side::SECOND], &[false, false, true, true], &roles, Arc::new(Tuning::default()), Trace::none(0),
-    ).with_issued_kits(&identities, &formed.profiles).unwrap();
+    ).with_issued_kits(&identities, &formed.profiles, None).unwrap();
     for place in [2, 3] {
         let bot = bots.bots[place].as_mut().unwrap();
         let player = &formed.profiles[place - 2];
@@ -131,7 +131,7 @@ fn faction_wars_backpack_change_keeps_shared_storage() {
     let mut bots = Bots::new(
         0x417, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST], &[true], &[Some("support")], Arc::new(Tuning::default()), Trace::none(0),
-    ).with_issued_kits(&[Some(BotIdentity { equipment, role: BotRole::Support })], &[profile]).unwrap();
+    ).with_issued_kits(&[Some(BotIdentity { equipment, role: BotRole::Support })], &[profile], None).unwrap();
     let bot = bots.bots[0].as_mut().unwrap();
     let start = bot.kit_left(0);
     bot.reflex.hands().primary.rounds -= 1;

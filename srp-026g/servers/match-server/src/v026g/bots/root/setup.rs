@@ -194,14 +194,17 @@ impl Bots {
 
     /// The bots armed by the kits the match issued them (`profiles[place]`, the ones the games were given), for a match that
     /// replaces the lobby's: 1 to 3 kits, whatever they hold. The skill starts at the tier of who they are
-    /// (`identities[place]`), as in [`Self::with_tiers`]. Before play. An error is the first place that cannot be armed and why.
+    /// (`identities[place]`), as in [`Self::with_tiers`]. With Arms Race's `ladder`, the one the profiles were armed with, they have
+    /// each gun of it they can come to hold too ([`Bots::hold_rung`]). Before play. An error is the first place that cannot be armed
+    /// and why.
     pub(crate) fn with_issued_kits(
         mut self,
         identities: &[Option<BotIdentity>],
         profiles: &[MatchProfile],
+        ladder: Option<&Ladder>,
     ) -> Result<Self, (Place, ArmError)> {
         for bot in self.bots.iter_mut().flatten() {
-            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
+            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile, ladder));
             armed.map_err(|why| (bot.place, why))?;
             // Faction Wars as before the switch.
             if self.sides.shape() == Sides::Teams && !self.sides.match_wide().kit.issued {
@@ -209,16 +212,6 @@ impl Bots {
             }
         }
         Ok(self.with_tier(tier_of(identities)))
-    }
-
-    /// [Arms Race] The bots with every gun of the match's `ladder` they can come to hold ([`Bots::hold_rung`]), as `profiles`,
-    /// armed with that ladder, name them. After [`Self::with_issued_kits`]; an error as there.
-    pub(crate) fn with_ladder(mut self, ladder: &Ladder, profiles: &[MatchProfile]) -> Result<Self, (Place, ArmError)> {
-        for bot in self.bots.iter_mut().flatten() {
-            let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_ladder(profile, ladder));
-            armed.map_err(|why| (bot.place, why))?;
-        }
-        Ok(self)
     }
 
     /// How the bots change kits in a match of `twist` (`None`: of no twist). One that deals everyone the same kits has a bot draw
