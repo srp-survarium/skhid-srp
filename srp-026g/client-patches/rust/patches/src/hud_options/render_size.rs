@@ -389,6 +389,12 @@ pub fn on_output_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// A scaled frame's own depth-stencil as a texture, for a pass that copies
+/// the linear depth as `gbuffer.depth_texture` does.
+pub(crate) fn scaled_depth(thread: &Thread) -> Option<render_size::DepthTexture> {
+    OWNER.with(thread, |o| o.depth(thread).and_then(DepthTarget::texture))
+}
+
 /// `gbuffer.depth_texture`: a scaled frame's linear depth is copied from
 /// its own depth-stencil.
 pub fn on_depth_texture(ctx: &mut Context<'_>) -> Flow<NoExit> {
