@@ -6,7 +6,7 @@ use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
 
-use super::{Bench, MAP_TDM, session_of, setup, setup_vs_bots};
+use super::{Bench, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::drive::key;
 use crate::v026g::{MatchEnd, MatchRegistry, Settings};
 
@@ -513,7 +513,7 @@ fn with_the_map_the_servers_bot_sees_its_body_in_the_worlds_and_walks_smoothly()
         current_index: 0,
         target_index: 0,
         pickup: weapon_pickup::Record::EMPTY,
-        items: vec![1], // the fixture profile has one item
+        items: bench.registry.formed(bench.match_id).expect("its roster").profiles[1].items.iter().map(|item| item.condition_or_stack).collect(),
         alive: true,
         has_to_die: false,
         look_pitch: 0.0,
@@ -669,7 +669,9 @@ fn standing_room_waits_for_the_bot_map_before_spawning() {
         maps: Some(walking_map()),
         ..Settings::default()
     };
-    let mut bench = Bench::with_setup(setup, settings, &[], &[1, 2, 3, 4, 5, 6, 7, 8, 9], true);
+    let driven = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    seat_bots(&mut setup, &driven);
+    let mut bench = Bench::with_setup(setup, settings, &[], &driven, true);
     let id = bench.match_id;
     bench.clients[0].connect();
     assert!(bench.until(1_000, |b| b.clients[0].model.options.is_some()));

@@ -1568,15 +1568,12 @@ mod tests {
     ) -> u32 {
         let made = if driven { harness::setup_vs_bots } else { harness::setup };
         let mut setup = made(4, harness::MAP_TDM);
-        for (i, player) in setup.players.iter_mut().enumerate() {
-            if driven && i > 0 {
-                player.driven = true;
-                player.session_id = 0;
-                player.account_id = 0;
-            } else {
-                player.session_id = base_session + i as u32;
-                player.account_id = 10_000 + base_session + i as u32;
-            }
+        if driven {
+            harness::seat_bots(&mut setup, &[1, 2, 3]);
+        }
+        for (i, player) in setup.players.iter_mut().enumerate().filter(|(_, player)| !player.driven) {
+            player.session_id = base_session + i as u32;
+            player.account_id = 10_000 + base_session + i as u32;
         }
         let ticket = registry
             .create_with_dialect(setup, now, true)
@@ -1625,15 +1622,12 @@ mod tests {
         let make_ticket = |base_session: u32, driven: bool| {
             let made = if driven { harness::setup_vs_bots } else { harness::setup };
             let mut setup = made(4, harness::MAP_TDM);
-            for (i, player) in setup.players.iter_mut().enumerate() {
-                if driven && i > 0 {
-                    player.driven = true;
-                    player.session_id = 0;
-                    player.account_id = 0;
-                } else {
-                    player.session_id = base_session + i as u32;
-                    player.account_id = 10_000 + base_session + i as u32;
-                }
+            if driven {
+                harness::seat_bots(&mut setup, &[1, 2, 3]);
+            }
+            for (i, player) in setup.players.iter_mut().enumerate().filter(|(_, player)| !player.driven) {
+                player.session_id = base_session + i as u32;
+                player.account_id = 10_000 + base_session + i as u32;
             }
             registry
                 .create_with_dialect(setup, now, true)
