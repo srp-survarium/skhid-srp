@@ -1127,7 +1127,7 @@ fn a_way_out_of_a_zone_wider_than_the_search_ends_clear_of_it() {
         let inside = grid.locate(start, 1.0).unwrap();
         assert!(!tactics.allowed(inside, 0, Some(0), false), "{start:?}");
         let (out, end) = tactics
-            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
+            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), None)
             .expect("a way out");
         // A searched way out ends ESCAPE_MIN_M on with every neighbour out, and the next search from where the body
         // arrives goes on; the field's way is the same from anywhere near, so it must end clear.

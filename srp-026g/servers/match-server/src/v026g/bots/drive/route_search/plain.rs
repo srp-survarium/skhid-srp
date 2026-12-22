@@ -20,9 +20,9 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     let mut route = if escaping {
         // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
         let body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
-        let spent = bot.stuck.spent_landings();
+        let given_up = crossing::GivenUp::of(&bot.stuck, &tuning.unstick, time);
         let (route, line) = ends.map_or((None, None), |(from, _)| {
-            crossing::escape_borne(tactics, from, Some(at), access, hard, &body, &spent)
+            crossing::escape_borne(tactics, from, Some(at), access, hard, &body, &given_up)
         });
         if let Some((line, note)) = line {
             bot.logs.nav_log.push_as(super::super::super::nav_log::Kind::Route, time, line, note);

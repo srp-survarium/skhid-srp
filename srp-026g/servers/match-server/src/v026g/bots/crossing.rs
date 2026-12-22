@@ -36,6 +36,9 @@
 //! then check the path, as Carlyle, Royset and Wood). Every route a plain
 //! search finds is the same as before.
 
+use std::sync::Arc;
+
+use mapdata::regions::ShutWalks;
 use mapdata::{NodeId, Vec3};
 
 use super::NoteKind;
@@ -504,13 +507,25 @@ pub(super) fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &
     body.leaves(hurt_for(tactics, route, walked, route.length(), body))
 }
 
-/// [A390] The way out of a zone from floor `from` for `body` ([`Tactics::escape`] with `hard`, toward `goal`), by any way when
-/// its pool falls: when that way out would leave a pool under the body's give-up (`CrossBody::leaves`, the zone price rows'
-/// `give_up_left`), or there is none, the way out with the landings it gave up open again ([`RouteFilter::landings_opened`]:
-/// a jump or a drop it shut, Vector Laboratory's radiation pit's riser; not one its motor gave up for the match, `spent`) is searched too. That one is taken when it leaves the
-/// give-up, or when the first is none, or when neither does and it leaves more in its tightest pool
-/// ([`CrossBody::tightest_left`]: each pool against what it holds). With the log's line when it is taken (decision-neutral), and
-/// [S3] what that line is to the decision digest: the exit field's line alone has no `nav: ` and is hashed.
+/// What a body gave up that its way out of a zone keeps off, besides its filter's landings ([`escape_borne`]).
+#[derive(Clone, Default)]
+pub(super) struct GivenUp {
+    /// The landings of the jumps its motor gave up for the match (`Stuck::spent_landings`).
+    pub(super) spent: Vec<Vec3>,
+    /// [slid step] The walk steps shut to its searches (`Stuck::shut_walks`), with `UnstickTuning::shut_slid_walks`. The way out went over
+    /// them: a body in the fire's zone in level 6's hollow was led up the rock again after its give-ups had shut that step, 1 m from the
+    /// zone's edge, and never the 10 m back the way it came.
+    pub(super) walks: Option<Arc<ShutWalks>>,
+}
+
+impl GivenUp {
+    pub(super) fn of(stuck: &stuck::Stuck, rule: &super::tuning::UnstickTuning, time: u32) -> Self {
+        Self { spent: stuck.spent_landings(), walks: rule.shut_slid_walks.then(|| stuck.shut_walks(time)).flatten() }
+    }
+}
+
+/// [`escape_borne_past`] the walk steps the body gave up, or over them when there is no other way: shut steps are a preference, as in its
+/// other searches.
 pub(super) fn escape_borne(
     tactics: &Tactics,
     from: NodeId,
@@ -518,7 +533,30 @@ pub(super) fn escape_borne(
     access: Access,
     hard: &RouteFilter,
     body: &CrossBody,
-    spent: &[mapdata::Vec3],
+    given_up: &GivenUp,
+) -> (Option<Route>, Option<(String, NoteKind)>) {
+    let past = |walks| escape_borne_past(tactics, from, goal, access, (hard, walks), body, &given_up.spent);
+    match (past(given_up.walks.as_ref()), &given_up.walks) {
+        ((None, _), Some(_)) => past(None),
+        (found, _) => found,
+    }
+}
+
+/// [A390] The way out of a zone from floor `from` for `body` ([`Tactics::escape`] with `hard`, over none of the steps `walks`, toward `goal`), by any way when
+/// its pool falls: when that way out would leave a pool under the body's give-up (`CrossBody::leaves`, the zone price rows'
+/// `give_up_left`), or there is none, the way out with the landings it gave up open again ([`RouteFilter::landings_opened`]:
+/// a jump or a drop it shut, Vector Laboratory's radiation pit's riser; not one its motor gave up for the match, `spent`) is searched too. That one is taken when it leaves the
+/// give-up, or when the first is none, or when neither does and it leaves more in its tightest pool
+/// ([`CrossBody::tightest_left`]: each pool against what it holds). With the log's line when it is taken (decision-neutral), and
+/// [S3] what that line is to the decision digest: the exit field's line alone has no `nav: ` and is hashed.
+fn escape_borne_past(
+    tactics: &Tactics,
+    from: NodeId,
+    goal: Option<Vec3>,
+    access: Access,
+    (hard, walks): (&RouteFilter, Option<&Arc<ShutWalks>>),
+    body: &CrossBody,
+    spent: &[Vec3],
 ) -> (Option<Route>, Option<(String, NoteKind)>) {
     // [zone exit clear] A way out from the exit field leaves its line ([`super::tactics::EscapeEnd::field_line`]).
     // [S3] `line` is a [`priced_line`] (the log's); the field's line alone is a decision's.
@@ -527,7 +565,7 @@ pub(super) fn escape_borne(
         (Some(field), None) => Some((field.to_string(), NoteKind::Decision)),
         (None, line) => line.map(|line| (line, NoteKind::Log)),
     };
-    let kept = tactics.escape_way(from, goal, access, hard);
+    let kept = tactics.escape_way(from, goal, access, hard, walks);
     let cost = |route: &Route| hurt(tactics, route, 0.0, route.length(), body.armour());
     if let Some((route, end)) = kept.as_ref().filter(|(route, _)| body.leaves(cost(route))) {
         return (Some(route.clone()), field(*end, None));
@@ -545,7 +583,7 @@ pub(super) fn escape_borne(
             None => (None, None),
         };
     };
-    let any = tactics.escape_way(from, goal, access, &opened);
+    let any = tactics.escape_way(from, goal, access, &opened, walks);
     match any {
         Some((any, end))
             if body.leaves(cost(&any))
