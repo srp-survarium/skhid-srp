@@ -97,16 +97,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_stan
         camper::count(me.side, camper::THINK_WALKING);
         return;
     }
-    // A job's play whose job is over (placed, let go, its time out): no trap on the rest of its way.
-    if job.is_none() && bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
-        #[cfg(test)]
-        camper::count(me.side, camper::THINK_JOB_OVER);
-        return;
-    }
-    // A player alone lays its traps on the ways others use, never beside a place it stays at: that would guard its stay. The camper
-    // job's trap is on another's way too.
-    if job.is_none() && matches!(bot.side, Side::Lone(_)) && is_staying(bot, me) {
-        bot.features.traps.tally.stays();
+    if job.is_none() && lays_none_here(bot, me) {
         return;
     }
     #[cfg(test)]
@@ -585,6 +576,22 @@ pub(super) fn route_ahead(bot: &Bot, me: &PlaceView, t: &TrapTuning) -> (Vec<Vec
 /// Whether the bot's reload still runs at `now`.
 fn reloads(bot: &Bot, now: u32) -> bool {
     bot.reflex.reload_state().is_some_and(|(_, until)| now < until)
+}
+
+/// Whether a bot on no job lays no trap where it is, however good the spot: a job's play whose job is over (placed, let go, its time
+/// out) lays none on the rest of its way; and a player alone lays its traps on the ways others use, never beside a place it stays at,
+/// for that would guard its stay (the camper job's trap is on another's way too).
+fn lays_none_here(bot: &mut Bot, me: &PlaceView) -> bool {
+    if bot.playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot) {
+        #[cfg(test)]
+        camper::count(me.side, camper::THINK_JOB_OVER);
+        return true;
+    }
+    let guards = matches!(bot.side, Side::Lone(_)) && is_staying(bot, me);
+    if guards {
+        bot.features.traps.tally.stays();
+    }
+    guards
 }
 
 /// Whether the bot waits at its play's post (`plays::Running::at_post`).

@@ -21,9 +21,6 @@ const LEFT_M: f32 = 3.0;
 /// The bots that fired on a body so long before its death, ms, and how many of them make it a death to a pile.
 const PILE_MS: u32 = 2_000;
 const PILE: usize = 3;
-/// A trap that lies within this of a solo point lies where players spawn, m, along the ground: the radius the bots keep clear by
-/// default (`TrapTuning::lone_clear_m`).
-const NEAR_SPAWN_M: f32 = super::super::super::match_spawns::LONE_CLEAR_M;
 
 /// The life a place is in, or the last one it was in.
 #[derive(Clone, Copy, Debug, Default)]
@@ -82,7 +79,8 @@ struct Counts {
     no_play_ms_max: u32,
     /// Shots, with a target or without.
     shots: u32,
-    /// The traps laid, and those of them near a solo point ([`NEAR_SPAWN_M`]).
+    /// The traps the bots laid, and those of them that lie at a solo point: within the radius they keep clear
+    /// (`TrapTuning::lone_clear_m`). The stand-in human's are not counted: he lays his where live players do.
     traps_laid: u32,
     traps_near_spawn: u32,
 }
@@ -184,7 +182,7 @@ impl LoneTally {
         while self.fired.front().is_some_and(|&(at, ..)| at + PILE_MS < now) {
             self.fired.pop_front();
         }
-        self.traps(game);
+        self.traps(game, bots.match_wide_tuning().traps.lone_clear_m);
         for (place, body) in game.bodies.iter().enumerate() {
             let (life, counts) = (&mut self.lives[place], &mut self.counts[place]);
             if life.alive && !body.alive {
@@ -241,16 +239,19 @@ impl LoneTally {
         self.searches_under_way_max = self.searches_under_way_max.max(bots.bots.iter().flatten().filter(own).count());
     }
 
-    /// The traps laid since the last step.
-    fn traps(&mut self, game: &Game) {
+    /// The traps the bots laid since the last step, those within `clear_m` of a solo point apart.
+    fn traps(&mut self, game: &Game, clear_m: f32) {
         for event in &game.traps.events[self.trap_events..] {
             let TrapEvent::Placed { tick, place, .. } = *event else {
                 continue;
             };
+            if self.human == Some(place) {
+                continue;
+            }
             let counts = &mut self.counts[place];
             counts.traps_laid += 1;
             let at = game.traps.list.iter().find(|trap| trap.placer == place && trap.placed == tick).map(|trap| trap.at);
-            let near = |lone: &LoneRule| at.is_some_and(|at| lone.nearest_start(at) <= NEAR_SPAWN_M);
+            let near = |lone: &LoneRule| at.is_some_and(|at| lone.nearest_start(at) <= clear_m);
             counts.traps_near_spawn += u32::from(game.lone.as_ref().is_some_and(near));
         }
         self.trap_events = game.traps.events.len();

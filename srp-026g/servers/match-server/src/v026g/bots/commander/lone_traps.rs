@@ -7,11 +7,14 @@ use super::CommanderPass;
 
 impl CommanderPass<'_> {
     /// [traps.camper_job] The camper trap jobs on the side's holds: a held spot is one from as many kills as open a team's job on it
-    /// (`ThreatTuning::job_kills`). The one who goes is the side's own bot. It runs with nothing held too: a bot on its way is let go.
+    /// (`ThreatTuning::job_kills`). The one who goes is the side's own bot, while the room's limit of traps leaves it one. It runs with
+    /// nothing held too: a bot on its way is let go.
     pub(super) fn stage_lone_traps(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         let sources = self.held.as_ref().map_or_else(Vec::new, |found| threat::cued_holds(&found.held, &tuning.threat));
+        let others = self.sides.others_standing_traps(slot);
         let state = self.sides.side_mut(slot);
+        let standing = others + state.knowledge.trapping.traps.standing_count();
         traps::camper_tick(
             self.bots,
             (&mut state.knowledge, &mut state.features.traps.ways_in),
@@ -19,6 +22,7 @@ impl CommanderPass<'_> {
             tactics,
             &tuning.traps,
             side,
+            Some(usize::from(tuning.traps.cap_crew).saturating_sub(standing)),
             &sources,
             now,
             tuning.think.commander_ms,

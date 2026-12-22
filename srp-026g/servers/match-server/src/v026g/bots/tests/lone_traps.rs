@@ -79,6 +79,34 @@ fn a_player_alone_goes_to_trap_the_way_to_a_place_it_was_killed_from_twice() {
     }
 }
 
+/// `n` traps of another bot, far off.
+fn others_traps(bots: &mut Bots, n: usize, now: u32) {
+    for k in 0..n {
+        bots.sides.of_mut(Side::Lone(1)).knowledge.trapping.traps.promise(1, Vec3::new(60.0 + 3.0 * k as f32, 0.0, 36.0), now);
+    }
+}
+
+/// With the room's limit of traps full nobody is sent to lay one, and one on its way when it fills is let go.
+#[test]
+fn a_player_alone_goes_to_no_way_in_while_the_room_has_all_its_traps() {
+    let limit = usize::from(Tuning::default().traps.cap_crew);
+    let (mut bots, now) = room();
+    others_traps(&mut bots, limit, now);
+    killed(&mut bots, 2, now);
+    assert_eq!(polled(&mut bots, now, 3_000), (false, false));
+    let point = |bots: &Bots| bots.sides.of(Side::Lone(KILLED)).knowledge.trapping.camper_traps.first().map(|c| c.state);
+    assert_eq!(point(&bots), Some(CamperTrapState::Open), "the way in is known");
+
+    let (mut bots, now) = room();
+    others_traps(&mut bots, limit - 1, now);
+    killed(&mut bots, 2, now);
+    assert_eq!(polled(&mut bots, now, 1_500), (true, true), "one is left");
+    others_traps(&mut bots, 1, now + 1_500);
+    polled(&mut bots, now + 1_500, 1_000);
+    assert_eq!(point(&bots), Some(CamperTrapState::Open), "let go");
+    assert_eq!(polled(&mut bots, now + 2_500, 1_000), (false, false));
+}
+
 /// One death is no place held: no trap is asked for.
 #[test]
 fn a_player_alone_killed_once_from_a_place_traps_no_way_to_it() {

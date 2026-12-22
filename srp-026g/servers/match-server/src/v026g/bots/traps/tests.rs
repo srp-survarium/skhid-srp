@@ -1246,15 +1246,59 @@ fn a_spot_short_of_the_middle_is_refused_with_the_forward_rule() {
     assert!(past.is_some_and(|c| forward_share(Vec3::new(0.0, 0.0, 10.0), Vec3::new(100.0, 0.0, 10.0), c.spot) >= 0.5), "{past:?}");
 }
 
-/// The tactics of a match where every player is alone, on the tests' field, with solo points at `points`.
-fn lone_tactics(points: &[Vec3]) -> crate::v026g::bots::tactics::Tactics {
-    use crate::v026g::bots::tactics::{Tactics, TacticsBase, tests::field_with};
-    use survarium::v026g::maps::{SOLO_TEAM, Sides};
+/// A bot that plays alone does not wait at its job's point for a trap it cannot lay: it is let go when the room's limit is full, when
+/// its health is too low, and after a few seconds there, and not sent to that place again. A team's bot waits, as ever.
+#[test]
+fn a_player_alone_does_not_wait_at_a_campers_way() {
+    use crate::v026g::bots::know::{CamperHold, CamperTrap, CamperTrapKind, CamperTrapState, SeenRefusals, TeamKnowledge};
+    use crate::v026g::bots::Assignment;
+    use crate::v026g::bots::plays::TargetRef;
+    use crate::v026g::bots::threat::HeldLine;
+    let t = TrapTuning::default();
+    let (held, at) = (Vec3::new(42.0, 0.0, 10.0), Vec3::new(30.0, 0.0, 10.0));
+    let line = HeldLine::for_test(7, 1, held, &[], Some(1_000));
+    // A bot of `health` at the point for `ms`, passes 500 ms apart: when it was let go, and the places asked no more.
+    let waits = |mode: Mode, traps_left: Option<usize>, health: f32, ms: u32| {
+        let mut s = Scenario::field(mode);
+        s.bot(0, 0, at).health = health;
+        s.bot(1, 1, held);
+        let side = s.view.places[0].side;
+        let mut bot = Bot::new(1, 0, side, None, &crate::v026g::bots::tuning::Tuning::default());
+        bot.playing.assignment =
+            Some(Assignment { kind: PlayKind::TrapSpot, target: TargetRef::ThreatSpot(7), slot: None, score: 1.0, since: 1_000, reason: "test" });
+        let bots = [Some(bot)];
+        let mut k = TeamKnowledge::default();
+        k.trapping.camper_traps.push(CamperTrap {
+            spot: 7,
+            shooter: 1,
+            held,
+            at,
+            kind: CamperTrapKind::Job,
+            state: CamperTrapState::Sent { placer: 0, since: 1_000, placed_before: 0, there: None },
+            hold: CamperHold::Held,
+            seen: SeenRefusals::default(),
+        });
+        let let_go = (1_000..=1_000 + ms).step_by(500).find(|&now| {
+            camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, side, traps_left, std::slice::from_ref(&line), now, 500, &mut Vec::new());
+            camper_point(&k, 0).is_none()
+        });
+        (let_go, k.trapping.camper_no_way)
+    };
+    let (lone, team) = (Mode::Lone(LoneMode::FreeForAll), Mode::Teams(TeamMode::TeamDeathmatch));
+    assert_eq!(waits(lone, Some(1), 1.0, 20_000), (Some(9_500), vec![7]), "it goes, and is not sent there again");
+    assert_eq!(waits(lone, Some(0), 1.0, 20_000), (Some(1_000), vec![]), "the room has all its traps");
+    assert_eq!(waits(lone, Some(1), t.min_health - 0.05, 20_000), (Some(1_000), vec![]), "the habit would refuse it");
+    assert_eq!(waits(team, None, 1.0, 20_000), (None, vec![]));
+}
+
+/// The spawn points of a match of `sides` on the tests' field with one point, of `team`, at `at`.
+fn spawns_at(at: Vec3, team: i32, sides: survarium::v026g::maps::Sides) -> MatchSpawns {
+    use crate::v026g::bots::tactics::tests::field_with;
     let world = field_with(|map| {
-        let spawn = |&position: &Vec3| mapdata::Spawn { position, team: SOLO_TEAM, ..map.spawns[0].clone() };
-        map.spawns = points.iter().map(spawn).collect();
+        map.spawns.truncate(1);
+        (map.spawns[0].position, map.spawns[0].team) = (at, team);
     });
-    Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), Sides::Own)
+    MatchSpawns::of(&world, sides)
 }
 
 /// Whether a bot with a trap plans one on the enemies' lane beside it, by its mode and whether its play has it stay there: a team's
@@ -1268,9 +1312,6 @@ fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
     tuning.skill.tactics = None;
     let plans = |mode: Mode, stays: bool| {
         let mut s = Scenario::field(mode);
-        if matches!(mode, Mode::Lone(_)) {
-            s.tactics = lone_tactics(&[Vec3::new(75.0, 0.0, 10.0)]);
-        }
         let me = s.bot(0, 0, Vec3::new(30.0, 0.0, 10.0)).clone();
         let mut bot = Bot::new(1, 0, me.side, None, &tuning);
         bot.features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
@@ -1293,6 +1334,7 @@ fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
 #[test]
 fn a_press_that_may_land_at_a_solo_point_waits() {
     use crate::v026g::bots::match_spawns::LONE_CLEAR_M;
+    use survarium::v026g::maps::{SOLO_TEAM, Sides};
     let t = TrapTuning::default();
     let feet = Vec3::new(30.0, 0.0, 10.0);
     let wanted = wanted_m(&t, t.press_landing_m);
@@ -1308,19 +1350,11 @@ fn a_press_that_may_land_at_a_solo_point_waits() {
         other => panic!("{other:?}"),
     };
     // Ahead of the feet: the landing's own few centimetres off the spot are on the same line, so the point lies to its side.
-    let beside = |m: f32| lone_tactics(&[spot + Vec3::new(dir(0.0)[1] * m, 0.0, -dir(0.0)[0] * m)]).spawns;
+    let beside = |m: f32| spawns_at(spot + Vec3::new(dir(0.0)[1] * m, 0.0, -dir(0.0)[0] * m), SOLO_TEAM, Sides::Own);
     assert_eq!(press(&beside(LONE_CLEAR_M - 0.2)), Press::Wait(Why::AtSpawn));
     assert_eq!(press(&beside(LONE_CLEAR_M + PROMISE_MARGIN_M - 0.2)), Press::Wait(Why::AtSpawn), "it may land nearer");
     assert_eq!(press(&beside(LONE_CLEAR_M + PROMISE_MARGIN_M + 0.2)), Press::Ready);
-    let mut teams = field_of_teams_with_a_point_at(spot);
-    teams.keep_clear(LONE_CLEAR_M);
-    assert_eq!(press(&teams), Press::Ready);
-}
-
-/// The spawn points of a match of two teams with one of team 0's at `at`.
-fn field_of_teams_with_a_point_at(at: Vec3) -> MatchSpawns {
-    use crate::v026g::bots::tactics::{Tactics, tests::field_with};
-    Tactics::new(field_with(|map| map.spawns[0].position = at), 1.0).spawns
+    assert_eq!(press(&spawns_at(spot, 0, Sides::Teams)), Press::Ready);
 }
 
 /// A292 S1: with `lanes: enemies` the trap map takes every enemy the team sensed itself, bot or human; a mate, a cheat or a
@@ -1630,7 +1664,7 @@ fn the_camper_job_traps_the_way_in_of_held_places_while_they_are_held() {
     let mut k = TeamKnowledge::default();
     let mut notes = Vec::new();
     let tick = |k: &mut TeamKnowledge, t: &TrapTuning, view: &crate::v026g::bots::view::MatchView, sources: &[HeldLine], now: u32, notes: &mut Vec<super::super::Note>| {
-        camper_tick(&[], (k, &mut Vec::new()), view, &tactics, t, Side::FIRST, sources, now, 500, notes)
+        camper_tick(&[], (k, &mut Vec::new()), view, &tactics, t, Side::FIRST, None, sources, now, 500, notes)
     };
     tick(&mut k, &t, &s.view, &[line.clone(), battery.clone()], 1_000, &mut notes);
     let point = *k.trapping.camper_traps.iter().find(|c| c.spot == 7).expect("the job's way in");
@@ -1699,24 +1733,24 @@ fn the_camper_job_lets_go_a_bot_that_left_its_play() {
         held,
         at: Vec3::new(30.0, 0.0, 10.0),
         kind: CamperTrapKind::Job,
-        state: CamperTrapState::Sent { placer: 0, since: 1_000, placed_before: 0 },
+        state: CamperTrapState::Sent { placer: 0, since: 1_000, placed_before: 0, there: None },
         hold: crate::v026g::bots::know::CamperHold::Held,
         seen: SeenRefusals::default(),
     });
     let mut notes = Vec::new();
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_000 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
     assert!(matches!(k.trapping.camper_traps[0].state, CamperTrapState::Sent { .. }), "within its first thinks");
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, std::slice::from_ref(&line), 1_001 + LEFT_PLAY_GRACE_MS, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open);
     assert!(notes.iter().any(|n| n.text.contains("it left the job's play")), "{notes:?}");
     // [bot traps T1] Sent again; its place no longer held: let go (no point sent to it, its play ends), the point kept open
     // and sent to nobody.
-    k.trapping.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0 };
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, &[], 2_100, 500, &mut notes);
+    k.trapping.camper_traps[0].state = CamperTrapState::Sent { placer: 0, since: 2_000, placed_before: 0, there: None };
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_100, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "let go at the hold's end");
     assert!(camper_point(&k, 0).is_none());
     assert!(notes.iter().any(|n| n.text.contains("bot 0 is let go")), "{notes:?}");
-    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, &[], 2_200, 500, &mut notes);
+    camper_tick(&bots, (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, Side::FIRST, None, &[], 2_200, 500, &mut notes);
     assert_eq!(k.trapping.camper_traps[0].state, CamperTrapState::Open, "no bot is sent to a kept point");
 }
 
