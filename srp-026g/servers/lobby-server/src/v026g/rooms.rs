@@ -355,7 +355,8 @@ pub(super) fn by_build(entries: Vec<(maps::Build, PoolEntry)>) -> Vec<PoolEntry>
         .collect()
 }
 
-/// The maps only an open room's card shows, which no create window lists (`offered` 0 in the
+/// The maps no create window lists, shown only by the cards of a room that deals versions
+/// ([`Door::deals_versions`]; `offered` 0 in the
 /// pool sent, [`wire::room_pool`]): the Catch the Battery and Arms Race maps of each free-for-all of
 /// `entries` that has them, which its card may draw as it draws a twist (`twist::Played::catch_the_battery`;
 /// the owner, 2026-12-02: "it should be ffa: catch the battery"), and `entries` do not hold. The
@@ -633,8 +634,8 @@ impl Core<'_> {
             // Every entry a private room may hold (a map played with a twist
             // only is a private room's plain free-for-all: the owner,
             // 2026-11-27, "which is fine for pub lobbies, not for private
-            // ones"), then the maps only an open room's card shows: the Catch
-            // the Battery maps its free-for-all cards may draw.
+            // ones"), then the maps no create window lists: Catch the Battery's
+            // and Arms Race's, which a free-for-all card may draw ([`shown_entries`]).
             RoomRequest::Pool { page } => {
                 let entries = self.room_entries();
                 let shown = shown_entries(&entries);

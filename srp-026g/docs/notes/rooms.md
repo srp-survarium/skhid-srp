@@ -61,7 +61,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
-  - Each vote draws up to four ready Protective Device, Team Deathmatch, Blackout or Faction Wars bot maps
+  - Each vote draws up to four bot maps with ready files, of every mode in the bots' table
+    (`session::v026g::pvb::BOT_PLAYS`; a Free for All card draws its version after its map),
     followed by up to four maps for humans from the whole pool. The row
     of the chosen card (`session::v026g::rooms::Row`) determines whether bots play.
     Each eligible map and weather may appear on both rows of one ballot, once
@@ -298,17 +299,19 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     "The lobby's own room", above).
   - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
-    `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in open rooms alone. An
-    open room's card on it draws a twist alone, by the twists' shares (the map drawn first, as
+    `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in a room whose cards are
+    dealt versions (`Door::deals_versions`): an open room, and a private one with bots. A
+    card there on it draws a twist alone, by the twists' shares (the map drawn first, as
     any). A private room of players alone may hold it as any map and plays it plain, as its every free-for-all
     (the owner, 2026-11-27: "when creating private room… this is because we removed FFA from
     them, which is fine for pub lobbies, not for private ones"): the create window lists it and
     a private room's pool keeps it. From 2026-11-22 to 2026-11-27 no private room had it.
-  - **The pool the movie is sent** (`S1;M`) lists every entry, each `offered` 1: the movie names
+  - **The pool the movie is sent** (`S1;M`) lists every entry a private room may hold, each `offered` 1,
+    then the maps no create window lists, `offered` 0: Catch the Battery's and Arms Race's own, which a
+    Free for All card draws in a room that deals versions. The movie names
     and draws every card, room and match by it (from 2026-11-22 to 2026-11-27 Military Warehouses
     was left out, and a card on it was empty: no picture, name or mode; the owner, 2026-11-27:
-    "they don't get an icon in room voting"). Its `offered` 0, a map only an open room's card
-    shows and no create window lists, is read by the movie but not sent now.
+    "they don't get an icon in room voting").
   - **Free for All and Blackout are each on one card at the most** (the owner's of 2026-11-12:
     "Make it so blackout cannot be on two cards at the same time"; of 2026-11-22: "there can
     only be one ffa (or none)", plain or with any twist). A case of no mode repeats (above): a

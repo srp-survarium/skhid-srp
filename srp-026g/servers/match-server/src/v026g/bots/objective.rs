@@ -963,7 +963,8 @@ mod tests {
                 Err(error @ ModeError::NoRule(_)) => panic!("{id:?}: {error}"),
             }
         }
-        // The data has maps of the three offered modes, free-for-alls, and Blackout maps (as batteries).
+        // What the tests' data has maps of: Batteries (Blackout and Faction Wars too), Timed Batteries, Team Deathmatch
+        // and the free-for-all. The bots' other modes have maps on a release's data alone.
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4, 8]);
         assert!(blackout > 0);
         assert_eq!(wars, blackout);
