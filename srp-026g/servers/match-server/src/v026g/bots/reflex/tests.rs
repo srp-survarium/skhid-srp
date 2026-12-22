@@ -415,8 +415,9 @@ fn the_fire_range_follows_the_weapon_in_hand() {
         let ceiling = if class == "bolt" { 120.0 } else { 80.0 };
         assert_eq!(on.fire_range_m(gun(item), ceiling), range, "{item}");
     }
-    // No players' range for the pistols: the ceiling.
-    assert_eq!(on.fire_range_m(gun("tt_33"), 80.0), 80.0);
+    // No players' range was measured for the pistols and the machine guns: estimates.
+    assert_eq!(on.fire_range_m(gun("tt_33"), 80.0), 35.0);
+    assert_eq!(on.fire_range_m(gun("rpd"), 80.0), 65.0);
     // Under a ceiling that is lower, the ceiling.
     assert_eq!(on.fire_range_m(gun("mosin_nagant"), 100.0), 100.0);
     // The shotgun's bench variant is a row.
@@ -4372,6 +4373,31 @@ fn it_reloads_at_the_clip_counted_in_rounds_then_takes_the_pistol() {
     let before = presses.iter().filter(|(at, _)| *at < reloads[1]).count();
     assert_eq!(before, 8, "{presses:?} {reloads:?}");
     assert!(quiet(reloads[1], 3_077), "from empty");
+}
+
+/// A gun of fixed bursts (the Beretta 93R's three): a press fires them all, the next goes once their clips are over, and the last
+/// press fires what is left.
+#[test]
+fn a_press_of_a_burst_gun_fires_its_burst() {
+    let params = survarium::v026g::weapons::weapon_named("tt_33").unwrap();
+    let burst: &'static Gun = Box::leak(Box::new(Gun::of(&survarium::v026g::weapons::WeaponParams { first_fire_mode: 3, ..*params })));
+    let mut r = Reflex::armed(Some(Box::leak(Box::new(Arms { primary: (burst, 50), pistol: None, reserve: 50 }))));
+    let (c, mut rng) = (CombatTuning::default(), Rng::new(7));
+    let mut press = |r: &mut Reflex, now: u32| {
+        assert!(r.trigger(true, true, now, &c, 10.0, &mut rng));
+        r.hands().held().rounds
+    };
+    assert_eq!(burst.magazine, 8);
+    assert_eq!(press(&mut r, 1_000), 5);
+    assert_eq!(r.gun.clip_end, 1_000 + 3 * 200);
+    assert!(r.shots.next_press >= 1_000 + 3 * 200 + c.press_gap_ms);
+    let next = r.shots.next_press;
+    assert_eq!(press(&mut r, next), 2);
+    let next = r.shots.next_press;
+    assert_eq!((press(&mut r, next), r.shots.fired), (0, (next, 2)), "two were left");
+    // A press that was not sent (a jump) fired nothing.
+    r.hold_fire(next);
+    assert_eq!(r.hands().held().rounds, 2);
 }
 
 #[test]

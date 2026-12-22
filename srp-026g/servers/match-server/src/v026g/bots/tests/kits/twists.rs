@@ -46,18 +46,20 @@ fn dealt(profile: &MatchProfile, number: usize, weapon: usize) -> Option<(&'stat
 /// life's rounds, the pistol beside it.
 #[test]
 fn a_bot_holds_what_a_twist_dealt_it() {
-    every_bot_holds_what_every_twist_deals();
+    assert!(every_bot_holds_what_every_twist_deals() > 0, "Saloon's Colt beside the Winchester");
 }
 
-/// The same with the guns of the players' data.
+/// The same with the guns of the players' data. No bot has a pistol there: their skills hold Deep Pockets, with which a kit
+/// carries one weapon, so Saloon gives them the Winchester alone.
 #[test]
 #[ignore = "needs the live game data (SRP_GAME_DATA)"]
 fn on_the_live_data_a_bot_holds_what_a_twist_dealt_it() {
     survarium::v026g::game_data::init().expect("SRP_GAME_DATA names the server's game data");
-    every_bot_holds_what_every_twist_deals();
+    assert_eq!(every_bot_holds_what_every_twist_deals(), 0);
 }
 
-fn every_bot_holds_what_every_twist_deals() {
+/// How many of the kits have a pistol.
+fn every_bot_holds_what_every_twist_deals() -> u32 {
     let mut pistols = 0;
     for tier in BotTier::ALL {
         for role in BotRole::ALL {
@@ -86,5 +88,5 @@ fn every_bot_holds_what_every_twist_deals() {
             }
         }
     }
-    assert!(pistols > 0, "Saloon's Colt beside the Winchester");
+    pistols
 }

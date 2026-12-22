@@ -88,8 +88,7 @@ fn missing(tuning: &CombatTuning, (gun, ammo): Dealt) -> Vec<String> {
     need(reload_ms(row) > 0, "a reload's time");
     let range = tuning.fire_range_m(row, f32::INFINITY);
     need((10.0..=120.0).contains(&range), "a range");
-    // One press, one round: a queue of a few is fired by the press, and the bots' count would lose the rest.
-    need(row.auto || weapon.first_fire_mode == 1, "a first fire mode the bots count");
+    need(weapon.first_fire_mode != 0, "a first fire mode with a round in it");
     need(reach_of_item(dictionary, gun).is_some(), "how far its shot is heard");
     need(kicks().iter().any(|kick| kick.item == weapon.name), "its own kick");
     need(EnemyShot::named(weapon.name, ammo).is_some(), "its shot as an enemy's");
@@ -155,7 +154,7 @@ fn on_the_live_data_every_gun_a_match_can_deal_has_its_rows() {
         let gun = guns::gun(weapon.name).unwrap();
         let fired = match gun.handling {
             Handling::Burst(class) => format!("bursts ({class:?})"),
-            Handling::Semi => "a press a round".to_owned(),
+            Handling::Semi => format!("{} a press", gun.a_press),
             Handling::Bolt => "bolt or pump".to_owned(),
             Handling::Barrels => "two barrels".to_owned(),
         };

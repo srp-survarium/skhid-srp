@@ -125,8 +125,11 @@ pub struct Gun {
     /// `60 000 / rpm` ms.
     pub(super) rpm: u32,
     /// Its first fire mode is automatic (`fire_queue_types[0] == -1`): a
-    /// shot at every pass while the trigger is held; else one shot a press.
+    /// shot at every pass while the trigger is held; else [`Self::a_press`] shots a press.
     pub(super) auto: bool,
+    /// The shots of a press of a gun that is not automatic, whatever the trigger does after it (`fire_queue_types[0]`): 1, but
+    /// for a gun of fixed bursts (3: the Beretta 93R).
+    pub(super) a_press: u32,
     /// After a shot with a round left, the bolt is worked this long (a
     /// `chamber_a_round` state), ms; 0: none.
     pub(super) chamber_ms: u32,
@@ -350,9 +353,9 @@ impl Gun {
     }
 
     /// From one press to the next press that fires again, ms: the fire
-    /// clip, and the bolt after it.
+    /// clips of its shots, and the bolt after them.
     pub(super) fn cycle_ms(&self) -> u32 {
-        self.shot_ms().ceil() as u32 + self.chamber_ms
+        (self.shot_ms() * self.a_press as f32).ceil() as u32 + self.chamber_ms
     }
 
     /// The shots of an automatic weapon's trigger held `held_ms`: one as
@@ -457,6 +460,7 @@ impl Gun {
             magazine: w.magazine_capacity,
             rpm: w.rounds_per_minute,
             auto,
+            a_press: u32::try_from(w.first_fire_mode).unwrap_or(1).max(1),
             chamber_ms,
             reload,
             show_ms: ms(w.show_time),
@@ -2186,6 +2190,10 @@ mod tests {
         // A tier weapon from the data: the PP-2000's 750 a minute, 80 ms a
         // shot.
         assert_eq!(gun("pp2000").unwrap().cycle_ms(), 80);
+        // A gun of fixed bursts: its presses are three clips apart. An automatic one has no such count.
+        let burst = Gun::of(&survarium::v026g::weapons::WeaponParams { first_fire_mode: 3, ..*survarium::v026g::weapons::weapon_named("tt_33").unwrap() });
+        assert_eq!((burst.auto, burst.a_press, burst.cycle_ms()), (false, 3, 600));
+        assert_eq!((tt.a_press, ak.a_press), (1, 1));
     }
 
     /// A role's arms with the TT-33 and a clip of its ammo as weapon 2:
