@@ -29,7 +29,7 @@ use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::view::Place;
 use super::super::view::Tracker;
-use super::super::{Bot, Bots, accuracy, foliage, grass, hit_share, kin, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
+use super::super::{Bot, Bots, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
 #[cfg(feature = "jump-test")]
@@ -359,14 +359,9 @@ impl Bots {
         self.layers.perch_share = self.mode.objective().score().and_then(|score| table.perch_share(self.level, score));
     }
 
-    /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].
-    pub(crate) fn set_foliage(&mut self, foliage: foliage::Foliage) {
-        self.layers.foliage = foliage;
-    }
-
-    /// The map's grass (`bot-grass.json`); before [`Self::map_ready`].
-    pub(crate) fn set_grass(&mut self, grass: grass::Grass) {
-        self.layers.grass = grass;
+    /// What hides a man on the map (`bot-leaves.bin`, `bot-grass.json`); before [`Self::map_ready`].
+    pub(crate) fn set_leaves(&mut self, leaves: leaves::Leaves) {
+        self.layers.leaves = leaves;
     }
 
     /// A place added to the match (a late joiner: never a bot).

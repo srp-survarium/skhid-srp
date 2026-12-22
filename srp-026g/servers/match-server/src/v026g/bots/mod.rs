@@ -73,7 +73,6 @@ mod death_log;
 mod encode;
 mod escape;
 mod field_source;
-pub mod foliage;
 mod friends;
 pub mod grass;
 mod grenade_threat;
@@ -175,6 +174,7 @@ mod geom;
 #[cfg(test)]
 mod hold_trace;
 mod layers;
+pub mod leaves;
 mod pace;
 #[cfg(test)]
 mod pair_counts;

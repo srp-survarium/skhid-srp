@@ -59,9 +59,9 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
 - `maps/`: parts split out of `maps.rs`: `maps/build_map.rs` (one map made: its files read, or built and written), `maps/prebuilt.rs` (the maps built ahead of a release), `maps/relabel.rs` (built files put under new names); `maps/tests.rs` holds the unit tests.
 - `maps_cache.rs`: a map pre-build through the shared cache of built maps.
-- `layers.rs`: what the match is told of its map besides the walk grid (`MapLayers`: routes, bushes, grass).
+- `layers.rs`: what the match is told of its map besides the walk grid (`MapLayers`: routes, leaves, grass).
 - `routes.rs`: the routes humans took, per map, mode and side (the private `bot-routes.json`).
-- `foliage.rs`: bushes that stop a human's eye but not the bullet mesh.
+- `leaves.rs`: how much of a man the map's leaves and grass hide, which stop a human's eye but not the bullet mesh.
 - `grass.rs`: grass that hides a crouched body from a human but not from the bullet mesh.
 - `anomalies.rs`: which anomaly zones are on and when they switch, run on the match clock as the client runs them.
 - `hazards.rs`: where the map hurts a body: the damage zones marked on the walk grid's floors.

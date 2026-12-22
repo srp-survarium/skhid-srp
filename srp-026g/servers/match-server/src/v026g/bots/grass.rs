@@ -28,7 +28,7 @@ use std::path::Path;
 use mapdata::Vec3;
 use serde::Deserialize;
 
-pub(crate) use super::foliage::Source;
+pub(crate) use super::leaves::Source;
 
 /// The file's name in the mapdata folder (`SRP_MAPDATA_DIR`), read when
 /// `SRP_BOT_GRASS` is unset.
@@ -37,7 +37,7 @@ pub const DEFAULT_FILE: &str = "bot-grass.json";
 /// How far from the eye, metres, the client still draws grass.
 const DRAW_M: f32 = 100.0;
 
-/// A chest over the feet of a body that stands is [`super::foliage::CHEST_M`];
+/// A chest over the feet of a body that stands is [`super::leaves::CHEST_M`];
 /// of a crouched one, metres (the aim point's chest, `aimpoint::Part`).
 pub(super) const CROUCHED_CHEST_M: f32 = 0.72;
 
@@ -178,29 +178,6 @@ impl Grass {
     }
 }
 
-/// The bench's count of the sights that began ([`crate::v026g::bots::think::remember`]) and
-/// the metres of grass on their lines.
-#[cfg(test)]
-pub(super) mod through {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    /// Sights begun with the setting on, those through half a metre of
-    /// grass or more, the grass metres of all, in millimetres, and the
-    /// delay the grass added to them, ms.
-    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-
-    pub(crate) fn count(metres: f32, added_ms: u32) {
-        COUNTS[0].fetch_add(1, Ordering::Relaxed);
-        COUNTS[1].fetch_add(u64::from(metres >= 0.5), Ordering::Relaxed);
-        COUNTS[2].fetch_add((metres * 1000.0) as u64, Ordering::Relaxed);
-        COUNTS[3].fetch_add(u64::from(added_ms), Ordering::Relaxed);
-    }
-
-    pub(crate) fn counts() -> [u64; 4] {
-        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,7 +244,7 @@ mod tests {
         let crouched = g.metres(eye, feet + Vec3::new(0.0, CROUCHED_CHEST_M, 0.0));
         let standing = g.metres(
             eye,
-            feet + Vec3::new(0.0, super::super::foliage::CHEST_M, 0.0),
+            feet + Vec3::new(0.0, super::super::leaves::CHEST_M, 0.0),
         );
         assert!(crouched > 0.9, "{crouched}");
         assert!(standing < crouched, "{standing} {crouched}");

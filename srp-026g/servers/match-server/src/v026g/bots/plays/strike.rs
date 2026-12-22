@@ -19,7 +19,7 @@ use super::ground::walks_from;
 use super::{
     Candidate, Ctx, DETOUR, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, goals,
 };
-use crate::v026g::bots::foliage::CHEST_M;
+use crate::v026g::bots::leaves::CHEST_M;
 use crate::v026g::bots::geom::yaw_to;
 use crate::v026g::bots::kin::wrap;
 use crate::v026g::bots::know::Track;

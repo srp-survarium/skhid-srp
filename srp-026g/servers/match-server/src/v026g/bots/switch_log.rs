@@ -8,7 +8,7 @@ use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::{foliage, grass, routes};
+use super::{grass, leaves, routes};
 
 /// `sha256:` and the first 12 hex digits of the SHA-256 of `bytes`.
 pub(super) fn bytes_sha(bytes: &[u8]) -> String {
@@ -67,13 +67,13 @@ fn mapdata(dir: Option<&Path>) -> String {
     )
 }
 
-/// The line `data files: ...` of a match: the tuning part ([`super::tuning::LoadedTuning::data_line`] for a server), the routes table, the foliage and
+/// The line `data files: ...` of a match: the tuning part ([`super::tuning::LoadedTuning::data_line`] for a server), the routes table, the leaves and
 /// the grass files, and the mapdata folder. The arguments are the variables and the folder the bots read them from
-/// (`SRP_BOT_ROUTES`, `SRP_BOT_FOLIAGE`, `SRP_BOT_GRASS`).
+/// (`SRP_BOT_ROUTES`, `SRP_BOT_LEAVES`, `SRP_BOT_GRASS`).
 pub(crate) fn data_files(
     tuning: &str,
     routes_var: Option<&OsStr>,
-    foliage_var: Option<&OsStr>,
+    leaves_var: Option<&OsStr>,
     grass_var: Option<&OsStr>,
     mapdata_dir: Option<&Path>,
 ) -> String {
@@ -82,15 +82,15 @@ pub(crate) fn data_files(
         routes::Source::Off => file("routes", None, true),
         routes::Source::Missing => file("routes", None, false),
     };
-    let foliage = match foliage::Source::choose(foliage_var, mapdata_dir) {
-        foliage::Source::Set(path) | foliage::Source::Default(path) => file("foliage", Some(&path), false),
-        foliage::Source::None => file("foliage", None, false),
+    let leaves = match leaves::Source::choose(leaves_var, mapdata_dir) {
+        leaves::Source::Set(path) | leaves::Source::Default(path) => file("leaves", Some(&path), false),
+        leaves::Source::None => file("leaves", None, false),
     };
     let grass = match grass::Source::choose_file(grass_var, mapdata_dir, grass::DEFAULT_FILE) {
         grass::Source::Set(path) | grass::Source::Default(path) => file("grass", Some(&path), false),
         grass::Source::None => file("grass", None, false),
     };
-    format!("data files: {tuning}; {routes}; {foliage}; {grass}; {}", mapdata(mapdata_dir))
+    format!("data files: {tuning}; {routes}; {leaves}; {grass}; {}", mapdata(mapdata_dir))
 }
 
 /// The line `env switches: ...`: the switches the lobby and the loadouts read once from the environment. Their reading
@@ -120,10 +120,10 @@ mod tests {
         let line = data_files(&LoadedTuning::default().data_line(), None, None, None, Some(&dir));
         assert!(line.starts_with("data files: tuning=defaults; routes="), "{line}");
         assert!(line.contains("bot-routes.json sha256:"), "{line}");
-        assert!(line.contains("foliage=none; grass=none;"), "{line}");
+        assert!(line.contains("leaves=none; grass=none;"), "{line}");
         assert!(line.contains("(1 files, format unreadablex1, names+sizes sha256:"), "{line}");
         let off = data_files("tuning=defaults", Some(OsStr::new("off")), Some(OsStr::new("off")), None, Some(&dir));
-        assert!(off.contains("routes=off; foliage=none"), "{off}");
+        assert!(off.contains("routes=off; leaves=none"), "{off}");
         let tuning = dir.join("tuning.json");
         std::fs::write(&tuning, b"{}").unwrap();
         let with = data_files(&LoadedTuning::from_file(&tuning).unwrap().data_line(), None, None, None, None);

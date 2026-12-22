@@ -59,7 +59,7 @@ fn a_carrier_is_still_when_his_places_keep_within_their_error() {
 }
 
 /// The noticing delay is asked when a sight begins, not at every report
-/// of it (a delay that costs, [`crate::v026g::bots::foliage`], is worked out once).
+/// of it (a delay that costs, [`crate::v026g::bots::leaves`], is worked out once).
 #[test]
 fn the_noticing_delay_is_asked_once_for_a_sight() {
     let asked = std::cell::Cell::new(0);

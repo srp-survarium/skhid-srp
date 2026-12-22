@@ -131,8 +131,6 @@ fn topics(bodies: usize) -> Vec<Box<dyn RouteTopic>> {
         fix_floors_in_air(),
         fix_gaps(),
         Box::new(flights::Flights::new(bodies)),
-        foliage(),
-        grass(),
         held(),
         holder_stand_sight(),
         in_flight_holds(),

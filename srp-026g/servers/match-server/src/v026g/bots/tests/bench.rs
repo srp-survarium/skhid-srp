@@ -1095,7 +1095,7 @@ fn say_the_switches() {
         crate::v026g::bots::switch_log::data_files(
             &tuning,
             settings.var_os("SRP_BOT_ROUTES").as_deref(),
-            settings.var_os("SRP_BOT_FOLIAGE").as_deref(),
+            settings.var_os("SRP_BOT_LEAVES").as_deref(),
             settings.var_os("SRP_BOT_GRASS").as_deref(),
             mapdata.as_deref(),
         )

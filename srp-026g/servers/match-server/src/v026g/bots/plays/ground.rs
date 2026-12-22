@@ -16,7 +16,7 @@ use mapdata::regions::Regions;
 
 use super::goals;
 use super::memo::STOREY_GAP_M;
-use crate::v026g::bots::foliage::CHEST_M;
+use crate::v026g::bots::leaves::CHEST_M;
 use crate::v026g::bots::sense::in_view;
 use crate::v026g::bots::smoke::Veil;
 use crate::v026g::bots::tactics::Tactics;

@@ -1,6 +1,8 @@
 //! The bots of one match as the lobby and the live server give them, before the stand-in game is set up.
 
 use super::arming::Kits;
+use super::super::super::grass;
+use super::super::super::leaves::{Leaves, Source};
 use super::*;
 use std::time::Instant;
 use survarium::v026g::lobby::rooms::RoomSize;
@@ -151,28 +153,19 @@ fn see_late(bots: &mut Bots, places: usize, seed: u32) -> Vec<u32> {
     ping_ms
 }
 
-/// The map's routes, bushes and grass, as the run has them.
+/// The map's routes, leaves and grass, as the run has them.
 fn give_map_data(bots: &mut Bots, run: &Run, map: &MapBench) {
     let Run { ref dir, ref table, .. } = *run;
     let MapBench { ref project, .. } = *map;
     if let Some(table) = table {
         bots.set_routes(table);
     }
-    // The bushes a sight line crosses (`SRP_BOT_FOLIAGE`, else `bot-foliage.json` of the mapdata folder).
-    if let super::super::foliage::Source::Set(path) | super::super::foliage::Source::Default(path) = super::super::foliage::Source::choose(
-        bench_settings().var_os("SRP_BOT_FOLIAGE").as_deref(),
-        Some(dir),
-    ) {
-        bots.set_foliage(super::super::foliage::Foliage::load(&path, project).unwrap());
-    }
-    // The grass (`SRP_BOT_GRASS`, else `bot-grass.json` of the mapdata folder).
-    if let super::super::grass::Source::Set(path) | super::super::grass::Source::Default(path) = super::super::grass::Source::choose_file(
-        bench_settings().var_os("SRP_BOT_GRASS").as_deref(),
-        Some(dir),
-        super::super::grass::DEFAULT_FILE,
-    ) {
-        bots.set_grass(super::super::grass::Grass::load(&path, project).unwrap());
-    }
+    // What hides a man: the grass (`SRP_BOT_GRASS`, else `bot-grass.json` of the mapdata folder).
+    let grass = match Source::choose_file(bench_settings().var_os("SRP_BOT_GRASS").as_deref(), Some(dir), grass::DEFAULT_FILE) {
+        Source::Set(path) | Source::Default(path) => grass::Grass::load(&path, project).unwrap(),
+        Source::None => Default::default(),
+    };
+    bots.set_leaves(Leaves::new(grass.into()));
 }
 
 /// What each bot's weapon is to the others: its kind, its shot reach, its shots.

@@ -58,8 +58,8 @@ use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::motor::Hurt;
 use crate::v026g::bots::objective::ModeRules;
 use crate::v026g::bots::reflex::WeaponKind;
-use crate::v026g::bots::foliage::{self, Foliage};
 use crate::v026g::bots::grass::{self, Grass};
+use crate::v026g::bots::leaves::Leaves;
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
 use crate::v026g::bots::side::Side;
@@ -300,7 +300,7 @@ impl Walkers {
             switch_log::data_files(
                 &loaded.data_line(),
                 std::env::var_os("SRP_BOT_ROUTES").as_deref(),
-                std::env::var_os("SRP_BOT_FOLIAGE").as_deref(),
+                std::env::var_os("SRP_BOT_LEAVES").as_deref(),
                 std::env::var_os("SRP_BOT_GRASS").as_deref(),
                 maps.dir(),
             )
@@ -439,16 +439,10 @@ impl Walkers {
             if let Some(table) = route_table(id, var.as_deref(), walkers.maps.dir()) {
                 walkers.bots.set_routes(&table);
             }
-            // The bushes a sight line crosses (a private file; without it no bush hides anyone).
-            let var = std::env::var_os("SRP_BOT_FOLIAGE");
-            if let Some(foliage) = foliage_of(id, project, var.as_deref(), walkers.maps.dir()) {
-                walkers.bots.set_foliage(foliage);
-            }
-            // The grass a sight line crosses (the same: a private file, none without it).
+            // What hides a man on the map: its grass (a private file; without it no grass hides anyone).
             let var = std::env::var_os("SRP_BOT_GRASS");
-            if let Some(grass) = grass_of(id, project, var.as_deref(), walkers.maps.dir()) {
-                walkers.bots.set_grass(grass);
-            }
+            let grass = grass_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
+            walkers.bots.set_leaves(Leaves::new(grass));
             walkers
         })
     }
@@ -1813,28 +1807,6 @@ fn route_table(
     }
 }
 
-/// The bushes of `project` a match's bots get ([`foliage::Source::choose`]): `var` is
-/// `SRP_BOT_FOLIAGE`, `mapdata` the mapdata folder. A file that fails to load: a warning.
-fn foliage_of(
-    id: u32,
-    project: &str,
-    var: Option<&std::ffi::OsStr>,
-    mapdata: Option<&std::path::Path>,
-) -> Option<Foliage> {
-    static CACHE: JsonTableCache<(std::path::PathBuf, String), Foliage> = JsonTableCache::new();
-    let path = match foliage::Source::choose(var, mapdata) {
-        foliage::Source::Set(path) | foliage::Source::Default(path) => path,
-        foliage::Source::None => return None,
-    };
-    match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Foliage::load(&path, project)) {
-        Ok(foliage) => Some((*foliage).clone()),
-        Err(why) => {
-            log::warn!("Match {id:#x}: the bot foliage not used ({why})");
-            None
-        }
-    }
-}
-
 /// The grass of `project`'s level a match's bots get ([`grass::Source::choose_file`]): `var` is
 /// `SRP_BOT_GRASS`, `mapdata` the mapdata folder. A file that fails to load: a warning.
 fn grass_of(
@@ -1842,14 +1814,14 @@ fn grass_of(
     project: &str,
     var: Option<&std::ffi::OsStr>,
     mapdata: Option<&std::path::Path>,
-) -> Option<Grass> {
+) -> Option<Arc<Grass>> {
     static CACHE: JsonTableCache<(std::path::PathBuf, String), Grass> = JsonTableCache::new();
     let path = match grass::Source::choose_file(var, mapdata, grass::DEFAULT_FILE) {
         grass::Source::Set(path) | grass::Source::Default(path) => path,
         grass::Source::None => return None,
     };
     match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Grass::load(&path, project)) {
-        Ok(grass) => Some((*grass).clone()),
+        Ok(grass) => Some(grass),
         Err(why) => {
             log::warn!("Match {id:#x}: the bot grass not used ({why})");
             None

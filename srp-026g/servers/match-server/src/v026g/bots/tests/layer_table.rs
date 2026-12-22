@@ -40,7 +40,6 @@ const KNOWN: &[(&str, &str)] = &[
     ("facts", "signals"),
     ("facts", "threat"),
     ("fairness", "plays"),
-    ("foliage", "know"),
     ("grenade_threat", "features"),
     ("guns", "features"),
     ("jump_arc", "body"),

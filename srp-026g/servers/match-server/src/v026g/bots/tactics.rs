@@ -289,10 +289,8 @@ pub struct Tactics {
     /// The teams' escapes from pockets that worked, and their trapped bots
     /// (`escape.rs`), for the match.
     pub(super) escapes: super::escape::Board,
-    /// The bushes a sight line crosses (`foliage.rs`); none without the file.
-    pub(super) foliage: Arc<super::foliage::Foliage>,
-    /// The grass a sight line crosses (`grass.rs`); none without the file.
-    pub(super) grass: Arc<super::grass::Grass>,
+    /// How much of a man the map's leaves and grass hide (`leaves.rs`); nothing without the files.
+    pub(super) leaves: super::leaves::Leaves,
     /// Whether the fight's side step is refused onto the band of a lip
     /// (`Tuning::aim.combat.clear_step_sees_lip`, [`Self::clear_step_for`]).
     pub(super) clear_step_sees_lip: bool,
@@ -413,8 +411,7 @@ impl Tactics {
             dry_parts: Default::default(),
             dry_reach: Default::default(),
             escapes: Default::default(),
-            foliage: Default::default(),
-            grass: Default::default(),
+            leaves: Default::default(),
             clear_step_sees_lip: false,
             use_ray_m: mapdata::stands::USE_RAY_M,
             cover_tally: CoverTally::default(),

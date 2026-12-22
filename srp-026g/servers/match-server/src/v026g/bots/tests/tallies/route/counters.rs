@@ -887,34 +887,6 @@ pub(super) fn off_floor_goals() -> Box<dyn RouteTopic> {
     )
 }
 
-/// The sights begun, those through half a metre of bush or more, and the bush metres of all
-/// (`foliage::through`).
-pub(super) fn foliage() -> Box<dyn RouteTopic> {
-    Delta::of(
-        || super::super::foliage::through::counts().to_vec(),
-        |d, line| {
-            line.ends.push(format!(
-                "foliage_sights {} foliage_sights_through {} foliage_mm {} foliage_added_ms {}",
-                d[0], d[1], d[2], d[3]
-            ));
-        },
-    )
-}
-
-/// With `sense.grass_notice` on: the sights begun, those through half a metre of grass or more, the
-/// grass metres of all, and the delay the grass added (`grass::through`).
-pub(super) fn grass() -> Box<dyn RouteTopic> {
-    Delta::of(
-        || super::super::grass::through::counts().to_vec(),
-        |d, line| {
-            line.ends.push(format!(
-                "grass_sights {} grass_sights_through {} grass_mm {} grass_added_ms {}",
-                d[0], d[1], d[2], d[3]
-            ));
-        },
-    )
-}
-
 /// [no-way crossing] The crossings asked for a no-way a body's shut landings may make, found, taken, and ended
 /// (`crossing::past_shuts`).
 pub(super) fn past_shuts() -> Box<dyn RouteTopic> {

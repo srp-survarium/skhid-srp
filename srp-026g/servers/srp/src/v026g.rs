@@ -989,12 +989,12 @@ fn supervise(
 
 /// `GET /bot-data`'s files (`web_server::BotData`), each under its path in the mapdata folder, where `srp_offline` reads
 /// it: of each map offered against bots whose built files are there, its map file and its three built files
-/// (`built/<name>`), then the routes, foliage and grass files the bots read (under their default names).
+/// (`built/<name>`), then the routes, leaves and grass files the bots read (under their default names).
 fn bot_data_files(
     built: &lobby::pvb::BuiltMaps,
     mapdata: Option<&matches::Mapdata>,
 ) -> Vec<(String, std::path::PathBuf)> {
-    use matches::bots::{foliage, grass, routes};
+    use matches::bots::{grass, leaves, routes};
     let Some(matches::Mapdata { dir, .. }) = mapdata else {
         return Vec::new();
     };
@@ -1014,9 +1014,9 @@ fn bot_data_files(
     {
         files.push((routes::DEFAULT_FILE.to_owned(), path));
     }
-    for (variable, name) in [("SRP_BOT_FOLIAGE", foliage::DEFAULT_FILE), ("SRP_BOT_GRASS", grass::DEFAULT_FILE)] {
-        if let foliage::Source::Set(path) | foliage::Source::Default(path) =
-            foliage::Source::choose_file(var_os(variable).as_deref(), Some(dir), name)
+    for (variable, name) in [("SRP_BOT_LEAVES", leaves::DEFAULT_FILE), ("SRP_BOT_GRASS", grass::DEFAULT_FILE)] {
+        if let leaves::Source::Set(path) | leaves::Source::Default(path) =
+            leaves::Source::choose_file(var_os(variable).as_deref(), Some(dir), name)
         {
             files.push((name.to_owned(), path));
         }

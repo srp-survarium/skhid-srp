@@ -436,7 +436,7 @@ fn schedule(bot: &mut Bot, tuning: &Tuning, now: u32) -> bool {
 /// his chest. A ray of the poll's budget; refused it, the bot has not looked.
 fn man_in_sight(due: &Due, at: Vec3, rays: &mut RayBudget) -> bool {
     let Due { view, me, tactics, tuning, .. } = *due;
-    let (eye, chest) = (me.eye(), at + Vec3::new(0.0, super::foliage::CHEST_M, 0.0));
+    let (eye, chest) = (me.eye(), at + Vec3::new(0.0, super::leaves::CHEST_M, 0.0));
     (chest - eye).length() <= tuning.sense.sight_m
         && sense::in_view(me.feet, me.yaw, at, tuning.sense.view_deg)
         && !view.smoke.veil(view.clock, &tuning.smoke).hides(eye, chest)
@@ -602,47 +602,14 @@ fn sense_batteries(
 
 /// The memory takes the percepts, each after its notice time.
 fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
-    let Due {
-        now,
-        view,
-        me,
-        tuning,
-        tactics,
-    } = *due;
+    let Due { now, me, tuning, .. } = *due;
     let skill = bot.skill;
     let notice_factor = signals::mix(tuning.aim.notice, skill);
     let feet = me.feet;
     bot.memory.update(
         percepts,
         now,
-        |p: &Percept| {
-            let base = sense::notice_ms(&tuning.sense, p.at.distance_xz(feet), p.busy, notice_factor);
-            if p.source != Source::Seen {
-                return base;
-            }
-            // Target chest height follows posture (standing vs crouched) for both bushes and grass.
-            let chest = match view.place(p.who) {
-                Some(body) if body.crouched() => super::grass::CROUCHED_CHEST_M,
-                _ => super::foliage::CHEST_M,
-            };
-            let target_chest = p.at + Vec3::new(0.0, chest, 0.0);
-            // A sight that begins through bushes (`foliage.rs`) is noticed later.
-            let metres = tactics.foliage.metres(me.eye(), target_chest);
-            let delayed = super::foliage::noticing_ms(base, metres, tuning.sense.bush_notice, tuning.sense.foliage_cap);
-            bench!(super::foliage::through::count(metres, delayed - base));
-            if tuning.sense.grass_notice <= 0.0 {
-                return delayed;
-            }
-            // And through grass (`grass.rs`): the chest of the body as he is, standing or crouched.
-            let hidden = tactics.grass.metres(me.eye(), target_chest);
-            let delayed_in_grass = super::foliage::noticing_ms_hidden(
-                base,
-                tuning.sense.bush_notice * metres + tuning.sense.grass_notice * hidden,
-                tuning.sense.foliage_cap,
-            );
-            bench!(super::grass::through::count(hidden, delayed_in_grass - delayed));
-            delayed_in_grass
-        },
+        |p: &Percept| sense::notice_ms(&tuning.sense, p.at.distance_xz(feet), p.busy, notice_factor),
         tuning.cheats.forget_ms.max(tuning.sense.forget_ms),
         tuning.sense.drop_ms,
     );
