@@ -1806,7 +1806,13 @@ impl Ctx<'_> {
 
     /// Whether `kind` on `target` is set aside for this bot now: by its own failures (`BotFacts::set_aside`), and with
     /// [take.team_memory] a battery its team set aside (`collect::TeamTakes`).
+    ///
+    /// Never a player alone's roam: it draws its goal anew each time, none that no way led to lately, and with no round left the
+    /// bot has no other play (it stood for up to 20 s with none).
     fn set_aside(&self, kind: PlayKind, target: TargetRef) -> bool {
+        if kind == PlayKind::Roam && matches!(self.me.side, Side::Lone(_)) {
+            return false;
+        }
         self.bot.set_aside.iter().any(|&(k, t, until)| k == kind && t == target && self.now < until)
             || (kind == PlayKind::Collect
                 && matches!(target, TargetRef::Battery(b) if self.team.battery(b).is_some_and(|known| self.team.taking.takes.aside(b, known.at, self.now))))
