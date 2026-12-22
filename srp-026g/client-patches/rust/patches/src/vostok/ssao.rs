@@ -173,3 +173,10 @@ pub fn set_sent_radius(ctx: &Context<'_>, radius: f32) {
     // SAFETY: as `sent_radius`; the upload at 0x17DA91 copies it.
     unsafe { raw::site::ssao_parameters::frame(ctx).expect("the site's ESP").radius().write(radius) }
 }
+
+/// Technique 2 of effect_downsample, reserved for the AO call.
+pub(crate) fn select_depth_pass(ctx: &Context<'_>) {
+    // SAFETY: at ao_depth.draw the native call's last argument is on
+    // this thread's stack. Both builds of the effect include technique 2.
+    unsafe { raw::site::ao_depth_draw::frame(ctx).expect("AO call frame").technique().write(2) }
+}

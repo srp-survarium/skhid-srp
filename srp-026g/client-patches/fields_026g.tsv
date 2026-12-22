@@ -2425,6 +2425,7 @@ vostok::render::shadow_loop_frame	scroll	0x34	f32	in the scroll's loop, the casc
 vostok::render::postprocess_frame	grain_scale	0x70	f32	z of image_grain_parameters at esp+68h, scaled by render width at 0x1B2518, passed to 0x1AFB10 at 0x1B2B75
 vostok::render::postprocess_frame	grain_intensity	0x31C	f32	authored image_grain_intensity in the frame copy of the environment (+20Ch, 0x34F399)
 vostok::render::postprocess_frame	has_lens_mask	0x17	u8	texture presence (setne 0x1B248C), tested before binding t_lensdirt
+vostok::render::ao_depth_frame	technique	0x4	u32	Technique index for renderer::downsample (0x141719), pushed as 1 by the AO stage at 0x17D987. Patch 425 selects 2 only here.
 vostok::render::postprocess_frame	bloom_ratio	0x340	f32	environment+230h (0x34F530), alpha bloom_scale
 vostok::render::postprocess_frame	bloom_red	0x348	f32	environment+238h (0x34F581), linear halo colour passed to 0x1AF500
 vostok::render::postprocess_frame	bloom_green	0x34C	f32	environment+23Ch

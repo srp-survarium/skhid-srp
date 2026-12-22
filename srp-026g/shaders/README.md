@@ -352,3 +352,11 @@ v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0
 For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
+
+### AO receiver depth (#4284)
+
+`ao_receiver_depth_pack.py <output>` builds `ao-receiver-depth@1` for patch 425.
+Only the AO call to the shared reduction uses this technique. Its single depth read
+at the contact receiver's full-resolution texel replaces the average of four. The
+older weather profiles share the target. Check those, thin silhouettes in motion
+and both upsample filters before selecting. See `renderer-026g.md` for the draw site.
