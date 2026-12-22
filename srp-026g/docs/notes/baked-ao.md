@@ -123,11 +123,12 @@ are 6 grids, `v011w_level_03`'s 15 projects 15.
   `ssao.parameters` (patch 240) sends every screen-space program half its radius (Horizon AO 0.31 m
   instead of 0.625 m on `level_07`): what is nearer than a cell, and what moves. What that costs: things
   thinner than a cell (trusses, cage bars, a barrel's foot) lose the part of their screen-space shade
-  that lay past the shorter reach, and the grid cannot hold them; 12 to 22 % of the pixels of the six
-  test views are more than 2 % brighter than without a grid, in the ratio pictures on such things and
-  along creases. `srp_baked_ao wide`
-  keeps the whole radius (never brighter than before, the grid as a floor under the screen-space
-  shade), for the owner to compare.
+  that lay past the shorter reach, and the grid cannot hold them. On the Radar Station's three test
+  views the brightest hundredth of the pixels against the picture without a grid is 1.36 to 1.40 times
+  as bright, where two captures of the same picture differ by 1.19 to 1.22 (the frame's grain); in the
+  ratio pictures they are such things and the lines along creases. `srp_baked_ao wide` keeps the whole
+  radius, the grid as a floor under the screen-space shade (1.16 to 1.20, the grain's), for the owner to
+  compare. OBSERVED.
 - **Without a grid** (no file for the map, a file this build does not read, the switch off, another
   scene drawn): the constants are zero and the program returns the screen-space value. OBSERVED: the
   Radar Station's three views with the switch off against the same exe without the pack, mean luma
