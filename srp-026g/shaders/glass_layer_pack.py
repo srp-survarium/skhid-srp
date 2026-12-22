@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Split the one-layer glass's G-buffer programs by a mode in place of the screen row, and lay the
-layer they draw over the kept frame (#4569).
+layers they draw over the kept frame (#4569).
 
     glass_layer_pack.py <stock resources.db> <content packs folder> <new pack folder>
 
@@ -15,19 +15,28 @@ This pack's program ends it
 
     layer       = mode.Load(int3(0, 0, 0)).x != 0     (Texture2D, slot 125)
     albedo.a    = layer ? alpha : 1
-    if (layer != see_through) discard
+    before      = depth.Load(int3(SV_Position.xy, 0)).x   (Texture2D, slot 123)
+    peeled      = layer && before != 0 && SV_Position.z <= before + 1.8e-7
+    if (layer != see_through || peeled) discard
 
 The opaque pass (nothing at slot 125, which reads 0) keeps what is not see-through
-with alpha 1, the layer pass (the exe binds a nonzero texel) keeps what is, with its
-alpha. The texture is declared in the code alone: the engine builds a program's
-texture table from the reflection, which stays as it was, as do the signatures.
-Every other instruction stays where it was: the alpha test's discard is before the test.
+with alpha 1, a layer pass (the exe binds a nonzero texel) keeps what is, with its
+alpha. The layers of a pixel's sheets are drawn front to back: for the second and later
+ones the exe binds the depth of the layer before at slot 123 (the depth-stencil's copy,
+nothing for the first), and a texel at or in front of it is discarded, so the depth test
+keeps the nearest sheet behind it. 1.8e-7 is three steps of the 24-bit depth the copy
+holds of the same z. The textures are declared in the code alone: the engine builds a
+program's texture table from the reflection, which stays as it was; the input signature
+differs in the position's components read. Every other instruction stays where it was:
+the alpha test's discard is before the test.
 
 Both programs of the one-layer resolve (olta_blend.ps, the game's) become
-sm_4_0/glass_composite.ps: the lit layer over the kept frame, which the exe binds at
-slot 125 too, by the albedo's alpha where that is a see-through texel's. Its reflection
-is the same source's with the engine's two textures alone, at the game's slots. It loads
-texels and reads no constant, so the game's sampler and constant buffer are not in it.
+sm_4_0/glass_composite.ps, which the mode at slot 125 gives three forms: a step adds the
+lit layer to the prefix of the layers before it (slot 124) by the albedo's alpha where
+that is a see-through texel's, the last fill lays the prefix over the kept frame (slot
+123), and with nothing bound it is the frame as it is. Its reflection is the same source's
+with the engine's two textures alone, at the game's slots. It loads texels and reads no
+constant, so the game's sampler and constant buffer are not in it.
 
 The reflection's stencil mark (effect_ssr's technique 1, ssr_stencil_mask.ps, the
 game's own program on both the game's and patch 440's path) is the game's source with
@@ -47,8 +56,8 @@ from post_blend_pack import HERE, STOCK_DB, dxbc_at
 from recover import Db, Fxc
 
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
-from shaders import (INPUT, OUTPUT, Program, dest, float_bits, ins, resources, scalar, store, string, uint,  # noqa: E402
-                     value)
+from shaders import (INPUT, OUTPUT, Program, dest, float_bits, ins, resources, scalar, store, string,  # noqa: E402
+                     swizzled, uint, value)
 
 RESOLVE, MASK = 'olta_blend.ps', 'ssr_stencil_mask.ps'
 FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058, RESOLVE: 2, MASK: 1}
@@ -58,8 +67,13 @@ LAYERS = MATERIAL_PACKS + ('parallax-near', 'static-detail', 'olta-coverage', 's
                            'grass-edges')
 COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
 INPUTS = 'dab90da25f4fab4ba4321156e1236aab0b9e0c0dc9d9d3a4c34d39c9403d7cce'
-MODE_SLOT, ALBEDO_SLOT = 125, 124
-AND, DISCARD, ENDIF, FTOU, IEQ, IF, INE, LD, LT, MOVC, NE = 1, 13, 21, 28, 32, 31, 39, 45, 49, 55, 57
+# What the exe binds for a layer's run: to the G-buffer programs the mode and the depth of the layer
+# before, to the stencil mark the mode and the albedo, to the composite the mode, the prefix and the kept frame.
+MODE_SLOT, ALBEDO_SLOT, PREFIX_SLOT, DEPTH_SLOT, KEPT_SLOT = 125, 124, 124, 123, 123
+DEPTH_STEPS = 1.8e-7
+ADD, AND, DISCARD, ENDIF, FTOI, FTOU, GE, IEQ, IF, INE = 0, 1, 13, 21, 27, 28, 29, 32, 31, 39
+LD, LT, MOV, MOVC, NE, OR = 45, 49, 54, 55, 57, 60
+POSITION = 100  # dcl_input_ps_siv
 NONZERO = 1 << 18
 RESOURCE = 88
 # Instructions whose operands are all read, and those that write their first two.
@@ -70,9 +84,9 @@ BLOCK, BLOCK_END = {IF, 48, 76}, {ENDIF, 22, 23}
 # or, the roundings, rsq, sqrt, xor and their integer forms.
 COMPONENTWISE = {0, 1, 14, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 39, 40, 43, 47, 49, 50, 51, 52, 54,
                  55, 56, 57, 59, 60, 64, 65, 66, 67, 68, 75, 79, 80, 82, 83, 84, 86, 87}
-# STAT, as fxc counts the two forms of the test: lt and ne are float instructions, ieq and ine int
-# ones, `and` a uint one, ftou a conversion, if dynamic flow, endif one of the moves; ld is in none.
-FLOAT, UINT, DYNAMIC_FLOW, MOVES, CONVERSIONS = 4, 6, 8, 19, 21
+# STAT, as fxc counts them: lt, ne, add and ge are float instructions, ieq and ine int ones, `and` and
+# `or` uint ones, ftou and ftoi conversions, if dynamic flow, mov, discard and endif moves; ld is in none.
+FLOAT, UINT, DYNAMIC_FLOW = 4, 6, 8
 
 
 def component(dst):
@@ -201,27 +215,46 @@ def split(dx):
     # pair's where the program kept the test's last AND there.
     if not all(unread(ops, upper + 10, component(op[1:3])) for op in (row, paired)):
         raise ValueError('the test\'s result is read after it')
+    # The position: the row test read its y. The peel reads x, y and z.
+    at = position(signature)
+    register = uint(signature, at + 16)
+    declared, = [op for op in ops if op[0] & 2047 == POSITION and op[2] == register]
+    if signature[at + 20] != 15 or declared[1] & ~0xf0 != 0x101002 or declared[3] != 1:
+        raise ValueError('unexpected position')
+    signature[at + 21] |= 7
+    declared[1] |= 7 << 4
+    peel = p.temp()
+    zero = [0x4002, 0, 0, 0, 0]
     ops[upper+2:upper+10] = [
-        ins(LD, held, [0x4002, 0, 0, 0, 0], [0x107006, MODE_SLOT]),  # t125.xxxx
+        ins(LD, held, zero, [0x107006, MODE_SLOT]),  # t125.xxxx
         ins(NE, held, scratch, value(0)),
         ins(MOVC, target, scratch, alpha, value(float_bits(1))),
+        ins(FTOI, dest(peel, 3), swizzled(register, 'xyxx', INPUT)),
+        ins(MOV, dest(peel, 12), zero),
+        ins(LD, dest(peel, 1), swizzled(peel, 'xyzw'), [0x107006, DEPTH_SLOT]),  # t123.xxxx
+        ins(NE, dest(peel, 2), scalar(peel, 0), value(0)),
+        ins(ADD, dest(peel, 1), scalar(peel, 0), value(float_bits(DEPTH_STEPS))),
+        ins(GE, dest(peel, 1), scalar(peel, 0), scalar(register, 2, INPUT)),
+        ins(AND, dest(peel, 1), scalar(peel, 0), scalar(peel, 1)),
+        ins(AND, dest(peel, 1), scalar(peel, 0), scratch),
         ins(INE, held, scratch, pair),
+        ins(OR, held, scratch, scalar(peel, 0)),
         ins(DISCARD | NONZERO, scratch),
     ]
-    # The renderer binds the texture itself. Keep the engine's reflection table unchanged.
+    # The renderer binds the textures itself. Keep the engine's reflection table unchanged.
     textures = [i for i, op in enumerate(ops) if op[0] & 2047 == RESOURCE]
-    if not textures or any(ops[i][2] >= MODE_SLOT for i in textures):
+    if not textures or any(ops[i][2] >= DEPTH_SLOT for i in textures):
         raise ValueError('occupied texture slots')
-    ops.insert(textures[-1] + 1, [0x04001858, 0x107000, MODE_SLOT, 0x5555])
-    p.original_ops += 1  # STAT's instruction count excludes declarations
+    ops[textures[-1] + 1:textures[-1] + 1] = [[0x04001858, 0x107000, slot, 0x5555] for slot in (DEPTH_SLOT, MODE_SLOT)]
+    p.original_ops += 2  # STAT's instruction count excludes declarations
     stats = p.chunks[b'STAT']
-    for field, change in ((FLOAT, 1), (UINT, -2), (DYNAMIC_FLOW, -1), (MOVES, -1), (CONVERSIONS, -1)):
+    for field, change in ((FLOAT, 4), (UINT, 1), (DYNAMIC_FLOW, -1)):
         store(stats, 4 * field, uint(stats, 4 * field) + change)
     return p.finish()[4:]
 
 
 def composite():
-    """glass_composite.ps, with the reflection of its build without the kept frame's texture."""
+    """glass_composite.ps, with the reflection of its build without the exe's three textures."""
     built = []
     for reflection in (0, 1):
         program, error = Fxc(1).compile(COMPOSITE, 'ps_4_0', [('REFLECTION', str(reflection))])
@@ -229,7 +262,7 @@ def composite():
             raise ValueError(error)
         built.append(Program(bytes(4) + program.data))
     p, engine = built
-    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, MODE_SLOT] or
+    if ([op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, 1, KEPT_SLOT, PREFIX_SLOT, MODE_SLOT] or
             [op[2] for op in engine.ops if op[0] & 2047 == RESOURCE] != [0, 1] or
             any(p.chunks[tag] != engine.chunks[tag] for tag in (b'ISGN', b'OSGN'))):
         raise ValueError('unexpected composite')
@@ -309,8 +342,9 @@ def main():
         parser.error(f'unexpected number of programs, {counts}')
     pack = {
         'format_version': 1, 'id': 'glass-layer', 'version': '1', 'target_build': '0.26g',
-        'description': 'One-layer glass split by the mode texture at slot 125, not by row, the layer '
-                       'laid over the kept frame, its reflections traced on the glass alone. '
+        'description': 'One-layer glass split by the mode texture at slot 125, not by row, its sheets '
+                       'peeled front to back and laid over the kept frame, their reflections traced on the '
+                       'glass alone. '
                        'Built by srp-026g/shaders/glass_layer_pack.py. '
                        f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,

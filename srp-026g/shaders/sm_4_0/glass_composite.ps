@@ -1,18 +1,25 @@
-// The glass layer over the kept frame (#4569), in place of the one-layer resolve: both programs
-// of olta_blend.ps, drawn by exe patch 447 through the resolve's effect after the stages ran a
-// second time over the see-through texels alone.
+// The glass layers over the kept frame (#4569), in place of the one-layer resolve: both programs
+// of olta_blend.ps, drawn by exe patch 447 through the resolve's effect.
 //
-// The layer pass of gbuffer_pass (glass_layer_pack.py) wrote a see-through texel's opacity, which
-// is between 0.025 and 0.975, to the albedo's alpha; every other pixel has 1 there. Such a pixel
-// is the lit layer over the first layer's frame by that opacity. Every other pixel is the first
-// layer's frame as it was. Each pixel reads its own texel of the three, no row and no neighbour.
-Texture2D t_diffuse : register(t0);      // albedo; .a the glass's opacity
+// The layers of a pixel's see-through sheets are drawn and lit front to back, the nearest first.
+// After each, a step adds it to the prefix: C the light of the layers so far, each times its
+// opacity and what the layers before it let through, and A their opacity together. The layer pass
+// of gbuffer_pass (glass_layer_pack.py) wrote a see-through texel's opacity, which is between 0.025
+// and 0.975, to the albedo's alpha; every other pixel has 1 there and leaves the prefix as it is.
+// After the last layer, one fill lays the prefix over the frame kept from before the layers.
+// The exe says which by the texel at slot 125: 1 a step, 0.5 the last fill; unbound, which reads
+// 0, the frame as it is. Each pixel reads its own texel of every texture, no row and no neighbour.
+Texture2D t_diffuse : register(t0);      // albedo; .a the layer's opacity
 Texture2D t_frame_color : register(t1);  // the lit layer
 #if REFLECTION
 // The reflection the engine reads names its own two textures alone.
 #define t_kept t_frame_color
+#define t_prefix t_frame_color
+#define t_mode t_frame_color
 #else
-Texture2D t_kept : register(t125);       // the first layer's frame, bound by the exe
+Texture2D t_kept : register(t123);       // the frame under the layers (the last fill)
+Texture2D t_prefix : register(t124);     // (C, A) of the layers before; unbound for the first, (0, 0)
+Texture2D t_mode : register(t125);
 #endif
 
 struct Input
@@ -24,8 +31,19 @@ struct Input
 float4 main(Input input) : SV_Target
 {
     int3 pixel = int3(input.position.xy, 0);
-    float a = t_diffuse.Load(pixel).a;
-    float3 kept = t_kept.Load(pixel).rgb;
-    float3 layer = t_frame_color.Load(pixel).rgb;
-    return float4(0.025f < a && a < 0.975f ? kept * (1 - a) + layer * a : kept, 1);
+    float mode = t_mode.Load(int3(0, 0, 0)).x;
+    [branch] if (mode > 0.75f)
+    {
+        float4 prefix = t_prefix.Load(pixel);
+        float a = t_diffuse.Load(pixel).a;
+        float share = (1 - prefix.a) * a;
+        float4 with_layer = prefix + share * float4(t_frame_color.Load(pixel).rgb, 1);
+        return 0.025f < a && a < 0.975f ? with_layer : prefix;
+    }
+    [branch] if (mode > 0)
+    {
+        float4 prefix = t_prefix.Load(pixel);
+        return float4(prefix.rgb + (1 - prefix.a) * t_kept.Load(pixel).rgb, 1);
+    }
+    return t_frame_color.Load(pixel);
 }
