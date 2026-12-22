@@ -73,7 +73,8 @@
 #                         halve so that the room stays a live one (the trap limit)
 #   CHANGE                what the ON arm changes, where a limit depends on it (ab-read.py --change): aa pace piling evade
 #   SEED_OFFSET_B         added to arm B's seeds (default: 0). An A/A run needs one: equal seeds decide the same
-#   RACE_TIER             the bots' tier in a race cell without SRP_BENCH_TIER (default: 9-10; no Arms Race below it)
+#   DEALT_TIER            the bots' tier in a race, roulette or pistols cell without SRP_BENCH_TIER (default: 9-10): the
+#                         server deals none of them to a room of the bench's lowest tier, and the cell would fail
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -331,7 +332,7 @@ export BENCH_ARMS="$ARMS"
 export BENCH_CREW0_TUNING="${CREW0_TUNING:-}"
 export BENCH_CREW1_TUNING="${CREW1_TUNING:-}"
 export BENCH_LONE_CELL="^(${LONE_MODES// /|})([0-9]+)(end)?\$"
-export BENCH_RACE_TIER="${RACE_TIER:-9-10}"
+export BENCH_DEALT_TIER="${DEALT_TIER:-9-10}"
 export BENCH_SEED_OFFSET_B="$SEED_OFFSET_B"
 
 # What both workers do: a cell's settings (its mode word, map and seed) from a scrubbed environment, and whether its log
@@ -357,9 +358,10 @@ cell_settings() {
         case ${BASH_REMATCH[1]} in
         ffa) idx=8 ;;
         catch) idx=19 ;;
-        race) idx=20; export SRP_BENCH_TIER=$BENCH_RACE_TIER ;;
+        race) idx=20 ;;
         *) idx=8; export SRP_BENCH_TWIST=${BASH_REMATCH[1]} ;;
         esac
+        case ${BASH_REMATCH[1]} in race | roulette | pistols) export SRP_BENCH_TIER=$BENCH_DEALT_TIER ;; esac
         ;;
     esac
     export SRP_BENCH_MAPS="$map/$idx"
