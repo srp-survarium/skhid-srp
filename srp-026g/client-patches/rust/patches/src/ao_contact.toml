@@ -54,6 +54,26 @@ site = "ssao.spatial"
 handler = "on_spatial"
 
 [[hook]]
+site = "ssao.search"
+handler = "on_search"
+
+[[hook]]
+site = "ssao.filtering"
+handler = "on_filtering"
+
+[[hook]]
+site = "ssao.filter_applied"
+handler = "on_filter_applied"
+
+[[hook]]
+site = "ssao_filter_scalar.textures"
+handler = "on_textures_scalar"
+
+[[hook]]
+site = "ssao_filter_bent.textures"
+handler = "on_textures_bent"
+
+[[hook]]
 site = "ssao_filter_scalar.begin"
 handler = "on_begin_scalar"
 

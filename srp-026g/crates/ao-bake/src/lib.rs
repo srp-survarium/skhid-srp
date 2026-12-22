@@ -4,6 +4,7 @@
 
 pub mod bake;
 pub mod bvh;
+pub mod charts;
 pub mod dds;
 pub mod math;
 pub mod picture;

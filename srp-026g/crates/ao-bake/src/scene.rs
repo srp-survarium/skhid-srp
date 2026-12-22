@@ -183,6 +183,8 @@ fn material_of(resources: &mut Resources, textures: &mut Textures, name: &str) -
 /// One surface's mesh in its model's frame.
 struct Mesh {
     vertices: Vec<Vec3>,
+    /// The vertices' normals as the game's vertex program reads them (bytes z, y, x, each `* 2 - 1`), not unit.
+    normals: Vec<Vec3>,
     uvs: Vec<[f32; 2]>,
     triangles: Vec<[u16; 3]>,
 }
@@ -241,7 +243,8 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
                         .map(|vertex| {
                             let float = |at: usize| f32::from_le_bytes(vertex[at..at + 4].try_into().unwrap());
                             let uv = |at: usize| half(u16::from_le_bytes([vertex[at], vertex[at + 1]]));
-                            (Vec3::new(float(0), float(4), float(8)), [uv(24), uv(26)])
+                            let signed = |at: usize| f32::from(vertex[at]) / 255.0 * 2.0 - 1.0;
+                            (Vec3::new(float(0), float(4), float(8)), Vec3::new(signed(14), signed(13), signed(12)), [uv(24), uv(26)])
                         })
                         .collect::<Vec<_>>(),
                 );
@@ -268,14 +271,28 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
     if triangles.iter().flatten().any(|&index| usize::from(index) >= vertices.len()) {
         return Err(MeshError::Malformed("an index past the vertices"));
     }
-    let (vertices, uvs) = vertices.into_iter().unzip();
-    Ok(Mesh { vertices, uvs, triangles })
+    let mut mesh = Mesh { vertices: Vec::new(), normals: Vec::new(), uvs: Vec::new(), triangles };
+    for (vertex, normal, uv) in vertices {
+        mesh.vertices.push(vertex);
+        mesh.normals.push(normal);
+        mesh.uvs.push(uv);
+    }
+    Ok(mesh)
 }
 
-/// A model's occluding surfaces in its own frame, and what was counted of it.
+/// One surface of a model.
+struct Surface {
+    mesh: Mesh,
+    material: Material,
+    /// 0 the most detailed: the one that occludes.
+    lod: u8,
+    name: String,
+}
+
+/// A model's surfaces in its own frame, and what was counted of it.
 #[derive(Default)]
 struct Model {
-    meshes: Vec<(Mesh, Material)>,
+    meshes: Vec<Surface>,
     /// Counted once a model.
     once: BTreeMap<&'static str, usize>,
     /// Counted for each of its placements.
@@ -289,16 +306,23 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
         model.once.insert("models with no settings", 1);
         return Ok(model);
     };
-    let surfaces: Vec<&str> = settings
-        .get("lod_hierrarchy")
-        .and_then(|lods| lods.get("LOD0"))
-        .and_then(|lod| lod.get("surfaces"))
-        .map(|surfaces| surfaces.children().into_iter().filter_map(ConfigValue::as_str).collect())
-        .unwrap_or_default();
-    if surfaces.is_empty() {
+    let of_lod = |name: &str| -> Vec<&str> {
+        settings
+            .get("lod_hierrarchy")
+            .and_then(|lods| lods.get(name))
+            .and_then(|lod| lod.get("surfaces"))
+            .map(|surfaces| surfaces.children().into_iter().filter_map(ConfigValue::as_str).collect())
+            .unwrap_or_default()
+    };
+    let surfaces: Vec<(u8, &str)> = ["LOD0", "LOD1", "LOD2"]
+        .into_iter()
+        .zip(0u8..)
+        .flat_map(|(name, lod)| of_lod(name).into_iter().map(move |surface| (lod, surface)))
+        .collect();
+    if !surfaces.iter().any(|&(lod, _)| lod == 0) {
         model.once.insert("models with no LOD0 surface", 1);
     }
-    for surface in surfaces {
+    for (lod, surface) in surfaces {
         let material_name = settings
             .get("material_settings")
             .and_then(|materials| materials.get(surface))
@@ -311,6 +335,12 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
             continue;
         };
         match parse_mesh(&data) {
+            Ok(mesh) if lod > 0 => {
+                if material != Material::Clear {
+                    *model.each.entry("triangles of less detailed levels").or_default() += mesh.triangles.len();
+                    model.meshes.push(Surface { mesh, material, lod, name: surface.to_owned() });
+                }
+            }
             Ok(mesh) => {
                 let name = match material {
                     Material::Solid => "solid triangles",
@@ -320,9 +350,10 @@ fn load_model(resources: &mut Resources, textures: &mut Textures, lib: &str) -> 
                 *model.each.entry(name).or_default() += mesh.triangles.len();
                 if material != Material::Clear {
                     *model.once.entry(if mesh.volume() >= 0.0 { "meshes whose stored normals face out" } else { "meshes whose stored normals face in" }).or_default() += 1;
-                    model.meshes.push((mesh, material));
+                    model.meshes.push(Surface { mesh, material, lod, name: surface.to_owned() });
                 }
             }
+            Err(MeshError::Skinned) if lod > 0 => {}
             Err(MeshError::Skinned) => *model.each.entry("skinned surfaces (left out)").or_default() += 1,
             Err(MeshError::Malformed(why)) => return Err(Error(format!("{folder}/render/{surface}/converted_model: {why}"))),
         }
@@ -334,9 +365,32 @@ fn float3(value: &ConfigValue, key: &str) -> Option<Vec3> {
     value.get(key).and_then(ConfigValue::as_float3).map(Vec3::from_array)
 }
 
+/// A placed model's surface whose material is solid: one the game draws whole, which gets texels of its own.
+#[derive(Clone, Debug)]
+pub struct Placed {
+    /// The render visual's index in the project.
+    pub visual: u32,
+    /// The model (`lib_name`) and the surface's name in it.
+    pub model: String,
+    pub surface: String,
+    pub lod: u8,
+    /// Its triangles in the mesh's order (the order the game draws them in): a run of [`Scene::faces`] for level
+    /// 0, of [`Scene::lesser`] for the others.
+    pub first: usize,
+    pub count: usize,
+}
+
 /// A project's static occluders in the map frame.
 pub struct Scene {
+    /// Every level 0 triangle that occludes.
     pub faces: Vec<Face>,
+    /// The faces' corner normals in the map frame, unit.
+    pub normals: Vec<[Vec3; 3]>,
+    /// The triangles of the solid surfaces' less detailed levels, which occlude nothing, and their normals.
+    pub lesser: Vec<Face>,
+    pub lesser_normals: Vec<[Vec3; 3]>,
+    /// The solid surfaces, every level.
+    pub placed: Vec<Placed>,
     /// The alpha maps the faces' [`Skin::Cutout`] name.
     pub maps: Vec<AlphaMap>,
     /// Where each placed model with a face stands: what the grid's box is taken from.
@@ -360,9 +414,11 @@ impl Scene {
         let mut textures = Textures::default();
         let mut models: HashMap<String, Model> = HashMap::new();
         let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
-        let mut faces = Vec::new();
+        let (mut faces, mut normals) = (Vec::new(), Vec::new());
+        let (mut lesser, mut lesser_normals) = (Vec::new(), Vec::new());
+        let mut all_placed = Vec::new();
         let mut positions = Vec::new();
-        for visual in &visuals {
+        for (visual_index, visual) in visuals.iter().enumerate() {
             let lib = visual.get("lib_name").and_then(ConfigValue::as_str).ok_or_else(|| Error(format!("{path}: a render visual with no lib_name")))?;
             let position = float3(visual, "position").ok_or_else(|| Error(format!("{path}: {lib} has no position")))?;
             let angles = float3(visual, "rotation").unwrap_or_default();
@@ -379,8 +435,23 @@ impl Scene {
                 *counts.entry(name).or_default() += count;
             }
             let placement = Placement::new(position, angles, scale);
-            for (mesh, material) in &model.meshes {
+            for Surface { mesh, material, lod, name } in &model.meshes {
                 let placed: Vec<Vec3> = mesh.vertices.iter().map(|&vertex| placement.apply(vertex)).collect();
+                let turned: Vec<Vec3> = mesh.normals.iter().map(|&normal| placement.apply_normal(normal)).collect();
+                let (into, into_normals) = if *lod == 0 { (&mut faces, &mut normals) } else { (&mut lesser, &mut lesser_normals) };
+                if *lod > 0 && *material != Material::Solid {
+                    continue;
+                }
+                if *material == Material::Solid {
+                    all_placed.push(Placed {
+                        visual: visual_index as u32,
+                        model: lib.to_owned(),
+                        surface: name.clone(),
+                        lod: *lod,
+                        first: into.len(),
+                        count: mesh.triangles.len(),
+                    });
+                }
                 for triangle in &mesh.triangles {
                     // A mirroring placement turns the winding: the stored order then faces the other way.
                     let [a, b, c] = if placement.mirrors { [triangle[0], triangle[2], triangle[1]] } else { *triangle }.map(usize::from);
@@ -388,10 +459,11 @@ impl Scene {
                         Material::Cutout { map, reference } => Skin::Cutout { uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]], map, reference },
                         Material::Solid | Material::Clear => Skin::Solid,
                     };
-                    faces.push(Face { corners: [placed[a], placed[b], placed[c]], skin });
+                    into.push(Face { corners: [placed[a], placed[b], placed[c]], skin });
+                    into_normals.push([turned[a], turned[b], turned[c]]);
                 }
             }
-            if !model.meshes.is_empty() {
+            if model.meshes.iter().any(|surface| surface.lod == 0) {
                 positions.push(position);
             }
         }
@@ -423,11 +495,14 @@ impl Scene {
         // models come from one exporter with one winding: the most meshes say which. The bake wants them facing out.
         let count = |name: &str| counts.get(name).copied().unwrap_or(0);
         if count("meshes whose stored normals face in") > count("meshes whose stored normals face out") {
-            for face in &mut faces {
+            for face in faces.iter_mut().chain(&mut lesser) {
                 face.corners.swap(1, 2);
                 if let Skin::Cutout { uv, .. } = &mut face.skin {
                     uv.swap(1, 2);
                 }
+            }
+            for corners in normals.iter_mut().chain(&mut lesser_normals) {
+                corners.swap(1, 2);
             }
         }
         let spawns = config
@@ -438,7 +513,7 @@ impl Scene {
             .into_iter()
             .filter_map(|point| float3(point, "position"))
             .collect();
-        Ok(Self { faces, maps: textures.maps, positions, spawns, digest, counts, unread: textures.unread })
+        Ok(Self { faces, normals, lesser, lesser_normals, placed: all_placed, maps: textures.maps, positions, spawns, digest, counts, unread: textures.unread })
     }
 }
 

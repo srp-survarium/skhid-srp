@@ -1,21 +1,20 @@
-//! Patch 446: a map's large-scale ambient occlusion comes from its geometry, baked into a grid, the same from
-//! every view (docs/notes/baked-ao.md; #4567).
+//! Patch 446: a map's ambient occlusion comes from its geometry, baked into grids, the same from every view
+//! (docs/notes/baked-ao.md; #4567).
 //!
-//! `ao-bake` writes a grid for a map's project from its static render models: how open each quarter-metre cell is
+//! `ao-bake` writes the grids of a map's project from its static render models
 //! (`baked_ao/<level>/<weather>_<mode>.aogrid` in the game data, the `ao-grid` crate). When a match's project is
-//! inserted its grid is asked of the resources; when its bytes come, the render thread makes a 3D texture of them
-//! over a few frames. From then on the pass that multiplies the ambient diffuse by the occlusion
-//! (`ambient.occlusion_applied`) reads the grid at each pixel's place in the world, and the screen-space occlusion
-//! stage takes the way it takes with the occlusion switched off (`ssao.enabled`): its targets cleared to "open",
-//! no program of it drawn. While a grid shades a scene, no occlusion comes from the screen: what a surface gets
-//! is the same from every view (the owner, 2026-12-22: "I would expect on to be only").
+//! inserted its file is asked of the resources; when its bytes come, the render thread makes 3D textures of them
+//! over a few frames. From then on the occlusion stage draws its two targets from the grids and nothing from the
+//! screen (patch 240's baked frame, ao_contact.rs: it asks [`frame`] at the stage's start, calls [`shade`] when
+//! the draw's program is bound and [`drawn`] after the stage's draws): what a surface gets is the same from every
+//! view (the owner, 2026-12-22: "I would expect on to be only"), and every reader of the two targets reads it.
+//! With the Ambient occlusion setting Off the stage draws nothing, as on any map.
 //!
-//! A map with no grid file, a file this build does not read, or the switch off: the pass's constants are zero,
-//! its program returns exactly the screen-space value, and the screen-space stage runs as it did.
+//! A map with no grid file, a file this build does not read, or the switch off: the stage runs as on any map.
 //!
 //! The console's `srp_baked_ao` says what the loaded map has; `srp_baked_ao off` and `srp_baked_ao on` switch
-//! between the screen-space occlusion and the grid from the next frame; `srp_baked_ao strength 1.5` sets how
-//! dark the grid's shade is (the exponent of its value; [`STRENGTH`] until told otherwise).
+//! between the screen-space occlusion and the grids from the next frame; `srp_baked_ao strength 1.5` sets how
+//! dark the grids' shade is (the exponent of the received share; [`STRENGTH`] until told otherwise).
 
 #![forbid(unsafe_code)]
 
@@ -28,13 +27,13 @@ use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::RenderSceneId;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::world::loaded_map;
-use crate::vostok::{Context, Flag, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao_methods_vtable_handle};
+use crate::vostok::{Context, Flow, Lock, NoExit, OrigCcDelegateExecute, baked_ao_methods_vtable_handle};
 
 const NAME: &CStr = c"srp_baked_ao";
 
 static COMMAND: Command = Command::new();
 
-/// The exponent of the grid's value: 1 the bake's own share of the ambient light, more is darker.
+/// The exponent of the received share: 1 the bake's own share of the ambient light, more is darker.
 const STRENGTH: f32 = 1.0;
 
 /// What the player switched the map's occlusion to.
@@ -42,7 +41,7 @@ const STRENGTH: f32 = 1.0;
 enum Switch {
     /// The screen-space occlusion, as on a map without a grid.
     Off,
-    /// The grid alone.
+    /// The grids alone.
     On,
 }
 
@@ -99,31 +98,11 @@ struct State {
     switch: Switch,
     /// The exponent of the grid's value.
     strength: f32,
-    /// Whether this frame's occlusion stage got as far as its scene's switch: the Ambient occlusion setting is not
-    /// Off. Taken by the frame's ambient pass; with the setting Off no grid shades either.
-    wanted: bool,
-    /// Whether the last frame's ambient pass read the grid: the screen-space programs' radius follows it.
-    shaded: bool,
+    /// What the occlusion target holds for "open" in the frame being drawn from the grids; none in any other frame.
+    drawing: Option<f32>,
 }
 
-static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, switch: Switch::On, strength: STRENGTH, wanted: false, shaded: false });
-
-/// `ssao.enabled`, the occlusion stage's test of the scene view's switch (its `je` follows), reached only with the
-/// Ambient occlusion setting not Off: the frame's ambient pass may read the grid. While the frame before this one
-/// took its occlusion from a grid, the stage goes the way of a scene with the occlusion off, which clears its
-/// targets to "open" and draws none of its programs.
-pub fn on_occlusion_enabled(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let shaded = STATE.with(ctx.thread(), |state| {
-        state.wanted = true;
-        state.shaded
-    });
-    if shaded {
-        ctx.set_flag(Flag::Zf, true);
-        Flow::Skip
-    } else {
-        Flow::Continue
-    }
-}
+static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, switch: Switch::On, strength: STRENGTH, drawing: None });
 
 /// on_configs_loaded's start: the command registered (once).
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -131,21 +110,9 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `stage_lights.constructed`: the pass's two constants registered.
+/// `stage_lights.constructed`: the draw's constants registered.
 pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     stage::register_hosts(ctx);
-    Flow::Continue
-}
-
-/// `apply_ssao.textures`: the pass's technique 0 gets the depth and the normal too.
-pub fn on_textures(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    stage::bind_inputs(ctx, stage::Technique::Plain);
-    Flow::Continue
-}
-
-/// `apply_ssao.textures_hba`: its technique 1 gets the normal.
-pub fn on_textures_hba(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    stage::bind_inputs(ctx, stage::Technique::HeightBased);
     Flow::Continue
 }
 
@@ -242,10 +209,10 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `ambient.occlusion_applied`, each frame on the render thread: a grid whose bytes came is made a texture, a few
-/// layers a frame; a whole one shades its own scene while the switch is on.
-pub fn on_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let drawn = stage::drawn_scene(ctx);
+/// At the occlusion stage's start, each frame it draws, on the render thread: a file whose bytes came is made
+/// textures, a few layers a frame. True when this frame's occlusion is the grids': whole textures of the scene
+/// `drawn`, with the switch on. `alpha`: the scene is a 0.11 weather's.
+pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool) -> bool {
     STATE.with(ctx.thread(), |state| {
         state.grid = match core::mem::replace(&mut state.grid, Grid::NoMap) {
             Grid::Arrived(map, file) => match Fill::begin(ctx, file) {
@@ -271,26 +238,31 @@ pub fn on_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
                     Grid::Without(map, Why::DeviceLost)
                 }
             },
+            Grid::Ready(map, textures) if !textures.usable(ctx) => {
+                said_without(Why::DeviceLost);
+                Grid::Without(map, Why::DeviceLost)
+            }
             other => other,
         };
-        let wanted = core::mem::take(&mut state.wanted);
-        let (shaded, lost) = match &state.grid {
-            Grid::Ready(map, texture) if state.switch != Switch::Off && wanted && drawn == Some(map.scene) => {
-                let encode = if crate::v011w_render::uses_alpha_lighting(ctx, drawn) { V011_ENCODE } else { 1.0 };
-                if stage::shade(ctx, texture, encode, state.strength) { (true, None) } else { (false, Some(*map)) }
-            }
-            _ => (false, None),
-        };
-        if !shaded {
-            stage::unshaded(ctx);
+        let ours = matches!(&state.grid, Grid::Ready(map, _) if state.switch == Switch::On && drawn == Some(map.scene));
+        state.drawing = ours.then_some(if alpha { V011_ENCODE } else { 1.0 });
+        ours
+    })
+}
+
+/// The baked draw's program is bound (`ssao.filter_applied` in a frame [`frame`] answered true for): it gets the
+/// grids and its constants.
+pub(crate) fn shade(ctx: &Context<'_>) {
+    STATE.with(ctx.thread(), |state| {
+        if let (Grid::Ready(_, textures), Some(encode)) = (&state.grid, state.drawing) {
+            stage::shade(ctx, textures, encode, state.strength);
         }
-        if let Some(map) = lost {
-            said_without(Why::DeviceLost);
-            state.grid = Grid::Without(map, Why::DeviceLost);
-        }
-        state.shaded = shaded;
     });
-    Flow::Continue
+}
+
+/// After the draws of a frame [`frame`] answered true for: the grids are off the context again.
+pub(crate) fn drawn(ctx: &Context<'_>) {
+    stage::unbound(ctx);
 }
 
 /// What the console is told of the loaded map's grid.
@@ -307,7 +279,7 @@ fn describe(state: &State, line: &mut Line) {
     match &state.grid {
         Grid::NoMap => line.push("no map loaded"),
         Grid::Asked(..) => line.push("the map's grid is being read"),
-        Grid::Without(_, Why::NoFile) => line.push("this map has no grid (screen-space occlusion only)"),
+        Grid::Without(_, Why::NoFile) => line.push("this map has no grids (screen-space occlusion)"),
         Grid::Without(_, Why::Refused(Refused::File(_))) => line.push("this map's grid file is not one this build reads"),
         Grid::Without(_, Why::Refused(Refused::Memory)) => line.push("no memory for this map's grid"),
         Grid::Without(_, Why::Refused(Refused::Device)) => line.push("the render device made no 3D texture for this map's grid"),
@@ -336,7 +308,7 @@ fn describe(state: &State, line: &mut Line) {
             line.push(" m, ");
             line.number((texture.bytes() >> 20) as u32);
             line.push(" MiB of video memory");
-            line.push(if state.shaded { "; shading this frame" } else { "; not shading" });
+            line.push(if state.drawing.is_some() { "; the occlusion is drawn from them" } else { "; not drawn from them" });
         }
     }
 }

@@ -1,29 +1,21 @@
 #!/usr/bin/env python3
-"""Build the pass that reads a map's baked occlusion grid (patch 446) as the pack baked-ao.
+"""Build the program that draws the occlusion stage's targets from a map's baked grids (patch 446) as the pack
+baked-ao.
 
-    tools/dev python3 srp-026g/shaders/baked_ao_pack.py <stock resources.db> <new pack folder>
+    tools/dev python3 srp-026g/shaders/baked_ao_pack.py <new pack folder>
 
-Both programs keep the stock blob's include records. The grids themselves are the pack baked-ao-grids
-(srp-026g/crates/ao-bake).
+The grids themselves are the pack baked-ao-grids (srp-026g/crates/ao-bake).
 """
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
-import struct
 import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 VERSION = '1'
-SOURCE = 'apply_ssao_and_hba.ps'
-# Permutation (CONFIG_LOD_INDEX at 31: 1 with the height-based ambient), original blob SHA-256, preprocessor arguments.
-PROGRAMS = [
-    ('_' * 31 + '0' + '_' * 35, '56a9fefbdad900b473f8c2c27c79623fabf571a9d65e744556d761137528e24b', ['/D', 'HBA=0']),
-    ('_' * 31 + '1' + '_' * 35, '15754b27fdf32445226a51683601c98246ac91e4f6eab70ae7c14b5b4619939e', ['/D', 'HBA=1']),
-]
 
 
 def windows(path):
@@ -32,40 +24,28 @@ def windows(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('stock_db', type=Path)
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    repo = Path(subprocess.check_output(
-        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=HERE, text=True).strip()).parent
-    dbgrab = os.environ.get('DBGRAB', repo / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
     blobs = {}
-    operations = []
     with tempfile.TemporaryDirectory() as work:
-        tmp = Path(work)
-        for permutation, digest, defines in PROGRAMS:
-            resource = f'shaders/sm_4_0/{SOURCE}/{permutation}'
-            subprocess.run([dbgrab, args.stock_db, 'get', resource, tmp], check=True, stdout=subprocess.DEVNULL)
-            stock = (tmp / resource.replace('/', '__')).read_bytes()
-            if hashlib.sha256(stock).hexdigest() != digest:
-                parser.error(f'unexpected 0.26g {resource}')
-            header = 4 + 264 * struct.unpack_from('<I', stock)[0]
-            assert stock[header:header + 4] == b'DXBC'
-            dxbc = tmp / f'{permutation[31]}.dxbc'
-            subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/WX', '/T', 'ps_4_0', '/E', 'main', *defines,
-                            '/Fo', windows(dxbc), windows(HERE / 'sm_4_0' / SOURCE)], check=True, stdout=subprocess.DEVNULL)
-            blobs[resource] = stock[:header] + dxbc.read_bytes()
-            operations.append({'op': 'replace_file', 'path': resource, 'base_sha256': digest})
+        for directional in (0, 1):
+            family = 'baked_ao_resolve' + ('_bent' if directional else '')
+            dxbc = Path(work) / f'{family}.dxbc'
+            subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/WX', '/T', 'ps_4_0', '/E', 'main',
+                            '/D', f'DIRECTIONAL={directional}', '/Fo', windows(dxbc),
+                            windows(HERE / 'sm_4_0/baked_ao_resolve.ps')], check=True, stdout=subprocess.DEVNULL)
+            # New families, no include records or shader configuration mask.
+            blobs[f'shaders/sm_4_0/{family}.ps/' + '_' * 67] = bytes(4) + dxbc.read_bytes()
     pack = {
         'format_version': 1, 'id': 'baked-ao', 'version': VERSION, 'target_build': '0.26g',
-        'description': 'The ambient occlusion pass reads the map\'s baked grid at the pixel\'s place in the world '
-                       'and takes the darker of it and the screen-space occlusion (patch 446 binds the grid; '
-                       'without it the pass returns the game\'s value). Built by '
+        'description': 'The occlusion stage\'s targets from the map\'s baked grids, with or without the direction '
+                       'target (patch 446 draws it in place of the screen-space search on a map with grids). Built by '
                        'srp-026g/shaders/baked_ao_pack.py. SHA-256 '
                        + ', '.join(hashlib.sha256(blob).hexdigest() for blob in blobs.values()),
         'base_db_sha256': STOCK_DB,
-        'operations': operations,
+        'operations': [{'op': 'add_file', 'path': resource} for resource in blobs],
     }
     for resource, blob in blobs.items():
         target = args.out / 'files' / resource

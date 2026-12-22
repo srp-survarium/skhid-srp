@@ -1,32 +1,41 @@
-//! A map's baked ambient occlusion: how open each cell of a 3D grid over the
-//! map's static geometry is (docs/notes/baked-ao.md). `ao-bake` writes the
-//! file from the map's render models, the game (client patch 446) reads it
-//! into a 3D texture; both through this crate, so the file has one definition.
+//! A map's baked ambient occlusion on 3D grids over its static geometry
+//! (docs/notes/baked-ao.md): at each cell how much of the sphere of
+//! directions is open, the mean open direction, and how much of the sky is
+//! seen. `ao-bake` writes the file from the map's render models, the game
+//! (client patch 446) reads it into 3D textures; both through this crate, so
+//! the file has one definition.
 //!
 //! ```text
 //! 0   "SRPAOGRD"
-//! 8   u32 version (2)
+//! 8   u32 version (3)
 //! 12  [u8; 16] the digest of the geometry it was baked from
 //! 28  u32 0
 //! 32  the near grid, then the far grid, each:
-//!     u32 x, y, z cells           each 1..=2048 (a 3D texture's side in Direct3D 11)
-//!     f32 x, y, z of the grid's lowest corner, map frame, metres
-//!     f32 cell side, metres
 //!     f32 reach: how far the bake looked for occluders, metres
-//!     u32 length of its layers
-//!     the layers, z = 0 first, each packed on its own
+//!     the open volume (one value a cell), then the directed volume (four), each:
+//!         u32 x, y, z cells       each 1..=2048 (a 3D texture's side in Direct3D 11)
+//!         f32 x, y, z of the volume's lowest corner, map frame, metres
+//!         f32 cell side, metres
+//!         u32 length of its layers
+//!         the layers, z = 0 first; a layer is its values' planes in turn, each packed on its own
 //! ```
 //!
 //! A file holds a map whole or not at all: the near grid over where players are, and the far grid over every
-//! face the map has, so that every surface a player can see has a cell of one of them. Nothing is read from
-//! outside a grid.
+//! face the map has, so that every place of the map has a cell of one of them. Nothing is read from outside a
+//! grid.
 //!
-//! A layer is its `x * y` cells, x fastest, one byte each: 255 open, 0
-//! closed. Packed, it is a run of records, each a byte `c` and what it
-//! heads: `c < 128`, the `c + 1` cells that follow as they are; else the
-//! next byte, `c - 126` times (2 to 129). Most of a map is open air, so most
-//! of a file is such runs of 255, and the game unpacks one layer at a time
-//! into the texture: it never holds the whole grid in its own memory.
+//! The open volume's value is the share of the sphere of directions around the cell's centre that the bake
+//! found open within its reach: 255 all of it, 0 none. The directed volume has its own, coarser cells; its
+//! values are the mean of the open directions, one byte an axis (x, y, z of the map frame; `128 + 508 * v`,
+//! the mean being at most a quarter long: half a sphere open), and the share of the upper half of the sphere
+//! through which the sky is seen with no reach (255 all of it).
+//!
+//! A plane is a layer's `x * y` cells of one value, x fastest. Packed, it is a
+//! run of records, each a byte `c` and what it heads: `c < 128`, the `c + 1`
+//! cells that follow as they are; else the next byte, `c - 126` times (2 to
+//! 129). Most of a map is open air, so most of a file is such runs, and the
+//! game unpacks one layer at a time into the texture: it never holds a whole
+//! volume in its own memory.
 //!
 //! A cell's centre is at `corner + (index + 0.5) * cell`, a texel's centre of
 //! the texture, so the texture coordinate of a point is
@@ -37,11 +46,13 @@
 #![forbid(unsafe_code)]
 
 pub const MAGIC: [u8; 8] = *b"SRPAOGRD";
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 /// The file's own header, before its two grids.
 pub const HEADER_LEN: usize = 32;
-/// A grid's header, before its layers.
-pub const GRID_HEADER_LEN: usize = 36;
+/// A grid's header, before its two volumes.
+pub const GRID_HEADER_LEN: usize = 4;
+/// A volume's header, before its layers.
+pub const VOLUME_HEADER_LEN: usize = 32;
 /// `D3D11_REQ_TEXTURE3D_U_V_OR_W_DIMENSION`.
 pub const MAX_SIDE: u32 = 2048;
 
@@ -100,7 +111,7 @@ impl Layout {
         self.cell
     }
 
-    /// A layer's cells, which is its bytes: at most 2048².
+    /// A layer's cells, a plane's bytes: at most 2048².
     pub fn layer_len(&self) -> usize {
         self.cells[0] as usize * self.cells[1] as usize
     }
@@ -184,13 +195,30 @@ fn unpack(mut packed: &[u8], layer_len: usize, mut cells: impl FnMut(usize, Cell
     Some(packed)
 }
 
-/// One grid of a parsed file: every layer is known to unpack to the layout's cells.
+/// How many values a cell of a volume has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Values {
+    /// The open share.
+    Open = 1,
+    /// The mean open direction's three axes and the sky's share.
+    Directed = 4,
+}
+
+/// One volume of a parsed file: every layer is known to unpack to the layout's cells.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Volume<'a> {
+    pub layout: Layout,
+    values: Values,
+    packed: &'a [u8],
+}
+
+/// One grid of a parsed file.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grid<'a> {
-    pub layout: Layout,
     /// How far the bake looked for occluders, metres.
     pub reach: f32,
-    packed: &'a [u8],
+    pub open: Volume<'a>,
+    pub directed: Volume<'a>,
 }
 
 /// A map's file, parsed.
@@ -221,46 +249,69 @@ pub fn header(geometry: [u8; 16]) -> [u8; HEADER_LEN] {
     header
 }
 
-/// A grid's [`GRID_HEADER_LEN`] bytes, for `packed` bytes of layers after them.
-pub fn grid_header(layout: &Layout, reach: f32, packed: u32) -> [u8; GRID_HEADER_LEN] {
-    let mut header = [0; GRID_HEADER_LEN];
+/// A grid's [`GRID_HEADER_LEN`] bytes, before its two volumes.
+pub fn grid_header(reach: f32) -> [u8; GRID_HEADER_LEN] {
+    reach.to_le_bytes()
+}
+
+/// A volume's [`VOLUME_HEADER_LEN`] bytes, for `packed` bytes of layers after them.
+pub fn volume_header(layout: &Layout, packed: u32) -> [u8; VOLUME_HEADER_LEN] {
+    let mut header = [0; VOLUME_HEADER_LEN];
     for axis in 0..3 {
         header[4 * axis..4 + 4 * axis].copy_from_slice(&layout.cells[axis].to_le_bytes());
         header[12 + 4 * axis..16 + 4 * axis].copy_from_slice(&layout.corner[axis].to_le_bytes());
     }
     header[24..28].copy_from_slice(&layout.cell.to_le_bytes());
-    header[28..32].copy_from_slice(&reach.to_le_bytes());
-    header[32..36].copy_from_slice(&packed.to_le_bytes());
+    header[28..32].copy_from_slice(&packed.to_le_bytes());
     header
 }
 
-impl<'a> Grid<'a> {
-    /// The grid at the front of `bytes`, and the bytes after it.
-    fn parse(bytes: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
-        let header = bytes.get(..GRID_HEADER_LEN).ok_or(Error::Short)?;
+impl<'a> Volume<'a> {
+    /// The volume of `values` at the front of `bytes`, and the bytes after it.
+    fn parse(bytes: &'a [u8], values: Values) -> Result<(Self, &'a [u8]), Error> {
+        let header = bytes.get(..VOLUME_HEADER_LEN).ok_or(Error::Short)?;
         let layout = Layout::new(
             [word(header, 0), word(header, 4), word(header, 8)],
             [float(header, 12), float(header, 16), float(header, 20)],
             float(header, 24),
         )
         .ok_or(Error::Layout)?;
-        let rest = &bytes[GRID_HEADER_LEN..];
-        let length = usize::try_from(word(header, 32)).map_err(|_| Error::Short)?;
+        let rest = &bytes[VOLUME_HEADER_LEN..];
+        let length = usize::try_from(word(header, 28)).map_err(|_| Error::Short)?;
         let packed = rest.get(..length).ok_or(Error::Short)?;
-        // Walk every layer once: after this, unpacking cannot fail.
+        // Walk every plane once: after this, unpacking cannot fail.
         let mut left = packed;
-        for _ in 0..layout.cells[2] {
+        for _ in 0..layout.cells[2] as usize * values as usize {
             left = unpack(left, layout.layer_len(), |_, _| ()).ok_or(Error::Packing)?;
         }
         if !left.is_empty() {
             return Err(Error::Packing);
         }
-        Ok((Self { layout, reach: float(header, 28), packed }, &rest[length..]))
+        Ok((Self { layout, values, packed }, &rest[length..]))
+    }
+
+    pub fn values(&self) -> Values {
+        self.values
+    }
+
+    /// A layer's bytes as a texture takes it: its cells, each cell's values together.
+    pub fn layer_bytes(&self) -> usize {
+        self.layout.layer_len() * self.values as usize
     }
 
     /// The layers in z order, to unpack one at a time.
     pub fn layers(&self) -> Layers<'a> {
-        Layers { packed: self.packed, layer_len: self.layout.layer_len(), left: self.layout.cells[2] }
+        Layers { packed: self.packed, layer_len: self.layout.layer_len(), values: self.values, left: self.layout.cells[2] }
+    }
+}
+
+impl<'a> Grid<'a> {
+    /// The grid at the front of `bytes`, and the bytes after it.
+    fn parse(bytes: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        let header = bytes.get(..GRID_HEADER_LEN).ok_or(Error::Short)?;
+        let (open, rest) = Volume::parse(&bytes[GRID_HEADER_LEN..], Values::Open)?;
+        let (directed, rest) = Volume::parse(rest, Values::Directed)?;
+        Ok((Self { reach: float(header, 0), open, directed }, rest))
     }
 }
 
@@ -285,11 +336,12 @@ impl<'a> Map<'a> {
     }
 }
 
-/// The layers of a parsed grid not yet unpacked.
+/// The layers of a parsed volume not yet unpacked.
 #[derive(Clone, Copy, Debug)]
 pub struct Layers<'a> {
     packed: &'a [u8],
     layer_len: usize,
+    values: Values,
     left: u32,
 }
 
@@ -299,19 +351,25 @@ impl Layers<'_> {
         self.left
     }
 
-    /// Unpacks the next layer into the front of `layer` and returns `true`; `false` once none is left, or when `layer`
-    /// is shorter than [`Layout::layer_len`].
+    /// Unpacks the next layer into the front of `layer`, each cell's values together, and returns `true`; `false`
+    /// once none is left, or when `layer` is shorter than [`Volume::layer_bytes`].
     pub fn next_into(&mut self, layer: &mut [u8]) -> bool {
-        if self.left == 0 || layer.len() < self.layer_len {
+        let values = self.values as usize;
+        if self.left == 0 || layer.len() < self.layer_len * values {
             return false;
         }
-        let rest = unpack(self.packed, self.layer_len, |at, cells| match cells {
-            Cells::Plain(plain) => layer[at..at + plain.len()].copy_from_slice(plain),
-            Cells::Run(value, count) => layer[at..at + count].fill(value),
-        });
-        // `Grid::parse` walked these records.
-        let Some(rest) = rest else { return false };
-        self.packed = rest;
+        for value in 0..values {
+            let rest = unpack(self.packed, self.layer_len, |at, cells| {
+                let into = layer[at * values + value..].iter_mut().step_by(values);
+                match cells {
+                    Cells::Plain(plain) => into.zip(plain).for_each(|(cell, &plain)| *cell = plain),
+                    Cells::Run(run, count) => into.take(count).for_each(|cell| *cell = run),
+                }
+            });
+            // `Volume::parse` walked these records.
+            let Some(rest) = rest else { return false };
+            self.packed = rest;
+        }
         self.left -= 1;
         true
     }
@@ -339,14 +397,21 @@ mod tests {
         rest.is_empty().then_some(back)
     }
 
-    /// A file of a [3, 2, 4] near grid of the cells 0..24 and a [2, 1, 2] far grid of the cells 100..104.
+    /// A file of a [3, 2, 4] near grid of the cells 0..24 and a [2, 1, 2] far grid of the cells 100..104, each with
+    /// a directed volume of [2, 1, 2] cells whose value `v` of cell `c` is `first + 10 * v + c`.
     fn file() -> Vec<u8> {
         let mut bytes = header([7; 16]).to_vec();
         for (cells, first, corner) in [([3u32, 2, 4], 0u8, [-1.0, 2.0, 3.5]), ([2, 1, 2], 100, [-9.0, 0.0, -9.0])] {
+            bytes.extend_from_slice(&grid_header(2.0));
             let layout = Layout::new(cells, corner, 0.25).unwrap();
             let all: Vec<u8> = (first..first + layout.len() as u8).collect();
             let layers: Vec<u8> = all.chunks(layout.layer_len()).flat_map(packed).collect();
-            bytes.extend_from_slice(&grid_header(&layout, 2.0, layers.len() as u32));
+            bytes.extend_from_slice(&volume_header(&layout, layers.len() as u32));
+            bytes.extend_from_slice(&layers);
+            let layout = Layout::new([2, 1, 2], corner, 0.5).unwrap();
+            let layers: Vec<u8> =
+                (0..2u8).flat_map(|z| (0..4u8).flat_map(move |v| packed(&[first + 10 * v + 2 * z, first + 10 * v + 2 * z + 1]))).collect();
+            bytes.extend_from_slice(&volume_header(&layout, layers.len() as u32));
             bytes.extend_from_slice(&layers);
         }
         bytes
@@ -357,19 +422,29 @@ mod tests {
         let bytes = file();
         let map = Map::parse(&bytes).unwrap();
         assert_eq!(map.geometry, [7; 16]);
-        assert_eq!(map.near.layout.cells(), [3, 2, 4]);
-        assert_eq!(map.near.layout.centre([0, 1, 3]), [-0.875, 2.375, 4.375]);
-        assert_eq!((map.near.reach, map.far.layout.cells()), (2.0, [2, 1, 2]));
-        let mut layers = map.near.layers();
+        assert_eq!(map.near.open.layout.cells(), [3, 2, 4]);
+        assert_eq!(map.near.open.layout.centre([0, 1, 3]), [-0.875, 2.375, 4.375]);
+        assert_eq!((map.near.reach, map.far.open.layout.cells()), (2.0, [2, 1, 2]));
+        assert_eq!((map.near.open.layer_bytes(), map.near.directed.layer_bytes()), (6, 8));
+        let mut layers = map.near.open.layers();
         let mut layer = [0; 6];
         for z in 0..4u8 {
             assert!(layers.next_into(&mut layer));
             assert_eq!(layer, core::array::from_fn(|at| z * 6 + at as u8));
         }
         assert!(!layers.next_into(&mut layer));
-        let mut layers = map.far.layers();
+        let mut layers = map.far.open.layers();
         assert!(layers.next_into(&mut layer));
         assert_eq!(layer[..2], [100, 101]);
+        // A directed layer comes out with each cell's four values together.
+        let mut layers = map.far.directed.layers();
+        let mut layer = [0; 8];
+        assert!(!layers.next_into(&mut layer[..7]));
+        assert!(layers.next_into(&mut layer));
+        assert_eq!(layer, [100, 110, 120, 130, 101, 111, 121, 131]);
+        assert!(layers.next_into(&mut layer));
+        assert_eq!(layer, [102, 112, 122, 132, 103, 113, 123, 133]);
+        assert!(!layers.next_into(&mut layer));
     }
 
     #[test]
@@ -396,25 +471,26 @@ mod tests {
         assert_eq!(Map::parse(&long), Err(Error::Long));
         // A record that runs past its layer: the near grid's first "six cells follow" made a run of 129.
         let mut over = bytes.clone();
-        over[HEADER_LEN + GRID_HEADER_LEN] = 255;
+        over[HEADER_LEN + GRID_HEADER_LEN + VOLUME_HEADER_LEN] = 255;
         assert_eq!(Map::parse(&over), Err(Error::Packing));
-        // A map with its far grid cut off: not a whole map.
-        let near = HEADER_LEN + GRID_HEADER_LEN + word(&bytes, HEADER_LEN + 32) as usize;
-        assert_eq!(Map::parse(&bytes[..near]), Err(Error::Short));
+        // A map with its near grid's directed volume and its far grid cut off: not a whole map.
+        let open = HEADER_LEN + GRID_HEADER_LEN + VOLUME_HEADER_LEN + word(&bytes, HEADER_LEN + GRID_HEADER_LEN + 28) as usize;
+        assert_eq!(Map::parse(&bytes[..open]), Err(Error::Short));
     }
 
     #[test]
     fn a_grid_no_texture_holds_is_refused() {
         let mut bytes = file();
-        bytes[HEADER_LEN..HEADER_LEN + 4].copy_from_slice(&2049u32.to_le_bytes());
+        let volume = HEADER_LEN + GRID_HEADER_LEN;
+        bytes[volume..volume + 4].copy_from_slice(&2049u32.to_le_bytes());
         assert_eq!(Map::parse(&bytes), Err(Error::Layout));
         let mut bytes = file();
-        bytes[HEADER_LEN + 24..HEADER_LEN + 28].copy_from_slice(&f32::NAN.to_le_bytes());
+        bytes[volume + 24..volume + 28].copy_from_slice(&f32::NAN.to_le_bytes());
         assert_eq!(Map::parse(&bytes), Err(Error::Layout));
         bytes[..8].copy_from_slice(b"SRPMAPD\0");
         assert_eq!(Map::parse(&bytes), Err(Error::Magic));
         let mut bytes = file();
-        bytes[8] = 1;
-        assert_eq!(Map::parse(&bytes), Err(Error::Version(1)));
+        bytes[8] = 2;
+        assert_eq!(Map::parse(&bytes), Err(Error::Version(2)));
     }
 }

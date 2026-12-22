@@ -238,6 +238,30 @@ impl Bvh {
 
     /// The nearest face the ray from `origin` along the unit `direction` meets within `reach`.
     pub fn nearest(&self, origin: Vec3, direction: Vec3, reach: f32) -> Option<Hit> {
+        self.walk(origin, direction, reach, false)
+    }
+
+    /// Whether the ray meets any face within `reach`.
+    pub fn any(&self, origin: Vec3, direction: Vec3, reach: f32) -> bool {
+        self.walk(origin, direction, reach, true).is_some()
+    }
+
+    /// Where the ray enters node `index`'s box, when it does before `best`.
+    fn entry(&self, index: u32, from: [f32; 3], inverse: [f32; 3], best: f32) -> Option<f32> {
+        let node = &self.nodes[index as usize];
+        let (mut near, mut far) = (0.0f32, best);
+        for axis in 0..3 {
+            let t0 = (node.min[axis] - from[axis]) * inverse[axis];
+            let t1 = (node.max[axis] - from[axis]) * inverse[axis];
+            near = near.max(t0.min(t1));
+            far = far.min(t0.max(t1));
+        }
+        (near <= far).then_some(near)
+    }
+
+    /// The nearest face the ray meets within `reach`, or with `first` the first one the walk finds. The nearer of
+    /// a node's two children is walked first, so a far box is seldom opened once a near face is found.
+    fn walk(&self, origin: Vec3, direction: Vec3, reach: f32, first: bool) -> Option<Hit> {
         if self.nodes.is_empty() {
             return None;
         }
@@ -245,26 +269,38 @@ impl Bvh {
         let inverse = direction.array().map(|d| 1.0 / d);
         let mut best = reach;
         let mut hit = None;
-        let mut stack = [0u32; STACK];
-        let mut depth = 1;
+        let mut stack = [(0u32, 0.0f32); STACK];
+        let mut depth = 0;
+        if let Some(near) = self.entry(0, from, inverse, best) {
+            stack[0] = (0, near);
+            depth = 1;
+        }
         while depth > 0 {
             depth -= 1;
-            let index = stack[depth];
-            let node = &self.nodes[index as usize];
-            let (mut near, mut far) = (0.0f32, best);
-            for axis in 0..3 {
-                let t0 = (node.min[axis] - from[axis]) * inverse[axis];
-                let t1 = (node.max[axis] - from[axis]) * inverse[axis];
-                near = near.max(t0.min(t1));
-                far = far.min(t0.max(t1));
-            }
-            if near > far {
+            let (index, near) = stack[depth];
+            if near >= best {
                 continue;
             }
+            let node = &self.nodes[index as usize];
             if node.count == 0 {
-                stack[depth] = node.at;
-                stack[depth + 1] = index + 1;
-                depth += 2;
+                let (left, right) = (index + 1, node.at);
+                match (self.entry(left, from, inverse, best), self.entry(right, from, inverse, best)) {
+                    (Some(a), Some(b)) => {
+                        let (nearer, farther) = if a <= b { ((left, a), (right, b)) } else { ((right, b), (left, a)) };
+                        stack[depth] = farther;
+                        stack[depth + 1] = nearer;
+                        depth += 2;
+                    }
+                    (Some(a), None) => {
+                        stack[depth] = (left, a);
+                        depth += 1;
+                    }
+                    (None, Some(b)) => {
+                        stack[depth] = (right, b);
+                        depth += 1;
+                    }
+                    (None, None) => {}
+                }
                 continue;
             }
             for triangle in &self.triangles[node.at as usize..(node.at + node.count) as usize] {
@@ -299,6 +335,9 @@ impl Bvh {
                 }
                 best = t;
                 hit = Some(Hit { distance: t, from_inside: det < 0.0 });
+                if first {
+                    return hit;
+                }
             }
         }
         hit

@@ -1,0 +1,125 @@
+// baked_ao_resolve.ps: the occlusion stage's two targets from the map's baked grids (patch 446,
+// docs/notes/baked-ao.md; renderer-026g.md 5.6).
+//
+// On a map with baked grids the occlusion stage searches nothing: this program is its one draw (the spatial
+// filter's technique 5, patch 240), into the full-resolution occlusion target and, with the directional
+// occlusion drawn, into its direction target. Every reader of the two (the ambient pass, the probes' specular,
+// the lights and the sun) then reads what the map's static geometry gives, the same from every view.
+//
+// A grid has two volumes (ao-grid): how much of the sphere of directions around a cell is open, and in coarser
+// cells the mean of the open directions and the sky's share. A surface of normal n receives
+// `open + 2 * dot(mean, n)` of an even ambient light: the cosine-weighted open share of the half sphere over it
+// (a floor alone 1, a floor at a wall 0.5). The part of the blocked directions along the surface is
+// `-0.75 * (mean - n * dot(mean, n))`, by the same reckoning; it is written as horizon_ao.ps writes its own, which
+// the lights read: `0.5 + 0.08 * blocked` and `0.16 * occluded`, view space.
+//
+// The pixel's place in the world comes from its linear depth and m_V2W; a volume's texture coordinate is
+// `world * scale.xyz + at.xyz`, read `scale.w` metres out along the surface's normal (the G-buffer's): at the
+// surface itself the filter would mix in the cells behind it. The near grid is taken inside it, passing into the
+// far grid's over the last EDGE metres before its faces; every face of the map is inside the far grid.
+//
+// `baked_ao_shade.x` is the exponent of the received share (1 the bake's own), `baked_ao_shade.y` what the
+// occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
+//
+// /D DIRECTIONAL=0 (the scalar filter's effect) or 1 (the directional one's). Compile: fxc /Zpr /O3 /T ps_4_0
+// /E main. The technique binds t_position; patch 446 binds t_normal, the four volumes at t40..t43 and the
+// constants.
+
+#ifndef DIRECTIONAL
+#define DIRECTIONAL 0
+#endif
+
+#define EDGE 4.0
+
+float4 baked_ao_near;           // the near grid's open volume: xyz 1 / its size in metres, w how far out it is read
+float4 baked_ao_near_at;        // xyz -corner / size, w its cell in metres
+float4 baked_ao_near_dir;       // its directed volume
+float4 baked_ao_near_dir_at;
+float4 baked_ao_far;            // the far grid's
+float4 baked_ao_far_at;
+float4 baked_ao_far_dir;
+float4 baked_ao_far_dir_at;
+float4 baked_ao_shade;          // x the exponent of the received share, y the occlusion target's "open"
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 screen_res;
+};
+
+SamplerState s_linear;
+Texture2D t_position;
+Texture2D t_normal;
+// Under slot 64: a program's textures are a list by slot of at most 64.
+Texture3D<float> t_baked_near : register(t40);
+Texture3D<float4> t_baked_near_dir : register(t41);
+Texture3D<float> t_baked_far : register(t42);
+Texture3D<float4> t_baked_far_dir : register(t43);
+
+struct Occlusion
+{
+    float visibility : SV_Target0;
+#if DIRECTIONAL
+    float4 directional : SV_Target1;
+#endif
+};
+
+// A volume's texture coordinate for a surface point: out along the normal, and inside the outermost cells'
+// centres whatever the sampler does past the texture's edge.
+float3 place(float3 world, float3 normal, float4 scale, float4 at)
+{
+    float3 uvw = (world + normal * scale.w) * scale.xyz + at.xyz;
+    float3 edge = 0.5 * at.w * scale.xyz;
+    return clamp(uvw, edge, 1.0 - edge);
+}
+
+Occlusion main(float4 position : SV_Position, float2 uv : TEXCOORD0)
+{
+    Occlusion result;
+    result.visibility = baked_ao_shade.y;
+#if DIRECTIONAL
+    result.directional = float4(0.5, 0.5, 0.5, 0);
+#endif
+    int3 pixel = int3(position.xy, 0);
+    float z = t_position.Load(pixel).x;
+    // Nothing drawn at the pixel: the sky.
+    [branch] if (z <= 0)
+        return result;
+    float2 size;
+    t_position.GetDimensions(size.x, size.y);
+    float2 tc = position.xy / size;
+    // The view ray through the pixel (x right, y up, z ahead), as ssao_contact.ps's view_point.
+    float3 world = mul(m_V2W, float4(float3((tc.x * 2.0 - 1.0) / m_P[0][0], (1.0 - tc.y * 2.0) / m_P[1][1], 1.0) * z, 1.0));
+    // The G-buffer's normal (Lambert azimuthal, view space, z negated), as ssao_contact.ps decodes it.
+    float2 e = t_normal.Load(pixel).xy * 4 - 2;
+    float f = dot(e, e);
+    float3 view_normal = normalize(float3(e * sqrt(abs(1 - f * 0.25)), -(1 - f * 0.5)));
+    float3 normal = mul((float3x3)m_V2W, view_normal);
+
+    // Metres to the near grid's nearest face, negative outside it.
+    float3 within = world * baked_ao_near.xyz + baked_ao_near_at.xyz;
+    float3 inside = min(within, 1.0 - within) / baked_ao_near.xyz;
+    float near_share = saturate(min(inside.x, min(inside.y, inside.z)) / EDGE);
+    float open = lerp(
+        t_baked_far.SampleLevel(s_linear, place(world, normal, baked_ao_far, baked_ao_far_at), 0).x,
+        t_baked_near.SampleLevel(s_linear, place(world, normal, baked_ao_near, baked_ao_near_at), 0).x, near_share);
+    float4 directed = lerp(
+        t_baked_far_dir.SampleLevel(s_linear, place(world, normal, baked_ao_far_dir, baked_ao_far_dir_at), 0),
+        t_baked_near_dir.SampleLevel(s_linear, place(world, normal, baked_ao_near_dir, baked_ao_near_dir_at), 0), near_share);
+    float3 mean = (directed.xyz * 255.0 - 128.0) / 508.0;
+    float along = dot(mean, normal);
+    float received = pow(saturate(open + 2.0 * along), baked_ao_shade.x);
+    result.visibility = received * baked_ao_shade.y;
+#if DIRECTIONAL
+    // The light shaders subtract the projection towards blocked light, bounded by the occluded share so that a
+    // light on the open side cannot gain (horizon_ao.ps).
+    float occluded = 1.0 - received;
+    float3 blocked = mul(-0.75 * (mean - normal * along), (float3x3)m_V2W);
+    blocked *= min(1, occluded * rsqrt(max(dot(blocked, blocked), 1e-10)));
+    result.directional = float4(0.5 + 0.08 * blocked, 0.16 * occluded);
+#endif
+    return result;
+}

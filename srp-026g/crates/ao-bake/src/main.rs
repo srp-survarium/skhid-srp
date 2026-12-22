@@ -70,6 +70,9 @@ struct Arguments {
     /// And of the sections (x across, y up) at these z.
     #[arg(long, allow_negative_numbers = true)]
     picture_z: Vec<f32>,
+    /// Only chart the project's solid surfaces at this texel spacing, metres, and say what the charts come to.
+    #[arg(long)]
+    charts: Option<f32>,
     /// Only count the project's distinct models by level of detail and vertex layout.
     #[arg(long)]
     census: bool,
@@ -141,6 +144,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             layout.cell(), layout.len() as f64 / 1048576.0
         );
         println!("  loaded in {:.1} s", started.elapsed().as_secs_f32());
+        if let Some(spacing) = arguments.charts {
+            let started = Instant::now();
+            let lattice = ao_bake::charts::Lattice { spacing, near: volume, step: arguments.margin };
+            let charts = ao_bake::charts::of_scene(&scene.placed, &scene.faces, &scene.lesser, &lattice);
+            let counts = ao_bake::charts::count(&scene.placed, &charts);
+            println!(
+                "  charts of {spacing} m in {:.1} s: {} solid surfaces ({} of level 0), {} triangles, {} charts, {} tiles, {} table entries",
+                started.elapsed().as_secs_f32(), counts.surfaces, scene.placed.iter().filter(|surface| surface.lod == 0).count(), counts.triangles,
+                counts.charts, counts.tiles, counts.table
+            );
+            println!(
+                "  fine texels {} ({} covered, {} beside) in {} pages of {}; coarse texels {} in {} pages; {} tiles read a detailed level's texels (in place of {} of their own)",
+                counts.fine, counts.covered, counts.border, counts.fine_pages, ao_bake::charts::PAGE, counts.coarse, counts.coarse_pages, counts.shared.0, counts.shared.1
+            );
+            for (level, (tiles, texels)) in counts.by_level.iter().enumerate() {
+                println!("    level {level} ({:.2} m): {tiles} tiles, {texels} texels", lattice.spacing_of(level as u8));
+            }
+            continue;
+        }
         for &spacing in &arguments.surface {
             for solid_only in [false, true] {
                 let surface = ao_bake::surface::measure(&scene.faces, &volume, spacing, solid_only);
@@ -159,7 +181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             points: 1,
             side_reach: arguments.reach.max(8.0),
             side_step: 8,
-            spread: 3,
+            sky_reach: 0.0,
             threads: arguments.threads,
         };
         // The far grid: every face of the map inside it, a cell of margin around them; its cells as small as its
@@ -183,7 +205,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "  far grid over every face, x {:.0}..{:.0}  y {:.0}..{:.0}  z {:.0}..{:.0}: {fx} x {fy} x {fz} cells of {:.2} m, {:.1} MiB",
             low.x, high.x, low.y, high.y, low.z, high.z, far_layout.cell(), far_layout.len() as f64 / 1048576.0
         );
-        let mut key = ao_grid::grid_header(&layout, settings.reach, 0).to_vec();
+        // No face is farther from a point of the far grid than the grid is long.
+        let settings = Settings { sky_reach: far_layout.size().iter().map(|side| side * side).sum::<f32>().sqrt(), ..settings };
+        let mut key = ao_grid::volume_header(&layout, 0).to_vec();
+        key.extend_from_slice(&settings.reach.to_le_bytes());
         key.extend_from_slice(&scene.digest);
         if let Some(file) = baked.get(&key) {
             if let Some(folder) = out.parent() {
@@ -195,26 +220,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let started = Instant::now();
         let bvh = ao_bake::bvh::Bvh::build(&scene.faces, scene.maps);
-        let (cells, counts) = bake::bake(&bvh, &scene.faces, &layout, &settings);
+        let directed = bake::directed_layout(&layout);
+        let near = bake::bake(&bvh, &scene.faces, &layout, &directed, &settings)?;
         println!(
-            "  baked in {:.1} s: {} cells far from everything, {} inside solids ({} took their neighbours'), {} shaded",
-            started.elapsed().as_secs_f32(), counts.far, counts.inside, counts.spread, counts.shaded
+            "  baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded; {} directed cells, {} inside solids",
+            started.elapsed().as_secs_f32(), near.counts.far, near.counts.inside, near.counts.shaded, near.directed.len(), near.counts.directed_inside
         );
         let started = Instant::now();
-        let (far_cells, far_counts) = bake::bake(&bvh, &scene.faces, &far_layout, &Settings { points: 2, ..settings });
+        let far_directed = bake::directed_layout(&far_layout);
+        let far = bake::bake(&bvh, &scene.faces, &far_layout, &far_directed, &Settings { points: 2, ..settings })?;
         println!(
-            "  far grid baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded",
-            started.elapsed().as_secs_f32(), far_counts.far, far_counts.inside, far_counts.shaded
+            "  far grid baked in {:.1} s: {} cells far from everything, {} inside solids, {} shaded; {} directed cells, {} inside solids",
+            started.elapsed().as_secs_f32(), far.counts.far, far.counts.inside, far.counts.shaded, far.directed.len(), far.counts.directed_inside
         );
         let mut file = ao_grid::header(scene.digest).to_vec();
-        for (layout, cells) in [(&layout, &cells), (&far_layout, &far_cells)] {
+        for (open, directed, baked) in [(&layout, &directed, &near), (&far_layout, &far_directed, &far)] {
+            file.extend_from_slice(&ao_grid::grid_header(settings.reach));
             let mut packed = Vec::new();
-            for layer in cells.chunks(layout.layer_len()) {
+            for layer in baked.open.chunks(open.layer_len()) {
                 ao_grid::pack(layer, |piece| packed.extend_from_slice(piece));
             }
-            file.extend_from_slice(&ao_grid::grid_header(layout, settings.reach, u32::try_from(packed.len())?));
+            file.extend_from_slice(&ao_grid::volume_header(open, u32::try_from(packed.len())?));
+            file.extend_from_slice(&packed);
+            let mut packed = Vec::new();
+            for layer in baked.directed.chunks(directed.layer_len()) {
+                for value in 0..4 {
+                    let plane: Vec<u8> = layer.iter().map(|cell| cell[value]).collect();
+                    ao_grid::pack(&plane, |piece| packed.extend_from_slice(piece));
+                }
+            }
+            file.extend_from_slice(&ao_grid::volume_header(directed, u32::try_from(packed.len())?));
             file.extend_from_slice(&packed);
         }
+        let cells = &near.open;
         Map::parse(&file).map_err(|error| format!("the written file does not read back: {error}"))?;
         if let Some(folder) = out.parent() {
             std::fs::create_dir_all(folder)?;
@@ -226,7 +264,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let layer = ((y - volume.min.y) / layout.cell()).floor();
             if layer >= 0.0 && (layer as u32) < sy {
                 let path = out.with_extension(format!("y{y:.2}.png"));
-                std::fs::write(&path, picture::layer(&cells, layout.cells(), layer as u32, 2))?;
+                std::fs::write(&path, picture::layer(cells, layout.cells(), layer as u32, 2))?;
                 println!("  {}", path.display());
             }
         }
@@ -234,7 +272,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let layer = ((z - volume.min.z) / layout.cell()).floor();
             if layer >= 0.0 && (layer as u32) < sz {
                 let path = out.with_extension(format!("z{z:.2}.png"));
-                std::fs::write(&path, picture::section(&cells, layout.cells(), layer as u32, 4))?;
+                std::fs::write(&path, picture::section(cells, layout.cells(), layer as u32, 4))?;
                 println!("  {}", path.display());
             }
         }

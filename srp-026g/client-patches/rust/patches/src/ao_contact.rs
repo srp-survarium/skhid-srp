@@ -33,6 +33,11 @@
 //! 7 (directional) and technique 4 on each spatial filter. A High or
 //! Ultra contact frame with filtering enabled uses that pair of passes.
 //! It needs neither a separate SSDO draw nor any temporal pass.
+//! A third round appends technique 5 on each spatial filter: the draw of a
+//! frame whose scene has baked occlusion (patch 446, baked_ao.rs). Such a
+//! frame draws no search, no SSDO and no temporal pass at any quality, with
+//! or without r_ssao_use_filtering: its one draw writes the stage's targets
+//! from the map's grids.
 //! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
@@ -146,13 +151,46 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExi
 // ---------------------------------------------------------------------------
 // The pass.
 
-// Each effect's second round repeats only the spatial technique, for
+/// The spatial technique compiled again with another program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Extra {
+    /// Technique 4: the horizon search's resolve.
+    Horizon,
+    /// Technique 5: the baked occlusion's draw.
+    Baked,
+}
+
+impl Extra {
+    fn technique(self) -> u32 {
+        match self {
+            Self::Horizon => 4,
+            Self::Baked => 5,
+        }
+    }
+
+    fn shader(self, filter: Filter) -> &'static CStr {
+        match (self, filter) {
+            (Self::Horizon, Filter::Scalar) => c"horizon_filter",
+            (Self::Horizon, Filter::Bent) => c"horizon_filter_bent",
+            (Self::Baked, Filter::Scalar) => c"baked_ao_resolve",
+            (Self::Baked, Filter::Bent) => c"baked_ao_resolve_bent",
+        }
+    }
+}
+
+// Each effect's extra rounds repeat only the spatial technique, for
 // the shader request and the build. No change to native indices 0..3.
-static FILTERS: Lock<effect_compile::Rounds<Filter>> = Lock::new(effect_compile::Rounds::new());
+static FILTERS: Lock<effect_compile::Rounds<(Filter, Extra)>> = Lock::new(effect_compile::Rounds::new());
 
 fn repeat_filter(ctx: &mut Context<'_>, filter: Filter) -> bool {
     let id = ssao::compiler_id(ctx, CompileSite::FilterEnd(filter));
-    if FILTERS.with(ctx.thread(), |rounds| rounds.end(id, filter)) == End::Return {
+    let end = FILTERS.with(ctx.thread(), |rounds| {
+        rounds.end_rounds(id, (filter, Extra::Horizon), |(filter, extra)| match extra {
+            Extra::Horizon => Some((filter, Extra::Baked)),
+            Extra::Baked => None,
+        })
+    });
+    if end == End::Return {
         return false;
     }
     // Restore the two constants live on entry to technique 2.
@@ -161,20 +199,32 @@ fn repeat_filter(ctx: &mut Context<'_>, filter: Filter) -> bool {
     true
 }
 
-fn extra_filter(ctx: &Context<'_>, site: CompileSite) -> Option<Filter> {
+fn extra_filter(ctx: &Context<'_>, site: CompileSite) -> Option<Extra> {
     let id = ssao::compiler_id(ctx, site);
-    FILTERS.with(ctx.thread(), |rounds| rounds.twins(id))
+    FILTERS.with(ctx.thread(), |rounds| rounds.twins(id)).map(|(_, extra)| extra)
 }
 
 fn filter_name(ctx: &Context<'_>, filter: Filter) -> Flow<NoExit> {
     if let Some(extra) = extra_filter(ctx, CompileSite::FilterBegin(filter)) {
-        let name = match extra {
-            Filter::Scalar => c"horizon_filter",
-            Filter::Bent => c"horizon_filter_bent",
-        };
-        ssao::set_filter_shader(ctx, filter, name);
+        ssao::set_filter_shader(ctx, filter, extra.shader(filter));
     }
     Flow::Continue
+}
+
+/// The baked occlusion's program reads the surface's normal too.
+fn filter_textures(ctx: &Context<'_>, filter: Filter) -> Flow<NoExit> {
+    if extra_filter(ctx, CompileSite::FilterTextures(filter)) == Some(Extra::Baked) {
+        ssao::bind_normal(ctx, filter);
+    }
+    Flow::Continue
+}
+
+pub fn on_textures_scalar(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_textures(ctx, Filter::Scalar)
+}
+
+pub fn on_textures_bent(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    filter_textures(ctx, Filter::Bent)
 }
 
 pub fn on_begin_scalar(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -217,7 +267,16 @@ pub fn on_end_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndBentExit
     }
 }
 
-// The render thread selects one path per execute. A horizon draw
+/// A frame that draws the stage's targets with a technique of ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plan {
+    /// The horizon search and its resolve.
+    Horizon(Filter),
+    /// The map's baked occlusion alone: no search.
+    Baked(Filter),
+}
+
+// The render thread selects one path per execute. A horizon or baked draw
 // leaves the temporal history untouched. The first draw that would
 // read it instead runs the native spatial filter and primes history.
 // Preserve this obligation through any intervening spatial-only draws.
@@ -225,16 +284,18 @@ pub fn on_end_bent(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnEndBentExit
 enum Frame {
     Native,
     Horizon(Filter),
+    Baked(Filter),
     AwaitTemporal,
     Prime,
 }
 
 impl Frame {
-    fn next(self, selected: Option<Filter>, temporal: bool) -> Self {
+    fn next(self, selected: Option<Plan>, temporal: bool) -> Self {
         match (self, selected, temporal) {
-            (_, Some(filter), _) => Self::Horizon(filter),
-            (Self::Horizon(_) | Self::AwaitTemporal, None, true) => Self::Prime,
-            (Self::Horizon(_) | Self::AwaitTemporal, None, false) => Self::AwaitTemporal,
+            (_, Some(Plan::Horizon(filter)), _) => Self::Horizon(filter),
+            (_, Some(Plan::Baked(filter)), _) => Self::Baked(filter),
+            (Self::Horizon(_) | Self::Baked(_) | Self::AwaitTemporal, None, true) => Self::Prime,
+            (Self::Horizon(_) | Self::Baked(_) | Self::AwaitTemporal, None, false) => Self::AwaitTemporal,
             (Self::Native | Self::Prime, None, _) => Self::Native,
         }
     }
@@ -249,27 +310,69 @@ pub(crate) fn targets_replaced(thread: &vostok::Thread) {
     FRAME.with(thread, |frame| *frame = Frame::AwaitTemporal);
 }
 
-fn horizon(ctx: &Context<'_>) -> Option<Filter> {
-    FRAME.with(ctx.thread(), |frame| match *frame {
-        Frame::Horizon(filter) => Some(filter),
-        _ => None,
-    })
+fn frame(ctx: &Context<'_>) -> Frame {
+    FRAME.with(ctx.thread(), |frame| *frame)
 }
 
-pub fn on_history(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnHistoryExit> {
-    if FRAME.with(ctx.thread(), |frame| *frame == Frame::Prime) {
-        Flow::Exit(vostok::AoContactOnHistoryExit::Copy)
-    } else {
-        Flow::Continue
+fn horizon(ctx: &Context<'_>) -> Option<Filter> {
+    match frame(ctx) {
+        Frame::Horizon(filter) => Some(filter),
+        _ => None,
     }
 }
 
+fn baked(ctx: &Context<'_>) -> bool {
+    matches!(frame(ctx), Frame::Baked(_))
+}
+
+/// `ssao.history`: after the stage's draws.
+pub fn on_history(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnHistoryExit> {
+    match frame(ctx) {
+        Frame::Prime => Flow::Exit(vostok::AoContactOnHistoryExit::Copy),
+        Frame::Baked(_) => {
+            crate::baked_ao::drawn(ctx);
+            Flow::Continue
+        }
+        Frame::Native | Frame::Horizon(_) | Frame::AwaitTemporal => Flow::Continue,
+    }
+}
+
+/// `ssao.directional`, reached in a frame with SSDO: the horizon search and
+/// the baked draw write the direction themselves.
 pub fn on_directional(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDirectionalExit> {
-    if horizon(ctx) == Some(Filter::Bent) {
+    if matches!(frame(ctx), Frame::Horizon(Filter::Bent) | Frame::Baked(_)) {
         Flow::Exit(vostok::AoContactOnDirectionalExit::End)
     } else {
         Flow::Continue
     }
+}
+
+/// `ssao.search`: a baked frame searches nothing.
+pub fn on_search(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSearchExit> {
+    if baked(ctx) {
+        Flow::Exit(vostok::AoContactOnSearchExit::Searched)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `ssao.filtering`: a baked frame's draw is the spatial filter's technique,
+/// whatever r_ssao_use_filtering says of the search's filters.
+pub fn on_filtering(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnFilteringExit> {
+    if baked(ctx) {
+        Flow::Exit(vostok::AoContactOnFilteringExit::Filter)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// `ssao.filter_applied`: the baked draw's program is bound; it gets its
+/// grids and constants.
+pub fn on_filter_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if baked(ctx) {
+        crate::baked_ao::shade(ctx);
+    }
+    Flow::Continue
 }
 
 pub fn on_targets(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -280,20 +383,25 @@ pub fn on_targets(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_spatial(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnSpatialExit> {
-    if horizon(ctx).is_some() {
-        ssao::set_technique(ctx, 4);
-        Flow::Exit(vostok::AoContactOnSpatialExit::Apply)
-    } else {
-        Flow::Continue
-    }
+    let extra = match frame(ctx) {
+        Frame::Horizon(_) => Extra::Horizon,
+        Frame::Baked(_) => Extra::Baked,
+        Frame::Native | Frame::AwaitTemporal | Frame::Prime => return Flow::Continue,
+    };
+    ssao::set_technique(ctx, extra.technique());
+    Flow::Exit(vostok::AoContactOnSpatialExit::Apply)
 }
 
 /// `ssao.decode_position`: the stage's first pass, drawn only for a frame
 /// with a pass that has its target bound. Every SSAO technique counts: the
 /// one the frame applies is chosen after this.
 pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
-    let plan = if crate::hud_options::horizon_ao(ctx.thread()) && !alpha(ctx, StageSite::SsaoDecode) {
-        ssao::horizon_filter(ctx)
+    let scene = render_stage::drawn_scene(ctx, StageSite::SsaoDecode);
+    let alpha = crate::v011w_render::uses_alpha_lighting(ctx, scene);
+    let plan = if crate::baked_ao::frame(ctx, scene, alpha) {
+        Some(Plan::Baked(if ssao::ssdo_drawn() { Filter::Bent } else { Filter::Scalar }))
+    } else if crate::hud_options::horizon_ao(ctx.thread()) && !alpha {
+        ssao::horizon_filter(ctx).map(Plan::Horizon)
     } else {
         None
     };
@@ -302,11 +410,13 @@ pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDeco
         *current = current.next(plan, temporal);
         *current
     });
-    if matches!(frame, Frame::Horizon(_) | Frame::Prime) {
+    if matches!(frame, Frame::Horizon(_) | Frame::Baked(_) | Frame::Prime) {
         ssao::spatial_only(ctx);
     }
-    let read = ssao::reads_half_position(ctx, Reader::Ssao)
-        || (plan != Some(Filter::Bent) && ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo));
+    // A baked frame's one program reads the full-resolution depth.
+    let read = !matches!(frame, Frame::Baked(_))
+        && (ssao::reads_half_position(ctx, Reader::Ssao)
+            || (plan != Some(Plan::Horizon(Filter::Bent)) && ssao::ssdo_drawn() && ssao::reads_half_position(ctx, Reader::Ssdo)));
     if read {
         Flow::Continue
     } else {
@@ -397,14 +507,17 @@ mod tests {
         let start = Frame::Native;
         assert_eq!(start.next(None, true), start);
         for filter in [Filter::Scalar, Filter::Bent] {
-            let on = start.next(Some(filter), true);
-            assert_eq!(on.next(Some(filter), true), on);
-            assert_eq!(on.next(None, true), Frame::Prime);
-            let waiting = on.next(None, false);
-            assert_eq!(waiting.next(None, false), waiting);
-            assert_eq!(waiting.next(None, true), Frame::Prime);
-            assert_eq!(Frame::Prime.next(None, true), start);
-            assert_eq!(Frame::Prime.next(Some(filter), true), on);
+            for plan in [Plan::Horizon(filter), Plan::Baked(filter)] {
+                let on = start.next(Some(plan), true);
+                assert_eq!(on.next(Some(plan), true), on);
+                assert_eq!(on.next(None, true), Frame::Prime);
+                let waiting = on.next(None, false);
+                assert_eq!(waiting.next(None, false), waiting);
+                assert_eq!(waiting.next(None, true), Frame::Prime);
+                assert_eq!(Frame::Prime.next(None, true), start);
+                assert_eq!(Frame::Prime.next(Some(plan), true), on);
+            }
+            assert_eq!(start.next(Some(Plan::Baked(filter)), true), Frame::Baked(filter));
         }
     }
 
