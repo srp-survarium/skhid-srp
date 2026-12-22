@@ -356,7 +356,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             RUN.transition(thread, |_| (Run::Sheets(region), ()));
             pass.sheets(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
-            pass.light();
+            pass.light(ctx);
             RUN.transition(thread, |_| (Run::After, ()));
             pass.finish(ctx);
             stage::forget(thread);

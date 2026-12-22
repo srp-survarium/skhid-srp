@@ -679,8 +679,7 @@ impl Pass {
 
     /// The see-through texels into the G-buffer, over the first layer's:
     /// of each pixel's fragments in front of the opaque depth and in the
-    /// nearest's plane, the last drawn (`Replaced::Depth`). Then target 9
-    /// from the depth.
+    /// nearest's plane, the last drawn (`Replaced::Depth`).
     pub fn sheets(&self, ctx: &Context<'_>) {
         let frame = &self.frame;
         // Patch 427's order: albedo first.
@@ -690,13 +689,14 @@ impl Pass {
         frame.slots([self.kept.depth.view.ptr(), nearest as usize as *mut c_void, null_mut(), self.kept.step.view.ptr()]);
         self.draw(ctx);
         frame.slots([null_mut(), null_mut(), null_mut(), self.kept.step.view.ptr()]);
-        position(ctx, frame, self.gbuffer);
     }
 
-    /// The lighting stages again, over the glass.
-    pub fn light(&self) {
+    /// Target 9 from the depth the glass wrote, then the lighting stages
+    /// again, over the glass.
+    pub fn light(&self, ctx: &Context<'_>) {
         let frame = &self.frame;
         let step = self.kept.step.view.ptr();
+        position(ctx, frame, self.gbuffer);
         // SAFETY: the albedo target's own shader view, alive with the target.
         let albedo = unsafe { read(frame.target(ALBEDO).and_then(|target| target.texture()).expect("glass_layer: the albedo").shader_view()) };
         // A place without a stage is passed over, as execute_stages passes it.
