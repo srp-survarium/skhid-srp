@@ -90,7 +90,7 @@ pub(super) const PLAY_REFUSED: &str = "st_cant_change_ready_state";
 
 /// What the server's bots play, by where the match is made ([`BotsFrom`]): the menu here asks with
 /// [`BotsFrom::Play`], the rooms with their own.
-pub use session::v026g::pvb::{MAPS, bot_project, bots_play, offered_maps};
+pub use session::v026g::pvb::{MAPS, bot_project, offered_maps};
 /// Default `SRP_PVB_MAX_TEAM_SIZE`: at most 8 players per side (8 v 8) unless overridden.
 pub const DEFAULT_MAX_TEAM_SIZE: u8 = 8;
 /// Default `SRP_PVB_AFK_COOLDOWN_S`: 5 minutes before a player kicked for
@@ -830,9 +830,14 @@ impl Core<'_> {
 
 #[cfg(test)]
 mod tests {
-    use session::v026g::pvb::EVERYWHERE;
+    use session::v026g::pvb::{BOT_PLAYS, EVERYWHERE};
 
     use super::*;
+
+    /// Whether the bots' table has a row of `mode`.
+    fn bots_play(mode: maps::GameMode) -> bool {
+        BOT_PLAYS.iter().any(|play| play.what.mode() == mode)
+    }
 
     #[test]
     fn the_bot_choices_use_verified_layouts_in_every_bot_mode() {

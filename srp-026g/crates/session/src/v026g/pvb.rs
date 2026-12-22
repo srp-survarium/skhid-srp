@@ -73,7 +73,7 @@ impl What {
     }
 
     /// The mode of the map it is played on.
-    const fn mode(self) -> GameMode {
+    pub const fn mode(self) -> GameMode {
         match self {
             Self::Team(mode) => mode,
             Self::Lone(version) => version.mode(),
@@ -227,12 +227,6 @@ pub static MAPS: LazyLock<Vec<MapId>> = LazyLock::new(|| OFFER.maps(EVERYWHERE))
 /// [`MAPS`], retaining each weather and mode's actual dictionary entry.
 pub fn offered_maps() -> impl Iterator<Item = &'static MapMode> {
     MAPS.iter().filter_map(|&id| maps::map_mode(id))
-}
-
-/// Whether the table has a row of `mode`: for the tests that list modes. Whether a match may be made is [`plays`]' to
-/// say.
-pub fn bots_play(mode: GameMode) -> bool {
-    BOT_PLAYS.iter().any(|play| play.what.mode() == mode)
 }
 
 /// All source projects needed by the server and offline updater, once each.
@@ -434,7 +428,8 @@ mod tests {
             assert!(!play.from.is_empty(), "{:?} is offered nowhere", play.what);
             assert_eq!(matches!(play.what, What::Team(_)), play.what.mode().sides() == Sides::Teams, "{:?}", play.what);
         }
-        let modes: Vec<GameMode> = GameMode::ALL.into_iter().filter(|&mode| bots_play(mode)).collect();
+        let has_row = |mode: &GameMode| BOT_PLAYS.iter().any(|play| play.what.mode() == *mode);
+        let modes: Vec<GameMode> = GameMode::ALL.into_iter().filter(has_row).collect();
         use GameMode::{Batteries, Blackout, FactionWars, FreeForAll, Research, TeamDeathmatch, TimedBatteries};
         let teams = [Batteries, TimedBatteries, TeamDeathmatch, Research, Blackout, FactionWars];
         let (team_modes, lone_modes): (Vec<GameMode>, Vec<GameMode>) =
