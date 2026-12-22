@@ -243,6 +243,7 @@ pack	ssr-hits@1	644eb01a7eb8206bae3950004a1cce860d609d69bf6234c439f0f070c31cf92b
 pack	smooth-reflections@1	744c5db04977a097f1d1382af4d472dc0d8c000ad68f0129df42cc3d5d720505	Optional deterministic reflections on smooth opaque surfaces at High lighting.
 pack	temporal-upscale@1	8e478609780744d495805ba8eac858c8f2a85289c001d63884a197bfec3b947c	Temporal reconstruction at 67 and 85 percent 3D render scale.
 pack	filmic-meter@1	6ef2d627711d2a530c9d225180e99a0205c11b69f397eb38f06edbff2c629d76	Filmic tone mapping and a 30-bin exposure meter for the optional 0.26g graphics setting.
+pack	forward-glass@1	82df4fb9b2d0da40b1007a45bda7d367e27d6ed5b5d344f504dfcfac5548bd19	Try forward lighting on the stock glass tile alone, with its normal, gloss, alpha and culling and no distortion (#4297).
 edit	close-combat-tdm-hold-1.json	-	Hold the Close Combat source TDM row before the map dictionary edits. Free for All is registered by close-combat-ffa-1.
 edit	v011e-vostok-research-config-1.json	-	Vostok v0.11 Research config from native Vostok; before modes.tsv and music
 edit	v011e-radar-weather-names-1.json	-	Vostok Radar Station (v0.11), level 33 (pack v011e-radar-weather): its mode configs name it by st_level_33_name, "Vostok Radar Station (v0.11)" (they come from native Vostok's and say st_level_03_name); the live day, level 13, is named "Vostok Radar Station (v0.11-skhid)"

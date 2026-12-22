@@ -825,3 +825,11 @@ and the meter markers together on a lighting update.
 `tools/check filmic-meter-draw` exercises both compiler paths from startup.
 `tools/check post-blend` covers the default 0.26g program. The new curve
 is compiled only with `SRP_FILMIC`. See renderer-026g.md §10.
+### Glass tile in the forward pass (#4297)
+
+`tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <new directory>`
+builds `forward-glass@1`. Its one replacement is `material_instances/tiled/window/glass_tile.material`.
+The original is an OLTA tile without holes cut by an alpha test. Start with the stock forward test
+material, take out its distortion, and keep the tile's culling, Fresnel, gloss range and maps.
+See the renderer notes, section 9.3, for the limitation when two panes overlap. Only use this pack
+for the trial. It needs no new shader or executable and changes no model or collision data.
