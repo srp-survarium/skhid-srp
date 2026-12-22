@@ -1340,26 +1340,32 @@ impl LiveAmmo {
                         }
                     }
 
-                    // Visible 12ga live shell in hand on `patron` (bone 7) during reload in-stroke
+                    // Visible 12ga live shell in hand on `patron` (bone 7) during reload in-stroke:
+                    // In `metro_shambler`'s Metro reload clip (`ubo_reload_drum_ammo_2_from_1`),
+                    // `patron` rests at the drum center (`dist < 2 cm`) while empty (`reload_start`,
+                    // empty drop to pouch, `reload_end`), then jumps to the hand at the pouch
+                    // (`dist ~ 0.65 m`) and travels straight into the drum (`dist -> 0`).
                     if state_id == STATE_RELOAD {
                         let mut hm = [0.0f32; 16];
                         unsafe {
                             raw::engine_weapon_locator(hm.as_mut_ptr(), Some(hand_at.handle()), world, bones, IDENTITY.as_ptr());
                         }
-                        // Compute hand distance from drum along weapon forward axis to hide on return stroke
-                        let dz = (hm[12] - dm[12]) * dm[8] + (hm[13] - dm[13]) * dm[9] + (hm[14] - dm[14]) * dm[10];
+                        let dx = hm[12] - dm[12];
+                        let dy = hm[13] - dm[13];
+                        let dz = hm[14] - dm[14];
+                        let dist_sq = dx * dx + dy * dy + dz * dz;
                         if !*in_reload {
                             *in_reload = true;
-                            *prev_hand_z = dz;
+                            *prev_hand_z = dist_sq;
                             *hand_inserted_cycle = false;
                         }
-                        // Reset cycle flag once hand pulls back down to grab the next shell
-                        if dz < *prev_hand_z - 0.002 && dz < -0.02 {
+                        // Reset cycle flag whenever `patron` starts a fresh shell pickup at the pouch
+                        if dist_sq > 0.12 * 0.12 {
                             *hand_inserted_cycle = false;
                         }
-                        let moving_in = dz >= *prev_hand_z - 0.001 && !*hand_inserted_cycle;
-                        *prev_hand_z = dz;
-                        if moving_in && loaded < cap {
+                        let carrying_shell = dist_sq > 0.025 * 0.025 && !*hand_inserted_cycle;
+                        *prev_hand_z = dist_sq;
+                        if carrying_shell && loaded < cap {
                             present_model(7, &hm);
                         } else {
                             hide_model(7);
