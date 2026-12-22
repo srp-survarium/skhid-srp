@@ -80,7 +80,7 @@ use super::reflex::WeaponKind;
 use super::rng::Rng;
 use super::pools::Pools;
 use super::side::Side;
-use super::signals::{MatchSignals, Mods};
+use super::signals::{MatchSignals, Mods, TacticsSkill};
 use super::stock::Pantry;
 use super::tactics::Tactics;
 use super::tuning::{Personality, PlayTuning, Tuning};
@@ -646,9 +646,9 @@ pub(super) enum Step {
 #[derive(Clone, Debug)]
 pub(super) struct BotFacts<'a> {
     pub(super) personality: &'a Personality,
-    /// [fix-team 5] The skill it took at its last spawn (`Bot::skill`): what the advanced tactics' shares read
-    /// ([`advanced`], `SkillTactics`).
-    pub(super) skill: f32,
+    /// [fix-team 5] The skill it took at its last spawn, as its tactics read it (`Bot::tactics_skill`): what the advanced tactics'
+    /// shares read ([`advanced`], `SkillTactics`).
+    pub(super) skill: TacticsSkill,
     /// The kind of its weapon 1 (`Bot::weapon`), where known.
     pub(super) weapon: Option<WeaponKind>,
     /// Its map side (spawn team), if known.

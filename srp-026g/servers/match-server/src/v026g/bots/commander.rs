@@ -8,6 +8,7 @@ mod partners;
 mod preempt;
 mod research_plan;
 mod running_plays;
+mod score_skill;
 mod sightings;
 mod support;
 mod swing;
@@ -21,11 +22,12 @@ mod trap_lanes;
 mod unit_answers;
 
 use super::{
-    Assignment, Bot, BotFacts, Bots, MatchView, Mode, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
+    Assignment, Bot, BotFacts, Bots, MatchView, Mode, ModeRules, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
     breach, objective, plays, reflex, tactics, team, threat, view, walks_crossing,
 };
 use super::side::Side;
 use super::side_states::{SideSlot, SideStates};
+use super::signals::TacticsSkill;
 
 pub(super) use clock::{CommanderClock, Wake};
 
@@ -43,7 +45,7 @@ struct CommanderPass<'a> {
     /// The side's tuning.
     tuning: &'a Tuning,
     level: u8,
-    mode: Mode,
+    rules: ModeRules,
     opening_pass: bool,
     /// The side's first pass of the match.
     first_pass: bool,
@@ -108,6 +110,7 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::EverySide, |pass| pass.stage_clock()),
     (Runs::EverySide, |pass| pass.stage_team_memory()),
     (Runs::EverySide, |pass| pass.stage_team_signals()),
+    (Runs::TeamsOnly, |pass| pass.stage_score_skill()),
     (Runs::TeamsOnly, |pass| pass.stage_partners()),
     (Runs::TeamsOnly, |pass| pass.stage_running_plays()),
     (Runs::TeamsOnly, |pass| pass.stage_support()),
@@ -197,7 +200,7 @@ impl Bots {
             tactics,
             tuning: &tuning,
             level: self.level,
-            mode: self.mode,
+            rules: self.rules,
             opening_pass: self.opening_pass,
             first_pass: self.sides.side(slot).clock.last.is_none(),
             enemy_human_lanes,
@@ -255,7 +258,7 @@ fn bot_facts<'a>(
         .flatten();
     BotFacts {
         personality: bot.personality(tuning),
-        skill: bot.skill,
+        skill: bot.tactics_skill,
         weapon: bot.weapon(weapons, tuning),
         map_side: bot.map_side,
         current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
@@ -769,7 +772,7 @@ fn pick_eligible_squad_thrower(
     exclude: Option<Place>,
     defenders: &[Vec3],
     target_at: Vec3,
-) -> Option<(Place, f32, Vec3)> {
+) -> Option<(Place, TacticsSkill, Vec3)> {
     let FragCx { view, combat, .. } = cx;
     let FragSquad { side, candidates, prefer_after, .. } = squad;
     bots.iter()
@@ -788,7 +791,7 @@ fn pick_eligible_squad_thrower(
             let defer_pinner = u8::from(prefer_after == Some(b.place));
             Some((
                 (unknown_kit, defer_pinner, single_frag, p.feet.distance_xz(target_at), b.place),
-                b.skill,
+                b.tactics_skill,
                 defender_at,
             ))
         })
@@ -1119,6 +1122,7 @@ mod tests {
     use crate::v026g::bots::curve::{Explain, Score};
     use crate::v026g::bots::plays::{Candidate, PlayKind, Rank, TargetRef};
     use crate::v026g::bots::push::{Role, Target};
+    use crate::v026g::bots::signals::LifeSkill;
 
     fn cand(kind: PlayKind, target: TargetRef, rank: Rank, score: f32) -> Candidate {
         Candidate {
@@ -1531,9 +1535,9 @@ mod tests {
             let mut taker = Bot::new(1, 0, Side::FIRST, None, &tuning);
             let mut escort_a = Bot::new(2, 1, Side::FIRST, None, &tuning);
             let mut escort_b = Bot::new(3, 2, Side::FIRST, None, &tuning);
-            taker.skill = skill;
-            escort_a.skill = skill;
-            escort_b.skill = skill;
+            for bot in [&mut taker, &mut escort_a, &mut escort_b] {
+                bot.take_skill(LifeSkill::even(skill));
+            }
             taker.reflex.set_frags_left(Some(1));
             escort_a.reflex.set_frags_left(Some(1));
             escort_b.reflex.set_frags_left(Some(1));

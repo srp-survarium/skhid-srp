@@ -26,6 +26,7 @@ use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
 use super::super::side::Side;
+use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
 use super::super::tuning::Tuning;
@@ -84,6 +85,7 @@ impl Bot {
                 .and_then(|p| guns::Arms::of_role(&p.name))
         });
         let life_carried = kits[0].map(|kit| kit.arms).or(arms).map_or(0, |arms| arms.primary.1);
+        let skill = LifeSkill::even(tuning.skill.of_tier(BotTier::default()).start);
         Self {
             place,
             side,
@@ -94,7 +96,8 @@ impl Bot {
             memory: Memory::default(),
             stuck: Stuck::default(),
             personality,
-            skill: tuning.skill.of_tier(BotTier::default()).start,
+            skill: skill.aim,
+            tactics_skill: skill.tactics,
             map_side: None,
             control: Driver::Own,
             role,
@@ -475,11 +478,16 @@ impl Bot {
         }
     }
 
+    /// The life from here on is played at `skill`: the one place it is given.
+    pub(crate) fn take_skill(&mut self, skill: LifeSkill) {
+        (self.skill, self.tactics_skill) = (skill.aim, skill.tactics);
+    }
+
     /// A new life: a fresh start with the team's present skill (it changes
     /// only at a spawn, play 23). The radio needs no key: it shortens the
     /// respawn by being carried (owner's word; being checked in the
     /// client's code).
-    pub(crate) fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
+    pub(crate) fn new_life(&mut self, skill: LifeSkill, tactics: Option<&Tactics>, feet: Vec3) {
         if self.motor.new_life() {
             log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
         }
@@ -513,7 +521,7 @@ impl Bot {
             None => Reflex::armed(self.reflex.arms()),
         };
         self.memory = Memory::default();
-        self.skill = skill;
+        self.take_skill(skill);
         self.features.new_life(&Life { kit: self.gear.kit });
         if let Some(tactics) = tactics {
             self.learn_map_side(tactics, feet);

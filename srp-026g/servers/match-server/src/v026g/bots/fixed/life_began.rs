@@ -17,7 +17,7 @@ impl Bots {
             bot.effort.stamina.spawn(time);
             bot.keying.sent_keys = 0;
             bot.end_route(RouteEnd::NewLife, time);
-            bot.new_life(self.sides.crew_of(slot).dial.skill, self.tactics.as_ref(), feet);
+            bot.new_life(self.sides.crew_of(slot).life_skill(), self.tactics.as_ref(), feet);
             bot.life.life_key = signals::life_key(self.static_seed, place, time);
             bench!(bot.bench.life_began(time));
             // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.

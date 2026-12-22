@@ -83,8 +83,8 @@ impl Group {
                 uk: "Влучання за постріл на навичці 1, за класом зброї",
             },
             Group::Balance => Text {
-                en: "Self-balancing (the bots' K/D against humans)",
-                uk: "Самобалансування (K/D ботів проти людей)",
+                en: "Self-balancing (the bots' K/D against humans, and the score)",
+                uk: "Самобалансування (K/D ботів проти людей і рахунок)",
             },
         }
     }
@@ -439,6 +439,8 @@ fn edits(old: &Tuning, new: &Tuning) -> Vec<Edit> {
 const SHARE: Unit = Unit::Number { min: 0.0, max: 1.0 };
 /// A K/D.
 const KD: Unit = Unit::Number { min: 0.1, max: 10.0 };
+/// What the score gives a skill or takes from it, at most.
+const SCORE_PART: Unit = Unit::Number { min: 0.0, max: 0.5 };
 
 /// The knobs of the page. The brackets are the tiers of [`super::SkillTuning`] (players of equipment 0-6 meet bots of
 /// tiers 4-5 and 6, and so on: [`SkillBracket`]): each one's floor, start and ceiling (A244), which the page sets, under the scale's
@@ -578,6 +580,28 @@ const KNOBS: &[Knob] = &[
         },
         unit: KD,
         read: |t| f64::from(t.skill.lone_kd_high),
+    },
+    Knob {
+        key: "skill.score.behind_gain",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "By the score, in matches of two teams: the most the skill of the bots of the side behind gains (0: nothing)",
+            uk: "За рахунком, у матчах двох команд: найбільше, на скільки кращає навичка ботів команди, що програє (0: ні на скільки)",
+        },
+        unit: SCORE_PART,
+        read: |t| f64::from(t.skill.score.behind_gain),
+    },
+    Knob {
+        key: "skill.score.ahead_loss",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "By the score, in matches of two teams: the most the aim and the reactions of the bots of the side clearly ahead lose (0: nothing)",
+            uk: "За рахунком, у матчах двох команд: найбільше, на скільки гіршають приціл і реакція ботів команди, що впевнено веде (0: ні на скільки)",
+        },
+        unit: SCORE_PART,
+        read: |t| f64::from(t.skill.score.ahead_loss),
     },
     Knob {
         key: "skill.every_s",
@@ -1206,6 +1230,26 @@ mod tests {
         assert_eq!(bands(), [(0.67, 1.5), (0.4, 0.6)]);
         set(&live, &[("skill.kd_low", "0.8")]).unwrap();
         assert_eq!(bands(), [(0.8, 1.5), (0.4, 0.6)]);
+    }
+
+    /// How much the score gives the side behind and takes from the side ahead is set apart, each at 0 switched off, never over the
+    /// page's limit.
+    #[test]
+    fn the_page_sets_the_two_parts_of_the_skill_by_the_score() {
+        let live = LiveTuning::default();
+        let parts = || {
+            let score = live.for_match().tuning().skill.score.clone();
+            (score.behind_gain, score.ahead_loss)
+        };
+        assert_eq!(parts(), (0.3, 0.15));
+        set(&live, &[("skill.score.ahead_loss", "0")]).unwrap();
+        assert_eq!(parts(), (0.3, 0.0));
+        set(&live, &[("skill.score.behind_gain", "0.2")]).unwrap();
+        assert_eq!(parts(), (0.2, 0.0));
+        for bad in [("skill.score.behind_gain", "0.6"), ("skill.score.ahead_loss", "-0.1")] {
+            assert!(set(&live, &[bad]).is_err(), "{bad:?}");
+        }
+        assert_eq!(parts(), (0.2, 0.0));
     }
 
     /// The three brackets cover equipment 0-6 0.0-0.6 from 0.3, 7-10 0.2-0.8 from 0.5, 11-15

@@ -590,11 +590,22 @@ pub(crate) fn bench_tuning_of(side1: bool) -> Tuning {
     tuning_from(bench_settings(), side1)
 }
 
-/// The tuning a bench run goes by: the defaults, changed by the run's settings, parsed into the typed
+impl Tuning {
+    /// What every bench run starts from: the defaults, with nobody's skill following the score (`SkillTuning::score`). The rule
+    /// works against whichever side leads, so it would hide what a comparison of two arms is there to show, and pull apart two runs
+    /// whose scores differ. Only a run whose patch gives the two numbers has it on.
+    pub(crate) fn bench() -> Self {
+        let mut tuning = Self::default();
+        (tuning.skill.score.behind_gain, tuning.skill.score.ahead_loss) = (0.0, 0.0);
+        tuning
+    }
+}
+
+/// The tuning a bench run goes by: [`Tuning::bench`], changed by the run's settings, parsed into the typed
 /// [`Tuning`] once at the end (an unknown name or a value of the wrong kind refuses the run).
 ///
 /// - `SRP_BENCH_TUNING` (for the second crew of a run of two tunings, `SRP_BENCH_SIDE1_TUNING`) is a JSON merge patch
-///   (RFC 7386) over the defaults' JSON, the form of the `SRP_BOT_TUNING` file: objects merge key by key,
+///   (RFC 7386) over that JSON, the form of the `SRP_BOT_TUNING` file: objects merge key by key,
 ///   anything else (a number, a list) replaces, `null` sets an optional field to none at any depth, under a
 ///   section that is none in the defaults too (`{"threat": {"concede": {"lone_peek": null}}}`), and is refused
 ///   for any other field or an unknown name ([`Tuning::apply_patch`]).
@@ -608,7 +619,7 @@ pub(crate) fn bench_tuning_of(side1: bool) -> Tuning {
 pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     let prefix = if side1 { "SRP_BENCH_SIDE1_" } else { "SRP_BENCH_" };
     let var = |name: &str| settings.var(&format!("{prefix}{name}"));
-    let mut tuning = serde_json::to_value(Tuning::default()).expect("the tuning is JSON");
+    let mut tuning = serde_json::to_value(Tuning::bench()).expect("the tuning is JSON");
     // The lip guard (2 ticks held) and the short look-ahead on lips (0.8 m) on: both are off by default
     // (`Feel::lip_guard_ticks`, `lip_look_ahead_m`).
     if settings.var("SRP_BENCH_LIP_GUARD").is_ok_and(|v| v == "on" || v == "1") {
@@ -1338,7 +1349,7 @@ mod tuning_tests {
             let prefix = if side1 { "SRP_BENCH_SIDE1_" } else { "SRP_BENCH_" };
             settings.var(&format!("{prefix}{name}"))
         };
-        let mut tuning = Tuning::default();
+        let mut tuning = Tuning::bench();
         // The battery cheat instead of the fair battery knowledge.
         if settings.flag("SRP_BENCH_CHEAT") {
             tuning.cheats.batteries = true;
@@ -1462,14 +1473,14 @@ mod tuning_tests {
         assert_eq!(one_sided_refusal(&match_only), None, "not one-sided: SIDE1 is not read");
     }
 
-    /// `SRP_BENCH_SIGHT_HOLD` picks the hold; default matches `Tuning::default()`.
+    /// `SRP_BENCH_SIGHT_HOLD` picks the hold; default matches [`Tuning::bench`].
     #[test]
     fn the_sight_hold_setting_picks_the_hold() {
         let on = tuning_from(&settings(&[]), false);
         let hold = super::super::know::SIGHT_HOLD_MS;
         assert_eq!(on.cheats.sight_hold_ms, hold);
-        assert_eq!(on, Tuning::default());
-        let mut off = Tuning::default();
+        assert_eq!(on, Tuning::bench());
+        let mut off = Tuning::bench();
         off.cheats.sight_hold_ms = 0;
         let patched = settings(&[("SRP_BENCH_TUNING", r#"{"cheats":{"sight_hold_ms":0}}"#)]);
         assert_eq!(tuning_from(&patched, false), off);
@@ -1513,7 +1524,25 @@ mod tuning_tests {
             }
         }
         // And the defaults come back from their JSON as they are.
-        assert_eq!(tuning_from(&settings(&[]), false), Tuning::default());
+        assert_eq!(tuning_from(&settings(&[]), false), Tuning::bench());
+    }
+
+    /// No bench run has the skill follow the score unless its patch says so, for either crew; and that is all that a bench run's
+    /// start changes of the defaults.
+    #[test]
+    fn a_bench_run_has_no_skill_by_the_score_unless_its_patch_does() {
+        let parts = |tuning: Tuning| (tuning.skill.score.behind_gain, tuning.skill.score.ahead_loss);
+        assert_eq!(parts(Tuning::default()), (0.3, 0.15), "the live matches have it");
+        let mut on = Tuning::bench();
+        on.skill.score = Tuning::default().skill.score;
+        assert_eq!(on, Tuning::default());
+        let other = r#"{"skill": {"step": 0.2}}"#;
+        let asked = r#"{"skill": {"score": {"behind_gain": 0.3}}}"#;
+        for (side1, name) in [(false, "SRP_BENCH_TUNING"), (true, "SRP_BENCH_SIDE1_TUNING")] {
+            assert_eq!(parts(tuning_from(&settings(&[]), side1)), (0.0, 0.0), "{name}");
+            assert_eq!(parts(tuning_from(&settings(&[(name, other)]), side1)), (0.0, 0.0), "{name}");
+            assert_eq!(parts(tuning_from(&settings(&[(name, asked)]), side1)), (0.3, 0.0), "{name}");
+        }
     }
 
     /// The patch does what the older switches do, for team 0 and (by its own name) for team 1, and wins
@@ -1531,7 +1560,7 @@ mod tuning_tests {
             false,
         );
         assert_eq!(by_patch, by_switches);
-        assert_ne!(by_patch, Tuning::default());
+        assert_ne!(by_patch, Tuning::bench());
         // The keys of the fields that moved into a section (`tuning/legacy.rs`) still work in a patch, and are the new ones.
         let old = tuning_from(
             &settings(&[("SRP_BENCH_TUNING", r#"{"hazard_margin": 2.5}"#)]),
@@ -1549,7 +1578,7 @@ mod tuning_tests {
         // Team 1 reads its own patch only.
         let side1 = tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), true);
         assert_eq!(side1, by_patch);
-        assert_eq!(tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), false), Tuning::default());
+        assert_eq!(tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), false), Tuning::bench());
         // The patch wins over an older switch naming the same thing.
         let both = tuning_from(
             &settings(&[("SRP_BENCH_COMBAT", "range_floor_rifle_m=70"), ("SRP_BENCH_TUNING", patch)]),

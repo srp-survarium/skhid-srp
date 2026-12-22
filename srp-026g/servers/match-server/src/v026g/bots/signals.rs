@@ -10,7 +10,9 @@
 //! 3. [`Skill`]: self-balancing (play 23). Every `every_s` the bots' K/D
 //!    against humans over `window_s`; outside the dead band, one damped
 //!    step (Unreal Tournament's `AdjustSkill`). A bot takes the new skill
-//!    at its next respawn; it changes only the aim and the noticing delay,
+//!    at its next respawn, with what the score adds to it or takes from it
+//!    (`score_skill.rs`): [`Skill::life`], one [`LifeSkill`]. It changes the
+//!    aim, the noticing delay and how often a bot uses the advanced tactics,
 //!    never what bots know.
 
 use std::collections::VecDeque;
@@ -216,6 +218,36 @@ pub(super) struct DialPath {
     pub(super) steps: u32,
 }
 
+/// The skill of a life as its tactics read it: how often it smokes, traps, flanks, sneaks and throws, and whether a second mate
+/// throws with it. A type of its own, so that no tactic reads the aim's skill, which a side ahead on the score plays under
+/// (`score_skill.rs`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TacticsSkill(f32);
+
+impl TacticsSkill {
+    pub(crate) fn get(self) -> f32 {
+        self.0
+    }
+}
+
+/// The skill a life is played at from its spawn to its end ([`Skill::life`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LifeSkill {
+    /// The aim's and the reactions': the hit rate, the noticing, the turn.
+    pub(crate) aim: f32,
+    pub(crate) tactics: TacticsSkill,
+}
+
+impl LifeSkill {
+    /// The same skill for both, `[0, 1]`: the score takes nothing.
+    pub(crate) fn even(skill: f32) -> Self {
+        Self { aim: skill, tactics: TacticsSkill(skill) }
+    }
+}
+
+/// How far over its tier's ceiling the score may take a side behind.
+const OVER_CEILING: f32 = 0.1;
+
 /// A crew's skill and its self-balancing (play 23): a team's bots, or all of a match of single players.
 #[derive(Clone, Debug)]
 pub(super) struct Skill {
@@ -269,6 +301,14 @@ impl Skill {
     pub(super) fn line(&self) -> String {
         let DialPath { start, lowest, highest, steps } = self.path;
         format!("from {start:.2} to {:.2} in {steps} steps (lowest {lowest:.2}, highest {highest:.2})", self.skill)
+    }
+
+    /// The skill of a life that begins now, with the score's part `by_score` (`score_skill::ScoreSkill::part`) on the dial's. A side
+    /// behind, over 0: its aim and its tactics gain it, to at most [`OVER_CEILING`] over the tier's ceiling. A side ahead, under 0:
+    /// its aim loses it, its tactics keep the dial's. Never outside 0 to 1; with no part, the dial's.
+    pub(super) fn life(&self, by_score: f32) -> LifeSkill {
+        let whole = (self.skill + by_score.max(0.0)).min(self.ceiling + OVER_CEILING).clamp(0.0, 1.0);
+        LifeSkill { aim: (whole + by_score.min(0.0)).max(0.0), ..LifeSkill::even(whole) }
     }
 
     /// The duels it keeps, for the tests of who books one.
@@ -355,7 +395,8 @@ impl Skill {
 
 /// Smooth `[0, 1]` high-skill readiness ramp across `skill` `0.60 -> 0.75`: exact `0.0` at
 /// `skill <= 0.60` (preserving Tier 3 `0.60` baseline identity) and `1.0` from `skill >= 0.75`.
-pub(super) fn high_skill_readiness(skill: f32) -> f32 {
+pub(super) fn high_skill_readiness(skill: TacticsSkill) -> f32 {
+    let skill = skill.get();
     if skill.is_nan() || skill <= 0.60 {
         0.0
     } else if skill >= 0.75 {
@@ -485,14 +526,15 @@ mod tests {
 
     #[test]
     fn high_skill_readiness_is_zero_up_to_060_and_one_from_075() {
-        assert_eq!(high_skill_readiness(0.0), 0.0);
-        assert_eq!(high_skill_readiness(0.3), 0.0);
-        assert_eq!(high_skill_readiness(0.6), 0.0);
-        assert_eq!(high_skill_readiness(f32::NAN), 0.0);
-        assert!((high_skill_readiness(0.675) - 0.5).abs() < 1e-5);
-        assert_eq!(high_skill_readiness(0.75), 1.0);
-        assert_eq!(high_skill_readiness(0.90), 1.0);
-        assert_eq!(high_skill_readiness(1.0), 1.0);
+        let readiness = |skill: f32| high_skill_readiness(TacticsSkill(skill));
+        assert_eq!(readiness(0.0), 0.0);
+        assert_eq!(readiness(0.3), 0.0);
+        assert_eq!(readiness(0.6), 0.0);
+        assert_eq!(readiness(f32::NAN), 0.0);
+        assert!((readiness(0.675) - 0.5).abs() < 1e-5);
+        assert_eq!(readiness(0.75), 1.0);
+        assert_eq!(readiness(0.90), 1.0);
+        assert_eq!(readiness(1.0), 1.0);
     }
 
     #[test]
@@ -637,6 +679,30 @@ mod tests {
         let after = [look(1, true), look(2, false), look(3, false)];
         assert!(after[0] < start && after[2] > start, "{after:?}");
         assert_eq!(skill.path, DialPath { start, lowest: after[0], highest: after[2], steps: 3 });
+    }
+
+    /// The score's part on the dial's skill, by tier: a side behind gains it whole, tactics too, to at most a tenth over the tier's
+    /// ceiling; a side ahead loses it in its aim alone; none is the dial's own, bit for bit; never outside 0 to 1.
+    #[test]
+    fn a_lifes_skill_is_the_dials_with_the_scores_part() {
+        let tuning = SkillTuning::default();
+        for tier in [BotTier::Low, BotTier::Six, BotTier::Mid, BotTier::High] {
+            let row = tuning.of_tier(tier);
+            let mut dial = Skill::new(&tuning, tier, Sides::Teams);
+            for skill in [row.min, row.start, row.max] {
+                dial.skill = skill;
+                assert_eq!(dial.life(0.0), LifeSkill::even(skill), "{tier:?} at {skill}");
+                let behind = dial.life(0.3);
+                assert_eq!(behind, LifeSkill::even((skill + 0.3).min(row.max + 0.1).min(1.0)), "{tier:?} at {skill}");
+                assert!(behind.aim > skill, "{tier:?} at {skill}: also over the ceiling");
+                let ahead = dial.life(-0.15);
+                assert_eq!((ahead.aim, ahead.tactics), ((skill - 0.15).max(0.0), TacticsSkill(skill)), "{tier:?} at {skill}");
+                for part in [-1.0, -0.15, 0.15, 1.0] {
+                    let life = dial.life(part);
+                    assert!([life.aim, life.tactics.get()].iter().all(|skill| (0.0..=1.0).contains(skill)), "{tier:?} {life:?}");
+                }
+            }
+        }
     }
 
     /// A look's step: before, after, K/D (a panic for anything else).
