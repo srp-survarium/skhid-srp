@@ -7692,6 +7692,14 @@ fn fire_through_blocks_live_smoke_veil_and_refuses_buckshot_shotguns() {
         "rifle should fire through thin 0.05 cover when unsmoked"
     );
 
+    // Lost behind leaves it holds its fire; another man lost there is nothing to it.
+    for (lost, fires) in [(2, true), (1, false)] {
+        let mut r = prime(None);
+        r.lost_to_leaves(lost);
+        let fire = r.fire_through((&me, &view), 5_000, true, (&aim, 0.5), (None, 0, true), &mut Rng::new(3));
+        assert_eq!(fire.is_some(), fires, "player {lost} lost to leaves");
+    }
+
     // 1. Live smoke cloud bloomed between me and enemy: fire_through must refuse even when smoke_lost == false.
     let mut smoked_view = view.clone();
     smoked_view.smoke = Clouds::new(vec![Cloud {

@@ -120,7 +120,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
         }
     }
     // The lanes cast by the team's bullets (#705's cover rule).
-    let eyes = threat::FireEyes { tactics, cover: Some(tuning.cover.rule()) };
+    let eyes = threat::FireEyes { tactics, cover: Some(tuning.cover.rule()), leaves_s: tuning.sense.leaves_s };
     threat.spots.tick(now, &watchers, &enemies, &eyes, rules);
     // [take.clear_first] The men held off from at a loose battery (`know::keep_hold`): kept while each track lives, moved to a
     // newer sensing by the battery, dropped when he is dead or sensed elsewhere, cleared when the team sees his spot empty for
@@ -138,7 +138,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
         let mut cleared = 0;
         state.knowledge.taking.battery_holds.retain_mut(|h| {
             let alive = view.place(h.who).is_some_and(|p| p.alive && p.present);
-            let empty = threat::seen_empty_now(h.at, on_m, &watchers, &enemies, tactics);
+            let empty = threat::seen_empty_now(h.at, on_m, &watchers, &enemies, &eyes);
             let was = h.look;
             let keep = know::keep_hold(h, alive, newest(h.who), empty, now, tuning.sense.drop_ms, exposed_m);
             if h.look == know::HoldLook::Cleared && was != know::HoldLook::Cleared {

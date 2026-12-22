@@ -5,7 +5,7 @@ use mapdata::Vec3;
 
 use super::super::tuning::{CheatTuning, SenseTuning};
 use super::super::view::{MatchView, Place};
-use super::noticing::{Look, NOTICED_FOR_MS, Noticing};
+use super::noticing::{Look, Noticing};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum CheatKind {
@@ -351,7 +351,7 @@ pub(crate) struct Memory {
     /// The reflex's target, which is looked at every tick and so is never
     /// held ([`SightWindow::hold_ms`]).
     target: Option<Place>,
-    /// The men it looks at through leaves.
+    /// The men it looks at, for the leaves that may hide them.
     noticing: Noticing,
     /// [measure] The sight refresh's activity, cumulative (nothing reads it to decide): the sights a look
     /// kept ([`Self::refresh_sight`]), and the times a think found a sight that is not the target's still up
@@ -399,21 +399,16 @@ impl Memory {
     }
 
     /// Whether the bot sees the man of `look`, to whom it has a clear line, for the leaves that hide him ([`super::noticing`]):
-    /// asked at each look before he becomes a percept. `leaves_s`: `SenseTuning::leaves_s`.
-    pub(crate) fn notices(&mut self, look: &Look, leaves_s: f32) -> bool {
-        let noticed = self
-            .tracks
-            .iter()
-            .find(|track| track.who == look.who)
-            .and_then(|track| track.last_seen)
-            .is_some_and(|seen| look.time <= seen.saturating_add(NOTICED_FOR_MS));
-        self.noticing.look(look, noticed, leaves_s)
+    /// asked at each look before he becomes a percept. `now` is the clock of [`Self::seen`], `leaves_s` `SenseTuning::leaves_s`.
+    pub(crate) fn notices(&mut self, look: &Look, now: u32, leaves_s: f32) -> bool {
+        let had = self.seen(look.who, now, look.time).is_some();
+        self.noticing.look(look, had, leaves_s)
     }
 
     /// Takes in a think's percepts. `notice_ms(percept)` is the noticing
     /// delay for a new sight, asked only when one begins (or a track is
-    /// made) and not for a man let through from behind leaves
-    /// ([`Self::notices`]), who has what is left of his; `forget_ms` and
+    /// made) and not where leaves had a part in it ([`Self::notices`]):
+    /// there the delay is what is left at each look; `forget_ms` and
     /// `drop_ms` the fading.
     pub(crate) fn update(
         &mut self,
@@ -425,10 +420,8 @@ impl Memory {
     ) {
         let (window, target, next_think) = (self.window, self.target, self.next_think);
         let noticing = &self.noticing;
-        let notice_ms = |percept: &Percept| {
-            let left = (percept.source == Source::Seen).then(|| noticing.left_ms(percept.who, percept.time)).flatten();
-            left.unwrap_or_else(|| notice_ms(percept))
-        };
+        let left_ms = |percept: &Percept| (percept.source == Source::Seen).then(|| noticing.left_ms(percept.who, percept.time)).flatten();
+        let notice_ms = |percept: &Percept| left_ms(percept).unwrap_or_else(|| notice_ms(percept));
         for percept in percepts {
             match self.tracks.iter_mut().find(|t| t.who == percept.who) {
                 Some(track) => {
@@ -461,6 +454,8 @@ impl Memory {
                             track.sight_since = Some(percept.time);
                             track.notice_ms = notice_ms(percept);
                             track.missed = None;
+                        } else if let (Some(since), Some(left_ms)) = (track.sight_since, left_ms(percept)) {
+                            track.notice_ms = percept.time.saturating_sub(since) + left_ms;
                         }
                         // A test that found him takes a failed look back.
                         if replaces {

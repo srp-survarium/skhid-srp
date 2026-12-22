@@ -339,7 +339,7 @@ fn sense(due: &Due, bot: &mut Bot, deaths: &[threat::Death], rays: &mut RayBudge
         bot.sensing.heard_until,
         &order,
         |enemy, percept| {
-            leaves_s <= 0.0 || bot.memory.notices(&look_through_leaves(due, (&bot.reflex, bot.skill), deaths, enemy, percept), leaves_s)
+            leaves_s <= 0.0 || bot.memory.notices(&look_through_leaves(due, (&bot.reflex, bot.skill), deaths, enemy, percept), now, leaves_s)
         },
         rays,
         &mut bot.rng,
@@ -422,9 +422,9 @@ fn sense(due: &Due, bot: &mut Bot, deaths: &[threat::Death], rays: &mut RayBudge
             ));
         }
     }
-    // And one lost behind leaves.
+    // And one it had, lost behind leaves.
     for &(who, outcome) in &looks {
-        if outcome == LookOutcome::Failed(Miss::Leaves) && live.iter().any(|&(live, _)| live == who) {
+        if outcome == LookOutcome::Failed(Miss::Leaves) && bot.memory.seen(who, now, view.clock).is_some() {
             bot.reflex.lost_to_leaves(who);
         }
     }
@@ -494,9 +494,7 @@ fn man_in_sight(due: &Due, at: Vec3, rays: &mut RayBudget) -> bool {
         && !view.smoke.veil(view.clock, &tuning.smoke).hides(eye, chest)
         && rays.take(me.place)
         && tactics.sees(eye, chest)
-        && (tuning.sense.leaves_s <= 0.0
-            || (at - me.feet).length() <= noticing::NEAR_M
-            || !noticing::hides(noticing::asked(|| tactics.leaves.hidden(eye, at, false))))
+        && !noticing::would_hide(&tactics.leaves, tuning.sense.leaves_s, eye, at)
 }
 
 /// What the bot's team learns from what it sensed and what the team tells the bot: the callouts, an enemy carrying a battery, the

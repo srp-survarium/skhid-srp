@@ -477,7 +477,7 @@ impl Avoid {
     }
 
     /// The enemies' throws whose swing or throw clip its eyes are on this tick ([`ThrowSeen`]: the thrower alive,
-    /// within [`AvoidTuning::see_m`], in its view cone, a line to his chest).
+    /// within [`AvoidTuning::see_m`], in its view cone, a line to his chest). Leaves are not asked: a man who throws gives himself away.
     fn see_throws(&mut self, tick: &Tick, c: &AvoidTuning, around: &dyn Surroundings) {
         self.seen.retain(|(id, _)| tick.grenades.iter().any(|g| id.is(g)));
         for g in tick.grenades.iter().filter(|g| g.side != tick.me.side) {

@@ -216,7 +216,7 @@ impl Prowling {
     /// not heard for [`n::CROWD_S`] is heard anew, and taken into the choice after a delay the bot draws.
     pub(crate) fn think(&mut self, watch: &Watch<'_>, rng: &mut Rng) {
         let Watch { now, view, me, tactics, memo, tuning, memory, shots, prowls, seen_at } = *watch;
-        let eyes = Eyes { me, view_deg: tuning.sense.view_deg, tactics, smoke: view.smoke.veil(view.clock, &tuning.smoke) };
+        let eyes = Eyes { me, view_deg: tuning.sense.view_deg, tactics, smoke: view.smoke.veil(view.clock, &tuning.smoke), leaves_s: tuning.sense.leaves_s };
         self.seen.look(memo.look_spots(tactics), &eyes, now);
         let in_sight = memory.tracks().iter().any(|t| t.sight_since.is_some());
         self.trail.think(seen_at, prowls && !in_sight, now, tuning.number(n::HEADWAY_M));
@@ -615,7 +615,7 @@ fn go_for(state: &mut State, mut past: Past, track: &Track, cx: &Ctx) -> Result<
         && !search.left_by(track)
     {
         let smoke = cx.view.smoke.veil(cx.view.clock, &cx.tuning.smoke);
-        let eyes = Eyes { me: cx.me, view_deg: cx.tuning.sense.view_deg, tactics: cx.tactics, smoke };
+        let eyes = Eyes { me: cx.me, view_deg: cx.tuning.sense.view_deg, tactics: cx.tactics, smoke, leaves_s: cx.tuning.sense.leaves_s };
         search.drop_spots(|at| eyes.see_ground(at));
         return next_open_spot(cx, search).map(|at| walk_to(cx, at, near_m)).ok_or_else(|| {
             past.aside.push(Aside::Searched((track.who, track.time)));

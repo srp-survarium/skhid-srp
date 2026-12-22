@@ -16,6 +16,7 @@ use mapdata::regions::Regions;
 
 use super::goals;
 use super::memo::STOREY_GAP_M;
+use crate::v026g::bots::know::noticing;
 use crate::v026g::bots::leaves::CHEST_M;
 use crate::v026g::bots::sense::in_view;
 use crate::v026g::bots::smoke::Veil;
@@ -101,18 +102,24 @@ pub(super) struct Eyes<'a> {
     pub(super) view_deg: f32,
     pub(super) tactics: &'a Tactics,
     pub(super) smoke: Veil<'a>,
+    /// `SenseTuning::leaves_s`.
+    pub(super) leaves_s: f32,
 }
 
 impl Eyes<'_> {
-    /// Whether they see the ground at `at`: a man standing there would show.
+    /// Whether they see the ground at `at`: a man standing there would show, and no leaves would hide him.
     pub(super) fn see_ground(&self, at: Vec3) -> bool {
-        let Self { me, view_deg, tactics, smoke } = *self;
+        let Self { me, view_deg, tactics, smoke, leaves_s } = *self;
         let far = me.feet.distance_xz(at);
         if far <= AT_M && (at.y - me.feet.y).abs() < STOREY_GAP_M {
             return true;
         }
         let (eye, chest) = (me.eye(), at + Vec3::new(0.0, CHEST_M, 0.0));
-        far <= SEE_M && in_view(me.feet, me.yaw, at, view_deg) && !smoke.hides(eye, chest) && tactics.sees(eye, chest)
+        far <= SEE_M
+            && in_view(me.feet, me.yaw, at, view_deg)
+            && !smoke.hides(eye, chest)
+            && tactics.sees(eye, chest)
+            && !noticing::would_hide(&tactics.leaves, leaves_s, eye, at)
     }
 }
 
@@ -280,7 +287,7 @@ mod tests {
         let mut sees = |to: Vec3, look_at: Vec3| {
             let me = &mut s.view.places[0];
             me.yaw = yaw_to(me.feet, look_at);
-            Eyes { me, view_deg: 90.0, tactics: &s.tactics, smoke: Veil::Clear }.see_ground(to)
+            Eyes { me, view_deg: 90.0, tactics: &s.tactics, smoke: Veil::Clear, leaves_s: 2.0 }.see_ground(to)
         };
         let (behind_wall, open) = (Vec3::new(50.0, 0.0, 10.0), Vec3::new(20.0, 0.0, 10.0));
         assert!(!sees(behind_wall, behind_wall));

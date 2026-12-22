@@ -1,5 +1,6 @@
 use super::lanes::LANE_HALF_LIFE_MS;
 use super::memory::{DeadPercept, dead_percept};
+use super::noticing::{GivenAway, Look};
 use super::region_field::REGION_DANGER_HALF_LIFE_S;
 use super::*;
 
@@ -581,6 +582,43 @@ fn a_visible_target_never_lapses_with_think_gaps_of_200_to_400_ms() {
                 assert_eq!(memory.tracks()[0].sight_since, Some(1_000));
             }
         }
+    }
+}
+
+/// The delay of a sight follows what leaves hide of him at each look, as long as it runs: seen in the open and then half hidden he is
+/// noticed later than in the open, and later still when they hide more.
+#[test]
+fn the_delay_of_a_sight_follows_the_leaves() {
+    let look = |time, hidden| Look { who: 3, time, hidden, open_ms: 400, given_away: GivenAway::Not, fired: None };
+    let noticed_at = |then: f32| {
+        let mut memory = Memory::default();
+        memory.set_sight_window(SightWindow::refreshed());
+        memory.set_sight_target(Some(3));
+        for (time, hidden) in [(1_000, 0.0), (1_200, then)] {
+            assert!(memory.notices(&look(time, hidden), time, 2.0));
+            memory.update(&[seen(3, time)], time, |_| 400, 3_000, 20_000);
+        }
+        assert_eq!(memory.tracks()[0].sight_since, Some(1_000), "one sight");
+        (1_200..1_650).find(|&now| memory.seen(3, now, now).is_some())
+    };
+    assert_eq!(noticed_at(0.0), Some(1_400));
+    // Half of the gauge is left: of 0.4 s and what the leaves add, 129 ms and 276 ms.
+    assert_eq!(noticed_at(0.35), Some(1_465));
+    assert_eq!(noticed_at(0.4), Some(1_538));
+}
+
+/// A sight lost behind leaves ends at once, and the aim's next look, which goes through them, does not bring it back; a wall's does.
+#[test]
+fn a_sight_lost_behind_leaves_is_not_taken_back_by_the_aims_look() {
+    let at = Vec3::new(10.0, 0.0, 0.0);
+    for (miss, after_the_look) in [(Miss::Leaves, false), (Miss::Blocked, true)] {
+        let mut memory = sighted(3, 1_000);
+        memory.set_sight_target(Some(3));
+        memory.looked(3, at, LookOutcome::Failed(miss), 1_100);
+        assert_eq!(memory.seen(3, 1_100, 1_100).is_some(), after_the_look, "{miss:?}: the grace");
+        memory.looked(3, at, LookOutcome::Seen, 1_150);
+        assert_eq!(memory.seen(3, 1_150, 1_150).is_some(), after_the_look, "{miss:?}");
+        assert_eq!(memory.tracks()[0].at, at, "his last place stays known");
     }
 }
 

@@ -387,7 +387,8 @@ impl Reflex {
         self.hits.last_hit
     }
 
-    /// Whether the bot's last hit came from `who` (the shooter it sensed at it, [`LatestHit`]) no longer than `within_ms` ago.
+    /// Whether the bot's last hit came from `who` no longer than `within_ms` ago, as the bot judges it ([`LatestHit`]: the nearest
+    /// enemy it sensed firing then, who may be another than the one who hit).
     pub(crate) fn hit_by(&self, who: Place, now: u32, within_ms: u32) -> bool {
         self.hits.latest_hit.is_some_and(|hit| hit.who == who && now.saturating_sub(hit.at) <= within_ms)
     }
