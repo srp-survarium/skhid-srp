@@ -8,7 +8,7 @@
 
 use mapdata::{NodeId, Vec3};
 
-use super::super::dead_links::{FailedKind, FailedLink};
+use super::super::dead_links::FailedLink;
 use super::super::side::Side;
 use super::super::tactics::{NoGate, Tactics};
 use super::Stuck;
@@ -20,12 +20,12 @@ const AWAY_M: f32 = 3.0;
 /// The time after an enemy's hit does not count for so long, ms.
 const HIT_MS: u32 = 5_000;
 /// Zones farther along a way than this do not hold the bot here, metres.
-const ROUND_M: f32 = 15.0;
+pub(in super::super) const ROUND_M: f32 = 15.0;
 const WAYS_FAILED: usize = 2;
 const STEPS_BACK: u32 = 2;
 const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
-/// Two walks given up this near each other are one way, metres: a body held at a wall fails step after step of the grid along it.
-const WALKS_ONE_WAY_M: f32 = 1.0;
+/// Two links given up that end this near each other are one way, metres: the jumps up one ledge side by side, the steps along one wall.
+const ONE_WAY_M: f32 = 1.0;
 /// The failed links kept, the latest ones (a walk given up is several steps).
 const FAILS_KEPT: usize = 32;
 
@@ -161,13 +161,10 @@ impl Stuck {
         self.fails.push((time, link));
     }
 
-    /// The ways that failed the body since `since`, one link of each: the links given up at one time are one way, and so are one link
-    /// given up again and two walks side by side.
+    /// The ways that failed the body since `since`, one link of each: the links given up at one time are one way, and so are two that end
+    /// side by side ([`ONE_WAY_M`]).
     pub(super) fn ways_failed(&self, since: u32) -> Vec<FailedLink> {
-        let one_way = |a: &FailedLink, b: &FailedLink| {
-            let walks = a.kind == FailedKind::Walk && b.kind == FailedKind::Walk;
-            a.same(b) || (walks && (a.landing - b.landing).length() < WALKS_ONE_WAY_M)
-        };
+        let one_way = |a: &FailedLink, b: &FailedLink| (a.landing - b.landing).length() < ONE_WAY_M;
         let fails: Vec<(u32, FailedLink)> = self.fails.iter().copied().filter(|&(at, _)| at >= since).collect();
         let mut ways = Vec::new();
         for (k, (at, link)) in fails.iter().enumerate() {
@@ -201,6 +198,7 @@ pub(in super::super) fn way_opens(tactics: &Tactics, feet: Vec3, ends: &[Vec3], 
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::dead_links::FailedKind;
     use super::super::super::tactics::tests::ringed_island;
     use super::*;
     use crate::v026g::bots::anomalies::Control;
@@ -263,6 +261,8 @@ mod tests {
         let up = HERE + Vec3::new(1.0, 0.9, 2.2);
         assert_eq!(gives_up_at(&with_failed_jumps(&[up]), None, |_| ()), None);
         assert_eq!(gives_up_at(&with_failed_jumps(&[up, up, up]), None, |_| ()), None);
+        let beside = Vec3::new(0.3, 0.1, -0.7);
+        assert_eq!(gives_up_at(&with_failed_jumps(&[up, up + beside]), None, |_| ()), None, "one ledge");
         assert_eq!(gives_up_at(&Stuck::default(), Some(9_000), |_| ()), None, "a zone may shut the router's way");
     }
 

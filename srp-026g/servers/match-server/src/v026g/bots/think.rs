@@ -134,7 +134,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
-        self_kill(&due, bot, &mut crew.ground, notes);
+        self_kill(&due, bot, &self.memo, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
             return;
@@ -940,7 +940,7 @@ fn prowls(bot: &Bot) -> bool {
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
 /// (`Encoder::self_kill`), as the owner decided; the facts are read here once, the rules are `stuck::self_kill_step`'s.
-fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &mut Vec<Note>) {
+fn self_kill(due: &Due, bot: &mut Bot, memo: &plays::memo::Memo, ground: &mut stuck::CrewGround, notes: &mut Vec<Note>) {
     let Due {
         now,
         view,
@@ -979,16 +979,12 @@ fn self_kill(due: &Due, bot: &mut Bot, ground: &mut stuck::CrewGround, notes: &m
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: ground.self_kills.len() as u32,
     };
-    // A zone that opens a way by itself is waited for: asked last, it takes a search.
+    // A zone that opens a way by itself is waited for: asked last, it takes a few searches.
     if let Some(gives_up) = &gives_up
         && bot.freeing.self_kill == stuck::SelfKill::Ready
         && facts.refusal(&tuning.unstick, false).is_none()
     {
-        let goal = match bot.playing.intent.go {
-            Go::To { at, .. } => Some(at),
-            Go::Stay => None,
-        };
-        let ends: Vec<Vec3> = goal.into_iter().chain(bot.features.memory.prowling.came_from()).collect();
+        let ends = bot.features.memory.prowling.ways_off(memo, due.tactics, me.feet, stuck::ROUND_M);
         if stuck::way_opens(due.tactics, me.feet, &ends, gives_up.ways(), now, bot.map_side) {
             bot.freeing.nowhere.waits();
             facts.hopeless = bot.stuck.hopeless(now, me.spawned);
