@@ -356,19 +356,13 @@ mod tests {
             sky_reach: 100.0,
             threads: 2,
         };
-        let values = texels::bake(
-            &charts,
-            &placed,
-            &lattice,
-            texels::Meshes {
-                faces: &faces,
-                normals: &normals,
-                lesser: &[],
-                lesser_normals: &[],
-            },
-            &bvh,
-            &settings,
-        );
+        let meshes = texels::Meshes {
+            faces: &faces,
+            normals: &normals,
+            lesser: &[],
+            lesser_normals: &[],
+        };
+        let (values, _) = texels::bake(&charts, &placed, &lattice, meshes, &bvh, &settings, &[]);
         let out = std::env::temp_dir().join(format!("ao-bake-verify-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
         let mut store = Store::open(&out.join("baked_ao/store")).unwrap();

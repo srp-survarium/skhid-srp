@@ -37,6 +37,11 @@ impl AlphaMap {
     pub fn texels(&self) -> &[u8] {
         &self.alpha
     }
+
+    /// Its width in texels (its height is its texels over this).
+    pub fn width(&self) -> u32 {
+        self.width
+    }
 }
 
 /// How a face stops a ray.

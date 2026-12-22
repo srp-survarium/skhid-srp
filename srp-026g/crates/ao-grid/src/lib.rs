@@ -98,7 +98,11 @@ impl Layout {
     pub fn new(cells: [u32; 3], corner: [f32; 3], cell: f32) -> Option<Self> {
         let sides = cells.iter().all(|&side| (1..=MAX_SIDE).contains(&side));
         let finite = corner.iter().all(|value| value.is_finite()) && cell.is_finite() && cell > 0.0;
-        (sides && finite).then_some(Self { cells, corner, cell })
+        (sides && finite).then_some(Self {
+            cells,
+            corner,
+            cell,
+        })
     }
 
     pub fn cells(&self) -> [u32; 3] {
@@ -143,7 +147,11 @@ pub fn pack(layer: &[u8], mut out: impl FnMut(&[u8])) {
     let mut at = 0;
     while at < layer.len() {
         let value = layer[at];
-        let run = layer[at..].iter().take(129).take_while(|&&cell| cell == value).count();
+        let run = layer[at..]
+            .iter()
+            .take(129)
+            .take_while(|&&cell| cell == value)
+            .count();
         if run >= 2 {
             out(&[(run + 126) as u8, value]);
             at += run;
@@ -152,7 +160,8 @@ pub fn pack(layer: &[u8], mut out: impl FnMut(&[u8])) {
         // Cells as they are, up to the next run of three (a run of two costs what it saves) or 128 of them.
         let mut end = at + 1;
         while end < layer.len() && end - at < 128 {
-            if end + 2 < layer.len() && layer[end] == layer[end + 1] && layer[end] == layer[end + 2] {
+            if end + 2 < layer.len() && layer[end] == layer[end + 1] && layer[end] == layer[end + 2]
+            {
                 break;
             }
             end += 1;
@@ -171,7 +180,11 @@ enum Cells<'a> {
 /// Unpacks records from the front of `packed` until `layer_len` cells went to `cells` (each call: where they start
 /// in the layer, and the cells); the bytes left, or `None` when the records do not end at the layer's end or run
 /// past `packed`.
-fn unpack(mut packed: &[u8], layer_len: usize, mut cells: impl FnMut(usize, Cells<'_>)) -> Option<&[u8]> {
+fn unpack(
+    mut packed: &[u8],
+    layer_len: usize,
+    mut cells: impl FnMut(usize, Cells<'_>),
+) -> Option<&[u8]> {
     let mut at = 0;
     while at < layer_len {
         let (&head, rest) = packed.split_first()?;
@@ -289,7 +302,14 @@ impl<'a> Volume<'a> {
         if !left.is_empty() {
             return Err(Error::Packing);
         }
-        Ok((Self { layout, values, packed }, &rest[length..]))
+        Ok((
+            Self {
+                layout,
+                values,
+                packed,
+            },
+            &rest[length..],
+        ))
     }
 
     pub fn values(&self) -> Values {
@@ -303,7 +323,12 @@ impl<'a> Volume<'a> {
 
     /// The layers in z order, to unpack one at a time.
     pub fn layers(&self) -> Layers<'a> {
-        Layers { packed: self.packed, layer_len: self.layout.layer_len(), values: self.values, left: self.layout.cells[2] }
+        Layers {
+            packed: self.packed,
+            layer_len: self.layout.layer_len(),
+            values: self.values,
+            left: self.layout.cells[2],
+        }
     }
 }
 
@@ -313,7 +338,14 @@ impl<'a> Grid<'a> {
         let header = bytes.get(..GRID_HEADER_LEN).ok_or(Error::Short)?;
         let (open, rest) = Volume::parse(&bytes[GRID_HEADER_LEN..], Values::Open)?;
         let (directed, rest) = Volume::parse(rest, Values::Directed)?;
-        Ok((Self { reach: float(header, 0), open, directed }, rest))
+        Ok((
+            Self {
+                reach: float(header, 0),
+                open,
+                directed,
+            },
+            rest,
+        ))
     }
 }
 
@@ -334,7 +366,11 @@ impl<'a> Map<'a> {
         if !rest.is_empty() {
             return Err(Error::Long);
         }
-        Ok(Self { geometry, near, far })
+        Ok(Self {
+            geometry,
+            near,
+            far,
+        })
     }
 }
 
@@ -403,7 +439,10 @@ mod tests {
     /// a directed volume of [2, 1, 2] cells whose value `v` of cell `c` is `first + 10 * v + c`.
     fn file() -> Vec<u8> {
         let mut bytes = header([7; 16]).to_vec();
-        for (cells, first, corner) in [([3u32, 2, 4], 0u8, [-1.0, 2.0, 3.5]), ([2, 1, 2], 100, [-9.0, 0.0, -9.0])] {
+        for (cells, first, corner) in [
+            ([3u32, 2, 4], 0u8, [-1.0, 2.0, 3.5]),
+            ([2, 1, 2], 100, [-9.0, 0.0, -9.0]),
+        ] {
             bytes.extend_from_slice(&grid_header(2.0));
             let layout = Layout::new(cells, corner, 0.25).unwrap();
             let all: Vec<u8> = (first..first + layout.len() as u8).collect();
@@ -411,8 +450,13 @@ mod tests {
             bytes.extend_from_slice(&volume_header(&layout, layers.len() as u32));
             bytes.extend_from_slice(&layers);
             let layout = Layout::new([2, 1, 2], corner, 0.5).unwrap();
-            let layers: Vec<u8> =
-                (0..2u8).flat_map(|z| (0..4u8).flat_map(move |v| packed(&[first + 10 * v + 2 * z, first + 10 * v + 2 * z + 1]))).collect();
+            let layers: Vec<u8> = (0..2u8)
+                .flat_map(|z| {
+                    (0..4u8).flat_map(move |v| {
+                        packed(&[first + 10 * v + 2 * z, first + 10 * v + 2 * z + 1])
+                    })
+                })
+                .collect();
             bytes.extend_from_slice(&volume_header(&layout, layers.len() as u32));
             bytes.extend_from_slice(&layers);
         }
@@ -425,9 +469,18 @@ mod tests {
         let map = Map::parse(&bytes).unwrap();
         assert_eq!(map.geometry, [7; 16]);
         assert_eq!(map.near.open.layout.cells(), [3, 2, 4]);
-        assert_eq!(map.near.open.layout.centre([0, 1, 3]), [-0.875, 2.375, 4.375]);
-        assert_eq!((map.near.reach, map.far.open.layout.cells()), (2.0, [2, 1, 2]));
-        assert_eq!((map.near.open.layer_bytes(), map.near.directed.layer_bytes()), (6, 8));
+        assert_eq!(
+            map.near.open.layout.centre([0, 1, 3]),
+            [-0.875, 2.375, 4.375]
+        );
+        assert_eq!(
+            (map.near.reach, map.far.open.layout.cells()),
+            (2.0, [2, 1, 2])
+        );
+        assert_eq!(
+            (map.near.open.layer_bytes(), map.near.directed.layer_bytes()),
+            (6, 8)
+        );
         let mut layers = map.near.open.layers();
         let mut layer = [0; 6];
         for z in 0..4u8 {
@@ -459,7 +512,10 @@ mod tests {
         assert!(bytes.len() < 40, "{}", bytes.len());
         assert_eq!(unpacked(&bytes, 1000).unwrap(), layer);
         for layer in [&[][..], &[1], &[1, 1], &[1, 2], &[1, 1, 2, 2, 3], &[4; 300]] {
-            assert_eq!(unpacked(&packed(layer), layer.len()).as_deref(), Some(layer));
+            assert_eq!(
+                unpacked(&packed(layer), layer.len()).as_deref(),
+                Some(layer)
+            );
         }
     }
 
@@ -476,7 +532,10 @@ mod tests {
         over[HEADER_LEN + GRID_HEADER_LEN + VOLUME_HEADER_LEN] = 255;
         assert_eq!(Map::parse(&over), Err(Error::Packing));
         // A map with its near grid's directed volume and its far grid cut off: not a whole map.
-        let open = HEADER_LEN + GRID_HEADER_LEN + VOLUME_HEADER_LEN + word(&bytes, HEADER_LEN + GRID_HEADER_LEN + 28) as usize;
+        let open = HEADER_LEN
+            + GRID_HEADER_LEN
+            + VOLUME_HEADER_LEN
+            + word(&bytes, HEADER_LEN + GRID_HEADER_LEN + 28) as usize;
         assert_eq!(Map::parse(&bytes[..open]), Err(Error::Short));
     }
 

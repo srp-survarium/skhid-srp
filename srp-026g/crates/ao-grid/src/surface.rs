@@ -79,14 +79,20 @@ impl Place {
     }
 
     pub fn of_word(word: u32) -> Self {
-        Self { page: word >> 24 & 31, at: [word & 4095, word >> 12 & 4095] }
+        Self {
+            page: word >> 24 & 31,
+            at: [word & 4095, word >> 12 & 4095],
+        }
     }
 
     /// This place moved by `by` (a block's image's place added to a rectangle's place inside the image); `None`
     /// past a page's side.
     pub fn moved(self, by: Place) -> Option<Self> {
         let at = [self.at[0] + by.at[0], self.at[1] + by.at[1]];
-        (at[0] < PAGE && at[1] < PAGE && self.page + by.page < 32).then_some(Self { page: self.page + by.page, at })
+        (at[0] < PAGE && at[1] < PAGE && self.page + by.page < 32).then_some(Self {
+            page: self.page + by.page,
+            at,
+        })
     }
 }
 
@@ -104,7 +110,10 @@ impl Points {
 
     pub fn of_word(word: u32) -> Self {
         let [ox, oy, w, h] = word.to_le_bytes();
-        Self { origin: [ox, oy], size: [w, h] }
+        Self {
+            origin: [ox, oy],
+            size: [w, h],
+        }
     }
 }
 
@@ -120,7 +129,12 @@ pub struct Tile {
 
 impl Tile {
     pub fn words(self) -> [u32; 4] {
-        [self.fine.word() | u32::from(self.level) << 29, self.fine_points.word(), self.coarse.word(), self.coarse_points.word()]
+        [
+            self.fine.word() | u32::from(self.level) << 29,
+            self.fine_points.word(),
+            self.coarse.word(),
+            self.coarse_points.word(),
+        ]
     }
 
     pub fn of_words(words: [u32; 4]) -> Self {
@@ -135,7 +149,11 @@ impl Tile {
 
     /// The record with its rectangles' places moved by the images' places.
     pub fn moved(self, fine: Place, coarse: Place) -> Option<Self> {
-        Some(Self { fine: self.fine.moved(fine)?, coarse: self.coarse.moved(coarse)?, ..self })
+        Some(Self {
+            fine: self.fine.moved(fine)?,
+            coarse: self.coarse.moved(coarse)?,
+            ..self
+        })
     }
 }
 
@@ -146,7 +164,13 @@ pub enum Chart {
     One { axis: u8, tile: Tile },
     /// Its tiles' table: `across * down` records from `first`, the tile of indices `origin` first, u fastest; a
     /// tile it does not reach has an empty record.
-    Table { axis: u8, origin: [i32; 2], across: u32, down: u32, first: u32 },
+    Table {
+        axis: u8,
+        origin: [i32; 2],
+        across: u32,
+        down: u32,
+        first: u32,
+    },
 }
 
 impl Chart {
@@ -157,18 +181,43 @@ impl Chart {
         match self {
             Self::One { axis, tile } => {
                 let [fine, fine_points, coarse, coarse_points] = tile.words();
-                [u32::from(axis) | 4 | coarse << 3, fine, fine_points, coarse_points]
+                [
+                    u32::from(axis) | 4 | coarse << 3,
+                    fine,
+                    fine_points,
+                    coarse_points,
+                ]
             }
-            Self::Table { axis, origin, across, down, first } => [u32::from(axis) | across << 3 | down << 17, origin[0] as u32, origin[1] as u32, first],
+            Self::Table {
+                axis,
+                origin,
+                across,
+                down,
+                first,
+            } => [
+                u32::from(axis) | across << 3 | down << 17,
+                origin[0] as u32,
+                origin[1] as u32,
+                first,
+            ],
         }
     }
 
     pub fn of_words(words: [u32; 4]) -> Self {
         let axis = (words[0] & 3) as u8;
         if words[0] & 4 != 0 {
-            Self::One { axis, tile: Tile::of_words([words[1], words[2], words[0] >> 3, words[3]]) }
+            Self::One {
+                axis,
+                tile: Tile::of_words([words[1], words[2], words[0] >> 3, words[3]]),
+            }
         } else {
-            Self::Table { axis, origin: [words[1] as i32, words[2] as i32], across: words[0] >> 3 & 0x3FFF, down: words[0] >> 17, first: words[3] }
+            Self::Table {
+                axis,
+                origin: [words[1] as i32, words[2] as i32],
+                across: words[0] >> 3 & 0x3FFF,
+                down: words[0] >> 17,
+                first: words[3],
+            }
         }
     }
 
@@ -176,8 +225,23 @@ impl Chart {
     /// or its table's first record counted from the map's first.
     pub fn placed(self, fine: Place, coarse: Place, tiles: u32) -> Option<Self> {
         Some(match self {
-            Self::One { axis, tile } => Self::One { axis, tile: tile.moved(fine, coarse)? },
-            Self::Table { axis, origin, across, down, first } => Self::Table { axis, origin, across, down, first: first.checked_add(tiles)? },
+            Self::One { axis, tile } => Self::One {
+                axis,
+                tile: tile.moved(fine, coarse)?,
+            },
+            Self::Table {
+                axis,
+                origin,
+                across,
+                down,
+                first,
+            } => Self::Table {
+                axis,
+                origin,
+                across,
+                down,
+                first: first.checked_add(tiles)?,
+            },
         })
     }
 }
@@ -280,7 +344,16 @@ impl IndexHeader {
         for (at, value) in self.near.iter().flatten().enumerate() {
             out[36 + 4 * at..40 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
-        for (at, value) in [self.fine_pages, self.coarse_pages, self.visuals, self.bundles, self.blocks].into_iter().enumerate() {
+        for (at, value) in [
+            self.fine_pages,
+            self.coarse_pages,
+            self.visuals,
+            self.bundles,
+            self.blocks,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             out[60 + 4 * at..64 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
         out
@@ -303,8 +376,22 @@ impl BlockEntry {
         for axis in 0..3 {
             out[4 + 4 * axis..8 + 4 * axis].copy_from_slice(&self.position[axis].to_le_bytes());
         }
-        let counts = [self.counts.surfaces, self.counts.triangles, self.counts.charts, self.counts.tiles];
-        for (at, value) in [self.bundle, self.offset, self.fine.word(), self.coarse.word()].into_iter().chain(counts).enumerate() {
+        let counts = [
+            self.counts.surfaces,
+            self.counts.triangles,
+            self.counts.charts,
+            self.counts.tiles,
+        ];
+        for (at, value) in [
+            self.bundle,
+            self.offset,
+            self.fine.word(),
+            self.coarse.word(),
+        ]
+        .into_iter()
+        .chain(counts)
+        .enumerate()
+        {
             out[16 + 4 * at..20 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
         out
@@ -324,9 +411,15 @@ impl<'a> Index<'a> {
         let mut geometry = [0; 16];
         geometry.copy_from_slice(&header[12..28]);
         let (spacing, step) = (float(header, 28), float(header, 32));
-        let near = [0, 1].map(|corner| [0, 1, 2].map(|axis| float(header, 36 + 4 * (3 * corner + axis))));
-        let lengths = spacing.is_finite() && spacing > 0.0 && step.is_finite() && step > 0.0 && near.iter().flatten().all(|value| value.is_finite());
-        let (fine_pages, coarse_pages, visuals) = (word(header, 60), word(header, 64), word(header, 68));
+        let near =
+            [0, 1].map(|corner| [0, 1, 2].map(|axis| float(header, 36 + 4 * (3 * corner + axis))));
+        let lengths = spacing.is_finite()
+            && spacing > 0.0
+            && step.is_finite()
+            && step > 0.0
+            && near.iter().flatten().all(|value| value.is_finite());
+        let (fine_pages, coarse_pages, visuals) =
+            (word(header, 60), word(header, 64), word(header, 68));
         if !lengths || fine_pages > 32 || coarse_pages > 32 {
             return Err(Error::Layout);
         }
@@ -339,7 +432,17 @@ impl<'a> Index<'a> {
         if rest.len() != bundles_len + blocks_len {
             return Err(Error::Long);
         }
-        let index = Self { geometry, spacing, step, near, fine_pages, coarse_pages, visuals, bundles: bundle_bytes, blocks: block_bytes };
+        let index = Self {
+            geometry,
+            spacing,
+            step,
+            near,
+            fine_pages,
+            coarse_pages,
+            visuals,
+            bundles: bundle_bytes,
+            blocks: block_bytes,
+        };
         // Every block names a visual and a bundle there is, and its images start inside the pages.
         let sound = index.blocks().all(|block| {
             block.visual < visuals
@@ -349,34 +452,53 @@ impl<'a> Index<'a> {
                 && block.position.iter().all(|value| value.is_finite())
         });
         // The tables' sizes are sums a u32 holds.
-        let sums = index.blocks().try_fold(Counts::default(), |sum, block| sum.and(block.counts)).is_some();
-        if sound && sums { Ok(index) } else { Err(Error::Layout) }
+        let sums = index
+            .blocks()
+            .try_fold(Counts::default(), |sum, block| sum.and(block.counts))
+            .is_some();
+        if sound && sums {
+            Ok(index)
+        } else {
+            Err(Error::Layout)
+        }
     }
 
     pub fn bundles(&self) -> impl ExactSizeIterator<Item = BundleEntry> + 'a {
         self.bundles.chunks_exact(BUNDLE_ENTRY_LEN).map(|entry| {
             let mut id = [0; 16];
             id.copy_from_slice(&entry[..16]);
-            BundleEntry { id, len: word(entry, 16) }
+            BundleEntry {
+                id,
+                len: word(entry, 16),
+            }
         })
     }
 
     pub fn blocks(&self) -> impl ExactSizeIterator<Item = BlockEntry> + 'a {
-        self.blocks.chunks_exact(BLOCK_ENTRY_LEN).map(|entry| BlockEntry {
-            visual: word(entry, 0),
-            position: [float(entry, 4), float(entry, 8), float(entry, 12)],
-            bundle: word(entry, 16),
-            offset: word(entry, 20),
-            fine: Place::of_word(word(entry, 24)),
-            coarse: Place::of_word(word(entry, 28)),
-            counts: Counts { surfaces: word(entry, 32), triangles: word(entry, 36), charts: word(entry, 40), tiles: word(entry, 44) },
-        })
+        self.blocks
+            .chunks_exact(BLOCK_ENTRY_LEN)
+            .map(|entry| BlockEntry {
+                visual: word(entry, 0),
+                position: [float(entry, 4), float(entry, 8), float(entry, 12)],
+                bundle: word(entry, 16),
+                offset: word(entry, 20),
+                fine: Place::of_word(word(entry, 24)),
+                coarse: Place::of_word(word(entry, 28)),
+                counts: Counts {
+                    surfaces: word(entry, 32),
+                    triangles: word(entry, 36),
+                    charts: word(entry, 40),
+                    tiles: word(entry, 44),
+                },
+            })
     }
 
     /// The sizes of the map's tables: every block's records.
     pub fn totals(&self) -> Counts {
         // `parse` summed them.
-        self.blocks().fold(Counts::default(), |sum, block| sum.and(block.counts).unwrap_or(sum))
+        self.blocks().fold(Counts::default(), |sum, block| {
+            sum.and(block.counts).unwrap_or(sum)
+        })
     }
 }
 
@@ -402,7 +524,12 @@ impl Surface {
 
 impl BlockSizes {
     pub fn counts(&self) -> Counts {
-        Counts { surfaces: self.surfaces, triangles: self.triangles, charts: self.charts, tiles: self.tiles }
+        Counts {
+            surfaces: self.surfaces,
+            triangles: self.triangles,
+            charts: self.charts,
+            tiles: self.tiles,
+        }
     }
 }
 
@@ -426,7 +553,11 @@ impl BlockSizes {
     /// The block's parts after its header: the surfaces, the three tables, the three images; `None` for sizes no
     /// block has (an image's side not a multiple of 4, or past a page).
     fn parts(&self) -> Option<[usize; 7]> {
-        let sides = self.fine.iter().chain(&self.coarse).all(|&side| side % 4 == 0 && u32::from(side) <= PAGE);
+        let sides = self
+            .fine
+            .iter()
+            .chain(&self.coarse)
+            .all(|&side| side % 4 == 0 && u32::from(side) <= PAGE);
         sides.then_some([
             (self.surfaces as usize).checked_mul(SURFACE_LEN)?,
             (self.triangles as usize).checked_mul(4)?,
@@ -440,7 +571,9 @@ impl BlockSizes {
 
     /// The whole block's length.
     pub fn len(&self) -> Option<usize> {
-        self.parts()?.iter().try_fold(BLOCK_HEADER_LEN, |sum, &part| sum.checked_add(part))
+        self.parts()?
+            .iter()
+            .try_fold(BLOCK_HEADER_LEN, |sum, &part| sum.checked_add(part))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -451,7 +584,10 @@ impl BlockSizes {
         let mut out = [0; BLOCK_HEADER_LEN];
         out[..16].copy_from_slice(&id);
         out[16..20].copy_from_slice(&u32::try_from(self.len()?).ok()?.to_le_bytes());
-        for (at, value) in [self.surfaces, self.triangles, self.charts, self.tiles].into_iter().enumerate() {
+        for (at, value) in [self.surfaces, self.triangles, self.charts, self.tiles]
+            .into_iter()
+            .enumerate()
+        {
             out[20 + 4 * at..24 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
         for (at, value) in self.fine.into_iter().chain(self.coarse).enumerate() {
@@ -479,7 +615,12 @@ pub struct Block<'a> {
 }
 
 fn words4(bytes: &[u8]) -> [u32; 4] {
-    [word(bytes, 0), word(bytes, 4), word(bytes, 8), word(bytes, 12)]
+    [
+        word(bytes, 0),
+        word(bytes, 4),
+        word(bytes, 8),
+        word(bytes, 12),
+    ]
 }
 
 impl<'a> Block<'a> {
@@ -519,22 +660,50 @@ impl<'a> Block<'a> {
         };
         let inside = |tile: Tile| {
             let fits = |place: Place, points: Points, image: [u16; 2]| {
-                place.page == 0 && (0..2).all(|axis| place.at[axis] + u32::from(points.size[axis]) <= u32::from(image[axis]) && u32::from(points.origin[axis]) + u32::from(points.size[axis]) <= TILE + 2)
+                place.page == 0
+                    && (0..2).all(|axis| {
+                        place.at[axis] + u32::from(points.size[axis]) <= u32::from(image[axis])
+                            && u32::from(points.origin[axis]) + u32::from(points.size[axis])
+                                <= TILE + 2
+                    })
             };
-            u32::from(tile.level) < 8 && fits(tile.fine, tile.fine_points, sizes.fine) && fits(tile.coarse, tile.coarse_points, sizes.coarse)
+            u32::from(tile.level) < 8
+                && fits(tile.fine, tile.fine_points, sizes.fine)
+                && fits(tile.coarse, tile.coarse_points, sizes.coarse)
         };
-        let sound = block.surfaces().map(|surface| u64::from(surface.triangles)).sum::<u64>() == u64::from(sizes.triangles)
+        let sound = block
+            .surfaces()
+            .map(|surface| u64::from(surface.triangles))
+            .sum::<u64>()
+            == u64::from(sizes.triangles)
             && block.triangles().all(|record| record <= sizes.charts)
             && block.tiles().all(inside)
             && block.charts().all(|chart| match chart {
                 Chart::One { tile, .. } => inside(tile),
-                Chart::Table { across, down, first, .. } => u64::from(across) * u64::from(down) + u64::from(first) <= u64::from(sizes.tiles),
+                Chart::Table {
+                    across,
+                    down,
+                    first,
+                    ..
+                } => {
+                    u64::from(across) * u64::from(down) + u64::from(first) <= u64::from(sizes.tiles)
+                }
             });
-        if sound { Ok((block, rest)) } else { Err(Error::Layout) }
+        if sound {
+            Ok((block, rest))
+        } else {
+            Err(Error::Layout)
+        }
     }
 
     pub fn surfaces(&self) -> impl ExactSizeIterator<Item = Surface> + 'a {
-        self.surfaces.chunks_exact(SURFACE_LEN).map(|entry| Surface { lod: entry[0], place: half(entry, 2), triangles: word(entry, 4) })
+        self.surfaces
+            .chunks_exact(SURFACE_LEN)
+            .map(|entry| Surface {
+                lod: entry[0],
+                place: half(entry, 2),
+                triangles: word(entry, 4),
+            })
     }
 
     /// The triangles' records: 0, or the block's chart + 1.
@@ -543,16 +712,22 @@ impl<'a> Block<'a> {
     }
 
     pub fn charts(&self) -> impl ExactSizeIterator<Item = Chart> + 'a {
-        self.charts.chunks_exact(16).map(|record| Chart::of_words(words4(record)))
+        self.charts
+            .chunks_exact(16)
+            .map(|record| Chart::of_words(words4(record)))
     }
 
     pub fn tiles(&self) -> impl ExactSizeIterator<Item = Tile> + 'a {
-        self.tiles.chunks_exact(16).map(|record| Tile::of_words(words4(record)))
+        self.tiles
+            .chunks_exact(16)
+            .map(|record| Tile::of_words(words4(record)))
     }
 }
 
 fn word_at(bytes: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 /// Whether a pixel program (DXBC) writes the triangle's record: its output signature has an element `SV_Target`
@@ -568,11 +743,18 @@ pub fn writes_record(program: &[u8]) -> bool {
             if program.get(at..at.checked_add(4)?)? != b"OSGN" {
                 continue;
             }
-            let data = program.get(at + 8..(at + 8).checked_add(word_at(program, at + 4)? as usize)?)?;
+            let data =
+                program.get(at + 8..(at + 8).checked_add(word_at(program, at + 4)? as usize)?)?;
             for element in 0..word_at(data, 0)? as usize {
                 let entry = 8 + 24 * element;
-                let name = data.get(word_at(data, entry)? as usize..)?.split(|&byte| byte == 0).next()?;
-                if name.eq_ignore_ascii_case(b"SV_Target") && word_at(data, entry + 4)? == 3 && word_at(data, entry + 16)? == 3 {
+                let name = data
+                    .get(word_at(data, entry)? as usize..)?
+                    .split(|&byte| byte == 0)
+                    .next()?;
+                if name.eq_ignore_ascii_case(b"SV_Target")
+                    && word_at(data, entry + 4)? == 3
+                    && word_at(data, entry + 16)? == 3
+                {
                     return Some(true);
                 }
             }
@@ -602,7 +784,10 @@ pub fn block_at(bundle: &[u8], offset: u32) -> Result<Block<'_>, Error> {
         VERSION => {}
         other => return Err(Error::Version(other)),
     }
-    let from = bundle.get(offset as usize..).filter(|_| offset as usize >= BUNDLE_HEADER_LEN).ok_or(Error::Short)?;
+    let from = bundle
+        .get(offset as usize..)
+        .filter(|_| offset as usize >= BUNDLE_HEADER_LEN)
+        .ok_or(Error::Short)?;
     Block::parse(from).map(|(block, _)| block)
 }
 
@@ -615,38 +800,112 @@ mod tests {
     fn tile(x: u32) -> Tile {
         Tile {
             level: 3,
-            fine: Place { page: 0, at: [x, 2] },
-            fine_points: Points { origin: [1, 2], size: [3, 2] },
-            coarse: Place { page: 0, at: [0, 0] },
-            coarse_points: Points { origin: [0, 0], size: [2, 2] },
+            fine: Place {
+                page: 0,
+                at: [x, 2],
+            },
+            fine_points: Points {
+                origin: [1, 2],
+                size: [3, 2],
+            },
+            coarse: Place {
+                page: 0,
+                at: [0, 0],
+            },
+            coarse_points: Points {
+                origin: [0, 0],
+                size: [2, 2],
+            },
         }
     }
 
     #[test]
     fn records_pack_into_their_words_and_back() {
-        let one = Chart::One { axis: 2, tile: tile(5) };
+        let one = Chart::One {
+            axis: 2,
+            tile: tile(5),
+        };
         assert_eq!(Chart::of_words(one.words()), one);
-        let table = Chart::Table { axis: 1, origin: [-7, 12], across: 300, down: 2, first: 9 };
+        let table = Chart::Table {
+            axis: 1,
+            origin: [-7, 12],
+            across: 300,
+            down: 2,
+            first: 9,
+        };
         assert_eq!(Chart::of_words(table.words()), table);
         assert_eq!(Tile::of_words(tile(4000).words()), tile(4000));
         // Placed in a project: the tile's rectangles move by the images' places, a table's first record by the base.
-        let fine = Place { page: 3, at: [90, 4000] };
-        let coarse = Place { page: 1, at: [8, 8] };
-        let Some(Chart::One { tile: moved, .. }) = one.placed(fine, coarse, 50) else { panic!() };
-        assert_eq!((moved.fine, moved.coarse, moved.level), (Place { page: 3, at: [95, 4002] }, coarse, 3));
-        assert_eq!(table.placed(fine, coarse, 50), Some(Chart::Table { axis: 1, origin: [-7, 12], across: 300, down: 2, first: 59 }));
-        assert_eq!(Chart::One { axis: 0, tile: tile(4090) }.placed(fine, coarse, 0), None);
+        let fine = Place {
+            page: 3,
+            at: [90, 4000],
+        };
+        let coarse = Place {
+            page: 1,
+            at: [8, 8],
+        };
+        let Some(Chart::One { tile: moved, .. }) = one.placed(fine, coarse, 50) else {
+            panic!()
+        };
+        assert_eq!(
+            (moved.fine, moved.coarse, moved.level),
+            (
+                Place {
+                    page: 3,
+                    at: [95, 4002]
+                },
+                coarse,
+                3
+            )
+        );
+        assert_eq!(
+            table.placed(fine, coarse, 50),
+            Some(Chart::Table {
+                axis: 1,
+                origin: [-7, 12],
+                across: 300,
+                down: 2,
+                first: 59
+            })
+        );
+        assert_eq!(
+            Chart::One {
+                axis: 0,
+                tile: tile(4090)
+            }
+            .placed(fine, coarse, 0),
+            None
+        );
     }
 
     /// A block of one surface of two triangles in one chart with one tile, its images 8 x 4 and 4 x 4.
     fn block() -> Vec<u8> {
-        let sizes = BlockSizes { surfaces: 1, triangles: 2, charts: 1, tiles: 0, fine: [8, 4], coarse: [4, 4] };
+        let sizes = BlockSizes {
+            surfaces: 1,
+            triangles: 2,
+            charts: 1,
+            tiles: 0,
+            fine: [8, 4],
+            coarse: [4, 4],
+        };
         let mut bytes = sizes.header([9; 16]).unwrap().to_vec();
-        bytes.extend_from_slice(&Surface { lod: 1, place: 4, triangles: 2 }.bytes());
+        bytes.extend_from_slice(
+            &Surface {
+                lod: 1,
+                place: 4,
+                triangles: 2,
+            }
+            .bytes(),
+        );
         for record in [1u32, 0] {
             bytes.extend_from_slice(&record.to_le_bytes());
         }
-        for word in (Chart::One { axis: 2, tile: tile(5) }).words() {
+        for word in (Chart::One {
+            axis: 2,
+            tile: tile(5),
+        })
+        .words()
+        {
             bytes.extend_from_slice(&word.to_le_bytes());
         }
         bytes.extend((0..16 + 16 + 8).map(|at| at as u8));
@@ -659,20 +918,51 @@ mod tests {
         let mut bundle = bundle_header(1).to_vec();
         bundle.extend_from_slice(&block());
         let read = block_at(&bundle, BUNDLE_HEADER_LEN as u32).unwrap();
-        assert_eq!((read.id, read.sizes.fine, read.fine.len(), read.blocked.len(), read.sky.len()), ([9; 16], [8, 4], 16, 16, 8));
-        assert_eq!(read.surfaces().collect::<Vec<_>>(), [Surface { lod: 1, place: 4, triangles: 2 }]);
+        assert_eq!(
+            (
+                read.id,
+                read.sizes.fine,
+                read.fine.len(),
+                read.blocked.len(),
+                read.sky.len()
+            ),
+            ([9; 16], [8, 4], 16, 16, 8)
+        );
+        assert_eq!(
+            read.surfaces().collect::<Vec<_>>(),
+            [Surface {
+                lod: 1,
+                place: 4,
+                triangles: 2
+            }]
+        );
         assert_eq!(read.triangles().collect::<Vec<_>>(), [1, 0]);
-        assert_eq!(read.charts().collect::<Vec<_>>(), [Chart::One { axis: 2, tile: tile(5) }]);
-        assert_eq!(block_at(&bundle[..bundle.len() - 1], BUNDLE_HEADER_LEN as u32), Err(Error::Short));
+        assert_eq!(
+            read.charts().collect::<Vec<_>>(),
+            [Chart::One {
+                axis: 2,
+                tile: tile(5)
+            }]
+        );
+        assert_eq!(
+            block_at(&bundle[..bundle.len() - 1], BUNDLE_HEADER_LEN as u32),
+            Err(Error::Short)
+        );
         assert_eq!(block_at(&bundle, 4), Err(Error::Short));
         // A triangle of a chart the block does not have; a rectangle past the image.
         let at = BUNDLE_HEADER_LEN + BLOCK_HEADER_LEN + SURFACE_LEN;
         let mut broken = bundle.clone();
         broken[at] = 2;
-        assert_eq!(block_at(&broken, BUNDLE_HEADER_LEN as u32), Err(Error::Layout));
+        assert_eq!(
+            block_at(&broken, BUNDLE_HEADER_LEN as u32),
+            Err(Error::Layout)
+        );
         let mut broken = bundle.clone();
         broken[at + 8 + 4] = 6;
-        assert_eq!(block_at(&broken, BUNDLE_HEADER_LEN as u32), Err(Error::Layout));
+        assert_eq!(
+            block_at(&broken, BUNDLE_HEADER_LEN as u32),
+            Err(Error::Layout)
+        );
     }
 
     #[test]
@@ -707,24 +997,91 @@ mod tests {
 
     #[test]
     fn an_index_reads_back_and_names_only_what_it_has() {
-        let header = IndexHeader { geometry: [3; 16], spacing: 0.05, step: 8.0, near: [[-1.0, 0.0, -2.0], [5.0, 6.0, 7.0]], fine_pages: 6, coarse_pages: 1, visuals: 10, bundles: 1, blocks: 1 };
-        let counts = Counts { surfaces: 2, triangles: 300, charts: 20, tiles: 4 };
-        let entry = BlockEntry { visual: 9, position: [1.0, 2.0, 3.0], bundle: 0, offset: 16, fine: Place { page: 5, at: [4, 8] }, coarse: Place { page: 0, at: [0, 4] }, counts };
+        let header = IndexHeader {
+            geometry: [3; 16],
+            spacing: 0.05,
+            step: 8.0,
+            near: [[-1.0, 0.0, -2.0], [5.0, 6.0, 7.0]],
+            fine_pages: 6,
+            coarse_pages: 1,
+            visuals: 10,
+            bundles: 1,
+            blocks: 1,
+        };
+        let counts = Counts {
+            surfaces: 2,
+            triangles: 300,
+            charts: 20,
+            tiles: 4,
+        };
+        let entry = BlockEntry {
+            visual: 9,
+            position: [1.0, 2.0, 3.0],
+            bundle: 0,
+            offset: 16,
+            fine: Place {
+                page: 5,
+                at: [4, 8],
+            },
+            coarse: Place {
+                page: 0,
+                at: [0, 4],
+            },
+            counts,
+        };
         let file = |entry: BlockEntry| {
             let mut bytes = header.bytes().to_vec();
-            bytes.extend_from_slice(&BundleEntry { id: [1; 16], len: 4000 }.bytes());
+            bytes.extend_from_slice(
+                &BundleEntry {
+                    id: [1; 16],
+                    len: 4000,
+                }
+                .bytes(),
+            );
             bytes.extend_from_slice(&entry.bytes());
             bytes
         };
         let bytes = file(entry);
         let index = Index::parse(&bytes).unwrap();
-        assert_eq!((index.spacing, index.near[1], index.fine_pages, index.visuals), (0.05, [5.0, 6.0, 7.0], 6, 10));
-        assert_eq!(index.bundles().collect::<Vec<_>>(), [BundleEntry { id: [1; 16], len: 4000 }]);
+        assert_eq!(
+            (
+                index.spacing,
+                index.near[1],
+                index.fine_pages,
+                index.visuals
+            ),
+            (0.05, [5.0, 6.0, 7.0], 6, 10)
+        );
+        assert_eq!(
+            index.bundles().collect::<Vec<_>>(),
+            [BundleEntry {
+                id: [1; 16],
+                len: 4000
+            }]
+        );
         assert_eq!(index.blocks().collect::<Vec<_>>(), [entry]);
         assert_eq!(index.totals(), counts);
-        assert_eq!(Index::parse(&file(BlockEntry { visual: 10, ..entry })), Err(Error::Layout));
-        assert_eq!(Index::parse(&file(BlockEntry { bundle: 1, ..entry })), Err(Error::Layout));
-        assert_eq!(Index::parse(&file(BlockEntry { fine: Place { page: 6, at: [0, 0] }, ..entry })), Err(Error::Layout));
+        assert_eq!(
+            Index::parse(&file(BlockEntry {
+                visual: 10,
+                ..entry
+            })),
+            Err(Error::Layout)
+        );
+        assert_eq!(
+            Index::parse(&file(BlockEntry { bundle: 1, ..entry })),
+            Err(Error::Layout)
+        );
+        assert_eq!(
+            Index::parse(&file(BlockEntry {
+                fine: Place {
+                    page: 6,
+                    at: [0, 0]
+                },
+                ..entry
+            })),
+            Err(Error::Layout)
+        );
         assert_eq!(Index::parse(&bytes[..bytes.len() - 1]), Err(Error::Short));
     }
 }

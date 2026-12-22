@@ -287,3 +287,24 @@ form, the surface-id programs over the test setup's layers); a check at the G-bu
 compile that the pixel program has the fourth output; the sky's readers; the stitch with moving
 things' own screen-space occlusion (needs the motion lane's class target); the option row, the
 Unicorn check, the README and PR text.
+
+### 6.4 A level's projects in one run (2026-12-22; code, not yet run on a map)
+
+`ao-bake --game <folder> --project <a> --project <b> ... --texels 0.05 --out <folder>` bakes a level's
+projects one after another:
+
+- **One box.** The projects of a run share the box that holds each one's (the play box: where the
+  finest lattice is, and the near grid's volume). Their lattices are then the same, and a placed
+  model among the same faces bakes to the same block in every one of them.
+- **Kept from project to project.** A placed model's texels but for the sky depend on its own
+  surfaces, the lattice, the rays and the occluding faces within the rays' reach of its box
+  (`texels::key`, a digest of exactly those). A model whose digest a project before had is not cast
+  again: its fine values and blocked directions are taken as they were, and only the sky's share
+  (which any face of the scene can change) is looked for.
+- **Grids** are half a metre a cell by default now (they are read by moving things, not by walls),
+  the far grid as before; a grid of the same geometry and layout as a project before is written
+  again without a bake.
+- **Threads.** A third of the machine's by default (`--threads`); run it at the lowest priority.
+
+The owner's scope (2026-12-22): Vector Laboratory (`level_07`, 18 projects) and the 0.11 Vostok
+Radar Station (`v011w_level_03`, `_evn`, `_rain`: 15 projects) only.
