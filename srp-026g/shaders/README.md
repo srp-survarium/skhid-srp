@@ -22,9 +22,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `grass_edges_pack.py` | the pack `grass-edges`: the 48 installed `gbuffer_pass.ps` programs of the grass's vertex type that test the alpha, with four more reads of the alpha where the texture is magnified, so a blade's outline up close is a straight line and not the bilinear filter's scallops (renderer-026g.md 3.6). Instructions added to the installed programs (`scripts/weapon-decal-uv/shaders.py`): `tools/dev python3 srp-026g/shaders/grass_edges_pack.py <stock resources.db> <london-v042 pack folder> <new pack folder>`. |
 | `sm_4_0/ssdo.ps`, `sm_4_0/ssao_filter_upsample.ps`, `ssao_filter_pack.py` | Directional occlusion reads full-precision depth at the centre of each sampled texel. The 3 × 3 upsample filter below post-process High keeps the centre SSDO tap when all nine neighbours are too close. A sky pixel (the far plane's depth) takes no taps in the first and the centre tap alone in the second, with and without SSDO (renderer-026g.md 5.6). Build `ssao-filter` with `tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
-| `sm_4_0/olta_blend.ps`, `olta_pack.py` | One-layer transparency (`use_olta`) resolved at every row: each row keeps its own layer, the glass on odd rows or what is behind it on even ones, and takes the other from that layer's rows around it (renderer-026g.md 9.3). Both programs (`_0`, `_3`) for the pack `vostok-glass`, which `vostok_glass_pack.py` builds. |
 | `sm_4_0/glass_composite.ps`, `stock/sm_4_0/ssr_stencil_mask.ps`, `glass_layer_pack.py` | the pack `glass-layer` (#4569), with exe patch 447: the 996 installed one-layer glass programs of the G-buffer (`gbuffer_pass.ps` and its specular-aa twin `gbuffer_spec_aa.ps`, 498 each, as olta-coverage, srgb-albedo and specular-aa leave them) split by a mode in place of the screen row. The mode is the x of texel (0, 0) of a `Texture2D` at pixel slot 125, declared in the code alone: the reflection, which the engine builds its texture table from, and the signatures stay as they were, and the exe binds the texture on the device context (nothing bound reads 0). `see_through = 0.025 < alpha && alpha < 0.975` is the program's own test. Mode 0, the opaque pass: discard where see-through, albedo alpha 1. Any other mode, the layer pass: discard where not, albedo alpha the texture's. The five new instructions (`ld`, `ne`, `movc`, `ine`, `discard`) take the place of olta-coverage's `movc` and the row test's seven, in the component the row test used, which the builder shows nothing reads afterwards; no register, constant or other instruction changes, and an alpha test's discard stays before it. Both programs of the one-layer resolve (`olta_blend.ps`, vostok-glass's) become `glass_composite.ps`, which the exe draws through the resolve's effect after the stages ran over the layer: `a` the albedo's alpha (`t_diffuse`), the lit layer `t_frame_color`, the kept first frame at slot 125, each loaded at the pixel itself; `0.025 < a && a < 0.975 ? kept * (1 - a) + layer * a : kept`, alpha 1. It is compiled twice: its reflection is the build without the kept frame's texture (`/D REFLECTION=1`), byte for byte the replaced program's, as are its signatures. The reflection's stencil mark (`ssr_stencil_mask.ps`, technique 1 of the composition's `effect_ssr`, the game's program on the game's path and on patch 440's) is the game's source with `/D SRP_GLASS_LAYER=1`: where the mode at slot 125 is not 0 it discards a pixel whose albedo alpha (the albedo target at slot 124, loaded at `SV_Position`) is not a see-through texel's, so the layer's run marks and traces the glass alone. The game's seven instructions follow the twelve new ones token for token (the builder checks it, and that the source without the define is the installed program); the reflection is the game's, and the input signature differs in the position's two components read. Build with `tools/dev python3 srp-026g/shaders/glass_layer_pack.py <stock resources.db> <content packs folder> <new pack folder>`. |
-| `sm_4_0/vostok_glass.h`, `vostok_glass_probe.ps`, `vostok_glass_light.ps`, `vostok_glass_pack.py` | The 0.11 weathers' glass bricks in the forward pass, lit as those scenes light a G-buffer surface (renderer-026g.md 9.3, "The 0.11 weathers' bricks"): the probe and light programs of their material `ported/v011w/tiled/window/glass_tile`, each with forward-glass's layer tail. Build the pack `vostok-glass` with `tools/dev python3 srp-026g/shaders/vostok_glass_pack.py <stock resources.db> <maps-v011e's ported/v011e/tiled/window/glass_tile.material> <forward-glass pack folder> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
@@ -968,23 +966,7 @@ GPU timestamps on the 3060 Ti, 21 paired batches of 15 draws over
 flat, stepped, varying and distant depths, 720p and 1080p, measured
 12–28% less time. These full-screen draws have no stencil rejection.
 Check the transition at depth edges in motion in a game.
-### Glass tile in the forward pass (#4297, #4435)
 
-```
-tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <the folders of its LAYERS> <new directory>
-```
-
-Use `forward-glass@3` and exe patch 433 together. The original tile
-`material_instances/tiled/window/glass_tile.material` uses OLTA and has no alpha cutout.
-Start with the stock forward test material, remove distortion, and keep the tile's
-culling, Fresnel, gloss range and maps. No model or collision data changes.
-Compile the two forms of `glass_layers.ps` as SM4. The builder appends them to the live
-base, probe and four direct light programs for this material. It checks the input
-signature, texture slots and output writes before redirecting the last colour through
-the added instructions. This preserves the weather branches. The engine's material table
-keeps the original inputs. The renderer owns the extra two slots and supplies the textures
-directly. Only `pane_light` needs a permutation mask, for the four shadow settings.
-See the renderer notes, section 9.3, for the four-layer limit, cost and fallback.
 ## Per-draw local light energy (#4276)
 
 `light_products_pack.py <stock> <the folders of its LAYERS> <new directory>`
@@ -1250,8 +1232,7 @@ way (`point_light_pack.installed_programs`, `gbuffer_inputs.installed`):
 
 - particles: forward-effects, lit-subuv, particle-shadow
 - water: water-skip, water-rain (both defines)
-- forward lighting: v021d-forward-fog, forward-shadow, forward-alpha, weather-share,
-  then forward-glass's panes from those programs
+- forward lighting: v021d-forward-fog, forward-shadow, forward-alpha, weather-share
 - local lights: three-maps-021-lighting, point-light-faces, light-skip,
   light-direction, light-range, shadow-steps, light-products, normal-decode,
   weather-share
@@ -1259,7 +1240,7 @@ way (`point_light_pack.installed_programs`, `gbuffer_inputs.installed`):
   static-detail, olta-coverage, srgb-albedo, then specular-aa's twins of
   those programs, grass-edges (the grass programs and their twins) and
   glass-layer (the one-layer glass programs and their twins)
-- one-layer resolve: vostok-glass, glass-layer
+- one-layer resolve: glass-layer (over the game's two programs)
 - composition: composition-v044a, v011e-radar-composition, srgb-albedo,
   rain-composition, composition-view, normal-decode
 - normal-decode also over sun-shadow, ssr-hits and wet-gloss
