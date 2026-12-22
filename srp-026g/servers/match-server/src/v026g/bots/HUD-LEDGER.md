@@ -1,11 +1,11 @@
 # The bots' HUD ledger
 
-This ledger lists the inputs bots read that players get from the HUD. Each section corresponds to a
-`HudLine` in `objective.rs`. Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
+This ledger lists the inputs bots read that players get from the HUD, a section for each element of the HUD.
+Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
 The visibility notes below describe the player's HUD (`docs/notes/blackout.md`).
-A match where every player is alone (`Mode::Lone`: the free-for-alls, Catch the Artifact, Arms Race) hides the lines that are a
-team's; each says so below, and the bots get nothing instead. `the_hud_ledger_names_every_line` checks the section names,
-that the bots of a team mode get every line, and which lines a lone mode hides (`Hud::of`).
+A match where every player is alone (`Mode::Lone`: the free-for-alls, Catch the Artifact, Arms Race) hides the elements that are a
+team's; each says so below, and the bots get nothing instead. Tests hold what the server answers there of the score, the items and
+the clock: `a_lone_mode_answers_every_question` (`objective.rs`), `a_side_reads_the_standing_as_its_own` (`view/tests.rs`).
 
 Each entry: where the input comes from (the `MatchView` or knowledge field), where it enters the bots' knowledge or
 decisions, and its main readers. Functions, not line numbers.
