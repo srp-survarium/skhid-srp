@@ -237,7 +237,7 @@ class StuckSpot:
     bots: int
 
     def __str__(self) -> str:
-        return f"m{self.level} {self.at} {self.seconds:.0f} s, {self.bots} bots in {self.matches} matches"
+        return f"m{self.level} {self.at} {self.seconds:.0f} s (matches {self.matches}, bots {self.bots})"
 
 
 @dataclass(frozen=True)
@@ -377,13 +377,15 @@ def read_level(run: Run) -> Reading:
 
 def read_spread(run: Run) -> Reading:
     where, p = max(pace_by_map(run).items(), key=lambda row: row[1].spread)
+    if math.isinf(p.spread):
+        raise NotMeasured(f"one pair of matches on {where}")
     return Reading(p.spread, f"{p.kills:.0f} kills; {seeds_for_a_spread(run, p.spread)} seeds a cell for 5 %", where)
 
 
 def seeds_for_a_spread(run: Run, spread: float, wanted: float = 0.05) -> int:
     """The seeds a cell that bring a map's `spread` under `wanted`: it falls with the root of the matches."""
     seeds = len({match.cell.seed for match in run.on_matches()})
-    return math.ceil(seeds * (spread / wanted) ** 2) if math.isfinite(spread) else 0
+    return math.ceil(seeds * (spread / wanted) ** 2)
 
 
 def read_goal_time(run: Run) -> Reading:

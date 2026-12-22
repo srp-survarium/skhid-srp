@@ -201,6 +201,8 @@ class Rooms(LoneReadTest):
         self.folder.rooms("ffa8-m3-s1")
         over = {result.gate.name: result.reading.over for result in self.folder.read().results if result.reading}
         self.assertEqual(over["room against room, pace"], "80 kills, one pair, so no spread")
+        for gate in ("A/A, off level", "A/A, worst map's spread"):
+            self.assertEqual(self.status(self.folder.read("aa"), gate), "NOT-MEASURED")
 
     def test_each_limit_on_a_crews_numbers_fails_alone(self) -> None:
         for gate, fields in {
