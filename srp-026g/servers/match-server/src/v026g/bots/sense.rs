@@ -96,13 +96,19 @@ impl HeardCounts {
     }
 }
 
-/// The rays a poll may still cast at the batteries, and those refused it.
-/// (An enemy in view is tested outside it, [`sense_looks_through`].)
+/// The rays a poll may still cast, all bots together, and those refused it. Three looks take from it:
+/// - at a battery or a spawner's spot farther than `battery_near_m` ([`sense_batteries`]);
+/// - at the floors a carrier's dot may be on (`know::carrier_dot`, Catch the Artifact);
+/// - from the eye and the route's next corners to an enemy's last place (`reflex::SightsUp`), after the think's share
+///   ([`Self::allow`]) is lifted.
+///
+/// The looks at the enemies in view ([`sense_looks_through`]) and at what lies near are cast outside it and only counted
+/// ([`Self::exempt`]): no bot goes blind because the others took the rays.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RayBudget {
     pub(super) left: u32,
-    /// The rays cast outside the budget this poll, at enemies in view: the
-    /// tally of them.
+    /// The rays cast outside the budget this poll, at enemies in view and at
+    /// batteries and spots within `battery_near_m`: the tally of them.
     pub(super) exempt: u32,
     /// The thinks due in this poll that have not run, the one in turn
     /// included: counted before any ray is cast ([`fair_share`]); 0: not
@@ -164,8 +170,9 @@ const LOOK_RAYS: u32 = Part::SIGHT_ORDER.len() as u32;
 /// (one look at the nearest battery, its three heights).
 const BATTERY_FLOOR_RAYS: u32 = BATTERY_HEIGHTS.len() as u32;
 
-/// The most rays one think takes from the poll's budget: `battery_rays`
-/// looks at a battery's heights. (The enemies in view are tested outside it.)
+/// The most rays one think's battery looks take from the poll's budget:
+/// `battery_rays` looks at a battery's heights. The share is reckoned by
+/// them alone; the other looks that take from it ([`RayBudget`]) are few.
 pub(super) fn think_most(battery_rays: u32) -> u32 {
     battery_rays * BATTERY_HEIGHTS.len() as u32
 }

@@ -864,7 +864,7 @@ pub(crate) struct ThinkTuning {
     pub(crate) think_ms: (u32, u32),
     /// The commander's tick, ms.
     pub(crate) commander_ms: u32,
-    /// Sight rays a poll may cast, all bots together.
+    /// Rays a poll may cast from its budget, all bots together; `sense::RayBudget` says which looks take from it.
     pub(crate) rays_per_poll: u32,
     /// Floors a poll's route searches may expand, all bots together.
     pub(crate) search_floors_per_poll: u32,
