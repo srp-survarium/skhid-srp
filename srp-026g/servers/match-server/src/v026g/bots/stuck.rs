@@ -86,6 +86,8 @@ pub(super) use landings::{
 };
 pub(super) use nowhere::{BodySeen, ByWorlds, GivesUp, Nowhere, Proof, ROUND_M, Shown, way_opens};
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};
+#[cfg(test)]
+pub(super) use walks::HeldBy;
 use walks::WalkShut;
 
 /// Worlds this far apart in time…

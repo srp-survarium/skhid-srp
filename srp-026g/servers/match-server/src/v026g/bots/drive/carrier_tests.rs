@@ -319,7 +319,7 @@ fn unshut_keeps_give_up_walk_shuts_closed_and_drains_off_route_walk_off_line() {
 
     let tuning = Tuning::default();
     let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
-    assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None, None));
+    assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, Some(super::super::stuck::HeldBy::Keys), None, None, None));
     let hard = RouteFilter::open().shutting_walks(bot.stuck.shut_walks(10_000));
     assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
 

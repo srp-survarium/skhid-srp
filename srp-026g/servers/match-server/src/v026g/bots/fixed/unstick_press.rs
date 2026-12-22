@@ -124,7 +124,7 @@ impl Bots {
             }
             Recovery::GiveUp => {
                 let rule = &self.sides.tuning_of(bot.side).unstick;
-                let held = leg.is_some_and(|(_, next)| bot.stuck.held_at_step(time, feet, next.node, by_keys, rule));
+                let held = leg.and_then(|(_, next)| bot.stuck.held_at_step(time, feet, next.node, by_keys, rule));
                 if let Some(tactics) = self.tactics.as_ref()
                     && let Some((from, next)) = leg
                     && bot.stuck.shut_walk_on_give_up(

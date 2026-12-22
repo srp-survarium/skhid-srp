@@ -1533,6 +1533,22 @@ fn a_body_that_slides_before_a_step_shuts_it_once_the_spot_is_hopeless() {
     assert!(stuck.shut_walks(61_000).is_none());
 }
 
+/// [slid step] With the route's next point floors on (a pulled leg) the steps blamed are those round the feet, and a body that slides may stand
+/// short of the face: it blames none. Standing still at it does, as before.
+#[test]
+fn a_body_that_slides_blames_no_step_of_a_pulled_leg() {
+    let near = Slope::new();
+    let node = near.grid.locate(near.next.at + near.way * 1.5, 0.5).expect("a floor");
+    let far = Slope { next: Waypoint { at: near.grid.position(node), node, jump: None, low: false }, ..near };
+    let rule = UnstickTuning { shut_slid_walks: true, ..crate::v026g::bots::tuning::Tuning::all_off().unstick };
+    let mut stuck = Stuck::default();
+    assert_eq!(far.slides(&mut stuck, &rule, 10_000, 12), Vec::<u32>::new());
+    assert!(stuck.take_own_failed().is_empty() && stuck.tell_failed_links().is_empty() && stuck.shut_walks(60_000).is_none());
+    let yaw = Some(super::super::kin::yaw_of([far.way.x, far.way.z]));
+    stuck.shut_walk_on_give_up(60_000, &far.grid, far.from.at, far.from, far.next, Some(HeldBy::Keys), None, None, yaw);
+    assert!(!stuck.tell_failed_links().is_empty());
+}
+
 /// [slid step] A body that turns between three goals at one spot is caught before another step each time: none of them holds it, though the spot
 /// is hopeless. The step it is caught before the third time does.
 #[test]
@@ -1548,7 +1564,7 @@ fn a_step_caught_before_once_or_twice_is_not_shut() {
         let to = steps[caught % 3];
         caught += 1;
         stuck.caught_before(time, feet, to);
-        Some(stuck.held_at_step(time, feet, to, by_keys, &on))
+        Some(stuck.held_at_step(time, feet, to, by_keys, &on).is_some())
     });
     assert_eq!(held.collect::<Vec<bool>>(), [false, false, false, false, false, false, true]);
 }
@@ -1590,34 +1606,34 @@ fn give_up_shuts_walk_leg_only_for_genuine_geometry_never_for_enemy_capsule() {
 
     // Enemy capsule blocking: MUST NOT shut the walk leg.
     let mut st = Stuck::default();
-    assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, enemy_beside, None, toward(next.at)));
+    assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, Some(HeldBy::Keys), enemy_beside, None, toward(next.at)));
     assert!(st.shut_walks(10_000).is_none());
     assert!(st.tell_failed_links().is_empty());
 
     // Recent combat hit (< 2 s): MUST NOT shut the walk leg.
-    assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(8_500), toward(next.at)));
+    assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, Some(HeldBy::Keys), None, Some(8_500), toward(next.at)));
 
-    // Not `by_keys`: MUST NOT shut.
-    assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, None, None, toward(next.at)));
+    // Not held: MUST NOT shut.
+    assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, None, None, None, toward(next.at)));
 
     // [held link] A mate's capsule beside: shut for this body for the give-up's time, nothing counted.
     let mate_beside = Some(crate::v026g::bots::view::Beside { place: 3, distance_m: 0.85, enemy: false });
     let mut mate = Stuck::default();
-    assert!(mate.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, mate_beside, None, toward(next.at)));
-    assert!(mate.shut_walk_on_give_up(20_000, &grid, feet, from, next, true, mate_beside, None, toward(next.at)));
+    assert!(mate.shut_walk_on_give_up(10_000, &grid, feet, from, next, Some(HeldBy::Keys), mate_beside, None, toward(next.at)));
+    assert!(mate.shut_walk_on_give_up(20_000, &grid, feet, from, next, Some(HeldBy::Keys), mate_beside, None, toward(next.at)));
     assert!(mate.tell_failed_links().is_empty(), "a give-up next to a body is not counted");
     assert!(mate.take_own_failed().is_empty());
 
     // [held link] Facing away from its next point (120 degrees off), or with no yaw: nothing counted.
     let mut away = Stuck::default();
     let off = toward(next.at).map(|yaw| yaw + 2.1);
-    assert!(away.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, None, off));
-    assert!(away.shut_walk_on_give_up(15_000, &grid, feet, from, next, true, None, None, None));
+    assert!(away.shut_walk_on_give_up(10_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, off));
+    assert!(away.shut_walk_on_give_up(15_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, None));
     assert!(away.tell_failed_links().is_empty() && away.take_own_failed().is_empty(), "facing away: not counted");
 
     // Genuine geometry `by_keys` give-up with no body beside and hit quiet >= 2 s: shut locally and [held link] told to the
     // match as the leg's walk failed.
-    assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(7_000), toward(next.at)));
+    assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, Some(HeldBy::Keys), None, Some(7_000), toward(next.at)));
     assert!(st.shut_walks(10_000).is_some());
     assert!(st.give_up_shut_walks(10_000).is_some());
     assert!(!st.has_reopenable_walks(10_000), "give-up walk shuts must not be marked reopenable");
@@ -1638,7 +1654,7 @@ fn give_up_shuts_walk_leg_only_for_genuine_geometry_never_for_enemy_capsule() {
 
     // [held link] A second give-up alone at the step: shut to this body for the match, reopenable as a last resort; told to the
     // match again (the match counts it once a bot).
-    assert!(st.shut_walk_on_give_up(30_000, &grid, feet, from, next, true, None, None, toward(next.at)));
+    assert!(st.shut_walk_on_give_up(30_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
     assert_eq!(st.take_own_failed(), vec![(a, b)]);
     assert!(st.shut_walks(30_000 + 3_600_000).is_some_and(|w| w.shut_walk_is(a, b)), "for the match");
     assert!(st.has_reopenable_walks(30_000 + 3_600_000), "reopenable as a last resort");
@@ -1649,23 +1665,23 @@ fn give_up_shuts_walk_leg_only_for_genuine_geometry_never_for_enemy_capsule() {
     let (w0, w1) = way(1.0);
     assert_eq!(st.walk_passed(&grid, 31_000, w0, w1), 1);
     assert!(st.shut_walks(32_000).is_none());
-    assert!(st.shut_walk_on_give_up(40_000, &grid, feet, from, next, true, None, None, toward(next.at)));
+    assert!(st.shut_walk_on_give_up(40_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
     assert!(st.take_own_failed().is_empty(), "one give-up since: not shut for the match");
 
     // [held link] A step the match knows a body walked (a human or a mate, `DeadLinks::made_walks`): its own match-long shut is
     // lifted, and its give-ups there are not counted. Give-ups more than `OWN_FAILS_KEPT_MS` apart do not add up.
     let mut taught = Stuck::default();
-    assert!(taught.shut_walk_on_give_up(50_000, &grid, feet, from, next, true, None, None, toward(next.at)));
-    assert!(taught.shut_walk_on_give_up(55_000, &grid, feet, from, next, true, None, None, toward(next.at)));
+    assert!(taught.shut_walk_on_give_up(50_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
+    assert!(taught.shut_walk_on_give_up(55_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
     assert_eq!(taught.take_own_failed(), vec![(a, b)]);
     taught.share_made_walks(vec![(a, b)]);
     assert!(taught.shut_walks(70_000).is_none(), "lifted");
-    assert!(taught.shut_walk_on_give_up(80_000, &grid, feet, from, next, true, None, None, toward(next.at)));
-    assert!(taught.shut_walk_on_give_up(85_000, &grid, feet, from, next, true, None, None, toward(next.at)));
+    assert!(taught.shut_walk_on_give_up(80_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
+    assert!(taught.shut_walk_on_give_up(85_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
     assert!(taught.take_own_failed().is_empty(), "made: not counted");
     let mut slow = Stuck::default();
-    assert!(slow.shut_walk_on_give_up(100_000, &grid, feet, from, next, true, None, None, toward(next.at)));
-    assert!(slow.shut_walk_on_give_up(100_000 + OWN_FAILS_KEPT_MS + 1, &grid, feet, from, next, true, None, None, toward(next.at)));
+    assert!(slow.shut_walk_on_give_up(100_000, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
+    assert!(slow.shut_walk_on_give_up(100_000 + OWN_FAILS_KEPT_MS + 1, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
     assert!(slow.take_own_failed().is_empty(), "two give-ups a minute apart: not shut");
 
     // [held link] A pulled leg (its next point 2 m on, no grid link of its own): nothing shut for this body, the step it pushes
@@ -1673,14 +1689,14 @@ fn give_up_shuts_walk_leg_only_for_genuine_geometry_never_for_enemy_capsule() {
     let far_node = grid.locate(from.at + Vec3::new(2.0, 0.0, 0.0), 0.3).expect("a floor 2 m east");
     let far = crate::v026g::bots::path::Waypoint { at: grid.position(far_node), node: far_node, jump: None, low: false };
     let mut pulled = Stuck::default();
-    assert!(!pulled.shut_walk_on_give_up(20_000, &grid, feet, from, far, true, None, None, toward(far.at)), "no step of its own to shut");
+    assert!(!pulled.shut_walk_on_give_up(20_000, &grid, feet, from, far, Some(HeldBy::Keys), None, None, toward(far.at)), "no step of its own to shut");
     assert!(pulled.shut_walks(20_000).is_none());
     let told = pulled.tell_failed_links();
     assert!(!told.is_empty());
     assert!(told.iter().all(|t| t.landing.x > feet.x && (t.take_off - feet).length() <= grid.body().radius + 1e-3), "{told:?}");
     // [held link] A leg to its own floor (a trap's stand a step off): nothing counted, nothing shut.
     let mut own_floor = Stuck::default();
-    assert!(!own_floor.shut_walk_on_give_up(20_000, &grid, feet, from, from, true, None, None, toward(next.at)));
+    assert!(!own_floor.shut_walk_on_give_up(20_000, &grid, feet, from, from, Some(HeldBy::Keys), None, None, toward(next.at)));
     assert!(own_floor.tell_failed_links().is_empty() && own_floor.shut_walks(20_000).is_none());
 
     // [held link] A give-up at a spot the ladder holds hopeless (its fifth catch there) counts as both of this body's give-ups:
@@ -1697,7 +1713,7 @@ fn give_up_shuts_walk_leg_only_for_genuine_geometry_never_for_enemy_capsule() {
     }
     let caught = time - 3_000;
     assert!(hopeless.hopeless_note(caught, feet).contains("hopeless (Ladder)"), "the fifth catch");
-    assert!(hopeless.shut_walk_on_give_up(caught, &grid, feet, from, next, true, None, None, toward(next.at)));
+    assert!(hopeless.shut_walk_on_give_up(caught, &grid, feet, from, next, Some(HeldBy::Keys), None, None, toward(next.at)));
     assert_eq!(hopeless.take_own_failed(), vec![(a, b)], "shut to it at once");
     let told = hopeless.tell_failed_links();
     assert_eq!(told.len(), 1, "told once: {told:?}");

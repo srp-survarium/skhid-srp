@@ -104,6 +104,15 @@ const PULLED_LEG_CELLS: f32 = 1.5;
 /// at 56-72 degrees off its next point, and the route took 177 s to go round instead of 125 s.
 const GIVE_UP_FACING_COS: f32 = 0.0;
 
+/// How a give-up knows that the step before the body holds it ([`Stuck::held_at_step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeldBy {
+    /// Its keys held and the body still: it stands at the face.
+    Keys,
+    /// [slid step] It slides to and fro before the same step again and again: at the catch it may stand short of the face.
+    Slides,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct WalkShut {
     from: mapdata::NodeId,
@@ -203,8 +212,8 @@ impl Stuck {
             || self.dead_walks.iter().any(|&(a, b, _)| !is_give_up(a, b))
     }
 
-    /// Whether a give-up at `time` at `feet` says that what is before the body holds it ([`Self::shut_walk_on_give_up`]): its keys held and
-    /// the body still (`by_keys`), or [slid step] with `UnstickTuning::shut_slid_walks`, by whichever watch, at a spot hopeless already where
+    /// How a give-up at `time` at `feet` says that what is before the body holds it ([`Self::shut_walk_on_give_up`]), if it does: its keys held
+    /// and the body still (`by_keys`), or [slid step] with `UnstickTuning::shut_slid_walks`, by whichever watch, at a spot hopeless already where
     /// it was caught before this step, to the floor `to`, [`SAME_STEP_CATCHES`] times.
     ///
     /// A body before a step its walk does not make does not stand still where the ground slopes: it slides to and fro, the reckoned watch
@@ -213,10 +222,13 @@ impl Stuck {
     ///
     /// The reckoned watch also catches a body that turns to and fro between two goals, and the step at that moment may be any good one: in
     /// 192 team matches 3 of the 8 give-ups at a hopeless spot had a step nobody had been caught before. So the step has to come again.
-    pub(crate) fn held_at_step(&self, time: u32, feet: Vec3, to: mapdata::NodeId, by_keys: bool, rule: &UnstickTuning) -> bool {
+    pub(crate) fn held_at_step(&self, time: u32, feet: Vec3, to: mapdata::NodeId, by_keys: bool, rule: &UnstickTuning) -> Option<HeldBy> {
         let caught = |spot: &super::Spot| spot.before.iter().find(|&&(floor, _)| floor == to).map_or(0, |&(_, times)| times);
         let again = || self.spots.iter().any(|spot| spot.last == time && near(spot.at, feet) && caught(spot) >= SAME_STEP_CATCHES);
-        by_keys || (rule.shut_slid_walks && self.hopeless_here(time, feet) && again())
+        if by_keys {
+            return Some(HeldBy::Keys);
+        }
+        (rule.shut_slid_walks && self.hopeless_here(time, feet) && again()).then_some(HeldBy::Slides)
     }
 
     /// [slid step] The body was caught at `time` at `feet` (the catch [`Self::walking_in`] just told) with its route going on to the floor `to`.
@@ -238,7 +250,8 @@ impl Stuck {
     /// leg's next point within [`GIVE_UP_FACING_COS`] (`yaw`, the world's; none: not counted), the give-up counts:
     /// - its steps: the leg's own step when the leg is a grid walk; on a pulled leg (no grid link of any kind between its points,
     ///   its next point more than [`PULLED_LEG_CELLS`] cells on) the walk steps the held body pushes across toward it
-    ///   (`drive::crossing_steps`), shut to nothing here. With none, or a leg to its own floor or a neighbour, nothing counts;
+    ///   (`drive::crossing_steps`), shut to nothing here; a body that slides ([`HeldBy::Slides`]) may stand short of the face, and good steps
+    ///   lie between: a pulled leg says nothing then. With none, or a leg to its own floor or a neighbour, nothing counts;
     /// - each is told to the match as a walk it failed (`FailedKind::Walk`). The match counts a walk once a bot, so two bots must
     ///   give it up for the match to shut it (`DeadLinks::learn`); a world showing a body across it makes it again;
     /// - each counts one of this body's own give-ups there, two ([`OWN_FAILS`]) shutting it to this body's searches for the match
@@ -260,7 +273,7 @@ impl Stuck {
         feet: Vec3,
         from: super::super::path::Waypoint,
         next: super::super::path::Waypoint,
-        held: bool,
+        held: Option<HeldBy>,
         beside: Option<super::super::view::Beside>,
         last_hit_ms: Option<u32>,
         yaw: Option<f32>,
@@ -268,7 +281,7 @@ impl Stuck {
         const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
         const LEG_NEAR_FLAT_M: f32 = 1.0;
         const LEG_NEAR_UP_M: f32 = 0.8;
-        if !held
+        if held.is_none()
             || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
             || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
             || next.jump.is_some()
@@ -290,7 +303,7 @@ impl Stuck {
             Some(_) => return false,
             // [held link] A pulled leg: its next point floors on. A leg to its own floor or the next one (a play's goal a step off,
             // a trap's stand) has no step of its own to count.
-            None if from.at.distance_xz(next.at) > grid.cell_size() * PULLED_LEG_CELLS => {
+            None if held == Some(HeldBy::Keys) && from.at.distance_xz(next.at) > grid.cell_size() * PULLED_LEG_CELLS => {
                 (super::super::drive::crossing_steps(grid, feet, next.at), false)
             }
             None => return false,
