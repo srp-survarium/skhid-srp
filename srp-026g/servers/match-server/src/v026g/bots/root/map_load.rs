@@ -51,19 +51,8 @@ impl Bots {
         self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
         // [NV3] The map's links dead in earlier matches: each is shut at its first failure in this match (`dead_links.rs`).
         let carried = self.features.dead_links.attach_map(tactics.dead_links_known(), format!("map {} ({:?})", self.level, self.mode));
-        let teams = self.container_teams;
-        let mut containers: Vec<(Team, Vec3)> = Vec::new();
-        for container in &tactics.world.map.containers {
-            let (id, team) = numbered(container, teams).unwrap_or_else(|| {
-                let Container { id, team, .. } = container;
-                panic!("the map's container {id} of team {team} (by the game data: {teams:?}): each number is 0 or 1")
-            });
-            if containers.len() <= id {
-                containers.resize(id + 1, (Team::First, Vec3::ZERO));
-            }
-            containers[id] = (team, container.use_point());
-        }
-        self.tracker.set_containers(containers);
+        let has_items = self.mode.objective().has_items();
+        self.tracker.set_containers(containers_by_id(&tactics.world.map.containers, self.container_teams, has_items));
         let sides = std::collections::BTreeSet::from_iter(tactics.spawns.sides());
         let summary = format!(
             "{} damage zones over {} floors ({}); exits by side {:?}; human routes by side {:?}",
@@ -258,6 +247,25 @@ impl Bots {
     }
 }
 
+/// The map's containers by id, each with its team ([`numbered`]) and where it is used. An id or a team that is not 0 or 1 stops a
+/// match whose mode has items. Another mode has no use for a container, and a project copied from a battery map may keep one, which
+/// the game data's reader does not read there either (`survarium`'s `ProjectObjects`): it is passed over.
+fn containers_by_id(of_map: &[Container], teams: Option<[u8; 2]>, has_items: bool) -> Vec<(Team, Vec3)> {
+    let mut containers = Vec::new();
+    for container in of_map {
+        let Some((id, team)) = numbered(container, teams) else {
+            let Container { id, team, .. } = container;
+            assert!(!has_items, "the map's container {id} of team {team} (by the game data: {teams:?}): each number is 0 or 1");
+            continue;
+        };
+        if containers.len() <= id {
+            containers.resize(id + 1, (Team::First, Vec3::ZERO));
+        }
+        containers[id] = (team, container.use_point());
+    }
+    containers
+}
+
 /// A container's number and its team: by the game data's `teams` where the match has them, else the map file's. None where either
 /// is not 0 or 1.
 fn numbered(container: &Container, teams: Option<[u8; 2]>) -> Option<(usize, Team)> {
@@ -278,13 +286,34 @@ impl Tactics {
 mod tests {
     use super::*;
 
+    fn container(id: i32, team: i32) -> Container {
+        Container { position: Vec3::new(id as f32, 0.0, 5.0), team, id, use_shapes: Vec::new() }
+    }
+
     #[test]
     fn a_container_has_the_game_datas_team_else_the_files_and_no_number_but_0_and_1() {
-        let of = |id, team, teams| numbered(&Container { position: Vec3::ZERO, team, id, use_shapes: Vec::new() }, teams);
+        let of = |id, team, teams| numbered(&container(id, team), teams);
         assert_eq!([of(0, 1, None), of(1, 0, None)], [Some((0, Team::Second)), Some((1, Team::First))]);
         assert_eq!([of(0, 1, Some([0, 1])), of(1, -1, Some([0, 1]))], [Some((0, Team::First)), Some((1, Team::Second))]);
         for (id, team, teams) in [(0, 2, None), (0, -1, None), (2, 0, None), (-1, 0, None), (2, 0, Some([0, 1])), (0, 0, Some([2, 1]))] {
             assert_eq!(of(id, team, teams), None, "container {id} of team {team}, {teams:?}");
         }
+    }
+
+    /// A battery map's leftover in a map of another mode, of number 3 or of no team, is passed over; the two of a battery map stand by
+    /// their ids in every mode.
+    #[test]
+    fn a_mode_without_items_passes_over_a_container_it_cannot_number() {
+        let left = [container(3, 1), container(1, 0), container(0, 1)];
+        let two = [(Team::Second, left[2].position), (Team::First, left[1].position)];
+        assert_eq!(containers_by_id(&left, None, false), two);
+        assert_eq!(containers_by_id(&left[1..], None, true), two);
+        assert_eq!(containers_by_id(&[container(3, 1), container(0, -1)], None, false), []);
+    }
+
+    #[test]
+    #[should_panic(expected = "the map's container 3 of team 1")]
+    fn a_mode_with_items_refuses_a_container_it_cannot_number() {
+        containers_by_id(&[container(3, 1)], Some([0, 1]), true);
     }
 }
