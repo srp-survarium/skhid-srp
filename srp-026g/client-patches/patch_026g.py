@@ -4009,8 +4009,10 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # lobby's part sets) to 0x3f0000, the shooting range's bench (patch 418) to 0x400000,
 # the shared shaders' table (patch 419: 64 KiB of state) to 0x410000,
 # the range desk's display and asynchronous weapon preparation to 0x420000,
-# and the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000.
-ARENA_LIMIT = 0x440000
+# the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000,
+# and the rendering drafts of release/next (the shader review's options, AO, reflections,
+# upscaling, particles and smoke) to 0x450000.
+ARENA_LIMIT = 0x450000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
