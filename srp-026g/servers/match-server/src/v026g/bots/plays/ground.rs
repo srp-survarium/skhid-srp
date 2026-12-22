@@ -107,7 +107,7 @@ pub(super) struct Eyes<'a> {
 impl Eyes<'_> {
     /// Whether they see the ground at `at`: a man standing there would show.
     pub(super) fn see_ground(&self, at: Vec3) -> bool {
-        let Self { me, view_deg, tactics, ref smoke } = *self;
+        let Self { me, view_deg, tactics, smoke } = *self;
         let far = me.feet.distance_xz(at);
         if far <= AT_M && (at.y - me.feet.y).abs() < STOREY_GAP_M {
             return true;
