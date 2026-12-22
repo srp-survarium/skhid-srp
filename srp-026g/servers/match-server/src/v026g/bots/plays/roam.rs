@@ -802,7 +802,7 @@ mod tests {
         assert!(offered(&s));
         // No way to anything on this side of the wall's end but its south.
         let shut = |at: Vec3| at.z > 14.0;
-        let proofs = (0..80).step_by(2).flat_map(|x| (14..40).step_by(2).map(move |z| Vec3::new(x as f32, 0.0, z as f32)));
+        let proofs = (0..=80).step_by(2).flat_map(|x| (14..=40).step_by(2).map(move |z| Vec3::new(x as f32, 0.0, z as f32)));
         s.no_way_to = proofs.map(|at| (at, s.view.clock + 20_000)).collect();
         for seed in 0..30 {
             match start(TargetRef::None, &s.cx(0), &mut Rng::new(seed)) {
