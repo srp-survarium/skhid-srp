@@ -1,5 +1,5 @@
 {
- "_about": "Mechanism parameters and Tinplate wall-penetration tuning for the five workshop/experimental weapons (4510-4514, pack metro-weapons-hard@1): sets hip_only, flamethrower, shot_pressure_cost, pump_pressure_gain, and Tinplate srp_wall_pierce (-0.58 Tikhar, -0.65 Helsing) before weapon-stats.tsv.",
+ "_about": "Mechanism parameters and Tinplate wall-penetration tuning for the five workshop/experimental weapons (4510-4514, pack metro-weapons-hard@1): sets hip_only, flamethrower, shot_pressure_cost, pump_pressure_gain, and Tinplate srp_wall_pierce (-0.58 Tikhar, -0.65 Helsing) before weapon-stats.tsv. The five rounds leave out the bullet speed card line (163) their configs were copied with: ammo-cards-1.json adds it to every round.",
  "add_value": [
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "shot_pressure_cost", "value": 9},
   {"files": ["gameplay/items/weapons/wpn_metro_tikhar.options"], "table": "parameters", "key": "pump_pressure_gain", "value": 44},
@@ -23,5 +23,12 @@
   {"files": "gameplay/items/weapons/wpn_metro_helsing.options", "keys": ["parameters/reload_empty_time", "parameters/reload_start_time", "parameters/reload_end_time"]},
   {"files": "gameplay/items/weapons/wpn_metro_flamethrower.options", "keys": ["parameters/reload_empty_time"]},
   {"files": "gameplay/items/weapons/wpn_metro_gatling.options", "keys": ["parameters/reload_empty_time"]}
+ ],
+ "remove_entry": [
+  {"file": "gameplay/items/weapons/ammo/ammo_metro_15mm_ball.options", "list": "ui_desc/props_list", "where": {"prop_id": 163}},
+  {"file": "gameplay/items/weapons/ammo/ammo_metro_15mm_ferro.options", "list": "ui_desc/props_list", "where": {"prop_id": 163}},
+  {"file": "gameplay/items/weapons/ammo/ammo_metro_bolt.options", "list": "ui_desc/props_list", "where": {"prop_id": 163}},
+  {"file": "gameplay/items/weapons/ammo/ammo_metro_napalm.options", "list": "ui_desc/props_list", "where": {"prop_id": 163}},
+  {"file": "gameplay/items/weapons/ammo/ammo_metro_545_box75.options", "list": "ui_desc/props_list", "where": {"prop_id": 163}}
  ]
 }
