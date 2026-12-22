@@ -701,8 +701,8 @@ package
                 rightHeading: fresh.s_cross.x, rightControl: fresh._setter_static_cross.x};
         }
 
-        // The gameplay tab's two columns: on the left "Friends:", then Language (its note under the list
-        // while it shows); on the right "HUD:": the crosshair list, the hit marker list, Hide player scores,
+        // The gameplay tab's two columns: on the left "Friends:", then Language (no note of its own: the
+        // window's restart note is beside Apply); on the right "HUD:": the crosshair list, the hit marker list, Hide player scores,
         // Hide quests (the stock quest progress checkbox), Static minimap (the stock fixed minimap
         // checkbox), the minimap position list. Not shown: the stock "Crosshair:" and "Quest progress:"
         // headings, the static crosshair checkbox, the quest progress transparency slider. Each heading
@@ -716,24 +716,23 @@ package
             var menu:* = content.getChildByName("_srp_language");
             var cross:* = content.getChildByName("_srp_crosshair");
             var hits:* = content.getChildByName("_srp_hit_markers");
-            var language:TextField = null, note:TextField = null;
+            var language:TextField = null;
             for (var i:int = 0; i < content.numChildren; ++i)
             {
                 var t:TextField = content.getChildAt(i) as TextField;
                 if (t != null && t.visible && t.text == texts[0][3]) language = t;
-                if (t != null && t.text == "Applies after restart.") note = t;
+                require(t == null || t.text != texts[0][4], when + ": no restart note in the tab");
             }
-            require(language != null && note != null && cross != null, when + ": the Language heading, its note and the crosshair list there");
+            require(language != null && cross != null, when + ": the Language heading and the crosshair list there");
             var fov:* = content.getChildByName("_srp_fov");
             var left:Array = [c.s_friends, c._setter_invite, c._setter_message, c._set_censure, c._only_friends, c._no_in_batle,
                 c._hide_spam, language, menu];
-            if (note.visible) left.push(note);
-            // the tank's checkbox (patch 252) last: two steps under the list (one for the note's row, shown or not)
+            // the tank's checkbox (patch 252) last: a step under the list, as a checkbox under a list
             var tank:* = content.getChildByName("_" + TANK);
             left.push(tank);
             require(near(tank.x, c._setter_invite.x)
-                && near(tank.y, menu.y + 2 * stock.step),
-                when + ": the tank's checkbox at Friends' edge under the note's row (" + tank.x + "," + tank.y + ")");
+                && near(tank.y, menu.y + stock.step),
+                when + ": the tank's checkbox at Friends' edge a step under the Language list (" + tank.x + "," + tank.y + ")");
             // Names on map and Names on minimap (the last boxes) with the map's rows, over Static minimap
             var right:Array = [heading, cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], boxes[2], c._setter_static_minimap,
                 c._setter_static_minimap_position, fov];
@@ -836,18 +835,9 @@ package
                     && fov.x + fov.textFieldValue.x + fov.textFieldValue.width < rightEnd,
                     when + ": " + row[29] + " fits the field of view's heading, its value in the right column");
                 fov.textField.text = was;
-                if (note.visible)
-                {
-                    was = note.text;
-                    note.text = row[4];
-                    require(note.y + note.textHeight + 4 <= bottom, when + ": the note (" + row[4] + ") above the window's bottom: "
-                        + (note.y + note.textHeight + 4));
-                    require(note.x + note.textWidth < leftEnd, when + ": the note (" + row[4] + ") ends in the left column");
-                    note.text = was;
-                }
             }
             trace("SETTINGS layout " + when + ": left Friends " + c.s_friends.y + ", Language " + language.y + " (list " + menu.y
-                + (note.visible ? ", note " + note.y : "") + ", tank " + tank.y + ", to " + span(left[left.length - 1])[1]
+                + "), tank " + tank.y + ", to " + span(left[left.length - 1])[1]
                 + "); right HUD " + heading.y
                 + " (crosshair " + cross.y + ", hit markers " + hits.y + ", " + boxes.map(function(b:*, ...rest):Number { return b.y; }).join(", ") + ", quests " + c._setter_static_show_quests.y
                 + ", minimap " + c._setter_static_minimap.y + ", position " + c._setter_static_minimap_position.y
@@ -1223,13 +1213,11 @@ package
 
         // The Graphics tab's Renderer list (patch 83's srp_dxvk, docs/notes/dxvk-option.md): shown there
         // only, once the exe answers, built as Monitor's (its label on its left, the same size), one of
-        // Monitor's steps under it, the Vulkan options' row a step under that; the rows under them two steps and
-        // the note's room down, in order without overlaps, no field of view (the Gameplay tab's), the preset
+        // Monitor's steps under it, the Vulkan options' row a step under that; the rows under them two steps
+        // down, in order without overlaps, no field of view (the Gameplay tab's), the preset
         // buttons side by side inside their panel, as on main; every dictionary's label and choices
-        // inside the list's fields; a pick pending until Apply, Cancel dropping it. Ends back on the
-        // gameplay tab.
-        // The Renderer note's room (SrpRendererChoice.NOTE_ROOM).
-        private static const NOTE_ROOM:Number = 20;
+        // inside the list's fields; a pick pending until Apply, Cancel dropping it; the restart note beside
+        // Apply while a saved value is not the running one. Ends back on the gameplay tab.
 
         // The open list of the stage (a dropdown's OptionScrollingList, PopUpManager's), or null.
         private function openList(at:DisplayObjectContainer):DisplayObject
@@ -1245,77 +1233,72 @@ package
             return null;
         }
 
-        // The Renderer's note (the Language choice's "Applies after restart."): in its room under the list,
-        // at the list's label, in the column, over nothing, under both lists' open popups; shown and hidden
-        // the rows stay where they are; every dictionary's note fits its width.
+        // The restart note: Settings' own "Applies after restart." (patch 83's text in root.srp_hud_texts), a child
+        // of the window under Apply, in its bottom panel left of Apply (a gap off the panel's edge and off Apply),
+        // centred on the buttons' row, under the tab's content; every dictionary's text inside that room, in two
+        // lines at most, cut by nothing. Ends with the first dictionary's texts.
+        private function checkRestartNote(settings:*, when:String):void
+        {
+            var root:* = loader.content;
+            var note:TextField = settings.getChildByName("_srp_restart_note") as TextField;
+            require(note != null && note.visible && settings.getChildIndex(note) < settings.getChildIndex(settings.btn_accept),
+                when + ": the restart note shown, the window's, under Apply");
+            var accept:Rectangle = settings.btn_accept.getBounds(settings);
+            var panel:Rectangle = settings.bottomContainer.getBounds(settings);
+            var tab:Number = settings.settings_content.bottomContainer.getBounds(settings).bottom;
+            var widest:Number = 0, most:int = 0;
+            for each (var row:Array in texts)
+            {
+                hudTexts(root, row);
+                var place:String = " (" + note.x + "," + note.y + " " + note.width + "x" + note.height + ", text "
+                    + note.textWidth + "x" + note.textHeight + " in " + note.numLines + " lines; panel " + panel + ", Apply "
+                    + accept + ", the tab to " + tab + ")";
+                require(note.text == row[4] && note.numLines <= 2 && note.textWidth + 4 <= note.width + 0.1
+                    && note.textHeight + 4 <= note.height + 0.1, when + ": " + row[4] + " whole in two lines at most" + place);
+                require(note.x >= panel.left + 1 && note.x + note.width <= accept.left - 1 && note.y >= Math.max(panel.top, tab)
+                    && note.y + note.height <= panel.bottom, when + ": " + row[4] + " in the bottom panel left of Apply, under the tab"
+                    + place);
+                require(Math.abs(note.y + note.height / 2 - (accept.top + accept.height / 2)) < 0.6,
+                    when + ": " + row[4] + " centred on the buttons' row" + place);
+                widest = Math.max(widest, note.textWidth);
+                most = Math.max(most, note.numLines);
+            }
+            hudTexts(root);
+            trace("SETTINGS restart note " + when + ": at " + note.x + "," + note.y + " " + note.width + " wide left of Apply ("
+                + accept.left + "), the widest line " + widest + ", " + most + " lines at most");
+        }
+
+        // The restart note for the Renderer: hidden while the saved choice is the running one, shown while Vulkan is
+        // saved and DirectX 11 runs (checkRestartNote), the tab's rows where they were either way; hidden again. And
+        // the Renderer's list opening at Monitor's box.
         private function checkNote(settings:*, content:MovieClip, list:*, monitor:*):void
         {
             var c:* = content;
-            var note:TextField = content.getChildByName("_srp_renderer_note") as TextField;
+            var note:TextField = settings.getChildByName("_srp_restart_note") as TextField;
             var rows:Array = [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering, c.slider_gamma];
             var hidden:Array = rows.map(function(r:*, ...rest):Number { return r.y; });
-            require(note != null && !note.visible, "note: hidden while the saved choice is the running one");
+            require(note != null && !note.visible, "restart note: hidden while the saved choice is the running one");
             graphicsTab(settings, "1", "0");
-            require(note.visible && note.text == texts[0][4], "note: shown while Vulkan is saved and DirectX 11 runs");
+            require(note.visible && note.text == texts[0][4], "restart note: shown while Vulkan is saved and DirectX 11 runs");
             var shown:Array = rows.map(function(r:*, ...rest):Number { return r.y; });
-            require(hidden.join() == shown.join(), "note: the rows stay where they are (" + hidden + " / " + shown + ")");
-            // the Vulkan options' row's bottom: a step under the Renderer list, a list's height
-            var listBottom:Number = list.y + (list.y - monitor.y) + list.height;
-            var resolutionTop:Number = span(c._fscr_resolution)[0];
-            var columnEnd:Number = monitor.x + monitor.width;
-            var widest:Number = 0;
-            for each (var row:Array in texts)
-            {
-                note.text = row[4];
-                require(note.textWidth + 4 <= note.width && note.x + note.width <= columnEnd + 0.1, "note: " + row[4]
-                    + " fits the column (" + note.textWidth + " of " + note.width + ", to " + (note.x + note.width) + ")");
-                var top:Number = note.y, bottom:Number = note.y + note.textHeight + 4;
-                require(top >= listBottom - 0.1 && bottom <= resolutionTop + 0.1, "note: " + row[4] + " between the Vulkan options ("
-                    + listBottom + ") and Resolution (" + resolutionTop + "): " + top + "-" + bottom);
-                widest = Math.max(widest, note.textWidth);
-            }
-            require(near(note.x, list.x + list.textFieldLabel.x), "note: at the list's label");
-            // the open lists against the widest dictionary's note
-            var longest:String = texts[0][4];
-            for each (row in texts)
-            {
-                note.text = row[4];
-                if (note.textWidth > widest - 0.01) longest = row[4];
-            }
-            note.text = longest;
-            // the open lists: the Renderer's under its box (where Monitor's opens), both over the note
-            var Point:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("flash.geom.Point") as Class;
+            require(hidden.join() == shown.join(), "restart note: the rows stay where they are (" + hidden + " / " + shown + ")");
+            checkRestartNote(settings, "Graphics");
+            // the Renderer's list opens under its box, where Monitor's opens
             var lefts:Array = [];
             for each (var dropdown:* in [monitor, list])
             {
                 dropdown.open();
                 var open:DisplayObject = openList(content.stage);
-                require(open != null, "note: " + dropdown.name + "'s list opens");
-                var bounds:Rectangle = open.getBounds(content.stage);
-                lefts.push(bounds.left);
-                // the note's text where it meets the open list: the list on top there, or apart
-                var drawn:Rectangle = new Rectangle(note.x, note.y, note.textWidth + 4, note.textHeight + 4);
-                var topLeft:* = content.localToGlobal(new Point(drawn.x, drawn.y));
-                var meet:Rectangle = new Rectangle(topLeft.x, topLeft.y, drawn.width, drawn.height).intersection(bounds);
-                if (!meet.isEmpty())
-                {
-                    var under:Array = content.stage.getObjectsUnderPoint(new Point(meet.x + meet.width / 2, meet.y + meet.height / 2));
-                    var topmost:DisplayObject = under.length > 0 ? under[under.length - 1] : null;
-                    var inList:Boolean = false;
-                    for (var o:DisplayObject = topmost; o != null; o = o.parent) if (o == open) inList = true;
-                    require(inList, "note: " + dropdown.name + "'s open list (" + bounds + ") is over the note where they meet");
-                }
-                trace("SETTINGS Graphics: " + dropdown.name + "'s open list " + bounds + (meet.isEmpty() ? ", apart from the note" : ", over the note") + " (" + note.text + ")");
+                require(open != null, dropdown.name + "'s list opens");
+                lefts.push(open.getBounds(content.stage).left);
                 dropdown.close();
-                require(openList(content.stage) == null, "note: " + dropdown.name + "'s list closes");
+                require(openList(content.stage) == null, dropdown.name + "'s list closes");
             }
-            require(Math.abs(lefts[0] - lefts[1]) < 1, "note: the Renderer's list opens at Monitor's box (" + lefts + ")");
-            note.text = texts[0][4];
+            require(Math.abs(lefts[0] - lefts[1]) < 1, "the Renderer's list opens at Monitor's box (" + lefts + ")");
             graphicsTab(settings, "0", "0");
             require(!note.visible && rows.map(function(r:*, ...rest):Number { return r.y; }).join() == hidden.join(),
-                "note: hidden again, the rows where they were");
-            trace("SETTINGS Graphics: the note between " + listBottom + " and " + resolutionTop + ", the widest " + widest
-                + " of " + note.width + "; both lists open at x " + lefts);
+                "restart note: hidden again, the rows where they were");
+            trace("SETTINGS Graphics: both lists open at x " + lefts);
         }
 
         private function checkGraphics(settings:*, content:MovieClip, gameplay:Array, gameplayValues:Array):void
@@ -1336,11 +1319,11 @@ package
             require(near(list.x, monitor.x) && near(list.y, monitor.y + step) && Math.abs(list.width - monitor.width) < 1
                 && Math.abs(list.height - monitor.height) < 1, "Renderer: Monitor's size, one of its steps under it ("
                 + list.width + "x" + list.height + " at " + list.y + ")");
-            // the rows under it: two steps (the Vulkan options' row) and the note's room down, kept whether
-            // the note shows or not
-            for each (var moved:String in ["_fscr_resolution", "_fullscreen", "_vsync", "_antialias", "_filtering", "slider_gamma"])
+            // the rows under it down two steps (the Renderer's and the Vulkan options' rows); Antialiasing, Texture
+            // filtering and gamma from the frame rate limit's row under Vertical sync (in order: the column's check below)
+            for each (var moved:String in ["_fscr_resolution", "_fullscreen", "_vsync"])
             {
-                require(near(c[moved].y, fresh[moved].y + 2 * step + NOTE_ROOM), "Renderer: " + moved + " two steps and the note's room down");
+                require(near(c[moved].y, fresh[moved].y + 2 * step), "Renderer: " + moved + " two steps down");
             }
             checkNote(settings, content, list, monitor);
             var column:Array = [c._select_monitor, list, c.getChildByName("_srp_vulkan"), c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering,
@@ -1368,7 +1351,7 @@ package
                 && optimal.right < standard.left && near(optimal.y, standard.y), "Graphics: the preset buttons side by "
                 + "side inside their panel (" + optimal + ", " + standard + " in " + panel + ")");
             require(near(panel.bottom, fresh.bottomContainer.getBounds(fresh).bottom)
-                && near(panel.top, fresh.bottomContainer.getBounds(fresh).top + 50 + step + NOTE_ROOM),
+                && near(panel.top, fresh.bottomContainer.getBounds(fresh).top + 50 + step),
                 "Graphics: the panel's top and bottom main's (" + panel + ")");
             var labelEnd:Number = list.x + list.textFieldLabel.x + list.textFieldLabel.width;
             var widestLabel:Number = 0, widestChoice:Number = 0;
@@ -1406,7 +1389,7 @@ package
             pick(list, 1);
             click(settings.btn_accept);
             require(list.selectedIndex == 1 && !settings.btn_accept.enabled, "Renderer: Apply saves Vulkan");
-            var note:* = content.getChildByName("_srp_renderer_note");
+            var note:* = settings.getChildByName("_srp_restart_note");
             require(note.visible, "Renderer: the note after Apply of Vulkan (DirectX 11 running)");
             root.srp_check_option("srp_dxvk", texts[0][14], "1", "0");
             require(list.selectedIndex == 1 && !settings.btn_accept.enabled && note.visible,
@@ -1425,7 +1408,7 @@ package
             require(note.visible, "Renderer: Apply of DirectX 11 while DXVK runs: the note");
             root.srp_check_option("srp_dxvk", texts[0][14], "0", "0");
             graphicsTab(settings, "0");
-            require(list.visible && near(list.y, monitor.y + step) && near(c._fscr_resolution.y, fresh._fscr_resolution.y + 2 * step + NOTE_ROOM),
+            require(list.visible && near(list.y, monitor.y + step) && near(c._fscr_resolution.y, fresh._fscr_resolution.y + 2 * step),
                 "Renderer: the tab bound again, every row moved once");
             require(!settings.btn_accept.enabled, "Renderer: nothing pending after the checks");
             trace("SETTINGS Graphics: Renderer pass");
@@ -1551,7 +1534,7 @@ package
         // column: the two lists (the exe's choices) and the three checkboxes on one step, in order, each
         // showing its saved value, every dictionary's texts inside; a press in it or on its open list keeps
         // it, one outside, the button again or Esc closes it (the window stays),
-        // DirectX 11 picked closes it; a change pending until Apply, Cancel dropping it; the note while a
+        // DirectX 11 picked closes it; a change pending until Apply, Cancel dropping it; the restart note while a
         // saved value is not the running one.
         // A control of the Vulkan options' panel (a popup's: found on the stage once it has been open).
         private function vulkanControl(settings:*, name:String):*
@@ -1577,7 +1560,7 @@ package
             var c:* = content;
             var list:* = c.getChildByName("_srp_renderer");
             var row:* = c.getChildByName("_srp_vulkan");
-            var note:* = c.getChildByName("_srp_renderer_note");
+            var note:* = settings.getChildByName("_srp_restart_note");
             graphicsTab(settings, "0");
             row.validateNow();
             var optimal:* = c.button_optimal_video;
@@ -2008,12 +1991,16 @@ package
                 + "ignored");
             trace("SETTINGS field of view: Gameplay, the stock slider at " + fovSlider.x + "," + fovSlider.y + ", Apply and Cancel");
             checkWeaponView(root, settings, content, texts);
-            // the restart note shown (a saved language not the running one)
+            // the restart note beside Apply while a saved language is not the running one, the tab as it was
+            var restartNote:DisplayObject = settings.getChildByName("_srp_restart_note");
+            require(restartNote != null && !restartNote.visible, "the restart note hidden while the saved language runs");
             root.srp_language(texts[0][3], "Applies after restart.", "ukrainian", "english", "english", "English",
                 "ukrainian", "Українська");
+            checkRestartNote(settings, "Language");
             checkLayout(content, boxes, texts, stockOf(content), "the restart note shown");
             root.srp_language(texts[0][3], "Applies after restart.", "english", "english", "english", "English",
                 "ukrainian", "Українська");
+            require(!restartNote.visible, "the restart note hidden again");
             checkLayout(content, boxes, texts, stockOf(content), "the note hidden again");
             var invite:DisplayObject = content["_setter_invite"];
             for each (box in boxes)
@@ -2208,16 +2195,24 @@ package
             trace("SETTINGS a toggle is pending until Apply; Cancel drops it; each box on its own");
 
             values[10].value = 1;
+            // the restart note (a saved language not the running one) stays on every tab
+            root.srp_language(texts[0][3], "Applies after restart.", "ukrainian", "english", "english", "English",
+                "ukrainian", "Українська");
             content.gotoAndStop(2);
             root.set_settings(0, settingsList);
             root.set_values(0, values);
             require(!boxes.some(function(b:*, ...rest):Boolean { return b.visible; }) && !cross.visible && !hits.visible,
                 "not on another tab");
+            require(restartNote.visible, "the restart note on another tab too");
             content.gotoAndStop(1);
             root.set_settings(0, settingsList);
             root.set_values(0, values);
             require(boxes.every(function(b:*, ...rest):Boolean { return b.visible; }) && cross.visible && hits.visible
                 && hits.selectedIndex == 0, "back on the gameplay tab");
+            require(restartNote.visible, "the restart note back on the gameplay tab");
+            root.srp_language(texts[0][3], "Applies after restart.", "english", "english", "english", "English",
+                "ukrainian", "Українська");
+            require(!restartNote.visible && !settings.btn_accept.enabled, "the restart note hidden again, nothing pending");
             require(c._setter_static_show_quests.label == texts[0][5] && !c._setter_static_show_quests.selected
                 && crosshair(content).join() == "1,true", "the new tab content: Hide quests and the crosshair list as before");
             var panelIndex:int = content.getChildIndex(content.bottomContainer);

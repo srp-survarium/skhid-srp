@@ -10,7 +10,8 @@
 #   Renderer list (docs/notes/dxvk-option.md: under Monitor, the rows under it
 #   moved, every dictionary's label in the column, Apply, Cancel) and its Vulkan options... button under it: disabled
 #   while the list shows DirectX 11, its panel over the column (the five options, every dictionary's texts
-#   inside it), closed by a press outside it or Esc, each option pending until Apply, Cancel, the note;
+#   inside it), closed by a press outside it or Esc, each option pending until Apply, Cancel; the window's restart note beside Apply (every dictionary's
+#   text left of Apply in two lines at most) while a saved setting (the Renderer's, the Language's) is not the running one, on every tab;
 # - SettingsHarness.as also: patch 219's Weapon view (docs/notes/weapon-view-settings.md): the tab's standard
 #   button under the field of view, its window in the Settings' skin (Key bindings' frame, title and close
 #   button) at 1280x720 and the movie scaled 1.5, the tab's slider and checkbox look, every dictionary's labels
@@ -18,7 +19,7 @@
 #   its view, the tabs, the held and world scales, the distance's crossfade, every dictionary's tab names
 #   fitting); screenshots settings-weapon-view.png and settings-weapon-view-2x.png (the movie scaled 2, the red dot);
 # - SettingsHarness.as also: "Start oxygen tank on respawn" (exe patch 252, docs/notes/tank-autostart.md): the
-#   left column's last row under Language's note row, from the exe's answer, every dictionary's label inside
+#   left column's last row a step under the Language list, from the exe's answer, every dictionary's label inside
 #   the column above the window's bottom, a toggle pending until Apply, Cancel;
 # - SettingsHarness.as also: the Graphics tab's "Performance readout" (exe patch 285, docs/notes/perf-readout.md):
 #   a quality row's step under the right column's last row, from the exe's answer, every dictionary's label inside

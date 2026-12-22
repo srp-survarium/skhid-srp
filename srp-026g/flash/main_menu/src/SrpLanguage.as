@@ -9,14 +9,16 @@ package
     import scaleform.clik.data.DataProvider;
 
     // The gameplay tab's Language choice (exe patch 79,
-    // docs/notes/language-option.md): its label, the list of every registered
-    // language by its own name, and the note. Settings owns it and counts a
+    // docs/notes/language-option.md): its label and the list of every registered
+    // language by its own name. Settings owns it and counts a
     // pick as a pending change of the tab: Apply saves it (save), Cancel or
     // leaving without Apply puts the saved one back (revert). The exe keeps
     // the choice in user.cfg and answers ExternalInterface.call("srp_language"
     // [, name]) with root.srp_language(label, note, saved, running, name, own
-    // name, ...), which Settings passes to answer. The note shows while the
-    // saved language is not the running one. The controls are script-added
+    // name, ...), which Settings passes to answer. While the saved language is
+    // not the running one (`restart`), Settings shows its "Applies after
+    // restart." beside Apply (the answer's note is that text: Settings takes it
+    // from root.srp_hud_texts). The controls are script-added
     // children of the tab content, which survive frame changes: place shows
     // them on the gameplay frame only. A group of the tab: its label is a
     // heading as the tab's own ("Crosshair:"), the list under it as the tab's
@@ -30,7 +32,6 @@ package
         public var menu:DropdownMenuSkinned;
         private var content:MovieClip;
         private var label:TextField;
-        private var note:TextField;
         // The resource names in the menu's order (none until the exe answers),
         // the saved and the running one.
         private var names:Array = [];
@@ -61,11 +62,6 @@ package
             // Scaleform leaves a script-created control fully transparent.
             menu.alpha = 1;
             content.addChild(menu);
-            note = text(noteFormat(content), style.width, 20);
-            note.wordWrap = true;
-            note.multiline = true;
-            note.alpha = 0.7;
-            content.addChild(note);
             show();
         }
 
@@ -76,7 +72,7 @@ package
         // the exe is asked for the list.
         public function place():void
         {
-            for each (var control:DisplayObject in [label, menu, note])
+            for each (var control:DisplayObject in [label, menu])
             {
                 content.setChildIndex(control, content.numChildren - 1);
             }
@@ -87,7 +83,7 @@ package
             }
         }
 
-        // The exe's answer: label, note, saved, running, then name and own
+        // The exe's answer: label, note (unused here), saved, running, then name and own
         // name pairs. The saved language is selected.
         public function answer(values:Array):void
         {
@@ -96,7 +92,6 @@ package
                 return;
             }
             label.text = values[0];
-            note.text = values[1];
             saved = values[2];
             running = values[3];
             names = [];
@@ -116,6 +111,12 @@ package
         public function get pending():Boolean
         {
             return menu.selectedIndex >= 0 && menu.selectedIndex < names.length && names[menu.selectedIndex] != saved;
+        }
+
+        // The saved language is not the running one: the next start changes it.
+        public function get restart():Boolean
+        {
+            return saved != running;
         }
 
         // Apply: the selected language becomes the saved one (the exe writes
@@ -140,23 +141,17 @@ package
         private function show():void
         {
             label.visible = menu.visible = content.currentFrame == GAMEPLAY_FRAME && names.length > 0;
-            note.visible = menu.visible && saved != running;
         }
 
         // The label at (x, y) in the look of `style` (a heading of the tab),
-        // the list under it at controlX, `first` below the label, the note
-        // under the list. The top of the group's last row: the note's while it
-        // shows, else the list's.
-        public function layout(style:TextField, x:Number, controlX:Number, y:Number, first:Number):Number
+        // the list under it at controlX, `first` below the label.
+        public function layout(style:TextField, x:Number, controlX:Number, y:Number, first:Number):void
         {
             restyle(label, style);
             label.x = x;
             label.y = y;
             menu.x = controlX;
             menu.y = y + first;
-            note.x = controlX;
-            note.y = menu.y + menu.height + 2;
-            return note.visible ? note.y : menu.y;
         }
 
         // `field` in the look of `heading` as the timeline formats it.
@@ -169,9 +164,9 @@ package
             field.setTextFormat(format);
         }
 
-        // The note's style: an option's label, the "Limit upload speed:"
-        // stepper's (the stepper is hidden), left aligned. The Renderer
-        // list's note is the same.
+        // A note's style: an option's label, the "Limit upload speed:"
+        // stepper's (the stepper is hidden), left aligned. Settings' restart
+        // note beside Apply is in it.
         public static function noteFormat(content:MovieClip):TextFormat
         {
             var stepper:OptionStepperCyclic2 = content.getChildByName("_upload_speed") as OptionStepperCyclic2;

@@ -20,8 +20,8 @@ better names too"). Exe patch 83
   plain checkboxes and the stock list, the same spacing.
 - **The tab's groups** (the owner, 2026-10-31: "quest progress I think is part of the HUD too",
   "and map"; the crosshair a list in HUD; "Language:" under Friends): left "Friends:", then
-  "Language:" (patch 79's list, its label a heading, its "Applies after restart." note under the
-  list while it shows); right "HUD:". Each column's headings share its left edge, its controls
+  "Language:" (patch 79's list, its label a heading; its "Applies after restart." is the window's,
+  left of Apply); right "HUD:". Each column's headings share its left edge, its controls
   the stock controls' edge (a list one pixel further, as the timeline has it); the spacing is the
   timeline's own, read once: the gap before a group, a heading's first control, the checkbox step,
   the minimap list's distance under its checkbox. Not shown: the stock "Crosshair:" and "Quest

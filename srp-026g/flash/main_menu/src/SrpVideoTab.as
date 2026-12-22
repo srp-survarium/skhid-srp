@@ -12,8 +12,7 @@ package
     // no control to it.
     //
     // To make room, the rows under Monitor move down two of its steps (the
-    // Renderer's and the Vulkan options' button's rows) and the note's room (kept
-    // whether it shows or not: the rows never move with it). The Frame rate limit
+    // Renderer's and the Vulkan options' button's rows). The Frame rate limit
     // list (SrpFrameLimit) is a row under Vertical sync, at Antialiasing's place less
     // the room a checkbox row leaves under its box; Antialiasing a list step under
     // it, Texture filtering a step of the quality rows' (the same arrow picker's) under
@@ -23,7 +22,7 @@ package
     {
         public static const VIDEO_FRAME:int = 3;
         // The preset panel's top under the timeline's: a slider's row under
-        // gamma, the Renderer's row and the note's room.
+        // gamma and the Renderer's row.
         private static const ROW:Number = 50;
         // Between the two preset buttons, side by side.
         private static const GAP:Number = 8;
@@ -41,10 +40,10 @@ package
         // The frame rate limit's row, in the tab's coordinates.
         private static var limitY:Number = 0;
         // How far the rows under the Renderer list move: the Vulkan options'
-        // row, its own and the note's room.
+        // row and its own.
         private static function get shift():Number
         {
-            return 2 * step + SrpRendererChoice.NOTE_ROOM;
+            return 2 * step;
         }
 
         // Rows of options 0.26g reads nowhere, whose every value draws the same picture
@@ -126,7 +125,7 @@ package
                         row.y += shift;
                     }
                 }
-                var band:Number = ROW + step + SrpRendererChoice.NOTE_ROOM;
+                var band:Number = ROW + step;
                 panel.y += band;
                 panel.height -= band;
                 var width:Number = (optimal.width - GAP) / 2;
