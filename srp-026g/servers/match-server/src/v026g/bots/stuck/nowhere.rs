@@ -6,6 +6,9 @@
 //! fight, no hit, no drug, sound legs, no way out of a pocket under way), its play stepped back and then went by the keys, and one of the two
 //! proofs ([`Proof`]): two ways failed it ([`super::Stuck::ways_failed`], the router's "no way" for one) and no zone about it opens a way by
 //! itself ([`way_opens`]); or no key moved the body at all.
+//!
+//! The body is the worlds' ([`BodySeen`]), and time counts once a newer world shows it again ([`ByWorlds`]): between two worlds a bot's feet
+//! are the server's own reckoning of its keys, which walks on where the game holds the body, and with no world coming every body stands still.
 
 use mapdata::{NodeId, Vec3};
 
@@ -32,12 +35,45 @@ const ONE_WAY_M: f32 = 1.0;
 /// The failed links kept, the latest ones (a walk given up is several steps).
 const FAILS_KEPT: usize = 32;
 
+/// A body as the latest world shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) struct BodySeen {
+    pub(in super::super) feet: Vec3,
+    /// That world's time, ms.
+    pub(in super::super) world_ms: u32,
+    /// Another's body stands against it ([`super::BESIDE_M`]): enemies hold each other in the game, and either may step away at any moment.
+    pub(in super::super) beside: bool,
+}
+
+/// Time that counts once a newer world shows the body again.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) struct ByWorlds {
+    world_ms: u32,
+    unseen_ms: u32,
+}
+
+impl ByWorlds {
+    pub(in super::super) fn new(world_ms: u32) -> Self {
+        Self { world_ms, unseen_ms: 0 }
+    }
+
+    /// `ms` more of trying at a think whose latest world is of `world_ms`: what counts now. A think that does not try leaves it for the next.
+    pub(in super::super) fn count(&mut self, ms: u32, tries: bool, world_ms: u32) -> u32 {
+        self.unseen_ms += ms;
+        if !tries || world_ms <= self.world_ms {
+            return 0;
+        }
+        self.world_ms = world_ms;
+        std::mem::take(&mut self.unseen_ms)
+    }
+}
+
 /// What a think of a bot's shows of it.
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) struct Shown {
     pub(in super::super) side: Side,
     pub(in super::super) now: u32,
-    pub(in super::super) feet: Vec3,
+    pub(in super::super) body: BodySeen,
     /// It is in a run of the play that steps back when it gets nowhere (Prowl), and whether that sends it by the keys alone now.
     pub(in super::super) prowls: bool,
     pub(in super::super) by_keys: bool,
@@ -65,6 +101,7 @@ impl Shown {
             && !self.heals
             && self.sound_legs
             && !self.in_pocket
+            && !self.body.beside
             && self.last_hit_ms.is_none_or(|at| self.now >= at.saturating_add(HIT_MS))
     }
 }
@@ -84,13 +121,15 @@ struct Stay {
     tries: bool,
     /// How long it has tried there: between two thinks that both found it trying.
     tried_ms: u32,
+    seen: ByWorlds,
     by_keys: bool,
     /// The router had no way for it from there.
     no_way: bool,
     held: Held,
 }
 
-/// The point the body has not moved from by [`HELD_M`], how long it has tried since it is there, and whether by the keys alone too.
+/// The point the body has not moved from by [`HELD_M`] across (a hop gets it nowhere), how long it has tried since it is there, and whether by
+/// the keys alone too.
 #[derive(Clone, Copy, Debug)]
 struct Held {
     at: Vec3,
@@ -125,24 +164,26 @@ pub(in super::super) struct GivesUp {
 impl Nowhere {
     /// A think of the bot's. `no_way_at`: when its drive's search last found no way to its goal.
     pub(in super::super) fn think(&mut self, shown: &Shown, no_way_at: Option<u32>) {
-        let tries = shown.tries();
+        let (tries, BodySeen { feet, world_ms, .. }) = (shown.tries(), shown.body);
         match &mut self.stay {
-            Some(stay) if stay.at.distance_xz(shown.feet) < AWAY_M && (stay.at.y - shown.feet.y).abs() < AWAY_M => {
+            Some(stay) if stay.at.distance_xz(feet) < AWAY_M && (stay.at.y - feet.y).abs() < AWAY_M => {
                 let tried_ms = if tries && stay.tries { shown.now.saturating_sub(stay.thought) } else { 0 };
-                if (stay.held.at - shown.feet).length() > HELD_M {
-                    stay.held = Held::new(shown.feet);
+                let tried_ms = stay.seen.count(tried_ms, tries, world_ms);
+                if stay.held.at.distance_xz(feet) > HELD_M {
+                    stay.held = Held::new(feet);
+                } else {
+                    stay.held.tried_ms += tried_ms;
                 }
                 let by_keys = tries && shown.by_keys;
                 stay.tried_ms += tried_ms;
                 stay.by_keys |= by_keys;
-                stay.held.tried_ms += tried_ms;
                 stay.held.by_keys |= by_keys;
                 stay.no_way |= no_way_at.is_some_and(|at| at >= stay.since);
                 (stay.thought, stay.tries) = (shown.now, tries);
             }
             stay => {
-                let (at, since) = (shown.feet, shown.now);
-                *stay = Some(Stay { at, since, thought: since, tries, tried_ms: 0, by_keys: false, no_way: false, held: Held::new(at) });
+                let (at, since) = (feet, shown.now);
+                *stay = Some(Stay { at, since, thought: since, tries, tried_ms: 0, seen: ByWorlds::new(world_ms), by_keys: false, no_way: false, held: Held::new(at) });
             }
         }
     }
@@ -240,13 +281,13 @@ mod tests {
 
     const HERE: Vec3 = Vec3::new(62.5, 23.2, 74.9);
 
-    /// A player alone that means to get on, and moves about the place as it tries.
+    /// A player alone that means to get on, and moves about the place as it tries; a world shows it at every think.
     fn trying(now: u32) -> Shown {
         let turn = now as f32 / 700.0;
         Shown {
             side: Side::Lone(0),
             now,
-            feet: HERE + Vec3::new(turn.sin(), 0.0, turn.cos()) * 0.5,
+            body: BodySeen { feet: HERE + Vec3::new(turn.sin(), 0.0, turn.cos()) * 0.5, world_ms: now, beside: false },
             prowls: true,
             by_keys: now % 12_000 >= 6_000,
             keys: key::FORWARD,
@@ -318,7 +359,7 @@ mod tests {
     #[test]
     fn a_bot_that_stays_for_a_reason_does_not() {
         let stuck = two_jumps();
-        let never: [(&str, fn(&mut Shown)); 9] = [
+        let never: [(&str, fn(&mut Shown)); 10] = [
             ("heals", |s| s.heals = true),
             ("aims at one", |s| s.aims_at_one = true),
             ("a man in sight", |s| s.man_in_sight = true),
@@ -327,26 +368,50 @@ mod tests {
             ("another play", |s| s.prowls = false),
             ("a wounded leg", |s| s.sound_legs = false),
             ("in a pocket, whose ways out it tries", |s| s.in_pocket = true),
+            ("a body stands against it", |s| s.body.beside = true),
             ("a team's bot", |s| s.side = Side::FIRST),
         ];
         for (why, edit) in never {
             assert_eq!(gives_up_at(&stuck, None, edit), None, "{why}");
+            let held = |s: &mut Shown| {
+                edit(s);
+                s.body.feet = HERE;
+            };
+            assert_eq!(gives_up_at(&stuck, None, held), None, "{why}, and no key moves it");
         }
         // It never went by the keys, or got on.
         assert_eq!(gives_up_at(&stuck, None, |s| s.by_keys = false), None);
-        assert_eq!(gives_up_at(&stuck, None, |s| s.feet.x += s.now as f32 / 5_000.0), None);
-        assert_eq!(gives_up_at(&stuck, None, |s| s.feet.y += s.now as f32 / 5_000.0), None, "up a stair");
+        assert_eq!(gives_up_at(&stuck, None, |s| s.body.feet.x += s.now as f32 / 5_000.0), None);
+        assert_eq!(gives_up_at(&stuck, None, |s| s.body.feet.y += s.now as f32 / 5_000.0), None, "up a stair");
     }
 
     /// A body no key moves needs no way that failed; one that the keys move a little is not held, nor one that presses none.
     #[test]
     fn a_body_no_key_moves_gives_up_without_a_failed_way() {
         let nothing_failed = Stuck::default();
-        assert_eq!(gives_up_at(&nothing_failed, None, |s| s.feet = HERE), Some(31_000));
-        assert_eq!(gives_up_at(&nothing_failed, None, |s| s.feet = HERE + Vec3::new(0.2 * (s.now / 10_000 % 2) as f32, 0.0, 0.0)), None);
-        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.feet, s.keys) = (HERE, 0)), None);
-        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.feet, s.by_keys) = (HERE, false)), None);
-        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.feet, s.side) = (HERE, Side::FIRST)), None);
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| s.body.feet = HERE), Some(31_000));
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| s.body.feet = HERE + Vec3::new(0.0, (s.now / 500 % 2) as f32, 0.0)), Some(31_000), "hops");
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| s.body.feet = HERE + Vec3::new(0.2 * (s.now / 10_000 % 2) as f32, 0.0, 0.0)), None);
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.body.feet, s.keys) = (HERE, 0)), None);
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.body.feet, s.by_keys) = (HERE, false)), None);
+        assert_eq!(gives_up_at(&nothing_failed, None, |s| (s.body.feet, s.side) = (HERE, Side::FIRST)), None);
+    }
+
+    /// A match shows a world every second or two: the time between two counts when the second shows the body still there. With none coming every
+    /// bot would seem held, and none gives up; when they come again it goes on.
+    #[test]
+    fn only_the_worlds_say_that_it_is_still_there() {
+        let last_world = |now: u32| now / 2_000 * 2_000;
+        for (stuck, held) in [(two_jumps(), false), (Stuck::default(), true)] {
+            let show = |s: &mut Shown, world_ms: u32| {
+                s.body.world_ms = world_ms;
+                if held {
+                    s.body.feet = HERE;
+                }
+            };
+            assert_eq!(gives_up_at(&stuck, None, |s| show(s, last_world(s.now))), Some(32_000), "held: {held}");
+            assert_eq!(gives_up_at(&stuck, None, |s| show(s, last_world(s.now).min(20_000))), None, "held: {held}, no world after 20 s");
+        }
     }
 
     /// A fight stops the clock and takes nothing back.

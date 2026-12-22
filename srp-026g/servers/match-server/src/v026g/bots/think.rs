@@ -100,14 +100,16 @@ impl Bots {
         rays.allow(None);
         remember(&due, bot, &percepts);
         // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
-        match bot.side {
+        let body = match bot.side {
             Side::Lone(_) => {
-                let prowls = prowls(bot);
-                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, prowls };
+                let body = body_seen(&self.tracker, bot.place);
+                let (prowls, seen_at) = (prowls(bot), body.map_or((me.feet, now), |body| (body.feet, body.world_ms)));
+                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, prowls, seen_at };
                 bot.features.memory.prowling.think(&watch, &mut bot.rng);
+                body
             }
-            Side::Team(_) => {}
-        }
+            Side::Team(_) => None,
+        };
         // [A393, fix-move] The sights-up enemy: the memory's track lifetime, the bot's own weapon's shot reach, the last corner
         // (his place in sight of the eye or of a corner of the route within the window's lead: a sight ray each, from the budget).
         let pick = match self.tracker.shot_reach_of(bot.place) {
@@ -134,7 +136,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
-        self_kill(&due, bot, &self.memo, &mut crew.ground, notes);
+        self_kill(&due, bot, body, &self.memo, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
             return;
@@ -913,12 +915,12 @@ fn note_held_line_flushed(
 }
 
 /// A think of a player alone for its clock of getting nowhere, and whether it is stuck beyond doubt ([`stuck::Nowhere`]).
-fn gets_nowhere(due: &Due, bot: &mut Bot) -> Option<stuck::GivesUp> {
-    let Due { now, me, tactics, tuning, .. } = *due;
+fn gets_nowhere(due: &Due, bot: &mut Bot, body: stuck::BodySeen) -> Option<stuck::GivesUp> {
+    let Due { now, tactics, tuning, .. } = *due;
     let shown = stuck::Shown {
         side: bot.side,
         now,
-        feet: me.feet,
+        body,
         prowls: prowls(bot),
         by_keys: bot.playing.intent.straight,
         keys: bot.keying.sent_keys,
@@ -933,6 +935,14 @@ fn gets_nowhere(due: &Due, bot: &mut Bot) -> Option<stuck::GivesUp> {
     bot.freeing.nowhere.gives_up(&bot.stuck, bot.features.memory.prowling.steps_back(tuning))
 }
 
+/// The living body of `place` as the latest world shows it.
+fn body_seen(tracker: &Tracker, place: Place) -> Option<stuck::BodySeen> {
+    let fix = tracker.body(place)?.fix().filter(|fix| fix.alive)?;
+    let feet = fix.feet?;
+    let beside = tracker.neighbour_of(place, feet).is_some_and(|other| other.distance_m <= stuck::BESIDE_M);
+    Some(stuck::BodySeen { feet, world_ms: fix.time, beside })
+}
+
 /// Whether the bot has been in a run of Prowl since its last think.
 fn prowls(bot: &Bot) -> bool {
     bot.intent_is_current() && bot.playing.running.as_ref().is_some_and(|running| running.kind() == PlayKind::Prowl)
@@ -940,7 +950,8 @@ fn prowls(bot: &Bot) -> bool {
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
 /// (`Encoder::self_kill`), as the owner decided; the facts are read here once, the rules are `stuck::self_kill_step`'s.
-fn self_kill(due: &Due, bot: &mut Bot, memo: &plays::memo::Memo, ground: &mut stuck::CrewGround, notes: &mut Vec<Note>) {
+/// `body`: a player alone's, by the latest world.
+fn self_kill(due: &Due, bot: &mut Bot, body: Option<stuck::BodySeen>, memo: &plays::memo::Memo, ground: &mut stuck::CrewGround, notes: &mut Vec<Note>) {
     let Due {
         now,
         view,
@@ -960,10 +971,7 @@ fn self_kill(due: &Due, bot: &mut Bot, memo: &plays::memo::Memo, ground: &mut st
         .filter_map(|track| track.own.map(|(_, at)| at))
         .chain(bot.hits.fight_hit_ms)
         .max();
-    let gives_up = match bot.side {
-        Side::Lone(_) => gets_nowhere(due, bot),
-        Side::Team(_) => None,
-    };
+    let gives_up = body.and_then(|body| gets_nowhere(due, bot, body));
     let mut facts = stuck::Facts {
         now,
         hopeless: match &gives_up {
@@ -980,12 +988,12 @@ fn self_kill(due: &Due, bot: &mut Bot, memo: &plays::memo::Memo, ground: &mut st
         team_last_minute: ground.self_kills.len() as u32,
     };
     // A zone that opens a way by itself is waited for: asked last, it takes a few searches.
-    if let Some(stuck::GivesUp { proof: stuck::Proof::WaysFailed { links, .. }, .. }) = &gives_up
+    if let (Some(stuck::BodySeen { feet, .. }), Some(stuck::GivesUp { proof: stuck::Proof::WaysFailed { links, .. }, .. })) = (body, &gives_up)
         && bot.freeing.self_kill == stuck::SelfKill::Ready
         && facts.refusal(&tuning.unstick, false).is_none()
     {
-        let ends = bot.features.memory.prowling.ways_off(memo, due.tactics, me.feet, stuck::ROUND_M);
-        if stuck::way_opens(due.tactics, me.feet, &ends, links, now, bot.map_side) {
+        let ends = bot.features.memory.prowling.ways_off(memo, due.tactics, feet, stuck::ROUND_M);
+        if stuck::way_opens(due.tactics, feet, &ends, links, now, bot.map_side) {
             bot.freeing.nowhere.waits();
             facts.hopeless = bot.stuck.hopeless(now, me.spawned);
         }
