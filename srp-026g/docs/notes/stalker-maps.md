@@ -308,7 +308,7 @@ appended (the manifest's state before the list).
   high, is drawn plain white in those frames (`n-yard`, `ne-yard`): not
   looked into.
 - Seen in the game: nothing yet (not played, not released). Bots have no
-  map data for them (Free for All is not played with bots).
+  map data for them, so no match against bots is offered there.
 
 ## Spawns and ammo stashes
 
