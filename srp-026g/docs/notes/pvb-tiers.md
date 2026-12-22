@@ -33,7 +33,8 @@ the other notes: PROVEN (code or data read), LIKELY, GUESS.
   profile of an older kit, the lowest tier's role by weapon 1). `game::driven` passes the roles to
   `Bots::new` and the equipments to `Bots::with_tiers`, which arms each bot with its tier's kits
   (`guns::Arms::kits_of`). Nothing else travels: the profile is the contract, so what a bot carries is
-  what it fires.
+  what it fires. A match that issues other kits (Faction Wars), and every match with the tuning's `kit.issued` on, arms
+  its bots from the profiles themselves (`Bots::with_issued_kits`).
 
 ## 3. The tables
 

@@ -1,6 +1,7 @@
 use super::*;
 use super::bot_state::KitArms;
 
+mod catalogue;
 mod faction_arms;
 mod issued;
 mod ladder;

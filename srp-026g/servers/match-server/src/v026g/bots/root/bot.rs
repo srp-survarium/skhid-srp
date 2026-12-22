@@ -155,7 +155,9 @@ impl Bot {
             kits[number] = Some(KitArms::issued(profile, number)?);
         }
         let first = guns::loaded_kits(profile).next().ok_or(guns::ArmError::NoKit)?;
-        self.hits.fall_scale = Some(fall_scale(&profile.kits[first].modifiers));
+        let modifiers = &profile.kits[first].modifiers;
+        self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
+        self.hits.fall_scale = Some(fall_scale(modifiers));
         self.features.traps.habit = traps::Habit::issued(profile);
         self.start_in(first, kits);
         Ok(())

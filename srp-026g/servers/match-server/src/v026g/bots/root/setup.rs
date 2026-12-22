@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
+use survarium::v026g::maps::Sides;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use crate::v026g::registry::BotIdentity;
@@ -193,6 +194,10 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten() {
             let armed = profiles.get(bot.place).ok_or(ArmError::NoProfile).and_then(|profile| bot.arm_issued(profile));
             armed.map_err(|why| (bot.place, why))?;
+            // Faction Wars as before the switch.
+            if self.sides.shape() == Sides::Teams && !self.sides.tuning_of(bot.side).kit.issued {
+                bot.gear.technical = technical_skills::Skills::default();
+            }
         }
         Ok(self.with_tier(tier_of(identities)))
     }

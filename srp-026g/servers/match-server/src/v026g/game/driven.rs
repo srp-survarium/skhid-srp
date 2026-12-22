@@ -568,7 +568,8 @@ impl Walkers {
 
 /// The bots with the kits they play. A match that replaces the lobby's kits, or is one of own sides (its twists and its ladder
 /// do), arms them by what it issued: `profiles`, the ones the games were given. Any other by their roles' kits, which are the
-/// lobby's own. With a ladder they have its guns too, each for the rung a world shows them on.
+/// lobby's own, or by those it issued too (`kit.issued`). With a ladder they have its guns too, each for the rung a world shows
+/// them on.
 fn arm(
     bots: Bots,
     equipment: &Equipment,
@@ -579,6 +580,7 @@ fn arm(
     match (equipment, sides) {
         (Equipment::ArmsRace(race), _) => bots.with_issued_kits(identities, profiles)?.with_ladder(race.ladder(), profiles),
         (Equipment::FactionWars { .. }, _) | (Equipment::AsPlayed, Sides::Own) => bots.with_issued_kits(identities, profiles),
+        (Equipment::AsPlayed, Sides::Teams) if bots.match_wide_tuning().kit.issued => bots.with_issued_kits(identities, profiles),
         (Equipment::AsPlayed, Sides::Teams) => Ok(bots.with_tiers(identities)),
     }
 }

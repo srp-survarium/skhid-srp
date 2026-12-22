@@ -36,6 +36,16 @@ pub struct KitTuning {
     /// both bot teams carry the kit, and pooled it was neutral. Where the game data has no military medkit (0.26g's own
     /// archive, the tests' data) the kit keeps the Medikit (`KitMedkit::item`).
     medkit: KitMedkit,
+    /// [issued kits] A match of two teams arms its bots by the kits it issued them in every mode (`Bots::with_issued_kits`), as one
+    /// of own sides always does, and by all that the players' games go by in them. Against the role table and what Faction Wars had:
+    /// - in the modes of the lobby's own kits, a kit's weight counts with its items' weight upgrades in the stamina rates
+    ///   (`stamina::Rates::issued`; the table's leaves them out: too heavy by them), from a spawn to the life's first world,
+    ///   whose record has the game's own number;
+    /// - in Faction Wars, the bots have the technical skills of their issued kits (before: none), so they hold the ammo crate's
+    ///   key as long as their own hands need.
+    ///
+    /// Off until its bench: `SRP_BENCH_TUNING={"kit":{"issued":true}}`.
+    pub(crate) issued: bool,
 }
 
 impl Default for KitTuning {
@@ -44,6 +54,7 @@ impl Default for KitTuning {
             smoke: KitSmoke::RadioPlace,
             frags: KitFrags::SupportAndCamper,
             medkit: KitMedkit::Military,
+            issued: false,
         }
     }
 }

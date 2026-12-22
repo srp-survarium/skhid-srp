@@ -54,9 +54,9 @@ impl Seats {
             bench_trace(level, mode.number(), per_team, seed),
         );
         // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): its
-        // kits and its skill; in Faction Wars the issued kits, as `game/driven.rs` gives them.
-        bots = if factions {
-            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use both issued kits")
+        // kits and its skill; in Faction Wars, and with `kit.issued`, the issued kits, as `game/driven.rs` gives them.
+        bots = if factions || bots.match_wide_tuning().kit.issued {
+            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use every issued kit")
         } else {
             bots.with_tiers(&roster.identities)
         };
