@@ -1885,6 +1885,7 @@ va	name	location	role	basis
 0x001a7950	vostok::render::stage_composition::render_models	stack+12	vectorB float3 pointer	inferred
 0x001a7950	vostok::render::stage_composition::render_models	stack+16	vectorB scale scalar	inferred
 0x001a7950	vostok::render::stage_composition::render_models	stack+20	additional shader scalar	inferred
+0x001a7e80	vostok::render::stage_composition::process_ssr_and_compose_result	ESI	stage_composition (0x1A87B1), context at +4, effect_ssr at +34h, techniques 1, 0, 2 and 3	observed
 0x001a8170	vostok::render::stage_composition::execute	ECX	composition stage receiver, copied to EBP at 0x1A8180	observed
 0x001aab30	vostok::render::stage_forward::stage_forward	ESI	stage receiver	inferred
 0x001aab30	vostok::render::stage_forward::stage_forward	EAX	renderer context	inferred
