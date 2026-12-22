@@ -51,7 +51,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 - `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `Crew`, the bots that share a tuning, a difficulty dial and a column of the counts.
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
-- `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary), `view/lone.rs` (what the HUD shows of Catch the Artifact and Arms Race: `LoneShown`, made the same way; its tests `view/lone/tests.rs`); `view/tests.rs` holds the unit tests.
+- `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/kill_feed.rs` (who killed whom since the last world: `KillFeed`, read from the games' own table), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary), `view/lone.rs` (what the HUD shows of Catch the Artifact and Arms Race: `LoneShown`, made the same way; its tests `view/lone/tests.rs`); `view/tests.rs` holds the unit tests.
 - `body.rs`: where a bot's body is between two worlds: a world's word on it (`Fix`) and the reckoning's own (`Estimate`).
 - `body/`: parts split out of `body.rs`: `body/track.rs` (`BodyTrack`: reckoned from its inputs, put right by each world), `body/advance.rs` (one reckoned tick), `body/kept.rs` (the client's controller kept across the steps, the crouch selector, the flown jump), `body/slide.rs` (a step along the grid's floors), `body/stop.rs` (where the body stops if the keys are let go), `body/press.rs` (the forecast of a jump's press, and `is_up`), `body/counters.rs` (the counts); `body/tests.rs` holds the unit tests.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
@@ -234,17 +234,20 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   place order, and none for a human (his side has nobody to share with).
 - **Crews.** The bots that play by one tuning and share the difficulty dial and the memory of bad ground (`CrewGround`: the
   stuck spots, the goals proven to have no way, the self-kills of the last minute). Two teams: a team's bots. Every player
-  alone: all the bots. Ground flaws are the map's, not a secret of a side.
+  alone: all the bots. Ground flaws are the map's, not a secret of a side. The dial's dead band is the match's shape's
+  (`SkillTuning::kd_band`): a team is to be about even with the humans, the bots of a lone room to lose more duels than they win.
 - **A side** (`SideState`): what it knows (`TeamKnowledge`), its modifiers and signals, its features (`SideFeatures`), its cheat
-  clock (none for a lone side: no cheat percept), its commander's clock (`CommanderClock`, `commander/clock.rs`; a wake-up
-  goes through `CommanderClock::wake`), the plays an interrupter suspended.
+  clock (none for a lone side: no cheat percept), whose lanes its trap habit reads (`LaneSource::of`: a team the enemy humans'
+  while one is in the match, a lone side always every enemy's), its commander's clock (`CommanderClock`, `commander/clock.rs`; a
+  wake-up goes through `CommanderClock::wake`), the plays an interrupter suspended.
 - **When a side's commander runs** has two rules, by the match's shape (`SideStates::shape`, `maps::Sides`), asked where the poll
   picks the passes (`Bots::commanders`) and in the pass's `clock` stage (`commander/clock.rs`). Two teams: the rule they always had
   (team 1 put off a tick, or pulled half a period early, so the two passes seldom share a poll). Every player alone: at most two
   passes a poll, the side due longest first, its due time counted from no earlier than the match's latest pass, so a wake-up to an
   old time (a world's new life) does not put a side ahead of those waiting longer; each side due runs by the `ceil(n / 2)`-th poll.
 - **Each enemy side.** What a death tells the dead's enemies (`facts.rs`: the dead shooter's spots, the breach's kill list, the
-  concede memory, the lost carrier) goes to each enemy side's state, `SideStates::enemies`: two teams, the other team's. A human
+  concede memory, the lost carrier) goes to each enemy side's state, `SideStates::enemies`: two teams, the other team's. Who
+  killed him is the kill feed's word (`view/kill_feed.rs`); a teammate's kill names no killer to any of them. A human
   killed by bots books the duel once for each crew of his killers (the dial is a crew's). The score the view shows is
   `view::Standing`: two teams' points and respawn rights by `Team`, read by a side as its own (`Standing::points`, none for a
   lone side; the score gap is an `Option`), or the lone rule's own picture (`Standing::Lone`, `LoneShown`), read through

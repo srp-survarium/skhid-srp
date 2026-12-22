@@ -304,6 +304,10 @@ mod tests {
         assert_eq!(game.stats[0].0, 1, "one enemy kill");
         assert_eq!(game.kill_log.len(), 2);
         assert!(game.bodies.iter().all(|b| !b.alive));
+        // The world's table names him for both, a mate's death too, and nobody for his own.
+        let by_him = game.deaths.places().map(|died| died.by(srp_validate::Place::new(0)).deaths());
+        assert_eq!(by_him[..3], [0, 1, 1]);
+        assert_eq!(game.deaths.places()[0].by(None).deaths(), 1);
     }
 
     /// The dead are not hurt again.

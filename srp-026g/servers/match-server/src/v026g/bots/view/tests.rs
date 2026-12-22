@@ -198,7 +198,7 @@ fn a_death_is_dated_at_its_one_killers_kill_time() {
             tracker.fixed(place, fix(1_000, Vec3::new(10.0 * place as f32, 0.0, 10.0)), None, &kin, None);
         }
         tracker.facts(WorldFacts { time: 1_000, stats: vec![(0, 0, 0); 3], ..WorldFacts::default() });
-        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kill_times, ..WorldFacts::default() });
+        let deaths = tracker.facts(WorldFacts { time: 2_000, stats, kill_times, ..WorldFacts::default() }).deaths;
         deaths.iter().map(|death| (death.place, death.time)).collect::<Vec<_>>()
     };
     assert_eq!(run(vec![(1, 0, 1), (0, 1, 0), (0, 0, 0)], vec![1_350, 0, 0]), [(1, 1_350)]);
@@ -287,7 +287,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 2_000,
         stats: stats([1, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     let death = Death {
         place: 0,
         at: fell,
@@ -310,7 +311,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 3_000,
         stats: stats([2, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert!(new.is_empty());
     // A life a world showed, then its death: its own spot.
     let there = Vec3::new(30.0, 0.0, 2.0);
@@ -324,7 +326,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 5_000,
         stats: stats([3, 0, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert_eq!(new.len(), 1);
     assert_eq!(new[0].at, there);
     // Statistics ahead of the body (the world still has it alive):
@@ -335,7 +338,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 6_000,
         stats: stats([3, 1, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert_eq!(new.len(), 1);
     assert_eq!(new[0].at, Vec3::new(21.0, 0.0, 7.0));
     tracker.fixed(1, dead(7_000), None, &kin, None);
@@ -343,7 +347,8 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
         time: 7_000,
         stats: stats([3, 1, 1]),
         ..WorldFacts::default()
-    });
+    })
+    .deaths;
     assert!(new.is_empty());
 }
 

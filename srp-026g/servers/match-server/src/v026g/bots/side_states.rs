@@ -14,7 +14,7 @@ use super::side::{Crew, Side, Team};
 use super::signals::{MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
-use super::tuning::{BotTier, CrewTunings, Tuning};
+use super::tuning::{BotTier, CrewTunings, LaneSource, Tuning};
 
 /// The place of a side's state in its match's [`SideStates`]. Only `SideStates` makes one, so it is always in range. Slots compare in
 /// slot order.
@@ -33,6 +33,9 @@ pub(super) struct SideState {
     pub(super) signals: MatchSignals,
     /// When each cheat last spoke. None: the side gets no cheat percept (a lone side's).
     pub(super) cheats: Option<CheatClock>,
+    /// Whose lanes its trap habit reads: the humans' for a team until its commander sees no enemy human in the match
+    /// (`commander/trap_lanes.rs`), every enemy's for a lone side.
+    pub(super) trap_lanes: LaneSource,
     /// When its commander ran and runs next (`commander/clock.rs`).
     pub(super) clock: CommanderClock,
     /// What each feature keeps of the side ([`super::features`]).
@@ -56,6 +59,7 @@ impl SideState {
             mods: Mods::default(),
             signals: MatchSignals::default(),
             cheats,
+            trap_lanes: LaneSource::of(side, true),
             clock: CommanderClock::default(),
             features: SideFeatures::default(),
             suspended: Vec::new(),
@@ -82,9 +86,10 @@ pub(super) struct CrewState {
 }
 
 impl CrewState {
-    /// A crew playing by `tuning`, its dial at the lowest tier's until the match's tier is known (`Bots::with_tiers`).
-    fn new(tuning: Arc<Tuning>) -> Self {
-        Self { dial: Skill::new(&tuning.skill, BotTier::default()), tuning, ground: CrewGround::default() }
+    /// A crew of a match of `shape`, playing by `tuning`, its dial at the lowest tier's until the match's tier is known
+    /// (`Bots::with_tiers`).
+    fn new(tuning: Arc<Tuning>, shape: Sides) -> Self {
+        Self { dial: Skill::new(&tuning.skill, BotTier::default(), shape), tuning, ground: CrewGround::default() }
     }
 }
 
@@ -114,7 +119,7 @@ impl SideStates {
         let sides: Vec<SideState> = sides.into_iter().map(|side| SideState::new(side, tunings.crew_of(side))).collect();
         // The crews up to the last one a side is of, whichever of them the first slot's is.
         let count = sides.iter().map(|state| state.crew.index() + 1).max().unwrap_or(0);
-        let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone())).collect();
+        let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone(), shape)).collect();
         bench!(super::side::tell_columns(sides.iter().map(|state| (state.side, state.crew)).collect()));
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
     }
@@ -291,6 +296,7 @@ mod tests {
         assert_eq!(states.slot_of(Side::Lone(4)), SideSlot(2));
         assert_eq!(states.crews().count(), 1);
         assert!(states.iter().all(|state| state.crew == states.side(SideSlot(0)).crew && state.cheats.is_none()));
+        assert!(states.iter().all(|state| state.trap_lanes == LaneSource::Enemies), "their traps are for everyone");
     }
 
     /// The bench's two arms in one room: a crew an arm, by place, each with its own tuning, whichever arm has the first place.

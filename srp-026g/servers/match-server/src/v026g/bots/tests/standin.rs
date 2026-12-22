@@ -611,6 +611,8 @@ pub(crate) struct Game {
     pub(crate) stats: Vec<(u32, u32, u32)>,
     /// [Gap 9] By place, the tick of its last kill of an enemy (the statistics' `last_killed_enemy_ms`; 0 none).
     pub(crate) last_kills: Vec<u32>,
+    /// Who killed whom, counted as the game counts it (exe patch 165's table).
+    pub(crate) deaths: srp_validate::world::death_block::Table,
     pub(crate) points: [u32; 2],
     /// Team Deathmatch's tickets.
     pub(crate) tickets: Option<[u32; 2]>,
@@ -1108,6 +1110,7 @@ impl Game {
             containers,
             stats: vec![(0, 0, 0); seats.len()],
             last_kills: vec![0; seats.len()],
+            deaths: srp_validate::world::death_block::Table::NONE,
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
             timed,
@@ -2830,16 +2833,6 @@ impl Game {
         scale
     }
 
-    /// `place`'s death in the statistics, and off his team's tickets.
-    fn book_death(&mut self, place: Place) {
-        self.stats[place].1 += 1;
-        self.stats[place].2 = 0;
-        if let Some(tickets) = self.tickets.as_mut() {
-            let left = &mut tickets[team_of(self.bodies[place].side)];
-            *left = left.saturating_sub(1);
-        }
-    }
-
     /// Whether `place` comes back after a death: not when his team is out of tickets.
     fn may_respawn(&self, place: Place) -> bool {
         self.tickets.is_none_or(|tickets| tickets[team_of(self.bodies[place].side)] > 0)
@@ -2902,7 +2895,7 @@ impl Game {
         if self.lone.as_ref().is_some_and(|lone| lone.won.is_some()) {
             return;
         }
-        self.book_death(target);
+        self.book_death(target, Some(killer));
         match kind {
             Kill::Mate => {
                 self.team_kills += 1;
@@ -2929,6 +2922,21 @@ impl Game {
                 }
             }
             Kill::Own => {}
+        }
+    }
+
+    /// `victim` died at `by`'s hand (its own too), or the world's: its statistics, off its team's tickets, and the table by the game's
+    /// own count.
+    fn book_death(&mut self, victim: Place, by: Option<Place>) {
+        self.stats[victim].1 += 1;
+        self.stats[victim].2 = 0;
+        if let Some(tickets) = self.tickets.as_mut() {
+            let left = &mut tickets[team_of(self.bodies[victim].side)];
+            *left = left.saturating_sub(1);
+        }
+        let place = |place: Place| u8::try_from(place).ok().and_then(srp_validate::Place::new);
+        if let Some(victim) = place(victim) {
+            self.deaths.count(victim, srp_validate::world::Death { killer: by.and_then(place), ..Default::default() });
         }
     }
 
@@ -3057,7 +3065,7 @@ impl Game {
             }
             self.zone_deaths += 1;
             self.fields.stats.deaths += u32::from(per_live >= per_baked);
-            self.book_death(place);
+            self.book_death(place, None);
         }
         self.restart_zone_clocks(&struck, tick);
     }
@@ -3272,7 +3280,7 @@ impl Game {
             self.zone_deaths += 1;
             self.zone_pool_deaths[which] += 1;
             self.fields.stats.deaths += u32::from(per_live > 0.0 && baked_cost.most() <= 0.0);
-            self.book_death(place);
+            self.book_death(place, None);
         }
         self.restart_zone_clocks(&struck, tick);
     }
@@ -3617,6 +3625,7 @@ impl Game {
             kill_kinds: Vec::new(),
             time: self.tick,
             stats: self.stats.clone(),
+            kills: Some(self.deaths.places().iter().take(self.bodies.len()).copied().collect()),
             // The two teams' of the score display; a match of lone players has none.
             points: self.lone.is_none().then(|| self.tickets.unwrap_or(self.points)),
             can_respawn: self.lone.is_none().then(|| self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),

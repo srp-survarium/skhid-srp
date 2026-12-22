@@ -14,7 +14,8 @@
 //! - `kit.issued` (how a match of two teams arms its bots: `game/driven.rs`, the bench's seats);
 //! - `think.rays_per_poll` (a poll's ray budget), `think.search_queue`, `think.search_floors_per_poll` (a poll's route
 //!   searches: A278 found team 0's `first_come` serving team 0 first in every head-to-head that gave it the OFF arm);
-//! - `think.kill_time` ([Gap 9]: the shared view's deaths dated at their one killer's kill time, `Bots::facts`).
+//! - `think.kill_time` ([Gap 9]: the shared view's deaths dated at their one killer's kill time, `Bots::facts`);
+//! - `skill.kills_from_table` (the match's one kill feed, `view::KillFeed`).
 //!
 //! Read from it by the tests' tallies only, as a measure (not refused): `sense.sight_m`, `sense.view_deg`, `cheats.batteries`.
 //!
@@ -24,12 +25,13 @@
 use super::*;
 
 /// The match-wide keys: a dotted path into the tuning's JSON, a section's name standing for every key under it.
-const MATCH_WIDE: [&str; 9] = [
+const MATCH_WIDE: [&str; 10] = [
     "grid",
     "kin",
     "hazard.margin_m",
     "sense.use_ray_m",
     "sense.sprint_body_mps",
+    "skill.kills_from_table",
     "traps.react.snap_near_m",
     "kit.issued",
     "think.rays_per_poll",

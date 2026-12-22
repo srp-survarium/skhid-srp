@@ -165,6 +165,8 @@ counters! {
     kept_edges: [Count; 3],
     /// [keys] The walk keys' and the crouch key's changes by the stage that made them.
     key_sources: key_sources::Parts => key_source_lines,
+    /// [N1] The worlds with statistics, by whether they say who killed whom (`view::KillFeed`).
+    kill_tables: [Count; 2] = "worlds that say who killed whom" ["yes", "no"],
     /// [landing walk] The walk after flown landings: the landings and two sums in mm/s, the reckoning's then the press forecast's.
     landing_walk: [Count; 6] => landing_walk,
     /// [A388 (e) gap 16] The reckoning's steps crouched by both legs broken with the crouch key up.

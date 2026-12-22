@@ -858,6 +858,7 @@ fn world_facts(
                 .collect()
         })
         .unwrap_or_default();
+    let kills = decoded.statistics.as_ref().and_then(|statistics| statistics.deaths.clone());
     let rules = decoded.rules.as_ref();
     // Research: what the HUD shows of the units, made from the world's rule as the game makes its own.
     let research = rules
@@ -924,6 +925,7 @@ fn world_facts(
     WorldFacts {
         time,
         stats,
+        kills,
         kill_kinds,
         points,
         batteries,
@@ -1924,6 +1926,32 @@ mod tests {
         let mut bad = (*formed).clone();
         bad.places[2].team = 9;
         assert!(Walkers::new(&bad, &settings).is_none(), "team 9 is no side of a match of two teams");
+    }
+
+    /// The world's who-killed-whom table reaches the bots as the games wrote it; a world without one says so.
+    #[test]
+    fn the_worlds_table_of_kills_reaches_the_bots() {
+        use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Sections, Statistics};
+        let sections = Sections {
+            active_clients_mask: 0,
+            players: &[],
+            bullets: &[],
+            statistics: &[],
+            objects: &[],
+            physics: &[],
+            rules: &[],
+            effects: &[],
+        };
+        let checked = world_validation::Checked { places: Vec::new(), fire_pools: Vec::new() };
+        let place = |place| srp_validate::Place::new(place).expect("a place of the match");
+        let mut table = srp_validate::world::death_block::Table::NONE;
+        table.count(place(1), srp_validate::world::Death { killer: Some(place(0)), ..Default::default() });
+        for deaths in [Some(table.places()[..3].to_vec()), None] {
+            let players = vec![PlayerStatistics::default(); 3];
+            let statistics = Some(Statistics { players, deaths: deaths.clone(), ..Statistics::default() });
+            let facts = world_facts(1_000, &Decoded { sections, statistics, rules: None }, &checked, None, None, None);
+            assert_eq!((facts.kills, facts.stats.len()), (deaths, 3));
+        }
     }
 
     /// Whether the bot at `place` has its third kit: a role's bot has three, one armed by the profiles below two.

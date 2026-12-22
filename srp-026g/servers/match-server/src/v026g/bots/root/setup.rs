@@ -96,7 +96,9 @@ impl Bots {
             container_teams: None,
             research_units: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(rules, sides, driven, Vec::new()).with_use_ray_m(states.match_wide().sense.use_ray_m),
+            tracker: Tracker::new(rules, sides, driven, Vec::new())
+                .with_use_ray_m(states.match_wide().sense.use_ray_m)
+                .with_kill_feed(view::KillFeed::of(states.shape(), states.match_wide().skill.kills_from_table)),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
@@ -165,8 +167,9 @@ impl Bots {
     /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
+        let shape = self.sides.shape();
         for crew in self.sides.crews_mut() {
-            crew.dial = Skill::new(&crew.tuning.skill, tier);
+            crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
         }
         for bot in self.bots.iter_mut().flatten() {
             bot.skill = self.sides.tuning_of(bot.side).skill.of_tier(tier).start;
