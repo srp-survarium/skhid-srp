@@ -1168,8 +1168,8 @@ and 34 to 42 mm over the lower floor beside it.
   depth outweighs the others ten thousand times as before. In the model
   below, with every receiver's visibility set to 0.6 (a shaded place),
   17 to 62 % of the floor's pixels under the three sheets had
-  visibility 1 from 2 to 6 m at 1440 rows (22 to 81 % from 2 to 8 m at
-  render scale 125) and under 1 % beyond; with the least weight none
+  visibility 1 from 2 to 6 m at 1440 rows (16 to 81 % from 2 to 8 m at
+  render scale 125) and under 2 % beyond; with the least weight none
   has, at any depth to 20 m. The cost: a pixel of a thing too thin to
   hold a tap of its own (a wire, a blade of grass off the odd rows and
   columns, with nothing of its depth within four pixels) takes the
