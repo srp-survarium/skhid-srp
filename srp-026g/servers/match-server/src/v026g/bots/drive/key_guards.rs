@@ -5,7 +5,7 @@ use super::{Decision, guard_keys_at, lip_held, lip_ok_of, traps};
 
 /// The lip guard and the own-trap guard over the move keys.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
-    let DriveCtx { ref mut bot, ref me, tactics, tuning, time, ref mut route_prog, here, ref mut decision, .. } = *ctx;
+    let DriveCtx { ref mut bot, ref me, tactics, tuning, time, ref mut route_prog, here, ref mut decision, ref intent, .. } = *ctx;
     // [lip guard] On a lip's floors the keys of this tick are played forward to a stop: a key that carries the
     // body over the rim (the walk's own diagonal, a side step, the eight-way keys of a walk that aims) is let
     // go for one that stops on the floor, unless the route drops there. Every unplanned fall of the bench was
@@ -14,7 +14,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
     #[cfg(test)]
     let lip_span = super::super::bench_cpu::Span::begin();
-    guard_keys_at(bot, decision, DriveTick { me, tactics, tuning, time }, here, route_prog);
+    // A way down off the edge that the play vouches for: braked, it would not come off its ledge.
+    if !(intent.straight && intent.off_edge) {
+        guard_keys_at(bot, decision, DriveTick { me, tactics, tuning, time }, here, route_prog);
+    }
     #[cfg(test)]
     lip_span.end(super::super::bench_cpu::Part::LipGuard);
     bot.keying.key_tick.after(super::super::key_sources::Stage::LipGuard, decision.keys);

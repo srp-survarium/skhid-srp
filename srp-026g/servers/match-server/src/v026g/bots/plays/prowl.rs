@@ -21,8 +21,9 @@ use super::goals;
 use super::ground::{Eyes, LookSpots, Seen, walks_from};
 use super::search_area::{Plan, SEARCH_MAX_M, SPOT_REACH_M, Search, Sensed, go_after, next_spot, search_radius, spot_floor, spot_line, walk_to};
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
 };
+use crate::v026g::bots::kin;
 use crate::v026g::bots::know::{Memory, Source, Track};
 use crate::v026g::bots::nav_log;
 use crate::v026g::bots::protection::ShotsKnown;
@@ -68,9 +69,10 @@ super::num::numbers! { Prowl {
     LOOK_DRAW = 0.15,
     /// A look spot is done with once its ground was seen from within this, metres.
     LOOK_DONE_M = 10.0,
-    /// Not this much farther in so long, with nobody in sight: it gets nowhere, metres and seconds. GUESS: Roam's.
+    /// Not this much farther in so long, with nobody in sight: it gets nowhere, metres and seconds. The way is Roam's; the time is under
+    /// two failed jumps at one rock, 5 to 9 s each: with 10 s half as many more bots stood for 8 s.
     HEADWAY_M = 3.0,
-    HEADWAY_S = 10.0,
+    HEADWAY_S = 6.0,
 }}
 
 /// How many of the best look spots are asked for a way before the bot has nowhere to go.
@@ -79,6 +81,9 @@ const LOOKS_ASKED: usize = 24;
 const ASK_AGAIN_MS: u32 = 2_000;
 /// A bot that got nowhere goes back the way it came for so long at most, ms, and so many places back ([`n::HEADWAY_M`] and more apart).
 const STEP_BACK_MS: u32 = 5_000;
+/// How far a step by the keys alone goes, metres: the stuck watch's own escapes' reach. And how near its end counts as there.
+const STEP_OFF_M: f32 = crate::v026g::bots::stuck::ESCAPE_REACH;
+const STEP_OFF_REACH_M: f32 = 0.3;
 const TRAIL_KEPT: usize = 5;
 /// A man no way led to is not gone for again for so long, ms, while he is known within so many metres of where he was: his next step or
 /// shot does not open a way. GUESS.
@@ -155,6 +160,11 @@ impl Trail {
     /// Whether it has got nowhere for `ms` at `now`, counted from no earlier than `after`.
     fn stands(&self, now: u32, after: u32, ms: u32) -> bool {
         self.at.is_some_and(|(_, since)| now.saturating_sub(since.max(after)) >= ms)
+    }
+
+    /// Whether it was already where it is at `time`, with nobody in sight since.
+    fn there_since(&self, time: u32) -> bool {
+        self.at.is_some_and(|(_, since)| since <= time)
     }
 }
 
@@ -260,8 +270,43 @@ pub(crate) struct Past {
     aside: Vec<Aside>,
     /// The look spots it could not get to since it last got to one: not taken again next.
     left: Vec<usize>,
-    /// From when on its clock of getting nowhere counts: the run's start, or when it last stepped back.
-    backed: u32,
+    clock: Clock,
+}
+
+/// From when on the bot's clock of getting nowhere counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Clock {
+    /// The run began: the bot may have stood in another play.
+    Began(u32),
+    /// It stepped back from a place it got nowhere at.
+    SteppedBack(u32),
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self::Began(0)
+    }
+}
+
+impl Clock {
+    fn from(self) -> u32 {
+        match self {
+            Self::Began(at) | Self::SteppedBack(at) => at,
+        }
+    }
+}
+
+/// How a bot walks that has nothing to go for from where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Walk {
+    /// To a floor near by, by a way.
+    Way(Vec3),
+    /// To a place a step or two off, by the keys alone: every way from here fails its body (a rock whose jumps it does not make).
+    /// A body the keys do not get on is caught by the stuck watch, whose hop and step down off a ledge need a body that means to
+    /// walk: one that stands for want of a way is never caught.
+    Keys { to: Vec3, off_edge: bool },
+    /// Nowhere: it stands.
+    Stand,
 }
 
 /// What the bot does now.
@@ -277,14 +322,13 @@ pub(crate) enum State {
     Search { search: Search, past: Past },
     /// Knowing of nobody worth the walk: to look spot `to` (its place in [`LookSpots::all`]), chosen at `since`.
     Sweep { to: usize, since: u32, past: Past },
-    /// Nothing to go for from here: to `to`, near by, till it chooses again at `until`. Either no way leads on now (a zone round the
+    /// Nothing to go for from here: about near by, till it chooses again at `until`. Either no way leads on now (a zone round the
     /// place shuts them for a while), or it got nowhere and steps back the way it came.
-    About { to: Option<Vec3>, until: u32, past: Past },
+    About { walk: Walk, until: u32, past: Past },
 }
 
-/// Its clock of getting nowhere starts with the run: the bot may have stood in another play.
 pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
-    State::Choose { past: Past { backed: cx.now, ..Past::default() } }
+    State::Choose { past: Past { clock: Clock::Began(cx.now), ..Past::default() } }
 }
 
 /// What a known enemy is worth going for: `there` (the chance that he is still about his place when the bot comes, `[0, 1]`) times
@@ -410,15 +454,16 @@ fn target<'a>(cx: &'a Ctx, past: &Past, after: Option<Place>) -> Option<(&'a Tra
 }
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    if cx.bot.prowling.trail.stands(cx.now, state.past().backed, ms(cx.num(n::HEADWAY_S))) {
+    // A bot trying the ways out of a pocket (`escape.rs`) has that for its way on.
+    if cx.trapped().is_none() && cx.bot.prowling.trail.stands(cx.now, state.past().clock.from(), ms(cx.num(n::HEADWAY_S))) {
         *state = step_back(state, cx, rng);
     }
-    if let State::About { to, until, .. } = state
+    if let State::About { walk, until, .. } = state
         && cx.now < *until
-        && to.is_none_or(|at| cx.me.feet.distance_xz(at) > SPOT_REACH_M)
+        && !walk.done(cx.me.feet)
         && !cx.threats().iter().any(|t| cx.memory.seen(t.who, cx.now, cx.view.clock).is_some())
     {
-        return pace_about(cx, *to);
+        return walk.step(cx, rng);
     }
     // A place searched through, or with no floor to look from, ends one choice and asks for the next: a man each time, so few.
     for _ in 0..3 {
@@ -445,7 +490,8 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
 }
 
 /// It got nowhere for a while: what it went for is set aside, and it goes back the way it came, so that the next goal is not tried
-/// through the same place at once.
+/// through the same place at once (a route's first metres are not looked over for the spots that failed). Still there after it
+/// stepped back once, it goes by the keys.
 fn step_back(state: &State, cx: &Ctx, rng: &mut Rng) -> State {
     let mut past = state.past().clone();
     let man = cx.memory.tracks().iter().find(|t| Some(t.who) == state.after());
@@ -453,10 +499,58 @@ fn step_back(state: &State, cx: &Ctx, rng: &mut Rng) -> State {
     if let State::Sweep { to, .. } = state {
         past.left.push(*to);
     }
-    past.backed = cx.now;
-    let came_by = cx.bot.prowling.trail.before.iter().filter_map(|&at| spot_floor(cx, at)).find(|&at| cx.can_go(at));
-    let to = came_by.or_else(|| shut_in_spot(cx, &walks(cx)?, rng));
-    State::About { to, until: cx.now.saturating_add(STEP_BACK_MS), past }
+    let trail = &cx.bot.prowling.trail;
+    let again = matches!(past.clock, Clock::SteppedBack(at) if trail.there_since(at));
+    past.clock = Clock::SteppedBack(cx.now);
+    let came_by = || trail.before.iter().filter_map(|&at| spot_floor(cx, at)).find(|&at| cx.can_go(at));
+    let way = if again { None } else { came_by().or_else(|| shut_in_spot(cx, &walks(cx)?, rng)) };
+    let walk = way.map_or_else(|| by_keys(cx, rng), Walk::Way);
+    State::About { walk, until: cx.now.saturating_add(STEP_BACK_MS), past }
+}
+
+/// A step or two by the keys alone from a place no way leads off: down off its edge where a body lands unhurt on ground the ways go on
+/// from, else to any side, never into a zone that is on.
+fn by_keys(cx: &Ctx, rng: &mut Rng) -> Walk {
+    const SIDES: u8 = 8;
+    let (feet, first) = (cx.me.feet, rng.range(0.0, std::f32::consts::TAU));
+    let to_side = |k: u8| {
+        let [x, z] = kin::forward(first + f32::from(k) * std::f32::consts::TAU / f32::from(SIDES));
+        feet + Vec3::new(x, 0.0, z) * STEP_OFF_M
+    };
+    let sides: Vec<Vec3> = (0..SIDES).map(to_side).filter(|&to| cx.tactics.zone_free_step(feet, to, cx.now)).collect();
+    let lands_well = |to: Vec3| {
+        cx.tactics.drop_free_step(feet, to).is_some_and(|fall| {
+            let on = to - Vec3::new(0.0, fall, 0.0);
+            cx.tactics.zone_free_step(on, on, cx.now)
+        })
+    };
+    let down = sides.iter().find(|&&to| lands_well(to));
+    down.or_else(|| sides.first()).map_or(Walk::Stand, |&to| Walk::Keys { to, off_edge: down.is_some() })
+}
+
+impl Walk {
+    fn done(self, feet: Vec3) -> bool {
+        match self {
+            Self::Way(at) => feet.distance_xz(at) <= SPOT_REACH_M,
+            Self::Keys { to, .. } => feet.distance_xz(to) <= STEP_OFF_REACH_M,
+            Self::Stand => false,
+        }
+    }
+
+    /// A step of it. A way the drive finds none for turns into the keys.
+    fn step(&mut self, cx: &Ctx, rng: &mut Rng) -> Step {
+        if matches!(*self, Self::Way(at) if cx.no_way_lately(at)) {
+            *self = by_keys(cx, rng);
+        }
+        match *self {
+            Self::Way(at) => look_on(cx, at),
+            Self::Keys { to, off_edge } => {
+                let intent = Intent::to(to, Pace::Walk).within(STEP_OFF_REACH_M).straight();
+                Step::Continue(if off_edge { intent.off_edge() } else { intent })
+            }
+            Self::Stand => Step::Continue(Intent::stay()),
+        }
+    }
 }
 
 /// The walks from the bot to every region ([`walks_from`]); none: it stands on no floor.
@@ -567,17 +661,13 @@ fn sweep(state: &mut State, mut past: Past, cx: &Ctx, rng: &mut Rng) -> Step {
     let walks = walks(cx);
     let Some(to) = next_look(cx, spots, walks.as_deref(), &past.left, rng) else {
         past.left.clear();
-        let to = walks.and_then(|walks| shut_in_spot(cx, &walks, rng));
-        *state = State::About { to, until: cx.now.saturating_add(ASK_AGAIN_MS), past };
-        return pace_about(cx, to);
+        let mut walk = walks.and_then(|walks| shut_in_spot(cx, &walks, rng)).map_or(Walk::Stand, Walk::Way);
+        let step = walk.step(cx, rng);
+        *state = State::About { walk, until: cx.now.saturating_add(ASK_AGAIN_MS), past };
+        return step;
     };
     *state = State::Sweep { to, since: cx.now, past };
     look_on(cx, spots.all()[to].at)
-}
-
-/// A step of [`State::About`]: to the floor it chose, or where it is when there is none.
-fn pace_about(cx: &Ctx, to: Option<Vec3>) -> Step {
-    to.filter(|&at| !cx.no_way_lately(at)).map_or_else(|| Step::Continue(Intent::stay()), |at| look_on(cx, at))
 }
 
 /// Some floor near the bot that it can go to now, drawn: what a bot shut in has of the map.
@@ -638,6 +728,7 @@ fn set_out_line(cx: &Ctx, track: &Track, worth: Worth) {
 #[cfg(test)]
 mod tests {
     use super::super::Go;
+    use super::super::ground::LookSpot;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::geom::yaw_to;
@@ -753,6 +844,34 @@ mod tests {
         assert!(goals.iter().any(|g| g.x < 38.0) && goals.iter().any(|g| g.x > 42.0), "both sides of the wall: {goals:?}");
     }
 
+    /// A look spot it faces in the open is seen by the next think, and one with a smoke cloud before it is not.
+    #[test]
+    fn the_ground_behind_smoke_is_not_seen() {
+        use crate::v026g::bots::smoke::{Cloud, Clouds, MatchMs, Placed, SmokeGrenade};
+        let looked = |smoke: bool| {
+            let mut s = alone(Vec3::new(10.0, 0.0, 34.0));
+            let me = s.view.places[0].feet;
+            let spots = s.memo.look_spots(&s.tactics).all().to_vec();
+            let ahead = |spot: &LookSpot| (12.0..=24.0).contains(&spot.at.distance_xz(me)) && spot.at.z > 26.0;
+            let k = spots.iter().position(ahead).expect("a look spot 12 to 24 m off on the open strip");
+            s.view.places[0].yaw = yaw_to(me, spots[k].at);
+            if smoke {
+                let shape = SmokeGrenade::RDG_M.cloud;
+                let pours = MatchMs(s.view.clock - 5_000);
+                let centre = me + (spots[k].at - me) * 0.5;
+                let thrown = MatchMs(pours.0 - shape.fuse_ms);
+                s.view.smoke = Clouds::new(vec![Cloud { by: 1, side: Side::Lone(1), placed: Placed::Arc, centre, thrown, pours, shape }]);
+            }
+            let mut prowling = Prowling::default();
+            let shots = ShotsKnown::default();
+            let (view, tactics, memo, tuning, memory) = (&s.view, &s.tactics, &s.memo, &s.tuning, &s.memory);
+            prowling.think(&Watch { now: view.clock, view, me: &view.places[0], tactics, memo, tuning, memory, shots: &shots }, &mut Rng::new(1));
+            prowling.seen.last(k).is_some()
+        };
+        assert!(looked(false), "in the open");
+        assert!(!looked(true), "behind the cloud");
+    }
+
     /// Shut in by zones that are on for now (level_03's antenna building): it keeps its play and walks about the floor it has, and is off
     /// once they let it.
     #[test]
@@ -783,7 +902,7 @@ mod tests {
         }
     }
 
-    /// Held where it is (a jump its body does not make): after ten seconds it goes back the way it came, whatever it went
+    /// Held where it is (a jump its body does not make): after six seconds it goes back the way it came, whatever it went
     /// for meanwhile, and not to the same look spot after.
     #[test]
     fn getting_nowhere_it_goes_back_the_way_it_came_and_then_elsewhere() {
@@ -802,12 +921,12 @@ mod tests {
             s.view.places[0].feet = held;
             match state {
                 State::Sweep { to, .. } => wanted = Some(to),
-                State::About { to, .. } => break to.expect("a way back"),
+                State::About { walk: Walk::Way(to), .. } => break to,
                 ref other => panic!("{other:?}"),
             }
         };
         let after = s.view.clock - from;
-        assert!((9_500..=11_000).contains(&after), "{after} ms");
+        assert!((5_500..=7_000).contains(&after), "{after} ms");
         assert!(back.distance_xz(held) >= 3.0 && came.iter().any(|at| at.distance_xz(back) < 2.0), "from {held:?} to {back:?}, came by {came:?}");
         let next = loop {
             think(&mut s, &shots, &mut state, &mut rng, 250);
@@ -816,6 +935,71 @@ mod tests {
             }
         };
         assert_ne!(Some(next), wanted, "to the same look spot at once");
+    }
+
+    /// Its first two steps of getting nowhere, the body held at `held` whatever it does: how it walks in each.
+    fn walks_when_held(s: &mut Scenario, held: Vec3) -> [Walk; 2] {
+        let (mut state, mut rng, shots) = (start(TargetRef::None, &s.cx(0), &mut Rng::new(1)), Rng::new(7), ShotsKnown::default());
+        let mut next = || {
+            for _ in 0..100 {
+                let was = matches!(state, State::About { .. });
+                think(s, &shots, &mut state, &mut rng, 250);
+                s.view.places[0].feet = held;
+                if let (false, State::About { walk, .. }) = (was, &state) {
+                    return *walk;
+                }
+            }
+            panic!("it never gave up: {state:?}");
+        };
+        [next(), next()]
+    }
+
+    /// Where the way back gets it nowhere either (every way off is a jump its body gave up), it goes by the keys, so that the stuck
+    /// watch has a body that means to walk.
+    #[test]
+    fn still_there_after_it_stepped_back_it_goes_by_the_keys() {
+        let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
+        man(&mut s, 1, Vec3::new(75.0, 0.0, 5.0));
+        let [first, second] = walks_when_held(&mut s, Vec3::new(12.0, 0.0, 35.0));
+        assert!(matches!(first, Walk::Way(_)), "{first:?}");
+        assert!(matches!(second, Walk::Keys { off_edge: false, .. }), "{second:?}");
+    }
+
+    /// The same on a top 3 m up: down off its edge, not along it; and not into a zone that is on under it.
+    #[test]
+    fn on_a_ledge_with_no_way_it_steps_down_off_the_edge() {
+        use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
+        use mapdata::{Rotation, Shape, ShapeKind, Zone, ZoneKind};
+        let top = crate::v026g::bots::body::tests::floor(30.0, 0.0, 40.0, 40.0, 3.0);
+        let feet = Vec3::new(31.0, 3.0, 10.0);
+        let walks = |zone_below: bool| {
+            let mut s = alone(feet);
+            s.tactics = Tactics::new(
+                field_with_solids(&top, |map| {
+                    solo_points(map);
+                    if zone_below {
+                        let (center, half) = (Vec3::new(25.0, 1.0, 20.0), Vec3::new(5.0, 1.0, 20.0));
+                        map.zones.push(Zone {
+                            kind: ZoneKind::Damage,
+                            name: "shock".into(),
+                            team: -1,
+                            position: center,
+                            protection: None,
+                            damage_type: "shock".into(),
+                            damage: None,
+                            shapes: vec![Shape { kind: ShapeKind::Box, center, rotation: Rotation::IDENTITY, half }],
+                        });
+                    }
+                }),
+                1.0,
+            );
+            man(&mut s, 1, Vec3::new(75.0, 0.0, 5.0));
+            walks_when_held(&mut s, feet)
+        };
+        let [_, down] = walks(false);
+        assert!(matches!(down, Walk::Keys { to, off_edge: true } if to.x < 30.0), "{down:?}");
+        let [_, kept] = walks(true);
+        assert!(!matches!(kept, Walk::Keys { off_edge: true, .. }), "into the zone: {kept:?}");
     }
 
     /// A bot that stood in another play (it healed, or lay at a trap) does not go back the way it came at Prowl's first step.
