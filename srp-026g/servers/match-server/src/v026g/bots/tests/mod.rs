@@ -115,6 +115,7 @@ mod pocket_runs;
 mod press_forecast_cost;
 mod press_forecast_spots;
 mod press_reach;
+mod production_code;
 mod pvb_modes;
 pub(crate) mod real_maps;
 mod reference_replay;
