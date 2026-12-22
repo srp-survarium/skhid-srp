@@ -989,10 +989,19 @@ The other ten calls, including the bloom reductions, retain their original selec
 `tools/check ao-depth-draw` runs the compiler twice in both modes and follows the original and
 patched AO calls to the applied technique, source texture, destination and four offsets in Unicorn.
 
-`ao-receiver-depth@1` (#4284). The half-depth texel gets the depth of the contact AO receiver
+`ao-receiver-depth@2` (#4284, #4413). The half-depth texel gets the depth of the contact AO receiver
 at the centre of its full-resolution texel. At a silhouette it now belongs to one surface.
 The two upsample filters still interpolate this target. It is also used on the earlier weather
 profiles, whose AO programs have their own sampling patterns.
+
+At 0x162EA6..0x162EE6 and 0x163150..0x1631AE the half dimensions are the full
+ones shifted right once with a minimum of one. For full size 2n or 2n+1 and
+n > 0, the full index at half pixel j, floor((j + 0.5) × size / n), is 2j + 1.
+For size 2n it lies on a texel boundary. Interpolated UVs and a multiply can
+round it to the previous texel. In a 96 × 64 rail test 369 of 36,864 receivers
+fell on the other surface under DXVK on an RTX 3060 Ti. Both contact programs
+in `ao-contact@5` and the depth writer use 2 × SV_Position.xy for the index,
+clamped to 0 for size 1. The blocker search and its phase are unchanged.
 
 On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 or 5 at 2 and 3, both
 0.11e's hemisphere program (ssao_accumulation_hq, which 0.11e's stage draws at 2 and 3; its ring

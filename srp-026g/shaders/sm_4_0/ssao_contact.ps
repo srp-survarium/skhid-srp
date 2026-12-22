@@ -109,14 +109,16 @@ float3 tangent(float3 p, float3 a, float3 b)
 
 float4 main(v2p i) : SV_Target
 {
-    // AO is drawn at half resolution. ssao_downsample_depth.ps averages nine
-    // depths: where a rail crosses a wall, that average can lie in empty space.
     // Reconstruct the receiver and its blockers on the full-resolution depth
     // grid so a camera turn does not turn a mixed texel into a moving shadow.
     float2 size;
     t_position.GetDimensions(size.x, size.y);
     float2 texel = 1 / size;
-    float2 centre = (floor(i.tc * size) + 0.5) * texel;
+    // RT 0 and RT 20 have max(1, floor(size / 2)) pixels per axis.
+    // The full-resolution index at half pixel j is 2*j + 1 even on odd
+    // sizes. On even sizes the interpolated UV lies exactly on a texel
+    // boundary and rounding it down can select its neighbour (#4413).
+    float2 centre = (min(i.position.xy * 2, size - 1) + 0.5) * texel;
 
     float z = depth_at(centre);
     float fade = saturate((z - 20) * (1.0 / 30));

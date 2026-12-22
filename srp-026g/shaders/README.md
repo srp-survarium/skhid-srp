@@ -443,7 +443,7 @@ the engine finds every other constant and texture by name.
 
 ### AO receiver depth (#4284)
 
-`ao_receiver_depth_pack.py <output>` builds `ao-receiver-depth@1` for patch 425.
+`ao_receiver_depth_pack.py <output>` builds `ao-receiver-depth@2` for patch 425.
 Only the AO call to the shared reduction uses this technique. Its single depth read
 at the contact receiver's full-resolution texel replaces the average of four. The
 older weather profiles share the target. Check those, thin silhouettes in motion
@@ -847,3 +847,8 @@ are outside its supported subset. Run `tools/check shader-model` for the install
 selector. Each pack using this format also needs a check that rebuilds both programs
 and verifies the pinned files. Compare actual renders for that particular change.
 A matching interface can produce different pixels.
+
+Pair it with `ao-contact@5`. The two programs use the same odd full-resolution
+index per axis from SV_Position, clamped for a one-pixel input (#4413). A tap
+on a blocker still uses its own UV. The contact pack builds with
+`ao.sh pack <stock resources.db> <new folder> 5`.
