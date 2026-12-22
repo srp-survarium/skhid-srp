@@ -86,6 +86,9 @@ fn lands(me: &PlaceView, eye: Vec3, him: &PlaceView, chest: Vec3) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, OnceLock};
+
+    use super::super::super::World;
     use super::super::ctx::DriveShared;
     use super::super::tests::on_the_slab;
     use super::super::{Bot, DriveTick, Intent, MatchView, RouteProgressCache, Searching, Tactics, Tuning, body, lane_draw, motor, threat};
@@ -95,6 +98,12 @@ mod tests {
     use crate::v026g::bots::side_states::SideState;
 
     const ELSEWHERE: Vec3 = Vec3 { x: 5.0, y: 0.0, z: 35.0 };
+
+    /// The field, built once for all the rigs.
+    fn field() -> Arc<World> {
+        static FIELD: OnceLock<Arc<World>> = OnceLock::new();
+        FIELD.get_or_init(crate::v026g::bots::tactics::tests::field).clone()
+    }
 
     /// A body with the battery in its hands on the field's open ground, the enemies it sees, and its ticks.
     struct Rig {
@@ -124,7 +133,7 @@ mod tests {
                 bot,
                 me,
                 men: Vec::new(),
-                tactics: Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0),
+                tactics: Tactics::new(field(), 1.0),
                 tuning,
                 time: 60_000,
             }
@@ -135,13 +144,18 @@ mod tests {
             let place = self.men.len() + 1;
             let feet = self.me.feet + Vec3::new(x, 0.0, z);
             self.men.push(PlaceView { place, side: Side::Lone(place), carrying: None, feet, ..self.me.clone() });
-            for time in [self.time - 400, self.time] {
-                let seen = Percept { who: place, at: feet, error_m: 0.0, time, source: Source::Seen, busy: false };
-                self.bot.memory.update(&[seen], time, |_| 200, 3_000, 20_000);
-            }
+            self.look(self.time - 400);
+        }
+
+        /// It has the men in sight at `time`.
+        fn look(&mut self, time: u32) {
+            let seen = |him: &PlaceView| Percept { who: him.place, at: him.feet, error_m: 0.0, time, source: Source::Seen, busy: false };
+            let seen: Vec<Percept> = self.men.iter().map(seen).collect();
+            self.bot.memory.update(&seen, time, |_| 200, 3_000, 20_000);
         }
 
         fn tick(&mut self) -> Ticked {
+            self.look(self.time);
             self.bot.playing.intent = Intent::to(ELSEWHERE, Pace::Run);
             let places = std::iter::once(self.me.clone()).chain(self.men.iter().cloned()).collect();
             let view = MatchView::for_test(self.time, places);
