@@ -234,7 +234,6 @@ va	status	ref_021d	name
 0x00057110	inferred-medium	0x0003e75b	vostok::sound::sound_order::`scalar deleting destructor'
 0x00057130	inferred-medium	0x0003e778	vostok::sound::sound_response::`scalar deleting destructor'
 0x00057340	inferred-medium	0x0003e8f2	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<16,vostok::threading::single_threading_policy>::node>::allocate
-0x000573c0	inferred-high		vostok::math::float4x4::create_translation
 0x000574a0	inferred-high	0x000284a0	vostok::math::create_scale
 0x00058760	inferred-medium	0x0003f8a0	vostok::sound::sound_scene::stop_produce_sound
 0x00058780	inferred-medium	0x0003f8b8	vostok::sound::sound_scene::stop_propagate_sound
@@ -3675,7 +3674,6 @@ va	status	ref_021d	name
 0x0020ff90	inferred-medium		vostok::network_core::cyclic_difference<unsigned char>
 0x00218bf0	inferred-medium		survarium::replay_network_client::tick
 0x00248160	inferred-medium		survarium::booby_trap::explode
-0x00248720	inferred-medium		survarium::grenade::explode
 0x0027cbf0	inferred-medium		survarium::network_client::send_match_messages
 0x002cbc60	inferred-high		survarium::pvp_match_core_cook::on_resources_loaded
 0x002d1ce0	inferred-medium		survarium::game_world_core::tick_game_effect_player
@@ -3794,8 +3792,6 @@ va	status	ref_021d	name
 0x00248600	inferred-high		survarium::grenade_core_client::remove_model_and_body
 0x00248650	inferred-medium		survarium::grenade::update
 0x00248650	inferred-high		survarium::grenade_core_client::update
-0x00248720	inferred-high		survarium::grenade::explode
-0x00248720	inferred-medium		survarium::grenade_core_client::explode
 0x00297100	inferred-medium		survarium::grenade_set::show_in_hand
 0x003056d0	inferred-high		survarium::booby_trap_core::explode
 0x0033a770	inferred-high		survarium::weapon_core_throw_grenade_state::release_grenade

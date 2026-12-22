@@ -3232,3 +3232,5 @@ vostok::render::local_draw_frame	plane_range	0x28	f32	after the cone correction 
 vostok::render::shadow_light_args	light	0xC	ptr<vostok::render::light>	render_shadowed_light's EBP frame, second argument (0x193642, 0x194037, 0x194239 and 0x194669)
 vostok::render::face_draw_frame	range	0x30	f32	render_shadowed_light's clamped bound range (0x19366F or 0x193677, 0x19402D and 0x19422F)
 vostok::render::backend	pixel_program_stamp	0x2A3C	u32	matched against the host's +28h before setting a pixel constant (0x19463B and 0x132A90)
+survarium::grenade_core	particle_origin	0x200	f32	three floats at +200h..+208h used for the blast's particle transform (0x248765, 0x248795 and 0x2488E4..0x2488EF)
+vostok::particle::particle_emitter_instance	system	0x1D0	ptr<vostok::particle::particle_system_instance>	the playing system (0x35EECE, reads the instance's +2FCh)

@@ -167,6 +167,7 @@ pub fn grenade_destroy(ctx: &Context<'_>) {
         let Some(grenade) = raw::site::smoke_grenade_destroy::grenade(ctx).and_then(|g| ours(g)) else { return };
         let green = grenade.toxic_particle();
         for instance in [grenade.particle(), green].into_iter().flatten() {
+            super::smoke_card::forget(ctx.thread(), instance);
             release_hold(ctx.thread(), instance);
         }
         if let Some(instance) = green {
@@ -450,10 +451,14 @@ pub fn play(ctx: &mut Context<'_>) -> bool {
         if !smoke_grenade(grenade) {
             return false;
         }
-        let skills = thrower(grenade).map(super::technical::skills).unwrap_or_default();
+        let owner = thrower(grenade);
+        let skills = owner.map(super::technical::skills).unwrap_or_default();
         let green = grenade.toxic_particle().filter(|_| skills.toxic_rate() > 0.0);
         let instance = green.or(grenade.particle());
         if let Some(instance) = instance {
+            // The translation supplied to the renderer is the grenade's
+            // +200h, distinct from the simulation's +1C0h centre.
+            super::smoke_card::prepare(ctx, instance, owner, floats(grenade.particle_origin()));
             hold(ctx.thread(), instance, skills);
         }
         green

@@ -15,6 +15,7 @@ pub(crate) enum Burst {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Card {
+    index: usize,
     pub(crate) centre: [f32; 3],
     pub(crate) side: f32,
     pub(crate) radians: f32,
@@ -23,11 +24,15 @@ pub(crate) struct Card {
 }
 
 impl Burst {
+    fn count(self) -> u32 {
+        match self {
+            Self::Centre => CENTRE as u32,
+            Self::Body => BODY as u32,
+        }
+    }
+
     pub(crate) fn card(self, slot: u32) -> Option<Card> {
-        let count = match self {
-            Self::Centre => 5,
-            Self::Body => 50,
-        };
+        let count = self.count();
         if slot >= count {
             return None;
         }
@@ -57,13 +62,100 @@ impl Burst {
         for _ in 0..i {
             (x, z) = (x * COS - z * SIN, x * SIN + z * COS);
         }
+        let index = slot as usize + match self {
+            Self::Centre => 0,
+            Self::Body => CENTRE,
+        };
         Some(Card {
+            index,
             centre: [x, y, z],
             side,
             radians: TAU * fraction(31 * i + 1),
             turns_per_second: -0.051 + 0.110 * fraction(23 * i + 4),
             seed: count + i,
         })
+    }
+}
+
+/// One entry per slot in the two bursts. A clear ray keeps the precise
+/// original float3. On a hit, round toward the blast with a resolution
+/// better than 0.13 mm over the longest ray.
+#[derive(Clone, Copy)]
+pub(crate) struct Layout([u16; CARDS]);
+
+const CENTRE: usize = 5;
+const BODY: usize = 50;
+const CARDS: usize = CENTRE + BODY;
+const FULL: u16 = u16::MAX;
+const CLEARANCE: f32 = 0.08;
+
+impl Layout {
+    /// Only the game's thread traces rays. Pass the particle thread a
+    /// value, independent of the lifetimes of the player and the world.
+    pub(crate) fn trace(origin: [f32; 3], mut hit: impl FnMut([f32; 3], f32) -> Option<[f32; 3]>) -> Option<Self> {
+        use ragdoll::math::{Vec3, clamp};
+
+        let vec = |[x, y, z]: [f32; 3]| Vec3::new(x, y, z);
+        let from = vec(origin);
+        if !from.is_finite() {
+            return None;
+        }
+        let mut layout = Self([FULL; CARDS]);
+        for burst in [Burst::Centre, Burst::Body] {
+            for i in 0..burst.count() {
+                let card = burst.card(i)?;
+                let target = vec(card.centre);
+                let length = target.length();
+                let direction = target.direction()?;
+                let Some(point) = hit([direction.x, direction.y, direction.z], length) else { continue };
+                let distance = (vec(point) - from).dot(direction);
+                if (0.0..=length + 0.001).contains(&distance) {
+                    let allowed = clamp((distance - CLEARANCE) / length, 0.0, 1.0);
+                    layout.0[card.index] = (allowed * f32::from(FULL)) as u16;
+                }
+            }
+        }
+        layout.0.iter().any(|&v| v < FULL).then_some(layout)
+    }
+
+    fn apply(&self, card: &mut Card) {
+        let scale = self.0[card.index];
+        if scale != FULL {
+            let fraction = f32::from(scale) / f32::from(FULL);
+            card.centre = card.centre.map(|v| v * fraction);
+        }
+    }
+}
+
+/// A grenade owns each playing system until destruction. Keep only the
+/// obstructed layouts, replacing an instance at replay and forgetting it
+/// on destruction. No engine call takes place under this table's lock.
+pub(crate) struct Layouts<Key> {
+    entries: [Option<(Key, Layout)>; 32],
+    next: usize,
+}
+
+impl<Key: Eq + Copy> Layouts<Key> {
+    pub(crate) const fn new() -> Self {
+        Self { entries: [None; 32], next: 0 }
+    }
+
+    pub(crate) fn replace(&mut self, key: Key, layout: Option<Layout>) {
+        if let Some(slot) = self.entries.iter_mut().find(|e| e.is_some_and(|(k, _)| k == key)) {
+            *slot = layout.map(|l| (key, l));
+        } else if let Some(layout) = layout {
+            // Prefer a free slot. When full, rotate through the table.
+            // A displaced instance falls back to its unmodified pattern.
+            let index = self.entries.iter().position(Option::is_none).unwrap_or(self.next);
+            self.entries[index] = Some((key, layout));
+            self.next = (index + 1) % self.entries.len();
+        }
+    }
+
+    pub(crate) fn apply(&self, key: Key, card: &mut Card) {
+        if let Some((_, layout)) = self.entries.iter().flatten().find(|(k, _)| *k == key) {
+            layout.apply(card);
+        }
     }
 }
 
@@ -105,5 +197,42 @@ mod tests {
             assert_eq!(burst.card(count), None);
             assert_eq!(burst.card(u32::MAX), None);
         }
+    }
+
+    #[test]
+    fn clear_and_blocked_rays_and_reused_instances() {
+        let mut layouts = Layouts::new();
+        assert!(Layout::trace([0.; 3], |_, _| None).is_none());
+        assert!(Layout::trace([f32::NAN; 3], |_, _| unreachable!()).is_none());
+        let mut n = 0;
+        let half = Layout::trace([0.; 3], |dir, len| {
+            n += 1;
+            Some(dir.map(|c| c * len * 0.5))
+        });
+        assert_eq!(n, CARDS);
+        let close = Layout::trace([0.; 3], |_, _| Some([0.; 3]));
+        let original = Burst::Body.card(6).unwrap();
+        let card = |layouts: &Layouts<u8>, id| {
+            let mut c = original;
+            layouts.apply(id, &mut c);
+            c
+        };
+        layouts.replace(1, half);
+        layouts.replace(2, close);
+        let short = card(&layouts, 1);
+        assert!(short.centre[1] > 0.0 && short.centre[1] < original.centre[1] * 0.5);
+        assert_eq!(short.side, original.side);
+        assert_eq!(card(&layouts, 2).centre, [0.; 3]);
+        assert_eq!(card(&layouts, 3), original);
+        layouts.replace(1, close);
+        assert_eq!(card(&layouts, 1), card(&layouts, 2));
+        layouts.replace(1, None);
+        assert_eq!(card(&layouts, 1), original);
+        assert_eq!(card(&layouts, 2).centre, [0.; 3]);
+        for id in 3..=100 {
+            layouts.replace(id, half);
+            assert_eq!(card(&layouts, id), short);
+        }
+        assert_eq!(card(&layouts, 2), original);
     }
 }

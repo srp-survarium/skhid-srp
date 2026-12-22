@@ -2669,6 +2669,7 @@ va	name	location	role	basis
 0x002474a0	survarium::player::mt_draw	byte [EBX+0F4E2h] at 0x24757C	the player's model not seen the last frame (0x247519, setb); `je 0x247592` draws, then `cmp dword [ebx+12Ch],0 / jne 0x247811` culls; EAX = [player+F290h] live into 0x247592	observed
 0x002474a0	survarium::player::mt_draw	dword [[[EBX+0F290h]+108h]+110h] at 0x247513	the model's render instance's frame last seen, compared with the render world's frame count ([[[[EBX+0F478h]+534Ch]+164h]]+28h, 0x2474F0..0x24750A): below it, +F4E2h is 1 (setb 0x247519)	observed
 0x002474a0	survarium::player::mt_draw	byte [EBP-1] at 0x247576	the world's own player (0x2474E0..0x2474EC): its model and held item are drawn (jne 0x247592) whatever +F4E2h says; the not-seen cull applies to the other players only; only model +10Dh 0 (out of the scene, 0x247569) takes the culled path for it	observed
+0x00248720	survarium::grenade<survarium::grenade_core>::explode	ECX	this grenade in ESI (0x24872C), +200h the float3 passed to create_translation at 0x2488EA for particle play (0x248947)	observed
 0x00248ad0	survarium::step_manager::on_step	ECX	step_manager (+4 the game world)	observed
 0x00248ad0	survarium::step_manager::on_step	EAX	foot position (float3*; the ground ray starts 1 m above it, 2 m long)	observed
 0x00248ad0	survarium::step_manager::on_step	entry ESP+4	step direction (float3*)	observed
@@ -3840,6 +3841,7 @@ va	name	location	role	basis
 0x0035e710	vostok::particle::particle_emitter_instance::process_event	entry ESP+12	position float3	observed
 0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	entry ESP+4	particle_emitter_instance (+20Ch attempts, +1E8h emitter definition)	observed
 0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	entry ESP+8	tick seconds forwarded to the action initializers	observed
+0x0035ebc0	vostok::particle::particle_emitter_instance::append_particles	EBX at 0x35ECD6	emitter instance from entry ESP+4, system +1D0h (tick at 0x35EECE), definition +1E8h, active matrix +0Ch or +8Ch by +8h	observed
 0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+4	emitter definition	observed
 0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+8	allocator for burst records and curves	observed
 0x00364740	vostok::particle::load_emitter_properties [descriptive]	entry ESP+12	properties binary_config_value	observed
