@@ -4778,7 +4778,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Stamina regeneration
 st_srp_regeneration_to	Heals to %1$s in
 st_srp_render_scale	3D render scale
-st_srp_render_scale_hint	Restart to change the 3D scale. The HUD stays native.\n+ 67% and 85% need TAA and draw fewer pixels.\n- Fine edges can shimmer. Above 100% is smoother and slower.
+st_srp_render_scale_hint	Scales the 3D scene. The HUD stays native.\n+ 67% and 85% need TAA and draw fewer pixels.\n- Fine edges can shimmer. Above 100% is smoother and slower.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics

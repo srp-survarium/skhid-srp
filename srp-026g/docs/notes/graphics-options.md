@@ -98,7 +98,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 - **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.
-  The presets leave 3D render scale alone. Its changes take effect after restart.
+  The presets leave 3D render scale alone. Apply changes it at the next frame, without a restart
+  (the window's targets are made again at the new size; renderer-026g.md §10.1, "Changed at Apply").
   The two additional choices, 85% TAA and 67% TAA, request a smaller scene
   for temporal reconstruction. With AA off or FXAA they keep the full window
   size. Turning TAA back on resumes the requested scale. The menu stores
