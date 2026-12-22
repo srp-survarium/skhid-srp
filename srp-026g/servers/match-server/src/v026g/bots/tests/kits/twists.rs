@@ -111,7 +111,7 @@ fn a_bot_draws_its_kit_for_every_life_of_a_dealt_hand() {
 /// A step of the poll picks it, once play has begun, and keeps each choice for the games: a kit other than the one chosen before.
 #[test]
 fn a_drawn_kit_is_a_choice_the_games_are_told() {
-    let mut bots = in_a_match_of(Armed::Pistols(Pair::deal(pistols::Band::Low, &mut rolls(3))), Side::Lone(0));
+    let mut bots = in_a_match_of(Armed::Pistols(Pair::deal(pistols::Band::Low, &mut rolls(3))), &[Side::Lone(0)]);
     bots.entered(0, true, 0);
     let mut notes = Vec::new();
     let mut lives = |bots: &mut Bots, playing| {
