@@ -161,7 +161,9 @@ class Match:
         if cell.version in ("catch", "race") and not isinstance(lone.get(cell.version), dict):
             return None
         kind = ARMS.get(lone.get("arms"))
-        if kind is None:
+        # What every reading stands on: whose kills, of how many places, in how long.
+        crews = lone.get("by_crew")
+        if kind is None or not crews or "played_s" not in lone or not all({"places", "kills"} <= crew.keys() for crew in crews):
             return None
         stuck = (sums.get("owner") or {}).get("stuck") or 0
         untold = bool(stuck) and "STUCKEP place=" not in text

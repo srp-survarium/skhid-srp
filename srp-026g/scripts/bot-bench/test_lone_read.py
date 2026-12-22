@@ -263,6 +263,13 @@ class Rooms(LoneReadTest):
             with self.subTest(evidence):
                 self.assertEqual(self.status(self.folder.read(evidence=evidence), "lockouts and loops"), status)
 
+    def test_a_log_without_its_crews_or_its_length_is_no_match(self) -> None:
+        for more in ({"by_crew": None}, {"played_s": None}, {"arms": None}, {"places": 10}):
+            with self.subTest(more):
+                text = lone_log("ffa8-m3-s1", **{k: v for k, v in more.items() if k != "arms"})
+                text = text.replace('"arms": "one"', '"arms": "two"') if "arms" in more else text
+                self.assertIsNone(lone_read.Match.parse(Cell.parse("ffa8-m3-s1"), text))
+
     def test_a_number_the_log_lacks_is_no_pass(self) -> None:
         self.rooms(b={"commander_passes_max": None}, end=False)
         verdict = self.folder.read()
