@@ -124,7 +124,7 @@ pub(super) struct TeamThreat {
     /// the Breach counts for the match-end lines.
     pub(super) play_counts: super::team::PlayCounts,
     /// [threat.breach] The enemies the team killed of the last [`DEATH_KEPT_MS`] and its killers (the kill feed's).
-    pub(super) kills: Vec<super::breach::Kill>,
+    pub(super) kills: Vec<super::breach::OurKill>,
     /// [A342c `threat.replan_on_cue`] The cued spots its bots were told to look at their routes for.
     pub(super) cued_seen: Vec<u32>,
 }

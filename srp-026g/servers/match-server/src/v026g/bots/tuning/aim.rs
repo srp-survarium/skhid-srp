@@ -614,7 +614,7 @@ pub(crate) struct SkillTuning {
     /// every skill; the advanced tactics are used as today at `today` (0.6, the High tier's start), less below it down to each
     /// row's floor at skill 0, a little more above it up to its top at `top_at`. `None`: every tactic as today at every skill.
     pub(crate) tactics: Option<SkillTactics>,
-    /// [N1] Two teams take a death's killer from the world's who-killed-whom table (`view::KillFeed`), as every match of single
+    /// Two teams take a death's killer from the world's who-killed-whom table (`view::KillFeed`), as every match of single
     /// players does; off: from whose kills rose since the last world. Match-wide. The bench's switch: it goes, on, once the team
     /// bench has passed.
     pub(crate) kills_from_table: bool,

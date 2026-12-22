@@ -185,7 +185,7 @@ impl Bots {
                 if winners.threat.breach.is_some() {
                     let kills = &mut self.sides.side_mut(other).features.threat.kills;
                     kills.retain(|k| time.saturating_sub(k.time) <= threat::DEATH_KEPT_MS);
-                    kills.push(super::breach::Kill {
+                    kills.push(super::breach::OurKill {
                         victim: a.place,
                         killer,
                         time,
