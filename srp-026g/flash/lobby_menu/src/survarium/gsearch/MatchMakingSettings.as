@@ -1380,6 +1380,7 @@ package survarium.gsearch
             i++;
          }
          this.pvbMaps = maps;
+         this.pvbMode = this.pvbModeIn(maps);
          i = 0;
          while(i < maps.length)
          {
@@ -1450,6 +1451,28 @@ package survarium.gsearch
             i++;
          }
          return out;
+      }
+      
+      // The mode chosen by the number `maps` has for it: Roulette's changes with the player's level (its bands,
+      // Modes.tsv's 14 to 16), and is one mode to the player, under one name.
+      protected function pvbModeIn(maps:Array) : int
+      {
+         var name:String = this.pvbModeName(this.pvbMode);
+         var same:int = this.pvbMode;
+         var i:int = 0;
+         while(i < maps.length)
+         {
+            if(int(maps[i].mode) == this.pvbMode)
+            {
+               return this.pvbMode;
+            }
+            if(name.length > 0 && this.pvbModeName(int(maps[i].mode)) == name)
+            {
+               same = int(maps[i].mode);
+            }
+            i++;
+         }
+         return same;
       }
       
       protected function pvbAnswer(head:String) : void

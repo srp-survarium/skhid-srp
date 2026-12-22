@@ -18,6 +18,7 @@ package
    // - the loading screen of the match it starts: the version's own icon, whatever the rooms' poll says
    //   meanwhile, until the game leaves the lobby or a room's match is made instead;
    // - a version the next status has not (the player's level changed): the free-for-all on that map;
+   //   Roulette by another band's number: Roulette still;
    // - every language: each mode's name inside a row of the menu;
    // - the base commit's movie (`old`), if it knows no `F` row: as without those rows. One that does
    //   has nothing to compare: a change's own checks are the new movie's.
@@ -260,6 +261,10 @@ package
          same("the next status keeps the version and its map",menus[1].selectedIndex + " " + menus[2].selectedIndex,"7 1");
          menu.tell(HEADER,TEAMS.concat(["F;46;1;8.9.14;5","F;47;2;8.9.14;5"]));
          same("a version gone: the free-for-all",ids(1).split(" ")[menus[1].selectedIndex],"8");
+         same("on the same map",ids(2).split(" ")[menus[2].selectedIndex],"47");
+         menu.chooseMode(14);
+         menu.tell(HEADER,TEAMS.concat(ALONE));
+         same("Roulette of another band: Roulette",ids(1).split(" ")[menus[1].selectedIndex],"16");
          same("on the same map",ids(2).split(" ")[menus[2].selectedIndex],"47");
          menu.tell(HEADER,TEAMS);
          same("every version gone: a map that is offered",ids(1).split(" ")[menus[1].selectedIndex] + " " + ids(2).split(" ")[menus[2].selectedIndex],"2 61");
