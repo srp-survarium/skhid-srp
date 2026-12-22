@@ -691,3 +691,16 @@ it was. 1,888 constant-normal keys use their exact original DXBC. The
 other 7,230 have two extra temporaries and 16 extra instructions.
 `tools/check specular-aa` rebuilds all 9,118 keys and both mask entries.
 A change to either underlying family needs a rebuild of this pack too.
+## Horizon AO (patch 240, #4291)
+
+`tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
+builds `horizon-ao@1` from `sm_4_0/horizon_ao.ps` and
+`sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
+version with the second color target. All four are new families.
+`tools/check horizon-ao` compares the files and manifest. `tools/check
+ao-contact` exercises both effect compilation rounds and target lifetimes.
+
+Turn on Horizon AO in Graphics and restart. Try Ambient occlusion High,
+Ultra with and without SSDO, then Low and Off. Compare a flat wall at a
+steep angle, a corner, a doorway in sunlight and a fence in motion.
+`docs/notes/renderer-026g.md` 5.6 describes the scene gates and resolve.

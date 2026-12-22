@@ -647,6 +647,7 @@ va	status	ref_021d	name
 0x0017ca20	reviewed	0x0010c857	vostok::render::stage_pre_rain::execute
 0x0017cec0	reviewed	0x0010cd61	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion
 0x0017d230	verified		vostok::render::stage_ambient_occlusion::is_effects_ready
+0x0017d260	verified		vostok::render::fill_surface
 0x0017d530	reviewed	0x0010d0f0	vostok::render::stage_ambient_occlusion::clear_surfaces
 0x0017d880	reviewed	0x0010d312	vostok::render::stage_ambient_occlusion::execute
 0x0017f1c0	reviewed	0x0010d9c1	vostok::render::effect_sky_ambient_occlusion::compile

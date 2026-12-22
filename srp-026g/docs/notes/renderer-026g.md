@@ -1019,6 +1019,37 @@ RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition 
 and by the point and spot light shaders (4.4). Only with `r_ambient_occlusion_quality` = 3 and
 `r_ssdo`. Both options are user graphics settings (`st_options_ssao`, `st_options_ssdo` strings).
 
+**Horizon AO (#4291, optional).** Patch 83 reads `srp_horizon_ao` once
+at startup. On that run patch 240 appends techniques 6 and 7 to SSAO,
+then technique 4 to each spatial filter. Both passes of the effect cook
+(request and build) use the same setting. Each filter compiler repeats
+only technique 2, using its original binding list. The shader names are
+in `horizon_ao_pack.py`. No original shader or index is replaced.
+
+At 0x17D92B each enabled execution chooses once, before any AO draw.
+Quality 2 or 3, opt+12Eh on, a nonnegative radius and a non-0.11e scene
+give the new path. It clears the local temporal flag at ESP+14h for
+this invocation. Quality 3 with r_ssdo takes 7. The stage skips the
+separate draw inside the SSDO markers at 0x17D9D5 and leaves EBX and
+ESP+24h intact. At 0x17DAAB, get_rt(28) supplies the vacant second
+argument to fill_surface (0x17D260). The game binds rt 20 and 28 from
+the two references and releases both after drawing. Without SSDO the
+stage takes 6 and only rt 20. Both use the spatial filter at 0x17DBBD,
+writing rt 21 and, for the directional version, rt 29. The light
+shaders, half-depth downsample and disabled-frame clears are unchanged.
+
+The horizon search takes eight depth samples on each side of two
+view-space slices. Each side integrates the cosine lobe from the eye to
+the first visible horizon. The reference arc ends on the local tangent
+plane. Removing the blocked part gives visibility and the first moment
+of the visible lobe. The light shaders subtract the **blocked** direction,
+so RGB encodes the opposite of the visible bend projected into the
+tangent plane. Its magnitude is bounded by the loss in alpha before
+quantization, scaled by 0.16 for the existing sixth power. RGBA8 rounds
+the neutral 0.5 components, so very small gains remain possible.
+The 4×4 resolve covers one whole angular period at constant depth.
+Varying weights at discontinuities can leave shimmer. No history is read.
+
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
 the shading normal. Of 32 directions to other points in rt 1, each with a dot product of at
