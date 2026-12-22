@@ -40,6 +40,9 @@ super::num::numbers! { Grab {
     ODDS_M = 8.0,
     /// An enemy known this long ago still counts where he was, s.
     KNOWN_S = 6.0,
+    /// On the way to the artefact, until it is a few metres off, an enemy the bot sees within this is fought where it stands, metres (0:
+    /// it walks on).
+    FIGHT_M = 0.0,
     /// On the way the press waits until the view takes it from this far behind the eye and to each side of it too, metres: a body at a
     /// run is a few decimetres off where it is reckoned to be.
     MARGIN_M = 0.2,
@@ -320,6 +323,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         *state = State::take(cx, rule, at, tried + 1);
     }
     let near = (at - cx.me.eye()).length() <= LOOK_M;
+    if !near && let Some(fight) = evade::fights(cx, cx.num(n::FIGHT_M)) {
+        return Step::Continue(fight);
+    }
     let go = Intent::to(stand.feet, Pace::Run).within(AT_STAND_M).using_on_meet(UseOn::Artefact { at, rule, margin_m });
     let go = if near { go.looking(Look::Use(at)) } else { go };
     Step::Continue(if near && stand.crouch { go.crouched() } else { go })
