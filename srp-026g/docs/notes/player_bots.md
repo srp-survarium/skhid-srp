@@ -596,6 +596,23 @@ Batteries layouts, two on each Timed Batteries layout); the Research
 layout's three units have stands both sides reach. Not played. Not
 released.
 
+Free for All has ten daytime sources (2026-12-22): `day_8` of the original
+eight levels, Experimental Pool and Training Camp. Catch the Battery and
+Arms Race play the same projects under their own map ids. Their map files
+hold the solo spawns alone (`maps::sides_of_project`). The other weathers
+of the eight levels share the day's files. Twelve of the sixteen match it
+after normalizing the project name. Evening and rain on Vostok and Fort
+differ by just the pieces reviewed for Team Deathmatch: Vostok's bulbs and
+shade, Fort's three groups of barrels. The bushes are the day's in every
+weather. The rows offer nothing by themselves: a version is offered once
+`pvb::BOT_PLAYS` has its row.
+
+The pinned digests were renewed on 2026-12-22 for revision 112's content.
+33 of the 41 older pairs had moved. In 21 of them the two sides still
+differ by the same pieces as when they were pinned. In the 12 pairs of the
+v0.21 ports of School and Chemical Plant, artefacts changed and nothing
+else (the ports' respawn chance 0.5 to 1, Sponge for Spring, Rattle).
+
 To check the list, dump all projects from the same mounted game resources
 with `mapdata-dump`. Set `SRP_BOT_PROJECT_DUMPS` to that directory and
 `SRP_GAME_DATA` to the corresponding server game data. Run the ignored
