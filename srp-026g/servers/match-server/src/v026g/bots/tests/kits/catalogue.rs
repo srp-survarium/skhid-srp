@@ -52,7 +52,7 @@ fn differences() -> BTreeMap<&'static str, Vec<String>> {
                 let who = BotIdentity { equipment, role };
                 let profile = bot_profile(1, 0, role, equipment);
                 let mut table = alone(who, Side::FIRST, true).with_tiers(&[Some(who)]);
-                let mut issued = alone(who, Side::FIRST, true).with_issued_kits(&[Some(who)], &[profile]).unwrap();
+                let mut issued = alone(who, Side::FIRST, true).with_issued_kits(&[Some(who)], &[profile], None).unwrap();
                 // From a kit it does not start in, so each is worn once.
                 for number in [1, 2, 0] {
                     table.worn_kit(0, number, 1_000);
@@ -124,7 +124,7 @@ fn a_bot_has_the_technical_skills_of_its_issued_kits() {
     assert_ne!(ranked, technical_skills::Skills::default());
     let own = Side::Lone(0);
     for (side, issued, has) in [(Side::FIRST, false, false), (Side::FIRST, true, true), (own, false, true), (own, true, true)] {
-        let bots = alone(who, side, issued).with_issued_kits(&[Some(who)], std::slice::from_ref(&profile)).unwrap();
+        let bots = alone(who, side, issued).with_issued_kits(&[Some(who)], std::slice::from_ref(&profile), None).unwrap();
         let technical = bots.bots[0].as_ref().unwrap().gear.technical;
         assert_eq!(technical, if has { ranked } else { technical_skills::Skills::default() }, "{side:?}, kit.issued {issued}");
     }

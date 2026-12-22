@@ -159,8 +159,9 @@ impl Bot {
     }
 
     /// Its kits are those the match issued its place (`registry::Equipment::arm`), by their numbers there, each full; its first
-    /// life is in the lowest the match loads. Its role still makes its personality. For a bot made before its life begins.
-    pub(super) fn arm_issued(&mut self, profile: &MatchProfile) -> Result<(), guns::ArmError> {
+    /// life is in the lowest the match loads, on each rung of Arms Race's `ladder` too, if the match has one. Its role still makes
+    /// its personality. For a bot made before its life begins.
+    pub(super) fn arm_issued(&mut self, profile: &MatchProfile, ladder: Option<&Ladder>) -> Result<(), guns::ArmError> {
         // As in `arm`: the bench's upgrades for one team only.
         #[cfg(test)]
         let _kit = tests::team_kit_scope(self.side);
@@ -168,19 +169,13 @@ impl Bot {
         for number in guns::loaded_kits(profile) {
             kits[number] = Some(KitArms::issued(profile, number)?);
         }
-        let first = guns::loaded_kits(profile).next().ok_or(guns::ArmError::NoKit)?;
+        let first = guns::first_kit(profile).ok_or(guns::ArmError::NoKit)?;
+        self.gear.ladder = ladder.map(|ladder| LadderArms::issued(profile, first, ladder)).transpose()?;
         let modifiers = &profile.kits[first].modifiers;
         self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
         self.hits.fall_scale = Some(fall_scale(modifiers));
         self.features.traps.habit = traps::Habit::issued(profile);
         self.start_in(first, kits);
-        Ok(())
-    }
-
-    /// [Arms Race] What it is armed with on each rung of `ladder`, the one `profile` was issued with; after
-    /// [`Self::arm_issued`].
-    pub(super) fn arm_ladder(&mut self, profile: &MatchProfile, ladder: &Ladder) -> Result<(), guns::ArmError> {
-        self.gear.ladder = Some(LadderArms::issued(profile, self.gear.kit, ladder)?);
         Ok(())
     }
 

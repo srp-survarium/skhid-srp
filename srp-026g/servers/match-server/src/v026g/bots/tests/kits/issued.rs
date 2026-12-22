@@ -22,7 +22,7 @@ fn armed(profile: &MatchProfile) -> Result<Bots, (usize, ArmError)> {
         0x41F, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST], &[true], &[Some(FLANKER.name())], Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_issued_kits(&[Some(BotIdentity { equipment: equipment(BotTier::Mid), role: FLANKER })], std::slice::from_ref(profile))
+    .with_issued_kits(&[Some(BotIdentity { equipment: equipment(BotTier::Mid), role: FLANKER })], std::slice::from_ref(profile), None)
 }
 
 /// The flanker's own three kits.
@@ -250,7 +250,7 @@ fn the_bench_gives_the_upgrades_to_one_teams_issued_kits() {
         0x420, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST, Side::SECOND], &[true; 2], &[Some(FLANKER.name()); 2], Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_issued_kits(&[Some(flanker); 2], &[three_kits(), three_kits()])
+    .with_issued_kits(&[Some(flanker); 2], &[three_kits(), three_kits()], None)
     .unwrap();
     for (team, bot) in bots.bots.iter().flatten().enumerate() {
         let gun = bot.reflex.held_gun();
@@ -283,7 +283,7 @@ fn a_bot_that_cannot_be_armed_says_why() {
         0x421, survarium::v026g::maps::RuleMode::Batteries, 1,
         &[Side::FIRST], &[true], &[Some(FLANKER.name())], Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_issued_kits(&[None], &[]);
+    .with_issued_kits(&[None], &[], None);
     assert_eq!(none.err(), Some((0, ArmError::NoProfile)));
     assert_eq!(ArmError::NoAmmo { kit: 2 }.to_string(), "kit 3 has no ammunition for weapon 1", "the log counts kits from 1");
 }

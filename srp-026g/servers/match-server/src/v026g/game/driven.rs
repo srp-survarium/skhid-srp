@@ -51,7 +51,7 @@ use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
 use crate::v026g::bots::body::Fix;
-use crate::v026g::bots::guns::{ArmError, first_kit, on_rung};
+use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -593,10 +593,10 @@ fn arm(
     profiles: &[MatchProfile],
 ) -> Result<Bots, (usize, ArmError)> {
     match (equipment, sides) {
-        (Equipment::ArmsRace(race), _) => bots.with_issued_kits(identities, profiles)?.with_ladder(race.ladder(), profiles),
-        (Equipment::FactionWars { .. }, _) | (Equipment::AsPlayed, Sides::Own) => bots.with_issued_kits(identities, profiles),
-        (Equipment::AsPlayed, Sides::Teams) if bots.match_wide_tuning().kit.issued => bots.with_issued_kits(identities, profiles),
-        (Equipment::AsPlayed, Sides::Teams) => Ok(bots.with_tiers(identities)),
+        (Equipment::AsPlayed, Sides::Teams) if !bots.match_wide_tuning().kit.issued => Ok(bots.with_tiers(identities)),
+        (Equipment::ArmsRace(_) | Equipment::FactionWars { .. } | Equipment::AsPlayed, _) => {
+            bots.with_issued_kits(identities, profiles, equipment.ladder().as_ref())
+        }
     }
 }
 
@@ -624,8 +624,8 @@ struct ProfileGun<'a> {
 impl<'a> ProfileGun<'a> {
     /// The gun `recipe` puts in the hands of the place of profile `own`, in kit `kit` (client patch 85): a kit gun is its donor's,
     /// the profile, kit and slot it was cooked from (a player sees the gun in the hands, whoever's it was); a gun of the
-    /// match's `ladder` is his own kit's on that rung. `None`: a donor who is not in the match's list, or a build of the
-    /// shooting range's desk, which no profile holds.
+    /// match's `ladder` is his own kit's on that rung. `None`: a donor who is not in the match's list, a kit his own
+    /// profile has not, or a build of the shooting range's desk, which no profile holds.
     fn picked(recipe: Recipe, own: &MatchProfile, kit: usize, ladder: Option<&Ladder>, profiles: &'a [MatchProfile]) -> Option<Self> {
         match recipe {
             Recipe::Kit(gun) => {
@@ -633,8 +633,8 @@ impl<'a> ProfileGun<'a> {
                 Some(Self { profile: Cow::Borrowed(profile), kit: usize::from(gun.kit.get()), slot: usize::from(gun.slot.slot()) })
             }
             Recipe::Ladder(gun) => {
-                let rung = ladder?.gun(RungGun::new(gun.get())?);
-                Some(Self { profile: Cow::Owned(on_rung(own, kit, &rung)), kit, slot: usize::from(recipe.slot().slot()) })
+                let rung = picked_rung(gun, ladder)?;
+                Some(Self { profile: Cow::Owned(on_rung(own, kit, &rung)?), kit, slot: usize::from(recipe.slot().slot()) })
             }
             Recipe::Desk(_) => None,
         }
@@ -1153,6 +1153,7 @@ impl Game {
         );
         // [Gap 3, A388 (e) gap 5] The player blocks, for the mixing trees: split at the first body seen reloading, else never.
         let mut blocks: Option<Vec<survarium::v026g::match_msgs::players::PlayerBlock>> = None;
+        let ladder = self.formed.equipment.ladder();
         for (place, world) in checked.places.iter().enumerate() {
             let Some(world) = world else {
                 continue;
@@ -1288,7 +1289,9 @@ impl Game {
                     .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
                     .and_then(|events| {
                         let clip_s = self.formed.profiles.get(place).and_then(|profile| {
-                            crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns, pick, &profile.items)
+                            crate::v026g::bots::guns::world_reload_clip_s(
+                                &world.supplies, &world.guns, pick, ladder.as_ref(), &profile.items,
+                            )
                         });
                         crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
                     });
@@ -1350,7 +1353,9 @@ impl Game {
                         .and_then(|block| block.animation)
                         .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
                         .and_then(|events| {
-                            let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns, pick, &profile.items);
+                            let clip_s = crate::v026g::bots::guns::world_reload_clip_s(
+                                &world.supplies, &world.guns, pick, ladder.as_ref(), &profile.items,
+                            );
                             crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
                         })
                 {
@@ -1466,7 +1471,7 @@ impl Game {
                 && let now = (SpeedKit { kit: supplies.kit, hands_slot: supplies.hands_slot, rung })
                 && sent != now
                 && let kit = usize::from(supplies.kit)
-                && let on = rung.zip(ladder).map(|(gun, ladder)| on_rung(profile, kit, &ladder.gun(gun)))
+                && let on = rung.zip(ladder).and_then(|(gun, ladder)| on_rung(profile, kit, &ladder.gun(gun)))
                 && let Some(speeds) = survarium::v026g::bot_skills::profile_kit_speeds(on.as_ref().unwrap_or(profile), kit)
             {
                 walkers.speed_kits[place] = Some(now);

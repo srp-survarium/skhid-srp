@@ -142,7 +142,8 @@ impl RaceRule {
         assert!(profiles.len() <= PLACES, "{} places", profiles.len());
         let climber = |profile: &MatchProfile| {
             let kit = guns::first_kit(profile).expect("the kit of the match");
-            let on = |rung| Arms::issued(&guns::on_rung(profile, kit, &rung), kit).expect("a gun of the ladder");
+            let held = |rung| guns::on_rung(profile, kit, &rung).expect("the kit of the match");
+            let on = |rung| Arms::issued(&held(rung), kit).expect("a gun of the ladder");
             let arms = ladder.guns().map(|(_, rung)| on(rung)).collect();
             Climber { arms, held: RungGun::FIRST, battery_since: None, swing: None, told: RungGun::FIRST }
         };

@@ -162,11 +162,8 @@ pub(crate) fn lone_soak(play: LonePlay, size: RoomSize, limit_s: u32, seed: u64,
         tunings,
         Trace::none(0),
     )
-    .with_issued_kits(&roster.identities, &roster.profiles)
+    .with_issued_kits(&roster.identities, &roster.profiles, ladder.as_ref())
     .expect("a bot can use its kits");
-    if let Some(ladder) = &ladder {
-        bots = bots.with_ladder(ladder, &roster.profiles).expect("a bot can hold every gun of the ladder");
-    }
     bots.map_ready(world.clone());
     let rule = standin_ffa::LoneRule::new(&world.map, seats.len(), goal, seed);
     let game = Game::seated(world, &seats, seed, None, None, Some(rule));

@@ -63,13 +63,11 @@ impl Seats {
         // `game/driven.rs` gives them.
         let own_kits = size.sides() == Sides::Own || matches!(kits, Kits::Factions);
         bots = if own_kits || bots.match_wide_tuning().kit.issued {
-            bots.with_issued_kits(&roster.identities, &roster.profiles).expect("a bot can use every issued kit")
+            let ladder = if let Kits::Race(ladder) = &kits { Some(ladder) } else { None };
+            bots.with_issued_kits(&roster.identities, &roster.profiles, ladder).expect("a bot can use every issued kit")
         } else {
             bots.with_tiers(&roster.identities)
         };
-        if let Kits::Race(ladder) = &kits {
-            bots = bots.with_ladder(ladder, &roster.profiles).expect("a bot can hold every gun of the ladder");
-        }
         if let Kits::Twist(twist) = kits {
             bots = bots.with_twist(Some(twist));
         }

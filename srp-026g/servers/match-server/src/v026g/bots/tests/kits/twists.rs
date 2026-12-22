@@ -33,7 +33,7 @@ pub(in crate::v026g::bots) fn in_a_match_of(twist: Armed, sides: &[Side]) -> Bot
         0x424, survarium::v026g::maps::RuleMode::FreeForAll, 1,
         sides, &driven, &roles, Arc::new(Tuning::default()), Trace::none(0),
     )
-    .with_issued_kits(&vec![Some(who); sides.len()], &vec![profile; sides.len()])
+    .with_issued_kits(&vec![Some(who); sides.len()], &vec![profile; sides.len()], None)
     .expect("a bot can use every kit of a twist")
     .with_twist(Some(twist))
 }
@@ -188,7 +188,7 @@ fn every_bot_holds_what_every_twist_deals() -> u32 {
                     0x423, survarium::v026g::maps::RuleMode::Batteries, 1,
                     &[Side::FIRST], &[true], &[Some(role.name())], Arc::new(Tuning::default()), Trace::none(0),
                 )
-                .with_issued_kits(&[Some(who)], std::slice::from_ref(&profile))
+                .with_issued_kits(&[Some(who)], std::slice::from_ref(&profile), None)
                 .unwrap_or_else(|why| panic!("{at}: {why:?}"));
                 let bot = bots.bots[0].as_ref().unwrap();
                 for number in loaded_kits(&profile) {
