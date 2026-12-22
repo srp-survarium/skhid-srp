@@ -115,16 +115,32 @@ float extent(float2 c, float2 offset, float2 size)
 // than 1 % nearer than what the edge shows in the tap's column stands in
 // front of it, and is not continued there: a box crossing the bottom
 // edge is not continued over the floor beside it.
+//
+// The depth is the 24-bit depth buffer's (copy_depth_rt.ps): 1/z comes
+// in steps of 2^-24 (1/n - 1/f), and a slope from neighbouring pixels,
+// carried a reach out, carries a step per pixel. Slopes are taken over
+// BASE pixels, the flatter of two; a surface to the side counts only
+// where it is flat over them, and nearer than the tap's own column by
+// more than the steps its slopes carry that far. A flat wall continues
+// into itself and shades nothing.
+static const float BASE = 8;
+
 struct Edge
 {
-    float2 outward; // one pixel out of the view
-    float2 origin;  // the line's last pixel, one in from the edge
-    float3 side[2]; // the surfaces to either side: 1/z gradient, 1/z at origin
+    float2 outward;  // one pixel out of the view
+    float2 from[2];  // where the surfaces to either side were seen, on the edge
+    float3 side[2];  // their 1/z gradient and 1/z there (nothing: -1e30)
 };
 
 float flatter(float l, float r)
 {
     return abs(l) < abs(r) ? l : r;
+}
+
+// A step of the depth buffer, in 1/z.
+float depthStep()
+{
+    return (near_far_invn_invf.z - near_far_invn_invf.w) / 16777216;
 }
 
 Edge edgeOf(float2 c, float2 offset, float last, float2 size)
@@ -133,34 +149,44 @@ Edge edgeOf(float2 c, float2 offset, float last, float2 size)
     float2 steps = room / max(abs(offset), 1e-6);
     Edge edge;
     edge.outward = steps.x < steps.y ? float2(sign(offset.x), 0) : float2(0, sign(offset.y));
-    float2 along = edge.outward.yx;
-    // One in from the edge, so that each slope is the flatter of two
-    // differences: a silhouette beside the sample does not tilt it.
-    edge.origin = clamp(floor(c + offset * last) - edge.outward, 1, size - 2);
+    float2 along = abs(edge.outward.yx);
+    // The line's last pixel, on the edge.
+    float2 e = clamp(floor(c + offset * last), 0, size - 1);
+    float a = dot(e, along);
     float spacing = 2 * length(offset);
     [unroll] for (int i = 0; i < 2; ++i)
     {
-        float2 s = clamp(floor(edge.origin + along * ((2 * i - 1) * spacing)), 1, size - 2);
+        float2 s = e + along * (clamp(floor(a + (2 * i - 1) * spacing), BASE, dot(size, along) - 1 - BASE) - a);
         float w = inverseDepth(s);
-        float2 g = along * flatter(w - inverseDepth(s - along), inverseDepth(s + along) - w)
-                 + edge.outward * flatter(inverseDepth(s + edge.outward) - w, w - inverseDepth(s - edge.outward));
-        edge.side[i] = float3(g, w + dot(g, edge.origin - s));
+        float2 across = float2(inverseDepth(s - BASE * along), inverseDepth(s + BASE * along));
+        float2 inward = float2(inverseDepth(s - BASE * edge.outward), inverseDepth(s - 2 * BASE * edge.outward));
+        float2 g = along * flatter(w - across.x, across.y - w)
+                 + edge.outward * flatter(w - inward.x, inward.x - inward.y);
+        float tolerance = 0.002 * w + 2 * depthStep();
+        bool flat = abs(across.x + across.y - 2 * w) <= tolerance && abs(w - 2 * inward.x + inward.y) <= tolerance;
+        edge.from[i] = s;
+        edge.side[i] = flat ? float3(g / BASE, w) : float3(0, 0, -1e30);
     }
     return edge;
 }
 
 float3 beyondPoint(Edge edge, float2 at, float2 size, float2 invProjection)
 {
-    // The tap's column on the edge and its two rows inward.
+    // The tap's column on the edge, and BASE and twice BASE inward.
     float2 foot = clamp(at, 0, size - 1);
     float w0 = inverseDepth(foot);
-    float w1 = inverseDepth(foot - edge.outward);
-    float w = w0 + flatter(w0 - w1, w1 - inverseDepth(foot - 2 * edge.outward)) * dot(at - foot, edge.outward);
+    float wi = inverseDepth(foot - BASE * edge.outward);
+    float own = w0 + flatter(w0 - wi, wi - inverseDepth(foot - 2 * BASE * edge.outward))
+                   * (dot(at - foot, edge.outward) / BASE);
+    float w = own;
     [unroll] for (int i = 0; i < 2; ++i)
     {
         float3 side = edge.side[i];
-        bool behind = side.z + dot(side.xy, foot - edge.origin) <= w0 * 1.01;
-        w = behind ? max(w, side.z + dot(side.xy, at - edge.origin)) : w;
+        float2 from = edge.from[i];
+        bool behind = side.z + dot(side.xy, foot - from) <= w0 * 1.01;
+        float there = side.z + dot(side.xy, at - from);
+        float carried = 2 * depthStep() * (dot(abs(at - from), 1) / BASE + 1);
+        w = behind && there > own + carried ? max(w, there) : w;
     }
     // Nothing where the continued surface is behind the horizon.
     return float3(((at + 0.5) * (2 / size) - 1) * invProjection, 1) * (w > 0 ? 1 / w : 0);

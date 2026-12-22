@@ -728,7 +728,7 @@ A change to either underlying family needs a rebuild of this pack too.
 ## Horizon AO (patch 240, #4291)
 
 `tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@10` from `sm_4_0/horizon_ao.ps`,
+builds `horizon-ao@11` from `sm_4_0/horizon_ao.ps`,
 `sm_4_0/horizon_filter.ps` and `sm_4_0/horizon_temporal.ps`. Each has a
 scalar version and a `_bent` version with the second color target. All
 six are new families.
@@ -1305,6 +1305,20 @@ stand where a corner leaves the top of the view (map 287
 340 at the pose above and pitch up) and strafe or turn: the shade beside
 the corner reaches past the exit point to the side and no longer ends on
 a vertical line that slides.
+
+`horizon-ao@10` failed in the game (the owner, 2026-12-22: "now even the
+wall itself changes lighting as I move", "not just corners"). The depth
+comes from the 24-bit depth buffer (D24S8, `copy_depth_rt.ps`), so 1/z
+comes in steps of 2^-24 (1/n - 1/f); @10's slopes from neighbouring
+pixels carried a step per pixel, and the surfaces to the side were
+carried two reaches and more: on a flat wall they stood a little in front
+of it past the edge and shaded it, differently at every step and turn
+(in the model with that depth: up to 0.16 on a lone wall 6 m away, 0 with
+@9). `horizon-ao@11` takes every slope over 8 pixels, the flatter of two,
+uses a surface to the side only where it is flat over them, and only
+where it is nearer than the tap's own column by more than the depth steps
+its slopes carry that far: a flat wall continues into itself. Not yet
+played.
 
 ### Still depth edges (#4512)
 
