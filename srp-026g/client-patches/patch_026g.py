@@ -3691,6 +3691,8 @@ INSTALLS[0x190E6A] = (JUMP, "render_to_hw_shadowmap: a kept shadow face draws a 
 # Patch 385's pass test in first_person_emission_026g.asm.
 INSTALLS[0x1AB685] = (JUMP, "render_opaque_models: a surface of the other pass to the next entry, every register "
                             "kept, else the span", None, None)
+INSTALLS[0x1AB6C1] = (JUMP, "render_opaque_models: the emission test (cmp byte [esi],0 / je), with one-layer glass "
+                      "drawn apart from the rest in a frame the resolve draws; every register kept", None, None)
 
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
