@@ -1039,7 +1039,8 @@ mod tests {
         assert!(config.bot_maps.is_empty());
     }
 
-    /// Compare fresh dumps from the same resources. Every pair must match
+    /// Compare fresh dumps from the same resources, for every project that
+    /// shares another's files, offered or not yet. Every pair must match
     /// apart from its project name or have both complete dumps reviewed.
     /// Any change to either side of an exception requires another review.
     #[test]
@@ -1054,7 +1055,7 @@ mod tests {
         };
         let mut checked = std::collections::HashSet::new();
         let mut differences = Vec::new();
-        for map in offered_maps() {
+        for map in maps::playable() {
             let source = bot_project(map);
             if source != map.project && checked.insert(map.project) {
                 let mut variant = load(map.project);
@@ -1070,8 +1071,9 @@ mod tests {
                 }
             }
         }
-        // The original 80 aliases plus three evening projects on London 0.32 and six weather variants on 0.42.
-        assert_eq!(checked.len(), 89);
+        // The original 80 aliases, three evening projects on London 0.32, six weather variants on 0.42 and Free for
+        // All's 16 on levels 1 to 8.
+        assert_eq!(checked.len(), 105);
         differences.sort_unstable();
         let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
             .lines()
