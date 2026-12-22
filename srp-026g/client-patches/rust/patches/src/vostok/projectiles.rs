@@ -262,6 +262,8 @@ struct Pool {
     stuck: [StuckBolt; STUCK_MAX],
     stuck_cursor: usize,
     last_frame_ms: u32,
+    /// A match ended since the last frame: its models may still be in the scene, which outlives the match.
+    match_ended: bool,
 }
 
 impl Pool {
@@ -270,6 +272,7 @@ impl Pool {
         stuck: [StuckBolt::EMPTY; STUCK_MAX],
         stuck_cursor: 0,
         last_frame_ms: 0,
+        match_ended: false,
     };
 
     fn alloc(&mut self, kind: ProjKind, bullet_id: u32, pos: [f32; 3], vel: [f32; 3]) -> Option<usize> {
@@ -578,6 +581,14 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
     let Some(world) = GameWorld::at_after_move(ctx) else { return };
     let raw_world = world.this;
     let Some(scene) = (unsafe { Scene::of_world(raw_world) }) else { return };
+    if POOL.with(thread, |p| core::mem::take(&mut p.match_ended)) {
+        ASSETS.with(thread, |a| {
+            for km in a.models.iter().flatten() {
+                // SAFETY: a model this patch keeps, in the world's one scene; nothing happens for one that is not in it.
+                unsafe { scene.remove(km.0) };
+            }
+        });
+    }
     if unsafe { raw_world.pvp_match().is_none() } {
         return;
     }
@@ -684,8 +695,9 @@ pub fn on_after_move(ctx: &Context<'_>, callback: QueryCallback) {
     }
 }
 
-/// Match unload (`match_core.unload`): removes all flying & stuck models from scene
-/// and resets `in_scene` so subsequent matches cleanly `add_model` onto their fresh scene.
+/// Match unload (`match_core.unload`): forgets the flying and stuck projectiles. Their models stay in the scene, which
+/// outlives the match, until the next frame's [`on_after_move`] takes them out: the in-scene byte is the scene's own, and
+/// a model added while it is still in the scene would link the scene's list into a loop.
 pub fn on_match_unload(ctx: &Context<'_>) {
     let thread = ctx.thread();
     POOL.with(thread, |p| {
@@ -693,19 +705,11 @@ pub fn on_match_unload(ctx: &Context<'_>) {
         p.stuck = [StuckBolt::EMPTY; STUCK_MAX];
         p.stuck_cursor = 0;
         p.last_frame_ms = 0;
+        p.match_ended = true;
     });
     PENDING_STUCK.with(thread, |q| {
         q.items = [None; 32];
         q.len = 0;
-    });
-    ASSETS.with(thread, |a| {
-        for km in a.models.iter().flatten() {
-            unsafe {
-                if let Some(instance) = km.0.render_instance().instance() {
-                    instance.in_scene().write(0);
-                }
-            }
-        }
     });
 }
 
