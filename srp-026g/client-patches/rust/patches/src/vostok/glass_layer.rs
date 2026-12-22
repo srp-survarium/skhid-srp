@@ -262,7 +262,7 @@ impl Viewed {
     fn view_of(device: *mut c_void, twin: Twin) -> Option<Self> {
         let mut view = null_mut();
         // SAFETY: a shader-readable texture of this device, its default view.
-        let hr = unsafe { raw::engine_pane_srv(device, Some(twin.texture.0), null(), &mut view) };
+        let hr = unsafe { raw::engine_device_create_shader_resource_view(device, Some(twin.texture.0), null(), &mut view) };
         // SAFETY: the preceding CreateShaderResourceView returned this pair.
         let view = unsafe { Com::take(hr, view) }?;
         Some(Self { twin, view })

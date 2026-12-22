@@ -669,19 +669,8 @@ engine_hdr_update	ID3D11DeviceContext+0xc0	-	void engine_hdr_update(struct immed
 engine_hdr_execute	ID3D11DeviceContext+0xe8	-	void engine_hdr_execute(struct immediate_context *context, void *list, unsigned int restore)	com
 engine_hdr_flush	ID3D11DeviceContext+0x1bc	-	void engine_hdr_flush(struct immediate_context *context)	com
 engine_hdr_finish	ID3D11DeviceContext+0x1c8	-	unsigned int engine_hdr_finish(struct immediate_context *context, unsigned int restore, void **out)	com
-engine_pane_srv	ID3D11Device+0x1c	-	unsigned int engine_pane_srv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
-engine_pane_rtv	ID3D11Device+0x24	-	unsigned int engine_pane_rtv(void *device, struct hw_resource *texture, const void *desc, void **view)	com
-engine_pane_blend	ID3D11Device+0x50	-	unsigned int engine_pane_blend(void *device, const void *desc, void **state)	com
+engine_device_create_shader_resource_view	ID3D11Device+0x1c	-	unsigned int engine_device_create_shader_resource_view(void *device, struct hw_resource *texture, const void *desc, void **view)	com
 engine_view_get_resource	ID3D11View+0x1c	-	void engine_view_get_resource(void *view, struct hw_resource **resource)	com
-engine_context_draw_indexed	ID3D11DeviceContext+0x30	-	void engine_context_draw_indexed(struct immediate_context *context, unsigned int count, unsigned int first_index, unsigned int base_vertex)	com
-engine_context_ps_get_shader_resources	ID3D11DeviceContext+0x124	-	void engine_context_ps_get_shader_resources(struct immediate_context *context, unsigned int start, unsigned int count, void **views)	com
-engine_context_get_targets	ID3D11DeviceContext+0x164	-	void engine_context_get_targets(struct immediate_context *context, unsigned int count, void **targets, void **depth)	com
-engine_context_set_targets	ID3D11DeviceContext+0x84	-	void engine_context_set_targets(struct immediate_context *context, unsigned int count, void *const *targets, void *depth)	com
-engine_context_get_blend	ID3D11DeviceContext+0x16c	-	void engine_context_get_blend(struct immediate_context *context, void **state, float *factor, unsigned int *mask)	com
-engine_context_set_blend	ID3D11DeviceContext+0x8c	-	void engine_context_set_blend(struct immediate_context *context, void *state, const float *factor, unsigned int mask)	com
-engine_context_clear_target	ID3D11DeviceContext+0xc8	-	void engine_context_clear_target(struct immediate_context *context, void *target, const float *colour)	com
-engine_pane_context	ID3D11Device+0xa0	-	void engine_pane_context(void *device, struct immediate_context **context)	com
-engine_pane_release	ID3D11DeviceContext+0x8	-	unsigned int engine_pane_release(struct immediate_context *context)	com
 engine_stage_execute	vostok::render::stage+0x4	ECX:receiver	void engine_stage_execute(struct stage *stage)	virtual	
 engine_set_render_targets	0x11b650	ECX:slot0 EDX:slot1 ESI:slot2 EDI:slot3 ESP+4:backend	void engine_set_render_targets(struct render_target *slot0, struct render_target *slot1, struct render_target *slot2, struct render_target *slot3, struct backend *backend)	thunk	
 engine_reset_render_targets	0x139310	EAX:backend	void engine_reset_render_targets(struct backend *backend)	thunk	

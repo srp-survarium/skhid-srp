@@ -20,7 +20,7 @@ passes. Not played, not measured.
 
 - **The stipple** keeps the glass on odd rows and what is behind it on even rows. Half of each layer's
   rows are never drawn, and every pass that reads a pixel with its neighbours or by its depth mixes the
-  two (9.3, "The 0.11 weathers' bricks").
+  two (9.3, "The rows in every other pass").
 - **Forward glass** has real depth for the other passes but lacks inputs of its own: no AO, no
   reflections, no decals, no shadows of the lamps, no box, capsule, sphere or plane-spot lights, one
   probe a surface unless patch 445 feeds the list, another sun filter, no contact shadows, and no
