@@ -289,7 +289,8 @@ impl Draws {
     }
 
     fn slot(instance: u32) -> usize {
-        (instance.wrapping_mul(0x9E37_79B1) >> (32 - SLOT_BITS)) as usize
+        // The multiplier is 2^32 over the golden ratio, 0x9E37 and 0x79B1 (the assembly's one constant).
+        (instance.wrapping_mul(0x9E37 << 16 | 0x79B1) >> (32 - SLOT_BITS)) as usize
     }
 
     /// Enters `instance` with `view`: in its slot's entry when free or its own, else the next (whoever was there

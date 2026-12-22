@@ -19,9 +19,9 @@ extern SRP_BAKED_DRAW
 global baked_draw_bound
 
 SLOT_BITS equ 14
-CONTEXT equ 0
-BOUND equ 4
-ENTRIES equ 8
+DRAWS_CONTEXT equ 0
+DRAWS_BOUND equ 4
+DRAWS_ENTRIES equ 8
 ; ID3D11DeviceContext::PSSetShaderResources
 PS_SET_SHADER_RESOURCES equ 0x20
 BUFFER_SLOT equ 126
@@ -35,7 +35,7 @@ baked_draw_bound:
     mov ecx, edx
     imul ecx, ecx, 0x9E3779B1
     shr ecx, 32 - SLOT_BITS
-    lea ecx, [eax + ecx*8 + ENTRIES]
+    lea ecx, [eax + ecx*8 + DRAWS_ENTRIES]
     cmp [ecx], edx
     je .found
     add ecx, 8
@@ -43,17 +43,17 @@ baked_draw_bound:
     jne .rust
 .found:
     mov ecx, [ecx + 4]
-    cmp ecx, [eax + BOUND]
+    cmp ecx, [eax + DRAWS_BOUND]
     je .done
-    mov [eax + BOUND], ecx
+    mov [eax + DRAWS_BOUND], ecx
     ; PSSetShaderResources(context, 126, 1, &bound): stdcall, the callee takes
     ; its four arguments off; EAX, ECX and EDX are its to use.
     push edx
-    lea ecx, [eax + BOUND]
+    lea ecx, [eax + DRAWS_BOUND]
     push ecx
     push 1
     push BUFFER_SLOT
-    mov eax, [eax + CONTEXT]
+    mov eax, [eax + DRAWS_CONTEXT]
     push eax
     mov eax, [eax]
     call [eax + PS_SET_SHADER_RESOURCES]
