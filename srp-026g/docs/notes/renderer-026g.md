@@ -3164,6 +3164,14 @@ jitter phases with camera and mesh motion, a second sight, a mark at the
 viewport edge and an unlit control.
 #### Below native resolution (#4293)
 
+**Not offered since patch 450's build (2026-12-22).** `Scale::ALL` lists 100, 125 and 150 %; a saved
+85 or 67 reads as 100. The resolve below draws the window's picture from a frame that holds its
+layers (particles, glass, the distortion, water) with its surfaces, and tells what has no vector by
+colour gradients: it does not have complete inputs. A resolve of the surfaces alone has, but
+everything drawn after it then needs a depth at the window's size, which this frame lacks. The two
+scales return with the window-size depth pass ("Where the temporal resolves go from here", below),
+in the form given there. The rest of this section is the program as it was built.
+
 `srp_render_scale 85` or `67` selects `temporal-upscale@4`, at Apply or at the start.
 Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
 or 1286×724. Round to the nearest even dimension for the half-size targets.
@@ -3272,6 +3280,172 @@ levels; 0.03 % of the pixels by more than 8). At 60 frames a second the wind mov
 far a frame and the specks are fewer. The dots are faint at 1 : 1; what is left is mostly at a
 slow tip, where the blade is still beside the pixel it left (`private/renders/shader-review/grass-taa/`).
 OBSERVED.
+
+#### The motion data (patch 450, pack `motion-vectors@1`; #4532)
+
+The rule the temporal passes are being rebuilt on (the owner, 2026-12-22): a pass uses only what
+really exists, for every pixel it touches, and has no second behaviour for where something is
+missing. For motion that means a true vector for every opaque surface, and nothing in a temporal
+pass's input that cannot have one. This section is the first half, the data. The resolves are
+unchanged by it.
+
+**What was missing or wrong** (read in the exe and the recovered programs):
+
+| pixel | before | why |
+|---|---|---|
+| grass | nothing | not in either list of the pass; its wind is in the vertex program |
+| trees and bushes (statics with `wind_motion` 1 or 2, displacement sequences) | nothing | the same |
+| a rigid model the game moved | up to pixels wrong close to the eye, far from the map's origin | the pixel program took the pixel's WORLD position back to the model through the inverse world matrix: float32 cancellation, 0.5 px rms at 300 m from the origin and up to 8 px at 1000 m for a part 7 cm from the eye (a model of both paths; this is why patch 215 found the stock vector of the held optics wrong) |
+| any surface while the zoom changes | wrong by the change of the focal length | the previous position was projected with this frame's projection |
+| everything, at Postprocessing Minimal | nothing (#4581) | the pass was drawn inside the post-process, behind its `r_post_process_quality` test (0x1B2365) |
+| an alpha-tested surface of the no-material effect | cut by another texture's alpha | the motion technique's compile is inlined four times (0x1C02A2 `effect_gbuffer_nomaterial_materials`, 0x1D55AB, 0x1E12E4 `effect_gstage_default_materials`, 0x1E5737 `effect_gstage_terrain_materials`); the first binds no `t_base` and sets no `alpha_ref_parameter` for a pixel program that tests the alpha |
+
+**The target.** `$user$object_motion_vectors` (target 18, RGBA16F): xy the change of uv from the frame
+before (this frame's less that), z the pixel's class, w the surface point's view depth in the frame
+before. Cleared to 0: class 0 is a static visual of the map, which the pass does not draw; its motion
+is the camera's, from its depth.
+
+| z | class | drawn into the pass |
+|---:|---|---|
+| 0 | static visual of the map | no |
+| 1 | rigid model the scene moved since the frame before | the frames it moved |
+| 2 | skinned model | every frame |
+| 3 | first person (static parts and skinned) | every frame |
+| 4 | grass | every frame |
+| 5 | static the wind or a displacement sequence moves | every frame |
+
+**When.** Right after the G-buffer (`gbuffer.executed`, 0x177F20), by a call of the game's own
+`accumulate_motion_vectors` with the post-process stage, whenever something reads the target:
+`r_antialiasing_method` 2 or 4, or `r_motion_blur_quality` not 0. The post-process's own call is
+skipped for a frame the pass was drawn in (`motion_vectors.post_gate`), and the target's clear
+(`clear_surfaces` 0x1B1E70, at the frame's start) no longer waits for the Postprocessing level
+(`motion_vectors.clear_gate`'s `clear` exit). Every stage from slot 2 on can read it.
+
+**Which surfaces** (`motion_vectors.filter`, the predicate 0x1B1840 of the pass's two lists). From
+the G-buffer's list: what has motion of its own whether or not the scene moved it, skinned surfaces,
+the first person, statics whose material's `wind_motion` is 1 or 2. From the moved models' list: the
+rest. Nothing is drawn twice. Grass is in neither list: `motion_vectors.world_models` draws it with
+`grass_world::render` (0x1606F0) as `stage_gbuffer::render_grass` does, stage 1, technique 7.
+
+**A surface the game's transforms move.** `motion_vectors.previous` replaces what `render_models`
+uploads as `prev_world_view_matrix_parameter`:
+- rigid: inverse(this frame's world-view) x (the frame before's world-view), made in f64 from the two
+  f32 matrices as they were drawn (the context's +5018h, and the game's own product at 0x1B1A15).
+  The pixel program applies it to its view-space position (`view_position`; `m_V` x the world position
+  for the vertex types that have none). No position goes through world space and back;
+- skinned: the frame before's world-view, as the game made it; the pixel program applies it to the
+  vertex program's `prev_position` (the previous bone palette), as before;
+- both: the x and y columns times the frame before's focal lengths over this frame's, so the
+  projection that follows (this frame's, jitter included, which cancels) gives the previous uv; and
+  the fourth column, which no position reads, is (0, 0, 0, class).
+
+**A surface its vertex program moves.** The pack gives those programs one more output,
+`prev_view_position`: the same sway evaluated with the frame before's `scene_time` and wind
+(`srp_motion_wind`), taken into the frame before's view (`srp_motion_view_x/y/z`, its rows, x and y
+scaled as above). The four constants are hosts the patch registers with the G-buffer stage's and
+sets between a pass's apply and its draw (`grass.patch_constants` 0x1CCCA4 for a grass patch,
+`motion_vectors.previous` for a surface; the statics' `wind_info_parameters` too, which the motion
+pass's draw does not set). A frame whose view's last frame is not the one before takes its own time
+and wind: no wind motion.
+
+The motion pass must draw such a surface where the G-buffer did, to the bit. Two things make it so:
+- it compiles with the G-buffer pass's own vertex program. The game's motion technique compiles
+  with a zeroed configuration (no wind, no displacement); `material.begin_pass` sets the two
+  switches from the material (`wind_motion`, `use_displacement`: configuration byte 7 bits 2..4 and
+  byte 0Dh bit 7, as 0x1DE52C..0x1DE638), so begin_pass names the same `vertex_base.vs` program
+  (grass has one program whatever the switches). The pack replaces those programs in place, so
+  every pass of the material, the G-buffer's too, runs the same bytecode; the builder refuses a
+  program that differs between a material's levels of detail. A separate copy of the program for
+  the motion pass alone was tried first: its depth differed from the G-buffer's in the last bit
+  wherever the sway was not 0, and less-or-equal cut the blades into pieces;
+- it tests the frame's depth for EQUAL (`motion_effect.depth_function_a..d`, the four copies' write
+  of the comparison), and its pixel program tests no alpha. A pixel passes exactly where this
+  surface is the frame's, which is where the G-buffer's own alpha test kept it.
+
+**What the pack holds** (`shaders/motion_vectors_pack.py`; sources `shaders/stock/sm_4_0` with
+`/D SRP_MOTION_DATA=1`): 22 `vertex_base.vs` programs in place (grass; statics with `wind_motion` 1
+or 2 or `use_displacement`), `vertex_base_v021d.vs` (the 0.21 maps' grass, over `v021d-renderer`),
+34 `motion_vectors_accumulation.ps` programs in place (every mesh vertex type) and 40 added (the
+statics' wind and displacement switches, which the game never compiled for this family).
+
+**Not covered, and what each needs:**
+- **the first person**: still patch 215's vector of 0 (class 3), drawn whole at the front of the
+  depth range. Its true vector is the rigid and skinned ones above through the weapon's projection:
+  the frame before's foreground focal lengths (the weapon FOV changes every frame while aiming,
+  0x13E0C2) and its previous transform as drawn. Not built: no headless rig has a first person to
+  check it with, and why the pass's first-person depth came out behind the frame's (10.2) is still
+  not found, which the true vectors need (two first-person surfaces over one another must be told
+  apart);
+- **a skinned model's previous palette** is the pose before its last bone update, not the pose it
+  was drawn with a frame ago: `update_render_matrices` (0x15A590) copies current to previous per
+  update, so a model whose update was skipped (the first frame it is seen again, 0x24757C) replays
+  its last delta, and two updates in one frame leave the first as "previous". The fix is read, not
+  built: a stamp per instance; a second update in a frame swaps the two palette pointers before the
+  copy; a draw of an instance not updated this frame uploads its current palette as the previous
+  (`set_constants` 0x15A56B);
+- **a rigid model's previous world matrix** is the game's map in the stage (+25374h, by surface),
+  which is its matrix of the last frame the pass drew it: 0 motion on the first frame of a move, and
+  stale after moving out of view. The fix: the matrix saved at `set_transform` (0x158CB0, the one
+  runtime writer of a model's +14Ch), with the frame's stamp;
+- **London's grass and trees** (`wind_motion` 3, the pack `london-v042`'s 0.42 vertex programs): no
+  source here, so no previous position. Their motion pass keeps the game's programs, its depth is
+  not the frame's, and it writes nothing: class 0, the camera's motion;
+- **a wind static the game also moves**: its vector has the sway and the camera, not the move (its
+  previous position is made with this frame's transform);
+- **a displacement sequence at rest**: its programs are in the pack, but the pass's filter knows
+  only the material record's `wind_motion` byte, so such a surface is drawn only when the scene
+  moved it;
+- **statics drawn instanced** (`r_instancing`, off in the presets): the pass draws surfaces one by
+  one;
+- **a resting model's class** (#4579 wants "not in the bake" for a door at rest): the pass draws a
+  rigid model only on the frames it moved;
+- **the previous frame's depth as a target** (#4578): comes with the resolve's move, as the depth of
+  the frame before's unjittered depth pass.
+
+**Costs.** Every visible grass patch is drawn once more a frame (vertex work and a depth-equal
+test, no texture), every visible wind static once more. The grass and wind vertex programs do the
+sway twice in every pass they draw (two `sincos` a vertex more). No target more. Not measured in a
+game.
+
+**Seen** (headless, map 100 `level_07/evening_3`, a still view of grass at half a metre and a turn,
+1280 x 720; a debug resolve drawing the target), with the build before this one, whose motion pass
+had its own copy of the grass's vertex program and tested less-or-equal: the pass wrote the blades,
+the ground cover and the far grass with class 4 and vines with class 5; a blade's vector grew from 0
+at its foot to its tip and changed sign with the sway (up to 6 px a frame at 3 to 5 frames a second);
+with the previous time set to this frame's every vector was 0; and the blades were cut into pieces
+wherever they swayed, which is what the same-program, depth-equal pass above is for. **This build
+(the programs in place, the equal test) has not been run**: the machine was the owner's when it was
+ready. Not seen in any build: players, the first person, a moved model (no capture has them), play.
+
+#### Where the temporal resolves go from here (#4532; designed, not built)
+
+- **The resolve moves** to the middle of the frame, in HDR, into slot 15 at 0x1ABD7D, after the last
+  opaque emission (the first person's drawn early). Its input then holds only pixels that are one
+  opaque surface with a depth in target 9 and a vector in target 18. Everything that is a second
+  thing in a pixel is drawn after it onto the resolved picture: water (slot 14), slot 13's forward
+  group, the god rays' apply, forward glass or the glass lane's second deferred pass (#4569),
+  forward decals, tracers, forward lighting, rain, particles, the distortion, the first person's
+  lenses and sight marks. No resolve then needs a rule for any of them.
+- **A second depth pass** (the owner's choice, 2026-12-22: "we take no shortcuts"): the opaque scene
+  once more, depth only, without the jitter, at the window's size, into its own depth and view-depth
+  targets, with the object pass drawn against it. Everything after the resolve tests and reads that
+  depth: one clean sample a pixel, steady. The frame's own depth is the jittered sample's, up to 0.44
+  px off the pixel's centre, and cannot serve a picture that is no longer jittered. Its target of the
+  frame before is the previous depth (#4578). Cost: the opaque draw calls a second time, depth only.
+- **One rule in the four resolves** (accumulating TAA; SMAA T2x and the 0.11 maps' two-sample
+  resolve, which are that program with the previous input as history and two jitter places; the
+  upscale): a history tap counts where the vector lands on a texel whose kept depth is the surface's
+  previous depth; a pixel whose 3x3 holds surfaces that moved apart by half a pixel starts again,
+  both vectors being real. The colour bound stays for what changes without moving (light, shadow, a
+  scrolling texture). Deleted: the rules that stood in for missing data (untracked, loose and held
+  meshes, the arm's-length camera test, the pose test for zero vectors, the mark stamps, "a layer
+  with no depth or motion", the depth code in the history's alpha).
+- **85 and 67 %**: with the second depth pass and the object pass at the window's size, every
+  output pixel has its exact depth, vector, class and previous depth. What is known: which surface
+  each output pixel is, where it was, and whether it was seen. What is spread: the frame's colour
+  samples, which are fewer than the pixels; a pixel with no sample of its own this frame takes the
+  nearest samples of its own surface (depth-matched), and is sharp again once the jitter has visited
+  it. Samples are never combined across surfaces. The owner, 2026-12-22: "fine as you say".
 
 ### 10.2 Motion blur
 

@@ -4789,7 +4789,7 @@ st_srp_regeneration_label	Реген
 st_srp_regeneration_stamina	Восстановление энергии
 st_srp_regeneration_to	Регенерация до %1$s за
 st_srp_render_scale	Масштаб 3D-рендеринга
-st_srp_render_scale_hint	Масштаб 3D-сцены. Интерфейс не меняется.\n+ 67% и 85% требуют TAA и отрисовывают меньше пикселей.\n- Тонкие края могут мерцать. Выше 100% ровнее, но медленнее.
+st_srp_render_scale_hint	Масштаб 3D-сцены. Интерфейс не меняется.\n+ Выше 100% ровнее.\n- Выше 100% медленнее.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Как игра управляет видеокартой. Действует после перезапуска.\n+ Vulkan: плавнее на некоторых ПК\n- Vulkan берёт больше памяти и может вылетать на некоторых AMD

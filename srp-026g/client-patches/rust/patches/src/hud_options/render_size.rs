@@ -415,10 +415,13 @@ pub fn on_present_stage(ctx: &mut Context<'_>) -> Flow<NoExit> {
 use Mode::{Supersample, Temporal};
 
 impl super::ListChoice for Scale {
-    const ALL: &'static [Self] = &[
-        Self::Native, Self::Scaled(Supersample(Factor::Percent125)), Self::Scaled(Supersample(Factor::Percent150)),
-        Self::Scaled(Temporal(Ratio::Percent85)), Self::Scaled(Temporal(Ratio::Percent67)),
-    ];
+    // 85 and 67 % are not offered (renderer-026g.md 10.1, "Below native resolution"): their resolve
+    // draws the picture at the window's size from the frame's layers as well as its surfaces, and
+    // everything drawn after a resolve of the surfaces alone needs a depth at the window's size,
+    // which the frame does not have yet. A saved 85 or 67 reads as 100. They return with the
+    // window-size depth pass (#4532).
+    const ALL: &'static [Self] =
+        &[Self::Native, Self::Scaled(Supersample(Factor::Percent125)), Self::Scaled(Supersample(Factor::Percent150))];
 
     fn word(self) -> &'static core::ffi::CStr {
         match self {

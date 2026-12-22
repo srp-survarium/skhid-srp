@@ -684,3 +684,5 @@ engine_context_set_blend	ID3D11DeviceContext+0x8c	-	void engine_context_set_blen
 engine_context_clear_target	ID3D11DeviceContext+0xc8	-	void engine_context_clear_target(struct immediate_context *context, void *target, const float *colour)	com
 engine_pane_context	ID3D11Device+0xa0	-	void engine_pane_context(void *device, struct immediate_context **context)	com
 engine_pane_release	ID3D11DeviceContext+0x8	-	unsigned int engine_pane_release(struct immediate_context *context)	com
+engine_grass_world_render	0x1606f0	ESP+4:world ESP+8:context ESP+12:frustum ESP+16:eye ESP+20:stage ESP+24:technique ESP+28:distance ESP+32:effect ESP+36:shadow	void engine_grass_world_render(struct grass_world *world, struct renderer_context *context, const float *view_projection, const float *viewer, unsigned int stage, unsigned int technique, float distance, struct res_effect *effect, unsigned int shadow)	stdcall	
+engine_accumulate_motion_vectors	0x1b1b50	ESP+4:stage	void engine_accumulate_motion_vectors(struct stage_postprocess *stage)	stdcall	

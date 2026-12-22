@@ -127,7 +127,7 @@ LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", 
          "srp_dxvk_overlay": ("Performance overlay", ("off", "fps", "frametimes", "full"),
                               ("Off", "FPS", "FPS+graph", "Full")),
          "srp_tone_mapping": ("Tone mapping", ("classic", "filmic"), ("Classic", "Filmic")),
-         "srp_render_scale": ("3D render scale", ("100", "125", "150", "85", "67"), ("100%", "125%", "150%", "85% TAA", "67% TAA")),
+         "srp_render_scale": ("3D render scale", ("100", "125", "150"), ("100%", "125%", "150%")),
          "srp_hide_hit_markers": ("", ("off", "hits", "on"), ("All hit markers", "Kill marker only", "Hidden hit markers")),
          "srp_occlusion": ("Occlusion culling", ("accurate", "fast"), ("Accurate", "Fast"))}
 # Keep the expected callback order independent of the client. Use the actual

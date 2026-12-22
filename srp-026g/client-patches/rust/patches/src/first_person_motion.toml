@@ -8,6 +8,7 @@ patch = 215
 [[hook]]
 site = "motion_vectors.previous"
 handler = "on_previous"
+order = 1
 
 [[hook]]
 site = "motion_vectors.first_person"

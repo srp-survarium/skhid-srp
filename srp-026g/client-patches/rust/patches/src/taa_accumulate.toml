@@ -25,3 +25,4 @@ handler = "on_history_source"
 [[hook]]
 site = "motion_vectors.accumulate"
 handler = "on_object_motion"
+order = 1

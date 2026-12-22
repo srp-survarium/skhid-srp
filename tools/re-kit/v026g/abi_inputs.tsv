@@ -1556,11 +1556,11 @@ va	name	location	role	basis
 0x001606f0	vostok::render::grass_world::render	stack+8	renderer context pointer	inferred
 0x001606f0	vostok::render::grass_world::render	stack+12	additional frustum matrix reference	inferred
 0x001606f0	vostok::render::grass_world::render	stack+16	eye position float3 reference	inferred
-0x001606f0	vostok::render::grass_world::render	stack+20	forwarded patch render word, stage selector candidate	inferred
-0x001606f0	vostok::render::grass_world::render	stack+24	forwarded patch render word	inferred
-0x001606f0	vostok::render::grass_world::render	stack+28	forwarded patch render float	inferred
-0x001606f0	vostok::render::grass_world::render	stack+32	forwarded patch render word	inferred
-0x001606f0	vostok::render::grass_world::render	stack+36	alternate patch query flag	inferred
+0x001606f0	vostok::render::grass_world::render	stack+20	the stage whose effect of the patch's material draws (grass_patch::render 0x1CCBA6: material effects +28h + 4 * stage; 1 the G-buffer's from stage_gbuffer::render_grass 0x177F90, 1Ah a shadow pass's)	observed
+0x001606f0	vostok::render::grass_world::render	stack+24	the technique of that effect (grass_patch::render 0x1CCC44, apply 0x11C1B0 with it in ECX)	observed
+0x001606f0	vostok::render::grass_world::render	stack+28	the draw distance: a patch whose box centre is farther from the eye is not drawn (0x1CCC00..0x1CCC2C; 1e6 from stage_gbuffer::render_grass)	observed
+0x001606f0	vostok::render::grass_world::render	stack+32	an effect drawn in place of the material's when not 0 (0x1CCC32..0x1CCC40)	observed
+0x001606f0	vostok::render::grass_world::render	stack+36	the shadow pass's flag, a byte: not 0 takes the patches from a tree query and sorts them (0x16072E); 0 draws the frame's culled list (+154h)	observed
 0x00160970	vostok::render::grass_world::clear	stack+4	grass_world receiver copied to EBX	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+4	grass world receiver	inferred
 0x00160a90	vostok::render::grass_world::initialize	EDI	layer descriptor pointer	inferred
@@ -1957,7 +1957,7 @@ va	name	location	role	basis
 0x001b18b0	vostok::render::stage_postprocess::render_models	ECX	model-pointer range	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+4	postprocess receiver	inferred
 0x001b18b0	vostok::render::stage_postprocess::render_models	stack+8	foreground filter flag	inferred
-0x001b1b50	vostok::render::stage_postprocess::accumulate_motion_vectors	stack+4	postprocess receiver	inferred
+0x001b1b50	vostok::render::stage_postprocess::accumulate_motion_vectors	stack+4	the post-process stage, its receiver (mov edi,[ebp+8], 0x1B1B59)	observed
 0x001b1e70	vostok::render::stage_postprocess::clear_surfaces	ECX	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+4	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+8	environment postprocess parameters	inferred
