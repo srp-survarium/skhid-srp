@@ -27,7 +27,14 @@ Both programs of the one-layer resolve (olta_blend.ps, vostok-glass's) become
 sm_4_0/glass_composite.ps: the lit layer over the kept frame, which the exe binds at
 slot 125 too, by the albedo's alpha where that is a see-through texel's. Its reflection
 is the same source's with the engine's two textures alone, the replaced program's byte
-for byte. Needs Wine and fxc (fxc.sh).
+for byte.
+
+The reflection's stencil mark (effect_ssr's technique 1, ssr_stencil_mask.ps, the
+game's own program on both the game's and patch 440's path) is the game's source with
+SRP_GLASS_LAYER: in the layer's run, where the exe binds the mode at slot 125 and the
+albedo at slot 124, it marks the see-through texels alone, so the trace runs on the
+glass and not again on every reflective pixel of the view. Its instructions follow
+the new ones unchanged, and its reflection is the game's. Needs Wine and fxc (fxc.sh).
 """
 import argparse
 import functools
@@ -42,15 +49,15 @@ from recover import Db, Dxbc, Fxc
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import INPUT, OUTPUT, Program, dest, float_bits, ins, scalar, store, string, uint, value  # noqa: E402
 
-RESOLVE = 'olta_blend.ps'
-FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058, RESOLVE: 2}
-CHANGED = {'gbuffer_pass.ps': 498, 'gbuffer_spec_aa.ps': 498, RESOLVE: 2}
-# Every pack of release/content.tsv that makes or replaces a program of the three families.
+RESOLVE, MASK = 'olta_blend.ps', 'ssr_stencil_mask.ps'
+FAMILIES = {'gbuffer_pass.ps': 9058, 'gbuffer_spec_aa.ps': 9058, RESOLVE: 2, MASK: 1}
+CHANGED = {'gbuffer_pass.ps': 498, 'gbuffer_spec_aa.ps': 498, RESOLVE: 2, MASK: 1}
+# Every pack of release/content.tsv that makes or replaces a program of the four families.
 LAYERS = MATERIAL_PACKS + ('parallax-near', 'static-detail', 'olta-coverage', 'srgb-albedo', 'specular-aa',
                            'grass-edges', 'vostok-glass')
 COMPOSITE = HERE / 'sm_4_0/glass_composite.ps'
-INPUTS = '2a49bb1e5c7c6ded646f4f49acb760436947b7d6213ad1dace09aeafba49366f'
-MODE_SLOT = 125
+INPUTS = '2e354b77b7f0fffabe206b1f05aeb6961feea89e05e7ecc682696e4aed234b18'
+MODE_SLOT, ALBEDO_SLOT = 125, 124
 AND, DISCARD, ENDIF, FTOU, IEQ, IF, INE, LD, LT, MOVC, NE = 1, 13, 21, 28, 32, 31, 39, 45, 49, 55, 57
 NONZERO = 1 << 18
 RESOURCE = 88
@@ -76,10 +83,10 @@ def component(dst):
 
 
 def position(signature):
-    """The register of SV_Position."""
-    register, = [uint(signature, at + 16) for at in range(8, 8 + 24 * uint(signature, 0), 24)
-                 if string(signature, uint(signature, at)) == 'SV_Position']
-    return register
+    """Where SV_Position's row is in a signature."""
+    row, = [at for at in range(8, 8 + 24 * uint(signature, 0), 24)
+            if string(signature, uint(signature, at)).upper() == 'SV_POSITION']
+    return row
 
 
 def operands(op):
@@ -170,13 +177,14 @@ def split(dx):
     low, high, pair, scratch = (scalar(*component(op[1:3])) for op in (lo, hi, both, row))
     target = dest(0, 8, OUTPUT)
     held = row[1:3]
+    signature = p.chunks[b'ISGN']
     if (alpha[0] & ~0xf0 != 0x10000a or
             lo != ins(LT, lo[1:3], value(float_bits(0.025)), alpha) or
             hi != ins(LT, hi[1:3], alpha, value(float_bits(0.975))) or
             both not in (ins(AND, both[1:3], low, high), ins(AND, both[1:3], high, low)) or
             # olta-coverage's write, at the albedo target srgb-albedo put first.
             write != ins(MOVC, target, pair, alpha, value(float_bits(1))) or
-            row != ins(FTOU, held, scalar(position(p.chunks[b'ISGN']), 1, INPUT)) or
+            row != ins(FTOU, held, scalar(uint(signature, position(signature) + 16), 1, INPUT)) or
             odd != ins(AND, held, scratch, value(1)) or
             even != ins(IEQ, held, scratch, value(0)) or
             paired[1:3] not in (held, both[1:3]) or
@@ -235,6 +243,29 @@ def resolve(dx, over):
     return over
 
 
+def mask(dx, defines):
+    """The game's stencil mark with the layer's test before it."""
+    built = []
+    for layer in ([], [('SRP_GLASS_LAYER', '1')]):
+        program, error = Fxc(1).compile(HERE / 'stock/sm_4_0' / MASK, 'ps_4_0', defines + layer)
+        if error:
+            raise ValueError(error)
+        built.append(Program(bytes(4) + program.data))
+    game, p = built
+    if game.finish()[4:] != dx:
+        raise ValueError('not the game\'s program')
+    # Its signature differs in the position's two components read, its code in what is before the game's.
+    signature = bytearray(game.chunks[b'ISGN'])
+    signature[position(signature) + 21] = 3
+    code = [op for op in game.ops if op[0] & 2047 < RESOURCE]
+    if (p.chunks[b'ISGN'] != signature or p.chunks[b'OSGN'] != game.chunks[b'OSGN'] or
+            p.ops[-len(code):] != code or
+            [op[2] for op in p.ops if op[0] & 2047 == RESOURCE] != [0, ALBEDO_SLOT, MODE_SLOT]):
+        raise ValueError('unexpected stencil mark')
+    p.chunks[b'RDEF'] = game.chunks[b'RDEF']
+    return p.finish()[4:]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stock', type=Path)
@@ -243,19 +274,22 @@ def main():
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f'{args.out} already exists')
-    files = installed(Db(args.stock), args.packs, FAMILIES, LAYERS, INPUTS)
+    db = Db(args.stock)
+    files = installed(db, args.packs, FAMILIES, LAYERS, INPUTS)
     over = composite()
     outputs, operations = {}, []
     for path, base in files.items():
         at = dxbc_at(base)
         dx = base[at:]
-        layered = path.split('/')[2] == RESOLVE
-        if not layered and b't_transparency\0' not in dx:
+        family, key = path.split('/')[2:]
+        if family not in (RESOLVE, MASK) and b't_transparency\0' not in dx:
             if float_bits(0.975).to_bytes(4, 'little') in dx:
                 parser.error(f'{path}: a one-layer test without its texture')
             continue
         try:
-            outputs[path] = base[:at] + (resolve(dx, over) if layered else split(dx))
+            outputs[path] = base[:at] + (resolve(dx, over) if family == RESOLVE
+                                         else mask(dx, db.registry.defines(MASK, key)) if family == MASK
+                                         else split(dx))
         except ValueError as exc:
             parser.error(f'{path}: {exc}')
         operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
@@ -264,8 +298,8 @@ def main():
         parser.error(f'unexpected number of programs, {counts}')
     pack = {
         'format_version': 1, 'id': 'glass-layer', 'version': '1', 'target_build': '0.26g',
-        'description': 'One-layer glass split by the mode texture at slot 125, not by row, and the layer '
-                       'laid over the kept frame. '
+        'description': 'One-layer glass split by the mode texture at slot 125, not by row, the layer '
+                       'laid over the kept frame, its reflections traced on the glass alone. '
                        'Built by srp-026g/shaders/glass_layer_pack.py. '
                        f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
