@@ -1670,9 +1670,11 @@ among y-3..y+3 (a tent four rows wide, weights 1, 3, 3, 1; at `_3` each row the 
 columns, as the game's blur). An even row whose row below kept the glass (the game's rule, so the
 same pixels) is the room (weights 1, 2, 1 over y-2, y, y+2), under the glass of the odd rows around
 it: the mean of the two nearest (premultiplied by their a), with the next two a Catmull-Rom kept
-between the two, or the row below alone at the glass's top. No two-row steps; the room as soft as
-the game's; the glass's relief at its own rows and between them. The stipple, the G-buffer and the
-lighting are unchanged.
+between the two, or the row below alone at the glass's top. Only an opacity the stipple drops
+(0.025 to 0.975) marks glass: the game's "< 1" also took the sky's stale alpha (below) for glass and
+blurred the sky and the rows beside it. No two-row steps; the room as soft as the game's; the
+glass's relief at its own rows and between them. The stipple, the G-buffer and the lighting are
+unchanged.
 
 The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
 ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO

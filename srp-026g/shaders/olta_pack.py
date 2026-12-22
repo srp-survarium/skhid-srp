@@ -61,7 +61,8 @@ def main():
     pack = {
         'format_version': 1, 'id': 'vostok-glass', 'version': '3', 'target_build': '0.26g',
         'description': 'One-layer transparency resolved at every row: each row keeps its own layer and takes '
-                       'the other from that layer\'s rows around it (#4472). Built by srp-026g/shaders/olta_pack.py.',
+                       'the other from that layer\'s rows around it (#4472). Built by srp-026g/shaders/olta_pack.py. '
+                       'Blobs SHA-256 ' + ', '.join(hashlib.sha256(blob).hexdigest() for blob in files.values()),
         'requires': [], 'base_db_sha256': STOCK_DB_SHA,
         'operations': [{'op': 'replace_file', 'path': FAMILY + key, 'base_sha256': digest}
                        for key, (digest, _) in PROGRAMS.items()],

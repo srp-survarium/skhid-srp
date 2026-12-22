@@ -8,11 +8,12 @@
 // which crossed the glass as horizontal lines and moved over it as the view turned. Here each row
 // keeps its own layer and takes the other from that layer's rows above and below it.
 //
-// An even row is behind the glass when the row below it kept the glass (the game's rule), so the
-// glass covers the same pixels as before. The room is soft as the game's was with ROOM_BLUR
+// An even row is behind the glass when the row below it kept the glass, as in the game's pairs.
+// Unlike the game's, an opacity the stipple does not drop marks no glass, so the sky's stale alpha
+// no longer blurs the sky and the rows beside it. The room is soft as the game's was with ROOM_BLUR
 // (three columns, a tent over its rows); the glass is its own row, or a cubic between the glass
 // rows around an even row, kept within the two nearest.
-Texture2D t_diffuse : register(t0);      // albedo; .a < 1 where an odd row kept the glass
+Texture2D t_diffuse : register(t0);      // albedo; .a the glass's opacity where an odd row kept it
 Texture2D t_frame_color : register(t1);  // the lit frame
 
 struct Input
@@ -43,9 +44,17 @@ float3 room_row(int x, int y)
 #endif
 }
 
+// The opacities gbuffer_pass drops on even rows; an odd row with one of them kept the glass. Any
+// other value is no glass: an opaque surface, a texel drawn on both rows, or the sky, where the
+// game leaves the last frame's post-process alpha (renderer-026g.md 9.3; 0 with most).
+bool kept(float a)
+{
+    return a > 0.025 && a < 0.975;
+}
+
 bool behind(int x, int y)
 {
-    return opacity(x, y + 1) < 1;
+    return kept(opacity(x, y + 1));
 }
 
 // The room at pixel row y from the even rows behind the glass among y - 3 .. y + 3: a tent four
@@ -82,7 +91,7 @@ float4 main(Input input) : SV_Target
     [branch] if (y & 1)
     {
         alpha = opacity(x, y);
-        [branch] if (alpha >= 1)
+        [branch] if (!kept(alpha))
             return own;
         glass = own.rgb * alpha;
     }
@@ -92,7 +101,7 @@ float4 main(Input input) : SV_Target
             return own;
         float a1 = opacity(x, y + 1), a0 = opacity(x, y - 1);
         float3 g1 = colour(x, y + 1) * a1;
-        [branch] if (a0 >= 1)
+        [branch] if (!kept(a0))
         {
             // The glass's top row: only the row below it.
             glass = g1;
@@ -104,7 +113,7 @@ float4 main(Input input) : SV_Target
             glass = 0.5 * (g0 + g1);
             alpha = 0.5 * (a0 + a1);
             float a2 = opacity(x, y - 3), a3 = opacity(x, y + 3);
-            [branch] if (a2 < 1 && a3 < 1)
+            [branch] if (kept(a2) && kept(a3))
             {
                 // Catmull-Rom halfway between the two nearest glass rows.
                 float3 g2 = colour(x, y - 3) * a2, g3 = colour(x, y + 3) * a3;
