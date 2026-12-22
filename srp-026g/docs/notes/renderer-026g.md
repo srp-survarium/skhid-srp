@@ -2347,7 +2347,7 @@ objects' motion (the stage's BL and clear_surfaces' DL,
 `motion_vectors.clear_gate`) and the stage's TAA flag (+13h). The gamma
 copy still takes SMAA's generic0 with the flag set (`postprocess.copy_source`,
 0x1B2DBE), and the TAA's input is that picture. The resolve is the
-temporal effect's technique 2, `smaa_resolve` (smaa@4), compiled after
+temporal effect's technique 2, `smaa_resolve` (smaa@4, @5), compiled after
 0.11e's twin: this frame averaged with the frame before (the input's copy,
 as the two-sample path keeps it), moved with the camera at the pixel's
 depth or by the object's vector, in linear light, the history fading out
@@ -2370,6 +2370,30 @@ detail (mean |pixel − its neighbours' mean|): a painted wall 1.96 →
 1.88, a sign 3.21 → 3.14. A moving thing the motion vectors miss is
 averaged with where it was a frame before; nothing was measured with
 players or the held gun in the picture, nor the GPU time of the pass.
+
+**Version 5: the first person keeps its own picture (smaa@5).** The owner,
+2026-12-22, playing SMAA T2x: "hands (not weapons in hands, just gloves) [...]
+blur when I move the camera". `smaa_resolve` (version 4) took a pixel's
+history from its object vector where the motion pass flagged it, else from
+the camera's motion at its depth, and blended half of it in while that motion
+is under 1 % of the screen, with no clip to the pixel's neighbours (the
+patch 347 resolve clips; that is why TAA did not show it). The gun's static
+surfaces are flagged with a motion of exactly 0 (patch 215 gives a
+first-person surface this frame's transform for the frame before's), so they
+took their own pixel and stayed sharp. The hands are skinned: their vector is
+the bones' change from cb3 (the pose before) to cb2, through this frame's
+transform, and any pixel of the first person without the flag is moved as
+world at its depth. The first person is fixed to the view: a turn moves the
+world under it by the turn whatever the depth, so a history moved with the
+camera, or with a vector that holds more than the arms' own motion, is a
+patch beside the hand, half blended in during slow turns. Which of the two the
+gloves had was not settled (no capture). Now the resolve takes no history
+for a pixel within 1.25 near planes of the eye (copy_depth_rt puts the first
+person within 1.14; `horizon_ao.ps`'s `held`), nor for a pixel whose history
+lands where the first person is now (fixed to the view, it was there a frame
+ago too), so the world beside the gun does not take its colour either. The
+gun and the hands are SMAA 1x's single sample; a world pixel that moved under
+the first person's place is too, for that frame. Not run: a capture, play.
 
 Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
 blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws the
