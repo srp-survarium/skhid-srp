@@ -19,7 +19,7 @@ pub(super) fn grenade_fuse_ms() -> Option<u32> {
 /// [play 20] A teammate of `me` within `grenade_friend_m` of `at`, now or
 /// on his way there: along his velocity for `grenade_lead_s`.
 pub(super) fn friend_in_blast(me: &PlaceView, view: &MatchView, at: Vec3, c: &CombatTuning) -> Option<Place> {
-    view.team(me.team)
+    view.team(me.side)
         .filter(|p| p.place != me.place)
         .find(|p| {
             let walk = Vec3::new(p.velocity[0], 0.0, p.velocity[1]) * c.grenade_lead_s;
@@ -208,7 +208,7 @@ pub(super) fn mate_in_blast(
     const SAMPLE_S: f32 = 0.5;
     let lead = c.grenade_lead_s;
     let steps = (lead / SAMPLE_S).ceil().max(1.0) as u32;
-    view.team(me.team)
+    view.team(me.side)
         .filter(|p| p.place != me.place)
         .find_map(|p| {
             let walk = Vec3::new(p.velocity[0], 0.0, p.velocity[1]) * lead;

@@ -4734,12 +4734,14 @@ st_srp_pvb_gear_max	Poziom wyposażenia musi wynosić %1$s lub mniej
 st_srp_pvb_gear_max_yours	Poziom wyposażenia musi wynosić %1$s lub mniej (twój: %2$s)
 st_srp_pvb_generic	Rozgrywka z botami nie może teraz wystartować
 st_srp_pvb_hint	Rozgrywka z botami, w twojej drużynie też są boty
+st_srp_pvb_hint_ffa	Rozgrywka z botami, każdy na każdego
 st_srp_pvb_in_match	Jesteś już w rozgrywce
 st_srp_pvb_in_squad	Najpierw opuść brygadę
 st_srp_pvb_maintenance	Wkrótce konserwacja, nowe rozgrywki z botami nie wystartują
 st_srp_pvb_no_answer	Brak odpowiedzi serwera
 st_srp_pvb_off	Rozgrywki z botami są teraz wyłączone
 st_srp_pvb_outdated	Zaktualizuj grę
+st_srp_pvb_players	Graczy: %1$s
 st_srp_pvb_retry	Brak odpowiedzi, spróbuj ponownie
 st_srp_pvb_searching	Najpierw przerwij wyszukiwanie
 st_srp_pvb_team_size	%1$s na %2$s
@@ -4880,6 +4882,7 @@ st_srp_rooms_join_why_5	Wkrótce przerwa techniczna: brak nowych wejść.
 st_srp_rooms_join_why_6	Mecz się kończy: zagrasz następny.
 st_srp_rooms_join_why_7	Ten mecz osiągnął limit graczy. Dołączysz do następnego meczu.
 st_srp_rooms_join_why_8	Mecz nie może teraz przyjąć graczy. Dołączysz do następnego meczu.
+st_srp_rooms_join_why_9	Mecz jest już prawie rozstrzygnięty. Dołączysz do następnego meczu.
 st_srp_rooms_late_hint	Kto dołączy teraz, zobaczy pokój, potem trafi do meczu.
 st_srp_rooms_leave	Opuść
 st_srp_rooms_leave_queue	Opuść

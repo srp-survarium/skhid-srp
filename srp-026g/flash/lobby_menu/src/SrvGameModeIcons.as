@@ -43,9 +43,9 @@ package
          return row != null ? new (getDefinitionByName(row.art) as Class)() as BitmapData : null;
       }
 
-      // The `ui.icon` the loading screen shows for a config's `icon` while the room's match plays the
-      // lobby mode `twist` (its number, Modes.tsv; 0 none known): a twist's own for Free for All's,
-      // else the config's.
+      // The `ui.icon` the loading screen shows for a config's `icon` while the match (a room's, or
+      // Player vs Bots') plays the lobby mode `twist` (its number, Modes.tsv; 0 none known): a
+      // twist's own for Free for All's, else the config's.
       public static function forTwist(icon:uint, twist:int) : uint
       {
          var ffa:Object = SrvGameModeIcons.icon(-1,GameMode.FREE_FOR_ALL);

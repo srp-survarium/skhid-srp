@@ -5,7 +5,7 @@ use crate::v026g::drive::key;
 #[cfg(test)]
 use super::super::guns::LoopEnd;
 use super::super::guns::{Arms, Gun, GunAt, GunReads, GunWorld, Hands, Kept, KeptReload, ModCounts, Reload, ReloadClip};
-use super::super::recoil::hold_of;
+use super::super::recoil::{Cadence, Repeat, hold_of};
 use super::super::tuning::CombatTuning;
 use super::super::view::PlaceView;
 use super::Reflex;
@@ -31,11 +31,12 @@ pub(crate) enum ReloadWhy {
 /// value: a world older than it is not read (counted, [`GunReads::unkept`]).
 const KEPT_TICKS: usize = 400;
 
-/// Shots fired on a `needs_pump` weapon before pumping out of combat.
-pub(super) const PUMP_AFTER_SHOTS: u32 = 8;
+/// A mechanism is pumped once its pressure is under this: a stroke's worth (44 of a Tikhar's 255, `MechanismKind::default_pump_gain`)
+/// below 204, where its shots carry their whole damage (client patch 420, `ballistic_scale`: 0.93 of it here, 0.35 at 36).
+pub(super) const PUMP_UNDER: u8 = 160;
 
-/// Duration to hold `srp_validate::messages::PUMP` (`1 << 28`) for one manual pump/crank stroke, ms.
-pub(super) const PUMP_HOLD_MS: u32 = 1_600;
+/// One pump stroke, ms, as long as the reload state plays it: the weapon takes no other key meanwhile. ESTIMATE.
+pub(super) const PUMP_STROKE_MS: u32 = 1_600;
 
 /// [measure] The last reload: when it started and is done, why, and the
 /// rounds left of the magazine.
@@ -46,6 +47,21 @@ pub(crate) struct ReloadNote {
     pub(crate) why: ReloadWhy,
     pub(crate) left: u32,
     pub(crate) magazine: u32,
+}
+
+/// A stroke of its gun's pump ([`Reflex::pump`]), ms. The client plays it in the reload state, so the body is held as in a reload
+/// ([`Reflex::reload_state`]); it loads nothing, so to the ledger it is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Stroke {
+    pub(super) at: u32,
+    pub(super) until: u32,
+}
+
+impl Stroke {
+    /// It is under way at `now`.
+    fn holds(self, now: u32) -> bool {
+        self.at <= now && now < self.until
+    }
 }
 
 impl Reflex {
@@ -63,8 +79,9 @@ impl Reflex {
         self.gun.loop_end = None;
         self.gun.emptied = None;
         self.gun.clip_end = 0;
-        self.gun.shots_since_pump = 0;
-        self.gun.pump_until = 0;
+        self.gun.pressure = None;
+        self.gun.stroke = None;
+        self.mirror.cadence = Cadence::default();
         self.mirror.ready_at = 0.0;
         self.shots.held_ms = 0;
         self.shots.press_until = 0;
@@ -132,8 +149,17 @@ impl Reflex {
     }
 
     /// [measure] The last reload started, if any.
+    #[cfg(test)]
     pub(crate) fn reload_note(&self) -> Option<ReloadNote> {
         self.gun.reload_note
+    }
+
+    /// When the client's weapon was last put in its reload state and when it is out of it, ms: the last reload, or a later stroke
+    /// of the pump. What the body can do goes by this (no sprint, no shot).
+    pub(crate) fn reload_state(&self) -> Option<(u32, u32)> {
+        let reload = self.gun.reload_note.map(|note| (note.at, note.until));
+        let stroke = self.gun.stroke.map(|stroke| (stroke.at, stroke.until));
+        reload.into_iter().chain(stroke).max_by_key(|&(at, _)| at)
     }
 
     /// [measure] The end of the last round-by-round reload's loop, if any: the
@@ -183,9 +209,9 @@ impl Reflex {
         self.in_hand();
         self.mirror.recoil.update(now);
         let taken = self.mirror.recoil.turn(pitch);
-        let auto = self.hands().held().gun.auto;
         let interval_ms = self.mirror.recoil.kick().interval_s() * 1000.0;
         let gun = self.hands().held().gun;
+        // From one shot to the next, a press's too.
         let cycle_ms = gun.shot_ms() + gun.chamber_ms as f32;
         // The client starts a shot from the idle state only (`fire_pred` 0x2E3CB0): not in the last shot's clip, not in a reload or a switch.
         let (gated, ready_at) = (self.mirror.gated, &mut self.mirror.ready_at);
@@ -199,7 +225,7 @@ impl Reflex {
         {
             self.mirror.seen.0 = recoil.y();
         }
-        self.mirror.cadence.tick(now, fire, auto, interval_ms, |at| {
+        self.mirror.cadence.tick(now, fire, Repeat::of(gun), interval_ms, |at| {
             if gated {
                 if *ready_at > at + 1e-3 {
                     return;
@@ -242,15 +268,9 @@ impl Reflex {
     /// until the weapon's reload or the switch is done. The client would
     /// also reload by itself at a press on an empty weapon (its reload
     /// predicate 0x2E3EF0 takes the trigger with nothing in it); the count
-    /// keeps the bot from needing that.
+    /// keeps the bot from needing that. With nothing to load, when a tactical
+    /// reload could be: a stroke of the pump, if its gun wants one ([`Self::pump`]).
     pub(super) fn reload(&mut self, seen: bool, now: u32, c: &CombatTuning) -> u32 {
-        if now < self.gun.pump_until {
-            if seen || self.weapon_refused(now) {
-                self.gun.pump_until = now;
-                return 0;
-            }
-            return srp_validate::messages::PUMP;
-        }
         if now < self.gun.busy_until {
             return 0;
         }
@@ -291,31 +311,18 @@ impl Reflex {
             self.shots.press_until = 0;
             self.shots.next_press = 0;
             self.cover_reload.reload_here = false;
-            self.gun.shots_since_pump = 0;
-            self.gun.pump_until = 0;
             return key::WEAPON_2;
         }
         let load = hands.held_mut();
         let fired = load.gun.magazine - load.rounds;
         let some = ((load.gun.magazine as f32 * c.reload_some_share).ceil() as u32).max(1);
-        let tactical = !seen && now >= last_seen + c.reload_idle_ms && fired >= some && !(waits && load.rounds > 0);
+        let idle = !seen && now >= last_seen + c.reload_idle_ms;
+        let tactical = idle && fired >= some && !(waits && load.rounds > 0);
         if load.loadable() == 0
             || !(load.rounds == 0 && (!seen || hiding || reload_here) || tactical)
         {
-            if !seen
-                && cover_safe
-                && load.gun.needs_pump
-                && self.gun.shots_since_pump >= PUMP_AFTER_SHOTS
-            {
-                self.gun.shots_since_pump = 0;
-                self.gun.pump_until = now + PUMP_HOLD_MS;
-                self.gun.busy_until = now + PUMP_HOLD_MS;
-                self.gating.busy_why = gate::RELOAD;
-                self.shots.held_ms = 0;
-                self.shots.press_until = 0;
-                return srp_validate::messages::PUMP;
-            }
-            return 0;
+            let nothing_to_load = load.rounds > 0 && load.loadable() == 0;
+            return if idle && cover_safe && nothing_to_load { self.pump(now) } else { 0 };
         }
         let (left, magazine) = (load.rounds, load.gun.magazine);
         let ms = load.reload(now);
@@ -340,6 +347,22 @@ impl Reflex {
         self.cover_reload.reload_cover = ReloadCover::Free;
         // A reload resets the kick (0x310E52; when in it: not traced).
         self.mirror.recoil.reset();
+        key::RELOAD
+    }
+
+    /// A stroke of its gun's pump when its pressure is low ([`PUMP_UNDER`]), out of a fight and with nothing to load: the reload
+    /// key, which the client takes as a stroke then (client patch 420, `mechanism::wants_pump`). The pump's own key is a chord of
+    /// the marker bit a bot never sends (`key::NEVER`).
+    fn pump(&mut self, now: u32) -> u32 {
+        if self.gun.pressure.is_none_or(|pressure| pressure >= PUMP_UNDER) {
+            return 0;
+        }
+        self.gun.pressure = None;
+        self.gun.stroke = Some(Stroke { at: now, until: now + PUMP_STROKE_MS });
+        self.gun.busy_until = now + PUMP_STROKE_MS;
+        self.gating.busy_why = gate::RELOAD;
+        self.shots.held_ms = 0;
+        self.shots.press_until = 0;
         key::RELOAD
     }
 
@@ -422,9 +445,9 @@ impl Reflex {
         self.gun.gun_reads
     }
 
-    /// [Gap 3] The reload the ledger counts under way at `now`: its key's tick and its end.
+    /// [Gap 3] The reload the ledger counts under way at `now`: its key's tick and its end. None in a stroke of the pump.
     pub(super) fn reload_under_way(&self, now: u32) -> Option<KeptReload> {
-        let note = self.gun.reload_note?;
+        let note = self.gun.reload_note.filter(|_| !self.gun.stroke.is_some_and(|stroke| stroke.holds(now)))?;
         (self.gating.busy_why == gate::RELOAD && now < self.gun.busy_until && note.at <= now)
             .then_some(KeptReload { at: note.at, until: self.gun.busy_until })
     }
@@ -432,7 +455,8 @@ impl Reflex {
     /// [Gap 3] The ledger at this tick's keys, kept for the worlds to come ([`Self::gun_world`]). A world is at most a few
     /// seconds old (one world interval and its upload); [`KEPT_TICKS`] only bounds the memory of a bot that gets none.
     fn keep_ledger(&mut self, now: u32) {
-        let held = *self.hands().held();
+        let hands = *self.hands();
+        let held = *hands.held();
         let reload = self.reload_under_way(now);
         if self.gun.journal.len() >= KEPT_TICKS {
             self.gun.journal.pop_front();
@@ -442,6 +466,7 @@ impl Reflex {
             rounds: held.rounds,
             spare: held.spare,
             reload,
+            pistol_out: hands.pistol_out,
         });
     }
 
@@ -461,15 +486,28 @@ impl Reflex {
     ///   world's mixing tree, F55: not read yet);
     /// - any other state has a clip under way (a shot may have left or not): nothing is read.
     ///
-    /// The ledger's present is its last kept tick (a world reaches the bots between ticks).
+    /// The ledger's present is its last kept tick (a world reaches the bots between ticks). A world older than a change
+    /// between its two weapons says nothing of the one in hand now; one that shows the other weapon in hand than the ledger's
+    /// at its time puts that one in its hands ([`Self::other_weapon`]).
     pub(crate) fn gun_world(&mut self, world: GunWorld) {
-        if world.state == GunAt::Busy || self.hands().pistol_out {
+        // A world of before its last stroke's end does not show it.
+        if self.gun.stroke.is_none_or(|stroke| world.at >= stroke.until) {
+            self.gun.pressure = world.pressure;
+        }
+        if world.state == GunAt::Busy {
             return;
         }
         let Some(kept) = self.gun.journal.iter().rev().find(|kept| kept.now <= world.at).copied() else {
             self.gun.gun_reads.unkept += 1;
             return;
         };
+        if kept.pistol_out != self.hands().pistol_out {
+            return;
+        }
+        if kept.pistol_out != world.pistol_out() {
+            self.other_weapon(world);
+            return;
+        }
         self.gun.gun_reads.read += 1;
         let now = self.gun.journal.back().map_or(world.at, |last| last.now);
         // The ticks before it are of no later world (worlds reach the bots in order: an older one is dropped).
@@ -481,6 +519,24 @@ impl Reflex {
             GunAt::Reloading => self.reload_world(world, kept, now),
             GunAt::Busy => {}
         }
+    }
+
+    /// [`Self::gun_world`] of the weapon the ledger has put away, idle or in its reload: the client has it in hand (it did not
+    /// take the key of the change). The ledger goes on with it, at the world's count.
+    fn other_weapon(&mut self, world: GunWorld) {
+        let hands = self.hands();
+        if world.pistol_out() && hands.pistol.is_none() {
+            return;
+        }
+        hands.pistol_out = world.pistol_out();
+        let load = hands.held_mut();
+        load.rounds = world.rounds.min(load.gun.magazine);
+        load.spare = world.spare.unwrap_or(load.spare);
+        load.stop_loading();
+        self.gun.journal.clear();
+        self.gun.emptied = None;
+        self.gun.busy_until = world.at;
+        log::debug!("reflex: the {} is in hand at {} ms, not the weapon it changed to", self.held_gun().item, world.at);
     }
 
     /// [Gap 3] A world made at `at` that shows the weapon reloading shows its reload clip `clip` ([`ReloadClip`]): a
@@ -496,6 +552,10 @@ impl Reflex {
             }
         };
         if self.hands().pistol_out || !matches!(self.hands().held().gun.reload, Reload::Magazine { .. } | Reload::Pistol { .. }) {
+            return None;
+        }
+        // The clip is the stroke's.
+        if self.gun.stroke.is_some_and(|stroke| stroke.holds(at)) {
             return None;
         }
         let note = self.gun.reload_note.as_mut().filter(|note| note.at <= at && end > at)?;
@@ -581,7 +641,13 @@ impl Reflex {
         if kept.reload.is_some() || self.reload_under_way(now).is_some() {
             return;
         }
+        // A mechanism's gun with nothing to load is pumped in the reload state.
+        if world.pressure.is_some() && (world.rounds >= self.hands().held().gun.magazine || world.spare == Some(0)) {
+            return;
+        }
         self.gun.gun_reads.reload_found += 1;
+        // The reload key of a stroke found a magazine to fill: a reload it is.
+        self.gun.stroke = None;
         let load = self.hands().held_mut();
         load.rounds = world.rounds.min(load.gun.magazine);
         if let Some(spare) = world.spare {

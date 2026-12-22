@@ -756,6 +756,7 @@ fn the_dead_links_outlive_the_maps_base() {
     use super::super::dead_links::{DeadLinks, FailedKind, FailedLink};
     use super::super::tactics::Tactics;
     use super::super::tuning::DeadLinksTuning;
+    use survarium::v026g::maps::Sides;
     let dir = temp_dir("dead-links");
     for project in ["a/day_4", "b/day_4"] {
         tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
@@ -767,18 +768,18 @@ fn the_dead_links_outlive_the_maps_base() {
     let first_base = wait_ready(&maps, "a/day_4", wait);
     let gone = Arc::downgrade(&first_base);
     let mut first = DeadLinks::default();
-    assert_eq!(first.attach_map(Tactics::of(first_base).dead_links_known(), "map a".into()), 0);
+    assert_eq!(first.attach_map(Tactics::of(first_base, Sides::Teams).dead_links_known(), "map a".into()), 0);
     first.learn(1_000, 1, &[jump], &tuning);
     assert_eq!(first.learn(2_000, 2, &[jump], &tuning).len(), 1);
     drop(first);
     let b = wait_ready(&maps, "b/day_4", wait);
     assert!(gone.upgrade().is_none(), "a's base is dropped for b");
     let mut on_b = DeadLinks::default();
-    assert_eq!(on_b.attach_map(Tactics::of(b.clone()).dead_links_known(), "map b".into()), 0, "b's list is its own");
+    assert_eq!(on_b.attach_map(Tactics::of(b.clone(), Sides::Teams).dead_links_known(), "map b".into()), 0, "b's list is its own");
     drop((on_b, b));
     let again = wait_ready(&maps, "a/day_4", wait);
     let mut second = DeadLinks::default();
-    assert_eq!(second.attach_map(Tactics::of(again).dead_links_known(), "map a".into()), 1, "a base made again has a's list");
+    assert_eq!(second.attach_map(Tactics::of(again, Sides::Teams).dead_links_known(), "map a".into()), 1, "a base made again has a's list");
     assert_eq!(second.learn(3_000, 3, &[jump], &tuning).len(), 1, "its first failure here shuts it");
     let _ = std::fs::remove_dir_all(dir);
 }

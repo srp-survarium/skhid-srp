@@ -27,6 +27,7 @@
 //!
 //! Every choice is listed in [`Report`].
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -289,7 +290,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
     // Even an empty Arms Race replay needs a ladder and the corresponding
     // profile. A fixed seed keeps repeated captures of this map identical.
     let played = Played::plain(map);
-    let equipment = super::registry::Equipment::draw(played, 1, 1, arms_race::Tier::Full, &[])
+    let equipment = super::registry::Equipment::draw(played, 1, 1, arms_race::Tier::Full)
         .map_err(|error| error.to_string())?;
     equipment.arm(played, &mut nobody);
     let options = static_info::MatchOptions {
@@ -391,7 +392,11 @@ impl WorldsFrom {
 
 /// How an upload is judged ([`WorldsFrom`]).
 enum Judge<'a> {
-    Accepted(&'a HashSet<AcceptedWorld>),
+    Accepted {
+        taken: &'a HashSet<AcceptedWorld>,
+        /// The largest roster's options and its worlds' places; `None` with no roster.
+        roster: Option<(&'a static_info::MatchOptions, usize)>,
+    },
     /// Against the recording's largest roster, as `world_check::Recording`
     /// checks it.
     Checked { roster: Roster<'a>, places: usize },
@@ -406,13 +411,15 @@ impl<'a> Judge<'a> {
         rosters: &'a BTreeMap<u8, (u32, static_info::MatchOptions)>,
         growing_roster: bool,
     ) -> Self {
+        let roster = rosters.last_key_value().map(|(_, (_, options))| {
+            let places = if growing_roster { srp_validate::MAX_PLAYERS } else { options.players.len() };
+            (options, places)
+        });
         let initial_players = match from {
-            WorldsFrom::Accepted(taken) => return Self::Accepted(taken),
+            WorldsFrom::Accepted(taken) => return Self::Accepted { taken, roster },
             WorldsFrom::Checked { initial_players } => *initial_players,
         };
-        let (Some((&first, _)), Some((_, (_, options)))) =
-            (rosters.first_key_value(), rosters.last_key_value())
-        else {
+        let (Some((&first, _)), Some((options, places))) = (rosters.first_key_value(), roster) else {
             return Self::Unchecked;
         };
         Self::Checked {
@@ -423,38 +430,51 @@ impl<'a> Judge<'a> {
                 ladder: options.ladder,
                 desk: &[],
             },
-            places: if growing_roster {
-                srp_validate::MAX_PLAYERS
-            } else {
-                options.players.len()
-            },
+            places,
         }
     }
 
     fn source(&self) -> WorldsSource {
         match self {
-            Self::Accepted(_) => WorldsSource::Accepted,
+            Self::Accepted { .. } => WorldsSource::Accepted,
             Self::Checked { .. } | Self::Unchecked => WorldsSource::Checked,
         }
     }
 
-    /// Whether a key frame may be made of `body`, an upload of `time`; a
-    /// refusal of the check goes into the report.
-    fn passes(&self, time: u32, body: &[u8], report: &mut Report) -> bool {
+    /// The world a key frame may be made of, from `body`, an upload of
+    /// `time`: the one the match's games had. A refusal of the check goes
+    /// into the report.
+    fn world<'b>(&self, time: u32, body: &'b [u8], report: &mut Report) -> Option<Cow<'b, [u8]>> {
         match self {
-            Self::Accepted(taken) => taken.contains(&AcceptedWorld::of(time, body)),
+            Self::Accepted { taken, roster } => {
+                if taken.contains(&AcceptedWorld::of(time, body)) {
+                    return Some(Cow::Borrowed(body));
+                }
+                // The match's first world, when its game named the finders
+                // of an earlier match in it: the record is of the world
+                // the server made of it (`Game::forget_earlier_finders`).
+                if taken.iter().any(|world| world.time < time) {
+                    return None;
+                }
+                let (options, places) = (*roster)?;
+                let map = options.map.map();
+                let batteries = map.victory_items_count as usize;
+                let handed_out = snapshot::decode(time, body, places, map.mode.rules(), batteries)?
+                    .with_nothing_found()?;
+                taken.contains(&AcceptedWorld::of(time, &handed_out)).then_some(Cow::Owned(handed_out))
+            }
             Self::Checked { roster, places } => {
                 match world_validation::check(body, time, *places, *roster) {
-                    Ok(()) => true,
+                    Ok(()) => Some(Cow::Borrowed(body)),
                     Err(refused) => {
                         if report.refusals.len() < MAX_REFUSALS {
                             report.refusals.push((time, refused.to_string()));
                         }
-                        false
+                        None
                     }
                 }
             }
-            Self::Unchecked => false,
+            Self::Unchecked => None,
         }
     }
 }
@@ -472,21 +492,18 @@ fn choose_worlds(
     let mut chosen = BTreeMap::new();
     for (time, bodies) in worlds {
         // Each different body judged once.
-        let mut judged: Vec<(&[u8], bool)> = Vec::new();
+        let mut judged: Vec<(&[u8], Option<Cow<[u8]>>)> = Vec::new();
+        for body in &bodies {
+            if !judged.iter().any(|(seen, _)| *seen == body.as_slice()) {
+                judged.push((body, judge.world(time, body, report)));
+            }
+        }
         let mut usable: Vec<&[u8]> = Vec::new();
         for body in &bodies {
-            let passes = match judged.iter().find(|(seen, _)| *seen == body.as_slice()) {
-                Some(&(_, passes)) => passes,
-                None => {
-                    let passes = judge.passes(time, body, report);
-                    judged.push((body, passes));
-                    passes
-                }
-            };
-            if passes {
-                usable.push(body);
-            } else {
-                report.worlds_untaken += 1;
+            let world = judged.iter().find(|(seen, _)| *seen == body.as_slice());
+            match world.and_then(|(_, world)| world.as_deref()) {
+                Some(world) => usable.push(world),
+                None => report.worlds_untaken += 1,
             }
         }
         if usable.is_empty() {
@@ -2343,6 +2360,41 @@ mod tests {
             convert(&records, b"config", Settings::default()),
             Err(ConvertError::NoWorlds)
         ));
+    }
+
+    /// A game that played a battery match before names its finders in the first world; the server
+    /// hands out one where nobody found anything, and records that one (`Game::forget_earlier_finders`).
+    /// The replay starts from the world the games had: that one, or, in a recording of a server that
+    /// handed it out as it came, the uploaded one.
+    #[test]
+    fn a_replay_starts_from_the_first_world_as_the_server_handed_it_out() {
+        let (mut records, [clean, second]) = older_recording();
+        let mut game = super::super::scripted::Sim::new(2, battery_map().id);
+        game.battery_book.finders = vec![1, 13, 0, 4, 4, 0, 7, 2, 0, 1];
+        let uploaded = game.world(50);
+        assert_ne!(uploaded, clean);
+        let mut header: serde_json::Value = serde_json::from_slice(&records[0].bytes).unwrap();
+        header["accepted_worlds"] = true.into();
+        records[0].bytes = serde_json::to_vec(&header).unwrap();
+        records.retain(|record| record.kind != IN);
+        for (handed_out, first) in [(&clean, &clean), (&uploaded, &uploaded)] {
+            let mut records = records.clone();
+            records.extend(upload_chunks(0, 3050, 50, &uploaded));
+            for (time, world) in [(50, handed_out), (1050, &second)] {
+                records.push(Record {
+                    kind: ACCEPTED_WORLD,
+                    place: record::NO_PLACE,
+                    at_ms: 3000 + time,
+                    bytes: AcceptedWorld::of(time, world).to_bytes().to_vec(),
+                });
+            }
+            records.extend(upload_chunks(0, 4050, 1050, &second));
+            // Neither world is one the server took at another time.
+            records.extend(upload_chunks(0, 5050, 2050, &uploaded));
+            let (file, report) = convert(&records, b"config", every_world()).unwrap();
+            assert_eq!(report.worlds_untaken, 1);
+            assert_eq!(key_frame_worlds(&file), [(50, first.clone()), (1050, second.clone())]);
+        }
     }
 
     #[test]

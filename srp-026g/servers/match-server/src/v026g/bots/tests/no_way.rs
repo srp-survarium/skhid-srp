@@ -31,7 +31,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
     let intent = Intent::to(goal, Pace::Walk).within(1.0);
     let mut me = PlaceView {
         place: 0,
-        team: 0,
+        side: Side::FIRST,
         bot: true,
         present: true,
         alive: true,
@@ -90,7 +90,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
         0x51A7,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -165,7 +165,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
                         }
                     }
                     proved = Some((clock, a.kind, a.target, at));
-                    bots.teams[0].next_commander = clock + 10_000;
+                    bots.sides.of_mut(Side::FIRST).clock.next = clock + 10_000;
                 }
             }
             _ => {}
@@ -200,7 +200,7 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
         0x51A7,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(Tuning::default()),

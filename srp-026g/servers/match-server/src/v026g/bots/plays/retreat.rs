@@ -77,6 +77,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: true,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -132,11 +133,11 @@ const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
 /// Never overrides survival when `!can_respawn` in TDM.
 fn entry_below(cx: &Ctx) -> f32 {
     let base = cx.num(n::BELOW);
-    let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.team);
+    let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.side);
     if !can_respawn {
         return base;
     }
-    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap < 0.0;
+    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap.is_some_and(|gap| gap < 0.0);
     let push_commit_near = matches!(cx.team.orders.push, crate::v026g::bots::push::Push::Commit { .. })
         && cx.team.orders.push.role(cx.me.place).is_some()
         && cx
@@ -164,12 +165,12 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         if cx.health() < cx.num(n::BELOW) && cx.health() >= below {
             log::trace!(
-                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={:.1})",
+                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={})",
                 cx.me.place,
                 cx.health(),
                 below,
                 cx.sig.time_left_s,
-                cx.sig.score_gap,
+                cx.sig.score_gap.map_or("none".to_owned(), |gap| format!("{gap:.1}")),
             );
         }
         return;
@@ -182,7 +183,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 
 /// Where to fall back to, and the resupply zone's index if it is one.
 fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
-    let side = cx.bot.side?;
+    let side = cx.bot.map_side?;
     let map = &cx.tactics.world.map;
     // The zone's pivot is 1-28 m from its box, and the use needs the ray on
     // the box: the goal is a stand of the box's own list
@@ -210,10 +211,10 @@ fn goal(cx: &Ctx) -> Option<(Vec3, Option<usize>)> {
         return Some((at, Some(index)));
     }
     // The edge of its own spawn area, on its side of it.
-    let spawn = map
+    let spawn = cx
+        .tactics
         .spawns
-        .iter()
-        .filter(|s| s.team == side)
+        .of_side(Some(side))
         .min_by(|a, b| {
             a.position
                 .distance_xz(cx.me.feet)
@@ -271,7 +272,7 @@ fn detour(cx: &Ctx, goal: Vec3) -> Option<Vec3> {
             me.y,
             me.z + uz * along - ux * side * offset,
         );
-        if cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) {
             return Some(via);
         }
         offset *= 0.5;
@@ -387,7 +388,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
         State::Nowhere => Step::Failed("nowhere to fall back to"),
         State::Via { via, goal, zone } => {
             let (via, goal, zone) = (*via, *goal, *zone);
-            if cx.me.feet.distance_xz(via) < 4.0 || !cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+            if cx.me.feet.distance_xz(via) < 4.0 || !cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) {
                 *state = State::Going { goal, zone };
                 return step(state, _target, cx, rng);
             }
@@ -471,7 +472,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The field with a resupply zone of side 0 at (20, 0, 35) and one of
     /// side 1 at (60, 0, 35).
@@ -496,7 +497,7 @@ mod tests {
 
     #[test]
     fn under_fire_and_badly_hurt_it_falls_back_to_its_resupply_and_holds_use() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_zones(&mut s);
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
@@ -539,7 +540,7 @@ mod tests {
 
     #[test]
     fn with_a_medkit_and_not_under_fire_it_does_not_retreat() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_zones(&mut s);
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
@@ -554,7 +555,7 @@ mod tests {
 
     #[test]
     fn with_no_zone_it_goes_to_the_edge_of_its_spawn_area_round_the_enemy() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(60.0, 0.0, 35.0)).health = 0.2;
         // An enemy heard right on the straight way back.
         s.enemy(1, 1, Vec3::new(45.0, 0.0, 30.0), Some(Source::Heard));
@@ -580,7 +581,7 @@ mod tests {
 
     #[test]
     fn with_the_resupply_switch_off_retreat_goes_to_the_pivot_and_never_gives_a_top_up() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let mut world = Arc::try_unwrap(crate::v026g::bots::tactics::tests::field())
             .ok()
             .unwrap();
@@ -615,7 +616,7 @@ mod tests {
 
     #[test]
     fn to_a_zone_with_a_box_it_goes_to_a_stand_and_holds_use_on_the_box_once_to_the_end() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let mut world = Arc::try_unwrap(crate::v026g::bots::tactics::tests::field())
             .ok()
             .unwrap();
@@ -663,7 +664,7 @@ mod tests {
     /// The rework on: the kit's medkits counted for the match (`stock.rs`) take the place of the tip's count a life.
     #[test]
     fn it_falls_back_when_the_kit_has_no_medkit_left() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_zones(&mut s);
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
@@ -674,7 +675,7 @@ mod tests {
 
     #[test]
     fn exits_retreat_early_when_healed_with_medkits_left_but_not_when_empty() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_zones(&mut s);
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
@@ -701,7 +702,7 @@ mod tests {
 
     /// A bot with no medkit, hurt and under fire, that falls back.
     fn no_medkit_retreat(health: f32) -> (Scenario, State, Rng) {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_zones(&mut s);
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = health;
         s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
@@ -852,16 +853,16 @@ mod tests {
     fn urgency_tightens_retreat_in_final_45s_and_near_push_commit_but_respects_no_respawn() {
         use crate::v026g::bots::push::{Push, Target};
 
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_zones(&mut s);
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.25;
         s.pantry.pressed(0, 0);
         s.pantry.pressed(0, 0); // dry on medkits
         s.sig.time_left_s = 30.0;
-        s.sig.score_gap = -2.0;
+        s.sig.score_gap = Some(-2.0);
 
         // Final 45 s while trailing and can_respawn: 0.25 HP holds fight (>= 0.15).
-        s.view.can_respawn = [true, true];
+        s.view.standing.set_can_respawn([true, true]);
         assert!(
             s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat),
             "final 45 s trailing should not retreat at 0.25 HP"
@@ -876,20 +877,20 @@ mod tests {
 
         // TDM with !can_respawn: NEVER overrides survival even in final 45 s.
         s.view.places[0].health = 0.25;
-        s.view.can_respawn = [false, true];
+        s.view.standing.set_can_respawn([false, true]);
         assert!(
             s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
             "!can_respawn in TDM must keep 0.35 retreat threshold"
         );
 
         // Push::Commit member within 25 m of push target with health >= 0.20 holds fight.
-        let mut b = Scenario::field(Mode::Batteries);
+        let mut b = Scenario::field(Mode::Teams(TeamMode::Batteries));
         with_zones(&mut b);
         b.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.24;
         b.pantry.pressed(0, 0);
         b.pantry.pressed(0, 0);
         b.sig.time_left_s = 300.0;
-        b.sig.score_gap = -1.0;
+        b.sig.score_gap = Some(-1.0);
         let target = Target::Container { id: 1, at: Vec3::new(60.0, 0.0, 32.0), batteries: 2 };
         b.team.orders.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
         assert!(
@@ -917,7 +918,7 @@ mod tests {
     fn state_via_skips_detour_waypoint_shut_by_newly_active_damage_zone() {
         use crate::v026g::bots::live_zones::{FieldId, FieldKind, FieldPhase, WorldField};
         use mapdata::{Rotation, Shape, ShapeKind};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0)).health = 0.25;
         let via = Vec3::new(30.0, 0.0, 25.0);
         let goal = Vec3::new(10.0, 0.0, 30.0);

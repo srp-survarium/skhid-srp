@@ -55,8 +55,8 @@ impl Ctx<'_> {
     fn zone_leg(&self, stand: Vec3) -> Option<Vec<(NodeId, Vec3, f32)>> {
         let (grid, hazards) = (&self.tactics.world.grid, &self.tactics.hazards);
         let node = grid.locate(stand, 3.0).filter(|&node| hazards.clock_known(node))?;
-        let home = self.view.container_of(self.me.team)?.at;
-        let way = self.tactics.carrier_static_way(stand, home, self.bot.side, false)??;
+        let home = self.own_container()?.at;
+        let way = self.tactics.carrier_static_way(stand, home, self.bot.map_side, false)??;
         let mut leg = vec![(node, stand, 0.0)];
         let mut out_m = 0.0;
         let mut dry_from = None;
@@ -108,7 +108,7 @@ impl Ctx<'_> {
         let start = self.tactics.hazards.soonest_start(&stops, from, (self.num(n::ZONE_WAIT_S) * 1000.0) as u32)?;
         // The search's own test of the stand from where it is: one that comes to the stand by another side than the edge's may come too
         // soon.
-        let open = self.tactics.allowed_on_arrival(leg[0].0, feet, self.now, self.bot.side, false);
+        let open = self.tactics.allowed_on_arrival(leg[0].0, feet, self.now, self.bot.map_side, false);
         (start > from || !open).then_some(ZoneWait { edge, start })
     }
 

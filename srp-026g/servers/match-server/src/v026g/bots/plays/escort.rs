@@ -87,6 +87,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -97,7 +98,7 @@ impl Ctx<'_> {
     /// whose actors are others (bodies in a capture zone) answers here and the post code stays as it is.
     fn objective_actors(&self) -> impl Iterator<Item = &PlaceView> {
         self.view
-            .team(self.me.team)
+            .team(self.me.side)
             .filter(|p| p.place != self.me.place && self.view.objective().escorted(p))
     }
 
@@ -118,7 +119,7 @@ impl Ctx<'_> {
     /// to). `None`: no dry floor that a walk reaches sees him.
     fn escort_post(&self, from: Vec3, dir: (f32, f32), m: f32) -> Option<Vec3> {
         let wanted = |m: f32| Vec3::new(from.x + dir.0 * m, from.y, from.z + dir.1 * m);
-        let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.side) && self.reaches(p);
+        let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.map_side) && self.reaches(p);
         let mut at = m;
         while at > 1.0 {
             if goal(wanted(at)) {
@@ -130,8 +131,8 @@ impl Ctx<'_> {
             return Some(from);
         }
         let target = wanted(m);
-        self.memo.escort_post(self.tactics, from, target, self.now, self.bot.side, || {
-            ring_post(self.tactics, from, target, self.now, self.bot.side)
+        self.memo.escort_post(self.tactics, from, target, self.now, self.bot.map_side, || {
+            ring_post(self.tactics, from, target, self.now, self.bot.map_side)
         })
     }
 }
@@ -176,7 +177,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
-    let Some(home) = cx.view.container_of(cx.me.team).map(|c| c.at) else {
+    let Some(home) = cx.own_container().map(|c| c.at) else {
         return;
     };
     let home_m = cx.num(n::NEAR_HOME_M);
@@ -247,7 +248,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 #[cfg(test)]
 fn count_post(cx: &Ctx, target: TargetRef) {
     use crate::v026g::bots::hazards::damage_zone_fixes::{Ev, count};
-    let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.view.container_of(cx.me.team).map(|c| c.at)) else {
+    let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.own_container().map(|c| c.at)) else {
         return;
     };
     let him = carrier.feet;
@@ -255,9 +256,9 @@ fn count_post(cx: &Ctx, target: TargetRef) {
     let (dx, dz) = ((home.x - him.x) / left, (home.z - him.z) / left);
     let dir = if matches!(target, TargetRef::Battery(_)) { (-dx, -dz) } else { (dx, dz) };
     let m = cx.num(if matches!(target, TargetRef::Battery(_)) { n::BEHIND_MIN_M } else { n::AHEAD_MIN_M });
-    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.team, || match cx.escort_post(him, dir, m) {
+    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.side.byte(), || match cx.escort_post(him, dir, m) {
         None => count(Ev::PostNone),
-        Some(post) if cx.tactics.fine_goal(post, cx.now, cx.bot.side) && cx.tactics.fine_goal(him, cx.now, cx.bot.side) => {
+        Some(post) if cx.tactics.fine_goal(post, cx.now, cx.bot.map_side) && cx.tactics.fine_goal(him, cx.now, cx.bot.map_side) => {
             count(Ev::PostLine)
         }
         Some(post) if post.distance_xz(him) > 0.01 => count(Ev::PostPulled),
@@ -270,7 +271,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(carrier) = cx.escort_carrier(target) else {
         return Step::Done("he is home or down");
     };
-    let Some(home) = cx.view.container_of(cx.me.team).map(|c| c.at) else {
+    let Some(home) = cx.own_container().map(|c| c.at) else {
         return Step::Failed("no container of ours");
     };
     let him = carrier.feet;
@@ -336,15 +337,17 @@ mod tests {
     use super::super::{Go, Place};
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::team::{Asking, Commit, assign};
-    use crate::v026g::bots::view::{BatteryState, Mode};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::BatteryState;
 
     const CARRIER: Vec3 = Vec3::new(45.0, 0.0, 33.0);
 
     /// Our human (place 1) carries battery 0 at (50, 32), home is (12, 30);
     /// bots 0 and 2 stand near him.
     fn scene() -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(50.0, 0.0, 35.0));
         s.human(1, 0, CARRIER).carrying = Some(0);
         s.bot(2, 0, Vec3::new(47.0, 0.0, 38.0));
@@ -383,7 +386,7 @@ mod tests {
         assert!(escorts(&s, 0).is_empty());
         // An enemy carrier is not ours to escort.
         let mut s = scene();
-        s.view.places[1].team = 1;
+        s.view.places[1].side = Side::SECOND;
         assert!(escorts(&s, 0).is_empty());
     }
 
@@ -515,11 +518,11 @@ mod tests {
     fn a_post_for_a_carrier_in_a_zone_is_the_nearest_dry_floor_that_sees_him() {
         let s = carrier_in_a_zone(3.0);
         let cx = s.cx(0);
-        assert!(!s.tactics.fine_goal(CARRIER, cx.now, cx.bot.side), "he stands in the zone");
+        assert!(!s.tactics.fine_goal(CARRIER, cx.now, cx.bot.map_side), "he stands in the zone");
         let back = (1.0, 0.0);
         // A post 2 m along his line is in the zone too: the nearest dry floor that sees him, near it.
         let post = cx.escort_post(CARRIER, back, 2.0).expect("a post");
-        assert!(s.tactics.fine_goal(post, cx.now, cx.bot.side), "{post:?}");
+        assert!(s.tactics.fine_goal(post, cx.now, cx.bot.map_side), "{post:?}");
         assert!(post.distance_xz(CARRIER) > 3.5 && post.distance_xz(CARRIER) < 7.0, "{post:?}");
         // One on the line outside the zone is the line's.
         let far = cx.escort_post(CARRIER, back, 8.0).expect("a post");
@@ -571,7 +574,7 @@ mod tests {
         let on = carrier_on_an_island();
         let cx_on = on.cx(0);
         let new = cx_on.escort_post(island, (1.0, 0.0), 1.5).expect("a post outside");
-        assert!(cx_on.reaches(new) && cx_on.tactics.fine_goal(new, cx_on.now, cx_on.bot.side), "{new:?}");
+        assert!(cx_on.reaches(new) && cx_on.tactics.fine_goal(new, cx_on.now, cx_on.bot.map_side), "{new:?}");
         assert!(new.distance_xz(island) > 4.0, "outside the ring: {new:?}");
         // Bot 0 stands outside: offered with the reachable post; one standing on the island is offered none.
         assert_eq!(escorts(&on, 0).len(), 2);

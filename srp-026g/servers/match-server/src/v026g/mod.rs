@@ -148,6 +148,10 @@ pub mod check_bench;
 /// The input script of a bot: the test bot's (`srp-bot --drive`) and the
 /// server's own bot places' (`MatchPlayer::driven`).
 pub mod drive;
+/// How far each player is toward the goal where every player is alone.
+mod race;
+/// The bots' map files against the maps they are played on, for `srp-build-maps`.
+pub mod file_objectives;
 /// The shooting range's targets: stand, crouch and walk, and nothing else.
 mod range_targets;
 mod game;
@@ -659,7 +663,9 @@ pub type MapFileNames = Vec<(String, Result<[String; 3], String>)>;
 /// [A197] The built folder and, for each of `projects`, the names of its grid, sight tree and tactics files at the keys
 /// this server's store computes (its tuning at the start, `tuning`; the folders `mapdata`, [`Folders::mapdata`]),
 /// or why they could not be named (no map file). Reads each map file once and builds nothing: what the lobby offers
-/// against bots by (`lobby_server::v026g::pvb::BuiltMaps`), as `srp-build-maps --files` names them for a release.
+/// against bots by (`lobby_server::v026g::pvb::BuiltMaps`), as `srp-build-maps --files` names them for a release. A map
+/// whose leaves the bots' file does not have (`bots::leaves`, `SRP_BOT_LEAVES`) is not ready either: they would see
+/// through every plant.
 pub fn bot_map_files(
     mapdata: Option<&Mapdata>,
     projects: &[&str],
@@ -668,7 +674,23 @@ pub fn bot_map_files(
     let Some(Mapdata { dir, built }) = mapdata else {
         return (None, projects.iter().map(|&p| (p.to_owned(), Err("no mapdata folder (SRP_MAPDATA_DIR)".to_owned()))).collect());
     };
-    bot_map_files_in(dir.clone(), built.clone(), projects, tuning)
+    let (built, mut files) = bot_map_files_in(dir.clone(), built.clone(), projects, tuning);
+    if let Some(leaves) = bots::leaves::file(std::env::var_os("SRP_BOT_LEAVES").as_deref(), dir) {
+        without_leaves(&mut files, &leaves);
+    }
+    (built, files)
+}
+
+/// The maps of `files` that the leaves file does not list, or all where it cannot be read, get that as their reason.
+fn without_leaves(files: &mut MapFileNames, leaves: &std::path::Path) {
+    let listed = bots::leaves::listed(leaves);
+    for (project, names) in files.iter_mut().filter(|(_, names)| names.is_ok()) {
+        match &listed {
+            Ok(listed) if listed.contains(project) => {}
+            Ok(_) => *names = Err(format!("{} does not list its leaves", leaves.display())),
+            Err(why) => *names = Err(why.clone()),
+        }
+    }
 }
 
 /// [`bot_map_files`] in the folders given.

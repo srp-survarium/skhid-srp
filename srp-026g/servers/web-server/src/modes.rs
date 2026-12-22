@@ -16,12 +16,14 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+use session::v026g::pvb;
 use srp_validate::world::freeze;
 use survarium::v026g::arms_race;
 use survarium::v026g::equipment_level::EquipmentLevel;
 use survarium::v026g::cowboy::{self, Variation};
 use survarium::v026g::dictionary::{Dictionary, MapId};
 use survarium::v026g::item_params;
+use survarium::v026g::lobby::rooms::rules as room_rules;
 use survarium::v026g::maps::{self, GameMode, MapMode};
 use survarium::v026g::pistols;
 use survarium::v026g::racket::{self, Arms, Gun};
@@ -312,8 +314,11 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             lang.tf("Time limit {0}: most kills wins.", &[("0", &time)]),
             respawn_line,
             lang.t("Public rooms: each FFA card draws a version."),
-            lang.t("Private rooms: plain FFA only."),
-        ],
+            lang.t("Private rooms without bots: plain FFA only."),
+        ]
+        .into_iter()
+        .chain(free_for_all_with_bots(lang))
+        .collect(),
         GameMode::CatchTheBattery => vec![
             lang.t("Carry an artifact: your held time counts, through deaths and drops."),
             lang.tf(
@@ -396,6 +401,21 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             ]
         }
     }
+}
+
+/// The free-for-all against the server's bots: the line of its versions and sizes, where every version has bots
+/// (`session::v026g::pvb`); none without its sizes in the game data.
+fn free_for_all_with_bots(lang: Lang) -> Option<String> {
+    let ffa = room_rules().pvb.ffa.as_ref()?;
+    let everywhere = |what| pvb::EVERYWHERE.iter().all(|&from| pvb::offers(what, from));
+    let versions = twist::versions_in_order();
+    versions.into_iter().all(|pick| everywhere(pvb::What::Lone(pick.version()))).then(|| {
+        let sizes: Vec<String> = ffa.sizes().iter().map(u8::to_string).collect();
+        lang.tf(
+            "With bots: every version. Player vs Bots: {0} players in all. Rooms: bots fill the match to {1}.",
+            &[("0", &sizes.join(" / ")), ("1", &ffa.default().to_string())],
+        )
+    })
 }
 
 /// An item's name as the game shows it, its Latin words in Latin letters alone.
@@ -682,6 +702,19 @@ mod tests {
         assert_eq!(latin_letters("АК-74N"), "AK-74N");
         assert_eq!(latin_letters("АК-74Н"), "АК-74Н", "a word of one script stays");
         assert_eq!(latin_letters("Набор AK"), "Набор AK");
+    }
+
+    /// The free-for-all's section says where it is played with bots, in which versions and sizes: the game data's.
+    #[test]
+    fn the_free_for_all_with_bots_has_its_sizes() {
+        let ffa = room_rules().pvb.ffa.as_ref().expect("the tests' data has them");
+        assert_eq!((ffa.sizes(), ffa.default()), (&[8, 10][..], 10));
+        let page = body(Lang::En, &Pools::every_playable());
+        assert!(page.contains(
+            "<li>Private rooms without bots: plain FFA only.</li>\
+             <li>With bots: every version. Player vs Bots: 8 / 10 players in all. Rooms: bots fill the match to 10.</li>"
+        ));
+        assert_eq!(page.matches("With bots: ").count(), 1, "the free-for-all's line alone");
     }
 
     /// The Racket's rules say what it is in a sentence, its sight where the

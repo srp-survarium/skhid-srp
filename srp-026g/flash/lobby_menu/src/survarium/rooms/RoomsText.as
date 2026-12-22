@@ -29,7 +29,7 @@ package survarium.rooms
         private static const JOIN_WHY:Object = {
             "1": "st_srp_rooms_join_why_1", "2": "st_srp_rooms_join_why_2", "3": "st_srp_rooms_join_why_3",
             "4": "st_srp_rooms_join_why_4", "5": "st_srp_rooms_join_why_5", "6": "st_srp_rooms_join_why_6",
-            "7": "st_srp_rooms_join_why_7", "8": "st_srp_rooms_join_why_8"
+            "7": "st_srp_rooms_join_why_7", "8": "st_srp_rooms_join_why_8", "9": "st_srp_rooms_join_why_9"
         };
 
         // A level's name's key (the Matches window and the bot match menu
@@ -57,6 +57,18 @@ package survarium.rooms
         {
             var row:Object = modeRow(mode);
             return row != null ? LocalizationData.getName(row.name) : "";
+        }
+
+        // Who plays against whom in a lobby mode (Modes.tsv's `sides`, the server's maps::Sides):
+        // two teams, or each player on its own. A number srp has not is a team mode, as every mode
+        // was before.
+        public static const TEAMS:String = "teams";
+        public static const OWN:String = "own";
+
+        public static function sides(mode:int):String
+        {
+            var row:Object = modeRow(mode);
+            return row != null && row.sides == OWN ? OWN : TEAMS;
         }
 
         // Modes' row of a lobby mode (tables/survarium/rooms/Modes.tsv), null for a number srp has not.

@@ -31,6 +31,7 @@ use super::super::body::{self, BodyTrack, Fix};
 use super::super::drive::RimWalk;
 use super::super::legs::LegDamage;
 use super::bench::bench_tuning;
+use crate::v026g::bots::side::Side;
 
 /// A world reaches the bots this long after its tick, ms (the bench's own delay; the live one is 200-400).
 const WORLD_LATE_MS: u32 = 300;
@@ -464,7 +465,7 @@ fn drift_on_a_real_match() {
                         let keys = if arm == "veto" {
                             let me = super::super::view::PlaceView {
                                 place,
-                                team: 1,
+                                side: Side::SECOND,
                                 bot: true,
                                 present: true,
                                 alive: true,
@@ -536,7 +537,7 @@ fn drift_on_a_real_match() {
                 let e = e.clone();
                 let me = super::super::view::PlaceView {
                     place,
-                    team: 1,
+                    side: Side::SECOND,
                     bot: true,
                     present: true,
                     alive: true,

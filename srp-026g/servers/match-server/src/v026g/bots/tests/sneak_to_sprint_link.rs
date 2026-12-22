@@ -42,7 +42,7 @@ fn platform() -> Arc<World> {
 /// platform within 1.0 m of the goal.
 fn run(world: &Arc<World>, start: Vec3, goal: Vec3, pace: Pace, until: u32) -> Option<u32> {
     let teams = [0u8];
-    let mut bots = Bots::new(0x5A1, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
+    let mut bots = Bots::new(0x5A1, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
@@ -68,7 +68,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, pace: Pace, until: u32) -> O
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
-            crate::v026g::bots::search::living(&bots.bots, &view),
+            &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view),
         );
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {

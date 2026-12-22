@@ -451,7 +451,7 @@ enum Planned {
 /// ... the goal's floor refused now" (`drive::no_way_line`, `Tactics::allowed` with the bot's side, the side of the spawn
 /// nearest where its first life began, and no objective: the pinned goal's intent has none).
 fn planner_takes(tactics: &Tactics, goal: NodeId, from: Vec3) -> bool {
-    tactics.allowed(goal, PLAN_MS, tactics.side_at(from), false)
+    tactics.allowed(goal, PLAN_MS, tactics.spawns.side_at(from), false)
 }
 
 /// The goal and starts of one spot.
@@ -1124,20 +1124,23 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
     let (level, mode) = rule_mode(project);
     let teams = [0u8, 1];
     let driven = [true, false];
-    let tunings = super::tuning::TeamTunings::new(Arc::new(bench_tuning()));
-    let roster = bench_roster(&teams, bench_equipment(), &tunings);
+    let tunings = super::tuning::CrewTunings::new(Arc::new(bench_tuning()));
+    let roster = bench_roster(&Seat::of_teams(&teams), bench_equipment(), &tunings);
     let throws = bench_throws(&roster, &tunings);
     let mut bots = Bots::new_with(
         0x5907 + seed,
         crate::v026g::bots::objective::Mode::of_rules(mode).unwrap(),
         level,
-        &teams,
+        &Side::of_bytes(&teams),
         &driven,
-        &roster.roles,
+        &roster.identities,
         tunings,
         super::Trace::none(0),
     );
-    bots = bots.with_tiers(&roster.equipments).with_client_sway(bench_client_sway());
+    bots = bots
+        .with_issued_kits(&roster.identities, &roster.profiles, None)
+        .expect("a bot can use every issued kit")
+        .with_client_sway(bench_client_sway());
     bots.set_pantries(roster.profiles.iter().map(super::stock::Pantry::of_profile).collect());
     bots.set_throws(throws);
     bots.map_ready(world.clone());

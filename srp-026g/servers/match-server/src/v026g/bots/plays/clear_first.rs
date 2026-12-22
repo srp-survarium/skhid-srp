@@ -295,7 +295,7 @@ fn stand_for(cx: &Ctx, spot: Vec3, rng: &mut Rng) -> Stand {
     let from = cx.me.feet.distance_xz(spot).max(near_m);
     let query = SpotQuery {
         unseen_by: Some(spot),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..SpotQuery::ring(spot, from, exposed_m.max(from + near_m))
     };
     let me = cx.me.feet;
@@ -403,7 +403,8 @@ mod tests {
     use crate::v026g::bots::plays::{Pace, TargetRef};
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::threat::{HeldLine, Holder};
-    use crate::v026g::bots::view::{BatteryState, Mode};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::BatteryState;
 
     const BATTERY: Vec3 = Vec3::new(25.0, 0.0, 12.0);
     const HIM: Vec3 = Vec3::new(27.0, 0.0, 12.0);
@@ -412,7 +413,7 @@ mod tests {
     /// The field with `solids`, a loose battery, the bot of team 0 on Intercept at `ME`, and a man of team 1 heard at
     /// `HIM` (2 m from the battery); the default tuning.
     fn scene(solids: &[mapdata::Triangle]) -> Scenario {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.tactics = Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(solids, |_| {}), 1.0);
         s.battery(BatteryState::Free(BATTERY));
         s.bot(0, 0, ME);

@@ -196,7 +196,7 @@ pub(super) struct ReflexSightsUp {
 /// The smokes: the throw under way, what this life threw, the aim at a target lost behind one. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexSmoke {
-    /// The aim's last fresh look found its target behind smoke; the aim sprays at the last point seen now (each
+    /// The aim's last fresh look found its target behind smoke, or the senses lost him to leaves; the aim sprays at the last point seen now (each
     /// a note when it begins); the notes not yet taken.
     pub(super) smoke_lost: bool,
     pub(super) spraying: bool,
@@ -417,10 +417,11 @@ pub(super) struct ReflexGun {
     pub(super) journal: std::collections::VecDeque<Kept>,
     /// [Gap 3] [measure] What the worlds did to this life's ledger.
     pub(super) gun_reads: GunReads,
-    /// Shots fired on a `needs_pump` weapon since its last manual pump/crank stroke.
-    pub(super) shots_since_pump: u32,
-    /// Active manual pump/crank hold end time, ms (`srp_validate::messages::PUMP`).
-    pub(super) pump_until: u32,
+    /// The pressure of its gun's mechanism as the last world showed it, until it pumps ([`Reflex::pump`]). `None`: no
+    /// mechanism, or none shown since its last stroke.
+    pub(super) pressure: Option<u8>,
+    /// Its last pump stroke ([`Reflex::pump`]).
+    pub(super) stroke: Option<super::gun::Stroke>,
 }
 
 /// [reload in cover] Where it reloads. Part of [`Reflex`].

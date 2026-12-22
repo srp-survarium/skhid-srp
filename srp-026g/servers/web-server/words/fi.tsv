@@ -465,7 +465,8 @@ Carry an artifact: your held time counts, through deaths and drops.	Kanna artefa
 First to hold an artifact for {0} in all wins.	Ensimmäisenä yhteensä {0} artefaktia pitänyt voittaa.
 Time limit {0}: the longest held time wins.	Aikaraja {0}: pisin pitoaika voittaa.
 Public rooms: each FFA card draws a version.	Julkiset huoneet: jokainen FFA-kortti arpoo muunnelman.
-Private rooms: plain FFA only.	Yksityiset huoneet: vain tavallinen FFA.
+Private rooms without bots: plain FFA only.	Yksityiset huoneet ilman botteja: vain tavallinen FFA.
+With bots: every version. Player vs Bots: {0} players in all. Rooms: bots fill the match to {1}.	Bottien kanssa: kaikki muunnelmat. Botteja vastaan: yhteensä {0} pelaajaa. Huoneet: botit täydentävät ottelun {1} pelaajaan.
 A lethal hit freezes you in place.	Kuolettava osuma jäädyttää sinut paikallesi.
 A teammate within {0} m thaws you in {1} s.	Joukkuetoveri {0} m:n sisällä sulattaa sinut {1} s:ssa.
 A thaw counts as a kill.	Sulatus lasketaan tapoksi.

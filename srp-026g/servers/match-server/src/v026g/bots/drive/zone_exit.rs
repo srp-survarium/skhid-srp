@@ -41,7 +41,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         if let Some(react) = react {
             bot.keying.press &= !react.keys;
         }
-        bench!(super::super::hazards::damage_zone_fixes::asked_by(bot.team, || super::super::hazards::damage_zone_fixes::count(super::super::hazards::damage_zone_fixes::Ev::RunOut)));
+        bench!(super::super::hazards::damage_zone_fixes::asked_by(bot.side.byte(), || super::super::hazards::damage_zone_fixes::count(super::super::hazards::damage_zone_fixes::Ev::RunOut)));
     }
     intent.straight = Gates::straight(intent.straight, zone_out.is_some());
     let goal = goal.or(zone_out);

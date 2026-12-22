@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use mapdata::NodeId;
 use mapdata::Vec3;
+use mapdata::regions::ShutWalks;
 
 use super::super::path::Route;
 use super::super::path;
@@ -135,22 +136,26 @@ impl Tactics {
         access: Access,
         filter: &RouteFilter,
     ) -> Option<Route> {
-        self.escape_way(from, goal, access, filter).map(|(route, _)| route)
+        self.escape_way(from, goal, access, filter, None).map(|(route, _)| route)
     }
 
     /// [`Self::escape`] and how its way out was found ([`EscapeEnd`]). [zone exit clear] A search that stops at
     /// [`ESCAPE_FLOORS`] with no way out (a zone wider than it reaches: Cologne's batteries zone marks 466,125 floors) takes
     /// the exit field's way ([`Self::exit_of`]) at once: the search with the ceiling lifted reaches no farther.
+    ///
+    /// [slid step] `walks`: the walk steps neither the search nor the route goes over.
     pub(crate) fn escape_way(
         &self,
         from: NodeId,
         goal: Option<Vec3>,
         access: Access,
         filter: &RouteFilter,
+        walks: Option<&Arc<ShutWalks>>,
     ) -> Option<(Route, EscapeEnd)> {
         let Access { time, side, objective } = access;
         let grid = &self.world.grid;
         let shut = |n: NodeId| !filter.hard_open(grid, n);
+        let step_shut = |a: NodeId, b: NodeId| walks.is_some_and(|walks| walks.shut_walk_is(a, b));
         let ok = |n: NodeId| self.allowed(n, time, side, objective);
         let (start_hit, start_set) = (
             self.hazards.hit_per_s(from).min(ESCAPE_HIT_CAP),
@@ -199,7 +204,7 @@ impl Tactics {
                     break;
                 }
                 for (b, _) in grid.links(a) {
-                    if grid.plans(a, b) && !shut(b) && open(b) && seen.insert(b) {
+                    if grid.plans(a, b) && !shut(b) && !step_shut(a, b) && open(b) && seen.insert(b) {
                         queue.push_back((b, d + grid.position(b).distance_xz(at)));
                     }
                 }
@@ -250,8 +255,8 @@ impl Tactics {
         escapes::count_field(end);
         let open = open_under(ceiling);
         let route = self
-            .plan_escape_bounded(from, out, |n| !shut(n) && open(n), ESCAPE_PLAN_ITERS)
-            .or_else(|| self.plan_escape_bounded(from, out, |n| !shut(n), ESCAPE_PLAN_ITERS));
+            .plan_escape_past(from, out, |n| !shut(n) && open(n), walks, ESCAPE_PLAN_ITERS)
+            .or_else(|| self.plan_escape_past(from, out, |n| !shut(n), walks, ESCAPE_PLAN_ITERS));
         #[cfg(test)]
         if let Some(route) = &route {
             self.count_escape_route(route, from, access);
@@ -268,6 +273,18 @@ impl Tactics {
         allowed: impl Fn(NodeId) -> bool,
         max_iters: usize,
     ) -> Option<Route> {
+        self.plan_escape_past(from, to, allowed, None, max_iters)
+    }
+
+    /// [`Self::plan_escape_bounded`] over none of the steps `walks`.
+    fn plan_escape_past(
+        &self,
+        from: NodeId,
+        to: NodeId,
+        allowed: impl Fn(NodeId) -> bool,
+        walks: Option<&Arc<ShutWalks>>,
+        max_iters: usize,
+    ) -> Option<Route> {
         let mut iters = max_iters;
         match path::plan_start(
             self.ground(),
@@ -275,7 +292,7 @@ impl Tactics {
             to,
             allowed,
             |_| true,
-            path::Limits::FULL,
+            path::Limits { shut: walks.cloned(), ..path::Limits::FULL },
             &mut iters,
         ) {
             Ok(route) => route,

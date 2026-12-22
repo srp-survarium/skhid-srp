@@ -6,6 +6,9 @@ use super::unstick_keys::unstick_replay;
 use super::walk_end::TIGHT_ARRIVE_MIN_M;
 use super::*;
 use super::super::World;
+use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side_states::SideState;
+use crate::v026g::bots::signals::LifeSkill;
 
 /// [fix-lip] A route jump's flight: carried while the carry holds, then flown on in the air until the body is on the ground or
 /// `JUMP_AIR_MAX_MS` after the carry; a new carry starts again.
@@ -233,7 +236,7 @@ pub(super) fn on_the_slab(x: f32, yaw: f32, speed: f32) -> PlaceView {
     let [fx, fz] = kin::forward(yaw);
     PlaceView {
         place: 0,
-        team: 0,
+        side: Side::FIRST,
         bot: true,
         present: true,
         alive: true,
@@ -424,7 +427,7 @@ fn the_quiet_look_yields_to_a_route_jump_or_a_riser_close_ahead() {
     use crate::v026g::bots::reflex::SightsYield;
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let me = PlaceView { velocity: [0.0, 0.0], ..on_the_slab(52.0, -std::f32::consts::FRAC_PI_2, 0.0) };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     assert_eq!(sights_yield(&bot, &me), None, "no route");
     let way = |x: f32, jump| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump, low: false };
     let lower = bot.reflex.held_gun().aim_ms as f32 / 1000.0 * RISER_WALK_MPS + RISER_TICK_WALK_M;
@@ -462,7 +465,7 @@ fn a_riser_with_neither_the_sprint_nor_a_press_is_refused() {
     let top = Vec3::new(52.6, 3.0, 33.0);
     let way = |x: f32| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump: None, low: false };
     let gait = |press: path::RiserPress, keys: u32| {
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let route = path::Route::new(vec![way(52.0), way(56.0)])
             .with_riser(path::RiserUp { top, take_off: Vec3::new(52.2, 2.0, 33.0), press });
         bot.routing.route = Some((route.clone(), route.end()));
@@ -498,7 +501,7 @@ fn a_riser_sprint_held_at_its_face_past_the_lift_wait_is_given_up() {
     let top = Vec3::new(52.6, 3.0, 33.0);
     let way = |x: f32| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump: None, low: false };
     let bot_at = |press: path::RiserPress| {
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let route = path::Route::new(vec![way(50.0), way(56.0)])
             .with_riser(path::RiserUp { top, take_off: Vec3::new(52.2, 2.0, 33.0), press });
         bot.routing.route = Some((route.clone(), route.end()));
@@ -545,7 +548,7 @@ fn a_route_the_own_trap_guard_holds_at_rest_ends_and_shuts_the_trap() {
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let toward = -std::f32::consts::FRAC_PI_2; // facing +x
     let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(52.0, toward, 0.0) };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let trap = Vec3::new(52.7, 2.0, 33.0);
     bot.features.traps.react.notice_standing(&[trap], &world.grid);
     let way = |x: f32| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump: None, low: false };
@@ -581,7 +584,7 @@ fn the_own_trap_guard_keeps_line_ups_off_and_reads_the_worlds_trap() {
     let toward = -std::f32::consts::FRAC_PI_2; // facing +x
     let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(52.0, toward, 0.0) };
     let fresh = || {
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.features.traps.field = Arc::new(crate::v026g::bots::trap_know::TrapField::round(vec![Vec3::new(53.0, 2.0, 33.0)], &world.grid));
         bot
     };
@@ -669,7 +672,7 @@ fn the_unstick_replay_passes_the_own_trap_guard() {
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let toward = -std::f32::consts::FRAC_PI_2; // facing +x
     let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(52.0, toward, 0.0) };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let trap = Vec3::new(52.8, 2.0, 33.0);
     bot.features.traps.field = Arc::new(crate::v026g::bots::trap_know::TrapField::round(vec![trap], &world.grid));
     assert!(bot.arm_unstick(key::FORWARD, 10, me.feet, super::UnstickKind::Floor));
@@ -697,7 +700,7 @@ fn a_hop_turns_to_its_way_and_then_jumps_forward() {
     let toward = -std::f32::consts::FRAC_PI_2; // facing +x
     let behind = kin::wrap(toward + std::f32::consts::PI * 0.75);
     let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     // The turn's budget, as the ladder gives it: the bot's own turn for the angle, half again and two ticks.
     let budget = super::super::stuck::hop_turn_budget(bot.motor.turn_ticks(kin::wrap(behind - toward), super::super::stuck::HOP_FACE_RAD, super::super::stuck::HOP_TURN_CAP_TICKS));
     assert!(budget < super::super::stuck::HOP_TURN_CAP_TICKS, "a 135 deg turn within the cap: {budget}");
@@ -721,7 +724,7 @@ fn a_hop_turns_to_its_way_and_then_jumps_forward() {
     assert_eq!(next.keys & (key::FORWARD | key::JUMP), key::FORWARD, "{:#x}", next.keys);
     // Facing its way but off the ground (walked off the spot since the catch): it waits with no key; on the ground, it hops.
     let me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.arm_hop(toward, 4, 16, me.feet, super::UnstickKind::Floor);
     bot.reckoning.footing = motor::Footing::Air;
     let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 2_500).expect("waiting");
@@ -731,7 +734,7 @@ fn a_hop_turns_to_its_way_and_then_jumps_forward() {
     assert_eq!(d.keys & (key::FORWARD | key::JUMP), key::FORWARD | key::JUMP, "{:#x}", d.keys);
     // Two ticks for the same turn: it turns, then gives up with no key pressed.
     let mut me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(53.0, toward, 0.0) };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.arm_hop(behind, 2, 16, me.feet, super::UnstickKind::Floor);
     for k in 0..3 {
         match unstick_replay(&mut bot, &me, &tactics, &tuning, 3_000 + k * 50) {
@@ -755,7 +758,7 @@ fn unstick_never_arms_zero_keys_exits_early_on_progress_and_respects_lip_guard()
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let toward = -std::f32::consts::FRAC_PI_2; // facing +x, rim at x = 56
     let start_me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(52.0, toward, 0.0) };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
 
     // Zero keys never arm unstick (and clear any stale replay).
     assert!(!bot.arm_unstick(0, 15, start_me.feet, super::UnstickKind::Floor));
@@ -785,7 +788,7 @@ fn unstick_never_arms_zero_keys_exits_early_on_progress_and_respects_lip_guard()
 #[test]
 fn bot_new_life_resets_nav_and_lip_state() {
     let tuning = crate::v026g::bots::tuning::Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let feet = Vec3::new(10.0, 0.0, 10.0);
     bot.lips.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
     bot.lips.lip_hold.swapped(key::LEFT, 1_000);
@@ -793,10 +796,10 @@ fn bot_new_life_resets_nav_and_lip_state() {
     bot.routing.no_ways.hold(feet, 1_000, 4_000, HoldWhy::OffSpin);
     bot.routing.no_ways.mark_no_way(feet, 5_000);
     bot.walking.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
-    bot.walking.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
+    bot.walking.lane = apart::Lane::Over { hand: apart::Hand::Left, until: 5_000 };
     assert!(bot.arm_unstick(key::BACK, 10, feet, super::UnstickKind::Floor));
 
-    bot.new_life(0.5, None, Vec3::new(0.0, 0.0, 0.0));
+    bot.new_life(LifeSkill::even(0.5), None, Vec3::new(0.0, 0.0, 0.0));
     assert_eq!(bot.lips.lip_watch, LipWatch::default());
     assert_eq!(bot.jumping.jump_air, JumpAir::default());
     assert!(matches!(bot.walking.held, Held::Free));
@@ -821,10 +824,10 @@ fn the_guard_leaves_a_carried_jump() {
         guard_keys(bot, &mut decision, &me, &tactics, &tuning, 1_000);
         decision.keys
     };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     assert!(bot.motor.feel.lip_guard_ticks > 0, "the guard is on");
     assert_ne!(guarded(&mut bot), key::FORWARD, "on the ground the walk over the rim is held");
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.motor.route_jump.carrying = true;
     assert_eq!(guarded(&mut bot), key::FORWARD, "a carried jump");
 }
@@ -842,20 +845,20 @@ fn the_guard_leaves_a_straight_line_up_only() {
         guard_keys(bot, &mut decision, &me, &tactics, &tuning, 1_000);
         (decision.keys, bot.bench.guard)
     };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.motor.test_line_up();
     assert_eq!(guarded(&mut bot, key::FORWARD), (key::FORWARD, 5), "a line-up straight ahead is left");
     // The route's jump off the rim: its take-off at the feet's level.
     let way = |x: f32, y: f32, jump| path::Waypoint { at: Vec3::new(x, y, 33.0), node: 0, jump, low: false };
     let route = path::Route::new(vec![way(52.0, 2.0, None), way(55.9, 2.0, None), way(57.5, 0.0, Some(path::Leap::Ledge))]);
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.routing.route = Some((route.clone(), route.end()));
     bot.motor.test_line_up();
     let (keys, verdict) = guarded(&mut bot, key::FORWARD | key::RIGHT | key::AIM);
     assert!(verdict != 5 && keys & (key::FORWARD | key::RIGHT) != key::FORWARD | key::RIGHT, "a line-up with a side key is judged: {keys:#x} {verdict}");
     // Up on a landing a metre over that take-off, still lining up: left (a brake there walked bodies back off the top).
     let up = PlaceView { feet: me.feet + Vec3::new(0.0, 1.0, 0.0), ..me.clone() };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.routing.route = Some((route.clone(), route.end()));
     bot.motor.test_line_up();
     let mut decision = Decision { keys: key::FORWARD | key::RIGHT, turn: (0.0, 0.0) };
@@ -876,9 +879,9 @@ fn the_guard_leaves_a_forecast_press_in_its_flight() {
         guard_keys(bot, &mut decision, &me, &tactics, &tuning, 1_000);
         decision.keys
     };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     assert_ne!(guarded(&mut bot), key::FORWARD, "on the ground the walk over the rim is held");
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.motor.test_press_flight();
     assert_eq!(guarded(&mut bot), key::FORWARD, "a forecast press in its flight");
 }
@@ -1048,7 +1051,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     use crate::v026g::bots::kin::yaw_of;
     use crate::v026g::bots::plays::collect::UsePresses;
     let tuning = crate::v026g::bots::tuning::Tuning::default();
-    let mut s = crate::v026g::bots::plays::tests::Scenario::field(crate::v026g::bots::view::Mode::Batteries);
+    let mut s = crate::v026g::bots::plays::tests::Scenario::field(crate::v026g::bots::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries));
     let at = Vec3::new(25.0, 0.0, 12.0);
     let me = s.bot(0, 0, Vec3::new(26.0, 0.0, 12.0));
     me.keys = 0;
@@ -1072,7 +1075,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
             })
             .collect()
     };
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     assert_eq!(run(&mut bot, &me, &asks, true, 1_000), [true, false, true, false, true, false]);
     assert_eq!(bot.playing.use_pressed, Some(UsePresses { at, first: 1_000, last: 1_200, count: 3 }));
     // The view held for a throw: no press.
@@ -1085,7 +1088,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     assert_eq!(bot.playing.use_pressed.map(|p| p.count), Some(3));
     // Another battery: its presses begin anew.
     let other = Intent::stay().looking(Look::Use(at)).pressing_use_on_meet(at + Vec3::new(0.0, 0.0, 0.05));
-    let mut fresh = Bot::new(1, 0, 0, None, &tuning);
+    let mut fresh = Bot::new(1, 0, Side::FIRST, None, &tuning);
     fresh.playing.use_pressed = bot.playing.use_pressed;
     assert!(run(&mut fresh, &me, &other, true, 5_000)[0]);
     assert_eq!(fresh.playing.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
@@ -1093,11 +1096,57 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     let carrier = PlaceView { carrying: Some(0), ..me.clone() };
     assert_eq!(run(&mut fresh, &carrier, &asks, true, 6_000), [false; 6]);
     // A press the tick's keys lost (the escape's strip) is not kept as one.
-    let mut stripped = Bot::new(1, 0, 0, None, &tuning);
+    let mut stripped = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let pressed = press_on_meet(&mut stripped, &me, me.eye(), &asks, true, &s.tactics, 7_000);
-    assert_eq!(pressed, Some(at));
+    assert_eq!(pressed, Some(plays::UseOn::Battery(at)));
     keep_use_press(&mut stripped, &me, me.eye(), pressed, 0, 7_000);
     assert_eq!(stripped.playing.use_pressed, None);
+}
+
+/// Catch the Artifact's take by the same press: once as the view enters the artefact within the rule's reach, and not again while the
+/// play keeps that press; on the key's down edge alone; none from too far, off it, or with the view held for a throw.
+#[test]
+fn an_artefact_is_pressed_at_once_as_the_view_meets_it() {
+    use crate::v026g::bots::kin::yaw_of;
+    use crate::v026g::bots::objective::LoneMode;
+    use crate::v026g::bots::view::{LoneShown, Mode};
+    let tuning = crate::v026g::bots::tuning::Tuning::default();
+    let mut s = crate::v026g::bots::plays::tests::Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
+    let at = Vec3::new(25.0, 0.13, 12.0);
+    s.bot(0, 0, Vec3::new(26.0, 0.0, 12.0));
+    let looking_from = |x: f32| {
+        let mut me = PlaceView { feet: Vec3::new(x, 0.0, 12.0), ..s.view.places[0].clone() };
+        for _ in 0..4 {
+            let eye = me.eye();
+            me.yaw = yaw_of([at.x - eye.x, at.z - eye.z]);
+            me.pitch = (at.y - eye.y).atan2(eye.distance_xz(at));
+        }
+        me
+    };
+    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Artefact { at, rule: LoneShown::rule_for_test(), margin_m: 0.0 });
+    let presses = |bot: &mut Bot, me: &PlaceView, using: bool| -> Vec<bool> {
+        (0..4)
+            .map(|tick| {
+                let time = 1_000 + tick * 50;
+                let pressed = press_on_meet(bot, me, me.eye(), &asks, using, &s.tactics, time);
+                let keys = std::mem::take(&mut bot.keying.press);
+                keep_use_press(bot, me, me.eye(), pressed, keys, time);
+                bot.keying.sent_keys = keys;
+                keys & key::USE != 0
+            })
+            .collect()
+    };
+    let near = looking_from(26.0);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+    assert_eq!(presses(&mut bot, &near, true), [true, false, false, false]);
+    assert_eq!(bot.playing.use_pressed.map(|p| (p.first, p.count)), Some((1_000, 1)));
+    let mut held = Bot::new(1, 0, Side::FIRST, None, &tuning);
+    held.keying.sent_keys = key::USE;
+    assert_eq!(presses(&mut held, &near, true), [false, true, false, false], "a down edge");
+    let away = PlaceView { yaw: near.yaw + std::f32::consts::PI, ..near.clone() };
+    for (me, using) in [(&looking_from(28.0), true), (&away, true), (&near, false)] {
+        assert_eq!(presses(&mut Bot::new(1, 0, Side::FIRST, None, &tuning), me, using), [false; 4], "{:?}", me.feet);
+    }
 }
 
 #[test]
@@ -1213,17 +1262,17 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     assert_eq!(path::goal_floor(&world.grid, goal), Some(cell));
     assert!(feet.distance_xz(goal) > 0.25, "dist={}", feet.distance_xz(goal));
 
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
     let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
     let view = MatchView {
-        mode: super::view::Mode::Batteries,
+        mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
         total_s: 600.0,
         world_time: 1_000,
         ..MatchView::for_test(1_000, vec![me.clone()])
     };
     let mut searching = Searching::default();
-    searching.new_poll(10_000, [1, 0]);
+    searching.new_poll(10_000, &[1, 0]);
     let mut press = body::PressMatch::default();
     let mut lanes = lane_draw::TeamLanes::default();
     let mut route_prog = RouteProgressCache::default();
@@ -1231,7 +1280,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
         &mut bot,
         DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 },
         &view,
-        &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+        &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
         &threat::Picture::default(),
         &mut route_prog,
     );
@@ -1252,18 +1301,18 @@ fn a_leg_of_a_drawn_way_draws_no_lane() {
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let goal = Vec3::new(28.0, 0.0, 16.0);
     for marked in [false, true] {
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let walk = Intent::to(goal, Pace::Walk);
         bot.playing.intent = if marked { walk.way_drawn() } else { walk };
         let me = PlaceView { feet: Vec3::new(10.0, 0.0, 10.0), ..on_the_slab(10.0, 0.0, 0.0) };
         let view = MatchView {
-            mode: super::view::Mode::Research,
+            mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Research),
             total_s: 600.0,
             world_time: 1_000,
             ..MatchView::for_test(1_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
-        searching.new_poll(10_000, [1, 0]);
+        searching.new_poll(10_000, &[1, 0]);
         let mut press = body::PressMatch::default();
         let mut lanes = lane_draw::TeamLanes::default();
         let mut route_prog = RouteProgressCache::default();
@@ -1271,7 +1320,7 @@ fn a_leg_of_a_drawn_way_draws_no_lane() {
             &mut bot,
             DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 },
             &view,
-            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
             &threat::Picture::default(),
             &mut route_prog,
         );
@@ -1298,7 +1347,7 @@ fn a_riser_flown_cap_pinned_at_face_is_refused() {
     }));
     let way = |x: f32| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump: None, low: false };
     let make_bot = || {
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let route = path::Route::new(vec![way(50.0), way(56.0)])
             .with_riser(path::RiserUp { top, take_off, press: cap_press });
         bot.routing.route = Some((route.clone(), route.end()));
@@ -1352,7 +1401,7 @@ fn riser_gait_clears_crouch_on_standable_floor() {
         let feet = grid.position(node);
         let top = Vec3::new(feet.x + 0.6, feet.y + 0.8, feet.z);
         let way = |x: f32| path::Waypoint { at: Vec3::new(x, feet.y, feet.z), node, jump: None, low: false };
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let route = path::Route::new(vec![way(feet.x), way(feet.x + 4.0)])
             .with_riser(path::RiserUp { top, take_off: feet, press: path::RiserPress::NoPress });
         bot.routing.route = Some((route.clone(), route.end()));
@@ -1384,7 +1433,7 @@ fn repeated_relaid_leg_refuses_without_shutting_walk_shuts() {
     let from_wp = path::Waypoint { at: from, node: 1, jump: None, low: false };
     let next_wp = path::Waypoint { at: to, node: 2, jump: None, low: false };
     let tuning = crate::v026g::bots::tuning::Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let route = path::Route::new(vec![from_wp, next_wp]);
     bot.routing.route = Some((route.clone(), route.end()));
 
@@ -1433,24 +1482,24 @@ fn a_goal_whose_floor_is_the_failed_jumps_landing_is_given_up() {
 
     let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
     let tuning = crate::v026g::bots::tuning::Tuning::default();
-    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let me = PlaceView { feet: Vec3::new(30.75, 0.0, 2.5), ..on_the_slab(30.75, kin::yaw_of([0.0, -1.0]), 0.0) };
     let tick = |bot: &mut Bot, time: u32| {
         let view = MatchView {
-            mode: super::view::Mode::Batteries,
+            mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
             total_s: 600.0,
             world_time: time,
             ..MatchView::for_test(time, vec![me.clone()])
         };
         let mut searching = Searching::default();
-        searching.new_poll(50_000, [1, 0]);
+        searching.new_poll(50_000, &[1, 0]);
         let mut press = body::PressMatch::default();
         let mut lanes = lane_draw::TeamLanes::default();
         drive_tick_inner(
             bot,
             DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time },
             &view,
-            &mut DriveShared { searching: &mut searching, press: &mut press, lanes: &mut lanes },
+            &mut DriveShared { searching: &mut searching, crew: SideState::fresh(Side::FIRST).crew, press: &mut press, lanes: &mut lanes },
             &threat::Picture::default(),
             &mut RouteProgressCache::default(),
         );
@@ -1584,7 +1633,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
 
     // Non-objective play (Crossfire), route fails FALLBACK_REACH_M (`keeps_contact == false`):
     // backs off OWN_TRAP_NO_WAY_MS (not 500 ms), marks per-bot unreachable, never poisons team `no_way_to`.
-    let mut bot = Bot::new(1, 8, 0, None, &tuning);
+    let mut bot = Bot::new(1, 8, Side::FIRST, None, &tuning);
     bot.playing.assignment = Some(super::team::Assignment {
         kind: plays::PlayKind::Crossfire,
         target: plays::TargetRef::None,
@@ -1611,7 +1660,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     assert_eq!(bot.routing.no_ways.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
 
     // Route still clears contact (`keeps_contact == true`): backs off REFUSED_HOLD_MS without marking unreachable.
-    let mut contact_bot = Bot::new(1, 9, 0, None, &tuning);
+    let mut contact_bot = Bot::new(1, 9, Side::FIRST, None, &tuning);
     let (route, refused) = apply_own_trap_checked(
         &mut contact_bot,
         &me,
@@ -1628,7 +1677,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
 
     // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
     // but never records unreachable or team-wide no_way_to.
-    let mut carrier_bot = Bot::new(1, 10, 0, None, &tuning);
+    let mut carrier_bot = Bot::new(1, 10, Side::FIRST, None, &tuning);
     carrier_bot.playing.assignment = Some(super::team::Assignment {
         kind: plays::PlayKind::Collect,
         target: plays::TargetRef::Battery(1),
@@ -1666,14 +1715,14 @@ fn stationary_gave_up_breaks_glide_brake_loop_while_moving_gave_up_still_brakes_
     let mut route_prog = RouteProgressCache::default();
 
     // Stationary `GaveUp { keys: 0 }` (entered on self-induced wall-brake loop): glide brake is suppressed.
-    let mut bot_stat = Bot::new(0, 0, 0, None, &tuning);
+    let mut bot_stat = Bot::new(0, 0, Side::FIRST, None, &tuning);
     bot_stat.lips.lip_watch = LipWatch::GaveUp { feet, keys: 0 };
     let mut dec_stat = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
     guard_keys_at(&mut bot_stat, &mut dec_stat, DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 }, here, &mut route_prog);
     assert_eq!(dec_stat.keys, 0, "stationary GaveUp must suppress infinite glide brake loop");
 
     // Moving `GaveUp { keys: key::FORWARD }` when bot releases keys while genuinely gliding: still brakes!
-    let mut bot_mov = Bot::new(0, 0, 0, None, &tuning);
+    let mut bot_mov = Bot::new(0, 0, Side::FIRST, None, &tuning);
     bot_mov.lips.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
     let mut dec_mov = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
     guard_keys_at(&mut bot_mov, &mut dec_mov, DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: 1_000 }, here, &mut route_prog);

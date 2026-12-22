@@ -78,9 +78,14 @@ package survarium.rooms
         {
             var room:Object = win._room;
             // A private room has no size or max level of its own (the owner's
-            // of 2026-10-26).
+            // of 2026-10-26). A match with bots where each plays alone (the
+            // state's `Z` row) says its players in all instead of two sides.
+            var own:int = int(room.ownPlayers);
+            var count:String = own > 0 ? LocalizationData.format("st_srp_pvb_players", own)
+                : RoomKind.isPrivate(room.kind) ? "" : room.size + " v " + room.size;
             var info:String = win.say("st_srp_rooms_level") + " " + String(Util.equipmentLevel(room.level))
-                + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max) + "  ·  " + room.size + " v " + room.size)
+                + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max))
+                + (count != "" ? "  ·  " + count : "")
                 + [""].concat(RoomKind.marks(room.kind)).join("  ·  ");
             look.text(look._content, info, 16, 50, look._w - 32, 15, RoomsLook.GREY);
             // The banner: the phase and its time.
@@ -106,8 +111,9 @@ package survarium.rooms
             look._content.addChild(panel);
             look.text(look._content, win.say("st_srp_rooms_players").toUpperCase(), 28, y + 10, 140, 15, RoomsLook.LIGHT);
             // A private room: its owner's two teams (the owner's of
-            // 2026-10-26); an open room: one list, the sides drawn at the start.
-            var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null;
+            // 2026-10-26); an open room, or a match where each plays alone:
+            // one list, the sides drawn at the start.
+            var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null && own <= 0;
             var roster:String = RoomsLook.fill(room, room.members.length);
             if (arranged)
             {
@@ -123,7 +129,7 @@ package survarium.rooms
             inner.x = 28;
             inner.y = y + 40;
             look._content.addChild(inner);
-            var slots:int = room.size * 2;
+            var slots:int = Math.max(RoomsLook.places(room), room.members.length);
             var colW:Number;
             var rowH:int;
             var m:int;
@@ -404,13 +410,13 @@ package survarium.rooms
             {
                 // A private room: its owner's Start, nobody's count.
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
-                _banner.text = win._room.members.length + " / " + win._room.size * 2;
+                _banner.text = win._room.members.length + " / " + RoomsLook.places(win._room);
                 _bannerHint.text = unfit != "" ? unfit : win._room.owner ? win.say("st_srp_rooms_start_hint") : win.say("st_srp_rooms_waiting_owner");
             }
             else
             {
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
-                _banner.text = win._room.members.length + " / " + (win._room.mixed ? win._room.size * 2 : win._room.min);
+                _banner.text = win._room.members.length + " / " + (win._room.mixed ? RoomsLook.places(win._room) : win._room.min);
                 _bannerHint.text = win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
                 RoomsLook.fitSize(_bannerHint, 11);
             }

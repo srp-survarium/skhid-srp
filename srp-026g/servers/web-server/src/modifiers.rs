@@ -4,7 +4,8 @@
 //! it comes with. Made from the server's own game data
 //! ([`survarium::v026g`]), the tables and the roll rule
 //! ([`Modification::rolls`]) the lobby gives modifications by, so the page
-//! says what drops, whatever a release changes. The icons are the lobby's
+//! says what drops, whatever a release changes. A gun players can come by
+//! nowhere is on no page ([`in_game`]). The icons are the lobby's
 //! ([`crate::icons`]).
 
 use sha2::Digest as _;
@@ -15,6 +16,7 @@ use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::item_params::{self, ItemParams};
 use survarium::v026g::localization::{self, Language};
 use survarium::v026g::modifications::{Modification, Modifications};
+use survarium::v026g::roulette;
 use survarium::v026g::ui_properties::{Change, UiProperties, UiProperty};
 
 use crate::icons::{self, IconSet};
@@ -173,8 +175,24 @@ struct Choice {
     params: &'static ItemParams,
 }
 
-/// Every item of a group, by group, level and dictionary order: a gun's other form (the RPD with
-/// its bipod) is that gun.
+/// Whether the wiki shows `item`, whose config is `params`: a gun only when players can come by it
+/// ([`roulette::obtainable`], the rule the modes deal by), anything else always.
+fn shows(item: &Item, params: &ItemParams) -> bool {
+    !Group::of(item.category).is_some_and(Group::is_weapon) || roulette::obtainable(item, params)
+}
+
+/// Whether the wiki shows the item `dict_id`: one of the dictionary that it [`shows`]. A gun's
+/// other form (the RPD with its bipod) is that gun.
+pub(crate) fn in_game(dict_id: u16) -> bool {
+    let dictionary = Dictionary::shared();
+    dictionary.item(dict_id).is_some_and(|item| {
+        let item = item.form_of.and_then(|base| dictionary.item(base)).unwrap_or(item);
+        item_params::item_params(item.dict_id).is_none_or(|params| shows(item, params))
+    })
+}
+
+/// Every item of a group that the wiki [`shows`], by group, level and dictionary order: a gun's
+/// other form (the RPD with its bipod) is that gun.
 fn grouped() -> &'static [Choice] {
     static ITEMS: OnceLock<Vec<Choice>> = OnceLock::new();
     ITEMS.get_or_init(|| {
@@ -183,11 +201,9 @@ fn grouped() -> &'static [Choice] {
             .iter()
             .filter_map(|item| {
                 let group = Group::of(item.category)?;
-                (item.form_of.is_none() || !group.is_weapon()).then_some(Choice {
-                    group,
-                    item,
-                    params: item_params::item_params(item.dict_id)?,
-                })
+                let params = item_params::item_params(item.dict_id)?;
+                let form = group.is_weapon() && item.form_of.is_some();
+                (!form && shows(item, params)).then_some(Choice { group, item, params })
             })
             .collect();
         items.sort_by_key(|choice| (choice.group, choice.params.equipment_level().number(), choice.item.dict_id));
@@ -540,9 +556,13 @@ fn rolled_kinds(dict_id: u16) -> impl Iterator<Item = &'static Kind> {
         .filter(move |kind| kind.source == Source::Rolled && kind.takes(dict_id))
 }
 
-/// The names of the kinds `dict_id` can roll, as the lobby prints them.
+/// The names of the kinds `dict_id` can roll, as the lobby prints them: of any item, a gun the
+/// wiki does not show too, since the item tables ([`crate::item_tables`]) list every one.
 pub(crate) fn can_roll(lang: Lang, dict_id: u16) -> Vec<String> {
-    rolled_kinds(dict_id)
+    let candidates = Modifications::shared().candidates(dict_id, &[]);
+    kinds()
+        .iter()
+        .filter(|kind| candidates.iter().any(|row| row.kind == kind.id))
         .map(|kind| property_name(lang, kind.property))
         .collect()
 }
@@ -858,6 +878,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A gun that no shop sells is shown while matches drop it, and not once they do not; a gun
+    /// the shop sells and a piece of armour are shown either way.
+    #[test]
+    fn a_gun_players_cannot_come_by_is_not_shown() {
+        let shown = |name: &str, drop_weight: u32| {
+            let item = Dictionary::shared().item_named(name).unwrap();
+            shows(item, &ItemParams { drop_weight, ..*item_params::item_params(item.dict_id).unwrap() })
+        };
+        assert!(shown("socom16", 1) && !shown("socom16", 0));
+        assert!(shown("ak_12", 0) && shown("ren_torso_6", 0));
+    }
+
+    /// The wiki's pages made from a release's data name none of the guns that data keeps from
+    /// players, in any language, nor a round only those fire; the item tables still have the guns.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA, the server's data of a release; run alone"]
+    fn a_releases_hidden_guns_are_on_no_page() {
+        survarium::v026g::game_data::init().unwrap();
+        let dictionary = Dictionary::shared();
+        // By the modes' own rule, not by what the pages ask.
+        let guns = |obtainable: bool| {
+            dictionary.items.iter().filter(move |item| {
+                Group::of(item.category).is_some_and(Group::is_weapon)
+                    && item.form_of.is_none()
+                    && item_params::item_params(item.dict_id)
+                        .is_some_and(|params| roulette::obtainable(item, params) == obtainable)
+            })
+        };
+        let rounds = dictionary.items.iter().filter(|item| {
+            let fires = |gun: &Item| dictionary.compatible(gun.dict_id, item.dict_id);
+            item.name.starts_with("ammo_") && guns(false).any(fires) && !guns(true).any(fires)
+        });
+        let hidden: Vec<&Item> = guns(false).chain(rounds).collect();
+        println!("{} guns to show; hidden: {:?}", guns(true).count(), hidden.iter().map(|item| &item.name).collect::<Vec<_>>());
+        for lang in Lang::ALL {
+            let pages = [body(lang, None), crate::formulas::body(lang, &[])];
+            for item in &hidden {
+                let (name, title) = (&item.name, escape(&item_name(lang, item.dict_id)));
+                for page in &pages {
+                    assert!(!page.contains(name.as_str()) && !page.contains(&title), "{name} ({title}) in {}", lang.code());
+                }
+                assert_eq!(chosen(&format!("item={name}")), None);
+            }
+        }
+        let table = crate::item_tables::weapons().unwrap();
+        assert!(guns(false).all(|gun| table.contains(&format!("\n{}\t", gun.name)) && !can_roll(Lang::En, gun.dict_id).is_empty()));
     }
 
     #[test]

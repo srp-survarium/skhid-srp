@@ -65,7 +65,8 @@ use carry::{carry_ended, carry_forecast, clear_home_stand, forecast_from_here, f
 use carry::tally;
 use crossing::crossing_leaves_give_up;
 use stand::{AT_STAND_UP_M, SETTLE_MS, coast_m, upright_nearest_m, use_ray_miss};
-use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line, use_seen};
+pub(super) use take::use_seen;
+use take::{FROM_M, ZONE_HURTS_TOO_MUCH, meets_from_fetch, presses_at, storey_walk_ms, take, take_threat, taken_line};
 use ways::{APPROACH_CLOSE_M, way_home, way_out_approach};
 
 /// No fire this long after a use pressed at a battery: the take may have
@@ -404,8 +405,8 @@ const THEFT_LOOK_SLOT: u32 = 0x3_0000;
 /// Where `at` lies between the team's container (0) and the enemy's (1),
 /// along the line between them; none without both containers.
 fn toward_enemy(cx: &Ctx, at: Vec3) -> Option<f32> {
-    let ours = cx.view.container_of(cx.me.team)?.at;
-    let theirs = cx.view.containers.iter().find(|c| c.team != cx.me.team)?.at;
+    let ours = cx.own_container()?.at;
+    let theirs = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side))?.at;
     let (dx, dz) = (theirs.x - ours.x, theirs.z - ours.z);
     let length = dx * dx + dz * dz;
     if length < 1.0 {
@@ -475,6 +476,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -623,7 +625,7 @@ fn push_gather_cover(cx: &Ctx, at: Vec3, rng: &mut Rng) -> Option<Vec3> {
     let to = push_stage_m(cx).max(from + 6.0);
     let query = crate::v026g::bots::tactics::SpotQuery {
         unseen_by: Some(spot),
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         ..crate::v026g::bots::tactics::SpotQuery::ring(spot, from, to)
     };
     cx.tactics
@@ -1071,7 +1073,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     {
         return Step::Failed("took too long");
     }
-    let home = cx.view.container_of(cx.me.team).map(|c| c.at);
+    let home = cx.own_container().map(|c| c.at);
     match state {
         State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carrying.is_some() => {
             if matches!(state, State::Fetch { .. } | State::Take { .. }) {
@@ -1121,7 +1123,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 while via.first().is_some_and(|&p| {
                     cx.me.feet.distance_xz(p) < reach
                         || cx.no_way_lately(p)
-                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                         || d_goal <= p.distance_xz(at) + 3.0
                         || cx
                             .team
@@ -1526,7 +1528,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                         let (walk, own_forecast) = match cached_why {
                             Some(cached) => cached,
                             None => {
-                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
+                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.map_side);
                                 let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
                                 let own = forecast_from_here(cx, home, max_hold_ms);
                                 (walk, own)
@@ -1598,7 +1600,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
                 while points.first().is_some_and(|&p| {
                     cx.me.feet.distance_xz(p) < reach
                         || cx.no_way_lately(p)
-                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
                         || cx
                             .team
                             .danger_within(cx.now, 10_000)
@@ -1712,7 +1714,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             if *n >= tries && seen {
                 return Step::Failed("could not put it in");
             }
-            let container = cx.view.container_of(cx.me.team).map(|c| c.id);
+            let container = cx.own_container().map(|c| c.id);
             let mut intent = Intent::stay().hold_fire();
             let mut aimed = container.is_none();
             let mut aim = None;
@@ -1786,4 +1788,4 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
+use srp_validate::Team;
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -17,6 +18,7 @@ use std::time::{Duration, Instant};
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
 use session::v026g::match_kind::MatchKind;
+use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
 use survarium::v026g::keeper;
@@ -123,9 +125,9 @@ pub struct MatchSetup {
     /// (`static_info::score_weights`: Research weighs its captures).
     pub score_weights: Option<[f32; SCORE_EVENTS]>,
     /// Who the match is for, as the lobby made it. Against the server's own
-    /// bots ("Player vs Bots", the lobby's `pvb`, or a PIN room's with
-    /// bots): its teams are fixed and it takes no late joiner (the lobby's
-    /// rule), it ends when its only player stops uploading worlds it is
+    /// bots ("Player vs Bots", the lobby's `pvb`, or a room's with bots): it
+    /// takes a late joiner only where its bots make room (`BotsFrom::makes_room`),
+    /// it ends when its only player stops uploading worlds it is
     /// asked for (`Timing::pvb_stall`), and its result says so
     /// ([`MatchResult::kind`]: the rewards pay less). A room's with a
     /// PIN: its result says so (the rewards pay nothing). Anti-AFK removes nobody from either.
@@ -164,8 +166,8 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, outside the supported Player vs Bots maps (`session::v026g::pvb::MAPS`: batteries, timed batteries,
-    /// Team Deathmatch, Blackout, Faction Wars and Research).
+    /// the match, nothing they play where it was made (`session::v026g::pvb::plays`),
+    /// or no match against them.
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -228,12 +230,45 @@ pub(crate) struct Place {
     pub bot: bool,
     /// [`MatchPlayer::driven`].
     pub driven: bool,
+    /// Who the server's own bot here is ([`BotIdentity`]); `None` for a player and for a shooting range's target.
+    pub bot_identity: Option<BotIdentity>,
 }
 
 impl Place {
     /// A test bot's (`SRP_BOT_ACCOUNTS`) or the server's own.
     pub fn is_bot(&self) -> bool {
         self.bot || self.driven
+    }
+}
+
+/// Whether places `a` and `b` of a roster are enemies in a match of `sides`: of different teams,
+/// or, where every player is alone, any two. A place the roster has not, or whose team byte is
+/// neither team's in a match of two, is nobody's enemy. The bots ask their own `Side`.
+pub(crate) fn enemies(sides: Sides, places: &[Place], a: usize, b: usize) -> bool {
+    let (Some(of_a), Some(of_b)) = (places.get(a), places.get(b)) else {
+        return false;
+    };
+    match sides {
+        Sides::Teams => {
+            matches!((Team::of(of_a.team), Team::of(of_b.team)), (Some(a), Some(b)) if a != b)
+        }
+        Sides::Own => a != b,
+    }
+}
+
+#[cfg(test)]
+impl Place {
+    /// A player's place with the team byte `team`, for the tests that ask no more of a roster.
+    pub fn on_team(team: u8) -> Self {
+        Self {
+            session_id: 1,
+            account_id: 1,
+            name: String::new(),
+            team,
+            bot: false,
+            driven: false,
+            bot_identity: None,
+        }
     }
 }
 
@@ -272,16 +307,28 @@ pub(crate) struct Formed {
     pub range: Option<&'static Stations>,
 }
 
+/// Who one of the server's bots is: its equipment (with the tier) and its role, read once from the profile the lobby gave
+/// it, before the match arms that profile ([`Equipment::arm`]): an armed profile no longer says who wears it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BotIdentity {
+    pub equipment: BotEquipment,
+    pub role: BotRole,
+}
+
+impl BotIdentity {
+    /// `player`'s, its profile not armed yet. `None` for whoever is no bot of the server's, whatever it wears, and for a
+    /// bot whose weapon 1 is no role's (the lobby makes none), which plays with no role.
+    fn before_arming(player: &MatchPlayer) -> Option<Self> {
+        let (equipment, role) = player.driven.then(|| bot_equipment_of(&player.profile)).flatten()?;
+        Some(Self { equipment, role })
+    }
+}
+
 #[derive(Clone)]
 pub(crate) enum Equipment {
     AsPlayed,
     ArmsRace(Box<arms_race::Race>),
-    FactionWars {
-        teams: faction_wars::Teams,
-        /// Preserve the bots' personalities and skill tiers before the
-        /// faction replaces the role kits the lobby gave them.
-        bots: Vec<Option<(BotEquipment, BotRole)>>,
-    },
+    FactionWars { teams: faction_wars::Teams },
 }
 
 impl Equipment {
@@ -290,14 +337,10 @@ impl Equipment {
         level: u16,
         seed: u32,
         tier: arms_race::Tier,
-        players: &[MatchPlayer],
     ) -> Result<Self, CreateError> {
         match played.mode() {
             GameMode::FactionWars => Ok(Self::FactionWars {
                 teams: faction_wars::Teams::for_match(level, seed, played.matchup()).ok_or(CreateError::NoFactions)?,
-                bots: players.iter().map(|player| {
-                    if player.driven { bot_equipment_of(&player.profile) } else { None }
-                }).collect(),
             }),
             GameMode::ArmsRace => race_of(played, seed, tier).map(|race| Self::ArmsRace(Box::new(race))),
             _ => Ok(Self::AsPlayed),
@@ -314,7 +357,7 @@ impl Equipment {
     /// A Faction Wars match's two factions, which its options carry to every game.
     pub fn factions(&self) -> Option<[u8; 2]> {
         match self {
-            Self::FactionWars { teams, .. } => Some(teams.factions()),
+            Self::FactionWars { teams } => Some(teams.factions()),
             Self::AsPlayed | Self::ArmsRace(_) => None,
         }
     }
@@ -323,7 +366,7 @@ impl Equipment {
         match self {
             Self::AsPlayed => played.arm(profile),
             Self::ArmsRace(race) => arms_race::arm(profile, race),
-            Self::FactionWars { teams, .. } => teams.arm(profile),
+            Self::FactionWars { teams } => teams.arm(profile),
         }
     }
 }
@@ -342,6 +385,16 @@ pub fn start_of(kind: MatchKind, places: usize) -> Start {
     match kind {
         MatchKind::ShootingRange => Start::AtOnce,
         MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Start::of_roster(places),
+    }
+}
+
+/// Whether the server's bots may be in a match of `kind` that plays `played`: only in a match against them, and only in
+/// what they are offered in where it was made ([`pvb::plays`]).
+fn bots_may_play(kind: MatchKind, played: &Played) -> bool {
+    match kind {
+        MatchKind::WithBots(from) => pvb::plays(played, from),
+        // Players alone; and a shooting range's targets do not fight.
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange => false,
     }
 }
 
@@ -775,12 +828,12 @@ impl MatchRegistry {
             }
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => None,
         };
-        // The server's bots play only on the offered Player vs Bots maps (`session::v026g::pvb::MAPS`), and only where
-        // their mode rules hold (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots
-        // play its source's project.
+        // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
+        // (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots play its source's
+        // project.
         if range.is_none()
             && setup.players.iter().any(|player| player.driven)
-            && (!session::v026g::pvb::MAPS.contains(&map.id)
+            && (!bots_may_play(setup.kind, &played)
                 || crate::v026g::bots::objective::ModeRules::of(map).is_err())
         {
             return Err(CreateError::Map(map.id));
@@ -794,6 +847,20 @@ impl MatchRegistry {
         for (place, player) in setup.players.iter_mut().enumerate() {
             own_side(map, place, &mut player.profile);
         }
+        let places: Vec<Place> = setup
+            .players
+            .iter()
+            .map(|player| Place {
+                session_id: player.session_id,
+                account_id: player.account_id,
+                name: player.profile.name.clone(),
+                team: player.profile.team,
+                bot: player.bot,
+                driven: player.driven,
+                // A range's targets are no fighting bots: they have no identity to read.
+                bot_identity: if range.is_some() { None } else { BotIdentity::before_arming(player) },
+            })
+            .collect();
         let mut inner = self.inner();
         for (place, player) in setup.players.iter().enumerate() {
             // The server's own bots have no session to clash.
@@ -837,18 +904,6 @@ impl MatchRegistry {
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
-        let places: Vec<Place> = setup
-            .players
-            .iter()
-            .map(|player| Place {
-                session_id: player.session_id,
-                account_id: player.account_id,
-                name: player.profile.name.clone(),
-                team: player.profile.team,
-                bot: player.bot,
-                driven: player.driven,
-            })
-            .collect();
         // A server bot's place has no seat: no client connects for it.
         let sessions: Vec<Option<u32>> = setup
             .players
@@ -856,7 +911,7 @@ impl MatchRegistry {
             .map(|player| (!player.driven).then_some(player.session_id))
             .collect();
         let keeper = keeper::draw(random());
-        let equipment = Equipment::draw(played, setup.match_level, random(), self.pool_race_tier, &setup.players)?;
+        let equipment = Equipment::draw(played, setup.match_level, random(), self.pool_race_tier)?;
         let ladder = equipment.ladder();
         let options = MatchOptions {
             players: setup
@@ -930,8 +985,8 @@ impl MatchRegistry {
             options.players.len(),
             match setup.kind {
                 MatchKind::ShootingRange => ", a shooting range: one player and the server's targets",
-                _ if setup.kind.vs_bots() => ", one player against the server's bots",
-                _ => "",
+                MatchKind::WithBots(_) => ", against the server's bots",
+                MatchKind::Normal | MatchKind::PrivateRoom => "",
             },
             if bots == 0 {
                 String::new()
@@ -1058,6 +1113,7 @@ impl MatchRegistry {
                 team: player.profile.team,
                 bot: player.bot,
                 driven: false,
+                bot_identity: None,
             });
             inner.seats.insert(
                 player.session_id,
@@ -1596,7 +1652,11 @@ impl<F: FnMut(MatchResult) + Send> ResultsSink for F {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::objective::ModeRules;
     use session::v026g::match_kind::{BotsFrom, Entry};
+    use survarium::v026g::loadouts::{
+        BotMask, BotTier, KitFrags, KitMedkit, KitSmoke, KitSwitches, PocketStore, RusherKits, bot_profile,
+    };
 
     /// The draws of matches made one after another, from the registry's own random numbers:
     /// each kind near its share (Onyx 5 %: now and then, not every match).
@@ -1615,6 +1675,28 @@ mod tests {
         }
     }
 
+    /// Two teams: the other team's places. Every player alone, 2 to 10 of them: every other place. Never
+    /// itself, a place the roster has not, or one of no team in a match of two.
+    #[test]
+    fn a_places_enemies_are_the_other_teams_or_everyone_else() {
+        let foes = |sides, teams: &[u8], a: usize| -> Vec<usize> {
+            let places: Vec<Place> = teams.iter().map(|&team| Place::on_team(team)).collect();
+            let foes: Vec<usize> = (0..=teams.len()).filter(|&b| enemies(sides, &places, a, b)).collect();
+            assert!(foes.iter().all(|&b| enemies(sides, &places, b, a)), "{sides:?} {teams:?}: both ways");
+            foes
+        };
+        let teams = [0, 0, 1, 1, 255, maps::free_for_all_team(5)];
+        assert_eq!([0, 1, 2, 3].map(|a| foes(Sides::Teams, &teams, a)), [[2, 3], [2, 3], [0, 1], [0, 1]]);
+        assert!([4, 5, 6].iter().all(|&a| foes(Sides::Teams, &teams, a).is_empty()));
+        for n in 2..=10 {
+            let alone: Vec<u8> = (0..n).map(maps::free_for_all_team).collect();
+            for a in 0..n {
+                assert_eq!(foes(Sides::Own, &alone, a), (0..n).filter(|&b| b != a).collect::<Vec<_>>(), "{n} players");
+            }
+            assert!(foes(Sides::Own, &alone, n).is_empty(), "{n} players");
+        }
+    }
+
     #[test]
     fn a_pin_rooms_match_with_bots_or_without_is_private_to_its_games() {
         for (kind, privacy) in [
@@ -1625,5 +1707,146 @@ mod tests {
         ] {
             assert_eq!(super::privacy(kind), privacy, "{kind:?}");
         }
+    }
+
+    /// One Player vs Bots map of each mode the bots play: the repo's test data has none of Research, the live data does.
+    fn a_map_of_each_mode() -> Vec<&'static maps::MapMode> {
+        let mut found: Vec<&'static maps::MapMode> = Vec::new();
+        for map in session::v026g::pvb::MAPS.iter().filter_map(|&id| maps::map_mode(id)) {
+            if ModeRules::of(map).is_ok() && found.iter().all(|other| other.mode != map.mode) {
+                found.push(map);
+            }
+        }
+        let modes: Vec<GameMode> = found.iter().map(|map| map.mode).collect();
+        for mode in [
+            GameMode::Batteries,
+            GameMode::TimedBatteries,
+            GameMode::TeamDeathmatch,
+            GameMode::Blackout,
+            GameMode::FactionWars,
+        ] {
+            assert!(modes.contains(&mode), "no map of {mode:?}: {modes:?}");
+        }
+        found
+    }
+
+    /// Every bot there can be: each tier and role, with each rusher's kit the tier's data makes and each mask.
+    fn every_bot() -> Vec<BotIdentity> {
+        let mut bots = Vec::new();
+        for tier in BotTier::ALL {
+            for role in BotRole::ALL {
+                for &rusher in tier.rusher_kits().iter().filter(|kit| kit.worn_in(tier) == **kit) {
+                    for mask in BotMask::ALL {
+                        bots.push(BotIdentity { equipment: BotEquipment { tier, rusher, mask }, role });
+                    }
+                }
+            }
+        }
+        bots
+    }
+
+    /// A match of `registry` on `map`: a player in `human`'s kit (a plain one's for `None`) at place 0, then `bots` as the
+    /// lobby makes them.
+    fn a_match(
+        registry: &MatchRegistry,
+        map: &maps::MapMode,
+        human: Option<MatchProfile>,
+        bots: &[BotIdentity],
+    ) -> std::sync::Arc<Formed> {
+        let mut setup = crate::v026g::tests::setup(1 + bots.len(), map.id);
+        setup.kind = MatchKind::WithBots(BotsFrom::Play);
+        if let Some(human) = human {
+            setup.players[0].profile = human;
+        }
+        for (n, (player, bot)) in setup.players[1..].iter_mut().zip(bots).enumerate() {
+            (player.driven, player.session_id, player.account_id) = (true, 0, 0);
+            player.profile = bot_profile(n + 1, (n % 2) as u8, bot.role, bot.equipment);
+        }
+        let ticket = registry.create(setup).expect("a match with bots");
+        let formed = registry.formed(ticket.match_id).expect("it is formed");
+        registry.end(ticket.match_id);
+        formed
+    }
+
+    /// Makes matches of `registry` on `map` with every bot there can be: each has the tier, the role and the very kits the
+    /// lobby gave it, and the player has no identity.
+    fn every_bot_is_who_the_lobby_made(registry: &MatchRegistry, map: &maps::MapMode) {
+        for bots in every_bot().chunks(MAX_PLAYERS - 1) {
+            let formed = a_match(registry, map, None, bots);
+            assert_eq!(formed.places[0].bot_identity, None, "{:?}: a player", map.mode);
+            for (place, bot) in formed.places[1..].iter().zip(bots) {
+                let is = place.bot_identity.unwrap_or_else(|| panic!("{:?}: no identity of {bot:?}", map.mode));
+                assert_eq!((is.equipment.tier, is.role), (bot.equipment.tier, bot.role), "{:?}", map.mode);
+                // Two equipments can make the same bot (the kit of a rusher no role of it wears): its kits are the same.
+                let kits = |bot: &BotIdentity| bot_profile(1, 0, bot.role, bot.equipment);
+                assert_eq!(kits(&is), kits(bot), "{:?}: {bot:?} is kept as {is:?}", map.mode);
+            }
+        }
+    }
+
+    /// Whatever the match arms its profiles with, and with the owner's kit on and off.
+    #[test]
+    fn a_bots_identity_is_the_one_the_lobby_gave_in_every_mode() {
+        for switches in [KitSwitches::ON, KitSwitches::OFF] {
+            let _kit = switches.scope();
+            for map in a_map_of_each_mode() {
+                every_bot_is_who_the_lobby_made(&MatchRegistry::new("127.0.0.1", 1236), map);
+            }
+        }
+    }
+
+    /// Every choice of the bots' pockets, which the registry makes again from its tuning.
+    fn every_pocket_kit() -> Vec<BotPocketKit> {
+        let mut kits = Vec::new();
+        for store in PocketStore::ALL {
+            for smoke in KitSmoke::ALL {
+                for frags in KitFrags::ALL {
+                    kits.extend(KitMedkit::ALL.map(|medkit| BotPocketKit { store, smoke, frags, medkit }));
+                }
+            }
+        }
+        kits
+    }
+
+    #[test]
+    fn a_bots_identity_is_the_one_the_lobby_gave_whatever_its_pockets() {
+        let map = maps::map_mode(crate::v026g::tests::MAP_TDM).expect("a Team Deathmatch map");
+        for pockets in every_pocket_kit() {
+            every_bot_is_who_the_lobby_made(&MatchRegistry::new("127.0.0.1", 1236).with_bot_pockets(pockets), map);
+        }
+    }
+
+    /// The bot of a support in `tier`'s kits, and a player's profile of the same kits.
+    fn support_and_its_double(tier: BotTier) -> (BotIdentity, MatchProfile) {
+        let bot = BotIdentity {
+            equipment: BotEquipment::of(tier, RusherKits::default()),
+            role: BotRole::Support,
+        };
+        (bot, bot_profile(1, 0, bot.role, bot.equipment))
+    }
+
+    #[test]
+    fn a_player_in_a_bots_kit_is_no_bot() {
+        let registry = MatchRegistry::new("127.0.0.1", 1236);
+        let (low, _) = support_and_its_double(BotTier::Low);
+        let (_, player) = support_and_its_double(BotTier::High);
+        for map in a_map_of_each_mode() {
+            let formed = a_match(&registry, map, Some(player.clone()), &[low]);
+            let identities: Vec<_> = formed.places.iter().map(|place| place.bot_identity).collect();
+            assert_eq!(identities, [None, Some(low)], "{:?}", map.mode);
+        }
+    }
+
+    /// These rules on the live game data (`SRP_GAME_DATA`, the server's file), which has Research's maps and the live gear.
+    /// Run alone: `SRP_GAME_DATA=<server-game-data.db> cargo test -p match-server --lib
+    /// -- --ignored on_the_live_data_a_bots_identity_is_the_one_the_lobby_gave`
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA, the server's game data"]
+    fn on_the_live_data_a_bots_identity_is_the_one_the_lobby_gave() {
+        survarium::v026g::game_data::init().expect("SRP_GAME_DATA reads and passes srp's checks");
+        assert!(a_map_of_each_mode().iter().any(|map| map.mode == GameMode::Research));
+        a_bots_identity_is_the_one_the_lobby_gave_in_every_mode();
+        a_bots_identity_is_the_one_the_lobby_gave_whatever_its_pockets();
+        a_player_in_a_bots_kit_is_no_bot();
     }
 }

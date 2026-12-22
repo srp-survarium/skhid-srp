@@ -11,7 +11,7 @@ pub(crate) fn a_bot_that_left_is_forgotten() {
         0x6A7E,
         RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &driven,
         &[None; 4],
         Arc::new(Tuning::default()),
@@ -64,7 +64,7 @@ pub(crate) fn a_dropped_battery_put_back_after_a_fall_stays_on_its_teams_hud() {
         0xF1,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, true],
         &[None; 2],
         Arc::new(Tuning::default()),
@@ -80,7 +80,7 @@ pub(crate) fn a_dropped_battery_put_back_after_a_fall_stays_on_its_teams_hud() {
         marks: vec![mask],
         ..WorldFacts::default()
     };
-    let known = |bots: &Bots, team: usize| bots.teams[team].knowledge.battery(0).copied();
+    let known = |bots: &Bots, team: usize| bots.sides.of(Side::of_byte(team as u8)).knowledge.battery(0).copied();
     let dropped = Vec3::new(-43.58, 19.55, 3.80);
     let reset = Vec3::new(-41.6, 21.6, 3.5);
     bots.facts(lying(1_000, Vec3::new(-14.0, 21.7, -61.4), 0));
@@ -116,7 +116,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
         0x5402,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 6],
         &[None; 6],
         Arc::new(Tuning::default()),
@@ -190,7 +190,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
         "{:?}",
         view.deaths
     );
-    let danger = &bots.teams[0].knowledge.combat.danger;
+    let danger = &bots.sides.of(Side::FIRST).knowledge.combat.danger;
     assert_eq!(danger.len(), 1, "{danger:?}");
     assert_eq!(danger[0].victim, 1);
     assert!(danger[0].at.distance_xz(spots[1]) < 1.0, "{danger:?}");

@@ -203,7 +203,7 @@ RUST_LOG=info
 # name in SRP_MAPDATA_DIR when present; a path overrides it; empty or `off`
 # disables it):
 # SRP_BOT_ROUTES=/srv/srp/data/mapdata/bot-routes.json
-# SRP_BOT_FOLIAGE=/srv/srp/data/mapdata/bot-foliage.json
+# SRP_BOT_LEAVES=/srv/srp/data/mapdata/bot-leaves.bin   # not optional: without the file no map is offered against bots
 # SRP_BOT_GRASS=/srv/srp/data/mapdata/bot-grass.json
 
 # Players who must accept before a clan is registered. The code's default is

@@ -181,6 +181,63 @@ pub enum Sides {
     Own,
 }
 
+/// How long a spawn at a map's respawn points protects, ms, by who spawns at them ([`RuleMode::sides`]). A side has one time: the
+/// longest of its points'. `None`: it has no point.
+///
+/// A point's time is its `invulnerability_time_ms` in the project's `server_objects.respawn_points`, else its
+/// `invulnerability_time`, an int of seconds (the loader 0x2F4580 keeps it in ms, 0x2F462A; a missing key is 0). The first key is
+/// skhid's: the client's hook takes it over the second (`client-patches/rust/patches/src/vostok/respawn.rs`,
+/// `apply_protection_override`). A spawn at a point makes the damage model's invulnerability end the spawn time plus it, with no
+/// fade (0x316E72..0x316E96; `docs/notes/v011e_spawn_protection.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpawnProtection {
+    /// By team (0, 1). 6 s at every point of the shipped maps.
+    Teams([Option<u32>; 2]),
+    /// The solo points' ([`SOLO_TEAM`]), the only ones a match of own sides spawns at. 0.5 s on skhid's maps.
+    Own(Option<u32>),
+}
+
+impl SpawnProtection {
+    /// A map of a mode of `sides` whose project has no points, or none known.
+    pub const fn none(sides: Sides) -> Self {
+        match sides {
+            Sides::Teams => Self::Teams([None, None]),
+            Sides::Own => Self::Own(None),
+        }
+    }
+
+    /// Of a project's respawn points.
+    fn of_points(sides: Sides, points: &[&ConfigValue]) -> Self {
+        let longest = |team: i32| {
+            let its = points.iter().filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(team));
+            its.filter_map(|point| point_protection_ms(point)).max()
+        };
+        match sides {
+            Sides::Teams => Self::Teams([longest(0), longest(1)]),
+            Sides::Own => Self::Own(longest(SOLO_TEAM)),
+        }
+    }
+
+    /// The longest of any side.
+    pub fn longest(self) -> Option<u32> {
+        match self {
+            Self::Teams(by_team) => by_team.into_iter().flatten().max(),
+            Self::Own(ms) => ms,
+        }
+    }
+}
+
+/// One respawn point's protection ([`SpawnProtection`]); `None` for a negative time.
+fn point_protection_ms(point: &ConfigValue) -> Option<u32> {
+    // As the client's hook reads it (`ProtectionMillis::parse`): an integer and nothing else, and not a negative one.
+    let of_ms = match point.get("invulnerability_time_ms") {
+        Some(ConfigValue::Integer(ms)) => u32::try_from(*ms).ok(),
+        _ => None,
+    };
+    let seconds = point.get("invulnerability_time").and_then(ConfigValue::as_i32).unwrap_or(0);
+    of_ms.or_else(|| u32::try_from(seconds).ok().map(|seconds| seconds.saturating_mul(1000)))
+}
+
 /// The mode a match is played in, as its map's config says: its rules
 /// (`mode.mode`, [`RuleMode`]), or a variant of srp's of them
 /// (`mode.srp_variant`, [`VARIANTS`]). A map is one mode: the lobby, the
@@ -453,8 +510,8 @@ pub struct MapMode {
     /// 2026-11-22, of Military Warehouses: "should not be playable on general ffa, only ffa: racket
     /// and other variants"), or one twist alone (its name, `"racket"`; the owner, 2026-11-27, of
     /// Station: "make it racket only"). An open room's card on it draws so
-    /// ([`super::twist::deal`]); a private room plays it plain, as its every free-for-all (the
-    /// owner, 2026-11-27: "fine for pub lobbies, not for private ones").
+    /// ([`super::twist::deal`]), and one of a private room with bots; a private room of players alone plays it plain, as
+    /// its every free-for-all (the owner, 2026-11-27: "fine for pub lobbies, not for private ones").
     pub open_play: OpenPlay,
     /// Artifact Hunt: its rule's parameters, as the game's rule reads them
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
@@ -478,13 +535,9 @@ pub struct MapMode {
     /// (snapshot_rules.md §2.3). PROVEN (code and data). 0 without a
     /// project.
     pub respawn_points: usize,
-    /// By team (0, 1): the spawn protection its respawn points give, ms: the largest of the team's points'
-    /// `server_objects.respawn_points[i].invulnerability_time` (an int of seconds; the loader 0x2F4580 keeps it in ms,
-    /// 0x2F462A; a missing key is 0) times 1000. A spawn at a point makes the damage model's invulnerability end the
-    /// spawn time plus it, with no fade (0x316E72..0x316E96; `docs/notes/v011e_spawn_protection.md`). Every point of the
-    /// shipped maps has 6 s. `None`: the team has no point (or no project).
-    pub spawn_protection_ms: [Option<u32>; 2],
-    /// Of those, the team-2 points: a free-for-all's (its exe patch spawns
+    /// The spawn protection those points give.
+    pub spawn_protection: SpawnProtection,
+    /// Of the respawn points, the team-2 points: a free-for-all's (its exe patch spawns
     /// its players there and nowhere else).
     pub solo_respawn_points: usize,
     /// Modes 2 and 3: whose the two battery containers are, by container
@@ -853,8 +906,8 @@ pub struct ProjectObjects {
     pub respawn_points: usize,
     /// [`MapMode::shooting_range`].
     pub shooting_range: MapStations,
-    /// [`MapMode::spawn_protection_ms`].
-    pub spawn_protection_ms: [Option<u32>; 2],
+    /// [`MapMode::spawn_protection`].
+    pub spawn_protection: SpawnProtection,
     /// [`MapMode::solo_respawn_points`].
     pub solo_respawn_points: usize,
     /// The battery containers' teams by container id, if the project has
@@ -869,13 +922,13 @@ impl ProjectObjects {
     /// `project`, a parsed `client_project`. Containers there must be two,
     /// ids 0 and 1, of teams 0 and 1, one each: the gather rules and the
     /// scores know no other.
-    /// `with_batteries`: the containers are read (and must be one of each
+    /// `mode`: the containers are read (and must be one of each
     /// team) only for a mode that has batteries; a Team Deathmatch or
     /// Research project copied from a batteries one may keep containers it
-    /// never uses.
+    /// never uses. And the spawn protection is that of the points its sides spawn at.
     pub fn from_project(
         project: &ConfigValue,
-        with_batteries: bool,
+        mode: RuleMode,
         data: &GameData,
         dictionary: &Dictionary,
     ) -> Result<Self, ConfigError> {
@@ -885,21 +938,12 @@ impl ProjectObjects {
             .map(ConfigValue::children)
             .unwrap_or_default();
         let respawn_points = points.len();
-        let mut spawn_protection_ms: [Option<u32>; 2] = [None, None];
-        for point in &points {
-            let team = point.get("team").and_then(ConfigValue::as_i32).unwrap_or(-1);
-            let seconds = point.get("invulnerability_time").and_then(ConfigValue::as_i32).unwrap_or(0);
-            if let (Some(slot), Ok(seconds)) = (usize::try_from(team).ok().and_then(|team| spawn_protection_ms.get_mut(team)), u32::try_from(seconds)) {
-                let ms = seconds.saturating_mul(1000);
-                *slot = Some(slot.map_or(ms, |was| was.max(ms)));
-            }
-        }
         let solo_respawn_points = points
             .iter()
-            .filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(2))
+            .filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(SOLO_TEAM))
             .count();
         let containers = objects
-            .filter(|_| with_batteries)
+            .filter(|_| mode.has_batteries())
             .and_then(|objects| objects.get("victory_items_containers"))
             .map(ConfigValue::children)
             .unwrap_or_default();
@@ -935,7 +979,7 @@ impl ProjectObjects {
         Ok(Self {
             respawn_points,
             shooting_range: MapStations::of_server_objects(objects),
-            spawn_protection_ms,
+            spawn_protection: SpawnProtection::of_points(mode.sides(), &points),
             solo_respawn_points,
             container_teams,
             world_objects: world_objects(project, data, dictionary)?,
@@ -1259,13 +1303,13 @@ impl MapMode {
         };
         let objects = project
             .map(|project| {
-                ProjectObjects::from_project(project, rule_mode.has_batteries(), data, dictionary)
+                ProjectObjects::from_project(project, rule_mode, data, dictionary)
             })
             .transpose()?
             .unwrap_or(ProjectObjects {
                 respawn_points: 0,
                 shooting_range: MapStations::None,
-                spawn_protection_ms: [None, None],
+                spawn_protection: SpawnProtection::none(rule_mode.sides()),
                 solo_respawn_points: 0,
                 container_teams: None,
                 world_objects: &NO_WORLD_OBJECTS,
@@ -1309,7 +1353,7 @@ impl MapMode {
             catch_battery,
             shooting_range: objects.shooting_range,
             respawn_points: objects.respawn_points,
-            spawn_protection_ms: objects.spawn_protection_ms,
+            spawn_protection: objects.spawn_protection,
             solo_respawn_points: objects.solo_respawn_points,
             container_teams: objects
                 .container_teams
@@ -1420,6 +1464,21 @@ pub fn map_mode(id: MapId) -> Option<&'static MapMode> {
     all.binary_search_by_key(&id, |map| map.id)
         .ok()
         .map(|index| &all[index])
+}
+
+/// The team of the respawn points a mode of own sides ([`Sides::Own`]) spawns at: its exe patch spawns nobody at another.
+pub const SOLO_TEAM: i32 = 2;
+
+/// Who plays against whom on `project` (`level_01/day_8`), by its map's mode. A project no map of the game data plays yet
+/// is told by the `mode.mode` its name ends with. An error for one neither tells (`level_01/day_ah` with no such map).
+pub fn sides_of_project(project: &str) -> Result<Sides, ConfigError> {
+    if let Some(map) = all().iter().find(|map| map.project == project) {
+        return Ok(map.mode.sides());
+    }
+    let number = project.rsplit_once('_').and_then(|(_, mode)| mode.parse().ok());
+    number.and_then(RuleMode::of_config).map(RuleMode::sides).ok_or_else(|| {
+        ConfigError(format!("{project}: no map of the game data plays it, and its name ends with no mode srp plays"))
+    })
 }
 
 /// Every id a match may use, by id: the pools', rooms', votes' and bots' maps. A shooting range's map
@@ -2026,6 +2085,21 @@ mod tests {
     }
 
     #[test]
+    fn a_projects_sides_are_its_modes() {
+        let levels = (1..=8).map(|level| format!("level_{level:02}/day_8"));
+        let ports = ["v010b_cs_training_camp/day_8", "v010b_cs_mp_bath/day_8"].map(str::to_owned);
+        for project in levels.chain(ports) {
+            assert_eq!(sides_of_project(&project), Ok(Sides::Own), "{project}");
+        }
+        assert_eq!(sides_of_project("level_01/day_4"), Ok(Sides::Teams));
+        // No map plays these: the first's name tells its mode, the others' tell none.
+        assert_eq!(sides_of_project("level_99/day_4"), Ok(Sides::Teams));
+        for untold in ["level_99/day_ah", "level_99/day_0", "level_99"] {
+            assert!(sides_of_project(untold).is_err(), "{untold}");
+        }
+    }
+
+    #[test]
     fn an_artefact_hunt_map_is_played_from_its_data() {
         // As the pack adds its maps: rule 481, an id over a byte, the rule's
         // parameters read from the config, nothing of the map kept in code.
@@ -2173,6 +2247,62 @@ mod tests {
             shape[2].1 = ConfigValue::Indexed(vec![ConfigValue::Float(1.0); 3]);
         });
         assert!(axis.contains("`axis_x` is not a float3"), "{axis}");
+    }
+
+    /// A respawn point as a project lists it: its team, its whole seconds of protection and, on skhid's, its milliseconds.
+    fn point(team: i32, seconds: Option<i32>, ms: Option<i32>) -> ConfigValue {
+        let entries = [("team", Some(team)), ("invulnerability_time", seconds), ("invulnerability_time_ms", ms)];
+        ConfigValue::Named(entries.into_iter().filter_map(|(key, value)| Some((key.into(), ConfigValue::Integer(value?)))).collect())
+    }
+
+    #[test]
+    fn a_points_protection_is_its_milliseconds_else_its_seconds() {
+        assert_eq!(point_protection_ms(&point(0, Some(6), None)), Some(6_000));
+        assert_eq!(point_protection_ms(&point(2, Some(0), Some(500))), Some(500), "a free-for-all's point");
+        assert_eq!(point_protection_ms(&point(2, Some(6), Some(0))), Some(0), "its zero is a time too");
+        assert_eq!(point_protection_ms(&point(0, Some(6), Some(-1))), Some(6_000), "the client's hook takes no negative one");
+        assert_eq!(point_protection_ms(&point(0, None, None)), Some(0), "a missing key is 0");
+        assert_eq!(point_protection_ms(&point(0, Some(-1), None)), None);
+        for no_integer in [ConfigValue::Float(500.0), ConfigValue::Boolean(true)] {
+            let ConfigValue::Named(mut keys) = point(2, Some(6), None) else { unreachable!("a point's keys") };
+            keys.push(("invulnerability_time_ms".into(), no_integer));
+            assert_eq!(point_protection_ms(&ConfigValue::Named(keys)), Some(6_000), "the client's hook takes an integer alone");
+        }
+    }
+
+    /// Each side's own points alone: a free-for-all's project still lists the team points it was copied with.
+    #[test]
+    fn a_sides_protection_is_the_longest_of_its_own_points() {
+        let points = [point(0, Some(4), None), point(0, Some(6), None), point(2, Some(0), Some(500)), point(1, Some(3), None)];
+        let points: Vec<&ConfigValue> = points.iter().collect();
+        let teams = SpawnProtection::of_points(Sides::Teams, &points);
+        assert_eq!((teams, teams.longest()), (SpawnProtection::Teams([Some(6_000), Some(3_000)]), Some(6_000)));
+        let own = SpawnProtection::of_points(Sides::Own, &points);
+        assert_eq!((own, own.longest()), (SpawnProtection::Own(Some(500)), Some(500)));
+        for sides in [Sides::Teams, Sides::Own] {
+            assert_eq!(SpawnProtection::of_points(sides, &[]), SpawnProtection::none(sides));
+            assert_eq!(SpawnProtection::none(sides).longest(), None);
+        }
+    }
+
+    /// The players' data (`SRP_GAME_DATA`): 6 s at every team's points on the team maps, 0.5 s at the solo points.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA: a release's or this tree's server game data; run alone"]
+    fn the_spawn_protection_of_the_game_data_is_6_s_for_teams_and_half_a_second_alone() {
+        let path = std::env::var_os(super::super::game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
+        super::super::game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
+        let mut own = 0;
+        for map in playable() {
+            eprintln!("{:3} mode {:2} {:32} {:?}", map.id, map.mode.rules(), map.project, map.spawn_protection);
+            match map.mode.sides() {
+                Sides::Teams => assert_eq!(map.spawn_protection, SpawnProtection::Teams([Some(6_000); 2]), "{}", map.project),
+                Sides::Own => {
+                    own += 1;
+                    assert_eq!(map.spawn_protection, SpawnProtection::Own(Some(500)), "{}", map.project);
+                }
+            }
+        }
+        assert!(own > 0, "no map of own sides");
     }
 
     /// Every Research map of the players' data (`SRP_GAME_DATA`) plays the numbers the pack gives them all.

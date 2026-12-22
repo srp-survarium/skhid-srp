@@ -11,7 +11,7 @@ use crate::v026g::bots::know::{DangerSpot, Source};
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::threat::{HeldLine, Picture};
 use crate::v026g::bots::tuning::{Metres, Positive};
-use crate::v026g::bots::view::Mode;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 
 const START: Vec3 = Vec3 { x: 27.0, y: 0.0, z: 36.0 };
 const GOAL: Vec3 = Vec3 { x: 95.0, y: 0.0, z: 36.0 };
@@ -37,7 +37,7 @@ fn field(rows: &[&[Vec3]]) -> Scenario {
     };
     let map = mapdata::MapData { spawns: vec![spawn(0, 5.0), spawn(1, 115.0)], ..Default::default() };
     let world = mapdata::World::assemble(map, grid.into(), mapdata::RayTree::build(&triangles).into());
-    let mut s = Scenario::field(Mode::Research);
+    let mut s = Scenario::field(Mode::Teams(TeamMode::Research));
     s.tactics = Tactics::new(Arc::new(world), 1.0);
     s.tactics.set_routes(rows.iter().map(|points| row(points)).collect());
     s.bot(0, 0, START);
@@ -198,7 +198,7 @@ fn mates_on_a_route_and_killed_by_it_make_it_rarer() {
 /// mate), each leg's length the floors' route's in place of the regions' cost.
 fn by_the_floors(s: &Scenario, from: Vec3, goal: Vec3) -> (usize, f32) {
     let (cx, set) = (s.cx(0), ObjectiveWayTuning::default());
-    let side = cx.bot.side.expect("a side");
+    let side = cx.bot.map_side.expect("a side");
     let regions = way_through(cx.tactics, &[from, goal], &|_| true).map(|way| way.points).unwrap_or_default();
     let leg_m = |leg: &[Vec3]| Some(cx.tactics.route(leg[0], leg[1], cx.now, Some(side))?.length());
     let floors = |stops: &[Vec3]| stops.windows(2).map(leg_m).sum::<Option<f32>>();
@@ -233,7 +233,7 @@ fn the_draws_shares_on_the_real_maps() {
     let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     eprintln!("map\tside\tgoal\tdirect_m\tdirect_s\tfit\tleft\tdirect_share\tfloors_left\tfloors_share\tcpu_us");
-    let mode = Mode::Research;
+    let mode = Mode::Teams(TeamMode::Research);
     // Of each objective-side 35 m off or more: the routes that fit, those left, the direct way's share; the last two by the floors.
     let mut all: Vec<(usize, usize, f32, usize, f32)> = Vec::new();
     let mut worst_us = 0;

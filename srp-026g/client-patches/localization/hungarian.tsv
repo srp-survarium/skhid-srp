@@ -4734,12 +4734,14 @@ st_srp_pvb_gear_max	A felszerelés szintje legfeljebb %1$s lehet
 st_srp_pvb_gear_max_yours	A felszerelés szintje legfeljebb %1$s lehet (a tiéd: %2$s)
 st_srp_pvb_generic	Most nem indítható botmeccs
 st_srp_pvb_hint	Meccs botok ellen, a saját csapatodban is botokkal
+st_srp_pvb_hint_ffa	Meccs botok ellen, mindenki mindenki ellen
 st_srp_pvb_in_match	Már meccsben vagy
 st_srp_pvb_in_squad	Előbb lépj ki az osztagból
 st_srp_pvb_maintenance	Hamarosan karbantartás, nem indul új botmeccs
 st_srp_pvb_no_answer	A szerver nem válaszol
 st_srp_pvb_off	A botmeccsek most ki vannak kapcsolva
 st_srp_pvb_outdated	Frissítsd a játékot
+st_srp_pvb_players	%1$s játékos
 st_srp_pvb_retry	Nincs válasz, próbáld újra
 st_srp_pvb_searching	Előbb állítsd le a keresést
 st_srp_pvb_team_size	%1$s ellen %2$s
@@ -4880,6 +4882,7 @@ st_srp_rooms_join_why_5	Hamarosan szerverkarbantartás. Már nem lehet csatlakoz
 st_srp_rooms_join_why_6	A meccs véget ér. A következőben játszhatsz.
 st_srp_rooms_join_why_7	A meccs elérte a játékoskorlátot. A következőhöz csatlakozhatsz.
 st_srp_rooms_join_why_8	A meccs most nem tud játékosokat fogadni. A következőhöz csatlakozhatsz.
+st_srp_rooms_join_why_9	A meccs már majdnem eldőlt. A következőhöz csatlakozhatsz.
 st_srp_rooms_late_hint	Az új belépők előbb a szobát látják, majd belépnek a meccsbe.
 st_srp_rooms_leave	Kilépés
 st_srp_rooms_leave_queue	Kilépés

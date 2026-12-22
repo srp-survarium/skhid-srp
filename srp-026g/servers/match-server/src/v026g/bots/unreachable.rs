@@ -226,6 +226,11 @@ impl NoWayMemory {
         self.held.filter(|held| held.why == HoldWhy::JumpFailed && now < held.until).map(|held| (held.goal, now + NO_WAY_KEEP_MS))
     }
 
+    /// When the drive's search last found no way to the goal it holds off for that.
+    pub(super) fn no_way_at(&self) -> Option<u32> {
+        self.held.filter(|held| held.why == HoldWhy::SearchFailed).map(|held| held.since)
+    }
+
     /// The goal the drive's search failed to reach in the tick `now`, if that is why it is held.
     fn search_failed_now(&self, now: u32) -> Option<Vec3> {
         self.held.filter(|held| held.why == HoldWhy::SearchFailed && held.since == now).map(|held| held.goal)

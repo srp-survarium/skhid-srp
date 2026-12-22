@@ -59,16 +59,18 @@ enum Group {
     Brackets,
     Hits,
     Balance,
+    Sight,
 }
 
 impl Group {
-    const ALL: [Group; 3] = [Group::Brackets, Group::Hits, Group::Balance];
+    const ALL: [Group; 4] = [Group::Brackets, Group::Hits, Group::Balance, Group::Sight];
 
     fn key(self) -> &'static str {
         match self {
             Group::Brackets => "brackets",
             Group::Hits => "hits",
             Group::Balance => "balance",
+            Group::Sight => "sight",
         }
     }
 
@@ -83,8 +85,12 @@ impl Group {
                 uk: "Влучання за постріл на навичці 1, за класом зброї",
             },
             Group::Balance => Text {
-                en: "Self-balancing (the bots' K/D against humans)",
-                uk: "Самобалансування (K/D ботів проти людей)",
+                en: "Self-balancing (the bots' K/D against humans, and the score)",
+                uk: "Самобалансування (K/D ботів проти людей і рахунок)",
+            },
+            Group::Sight => Text {
+                en: "What the bots see",
+                uk: "Що бачать боти",
             },
         }
     }
@@ -93,6 +99,10 @@ impl Group {
     fn note(self) -> Option<Text> {
         match self {
             Group::Balance => None,
+            Group::Sight => Some(Text {
+                en: "Leaves and grass hide a man from the bots as from people: the more of him they hide, the longer a bot takes to notice him. 0: they hide nobody from the bots; 2: as people see; over 3 the bots are blinder than people.",
+                uk: "Листя і трава ховають гравця від ботів так само, як від людей: що більше його сховано, то довше бот його помічає. 0: від ботів не ховають нікого; 2: як бачать люди; понад 3 боти бачать гірше за людей.",
+            }),
             Group::Brackets => Some(Text {
                 en: "Each band's floor <= start <= ceiling, within the scale's top (shown only); a team starts at its band's start and the self-balancing keeps it between the floor and the ceiling.",
                 uk: "Для кожного рівня мінімум <= старт <= стеля, у межах верху шкали (лише показано); команда починає зі старту свого рівня, а самобалансування тримає її між мінімумом і стелею.",
@@ -439,6 +449,8 @@ fn edits(old: &Tuning, new: &Tuning) -> Vec<Edit> {
 const SHARE: Unit = Unit::Number { min: 0.0, max: 1.0 };
 /// A K/D.
 const KD: Unit = Unit::Number { min: 0.1, max: 10.0 };
+/// What the score gives a skill or takes from it, at most.
+const SCORE_PART: Unit = Unit::Number { min: 0.0, max: 0.5 };
 
 /// The knobs of the page. The brackets are the tiers of [`super::SkillTuning`] (players of equipment 0-6 meet bots of
 /// tiers 4-5 and 6, and so on: [`SkillBracket`]): each one's floor, start and ceiling (A244), which the page sets, under the scale's
@@ -540,8 +552,8 @@ const KNOBS: &[Knob] = &[
         group: Group::Balance,
         set: Set::Page,
         label: Text {
-            en: "The bots get better while their K/D against humans is under",
-            uk: "Боти кращають, поки їхній K/D проти людей нижче",
+            en: "In matches of two teams, the bots get better while their K/D against humans is under",
+            uk: "У матчах двох команд боти кращають, поки їхній K/D проти людей нижче",
         },
         unit: KD,
         read: |t| f64::from(t.skill.kd_low),
@@ -551,11 +563,55 @@ const KNOBS: &[Knob] = &[
         group: Group::Balance,
         set: Set::Page,
         label: Text {
-            en: "The bots get worse while their K/D against humans is over",
-            uk: "Боти слабшають, поки їхній K/D проти людей вище",
+            en: "In matches of two teams, the bots get worse while their K/D against humans is over",
+            uk: "У матчах двох команд боти слабшають, поки їхній K/D проти людей вище",
         },
         unit: KD,
         read: |t| f64::from(t.skill.kd_high),
+    },
+    Knob {
+        key: "skill.lone_kd_low",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "In matches where every player is alone, the bots get better while their K/D against humans is under",
+            uk: "У матчах, де кожен сам за себе, боти кращають, поки їхній K/D проти людей нижче",
+        },
+        unit: KD,
+        read: |t| f64::from(t.skill.lone_kd_low),
+    },
+    Knob {
+        key: "skill.lone_kd_high",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "In matches where every player is alone, the bots get worse while their K/D against humans is over",
+            uk: "У матчах, де кожен сам за себе, боти слабшають, поки їхній K/D проти людей вище",
+        },
+        unit: KD,
+        read: |t| f64::from(t.skill.lone_kd_high),
+    },
+    Knob {
+        key: "skill.score.behind_gain",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "By the score, in matches of two teams: the most the skill of the bots of the side behind gains (0: nothing)",
+            uk: "За рахунком, у матчах двох команд: найбільше, на скільки кращає навичка ботів команди, що програє (0: ні на скільки)",
+        },
+        unit: SCORE_PART,
+        read: |t| f64::from(t.skill.score.behind_gain),
+    },
+    Knob {
+        key: "skill.score.ahead_loss",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "By the score, in matches of two teams: the most the aim and the reactions of the bots of the side clearly ahead lose (0: nothing)",
+            uk: "За рахунком, у матчах двох команд: найбільше, на скільки гіршають приціл і реакція ботів команди, що впевнено веде (0: ні на скільки)",
+        },
+        unit: SCORE_PART,
+        read: |t| f64::from(t.skill.score.ahead_loss),
     },
     Knob {
         key: "skill.every_s",
@@ -583,6 +639,17 @@ const KNOBS: &[Knob] = &[
         },
         unit: Unit::Whole { min: 1, max: 50 },
         read: |t| f64::from(t.skill.min_events),
+    },
+    Knob {
+        key: "sense.leaves_s",
+        group: Group::Sight,
+        set: Set::Page,
+        label: Text {
+            en: "How much longer a bot takes to notice a man half hidden by leaves (seconds; 70 % hidden: twice, 85 %: 4 times, all: 6 times)",
+            uk: "Наскільки довше бот помічає гравця, наполовину схованого листям (секунд; на 70 %: удвічі, на 85 %: у 4 рази, повністю: у 6 разів)",
+        },
+        unit: Unit::Number { min: 0.0, max: super::sense::LEAVES_S_MOST as f64 },
+        read: |t| f64::from(t.sense.leaves_s),
     },
     Knob {
         key: "aim.class_aim.smg",
@@ -1152,10 +1219,11 @@ mod tests {
             &[("skill.step", "0.25"), ("skill.kd_low", "a lot")],
             &[("skill.every_s", "30.5")],
             &[("skill.kd_low", "2"), ("skill.kd_high", "1.9")],
+            &[("skill.lone_kd_low", "1"), ("skill.lone_kd_high", "0.9")],
             &[("skill.tiers.4-5.start", "1.2")],
             &[("skill.tiers.9-10.min", "0.8")],
             &[("skill.tiers.13-15.start", "0.2")],
-            &[("skill.tiers.13-15.start", "0.95")],
+            &[("skill.tiers.4-5.start", "0.95")],
             &[("skill.tiers.9-10.max", "0.4")],
             &[("skill.max", "0.9")],
             &[("aim.error_deg", "1")],
@@ -1171,14 +1239,100 @@ mod tests {
         assert_eq!(patch_of(&live.state.locked().changes, &Tuning::default()), serde_json::json!({"skill": {"every_s": 60}}));
     }
 
-    /// The three brackets cover equipment 0-6 0.0-0.6 from 0.3, 7-10 0.2-0.8 from 0.5, 11-15
-    /// 0.3-0.9 from 0.6. The page moves a band's floor and start inside its ceiling, and a match's team then
+    /// The K/D the self-balancing holds the bots to is set for matches of two teams and for those where every player is alone, each
+    /// by itself.
+    #[test]
+    fn the_page_sets_the_balance_of_two_teams_and_of_single_players_apart() {
+        use survarium::v026g::maps::Sides;
+        let live = LiveTuning::default();
+        let bands = || [Sides::Teams, Sides::Own].map(|shape| live.for_match().tuning().skill.kd_band(shape));
+        assert_eq!(bands(), [(0.67, 1.5), (0.5, 0.77)]);
+        set(&live, &[("skill.lone_kd_low", "0.4"), ("skill.lone_kd_high", "0.6")]).unwrap();
+        assert_eq!(bands(), [(0.67, 1.5), (0.4, 0.6)]);
+        set(&live, &[("skill.kd_low", "0.8")]).unwrap();
+        assert_eq!(bands(), [(0.8, 1.5), (0.4, 0.6)]);
+    }
+
+    /// How much longer a man behind leaves takes to be noticed is set from the next match on, 0 (leaves hide nobody) to 4 s.
+    #[test]
+    fn the_page_sets_how_leaves_hide_a_man() {
+        let live = LiveTuning::default();
+        let view = live.view();
+        let sight = view.groups.iter().find(|group| group.key == "sight").unwrap();
+        assert_eq!(sight.knobs.iter().map(|knob| (knob.key.as_str(), knob.value.as_str())).collect::<Vec<_>>(), [("sense.leaves_s", "2")]);
+        for (to, leaves_s) in [("0", 0.0), ("1.25", 1.25), ("4", 4.0)] {
+            set(&live, &[("sense.leaves_s", to)]).unwrap();
+            assert_eq!(live.for_match().tuning().sense.leaves_s, leaves_s);
+        }
+        for bad in ["-0.5", "4.5", "a lot"] {
+            assert!(set(&live, &[("sense.leaves_s", bad)]).is_err(), "{bad}");
+        }
+        assert_eq!(live.for_match().tuning().sense.leaves_s, 4.0);
+    }
+
+    /// How much the score gives the side behind and takes from the side ahead is set apart, each at 0 switched off, never over the
+    /// page's limit.
+    #[test]
+    fn the_page_sets_the_two_parts_of_the_skill_by_the_score() {
+        let live = LiveTuning::default();
+        let parts = || {
+            let score = live.for_match().tuning().skill.score.clone();
+            (score.behind_gain, score.ahead_loss)
+        };
+        assert_eq!(parts(), (0.3, 0.2));
+        set(&live, &[("skill.score.ahead_loss", "0")]).unwrap();
+        assert_eq!(parts(), (0.3, 0.0));
+        set(&live, &[("skill.score.behind_gain", "0.2")]).unwrap();
+        assert_eq!(parts(), (0.2, 0.0));
+        for bad in [("skill.score.behind_gain", "0.6"), ("skill.score.ahead_loss", "-0.1")] {
+            assert!(set(&live, &[bad]).is_err(), "{bad:?}");
+        }
+        assert_eq!(parts(), (0.2, 0.0));
+    }
+
+    /// What the score gives and takes within the brackets: at the levels 7-15 the ceiling is the scale's top, so a crew there gains
+    /// nothing and one at the start of 11-15 0.25; the side ahead aims 0.20 worse and keeps its tactics. A ceiling the page lowers
+    /// takes the cut a tenth over it down with it.
+    #[test]
+    fn the_score_moves_a_skill_within_the_brackets_the_page_sets() {
+        use crate::v026g::bots::signals::Skill;
+        use survarium::v026g::loadouts::BotTier;
+        use survarium::v026g::maps::Sides;
+        let live = LiveTuning::default();
+        // (tier, start, ceiling, the start's skill far behind, the ceiling's)
+        let moves = |(tier, start, ceiling, start_behind, ceiling_behind): (BotTier, f32, f32, f32, f32)| {
+            let loaded = live.for_match();
+            let tuning = &loaded.tuning().skill;
+            for (skill, behind) in [(start, start_behind), (ceiling, ceiling_behind)] {
+                let mut dial = Skill::new(tuning, tier, Sides::Teams);
+                assert_eq!((dial.skill, tuning.of_tier(tier).max), (start, ceiling), "{tier:?}");
+                dial.skill = skill;
+                let is = |part: f32, aim: f32, tactics: f32| {
+                    let life = dial.life(part);
+                    let near = (life.aim - aim).abs() < 1e-6 && (life.tactics.get() - tactics).abs() < 1e-6;
+                    assert!(near, "{tier:?} at {skill}, part {part}: {life:?}, not {aim} and {tactics}");
+                };
+                is(tuning.score.behind_gain, behind, behind);
+                is(-tuning.score.ahead_loss, skill - 0.2, skill);
+            }
+        };
+        moves((BotTier::Low, 0.5, 0.9, 0.8, 1.0));
+        moves((BotTier::Six, 0.5, 0.9, 0.8, 1.0));
+        moves((BotTier::Mid, 0.6, 1.0, 0.9, 1.0));
+        moves((BotTier::High, 0.75, 1.0, 1.0, 1.0));
+        set(&live, &[("skill.tiers.13-15.start", "0.6"), ("skill.tiers.13-15.max", "0.7")]).unwrap();
+        moves((BotTier::High, 0.6, 0.7, 0.8, 0.8));
+        moves((BotTier::Mid, 0.6, 1.0, 0.9, 1.0));
+    }
+
+    /// The three brackets cover equipment 0-6 0.2-0.9 from 0.5, 7-10 0.2-1.0 from 0.6, 11-15
+    /// 0.3-1.0 from 0.75. The page moves a band's floor and start inside its ceiling, and a match's team then
     /// starts there.
     #[test]
     fn the_page_sets_the_brackets_floor_and_start_in_their_order() {
         let live = LiveTuning::default();
         let shipped: Vec<_> = SkillBracket::ALL.iter().map(|&tier| live.for_match().tuning().skill.bracket(tier)).map(|row| (row.min, row.start, row.max)).collect();
-        assert_eq!(shipped, [(0.0, 0.3, 0.6), (0.2, 0.5, 0.8), (0.3, 0.6, 0.9)]);
+        assert_eq!(shipped, [(0.2, 0.5, 0.9), (0.2, 0.6, 1.0), (0.3, 0.75, 1.0)]);
         // The floors and starts before A244, each inside its band's ceiling.
         let made = set(
             &live,
@@ -1351,7 +1505,7 @@ mod tests {
         let rates = &view.rates;
         assert_eq!(rates.source, shipped.calibration.source);
         let skills: Vec<f32> = rates.points.iter().map(|point| point.skill).collect();
-        assert_eq!(skills, [0.0, 0.5, 1.0, 0.0, 0.3, 0.6, 0.2, 0.5, 0.8, 0.3, 0.6, 0.9]);
+        assert_eq!(skills, [0.0, 0.5, 1.0, 0.2, 0.5, 0.9, 0.2, 0.6, 1.0, 0.3, 0.75, 1.0]);
         let hits = view.groups.iter().find(|group| group.key == "hits").unwrap();
         let mut on_steps = 0;
         for (label, class, steps, rows) in measured {
@@ -1374,8 +1528,8 @@ mod tests {
             let knob = hits.knobs.iter().find(|knob| knob.label.en == label).unwrap();
             assert_eq!(knob.value, format!("{:.1}", shown[2]), "{label}");
         }
-        // On the steps: 0, 0.5, 1 and the bands' 0.0 and 0.5, a type.
-        assert_eq!(on_steps, 7 * 5);
+        // On the steps: 0, 0.5, 1 and the bands' 0.5, 1.0 and 1.0, a type.
+        assert_eq!(on_steps, 7 * 6);
         // Every type on its own numbers; the MGs' line ends over their bar, said so in the rates table too.
         assert!(rates.classes.iter().all(|class| matches!(class.line, ClassLine::Own(_))), "{rates:?}");
         let mg = rates.classes.iter().find(|class| class.label.en == "Machine guns").unwrap();
@@ -1405,7 +1559,7 @@ mod tests {
         assert_eq!(preview.before, live.view().rates);
         assert_eq!(preview.after.points, preview.before.points);
         let change = 19.0 - before[2];
-        let weights = [0.0, 0.0, 1.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.6, 0.0, 0.2, 0.8];
+        let weights = [0.0, 0.0, 1.0, 0.0, 0.0, 0.8, 0.0, 0.2, 1.0, 0.0, 0.5, 1.0];
         for ((old, new), weight) in before.iter().zip(&after).zip(weights) {
             assert!((new - old - change * weight).abs() < 1e-3, "{before:?} -> {after:?}");
         }
@@ -1416,14 +1570,14 @@ mod tests {
         assert_eq!(live.for_match(), LoadedTuning::default());
         assert_eq!(live.view().rates, preview.before);
         assert!(live.view().audit.is_empty());
-        // A bracket: the 7-10 band's ceiling 0.8 -> 0.9, each class read there (as at the 11-15 ceiling, 0.9).
+        // A bracket: the 7-10 band's ceiling 1 -> 0.9, each class read there (as at the 0-6 ceiling, 0.9).
         let preview = live.preview(&asked(&[("skill.tiers.9-10.max", "0.9")])).unwrap();
-        assert_eq!(preview.edits, [edit("skill.tiers.9-10.max", "0.8", "0.9")]);
-        let ceiling = 8;
-        assert_eq!((preview.before.points[ceiling].skill, preview.after.points[ceiling].skill), (0.8, 0.9));
+        assert_eq!(preview.edits, [edit("skill.tiers.9-10.max", "1", "0.9")]);
+        let (ceiling, lower) = (8, 5);
+        assert_eq!((preview.before.points[ceiling].skill, preview.after.points[ceiling].skill), (1.0, 0.9));
         for class in ["SMGs", "Shotguns (a pellet)", "DMRs", "Bolt actions"] {
             let (before, after) = (line(&preview.before, class), line(&preview.after, class));
-            assert_eq!(after[ceiling], after[11], "{class}");
+            assert_eq!(after[ceiling], after[lower], "{class}");
             assert_ne!(after[ceiling], before[ceiling], "{class}");
             let others = |at: &[f32]| -> Vec<f32> { at.iter().enumerate().filter(|(i, _)| *i != ceiling).map(|(_, x)| *x).collect() };
             assert_eq!(others(&after), others(&before), "{class}");
@@ -1478,6 +1632,42 @@ mod tests {
         let audit = std::fs::read_to_string(audit_path(&changes)).unwrap();
         assert_eq!(audit.lines().count(), 4);
         assert!(audit.lines().last().unwrap().contains(r#""from":"192.0.2.2""#), "{audit}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A changes file whose values are the defaults, as an older server kept them (each tier's row, two of them without the floor):
+    /// read without a complaint, the matches run on the defaults' numbers, and neither the same value set again nor a reset is a
+    /// change.
+    #[test]
+    fn a_changes_file_of_the_defaults_own_values_is_no_change() {
+        let dir = dir("same");
+        let changes = dir.join("bot-admin-tuning.json");
+        let rows = r#"{"skill": {"tiers": {"13-15": {"max": 1.0, "start": 0.75}, "4-5": {"max": 0.9, "min": 0.2, "start": 0.5},
+            "9-10": {"max": 1.0, "start": 0.6}}}}"#;
+        std::fs::write(&changes, rows).unwrap();
+        let live = LiveTuning::new(LoadedTuning::default(), Some(changes.clone()));
+        let shipped = Tuning::default();
+        let plays = |live: &LiveTuning| {
+            let loaded = live.for_match();
+            (loaded.tuning().hash(), **loaded.tuning() == shipped)
+        };
+        assert_eq!(plays(&live), (shipped.hash(), true));
+        assert_eq!(live.at_start().hash(), shipped.hash());
+        let view = live.view();
+        assert_eq!(view.refused, None);
+        assert!(view.audit.is_empty());
+        for knob in view.groups.iter().flat_map(|group| &group.knobs) {
+            assert_eq!(knob.value, knob.default, "{}", knob.key);
+        }
+        // Every row said again as the page says it: no change.
+        assert_eq!(set(&live, &[("skill.tiers.4-5.start", "0.5"), ("skill.tiers.9-10.max", "1")]), Ok(Vec::new()));
+        // Another knob's change is that change alone; then the brackets' reset has nothing to change.
+        let made = set(&live, &[("skill.step", "0.2")]).unwrap();
+        assert_eq!(made.iter().map(|c| (c.key.as_str(), c.old.as_str(), c.new.as_str())).collect::<Vec<_>>(), [("skill.step", "0.15", "0.2")]);
+        assert_eq!(live.reset(Some("brackets"), "192.0.2.6"), Ok(Vec::new()));
+        assert_eq!(live.reset(None, "192.0.2.6").unwrap().len(), 1);
+        assert_eq!(live.for_match(), LoadedTuning::default());
+        assert_eq!(std::fs::read_to_string(&changes).unwrap(), "{}\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

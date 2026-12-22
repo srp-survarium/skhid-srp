@@ -1,104 +1,96 @@
 //! What the bots did over the match, for its log: the report lines and the counts behind them. The counters' lines are
 //! [`Bots::drift_report`]'s (`counters.rs`).
 
+use survarium::v026g::maps::Sides;
+
 #[cfg(test)]
 use super::super::{trap_react, traps};
+use super::super::side::Crew;
 #[cfg(any(test, feature = "client-test"))]
 use super::super::trap_know;
-use super::super::{Bots, guns, reflex, smoke, stock, threat};
+use super::super::{Bot, Bots, guns, reflex, smoke, stock, threat};
 
 impl Bots {
-    /// The pantry counts of both teams as the match-end log line (`the bots' pockets: ...`).
-    pub(crate) fn pocket_report(&self) -> String {
-        let [one, two] = self.pantry_counts();
-        format!("team 0: {}; team 1: {}", one.line(), two.line())
+    /// A count of every bot, summed by crew ([`super::super::side_states::SideStates::by_crew`]).
+    pub(in super::super) fn by_crew<S: Default>(&self, mut add: impl FnMut(&mut S, &Bot)) -> [S; Crew::MOST] {
+        self.sides.by_crew(self.bots.iter().flatten().map(|bot| (bot.side, bot)), |sum, bot| add(sum, bot))
     }
 
-    /// [Gap 3] What the worlds did to the bots' gun ledgers, summed by team, as the match-end log line
+    /// The pantry counts by crew as the match-end log line (`the bots' pockets: ...`).
+    pub(crate) fn pocket_report(&self) -> String {
+        self.sides.crew_lines(&self.pantry_counts(), stock::PantryCounts::line)
+    }
+
+    /// [Gap 3] What the worlds did to the bots' gun ledgers, summed by crew, as the match-end log line
     /// (`the bots' guns: ...`, [`guns::GunReads::line`]).
     pub(crate) fn gun_report(&self) -> String {
-        let mut sums = [guns::GunReads::default(); 2];
-        for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))] += bot.gun_reads();
-        }
-        format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
+        self.sides.crew_lines(&self.by_crew(|sum: &mut guns::GunReads, bot| *sum += bot.gun_reads()), guns::GunReads::line)
     }
 
-    /// [range-fire] The bots' bursts summed by team, as the match-end log line (`the bots' bursts: ...`,
+    /// [range-fire] The bots' bursts summed by crew, as the match-end log line (`the bots' bursts: ...`,
     /// [`reflex::BurstStats::line`]).
     pub(crate) fn burst_report(&self) -> String {
-        let mut sums = [reflex::BurstStats::default(); 2];
-        for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))].add(&bot.burst_stats());
-        }
-        format!("team 0: {}; team 1: {}", sums[0].line(), sums[1].line())
+        self.sides.crew_lines(&self.by_crew(|sum: &mut reflex::BurstStats, bot| sum.add(&bot.burst_stats())), reflex::BurstStats::line)
     }
 
-    /// [G624] The bots' grenade throws summed by team, as the match-end log line (`the bots' grenade landings:
+    /// [G624] The bots' grenade throws summed by crew, as the match-end log line (`the bots' grenade landings:
     /// ...`, [`reflex::GrenadeStats::landing_line`]): the flown rest against the old roll's, the refusals by reason.
     pub(crate) fn landing_report(&self) -> String {
-        let mut sums = [reflex::GrenadeStats::default(); 2];
-        for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))].add(&bot.grenade_stats());
-        }
-        format!("team 0: {}; team 1: {}", sums[0].landing_line(), sums[1].landing_line())
+        self.sides.crew_lines(&self.by_crew(|sum: &mut reflex::GrenadeStats, bot| sum.add(&bot.grenade_stats())), reflex::GrenadeStats::landing_line)
     }
 
-    /// What every bot's pantry has done, summed by team ([`stock::PantryCounts`]).
-    pub(crate) fn pantry_counts(&self) -> [stock::PantryCounts; 2] {
-        let mut sums = [stock::PantryCounts::default(); 2];
-        for bot in self.bots.iter().flatten() {
-            sums[usize::from(bot.team.min(1))] += bot.features.stock.pantry.counts();
-        }
-        sums
+    /// What every bot's pantry has done, summed by crew ([`stock::PantryCounts`]).
+    pub(crate) fn pantry_counts(&self) -> [stock::PantryCounts; Crew::MOST] {
+        self.by_crew(|sum: &mut stock::PantryCounts, bot| *sum += bot.features.stock.pantry.counts())
     }
 
-    pub(crate) fn breach_report(&self) -> String {
+    /// [A391] The match-end line `the bots' Breaches: ...`, a part a team; none where every player is alone, since a Breach takes
+    /// mates.
+    pub(crate) fn breach_report(&self) -> Option<String> {
+        if self.sides.shape() == Sides::Own {
+            return None;
+        }
         let line = |c: &threat::BreachCounts| {
             format!(
                 "spawn-exit spots due {}, opened {}, went {}, throws asked {}; battery lines due {}, refused {}, took over a Flank {}, seen empty {}",
                 c.spawn_exit_due, c.opened, c.went, c.throws_asked, c.battery_due, c.battery_refused, c.battery_takeovers, c.battery_cleared
             )
         };
-        format!(
-            "team 0: {}; team 1: {}",
-            line(&self.teams[0].features.threat.breach_counts),
-            line(&self.teams[1].features.threat.breach_counts)
-        )
+        Some(self.sides.iter().map(|state| format!("{}: {}", state.side, line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; "))
     }
 
-    /// [own base] The match-end smoke line: by team, the smoke keys seen, the clouds placed and those dropped (the
-    /// tracker's [`smoke::SmokeCounts`]), and the bots' plans refused for holding the team's own container or a battery of
-    /// ours lying loose, by rule ([`smoke::SmokeRule`]).
+    /// [own base] The match-end smoke line: by crew, the smoke keys seen, the clouds placed and those dropped (the
+    /// tracker's [`smoke::SmokeCounts`]; a team's humans' too, a lone human's in no crew's), and the bots' plans refused for
+    /// holding the team's own container or a battery of ours lying loose, by rule ([`smoke::SmokeRule`]).
     pub(crate) fn smoke_report(&self) -> String {
-        let counts = self.tracker.smoke_counts();
-        (0..2u8)
-            .map(|team| {
-                let i = usize::from(team);
-                let refused = smoke::OwnBaseRefusals::sum(
-                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| &bot.smokes.own_base_smokes),
-                );
+        let thrown = self.sides.by_crew(self.tracker.smokes(), |sum: &mut smoke::SmokeCounts, one| *sum += one);
+        self.sides
+            .crew_names()
+            .zip(&thrown)
+            .enumerate()
+            .map(|(crew, (name, counts))| {
+                let bots = || self.bots.iter().flatten().filter(|bot| self.sides.of(bot.side).crew.index() == crew);
+                let refused = smoke::OwnBaseRefusals::sum(bots().map(|bot| &bot.smokes.own_base_smokes));
                 let by_rule = smoke::SmokeRule::ALL
                     .iter()
                     .map(|rule| format!("{} {}", rule.name(), refused[rule.index()]))
                     .collect::<Vec<_>>()
                     .join(", ");
-                let toxic_ends: u32 =
-                    self.bots.iter().flatten().filter(|bot| bot.team.min(1) == team).map(|bot| bot.reflex.toxic_hold_ends()).sum();
+                let toxic_ends: u32 = bots().map(|bot| bot.reflex.toxic_hold_ends()).sum();
                 format!(
-                    "team {team}: smoke keys {}, clouds {}, dropped {} (patch 180: held by Dense Smoke {}, toxic {}, Dead Man's Switch {}; cloud holds a toxic cloud ended {toxic_ends}), where placed: {} on their grenade at rest, {} on a last sighting moving ({} at rest later), {} by a blast after the predicted pour, {} with no grenade (dropped at the blast), {} dead-hand; plans refused over our own container or batteries [{by_rule}]",
-                    counts.thrown[i],
-                    counts.clouds[i],
-                    counts.dropped[i],
-                    counts.held[i],
-                    counts.toxic[i],
-                    counts.switch[i],
-                    counts.bodies_seen[i],
-                    counts.last_seen[i],
-                    counts.last_rested[i],
-                    counts.late_paired[i],
-                    counts.no_grenade[i],
-                    counts.dead_hand[i]
+                    "{name}: smoke keys {}, clouds {}, dropped {} (patch 180: held by Dense Smoke {}, toxic {}, Dead Man's Switch {}; cloud holds a toxic cloud ended {toxic_ends}), where placed: {} on their grenade at rest, {} on a last sighting moving ({} at rest later), {} by a blast after the predicted pour, {} with no grenade (dropped at the blast), {} dead-hand; plans refused over our own container or batteries [{by_rule}]",
+                    counts.thrown,
+                    counts.clouds,
+                    counts.dropped,
+                    counts.held,
+                    counts.toxic,
+                    counts.switch,
+                    counts.bodies_seen,
+                    counts.last_seen,
+                    counts.last_rested,
+                    counts.late_paired,
+                    counts.no_grenade,
+                    counts.dead_hand
                 )
             })
             .collect::<Vec<_>>()
@@ -122,6 +114,12 @@ impl Bots {
         })
     }
 
+    /// Where the difficulty dial has been: a match of single players says it at its end with each human's line
+    /// (`race::Race::human_lines`).
+    pub(crate) fn dial_report(&self) -> String {
+        self.sides.dial_line()
+    }
+
     /// [accuracy] The match's end: the accuracy record into the trace (`{"t", "accuracy"}`), and its log line.
     pub(crate) fn accuracy_end(&mut self, now: u32) -> String {
         self.trace.line(serde_json::json!({ "t": now, "accuracy": self.accuracy.json() }));
@@ -130,7 +128,7 @@ impl Bots {
 
     /// The match-end line of the hit share by shooter ([`hit_share::HitShare::line`]).
     pub(crate) fn hit_share_line(&self) -> String {
-        self.hit_share.line()
+        self.hit_share.line(self.sides.crew_names())
     }
 
     /// How the teams' own traps went off (`trap_know.rs`).
@@ -171,7 +169,7 @@ impl Bots {
                 continue;
             };
             let weapons = &self.features.weapons;
-            let tuning = self.tunings.of(bot.team);
+            let tuning = self.sides.tuning_of(bot.side);
             let kind = |by_data| bot.weapon_by(weapons, tuning, by_data);
             counts.add(arms.primary.0, kind(false) != kind(true));
         }
@@ -194,5 +192,31 @@ impl Bots {
             }
         }
         (sum, held)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use survarium::v026g::maps::RuleMode;
+
+    use super::super::super::side::Side;
+    use super::super::super::trace::Trace;
+    use super::super::super::tuning::Tuning;
+    use super::*;
+
+    /// The commanders' line has a part a team, or one of all the bots where every player is alone; a Breach's line is a team's alone.
+    #[test]
+    fn a_lone_match_has_one_part_of_plays_and_no_breaches() {
+        let bots = |mode, sides: &[Side]| Bots::new(1, mode, 0, sides, &[true; 4], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+        let teams = bots(RuleMode::TeamDeathmatch, &[Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND]);
+        let plays = teams.play_report();
+        assert!(plays.starts_with("team 0: taken 0, ") && plays.contains("; team 1: taken 0, "), "{plays}");
+        assert!(teams.breach_report().is_some_and(|line| line.starts_with("team 0: ") && line.contains("; team 1: ")));
+        let alone = bots(RuleMode::FreeForAll, &(0..4).map(Side::Lone).collect::<Vec<_>>());
+        let plays = alone.play_report();
+        assert!(plays.starts_with("the room: taken 0, ") && plays.matches("taken ").count() == 1, "{plays}");
+        assert_eq!(alone.breach_report(), None);
     }
 }

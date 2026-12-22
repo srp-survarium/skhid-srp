@@ -228,7 +228,7 @@ pub(super) fn attackers(
     }
     for shot in view.sounds.iter().filter(|x| x.kind == SoundKind::Shot && fresh(x.time)) {
         let seen = tracks.iter().any(|t| t.who == shot.from && t.source == Source::Seen && fresh(t.time));
-        let aimed = view.place(shot.from).is_some_and(|e| e.team != me.team && in_view(e.feet, e.yaw, me.feet, 2.0 * s.aim_deg));
+        let aimed = view.place(shot.from).is_some_and(|e| e.side != me.side && in_view(e.feet, e.yaw, me.feet, 2.0 * s.aim_deg));
         if seen && aimed {
             add(shot.from, 0);
         }

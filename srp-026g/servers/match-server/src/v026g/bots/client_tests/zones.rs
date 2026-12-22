@@ -268,6 +268,7 @@ mod tests {
     use mapdata::Vec3;
 
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     fn frame(clock: u32, y: f32, infection: f32, carried: bool) -> Frame {
         Frame {
@@ -276,7 +277,7 @@ mod tests {
             owner: Some(Owner {
                 body: Body {
                     place: 0,
-                    team: 0,
+                    side: Side::FIRST,
                     alive: true,
                     feet: Vec3::new(-1.8, y, -11.3),
                     health: 1.0,

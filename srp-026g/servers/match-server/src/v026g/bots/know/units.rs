@@ -6,18 +6,19 @@
 
 use std::num::NonZeroU16;
 
+use super::super::side::Team;
 use super::super::view::{Shown, UnitShown, UnitsShown};
 
 /// A side as the team sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub(crate) enum UnitOwner {
     Ours,
     Theirs,
 }
 
-impl Side {
-    fn of(team: u8, mine: u8) -> Self {
-        if team & 1 == mine & 1 { Self::Ours } else { Self::Theirs }
+impl UnitOwner {
+    fn of(team: Team, mine: Team) -> Self {
+        if team == mine { Self::Ours } else { Self::Theirs }
     }
 }
 
@@ -55,9 +56,9 @@ impl Seen {
 pub(crate) struct UnitBelief {
     /// The unit's letter (`cp_id`).
     pub(crate) cp_id: u32,
-    pub(crate) owner: Option<Side>,
+    pub(crate) owner: Option<UnitOwner>,
     /// The ring: whose capture, in thousandths.
-    pub(crate) ring: Option<(Side, u16)>,
+    pub(crate) ring: Option<(UnitOwner, u16)>,
     pub(crate) seen: Seen,
     /// When the HUD began to show this activity (match ms).
     pub(crate) since_ms: u32,
@@ -79,9 +80,9 @@ pub(crate) struct Attack {
 impl Attack {
     /// The attack on a unit of `owner` the HUD shows as `seen` now (`now`), going on from `before` (the same unit's last
     /// world): none unless the unit is ours and the enemies are on it.
-    fn of(owner: Option<Side>, seen: Seen, before: Option<Attack>, now: u32) -> Option<Self> {
+    fn of(owner: Option<UnitOwner>, seen: Seen, before: Option<Attack>, now: u32) -> Option<Self> {
         let on_it = matches!(seen, Seen::Advancing { by: Advancer::Theirs, .. } | Seen::Contested);
-        (owner == Some(Side::Ours) && on_it).then(|| before.unwrap_or(Self { since_ms: now }))
+        (owner == Some(UnitOwner::Ours) && on_it).then(|| before.unwrap_or(Self { since_ms: now }))
     }
 }
 
@@ -98,7 +99,7 @@ impl UnitBeliefs {
     }
 
     /// `team` reads its HUD at match time `now`.
-    pub(crate) fn read(&mut self, team: u8, shown: &UnitsShown, now: u32) {
+    pub(crate) fn read(&mut self, team: Team, shown: &UnitsShown, now: u32) {
         let before = std::mem::take(&mut self.units);
         self.units = shown
             .units
@@ -111,11 +112,11 @@ impl UnitBeliefs {
                     Some(was) if was.seen.same_activity(seen) => was.since_ms,
                     _ => now,
                 };
-                let owner = unit.owner.map(|owner| Side::of(owner, team));
+                let owner = unit.owner.map(|owner| UnitOwner::of(owner, team));
                 UnitBelief {
                     cp_id: unit.cp_id,
                     owner,
-                    ring: unit.ring.map(|ring| (Side::of(ring.team, team), ring.permille)),
+                    ring: unit.ring.map(|ring| (UnitOwner::of(ring.team, team), ring.permille)),
                     seen,
                     since_ms,
                     ours_inside: unit.own_inside(team),
@@ -126,15 +127,15 @@ impl UnitBeliefs {
     }
 }
 
-fn seen(team: u8, unit: &UnitShown) -> Seen {
+fn seen(team: Team, unit: &UnitShown) -> Seen {
     match unit.shown {
         Shown::Nothing => Seen::Nothing,
         Shown::Contested => Seen::Contested,
         Shown::Advancing { by, left_s } => Seen::Advancing {
             left_s,
-            by: match Side::of(by, team) {
-                Side::Ours => Advancer::Ours,
-                Side::Theirs => Advancer::Theirs,
+            by: match UnitOwner::of(by, team) {
+                UnitOwner::Ours => Advancer::Ours,
+                UnitOwner::Theirs => Advancer::Theirs,
             },
         },
     }
@@ -158,21 +159,21 @@ mod tests {
         inside(&mut r, 2, 0, 0, 1);
         r.units[2].taking = 0;
         let mut beliefs = UnitBeliefs::default();
-        beliefs.read(0, &UnitsShown::of(&r, &params()).unwrap(), 1_000);
+        beliefs.read(Team::First, &UnitsShown::of(&r, &params()).unwrap(), 1_000);
         r.units[2].progress = rr::FULL / 5;
-        beliefs.read(0, &UnitsShown::of(&r, &params()).unwrap(), 5_000);
+        beliefs.read(Team::First, &UnitsShown::of(&r, &params()).unwrap(), 5_000);
         let c = beliefs.units()[2];
         assert_eq!(c.seen, Seen::Advancing { left_s: secs(16), by: Advancer::Ours });
-        assert_eq!((c.ring, c.since_ms), (Some((Side::Ours, 200)), 1_000));
+        assert_eq!((c.ring, c.since_ms), (Some((UnitOwner::Ours, 200)), 1_000));
         assert_eq!((c.cp_id, c.owner, c.ours_inside), (2, None, 1));
         // Team 1 reads the same unit as theirs, one of them.
         let mut other = UnitBeliefs::default();
-        other.read(1, &UnitsShown::of(&r, &params()).unwrap(), 5_000);
+        other.read(Team::Second, &UnitsShown::of(&r, &params()).unwrap(), 5_000);
         assert_eq!(other.units()[2].seen, Seen::Advancing { left_s: secs(16), by: Advancer::Theirs });
-        assert_eq!(other.units()[2].ring, Some((Side::Theirs, 200)));
+        assert_eq!(other.units()[2].ring, Some((UnitOwner::Theirs, 200)));
         // An enemy joins: the swords, from now.
         inside(&mut r, 2, 1, 5, 1);
-        beliefs.read(0, &UnitsShown::of(&r, &params()).unwrap(), 12_000);
+        beliefs.read(Team::First, &UnitsShown::of(&r, &params()).unwrap(), 12_000);
         assert_eq!((beliefs.units()[2].seen, beliefs.units()[2].since_ms), (Seen::Contested, 12_000));
     }
 
@@ -188,7 +189,7 @@ mod tests {
         r.units[1].progress = rr::FULL;
         let mut beliefs = UnitBeliefs::default();
         let mut read = |r: &Research, now: u32| {
-            beliefs.read(0, &UnitsShown::of(r, &params()).unwrap(), now);
+            beliefs.read(Team::First, &UnitsShown::of(r, &params()).unwrap(), now);
             (beliefs.units()[1].attack, beliefs.units()[2].attack)
         };
         assert_eq!(read(&r, 1_000), (None, None));

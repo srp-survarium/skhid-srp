@@ -219,7 +219,8 @@ impl Bots {
         let (Some(arms), Some(bot)) = (long_kit(tier), self.bots[place].as_mut()) else {
             return;
         };
-        bot.gear.kits = vec![(arms, arms.reserve)];
+        let rates = bot.gear.kits[0].map_or(super::stamina::Rates::LIGHT, |kit| kit.rates);
+        bot.gear.kits = [Some(super::bot_state::KitArms { arms, left: arms.reserve, stacks: None, rates }), None, None];
         bot.gear.kit = 0;
         bot.gear.kit_chosen = 0;
         bot.gear.life_carried = arms.reserve.min(arms.primary.1);
@@ -471,7 +472,7 @@ pub(crate) fn the_long_gunned_stand_in_is_known_as_a_sniper() {
         0x5A1F,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, true],
         &[None, None],
         Arc::new(Tuning::default()),
@@ -500,7 +501,7 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
         0x50AC,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 4],
         &[None; 4],
         Arc::new(tuning),

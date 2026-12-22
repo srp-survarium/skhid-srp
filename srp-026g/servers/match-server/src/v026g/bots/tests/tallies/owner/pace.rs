@@ -245,14 +245,14 @@ impl Topic for PaceCounts {
                 }
                 if quiet && body.now.bar > 0.0 {
                     let me = &game.bodies[place];
-                    let team = &mut self.teams[usize::from(me.team & 1)];
+                    let team = &mut self.teams[me.crew.index()];
                     team.contacts.push(body.now.bar);
                     for (other_place, other) in game.bodies.iter().enumerate() {
                         if other_place == place || !other.alive {
                             continue;
                         }
                         let d = other.feet.distance_xz(me.feet);
-                        if other.team == me.team {
+                        if other.side == me.side {
                             team.contact_mates += u64::from(d < COMPANY_M);
                         } else {
                             team.contact_enemies += u64::from(d < CONTACT_ENEMIES_M);
@@ -266,7 +266,7 @@ impl Topic for PaceCounts {
     fn body(&mut self, run: &Run, at: &BodyAt<'_>, _rays: &mut u64) {
         let (game, place, tick, rec) = (at.game, at.place, at.tick, at.rec);
         let Some(body) = self.bodies.get_mut(place) else { return };
-        let team = &mut self.teams[usize::from(game.bodies[place].team & 1)];
+        let team = &mut self.teams[game.bodies[place].crew.index()];
         let sprinting = rec.alive && Kinematics::sprints(rec.keys);
         // A death: the legs and controls begun 4.5-8 s ago are the guard's deaths; an open burst ends.
         if !rec.alive {
@@ -337,7 +337,7 @@ impl Topic for PaceCounts {
         let nearest = game
             .bodies
             .iter()
-            .filter(|other| other.alive && other.team != game.bodies[place].team)
+            .filter(|other| other.alive && other.side != game.bodies[place].side)
             .map(|other| other.feet.distance_xz(rec.feet))
             .fold(f32::INFINITY, f32::min);
         let band = band_of(nearest);
@@ -359,7 +359,7 @@ impl Topic for PaceCounts {
                 .bodies
                 .iter()
                 .enumerate()
-                .filter(|&(other, b)| other != place && b.alive && b.team == game.bodies[place].team)
+                .filter(|&(other, b)| other != place && b.alive && b.side == game.bodies[place].side)
                 .map(|(_, b)| b.feet.distance_xz(rec.feet))
                 .fold(f32::INFINITY, f32::min);
             if mate.is_finite() {

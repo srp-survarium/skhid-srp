@@ -985,6 +985,7 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::side::Side;
 
     const HOME: Vec3 = Vec3::new(0.0, 0.0, 0.0);
     const THEIRS: Target = Target::Container { id: 1, at: Vec3::new(100.0, 0.0, 0.0), batteries: 1 };
@@ -1177,7 +1178,8 @@ mod tests {
     #[test]
     fn a_level_match_with_all_ten_stored_opens_a_push() {
         use super::super::plays::tests::Scenario;
-        use super::super::view::{BatteryState, Mode};
+        use super::super::objective::{Mode, TeamMode};
+        use super::super::view::BatteryState;
         let rule = PushRule::default();
         let match_at = |mode: Mode, ours: u32, theirs: u32, last: BatteryState| {
             let mut s = Scenario::field(mode);
@@ -1188,17 +1190,17 @@ mod tests {
             let stored_last = usize::from(matches!(last, BatteryState::Home(_)));
             s.container_count(0, ours.min(5) as usize).container_count(1, 4 + stored_last);
             s.points(ours, theirs);
-            let gap = s.view.objective().score_gap(&s.view, 0);
+            let gap = s.view.objective().score_gap(&s.view, Side::FIRST).expect("a team has a gap");
             opening(&rule, gap, Stock::of(&s.view))
         };
         let home = BatteryState::Home(1);
-        assert_eq!(match_at(Mode::Batteries, 5, 5, home), Some(Opening::LevelAllStored));
-        assert_eq!(match_at(Mode::Batteries, 4, 5, home), Some(Opening::Behind));
-        assert_eq!(match_at(Mode::Batteries, 5, 4, home), None, "ahead");
-        assert_eq!(match_at(Mode::Batteries, 5, 4, BatteryState::Free(Vec3::new(40.0, 0.0, 30.0))), None);
-        assert_eq!(match_at(Mode::Batteries, 5, 5, BatteryState::Free(Vec3::new(40.0, 0.0, 30.0))), None, "one lying");
-        assert_eq!(match_at(Mode::Batteries, 5, 5, BatteryState::Carried(Some(1))), None, "one carried");
-        assert_eq!(match_at(Mode::TimedBatteries, 5, 5, home), None, "timed batteries: one to come");
+        assert_eq!(match_at(Mode::Teams(TeamMode::Batteries), 5, 5, home), Some(Opening::LevelAllStored));
+        assert_eq!(match_at(Mode::Teams(TeamMode::Batteries), 4, 5, home), Some(Opening::Behind));
+        assert_eq!(match_at(Mode::Teams(TeamMode::Batteries), 5, 4, home), None, "ahead");
+        assert_eq!(match_at(Mode::Teams(TeamMode::Batteries), 5, 4, BatteryState::Free(Vec3::new(40.0, 0.0, 30.0))), None);
+        assert_eq!(match_at(Mode::Teams(TeamMode::Batteries), 5, 5, BatteryState::Free(Vec3::new(40.0, 0.0, 30.0))), None, "one lying");
+        assert_eq!(match_at(Mode::Teams(TeamMode::Batteries), 5, 5, BatteryState::Carried(Some(1))), None, "one carried");
+        assert_eq!(match_at(Mode::Teams(TeamMode::TimedBatteries), 5, 5, home), None, "timed batteries: one to come");
     }
 
     /// A push under way goes on once the team is level again (no `Level` end): gathering and committed alike.

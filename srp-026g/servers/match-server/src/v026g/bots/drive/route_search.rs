@@ -39,7 +39,7 @@ const SEARCH_STAGES: &[SearchStage] = &[
 /// or a search granted this poll ([`SEARCH_STAGES`]), and the route it gives.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx {
-        ref mut bot, ref me, view, tactics, tuning, time, ref mut searching, ref mut lanes, here, intent, zone_out, ref mut plan,
+        ref mut bot, ref me, view, tactics, tuning, time, ref mut searching, crew, ref mut lanes, here, intent, zone_out, ref mut plan,
         ..
     } = *ctx;
     let Some(plan) = plan else {
@@ -54,12 +54,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         .filter(|f| f.goal.distance_xz(at) <= REPLAN_MOVED_M);
     // Its own search under way: for this goal, else no longer
     // wanted.
-    let waiting = match searching.own_under_way(bot.team, bot.place) {
+    let waiting = match searching.own_under_way(crew, bot.place) {
         Some(goal) => {
             let still = goal.distance_xz(at) <= REPLAN_MOVED_M;
             if !still {
                 bot.routing.dropped.dropped(time, goal, at);
-                searching.drop_own(bot.team);
+                searching.drop_own(crew, bot.place);
             }
             still
         }
@@ -105,9 +105,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         // [N1] In the air (a fall, a drift's drop, a jump): no search from there; the route it has meanwhile.
         bench!(in_flight_counts::held_tick());
         no_route = path::NoRoute::Searching;
-    } else if waiting || (replan && !searching.may_start(bot.team)) {
-        bench!(bot.bench.starved(waiting, bot.team));
-        bench!(searching.starved(waiting, bot.team));
+    } else if waiting || (replan && !searching.may_start(crew)) {
+        bench!(bot.bench.starved(waiting, crew));
+        bench!(searching.starved(waiting, crew));
         // Its search goes on, or none left to this poll: the old
         // route meanwhile.
         no_route = if waiting {
@@ -115,7 +115,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         } else {
             path::NoRoute::Starved
         };
-    } else if let Some(grant) = replan.then(|| searching.grant(bot.team, bot.place)).flatten() {
+    } else if let Some(grant) = replan.then(|| searching.grant(crew, bot.place)).flatten() {
+        // A search granted (`Searching`, the one owner of the drive's
+        // budget): the floors it may spend, booked when it drops.
+        bench!(bot.bench.granted(crew));
         let tick = DriveTick { me, tactics, tuning, time };
         let mut search = ctx::SearchCtx::open(bot, tick, view, lanes, here, intent, zone_out, *plan, route_from, grant);
         for stage in SEARCH_STAGES {

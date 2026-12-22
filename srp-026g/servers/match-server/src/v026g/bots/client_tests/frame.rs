@@ -4,17 +4,18 @@
 use mapdata::Vec3;
 use survarium::v026g::loadouts::BotRole;
 
-use super::step::{Group, Side, Size};
+use super::step::{Camp, Group, Size};
 use super::time::At;
 use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::reflex::{Gates, LegsWhy};
+use crate::v026g::bots::side::{Side, Team};
 use crate::v026g::bots::view::{BatteryState, Place};
 
 /// A body in the match, as the world last showed it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Body {
     pub(super) place: Place,
-    pub(super) team: u8,
+    pub(super) side: Side,
     pub(super) alive: bool,
     pub(super) feet: Vec3,
     /// The body pool, [0, 1].
@@ -115,12 +116,12 @@ pub(crate) struct Frame {
 
 impl Frame {
     /// The bots of `side`, by place.
-    pub(super) fn side(&self, side: Side) -> impl Iterator<Item = &BotView> {
-        let owner_team = self.owner.as_ref().map(|o| o.body.team);
-        self.bots.iter().filter(move |b| match (side, owner_team) {
+    pub(super) fn side(&self, side: Camp) -> impl Iterator<Item = &BotView> {
+        let owner_side = self.owner.as_ref().map(|o| o.body.side);
+        self.bots.iter().filter(move |b| match (side, owner_side) {
             (_, None) => false,
-            (Side::Mates, Some(team)) => b.body.team == team,
-            (Side::Enemies, Some(team)) => b.body.team != team,
+            (Camp::Mates, Some(owner)) => b.body.side == owner,
+            (Camp::Enemies, Some(owner)) => b.body.side != owner,
         })
     }
 
@@ -142,9 +143,9 @@ impl Frame {
 }
 
 /// The group a match belongs to: its map, mode and the places of its larger team.
-pub(crate) fn group_of(level: u8, mode: u8, teams: &[u8]) -> Group {
-    let count = |team: u8| teams.iter().filter(|&&t| t == team).count();
-    let per_team = count(0).max(count(1)).min(usize::from(u8::MAX)) as u8;
+pub(crate) fn group_of(level: u8, mode: u8, sides: &[Side]) -> Group {
+    let [first, second] = [Team::First, Team::Second].map(|team| sides.iter().filter(|&&side| side == Side::Team(team)).count());
+    let per_team = first.max(second).min(usize::from(u8::MAX)) as u8;
     Group {
         level,
         mode,

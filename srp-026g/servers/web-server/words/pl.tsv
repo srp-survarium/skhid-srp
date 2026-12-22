@@ -465,7 +465,8 @@ Carry an artifact: your held time counts, through deaths and drops.	Noś artefak
 First to hold an artifact for {0} in all wins.	Wygrywa pierwszy, kto utrzyma artefakt łącznie przez {0}.
 Time limit {0}: the longest held time wins.	Limit czasu {0}: wygrywa najdłuższy czas z baterią.
 Public rooms: each FFA card draws a version.	Pokoje publiczne: każda karta FFA losuje wariant.
-Private rooms: plain FFA only.	Pokoje prywatne: tylko zwykłe FFA.
+Private rooms without bots: plain FFA only.	Pokoje prywatne bez botów: tylko zwykłe FFA.
+With bots: every version. Player vs Bots: {0} players in all. Rooms: bots fill the match to {1}.	Z botami: wszystkie warianty. Gracz z botami: łącznie graczy: {0}. Pokoje: boty uzupełniają mecz do {1} graczy.
 A lethal hit freezes you in place.	Śmiertelne trafienie zamraża cię w miejscu.
 A teammate within {0} m thaws you in {1} s.	Sojusznik w promieniu {0} m odmraża cię w {1} s.
 A thaw counts as a kill.	Odmrożenie liczy się jako zabójstwo.

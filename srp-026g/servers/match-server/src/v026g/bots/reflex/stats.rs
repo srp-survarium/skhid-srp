@@ -402,6 +402,10 @@ impl GrenadeStats {
 /// [A227] The bench's counts of the hit marker ([`CombatTuning::hit_bearing`]), by team: what a hit with no shooter sensed
 /// led to, so that a by-side bench shows which of its steps the outcome follows. Nothing live.
 pub(crate) mod hit_marks {
+    use super::super::super::side::Side;
+    #[cfg(test)]
+    use super::super::super::side::column;
+
     /// One count of a team.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     #[cfg_attr(not(test), expect(dead_code, reason = "only the tests and the bench make it"))]
@@ -479,18 +483,18 @@ pub(crate) mod hit_marks {
         static MARKED: std::cell::Cell<[[u64; MARKS.len()]; 2]> = const { std::cell::Cell::new([[0; MARKS.len()]; 2]) };
     }
 
-    /// Team `team`'s `mark` happened once.
+    /// `side`'s `mark` happened once.
     #[cfg(test)]
-    pub(crate) fn add(team: u8, mark: Mark) {
+    pub(crate) fn add(side: Side, mark: Mark) {
         MARKED.with(|cell| {
             let mut all = cell.get();
-            all[usize::from(team & 1)][mark as usize] += 1;
+            all[column(side)][mark as usize] += 1;
             cell.set(all);
         });
     }
 
     #[cfg(not(test))]
-    pub(crate) fn add(_: u8, _: Mark) {}
+    pub(crate) fn add(_: Side, _: Mark) {}
 
     /// The marks so far, by team and [`MARKS`] order.
     #[cfg(test)]
@@ -583,7 +587,7 @@ impl OutrangedStats {
             Some(WeaponKind::Smg) => 1,
             Some(WeaponKind::Shotgun) => 2,
             Some(WeaponKind::Rifle) => 3,
-            Some(WeaponKind::Sniper) => 4,
+            Some(WeaponKind::Sniper | WeaponKind::IronSniper) => 4,
             None => 5,
         }
     }

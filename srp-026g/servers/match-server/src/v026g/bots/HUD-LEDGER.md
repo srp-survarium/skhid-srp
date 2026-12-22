@@ -1,24 +1,30 @@
 # The bots' HUD ledger
 
-This ledger lists the inputs bots read that players get from the HUD. Each section corresponds to a
-`HudLine` in `objective.rs`. Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
+This ledger lists the inputs bots read that players get from the HUD, a section for each element of the HUD.
+Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
 The visibility notes below describe the player's HUD (`docs/notes/blackout.md`).
-`the_hud_ledger_names_every_line` checks the section names and full bot visibility in every supported mode.
+A match where every player is alone (`Mode::Lone`: the free-for-alls, Catch the Artifact, Arms Race) hides the elements that are a
+team's; each says so below, and the bots get nothing instead. Tests hold what the server answers there of the score, the items and
+the clock: `a_lone_mode_answers_every_question` (`objective.rs`), `a_side_reads_the_standing_as_its_own` (`view/tests.rs`).
 
 Each entry: where the input comes from (the `MatchView` or knowledge field), where it enters the bots' knowledge or
 decisions, and its main readers. Functions, not line numbers.
 
 ## `ScoreBar`
 
-The score bar: batteries home, or tickets, by team. Blackout hides it.
+The score bar: batteries home, or tickets, by team. Blackout hides it. A lone mode hides it: `Standing::points` is none there
+(`Standing::Lone`), so there is no score gap, no tickets and no enemy who is spent.
 
-- `MatchView::points` → `ObjectiveMap::score_gap_full_at`, `MatchSignals` (`signals.rs`: `score_gap`) → the push's
+- `MatchView::standing` (`Standing`, made by the tracker from the worlds' points by team, or from what a lone rule shows; `Standing::points` gives a team its
+  points and the other team's, none for a lone side) → `ObjectiveMap::score_gap_full_at`, `MatchSignals` (`signals.rs`: `score_gap`) → the push's
   opening, the breach's points (`commander.rs`), the plays' behind-late and behind-holds inputs (`plays/mod.rs`),
   `zone_take.rs`, Collect, GuardLead, Retreat, Raid.
+- `Standing::points` in the mode's own points, with the time left → `ScoreNow` (`score_skill.rs`): the side behind plays better, the
+  side ahead aims worse. The difficulty's, not a bot's: no bot decides by it.
 - `ObjectiveMap::tickets` → the self-kill check (`think.rs`).
 - `ContainerView::batteries` (the score as counts per container) → `push::Stock::of`, the commander's push targets,
   GuardLead, LateDenial, Raid, Sneak, the container smoke (`think.rs`), `batteries_unaccounted` (`plays/mod.rs`).
-- `MatchView::can_respawn` (whether a side has tickets left) → `ObjectiveMap::may_respawn`, `ObjectiveMap::enemy_spent`
+- `Standing::may_respawn` (whether a side has tickets left; a lone side always) → `ObjectiveMap::may_respawn`, `ObjectiveMap::enemy_spent`
   → the commander's strike, Retreat's `entry_below`, the reflex's paired finish, Hunt, the enemy respawn guess
   (`view.rs`). A human keeps only their own side's respawn screen.
 
@@ -32,7 +38,8 @@ The match clock. Blackout keeps it.
 ## `NextBattery`
 
 Timed batteries: the message that a battery spawned (to everyone, no place), the match clock, and the mode's period.
-No HUD shows the rule's due time (`m_next_spawn_time_ms`); the bots do not read it.
+No HUD shows the rule's due time (`m_next_spawn_time_ms`); the bots do not read it. A lone mode hides it: its rule brings no
+battery home (`ObjectiveMap::clock` says never).
 
 - `MatchView::battery_clock` (the rule's start, `vi_spawn_time` and `vi_spawn_variation`, the batteries announced so far:
   `game/driven.rs` from the world, the stand-in from its rule) → `ObjectiveMap::clock` (the next battery's mark: the rule's
@@ -43,7 +50,10 @@ No HUD shows the rule's due time (`m_next_spawn_time_ms`); the bots do not read 
 
 Who killed whom. Blackout hides it.
 
-- `MatchView::deaths` (place and time) → `facts.rs` (a killer's kill count rising marks the killer) → the dead-percept
+- `WorldFacts::kills` (the games' own table of who killed whom, exe patch 165; `game/driven.rs`, the stand-in from the same
+  count) → `view::KillFeed` (`view/kill_feed.rs`: the kills since the last world, each with its killer or nobody's) → `facts.rs`,
+  which gives each death's killer to the lines below.
+- `MatchView::deaths` (place and time: the killer's own kill time where the feed can tell it) → the dead-percept
   filter (`know.rs`, `think.rs`, `reflex.rs`), Trade, `view.rs`.
 - `threat.kills`, `threat.deaths` (`facts.rs`) → the breach, the commander's threat spots, `concede`.
 - `HumanLanes::shown_kills` (`know/lanes.rs`; `learn_humans_as` in `know.rs`) → `thief_lane`.
@@ -53,7 +63,7 @@ Who killed whom. Blackout hides it.
 
 ## `TeammateMarkers`
 
-Teammates' positions and their death spots. Blackout keeps them.
+Teammates' positions and their death spots. Blackout keeps them. A lone mode hides it: a place's side is its own, so it has no mate.
 
 - The mates' feet and hands (`MatchView::team`, `known_place` in `plays/mod.rs`, `friends.rs`) → everywhere a bot asks
   for its mates.
@@ -73,7 +83,8 @@ enemy is the bot's own sight or a callout (`sense.rs`, `know.rs`).
 
 ## `BatteryMarks`
 
-The world marks of the batteries the team has spotted. Blackout keeps the marks on the Tab map only.
+The world marks of the batteries the team has spotted. Blackout keeps the marks on the Tab map only. A lone mode hides it: its
+world has no gather rule, so `MatchView::batteries` and `marks` are empty.
 
 - `MatchView::marks` (each battery's spotted mask) → `TeamKnowledge::hud_update_on` (from `facts.rs`) →
   `KnownBattery::hud` → `TeamKnowledge::battery`, the push targets, `batteries_unaccounted`, the spawner checks, Collect,
@@ -82,6 +93,7 @@ The world marks of the batteries the team has spotted. Blackout keeps the marks 
 ## `TheftNotice`
 
 The notice that a battery was taken from a container. Part of the score area: Blackout likely hides it (unconfirmed).
+A lone mode hides it: no container, no battery, no theft.
 
 - `TeamKnowledge::thefts` (`record_theft`, from `facts.rs`) → `MatchSignals::since_theft_s`, GuardLead, Intercept,
   Collect, `TeamObjectiveView::enemy_actors` (`Told`), `knew_carrying`, the thief cheat (`cheats.rs`).
@@ -105,7 +117,7 @@ The Tab screen shows time left, kills and streaks, and who is a bot. Blackout hi
 Research's units under the score bar (the hud movie's `ResearchUnits.as` and `ResearchAlert.as`; the world markers show
 the same): each unit's owner, the ring of the capture under way, its time left (whole seconds, rounded up), the swords
 when both teams are inside, the "!" when the enemy alone advances, the scores, and the player's own unit drawn larger.
-Never how many enemies are inside, nor who.
+Never how many enemies are inside, nor who. A lone mode hides it: no lone rule has units, and a unit is a team's.
 
 - `view::UnitsShown::of` (`view/research.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`,
   the map's `MapMode::research`) as the game makes its own HUD → `WorldFacts::research` → `MatchView::research`. The
@@ -113,7 +125,7 @@ Never how many enemies are inside, nor who.
   team's own places inside.
 - `MatchView::research` → `TeamKnowledge::units` (`know/units.rs`, `UnitBeliefs::read`, from `facts.rs`): each unit from
   the team's side, when its activity began, and an attack on one of ours.
-- `UnitsShown::scores` → `MatchView::points` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
+- `UnitsShown::scores` → `MatchView::standing` (Research's score bar) → `ObjectiveMap::score_gap_full_at`.
 - `MatchView::research` → `plays::capture` (`plays/capture.rs`): which units are not ours or ours below full (the owner
   and the ring), whether the bot is inside by its team's places (on a stand not inside, it gives the stand up), and our
   capture running (crouched on the stand; `Running::capturing`, the slot rule's `Commit::Finish`).
@@ -129,6 +141,41 @@ Never how many enemies are inside, nor who.
   it (one draw an attack), each answerer's notice delay, and who can be there before the timer runs out
   (`TeamOrders::answers`) → `plays::contest` (`plays/contest.rs`): the timer under the unit, to step inside at its end;
   the attack's end, to end.
+
+## `ArtefactOnMap`
+
+Catch the Artifact: the artefact on every player's corner minimap and Tab map all match long (`docs/notes/catch-the-battery.md`,
+"Always on the map"): where it lies, with the countdown to its next place under the match clock, or the dot of the player who
+carries it, seen or not. The maps show no height. Of the carrier's dot a bot takes the place across and guesses the floor; where the
+artefact lies it takes with its height (a player who knows the map's places reads the floor).
+
+- `view::LoneShown::of` (`view/lone.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`, the map's
+  `MapMode::catch_battery`) → `WorldFacts::lone` → `MatchView::standing` (`Standing::Lone`, `LoneShown::Catch`: `ArtefactShown`). A
+  world tells it, so a take or a drop is known to the bots up to a world's gap (about 2 s) after the players' own HUDs show it.
+- `Standing::artefact_carrier` → `know::carrier_dot` (`know/minimap.rs`): at each think the carrier's place as a percept of
+  `Source::Hud`, for every other side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
+  Its height is the floor there nearest to where the bot last had him; with nothing known, the lowest; not one it has in sight
+  without him.
+- `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
+- `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
+  `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).
+
+## `HeldTimes`
+
+Catch the Artifact: each player's held time, m:ss, on the Tab list, and the goal of 3:00 in the message at the start.
+
+- `LoneShown::Catch` (`held_ms`, to the whole second as shown; `to_win_ms`) → `ObjectiveMap::progress` → `ObjectiveMap::quarry`
+  (how near the carrier is to winning), and → `plays::grab` (how much the bot needs the artefact).
+
+## `LadderKills`
+
+Arms Race: each player's kills that counted for the ladder, on the Tab list: every gun climbed, he has the battery in his hands.
+
+- `LoneShown::Race` (`ladder_kills`) → `ObjectiveMap::progress` → `ObjectiveMap::quarry` (a body with the battery), and
+  `PlaceView::carrying` of such a body (`view.rs`: the battery is seen in his hands, as a carrier's is) → every reader of a
+  battery in the hands (the keep-off of its strike, `carrier_strike.rs`; the bot's own fire, sprint and items), and
+  → `ObjectiveMap::wins_by_strike` → `plays::strike` and `drive::strike` (it goes for a strike), `drive::carrier_keep` (the
+  others keep farther from it).
 
 ## Open: reads of enemy truth no HUD gives
 

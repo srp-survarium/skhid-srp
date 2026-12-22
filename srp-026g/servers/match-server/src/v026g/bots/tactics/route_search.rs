@@ -34,14 +34,16 @@ pub(crate) struct CrossFloors<'a, C: Fn(NodeId) -> bool> {
 /// pass runs every 500 ms (`think.commander_ms`): a search of twice as many floors ends in the second pass. Before, the search
 /// was cut there for good and the place kept as one with no way in.
 pub(crate) const ROUTE_ALL_MATCH_SLICE: usize = 24_000;
-/// [sliced way-in] Floors one team's commander pass pops at most over all its places' way-in searches, shared fairly
-/// ([`way_in_share`]): a pass never costs more than two slices whatever the places held.
+/// [sliced way-in] Floors one side's commander pass pops at most over all its places' way-in searches, shared fairly
+/// ([`way_in_share`]): a pass never costs more than two slices whatever the places held. Where every player is alone each bot's side
+/// has as many: at most two passes run in a poll (`Bots::commanders`), so a poll costs no more than two teams' passes in one, but
+/// up to ten sides ask in a second.
 pub(super) const ROUTE_ALL_MATCH_PASS: usize = 2 * ROUTE_ALL_MATCH_SLICE;
 /// [sliced way-in] The smallest share of a pass a place asks with ([`way_in_share`]): with more places than the pass gives this
 /// many floors each, they take turns.
 pub(super) const ROUTE_ALL_MATCH_MIN_SHARE: usize = 4_000;
-/// [sliced way-in] Of the [`ROUTE_ALL_MATCH_KEPT`] slots, the most one team's searches hold: one team's backlog never starves
-/// the other's.
+/// [sliced way-in] Of the [`ROUTE_ALL_MATCH_KEPT`] slots, the most one side's searches hold: one team's backlog never starves
+/// the other's, and no two lone sides' that of all the others for longer than their searches run.
 pub(super) const ROUTE_ALL_MATCH_KEPT_TEAM: usize = 2;
 
 /// [sliced way-in] A pass's share for each of `asking` places: `(floors each, how many places ask this pass)`. Every asking place
@@ -52,7 +54,7 @@ pub(crate) fn way_in_share(asking: usize) -> (usize, usize) {
     let share = (ROUTE_ALL_MATCH_PASS / asking.max(1)).clamp(ROUTE_ALL_MATCH_MIN_SHARE, ROUTE_ALL_MATCH_SLICE);
     (share, ROUTE_ALL_MATCH_PASS / share)
 }
-/// [sliced way-in] Searches [`Tactics::route_all_match_ask`] keeps under way at most (both teams): each holds the grid's search
+/// [sliced way-in] Searches [`Tactics::route_all_match_ask`] keeps under way at most (every side's): each holds the grid's search
 /// arrays (8 bytes a floor, 5.6 MB on the largest grid, `mapdata::grid::SlicedSearch`). A search under way is never dropped for
 /// a new one: a new one that does not end in its ask is not kept and starts again later ([`AllMatchAsk::Waiting`]); a team's
 /// searches for places it no longer asks are freed ([`Tactics::route_all_match_keep`]).
@@ -231,7 +233,7 @@ pub(crate) struct WalkStats {
 /// The grid's own A* over the regions' costs, in metres: the mean of its
 /// length over the regions' sum, measured on School's walks to a battery a
 /// storey up (1.10, 1.14, 1.00, 1.04, 1.18).
-pub(super) const REGION_WALK_FACTOR: f32 = 1.1;
+pub(crate) const REGION_WALK_FACTOR: f32 = 1.1;
 
 /// The cost of a walk from each region to `goal` along the directed links:
 /// a Dijkstra on the reversed graph, infinite where no way leads.
@@ -625,18 +627,34 @@ impl Tactics {
     /// in 1 m steps, and the latest opening of its floors ([`Hazards::gate_end`]) is the answer (`time` when none is shut), or why there is none
     /// to wait for ([`NoGate`]).
     pub(crate) fn gate_walk(&self, from: Vec3, to: Vec3, time: u32, side: Option<i32>) -> Result<u32, NoGate> {
+        self.gate_walk_past(from, to, time, side, (&|_| false, f32::INFINITY))
+    }
+
+    /// [`Self::gate_walk`] over none of the floors that `shut` names, its first `within_m` metres alone.
+    pub(crate) fn gate_walk_past(
+        &self,
+        from: Vec3,
+        to: Vec3,
+        time: u32,
+        side: Option<i32>,
+        (shut, within_m): (&dyn Fn(NodeId) -> bool, f32),
+    ) -> Result<u32, NoGate> {
         let grid = &self.world.grid;
         let (Some(a), Some(b)) = (grid.locate(from, 1.5), grid.locate(to, LOCATE_M)) else {
             return Err(NoGate::NoWay);
         };
-        let route = path::plan_where(grid, a, b, |node| self.spawn_ok(node, side, false)).ok_or(NoGate::NoWay)?;
+        let route = path::plan_where(grid, a, b, |node| self.spawn_ok(node, side, false) && !shut(node)).ok_or(NoGate::NoWay)?;
         let mut opens = time;
         let mut prev = from;
+        let mut walked_m = 0.0;
         for waypoint in route.points() {
             let (here, there) = (prev, waypoint.at);
             let steps = (here.distance_xz(there).ceil() as u32).max(1);
             for step in 0..=steps {
                 let t = step as f32 / steps as f32;
+                if walked_m + here.distance_xz(there) * t > within_m {
+                    return Ok(opens);
+                }
                 let at = Vec3::new(
                     here.x + (there.x - here.x) * t,
                     here.y + (there.y - here.y) * t,
@@ -652,6 +670,7 @@ impl Tactics {
                     }
                 }
             }
+            walked_m += here.distance_xz(there);
             prev = there;
         }
         Ok(opens)

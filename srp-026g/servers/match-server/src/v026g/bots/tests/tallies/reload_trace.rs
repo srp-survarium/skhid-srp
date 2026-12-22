@@ -101,7 +101,7 @@ impl ReloadTrace {
         let me = &game.bodies[place];
         let class = me.gun.class();
         let one = &mut self.by_place[place];
-        let enemies = || game.bodies.iter().enumerate().filter(|(_, b)| b.alive && b.team != me.team);
+        let enemies = || game.bodies.iter().enumerate().filter(|(_, b)| b.alive && b.side != me.side);
         let eye = Game::eye(me);
         let lined = || -> Vec<(Place, f32)> {
             enemies()
@@ -223,7 +223,7 @@ impl ReloadTrace {
                 .bodies
                 .iter()
                 .enumerate()
-                .filter(|(p, b)| *p != place && b.alive && b.team == me.team && b.feet.distance_xz(me.feet) <= 15.0)
+                .filter(|(p, b)| *p != place && b.alive && b.side == me.side && b.feet.distance_xz(me.feet) <= 15.0)
                 .count();
             let known: Vec<(Place, f32)> = bot
                 .memory

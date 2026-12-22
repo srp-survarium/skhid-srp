@@ -106,7 +106,8 @@
 #      map file; that server data's fastest bot is checked against the grids'
 #      fixed level, a WARNING outside its band, and is in no key): each offered
 #      map's three files, as srp-build-maps --files names them (SRP_GAME_DATA
-#      for that check), must be in the list (release/build-bot-maps builds
+#      for that check, and to hold each match's containers, batteries and
+#      stations against its bots' file), must be in the list (release/build-bot-maps builds
 #      and lists them), or the release stops here, before maintenance, as the
 #      server builds nothing at load: a map without them is not offered, and
 #      Player vs Bots is off on it until its files are put in (with
@@ -1742,11 +1743,9 @@ else
     elif bd_out=$(bot_data_check_folder "$bd_dir"); then
         bd_ok=1
         okay "the bots' data: ${#BD_PATH[@]} file(s) in $bd_dir, each with the sha256 and size of release/bot-data.tsv (what was benched)"
-        has_grass=0
-        for p in "${BD_PATH[@]}"; do [[ $p == mapdata/bot-grass.json ]] && has_grass=1; done
-        if ((!has_grass)); then
-            say "  note     release/bot-data.tsv does not list mapdata/bot-grass.json yet (add with release/bot-data add \$SKHID_BOT_DATA mapdata/bot-grass.json once benched)"
-        fi
+        while IFS= read -r p; do
+            say "  note     release/bot-data.tsv does not list $p: the volume's stays as it is, unchecked (release/bot-data add \$SKHID_BOT_DATA $p lists it, once benched)"
+        done < <(bot_data_unlisted)
     else
         while IFS= read -r line; do problem "the bots' data: $line"; done <<<"$bd_out"
     fi
@@ -2142,7 +2141,7 @@ else
             say "$built_note; $(grep -m1 'walk cap' "$work/build-maps-files.log" || true)"
         else
             while IFS= read -r line; do say "  the built maps: $line"; done <<<"$built_out"
-            die "the built maps: a file is not in the list (above; log $work/build-maps-files.log): run release/build-bot-maps (it builds the offered maps with the server data the release ships and lists their files), commit release/bot-data.tsv, release again"
+            die "the built maps: refused (above; log $work/build-maps-files.log). A file is not in the list: run release/build-bot-maps (it builds the offered maps with the server data the release ships and lists their files), commit release/bot-data.tsv, release again. A match has other objectives than its bots' file: no build mends that; give the map a row of its own in bot-projects.tsv and its own files, or dump the file again if the map changed"
         fi
     fi
     if [[ -n $BUILD_MAPS ]]; then fastest_band_warning "$work/build-maps-files.log"; fi

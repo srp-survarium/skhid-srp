@@ -1,5 +1,9 @@
+use survarium::v026g::maps::Sides;
+
+use super::score::ScoreTuning;
 use super::{BTreeMap, BotTier, Check, Deserialize, Serialize, check};
 use crate::v026g::bots::guns::WeaponClass;
+use crate::v026g::bots::signals::TacticsSkill;
 
 /// The aim at skill 0 (weakest) and 1 (best); `skill` mixes them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -587,18 +591,23 @@ pub(crate) struct SkillTuning {
     pub(crate) max: f32,
     /// [A244] By the bots' tier ([`BotTier`]), its bracket: where a team's
     /// skill starts, and the floor and the ceiling the self-balancing keeps
-    /// it between (players of level 0-6 skill 0.0-0.6
-    /// from 0.3; 7-10 0.2-0.8 from 0.5; 11-15 0.3-0.9 from 0.6). On A243's
+    /// it between (players of level 0-6 skill 0.2-0.9
+    /// from 0.5; 7-10 0.2-1.0 from 0.6; 11-15 0.3-1.0 from 0.75: the live
+    /// server's since 2026-12-03, offline plays by them too). On A243's
     /// line a skill is a hit rate (automatics 10.2 % at 0 to 18-20 % at 1),
-    /// so a ceiling caps how well a tier's bots shoot. Before A244 (and
+    /// so a ceiling caps how well a tier's bots shoot. Before that 0.0-0.6
+    /// from 0.3, 0.2-0.8 from 0.5 and 0.3-0.9 from 0.6. Before A244 (and
     /// `all_off/skill.json`): 4-5 from 0.6, floor 0.3; 9-10 from 0.75, floor 0.5;
     /// 13-15 from 0.85, floor 0.65; one ceiling, `max`, for every tier.
     pub(crate) tiers: BTreeMap<SkillBracket, TierSkill>,
     /// One step's size before damping (`step / min(steps, 10)`).
     pub(crate) step: f32,
-    /// The dead band of K/D against humans.
+    /// The dead band of a team's K/D against humans.
     pub(crate) kd_low: f32,
     pub(crate) kd_high: f32,
+    /// The same where every player is alone: the bots' K/D against humans in the whole room ([`Self::kd_band`]).
+    pub(crate) lone_kd_low: f32,
+    pub(crate) lone_kd_high: f32,
     /// How often it is looked at, and over how long, seconds.
     pub(crate) every_s: u32,
     pub(crate) window_s: u32,
@@ -606,9 +615,12 @@ pub(crate) struct SkillTuning {
     pub(crate) min_events: u32,
     /// [fix-team 5] The skill scales how often a bot uses the advanced tactics (`LOSING-TEAM-ROOT-CAUSE.md` §6, the design
     /// chosen 2026-11-18): the team play (job roles, the hold of a started play, the support, the comeback) is the same at
-    /// every skill; the advanced tactics are used as today at `today` (0.6, the High tier's start), less below it down to each
+    /// every skill; the advanced tactics are used as today at `today` (0.6), less below it down to each
     /// row's floor at skill 0, a little more above it up to its top at `top_at`. `None`: every tactic as today at every skill.
     pub(crate) tactics: Option<SkillTactics>,
+    /// What the score adds to a team's skill, or takes from it (`score_skill.rs`): a team behind plays better, one clearly ahead aims
+    /// and reacts worse. A bench run has both parts at 0 (`Tuning::bench`) but for the patch that is its subject.
+    pub(crate) score: ScoreTuning,
 }
 
 /// [fix-team 5] One advanced tactic's share by skill ([`crate::v026g::bots::signals::tactic_share`]): `floor` at skill 0,
@@ -625,9 +637,10 @@ pub(crate) struct TacticRow {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct SkillTactics {
-    /// The skill where every share is 1 (today's play): the High tier's start.
+    /// The skill where every share is 1: 0.6, the start of the levels 11-15 when the shares were set. The live server has its tiers
+    /// higher and plays with this one.
     today: f32,
-    /// The skill where every share reaches its `top`: the highest bracket ceiling.
+    /// The skill where every share reaches its `top`, and stays there up to 1.
     top_at: f32,
     /// T1, a flank of its own (play 8 on an enemy, not a job role).
     flank: TacticRow,
@@ -689,8 +702,8 @@ impl SkillTactics {
     }
 
     /// The share of `tactic` at `skill`.
-    pub(crate) fn share(&self, tactic: Tactic, skill: f32) -> f32 {
-        crate::v026g::bots::signals::tactic_share(skill, self.today, self.top_at, self.row(tactic))
+    pub(crate) fn share(&self, tactic: Tactic, skill: TacticsSkill) -> f32 {
+        crate::v026g::bots::signals::tactic_share(skill.get(), self.today, self.top_at, self.row(tactic))
     }
 
     fn rows(&self) -> [TacticRow; 7] {
@@ -705,19 +718,24 @@ impl Default for SkillTuning {
             min: 0.0,
             max: 1.0,
             tiers: [
-                (SkillBracket::Low, TierSkill { start: 0.3, min: 0.0, max: 0.6 }),
-                (SkillBracket::Mid, TierSkill { start: 0.5, min: 0.2, max: 0.8 }),
-                (SkillBracket::High, TierSkill { start: 0.6, min: 0.3, max: 0.9 }),
+                (SkillBracket::Low, TierSkill { start: 0.5, min: 0.2, max: 0.9 }),
+                (SkillBracket::Mid, TierSkill { start: 0.6, min: 0.2, max: 1.0 }),
+                (SkillBracket::High, TierSkill { start: 0.75, min: 0.3, max: 1.0 }),
             ]
             .into_iter()
             .collect(),
             step: 0.15,
             kd_low: 0.67,
             kd_high: 1.5,
+            // The humans' kills to deaths between 1.3 and 2.0, meant to let a human win about one room in three: a start value, the
+            // first live week sets it.
+            lone_kd_low: 0.5,
+            lone_kd_high: 0.77,
             every_s: 30,
             window_s: 300,
             min_events: 4,
             tactics: Some(SkillTactics::default()),
+            score: ScoreTuning::default(),
         }
     }
 }
@@ -739,6 +757,14 @@ impl SkillBracket {
 }
 
 impl SkillTuning {
+    /// The K/D of the bots against humans, from and to, that a match of `shape` leaves the skill where it is.
+    pub(crate) fn kd_band(&self, shape: Sides) -> (f32, f32) {
+        match shape {
+            Sides::Teams => (self.kd_low, self.kd_high),
+            Sides::Own => (self.lone_kd_low, self.lone_kd_high),
+        }
+    }
+
     /// A team of bots of `tier`'s bracket: the tier's row, else `start`,
     /// `min` and `max`; the ceiling at most `max`, the floor at most the
     /// ceiling, the start between them.
@@ -790,6 +816,7 @@ impl Check for SkillTuning {
             )?;
         }
         check(self.kd_low < self.kd_high, "skill.kd_*")?;
+        check(self.lone_kd_low < self.lone_kd_high, "skill.lone_kd_*")?;
         if let Some(t) = &self.tactics {
             check(0.0 < t.today && t.today < t.top_at && t.top_at <= 1.0, "skill.tactics.today")?;
             check(
@@ -797,7 +824,7 @@ impl Check for SkillTuning {
                 "skill.tactics rows (floor 0-1, top 1-1.5)",
             )?;
         }
-        Ok(())
+        self.score.check()
     }
 }
 

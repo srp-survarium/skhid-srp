@@ -2,7 +2,9 @@
 //! pocket and the counts it keeps ([`Habit`]).
 
 use mapdata::Vec3;
+use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
+use super::super::guns::loaded_kits;
 use super::super::plays::PlayKind;
 use super::super::tuning::TrapTuning;
 use super::aim::{Down, PRESS_SLACK, STEEPEST};
@@ -59,11 +61,13 @@ pub(crate) enum Why {
     Slope,
     /// [A324] ... or a known trap's sensor (`TrapRelease::Client`).
     OnTrap,
+    /// ... where players spawn, every player being alone (`spot::may_lie_at_a_solo_point`).
+    AtSpawn,
 }
 
 impl Why {
-    pub(crate) const ALL: [Self; 8] =
-        [Self::Yaw, Self::Pitch, Self::TooNear, Self::OnRoute, Self::NoFloor, Self::NoLook, Self::Slope, Self::OnTrap];
+    pub(crate) const ALL: [Self; 9] =
+        [Self::Yaw, Self::Pitch, Self::TooNear, Self::OnRoute, Self::NoFloor, Self::NoLook, Self::Slope, Self::OnTrap, Self::AtSpawn];
 
     pub(crate) const fn index(self) -> usize {
         match self {
@@ -75,6 +79,7 @@ impl Why {
             Self::NoLook => 5,
             Self::Slope => 6,
             Self::OnTrap => 7,
+            Self::AtSpawn => 8,
         }
     }
 
@@ -88,6 +93,7 @@ impl Why {
             Self::NoLook => "no look",
             Self::Slope => "slope",
             Self::OnTrap => "on a trap",
+            Self::AtSpawn => "at a spawn point",
         }
     }
 }
@@ -274,7 +280,7 @@ pub(crate) enum Refusal {
     Hit,
     Reloading,
     Jump,
-    TeamCap,
+    CrewCap,
     /// [fix-team 5 T8 `skill.tactics.traps`] Not a life its skill gives traps of its own.
     Skill,
 }
@@ -295,8 +301,8 @@ pub(super) struct Facts {
     pub(super) reloading: bool,
     /// A jump or crossing of the route within `jump_ahead_m`.
     pub(super) jump_ahead: bool,
-    /// Traps of the team counted standing.
-    pub(super) team_standing: usize,
+    /// Traps of the crew counted standing.
+    pub(super) crew_standing: usize,
 }
 
 /// Plays that call the bot to a task or a fight: the habit waits for
@@ -305,10 +311,10 @@ pub(super) fn urgent(play: PlayKind) -> bool {
     match play {
         PlayKind::Collect | PlayKind::Intercept | PlayKind::Escort | PlayKind::Raid | PlayKind::Station
         | PlayKind::Retreat | PlayKind::Heal | PlayKind::Hunt | PlayKind::Trade | PlayKind::LateDenial | PlayKind::Capture
-        | PlayKind::Contest => true,
+        | PlayKind::Contest | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike => true,
         PlayKind::Roam | PlayKind::Ambush | PlayKind::Sneak | PlayKind::Flank | PlayKind::Crossfire
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Buddy
-        | PlayKind::Cut | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot => false,
+        | PlayKind::Cut | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Prowl => false,
     }
 }
 
@@ -337,8 +343,8 @@ pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
     if f.jump_ahead {
         return Err(Refusal::Jump);
     }
-    if f.team_standing >= usize::from(t.cap_team) {
-        return Err(Refusal::TeamCap);
+    if f.crew_standing >= usize::from(t.cap_crew) {
+        return Err(Refusal::CrewCap);
     }
     Ok(())
 }
@@ -347,8 +353,8 @@ pub(super) fn gate(f: &Facts, t: &TrapTuning) -> Result<(), Refusal> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Habit {
     kit: Option<TrapKit>,
-    /// When the two issued kits have different trap pockets, in profile order.
-    issued: Option<[Option<TrapKit>; 2]>,
+    /// The traps of each of its kits, by the kit's number.
+    kits: [Option<TrapKit>; MAX_KITS],
     /// Traps left in the pocket this life.
     pub(super) left: u8,
     /// [Gap 11] When it last let go of one this life (the tick's time); `None`: not yet. A world made before
@@ -457,7 +463,7 @@ impl Habit {
     pub(super) fn none() -> Self {
         Self {
             kit: None,
-            issued: None,
+            kits: [None; MAX_KITS],
             left: 0,
             counted: None,
             placed_life: 0,
@@ -470,53 +476,49 @@ impl Habit {
         }
     }
 
-    /// A bot told it carries `kit`.
+    /// A bot told it carries `kit`, whichever of its kits it wears.
     pub(crate) fn carry(kit: TrapKit) -> Self {
         Self {
             kit: Some(kit),
+            kits: [Some(kit); MAX_KITS],
             left: kit.count,
             ..Self::none()
         }
     }
 
-    /// Read the issued pockets, including the quick key each kit actually assigns.
-    pub(crate) fn issued(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> Option<Self> {
+    /// Read the issued pockets of the kits the match loads, including the quick key each kit actually assigns. It begins with
+    /// the lowest of them, as the bot does.
+    pub(crate) fn issued(profile: &MatchProfile) -> Self {
         use super::super::pockets::{ProfilePockets, quick_use_of};
         use crate::v026g::drive::key;
 
-        let pockets = ProfilePockets::of_profile(profile, true)?;
-        let [combat, anomaly] = pockets.kits() else { return None };
-        let kits = [combat, anomaly].map(|kit| {
+        let pockets = ProfilePockets::of_profile(profile, true);
+        let trap_of = |number: usize| {
+            let kit = pockets.as_ref()?.kits().get(number)?;
             let trap = kit.iter().flatten().find(|p| p.name == survarium::v026g::loadouts::BOT_TRAP.name)?;
             Some(TrapKit {
                 key: key::QUICK[quick_use_of(kit, trap.slot)?],
                 count: trap.units.min(u16::from(u8::MAX)) as u8,
             })
-        });
-        let mut habit = kits[0].map_or_else(Self::none, Self::carry);
-        habit.issued = (kits[0] != kits[1]).then_some(kits);
-        Some(habit)
+        };
+        let mut kits = [None; MAX_KITS];
+        for number in loaded_kits(profile) {
+            kits[number] = trap_of(number);
+        }
+        let first = loaded_kits(profile).next().and_then(|first| kits[first]);
+        Self { kits, ..first.map_or_else(Self::none, Self::carry) }
     }
 
-    /// A spawn or the world's correction of the kit in use. Keep the match totals.
+    /// A spawn or the world's correction of the kit in use: its traps, whole, where they are not the last kit's. Keep the match
+    /// totals.
     pub(crate) fn wear(&mut self, kit: usize) {
-        if let Some(issued) = self.issued {
-            self.kit = issued.get(kit).copied().flatten();
+        let trap = self.trap_in(kit);
+        if trap != self.kit {
+            self.kit = trap;
             self.left = self.kit.map_or(0, |trap| trap.count);
             self.counted = None;
             self.state = State::Idle;
         }
-    }
-
-    /// A bot's habit from the traps its kit carries: `(count, quick-use bit)` of
-    /// [`survarium::v026g::loadouts::bot_trap`]; none carried is [`Habit::none`].
-    pub(crate) fn of_kit(trap: Option<(u32, u8)>) -> Self {
-        trap.map_or_else(Self::none, |(count, bit)| {
-            Self::carry(TrapKit {
-                count: count.min(u32::from(u8::MAX)) as u8,
-                key: 1 << bit,
-            })
-        })
     }
 
     /// How its looks ended so far.
@@ -547,7 +549,7 @@ impl Habit {
         let Self {
             // The match's: read here.
             kit,
-            issued: _,
+            kits: _,
             left,
             counted,
             placed_life,
@@ -601,6 +603,11 @@ impl Habit {
 
     pub(crate) fn kit(&self) -> Option<TrapKit> {
         self.kit
+    }
+
+    /// The trap of its kit `number`; none where that kit has none.
+    pub(crate) fn trap_in(&self, number: usize) -> Option<TrapKit> {
+        self.kits.get(number).copied().flatten()
     }
 
     pub(crate) fn placed_this_life(&self) -> u8 {

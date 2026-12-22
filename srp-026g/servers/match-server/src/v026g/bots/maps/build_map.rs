@@ -569,7 +569,10 @@ pub(super) fn build(
     }))
     .map_err(|_| format!("{}: the build panicked", path.display()))?
     .map_err(BuildFail::NotPrebuilt)?;
-    let (base, grid, sight, tactics, tactics_s, grid_key, memo) = built;
+    let (mut base, grid, sight, tactics, tactics_s, grid_key, memo) = built;
+    if tactics == Source::Built {
+        base = super::super::spawn_check::check_built(base)?;
+    }
     Ok((
         base,
         Built {

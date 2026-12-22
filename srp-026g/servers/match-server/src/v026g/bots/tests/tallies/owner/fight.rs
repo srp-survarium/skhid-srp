@@ -63,8 +63,8 @@ pub(super) struct FightCounts {
     /// when).
     pub(super) last_target: Vec<Option<Place>>,
     pub(super) hurt_by: Vec<Vec<(Place, u32)>>,
-    /// By place: the bot's team, as the last tick had it (the flank rates are by the team of the one hit).
-    pub(super) team_of: Vec<u8>,
+    /// By place: the bot's crew, as the last tick had it (the flank rates are by the crew of the one hit).
+    pub(super) crew_of: Vec<usize>,
     pub(super) switches: u32,
     pub(super) switches_off_hurter: u32,
     pub(super) hits: Vec<(u32, Place, Place)>,
@@ -79,7 +79,7 @@ impl FightCounts {
             last_target: vec![None; n],
             held_at: vec![0; n],
             hurt_by: vec![Vec::new(); n],
-            team_of: vec![0; n],
+            crew_of: vec![0; n],
             route_drops: vec![Vec::new(); n],
             flight: vec![None; n],
             ..Self::default()
@@ -691,20 +691,22 @@ pub(crate) fn fire_past_the_class_range_is_counted_with_its_hits_and_the_shots_t
 #[test]
 pub(crate) fn the_counts_class_ranges_are_the_tunings_defaults() {
     let tuning = crate::v026g::bots::tuning::CombatTuning::default();
-    for (class, range) in CLASS_RANGE_M {
-        assert_eq!(tuning.range_floor_m(class), range, "{class}");
-    }
-    for class in ["pistol", "mg"] {
-        assert_eq!(class_range_m(class), None);
-        assert!(tuning.range_floor_m(class) >= crate::v026g::bots::reflex::NO_FLOOR_M);
+    use crate::v026g::bots::guns::WeaponClass::*;
+    for class in [Pistol, Smg, Rifle, MachineGun, Shotgun, Marksman, Bolt] {
+        let range = tuning.range_floor_m(class);
+        match class {
+            // Too few of the players' runs for a measured range: the tuning's is an estimate, and no yardstick.
+            Pistol | MachineGun => assert_eq!((class_range_m(class.name()), range), (None, if class == Pistol { 35.0 } else { 65.0 })),
+            Smg | Rifle | Shotgun | Marksman | Bolt => assert_eq!(class_range_m(class.name()), Some(range), "{}", class.name()),
+        }
     }
 }
 
-/// The living enemy of the body at `place` (of `team`) that `t` is, if it is one.
-pub(super) fn enemy_of(game: &Game, place: Place, team: u8, t: Place) -> Option<&super::super::Body> {
+/// The living enemy of the body at `place` (of `side`) that `t` is, if it is one.
+pub(super) fn enemy_of(game: &Game, place: Place, side: Side, t: Place) -> Option<&super::super::Body> {
     game.bodies
         .get(t)
-        .filter(|b| t != place && b.alive && b.team != team)
+        .filter(|b| t != place && b.alive && b.side != side)
 }
 
 impl FightCounts {
@@ -812,7 +814,7 @@ impl FightCounts {
             }
             self.fire_side_key += u32::from(rec.keys & SIDE_KEYS != 0);
             // At the target: with a line to him or not.
-            match body.target.and_then(|t| enemy_of(game, place, body.team, t)) {
+            match body.target.and_then(|t| enemy_of(game, place, body.side, t)) {
                 Some(him) => {
                     self.fire_on_target += 1;
                     if !in_sight(sight, body, him, f32::INFINITY, rays) {
@@ -832,7 +834,7 @@ impl FightCounts {
             let in_view = |reach: f32| {
                 game.bodies
                     .iter()
-                    .filter(|b| b.alive && b.team != body.team)
+                    .filter(|b| b.alive && b.side != body.side)
                     .filter_map(|b| {
                         let d = b.feet.distance_xz(body.feet);
                         let off = off_deg(body.yaw, body.feet, b.feet);
@@ -853,7 +855,7 @@ impl FightCounts {
             // ... and by the distance of its target.
             let at_target = body
                 .target
-                .and_then(|t| enemy_of(game, place, body.team, t))
+                .and_then(|t| enemy_of(game, place, body.side, t))
                 .map(|him| him.feet.distance_xz(body.feet))
                 .filter(|d| (FIRE_MIN_M..=FIRE_FAR_M).contains(d));
             if let (Some(range), Some(d)) = (class_range_m(body.gun.class()), at_target) {
@@ -881,8 +883,8 @@ impl FightCounts {
         // A target switch while an enemy who hurt it is in its line,
         // not the new target.
         let target = body.target.filter(|_| body.alive);
-        if let Some(team) = self.team_of.get_mut(place) {
-            *team = body.team;
+        if let Some(crew) = self.crew_of.get_mut(place) {
+            *crew = body.crew.index();
         }
         if let (Some(was), Some(new)) = (self.last_target[place], target)
             && was != new
@@ -890,7 +892,7 @@ impl FightCounts {
             self.switches += 1;
             let hurter_in_line = self.hurt_by[place].iter().any(|&(who, _)| {
                 who != new
-                    && enemy_of(game, place, body.team, who).is_some_and(|him| {
+                    && enemy_of(game, place, body.side, who).is_some_and(|him| {
                         in_sight(sight, him, body, f32::INFINITY, rays)
                     })
             });
@@ -931,7 +933,7 @@ impl FightCounts {
                 }
                 reload.in_line = game.bodies.iter().any(|him| {
                     if !him.alive
-                        || him.team == me.team
+                        || him.side == me.side
                         || him.feet.distance_xz(me.feet) > RELOAD_LINE_M
                     {
                         return false;
@@ -987,7 +989,7 @@ impl FightCounts {
                 continue;
             }
             hits_side += 1;
-            let team = usize::from(self.team_of.get(victim).copied().unwrap_or(0)).min(1);
+            let team = self.crew_of.get(victim).copied().unwrap_or(0);
             flank[team][0] += 1;
             let end = (i + (TURN_MS / TICK_MS) as usize).min(recs.len() - 1);
             let mut outcome = None;

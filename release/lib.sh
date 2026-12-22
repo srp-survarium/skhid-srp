@@ -416,8 +416,9 @@ bot_map_project() {
 # of the bots' data list from (its mapdata/<level>_<weather>.mapdata rows),
 # by the keys this checkout's srp-build-maps computes (--files: nothing is
 # built; no key reads the server data, which SRP_GAME_DATA=<data> gives for
-# the fastest bot's band check alone: fastest_band_warning), checked against
-# the list: one line a file the list lacks; fails when there is one. Its log
+# the fastest bot's band check, fastest_band_warning, and to hold the
+# objectives of the matches against their bots' files, which fails it), checked
+# against the list: one line a file the list lacks; fails when there is one. Its log
 # (stderr: the game data, the band check, the walk cap) goes to <log>, stdout
 # is the names alone.
 # <bin> <mapdata folder> <server data> <log>.
@@ -1500,7 +1501,7 @@ RUN_CONTAINER='' RUN_IMAGE='' RUN_VOLUME='' RUN_VOLUME_DIR='' LATEST_IMAGE=''
 
 # The bots' data files (the switch ledger's F2, F3 and F7): private files the
 # bots read from the data volume's folder (mapdata/<project>.mapdata, the
-# routes humans took as mapdata/bot-routes.json, later the foliage), which the
+# routes humans took as mapdata/bot-routes.json, the leaves and the grass), which the
 # owner copied by hand, so what live had was nobody's record (on 2026-10-26
 # live had no routes table at all, and every bench had one). The committed list
 # release/bot-data.tsv names each file by its path under the volume, its
@@ -1543,8 +1544,47 @@ read_bot_data_list() {
     done <"$BOT_DATA_LIST"
 }
 
+# bot_data_names_every_map <listed path> <folder> <name in it>
+# Whether the leaves (mapdata/bot-leaves.bin) or the grass (mapdata/bot-grass.json)
+# name every map the bots play on: a map without its leaves is not played against
+# bots, and without its grass they see through it there. Silent for any other path; else one line when
+# there is a problem, and it fails: what is missing with the command that adds it,
+# or why the file could not be checked.
+bot_data_names_every_map() {
+    local path=$1 dir=$2 name=$3 script=srp-026g/scripts/foliage-volumes/foliage_volumes.py options=() out status=0
+    case $path in
+    mapdata/bot-leaves.bin) ;;
+    mapdata/bot-grass.json) options=(--grass) ;;
+    *) return 0 ;;
+    esac
+    out=$(python -I "$ROOT/$script" "${options[@]}" --check "$dir/$name" 2>&1) || status=$?
+    ((status)) || return 0
+    out=${out##*$'\n'}
+    if ((status == 3)); then # the script's MISSING
+        out=${out/<srp-game-data>/${SRP_GAME_DATA_BIN:-srp-026g/target/release/srp-game-data}}
+        [[ $name == "$path" ]] || path+=$(printf '=%s' "$name")
+        say "$out; then its row: release/bot-data add --replace $dir $path (<game folder>: one with this release's resources.db and patches)"
+    else
+        say "$name: could not be checked for the maps it names ($script --check, status $status): $out"
+    fi
+    return 1
+}
+
+# Those of the two files above that the list has no row of, a line each: nothing
+# checks or ships such a file, and the volume keeps the one it has, if any.
+bot_data_unlisted() {
+    local file path
+    for file in mapdata/bot-leaves.bin mapdata/bot-grass.json; do
+        for path in "${BD_PATH[@]}"; do
+            if [[ $path == "$file" ]]; then continue 2; fi
+        done
+        say "$file"
+    done
+}
+
 # Every file of the list in <folder> (by its name there), its size and
-# sha256 as listed. Prints one line a problem; fails when there is one.
+# sha256 as listed, and the maps it must name (bot_data_names_every_map).
+# Prints one line a problem; fails when there is one.
 bot_data_check_folder() {
     local dir=$1 i f bad=0 size sha
     for i in "${!BD_PATH[@]}"; do
@@ -1562,6 +1602,7 @@ bot_data_check_folder() {
             say "${BD_SOURCE[i]}: sha256 ${sha:0:12}…, the list says ${BD_SHA[i]:0:12}…"
             bad=1
         fi
+        bot_data_names_every_map "${BD_PATH[i]}" "$dir" "${BD_SOURCE[i]}" || bad=1
     done
     return "$bad"
 }

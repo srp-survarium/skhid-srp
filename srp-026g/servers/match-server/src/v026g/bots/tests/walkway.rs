@@ -62,7 +62,7 @@ pub(crate) fn a_carrier_fallen_under_its_walkway_route_gets_home() {
         0x57C4,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -150,7 +150,7 @@ pub(crate) fn walk_to_goals(
         0x6E07,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true, false],
         &[None, None],
         Arc::new(tuning),
@@ -190,7 +190,7 @@ pub(crate) fn walk_to_goals(
         let view = bots
             .tracker
             .view(&clock_now, &bots.match_wide_tuning().kin, Some(&world));
-        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
+        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.set_intent(Intent::to(goal(clock), Pace::Run).within(1.0));

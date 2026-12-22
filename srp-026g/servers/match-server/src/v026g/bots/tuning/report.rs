@@ -229,8 +229,9 @@ mod tests {
         let default = serde_json::to_value(Tuning::all_off()).unwrap();
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
-        // S10c step 4 left 11: a switch added or removed changes this number with the report golden.
-        assert_eq!(all.len(), 11, "the tuning's switches");
+        // S10c step 4 left 11, `aim.combat.band_by_sights` is the twelfth: a switch added or removed changes this number with the report
+        // golden.
+        assert_eq!(all.len(), 12, "the tuning's switches");
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();
@@ -319,13 +320,13 @@ mod tests {
     #[test]
     fn a_kept_right_option_shows_when_set() {
         let on = Tuning::default().switch_report().lines();
-        assert!(on.iter().any(|l| l.starts_with("switches ON sense:") && l.contains("bush_notice=0.5")), "{on:?}");
+        assert!(on.iter().any(|l| l.starts_with("switches ON sense:") && l.contains("leaves_s=2")), "{on:?}");
         let mut tuning = Tuning::default();
-        tuning.sense.bush_notice = 0.25;
+        tuning.sense.leaves_s = 1.5;
         let changed = tuning.switch_report().lines();
-        assert!(changed.iter().any(|l| l.starts_with("changed numbers sense:") && l.contains("bush_notice=0.25")), "{changed:?}");
+        assert!(changed.iter().any(|l| l.starts_with("changed numbers sense:") && l.contains("leaves_s=1.5")), "{changed:?}");
         assert!(
-            changed.iter().filter(|l| l.starts_with("switches ON sense:")).all(|l| !l.contains("bush_notice=")),
+            changed.iter().filter(|l| l.starts_with("switches ON sense:")).all(|l| !l.contains("leaves_s=")),
             "{changed:?}"
         );
         assert_eq!(on.iter().filter(|l| l.starts_with("switches ON sense:")).count(), 1, "one line a section");

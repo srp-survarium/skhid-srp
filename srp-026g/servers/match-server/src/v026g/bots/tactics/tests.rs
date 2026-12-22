@@ -67,6 +67,13 @@ pub(crate) fn field_with_solids(
     Arc::new(World::assemble(map, grid.into(), sight.into()))
 }
 
+/// An edit of [`field_with`] for a match where every player is alone: the two teams' spawn points are solo points.
+pub(crate) fn solo_points(map: &mut MapData) {
+    for spawn in &mut map.spawns {
+        spawn.team = survarium::v026g::maps::SOLO_TEAM;
+    }
+}
+
 /// [`field_with_solids`] with the grid's table of open sides (`kin::Edge::ClientWalksOff`, at the support
 /// [`crate::v026g::bots::body::SUPPORT_M`]).
 pub(crate) fn field_with_open_sides(solids: &[mapdata::Triangle]) -> Arc<World> {
@@ -483,7 +490,7 @@ fn a_side_has_exits_when_their_spawns_centre_is_out_of_reach() {
     let exits = base.exits(0);
     assert!(!exits.is_empty(), "side 0 has no exits");
     for exit in exits {
-        assert!(!base.in_spawn_area(*exit, None));
+        assert!(!base.in_spawn_area(*exit));
         assert!(exit.distance_xz(Vec3::new(5.0, 0.0, 15.0)) < 62.0, "{exit:?}");
     }
     // Side 1's own way out (off the block, to side 0's open spawns) is the plain search's, as before.
@@ -525,7 +532,7 @@ fn matches_share_one_base_and_keep_their_own_clocks() {
         base.digest(),
         TacticsBase::build(base.world.clone(), 2.0).digest()
     );
-    let (mut one, two) = (Tactics::of(base.clone()), Tactics::of(base.clone()));
+    let (mut one, two) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base.clone(), Sides::Teams));
     assert!(Arc::ptr_eq(one.base(), two.base()));
     assert_eq!(Arc::strong_count(&base), 3);
     // One match's clock is its own.
@@ -835,6 +842,39 @@ pub(crate) fn box_zone(name: &str, centre: Vec3, half: Vec3, per_s: f32) -> mapd
     }
 }
 
+/// A stuck body in a slow zone (x 15 to 25) beside a deadly one (x 27 to 33) steps about in the slow one, whose every floor
+/// [`Tactics::zone_free_step`] refuses, not into the deadly one; from outside it steps into neither. A team's body keeps to the old rule.
+#[test]
+fn a_body_that_stands_in_a_zone_may_step_where_it_is_no_worse() {
+    use super::super::side::Side;
+    let tactics = Tactics::new(
+        field_with(|map| {
+            map.zones.push(box_zone("slow", Vec3::new(20.0, 0.0, 20.0), Vec3::new(5.0, 1.0, 10.0), 0.02));
+            map.zones.push(box_zone("deadly", Vec3::new(30.0, 0.0, 20.0), Vec3::new(3.0, 1.0, 10.0), 1.0));
+        }),
+        1.0,
+    );
+    let step = |rule: ZoneRule, x: f32, by: f32| {
+        let from = Vec3::new(x, 0.0, 20.0);
+        rule.lets_step(&tactics, from, from + Vec3::new(by, 0.0, 0.0), 0)
+    };
+    for by in [-2.0, 2.0] {
+        assert!(!step(ZoneRule::Free, 20.0, by), "every way steps into the zone");
+        assert!(step(ZoneRule::NoWorse, 20.0, by), "{by}: the zone it stands in");
+    }
+    assert!(!step(ZoneRule::NoWorse, 24.5, 3.0), "on into the deadly one");
+    assert!(!step(ZoneRule::NoWorse, 10.0, 6.0), "from outside into the slow one");
+    assert!(step(ZoneRule::Free, 10.0, -2.0) && step(ZoneRule::NoWorse, 10.0, -2.0), "in the open");
+    // From the band beside the deadly one no step leads in: there it was not hurt.
+    let edge = (0..40).map(|k| 25.0 + 0.05 * k as f32).find(|&x| {
+        let node = tactics.world.grid.locate(Vec3::new(x, 0.0, 20.0), 1.0).expect("the field's floor");
+        tactics.hazards.shutting_zones(node, 0).any(|(zone, hurts)| zone.name == "deadly" && !hurts)
+    });
+    assert!(!step(ZoneRule::NoWorse, edge.expect("a band"), 2.0), "{edge:?}");
+    assert_eq!(ZoneRule::stuck_rules(Side::FIRST), [ZoneRule::Free]);
+    assert_eq!(ZoneRule::stuck_rules(Side::Lone(3)), [ZoneRule::Free, ZoneRule::NoWorse]);
+}
+
 /// The hit a second of the zones on the floor a point of `route` is on.
 fn hits_along(tactics: &Tactics, route: &Route) -> Vec<f32> {
     let grid = &tactics.world.grid;
@@ -1087,7 +1127,7 @@ fn a_way_out_of_a_zone_wider_than_the_search_ends_clear_of_it() {
         let inside = grid.locate(start, 1.0).unwrap();
         assert!(!tactics.allowed(inside, 0, Some(0), false), "{start:?}");
         let (out, end) = tactics
-            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open())
+            .escape_way(inside, None, Access { time: 0, side: Some(0), objective: false }, &RouteFilter::open(), None)
             .expect("a way out");
         // A searched way out ends ESCAPE_MIN_M on with every neighbour out, and the next search from where the body
         // arrives goes on; the field's way is the same from anywhere near, so it must end clear.
@@ -1342,7 +1382,7 @@ fn a_body_in_a_fire_walks_out_to_the_nearest_floor_it_may() {
 fn the_region_tables_are_the_maps_and_serve_its_next_match() {
     let world = field();
     let base = Arc::new(TacticsBase::build(world.clone(), 1.0));
-    let (first, second) = (Tactics::of(base.clone()), Tactics::of(base));
+    let (first, second) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base, Sides::Teams));
     let alone = Tactics::new(world.clone(), 1.0);
     let grid = &world.grid;
     let floor = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap();

@@ -98,9 +98,6 @@ impl<'a> SearchCtx<'a> {
     ) -> Self {
         let DriveTick { me, tactics, tuning, time } = tick;
         let RoutePlan { at, crossing, aborted, shut, threat_ahead, .. } = plan;
-        // A search granted (`Searching`, the one owner of the drive's
-        // budget): the floors it may spend, booked when it drops.
-        bench!(bot.bench.granted(bot.team));
         // The bench's tag of this search (and of its resumed part).
         #[cfg(test)]
         let _tag = {
@@ -124,7 +121,7 @@ impl<'a> SearchCtx<'a> {
         bot.features.threat.planned_with = Some(bot.dangers.threat.clone());
         let grid = &tactics.world.grid;
         bench!(bot.bench.search_asked(time, here.is_some_and(|node| grid.in_pocket(node))));
-        let side = bot.side;
+        let side = bot.map_side;
         let objective = intent.objective;
         Self {
             bot,

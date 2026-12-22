@@ -53,7 +53,7 @@ use super::trap_know::TrapField;
 use super::traps::{FIELD_M, TRIGGER_M};
 use super::tuning::ReactTuning;
 use super::view::{PlaceView, Sound, SoundKind};
-use super::{Bot, Place, TeamState};
+use super::{Bot, Place, SideState};
 
 /// Rolls remembered at most.
 const SEEN_KEEP: usize = 8;
@@ -925,7 +925,7 @@ const SHOOTER_KEEP_MS: u32 = 1_500;
 
 /// A think of a bot: its pass against the armed traps of others, the roll
 /// for the nearest one in range, and the start of a shot at a noticed one.
-pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
+pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut SideState) {
     let t = &due.tuning.traps.react;
     let me = due.me;
     if !me.alive {
@@ -1025,7 +1025,7 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
     }
     let mates: Vec<&PlaceView> = due
         .view
-        .team(me.team)
+        .team(me.side)
         .filter(|p| p.place != me.place)
         .collect();
     if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
@@ -1047,7 +1047,7 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
     );
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
     let spot_eye = super::view::still_eye(spot, true);
-    if !due.tactics.fine_goal(spot, due.now, bot.side)
+    if !due.tactics.fine_goal(spot, due.now, bot.map_side)
         || !sight_line(&due.tactics.world.sight, me.eye(), centre)
         || !sight_line(&due.tactics.world.sight, spot_eye, centre)
     {
@@ -1190,7 +1190,7 @@ fn jumps_ahead(bot: &Bot, me: &PlaceView, now: u32, t: &ReactTuning) -> Vec<(Tra
 impl React {
     /// A bot that has begun shooting is put in the team's record; a second
     /// one starting on the same trap soon after is counted.
-    fn register(&mut self, key: TrapKey, place: Place, now: u32, state: &mut TeamState) {
+    fn register(&mut self, key: TrapKey, place: Place, now: u32, state: &mut SideState) {
         if !matches!(
             self.reaction,
             Reaction::Shoot { .. } | Reaction::Defuse { .. }
@@ -1239,7 +1239,7 @@ fn start_shot(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) 
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
     let mates: Vec<&PlaceView> = due
         .view
-        .team(me.team)
+        .team(me.side)
         .filter(|p| p.place != me.place)
         .collect();
     if mate_firing(&due.view.sounds, &mates, me.place, at, me.feet, due.now, t)
@@ -1263,8 +1263,8 @@ fn weapon_ready(bot: &Bot, now: u32) -> bool {
     !bot.reflex.dry()
         && !bot
             .reflex
-            .reload_note()
-            .is_some_and(|reload| now < reload.until)
+            .reload_state()
+            .is_some_and(|(_, until)| now < until)
 }
 
 /// What the reaction asks of a drive tick.
@@ -1296,7 +1296,7 @@ pub(super) fn drive(
     let (key, at) = bot.features.traps.react.reaction.target()?;
     let by_hand = bot.features.traps.react.reaction.by_hand();
     let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
-    let mates: Vec<&PlaceView> = view.team(me.team).filter(|p| p.place != me.place).collect();
+    let mates: Vec<&PlaceView> = view.team(me.side).filter(|p| p.place != me.place).collect();
     // A hit since the hand defuse began calls the bot away; the shot is not
     // so ended (its own rule above).
     let hit = by_hand
@@ -1371,12 +1371,9 @@ pub(super) fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::bots::cheats::CheatClock;
-    use crate::v026g::bots::features::TeamFeatures;
-    use crate::v026g::bots::know::TeamKnowledge;
-    use crate::v026g::bots::signals::{MatchSignals, Mods, Skill};
+    use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tactics::Tactics;
-    use crate::v026g::bots::tuning::{BotTier, Tuning};
+    use crate::v026g::bots::tuning::Tuning;
     use crate::v026g::bots::view::MatchView;
 
     fn placed(x: f32, y: f32, z: f32, placed_ms: u32) -> PlacedTrap {
@@ -1391,7 +1388,7 @@ mod tests {
     fn me_at(feet: Vec3, yaw: f32) -> PlaceView {
         PlaceView {
             place: 0,
-            team: 0,
+            side: Side::FIRST,
             bot: true,
             feet,
             yaw,
@@ -1420,19 +1417,8 @@ mod tests {
         MatchView { world_time: clock, ..MatchView::for_test(clock, vec![me]) }
     }
 
-    fn team_state(tuning: &Tuning) -> TeamState {
-        TeamState {
-            knowledge: TeamKnowledge::default(),
-            mods: Mods::default(),
-            skill: Skill::new(&tuning.skill, BotTier::default()),
-            cheats: CheatClock::default(),
-            signals: MatchSignals::default(),
-            next_commander: 0,
-            last_commander: None,
-            commander_deferred: 0,
-            features: TeamFeatures::default(),
-            suspended: Vec::new(),
-        }
+    fn team_state() -> SideState {
+        SideState::fresh(Side::FIRST)
     }
 
     #[test]
@@ -1446,12 +1432,12 @@ mod tests {
         tuning.traps.react.shoot_m = 0.0;
         tuning.traps.react.defuse_p = 0.0;
 
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = Some(0);
-        bot.side = Some(0);
+        bot.map_side = Some(0);
         let me = me_at(Vec3::new(35.0, 0.0, 10.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let view = view_with(2_000, me.clone());
-        let mut state = team_state(&tuning);
+        let mut state = team_state();
         // Own trap directly above the visible trap on another floor (y = 3.0): must NOT mask floor-0 enemy trap.
         state.knowledge.trapping.traps.promise(1, Vec3::new(39.0, 3.0, 10.0), 500);
         // Nearer enemy trap at (36, 3.0, 10) on another floor + nearer trap behind wall at (42, 0, 10)
@@ -1477,13 +1463,13 @@ mod tests {
         tuning.traps.react.defuse_p = 1.0;
         tuning.traps.react.defuse_stand_m = 0.85;
 
-        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         bot.life.entered = Some(0);
-        bot.side = Some(0);
+        bot.map_side = Some(0);
         let me = me_at(Vec3::new(20.0, 0.0, 32.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
         let trap = placed(24.0, 0.0, 32.0, 100);
         let view = view_with(2_000, me.clone());
-        let mut state = team_state(&tuning);
+        let mut state = team_state();
         state.features.traps.world_traps = Arc::new(vec![trap]);
         let due = Due { now: 2_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         think(&mut bot, &due, &mut state);

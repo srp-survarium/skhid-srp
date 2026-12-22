@@ -4,6 +4,7 @@
 use mapdata::Vec3;
 
 use super::super::geom::angle_xz;
+use super::super::know::noticing;
 use super::super::tactics::Tactics;
 use super::super::view::{Place, eye_height};
 #[cfg(test)]
@@ -85,6 +86,11 @@ const QUIET_DECAY_MULT: f32 = 4.0;
 pub(crate) trait Eyes {
     /// A sight line: what a teammate sees (the clear test).
     fn sees(&self, from: Vec3, to: Vec3) -> bool;
+    /// Whether a look from `eye` shows a man who stands at `feet`: a sight
+    /// line to his eyes. [`FireEyes`] sees no man whom leaves hide.
+    fn shows(&self, eye: Vec3, feet: Vec3) -> bool {
+        self.sees(eye, feet + Vec3::new(0.0, eye_height(false, 0.0, 0.0), 0.0))
+    }
     /// Whether a shooter's bullet from `from` still hurts at `to`: what his
     /// lanes cover (the casts). [`FireEyes`] answers it by the team's cover
     /// rule (#705: thin cover no longer hides a lane); any other `Eyes`, by a
@@ -99,15 +105,22 @@ pub(crate) trait Eyes {
 /// The spots' eyes with the team's cover rule (`Tuning::cover.rule()`, #705)
 /// for the lane casts (`ThreatTuning::lanes_pierce`): a lane reaches through
 /// what the team's bullets pierce (a crate, a car, a thin wall), as the bots'
-/// own hide spots are judged (`SpotQuery::out_of_fire_of`).
+/// own hide spots are judged (`SpotQuery::out_of_fire_of`). And with the
+/// leaves, which no line meets: a man they hide is there though none sees him.
 pub(crate) struct FireEyes<'a> {
     pub(crate) tactics: &'a Tactics,
     pub(crate) cover: Option<super::super::tuning::CoverRule>,
+    /// `SenseTuning::leaves_s`.
+    pub(crate) leaves_s: f32,
 }
 
 impl Eyes for FireEyes<'_> {
     fn sees(&self, from: Vec3, to: Vec3) -> bool {
         self.tactics.sees(from, to)
+    }
+
+    fn shows(&self, eye: Vec3, feet: Vec3) -> bool {
+        self.tactics.shows(eye, feet) && !noticing::would_hide(&self.tactics.leaves, self.leaves_s, eye, feet)
     }
 
     fn shot_reaches(&self, from: Vec3, to: Vec3) -> bool {
@@ -1202,11 +1215,10 @@ impl Watcher {
 }
 
 /// Whether a spot at `at` is seen empty now: no enemy sensed (`enemies`, sensed points) within `on_m` of it, and one of the
-/// nearest [`WATCHERS_ASKED`] teammates within [`CLEAR_LINE_M`] who face it (`watchers`, [`Watcher::faces`]) has a line to a
-/// standing eye there. The held spots' clearing rule ([`ThreatSpots::tick`], seen empty for [`CLEAR_MS`]) and a held
+/// nearest [`WATCHERS_ASKED`] teammates within [`CLEAR_LINE_M`] who face it (`watchers`, [`Watcher::faces`]) would see a man who
+/// stands there ([`Eyes::shows`]). The held spots' clearing rule ([`ThreatSpots::tick`], seen empty for [`CLEAR_MS`]) and a held
 /// battery's (`know::keep_hold`).
 pub(crate) fn seen_empty_now(at: Vec3, on_m: f32, watchers: &[Watcher], enemies: &[Vec3], eyes: &dyn Eyes) -> bool {
-    let eye = at + Vec3::new(0.0, eye_height(false, 0.0, 0.0), 0.0);
     !enemies.iter().any(|e| e.distance_xz(at) <= on_m) && {
         // The nearest few teammates within reach who look that way: a sight ray each.
         let within: Vec<&Watcher> = watchers.iter().filter(|w| w.eye.distance_xz(at) <= CLEAR_LINE_M).collect();
@@ -1214,7 +1226,7 @@ pub(crate) fn seen_empty_now(at: Vec3, on_m: f32, watchers: &[Watcher], enemies:
         #[cfg(test)]
         look_tally::looked(within.len() - near.len());
         near.sort_by(|a, b| a.eye.distance_xz(at).total_cmp(&b.eye.distance_xz(at)));
-        near.iter().take(WATCHERS_ASKED).any(|w| eyes.sees(w.eye, eye))
+        near.iter().take(WATCHERS_ASKED).any(|w| eyes.shows(w.eye, at))
     }
 }
 

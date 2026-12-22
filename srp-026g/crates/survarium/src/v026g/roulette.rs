@@ -7,10 +7,10 @@
 use std::fmt;
 
 use super::dictionary::{Dictionary, Item, PROFILE_SLOTS};
-use super::drops::{Drops, Rng};
+use super::drops::{self, Drops, Rng};
 use super::equipment_level::EquipmentLevel;
 use super::game_data::{GameData, GameDataError};
-use super::item_params::{self, ItemClass};
+use super::item_params::{self, ItemClass, ItemParams};
 use super::loadouts::{self, KitLayout, POCKET_SLOTS, category};
 use super::match_msgs::static_info::{
     FULL_CONDITION, KIT_NOT_LOADED, KIT_USABLE, MatchItem, MatchKit, MatchProfile, Upgrade,
@@ -707,6 +707,18 @@ pub(super) fn is_medkit(item: &Item) -> bool {
     matches!(class(item.dict_id), Some(ItemClass::Medkit { .. })) && item.name.ends_with("medkit")
 }
 
+/// Whether the shop offers `item`: sold, or a premium item, sold for silver as any.
+fn offered(item: &Item) -> bool {
+    item.is_premium || prices::price(item.dict_id).is_some()
+}
+
+/// Whether players can come by the gun `item`, whose config is `params`: the shop offers it, or a
+/// match drops it (as the SOCOM 16, which no shop sells). A gun that neither does is kept from
+/// them on purpose, because it is not finished: a kit must not hand it out, nor the site show it.
+pub fn obtainable(item: &Item, params: &ItemParams) -> bool {
+    offered(item) || drops::can_drop(params)
+}
+
 /// The rounds ([`super::rounds::is_round`]) that `gun` fires and its ammo `slot` takes, with
 /// their levels, pellets and clips.
 fn offered_ammo(dictionary: &Dictionary, gun: u16, slot: u8) -> Vec<(u8, u32, Ammo)> {
@@ -748,17 +760,12 @@ pub(super) struct Pool {
 
 impl Pool {
     /// The pools of `dictionary`'s items that are dealt, or what a band lacks for a hand: three
-    /// main-gun classes, a medkit, a grenade. The guns, the armour and the modules are
-    /// every such item of the dictionary (the owner, 2026-11-22: the guns no shop sells too, the VSS,
-    /// the SR-3M, the SOCOM 16); the ammunition the rounds; the pocket items those the shop offers
-    /// (sold, or a premium item, sold for silver as any).
-    fn of(dictionary: &Dictionary) -> Result<Self, String> {
+    /// main-gun classes, a medkit, a grenade. The guns are every one players can come by
+    /// ([`obtainable`], by its config, `gun_params`; the owner, 2026-11-22: the guns no shop sells
+    /// too, the VSS, the SR-3M, the SOCOM 16); the armour and the modules every such item of the
+    /// dictionary; the ammunition the rounds; the pocket items those the shop [`offered`].
+    fn of<'a>(dictionary: &Dictionary, gun_params: impl Fn(u16) -> Option<&'a ItemParams>) -> Result<Self, String> {
         let gear: Vec<&Item> = dictionary.items.iter().collect();
-        let offered: Vec<&Item> = gear
-            .iter()
-            .copied()
-            .filter(|item| item.is_premium || prices::price(item.dict_id).is_some())
-            .collect();
         let modules: Vec<u16> = gear
             .iter()
             .filter(|item| Modules::shared().is_module(item.dict_id))
@@ -782,8 +789,9 @@ impl Pool {
                         && item.form_of.is_none()
                         && item.category == category
                         && dictionary.fits(item.dict_id, gun_slot)
-                        && item_params::item_params(item.dict_id).is_some_and(|p| p.gun.is_some())
-                        && level(item.dict_id).is_some_and(|level| levels.holds(level))
+                        && gun_params(item.dict_id).is_some_and(|params| {
+                            params.gun.is_some() && levels.holds(params.match_making_level) && obtainable(item, params)
+                        })
                 })
                 .filter_map(|item| {
                     let mut ammo = ammo_of(item.dict_id, ammo_slots[0]);
@@ -840,11 +848,12 @@ impl Pool {
                     .map(|item| item.dict_id)
                     .collect()
             });
-            let pockets: Vec<&Item> = offered
+            let pockets: Vec<&Item> = gear
                 .iter()
                 .copied()
                 .filter(|item| {
-                    item.is_stack
+                    offered(item)
+                        && item.is_stack
                         && dictionary.fits(item.dict_id, pocket)
                         && level(item.dict_id).is_some_and(|level| level <= top)
                 })
@@ -904,14 +913,14 @@ impl Pool {
     pub(super) fn shared() -> &'static Self {
         static SHARED: std::sync::OnceLock<Pool> = std::sync::OnceLock::new();
         SHARED.get_or_init(|| {
-            Pool::of(Dictionary::shared()).expect("every band has a hand to deal (roulette::check)")
+            Pool::of(Dictionary::shared(), item_params::item_params).expect("every band has a hand to deal (roulette::check)")
         })
     }
 }
 
 /// Every band of the game data has a hand to deal ([`Pool::of`]); srp refuses to start otherwise.
 pub fn check(data: &GameData) -> Result<(), GameDataError> {
-    Pool::of(Dictionary::shared())
+    Pool::of(Dictionary::shared(), item_params::item_params)
         .map(drop)
         .map_err(|why| GameDataError(format!("{}: Roulette: {why}", data.origin)))?;
     reliefs().map(drop).ok_or_else(|| GameDataError(format!(
@@ -992,6 +1001,8 @@ pub(super) fn arm_kits<'a>(profile: &mut MatchProfile, dealt: impl Fn(usize) -> 
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::collections::BTreeSet;
+
     use super::super::match_msgs::static_info;
     use super::*;
 
@@ -1063,6 +1074,70 @@ pub(super) mod tests {
                 }
             }
         }
+    }
+
+    /// The guns of `pool`, every band's, by dict id.
+    fn guns_of(pool: &Pool) -> BTreeSet<u16> {
+        Band::ALL.into_iter().flat_map(|band| pool.band(band).guns()).map(|gun| gun.gun).collect()
+    }
+
+    /// A gun that no shop sells is dealt while matches drop it, and by no band once they do not; a
+    /// gun the shop sells is dealt either way.
+    #[test]
+    fn a_gun_players_cannot_come_by_is_not_dealt() {
+        let dictionary = Dictionary::shared();
+        let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let (unsold, sold) = (dict("socom16"), dict("ak_12"));
+        assert!(prices::is_not_sold(dictionary.item(unsold).unwrap()) && prices::price(sold).is_some());
+        let undropped = [unsold, sold].map(|gun| ItemParams { drop_weight: 0, ..*item_params::item_params(gun).unwrap() });
+        let params = |gun: u16| undropped.iter().find(|params| params.dict_id == gun).or_else(|| item_params::item_params(gun));
+        let (dealt, left) = (guns_of(Pool::shared()), guns_of(&Pool::of(dictionary, params).unwrap()));
+        assert!(dealt.contains(&unsold) && left.contains(&sold));
+        assert_eq!(dealt.difference(&left).copied().collect::<Vec<_>>(), [unsold]);
+        assert!(left.is_subset(&dealt));
+    }
+
+    /// The guns a release's data keeps from players, and what is dealt with and without them:
+    /// 2,000 seeds of Arms Race's ladders and of Roulette's and Pistols' hands, and of Faction
+    /// Wars' teams at every level, hold none.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA, the server's data of a release; run alone"]
+    fn a_releases_hidden_guns_are_dealt_by_no_mode() {
+        use super::super::{arms_race, faction_wars, game_data, pistols};
+        const SEEDS: u64 = 2_000;
+        game_data::init().unwrap();
+        let dictionary = Dictionary::shared();
+        let name = |gun: u16| dictionary.item(gun).unwrap().name.as_str();
+        // Every gun with a config, as if matches dropped each: the pool without the rule.
+        let dropped: Vec<ItemParams> = item_params::all().iter().map(|params| ItemParams { drop_weight: 1, ..*params }).collect();
+        let any = |gun: u16| dropped.iter().find(|params| params.dict_id == gun);
+        let (all, dealt) = (guns_of(&Pool::of(dictionary, any).unwrap()), guns_of(Pool::shared()));
+        let hidden: BTreeSet<u16> = all.difference(&dealt).copied().collect();
+        println!("{} guns, {} dealt; hidden: {:?}", all.len(), dealt.len(), hidden.iter().map(|&gun| (gun, name(gun))).collect::<Vec<_>>());
+        for &gun in &hidden {
+            assert!(prices::is_not_sold(dictionary.item(gun).unwrap()), "{}", name(gun));
+            assert_eq!(item_params::item_params(gun).unwrap().drop_weight, 0, "{}", name(gun));
+        }
+        let mut drawn = BTreeSet::new();
+        for seed in 0..SEEDS {
+            let mut below = rolls(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            for tier in arms_race::Tier::ALL {
+                drawn.extend(arms_race::draw(tier, &mut below).expect("a ladder").guns().map(|(_, rung)| rung.gun));
+            }
+            for band in Band::ALL {
+                drawn.extend(Hand::deal(band, &mut below).kits().iter().map(|kit| kit.main.gun));
+                drawn.extend(pistols::Pair::deal(band, &mut below).kits().iter().map(|kit| kit.main.gun));
+                let teams = faction_wars::Teams::draw(band.top().into(), seed as u32).expect("two factions");
+                for team in 0..2 {
+                    let mut player = MatchProfile::from_loadout("p", team, loadouts::starter(), [0.0; MODIFIERS], dictionary, 1);
+                    teams.arm(&mut player);
+                    let guns = player.kits.iter().filter_map(|kit| kit.slots[usize::from(MAIN.0)]);
+                    drawn.extend(guns.map(|(at, _)| player.items[usize::from(at)].dict_id));
+                }
+            }
+        }
+        println!("{} of them drawn over {SEEDS} seeds", drawn.intersection(&dealt).count());
+        assert!(drawn.is_disjoint(&hidden));
     }
 
     /// One gun a kit, in weapon 1's slot, whatever the skills: weapon 2's slot and its ammo slots

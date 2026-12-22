@@ -1,5 +1,6 @@
 use super::lanes::LANE_HALF_LIFE_MS;
 use super::memory::{DeadPercept, dead_percept};
+use super::noticing::{GivenAway, Look};
 use super::region_field::REGION_DANGER_HALF_LIFE_S;
 use super::*;
 
@@ -59,7 +60,7 @@ fn a_carrier_is_still_when_his_places_keep_within_their_error() {
 }
 
 /// The noticing delay is asked when a sight begins, not at every report
-/// of it (a delay that costs, [`crate::v026g::bots::foliage`], is worked out once).
+/// of it (a delay that costs, [`crate::v026g::bots::leaves`], is worked out once).
 #[test]
 fn the_noticing_delay_is_asked_once_for_a_sight() {
     let asked = std::cell::Cell::new(0);
@@ -105,10 +106,11 @@ fn a_sight_is_a_seen_track_only_after_the_noticing_delay() {
 }
 
 fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
-    use crate::v026g::bots::view::{Mode, PlaceView};
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::view::PlaceView;
     let place = |place: Place, team: u8| PlaceView {
         place,
-        team,
+        side: Side::of_byte(team),
         bot: true,
         present: true,
         alive: true,
@@ -132,7 +134,7 @@ fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
         colliding_with_player: false,
     };
     MatchView {
-        mode: Mode::Batteries,
+        mode: Mode::Teams(TeamMode::Batteries),
         batteries,
         world_time: 10_000,
         ..MatchView::for_test(10_000, vec![place(0, 0), place(1, 1)])
@@ -168,8 +170,8 @@ fn the_hud_shows_what_the_team_last_carried_and_drops_it_when_taken() {
     let mut theirs = TeamKnowledge::default();
     let step = |ours: &mut TeamKnowledge, theirs: &mut TeamKnowledge, from, to| {
         let (before, after) = (battery_view(from), battery_view(to));
-        ours.hud_update(0, &before, &after, 1);
-        theirs.hud_update(1, &before, &after, 1);
+        ours.hud_update(Side::FIRST, &before, &after, 1);
+        theirs.hud_update(Side::SECOND, &before, &after, 1);
     };
     // It appears: nobody's HUD.
     step(&mut ours, &mut theirs, vec![], vec![BatteryState::Free(a)]);
@@ -261,7 +263,7 @@ fn a_battery_the_hud_shows_under_every_floor_is_forgotten_and_looked_for() {
         let mut ours = TeamKnowledge::default();
         let test: Option<&dyn Fn(Vec3) -> bool> = if on { Some(&on_floor) } else { None };
         let step = |ours: &mut TeamKnowledge, from: BatteryState, to: BatteryState, time: u32| {
-            ours.hud_update_on(0, &view(from), &view(to), time, test);
+            ours.hud_update_on(Side::FIRST, &view(from), &view(to), time, test);
         };
         step(&mut ours, BatteryState::Carried(Some(0)), BatteryState::Free(floor), 1_000);
         assert_eq!(ours.battery(0).map(|k| k.at), Some(floor));
@@ -298,7 +300,7 @@ fn the_hud_follows_the_worlds_mask_through_a_fall_and_a_reset() {
     let mut teams = [TeamKnowledge::default(), TeamKnowledge::default()];
     let mut step = |from: &MatchView, to: &MatchView, time| {
         for (team, knowledge) in teams.iter_mut().enumerate() {
-            knowledge.hud_update(team as u8, from, to, time);
+            knowledge.hud_update(Side::of_byte(team as u8), from, to, time);
         }
         teams.clone().map(|k| k.battery(0).copied())
     };
@@ -467,7 +469,7 @@ fn an_enemy_humans_places_make_his_lanes_and_fade() {
     for (place, team) in [(2, 1), (3, 0)] {
         let mut p = view.places[1].clone();
         p.place = place;
-        p.team = team;
+        p.side = Side::of_byte(team);
         p.bot = false;
         view.places.push(p);
     }
@@ -491,23 +493,23 @@ fn an_enemy_humans_places_make_his_lanes_and_fade() {
         track(3, 1.0, 1_000, Source::Seen, 0.5),
         track(2, 30.0, 1_000, Source::Heard, 10.0),
     ];
-    team.learn_humans(0, &view, tracks.iter(), 1_000);
+    team.learn_humans(Side::FIRST, &view, tracks.iter(), 1_000);
     // Another bot's sight 0.4 s later is the same second: not counted.
     let later = [track(2, 3.0, 1_400, Source::Told { by: 4 }, 2.0)];
-    team.learn_humans(0, &view, later.iter(), 1_400);
+    team.learn_humans(Side::FIRST, &view, later.iter(), 1_400);
     assert_eq!(team.enemies.humans.humans.len(), 1, "{:?}", team.enemies.humans);
     let him = team.enemies.humans.get(2).unwrap();
     assert_eq!(him.cells.len(), 1);
     assert_eq!(him.cells[0].count, 1.0);
     // A second later in the same cell: counted, at the mean.
     let again = [track(2, 3.0, 2_000, Source::Told { by: 4 }, 2.0)];
-    team.learn_humans(0, &view, again.iter(), 2_000);
+    team.learn_humans(Side::FIRST, &view, again.iter(), 2_000);
     let cell = team.enemies.humans.get(2).unwrap().cells[0];
     assert!((cell.count - 2.0).abs() < 0.01, "{cell:?}");
     assert!((cell.at.x - 2.0).abs() < 0.01, "{cell:?}");
     // A cheat's place is not the team's knowledge.
     let cheat = [track(2, 50.0, 4_000, Source::Cheat(CheatKind::Radar), 0.0)];
-    team.learn_humans(0, &view, cheat.iter(), 4_000);
+    team.learn_humans(Side::FIRST, &view, cheat.iter(), 4_000);
     assert_eq!(team.enemies.humans.get(2).unwrap().cells.len(), 1);
     // Half of it 3 minutes on.
     let half = cell.count_at(2_000 + LANE_HALF_LIFE_MS);
@@ -580,6 +582,59 @@ fn a_visible_target_never_lapses_with_think_gaps_of_200_to_400_ms() {
                 assert_eq!(memory.tracks()[0].sight_since, Some(1_000));
             }
         }
+    }
+}
+
+/// The delay of a sight follows what leaves hide of him at each look, as long as it runs: seen in the open and then half hidden he is
+/// noticed later than in the open, and later still when they hide more.
+#[test]
+fn the_delay_of_a_sight_follows_the_leaves() {
+    let look = |time, hidden| Look { who: 3, at: Vec3::default(), time, hidden, open_ms: 400, given_away: GivenAway::Not, fired: None };
+    let noticed_at = |then: f32| {
+        let mut memory = Memory::default();
+        memory.set_sight_window(SightWindow::refreshed());
+        memory.set_sight_target(Some(3));
+        for (time, hidden) in [(1_000, 0.0), (1_200, then)] {
+            assert!(memory.notices(&look(time, hidden), time, 2.0));
+            memory.update(&[seen(3, time)], time, |_| 400, 3_000, 20_000);
+        }
+        assert_eq!(memory.tracks()[0].sight_since, Some(1_000), "one sight");
+        (1_200..1_650).find(|&now| memory.seen(3, now, now).is_some())
+    };
+    assert_eq!(noticed_at(0.0), Some(1_400));
+    // Half of the gauge is left: of 0.4 s and what the leaves add, 200 ms and 300 ms.
+    assert_eq!(noticed_at(0.32), Some(1_500));
+    assert_eq!(noticed_at(0.33), Some(1_550));
+}
+
+/// A place the bot heard him at is known to it for the leaves; one a mate called out is not.
+#[test]
+fn a_heard_place_is_known_to_the_leaves_and_a_told_one_is_not() {
+    let at = Vec3::new(20.0, 0.0, 0.0);
+    let look = |time| Look { who: 3, at, time, hidden: 0.5, open_ms: 400, given_away: GivenAway::Not, fired: None };
+    let first_sight = |source| {
+        let mut memory = Memory::default();
+        let report = Percept { who: 3, at, error_m: 1.0, time: 1_000, source, busy: false };
+        memory.update(&[report], 1_000, |_| 400, 3_000, 20_000);
+        (0..60).map(|k| 3_000 + k * 100).find(|&time| memory.notices(&look(time), time, 2.0)).unwrap() - 3_000
+    };
+    // The plain delay of 0.4 s is what is left of the gauge at his first sight.
+    assert!((1_000..=1_100).contains(&first_sight(Source::Heard)));
+    assert!((2_000..=2_100).contains(&first_sight(Source::Told { by: 4 })));
+}
+
+/// A sight lost behind leaves ends at once, and the aim's next look, which goes through them, does not bring it back; a wall's does.
+#[test]
+fn a_sight_lost_behind_leaves_is_not_taken_back_by_the_aims_look() {
+    let at = Vec3::new(10.0, 0.0, 0.0);
+    for (miss, after_the_look) in [(Miss::Leaves, false), (Miss::Blocked, true)] {
+        let mut memory = sighted(3, 1_000);
+        memory.set_sight_target(Some(3));
+        memory.looked(3, at, LookOutcome::Failed(miss), 1_100);
+        assert_eq!(memory.seen(3, 1_100, 1_100).is_some(), after_the_look, "{miss:?}: the grace");
+        memory.looked(3, at, LookOutcome::Seen, 1_150);
+        assert_eq!(memory.seen(3, 1_150, 1_150).is_some(), after_the_look, "{miss:?}");
+        assert_eq!(memory.tracks()[0].at, at, "his last place stays known");
     }
 }
 
@@ -874,7 +929,7 @@ fn has_stolen_carrier_ignores_neutral_spawner_batteries_and_dead_thieves() {
     let mut team = TeamKnowledge::default();
     // Even if we saw enemy 1 carrying neutral battery 0, it is NOT a stolen carrier.
     team.carriers.carriers_seen.push(CarrierSeen { who: 1, battery: 0, at: Vec3::new(30.0, 0.0, 30.0), time: 9_000 });
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
 
     // Theft of battery 1 from our container while still carried by living enemy 1 -> true.
     team.stolen.thefts.push(Theft {
@@ -884,18 +939,18 @@ fn has_stolen_carrier_ignores_neutral_spawner_batteries_and_dead_thieves() {
         thief: Some(1),
     });
     view.batteries[1] = BatteryState::Carried(Some(1));
-    assert!(team.has_stolen_carrier(&view, 0));
+    assert!(team.has_stolen_carrier(&view, Side::FIRST));
 
     // Enemy 1 died or battery carried by our teammate 0 or dropped -> false.
     view.places[1].alive = false;
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
     view.batteries[1] = BatteryState::Carried(Some(0));
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
     view.batteries[1] = BatteryState::Free(Vec3::new(20.0, 0.0, 20.0));
-    assert!(!team.has_stolen_carrier(&view, 0));
+    assert!(!team.has_stolen_carrier(&view, Side::FIRST));
     // Unattributed enemy carrier on a known theft -> true.
     view.batteries[1] = BatteryState::Carried(None);
-    assert!(team.has_stolen_carrier(&view, 0));
+    assert!(team.has_stolen_carrier(&view, Side::FIRST));
 }
 
 #[test]
@@ -964,4 +1019,102 @@ fn vulnerable_cues_respect_callout_delay_expiry_and_forget() {
     );
     team.forget_callouts(8);
     assert!(team.vulnerable_for(8, 3_100).is_none());
+}
+
+/// Catch the Artifact's carrier: his dot is everyone's but his own, from the HUD, on his place; nobody's while the artefact lies, he is
+/// dead, or in a match of two teams. It makes a track that is no sense's and no sight, whatever its age.
+#[test]
+fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
+    use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing};
+    let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+    let at = Vec3::new(30.0, 0.0, 12.0);
+    let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
+    let held = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
+    let dot_of = |view: &MatchView, reader: Place| carrier_dot(view, &view.places[reader], &Memory::default(), &tactics, |_| false);
+    let mut view = MatchView { standing: held(ArtefactShown::Carried { by: 2 }), ..MatchView::for_test(9_000, vec![body(0, Vec3::ZERO), body(1, Vec3::ZERO), body(2, at)]) };
+    let dot = dot_of(&view, 0).expect("a dot");
+    assert_eq!((dot.who, dot.at, dot.time, dot.source, dot.busy), (2, at, 9_000, Source::Hud, false));
+    assert_eq!(dot_of(&view, 2), None, "his own arrow");
+    let mut memory = Memory::default();
+    for now in (9_000..12_000).step_by(300) {
+        memory.update(&[Percept { time: now, ..dot }], now, |_| 0, 3_000, 20_000);
+        assert_eq!(memory.seen(2, now, now), None);
+    }
+    let track = memory.tracks()[0];
+    assert_eq!((track.at, track.source, track.own, track.last_seen), (at, Source::Hud, None, None));
+    view.places[2].alive = false;
+    assert_eq!(dot_of(&view, 0), None, "he drops it");
+    view.places[2].alive = true;
+    for standing in [held(ArtefactShown::NotYet), held(ArtefactShown::Lying { at, returns_at: 60_000, rule: LoneShown::rule_for_test() }), Standing::Lone(LoneShown::Kills { to_win: 30 })] {
+        view.standing = standing;
+        assert_eq!(dot_of(&view, 0), None, "{:?}", view.standing);
+    }
+    let teams = MatchView::for_test(9_000, vec![PlaceView::for_test(0, Side::FIRST, at), PlaceView::for_test(1, Side::SECOND, at)]);
+    assert_eq!(dot_of(&teams, 0), None);
+}
+
+/// The map is flat, so the floor of a dot is the bot's guess, on a field with a deck 3 m up and a ramp to it: the lowest with nothing
+/// known; the one he was sensed on, and up and down the ramp with his dot from there; the next where the bot has a floor in sight
+/// without him. His own height is never read.
+#[test]
+fn the_floor_of_a_dot_is_the_bots_own_guess() {
+    use super::super::body::tests::floor;
+    use super::super::tactics::Tactics;
+    use super::super::tactics::tests::field_with_solids;
+    use crate::v026g::bots::view::{ArtefactShown, LoneShown, PlaceView, Standing};
+    let ramp = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+    let (up, down) = (|z| Vec3::new(20.0, 3.0, z), |z| Vec3::new(30.0, 0.0, z));
+    let mut solids = floor(10.0, 14.0, 20.0, 24.0, 3.0).to_vec();
+    solids.extend([ramp(up(16.0), up(22.0), down(22.0)), ramp(up(16.0), down(22.0), down(16.0))]);
+    let tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
+    let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
+    let standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: 1 }, &[]));
+    // A height of his no floor is near: the guess would show it if it were read.
+    let view_at = |time: u32, x: f32| {
+        let places = vec![body(0, Vec3::new(5.0, 0.0, 35.0)), body(1, Vec3::new(x, 7.0, 19.0))];
+        MatchView { standing: standing.clone(), ..MatchView::for_test(time, places) }
+    };
+    let (under, on_deck) = (Vec3::new(15.0, 0.0, 19.0), Vec3::new(15.0, 3.0, 19.0));
+    let guess = |memory: &Memory, x: f32, in_sight: &dyn Fn(Vec3) -> bool| {
+        let view = view_at(10_000, x);
+        carrier_dot(&view, &view.places[0], memory, &tactics, in_sight).expect("a dot").at
+    };
+    let near = |at: Vec3, want: Vec3| (at - want).length() < 0.15;
+    let nothing = Memory::default();
+    assert!(near(guess(&nothing, 15.0, &|_| false), under), "the lowest first");
+    assert!(near(guess(&nothing, 15.0, &|at| at.y < 1.0), on_deck), "nobody on the ground there");
+    assert!(near(guess(&nothing, 15.0, &|_| true), under), "nobody on either: the first again");
+    // Seen on the deck a while ago, then followed by his dot alone: down the ramp, over the ground, and under the deck.
+    let mut memory = Memory::default();
+    memory.update(&[Percept { who: 1, at: on_deck, error_m: 0.0, time: 10_000, source: Source::Seen, busy: false }], 10_000, |_| 0, 3_000, 20_000);
+    let mut heights = Vec::new();
+    for (k, x) in [15.0, 19.0, 21.5, 24.0, 26.5, 29.0, 33.0, 15.0].into_iter().enumerate() {
+        let view = view_at(12_000 + 400 * k as u32, x);
+        let dot = carrier_dot(&view, &view.places[0], &memory, &tactics, |_| false).expect("a dot");
+        memory.update(&[dot], view.clock, |_| 0, 3_000, 20_000);
+        heights.push(dot.at.y);
+    }
+    let on_the_way = |x: f32| (3.0 - 0.3 * (x - 20.0)).clamp(0.0, 3.0);
+    for (height, want) in heights.iter().zip([3.0, 3.0, on_the_way(21.5), on_the_way(24.0), on_the_way(26.5), on_the_way(29.0), 0.0, 0.0]) {
+        assert!((height - want).abs() < 0.3, "{heights:?}");
+    }
+    // Over no floor at all: where it last had him.
+    assert_eq!(guess(&memory, 200.0, &|_| false), Vec3::new(200.0, heights[7], 19.0));
+    // The ground there found without him, he is taken to be on the deck; his step heard from the ground brings him back there.
+    let read = |memory: &mut Memory, time: u32, in_sight: &dyn Fn(Vec3) -> bool, heard: Option<Percept>| {
+        let view = view_at(time, 15.0);
+        let dot = carrier_dot(&view, &view.places[0], memory, &tactics, in_sight).expect("a dot");
+        let percepts: Vec<Percept> = heard.into_iter().chain([dot]).collect();
+        memory.update(&percepts, time, |_| 0, 3_000, 20_000);
+        memory.tracks()[0].at.y
+    };
+    let ground_in_sight = |at: Vec3| at.y < 1.0;
+    let step = Percept { who: 1, at: under, error_m: 1.0, time: 20_700, source: Source::Heard, busy: false };
+    let went = [
+        read(&mut memory, 20_000, &ground_in_sight, None),
+        read(&mut memory, 20_400, &|_| false, None),
+        read(&mut memory, 20_800, &|_| false, Some(step)),
+        read(&mut memory, 23_000, &|_| false, None),
+    ];
+    assert!(went.iter().zip([3.0, 3.0, 0.0, 0.0]).all(|(y, want)| (y - want).abs() < 0.15), "{went:?}");
 }

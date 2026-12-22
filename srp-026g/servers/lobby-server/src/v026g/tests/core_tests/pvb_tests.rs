@@ -3,13 +3,16 @@
 //! once with one player against the server's bots, and what the rule
 //! refuses, each with its code.
 
-use session::v026g::account::KitSlot;
+use session::v026g::account::{KitSlot, QuestInstance};
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKit, RusherKits, bot_of};
-use survarium::v026g::lobby::{PVB_CHOOSE_BASE, PVB_STATUS_START, pvb_choice_start};
+use survarium::v026g::lobby::rooms::{ROOMS_FIRST, RoomSize};
+use survarium::v026g::lobby::{PVB_CHOOSE_LAST, PVB_STATUS_START, PvbChoice};
 use survarium::v026g::maps::MapId;
 use survarium::v026g::match_msgs::late_join::FIRST_REVISION;
+use survarium::v026g::quests::Quests;
+use survarium::v026g::twist::{Armed, Played};
 
 use super::*;
 use crate::v026g::pvb::{self, Config, MAPS, PLAY_REFUSED};
@@ -63,7 +66,7 @@ fn one_row(world: &mut World, index: usize, start: u32) -> (String, u32) {
 }
 
 /// The status: its header and its map rows, each checked at its place.
-fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
+pub(super) fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
     let answers = answered(world, index, PVB_STATUS_START, u8::MAX);
     let [rows] = &answers[..] else {
         panic!("not one answer: {answers:?}");
@@ -76,10 +79,41 @@ fn status(world: &mut World, index: usize) -> (String, Vec<String>) {
     (header, names.collect())
 }
 
+/// Whether `row` of the status is a free-for-all's map, whose versions it lists.
+fn has_versions(row: &str) -> bool {
+    row.starts_with("F;")
+}
+
+/// The map of a status row, and how many matches more may be made on it.
+fn map_and_free(row: &str) -> (MapId, &str) {
+    let fields: Vec<&str> = row.split(';').collect();
+    let (map, free) = if has_versions(row) { (1, 4) } else { (0, 3) };
+    (fields[map].parse().unwrap(), fields[free])
+}
+
+/// A free-for-all row's map with the number of each version listed there; none of any other row.
+pub(super) fn free_for_alls_modes(row: &str) -> Vec<(MapId, u8)> {
+    if !has_versions(row) {
+        return Vec::new();
+    }
+    let map_id = map_and_free(row).0;
+    row.split(';').nth(3).unwrap().split('.').map(|mode| (map_id, mode.parse().unwrap())).collect()
+}
+
+/// The maps offered whose `mode` has `sides`, in the menu's order.
+fn offered_of(sides: maps::Sides) -> Vec<MapId> {
+    pvb::offered_maps().filter(|map| map.mode.sides() == sides).map(|map| map.id).collect()
+}
+
+/// The start of a choice of `size` on `map_id` as it is.
+fn choice_start(size: u8, map_id: MapId) -> u32 {
+    PvbChoice { size, map_id, mode: None }.start().expect("a bot map's choice")
+}
+
 /// The player chooses `size` on `map_id`: the row's name, at the start
 /// asked.
 fn choose(world: &mut World, index: usize, size: u8, map_id: MapId) -> String {
-    let start = pvb_choice_start(size, map_id).expect("a bot map's choice");
+    let start = choice_start(size, map_id);
     let (name, place) = one_row(world, index, start);
     assert_eq!(place, start);
     name
@@ -87,10 +121,14 @@ fn choose(world: &mut World, index: usize, size: u8, map_id: MapId) -> String {
 
 /// The player chooses and presses Play: the match it was sent to.
 pub(super) fn play_vs_bots(world: &mut World, index: usize, size: u8, map_id: MapId) -> (u32, u8) {
-    assert_eq!(
-        choose(world, index, size, map_id),
-        format!("B2;ok;{size};{map_id}")
-    );
+    play_choice(world, index, PvbChoice { size, map_id, mode: None })
+}
+
+/// [`play_vs_bots`] of `choice`.
+pub(super) fn play_choice(world: &mut World, index: usize, choice: PvbChoice) -> (u32, u8) {
+    let PvbChoice { size, map_id, .. } = choice;
+    let start = choice.start().expect("a bot map's choice");
+    assert_eq!(one_row(world, index, start), (format!("B2;ok;{size};{map_id}"), start), "{choice:?}");
     world.take(index);
     world.ask(index, request::play(1));
     world.advance(Duration::from_secs(1));
@@ -109,13 +147,12 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     let alice = world.connect("Alice");
     with_gear(&mut world, alice, 5);
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5");
-    // The owner's maps the test data has (it has no Research pack), each free for five matches.
-    let listed: Vec<MapId> = maps
-        .iter()
-        .map(|row| row.split(';').next().unwrap().parse().unwrap())
-        .collect();
-    assert_eq!(listed, MAPS.as_slice());
+    assert_eq!(header, "B1;0;5;15;6.8;8;61;0;5;8.10;10");
+    // The maps offered that the test data has (it has no Research pack), each free for five matches: those of two teams,
+    // then the free-for-alls'.
+    let listed: Vec<MapId> = maps.iter().map(|row| map_and_free(row).0).collect();
+    assert_eq!(listed, [offered_of(maps::Sides::Teams), offered_of(maps::Sides::Own)].concat());
+    assert!(maps.iter().all(|row| map_and_free(row).1 == "5"), "{maps:?}");
     assert_eq!(maps[0], "61;1;2;5");
     assert!(maps.iter().any(|row| row == "117;1;4;5"));
     assert!(maps.iter().any(|row| row == "62;1;3;5"), "a timed batteries day map");
@@ -165,8 +202,8 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     assert!(world.core.rooms.of(world.ids[alice].0).is_none());
     // It is one of the five now.
     let (header, maps) = status(&mut world, alice);
-    assert_eq!(header, "B1;4;5;15;6.8;8;61;1;5");
-    assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("4")), "{maps:?}");
+    assert_eq!(header, "B1;4;5;15;6.8;8;61;1;5;8.10;10");
+    assert!(maps.iter().all(|row| map_and_free(row).1 == "4"), "{maps:?}");
     world.assert_clean();
 }
 
@@ -215,11 +252,13 @@ fn v021_bot_choices_keep_the_selected_project_and_share_only_bot_files() {
     let mut lobby = world_with(5);
     let alice = lobby.connect("Alice");
     let (_, rows) = status(&mut lobby, alice);
-    let listed: Vec<MapId> = rows.iter().map(|row| row.split(';').next().unwrap().parse().unwrap()).collect();
-    assert_eq!(listed, MAPS.as_slice());
+    let listed: Vec<MapId> = rows.iter().filter(|row| !has_versions(row)).map(|row| map_and_free(row).0).collect();
+    assert_eq!(listed, offered_of(maps::Sides::Teams));
     for (level, original) in [(25, 2), (31, 4)] {
         for mode in [GameMode::Batteries, GameMode::TeamDeathmatch, GameMode::Blackout, GameMode::FactionWars] {
-            let source = maps::find(original, weather::DAY, mode).unwrap();
+            // Its containers stand elsewhere than the original's: Batteries has files of its own.
+            let of_level = if mode == GameMode::TeamDeathmatch { original } else { level };
+            let source = maps::find(of_level, weather::DAY, mode).unwrap();
             for sky in [weather::DAY, weather::EVENING, weather::RAIN] {
                 let map = maps::find(level, sky, mode).unwrap();
                 assert!(listed.contains(&map.id));
@@ -434,7 +473,7 @@ fn gear_6_is_refused_with_code_1_and_its_level_over_an_operators_most() {
     let bob = world.connect("Bob");
     with_gear(&mut world, bob, 6);
     let (header, maps) = status(&mut world, bob);
-    assert_eq!(header, "B1;1;6;5;6.8;8;61;0;5");
+    assert_eq!(header, "B1;1;6;5;6.8;8;61;0;5;8.10;10");
     // Every offered map the test data has (it has no Research pack: `pvb::offered_maps`).
     assert_eq!(maps.len(), pvb::offered_maps().count());
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;1;6;5;0;5");
@@ -457,13 +496,8 @@ fn every_refusal_says_its_code() {
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;no;2;0;15;0;5");
 
     let carol = world.connect("Carol");
-    // A map outside the offered ones: in the tests' data every map of the bots' modes is offered, so a free-for-all.
-    use survarium::v026g::maps::{self, GameMode};
-    let unoffered = maps::playable_in(GameMode::FreeForAll)
-        .find(|map| !MAPS.contains(&map.id))
-        .expect("an unoffered map")
-        .id
-        .get();
+    // A map outside the offered ones, which are every map the tests' data can play.
+    let unoffered = maps::all().iter().find(|map| !MAPS.contains(&map.id)).expect("an unoffered map").id.get();
     for (size, map_id) in [(8, 999), (8, unoffered), (7, 61), (12, 61)] {
         assert_eq!(
             choose(&mut world, carol, size, MapId::new(map_id)),
@@ -477,11 +511,11 @@ fn every_refusal_says_its_code() {
     world.core.settings.pvb.enabled = false;
     let dave = world.connect("Dave");
     let (header, maps) = status(&mut world, dave);
-    assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5");
-    assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("0")));
+    assert_eq!(header, "B1;6;0;15;6.8;8;61;0;5;8.10;10");
+    assert!(maps.iter().all(|row| map_and_free(row).1 == "0"));
     assert_eq!(choose(&mut world, dave, 8, MapId::new(61)), "B2;no;6;0;15;0;5");
-    // A start past the choices is no choice of these.
-    assert_eq!(pvb_choice_start(255, MapId::new(255)), Some(PVB_CHOOSE_BASE + 255_255));
+    // The start past the choices is the rooms'.
+    assert_eq!(PVB_CHOOSE_LAST + 1, ROOMS_FIRST);
 }
 
 /// Five matches against bots run: the sixth is refused with code 7, the
@@ -490,14 +524,14 @@ fn every_refusal_says_its_code() {
 fn the_sixth_bot_match_is_refused_with_code_7() {
     let mut world = world_with(5);
     let mut tickets = Vec::new();
-    for (n, &map_id) in MAPS.iter().enumerate().take(5) {
+    for (n, map_id) in offered_of(maps::Sides::Teams).into_iter().enumerate().take(5) {
         let player = world.connect(&format!("P{n}"));
         tickets.push(play_vs_bots(&mut world, player, 6, map_id).0);
     }
     let sixth = world.connect("Sixth");
     let (header, maps) = status(&mut world, sixth);
-    assert_eq!(header, "B1;7;0;15;6.8;8;61;5;5");
-    assert!(maps.iter().all(|row| row.split(';').nth(3) == Some("0")), "{maps:?}");
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;5;5;8.10;10");
+    assert!(maps.iter().all(|row| map_and_free(row).1 == "0"), "{maps:?}");
     assert_eq!(choose(&mut world, sixth, 6, MapId::new(61)), "B2;no;7;0;15;5;5");
     assert_eq!(world.host.made.locked().len(), 5);
 
@@ -597,19 +631,38 @@ fn a_running_bot_match_takes_no_late_joiner() {
     assert_eq!(made[0].1.players.len(), 12);
 }
 
-/// The match's end pays the player at half (`rewards`, the
-/// match server's flag carried over) and its bots nothing.
+/// The match's end is settled for the player as any match's (`rewards`): the quest it meets and the day's first victory
+/// count. Its bots get nothing.
 #[test]
 fn a_bot_match_is_settled_as_one() {
     let mut world = world_with(5);
     let alice = world.connect("Alice");
+    let account = world.ids[alice].0;
+    // The Scavengers' first quest: win with the base not robbed.
+    let quest = Quests::shared().quest(10101).unwrap();
+    {
+        let held = world.accounts.get(account).unwrap();
+        let mut held = held.locked();
+        quests::choose_faction(&mut held, quest.faction).unwrap();
+        held.quests = vec![QuestInstance {
+            instance_id: 50,
+            quest_id: quest.id,
+            games: 0,
+            expires_at: quests::now() + 10_000,
+        }];
+        held.next_quest_instance = 51;
+    }
     let (ticket, _) = play_vs_bots(&mut world, alice, 6, MapId::new(61));
     world.end_match(ticket, 0);
     let report = world.results.find(ticket).expect("settled");
     assert_eq!(report.players.len(), 12);
-    let player = report.player(world.ids[alice].0).unwrap();
-    assert!(player.reward.won && !player.reward.daily_bonus);
-    assert_eq!(player.reward.quest_money, 0);
+    let player = report.player(account).unwrap();
+    assert!(player.reward.won && player.reward.daily_bonus);
+    assert!(player.reward.quest_money >= quest.money);
+    let held = world.accounts.get(account).unwrap();
+    assert!(held.locked().quests.iter().all(|held| held.instance_id != 50));
+    // The server's bots are in the report by place alone.
+    assert!(report.players.iter().filter(|player| player.account_id != account).all(|bot| bot.account_id == 0 && bot.reward.money == 0));
 }
 
 /// [A197] Only maps whose bots' built files are there are offered against bots: a map without them is not listed, a choice
@@ -638,7 +691,7 @@ fn a_map_without_its_bots_built_files_is_not_offered_and_a_play_on_it_is_redirec
     let alice = world.connect("Alice");
     with_gear(&mut world, alice, 5);
     let (_, maps) = status(&mut world, alice);
-    let listed: Vec<MapId> = maps.iter().map(|row| row.split(';').next().unwrap().parse().unwrap()).collect();
+    let listed: Vec<MapId> = maps.iter().map(|row| map_and_free(row).0).collect();
     let ready = |id: &MapId| [project(MapId::new(61)), project(MapId::new(67))].contains(&project(*id));
     let offered: Vec<MapId> = pvb::offered_maps().map(|map| map.id).collect();
     assert_eq!(listed, offered.iter().copied().filter(ready).collect::<Vec<_>>(), "only maps with their files");
@@ -669,17 +722,99 @@ fn a_map_without_its_bots_built_files_is_not_offered_and_a_play_on_it_is_redirec
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// No free-for-all against bots (the owner, 2026-11-13): its maps are
-/// projects of their own with no bots' map file (`ffa.md`), so none is
-/// offered, and a choice of one is refused as a map not offered.
+/// A free-for-all's versions against bots, as the menu asks for them: the map's row lists those the player's level is
+/// dealt, and each is chosen in a size in all and played at once, the player alone against the rest. A team size is none,
+/// nor is a version the row does not have.
 #[test]
-fn a_free_for_all_is_not_offered_against_bots() {
-    let mut world = world_with(5);
-    let player = world.connect("P");
-    for map in maps::playable_in(maps::GameMode::FreeForAll) {
-        assert_eq!(choose(&mut world, player, 8, map.id), "B2;no;10;0;15;0;5", "{}", map.id);
+fn every_version_listed_on_a_free_for_alls_row_is_played_against_bots() {
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    use survarium::v026g::twist::{LobbyMode, OpenPlay};
+
+    let mut world = world_with(100);
+    let scout = world.connect("Scout");
+    let (_, maps) = status(&mut world, scout);
+    let any = |row: &&String| {
+        has_versions(row) && maps::map_mode(map_and_free(row).0).is_some_and(|map| map.open_play == OpenPlay::Any)
+    };
+    let row = maps.iter().find(any).expect("a free-for-all's row");
+    let map_id = map_and_free(row).0;
+    // An equipment level under 5: Roulette's lowest band, no Pistols past it. Not Catch the Battery and Arms Race, which
+    // the tests' data has no map of: `rooms_tests::every_version` plays them too, on a release's.
+    let modes: Vec<u8> = free_for_alls_modes(row).into_iter().map(|(_, mode)| mode).collect();
+    assert_eq!(modes, [8, 9, 14, 18, 10, 11]);
+    let choice = |size, mode: u8| PvbChoice { size, map_id, mode: LobbyMode::of_number(mode) };
+    for (n, &mode) in modes.iter().enumerate() {
+        let size = [8, 10][n % 2];
+        let player = world.connect(&format!("Player{mode}"));
+        let (ticket, _) = play_choice(&mut world, player, choice(size, mode));
+        let setup = world.host.made.locked().iter().find(|(id, _)| *id == ticket).unwrap().1.clone();
+        assert_eq!(setup.played.map().id, map_id);
+        let made = LobbyMode::of_number(setup.played.lobby_number()).unwrap();
+        assert_eq!(made.pick(), LobbyMode::of_number(mode).unwrap().pick(), "{mode}");
+        assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Play));
+        assert_eq!(setup.players.len(), usize::from(size));
+        // The bots' roles are dealt as one list, not one a side of the lobby's seating.
+        let bots = setup.players.iter().filter(|player| player.driven);
+        let roles: Vec<BotRole> = bots.map(|bot| bot_of(&bot.profile).expect("a bot's kit").1).collect();
+        assert_eq!(roles, (0..usize::from(size) - 1).map(BotRole::nth).collect::<Vec<_>>());
+        let running = world.core.matches.values().find(|running| running.ticket.match_id == ticket).unwrap();
+        assert!(running.fixed_teams, "one player's");
+    }
+    for refused in [choice(6, 8), choice(8, 19), choice(8, 20)] {
+        let start = refused.start().expect("a choice's start");
+        assert!(one_row(&mut world, scout, start).0.starts_with("B2;no;10;"), "{refused:?}");
     }
     world.assert_clean();
+}
+
+/// The Play of a choice held makes the match of what the choice was armed with: its map, its version and its guns.
+#[test]
+fn a_held_choices_version_reaches_the_match() {
+    let mut world = world_with(5);
+    let alice = world.connect("Alice");
+    let map = maps::playable_in(maps::GameMode::FreeForAll).next().and_then(|map| maps::MatchMap::of(map.id)).unwrap();
+    let played = Played::twisted(map, Armed::Racket(survarium::v026g::racket::Gun::Ak74n)).unwrap();
+    // Held as `pvb_choose` holds it, with a gun a new player's own choice would not have.
+    let choice = pvb::Choice { size: RoomSize::InAll(10), played };
+    let until = Instant::now() + pvb::HOLD;
+    world.core.pvb_holds.insert(world.ids[alice].0, pvb::Hold { choice, until });
+    world.ask(alice, request::play(1));
+    let made = world.host.made.locked();
+    let (_, setup) = made.last().expect("a match");
+    assert_eq!(setup.played, played);
+    assert_eq!(setup.players.len(), 10);
+}
+
+/// [A197] A free-for-all's choice whose map lost its bots' files, with files left for maps of two teams alone: the Play is
+/// refused, no match is made, and the player is in no room.
+#[test]
+fn a_free_for_alls_choice_without_its_files_is_refused_not_played_with_teams() {
+    let dir = std::env::temp_dir().join(format!("srp-pvb-lone-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let rudnya = pvb::bot_project(maps::map_mode(pvb::DEFAULT_MAP).unwrap()).to_owned();
+    let names = [0, 1, 2].map(|k| format!("{k}.bin"));
+    for name in &names {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+    let built = pvb::BuiltMaps { dir: Some(dir.clone()), files: vec![(rudnya, Ok(names))] };
+    let mut settings = Settings::local("127.0.0.1:0");
+    settings.pvb = Config { enabled: true, max_matches: 5, ..Config::default() }.with_built(built);
+    let mut world = World::with_settings(settings);
+    let alice = world.connect("Alice");
+    let map = maps::playable_in(maps::GameMode::FreeForAll).next().and_then(|map| maps::MatchMap::of(map.id)).unwrap();
+    let choice = pvb::Choice { size: RoomSize::InAll(10), played: Played::plain(map) };
+    let until = Instant::now() + pvb::HOLD;
+    world.core.pvb_holds.insert(world.ids[alice].0, pvb::Hold { choice, until });
+    world.take(alice);
+    world.ask(alice, request::play(1));
+    world.advance(Duration::from_secs(1));
+    let decoded = world.take(alice);
+    assert_eq!(denial(&decoded, 0x2F).as_deref(), Some(PLAY_REFUSED));
+    assert_eq!(sent_to_match(&decoded), None);
+    assert!(world.host.made.locked().is_empty());
+    assert!(world.core.rooms.of(world.ids[alice].0).is_none());
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The faces of a match against bots (`face-choice.md`): the player's is
@@ -734,14 +869,14 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
     let mut world = world_with(5);
     let alice = world.connect("Alice");
     let (header, _) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;0;15;6.8;8;61;0;5");
+    assert_eq!(header, "B1;0;0;15;6.8;8;61;0;5;8.10;10");
     assert_eq!(choose(&mut world, alice, 10, MapId::new(61)), "B2;no;10;0;15;0;5");
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
 
     // Override to 10: offers 6, 8, 10 and accepts 10 v 10.
     world.core.settings.pvb.max_team_size = 10;
     let (header, _) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;0;15;6.8.10;8;61;0;5");
+    assert_eq!(header, "B1;0;0;15;6.8.10;8;61;0;5;8.10;10");
     let (ticket, _) = play_vs_bots(&mut world, alice, 10, MapId::new(117));
     let made = world.host.made.locked();
     let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
@@ -752,7 +887,7 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
     world.core.settings.pvb.max_team_size = 6;
     let bob = world.connect("Bob");
     let (header, _) = status(&mut world, bob);
-    assert_eq!(header, "B1;0;0;15;6;6;61;1;5");
+    assert_eq!(header, "B1;0;0;15;6;6;61;1;5;8.10;10");
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;10;0;15;1;5");
     assert_eq!(choose(&mut world, bob, 6, MapId::new(61)), "B2;ok;6;61");
 }
@@ -804,8 +939,8 @@ fn pvb_afk_cooldown_blocks_solo_play_and_bot_room_creation_until_expiry() {
     // Solo PvB status & choose refused with AtLimit (code 7) for Alice (plus
     // personal System chat notice); Bob is unaffected.
     let (header, _) = status(&mut world, alice);
-    assert_eq!(header, "B1;7;0;15;6.8;8;61;0;5");
-    let start = pvb_choice_start(8, MapId::new(61)).unwrap();
+    assert_eq!(header, "B1;7;0;15;6.8;8;61;0;5;8.10;10");
+    let start = choice_start(8, MapId::new(61));
     world.take(alice);
     world.ask(alice, request::ranking(start, 1));
     world.settle();

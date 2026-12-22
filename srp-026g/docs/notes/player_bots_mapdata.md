@@ -23,6 +23,8 @@ cargo run --release -p mapdata --bin mapdata-dump -- --db <resources.db> --out <
 - Output: `<dir>/level_01_day_4.mapdata` etc. 7.1-16.3 MB a project,
   817 MB for all 72. All 72 in 6.4 s with a warm disk cache (format 2:
   7.2 s, the same size within 0.1 %).
+- A project of a mode of own sides (Free for All) keeps its solo points alone: the teams' points it was
+  copied with are left out (`survarium::v026g::maps::sides_of_project`).
 - `--stats <cell>` also builds the grid and the sight tree and prints
   counts and timings (§5).
 

@@ -5,6 +5,7 @@ use mapdata::Vec3;
 
 use super::{Holding, Place, Tracker};
 use super::moment::BatteryState;
+use super::super::side::{Side, Team};
 
 /// The carriers' numbers. Each is a GUESS unless it says otherwise;
 /// measured on the battery bench (`real_bot_cost`) and the whole-match
@@ -116,11 +117,11 @@ impl Tracker {
             state.uses.pop_front();
         }
         state.uses.push_back(press);
-        let team = state.team;
+        let side = state.side;
         let home = self
             .containers
             .iter()
-            .any(|&(t, at)| t == team && at.distance_xz(press.feet) <= PUT_IN_NEAR_M);
+            .any(|&(team, at)| Side::Team(team) == side && at.distance_xz(press.feet) <= PUT_IN_NEAR_M);
         if !home {
             return;
         }
@@ -411,7 +412,7 @@ impl Tracker {
     /// likeliest first: the living, near it, not believed to carry another
     /// battery, and for one taken from a container of `thieves_of`'s, not
     /// of that team; [Gap 2] never one the world shows carrying nothing (`holders`, [`WorldFacts::holders`]).
-    pub(super) fn candidates(&self, point: Vec3, thieves_of: Option<u8>, holders: &[Option<bool>], time: u32) -> Vec<Candidate> {
+    pub(super) fn candidates(&self, point: Vec3, thieves_of: Option<Team>, holders: &[Option<bool>], time: u32) -> Vec<Candidate> {
         let lying_seen = self.batteries_time;
         let mut candidates: Vec<Candidate> = self
             .places
@@ -419,7 +420,7 @@ impl Tracker {
             .enumerate()
             .filter(|(place, state)| {
                 state.alive
-                    && thieves_of != Some(state.team)
+                    && thieves_of.is_none_or(|team| Side::Team(team) != state.side)
                     && !self.carries.iter().any(|c| c.carrier == Some(*place))
                     && holders.get(*place).copied().flatten() != Some(false)
             })
@@ -432,7 +433,7 @@ impl Tracker {
                     })
                     .map(|u| {
                         let miss = u.miss(point, self.use_ray_m);
-                        self.count_activity(state.team, |a| {
+                        state.count_activity(|a| {
                             a.use_judged += 1;
                             a.use_short += u64::from(u.ends_short_of(point, self.use_ray_m));
                         });

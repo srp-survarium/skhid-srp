@@ -3,12 +3,15 @@
 
 use crate::v026g::drive::key;
 use mapdata::Vec3;
+use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::loadouts::BotEquipment;
 use survarium::v026g::loadouts::BotRole;
 use survarium::v026g::loadouts::BotTier;
 use survarium::v026g::loadouts::RusherKits;
-use survarium::v026g::match_msgs::static_info::MatchProfile;
+use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
+use survarium::v026g::skills::{MODIFIERS, modifier_index};
 
+use super::super::bot_state::{KitArms, LadderArms, NextKit};
 use super::super::control::Driver;
 use super::super::encode::Encoder;
 use super::super::features::BotFeatures;
@@ -22,16 +25,37 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
+use super::super::side::Side;
+use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
 use super::super::tuning::Tuning;
-use super::super::view::Place;
-use super::super::{Bot, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
+use super::super::view::{Clock, Place};
+use super::super::{Bot, Bots, Note, Unstick, UnstickKind, UnstickPress, bot_state, guns, reflex, stamina, stuck, traps, tuning};
 #[cfg(test)]
 use super::super::{bench_probe, hold_trace, tests};
 
+/// What a kit's `modifiers` make of a fall's damage.
+fn fall_scale(modifiers: &[f32; MODIFIERS]) -> f32 {
+    (1.0 + modifiers[modifier_index("fall_damage").expect("a modifier of the 68")]).max(0.0)
+}
+
+impl Bots {
+    /// The kit bot `index` picks for its next life, if it picks one now ([`Bot::pick_kit`]): noted, and kept for the games
+    /// ([`Bots::take_kit_choices`]). A step of every poll. Before play begins none: the games would respawn the bot in it at once,
+    /// where it stands (their patch 31), not at its next life.
+    pub(in super::super) fn next_kit(&mut self, index: usize, clock: &Clock, notes: &mut Vec<Note>) {
+        let Some(bot) = self.bots[index].as_mut().filter(|bot| clock.playing && bot.life.entered.is_some()) else { return };
+        let Some((kit, left, other)) = bot.pick_kit() else { return };
+        let (worn, picked) = (bot.gear.kit + 1, kit + 1);
+        let text = format!("picks kit {picked} for its next life: kit {worn} has {left} rounds left, kit {picked} {other}");
+        bot.note(notes, clock.clock, text);
+        self.features.kit_choices.push((bot.place, kit as u8));
+    }
+}
+
 impl Bot {
-    pub(crate) fn new(match_id: u32, place: Place, team: u8, role: Option<&str>, tuning: &Tuning) -> Self {
+    pub(crate) fn new(match_id: u32, place: Place, side: Side, role: Option<BotRole>, tuning: &Tuning) -> Self {
         let mut rng = Rng::for_bot(match_id, place);
         let motor = Motor::new(tuning.feel.clone(), &mut rng);
         // The personality of its role (play 14: the lobby gave it that
@@ -39,7 +63,7 @@ impl Bot {
         // drawn by the shares.
         let mut pick = rng.unit();
         let personality = role
-            .and_then(|role| tuning.personalities.iter().position(|p| p.name == role))
+            .and_then(|role| tuning.personalities.iter().position(|p| p.name == role.name()))
             .unwrap_or_else(|| {
                 tuning
                     .personalities
@@ -51,23 +75,20 @@ impl Bot {
                     .unwrap_or(0)
             });
         // What it carries: its role's gear (the lowest tier's until
-        // `Bots::with_tiers` says another), else its personality's name as
+        // the match arms it, `Self::arm_issued`), else its personality's name as
         // a role (the tests' bots), else the fallback.
         let kits = Self::kits_of(role, BotEquipment::of(BotTier::Low, RusherKits::default()));
-        let arms = role.and_then(guns::Arms::of_role).or_else(|| {
+        let arms = role.map(BotRole::name).and_then(guns::Arms::of_role).or_else(|| {
             tuning
                 .personalities
                 .get(personality)
                 .and_then(|p| guns::Arms::of_role(&p.name))
         });
-        let life_carried = kits
-            .first()
-            .map_or(arms.map_or(0, |arms| arms.primary.1), |&(arms, _)| {
-                arms.primary.1
-            });
+        let life_carried = kits[0].map(|kit| kit.arms).or(arms).map_or(0, |arms| arms.primary.1);
+        let skill = LifeSkill::even(tuning.skill.of_tier(BotTier::default()).start);
         Self {
             place,
-            team,
+            side,
             rng,
             encoder: Encoder::default(),
             motor,
@@ -75,10 +96,11 @@ impl Bot {
             memory: Memory::default(),
             stuck: Stuck::default(),
             personality,
-            skill: tuning.skill.of_tier(BotTier::default()).start,
-            side: None,
+            skill: skill.aim,
+            tactics_skill: skill.tactics,
+            map_side: None,
             control: Driver::Own,
-            role: role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role)),
+            role,
             smokes: bot_state::BotSmokes::new(),
             sensing: bot_state::BotSensing::new(),
             effort: bot_state::BotEffort::new(),
@@ -105,86 +127,45 @@ impl Bot {
         }
     }
 
-    /// The kits of a bot of `role` (a personality's name) with `equipment`,
-    /// each with its whole storage; none for no role.
-    fn kits_of(role: Option<&str>, equipment: BotEquipment) -> Vec<(&'static guns::Arms, u32)> {
-        role.and_then(|role| BotRole::ALL.into_iter().find(|each| each.name() == role))
-            .map(|role| guns::Arms::kits_of(equipment, role))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|arms| (arms, arms.reserve))
-            .collect()
+    /// What a bot of `role` holds until a match arms it: its role's kits with `equipment`, each with its whole storage and the light
+    /// kit's stamina rates; none for no role. (Every role has the arms of all its kits, so the list's order is their numbers.)
+    fn kits_of(role: Option<BotRole>, equipment: BotEquipment) -> [Option<KitArms>; MAX_KITS] {
+        let mut kits = [None; MAX_KITS];
+        let arms = role.map(|role| guns::Arms::kits_of(equipment, role)).unwrap_or_default();
+        for (kit, arms) in kits.iter_mut().zip(arms) {
+            *kit = Some(KitArms { arms, left: arms.reserve, stacks: None, rates: stamina::Rates::LIGHT });
+        }
+        kits
     }
 
-    /// Its kits are those of `equipment` (its role's): each full, the first
-    /// in hand. For a bot made before its life begins.
-    pub(super) fn arm(&mut self, equipment: BotEquipment) {
+    /// Its kits are those the match issued its place (`registry::Equipment::arm`), by their numbers there, each full; its first
+    /// life is in the lowest the match loads, on each rung of Arms Race's `ladder` too, if the match has one. Its role still makes
+    /// its personality. For a bot made before its life begins.
+    pub(super) fn arm_issued(&mut self, profile: &MatchProfile, ladder: Option<&Ladder>) -> Result<(), guns::ArmError> {
         // The bench's upgrades for one team only (`SRP_BENCH_UPGRADES_ONLY`): the team that has none gets its arms as if they were off.
         #[cfg(test)]
-        let _kit = tests::team_kit_scope(self.team);
-        let kits = Self::kits_of(self.role.map(BotRole::name), equipment);
-        if kits.is_empty() {
-            return;
+        let _kit = tests::team_kit_scope(self.side);
+        let mut kits = [None; MAX_KITS];
+        for number in guns::loaded_kits(profile) {
+            kits[number] = Some(KitArms::issued(profile, number)?);
         }
+        let first = guns::first_kit(profile).ok_or(guns::ArmError::NoKit)?;
+        self.gear.ladder = ladder.map(|ladder| LadderArms::issued(profile, first, ladder)).transpose()?;
+        let modifiers = &profile.kits[first].modifiers;
+        self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
+        self.hits.fall_scale = Some(fall_scale(modifiers));
+        self.features.traps.habit = traps::Habit::issued(profile);
+        self.start_in(first, kits);
+        Ok(())
+    }
+
+    /// `kits` are its own, and its first life is in kit `first` of them.
+    fn start_in(&mut self, first: usize, kits: [Option<KitArms>; MAX_KITS]) {
+        let Some(KitArms { arms, left, .. }) = kits[first] else { return };
         self.gear.kits = kits;
-        self.gear.reserves = bot_state::Reserves::PerKit;
-        self.gear.kit_rates = self.role.map_or_else(Vec::new, |role| {
-            let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
-            // The kits `kits_of` kept (those with arms), in its order.
-            (0..role.kit_roles().len())
-                .filter(|&k| guns::Arms::of_kit(equipment, role, k).is_some())
-                .map(|k| {
-                    let modifiers = survarium::v026g::bot_skills::bot_kit_modifiers(&loadouts, k);
-                    stamina::Rates::of_kit(loadouts[k], &modifiers)
-                })
-                .collect()
-        });
-        self.gear.technical = self.role.map_or_else(technical_skills::Skills::default, |role| {
-            let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
-            let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
-            technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default()
-        });
-        self.hits.fall_scale = self.role.map(|role| {
-            let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
-            let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
-            let fall = survarium::v026g::skills::modifier_index("fall_damage").expect("a modifier of the 68");
-            (1.0 + modifiers[fall]).max(0.0)
-        });
-        // The traps its kit carries (none in the old pockets): the habit is told at the spawn.
-        self.features.traps.habit = traps::Habit::of_kit(self.role.and_then(|role| {
-            survarium::v026g::loadouts::bot_trap(survarium::v026g::loadouts::bot_kit(equipment, role))
-        }));
-        self.start_armed();
-    }
-
-    /// Equip the exact two kits the server issued. The bot's role still
-    /// determines its personality, independently of the team's uniforms.
-    pub(super) fn arm_faction(&mut self, profile: &MatchProfile) -> Option<()> {
-        let [combat, anomaly] = profile.kits.as_slice() else { return None };
-        let items = &profile.items;
-        let arms = [guns::Arms::issued(items, combat)?, guns::Arms::issued(items, anomaly)?];
-        self.gear.kits = arms.into_iter().map(|kit| (kit, kit.reserve)).collect();
-        let ammo = |kit: &survarium::v026g::match_msgs::static_info::MatchKit| {
-            [8, 9].map(|slot| kit.slots[slot].map(|(index, _)| index))
-        };
-        self.gear.reserves = if ammo(combat) == ammo(anomaly) {
-            bot_state::Reserves::Shared
-        } else {
-            bot_state::Reserves::PerKit
-        };
-        self.gear.kit_rates = profile.kits.iter().map(|kit| stamina::Rates::issued(items, kit)).collect();
-        let fall = survarium::v026g::skills::modifier_index("fall_damage").expect("a modifier of the 68");
-        self.hits.fall_scale = Some((1.0 + combat.modifiers[fall]).max(0.0));
-        self.features.traps.habit = traps::Habit::issued(profile)?;
-        self.start_armed();
-        Some(())
-    }
-
-    fn start_armed(&mut self) {
-        self.gear.kit = 0;
-        self.gear.kit_chosen = 0;
-        let (arms, reserve) = self.gear.kits[0];
-        self.gear.life_carried = reserve.min(arms.primary.1);
+        self.gear.kit = first;
+        self.gear.kit_chosen = first;
+        self.gear.life_carried = left.min(arms.primary.1);
         self.features.weapon_mods.0.add(&self.reflex.mod_counts());
         self.measured.new_life(&self.reflex);
         self.reflex = Reflex::armed_carrying(Some(arms), self.gear.life_carried);
@@ -198,7 +179,7 @@ impl Bot {
         if kit == self.gear.kit {
             return false;
         }
-        let Some(&(arms, left)) = self.gear.kits.get(kit) else {
+        let Some(&Some(KitArms { arms, left, .. })) = self.gear.kits.get(kit) else {
             return false;
         };
         self.gear.kit = kit;
@@ -206,6 +187,20 @@ impl Bot {
         self.gear.life_carried = left.min(arms.primary.1);
         self.reflex.rearm(arms, self.gear.life_carried);
         self.gear.worn_kit_moves += 1;
+        true
+    }
+
+    /// [Arms Race] A world shows the gun of rung `gun` of the ladder as its weapon 1: the client put it in its hands with
+    /// `carried` rounds in all (`None`: the world does not say, a life's whole count). Its kit is the one with that gun from
+    /// here on, the next lives' too. Whether it moved: not for the rung it has, nor in a match with no ladder.
+    pub(super) fn hold_rung(&mut self, gun: RungGun, carried: Option<u32>) -> bool {
+        let Some(ladder) = self.gear.ladder.as_mut().filter(|ladder| ladder.held() != gun) else {
+            return false;
+        };
+        let kit = ladder.hold(gun);
+        self.gear.kits[self.gear.kit] = Some(kit);
+        self.gear.life_carried = carried.unwrap_or(kit.arms.primary.1).min(kit.left);
+        self.reflex.rearm(kit.arms, self.gear.life_carried);
         true
     }
 
@@ -247,8 +242,8 @@ impl Bot {
     /// [faster hands] What its hands take where a play holds them: its kit's weapon 1 put away and its technical skills; the
     /// longest holster of the game data for a bot of no role ([`guns::HandTimes::default`]).
     pub(crate) fn hand_times(&self) -> guns::HandTimes {
-        match self.gear.kits.get(self.gear.kit) {
-            Some(&(arms, _)) => guns::HandTimes { holster_ms: arms.primary.0.hide_ms, technical: self.gear.technical },
+        match self.gear.worn() {
+            Some(kit) => guns::HandTimes { holster_ms: kit.arms.primary.0.hide_ms, technical: self.gear.technical },
             None => guns::HandTimes::default(),
         }
     }
@@ -256,7 +251,7 @@ impl Bot {
     /// Its weapon 1's ammo and what a resupply could bring it to; none for
     /// a bot of no role.
     pub(crate) fn ammo(&self) -> guns::Ammo {
-        let Some(&(arms, _)) = self.gear.kits.get(self.gear.kit) else {
+        let Some(&KitArms { arms, .. }) = self.gear.worn() else {
             return guns::Ammo::default();
         };
         let have = self.reflex.left();
@@ -279,32 +274,53 @@ impl Bot {
         take
     }
 
-    /// The rounds kit `i` has left for the match: the present kit's
-    /// storage less what this life fired.
+    /// The rounds kit `i` has left for the match: the storage of the
+    /// present kit, and of one on the same stacks, less what this life
+    /// fired.
     pub(crate) fn kit_left(&self, i: usize) -> u32 {
-        let Some(&(_, left)) = self.gear.kits.get(i) else {
+        let Some(Some(kit)) = self.gear.kits.get(i) else {
             return 0;
         };
-        if i == self.gear.kit || self.gear.reserves == bot_state::Reserves::Shared {
-            left.saturating_sub(self.gear.life_carried.saturating_sub(self.reflex.left()))
+        if i == self.gear.kit || self.gear.worn().is_some_and(|worn| worn.shares_rounds(kit)) {
+            kit.left.saturating_sub(self.gear.life_carried.saturating_sub(self.reflex.left()))
         } else {
-            left
+            kit.left
         }
     }
 
-    /// The kit for its next life, when it changes (the owner's words,
-    /// 2026-10-16 and 2026-10-23: another kit, with its own ammo, when the
-    /// present one is spent). Only when the present kit has less than a
-    /// magazine left for the match: the kit of the others with the most
-    /// rounds; when every other has less than a magazine too, that one
-    /// only if it has more rounds than the present one; none with no
-    /// round. Ties go to the lower index. Chosen once: a choice is not
-    /// made again while it stands, so the choice does not go back and
-    /// forth. Its index, and the rounds left in the present kit and in
-    /// it.
+    /// The kit for its next life, when it changes ([`NextKit`]). A choice is not made again while it stands. Its index, and the
+    /// rounds left in the present kit and in it.
     pub(crate) fn pick_kit(&mut self) -> Option<(usize, u32, u32)> {
-        let low = |bot: &Self, i: usize| bot.kit_left(i) < bot.gear.kits[i].0.primary.0.magazine;
-        if self.gear.kits.len() < 2 || !low(self, self.gear.kit) {
+        let next = match self.gear.next_kit {
+            NextKit::WhenSpent => self.fullest_when_spent(),
+            NextKit::Drawn { drawn: true, .. } => None,
+            NextKit::Drawn { shares, drawn: false } => {
+                self.gear.next_kit = NextKit::Drawn { shares, drawn: true };
+                self.draw_kit(shares)
+            }
+        }
+        .filter(|&next| next != self.gear.kit_chosen)?;
+        self.gear.kit_chosen = next;
+        Some((next, self.kit_left(self.gear.kit), self.kit_left(next)))
+    }
+
+    /// A kit by its share of `shares`, of those with a round left; `None` with none.
+    fn draw_kit(&mut self, shares: [f32; MAX_KITS]) -> Option<usize> {
+        let shares: [f32; MAX_KITS] = std::array::from_fn(|i| if self.kit_left(i) > 0 { shares[i] } else { 0.0 });
+        let mut pick = self.rng.unit() * shares.iter().sum::<f32>();
+        shares.iter().position(|share| {
+            pick -= share;
+            pick < 0.0
+        })
+    }
+
+    /// Another kit, with its own ammo, when the present one is spent (the owner's words, 2026-10-16 and 2026-10-23). Only when
+    /// the present kit has less than a magazine left for the match: the kit of the others with the most rounds; when every other
+    /// has less than a magazine too, that one only if it has more rounds than the present one; none with no round. Ties go to
+    /// the lower index.
+    fn fullest_when_spent(&self) -> Option<usize> {
+        let low = |bot: &Self, i: usize| bot.gear.kits[i].is_some_and(|kit| bot.kit_left(i) < kit.arms.primary.0.magazine);
+        if !low(self, self.gear.kit) {
             return None;
         }
         let present = self.kit_left(self.gear.kit);
@@ -315,14 +331,7 @@ impl Bot {
             }
         }
         let best = best?;
-        if low(self, best) && self.kit_left(best) <= present {
-            return None;
-        }
-        if best == self.gear.kit_chosen {
-            return None;
-        }
-        self.gear.kit_chosen = best;
-        Some((best, present, self.kit_left(best)))
+        (!low(self, best) || self.kit_left(best) > present).then_some(best)
     }
 
     pub(crate) fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
@@ -337,7 +346,8 @@ impl Bot {
     /// (`weapons`, the kit it wears: an SMG rusher is an SMG), else its
     /// personality's name as a role (the tests' bots, whose place has none).
     /// With `weapon_class_by_data` on, the kind of the weapon it holds, by
-    /// the game data's class (it follows a change of kit).
+    /// the game data's class (it follows a change of kit), and by its sights
+    /// for a bot that plays alone (`combat.band_by_sights` for a team's).
     pub(crate) fn weapon(
         &self,
         weapons: &[Option<reflex::WeaponKind>],
@@ -354,9 +364,8 @@ impl Bot {
         by_data: bool,
     ) -> Option<reflex::WeaponKind> {
         let held = if by_data {
-            self.reflex
-                .arms()
-                .map(|_| reflex::WeaponKind::of_class(self.reflex.held_gun().class))
+            let by_sights = self.side.team().is_none() || tuning.aim.combat.band_by_sights;
+            self.reflex.arms().map(|_| reflex::WeaponKind::of_gun(self.reflex.held_gun()).read(by_sights))
         } else {
             None
         };
@@ -446,11 +455,16 @@ impl Bot {
         }
     }
 
+    /// The life from here on is played at `skill`: the one place it is given.
+    pub(crate) fn take_skill(&mut self, skill: LifeSkill) {
+        (self.skill, self.tactics_skill) = (skill.aim, skill.tactics);
+    }
+
     /// A new life: a fresh start with the team's present skill (it changes
     /// only at a spawn, play 23). The radio needs no key: it shortens the
     /// respawn by being carried (owner's word; being checked in the
     /// client's code).
-    pub(crate) fn new_life(&mut self, skill: f32, tactics: Option<&Tactics>, feet: Vec3) {
+    pub(crate) fn new_life(&mut self, skill: LifeSkill, tactics: Option<&Tactics>, feet: Vec3) {
         if self.motor.new_life() {
             log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
         }
@@ -479,26 +493,37 @@ impl Bot {
         self.gear.new_life(left);
         self.features.weapon_mods.0.add(&self.reflex.mod_counts());
         self.measured.new_life(&self.reflex);
-        self.reflex = match self.gear.kits.get(self.gear.kit) {
-            Some(&(arms, _)) => Reflex::armed_carrying(Some(arms), self.gear.life_carried),
+        self.reflex = match self.gear.worn() {
+            Some(kit) => Reflex::armed_carrying(Some(kit.arms), self.gear.life_carried),
             None => Reflex::armed(self.reflex.arms()),
         };
         self.memory = Memory::default();
-        self.skill = skill;
+        self.take_skill(skill);
         self.features.new_life(&Life { kit: self.gear.kit });
-        if self.side.is_none() {
-            self.side = tactics.and_then(|tactics| tactics.side_at(feet));
+        if let Some(tactics) = tactics {
+            self.learn_map_side(tactics, feet);
         }
     }
 
     /// The map came after its first spawn: its side from where that life began. Whether it was read now.
     pub(super) fn side_from_first_life(&mut self, tactics: &Tactics) -> bool {
-        if self.side.is_some() {
+        if self.map_side.is_some() {
             return false;
         }
-        self.side = self.life.first_feet.and_then(|feet| tactics.side_at(feet));
-        self.side.is_some()
+        if let Some(feet) = self.life.first_feet {
+            self.learn_map_side(tactics, feet);
+        }
+        self.map_side.is_some()
     }
+
+    /// The side of the map it plays from, if it has none yet: that of the spawn point nearest `feet`, where a life of it began. A
+    /// lone side has none, whatever team that point is of.
+    fn learn_map_side(&mut self, tactics: &Tactics, feet: Vec3) {
+        if self.map_side.is_none() && self.side.team().is_some() {
+            self.map_side = tactics.spawns.side_at(feet);
+        }
+    }
+
     /// Puts `intent` in place, made for the play it has now.
     pub(crate) fn set_intent(&mut self, intent: Intent) {
         self.playing.set_intent(intent);

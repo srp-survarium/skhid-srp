@@ -16,6 +16,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use session::{LockExt, SessionStore};
+use survarium::v026g::arms_race;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::client_model::Decoded;
 use survarium::v026g::maps;
@@ -52,11 +53,11 @@ impl MatchHost for TestHost {
         if self.fail.load(Ordering::Relaxed) {
             return Err("the match server is down".to_owned());
         }
-        // A free-for-all, as the registry makes it (`MatchRegistry::create`):
+        // Every player alone, as the registry makes it (`MatchRegistry::create`):
         // each place on a side of its own and in no squad, whatever the
-        // lobby seated it as. `made` keeps what the lobby asked for.
-        let map = setup.played.map();
-        let free_for_all = map.mode == maps::GameMode::FreeForAll;
+        // lobby seated it as; an Arms Race with a ladder of its tier. `made`
+        // keeps what the lobby asked for.
+        let alone = setup.played.mode().sides() == maps::Sides::Own;
         let mut made = self.made.locked();
         let match_id = 0xA000 + made.len() as u32;
         let options = MatchOptions {
@@ -66,7 +67,7 @@ impl MatchHost for TestHost {
                 .enumerate()
                 .map(|(place, player)| {
                     let mut profile = player.profile.clone();
-                    if free_for_all {
+                    if alone {
                         profile.team = maps::free_for_all_team(place);
                         profile.squad = 0;
                     }
@@ -78,7 +79,7 @@ impl MatchHost for TestHost {
             match_level: setup.match_level,
             score_weights: SCORE_WEIGHTS,
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
-            ladder: None,
+            ladder: setup.played.race_tier().and_then(|tier| arms_race::draw(tier, &mut |_| 0)),
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };

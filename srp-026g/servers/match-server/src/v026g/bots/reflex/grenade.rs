@@ -6,7 +6,7 @@ use crate::v026g::drive::key;
 use super::super::arc;
 use super::super::know::Source;
 use super::super::rng::Rng;
-use super::super::signals::mix;
+use super::super::signals::{TacticsSkill, mix};
 use super::super::tuning::{AimTuning, CombatTuning};
 use super::super::view::{MatchView, PlaceView};
 use super::{Override, Reflex, ThinkView, TickView};
@@ -100,7 +100,7 @@ impl Default for HeldFragShare {
 
 /// Scales the grenade roll cooldown by `[0%, -25%]` across `skill` `0.60 -> 0.75`
 /// (`high_skill_readiness`), preserving bit-identical baseline pacing for `skill <= 0.60`.
-pub(super) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
+pub(super) fn grenade_roll_cooldown_ms(base_ms: u32, skill: TacticsSkill) -> u32 {
     let readiness = super::super::signals::high_skill_readiness(skill);
     if readiness == 0.0 {
         base_ms
@@ -203,8 +203,9 @@ impl Reflex {
     /// place an enemy was seen holding an angle or sensed staying at. The
     /// throw is weighed ([`weigh_throw`]) once the chance has said yes; one
     /// that fails is not made, and the next place is weighed
-    /// ([`pick_place`]), up to `grenade_places` of them, nearest first.
-    pub(super) fn grenade_roll(&mut self, look: ThinkView, aim: &AimTuning, skill: f32, rng: &mut Rng) {
+    /// ([`pick_place`]), up to `grenade_places` of them, nearest first. How often, and how near the place it lands, goes by the
+    /// tactics' skill ([`super::Situation::tactics_skill`]).
+    pub(super) fn grenade_roll(&mut self, look: ThinkView, aim: &AimTuning, rng: &mut Rng) {
         // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
         // or while busy reloading/switching weapons.
         if self.hands_broken(look.now) || look.me.carrying.is_some() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
@@ -429,7 +430,7 @@ impl Reflex {
             // A roll with a place in range that the kit cannot throw: refused (counted once), and the next one waits as a
             // roll would have.
             self.grenades.refused_no_frag += 1;
-            self.grenades.next_grenade_roll = now.saturating_add(grenade_roll_cooldown_ms(c.grenade_roll_ms, skill));
+            self.grenades.next_grenade_roll = now.saturating_add(grenade_roll_cooldown_ms(c.grenade_roll_ms, sit.tactics_skill));
             return;
         }
         self.grenades.grenade_stats.held_funnel[6] += u32::from(furthest == 6);
@@ -441,7 +442,7 @@ impl Reflex {
                 .then(a.0.distance_xz(me.feet).total_cmp(&b.0.distance_xz(me.feet)))
         };
         places.sort_by(order);
-        self.grenades.next_grenade_roll = now.saturating_add(grenade_roll_cooldown_ms(c.grenade_roll_ms, skill));
+        self.grenades.next_grenade_roll = now.saturating_add(grenade_roll_cooldown_ms(c.grenade_roll_ms, sit.tactics_skill));
         self.grenades.grenade_stats.rolls += 1;
         for (_, source) in &places {
             self.grenades.grenade_stats.places[source.index()] += 1;
@@ -461,7 +462,7 @@ impl Reflex {
             return;
         }
         let hold_ms = c.grenade_hold.draw(rng);
-        let floor = mix(aim.error_deg, skill).to_radians();
+        let floor = mix(aim.error_deg, sit.tactics_skill.get()).to_radians();
         let error = (floor * (rng.unit() - 0.5), floor * 0.5 * (rng.unit() - 0.5));
         self.start_throw(&look, c, &places, error, hold_ms);
     }

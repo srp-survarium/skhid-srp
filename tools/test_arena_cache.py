@@ -39,6 +39,8 @@ class ParallelBuilds(unittest.TestCase):
             self.assertFalse(list(Path.cwd().glob("*.o")))
             if os.name == "posix":
                 self.assertEqual(len(list(Path.cwd().glob("[ab]/*.rcgu.o"))), 1)
+            with patch.dict(os.environ, {"SRP_ARENA_CACHE": "off"}):  # the release's builds
+                self.assertEqual(build("off"), first)
             self.assertEqual(build("warm"), first)
             self.assertFalse(list(Path("warm").glob("*.o")))
 

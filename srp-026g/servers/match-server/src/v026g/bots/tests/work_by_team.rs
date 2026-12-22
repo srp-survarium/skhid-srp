@@ -12,7 +12,7 @@ pub(crate) fn a_teams_commander_and_searches_are_counted_for_the_team() {
         0x7A6F,
         survarium::v026g::maps::RuleMode::Batteries,
         0,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 4],
         &[None; 4],
         Arc::new(Tuning::default()),

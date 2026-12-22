@@ -117,7 +117,7 @@ impl BreachCounts {
             }) else {
                 continue;
             };
-            let team = usize::from(game.bodies.get(placer).map_or(0, |b| b.team) & 1);
+            let team = game.column(placer);
             down[team] += 1;
             for e in &game.traps.events {
                 if let TrapEvent::Caught { placer: p, placed, kind, victim, .. } = *e

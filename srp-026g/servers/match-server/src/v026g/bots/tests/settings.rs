@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 use std::env::VarError;
 use std::ffi::OsString;
 use std::sync::OnceLock;
+use crate::v026g::bots::side::Side;
 
 /// One setting: its name, what it is when unset, and what it does.
 pub(crate) struct Setting {
@@ -65,16 +66,22 @@ pub(crate) const TUNING_NAMES: [&str; 16] = [
 
 pub(crate) const SETTINGS: &[Setting] = &[
     // What is run.
+    s("SRP_BENCH_ARMS", "one crew: the live room", "two arms in a match of lone players, by place (`tuning::FirstHas`), each a crew with its own tuning, dial, search lane and ground memory: `by-place` (the first arm has the even places) or `by-place-swapped` (the odd ones). The first arm plays `SRP_BENCH_TUNING`, the second `SRP_BENCH_SIDE1_TUNING`; a pair is one seed run both ways. Refused in a match of two teams, and when the two tunings set a match-wide key apart"),
+    s("SRP_BENCH_FACTION_WARS", "off", "`on`: the bots carry a Faction Wars match's issued kits: the roster's profiles armed by the server's own draw and arming (`faction_wars::Teams`; the meeting by the map and the seed) and given by `Bots::with_issued_kits`, on a Batteries map (`run-ab.sh`'s `factions` cells). For decision digests, not for win rates: the stand-in's bullets, armour and stamina still go by the tier's role kit of the gun, or a plain one where no role has the gun"),
     s("SRP_BENCH_MAPS", "6/2, 1/4, 3/3 (level/mode)", "the maps: `level/mode,...`"),
     s("SRP_BENCH_MASKS", "off", "**model** `top`: every bot wears the respirator the top players of its tier wear (`loadouts::Masks`, `BotTier::top_mask`: `ren_mask_3` at 9-10, `edge_resp_3` at 13-15, none at 4-5), as the lobby's `SRP_PVB_MASKS`; changes the kits the bench's bots carry and so their armour against a damage zone"),
+    s("SRP_BENCH_PLACES", "8,10", "the sizes of the matches of lone players (modes 8, 19 and 20), players in all: `n,...`. They spawn by the free-for-all patch's own choice (`crates/ffa-spawn`); its test whether a point is clear is a **model**, no living player within 20 m, and so is when a match's play begins, drawn by the seed (`standin_ffa.rs`)"),
+    s("SRP_BENCH_RACE_KILLS", "0", "an Arms Race begins with so many ladder kills made by everyone (30 is the battery's rung: 29 at most): a short cell of the race's end"),
     s("SRP_BENCH_RUSHER", "control", "the kit the rusher bots of tiers 9-10 and 13-15 wear (`loadouts::RusherKits`, the lobby's `SRP_PVB_RUSHER_KIT`): `control` (the old kit: the SPAS-12 with buckshot; the default), `smg` (`sr2m` / `fn_p90`), `alt` (`ump45` / `kriss_vector`), `slug` or `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet), `mg` or `pistol` (A267, bench only: `rpd` / `rpk`, `fort_17` / `aps`, for the aim's calibration of those types); one word for both tiers or `9-10=alt,13-15=smg`. A kit whose items the game data lacks is the old kit, said in a line (the built-in test archive has no `fn_p90` or `kriss_vector`: set SRP_GAME_DATA); the rusher's armour and ammo in the stand-in's hits follow it"),
-    s("SRP_BENCH_SECONDS", "240", "the length of a match, s"),
+    s("SRP_BENCH_SECONDS", "240", "the most a match lasts, s (its goal may end it first), or `match`: the mode's own match time (`MapMode::match_time`), for a cell played to its end"),
     s("SRP_BENCH_SEED", "0", "another match of the same map and size (0: the digests' runs)"),
-    s("SRP_BENCH_SIDES", "4,8,10", "the sizes, bots a side: `n,...`"),
+    s("SRP_BENCH_SIDES", "4,8,10", "the sizes of the matches of two teams, bots a side: `n,...`"),
+    s("SRP_BENCH_TICKETS", "60", "a team's tickets at the start of a Team Deathmatch: `map` gives the map's own (`tickets_count`), as live; unset, the bench's 60"),
     s("SRP_BENCH_TIER", "unset: the lowest tier", "every bot's tier, `4-5`, `6`, `9-10` or `13-15`: each bot is the lobby's (its role from `bot_roles`, the tier's kits of `bot_profile`), read back as the match server does (`bench_roster`)"),
+    s("SRP_BENCH_TWIST", "none: plain Free for All", "a kit twist on the maps of mode 8: `cowboy` (Saloon, one of its two variations by the seed), `pistols`, `racket` or `roulette`, drawn and dealt over the lobby's kits by the server's own arming (`twist::draw`, `registry::Equipment`) in a room of the bots' equipment level (`SRP_BENCH_TIER`; the caps 6, 10 and 15). The stand-in's bullets, armour and stamina go by the tier's role kit of the gun, or a plain one where no role has the gun, as in Faction Wars"),
     s("SRP_BOT_FLANK_ROUTES", "unset: the mapdata folder's bot-flank-routes.json, else none", "[A320] the flank-route table round the known camp spots (`camp_flank.rs`; `off`: none)"),
-    s("SRP_BOT_FOLIAGE", "unset: bot-foliage.json of the mapdata folder, if any", "the bushes a sight line crosses (JSON, scripts/foliage-volumes); empty or `off`: none"),
     s("SRP_BOT_GRASS", "unset: bot-grass.json of the mapdata folder, if any", "the grass a sight line crosses (JSON, scripts/foliage-volumes --grass); empty or `off`: none"),
+    s("SRP_BOT_LEAVES", "unset: bot-leaves.bin of the mapdata folder (a run without it is refused)", "the leaves of the map's plants, which hide a man (scripts/foliage-volumes); empty or `off`: none"),
     s("SRP_BOT_ROUTES", "unset: no human routes", "the routes table (JSON)"),
     s("SRP_DECISIONS_OUT", "unset", "a file the run's decisions line is appended to"),
     s("SRP_GAME_DATA", "unset: the run is refused (`real_maps::game_data`; the built-in test archive builds other grids)", "the server's game data (`server-game-data.db`) the run is on, read and checked as srp reads it (`game_data::init`); a file that fails refuses the run"),
@@ -107,7 +114,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "[A320] `1`: the writer's short routes (starts 25-45 m out, firing floors 8-18 m, routes of 60 m at most; a human route keeps its last 60 m)",
     ),
     s("SRP_WRITE_FLANK_ROUTES", "off", "[A320] a path: `write_flank_routes` (tests/flank_build.rs) writes the flank-route table there"),
-    s("SRP_WRITE_GOLDEN", "off", "a path: the made-up match test writes its counts there instead of comparing (tallies/owner/golden.rs)"),
+    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits/faction_arms.rs, to `data/`)"),
     // The bots' side: tuning of the bench's bots.
     s("SRP_BENCH_BATTERY_SIGHT_M", "the tuning's", "SenseTuning::battery_sight_m"),
     s("SRP_BENCH_CAMPER", "unset", "the place of the stand-in camper"),
@@ -234,7 +241,18 @@ pub(crate) const SETTINGS: &[Setting] = &[
 
 /// Settings that shape the stand-in's world or the bots' roster though they are not tagged `**model**`: the line of the
 /// bench's models names them too.
-const WORLD_SETTINGS: [&str; 5] = ["SRP_BENCH_PING", "SRP_BENCH_WEAPONS", "SRP_BENCH_TIER", "SRP_BENCH_RUSHER", "SRP_BENCH_ONE_SIDE"];
+const WORLD_SETTINGS: [&str; 10] = [
+    "SRP_BENCH_ARMS",
+    "SRP_BENCH_RACE_KILLS",
+    "SRP_BENCH_FACTION_WARS",
+    "SRP_BENCH_PING",
+    "SRP_BENCH_WEAPONS",
+    "SRP_BENCH_TICKETS",
+    "SRP_BENCH_TIER",
+    "SRP_BENCH_RUSHER",
+    "SRP_BENCH_ONE_SIDE",
+    "SRP_BENCH_TWIST",
+];
 
 /// The `bench models:` line: every `**model**` setting of [`SETTINGS`] (and [`WORLD_SETTINGS`]) with the value this run
 /// has: the one in the environment, else its default as the table words it. Read from the table, so a setting added
@@ -272,7 +290,7 @@ pub(crate) fn models_line(settings: &BenchSettings) -> String {
 ///   kit (0x331C50, 0x2D5AE0; `ren_gloves_1` -8 % since revision 38); on with `aim.combat.kit_recoil`.
 /// - `SRP_BENCH_PROTECTION`: PROVEN, every spawn at a respawn point protects for the point's time (0x316E72..0x316E96), a
 ///   team's base zone its own bodies inside it (0x31AD03..0x31AD15), a gun's shot ends it (exe patch 179); the live server
-///   gives the bots the points' time (`game/driven.rs`, `set_spawn_protection_ms`).
+///   gives the bots the points' time (`game/driven.rs`, `set_spawn_protection`).
 const LIVE_DEFAULTS: [(&str, &str); 7] = [
     ("SRP_BENCH_WEAPONS", "1"),
     ("SRP_BENCH_BODY_BLOCK_M", "0.76"),
@@ -391,7 +409,7 @@ pub(crate) enum EnemyLanes {
     Both,
     /// The bots of this team only. In Player vs Bots the one human is on team 0, so team 1's bots meet a human and team 0's
     /// meet bots: `team1` is that match; both teams placing traps twice a match was the over-count of an-gear-moves 3.3.
-    OnlyTeam(u8),
+    OnlyTeam(Side),
 }
 
 /// A setting that is a number: unset is none, a value that is not a number is an error.
@@ -408,8 +426,8 @@ impl EnemyLanes {
     pub(crate) fn parse(value: Option<&str>) -> Result<Self, String> {
         match value.map(str::trim) {
             None | Some("off" | "0") => Ok(Self::Off),
-            Some("team0") => Ok(Self::OnlyTeam(0)),
-            Some("team1") => Ok(Self::OnlyTeam(1)),
+            Some("team0") => Ok(Self::OnlyTeam(Side::FIRST)),
+            Some("team1") => Ok(Self::OnlyTeam(Side::SECOND)),
             Some("on" | "1" | "both" | "") => Ok(Self::Both),
             Some(other) => Err(format!("SRP_BENCH_ENEMY_HUMAN_LANES={other:?}: off, team0, team1 or on")),
         }
@@ -419,12 +437,12 @@ impl EnemyLanes {
         Self::parse(bench_settings().var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()).unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// Whether the bots of `team` take every body of the other team for a human.
-    pub(crate) fn applies_to(self, team: u8) -> bool {
+    /// Whether the bots of `side` take every body of the other team for a human.
+    pub(crate) fn applies_to(self, side: Side) -> bool {
         match self {
             Self::Off => false,
             Self::Both => true,
-            Self::OnlyTeam(only) => only & 1 == team & 1,
+            Self::OnlyTeam(only) => only == side,
         }
     }
 }
@@ -497,7 +515,7 @@ mod tests {
         assert!(!zero.is_on("SRP_BENCH_WEAPONS"));
         let own = BenchSettings::from_pairs(&[("SRP_BENCH_BODY_BLOCK_M", "0.5"), ("SRP_BENCH_ENEMY_HUMAN_LANES", "team1")]).with_live_defaults();
         assert_eq!(own.number::<f32>("SRP_BENCH_BODY_BLOCK_M"), Some(0.5));
-        assert_eq!(EnemyLanes::parse(own.var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()), Ok(EnemyLanes::OnlyTeam(1)));
+        assert_eq!(EnemyLanes::parse(own.var("SRP_BENCH_ENEMY_HUMAN_LANES").ok().as_deref()), Ok(EnemyLanes::OnlyTeam(Side::SECOND)));
     }
 
     /// The table words each live default as the value the code gives, and the models line shows the value the run has.

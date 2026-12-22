@@ -22,7 +22,7 @@ impl Bots {
         if trying || leg_held || bot.motor.letting_go() || bot.motor.lining_up() {
             bot.stuck.reset();
         } else if bot.control.reacts()
-            && let Some((recovery, by_keys)) = bot.stuck.walking_in(time, feet, meant, meant_net, keys, &self.tunings.of(bot.team).unstick)
+            && let Some((recovery, by_keys)) = bot.stuck.walking_in(time, feet, meant, meant_net, keys, &self.sides.tuning_of(bot.side).unstick)
         {
             self.fix_unstick(ctx, recovery, by_keys);
             return ControlFlow::Break(());
@@ -110,7 +110,7 @@ impl Bots {
         let bot = self.bots.get_mut(place)?.as_mut()?;
         // [unstick] Held at the top of a drop its route goes down (A199): the drops off where it stands are shut to its
         // searches, so the next one takes another way down, or none is left (`Stuck::hopeless`).
-        if let Some(shut) = self.tunings.of(bot.team).unstick.drop_shut
+        if let Some(shut) = self.sides.tuning_of(bot.side).unstick.drop_shut
             && let Some(tactics) = self.tactics.as_ref()
             && bot.routing.route.as_ref().is_some_and(|(route, _)| route.heads_down_from(feet))
         {

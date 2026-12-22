@@ -83,13 +83,13 @@ pub(super) struct ResupplyNow {
 pub(super) fn nearly_dry(bots: &Bots, bot: &super::super::Bot, feet: Vec3) -> Nearly {
     use crate::v026g::bots::plays::{self, Rank};
     let ammo = bot.ammo();
-    if ammo.missing() == 0 || ammo.share() > bots.tunings.of(bot.team).number(plays::resupply::n::DRY_SHARE) {
+    if ammo.missing() == 0 || ammo.share() > bots.sides.tuning_of(bot.side).number(plays::resupply::n::DRY_SHARE) {
         return Nearly::Fine;
     }
     let bound = bot
         .playing.assignment
         .as_ref()
-        .and_then(|a| bots.tunings.of(bot.team).plays.get(&a.kind))
+        .and_then(|a| bots.sides.tuning_of(bot.side).plays.get(&a.kind))
         .is_some_and(|play| play.rank == Rank::Objective);
     if !bound {
         return Nearly::Other;
@@ -98,7 +98,7 @@ pub(super) fn nearly_dry(bots: &Bots, bot: &super::super::Bot, feet: Vec3) -> Ne
         Go::To { at, .. } => at,
         Go::Stay => feet,
     };
-    let extra_m = bot.side.and_then(|side| {
+    let extra_m = bot.map_side.and_then(|side| {
         let world = &bots.tactics.as_ref()?.world;
         world
             .map
@@ -254,7 +254,7 @@ impl ResupplyCounts {
                     shooter == l.place
                         && t >= l.at
                         && t <= l.end
-                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.team != s.team)
+                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.side != s.side)
                 })
                 .count() as u32
         };
@@ -323,7 +323,7 @@ impl ResupplyCounts {
                     shooter == e.place
                         && t >= e.at
                         && t <= e.end
-                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.team != s.team)
+                        && game.bodies.get(victim).zip(game.bodies.get(shooter)).is_some_and(|(v, s)| v.side != s.side)
                 })
                 .count() as u32
         };

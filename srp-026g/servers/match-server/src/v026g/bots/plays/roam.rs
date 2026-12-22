@@ -61,8 +61,10 @@ use super::{
     Candidate, Ctx, Family, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations,
 };
+use super::goals::Headway;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
+use crate::v026g::bots::side::Side;
 
 /// Maximum vertical gap (m) for a position to count as on the same floor as a
 /// route waypoint (storeys on stacked maps are >= 3.0 m apart).
@@ -170,6 +172,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: true,
     tuning,
     numbers: NUMBERS,
 };
@@ -182,13 +185,13 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // Human routes: one candidate; the route is drawn when it starts.
     if cx
         .bot
-        .side
+        .map_side
         .is_some_and(|side| cx.tactics.routes_of(side).next().is_some())
     {
         out.extend(cx.candidate(PlayKind::Roam, TargetRef::None, None));
         return;
     }
-    let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
+    let Some(enemy) = cx.bot.map_side.and_then(|side| cx.enemy_side(side)) else {
         // No side known yet: anywhere ahead will do.
         out.extend(cx.candidate(PlayKind::Roam, TargetRef::None, None));
         return;
@@ -228,33 +231,6 @@ pub(crate) enum State {
     Looking {
         until: u32,
     },
-}
-
-/// Where the bot last got `headway_m` further on its way, and when.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Headway {
-    at: Vec3,
-    time: u32,
-}
-
-impl Headway {
-    fn new(cx: &Ctx) -> Self {
-        Self {
-            at: cx.me.feet,
-            time: cx.now,
-        }
-    }
-
-    /// Whether the bot has got nowhere for `headway_s` (it stood or went
-    /// round within `headway_m`).
-    fn none(&mut self, cx: &Ctx) -> bool {
-        let num = |number| cx.num(number);
-        if cx.me.feet.distance_xz(self.at) > num(n::HEADWAY_M) {
-            *self = Self::new(cx);
-            return false;
-        }
-        cx.now > self.time + (num(n::HEADWAY_S) * 1000.0) as u32
-    }
 }
 
 impl Ctx<'_> {
@@ -303,17 +279,8 @@ impl Ctx<'_> {
     /// toward the other side's spawns.
     fn roam_goal(&self, target: TargetRef) -> Option<Vec3> {
         self.point_of(target).or_else(|| {
-            let enemy = self.bot.side.and_then(|side| self.enemy_side(side))?;
-            let spawns: Vec<Vec3> = self
-                .tactics
-                .world
-                .map
-                .spawns
-                .iter()
-                .filter(|s| s.team == enemy)
-                .map(|s| s.position)
-                .collect();
-            let first = *spawns.first()?;
+            let enemy = self.bot.map_side.and_then(|side| self.enemy_side(side))?;
+            let first = self.tactics.spawns.of_side(Some(enemy)).next()?.position;
             // Halfway there: never into their spawn area.
             Some(self.me.feet + (first - self.me.feet) * 0.5)
         })
@@ -345,7 +312,7 @@ impl Task {
             .filter(|state| match state {
                 BatteryState::Home(_) => false,
                 BatteryState::Carried(Some(carrier)) => {
-                    cx.view.place(*carrier).is_none_or(|p| p.team != cx.me.team)
+                    cx.view.place(*carrier).is_none_or(|p| p.side != cx.me.side)
                 }
                 _ => true,
             })
@@ -392,7 +359,7 @@ fn follower_behind(cx: &Ctx, follower: &PlaceView, points: &[Vec3]) -> bool {
 /// A human route of the bot's side, drawn by weight (the module's doc);
 /// its points from the first one ahead of the bot.
 fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
-    let side = cx.bot.side?;
+    let side = cx.bot.map_side?;
     let num = |number| cx.num(number);
     let tol = num(n::BEHIND_TOL);
     let all: Vec<_> = cx.tactics.routes_of(side).collect();
@@ -481,7 +448,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             // Teammates out on it (not those still about the bot).
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.team)
+                .team(cx.me.side)
                 .filter(|p| {
                     p.place != cx.me.place
                         && Some(p.place) != cx.bot.partner
@@ -497,7 +464,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                     .filter(|c| {
                         Some(c.who) != cx.bot.partner
                             && !standing.contains(&c.who)
-                            && cx.view.team(cx.me.team).any(|p| p.place == c.who)
+                            && cx.view.team(cx.me.side).any(|p| p.place == c.who)
                     })
                     .count()
             } else {
@@ -570,7 +537,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
         super::super::route_twins::claims(plain[index].1, best.is_some_and(|b| b != index && plain[b].1 > 0));
     }
     #[cfg(test)]
-    super::super::route_twins::drawn(cx.me.place, i32::from(cx.me.team), cx.bot.partner, side, index, cx.now);
+    super::super::route_twins::drawn(cx.me.place, cx.me.side, cx.bot.partner, side, index, cx.now);
     #[cfg(test)]
     if tol.is_finite() && start_index(cx, points, side, num(n::REACH_M), f32::INFINITY) != Some(first) {
         super::super::pair_counts::joined_elsewhere();
@@ -630,13 +597,19 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             headway: Headway::new(cx),
         };
     }
+    // A player alone starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again, nor by one.
+    let open = |at: Vec3| match cx.me.side {
+        Side::Lone(_) => cx.can_go(at),
+        Side::Team(_) => true,
+    };
     // The exit or the way ahead; with no side known, a floor 20-60 m off.
     let goal = cx.roam_goal(target).or_else(|| {
         let grid = &cx.tactics.world.grid;
         (0..32).find_map(|_| {
             let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
             ((20.0..=60.0).contains(&point.distance_xz(cx.me.feet))
-                && cx.tactics.fine_goal(point, cx.now, cx.bot.side))
+                && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side)
+                && open(point))
             .then_some(point)
         })
     });
@@ -663,7 +636,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             me.y,
             me.z + dz * t + dx / length * offset,
         );
-        if cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) && open(via) {
             return State::Via { via, goal, headway };
         }
     }
@@ -689,7 +662,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
                 let p = points[*next];
                 if cx.me.feet.distance_xz(p) < reach {
                     *next += 1;
-                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.side) {
+                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.map_side) {
                     log::debug!(
                         "roam: bot {} skipping unsafe waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
                         cx.me.place,
@@ -788,7 +761,7 @@ mod tests {
     use crate::v026g::bots::know::DangerSpot;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::routes::HumanRoute;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
 
     /// Side 0's two human routes on the field: north past the wall's end
     /// (reward 3), south (reward 1), 20 lives each.
@@ -807,6 +780,40 @@ mod tests {
         ]);
     }
 
+    /// A player alone with no round left has Roam alone, so it keeps it when no way led to its goal, and goes elsewhere then: not
+    /// within reach of a place a search failed to. A bot of a team leaves it for the while, as every play.
+    #[test]
+    fn a_player_alone_never_sets_it_aside() {
+        let offered = |s: &Scenario| {
+            let aside = [(PlayKind::Roam, TargetRef::None, s.view.clock + 20_000)];
+            let mut cx = s.cx(0);
+            cx.bot.set_aside = &aside;
+            let mut out = Vec::new();
+            candidates(&cx, &mut out);
+            !out.is_empty()
+        };
+        let mut team = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        with_routes(&mut team);
+        team.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
+        assert!(!offered(&team));
+        let mut s = Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+        s.dry = true;
+        assert!(offered(&s));
+        // No way to anything on this side of the wall's end but its south.
+        let shut = |at: Vec3| at.z > 14.0;
+        let proofs = (0..=80).step_by(2).flat_map(|x| (14..=40).step_by(2).map(move |z| Vec3::new(x as f32, 0.0, z as f32)));
+        s.no_way_to = proofs.map(|at| (at, s.view.clock + 20_000)).collect();
+        for seed in 0..30 {
+            match start(TargetRef::None, &s.cx(0), &mut Rng::new(seed)) {
+                State::Via { via, goal, .. } => assert!(!shut(via) && !shut(goal), "{via:?} {goal:?}"),
+                State::Going { goal, .. } => assert!(!shut(goal), "{goal:?}"),
+                State::Looking { .. } => {}
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
     /// How often each route is drawn in `n` starts (by its last point's z).
     fn draws(s: &Scenario, n: u64) -> (usize, usize) {
         let (mut north, mut south) = (0, 0);
@@ -823,7 +830,7 @@ mod tests {
 
     #[test]
     fn human_routes_are_drawn_by_their_reward_not_always_the_best() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         with_routes(&mut s);
         s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         // One roam candidate, the route drawn at its start.
@@ -862,21 +869,21 @@ mod tests {
             ]);
             s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         };
-        let mut out = Scenario::field(Mode::Batteries);
+        let mut out = Scenario::field(Mode::Teams(TeamMode::Batteries));
         routes(&mut out);
         for _ in 0..10 {
             out.battery(BatteryState::Free(Vec3::new(40.0, 0.0, 30.0)));
         }
         let (north, south) = draws(&out, 400);
         assert!(north > 220, "batteries out: {north} {south}");
-        let mut home = Scenario::field(Mode::Batteries);
+        let mut home = Scenario::field(Mode::Teams(TeamMode::Batteries));
         routes(&mut home);
         for _ in 0..10 {
             home.battery(BatteryState::Home(0));
         }
         let (north, south) = draws(&home, 400);
         assert!(north < 120, "batteries home: {north} {south}");
-        let mut tdm = Scenario::field(Mode::TeamDeathmatch);
+        let mut tdm = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         routes(&mut tdm);
         let (north, south) = draws(&tdm, 400);
         assert!(north < 120, "Team Deathmatch: {north} {south}");
@@ -886,7 +893,7 @@ mod tests {
     /// nearest it when that lies back toward the bot's home.
     #[test]
     fn a_run_does_not_start_on_a_route_point_behind_the_bot() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(50.0, 0.0, 33.0));
         let cx = s.cx(0);
         let points: Vec<Vec3> = [(40.0, 33.0), (30.0, 32.0), (62.0, 33.0), (70.0, 30.0)]
@@ -904,7 +911,7 @@ mod tests {
 
     #[test]
     fn a_route_starting_far_off_is_drawn_less_than_one_starting_near() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let route = |points: &[(f32, f32)]| HumanRoute {
             team: 0,
             lives: 20,
@@ -927,7 +934,7 @@ mod tests {
 
     #[test]
     fn a_teammate_killed_on_a_route_turns_bots_to_the_other() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         with_routes(&mut s);
         s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         let now = s.view.clock;
@@ -945,7 +952,7 @@ mod tests {
     #[test]
     fn a_teammates_fresh_draw_counts_as_one_on_the_route_when_the_switch_is_on() {
         let north_of = |claimed: bool, drawn_ago: u32, partner: bool| {
-            let mut s = Scenario::field(Mode::Batteries);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
             with_routes(&mut s);
             s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
             s.bot(4, 0, Vec3::new(4.0, 0.0, 14.0));
@@ -970,7 +977,7 @@ mod tests {
     #[test]
     fn fresh_claims_change_only_the_roam_draw_and_end_with_the_run() {
         let world = |claimed: bool| {
-            let mut s = Scenario::field(Mode::TeamDeathmatch);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             with_routes(&mut s);
             s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
             s.bot(4, 0, Vec3::new(4.0, 0.0, 14.0));
@@ -1004,7 +1011,7 @@ mod tests {
     /// it ended at its first step and was drawn again (Cologne's loops).
     #[test]
     fn a_route_bad_where_it_starts_is_not_drawn() {
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         with_routes(&mut s);
         s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         let now = s.view.clock;
@@ -1034,7 +1041,7 @@ mod tests {
     /// the commander picks again; one that walks on does not.
     #[test]
     fn a_bot_that_gets_nowhere_on_its_way_ends_the_run() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         let mut rng = Rng::new(1);
         let goal = Vec3::new(50.0, 0.0, 15.0);
@@ -1072,7 +1079,7 @@ mod tests {
     /// where bot 2 stands (z 30), the leader at (0, 30): the route's end is
     /// at (50, 33).
     fn leader_on_route(follower_x: f32) -> (Scenario, State) {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(0.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(follower_x, 0.0, 30.0));
         s.partner = Some(2);
@@ -1139,7 +1146,7 @@ mod tests {
 
     #[test]
     fn a_bot_walks_its_human_route_point_by_point_then_looks_about() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         with_routes(&mut s);
         s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
         let steps = s.run(0, PlayKind::Roam, TargetRef::None, 200, 300, 3.5);
@@ -1174,7 +1181,7 @@ mod tests {
 
     #[test]
     fn enemy_on_another_floor_does_not_block_upper_floor_route() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tactics = crate::v026g::bots::tactics::Tactics::new(
             crate::v026g::bots::tactics::tests::platform_world(),
             1.0,
@@ -1236,7 +1243,7 @@ mod tests {
         use crate::v026g::bots::tuning::{Personalities, Personality};
 
         let make = |north_roles: Vec<RouteRole>, south_roles: Vec<RouteRole>, personality: Personality| {
-            let mut s = Scenario::field(Mode::TeamDeathmatch);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             s.tuning.personalities = Personalities(vec![personality]);
             s.personality = 0;
             let route = |roles: Vec<RouteRole>, points: &[(f32, f32)]| HumanRoute {
@@ -1303,12 +1310,12 @@ mod tests {
 
     #[test]
     fn wide_flank_routes_keep_relaxed_join_ahead_and_behind_tol() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         // Far lateral start (~45 m away) vs near start (~17 m away):
         // With Flank tag, join_min is relaxed (0.65 vs 0.30) so north is drawn noticeably more
         // than an identical untagged far route.
         let make_far = |roles: Vec<RouteRole>| {
-            let mut sc = Scenario::field(Mode::TeamDeathmatch);
+            let mut sc = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             sc.number(n::JOIN_M, 60.0);
             let route = |r: Vec<RouteRole>, points: &[(f32, f32)]| HumanRoute {
                 team: 0,
@@ -1357,7 +1364,7 @@ mod tests {
         use crate::v026g::bots::anomalies::Control;
         use crate::v026g::bots::hazards::Activity;
         let hazard_at = Vec3::new(35.0, 0.0, 33.0);
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.tactics = crate::v026g::bots::tactics::Tactics::new(
             crate::v026g::bots::tactics::tests::field_with(|map| {
                 map.zones.push(mapdata::Zone {

@@ -897,17 +897,18 @@ package survarium.rooms
                 {
                     var f:Array = RoomsWire.fields(rows[i]);
                     // `players` its humans, `standingBots` a mixed room's bots, `free` the places a
-                    // join takes now (the server's): none, and Join queues.
+                    // join takes now (the server's): none, and Join queues. `ownPlayers` as the
+                    // state's `Z` row (none from an older server).
                     _rooms.push({"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
                         "players": int(f[4]), "phase": int(f[5]), "secs": int(f[6]), "map": int(f[7]),
                         "kind": RoomsWire.listKind(f[8]), "name": f[9], "standingBots": int(f[10]), "free": int(f[11]),
-                        "rosterFull": int(f[11]) == 0});
+                        "rosterFull": int(f[11]) == 0, "ownPlayers": f.length > 12 ? int(f[12]) : 0});
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
                 {
                     var r0:Object = _rooms[q];
-                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.free].join(",") + "|";
+                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.free, r0.ownPlayers].join(",") + "|";
                 }
                 sig += _total;
                 // A squad's soldier has Join and New room greyed: drawn
@@ -1048,7 +1049,8 @@ package survarium.rooms
                     "wait": int(head[6]), "phase": int(head[7]), "secs": int(head[8]), "owner": head[9] == "1",
                     "pool": int(head[10]), "serial": int(head[12]), "kind": RoomsWire.stateKind(head[13], rows), "next": int(head[14]), "min": int(head[15]),
                     "standingBots": int(head[17]), "mixed": head.length > 18, "botCards": int(head[18]),
-                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null};
+                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null,
+                    "ownPlayers": 0};
                 var squads:String = "";
                 _roomAt = getTimer();
                 // A new vote (another room, or after its match): its alert
@@ -1085,6 +1087,10 @@ package survarium.rooms
                         _room.last = int(r[1]);
                         _room.lastMode = r.length > 2 ? int(r[2]) : 0;
                     }
+                    // `Z;<players>`: its match has bots and each player on its own, this many in
+                    // all (none: two sides of its size).
+                    else if (r[0] == "Z")
+                        _room.ownPlayers = int(r[1]);
                 }
                 // Why a join from the All rooms tab (or a room made) left us
                 // here, said once; our own word (a PIN not of 4 digits) stays
@@ -1523,7 +1529,7 @@ package survarium.rooms
             }
             var left:int = _room.secs - int((getTimer() - _roomAt) / 1000);
             var tail:String = _room.phase == RoomPhase.COUNTDOWN || _room.phase == RoomPhase.VOTE ? RoomsText.clock(left)
-                : _room.phase == RoomPhase.IN_MATCH ? say("st_srp_rooms_in_match") : _room.members.length + "/" + _room.size * 2;
+                : _room.phase == RoomPhase.IN_MATCH ? say("st_srp_rooms_in_match") : _room.members.length + "/" + RoomsLook.places(_room);
             setTab(say("st_srp_rooms_room") + " " + tail);
         }
 

@@ -510,6 +510,14 @@ pub(crate) fn holds_merged(held: &[HeldLine], min_kills: u32, merge_m: f32) -> V
     held.iter().filter(|l| kills(l) >= min_kills as usize).cloned().collect()
 }
 
+/// The held spots a side does something about: [`holds`], or [`holds_merged`] with a merge distance in its tuning.
+pub(crate) fn cued_holds(held: &[HeldLine], t: &super::super::tuning::ThreatTuning) -> Vec<HeldLine> {
+    match t.cue_merge_m {
+        Some(m) => holds_merged(held, t.job_kills, m),
+        None => holds(held, t.job_kills),
+    }
+}
+
 /// The team's jobs at `now` (K2), and what changed:
 /// - a job ends when its spot is no longer held (`unheld` says why), when a
 ///   holder goes down (missing from `mates`: no refill of a dead holder in

@@ -26,7 +26,8 @@ fn cell(p: Vec3) -> Cell {
 
 /// One route choice.
 struct Choice {
-    team: u8,
+    /// Its bot's crew.
+    crew: usize,
     /// The first route of a life (from the spawn).
     first: bool,
     start: Cell,
@@ -169,7 +170,7 @@ impl RouteTopic for Corridors {
                 continue;
             }
             self.choices.push(Choice {
-                team: body.team,
+                crew: body.crew.index(),
                 first,
                 start: cell(route.point_at(0.0)),
                 end: cell(end),
@@ -180,14 +181,14 @@ impl RouteTopic for Corridors {
     }
 
     fn line(&mut self, _run: &RouteRun, line: &mut Line) {
-        // The keys: a life's first route by (team, end cell); every route by (team, start cell, end cell).
-        let mut spawn: BTreeMap<(u8, Cell), Vec<&Choice>> = BTreeMap::new();
-        let mut all: BTreeMap<(u8, Cell, Cell), Vec<&Choice>> = BTreeMap::new();
+        // The keys: a life's first route by (crew, end cell); every route by (crew, start cell, end cell).
+        let mut spawn: BTreeMap<(usize, Cell), Vec<&Choice>> = BTreeMap::new();
+        let mut all: BTreeMap<(usize, Cell, Cell), Vec<&Choice>> = BTreeMap::new();
         for c in &self.choices {
             if c.first {
-                spawn.entry((c.team, c.end)).or_default().push(c);
+                spawn.entry((c.crew, c.end)).or_default().push(c);
             }
-            all.entry((c.team, c.start, c.end)).or_default().push(c);
+            all.entry((c.crew, c.start, c.end)).or_default().push(c);
         }
         let mut words = vec![format!(
             "choices {} firsts {}",

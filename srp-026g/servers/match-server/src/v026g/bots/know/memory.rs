@@ -1,10 +1,11 @@
 //! What one bot knows of each enemy ([`Memory`]): the percepts of its senses with their source ([`Source`]), the track made of them, and how
-//! long a sight holds ([`SightWindow`]).
+//! long a sight holds ([`SightWindow`]). Whom leaves hide it notices later, or not at all ([`Memory::notices`]).
 
 use mapdata::Vec3;
 
 use super::super::tuning::{CheatTuning, SenseTuning};
 use super::super::view::{MatchView, Place};
+use super::noticing::{Look, Noticing};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum CheatKind {
@@ -21,8 +22,7 @@ pub(crate) enum Source {
     Told {
         by: Place,
     },
-    /// What a human's HUD shows (the kill feed, markers).
-    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make it: no HUD fact becomes a track"))]
+    /// What everyone's HUD shows of him (`know::minimap`).
     Hud,
     Cheat(CheatKind),
 }
@@ -180,6 +180,8 @@ pub(crate) enum Miss {
     Blocked,
     /// No part of him shows, and a smoke cloud hides some (`smoke.rs`): lost as behind a wall.
     Smoke,
+    /// He shows, but leaves hide him: not noticed, or lost behind them ([`Memory::notices`]).
+    Leaves,
     /// Dead, gone, or another life than the one seen (`PlaceView::spawned`).
     Dead,
 }
@@ -349,6 +351,8 @@ pub(crate) struct Memory {
     /// The reflex's target, which is looked at every tick and so is never
     /// held ([`SightWindow::hold_ms`]).
     target: Option<Place>,
+    /// The men it looks at, for the leaves that may hide them.
+    noticing: Noticing,
     /// [measure] The sight refresh's activity, cumulative (nothing reads it to decide): the sights a look
     /// kept ([`Self::refresh_sight`]), and the times a think found a sight that is not the target's still up
     /// by the hold alone (no sensing of him at that think).
@@ -394,9 +398,18 @@ impl Memory {
         })
     }
 
+    /// Whether the bot sees the man of `look`, to whom it has a clear line, for the leaves that hide him ([`super::noticing`]):
+    /// asked at each look before he becomes a percept. `now` is the clock of [`Self::seen`], `leaves_s` `SenseTuning::leaves_s`.
+    pub(crate) fn notices(&mut self, look: &Look, now: u32, leaves_s: f32) -> bool {
+        let had = self.seen(look.who, now, look.time).is_some();
+        self.noticing.look(look, had, leaves_s)
+    }
+
     /// Takes in a think's percepts. `notice_ms(percept)` is the noticing
     /// delay for a new sight, asked only when one begins (or a track is
-    /// made); `forget_ms` and `drop_ms` the fading.
+    /// made) and not where leaves had a part in it ([`Self::notices`]):
+    /// there the delay is what is left at each look; `forget_ms` and
+    /// `drop_ms` the fading.
     pub(crate) fn update(
         &mut self,
         percepts: &[Percept],
@@ -406,6 +419,12 @@ impl Memory {
         drop_ms: u32,
     ) {
         let (window, target, next_think) = (self.window, self.target, self.next_think);
+        for heard in percepts.iter().filter(|percept| percept.source == Source::Heard) {
+            self.noticing.knows(heard.who, heard.at, heard.time);
+        }
+        let noticing = &self.noticing;
+        let left_ms = |percept: &Percept| (percept.source == Source::Seen).then(|| noticing.left_ms(percept.who, percept.time)).flatten();
+        let notice_ms = |percept: &Percept| left_ms(percept).unwrap_or_else(|| notice_ms(percept));
         for percept in percepts {
             match self.tracks.iter_mut().find(|t| t.who == percept.who) {
                 Some(track) => {
@@ -438,6 +457,8 @@ impl Memory {
                             track.sight_since = Some(percept.time);
                             track.notice_ms = notice_ms(percept);
                             track.missed = None;
+                        } else if let (Some(since), Some(left_ms)) = (track.sight_since, left_ms(percept)) {
+                            track.notice_ms = percept.time.saturating_sub(since) + left_ms;
                         }
                         // A test that found him takes a failed look back.
                         if replaces {
@@ -552,8 +573,10 @@ impl Memory {
 
     /// A look at the live sight of `who` at `sight_clock` found him gone,
     /// for `miss`. The first failure starts the grace ([`SIGHT_GRACE_MS`]),
-    /// later ones do not extend it; his death ends the sight at once. The
-    /// track keeps its last place.
+    /// later ones do not extend it; his death, or the leaves he is lost
+    /// behind, end the sight at once: he still shows there, and the next
+    /// look at the target would take a failure back. The track keeps its
+    /// last place.
     pub(super) fn fail_sight(&mut self, who: Place, miss: Miss, sight_clock: u32) {
         let window = self.window;
         if !window.refresh {
@@ -565,7 +588,7 @@ impl Memory {
         if track.source != Source::Seen || !track.unbroken(sight_clock, window) {
             return;
         }
-        if miss == Miss::Dead {
+        if matches!(miss, Miss::Dead | Miss::Leaves) {
             track.sight_since = None;
             track.missed = None;
         } else {
@@ -597,5 +620,6 @@ impl Memory {
     /// An enemy died: it is not where it was.
     pub(crate) fn forget(&mut self, who: Place) {
         self.tracks.retain(|track| track.who != who);
+        self.noticing.forget(who);
     }
 }

@@ -41,6 +41,7 @@ use std::sync::Mutex;
 use mapdata::{ExitJump, ExitReach, NodeId, PocketExit, PocketId, Vec3, WalkGrid};
 
 use super::path::{self, Route};
+use super::side::Side;
 use super::view::Place;
 
 /// How far a floor may be over the feet and still be theirs, m: a body stands on its floor (the reckoning's feet are the grid's
@@ -153,7 +154,7 @@ pub(super) struct Board {
 #[derive(Debug, Default)]
 struct Shared {
     /// Exits that got a bot of the team out of a pocket.
-    worked: Vec<(u8, PocketId, PocketExit)>,
+    worked: Vec<(Side, PocketId, PocketExit)>,
     trapped: HashMap<Place, Trapped>,
     /// Whether a pocket has a standing exit and a steep one, as asked.
     standing: HashMap<PocketId, (bool, bool)>,
@@ -166,13 +167,13 @@ impl Board {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// The exits of `pocket` that got a bot of `team` out, latest first.
-    fn worked(&self, team: u8, pocket: PocketId) -> Vec<PocketExit> {
+    /// The exits of `pocket` that got a bot of `side` out, latest first.
+    fn worked(&self, side: Side, pocket: PocketId) -> Vec<PocketExit> {
         self.shared()
             .worked
             .iter()
             .rev()
-            .filter(|&&(t, p, _)| t == team && p == pocket)
+            .filter(|&&(s, p, _)| s == side && p == pocket)
             .map(|&(_, _, exit)| exit)
             .collect()
     }
@@ -186,8 +187,8 @@ impl Board {
 
     /// [`Self::learn`], for tests of a team that got out by itself.
     #[cfg(test)]
-    pub(super) fn learn_for_test(&self, team: u8, pocket: PocketId, exit: PocketExit) {
-        self.learn(team, pocket, exit);
+    pub(super) fn learn_for_test(&self, side: Side, pocket: PocketId, exit: PocketExit) {
+        self.learn(side, pocket, exit);
     }
 
     /// [`Self::set_trapped`], for tests of a trapped bot's plays.
@@ -196,12 +197,12 @@ impl Board {
         self.set_trapped(place, trapped);
     }
 
-    fn learn(&self, team: u8, pocket: PocketId, exit: PocketExit) {
+    fn learn(&self, side: Side, pocket: PocketId, exit: PocketExit) {
         let mut shared = self.shared();
         shared
             .worked
-            .retain(|&(t, p, e)| !(t == team && p == pocket && e.to == exit.to));
-        shared.worked.push((team, pocket, exit));
+            .retain(|&(s, p, e)| !(s == side && p == pocket && e.to == exit.to));
+        shared.worked.push((side, pocket, exit));
     }
 
     /// `place`'s bot trapped in a pocket, if it is.
@@ -226,10 +227,10 @@ impl Board {
 /// were learned in 12 batt bench runs). A steep exit is not a carrier's
 /// either: a jump onto steep ground is not proven to hold, with a battery
 /// or without.
-pub(super) fn way_out(grid: &WalkGrid, board: &Board, team: u8, pocket: PocketId, carrying: bool) -> bool {
+pub(super) fn way_out(grid: &WalkGrid, board: &Board, side: Side, pocket: PocketId, carrying: bool) -> bool {
     let (standing, steep) = jump_exits(grid, board, pocket);
     board
-        .worked(team, pocket)
+        .worked(side, pocket)
         .iter()
         .any(|exit| !carrying || exit.jump == ExitJump::Standing)
         || standing
@@ -268,13 +269,13 @@ fn jump_exits(grid: &WalkGrid, board: &Board, pocket: PocketId) -> (bool, bool) 
 fn exits(
     grid: &WalkGrid,
     board: &Board,
-    team: u8,
+    side: Side,
     pocket: PocketId,
     from: NodeId,
     reach: mapdata::Reach,
 ) -> Vec<(PocketExit, u8)> {
     let all = grid.pocket_exits(from);
-    let worked = board.worked(team, pocket);
+    let worked = board.worked(side, pocket);
     let walked = walked_to(
         grid,
         pocket,
@@ -388,7 +389,7 @@ fn order(all: &[PocketExit], worked: Vec<PocketExit>) -> Vec<(PocketExit, u8)> {
 #[derive(Clone, Copy)]
 pub(super) struct Body {
     pub(super) place: Place,
-    pub(super) team: u8,
+    pub(super) side: Side,
     pub(super) feet: Vec3,
     /// Its legs let it jump now: with none, the try's and the giving up's clocks stand still.
     pub(super) may_jump: bool,
@@ -440,7 +441,7 @@ fn step(
     goal: Vec3,
     time: u32,
 ) -> Out {
-    let Body { place, team, feet, may_jump, grounded, reach } = body;
+    let Body { place, side, feet, may_jump, grounded, reach } = body;
     let mut events = Vec::new();
     // The floor the feet are on or over, never one over them while mid-air: the reckoned body in a jump's air (`kin.jump_arc`)
     // has its feet over the pit's floor and under the rim's, and the nearest floor (`locate` looks 1 m up) was the rim's: the jump
@@ -461,7 +462,7 @@ fn step(
                 && grid.returns(node)
                 && let Some(&(exit, _)) = old.exits.get(old.at)
             {
-                board.learn(team, old.pocket, exit);
+                board.learn(side, old.pocket, exit);
                 events.push(Event::Worked(exit));
             }
             board.set_trapped(place, None);
@@ -504,11 +505,11 @@ fn step(
             escape.insert(Escape {
                 pocket,
                 since: time,
-                exits: exits(grid, board, team, pocket, node, reach),
+                exits: exits(grid, board, side, pocket, node, reach),
                 at: 0,
                 trying: None,
                 gave_up: false,
-                shut: (grid.in_shut_pocket(node) && grid.pocket_exits(node).is_empty() && board.worked(team, pocket).is_empty())
+                shut: (grid.in_shut_pocket(node) && grid.pocket_exits(node).is_empty() && board.worked(side, pocket).is_empty())
                     .then_some(pocket),
                 last: time,
                 held: 0,

@@ -80,7 +80,7 @@ impl Via {
 
 /// Whether `p` is a waypoint to walk to now: a floor for a goal, with no proof against it and not in a held shooter's lanes.
 fn holds_good(cx: &Ctx, p: Vec3) -> bool {
-    cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+    cx.tactics.fine_goal(p, cx.now, cx.bot.map_side)
         && !cx.no_way_lately(p)
         && !cx.team.orders.threat.held.iter().any(|line| line.covers(p))
 }
@@ -119,7 +119,7 @@ struct Choice {
 /// The routes a walk to `goal` draws from ([`objective_way`]); none with no side, a near goal or no direct way to it.
 fn choices(cx: &Ctx, goal: Vec3) -> Option<Vec<Choice>> {
     let set = &cx.tuning.spacing.objective_way;
-    let side = cx.bot.side?;
+    let side = cx.bot.map_side?;
     let me = cx.me.feet;
     if me.distance_xz(goal) < APPROACH_MIN_M {
         return None;
@@ -129,7 +129,7 @@ fn choices(cx: &Ctx, goal: Vec3) -> Option<Vec<Choice>> {
     if ways.is_empty() {
         return Some(Vec::new());
     }
-    let open = |region: u32| cx.tactics.region_allowed_from(region, cx.now, cx.bot.side, false, me);
+    let open = |region: u32| cx.tactics.region_allowed_from(region, cx.now, cx.bot.map_side, false, me);
     let direct = way_through(cx.tactics, &[me, goal], &open)?;
     let most = most_m(direct.cost, set);
     let direct_met = enemy_by(cx, &direct.points) || enemy_by(cx, &[goal]);
@@ -203,7 +203,7 @@ fn weight(cx: &Ctx, side: i32, route: usize, way: &[Vec3], ratio: f32) -> f32 {
     let mates = cx
         .team
         .route_claims_of_others(cx.me.place, side, route, cx.now, fresh_ms)
-        .filter(|claim| cx.view.team(cx.me.team).any(|mate| mate.place == claim.who))
+        .filter(|claim| cx.view.team(cx.me.side).any(|mate| mate.place == claim.who))
         .count();
     let on = num(roam::n::ON_ROUTE_M);
     let deaths = cx

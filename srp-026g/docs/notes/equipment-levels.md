@@ -12,7 +12,8 @@ available at that level. A results card makes a fresh roll with the same odds.
 
 Cosmetics keep their own odds and ownership checks. A qualified finish still pays 30,000
 silver on top of the rows. The same base pay applies to players and bots as opponents.
-Daily bonuses and quests retain their eligibility rules. Private matches remain unpaid.
+Daily bonuses and quests count in both; against bots only for a player who played the match
+to its end. Private matches remain unpaid.
 Bot matches still require participation and a finish. Account XP, skills and faction ranks
 are separate from equipment level.
 

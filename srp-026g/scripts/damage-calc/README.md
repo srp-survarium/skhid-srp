@@ -2,7 +2,7 @@
 
 A single-page shooter-vs-target damage calculator for 0.26g, in every language of the site's. The website serves it at `/wiki/calculator`, a section of the wiki (`srp-026g/servers/web-server/src/damage.rs`, spec in `docs/notes/damage_calculator.md`). It covers:
 
-- every weapon, ammo and armour piece, and every body part and distance
+- every weapon, ammo and armour piece, and every body part and distance; but no gun players can come by nowhere, nor the rounds it alone fires (`scripts/released-game/hidden_items.py`, the server's own rule)
 - a shot sequence: shots one after another at the parts picked (each its distance), the target's pools after each
 - weapon and armour modifications (bonuses only)
 - a wall in front of the target (the game's materials)

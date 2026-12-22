@@ -17,6 +17,8 @@ use super::pvb_tests::with_gear;
 use super::*;
 use crate::v026g::LiveView;
 
+mod alone_with_bots;
+mod every_version;
 mod free_for_all;
 mod scaling;
 mod squads;
@@ -1673,6 +1675,7 @@ fn a_member_who_cannot_go_into_the_match_is_told_why() {
         (Closed::Full, "J;-1;4"),
         (Closed::Ending, "J;-1;6"),
         (Closed::NoWorld, "J;-1;8"),
+        (Closed::RaceLate, "J;-1;9"),
     ];
     world.host.closed.locked().insert(ticket, Closed::Loading);
     let joined = rows(&mut world, erin, ROOM_JOIN_BASE + key, 1);
@@ -2436,6 +2439,11 @@ fn a_private_rooms_owner_arranges_the_teams_and_start_plays_them() {
     assert_eq!(teams(&world), [1, 10], "1 v 10");
 }
 
+/// Whether a match on `id` is one of two teams.
+fn of_two_teams(id: MapId) -> bool {
+    maps::map_mode(id).is_some_and(|map| map.mode.sides() == maps::Sides::Teams)
+}
+
 /// The owner's of 2026-11-05: a private room made with bots holds only the
 /// maps the server's bots play, shows no bots, and its match fills each team
 /// with them up to `pvb/default_size`, its members in bots' places. None is
@@ -2456,8 +2464,8 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
         .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
         .map(|entry| entry.map_id)
         .collect();
-    // Every offered map the test data has (it has no Research pack).
-    assert_eq!(bot_maps.len(), crate::v026g::pvb::offered_maps().count());
+    // Every offered map of this pool, of two teams, the test data has (it has no Research pack).
+    assert_eq!(bot_maps.len(), crate::v026g::pvb::offered_maps().filter(|map| of_two_teams(map.id)).count());
     assert!(bot_maps.len() <= entries.len());
     world.core.settings.pvb.enabled = true;
     // Even if every entry were listed, only the offered PvB maps are ready.
@@ -3257,6 +3265,7 @@ fn private_bot_room_selects_mode(mode: maps::GameMode) {
 #[test]
 fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     use crate::v026g::pvb::{BuiltMaps, MAPS, MapFiles};
+    use session::v026g::match_kind::BotsFrom;
     use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
     use survarium::v026g::maps::{self, GameMode};
 
@@ -3277,13 +3286,9 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     let blackout = MapId::new(219);
     let evening = MapId::new(220);
     assert_eq!(project(blackout), project(bat_id));
-    let ffa = maps::playable_in(GameMode::FreeForAll)
-        .next()
-        .expect("a FreeForAll map")
-        .id;
-    // Every map of the bots' modes in the tests' data is offered (timed batteries in its three weathers too): the
-    // unsupported ones are the free-for-all and the unbuilt Fort rain.
-    world.core.settings.maps = vec![bat_id, tdm_id, unbuilt, blackout, evening, ffa];
+    // Every map the tests' data can play is offered: the unsupported ones are one it cannot, and the unbuilt Fort rain.
+    let unoffered = maps::all().iter().find(|map| !MAPS.contains(&map.id)).expect("an unoffered map").id;
+    world.core.settings.maps = vec![bat_id, tdm_id, unbuilt, blackout, evening, unoffered];
     let entries = world.core.room_entries();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = entries.iter().map(|entry| entry.map_id).collect();
@@ -3295,7 +3300,8 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
         ],
     });
     // Only supported PvB maps whose built files exist are reported as ready.
-    let ready = world.core.settings.pvb.bot_maps_ready();
+    let made_with_a_pin = [BotsFrom::Room(Entry::Pin)];
+    let ready = world.core.settings.pvb.bot_maps_ready(&made_with_a_pin);
     assert_eq!(ready, [bat_id, tdm_id, blackout, evening]);
 
     let index_of = |id: MapId| {
@@ -3307,7 +3313,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
 
     let alice = world.connect("Alice");
     // Unavailable maps and modes are refused with code 8 (Bad).
-    for bad_id in [unbuilt, ffa] {
+    for bad_id in [unbuilt, unoffered] {
         let create = RoomCreate {
             pin: Some(1111),
             kind: PrivateKind::WithBots { size: 8 },
@@ -3329,7 +3335,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     let mixed = RoomCreate {
         pin: Some(2222),
         kind: PrivateKind::WithBots { size: 8 },
-        pool: [bat_id, tdm_id, unbuilt, blackout, evening, ffa]
+        pool: [bat_id, tdm_id, unbuilt, blackout, evening, unoffered]
             .into_iter()
             .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),
     };
@@ -3341,11 +3347,11 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     assert!(!room.pool.contains(&unbuilt));
     assert!(room.pool.contains(&blackout));
     assert!(room.pool.contains(&evening));
-    assert!(!room.pool.contains(&ffa));
+    assert!(!room.pool.contains(&unoffered));
 
     // Delete the built files after room creation: starting the room must be refused.
     std::fs::remove_file(dir.join("bat.grid")).unwrap();
-    assert_eq!(world.core.settings.pvb.bot_maps_ready(), [tdm_id]);
+    assert_eq!(world.core.settings.pvb.bot_maps_ready(&made_with_a_pin), [tdm_id]);
     std::fs::remove_file(dir.join("tdm.grid")).unwrap();
     world.take(alice);
     assert!(
@@ -3414,27 +3420,19 @@ fn a_create_in_one_request_without_a_pin_or_malformed_is_refused() {
 #[test]
 fn the_room_list_puts_the_londons_between_the_021_and_069_maps() {
     use maps::{Build, weather};
-    let entry = |id, level, weather| survarium::v026g::lobby::rooms::PoolEntry {
-        map_id: MapId::new(id),
-        level,
-        weather,
-        mode: 2,
-        extra: false,
-        bots: false,
-    };
     let pool = vec![
-        (Build::V069, entry(270, 14, weather::DAY)),
-        (Build::V042, entry(290, 32, weather::DAY)),
-        (Build::V032, entry(276, 9, weather::RAIN)),
-        (Build::V021, entry(166, 10, weather::DAY)),
-        (Build::V032, entry(181, 9, weather::DAY)),
-        (Build::V026, entry(61, 1, weather::DAY)),
-        (Build::V032, entry(279, 9, weather::EVENING)),
-        (Build::Stalker, entry(200, 15, weather::DAY)),
+        (270, Build::V069, 14, weather::DAY),
+        (290, Build::V042, 32, weather::DAY),
+        (276, Build::V032, 9, weather::RAIN),
+        (166, Build::V021, 10, weather::DAY),
+        (181, Build::V032, 9, weather::DAY),
+        (61, Build::V026, 1, weather::DAY),
+        (279, Build::V032, 9, weather::EVENING),
+        (200, Build::Stalker, 15, weather::DAY),
     ];
-    let order: Vec<u16> = crate::v026g::rooms::by_build(pool)
+    let order: Vec<u16> = maps::in_room_order(pool, |&(_, build, level, weather)| (build, level, weather))
         .iter()
-        .map(|entry| entry.map_id.get())
+        .map(|&(id, ..)| id)
         .collect();
     assert_eq!(order, [61, 166, 181, 279, 276, 290, 270, 200]);
 }

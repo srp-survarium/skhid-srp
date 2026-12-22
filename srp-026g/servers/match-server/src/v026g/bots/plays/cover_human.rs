@@ -82,6 +82,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -92,7 +93,7 @@ fn human<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
         p.present
             && p.alive
             && !p.bot
-            && p.team == cx.me.team
+            && p.side == cx.me.side
             && p.place != cx.me.place
             && !cx.tactics.in_spawn_area(p.feet, None)
     })
@@ -102,7 +103,7 @@ fn human<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
 fn push_taker<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
     match cx.team.orders.push.role(cx.me.place) {
         Some(crate::v026g::bots::push::Role::Escort { taker }) if taker == place => {
-            cx.view.place(place).filter(|p| p.alive && p.team == cx.me.team && p.place != cx.me.place)
+            cx.view.place(place).filter(|p| p.alive && p.side == cx.me.side && p.place != cx.me.place)
         }
         _ => None,
     }
@@ -134,7 +135,7 @@ pub(crate) fn push_candidate(cx: &Ctx, taker: Place) -> Option<Candidate> {
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let far = cx.num(n::MAX_M);
     let support = cx.bot.personality.support >= cx.num(n::SUPPORT_BAND);
-    for p in cx.view.team(cx.me.team) {
+    for p in cx.view.team(cx.me.side) {
         if human(cx, p.place).is_some() && p.feet.distance_xz(cx.me.feet) <= far {
             let Some(mut candidate) = cx.candidate(
                 PlayKind::CoverHuman,
@@ -278,7 +279,7 @@ fn valid_clear_spot(cx: &Ctx, spot: Vec3, into_base: bool) -> bool {
     if into_base {
         cx.can_go_into_base(spot)
     } else {
-        cx.tactics.fine_goal(spot, cx.now, cx.bot.side)
+        cx.tactics.fine_goal(spot, cx.now, cx.bot.map_side)
             && !cx.tactics.in_spawn_area(spot, None)
             && cx.can_go(spot)
     }
@@ -297,7 +298,7 @@ fn push_clear_spot(
 ) -> Option<Vec3> {
     use crate::v026g::bots::pincer::apart_deg;
     use crate::v026g::bots::tactics::{SpotQuery, Tactics};
-    let key_side = if into_base { None } else { cx.bot.side };
+    let key_side = if into_base { None } else { cx.bot.map_side };
     let key = Tactics::spot_key(PUSH_CLEAR_SPOT_TAG, key_side, focus);
     let pool = cx.tactics.spots_kept(key, now, 12_000, || {
         let query = SpotQuery {
@@ -513,7 +514,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
         } else {
             him.feet
         }
-    } else if cx.tactics.fine_goal(wanted, cx.now, cx.bot.side)
+    } else if cx.tactics.fine_goal(wanted, cx.now, cx.bot.map_side)
         && !cx.tactics.in_spawn_area(wanted, None)
     {
         wanted
@@ -552,14 +553,14 @@ mod tests {
     use super::super::{Go, SlotKey};
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     const SUPPORT: usize = 1;
     const CAMPER: usize = 3;
 
     /// Bot 0 at (25, 0, 35); human teammate 2 at (40, 0, 33) facing +x.
     fn with_human() -> Scenario {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
         s.human(2, 0, Vec3::new(40.0, 0.0, 33.0)).yaw = kin::yaw_of([1.0, 0.0]);
         s
@@ -593,7 +594,7 @@ mod tests {
 
     #[test]
     fn no_cover_for_a_bot_a_human_in_spawn_or_an_enemy() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.personality = SUPPORT;
         s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(40.0, 0.0, 33.0));
@@ -639,7 +640,7 @@ mod tests {
     fn push_escorts_get_distinct_slot_keys_and_all_are_assigned() {
         use crate::v026g::bots::push::{Push, Target};
         use crate::v026g::bots::team::{Asking, Commit, assign};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(25.0, 0.0, 26.0));
         s.bot(4, 0, Vec3::new(25.0, 0.0, 30.0));
@@ -675,7 +676,7 @@ mod tests {
     #[test]
     fn push_escorts_screen_forward_flanks_and_enter_enemy_base() {
         use crate::v026g::bots::push::{Push, Target};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 30.0));
         s.bot(4, 0, Vec3::new(20.0, 0.0, 30.0));
@@ -716,7 +717,7 @@ mod tests {
     #[test]
     fn push_escort_follow_and_clear_run_when_vulnerable_or_flushed_near() {
         use crate::v026g::bots::push::{Push, Target};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let battery_at = Vec3::new(80.0, 0.0, 30.0); // > PUSH_CLEAR_RANGE_M (35 m) so st remains Follow
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0)); // near taker (Walk baseline in Follow)
@@ -745,7 +746,7 @@ mod tests {
     #[test]
     fn push_clear_splits_live_defenders_walks_slow_inside_14m_excludes_enemy_base_for_batteries_and_repicks() {
         use crate::v026g::bots::push::{Push, Target};
-        let mut s = Scenario::field(Mode::Batteries);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         let battery_at = Vec3::new(45.0, 0.0, 30.0);
         s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
         s.bot(2, 0, Vec3::new(30.0, 0.0, 26.0));

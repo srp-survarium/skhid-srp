@@ -53,7 +53,7 @@ impl RouteTopic for ReversalRoles {
                         let rusher = bots.bots[place]
                             .as_ref()
                             .is_some_and(|bot| bot.role == Some(survarium::v026g::loadouts::BotRole::Rusher));
-                        reversed.push((usize::from(body.team.min(1)), rusher));
+                        reversed.push((body.crew.index(), rusher));
                     }
                 }
                 self.last_move[place] = Some(step);
@@ -98,7 +98,7 @@ fn reversals_are_split_by_role_and_counted_near_a_rushers() {
         1,
         survarium::v026g::maps::RuleMode::Batteries,
         6,
-        &teams,
+        &Side::of_bytes(&teams),
         &[true; 3],
         &roles,
         Arc::new(crate::v026g::bots::Tuning::default()),

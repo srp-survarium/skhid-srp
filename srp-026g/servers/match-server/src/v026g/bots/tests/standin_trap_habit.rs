@@ -126,13 +126,13 @@ impl Third {
 
 /// The census's depth of a spot for a team: the nearest own spawn's distance over the nearest own plus the nearest enemy spawn's (on the
 /// ground plane). `None` on a map with no spawns of one of the teams.
-fn depth_of(game: &Game, team: u8, at: Vec3) -> Option<f32> {
+fn depth_of(game: &Game, side: Side, at: Vec3) -> Option<f32> {
     let nearest = |own: bool| {
         game.world
             .map
             .spawns
             .iter()
-            .filter(|s| (s.team == i32::from(team)) == own)
+            .filter(|s| (s.team == i32::from(side.byte())) == own)
             .map(|s| s.position.distance_xz(at))
             .min_by(f32::total_cmp)
     };
@@ -257,7 +257,7 @@ pub(crate) struct TrapHabitCounts {
 /// A trap the habit put down, for the team to be told of (`Bots::bench_team_knows_trap`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Laid {
-    pub(crate) team: u8,
+    pub(crate) side: Side,
     pub(crate) place: Place,
     pub(crate) at: Vec3,
     pub(crate) tick: u32,
@@ -315,7 +315,7 @@ impl TrapHabit {
         let Some(body) = game.bodies.get(self.place) else {
             return;
         };
-        let (alive, spawned, team, feet) = (body.alive, body.spawned, body.team, body.feet);
+        let (alive, spawned, side, feet) = (body.alive, body.spawned, body.side, body.feet);
         if !alive {
             self.habit = Habit::Idle;
             return;
@@ -350,7 +350,7 @@ impl TrapHabit {
         if tick < plan.from {
             return;
         }
-        if depth_of(game, team, feet).is_some_and(|d| plan.want.gap(d) > NEAR_BAND) {
+        if depth_of(game, side, feet).is_some_and(|d| plan.want.gap(d) > NEAR_BAND) {
             return;
         }
         // The third is the spot's, as the census scores a trap by where it lies: tested at the spot, not at his feet (a metre to the side
@@ -360,12 +360,12 @@ impl TrapHabit {
             self.counts.refused += 1;
             return;
         };
-        let spot = depth_of(game, team, at);
+        let spot = depth_of(game, side, at);
         if spot.is_some_and(|d| Third::of_depth(d) != plan.want) {
             return;
         }
         game.trap_lay(self.place, at, (-dir.y).asin(), tick);
-        self.laid.push(Laid { team, place: self.place, at, tick });
+        self.laid.push(Laid { side, place: self.place, at, tick });
         self.put += 1;
         self.counts.placements.push(Placement {
             tick,
@@ -515,10 +515,10 @@ mod tests {
         assert!((Third::Own.gap(0.4) - 0.07).abs() < 1e-6);
         let game = field(Vec3::new(5.0, 0.0, 12.0));
         // The soak field spawns side 0 at x = 5 and side 1 at x = 75.
-        assert!((depth_of(&game, 0, Vec3::new(40.0, 0.0, 12.0)).unwrap() - 0.5).abs() < 0.02);
-        assert!((depth_of(&game, 1, Vec3::new(40.0, 0.0, 12.0)).unwrap() - 0.5).abs() < 0.02);
-        assert!(depth_of(&game, 0, Vec3::new(10.0, 0.0, 12.0)).unwrap() < 0.1);
-        assert!(depth_of(&game, 1, Vec3::new(10.0, 0.0, 12.0)).unwrap() > 0.9, "the same spot is deep for the other side");
+        assert!((depth_of(&game, Side::FIRST, Vec3::new(40.0, 0.0, 12.0)).unwrap() - 0.5).abs() < 0.02);
+        assert!((depth_of(&game, Side::SECOND, Vec3::new(40.0, 0.0, 12.0)).unwrap() - 0.5).abs() < 0.02);
+        assert!(depth_of(&game, Side::FIRST, Vec3::new(10.0, 0.0, 12.0)).unwrap() < 0.1);
+        assert!(depth_of(&game, Side::SECOND, Vec3::new(10.0, 0.0, 12.0)).unwrap() > 0.9, "the same spot is deep for the other side");
     }
 
     /// A planned trap waits for its time and its third, then lies in front of the human, armed, and is logged with both thirds.
@@ -542,7 +542,7 @@ mod tests {
         assert_eq!((p.want, p.scored, p.nth), (Third::Middle, Some(Third::Middle), 1));
         assert!((p.since_s - 20.05).abs() < 1e-3);
         assert_eq!(h.laid.len(), 1, "the bench is told of it, for the team");
-        assert_eq!((h.laid[0].team, h.laid[0].place, h.laid[0].tick), (0, 0, 20_050));
+        assert_eq!((h.laid[0].side, h.laid[0].place, h.laid[0].tick), (Side::FIRST, 0, 20_050));
         assert!(h.laid[0].at.distance_xz(trap.at) < 1e-4);
         assert_eq!(h.habit, Habit::Idle);
         h.tick(&mut game, 20_100);

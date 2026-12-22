@@ -127,6 +127,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: true,
     keeps_alive: false,
     attacks_container: false,
+    lone: false,
     tuning,
     numbers: NUMBERS,
 };
@@ -139,7 +140,7 @@ const CAMP_HIGH_SCORE_FACTOR: f32 = 0.82;
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
 fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT)?);
     let point_factor = if matches!(c.target, TargetRef::Point(_)) {
         CAMP_HIGH_SCORE_FACTOR
     } else {
@@ -206,14 +207,14 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         out.extend(cx.job_offer(Role::Pinner, PlayKind::Crossfire, target, JOB_KEY + b.spot, JOB_HEALTH, has_spot));
     }
     // A crossfire needs two: some teammate alive, and the bot must pass bot-level gates before scanning chokes.
-    if cx.view.team(cx.me.team).all(|p| p.place == cx.me.place)
+    if cx.view.team(cx.me.side).all(|p| p.place == cx.me.place)
         || !cx.bot_can_offer(PlayKind::Crossfire)
-        || cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0
+        || cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0)
     {
         return;
     }
     let mut chokes: Vec<TargetRef> = Vec::new();
-    if let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) {
+    if let Some(enemy) = cx.bot.map_side.and_then(|side| cx.enemy_side(side)) {
         chokes.extend((0..cx.tactics.exits(enemy).len()).map(TargetRef::Exit));
     }
     let far = cx.num(n::ENEMY_CHOKE_M);
@@ -228,7 +229,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             // within the owner's 15 s rule (`fairness::Basis::Fresh`); a running one keeps its choke below.
             if Basis::of(track, cx.now) != Basis::Fresh {
                 #[cfg(test)]
-                bench::refused(cx.me.team);
+                bench::refused(cx.me.side);
                 continue;
             }
             has_track_choke = true;
@@ -327,7 +328,7 @@ fn round(choke: Vec3, a: Vec3, b: Vec3) -> f32 {
 /// at (its claim, else its feet), within `partner_m` of the choke.
 fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
     let near = cx.num(n::PARTNER_M);
-    let mates = cx.view.team(cx.me.team).filter(|p| p.place != cx.me.place);
+    let mates = cx.view.team(cx.me.side).filter(|p| p.place != cx.me.place);
     mates
         .filter(|p| cx.team.running.crossfiring.contains(&(p.place, choke.target)))
         .map(|p| {
@@ -351,7 +352,7 @@ fn spots_by(cx: &Ctx, choke: &Choke) -> std::sync::Arc<Vec<Vec3>> {
     let static_choke = matches!(choke.target, TargetRef::Exit(_) | TargetRef::Point(_));
     let (job, choke) = (choke.job, choke.at);
     let kind = PlayKind::Crossfire as u32 + if job.is_some() { 1_000 } else { 0 };
-    let key = Tactics::spot_key(kind, cx.bot.side, choke);
+    let key = Tactics::spot_key(kind, cx.bot.map_side, choke);
     let base_keep = (num(n::SPOTS_KEEP_S) * 1000.0) as u32;
     let keep = if static_choke { base_keep } else { base_keep.min(15_000) };
     cx.tactics.spots_kept(key, cx.now, keep, || {
@@ -380,7 +381,7 @@ fn choke_query(cx: &Ctx, job: Option<&HeldLine>, choke: Vec3) -> SpotQuery {
         down_m: 0.0,
         // [fix-team D5] A job's pin spots on the ground round him, not only at his height.
         column_m: if job.is_some() { crate::v026g::bots::threat::JOB_LEVELS_M } else { 0.0 },
-        side: cx.bot.side,
+        side: cx.bot.map_side,
         samples: num(n::SAMPLES) as usize,
         exposure: Some(cx.tuning.cover.hold_exposure),
         ..SpotQuery::ring(choke, min_m, max_m)
@@ -464,7 +465,7 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
     let fails: Vec<&'static str> = spots_by(cx, choke)
         .iter()
         .map(|&at| {
-            if !cx.tactics.fine_goal(at, cx.now, cx.bot.side) {
+            if !cx.tactics.fine_goal(at, cx.now, cx.bot.map_side) {
                 "not_fine_goal"
             } else if out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some() {
                 "in_held_line"
@@ -499,7 +500,7 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
 /// Whether the bot may take `at` now: a fine goal it has a way to, `apart`
 /// degrees round the choke from every teammate in its ring (`others`).
 fn is_fine(cx: &Ctx, choke: &Choke, apart: f32, others: &[(Place, Vec3)], at: Vec3) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
         // Never in a held spot's lanes (K3, and a job's pin): where he
         // killed is where the next one dies.
         && !(out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some())
@@ -589,7 +590,9 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             let spot = *spot;
             let d = cx.me.feet.distance_xz(spot);
             if d <= reach {
-                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let Some((lo, hi)) = cx.view.objective().by_mode(HOLD_S) else {
+                    return Step::Failed("a hold of two teams alone");
+                };
                 let (lo, hi) = (num(lo), num(hi));
                 let s = rng.range(lo, hi);
                 *state = State::Hold {
@@ -621,16 +624,18 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
 pub(crate) mod bench {
     use std::cell::RefCell;
 
+    use crate::v026g::bots::side::{Side, column};
+
     thread_local! {
         static ARRIVED: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
         static REFUSED: std::cell::Cell<[u64; 2]> = const { std::cell::Cell::new([0; 2]) };
     }
 
-    /// A last known place a bot of `team` left out as a new crossfire's choke: not sensed within 15 s.
-    pub(super) fn refused(team: u8) {
+    /// A last known place a bot of `side` left out as a new crossfire's choke: not sensed within 15 s.
+    pub(super) fn refused(side: Side) {
         REFUSED.with(|r| {
             let mut n = r.get();
-            n[usize::from(team & 1)] += 1;
+            n[column(side)] += 1;
             r.set(n);
         });
     }
@@ -657,7 +662,7 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::view::Mode;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn crossfires(s: &Scenario, place: Place) -> Vec<Candidate> {
         let mut out = Vec::new();
@@ -667,7 +672,7 @@ mod tests {
 
     #[test]
     fn each_exit_has_two_slots_and_a_lone_bot_has_none() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         assert!(crossfires(&s, 0).is_empty(), "no teammate: no crossfire");
         s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
@@ -690,7 +695,7 @@ mod tests {
 
     #[test]
     fn the_second_bot_covers_the_choke_from_sixty_degrees_off_the_first() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let choke = s.tactics.exits(1)[0];
         // The first half already 20 m from the choke, toward our side.
         let first = Vec3::new(choke.x - 20.0, 0.0, choke.z.min(38.0));
@@ -717,12 +722,12 @@ mod tests {
             s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
             crossfires(&s, 0)[0].score.get()
         };
-        let (tdm, batteries) = (score(Mode::TeamDeathmatch), score(Mode::Batteries));
+        let (tdm, batteries) = (score(Mode::Teams(TeamMode::TeamDeathmatch)), score(Mode::Teams(TeamMode::Batteries)));
         assert!(batteries < tdm * 0.8, "{tdm} {batteries}");
         // The hold: 20-40 s in Team Deathmatch, 10-20 s in the battery modes.
         for (mode, lo, hi) in [
-            (Mode::TeamDeathmatch, 20_000, 40_000),
-            (Mode::Batteries, 10_000, 20_000),
+            (Mode::Teams(TeamMode::TeamDeathmatch), 20_000, 40_000),
+            (Mode::Teams(TeamMode::Batteries), 10_000, 20_000),
         ] {
             let mut s = Scenario::field(mode);
             s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
@@ -745,7 +750,7 @@ mod tests {
 
     #[test]
     fn a_running_crossfire_is_offered_on_its_own_choke_only() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
         // An enemy heard 30 m off: his last place is a choke too.
@@ -764,7 +769,7 @@ mod tests {
     #[test]
     fn a_crossfire_on_a_last_known_place_outlives_the_memory_of_him_only_when_the_switch_is_on() {
         let place = TargetRef::Place(5);
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
         s.enemy(5, 1, Vec3::new(60.0, 0.0, 35.0), Some(Source::Heard));
@@ -794,7 +799,7 @@ mod tests {
     #[test]
     fn the_offer_finds_a_spot_when_the_list_has_one() {
         for mate in [Vec3::new(20.0, 0.0, 38.0), Vec3::new(70.0, 0.0, 5.0)] {
-            let mut s = Scenario::field(Mode::TeamDeathmatch);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
             s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
             s.bot(2, 0, mate);
             let mut any = 0;
@@ -815,7 +820,7 @@ mod tests {
 
     #[test]
     fn of_two_bots_too_close_the_higher_place_picks_again() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let choke = s.tactics.exits(1)[0];
         let near = Vec3::new(choke.x - 20.0, 0.0, choke.z.min(38.0));
         s.bot(0, 0, near);
@@ -830,7 +835,7 @@ mod tests {
     /// him within 15 s; a running one keeps its choke.
     #[test]
     fn a_new_crossfire_needs_a_place_sensed_within_15_s() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
         s.enemy(5, 1, Vec3::new(60.0, 0.0, 35.0), Some(Source::Heard));
@@ -849,7 +854,7 @@ mod tests {
     /// choke is, at the point it means to be at (its claim).
     #[test]
     fn the_other_half_is_a_mate_on_the_same_choke_at_its_claimed_spot() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let at = s.tactics.exits(1)[0];
         let near = Vec3::new(at.x - 20.0, 0.0, at.z.min(38.0));
         s.bot(0, 0, near);
@@ -872,7 +877,7 @@ mod tests {
     /// [A192] A running crossfire checks it is apart only within `sneak_m` of its spot.
     #[test]
     fn the_apart_check_waits_for_the_spot() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         let me = Vec3::new(10.0, 0.0, 10.0);
         s.bot(0, 0, me);
         s.view.clock += 10_000;
@@ -888,7 +893,7 @@ mod tests {
     /// none left it is kept, for the think to leave the play (`goal_shut`).
     #[test]
     fn a_spot_proved_no_way_to_is_left_for_another() {
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(25.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 38.0));
         let mut rng = Rng::new(2);
@@ -922,7 +927,7 @@ mod tests {
     #[test]
     fn crossfire_offers_camp_high_route_anchors_when_no_track_choke_exists() {
         use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
         let vantage = Vec3::new(30.0, 0.0, 10.0);
@@ -951,7 +956,7 @@ mod tests {
     #[test]
     fn crossfire_camp_high_anchors_apply_score_factor_and_cap_at_two() {
         use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(30.0, 0.0, 20.0));
         s.bot(2, 0, Vec3::new(20.0, 0.0, 20.0));
         let mk = |vantage: Vec3, reward: f32, roles: Vec<RouteRole>| HumanRoute {

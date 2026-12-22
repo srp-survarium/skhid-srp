@@ -156,9 +156,14 @@ One **hand**: three kits, drawn once per card. Each kit's slots (`data.md`, "slo
   in". Against the shop's list (the rule before), that lets in exactly those four guns and nothing
   else, gun or armour: every other plain gear item of the live data (revision 69's quick build) is
   sold, or a premium plain item (the AK-74N, the tier-4 Scavenger suit's torso and legs), and every
-  one has a name in the game's texts; none is a test or event item. The ammunition and the pocket
+  one has a name in the game's texts; none is a test or event item. Since 2026-12-22 a gun that no
+  shop sells and no match drops is not dealt (`roulette::obtainable`): revision 112's Hellbreath,
+  flamethrower and Gatling (4511, 4513, 4514) are hidden until they are finished, and the pool had
+  let them in. The ammunition and the pocket
   items stay the shop's (sold, or premium). Cosmetics have no profile slot. Nothing is listed in
-  code; an item to keep out later would take a key of its own in the game data.
+  code: a gun to keep out is `not_sold` in `shop.tsv` with a `drop_weight` of 0. The site shows
+  no such gun either: the pages `srp` makes ask the same rule (`web-server`'s `modifiers::in_game`),
+  the built ones a copy of it (`scripts/released-game/hidden_items.py`).
 - **Attachments** (the owner, 2026-11-22: "there should be random applicable attachments on
   weapons"; `attachments.md`): every gun of the hand, for each kind
   of module it takes by the game data's modules table (the scope, the muzzle device, the grip:

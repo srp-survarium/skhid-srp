@@ -4,8 +4,10 @@ use std::sync::Arc;
 
 use mapdata::{Vec3, WalkGrid};
 
-use super::super::TeamState;
+use super::super::SideState;
 use super::super::know::{HumanLanes, Track, LANE_CELL_M};
+use super::super::match_spawns::MatchSpawns;
+use super::super::side::Side;
 use super::super::trap_clear::{OTHER_FLOOR_M, off_route_m};
 use super::super::tuning::{LaneSource, TrapTuning};
 use super::tally;
@@ -27,6 +29,13 @@ const YAWS: usize = 8;
 
 /// A lane cell counts toward a spot this near, metres (the cell is 6 m).
 const PRESENCE_M: f32 = 6.0;
+
+/// Whether a trap let go of for `at` may come to lie where players spawn, every player being alone: the points are many and the
+/// ground kept clear round each is small, so the landing's own error counts ([`PROMISE_MARGIN_M`]), and a placer that walked on
+/// since it chose the spot asks again before it presses. Two teams: never; their spawn areas are kept clear where a spot is chosen.
+pub(super) fn may_lie_at_a_solo_point(spawns: &MatchSpawns, at: Vec3) -> bool {
+    spawns.solo_point_within(at, PROMISE_MARGIN_M)
+}
 
 /// What the habit needs of the world to pick a spot.
 pub(super) struct Search<'a> {
@@ -72,13 +81,12 @@ pub(super) struct Search<'a> {
 /// [A309] The centres of the spawns of `side` and of the other sides, on the ground: what every player knows of a map. None when
 /// either has no spawn.
 #[cfg(test)]
-pub(super) fn homes_of(map: &mapdata::project::MapData, side: Option<i32>) -> Option<(Vec3, Vec3)> {
-    let centre = |own: bool| {
-        let points: Vec<Vec3> = map.spawns.iter().filter(|s| (Some(s.team) == side) == own).map(|s| s.position).collect();
+pub(super) fn homes_of(spawns: &MatchSpawns, side: Option<i32>) -> Option<(Vec3, Vec3)> {
+    let centre = |points: Vec<Vec3>| {
         let n = points.len() as f32;
         (n > 0.0).then(|| Vec3::new(points.iter().map(|p| p.x).sum::<f32>() / n, 0.0, points.iter().map(|p| p.z).sum::<f32>() / n))
     };
-    Some((centre(true)?, centre(false)?))
+    Some((centre(spawns.of_side(side).map(|s| s.position).collect())?, centre(spawns.of_others(side).map(|s| s.position).collect())?))
 }
 
 /// [A309] How far forward `at` lies on the way from `own` to `enemy`: `d_own / (d_own + d_enemy)` on the ground (0 at home, 1 at
@@ -134,8 +142,8 @@ pub(super) fn presence(lanes: &HumanLanes, at: Vec3, now: u32) -> f32 {
 /// [A292 S1] The team's own senses of every enemy into the trap habit's lane map (`TrapLanes::Enemies`), by the rule
 /// `TeamKnowledge::learn_humans_as` takes for the humans: its bots' own senses only (no callout), within a lane cell of error, the
 /// latest place of each enemy at each poll, at most one a second into his lane (`HumanLanes::knew`).
-pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
-    let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| p.team & 1 != team & 1);
+pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, side: Side, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
+    let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| p.side != side);
     let mut latest: Vec<(super::super::view::Place, Vec3, u32, f32)> = Vec::new();
     for t in tracks {
         if !t.source.own() || t.error_m > LANE_CELL_M || !enemy(t.who) {
@@ -153,10 +161,9 @@ pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &sup
     }
 }
 
-/// The lanes the spot score reads (`TrapTuning::lanes`; [fix-team PvB traps] `facing` by whether the team faces an enemy human, the
-/// humans' lanes before the commander's first tick).
-pub(super) fn lanes_of<'a>(_t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
-    match LaneSource::facing(state.features.traps.faces_humans.unwrap_or(true)) {
+/// The lanes the spot score reads (`SideState::trap_lanes`).
+pub(super) fn lanes_of(state: &SideState) -> &HumanLanes {
+    match state.trap_lanes {
         LaneSource::Humans => &state.knowledge.enemies.humans,
         LaneSource::Enemies => &state.features.traps.lanes,
     }
@@ -323,16 +330,16 @@ impl<'a> CarrierWays<'a> {
     }
 }
 
-/// [carrier ways] The ways home of the team `team`'s carriers (map side `side`) that the map keeps (`Tactics::carrier_static_way`,
+/// [carrier ways] The ways home of `side`'s carriers (map side `map_side`) that the map keeps (`Tactics::carrier_static_way`,
 /// read only: none is searched here): from the stand of every battery spawner `spawners` and of every battery lying now.
 pub(super) fn carrier_ways_of(
     tactics: &super::super::tactics::Tactics,
     view: &super::super::view::MatchView,
-    team: u8,
-    side: Option<i32>,
+    side: Side,
+    map_side: Option<i32>,
     spawners: &[Vec3],
 ) -> Vec<Arc<Vec<Vec3>>> {
-    let Some(home) = view.container_of(team).map(|c| c.at) else {
+    let Some(home) = side.team().and_then(|team| view.container_of(team)).map(|c| c.at) else {
         return Vec::new();
     };
     let lying = view.batteries.iter().filter_map(|b| match b {
@@ -344,10 +351,10 @@ pub(super) fn carrier_ways_of(
         let Some(stand) = tactics.stand_to_take(at) else {
             continue;
         };
-        if !tactics.carrier_key(stand, home, side).is_some_and(|key| tactics.carrier_way_kept(key)) {
+        if !tactics.carrier_key(stand, home, map_side).is_some_and(|key| tactics.carrier_way_kept(key)) {
             continue;
         }
-        if let Some(Some(way)) = tactics.carrier_static_way(stand, home, side, false)
+        if let Some(Some(way)) = tactics.carrier_static_way(stand, home, map_side, false)
             && !ways.iter().any(|w| Arc::ptr_eq(w, &way))
         {
             ways.push(way);
