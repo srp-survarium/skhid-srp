@@ -471,6 +471,9 @@ pub(super) struct Intent {
     /// take's stand round a battery, a step back out of a nook): walked to
     /// by keys each tick, no route (`Motor::step_to`).
     pub(super) straight: bool,
+    /// With `straight`: the way goes down off the edge the bot stands at, which the play vouches for (`Tactics::drop_free_step`): the
+    /// lip guard lets its keys be.
+    pub(super) off_edge: bool,
     /// Standing or stepping on a zone's floor is the play's own choice (a
     /// battery's crossing, `collect`, which weighs the damage): no way out
     /// of the zone is walked for it while it has no goal.
@@ -511,6 +514,7 @@ impl Intent {
             let_go: false,
             objective: false,
             straight: false,
+            off_edge: false,
             zone_ok: false,
             way_drawn: false,
             failed_stand: None,
@@ -589,6 +593,11 @@ impl Intent {
             straight: true,
             ..self
         }
+    }
+
+    /// Down off the edge it stands at ([`Intent::off_edge`]).
+    fn off_edge(self) -> Self {
+        Self { off_edge: true, ..self }
     }
 
     pub(super) fn hold_fire(self) -> Self {

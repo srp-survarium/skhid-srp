@@ -1059,7 +1059,7 @@ fn a_battery_in_a_pocket_ringed_by_toxic_ground_is_left() {
 /// deep. The grid links no plain jump over 0.6 m; the rim jumps fly the
 /// client's press (S10c step 3), so a 0.9 m pit is left by a GapJump (no
 /// pocket), and 3 m deep it is a pocket with no way out.
-fn pit_world(depth: f32) -> std::sync::Arc<mapdata::World> {
+pub(in super::super) fn pit_world(depth: f32) -> std::sync::Arc<mapdata::World> {
     use mapdata::{MapData, RayTree, Spawn, Triangle, WalkGrid, WalkerBehaviour};
 
     use crate::v026g::bots::body::tests::floor;
