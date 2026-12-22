@@ -691,3 +691,4 @@ engine_gbuffer_render_particles	0x177fb0	ESP+4:receiver	void engine_gbuffer_rend
 engine_foreground_begin	0x13e010	ESP+4:receiver	void engine_foreground_begin(struct stage_owner *receiver)	stdcall	
 engine_foreground_end	0x13e120	EAX:receiver	void engine_foreground_end(struct stage_owner *receiver)	thunk	
 engine_set_projection	0x14a6f0	EAX:projection ESP+4:context	void engine_set_projection(const float *projection, struct renderer_context *context)	thunk	
+engine_device_create_buffer	ID3D11Device+0xc	-	unsigned int engine_device_create_buffer(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **buffer)	com	

@@ -54,19 +54,29 @@ impl Box3 {
             .faces
             .iter()
             .flat_map(|face| face.corners)
-            .filter(|corner| (min_x..=max_x).contains(&corner.x) && (min_z..=max_z).contains(&corner.z))
+            .filter(|corner| {
+                (min_x..=max_x).contains(&corner.x) && (min_z..=max_z).contains(&corner.z)
+            })
             .map(|corner| corner.y)
             .collect();
         if heights.is_empty() {
             return None;
         }
-        let (mut low, mut high) = (quantile(&mut heights, 0.005) - 1.0, quantile(&mut heights, 0.995) + 1.0);
+        let (mut low, mut high) = (
+            quantile(&mut heights, 0.005) - 1.0,
+            quantile(&mut heights, 0.995) + 1.0,
+        );
         let spawns = scene.spawns.iter().map(|spawn| spawn.y);
-        if let (Some(lowest), Some(highest)) = (spawns.clone().reduce(f32::min), spawns.reduce(f32::max)) {
+        if let (Some(lowest), Some(highest)) =
+            (spawns.clone().reduce(f32::min), spawns.reduce(f32::max))
+        {
             low = low.max(lowest - reach.below);
             high = high.min(highest + reach.above);
         }
-        Some(Self { min: Vec3::new(min_x, low, min_z), max: Vec3::new(max_x, high, max_z) })
+        Some(Self {
+            min: Vec3::new(min_x, low, min_z),
+            max: Vec3::new(max_x, high, max_z),
+        })
     }
 
     /// The grid of `cell` metre cells over the box; `None` when a side would pass a 3D texture's.
@@ -83,5 +93,7 @@ pub fn spread_of(values: impl Iterator<Item = f32>) -> Vec<f32> {
     if values.is_empty() {
         return Vec::new();
     }
-    [0.0, 0.02, 0.05, 0.25, 0.5, 0.75, 0.95, 0.98, 1.0].map(|share| quantile(&mut values, share)).to_vec()
+    [0.0, 0.02, 0.05, 0.25, 0.5, 0.75, 0.95, 0.98, 1.0]
+        .map(|share| quantile(&mut values, share))
+        .to_vec()
 }
