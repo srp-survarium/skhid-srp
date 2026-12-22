@@ -224,8 +224,6 @@ pub mod light_products;
 pub mod shadow_steps;
 // patch 392: the hi-Z occlusion leaves a world surface out only on its own answer, tested in view
 pub mod model_occlusion;
-// patch 215: everything held in first person moves with the view in TAA (optics, parts)
-pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
 // patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)

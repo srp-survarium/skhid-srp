@@ -22,6 +22,8 @@ pub(super) enum Mode {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+// Not in the list until the frame has a depth at the window's size (`Scale::ALL`).
+#[allow(dead_code)]
 pub(super) enum Ratio {
     Percent85,
     Percent67,
