@@ -1806,7 +1806,7 @@ fn plants_of(
     var: Option<&std::ffi::OsStr>,
     mapdata: Option<&std::path::Path>,
 ) -> Option<Arc<Plants>> {
-    // Up to 4 MB a map, and there are 60 projects.
+    // Up to 4 MB a map, and there are some 60 projects.
     static CACHE: TableCache<(std::path::PathBuf, String), Plants> = TableCache::new(4);
     let path = leaves::file(var, mapdata?)?;
     match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Plants::load(&path, project)) {

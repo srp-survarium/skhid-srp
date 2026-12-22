@@ -26,7 +26,7 @@ fn release_data_has_four_complete_ballots() {
     let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
     let projects = session::v026g::pvb::bot_projects();
     // Free for All's ten among them, which its versions share.
-    assert_eq!(projects.len(), 60);
+    assert_eq!(projects.len(), 62);
     let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for project in projects {
@@ -47,8 +47,9 @@ fn release_data_has_four_complete_ballots() {
         (9, maps::weather::RAIN, maps::GameMode::Batteries, 1),
         (9, maps::weather::DAY, maps::GameMode::Research, 1),
         (32, maps::weather::DAY, maps::GameMode::TimedBatteries, 3),
-        // The originals and their v0.21 ports both lose the same source.
-        (2, maps::weather::DAY, maps::GameMode::Batteries, 18),
+        // The v0.21 ports share the originals' Team Deathmatch files, and have their own for Batteries.
+        (2, maps::weather::DAY, maps::GameMode::Batteries, 9),
+        (25, maps::weather::DAY, maps::GameMode::Batteries, 9),
         (4, maps::weather::DAY, maps::GameMode::TeamDeathmatch, 6),
     ] {
         let source = maps::find(level, weather, mode).unwrap().project;
@@ -64,7 +65,7 @@ fn release_data_has_four_complete_ballots() {
     std::fs::remove_dir_all(&dir).unwrap();
     world.core.settings.pvb.bot_maps = all;
     let entries = world.core.room_entries();
-    for (level, original) in [(12, 12), (33, 33), (25, 2), (31, 4), (9, 9), (32, 32)] {
+    for level in [12, 33, 25, 31, 9, 32] {
         let choices: Vec<_> = pvb::offered_maps().filter(|map| map.level == level).collect();
         assert_eq!(choices.len(), if level == 32 { 9 } else { 12 });
         for map in choices {
@@ -72,7 +73,12 @@ fn release_data_has_four_complete_ballots() {
                 (33, _) | (9, maps::weather::RAIN) => map.weather,
                 _ => maps::weather::DAY,
             };
-            let source = maps::find(original, weather, map.mode).unwrap();
+            let of_level = match (level, map.mode) {
+                (25, maps::GameMode::TeamDeathmatch) => 2,
+                (31, maps::GameMode::TeamDeathmatch) => 4,
+                _ => level,
+            };
+            let source = maps::find(of_level, weather, map.mode).unwrap();
             assert_eq!(pvb::bot_project(map), source.project);
             assert!(entries.iter().any(|entry| entry.map_id == map.id && entry.bots));
         }

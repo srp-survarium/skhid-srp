@@ -57,7 +57,9 @@
 //! `--files` builds nothing: for each project it prints `<project> TAB <grid file> TAB <sight file> TAB <tactics file>`,
 //! the names the server's store reads the map from in its built folder (`Maps::built_file_names`, the same keys, the
 //! same tuning). `release/release.sh` refuses a release whose offered maps lack one of them (owner-14 report row 1: a map
-//! with no built file is built in the first match on it, longer than the countdown, while its bots stand).
+//! with no built file is built in the first match on it, longer than the countdown, while its bots stand). With `SRP_GAME_DATA`
+//! set it also fails where a map played on one of the files has its containers, batteries or stations elsewhere than the file
+//! (`v026g::file_objectives`), naming each: its bots would carry the batteries to the wrong place.
 //!
 //! `--relabel` builds nothing either: it puts an earlier build's grids and sight trees in the built dir under this binary's
 //! names, for a change that renamed them without changing what a build makes (the keys' own makeup: `MAP_GRID_KEY_ALGO` 3
@@ -85,7 +87,7 @@ use std::time::Duration;
 
 use match_server::v026g::bots::maps::{self, GridMemo, Made, Source};
 use match_server::v026g::bots::maps_cache;
-use match_server::v026g::{bot_maps, bot_maps_with_memo};
+use match_server::v026g::{bot_maps, bot_maps_with_memo, file_objectives};
 use match_server::v026g::bots::tuning::{LoadedTuning, Tuning};
 use survarium::v026g::game_data::{self, GAME_DATA_ENV};
 
@@ -128,11 +130,16 @@ fn limit() -> Result<Duration, String> {
     }
 }
 
+/// Whether [`GAME_DATA_ENV`] names the game data.
+fn has_game_data() -> bool {
+    std::env::var_os(GAME_DATA_ENV).is_some_and(|value| !value.is_empty())
+}
+
 /// Reads the server's game data as `srp` does at start, before anything reads a table (a table read first makes the
 /// test archive the process's for good). No key reads it: only the fastest bot's band check ([`walk_cap_line`]) does, so
 /// with [`GAME_DATA_ENV`] unset that check is the test archive's. Returns the line the start log names it by.
 fn read_game_data() -> Result<String, String> {
-    if std::env::var_os(GAME_DATA_ENV).is_none_or(|value| value.is_empty()) {
+    if !has_game_data() {
         return Ok(format!("game data: the test archive ({GAME_DATA_ENV} unset; no key reads it, only the fastest bot's band check)"));
     }
     let data = game_data::init().map_err(|why| why.to_string())?;
@@ -221,6 +228,24 @@ fn files(dir: &Path, named: &[String]) -> Result<(), String> {
         let [grid, sight, tactics] = store.built_file_names(project).map_err(|why| format!("{project}: {why}"))?;
         println!("{project}\t{grid}\t{sight}\t{tactics}");
     }
+    // The test archive is stock data, not what the files were made of.
+    if has_game_data() { objectives(dir, &projects) } else { Ok(()) }
+}
+
+/// The objectives of every map played on the files, by the game data, against the files' own ([`file_objectives::check`]).
+fn objectives(dir: &Path, projects: &[String]) -> Result<(), String> {
+    let (mut checked, mut wrong) = (0, Vec::new());
+    for project in projects {
+        let file = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).map_err(|why| why.to_string())?;
+        match file_objectives::check(project, &file) {
+            Ok(played) => checked += played.len(),
+            Err(why) => wrong.push(why),
+        }
+    }
+    if !wrong.is_empty() {
+        return Err(format!("the bots' files have other objectives than the matches played on them: {}", wrong.join("; ")));
+    }
+    eprintln!("srp-build-maps --files: {checked} project(s) with batteries have their objectives where their bots' files do");
     Ok(())
 }
 

@@ -847,8 +847,10 @@ mod tests {
                 9 if map.weather == maps::weather::RAIN => (9, map.weather),
                 // 15 and 17: Experimental Pool and Training Camp.
                 1..=9 | 12 | 15 | 17 | 32 => (map.level, maps::weather::DAY),
-                25 => (2, maps::weather::DAY),
-                31 => (4, maps::weather::DAY),
+                // The v0.21 ports of School and Chemical Plant share the originals' Team Deathmatch files alone.
+                25 if map.mode == maps::GameMode::TeamDeathmatch => (2, maps::weather::DAY),
+                31 if map.mode == maps::GameMode::TeamDeathmatch => (4, maps::weather::DAY),
+                25 | 31 => (map.level, maps::weather::DAY),
                 33 => (33, map.weather),
                 _ => panic!("{} is level {}", map.id, map.level),
             };
@@ -1164,9 +1166,9 @@ mod tests {
                 }
             }
         }
-        // The original 80 aliases, three evening projects on London 0.32, six weather variants on 0.42 and Free for
+        // The original 78 aliases, three evening projects on London 0.32, six weather variants on 0.42 and Free for
         // All's 16 on levels 1 to 8.
-        assert_eq!(checked.len(), 105);
+        assert_eq!(checked.len(), 103);
         differences.sort_unstable();
         let expected: Vec<_> = include_str!("bot-project-exceptions.tsv")
             .lines()

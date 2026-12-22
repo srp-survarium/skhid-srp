@@ -150,6 +150,8 @@ pub mod check_bench;
 pub mod drive;
 /// How far each player is toward the goal where every player is alone.
 mod race;
+/// The bots' map files against the maps they are played on, for `srp-build-maps`.
+pub mod file_objectives;
 /// The shooting range's targets: stand, crouch and walk, and nothing else.
 mod range_targets;
 mod game;
