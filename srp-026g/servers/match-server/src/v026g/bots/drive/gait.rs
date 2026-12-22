@@ -1,7 +1,6 @@
 //! How fast the tick's keys may go: why a body cannot sprint now ([`sprint_block`]), the pace before a sprint link, and what a calm walk,
 //! a held line and a ring of enemies do to the sprint key ([`apply_calm_sprint_gate`], [`pace_gate`]).
 
-use super::super::side::Side;
 use super::super::{Bot, Go, Intent, Pace, PlaceView, Tuning, Vec3, key, motor, pace, path, threat};
 #[cfg(test)]
 use super::super::plays;
@@ -47,18 +46,6 @@ pub(super) fn sprint_link_pace(intent: Intent, sprint_ahead: bool) -> Intent {
         Intent { pace: Pace::Run, crouch: false, ..intent }
     } else {
         intent
-    }
-}
-
-/// [sprint link] Whether the slow pace of a play of `side` gives way at a sprint link ahead that lands at `landing`
-/// ([`sprint_link_pace`]), on the way to `goal`. A team's: only with the goal on the landing. A player alone runs up to any: it walks
-/// within 20 m of its goal across, however high that is over it, and the search gives it sprint links all the same. On Training Camp it
-/// was refused at such a link beside the tank's stair, went the other way up while the refusal lasted (0.4 s), and was sent back by the
-/// next search: up and down the stair for a minute, 72 to 373 refusals in a match.
-pub(super) fn runs_up_to_a_sprint_link(side: Side, landing: Vec3, goal: Vec3) -> bool {
-    match side {
-        Side::Team(_) => super::goal_is_on_landing(landing, goal),
-        Side::Lone(_) => true,
     }
 }
 

@@ -56,8 +56,8 @@ use super::{
 use super::{Route, UnstickKind, arc, search, smoke, tactics, team, view};
 
 use gait::{
-    apply_calm_sprint_gate, carrier_keys, crossing_held_line, held_line_dash_override, runs_up_to_a_sprint_link, slow_pace, sprint_block,
-    sprint_link_pace, tick_sprint_block, urgent,
+    apply_calm_sprint_gate, carrier_keys, crossing_held_line, held_line_dash_override, slow_pace, sprint_block, sprint_link_pace,
+    tick_sprint_block, urgent,
 };
 pub(super) use ctx::{DriveShared, DriveTick};
 pub(super) use gait::pace_gate;

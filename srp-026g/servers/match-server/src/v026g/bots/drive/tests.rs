@@ -1591,16 +1591,6 @@ fn a_plays_slow_pace_gives_way_to_a_sprint_link_ahead() {
     }
 }
 
-/// [sprint link] A team's play keeps its slow pace at a sprint link on the way, the goal elsewhere; a player alone runs up to any.
-#[test]
-fn a_player_alone_runs_up_to_any_sprint_link() {
-    let (landing, elsewhere) = (Vec3::new(10.5, 16.0, -19.4), Vec3::new(5.7, 28.5, -15.7));
-    for side in [Side::FIRST, Side::Lone(1)] {
-        assert!(runs_up_to_a_sprint_link(side, landing, landing), "{side:?}: the goal on it");
-        assert_eq!(runs_up_to_a_sprint_link(side, landing, elsewhere), side.team().is_none(), "{side:?}");
-    }
-}
-
 #[test]
 fn tick_sprint_block_syncs_same_tick_sprint_strips_into_pose() {
     let run = Intent { pace: Pace::Run, ..Intent::stay() };

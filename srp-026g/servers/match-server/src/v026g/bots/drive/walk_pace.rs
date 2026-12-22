@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
 use super::{
-    Decision, Pace, key, motor, runs_up_to_a_sprint_link, slow_pace, sprint_link_pace, tick_sprint_block, traps, urgent,
+    Decision, Pace, goal_is_on_landing, key, motor, slow_pace, sprint_link_pace, tick_sprint_block, traps, urgent,
 };
 #[cfg(test)]
 use super::sprint_link_counts;
@@ -14,8 +14,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         return ControlFlow::Continue(());
     }
     bench!(bot.bench.on_route(ctx.crew, bot.routing.route.is_some(), time));
-    // [sprint link] The route's next jump one only a sprint gets up, within the sprint's line-up, with the goal on its landing (for a
-    // player alone any): the play's slow pace or crouch gives way to it (`sprint_link_pace`).
+    // [sprint link] The route's next jump one only a sprint gets up, within the sprint's line-up, with the goal on its landing:
+    // the play's slow pace or crouch gives way to it (`sprint_link_pace`).
     // The play's own pace only: not the reflex's legs nor the trap reaction's, nor while it aims, fires or uses. Read
     // only and uncounted: the motor advances the route's segment itself, after its own settings (`Route::progress`).
     if slow_pace(intent)
@@ -27,7 +27,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         && let Some((route, goal)) = bot.routing.route.as_ref()
     {
         let (s, _) = route.progress_peek(me.feet);
-        let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| runs_up_to_a_sprint_link(me.side, landing, *goal));
+        let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| goal_is_on_landing(landing, *goal));
         bench!(sprint_link_counts::count(intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind)));
         *intent = sprint_link_pace(*intent, ahead);
     }
