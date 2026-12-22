@@ -1962,6 +1962,27 @@ mod tests {
         assert_eq!(refused(&[2, 20], 20), None);
     }
 
+    /// The lobby movie's sides of each mode (`Modes.tsv`, the size menu and the rooms window
+    /// read them) are the server's: the sides of the mode each lobby number plays.
+    #[test]
+    fn the_movies_modes_have_the_servers_sides() {
+        use crate::v026g::twist::LobbyMode;
+        let table = include_str!("../../../../../flash/lobby_menu/tables/survarium/rooms/Modes.tsv");
+        let mut rows = 0;
+        for line in table.lines().filter_map(|line| line.strip_prefix("MODES\t")) {
+            let cells: Vec<&str> = line.split('\t').collect();
+            let number: u8 = cells[0].parse().unwrap();
+            let mode = LobbyMode::of_number(number).unwrap_or_else(|| panic!("mode {number}"));
+            let sides = match mode.mode().sides() {
+                Sides::Teams => "teams",
+                Sides::Own => "own",
+            };
+            assert_eq!(cells.get(3).copied(), Some(sides), "mode {number}");
+            rows += 1;
+        }
+        assert_eq!(rows, LobbyMode::ALL.len());
+    }
+
     /// A size is read in its sides' unit against the sizes offered for them, never another's: a
     /// team size is no Free for All size and the other way round, whatever the number.
     #[test]

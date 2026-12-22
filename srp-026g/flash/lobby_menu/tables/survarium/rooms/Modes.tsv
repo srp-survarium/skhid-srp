@@ -8,23 +8,27 @@
 #   hex; none: the default blue). Every version dealt on a free-for-all card has the same yellow tag;
 #   Faction Wars' is white (the owner, 2026-12-17: "faction wars should have different color, white",
 #   "ffa uses yellow").
+#   `sides`: who plays against whom, survarium maps::Sides of the mode it plays (twist.rs
+#   LobbyMode::mode; a test in lobby/rooms.rs holds them equal): `teams`, two teams; `own`, each
+#   player on its own (the Player vs Bots menu offers such a mode its Free for All sizes, players in
+#   all; the rooms window counts its places in all).
 # Their loading screen icons: ModeIcons.tsv.
-list	mode:int	name:String	colour:String
-MODES	2	st_srp_mode_protective_device	
-MODES	3	st_srp_mode_chargers	
-MODES	6	st_srp_mode_blackout	E8EEF2
-MODES	21	st_srp_mode_faction_wars	FFFFFF
-MODES	4	st_srp_mode_team_deathmatch	B23A2A
-MODES	5	st_srp_mode_research	6E9A3C
-MODES	12	st_srp_mode_freeze_tag	
-MODES	8	st_srp_mode_free_for_all	FFD23F
-MODES	13	st_srp_mode_artefact_hunt	3CB4A8
-MODES	19	st_srp_mode_catch_the_battery	FFD23F
-MODES	20	st_srp_mode_arms_race	FFD23F
-MODES	9	st_srp_mode_racket	FFD23F
-MODES	10	st_srp_mode_cowboy	FFD23F
-MODES	11	st_srp_mode_cowboy_winchester	FFD23F
-MODES	14	st_srp_mode_roulette_low	FFD23F
-MODES	15	st_srp_mode_roulette_mid	FFD23F
-MODES	16	st_srp_mode_roulette_high	FFD23F
-MODES	18	st_srp_mode_pistols	FFD23F
+list	mode:int	name:String	colour:String	sides:String
+MODES	2	st_srp_mode_protective_device		teams
+MODES	3	st_srp_mode_chargers		teams
+MODES	6	st_srp_mode_blackout	E8EEF2	teams
+MODES	21	st_srp_mode_faction_wars	FFFFFF	teams
+MODES	4	st_srp_mode_team_deathmatch	B23A2A	teams
+MODES	5	st_srp_mode_research	6E9A3C	teams
+MODES	12	st_srp_mode_freeze_tag		teams
+MODES	8	st_srp_mode_free_for_all	FFD23F	own
+MODES	13	st_srp_mode_artefact_hunt	3CB4A8	teams
+MODES	19	st_srp_mode_catch_the_battery	FFD23F	own
+MODES	20	st_srp_mode_arms_race	FFD23F	own
+MODES	9	st_srp_mode_racket	FFD23F	own
+MODES	10	st_srp_mode_cowboy	FFD23F	own
+MODES	11	st_srp_mode_cowboy_winchester	FFD23F	own
+MODES	14	st_srp_mode_roulette_low	FFD23F	own
+MODES	15	st_srp_mode_roulette_mid	FFD23F	own
+MODES	16	st_srp_mode_roulette_high	FFD23F	own
+MODES	18	st_srp_mode_pistols	FFD23F	own
