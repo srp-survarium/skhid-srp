@@ -1494,6 +1494,17 @@ Targets 38, 40 and 41 are bloom scratch (0x163679, 0x163873, 0x163893).
 Bloom fills them later. No new targets or history. The visibility pyramid
 in §5.7 is one frame old and optional, so this pass cannot depend on it.
 
+Nearest depths have to be conservative. A value rounded away from the
+eye could hide a blocker. An excessive bias towards the eye prevents the
+march from skipping empty space. The first reduction truncates the
+minimum positive R32F view depth to ten fraction bits (#4455). Red at
+half size has only six on R11G11B10F, so store the leading six there and
+the difference in green. The difference is at most 15 units of the last
+retained bit, representable in another R11. Both parts also fit the
+RGBA16F fallback. The trace and the next reduction add them. Later
+RGBA16F levels take the minimum of exact half floats and write zero
+in green. No per-level safety factor is needed.
+
 The trace stays at the original full resolution, masked in stencil. Each
 step compares both endpoint depths of a projected segment to the nearest
 depth in the current cell. It advances across empty cells or refines to
