@@ -1541,7 +1541,9 @@ package survarium.controls
          sellersTabPage.width = factions.length * sellersTabPage.buttonWidth + 30;
          if(sellersTabPage.selectedIndex != -1)
          {
-            this.ApplyInventoryFilter(null,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id);
+            // With the filter's options, as every other caller: without them the filter read
+            // a null `options` (#1009 at a sign-in's texts with a seller's tab chosen).
+            this.ApplyInventoryFilter(optionControl.getSelectedIndexes(),inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,optionControl.getFilterOptions());
          }
          this.listSearchWords();
       }
