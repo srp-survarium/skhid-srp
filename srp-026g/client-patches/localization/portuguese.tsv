@@ -5018,6 +5018,8 @@ st_srp_speed_title	Velocidade: %1$s
 st_srp_stamina_hit_loss	Perda de vigor por acertos
 st_srp_static_minimap_option	Minimapa estático
 st_srp_stays_with	Fica enquanto estiver instalado: %1$s
+st_srp_sun_contact_hint	Adiciona sombras curtas junto a objetos sob o sol.\n+ Mostra melhor o contato com o chão.\n- Exige mais da placa de vídeo.
+st_srp_sun_contact_option	Sombras de contato do sol
 st_srp_tank_autostart_option	Ligar oxigênio ao renascer
 st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Velocidade de coleta de baterias e de reabastecimento na caixa de munição:

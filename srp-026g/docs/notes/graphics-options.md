@@ -14,10 +14,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 18 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling.
+  detail, Texture filtering), then Renderer, Performance readout, 3D render scale, Occlusion culling and Sun contact shadows.
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -42,6 +42,14 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
   | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
 
+- **Sun contact shadows** (off by default) adds a short dark edge on the unlit side of a
+  sunlit object where the coarse shadow map missed the contact. This costs up to 16 extra depth
+  reads per lit pixel. Apply changes it during play on either renderer. Cancel restores the saved
+  value. Presets leave it alone. The console variable is `srp_sun_contact` in user.cfg.
+  Patch 83 publishes it to the render thread after user.cfg loads and when the menu applies it.
+  See [the sun mask](renderer-026g.md#46-the-suns-shadow-on-the-screen-stage_shadow_maskexecute-0x1a1910-sun_shadowps)
+  for limits. The Ruffle test checks labels, tips, state and placement in twelve languages.
+  Scaleform and moving geometry still need a game test.
 - **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
   Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.

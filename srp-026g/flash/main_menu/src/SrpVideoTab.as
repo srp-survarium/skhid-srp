@@ -61,14 +61,14 @@ package
 
         // Each row's hint: what it does, "+" what a higher value gives, "-" what it costs (the game's tip,
         // as the Vulkan options': SrpRendererChoice.hint).
-        public static function hints(content:MovieClip, renderer:SrpRendererChoice, readout:ToolTip, texts:Array):void
+        public static function hints(content:MovieClip, renderer:SrpRendererChoice, readout:ToolTip, sunContact:ToolTip, texts:Array):void
         {
             var controls:Array = [];
             for each (var name:String in HINTED)
             {
                 controls.push(content[name]);
             }
-            controls.push(renderer.menu, readout, renderer.renderScale.menu, renderer.occlusion.picker);
+            controls.push(renderer.menu, readout, renderer.renderScale.menu, renderer.occlusion.picker, sunContact);
             for (var i:int = 0; i < controls.length && i < texts.length; i++)
             {
                 if (controls[i] is ToolTip)

@@ -178,6 +178,69 @@ float rim( float2 uv, float4x4 to_shadow )
 	return smoothstep( 1.0f - RIM, 1.0f, max( part.x, part.y ) );
 }
 
+// Short sun contacts in the shadow mask. The pass already has linear view z,
+// the view-space normal and the sun direction. The option scales only direct
+// light, after the cascade and cloud fades. No history or screen-space noise.
+uniform float4 contact_shadow_parameters;
+
+// A blocker must be in front of the ray, but close enough to it to be part
+// of the same volume. Reject samples on or behind the receiver's tangent
+// plane. A tilted wall should not cast a shadow on itself.
+float contact_hit( int2 at, float ray_z, float2 dims, float2 corner, float3 P, float3 N )
+{
+	if ( any( at < 0 ) || any( at >= int2( dims ) ) )
+		return 0.0f;
+	float z = t_position.Load( int3( at, 0 ) ).x;
+	float delta = ray_z - z;
+	float2 tc = ( float2( at ) + 0.5f ) / dims;
+	float3 S = z * float3( ( 1.0f - 2.0f * tc ) * corner, 1.0f );
+	float above = dot( S - P, N );
+	float bias = max( 0.004f, P.z * 0.0004f );
+	return smoothstep( bias, bias * 2.0f, min( above, delta ) )
+		* ( 1.0f - smoothstep( 0.06f, 0.12f, delta ) );
+}
+
+float sun_contact( float2 uv, float3 P, float3 N )
+{
+	// The engine passes the direction the light travels, in view space.
+	float3 L = -sun_direction_parameter;
+	float facing = smoothstep( 0.05f, 0.3f, dot( L, N ) );
+	float range = 1.0f - smoothstep( 12.0f, 24.0f, P.z );
+	float visibility_loss = 0.0f;
+	[branch] if ( P.z >= 0.35f && facing * range > 0.0f )
+	{
+		float2 dims;
+		t_position.GetDimensions( dims.x, dims.y );
+		float2 corner = eye_ray_corner.xy / eye_ray_corner.z;
+		float3 end = P + 0.25f * L;
+		float2 end_uv = 0.5f - 0.5f * end.xy / ( end.z * corner );
+		float2 span = ( end_uv - uv ) * dims;
+		float major = max( abs( span.x ), abs( span.y ) );
+		[branch] if ( major > 1.0f )
+		{
+			// Advance one texel along the major axis. Interpolate two hit tests on
+			// the minor axis, so a moving ray crosses the edge of a pole smoothly.
+			// Interpolate reciprocal z along the projected line, in screen space.
+			float2 step_uv = span / major;
+			float2 minor = abs( span.x ) >= abs( span.y ) ? float2( 0, 1 ) : float2( 1, 0 );
+			float2 origin = uv * dims - 0.5f;
+			[loop] for ( int i = 1; i <= 8 && i < major; ++i )
+			{
+				float t = i / major;
+				float ray_z = rcp( lerp( rcp( P.z ), rcp( end.z ), t ) );
+				float2 sample_at = origin + step_uv * i;
+				int2 at = int2( floor( sample_at + 0.5f * ( 1.0f - minor ) ) );
+				float a = contact_hit( at, ray_z, dims, corner, P, N );
+				float b = contact_hit( at + int2( minor ), ray_z, dims, corner, P, N );
+				float hit = lerp( a, b, dot( frac( sample_at ), minor ) );
+				float fade = 1.0f - smoothstep( 0.4f, 1.0f, max( t, i / 9.0f ) );
+				visibility_loss = max( visibility_loss, hit * fade );
+			}
+		}
+	}
+	return visibility_loss * range * facing;
+}
+
 struct v2p
 {
 	float4	hpos	: SV_Position;
@@ -230,5 +293,7 @@ float4 main( v2p I ) : SV_Target
 	float2	cloud	= ( scene_time * 0.2f * sky_shadow_parameters.xy + world * 0.01f ) * sky_shadow_parameters.z;
 	lit				= min( lit, sky_shadows_texture.Sample( s_linear, cloud ).x );
 #endif
+	[branch] if ( contact_shadow_parameters.x > 0.0f && lit > 0.0f )
+		lit *= 1.0f - contact_shadow_parameters.x * sun_contact( I.tc, P, N );
 	return float4( lit, thin, 0.0f, 0.0f );
 }

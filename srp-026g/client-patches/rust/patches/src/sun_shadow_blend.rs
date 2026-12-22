@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::hud_options;
 use crate::vostok::sun_shadow_mask;
 use crate::vostok::{Context, Flow, NoExit};
 
@@ -20,8 +21,9 @@ pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `shadow_mask.cascade_constants`: the next cascade, for this one's pass.
+/// `shadow_mask.cascade_constants`: the optional contact strength for every
+/// pass, including the last, and the next cascade where there is one.
 pub fn on_cascade_constants(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    sun_shadow_mask::set_next_cascade(ctx);
+    sun_shadow_mask::set_pass(ctx, hud_options::sun_contact(ctx.thread()));
     Flow::Continue
 }

@@ -150,6 +150,21 @@ pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_sr
 /// The Graphics tab's "Performance readout": the match hud shows patch 285's readout of what limits the frame
 /// rate (perf_readout.rs), at once.
 pub static PERF_READOUT: Setting = Setting::new(c"srp_perf_readout", c"st_srp_perf_readout_option");
+/// Short contact shadows in the sun shadow mask, off by default. Only the
+/// UI thread reads the console storage. Publish the choice when user.cfg
+/// finishes and whenever Apply changes it.
+static SUN_CONTACT: Setting = Setting::new(c"srp_sun_contact", c"st_srp_sun_contact_option");
+static CONTACT_ENABLED: Lock<bool> = Lock::new(false);
+
+fn publish_sun_contact(thread: &Thread) {
+    let saved = SUN_CONTACT.on(thread);
+    CONTACT_ENABLED.with(thread, |enabled| *enabled = saved);
+}
+
+pub fn sun_contact(thread: &Thread) -> bool {
+    CONTACT_ENABLED.with(thread, |enabled| *enabled)
+}
+
 /// The launcher's "Measure performance" (its settings gear's menu writes the line): every match's seconds
 /// to a file in `game\logs` and its summary to the server (patch 286, perf_collect.rs). No Settings row.
 pub static PERF_COLLECT: Setting = Setting::new(c"srp_perf_collect", c"st_srp_perf_collect_option");
@@ -1161,9 +1176,9 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
+pub static SETTINGS: [&Setting; 13] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
                                        &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT,
-                                       &PERF_COLLECT];
+                                       &PERF_COLLECT, &SUN_CONTACT];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1176,8 +1191,8 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
-/// then Renderer, Performance readout, 3D render scale and Occlusion culling).
-pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// then Renderer, Performance readout, 3D render scale, Occlusion culling and Sun contact shadows).
+pub const TEXTS: [&CStr; 41] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1192,7 +1207,8 @@ pub const TEXTS: [&CStr; 40] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_particles_quality_hint",
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
                                 c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
-                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint"];
+                                c"st_srp_perf_readout_hint", c"st_srp_render_scale_hint", c"st_srp_occlusion_hint",
+                                c"st_srp_sun_contact_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1260,6 +1276,12 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// After user.cfg, including the first start without a file.
+pub fn on_configs_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    publish_sun_contact(ctx.thread());
+    Flow::Continue
+}
+
 /// The process's start (memory::platform::allocate_arenas 0xE9580, once):
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -1320,6 +1342,9 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     if let Some(setting) = setting(method) {
         if let Some(on) = call.string_argument(0).and_then(choice) {
             setting.value.set(thread, on);
+            if core::ptr::eq(setting, &SUN_CONTACT) {
+                publish_sun_contact(thread);
+            }
             save_user_config(thread);
         }
         let label = call.translate(setting.label, &mut label);
@@ -1860,6 +1885,15 @@ mod tests {
     }
 
     /// No line, or another word, is Accurate: the game as it was before the list.
+    #[test]
+    fn sun_contacts_are_opt_in() {
+        let option = setting(c"srp_sun_contact").unwrap();
+        assert!(!option.of_user_cfg(b""));
+        assert!(!option.of_user_cfg(b"srp_sun_contact off\r\n"));
+        assert!(!option.of_user_cfg(b"srp_sun_contact only\r\n"));
+        assert!(option.of_user_cfg(b"srp_sun_contact on\r\n"));
+    }
+
     #[test]
     fn occlusion_culling_is_accurate_unless_user_cfg_says_fast() {
         let of = |text: &[u8]| Occlusion::of_word(user_cfg_word(text, OCCLUSION));

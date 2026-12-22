@@ -14,6 +14,12 @@ site = "configs.start"
 handler = "on_configs"
 order = 2
 
+# After user.cfg, publish the saved sun contact setting to the render thread.
+[[hook]]
+site = "configs.texts"
+handler = "on_configs_texts"
+order = 2
+
 # the process's start, before any Direct3D DLL is loaded: the renderer chosen,
 # DXVK loaded from dxvk\ when picked (docs/notes/dxvk-option.md); after patch
 # 147's start of the run (order 1), so its lines go to the run's log, and
