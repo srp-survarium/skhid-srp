@@ -207,8 +207,8 @@ pub fn bake(faces: &[Face], maps: Vec<AlphaMap>, layout: &Layout, settings: &Set
                             count += 1;
                         }
                     }
-                    if count > 0 {
-                        cells[at(x, y, z)] = Cell::Open(((sum + count / 2) / count) as u8);
+                    if let Some(mean) = (sum + count / 2).checked_div(count) {
+                        cells[at(x, y, z)] = Cell::Open(mean as u8);
                         counts.spread += 1;
                     }
                 }

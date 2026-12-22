@@ -10,8 +10,8 @@
 //! The pass is stage_ambient_lighting's fill that multiplies the ambient diffuse by the screen-space occlusion
 //! (`apply_ssao_and_hba.ps`, 0x182530; renderer-026g.md 5.5), on every occlusion level and with it off. At
 //! `ambient.occlusion_applied` its program is bound: [`shade`] gives it the texture at the pixel shader's slot
-//! [`SLOT`] (the game's own textures take the low slots; the handler sends only its non-zero entries, as patch
-//! 433's panes rely on at 126 and 127) and two constants, and [`unshaded`] zeroes them, which the program reads as
+//! [`SLOT`] (the pass's own textures take slots 0 and 1; the game's handler sends only its list's non-zero entries,
+//! so a slot the list leaves empty keeps what the patch bound) and two constants, and [`unshaded`] zeroes them, which the program reads as
 //! "no grid".
 
 use core::ffi::{CStr, c_void};
@@ -26,8 +26,10 @@ use super::world::read;
 use super::Lock;
 use crate::raw;
 
-/// The pixel shader's texture slot the grid is bound at (`register(t125)` in apply_ssao_and_hba.ps).
-const SLOT: u32 = 125;
+/// The pixel shader's texture slot the grid is bound at (`register(t40)` in apply_ssao_and_hba.ps). A program's
+/// textures are a list by slot of at most 64 (res_texture_list's inline room, its constructor 0x3D8880: a
+/// program that names a higher slot stops the game at its compile), and this pass's own take 0 and 1.
+const SLOT: u32 = 40;
 const SCALE_NAME: &CStr = c"baked_ao_scale";
 const OFFSET_NAME: &CStr = c"baked_ao_offset";
 /// DXGI_FORMAT_R8_UNORM.
@@ -330,10 +332,14 @@ fn constants(ctx: &Context<'_>, scale: [f32; 4], offset: [f32; 4]) {
     }
 }
 
-/// The pass reads `texture`: `strength` of its shade (1 all of it), the occlusion target's values `encode` times
-/// what they mean (1; 102/255 on a 0.11 weather's scene, whose programs read 2.5 times the target). False when the
-/// render device is no longer the texture's.
-pub fn shade(ctx: &Context<'_>, texture: &Texture, strength: f32, encode: f32) -> bool {
+/// How far out along the surface's normal the pass reads the grid, in cells: at the surface itself the texture's
+/// filter would mix in the cells behind it.
+const OUT: f32 = 0.75;
+
+/// The pass reads `texture`; the occlusion target's values are `encode` times what they mean (1; 102/255 on a 0.11
+/// weather's scene, whose programs read 2.5 times the target). False when the render device is no longer the
+/// texture's.
+pub fn shade(ctx: &Context<'_>, texture: &Texture, encode: f32) -> bool {
     let Some((_, context)) = device().filter(|(device, _)| *device == texture.device) else { return false };
     let views = [texture.view.0.as_ptr()];
     // SAFETY: the render thread's immediate context; one retained view of this device, which the context keeps a
@@ -344,7 +350,7 @@ pub fn shade(ctx: &Context<'_>, texture: &Texture, strength: f32, encode: f32) -
     let corner = texture.layout.corner();
     constants(
         ctx,
-        [1.0 / size[0], 1.0 / size[1], 1.0 / size[2], strength],
+        [1.0 / size[0], 1.0 / size[1], 1.0 / size[2], OUT * texture.layout.cell()],
         [-corner[0] / size[0], -corner[1] / size[1], -corner[2] / size[2], encode],
     );
     true
@@ -361,15 +367,34 @@ pub fn unshaded(ctx: &Context<'_>) {
     }
 }
 
-/// At `apply_ssao.textures`: technique 0's pass also gets the linear depth, as technique 1's does (0x1CFD29), for a
-/// program that reads the grid at the pixel's place. One that does not name `t_position` (the game's own) is not
-/// bound it.
-pub fn bind_position(ctx: &Context<'_>) {
-    // SAFETY: the site's EBX is the compile's effect_compiler, alive while its compile runs, with technique 0's
-    // pass open (begin_pass 0x1CFBF9); the names live for the process; the other arguments are the game's own at
-    // 0x1CFD13..0x1CFD29.
+/// Which of the pass's two techniques a compile site is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Technique {
+    /// The occlusion alone (`apply_ssao.textures`).
+    Plain,
+    /// With the height-based ambient (`apply_ssao.textures_hba`).
+    HeightBased,
+}
+
+/// At the pass's two compile sites: its program also gets the G-buffer's normal, and technique 0's the linear depth
+/// that technique 1 has from the game (0x1CFD29), for a program that reads the grid at the pixel's place. One that
+/// names neither (the game's own) is bound neither.
+pub fn bind_inputs(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: the site's EBX is the compile's effect_compiler, alive while its compile runs, with the technique's
+    // pass open (begin_pass 0x1CFBF9, 0x1CFCCD); the names live for the process; the other arguments are the
+    // game's own at 0x1CFD13..0x1CFD29.
     unsafe {
-        let Some(compiler) = raw::site::apply_ssao_textures::compiler(ctx) else { return };
-        raw::engine_set_texture(Some(compiler), c"t_position".as_ptr().cast(), c"$user$position".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+        let compiler = match technique {
+            Technique::Plain => raw::site::apply_ssao_textures::compiler(ctx),
+            Technique::HeightBased => raw::site::apply_ssao_textures_hba::compiler(ctx),
+        };
+        let Some(compiler) = compiler else { return };
+        let bind = |slot: &'static CStr, target: &'static CStr| {
+            raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), target.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+        };
+        if technique == Technique::Plain {
+            bind(c"t_position", c"$user$position");
+        }
+        bind(c"t_normal", c"$user$normal");
     }
 }

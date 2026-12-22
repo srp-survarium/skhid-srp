@@ -353,7 +353,7 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_parameters(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let radius = ssao::sent_radius(ctx);
     // While a baked grid shades the scene (patch 446), the screen-space search keeps contact scale.
-    let contact = if crate::baked_ao::shaded(ctx) { crate::baked_ao::CONTACT } else { 1.0 };
+    let contact = crate::baked_ao::screen_space_reach(ctx);
     if radius < 0.0 || contact != 1.0 {
         ssao::set_sent_radius(ctx, radius.abs() * contact);
     }

@@ -1275,6 +1275,22 @@ and from 7.4–15.6 % to 1.2–5.1 % at 30 (native TAA 0.1–0.8 % and
 2 px or more from its outlines (what a history left behind), fell from
 0.02–0.05 % of the grass to 0.004–0.010 %.
 
+## The baked occlusion grid in the ambient pass (#4567)
+
+`sm_4_0/apply_ssao_and_hba.ps` replaces the two programs of the fill that multiplies the ambient
+diffuse by the occlusion (`renderer-026g.md` 5.5; technique 1 with the height-based ambient). Beside
+the screen-space target it reads the map's baked grid (`docs/notes/baked-ao.md`): the pixel's place in
+the world from the linear depth and `m_V2W`, moved `baked_ao_scale.w` metres out along the G-buffer's
+normal, as a coordinate of the 3D texture patch 446 binds at slot 40; the result is the darker of the
+two. With `baked_ao_scale.w` 0 (no grid, the switch off, an exe without the patch) it returns the
+game's value. A program's textures are a list by slot with room for 64, so the slot is under 64.
+
+```
+tools/dev python3 srp-026g/shaders/baked_ao_pack.py <stock resources.db> <new pack folder>
+```
+
+The pack `baked-ao@1`; `tools/check baked-ao-pack` rebuilds it and compares.
+
 ## Packs built over packs
 
 Where several packs change one program, each later pack is built over the

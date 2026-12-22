@@ -20,6 +20,10 @@ site = "apply_ssao.textures"
 handler = "on_textures"
 
 [[hook]]
+site = "apply_ssao.textures_hba"
+handler = "on_textures_hba"
+
+[[hook]]
 site = "project.insert"
 handler = "on_project_insert"
 order = 9

@@ -1096,6 +1096,10 @@ For Vostok 0.11e, the skylight and probes supply the 2.5 scale for diffuse. The 
 above applies the R8 visibility exactly once. Specular uses `saturate(2.5 * visibility)^5`
 inside each probe. The game still owns the history and its upsample.
 
+With patch 446 this pass also reads the map's baked occlusion grid at the pixel's place in the world and
+returns the darker of it and the screen-space target ([baked-ao.md](baked-ao.md)); its technique 0 then
+has `t_position` and both have `t_normal`, bound at `apply_ssao.textures` and `apply_ssao.textures_hba`.
+
 ### 5.6 SSAO and SSDO (`stage_ambient_occlusion::execute` 0x17D880)
 
 Runs when the stage is enabled, opt+ECh `r_ambient_occlusion_quality` != 0 and scene_view+284h.

@@ -13,7 +13,8 @@
 //! its program returns exactly the screen-space value.
 //!
 //! The console's `srp_baked_ao` says what the loaded map has; `srp_baked_ao off` and `srp_baked_ao on` switch the
-//! grid's shade from the next frame (and the screen-space radius with it), for looking at one place both ways.
+//! grid's shade from the next frame (and the screen-space radius with it), for looking at one place both ways;
+//! `srp_baked_ao wide` is the grid with the screen-space search left at its whole radius.
 
 #![forbid(unsafe_code)]
 
@@ -34,7 +35,17 @@ static COMMAND: Command = Command::new();
 
 /// The share of their radius the screen-space programs search while a grid shades the scene: what is nearer than a
 /// cell, which the grid cannot hold.
-pub const CONTACT: f32 = 0.5;
+const CONTACT: f32 = 0.5;
+
+/// What the player switched the grid's shade to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Switch {
+    Off,
+    /// The grid, and the screen-space programs at [`CONTACT`] of their radius.
+    On,
+    /// The grid, and the screen-space programs at their whole radius: for comparing the two at one place.
+    Wide,
+}
 
 /// The bytes of layers the render thread sends a frame while a texture fills.
 const FRAME_BYTES: usize = 2 << 20;
@@ -86,16 +97,17 @@ struct State {
     /// The next query's serial.
     serial: Serial,
     /// The player's switch (the console's; on until told otherwise).
-    on: bool,
+    switch: Switch,
     /// Whether the last frame's ambient pass read the grid: the screen-space programs' radius follows it.
     shaded: bool,
 }
 
-static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, on: true, shaded: false });
+static STATE: Lock<State> = Lock::new(State { grid: Grid::NoMap, serial: Serial::FIRST, switch: Switch::On, shaded: false });
 
-/// Whether the frame before this one took its large-scale shade from a grid.
-pub fn shaded(ctx: &Context<'_>) -> bool {
-    STATE.with(ctx.thread(), |state| state.shaded)
+/// The share of their radius the screen-space programs search: less than all of it while the frame before this
+/// one took its large-scale shade from a grid.
+pub fn screen_space_reach(ctx: &Context<'_>) -> f32 {
+    STATE.with(ctx.thread(), |state| if state.shaded && state.switch == Switch::On { CONTACT } else { 1.0 })
 }
 
 /// on_configs_loaded's start: the command registered (once).
@@ -110,9 +122,15 @@ pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `apply_ssao.textures`: the pass's technique 0 gets the depth too.
+/// `apply_ssao.textures`: the pass's technique 0 gets the depth and the normal too.
 pub fn on_textures(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    stage::bind_position(ctx);
+    stage::bind_inputs(ctx, stage::Technique::Plain);
+    Flow::Continue
+}
+
+/// `apply_ssao.textures_hba`: its technique 1 gets the normal.
+pub fn on_textures_hba(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    stage::bind_inputs(ctx, stage::Technique::HeightBased);
     Flow::Continue
 }
 
@@ -239,9 +257,9 @@ pub fn on_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
             other => other,
         };
         let (shaded, lost) = match &state.grid {
-            Grid::Ready(map, texture) if state.on && drawn == Some(map.scene) => {
+            Grid::Ready(map, texture) if state.switch != Switch::Off && drawn == Some(map.scene) => {
                 let encode = if crate::v011w_render::uses_alpha_lighting(ctx, drawn) { V011_ENCODE } else { 1.0 };
-                if stage::shade(ctx, texture, 1.0, encode) { (true, None) } else { (false, Some(*map)) }
+                if stage::shade(ctx, texture, encode) { (true, None) } else { (false, Some(*map)) }
             }
             _ => (false, None),
         };
@@ -260,7 +278,11 @@ pub fn on_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// What the console is told of the loaded map's grid.
 fn describe(state: &State, line: &mut Line) {
     line.push("baked ao: ");
-    line.push(if state.on { "on" } else { "off" });
+    line.push(match state.switch {
+        Switch::Off => "off",
+        Switch::On => "on",
+        Switch::Wide => "wide (the screen-space search at its whole radius)",
+    });
     line.push("; ");
     match &state.grid {
         Grid::NoMap => line.push("no map loaded"),
@@ -296,15 +318,16 @@ fn describe(state: &State, line: &mut Line) {
     }
 }
 
-/// The console executes `srp_baked_ao`: `on` or `off` sets the switch; any line says what the map has.
+/// The console executes `srp_baked_ao`: `on`, `off` or `wide` sets the switch; any line says what the map has.
 pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, arguments: &ConsoleArguments<'_>) {
     let thread = command.thread();
     let word = arguments.text().map_or(&[][..], CStr::to_bytes);
     let mut line = Line::new();
     STATE.with(thread, |state| {
         match word.trim_ascii() {
-            b"on" | b"1" => state.on = true,
-            b"off" | b"0" => state.on = false,
+            b"on" | b"1" => state.switch = Switch::On,
+            b"off" | b"0" => state.switch = Switch::Off,
+            b"wide" => state.switch = Switch::Wide,
             _ => {}
         }
         describe(state, &mut line);

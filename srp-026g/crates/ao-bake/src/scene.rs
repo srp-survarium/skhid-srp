@@ -218,7 +218,7 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
         match kind {
             3 => {
                 let count = body.get(..4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize).ok_or(MeshError::Malformed("no vertex count"))?;
-                let stride = if count == 0 { 28 } else { (size - 4) / count };
+                let stride = (size - 4).checked_div(count).unwrap_or(28);
                 match stride {
                     28 | 32 => {}
                     48 => return Err(MeshError::Skinned),

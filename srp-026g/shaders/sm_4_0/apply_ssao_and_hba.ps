@@ -8,15 +8,18 @@
 // This one also reads the map's grid, baked from all its static geometry: how much of the ambient light reaches
 // a surface at each quarter-metre cell (0 none, 1 all of it). The pixel's place in the world comes from its
 // linear depth and m_V2W; the grid's texture coordinate is `world * baked_ao_scale.xyz + baked_ao_offset.xyz`.
+// It is read `baked_ao_scale.w` metres (three quarters of a cell) out along the surface's normal, the G-buffer's:
+// at the surface itself the filter would mix in the cells behind it, which for a locker's door or a thin wall are
+// the closed space on its other side.
 // The result is the darker of the two, never their product: a corner both see is shaded once, and the
 // screen-space programs keep contact scale while a grid is read (patch 446 halves their radius).
 //
-// `baked_ao_scale.w` is the grid's strength; 0 (no grid for the map, the option off, an exe without the patch)
-// returns the game's value. Within EDGE metres of the grid's faces the shade fades to none, so its box leaves no
-// line. `baked_ao_offset.w` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
+// `baked_ao_scale.w` of 0 (no grid for the map, the option off, an exe without the patch) returns the game's
+// value. Within EDGE metres of the grid's faces the shade fades to none, so its box leaves no line.
+// `baked_ao_offset.w` is what the occlusion target holds for "open": 1, or 102/255 on a 0.11 weather's scene.
 //
 // /D HBA=0 (technique 0) or 1 (technique 1, the height-based ambient). Compile: fxc /Zpr /O3 /T ps_4_0 /E main.
-// The effect binds by name; patch 446 binds t_position for technique 0 and the grid's view at t125.
+// The effect binds by name; patch 446 binds t_position for technique 0, t_normal for both, and the grid's view at t40.
 
 #ifndef HBA
 #define HBA 0
@@ -24,7 +27,7 @@
 
 #define EDGE 2.0
 
-float4 baked_ao_scale;      // xyz 1 / the grid's size in metres, w its strength
+float4 baked_ao_scale;      // xyz 1 / the grid's size in metres, w how far out along the normal it is read, metres
 float4 baked_ao_offset;     // xyz -corner / size, w the occlusion target's "open"
 #if HBA
 float4 hba_parameters;      // x the low height, y the high one, z the exponent
@@ -45,9 +48,20 @@ cbuffer static_globals : register(b1)
 SamplerState s_linear;
 SamplerState s_position;
 SamplerState s_rtlinear;    // clamped, linear
+SamplerState s_normal;
 Texture2D t_position;
+Texture2D t_normal;
 Texture2D t_ssao_accumulator;
-Texture3D<float> t_baked_ao : register(t125);
+Texture3D<float> t_baked_ao : register(t40);     // under 64: a program's textures are a list by slot of at most 64
+
+// The G-buffer's normal (Lambert azimuthal, view space, z negated), as ssao_contact.ps decodes it.
+float3 view_normal(float2 tc)
+{
+    float2 e = t_normal.SampleLevel(s_normal, tc, 0).xy * 4 - 2;
+    float f = dot(e, e);
+    float g = sqrt(abs(1 - f * 0.25));
+    return normalize(float3(e * g, -(1 - f * 0.5)));
+}
 
 float4 main(float4 hpos : SV_Position, float2 tc : TEXCOORD0) : SV_Target
 {
@@ -63,10 +77,11 @@ float4 main(float4 hpos : SV_Position, float2 tc : TEXCOORD0) : SV_Target
 
     if (baked_ao_scale.w > 0.0)
     {
-        float3 uvw = world * baked_ao_scale.xyz + baked_ao_offset.xyz;
+        float3 normal = mul((float3x3)m_V2W, view_normal(tc));
+        float3 uvw = (world + normal * baked_ao_scale.w) * baked_ao_scale.xyz + baked_ao_offset.xyz;
         // Metres to the grid's nearest face, negative outside it.
         float3 inside = min(uvw, 1.0 - uvw) / baked_ao_scale.xyz;
-        float strength = saturate(min(inside.x, min(inside.y, inside.z)) / EDGE) * baked_ao_scale.w;
+        float strength = saturate(min(inside.x, min(inside.y, inside.z)) / EDGE);
         float open = lerp(1.0, t_baked_ao.SampleLevel(s_rtlinear, uvw, 0).x, strength);
         occlusion = min(occlusion, open * baked_ao_offset.w);
     }

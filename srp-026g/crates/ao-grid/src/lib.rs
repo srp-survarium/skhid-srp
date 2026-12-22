@@ -149,7 +149,7 @@ enum Cells<'a> {
 /// Unpacks records from the front of `packed` until `layer_len` cells went to `cells` (each call: where they start
 /// in the layer, and the cells); the bytes left, or `None` when the records do not end at the layer's end or run
 /// past `packed`.
-fn unpack<'a>(mut packed: &'a [u8], layer_len: usize, mut cells: impl FnMut(usize, Cells<'_>)) -> Option<&'a [u8]> {
+fn unpack(mut packed: &[u8], layer_len: usize, mut cells: impl FnMut(usize, Cells<'_>)) -> Option<&[u8]> {
     let mut at = 0;
     while at < layer_len {
         let (&head, rest) = packed.split_first()?;
