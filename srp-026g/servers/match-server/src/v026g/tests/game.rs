@@ -3951,7 +3951,7 @@ fn repeated_kill_payment_limit_preserves_the_match_result_statistics() {
     let at = bench.clock() / 50 * 50 + 100;
     for client in &mut bench.clients {
         client.sim.points_from = Some((at, [10, 0]));
-        client.sim.kills_from = Some((at, 23));
+        client.sim.feed_from(at, 23);
     }
     assert!(bench.until(12_000, |bench| {
         bench.clients.iter().all(|client| client.closed)

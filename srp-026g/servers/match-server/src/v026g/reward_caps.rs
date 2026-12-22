@@ -63,10 +63,10 @@ pub(super) struct Payment {
 impl Payment {
     /// The original statistics remain available for score and quests. Unpaid
     /// feeding kills cannot buy extra objective allowance: both steps live
-    /// here, in a fixed order.
+    /// here, in a fixed order. `teams` has the team byte of each roster place.
     pub fn of(
         played: &Statistics,
-        pairs: &kill_cap::Pairs,
+        teams: &[u8],
         objectives: Objectives,
         farming: Farming,
     ) -> Self {
@@ -76,7 +76,7 @@ impl Payment {
             objectives: Vec::new(),
         };
         if farming == Farming::Capped {
-            payment.kills = kill_cap::cap(&mut payment.statistics, pairs);
+            payment.kills = kill_cap::cap(&mut payment.statistics, teams);
             payment.objectives = match objectives {
                 Objectives::None => Vec::new(),
                 Objectives::Research => research_cap::cap(&mut payment.statistics),

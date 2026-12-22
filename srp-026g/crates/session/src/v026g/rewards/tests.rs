@@ -4846,3 +4846,101 @@ fn a_kept_reports_packed_record_is_checked_as_a_whole_kit() {
     let lost = weapon_modules::fixtures::modules(&fits[..1]);
     assert!(!report_kit_fits(&dictionary, &lost, host, &[], packed[0]));
 }
+
+/// What the real server takes of an offline match of each for himself is what a rich one pays, on every such map: its
+/// winner's thirty kills, all headshots, with everything else that scores in it, its longest time and the kit's four
+/// pay bonuses.
+fn thirty_kills_are_under_the_offline_ceiling() {
+    use survarium::v026g::arms_race::Climb;
+    use survarium::v026g::maps::{self, Sides};
+    use crate::v026g::offline::Ceiling;
+    let terms = Terms::at(NOW);
+    let mut modes = std::collections::BTreeSet::new();
+    for map in maps::playable().filter(|map| map.mode.sides() == Sides::Own) {
+        let marks = map.catch_battery.map_or(0, |params| catch_battery::marks(params.limits()) as u16);
+        let mut players = ffa_players(&[("Alice", 30, 10), ("Bot", 20, 30)]);
+        let made = counters_of(
+            0,
+            &[
+                (event::KILL, 30),
+                (event::HEADSHOT_KILL, 30),
+                (event::ASSIST, 15),
+                (event::DEATH, 10),
+                (ENTRAP_ENEMY, 10),
+                (event::ARTEFACT, 10),
+                (event::WINNING_TEAM_VI_BONUS, 10),
+                (event::PUT_VICTORY_ITEM_IN_CONTAINER, marks),
+            ],
+        );
+        players[0].score = snapshot::score(&made, &static_info::score_weights(map.mode.rules()));
+        players[0].statistics = Some(made);
+        players[0].time_in_match_ms = map.match_time * 1000;
+        players[0].held = map.catch_battery.map(|params| params.limits().target());
+        players[0].climb = (map.mode == GameMode::ArmsRace).then_some(Climb::Won);
+        (players[1].driven, players[1].account_id, players[1].session_id) = (true, 0, 0);
+        let outcome = MatchResult {
+            map_id: map.id,
+            mode: map.mode,
+            played_ms: Some(map.match_time * 1000),
+            trusted_by: 1,
+            paid_as: PaidAs::WithBots,
+            ..ffa_result(players.clone())
+        };
+        let store = accounts(&players[..1]);
+        quests::choose_faction(&mut store.get(10).unwrap().locked(), 2).unwrap();
+        kit_with(&store, [&[1230], &[1230], &[1240, 1260], &[1240, 1260]]);
+        let report = Results::new().settle(&outcome, &store, &terms, &mut Rng::new(1)).unwrap();
+        let reward = &report.players[0].reward;
+        assert!(reward.won && reward.money > pay::FINISH_SILVER && reward.reputation > 0, "{}: {reward:?}", map.id);
+        let ceiling = Ceiling::of(map, &terms);
+        let paid = (reward.money, reward.experience, reward.reputation);
+        assert!(
+            paid.0 <= ceiling.silver && paid.1 <= ceiling.experience && paid.2 <= ceiling.reputation,
+            "map {} ({:?}): {paid:?} over {ceiling:?}",
+            map.id,
+            map.mode
+        );
+        modes.insert(map.mode.lobby_number());
+        println!("map {} mode {}: {paid:?} of {ceiling:?}", map.id, map.mode.lobby_number());
+    }
+    assert!(modes.contains(&GameMode::FreeForAll.lobby_number()), "{modes:?}");
+}
+
+#[test]
+fn an_offline_free_for_all_of_thirty_kills_is_under_the_ceiling() {
+    thirty_kills_are_under_the_offline_ceiling();
+}
+
+/// The maps of Catch the Battery and Arms Race are in the players' data alone. `SRP_GAME_DATA=<server-game-data.db>
+/// cargo test -p session --lib -- --ignored --exact
+/// v026g::rewards::tests::an_offline_match_of_every_free_for_all_version_is_under_the_ceiling`.
+#[test]
+#[ignore = "needs SRP_GAME_DATA: a release's server game data; run alone"]
+fn an_offline_match_of_every_free_for_all_version_is_under_the_ceiling() {
+    use survarium::v026g::{game_data, maps};
+    let path = std::env::var_os(game_data::GAME_DATA_ENV).expect("SRP_GAME_DATA");
+    game_data::init_from(std::path::Path::new(&path)).expect("its data, alone");
+    for mode in [GameMode::CatchTheBattery, GameMode::ArmsRace] {
+        assert!(maps::playable_in(mode).next().is_some(), "{mode:?}");
+    }
+    thirty_kills_are_under_the_offline_ceiling();
+}
+
+/// The log names the mode by its number in the lobby, a twist's own, and the seconds the pay is of.
+#[test]
+fn a_reward_is_one_line_of_the_log_with_its_mode_and_time() {
+    let mut players = ffa_players(&[("Alice", 12, 3)]);
+    players[0].time_in_match_ms = 754_321;
+    let reward = Reward { standing: Standing::Finished, money: 41_000, experience: 900, score: 150, ..Reward::default() };
+    let line = |twist| {
+        let outcome = MatchResult { twist, paid_as: PaidAs::WithBots, ..ffa_result(players.clone()) };
+        reward_line(&outcome, &players[0], &reward)
+    };
+    assert_eq!(
+        line(None),
+        "Match 0x77: Alice (Finished) gets 900 experience, 41000 money, 0 reputation with faction 0, quests 0 money, \
+         drop None (score 150, 12 kills, 754 s in the match; mode 8, paid as WithBots)"
+    );
+    let saloon = Armed::Cowboy(survarium::v026g::cowboy::Variation::Colt);
+    assert!(line(Some(saloon)).ends_with("mode 10, paid as WithBots)"), "{}", line(Some(saloon)));
+}
