@@ -691,7 +691,8 @@ pub(crate) struct ThreatTuning {
     pub(crate) no_lone_m: Option<f32>,
     /// `threat.cue_merge_m` [A342d]: a held spot is cued for the jobs (`job_kills`) by the kills of every held spot of its shooter within this.
     pub(crate) cue_merge_m: Option<f32>,
-    /// `threat.replan_on_cue` [A342c]: when a held spot is first cued for the jobs, re-plan exposed routes out of his lanes.
+    /// `threat.replan_on_cue` [A342c]: when a held spot is first cued for the jobs, re-plan exposed routes out of his lanes. A
+    /// player alone never does: the cue is read in the stage of the team's jobs (`commander/threat_jobs.rs`).
     pub(crate) replan_on_cue: bool,
     /// `threat.through_smoke` [smoke: shot through]: who the team's smoke no longer hides from ([`ThroughSmoke`]).
     pub(crate) through_smoke: ThroughSmoke,

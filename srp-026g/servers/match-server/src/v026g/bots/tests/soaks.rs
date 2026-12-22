@@ -466,6 +466,8 @@ pub(crate) fn lone_players_race_to_the_kills_that_win() {
             // What only the commander's team stages write (`Runs::TeamsOnly`) is as it began.
             let (orders, fights) = (&state.knowledge.orders, &state.knowledge.fights);
             assert!(orders.breaches.is_empty() && fights.fighting.is_empty() && fights.answers.is_empty(), "{}", state.side);
+            assert!(state.features.threat.jobs.is_empty(), "{}", state.side);
+            assert_eq!(state.knowledge.running, super::super::know::PlaysRunning::default(), "{}", state.side);
             assert_eq!((&orders.push, &orders.tdm_strike), (&super::super::push::Push::Idle, &super::super::tdm_strike::TdmStrike::Idle), "{}", state.side);
         }
     }

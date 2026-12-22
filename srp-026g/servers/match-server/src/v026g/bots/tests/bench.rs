@@ -265,7 +265,7 @@ impl BenchEvents {
         for (tick, shooter, killed) in kills {
             self.line(serde_json::json!({"t": tick, "kill": [shooter, killed]}));
         }
-        // Catch the Battery: where its artefact lies, or who has it, as everyone's map shows it in this world.
+        // Catch the Artifact: where its artefact lies, or who has it, as everyone's map shows it in this world.
         if let Some(LoneShown::Catch { artefact, .. }) = game.lone.as_ref().and_then(LoneRule::shown) {
             let artefact = match artefact {
                 ArtefactShown::NotYet => serde_json::Value::Null,

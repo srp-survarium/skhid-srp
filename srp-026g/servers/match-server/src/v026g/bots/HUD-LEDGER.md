@@ -3,8 +3,8 @@
 This ledger lists the inputs bots read that players get from the HUD. Each section corresponds to a
 `HudLine` in `objective.rs`. Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
 The visibility notes below describe the player's HUD (`docs/notes/blackout.md`).
-A match where every player is alone (`Mode::Lone`: the free-for-alls, Catch the Battery, Arms Race) hides the lines that are a
-team's; each says below what the bots get instead, which is nothing. `the_hud_ledger_names_every_line` checks the section names,
+A match where every player is alone (`Mode::Lone`: the free-for-alls, Catch the Artifact, Arms Race) hides the lines that are a
+team's; each says so below, and the bots get nothing instead. `the_hud_ledger_names_every_line` checks the section names,
 that the bots of a team mode get every line, and which lines a lone mode hides (`Hud::of`).
 
 Each entry: where the input comes from (the `MatchView` or knowledge field), where it enters the bots' knowledge or
@@ -116,7 +116,7 @@ The Tab screen shows time left, kills and streaks, and who is a bot. Blackout hi
 Research's units under the score bar (the hud movie's `ResearchUnits.as` and `ResearchAlert.as`; the world markers show
 the same): each unit's owner, the ring of the capture under way, its time left (whole seconds, rounded up), the swords
 when both teams are inside, the "!" when the enemy alone advances, the scores, and the player's own unit drawn larger.
-Never how many enemies are inside, nor who.
+Never how many enemies are inside, nor who. A lone mode hides it: no lone rule has units, and a unit is a team's.
 
 - `view::UnitsShown::of` (`view/research.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`,
   the map's `MapMode::research`) as the game makes its own HUD → `WorldFacts::research` → `MatchView::research`. The

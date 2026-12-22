@@ -261,15 +261,19 @@ mod tests {
     use crate::v026g::bots::objective::LoneMode;
     use crate::v026g::bots::view::Mode;
 
-    /// The look spots are spread over the open floor, none by a spawn point; the ground behind a wall or behind the bot's back is not
-    /// seen, the ground in front of it is.
+    /// The look spots are spread over the open floor, none at a solo point but some as near one as a team's spawn area is wide; the
+    /// ground behind a wall or behind the bot's back is not seen, the ground in front of it is.
     #[test]
     fn the_look_spots_are_spread_and_a_wall_hides_the_ground_behind_it() {
+        use crate::v026g::bots::{match_spawns::LONE_CLEAR_M, tactics::SPAWN_AREA_M};
         let mut s = Scenario::field(Mode::Lone(LoneMode::FreeForAll));
         let spots = LookSpots::of(&s.tactics);
         assert!(spots.all().len() >= 4, "{spots:?}");
+        // By the points themselves: the spots were made with the match's own test (`Tactics::in_spawn_area`).
+        let to_a_point = |spot: &LookSpot| s.tactics.spawns.points().iter().map(|point| point.position.distance_xz(spot.at)).fold(f32::MAX, f32::min);
+        assert!(spots.all().iter().all(|spot| to_a_point(spot) >= LONE_CLEAR_M), "{spots:?}");
+        assert!(spots.all().iter().any(|spot| to_a_point(spot) < SPAWN_AREA_M), "{spots:?}");
         for (k, a) in spots.all().iter().enumerate() {
-            assert!(!s.tactics.in_spawn_area(a.at, None));
             assert!(spots.all()[..k].iter().all(|b| b.at.distance_xz(a.at) >= APART_M));
         }
         // The wall stands across x = 40 up to z = 25.

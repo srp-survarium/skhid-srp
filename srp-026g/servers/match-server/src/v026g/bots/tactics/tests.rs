@@ -67,6 +67,13 @@ pub(crate) fn field_with_solids(
     Arc::new(World::assemble(map, grid.into(), sight.into()))
 }
 
+/// An edit of [`field_with`] for a match where every player is alone: the two teams' spawn points are solo points.
+pub(crate) fn solo_points(map: &mut MapData) {
+    for spawn in &mut map.spawns {
+        spawn.team = survarium::v026g::maps::SOLO_TEAM;
+    }
+}
+
 /// [`field_with_solids`] with the grid's table of open sides (`kin::Edge::ClientWalksOff`, at the support
 /// [`crate::v026g::bots::body::SUPPORT_M`]).
 pub(crate) fn field_with_open_sides(solids: &[mapdata::Triangle]) -> Arc<World> {

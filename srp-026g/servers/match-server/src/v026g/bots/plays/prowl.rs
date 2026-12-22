@@ -656,7 +656,9 @@ mod tests {
     /// The field with deadly zones in a ring round `middle`, 6 m from it: always on until a test says else.
     fn ringed(middle: Vec3) -> std::sync::Arc<mapdata::World> {
         use mapdata::{Rotation, Shape, ShapeKind, Zone, ZoneKind};
-        crate::v026g::bots::tactics::tests::field_with(|map| {
+        use crate::v026g::bots::tactics::tests::{field_with, solo_points};
+        field_with(|map| {
+            solo_points(map);
             // Each side's middle, from the ring's, and its half sizes.
             for (x, z, half_x, half_z) in [(0.0, -7.0, 8.0, 1.0), (0.0, 7.0, 8.0, 1.0), (-7.0, 0.0, 1.0, 8.0), (7.0, 0.0, 1.0, 8.0)] {
                 let (center, half) = (middle + Vec3::new(x, 1.0, z), Vec3::new(half_x, 1.5, half_z));
@@ -753,7 +755,7 @@ mod tests {
         use crate::v026g::bots::anomalies::Control;
         use crate::v026g::bots::hazards::Activity;
         let mut s = alone(Vec3::new(30.0, 0.0, 32.0));
-        s.tactics = Tactics::new(ringed(Vec3::new(30.0, 0.0, 32.0)), 1.0);
+        s.play_on(ringed(Vec3::new(30.0, 0.0, 32.0)));
         let opens = s.view.clock + 30_000;
         for zone in &mut s.tactics.hazards.zones {
             zone.control = Control::Timer;
@@ -980,7 +982,7 @@ mod tests {
     fn a_man_no_way_leads_to_does_not_turn_the_sweep() {
         let roof = Vec3::new(60.0, 0.0, 30.0);
         let mut s = alone(Vec3::new(12.0, 0.0, 35.0));
-        s.tactics = Tactics::new(ringed(roof), 1.0);
+        s.play_on(ringed(roof));
         man(&mut s, 1, roof);
         // In 6 s it does not come within the distance it fights at.
         for (source, thinks) in [(Source::Heard, 60), (Source::Seen, 24)] {
