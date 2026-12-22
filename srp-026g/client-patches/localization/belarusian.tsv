@@ -4637,7 +4637,7 @@ st_srp_mode_roulette_high	FFA: Рулетка
 st_srp_mode_roulette_low	FFA: Рулетка
 st_srp_mode_roulette_mid	FFA: Рулетка
 st_srp_mode_team_deathmatch	Камандны бой
-st_srp_motion_blur_quality_hint	Размывае рухомыя прадметы і выяву пры павароце.\n+ Пры нізкай частаце кадраў рух здаецца плаўнейшым.\n- Пры павароце цяжэй заўважыць дробныя дэталі.\nПатрэбна постапрацоўка вышэй за мінімум.
+st_srp_motion_blur_quality_hint	Размывае рухомыя прадметы і выяву пры павароце.\n+ Пры нізкай частаце кадраў рух здаецца плаўнейшым.\n- Пры павароце цяжэй заўважыць дробныя дэталі.
 st_srp_mountain_rucksack_desc	Брызентавы горны заплечнік з дзвюма бакавымі кішэнямі і ўмацаваным дном. За гады службы шлейкі на плячах выцерліся да бляску.
 st_srp_mountain_rucksack_name	Заплечнік бундэсвера, 35 л
 st_srp_mouse_accel_hint	Хуткія рухі паварочваюць далей.
@@ -4649,6 +4649,7 @@ st_srp_mouse_lock_option	Зафіксаваць вертыкальную адч�
 st_srp_mouse_scope_option	Адчувальнасць у оптыцы
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада
+st_srp_needs	Патрэбна: %1$s — %2$s.
 st_srp_no_muzzle_flash	Без успышкі
 st_srp_not_with	Не ставіцца разам з: %1$s
 st_srp_occlusion	Адсячэнне схаванага

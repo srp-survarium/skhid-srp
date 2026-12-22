@@ -4637,7 +4637,7 @@ st_srp_mode_roulette_high	FFA: Ruletka
 st_srp_mode_roulette_low	FFA: Ruletka
 st_srp_mode_roulette_mid	FFA: Ruletka
 st_srp_mode_team_deathmatch	Walka drużynowa
-st_srp_motion_blur_quality_hint	Rozmywa ruchome obiekty i obraz przy obracaniu widoku.\n+ Ruch wydaje się płynniejszy przy niskim FPS.\n- Podczas obrotu trudniej dostrzec szczegóły.\nWymaga postprocessingu powyżej minimum.
+st_srp_motion_blur_quality_hint	Rozmywa ruchome obiekty i obraz przy obracaniu widoku.\n+ Ruch wydaje się płynniejszy przy niskim FPS.\n- Podczas obrotu trudniej dostrzec szczegóły.
 st_srp_mountain_rucksack_desc	Płócienny plecak górski z dwiema bocznymi kieszeniami i wzmocnionym dnem. Po latach noszenia szelki wytarły się na gładko.
 st_srp_mountain_rucksack_name	Plecak Bundeswehry, 35 l
 st_srp_mouse_accel_hint	Szybkie ruchy obracają dalej.
@@ -4649,6 +4649,7 @@ st_srp_mouse_lock_option	Zablokuj czułość pionową
 st_srp_mouse_scope_option	Czułość celownika optycznego
 st_srp_mouse_vertical_option	Czułość pionowa
 st_srp_muzzle_slot	Nasadka lufy
+st_srp_needs	Wymaga: %1$s — %2$s.
 st_srp_no_muzzle_flash	Brak błysku
 st_srp_not_with	Nie razem z: %1$s
 st_srp_occlusion	Ukrywanie zasłoniętych

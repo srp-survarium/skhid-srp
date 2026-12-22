@@ -22,6 +22,8 @@ package
         private var labels:Array = [];
         private var saved:String;
         private var running:String;
+        // What the effect needs from a quality row (SrpNeeds), null while it has it.
+        private var _need:String;
 
         public function SrpEffectChoice(command:String)
         {
@@ -47,6 +49,19 @@ package
             addEventListener(MouseEvent.ROLL_OVER, focus);
             addEventListener(FocusEvent.FOCUS_IN, focus);
             visible = false;
+        }
+
+        public function get need():String
+        {
+            return _need;
+        }
+
+        // Unmet: the picker off, its value kept (and saved as it is).
+        public function set need(line:String):void
+        {
+            _need = line;
+            picker.enabled = line == null;
+            picker.alpha = line == null ? 1 : SrpNeeds.DIMMED;
         }
 
         public function get ready():Boolean
@@ -122,7 +137,7 @@ package
 
         private function cycle(event:MouseEvent):void
         {
-            if (!ready || !visible) return;
+            if (!ready || !visible || need != null) return;
             picker.selectedIndex = (picker.selectedIndex + 1) % labels.length;
             picker.validateNow();
             fit(picker.textField2, 88);

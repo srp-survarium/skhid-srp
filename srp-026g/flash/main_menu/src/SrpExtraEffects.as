@@ -40,6 +40,8 @@ package
         private var plus:TextField;
         private var minus:TextField;
         private var note:TextField;
+        // What the explained effect needs (SrpNeeds), under its cost.
+        private var requirement:TextField;
         private var timing:TextField;
         private var notices:Array = [];
         private var restore:Function;
@@ -71,6 +73,7 @@ package
             benefit = field("benefit", PLUS, 16);
             cost = field("cost", MINUS, 16);
             note = field("note", MINUS, 15);
+            requirement = field("need", MINUS, 15);
             timing = field("timing", BODY, 15);
             for each (var name:String in NAMES)
             {
@@ -127,7 +130,7 @@ package
             var ask:Boolean = navigation.length == 0;
             navigation = values.slice(NAMES.length, NAMES.length + 2);
             choices = values.slice(NAMES.length + 2, NAMES.length + 4);
-            notices = values.slice(NAMES.length + 4);
+            notices = values.slice(NAMES.length + 4, 2 * NAMES.length + 4);
             note.text = restartText;
             heading.text = navigation[0];
             for (var i:int = 0; i < rows.length; i++) rows[i].hint = values[i];
@@ -145,6 +148,15 @@ package
             if (name == TONE || name == HDR) row.answer(values, values.slice(4));
             else row.answer(values, choices);
             refresh();
+        }
+
+        // An effect that needs a quality row's choice (SrpNeeds): `line` while unmet, else null.
+        public function need(command:String, line:String):void
+        {
+            var row:SrpEffectChoice = rows[NAMES.indexOf(command)];
+            if (row.need == line) return;
+            row.need = line;
+            if (panel.visible) explain(current);
         }
 
         public function get pending():Boolean
@@ -311,6 +323,8 @@ package
             y += benefit.height + 14;
             line(minus, right, y - 2, 19, "-");
             line(cost, right + 22, y, width - 22, String(text[2]).replace(/^- /, ""));
+            requirement.visible = row.need != null;
+            if (requirement.visible) line(requirement, right, cost.y + cost.height + 14, width, row.need);
         }
 
         private static function line(field:TextField, x:Number, y:Number, width:Number, text:String):void

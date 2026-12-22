@@ -4637,7 +4637,7 @@ st_srp_mode_roulette_high	FFA: Рулетка
 st_srp_mode_roulette_low	FFA: Рулетка
 st_srp_mode_roulette_mid	FFA: Рулетка
 st_srp_mode_team_deathmatch	Командный бой
-st_srp_motion_blur_quality_hint	Размывает движущиеся предметы и вид при повороте.\n+ При низкой частоте кадров движение кажется плавнее.\n- В повороте сложнее различить мелкие детали.\nНужна постобработка выше минимальной.
+st_srp_motion_blur_quality_hint	Размывает движущиеся предметы и вид при повороте.\n+ При низкой частоте кадров движение кажется плавнее.\n- В повороте сложнее различить мелкие детали.
 st_srp_mountain_rucksack_desc	Брезентовый горный рюкзак с двумя боковыми карманами и усиленным дном. За годы службы лямки на плечах вытерлись до блеска.
 st_srp_mountain_rucksack_name	Рюкзак бундесвера, 35 л
 st_srp_mouse_accel_hint	Быстрее рывок — дальше поворот.
@@ -4649,6 +4649,7 @@ st_srp_mouse_lock_option	Зафиксировать вертикальную ч�
 st_srp_mouse_scope_option	Чувствительность в оптике
 st_srp_mouse_vertical_option	Вертикальная чувствительность
 st_srp_muzzle_slot	Дульная насадка
+st_srp_needs	Нужно: %1$s — %2$s.
 st_srp_no_muzzle_flash	Без вспышки
 st_srp_not_with	Не ставится вместе с: %1$s
 st_srp_occlusion	Отсечение скрытого
